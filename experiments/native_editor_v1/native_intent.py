@@ -2153,6 +2153,10 @@ def board_step(facts, task):
                      params={k: v for k, v in task.items() if k in ('region_nm', 'after_scope')}, command='Review footprints')
     if op != AUTO_ROUTE or task.get('scope') not in native_action.AUTO_ROUTE_COMMANDS:
         raise IntentError('This board task has no supported routing scope.')
+    if work['footprint_mode'] == 'prepare':
+        return reply('unsupported', 'Place the schematic footprints first. Auto-place will ask for fixed anchors and a region.')
+    if work['footprint_mode'] == 'repair':
+        return reply('unsupported', 'Review footprints before routing. Check the flagged schematic links in KiCad.')
     if work['footprint_mode'] == 'extend':
         return reply('unsupported', 'The saved schematic lists additional parts. Review them in Auto-place before routing.')
     scope = task['scope']

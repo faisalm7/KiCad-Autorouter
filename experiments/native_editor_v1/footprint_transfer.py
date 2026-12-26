@@ -49,10 +49,14 @@ def sheet_parts(raw, document):
     return instances, parts, set()
 
 
-def link_advice(board, sheet, raw):
+def link_advice(board, sheet, raw, *, confirmed_only=False):
     """Compare live package identities before suggesting routing. Never qualify an edit here."""
     unknown = ('I cannot match this layout to the saved schematic. Check the symbol links in KiCad '
                'before planning a route.')
+    if confirmed_only:
+        # A missing or unsupported comparison isn't evidence of a difference.
+        # Independent native parity and census checks remain mandatory.
+        unknown = ''
     try:
         _, parts, _ = sheet_parts(raw, sheet)
         values = {single(sym, 'uuid'): fields._properties(sym)['Value']
@@ -88,9 +92,17 @@ def link_advice(board, sheet, raw):
             names = ', '.join(links[:4]) + (f' and {len(links)-4} more' if len(links) > 4 else '')
             return (f'Check symbol links for {names}. The open board does not point to the matching saved symbols. '
                     'Ask “Review footprints” to check whether a link-only repair is possible before routing.')
-    except (KeyError, TypeError, IndexError, ValueError, RecursionError):
+    except (KeyError, TypeError, IndexError, ValueError, RecursionError, AttributeError):
         return unknown
     return ''
+
+
+def routing_conflict(board, board_name, files):
+    """Early feedback only. Work from already-bound project bytes, never reopen an arbitrary sheet."""
+    sheet = Path(board_name).with_suffix('.kicad_sch')
+    if not files.get(sheet.name) or not sx.children(board,'footprint'):
+        return ''
+    return link_advice(board, sheet, files[sheet.name], confirmed_only=True)
 
 
 def observations(netlist, staged_sheet, parts, instances, *, project_symbol_table=None, electrical_read=False):

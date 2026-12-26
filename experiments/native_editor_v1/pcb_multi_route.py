@@ -2031,6 +2031,8 @@ def check_route(job, project_files, board_name, captured, saved_pcb, request, *,
     outer = ctx['layer'] == 'outer'
     saved_board = _check_saved_routes(saved_pcb, back=outer or ctx['layer'] == 'B.Cu')
     board = route._standard_board(captured)
+    if warning := transfer.routing_conflict(board, board_name, project_files):
+        raise REFUSE(warning)
     _keep_original_areas(saved_board, board)
     before = (sx.dump(board)+'\n').encode()
     project = validation._json(project_files[Path(board_name).with_suffix('.kicad_pro').name])

@@ -1438,6 +1438,27 @@ class CombinedRouteTest(unittest.TestCase):
             with self.subTest(change=change), self.assertRaises(batch.REFUSE):
                 batch._geometry(board, self.project, self.ctx)
 
+    def test_changed_value_and_link_stop_before_the_auto_route_native_job(self):
+        base = Path(__file__).resolve().parents[1]/'examples/owned-placement-routing/source/owned-placement-ordinary'
+        doc = base.with_suffix('.kicad_pcb')
+        raw = doc.read_bytes()
+        files = {p.name:p.read_bytes() for p in (base.with_suffix('.kicad_sch'),base.with_suffix('.kicad_pro'))}
+        for change, reason in [('value','J1 has different values'),('link','Check symbol links for J1')]:
+            capture = sexpr.parse(raw.decode())
+            parts = sexpr.children(capture,'footprint')
+            for fp in parts:
+                fp[2:2] = [sexpr.one(capture,k) for k in ('version','generator','generator_version')]
+            if change=='value':
+                next(p for p in sexpr.children(parts[0],'property') if sexpr.unquote(p[1])=='Value')[2] = '"Changed"'
+            else:
+                sexpr.one(parts[0],'path')[1] = sexpr.one(parts[1],'path')[1]
+            live = sexpr.dump(capture).encode()
+            ctx = dict(self.ctx, document=str(doc), instance=str(doc)+'@42', revision_sha256=batch.validation._digest(live),
+                       saved_sha256={k:batch.validation._digest(v) for k,v in {**files,doc.name:raw}.items()})
+            request = dict(schema='copperpath.editor-request/1', request=batch.COMMANDS['all_missing'],context=ctx)
+            with self.subTest(change=change), self.assertRaisesRegex(batch.REFUSE,reason):
+                batch.check_route(Path('/unused'),files,doc.name,live,raw,request,cli=None,current=lambda: True)
+
     def test_saved_only_partial_via_span_and_absent_drill_refuse_before_any_native_job(self):
         self.add_through_vias()
         capture = deepcopy(self.board)

@@ -898,13 +898,6 @@ def _run(job, config, document, lane, worker_python, *, stock_cli):
             elif (advice := native_intent.local_board_advice(
                     message, context, continuing=request['previous'] is not None)) is not None:
                 step = advice
-                if (context['board_work']['footprint_mode'] == 'available'
-                        and context['object_counts']['footprints']):
-                    from . import footprint_transfer
-                    sheet = document.with_suffix('.kicad_sch')
-                    warning = footprint_transfer.link_advice(tree, sheet, saved_inputs()[sheet.name])
-                    if warning:
-                        step['summary'] = warning
             elif native_intent.PCB_MOVE in context['offered']:
                 try:
                     native_action.local_intent(message, selected['name'])
@@ -936,6 +929,22 @@ def _run(job, config, document, lane, worker_python, *, stock_cli):
                         step = dict(status='clarification', summary='The earlier conversation has limits that this command does not carry. '
                                     'Review those limits or start a fresh request for the new task.',
                                     parameters={}, command=None)
+                # Explicit inspections and requests take a shorter path than
+                # broad goals. Check the same capture before offering either.
+                link_check = (context['board_work']['footprint_mode'] == 'available'
+                              and context['object_counts']['footprints'])
+                route = step['command'] in native_action.AUTO_ROUTE_COMMANDS.values()
+                inspect = step['status']=='answered' and (task is None or task.get('operation') in
+                                                         (native_intent.BOARD_WORK, native_intent.AUTO_ROUTE))
+                if link_check and (inspect or route):
+                    from . import footprint_transfer
+                    sheet = document.with_suffix('.kicad_sch')
+                    warning = footprint_transfer.link_advice(tree,sheet,saved_inputs().get(sheet.name,b''),
+                                                               confirmed_only=route)
+                    if warning and route:
+                        step = dict(status='clarification',summary=warning,parameters={},command=None)
+                    elif warning:
+                        step['summary'] = warning
                 return publish(dict(result, provider='local', board_step=step,
                                     metrics=dict(request_count=0,cost_nano_usd=0,transport='local')))
         hold = None if phase == 'inspect' else native_intent.requested_reference_hold(
