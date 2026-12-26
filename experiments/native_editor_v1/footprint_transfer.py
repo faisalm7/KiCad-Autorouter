@@ -578,16 +578,33 @@ def summary(rows):
     return '\n'.join(lines)
 
 
+def _layout_edges(board):
+    shapes = [v for v in board[1:] if isinstance(v, list) and v and v[0] in ('gr_line','gr_rect','gr_arc')]
+    if any(single(v, 'layer') != 'Edge.Cuts' for v in shapes):
+        raise ValueError('Use a perimeter without arcs or line drawings on other layers for this placement.')
+    return shapes
+
+
+def _check_layout_shapes(board):
+    for kind, description in (('group','grouped objects'), ('generated','generated objects'),
+                              ('arc','curved tracks'), ('gr_poly','polygons'),
+                              ('gr_circle','circles'), ('gr_curve','curves')):
+        items = sx.children(board, kind)
+        if items:
+            layer = single(items[0],'layer')
+            location = f' on {layer}' if layer and layer.isprintable() and len(layer) <= 32 else ''
+            raise ValueError(f'Auto-place cannot yet preserve {description}{location} in this layout. '
+                             'Keep the existing design and use Update PCB from Schematic in KiCad.')
+
+
 def _addition_bounds(board):
     from . import footprint_placement as place, pcb_multi_route as multi
     if '${KICAD9_3DMODEL_DIR}' in sx.dump(board):
         raise ValueError('The project uses legacy 3D references. Update PCB from Schematic in KiCad '
                          'to keep the existing model paths safe when adding parts.')
-    if (single(board, 'version') != '20260206'
-            or any(sx.children(board,k) for k in ('net','arc','group','generated',
-                                                   'gr_arc','gr_poly','gr_circle','gr_curve'))):
-        raise ValueError('Adding parts needs a straight-edged KiCad 10 board without arcs or groups. '
-                         'Keep existing copper. Use Update PCB from Schematic for this design.')
+    _check_layout_shapes(board)
+    if single(board, 'version') != '20260206' or sx.children(board,'net'):
+        raise ValueError('Adding parts needs the current KiCad 10 board format with named nets.')
     tracks = sx.children(board,'segment')
     vias = sx.children(board,'via')
     if tracks or vias:
@@ -597,8 +614,7 @@ def _addition_bounds(board):
         multi._check_retained_items(board, layers, tracks, vias)
         for item in tracks + vias:
             place._copper(item, {}, layers)
-    edges = sx.children(board, 'gr_line') + sx.children(board, 'gr_rect')
-    return list(place._bounds(multi._straight_outline(edges, 0).outer))
+    return list(place._bounds(multi._straight_outline(_layout_edges(board), 0, corner_board=board).outer))
 
 
 def placement_input(board, refs):
@@ -717,7 +733,7 @@ def _existing_positions(saved, board, existing):
     def edges(tree):
         # KiCad sorts drawings when saving. Preserve multiplicity and every
         # field (including identity) independently of that storage order.
-        return Counter(sx.dump(row) for row in tree[1:] if row[0] in ('gr_line', 'gr_rect'))
+        return Counter(map(sx.dump, _layout_edges(tree)))
     if (len(old) != len(objects) or old.keys() != existing.keys() or edges(original) != edges(board)
             or any(_retained_part(old[k]) != _retained_part(existing[k]) for k in old)):
         raise ValueError('The existing parts, pads or edges differ from the saved board. '
@@ -855,8 +871,7 @@ def _legend_alternative(board, additions, report, *, envelopes=None, silk_rule=N
         return None
     pads = {single(pad, 'uuid') for fp in parts for pad in sx.children(fp, 'pad')}
     offsets, resolved = [], []
-    edges = [v for v in board if isinstance(v, list) and v[0] in ('gr_line', 'gr_rect')
-             and single(v, 'layer') == 'Edge.Cuts']
+    edges = _layout_edges(board)
     targets = {'silk_over_copper': pads,
                'silk_edge_clearance': {single(v, 'uuid') for v in edges},
                'silk_overlap': {single(v, 'uuid') for part in parts for v in sx.children(part, 'fp_line')
@@ -891,7 +906,7 @@ def _legend_alternative(board, additions, report, *, envelopes=None, silk_rule=N
                 continue
             if material is None:
                 from .pcb_multi_route import _straight_outline
-                material = _straight_outline(edges, 0)
+                material = _straight_outline(edges, 0, corner_board=board)
             target = _beside_new_part(fp, field, pose, material, occupied, envelopes, silk_rule)
             if target is None:
                 continue
@@ -931,8 +946,8 @@ def _first_layout_areas(saved, board):
     areas = sx.children(board, 'zone')
     if saved is not None:
         routing._keep_original_areas(routing.route.pcb._tree(saved), board)
-    elif areas:
-        raise ValueError('Save the board with its rule areas before requesting a layout.')
+    elif areas or sx.children(board, 'gr_arc'):
+        raise ValueError('Save the board with its rule areas and rounded corners before requesting a layout.')
     if areas:
         routing._track_areas(board, None)
         for area in areas:
@@ -969,15 +984,12 @@ def prepare(job, files, name, captured, request, cli, current, *, saved=None):
     if rows['additions']:
         if not isinstance(mechanics,dict):
             raise ValueError('Set the board outline, fixed interfaces and movement region before placing footprints.')
-        if ((not existing and (sx.children(board,'segment') or sx.children(board,'via')))
-                or any(sx.children(board,key) for key in ('arc','group','generated','gr_arc','gr_poly','gr_circle','gr_curve'))):
-            raise ValueError('This first layout supports an empty board or a straight-edged perimeter with cutouts. '
-                             'Existing copper, curves and groups need separate placement review.')
+        _check_layout_shapes(board)
+        if not existing and (sx.children(board,'segment') or sx.children(board,'via')):
+            raise ValueError('This board has copper without parts. Review it in KiCad before placing footprints.')
         area_count = _first_layout_areas(saved, board)
-        edges = sx.children(board, 'gr_line') + sx.children(board, 'gr_rect')
+        edges = _layout_edges(board)
         if edges:
-            if any(sx.one(row, 'layer') != ['layer', '"Edge.Cuts"'] for row in edges):
-                raise ValueError('This first layout supports straight lines and rectangles only on Edge.Cuts.')
             ids = [single(row, 'uuid') for row in edges]
             if len(set(ids)) != len(edges) or any(not validation.UUID.fullmatch(uid)
                                                   or not uuid.UUID(uid).int for uid in ids):
@@ -1107,6 +1119,8 @@ def prepare(job, files, name, captured, request, cli, current, *, saved=None):
         count = counts['error']
         title += f' The saved schematic has {count} ERC error{"s" if count != 1 else ""}.'
     details=summary(rows)
+    if placement and sx.children(board, 'gr_arc'):
+        details += '\nRounded corners preserved. New parts stay inside the lines joining each bend’s endpoints.'
     if legend_note:
         details += '\n\n' + legend_note
     if placement and checked_rows['retained_labels']:

@@ -3510,7 +3510,7 @@ def _corridor_edges(tree, layer, rules, *, retained_vias=(), via_bridge=False, g
                     or ('Edge.Cuts' in used and ['layer', '"Edge.Cuts"'] not in layers)):
                 return None
         if ['layer', '"Edge.Cuts"'] in layers:
-            if (node[0] != 'gr_rect' and not (grouped and node[0] == 'gr_line')
+            if (node[0] != 'gr_rect' and not (grouped and node[0] in ('gr_line', 'gr_arc'))
                     or len(layers) != 1 or len(outline) >= (32 if grouped else 1)
                     or not any(node is item for item in tree)):
                 return None

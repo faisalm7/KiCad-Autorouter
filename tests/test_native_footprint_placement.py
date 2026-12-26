@@ -305,6 +305,31 @@ class FootprintPlacementTests(unittest.TestCase):
         with self.assertRaisesRegex(ValueError, 'No sampled R1'):
             self.solve()
 
+    def test_placement_keeps_clear_of_the_chord_and_refuses_inexact_board_bounds(self):
+        from experiments.native_editor_v1 import footprint_transfer as transfer
+        for i,shape in enumerate(('arc(start 2 0)(mid .585786 .585786)(end 0 2)',
+                                  'line(start 2 0)(end 20 0)', 'line(start 20 0)(end 20 16)',
+                                  'line(start 20 16)(end 0 16)', 'line(start 0 16)(end 0 2)')):
+            self.board.append(sexpr.parse(f'(gr_{shape}(layer "Edge.Cuts")'
+                                          f'(uuid "10000000-0000-4000-8000-{i:012d}"))'))
+        original = deepcopy(self.board)
+        material = placement._check_outline(self.board[1:], tuple(mm(0,0,20,16)), board=self.board)
+        self.assertFalse(placement._on_material(material, [900000,900000,2400000,2400000], 0))
+        outcomes = self.solve()
+        self.assertTrue(outcomes)
+        for proposal in outcomes:
+            for box in proposal['envelopes_nm'].values():
+                self.assertTrue(placement._on_material(material,box,200000))
+        self.assertEqual(original,self.board)
+        self.board.append(['version','20260206'])
+        self.assertEqual(transfer._addition_bounds(self.board),mm(0,0,20,16))
+        self.assertEqual(transfer._first_layout_areas(sexpr.dump(self.board).encode(),self.board),0)
+        with self.assertRaisesRegex(ValueError,'Save the board'):
+            transfer._first_layout_areas(None,self.board)
+        sexpr.one(self.board[1],'mid')[1:] = ['.5','.5']
+        with self.assertRaisesRegex(ValueError,'placement bounds'):
+            transfer._addition_bounds(self.board)
+
     def test_first_layout_obeys_the_actual_contour_including_slots_and_reentrant_edges(self):
         perimeter = [(0,0),(8,0),(8,7),(10,7),(10,0),(20,0),(20,16),(0,16)]
         for a,b in zip(perimeter, perimeter[1:]+perimeter[:1]):

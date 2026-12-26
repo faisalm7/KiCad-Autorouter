@@ -385,37 +385,114 @@ def _registered_area(area):
     return area
 
 
+def _corner_identities(board, edges):
+    allowed = {id(row) for row in edges}
+    roots = {id(row) for row in board[1:]}
+    counts = Counter()
+    for row in route._walk(board):
+        if len(row) == 2 and row[0] == 'uuid' and isinstance(row[1], str):
+            counts[sx.unquote(row[1]).lower()] += 1
+        for field in sx.children(row, 'layers') + sx.children(row, 'layer'):
+            if (any(isinstance(v,str) and sx.unquote(v) == 'Edge.Cuts' for v in field[1:])
+                    and (id(row) not in allowed or id(row) not in roots
+                         or field != ['layer', '"Edge.Cuts"'])):
+                raise REFUSE('Rounded outlines require board-level edges. Check for footprint or multi-layer cutouts.')
+    for edge in edges:
+        uid = route.pcb._value(edge, 'uuid')
+        if not validation.UUID.fullmatch(uid) or not uuid.UUID(uid).int or counts[uid.lower()] != 1:
+            raise REFUSE('Rounded outlines need a unique KiCad ID on every edge.')
+
+
 def _keep_original_areas(saved, board):
     def areas(tree):
         return [_registered_area(row) for row in sx.children(tree, 'zone')]
     if areas(saved) != areas(board):
         raise REFUSE('The saved and open rule areas differ. Review the keepouts and save the board first.')
+    if any(sx.one(row, 'layer') == ['layer', '"Edge.Cuts"']
+           for tree in (saved, board) for row in sx.children(tree, 'gr_arc')):
+        def perimeter(tree):
+            rows = [row for row in tree[1:] if isinstance(row, list)
+                    and ['layer', '"Edge.Cuts"'] in sx.children(row, 'layer')]
+            _corner_identities(tree, rows)
+            return Counter(map(sx.dump, rows))
+        if perimeter(saved) != perimeter(board):
+            raise REFUSE('The rounded outline differs from the saved board. Review and save the edges first.')
 
 
 def _routing_outline(board, rules, layer='F.Cu'):
-    """One straight-sided perimeter and disjoint, strictly internal cutouts."""
+    """One perimeter, conservatively inside rounded corners, and straight internal cutouts."""
     rings = _track_areas(board, layer)
     # Feed just the edge reader a view without the separately checked
     # rule areas. Geometry, candidate and native proof use the whole board.
     boundary = [board[0], *(v for v in board[1:] if not isinstance(v, list) or v[:1] != ['zone'])]
     rows = route._corridor_edges(boundary, layer, rules, retained_vias=sx.children(board, 'via'), grouped=True)
     if not rows or len(rows) > 32:
-        raise REFUSE('Auto-route needs one closed Edge.Cuts perimeter with up to 32 straight edges including cutouts. '
-                     'Check for arcs, footprint edges or unsupported copper on the requested layer.')
+        raise REFUSE('Auto-route needs one closed Edge.Cuts perimeter with up to 32 edges including cutouts. '
+                     'Check for unsupported curves, footprint edges or copper on the requested layer.')
     gap = netclass._millimetres_to_nm(rules['min_copper_edge_clearance'], allow_zero=True)
-    return replace(_straight_outline(rows, gap), track_keepouts=rings)
+    return replace(_straight_outline(rows, gap, corner_board=board, placement=False), track_keepouts=rings)
 
 
-def _straight_outline(rows, gap):
+def _check_corners(arcs, outer, lines, placement):
+    """Prove the straight search polygon is a subset of the curved board.
+
+    Each minor cap lies beyond one supporting edge, inside the disk with
+    that chord as diameter. Disjoint disks keep caps from meeting. Neither
+    the search nor the final clearance check may use the extra material.
+    """
+    vertices = {p for edge in lines for p in edge}
+    disks = []
+    for a, mid, b in arcs:
+        side = geo.orient(a, b, mid)
+        dot = sum((u-m)*(v-m) for u, m, v in zip(a, mid, b))
+        if (a not in outer or b not in outer or not side or dot >= 0 or
+                any(geo.orient(a, b, v)*side >= 0 for v in vertices - {a, b})):
+            raise REFUSE('Use outward bends under 180° on the outside edge. Check for inward corners or curved slots.')
+        # Doubled coordinates keep odd-nanometre midpoints exact.
+        center = a[0]+b[0], a[1]+b[1]
+        radius2 = geo.point_sq(a, b)
+        for prior, prior2 in disks:
+            difference = geo.point_sq(center, prior) - radius2 - prior2
+            if difference <= 0 or difference**2 <= 4*radius2*prior2:
+                raise REFUSE('Rounded corners are too close to verify separately. Review the outline in KiCad.')
+        disks.append((center, radius2))
+        # KiCad rounds the inferred centre and clamps large radii. Stay
+        # well away from collinear, semicircular and integer-limit cases.
+        x, y = mid[0]-a[0], mid[1]-a[1]
+        u, v = b[0]-a[0], b[1]-a[1]
+        scale = 2*(x*v-y*u)
+        r = x*x+y*y
+        offsets = (r*v-radius2*y, radius2*x-r*u)
+        square = sum(d*d for d in offsets)
+        bound = 1_000_000_000 * abs(scale)
+        if (min(r, geo.point_sq(mid, b)) < 1000**2 or not -dot <= 4*abs(side) <= -8*dot
+                or square > bound**2):
+            raise REFUSE('Check the rounded corner. Use a distinct bend with a well-defined centre and radius.')
+        for i, delta in enumerate(offsets):
+            axis = a[i]*scale+delta
+            if abs(axis) > bound or any(abs(p[i]) > 1_000_000_000 for p in (a, mid, b)):
+                raise REFUSE('The rounded corner is outside the supported KiCad coordinate range.')
+            if placement:
+                # Placement displays a size. The full circle must fit the
+                # vertex bounds at nm resolution, independent of sweep.
+                lo, hi = min(p[i] for p in outer), max(p[i] for p in outer)
+                space = min(axis-lo*scale, hi*scale-axis) if scale > 0 else min(lo*scale-axis, axis-hi*scale)
+                if space < 0 or (2*space+abs(scale))**2 <= 4*square:
+                    raise REFUSE('A rounded corner may extend beyond the placement bounds. Check the outline in KiCad.')
+
+
+def _straight_outline(rows, gap, *, corner_board=None, placement=True):
     """Shared board material for route clearance and footprint envelopes."""
     from . import footprint_placement as place
     if not rows or len(rows) > 32:
         raise REFUSE('Use a closed perimeter with at most 32 edges including cutouts.')
-    lines = []
+    lines, arcs = [], []
     for row in rows:
-        if row[0] not in ('gr_line', 'gr_rect') or sx.one(row, 'layer') != ['layer', '"Edge.Cuts"']:
+        arc = row[0] == 'gr_arc' and corner_board is not None
+        if (not arc and row[0] not in ('gr_line', 'gr_rect')) or sx.one(row, 'layer') != ['layer', '"Edge.Cuts"']:
             raise REFUSE('Use straight lines or unfilled rectangles on Edge.Cuts.')
-        place._fields(row, 1, {'start', 'end', 'stroke', 'width', 'locked', 'layer', 'uuid', 'fill'}, 'Edge.Cuts')
+        keys = {'start', 'end', 'stroke', 'width', 'locked', 'layer', 'uuid', 'fill'}
+        place._fields(row, 1, keys | {'mid'} if arc else keys, 'Edge.Cuts')
         if sx.one(row, 'fill') not in (None, ['fill', 'no'], ['fill', 'none']):
             raise REFUSE('Filled Edge.Cuts shapes are unsupported. Review the perimeter in KiCad.')
         a, b = place._point(row, 'start'), place._point(row, 'end')
@@ -423,6 +500,10 @@ def _straight_outline(rows, gap):
             lines.extend(geo.edges(place._corners(route._box(a, b, 0))))
         else:
             lines.append((a, b))
+            if arc:
+                arcs.append((a, place._point(row, 'mid'), b))
+    if arcs:
+        _corner_identities(corner_board, rows)
     if len(lines) > 32:
         raise REFUSE('Use at most 32 perimeter and cutout edges together.')
     pending, rings = lines.copy(), []
@@ -444,6 +525,8 @@ def _straight_outline(rows, gap):
     if depth.count(0) != 1 or max(depth) > 1:
         raise REFUSE('Use one board perimeter with separate internal cutouts. Islands inside cutouts are unsupported.')
     outer = rings.pop(depth.index(0))
+    if arcs:
+        _check_corners(arcs, outer, lines, placement)
     return _Outline(outer, tuple(rings), tuple(lines), gap)
 
 
@@ -2225,6 +2308,8 @@ def check_route(job, project_files, board_name, captured, saved_pcb, request, *,
     warning_word = 'warning' if findings['warnings'] == 1 else 'warnings'
     findings['summary'] = (f'{status} {_copper_summary(start, remaining, len(segments), finished, tracks, vias, ctx["layer"])} '
                            f'{findings["warnings"]} inherited PCB {warning_word}. Saved schematic: {sheet["summary"]}.')
+    if any(sx.one(row, 'layer') == ['layer', '"Edge.Cuts"'] for row in sx.children(board, 'gr_arc')):
+        findings['summary'] += '\nRounded corners preserved. New tracks stay inside the lines joining their endpoints.'
     if outer:
         for side, color in (('F.Cu', 'Orange · front'), ('B.Cu', 'Cyan · back')):
             names = sorted({s['net'] for s in segments if s['layer'] == side})

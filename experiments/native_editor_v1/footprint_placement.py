@@ -1,4 +1,4 @@
-"""Read-only placement proposals for front footprints on a straight-sided KiCad PCB.
+"""Read-only placement proposals for front footprints on a bounded KiCad PCB.
 
 All coordinates, distances and calculations are in integer nanometres. A pose
 uses KiCad's footprint origin. The physical envelope encloses the entire closed,
@@ -393,11 +393,11 @@ def _keepout(row, *, routing=False):
     return tuple(_simple_contour(list(geometry.edges(vertices))))
 
 
-def _check_outline(edges, outline):
+def _check_outline(edges, outline, *, board=None):
     if not edges:
         return  # The reviewed mechanics supplies the outline with a new board.
     from .pcb_multi_route import _straight_outline
-    material = _straight_outline(edges, 0)
+    material = _straight_outline(edges, 0, corner_board=board)
     actual = _bounds(material.outer)
     if actual != outline:
         x, y, x2, y2 = actual
@@ -478,7 +478,7 @@ def _board_context(board, outline):
         else:
             _require(kind.startswith('gr_') and pcb._value(row, 'layer') in PASSIVE_LAYERS and not _locked(row),
                      f'Board item {kind} requires a separate placement check.')
-    return parts, copper, keepouts, codes, _check_outline(edges, outline)
+    return parts, copper, keepouts, codes, _check_outline(edges, outline, board=board)
 
 
 def _mechanics(footprints, request, limit):

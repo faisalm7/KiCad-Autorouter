@@ -55,8 +55,10 @@ class FirstLayoutAreas(unittest.TestCase):
         legacy = sexpr.parse('(model "${KICAD9_3DMODEL_DIR}/part.step")')
         with self.assertRaisesRegex(ValueError,'legacy 3D'):
             check(board+[legacy],parts)
-        for extra in (['gr_arc'],['group']):
-            with self.assertRaisesRegex(ValueError,'without arcs'):
+        for extra, reason in ((['gr_arc'],'without arcs'), (['group'],'grouped objects'),
+                              (['gr_circle',['layer','"F.SilkS"']],'circles on F.SilkS'),
+                              (['arc',['layer','"B.Cu"']],'curved tracks on B.Cu')):
+            with self.assertRaisesRegex(ValueError,reason):
                 check(board+[extra],parts)
         with self.assertRaises(ValueError):
             check(board+[['via']],parts)

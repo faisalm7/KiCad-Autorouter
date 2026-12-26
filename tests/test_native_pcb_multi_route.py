@@ -1369,6 +1369,64 @@ class CombinedRouteTest(unittest.TestCase):
         self.assertFalse(batch._too_close(*args, 7))
         self.assertFalse(batch._too_close((0, 7), (20, 7), (10, 0), (20, 0), 7))
 
+    def test_outward_corner_is_only_shrunk_in_search_and_never_in_delivery(self):
+        self.board.remove(sexpr.one(self.board,'gr_rect'))
+        for i,shape in enumerate(('arc(start 0 2)(mid 0.585786 0.585786)(end 2 0)',
+                                  'line(start 2 0)(end 12 0)', 'line(start 12 0)(end 12 10)',
+                                  'line(start 12 10)(end 0 10)', 'line(start 0 10)(end 0 2)',
+                                  'rect(start 10 7)(end 11 8)')):
+            self.board.append(sexpr.parse(f'(gr_{shape}(layer "Edge.Cuts")(uuid "{uid(50+i)}"))'))
+        original = deepcopy(self.board)
+        rules = self.project['board']['design_settings']['rules']
+        material = batch._routing_outline(self.board, rules)
+        self.assertFalse(material.contains((900000,900000)))  # within actual arc, outside chord
+        self.assertTrue(material.contains((2000000,2000000)))
+        self.assertFalse(material.contains((10500000,7500000)))
+        with self.assertRaises(batch._EdgeConflict):
+            material.verify([dict(start=(1100000,1100000), end=(3500000,1100000), width=200000)])
+        geometry = self.geometry()
+        tracks,joins,after,_,_ = batch._solve(geometry,self.ctx,lambda:True)
+        self.assertEqual(len(joins),2)
+        self.assertEqual(after['Keep'],[[uid(5),uid(6)]])
+        material.verify(tracks)
+        candidate = batch._candidate(sexpr.dump(self.board).encode(),geometry[0],tracks)
+        self.assertEqual(sexpr.parse(candidate.decode())[:-len(tracks)],original)
+        self.assertEqual(self.board,original)
+        for layer in ('layer "Edge.Cuts"', 'layers "F.Fab" "Edge.Cuts"'):
+            saved = deepcopy(original)
+            sexpr.children(saved,'footprint')[0].append(sexpr.parse(
+                f'(fp_circle(center 4 4)(end 5 4)({layer}))'))
+            with self.assertRaisesRegex(ValueError, 'footprint or multi-layer'):
+                batch._keep_original_areas(saved,self.board)
+        arc = sexpr.one(self.board,'gr_arc')
+        for mid in (['2','2'], ['1','1'], ['-1','-1']):
+            sexpr.one(arc,'mid')[1:] = mid
+            with self.assertRaises(ValueError):
+                self.geometry()
+        sexpr.one(arc,'mid')[1:] = ['0.59','0.59']
+        with self.assertRaisesRegex(ValueError, 'rounded outline differs'):
+            batch._keep_original_areas(original,self.board)
+        for other in (51,7,1):
+            sexpr.one(arc,'uuid')[1] = f'"{uid(other).upper()}"'
+            with self.assertRaisesRegex(ValueError, 'unique'):
+                self.geometry()
+
+    def test_corner_caps_cannot_meet_or_remove_material_inside_a_cutout(self):
+        def p(x, y):
+            return x*1_000_000, y*1_000_000
+        outer = (p(0,4),p(4,0),p(5,0),p(9,4),p(9,9),p(0,9))
+        lines = list(batch.geo.edges(outer))
+        arcs = [(p(0,4),p(1,1),p(4,0)), (p(5,0),p(8,1),p(9,4))]
+        with self.assertRaisesRegex(ValueError,'too close'):
+            batch._check_corners(arcs,outer,lines,False)
+        slot = (p(3,5),p(5,3),p(6,6))
+        with self.assertRaisesRegex(ValueError,'outward'):
+            batch._check_corners([(p(3,5),p(3,4),p(5,3))], outer, lines+list(batch.geo.edges(slot)),False)
+        shallow = (p(0,0),p(100,50),p(100,80),p(0,80))
+        with self.assertRaisesRegex(ValueError,'centre and radius'):
+            batch._check_corners([(p(0,0),(50000000,24999999),p(100,50))],
+                                 shallow,list(batch.geo.edges(shallow)),False)
+
     def test_outline_refuses_open_touching_external_nested_and_malformed_features(self):
         self._notch()
         original = deepcopy(self.board)
