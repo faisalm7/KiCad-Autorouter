@@ -13,6 +13,23 @@ from autorouter import sexpr as sx, schematic_classes as fields
 TWO_PIN_PASSIVES = frozenset(('Device:R', 'Device:C', 'Device:L', 'Device:Fuse', 'Device:FerriteBead'))
 
 
+def supply_requirements(part, component, roles):
+    """Attach a specific manufacturer requirement only to the reviewed package and pin map."""
+    library, value, _ = part
+    if (library != 'MCU_ST_STM32F1:STM32F103C8Tx' or value != 'STM32F103C8Tx'
+            or component.get('footprint') != 'Package_QFP:LQFP-48_7x7mm_P0.5mm'
+            or set(roles) != {str(i) for i in range(1,49)}):
+        return {}
+    required = {'8':'VSSA', '9':'VDDA', '23':'VSS', '35':'VSS', '47':'VSS',
+                '24':'VDD', '36':'VDD', '48':'VDD'}
+    if any(roles[n][0]!=name or roles[n][1].removesuffix('+no_connect') not in ('power_in','passive')
+                   for n,name in required.items()):
+        return {}
+    note = ('STM32F103C8 · ST requires every VSS, VSSA, VDD and VDDA pin to be connected. '
+            'See DS5319 Rev 20, pp. 26 and 37. Confirm the fitted device and intended rails.')
+    return dict.fromkeys(required,note)
+
+
 def supply_branches(net, parts, kinds):
     """First neighbours beyond a passive. Never merge nets or infer current direction."""
     members = defaultdict(list)

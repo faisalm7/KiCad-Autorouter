@@ -6,6 +6,23 @@ from experiments.native_editor_v1 import component_review as review
 
 
 class ComponentReview(unittest.TestCase):
+    def test_supply_warning_requires_the_declared_device_package_and_roles(self):
+        part = ('MCU_ST_STM32F1:STM32F103C8Tx','STM32F103C8Tx','stamp')
+        comp = dict(footprint='Package_QFP:LQFP-48_7x7mm_P0.5mm')
+        roles = {str(i):('IO','input') for i in range(1,49)}
+        for n in ('23','35','47'):
+            roles[n]=('VSS','passive+no_connect')
+        roles['23']=('VSS','power_in+no_connect')
+        for n in ('24','36','48'):
+            roles[n]=('VDD','power_in')
+        roles.update({'8':('VSSA','power_in'),'9':('VDDA','power_in')})
+        self.assertIn('DS5319',review.supply_requirements(part,comp,roles).get('23'))
+        self.assertIsNone(review.supply_requirements(part,comp,roles).get('2'))
+        self.assertIsNone(review.supply_requirements(part,{},roles).get('23'))
+        self.assertIsNone(review.supply_requirements((part[0],'Other','stamp'),comp,roles).get('23'))
+        roles['47']=('VDD','passive')
+        self.assertIsNone(review.supply_requirements(part,comp,roles).get('23'))
+
     def test_can_branch_depends_on_actual_passive_contacts_and_pin_roles(self):
         from collections import defaultdict
         driver = 'U37'

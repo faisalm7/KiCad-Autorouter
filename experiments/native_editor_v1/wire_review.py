@@ -547,6 +547,22 @@ def _other_ends(pairs, pins, markers, graph, junctions, points, opens, branches=
     return result
 
 
+def _effective_pin(pin, number, alternates):
+    if number in alternates:
+        # SCH_PIN::GetType changes with the active alternate. The
+        # contact and physical pin number remain those of the pin.
+        name = alternates[number]
+        alt, = [v for v in sx.children(pin, 'alternate')
+                if fields._atom(v[1], 'alternate') == name]
+        if not name or len(alt) != 4 or alt[2] not in (*check.DRIVER_TYPES, 'no_connect'):
+            raise ValueError('Unknown pin alternate.')
+        kind = alt[2]
+    else:
+        name = fields._atom(sx.one(pin, 'name')[1], 'pin name')
+        kind = pin[1]
+    return name, kind
+
+
 def _symbol_contacts(item, lib, project, path):
     """Resolve only explicit unit, pin, default style and instance identities."""
     from autorouter import schematic_hierarchy as hierarchy
@@ -613,18 +629,7 @@ def _symbol_contacts(item, lib, project, path):
                     dy = -dy
                 else:
                     dx = -dx
-            if number in alternates:
-                # SCH_PIN::GetType changes with the active alternate. The
-                # contact and physical pin number remain those of the pin.
-                name = alternates[number]
-                alt, = [v for v in sx.children(pin, 'alternate')
-                        if fields._atom(v[1], 'alternate') == name]
-                if not name or len(alt) != 4 or alt[2] not in (*check.DRIVER_TYPES, 'no_connect'):
-                    raise ValueError('Unknown pin alternate.')
-                kind = alt[2]
-            else:
-                name = fields._atom(sx.one(pin, 'name')[1], 'pin name')
-                kind = pin[1]
+            name, kind = _effective_pin(pin,number,alternates)
             if not name.isprintable() or len(name)>64 or not re.fullmatch('[a-z_]{1,24}',kind):
                 raise ValueError('Check pin name and type.')
             suffix = '' if name in ('', '~', number) else ' · ' + name
@@ -1912,7 +1917,7 @@ def _saved_feed(index, parts, pins, roles, net):
     return notes, rows, checks
 
 
-def _verified_roles(index, parts, pins, trees):
+def _verified_roles(index, parts, pins, trees, *, supply_ref=None):
     """Compare placed, embedded and exported pin declarations once per requested part."""
     from autorouter import schematic_hierarchy as hierarchy
     instances, libraries = defaultdict(list), defaultdict(list)
@@ -1933,12 +1938,23 @@ def _verified_roles(index, parts, pins, trees):
             lib, = libraries[part['file'],library]
             declared = index['assembly'][key]
             contact = pins[key]
+            placed = sx.children(symbol,'pin')
+            alternates = {fields._atom(p[1],'pin'):fields._single(p,'alternate') for p in placed
+                          if sx.one(p,'alternate') is not None}
+            # Opt in for the queried part only. An alternate never qualifies
+            # another generator, converter, regulator or design change.
+            if alternates:
+                ids = {fields._uuid(fields._single(p,'uuid')).lower() for p in placed}
+                if (key!=supply_ref or len(placed)!=len(contact) or len(ids)!=len(placed)
+                        or '00000000-0000-0000-0000-000000000000' in ids
+                        or {fields._atom(p[1],'pin') for p in placed}!=set(contact)
+                        or sx.one(symbol,'convert') or key in index.get('unresolved',())):
+                    raise ValueError
             if (not declared or declared.get('fit_review') or {'dnp','exclude_from_bom'}.intersection(declared['flags'])
                     or part['path'] != declared['path'] or part['path'].split('/')[-1] != uid
                     or sx.one(symbol,'lib_name') or sx.one(symbol,'variant')
                     or fields._single(symbol,'lib_id') != library
                     or sx.one(symbol,'body_style') not in (None,['body_style','1'])
-                    or any(sx.one(pin,'alternate') for pin in sx.children(symbol,'pin'))
                     or sorted(part['pins']) != sorted(contact)
                     or hierarchy._definition(lib,drawing_only=True)['units'] != {1:set(contact)}):
                 raise ValueError
@@ -1946,9 +1962,9 @@ def _verified_roles(index, parts, pins, trees):
             for unit in sx.children(lib,'symbol'):
                 for pin in sx.children(unit,'pin'):
                     number = fields._atom(sx.one(pin,'number')[1],'number')
-                    name = fields._atom(sx.one(pin,'name')[1],'function')
+                    name, actual = _effective_pin(pin,number,alternates)
                     net, label, kind = contact[number]
-                    if (number in checked or kind not in (pin[1],pin[1]+'+no_connect')
+                    if (number in checked or kind not in (actual,actual+'+no_connect')
                             or label not in (name,name+'_'+number) and not (name=='~' and not label)
                             or not name.isprintable() or len(name)>64):
                         raise ValueError
@@ -1963,17 +1979,19 @@ def _verified_roles(index, parts, pins, trees):
     return roles
 
 
-def _saved_power(index, parts, pins, trees, ref, focus=None):
+def _saved_power(index, parts, pins, trees, ref, focus=None, *, boards=()):
     """Cross-sheet observations of declared pin roles, without inferring actual drive."""
-    roles = _verified_roles(index, parts, pins, trees)
+    roles = _verified_roles(index, parts, pins, trees, supply_ref=ref)
     selected = roles(ref)
     if not selected:
         raise ValueError(f'Check {ref} in KiCad. Need one populated unit with matching saved and exported pins.')
     rails = defaultdict(list)
     if focus and (not check._literal_pin(index['components'][ref]['pins'],focus) or focus not in selected):
         raise ValueError(f'No unique exported pin {ref}.{focus}. Check the number in KiCad.')
+    required = components.supply_requirements(parts[ref],index['components'][ref],selected)
     for number, (name, kind) in selected.items():
-        if focus == number or not focus and kind in ('power_in','power_in+no_connect'):
+        if focus == number or not focus and (kind in ('power_in','power_in+no_connect')
+                                             or number in required and kind=='passive+no_connect'):
             rails[pins[ref][number][0]].append(number)
     if not rails:
         return [dict(title=f'{ref} · no declared power inputs', note='Check the symbol pin types and datasheet.',
@@ -1981,9 +1999,45 @@ def _saved_power(index, parts, pins, trees, ref, focus=None):
     if len(rails)>12:
         raise ValueError(f'Ask about one pin at a time, for example “What drives {ref}.{next(iter(selected))}?”')
     reports = []
+    open_pads = None
     for net, targets in rails.items():
         if len(targets)>24:
             raise ValueError(f'Ask “What drives {ref}.{targets[0]}?” to focus on one terminal.')
+        if any(selected[n][1].endswith('+no_connect') for n in targets):
+            opened = sorted(n for n, role in selected.items()
+                            if role[1].endswith('+no_connect') and pins[ref][n][0]==net)
+            if len(opened)>24:
+                raise ValueError('Review the full no-connect group in KiCad.')
+            if open_pads is None:
+                open_pads = {}
+                if len(boards)==1:
+                    from . import signal_links as sl
+                    try:
+                        if len(trees)!=1 or not sl._verified_root_paths(next(iter(trees.values())),
+                                                                       next(iter(trees)),index['components']):
+                            raise ValueError
+                        lands,_ = sl.saved_endpoint_labels(index,boards[0],{ref:selected})
+                        open_pads = lands[ref]
+                    except (ValueError,LookupError,TypeError,AttributeError):
+                        pass
+            rows = []
+            for n in opened:
+                name,kind = selected[n]
+                note = f'{ref}.{n} · {name} · {kind.split("+")[0].replace("_"," ")}'
+                if open_pads:
+                    note += ' · PCB label '+(open_pads[n] or 'unassigned')
+                rows.append(note)
+            details = 'PCB pad labels only. Continuity unchecked.' if open_pads else 'PCB assignments unverified.'
+            power = any(selected[n][1]=='power_in+no_connect' for n in opened)
+            caution = ('Power input marked unconnected. Check the required supply and return pins before use.'
+                       if power else 'Contact marked unconnected. Verify the intended pin function.')
+            warnings = [caution]
+            warnings.extend(dict.fromkeys(required[n] for n in opened if n in required))
+            rows.append('Review the symbol and net labels, then synchronize and check the PCB. No connection inferred.')
+            reports.append((-1, dict(title=f'{ref} · {selected[targets[0]][0]} · no-connect',
+                           note='\n'.join([*warnings,'Schematic group · '+net,details]),
+                           checks=warnings,rows=rows,joined=False)))
+            continue
         summary, warnings, details, review_role = _rail_roles(index, parts, roles, net, ref, targets)
         if any(selected[n][1] not in summary for n in targets):
             warnings.append('Selected contact marked open or role unavailable. Check its no-connect marker.')
@@ -2461,6 +2515,9 @@ def _saved_component(index, pins, question, *, sections=None):
             return label + ' · assignment unresolved'
         return label + (' · do not populate' if 'dnp' in part['flags'] else '')
 
+    def marked(ref, pin):
+        return pins[ref][pin][2].endswith('no_connect')
+
     if question[0] == 'divider':
         ref = question[1]
         locate(ref, None)
@@ -2477,6 +2534,8 @@ def _saved_component(index, pins, question, *, sections=None):
     if len(question)==2:
         other,num = question[1]
         locate(other,num)
+        if marked(ref,pin) or marked(other,num):
+            raise ValueError('Check the no-connect pin in KiCad before comparing these pins.')
         a,b = pins[ref][pin][0],pins[other][num][0]
         return [dict(title='Same schematic net' if a == b else 'Different schematic nets',
                      note='Net assignments only.',
@@ -2485,6 +2544,10 @@ def _saved_component(index, pins, question, *, sections=None):
                   for r,n in ((ref,pin),(other,num)))]
     if pin:
         net = pins[ref][pin][0]
+        if marked(ref,pin):
+            caution = 'No-connect in KiCad. Check the pin and intended wiring before relying on this designation.'
+            return [dict(title=display(ref,pin),note=place(ref),checks=[caution],
+                         rows=[caution,'Export group · '+net],joined=False)]
         peers = [(r,n) for r,n in index['nets'][net] if (r,n)!=(ref,pin)]
         by_page = defaultdict(list)
         for r,n in peers:
@@ -2501,6 +2564,9 @@ def _saved_component(index, pins, question, *, sections=None):
     entries = []
     for k in sorted(owner['pins'],key=lambda x:(int(x) if x.isdigit() else -1,x)):
         locate(ref,k)
+        if marked(ref,k):
+            entries.append(f'{display(ref,k)} · no-connect in KiCad')
+            continue
         net = pins[ref][k][0]
         others = [r+'.'+n for r,n in index['nets'][net] if (r,n)!=(ref,k)]
         hint = (', '.join(others) if 0<len(others)<=3 else f'{len(others)} other exported pins')
@@ -2638,7 +2704,7 @@ def check_hierarchy(project, result, request, job, cli, *, part=False, board_evi
                 _terminal_sections(closure,units,pins,question[1:])
                 return _compare_paths(index,parts,pins,closure[0],*question[1:])
             if power:
-                return _saved_power(index,parts,pins,closure[0],*question[1:])
+                return _saved_power(index,parts,pins,closure[0],*question[1:],boards=boards)
 
             def load(ref, stray=None):
                 signals = []

@@ -541,6 +541,64 @@ class RootSignals(unittest.TestCase):
         with self.assertRaises(ValueError):
             ask()
 
+    def test_supply_query_can_resolve_explicit_alt_pins_without_qualifying_other_tools(self):
+        lib = '(alternate "RX" input line)'
+        text = (f'(kicad_sch(lib_symbols(symbol "Demo:Chip"(symbol "Chip_1_1"'
+                f'(pin power_in line(name "VSS")(number "2"))(pin bidirectional line(name "A"){lib}(number "3")))))'
+                f'(symbol(lib_id "Demo:Chip")(uuid "{uid(2)}")(pin "2"(uuid "{uid(3)}"))'
+                f'(pin "3"(uuid "{uid(4)}")(alternate "RX"))))')
+        ix = dict(components={'IC1':dict(file='s',sheet='/',path='/'+uid(2),pins=['2','3'])},
+                  assembly={'IC1':dict(path='/'+uid(2),flags=[])},unresolved=[],
+                  nets={'O':[['IC1','2']], 'SIG':[['IC1','3']]})
+        parts = {'IC1':('Demo:Chip','Thing',uid(2))}
+        pins = {'IC1':{'2':('O','VSS','power_in+no_connect'),'3':('SIG','RX_3','input')}}
+        def read(t=text, pin=None):
+            return review._saved_power(ix,parts,pins,{'s':sx.parse(t)},'IC1',pin)[0]
+        self.assertFalse(review._verified_roles(ix,parts,pins,{'s':sx.parse(text)})('IC1'))
+        self.assertIn('power input marked',read()['note'].lower())
+        self.assertIn('PCB assignments unverified',read()['note'])
+        self.assertIn('RX',str(read(pin='3')['rows']))
+        for changed in (text.replace(lib,lib*2),text.replace(lib,''),text.replace('RX','Rx',1),
+                        text.replace('input','output'),text.replace(uid(3),uid(4)),
+                        text.replace('(pin "2"','(pin "3"'),text.replace('RX','ALT')):
+            with self.assertRaises(ValueError):
+                read(changed)
+        for label,kind in [('A','input'),('RX','passive'),('RX_2','input')]:
+            pins['IC1']['3']=('SIG',label,kind)
+            with self.assertRaises(ValueError):
+                read()
+        for query in ('IC1','IC1.2'):
+            group = review._saved_component(ix,pins,review._saved_question(query))[0]
+            self.assertIn('no-connect',str(group['rows']).lower())
+        with self.assertRaises(ValueError):
+            review._saved_component(ix,pins,(('IC1','2'),('IC1','3')))
+
+    def test_marked_passive_supply_pin_in_a_separate_group_is_still_reported(self):
+        from unittest.mock import patch
+        from experiments.native_editor_v1 import signal_links as sl
+        stamp = uid(1)
+        comp = dict(file='S',sheet='/',path='/'+stamp,pins=['1','2','3'])
+        index = dict(sheets=1,components={'U1':comp},unresolved=[],nets={
+            'VCC':[['U1','1']], 'N':[['U1','2']], 'NC':[['U1','3']]})
+        contacts = {'U1':{'1':('VCC','VIN','power_in'), '2':('N','RET','passive+no_connect'),
+                          '3':('NC','IO','passive+no_connect')}}
+        roles = lambda ref: {n:entry[1:] for n,entry in contacts[ref].items()}
+        symbol = ['symbol',['uuid',stamp]]
+        root = ['kicad_sch',symbol,['wire',['uuid',stamp]]]
+        with patch.object(review,'_verified_roles',return_value=roles), patch.object(
+                review.components,'supply_requirements',return_value={'2':'Verify this return.'}), patch.object(
+                sl,'saved_endpoint_labels',return_value=({'U1':{'2':'return'}},{})) as labels:
+            def ask():
+                return review._saved_power(index,{'U1':('Demo:Part','Part',stamp)},contacts,
+                                           {'S':root},'U1',boards=[[]])
+            groups = ask()
+            self.assertEqual([g['title'] for g in groups],['U1 · RET · no-connect','VCC'])
+            self.assertIn('Verify this return.',groups[0]['checks'])
+            self.assertIn('PCB assignments unverified',groups[0]['note'])
+            labels.assert_not_called()
+            root.pop()
+            self.assertIn('PCB label return',str(ask()[0]['rows']))
+
     def test_hierarchy_lookup_keeps_missing_and_ambiguous_ownership_visible(self):
         index = dict(components={'IC7':dict(pins=['12'],sheet='/A/',file='child.kicad_sch'),
                                  'J3':dict(pins=['A1'],sheet='/B/',file='b.kicad_sch')},

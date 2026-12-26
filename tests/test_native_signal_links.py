@@ -39,6 +39,7 @@ class SignalLinks(unittest.TestCase):
             self.assertIn('conditional',links.termination_review(index,t,t,'a','id'))
             self.assertFalse(links.termination_review(index,t,t,'a','other'))
             for changed in (raw.replace('Pin_2','Pin_1'),raw.replace('passive','input',1),
+                            raw.replace('Enable','Other'),raw.replace('SN65HVD230','SN65HVD231'),
                             raw.replace('(property "Value" "120")','(property "Value" "120")(property "DNF" "yes")')):
                 changed = sx.parse(changed)
                 self.assertIn('held',links.termination_review(index,changed,t,'a','id')[0])

@@ -1485,6 +1485,7 @@ def _checked_branch_fields(index, fp, key, leg):
     actual = _assembly_fields(fp)
     if (not actual or _uncertain_fit(fp) or actual['order_fields'] is None or actual['aliases']
             or _linked_value(fp,False,passive=key == leg) != actual['value']
+            or actual['value'] != index['assembly'][key]['value']
             or actual['order_fields'] != index['assembly'][key]['order_fields']):
         raise ValueError
 
@@ -2705,10 +2706,10 @@ def _pad_inventory(tree, *, numbered_only=False, export_marks=False, unnumbered=
     return result, padless, assignments, frozenset(ambiguous), holes
 
 
-def connector_endpoints(index, tree, ends):
-    """Read selected connector pads only. No continuity or complete-net verdict."""
+def saved_endpoint_labels(index, tree, roles):
+    """Read selected numbered pads only. No continuity or complete-net verdict."""
     from . import pcb_route_worker as route
-    if sx.children(tree,'variant'):
+    if index['sheets']!=1 or sx.children(tree,'variant'):
         raise ValueError(UNAVAILABLE)
     other = Counter()
     inventory,_,pads,ambiguous,_ = _pad_inventory(tree,numbered_only=True,export_marks=True,unnumbered=other)
@@ -2716,8 +2717,8 @@ def connector_endpoints(index, tree, ends):
         raise ValueError(UNAVAILABLE)
     paths = Counter(single(fp,'path').casefold() for fp in sx.children(tree,'footprint') if sx.one(fp,'path'))
     by_ref = {route._footprint_reference(fp):fp for fp in sx.children(tree,'footprint')}
-    changes = []
-    for ref,assignments in ends.items():
+    labels = {}
+    for ref,assignments in roles.items():
         fp = by_ref[ref]
         source = index['components'][ref]
         path = single(fp,'path')
@@ -2727,11 +2728,23 @@ def connector_endpoints(index, tree, ends):
                 or inventory[ref][1]!=assignments.keys() or _assembly_fields(fp)['flags']!=index['assembly'][ref]['flags']):
             raise ValueError(UNAVAILABLE)
         _checked_branch_fields(index,fp,ref,None)
+        labels[ref] = {}
         for pad in sx.children(fp,'pad'):
             n = sx.unquote(pad[1])
-            if single(pad,'pinfunction') not in ('Pin_'+n,'Pin_'+n+'_'+n) or single(pad,'pintype')!='passive':
+            name,kind = assignments[n]
+            if single(pad,'pinfunction') not in (name,name+'_'+n) or single(pad,'pintype')!=kind:
                 raise ValueError(UNAVAILABLE)
             (_,_,net), = pads[ref,n]
+            labels[ref][n] = net
+    return labels, other
+
+
+def connector_endpoints(index, tree, ends):
+    roles = {ref:{n:('Pin_'+n,'passive') for n in assignments} for ref,assignments in ends.items()}
+    labels,other = saved_endpoint_labels(index,tree,roles)
+    changes = []
+    for ref,assignments in ends.items():
+        for n,net in labels[ref].items():
             if net!=assignments[n]:
                 changes.append(f'{ref}.{n} · PCB {net or "unassigned"}, schematic {assignments[n]}')
     if changes:
