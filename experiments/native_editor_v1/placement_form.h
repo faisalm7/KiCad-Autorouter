@@ -180,6 +180,33 @@ inline std::array<NM, 4> ReadOutline( const std::array<wxTextCtrl*, 4>& fields )
     return box;
 }
 
+// One or two permitted orientations. Preserve the existing default pair
+// and the per-part search budget. Equal entries represent a single angle.
+inline constexpr std::array<std::pair<int,int>, 10> MOVE_ANGLES{{
+    { 0, 0 }, { 90, 90 }, { 0, 90 }, { -90, -90 }, { 180, 180 },
+    { 0, 180 }, { 90, -90 }, { 0, -90 }, { 90, 180 }, { -90, 180 }
+}};
+
+inline json AllowedAngles( size_t index )
+{
+    const auto [a,b] = MOVE_ANGLES.at( index );
+    return a == b ? json::array( { a } ) : json::array( { a,b } );
+}
+
+inline int AngleChoice( const json& angles )
+{
+    Require( angles.is_array() && ( angles.size() == 1 || angles.size() == 2 ) );
+    const NM a = Stored( angles.front() ), b = Stored( angles.back() );
+    Require( angles.size() == 1 || a != b );
+    for( size_t i = 0; i < MOVE_ANGLES.size(); ++i )
+    {
+        const auto [x,y] = MOVE_ANGLES[i];
+        if( ( x == a && y == b ) || ( x == b && y == a ) )
+            return static_cast<int>( i );
+    }
+    throw std::invalid_argument( "Review the allowed orientations in Auto-place." );
+}
+
 struct PART
 {
     std::string ref;
@@ -197,17 +224,21 @@ struct PART
         x->Enable( fixed );
         y->Enable( fixed );
         orientation->Clear();
-        if( fixed || moving )
+        if( fixed )
         {
             orientation->Append( wxS( "0°" ) );
             orientation->Append( wxS( "90°" ) );
-            if( fixed )
+            orientation->Append( wxS( "−90°" ) );
+            orientation->Append( wxS( "180°" ) );
+        }
+        else if( moving )
+        {
+            for( const auto& [a,b] : MOVE_ANGLES )
             {
-                orientation->Append( wxS( "−90°" ) );
-                orientation->Append( wxS( "180°" ) );
+                auto label = wxString::Format( wxS( "%d°" ), a );
+                if( a != b ) label += wxString::Format( wxS( " or %d°" ), b );
+                orientation->Append( label );
             }
-            else
-                orientation->Append( wxS( "0° or 90°" ) );
         }
         orientation->SetSelection( wxNOT_FOUND );
         orientation->Enable( fixed || moving );
@@ -417,20 +448,14 @@ inline std::optional<nlohmann::json> PromptFootprintPlacement(
         }
         else if( restore )
         {
-            auto angles = previous.at( "movable" ).at( ref );
-            Require( angles.is_array() && !angles.empty() && angles.size() <= 2 );
-            for( const auto& angle : angles )
-                Require( angle.is_number_integer() && ( angle == 0 || angle == 90 ) );
-            if( angles.size() == 2 )
-                Require( angles[0] != angles[1] );
-            row.orientation->SetSelection( angles.size() == 2 ? 2 : angles[0] == 0 ? 0 : 1 );
+            row.orientation->SetSelection( AngleChoice( previous.at( "movable" ).at( ref ) ) );
         }
         row.mode->Bind( wxEVT_CHOICE, [row]( wxCommandEvent& ){ row.Update(); } );
         grid->Add( row.mode );
         grid->Add( row.pad, 0, wxEXPAND );
         grid->Add( row.x );
         grid->Add( row.y );
-        row.orientation->SetMinSize( dialog.FromDIP( wxSize( 102, -1 ) ) );
+        row.orientation->SetMinSize( dialog.FromDIP( wxSize( 129, -1 ) ) );
         grid->Add( row.orientation, 0, wxEXPAND );
         parts.push_back( row );
     }
@@ -572,7 +597,7 @@ inline std::optional<nlohmann::json> PromptFootprintPlacement(
             {
                 row->mode->SetSelection( 2 );
                 row->Update();
-                row->orientation->SetSelection( 2 );
+                row->orientation->SetSelection( AngleChoice( json::array( { 0, 90 } ) ) );
             }
             message->SetLabel( unassigned.empty() ? wxS( "Every part already has a placement choice." )
                     : wxS( "Review the movable parts and angles below before previewing." ) );
@@ -630,7 +655,7 @@ inline std::optional<nlohmann::json> PromptFootprintPlacement(
                 {
                     if( moving.size() >= 8 )
                         throw FIELD_ERROR{ row.mode, wxS( "Up to eight parts can move. Fix the parts whose positions you know." ) };
-                    moving[row.ref] = angle == 2 ? json::array( { 0, 90 } ) : json::array( { angle == 0 ? 0 : 90 } );
+                    moving[row.ref] = AllowedAngles( angle );
                 }
             }
             std::set<std::pair<int, int>> seenPairs;

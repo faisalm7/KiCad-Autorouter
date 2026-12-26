@@ -17,6 +17,22 @@ static nlohmann::json Proposal( int ceiling )
 static void CheckProposedPlacementLimit()
 {
     using namespace PLACEMENT_FORM;
+    for( size_t i = 0; i < MOVE_ANGLES.size(); ++i )
+    {
+        auto allowed = AllowedAngles( i );
+        assert( AngleChoice( allowed ) == static_cast<int>( i ) );
+        std::reverse( allowed.begin(), allowed.end() );
+        assert( AngleChoice( allowed ) == static_cast<int>( i ) );
+    }
+    assert( AllowedAngles( 2 ) == json::array( { 0, 90 } ) );
+    for( auto bad : { json::array(), json::array( { 0, 0 } ), json::array( { 0, 90, 180 } ),
+                      json::array( { false } ), json::array( { 90.0 } ), json::array( { 45 } ) } )
+    {
+        bool refused = false;
+        try { AngleChoice( bad ); }
+        catch( const std::invalid_argument& ) { refused = true; }
+        assert( refused );
+    }
     const json pins = { { "C18", { "1", "2" } }, { "U5", { "3", "4" } } };
     const json pair = { { "a", { "C18", "2" } }, { "b", { "U5", "3" } }, { "max_nm", 2300000 } };
     const json prior = json::array( { { { "a", { "U5", "4" } }, { "b", { "C18", "1" } }, { "max_nm", 9500000 } } } );

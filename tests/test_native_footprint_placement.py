@@ -39,6 +39,32 @@ class FootprintPlacementTests(unittest.TestCase):
     def solve(self, limit=3):
         return placement.solve_placement(self.parts, self.request, board=self.board, limit=limit)
 
+    def test_opposed_pads_require_explicit_angles_and_never_add_an_unrequested_choice(self):
+        del self.parts['C1']
+        pair = dict(a=['R1','2'], b=['J1','2'], max_nm=1250000)
+        self.request.update(fixed={'J1':anchor('1',3,5)},movable={'R1':[0]},
+                            distances=[pair],region_nm=mm(4,3,11,10))
+        with self.assertRaisesRegex(ValueError,'pad-distance'):
+            self.solve()
+        self.request['movable']['R1'] = [0,180]
+        best = self.solve()
+        self.assertTrue(best)
+        for pose in best:
+            self.assertEqual(pose['poses']['R1']['rotation_deg'],180)
+            self.assertEqual(pose['pads_nm']['R1']['2'],[5250000,5000000])
+        self.request['movable']['R1'] = [180,0]
+        self.assertEqual(self.solve(),best)
+        self.request.update(fixed={'J1':anchor('1',5,9,90)},movable={'R1':[90,-90]},
+                            region_nm=mm(3,2,10,8))
+        other = self.solve()
+        self.assertTrue(other)
+        for pose in other:
+            self.assertEqual(pose['poses']['R1']['rotation_deg'],-90)
+            self.assertEqual(pose['pads_nm']['R1']['2'],[5000000,6750000])
+        pair['max_nm'] -= 1
+        with self.assertRaisesRegex(ValueError,'pad-distance'):
+            self.solve()
+
     def test_fixed_pad_limit_off_lattice_and_all_obstacles_still_apply(self):
         del self.parts['C1']
         pair = dict(a=['R1','1'], b=['J1','2'], max_nm=1250000)
@@ -296,7 +322,10 @@ class FootprintPlacementTests(unittest.TestCase):
 
     def test_unknown_or_nonexact_mechanical_input_cannot_silently_default(self):
         for changes in (dict(clearance_nm=True), dict(clearance_nm=0.25),
-                        dict(movable={'R1': [0, 180], 'C1': [0]}), dict(region_nm=[0, 0, 1, 0]),
+                        dict(movable={'R1': [0, 45], 'C1': [0]}), dict(region_nm=[0, 0, 1, 0]),
+                        dict(movable={'R1': [0, 90, 180], 'C1': [0]}),
+                        dict(movable={'R1': [-90, -90], 'C1': [0]}),
+                        dict(movable={'R1': [180.0], 'C1': [0]}),
                         dict(distances=[dict(a=['J1', '2'], b=['C1', 'not-a-pad'], max_nm=NM)])):
             with self.subTest(changes=changes), self.assertRaises(ValueError):
                 placement.solve_placement(self.parts, dict(self.request, **changes), board=self.board)

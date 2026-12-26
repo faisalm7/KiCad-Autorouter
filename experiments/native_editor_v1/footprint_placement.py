@@ -498,8 +498,8 @@ def _mechanics(footprints, request, limit):
         _require(type(d) is int and abs(d) <= 360 and d % 90 == 0, f'{ref} requires a cardinal fixed orientation.')
     for ref, directions in movable.items():
         _require(isinstance(directions, list) and 1 <= len(directions) <= 2
-                 and all(type(d) is int and d in (0, 90) for d in directions)
-                 and len(set(directions)) == len(directions), f'{ref} needs distinct allowed orientations of 0 or 90 degrees.')
+                 and all(type(d) is int and d in (0, 90, -90, 180) for d in directions)
+                 and len(set(directions)) == len(directions), f'{ref} needs one or two distinct angles from 0°, 90°, −90° and 180°.')
     return outline, region, gap
 
 
