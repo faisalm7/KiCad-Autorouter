@@ -1,5 +1,6 @@
 // SPDX-License-Identifier: GPL-3.0-or-later
 #include <widgets/copperpath_pcb_route.h>
+#include <widgets/copperpath_pcb_footprint_transaction.h>
 #include <boost/test/unit_test.hpp>
 
 BOOST_AUTO_TEST_CASE( ViaOnlyRuleProtectsTheEntireLandAcrossTheStack )
@@ -21,6 +22,7 @@ BOOST_AUTO_TEST_CASE( ViaOnlyRuleProtectsTheEntireLandAcrossTheStack )
     area->AddPolygon( ring );
     board.Add( area );
     BOOST_REQUIRE( TrackRuleAreas( board ) );
+    BOOST_CHECK( PCB_FOOTPRINT_DETAIL::PlacementObstacles( board, false ) );
     ROUTE_VIA via{ KIID().AsStdString(), "SIGNAL", { 5500000, 2000000 }, 600000, 300000 };
     BOOST_CHECK( !ThroughViaSite( board, via ) ); // Tangency counts even on an inner layer.
     via.at[0] = 6400000;
@@ -28,10 +30,12 @@ BOOST_AUTO_TEST_CASE( ViaOnlyRuleProtectsTheEntireLandAcrossTheStack )
     via.at[0] = 5300000;
     BOOST_CHECK( ThroughViaSite( board, via ) );
     area->SetDoNotAllowTracks( true );
+    BOOST_CHECK( !PCB_FOOTPRINT_DETAIL::PlacementObstacles( board, false ) );
     BOOST_CHECK( !TrackRuleAreas( board ) ); // Inner track exclusions are outside this operation.
     area->SetDoNotAllowTracks( false );
     area->SetDoNotAllowVias( false );
     BOOST_CHECK( !TrackRuleAreas( board ) );
+    BOOST_CHECK( !PCB_FOOTPRINT_DETAIL::PlacementObstacles( board, false ) );
 }
 
 BOOST_AUTO_TEST_CASE( ReportedPadSelectionRequiresAUniqueLivePhysicalEndpoint )

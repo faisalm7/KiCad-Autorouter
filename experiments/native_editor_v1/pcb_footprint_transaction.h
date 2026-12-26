@@ -254,7 +254,10 @@ inline bool PlacementObstacles( const BOARD& board, bool extend )
     }
     for( const auto* zone : board.Zones() )
     {
-        if( !zone->GetDoNotAllowPads() || !zone->GetDoNotAllowFootprints() )
+        // TrackRuleAreas proves that a rule allowing tracks excludes only vias.
+        // Footprint transfer never creates or moves a via.
+        if( zone->GetDoNotAllowTracks()
+            && ( !zone->GetDoNotAllowPads() || !zone->GetDoNotAllowFootprints() ) )
             return false;
     }
     return true;
@@ -276,7 +279,7 @@ inline void CheckScope( BOARD& board, BOARD& candidate, const DELTA& delta )
                  && board.Zones().size() == candidate.Zones().size()
                  && board.Tracks().size() == candidate.Tracks().size(),
                  "Retaining tracks and through vias requires a linked two- or four-layer layout. "
-                 "Keepouts must exclude tracks, pads and footprints." );
+                 "Use via-only areas or keepouts excluding tracks, pads and footprints together." );
     }
 
     if( extend )

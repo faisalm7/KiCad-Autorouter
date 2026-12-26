@@ -434,6 +434,39 @@ class FootprintPlacementTests(unittest.TestCase):
         with self.assertRaisesRegex(ValueError, 'geometry on B.Cu'):
             self.solve()
 
+    def test_via_only_area_is_preserved_across_placement_and_drill_search(self):
+        from experiments.native_editor_v1 import footprint_transfer as ft, pcb_multi_route as routing
+        ordinary = self.solve()
+        stack = '(version 20260206)(layers(0 "F.Cu" signal)(2 "B.Cu" signal)(25 "Edge.Cuts" user))'
+        inner = stack.replace('(2 "B.Cu"', '(4 "In1.Cu" power)(6 "In2.Cu" power)(2 "B.Cu"')
+        rule = '''(zone (layer "F.Cu")(uuid "a723a0b1-a9a8-4622-9436-161747688428")
+            (keepout (tracks allowed)(vias not_allowed)(pads allowed)(copperpour allowed)(footprints allowed))
+            (polygon (pts (xy 6 3) (xy 13 3) (xy 13 10) (xy 6 10))))'''
+        for layers, marker in [(stack, 'F.Cu'), (inner, 'In2.Cu')]:
+            saved = '(kicad_pcb'+layers+rule.replace('F.Cu',marker)+')'
+            self.board = sexpr.parse(saved)
+            original = deepcopy(self.board)
+            self.assertEqual(ft._first_layout_areas(saved.encode(),self.board),0)
+            self.assertEqual(self.solve(), ordinary)
+            ring, = routing._track_areas(self.board,None)
+            self.assertTrue(routing._hits_keepout((8000000,5000000),(8000000,5000000),ring,300000))
+            self.assertEqual(routing._track_areas(self.board,'F.Cu'),())
+            self.assertEqual(self.board,original)
+            with self.assertRaisesRegex(ValueError,'differ'):
+                ft._first_layout_areas(saved.replace('xy 6 3','xy 6.01 3').encode(), self.board)
+        self.board = sexpr.parse('(kicad_pcb'+inner+rule+')')
+        with self.assertRaisesRegex(ValueError,'layers changed'):
+            ft._first_layout_areas(('(kicad_pcb'+stack+rule+')').encode(), self.board)
+        for invalid in (rule.replace('pads allowed','pads not_allowed'),
+                        rule.replace('polygon','placement(enabled yes))(polygon'),
+                        rule.replace('vias not_allowed','vias allowed')):
+            saved = '(kicad_pcb'+inner+invalid+')'
+            self.board = sexpr.parse(saved)
+            with self.subTest(rule=invalid), self.assertRaises(ValueError):
+                ft._first_layout_areas(saved.encode(),self.board)
+            with self.assertRaises(ValueError):
+                self.solve()
+
     def test_closed_courtyard_required_and_footprint_rule_area_is_respected(self):
         rect = sexpr.one(self.parts['R1'], 'fp_rect')
         rect[0] = 'fp_line'

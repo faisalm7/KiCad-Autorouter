@@ -940,22 +940,28 @@ def _legend_improved(first, second, resolved):
 
 
 def _first_layout_areas(saved, board):
-    from . import pcb_multi_route as routing
+    from . import footprint_placement as place, pcb_multi_route as routing
     # A present, removed or edited saved area must never silently change
     # the first layout. Treat B.Cu exclusions conservatively for through pins.
     areas = sx.children(board, 'zone')
     if saved is not None:
-        routing._keep_original_areas(routing.route.pcb._tree(saved), board)
+        original = routing.route.pcb._tree(saved)
+        routing._keep_original_areas(original, board)
     elif areas or sx.children(board, 'gr_arc'):
         raise ValueError('Save the board with its rule areas and rounded corners before requesting a layout.')
-    if areas:
+    via_areas = place._via_only_areas(board)
+    if via_areas and routing._verified_stack(original, {'20260206'}) != routing._verified_stack(board, {'20260206'}):
+        raise ValueError('The enabled copper layers changed. Review the via-only areas in KiCad and save first.')
+    if areas and not via_areas:
         routing._track_areas(board, None)
-        for area in areas:
-            policy = sx.one(area, 'keepout')
-            if any(sx.one(policy, field) != [field, 'not_allowed'] for field in ('tracks', 'pads', 'footprints')):
-                raise ValueError('First layout needs areas that exclude tracks, pads and footprints together. '
-                                 'Keep the existing rules and place parts in KiCad for this board.')
-    return len(areas)
+    for area in areas:
+        if single(area, 'uuid') in via_areas:
+            continue
+        policy = sx.one(area, 'keepout')
+        if any(sx.one(policy, field) != [field, 'not_allowed'] for field in ('tracks', 'pads', 'footprints')):
+            raise ValueError('Auto-place supports via-only areas or areas excluding tracks, pads and footprints '
+                             'together. Keep these rules and place the parts in KiCad.')
+    return len(areas) - len(via_areas)
 
 
 def prepare(job, files, name, captured, request, cli, current, *, saved=None):
@@ -1106,6 +1112,9 @@ def prepare(job, files, name, captured, request, cli, current, *, saved=None):
                 title += f' Kept {holes} through via{"s" if holes != 1 else ""} and their drill sizes.'
         if area_count:
             title += f' Kept parts clear of {area_count} board keepout{"s" if area_count != 1 else ""} on either face.'
+        via_count = len(sx.children(board, 'zone')) - area_count
+        if via_count:
+            title += f' Preserved {via_count} via-only area{"s" if via_count != 1 else ""}. Parts may overlap them.'
     else:
         refs = ', '.join(a['reference'] for a in delta['associations'])
         title = f'Proposed symbol-link repair for {refs}. All copper and component positions stay in place.'

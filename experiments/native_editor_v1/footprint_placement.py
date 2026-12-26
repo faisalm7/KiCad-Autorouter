@@ -447,6 +447,22 @@ def _clear_keepout(box, area, gap):
             and _clear_boundary(geometry.edges(ring), box, margin))
 
 
+def _via_only_areas(board):
+    """Return the exact rule objects whose only prohibition is vias, after full validation."""
+    from . import pcb_multi_route
+    selected = []
+    for area in sexpr.children(board, 'zone'):
+        policy = sexpr.one(area, 'keepout', [])
+        if (sexpr.one(policy, 'tracks') == ['tracks', 'allowed']
+                and sexpr.one(policy, 'vias') == ['vias', 'not_allowed']):
+            selected.append(area)
+    if selected:
+        # This verifies the stack, unique IDs, contours, disabled placement
+        # filters and every flag. Only through-via search consumes these rings.
+        pcb_multi_route._track_areas(board, None)
+    return {pcb._value(area, 'uuid') for area in selected}
+
+
 def _board_context(board, outline):
     _require(isinstance(board, list) and 1 <= len(board) <= 4096 and board[0] == 'kicad_pcb',
              'The parsed, bounded current KiCad board is required.')
@@ -457,6 +473,7 @@ def _board_context(board, outline):
     if any(pcb._value(t,'layer') not in enabled for t in sexpr.children(board,'segment')):
         enabled = _protected_layers(board)
     codes = route._net_codes(board)
+    via_areas = _via_only_areas(board)
     for row in board[1:]:
         _require(isinstance(row, list) and row and isinstance(row[0], str), 'Unrecognized board entry.')
         kind = row[0]
@@ -471,6 +488,8 @@ def _board_context(board, outline):
             _require(len(copper) < MAX_COPPER, 'Too many protected copper items for this placement search.')
             copper.append(_copper(row, codes, enabled))
         elif kind == 'zone':
+            if via_areas and pcb._value(row, 'uuid') in via_areas:
+                continue
             _require(len(keepouts) < 32, 'Too many placement keepouts.')
             ring = _keepout(row)
             keepouts.append((_bounds(ring), ring))
