@@ -22,6 +22,16 @@ def corners(r1, r2, c):
 
 
 class FilterSelection(unittest.TestCase):
+    def test_whole_nf_window_accounts_for_both_ends_and_independent_dc_failures(self):
+        for a,b in ((5600,7500), (6200,8200), (4700,5600), (2700,3300)):
+            valid = [c for c in range(1,201)
+                     if all(.54 <= g <= .59 and 1300 <= p <= 1800 and i <= 600
+                            for g,p,i,*_ in corners(a,b,c))]
+            window = design.capacitor_window(BRIEF,a,b)
+            self.assertEqual(list(range(window[0],window[1]+1)) if window else [],valid)
+        self.assertIsNone(design.capacitor_window(replace(BRIEF,draw_max_ua=1),5600,7500))
+        self.assertIsNone(design.capacitor_window(replace(BRIEF,pole_max_hz=1301),5600,7500))
+
     def test_loaded_scenario_compares_only_unambiguous_external_conditions(self):
         from experiments.native_editor_v1 import filtered_sheet as sheet
         root = ['kicad_sch']
@@ -243,6 +253,27 @@ class FilterSheet(unittest.TestCase):
                      dict(raw=old.replace(b'Device:C"',b'Device:C_Polarized"'))):
             with self.assertRaises(ValueError):
                 change(**opts)
+
+    def test_trial_keeps_written_limits_separate_from_nominal_ac(self):
+        from unittest.mock import patch
+        from experiments.native_editor_v1 import wire_review
+        _, _, parts = self.capacitor_board()
+        closure = self.sheet.indicator.hierarchy._closure({self.doc.name:self.raw}, self.doc.name,
+                                                         read_only_current_flat=True, generated_diagnosis=True)
+        def ask(change, ports='J1.1 to J2.1 return J1.2', **frequencies):
+            q = wire_review._saved_question(f'Gain {ports} {change} at 1 kHz source 50 ohm load 100 kohm')
+            with patch.object(self.sheet.transfer,'observations',return_value=parts):
+                return ' '.join(self.sheet.trial_limits(self.doc,b'',closure,q,**frequencies))
+        self.assertIn('misses pole frequency',ask('compare C1 with 39 nF'))
+        self.assertIn('meets DC gain',ask('compare C1 with 0.032 uF'))
+        self.assertIn('misses DC gain',ask('compare R1 with 9.1 kohm'))
+        self.assertIn('whole nF',ask('compare C1 with 32.3 nF'))
+        self.assertIn('Ideal target only',ask('size C1 for cutoff'))
+        reverse = ask('compare C1 with 39 nF','J2.1 to J1.1 return J1.2',trial_hz=59000)
+        self.assertIn('unchecked',reverse)
+        self.assertNotIn('versus pole',reverse)
+        parts['C1']['fields']['Effective tolerance'] = '+/-10 ppm'
+        self.assertIn('unchecked',ask('compare C1 with 32 nF'))
 
     def test_capacitor_sync_rechecks_both_pads_limits_and_part_fields(self):
         from autorouter import sexpr as sx

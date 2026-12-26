@@ -490,15 +490,17 @@ def _nominal_response(nets, parts, pins, roles, drive, output, common, hz, sourc
                 notes.append(f'{direction.capitalize()} · drawing corner {original:.6g} Hz → {trial_hz:.7g} Hz nominal.')
         results = [f'Drawing · {before}', results[0], label, sample(hz,proposed), *notes]
         sides = [before,*sides,f'{part} {after}',sample(hz/10,proposed),sample(hz*10,proposed)]
-    if scenario and (note := scenario(target_hz=hz if size else None, trial_hz=trial_hz)):
-        results.insert(0,note)
-    return [group(f"Loaded gain at {hz:.10g} Hz", 'Nominal AC',
+    scope = 'Nominal AC'
+    if scenario and (notes := scenario(target_hz=hz if size else None, trial_hz=trial_hz)):
+        results[:0] = notes
+        scope = 'Notes and nominal AC'
+    return [group(f"Loaded gain at {hz:.10g} Hz", scope,
                   [*results, f"Drive {'.'.join(drive)} through {source:.10g} Ω   ·   Load {'.'.join(output)} with {load:.10g} Ω",
                    f"Both use {'.'.join(common)} as return. Gain is relative to the unloaded source voltage.", *caution]),
             group('One decade either side','Same load',sides),
             group('Ideal parts only','Drawing values',
                   [', '.join(values[i:i+4]) for i in range(0,len(values),4)] +
-                  ['External ports open except as specified. No SPICE directives, tolerances, parasitics or hardware checks.'])]
+                  ['External ports open except as specified. Nominal AC samples omit tolerances, SPICE directives, parasitics and hardware checks.'])]
 
 
 # DGS ten-pin package, TI INA226 and INA238 table 4-1. The shared pin

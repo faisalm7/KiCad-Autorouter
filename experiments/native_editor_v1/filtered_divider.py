@@ -121,6 +121,19 @@ def assess(brief, r1, r2, c):
     return gain, pole, draw, missed
 
 
+def capacitor_window(brief, r1, r2):
+    """Closed whole-nF interval under all written limits, with both resistors held fixed."""
+    # Both worst-case pole frequencies scale exactly as 1/C. Invert their
+    # outward bounds, then round inward to avoid admitting an unsafe endpoint.
+    from math import ceil, floor
+    _, (low, high), _, missed = assess(brief, r1, r2, 1)
+    if any(name != 'pole frequency' for name in missed):
+        return None
+    first = max(1, ceil(high / brief.pole_max_hz))
+    last = min(10**12, floor(low / brief.pole_min_hz))
+    return (first, last) if first <= last else None
+
+
 def substitution(brief, current):
     """Prefer the smallest fractional one-part change within the same preferred series."""
     options = []

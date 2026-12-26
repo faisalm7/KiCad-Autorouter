@@ -1568,9 +1568,9 @@ def passive_groups(staged, report, closure, erc, question):
     for net,ends in index['nets'].items():
         for ref,pin in ends:
             pins[ref][pin] = (net,*functions[ref,pin])
-    from .filtered_sheet import scenario_note
+    from .filtered_sheet import trial_limits
     def scenario(**frequencies):
-        return scenario_note(closure[0][staged.name], *question[5:7], **frequencies)
+        return trial_limits(staged, report, closure, question, **frequencies)
     return components.passive_response(index,parts,pins,_verified_roles(index,parts,pins,closure[0]),
                                        *question[1:],scenario=scenario)
 

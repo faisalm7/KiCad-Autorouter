@@ -122,6 +122,11 @@ def scenario_note(tree, source, load, *, target_hz=None, trial_hz=None):
         b = _operating_brief(notes)
     except (ValueError, ArithmeticError):
         return unknown
+    return (_outside_ranges(b, source, load, target_hz=target_hz, trial_hz=trial_hz)
+            or 'What-if only. The two resistances fall inside the notes. DC gain and pole limits are separate checks.')
+
+
+def _outside_ranges(b, source, load, *, target_hz=None, trial_hz=None):
     exceptions = []
     if not b.series_min_ohm <= source <= b.series_max_ohm:
         exceptions.append(f'source {b.series_min_ohm}–{b.series_max_ohm} Ω')
@@ -133,7 +138,7 @@ def scenario_note(tree, source, load, *, target_hz=None, trial_hz=None):
         exceptions.append(f'proposed corner {trial_hz:.7g} Hz versus pole {b.pole_min_hz}–{b.pole_max_hz} Hz')
     if exceptions:
         return 'What-if outside the written ranges · ' + ', '.join(exceptions) + '.'
-    return 'What-if only. The two resistances fall inside the notes. DC gain and pole limits are separate checks.'
+    return ''
 
 
 def _measured(brief, parts, physical, libraries, items):
@@ -184,6 +189,64 @@ def evaluate_limits(brief, parts, physical, libraries, items):
     """Use measured terminals and tolerances for both sheet diagnosis and PCB synchronization."""
     refs, values = _measured(brief, parts, physical, libraries, items)
     return refs, values, filtered_divider.assess(brief, *values)
+
+
+def _window_text(brief, ref, vals):
+    span = filtered_divider.capacitor_window(brief, *vals[:2])
+    if not span:
+        return f'No whole-nF value for {ref} meets all three limits with these resistors.'
+    first, last = span
+    window = str(first) if first == last else f'{first}–{last}'
+    return f'{ref} range with these resistors · {window} nF nominal, whole nF only.'
+
+
+def trial_limits(staged, netlist, closure, question, **frequencies):
+    """Separate one ideal AC sample from an assessment over the written operating ranges."""
+    from . import component_review as reader
+    tree = closure[0][staged.name]
+    notes = [sx.unquote(t[1]) for t in sx.children(tree, 'text')]
+    if 'Input divider and low-pass filter  /  design proposal' not in notes:
+        note = scenario_note(tree, *question[5:7], **frequencies)
+        return [note] if note else []
+    try:
+        if sx.children(tree, 'text_box'):
+            raise ValueError()
+        brief = _operating_brief(notes)
+        models, power = indicator.hierarchy._symbols(*closure)
+        if power:
+            raise ValueError()
+        parts = transfer.observations(netlist, staged, models, closure[1])
+        items, libraries, _ = indicator.members(tree, inspect_junctions=True)
+        refs, values = _measured(brief, parts, models, libraries, items)
+        ports = {part['value']: part['pads'] for part in parts.values()
+                 if part['value'] in ('Input', 'Output')}
+        expected = (ports['Input']['1'], ports['Output']['1'], ports['Input']['2'])
+        if any(parts[r]['pads'][p]['net'] != pad['net'] for (r, p), pad in zip(question[1:4], expected)):
+            return ['Written limits unchecked. Use the indicated input, output and return in that order.']
+        outside = _outside_ranges(brief, *question[5:7], **frequencies)
+        prefix = [outside] if outside else []
+        caption = 'Drawing'
+        change = question[7] if len(question) > 7 else None
+        if isinstance(change, reader.Cutoff):
+            return [*prefix, 'Ideal target only. Check the actual part before editing. ' + _window_text(brief, refs[2], values)]
+        if change:
+            position = refs.index(change[0])
+            mark = reader._trial_value(change, 'C' if position == 2 else 'R')
+            value = reader.picofarads(mark) / 1000 if position == 2 else reader._ohms(mark)
+            if value.denominator != 1:
+                return [*prefix, 'Written limits unchecked. Compare whole ohms or whole nF.']
+            values = list(values)
+            values[position] = int(value)
+            caption = f'Trial {change[0]} {mark}'
+        gain, pole, draw, missed = filtered_divider.assess(brief, *values)
+    except (ValueError, TypeError, IndexError, KeyError, AttributeError, ArithmeticError):
+        return ['Written limits unchecked. Review the terminals, notes and effective tolerances.']
+    from .filtered_divider import bound
+    result = 'misses ' + ', '.join(missed) if missed else 'meets DC gain, pole and draw limits'
+    return [*prefix, f'{caption} over the written ranges only · {result}.',
+            f'Pole {bound(pole[0], False)}–{bound(pole[1])} Hz (required {brief.pole_min_hz}–{brief.pole_max_hz}) · '
+            f'gain {bound(gain[0]*100, False)}–{bound(gain[1]*100)}% DC · draw ≤ {bound(draw)} µA.',
+            _window_text(brief, refs[2], values)]
 
 
 def check_operating_notes(items, parts, physical, libraries):
