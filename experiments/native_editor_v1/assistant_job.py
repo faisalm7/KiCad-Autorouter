@@ -1082,6 +1082,8 @@ def _run(job, config, document, lane, worker_python, *, stock_cli):
                             index, tree, baseline, net, requested=focused)
                         if compare_pins or request['message'] == 'Inspect the selected net':
                             details[:0] = signal_links.selected_crystal(index, tree, baseline, net)
+                            details[:0] = signal_links.marked_pad_review(
+                                index, tree, baseline, net, request['identity']['target'])
                         if details:
                             highlights.insert(0, details[0])
                         warning, assembly = signal_links.assembly_review(index, tree, baseline)

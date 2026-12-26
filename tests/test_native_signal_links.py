@@ -19,6 +19,42 @@ def footprint(n, net, shared=''):
 
 
 class SignalLinks(unittest.TestCase):
+    def test_unmapped_pads_explain_the_project_hold_without_guessing_correspondence(self):
+        part = footprint(4,'GND').replace('(pad "1"', '(pad ""')
+        tree = sx.parse('(kicad_pcb'+part+')')
+        title,rows = links.project_pins({},tree,tree)
+        self.assertIn('U4 has 1 unnumbered pad on GND',title)
+        self.assertIn('may be deliberate',rows[1])
+        with self.assertRaises(ValueError):
+            links._pad_inventory(tree)
+        both = sx.parse('(kicad_pcb'+part+part+')')
+        self.assertIsNone(links._unnumbered_finding(both))
+        self.assertIsNone(links._unnumbered_finding(sx.parse('(kicad_pcb'+footprint(4,'GND')+')')))
+
+    def test_mapped_return_pads_need_the_same_symbol_pad_id_and_role_in_both_boards(self):
+        text = ('(kicad_pcb(footprint "Demo:Land"(property "Reference" "U1")(property "Value" "Part")'
+                f'(uuid "{uid(101)}")(path "/{uid(1)}")(sheetname "/")(sheetfile "A.kicad_sch")'
+                f'(pad "1"(uuid "{uid(201)}")(net "A")(pinfunction "VSS")(pintype "power_in+no_connect"))'
+                f'(pad "2"(uuid "{uid(202)}")(net "B")(pinfunction "VSS")(pintype "passive+no_connect"))))')
+        opening = sx.parse(text)
+        marks = dict(roles={'1':['VSS','power_in+no_connect'],'2':['VSS','passive+no_connect']},
+                     groups=[dict(pins=['1','2'], notes=['One mark.'])])
+        part = dict(sheet='/',file='A.kicad_sch',path='/'+uid(1),footprint='Demo:Land',pins=['1','2'])
+        assembly = links._assembly_fields(sx.one(opening,'footprint'))
+        index = dict(sheets=1,components={'U1':part},assembly={'U1':assembly},marked_power={'U1':marks})
+        def read(board=text, net='B', selected=uid(202)):
+            return links.marked_pad_review(index,sx.parse(board),opening,net,selected)
+        self.assertIn('2 different PCB net labels',read()[0])
+        self.assertIn('U1.2 · PCB label B',read())
+        self.assertIn('U1.1 · no-connect',read(net='A',selected=uid(201))[0])
+        self.assertFalse(read(net='A'))
+        self.assertFalse(read(selected=uid(200)))
+        for before,after in ((uid(101),uid(111)),(uid(201),uid(205)),(uid(201),uid(202)),('Demo:Land','Other'),
+                             ('passive+', 'output+'),('VSS','VDD'),('Part','Wrong'),('net "A"','net "B"'),
+                             ('"A.kicad_sch"','"Other.kicad_sch"'),(uid(1),uid(2))):
+            with self.subTest(before=before):
+                self.assertFalse(read(text.replace(before,after)))
+
     def test_termination_requires_both_header_pins_the_passive_resistor_and_known_fit(self):
         from unittest.mock import patch
         from experiments.native_editor_v1 import wire_review

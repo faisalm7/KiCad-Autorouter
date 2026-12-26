@@ -2600,9 +2600,15 @@ def marked_input_review(sheet, root, netlist):
     if not sx.children(root,'no_connect') or b'power_in+no_connect' not in netlist:
         return []
     closure = sl.hierarchy._instance_index({sheet.name:root},sheet.name)
-    index, functions, stamps, parts, pins = _drawing_assignments(sheet,closure,netlist)
+    index, _, _, parts, pins = _drawing_assignments(sheet,closure,netlist)
+    return _marked_groups(sheet,closure,index,parts,pins)
+
+
+def _marked_groups(sheet, closure, index, parts, pins, *, report=None):
+    root = closure[0][sheet.name]
     checks = []
-    candidates = sorted({ref for (ref,_),(_,kind) in functions.items() if kind=='power_in+no_connect'})
+    candidates = sorted(ref for ref,group in pins.items() if ref in parts
+                        and any(kind=='power_in+no_connect' for _,_,kind in group.values()))
     for ref in candidates[:8]:
         if ref in index['unresolved'] or ref not in parts or not 1<=len(pins[ref])<=96:
             continue
@@ -2610,6 +2616,8 @@ def marked_input_review(sheet, root, netlist):
         if not roles:
             continue
         requirements = components.supply_requirements(parts[ref],index['components'][ref],roles)
+        functions = {(ref,k):row for k,row in roles.items()}
+        stamps = {ref:parts[ref][2]}
         seen = set()
         for n,(name,kind) in roles.items():
             if kind != 'power_in+no_connect':
@@ -2628,6 +2636,9 @@ def marked_input_review(sheet, root, netlist):
                 others = sorted(f'{key}.{pin}' for key,pin in group if (key,pin)!=(ref,n))
                 notes.append('Same drawing point · '+', '.join(others)+'. Verify each pin separately.')
             notes.extend(dict.fromkeys(requirements[k] for _,k in group if k in requirements))
+            if report is not None:
+                report.setdefault(ref,dict(roles=roles,groups=[]))['groups'].append(
+                    dict(pins=sorted(k for _,k in group),notes=notes))
             checks.append(((ref,n),notes))
             if len(checks)==4:
                 return checks

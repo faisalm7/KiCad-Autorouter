@@ -829,6 +829,18 @@ def _index(staged, raw, closure, *, drawing=False, setting=None, drawing_contact
     # A separate part with an unresolved project label cannot establish
     # board parity. It need not hide a trace whose every terminal has an
     # unambiguous verified instance on this one sheet.
+    if (snapshot and len(instances)==1 and b'power_in+no_connect' in raw
+            and project_issues=={r:'' for r in unresolved}
+            and _verified_root_paths(trees[staged.name],staged.name,components)):
+        from .wire_review import _marked_groups
+        marks = {}
+        try:
+            part_map = {r:(kinds[r],values[r],components[r]['path'].split('/')[-1]) for r in trusted}
+            _marked_groups(staged,closure,index,part_map,terminals_by_part,report=marks)
+            if marks:
+                index['marked_power'] = marks
+        except (ValueError, LookupError, TypeError, AttributeError, RecursionError):
+            pass  # Optional reading only. Preserve the original net comparison.
     buses = [r for r in trusted if kinds[r]=='Interface_CAN_LIN:SN65HVD230']
     if (snapshot and len(instances)==1 and 0<len(buses)<=8
             and _verified_root_paths(trees[staged.name],staged.name,components)):
@@ -1038,6 +1050,8 @@ def freeze(session, board, files, cli, child_pins):
     result.update(files={k:check.digest(v) for k,v in files.items()},
                   evidence={**artifacts, **{'source/' + k:check.digest(v) for k,v in inputs.items()}})
     raw = check._json(result)
+    if len(raw) > check.OUTPUT_LIMIT and result.pop('marked_power', None):
+        raw = check._json(result)
     if len(raw) > check.OUTPUT_LIMIT and result.pop('resistor_ends', None):
         raw = check._json(result)
     if len(raw) > check.OUTPUT_LIMIT and result.pop('input_branches', None):
@@ -2739,6 +2753,45 @@ def saved_endpoint_labels(index, tree, roles):
     return labels, other
 
 
+def marked_pad_review(index, tree, baseline, net, selected):
+    """Bind the exact selected pad to its marked symbol pin in the opening snapshot."""
+    from . import pcb_route_worker as route
+    marks = index.get('marked_power')
+    if not marks or not selected:
+        return []
+    try:
+        def identify(board):
+            fp,pad = next(((f,p) for f in sx.children(board,'footprint') for p in sx.children(f,'pad')
+                           if single(p,'uuid')==selected), (None,None))
+            if fp is None:
+                return None
+            key, number = route._footprint_reference(fp),sx.unquote(pad[1])
+            if key not in marks or not any(number in g['pins'] for g in marks[key]['groups']):
+                return None
+            if sx.one(fp,'net_tie_pad_groups'):
+                raise ValueError
+            lands,_ = saved_endpoint_labels(index,board,{key:marks[key]['roles']})
+            if lands[key][number]!=net:
+                raise ValueError
+            return (key,number,single(fp,'uuid'),lands[key],
+                    {sx.unquote(p[1]):single(p,'uuid') for p in sx.children(fp,'pad')})
+        identity = identify(tree)
+        if identity is None or identity != identify(baseline):
+            return []
+        key,number,_,labels,_ = identity
+        group, = [g for g in marks[key]['groups'] if number in g['pins']]
+        pins = group['pins']
+        distinct = len({labels[n] for n in pins if labels[n]})
+        title = f'{key}.{number} · no-connect mark on the saved schematic.'
+        if distinct>1:
+            title += f' One drawing point has {distinct} different PCB net labels.'
+        return [title, *group['notes'], *(f'{key}.{n} · PCB label '+(labels[n] or 'unassigned') for n in pins),
+                'Check the intended supply and return pins in the schematic before routing. '
+                'These labels do not prove a connection or a break. ERC was not run for this snapshot.']
+    except (ValueError, LookupError, AttributeError, TypeError, RecursionError):
+        return []
+
+
 def connector_endpoints(index, tree, ends):
     roles = {ref:{n:('Pin_'+n,'passive') for n in assignments} for ref,assignments in ends.items()}
     labels,other = saved_endpoint_labels(index,tree,roles)
@@ -2763,6 +2816,27 @@ def _checked_inventory(tree, baseline):
     return values
 
 
+def _unnumbered_finding(tree):
+    """Show a concrete example on this capture without relaxing the complete inventory."""
+    from . import pcb_route_worker as route
+    codes = route._net_codes(tree)
+    instances = Counter(ref.casefold() for fp in sx.children(tree,'footprint')
+                        for ref in route._inspection_references(fp))
+    for fp in sx.children(tree,'footprint'):
+        refs = route._inspection_references(fp)
+        if len(refs)!=1 or instances[refs[0].casefold()]!=1 or not re.fullmatch(r'[A-Za-z][A-Za-z0-9_-]{0,31}',refs[0]):
+            continue
+        labels = Counter(route._net_assignment(p,codes)[0] for p in sx.children(fp,'pad') if not sx.unquote(p[1]))
+        for net,count in labels.items():
+            if net and len(net)<=80 and net.isprintable():
+                title = (f'Project pin check held · {refs[0]} has {count} unnumbered '
+                         f'pad{"s" if count>1 else ""} on {net}.')
+                return title, [title,'Check the footprint and intended connections in KiCad. These pads may be deliberate. '
+                               'Without pad numbers Copperpath cannot match them to schematic pins. '
+                               'Other project differences remain unchecked.']
+    return None
+
+
 def project_pins(index, tree, baseline, *, focus=None):
     """A missing number may have no PCB object to select. Include the project view on any net.
 
@@ -2774,6 +2848,12 @@ def project_pins(index, tree, baseline, *, focus=None):
         if actual is None:
             return 'Pad assignments or footprints changed. Reopen a saved snapshot to compare pins.', []
     except (ValueError, IndexError, KeyError, TypeError, AttributeError):
+        try:
+            issue = _unnumbered_finding(tree)
+            if issue:
+                return issue
+        except (ValueError, LookupError, TypeError, AttributeError):
+            pass
         return 'Project pin list unavailable. Check footprint references and assigned pads in KiCad.', []
     declared = set(index['components']).union(index['unresolved'])
     missing = defaultdict(list)
