@@ -50,6 +50,8 @@
 
 [Dense routing](evidence/native-dense-obstacles-001.json) · Controlled three-terminal search retained all 104 pads. Two very short segments need review. Native approval remains untested.
 
+[One selection for both USB paths](evidence/native-auto-pair-001.json) · Each section on the unchanged GPIO card returned the same two lines. No tolerance inferred. Native menu pending.
+
 [Analog supply](evidence/native-ferrite-path-001.json) · Motor controller VDDA reaches FB1.1. FB1.2 shares a rail with U2.2. The two nets and all three marked-open return pins remain distinct. Retained export only.
 
 [Non-plated holes](evidence/native-locator-clearance-001.json) · In an owned slot exercise, one bend instead of four shortened the proposed track from 18.73 to 16.10 mm. Native checks pending.

@@ -50,6 +50,8 @@
 
 [Obstacle coverage](evidence/native-dense-obstacles-001.json) · Isolated pads may reduce the active search count only. Keep their geometry and exact contacts in every check.
 
+[USB pair discovery](evidence/native-auto-pair-001.json) · From one section require paired functions at both end packages and distinct uninterrupted paths. Report crossed labels separately from length.
+
 [Filtered supplies](evidence/native-ferrite-path-001.json) · Distinguish far-side connector pins from declared outputs. Preserve no-connect and unknown-pin warnings. No implicit short or supply assumption.
 
 [Mechanical clearances](evidence/native-locator-clearance-001.json) · A selected gap can avoid centered round holes and slots on either face. No screw-head assumption, added holes or whole-board eligibility change.

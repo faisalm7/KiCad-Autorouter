@@ -1,0 +1,28 @@
+{
+  "controls": "Crossed function labels in a controlled assistant job, zero model calls, no edit command. Ambiguous roles, missing functions, branches, DNP, repeated identities, mixed requests and hosted preparation refused.",
+  "design": "Same unchanged GPIO expansion card by Tan Siret Ak\u0131nc\u0131, CC BY 4.0. See native-transition-distance-001.json and native-series-lengths-001.json.",
+  "limits": "Read-only PCB evidence, one unbranched two-pad R reference on each line. No proof of fitted function, schematic parity, USB compliance or timing. Native pane and selection binding pending.",
+  "observations": {
+    "durations_seconds": {
+      "/USB_D+": 0.10616520899930038,
+      "/USB_D-": 0.024119957990478724,
+      "Net-(U1-USB_DM)": 0.02389620900794398,
+      "Net-(U1-USB_DP)": 0.024111416001687758
+    },
+    "labels": [
+      "PCB \u00b7 USB pin labels agree in polarity.",
+      "U1.52 USB_DP \u2192 R2 \u2192 P1.A6 D+",
+      "U1.51 USB_DM \u2192 R3 \u2192 P1.A7 D-"
+    ],
+    "method": "Local question and engineering reader on original PCB. No editor interaction.",
+    "result": "PCB \u00b7 USB pin labels agree in polarity.\nPlanar difference \u2248 1.393 mm \u00b7 no limit supplied\nR2 \u00b7 21.091 mm     R3 \u00b7 19.698 mm\nDrawn tracks only. Excludes component interiors and vertical travel. Timing unverified. Off-centre ends in Details."
+  },
+  "proof": {
+    "confirm.py": "402fb5a8fccd5e343a8a5f44b230b60edfb4d809e940203835ba5cbd8dd4ec53",
+    "confirmed.json": "7a066a3add16d521960409b05c4f1eb0f6542b70a383613b1543aa19c086efdc",
+    "final.log": "df92a718eca8ff23836b7a8150be4e5283c2184fab1ae5de93ebe808487269bc",
+    "scope.txt": "d6601d62b01560bb9581c8381a9b1a18fff4c52d3738e5561dee323a0e7dd6fb"
+  },
+  "scope": "Use only a selected USB section and PCB capture, no resistor references or tolerance. Follow the opposite function on the same package to a second two-terminal R and check both distant functions, topology, paths, order and geometry. No length limit, timing or protocol verdict. Expect four equivalent choices on the unchanged exposed GPIO card, matching the prior independent trace lengths. Retain swapped polarity as a finding. Refuse ambiguity, stale inputs, taps and missing evidence. Local inspection only. Native display still requires the compiled edition.",
+  "source": "24f1b94ba9f99f9ce87a22c684300dc981f273e0"
+}
