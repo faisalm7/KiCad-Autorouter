@@ -910,9 +910,17 @@ def sheet_review(sources, root_name, tree, baseline, *, index=None):
         # A session holds an opening PCB and a KiCad capture. The latter
         # cannot inherit a link from an earlier version of the footprint.
         counts = _identities(board)
-        rows, refs, seen = {}, set(), set()
+        rows, refs, seen, holes = {}, set(), set(), {}
         for fp in sx.children(board,'footprint'):
             ref = route._footprint_reference(fp)
+            if ref == 'REF**':
+                # Anonymous board holes cannot participate in a reference join.
+                # Require identical records, including their pad and geometry.
+                hole = _anonymous_hole(fp, counts)
+                if not hole or hole in holes:
+                    raise ValueError
+                holes[hole] = fp
+                continue
             if not ref or not re.fullmatch(r'[a-zA-Z]{1,8}[a-zA-Z0-9_-]{0,31}',ref):
                 raise ValueError
             uid = hierarchy.flat._uuid(single(fp,'uuid')).casefold()
@@ -925,7 +933,7 @@ def sheet_review(sources, root_name, tree, baseline, *, index=None):
             seen.add(path.casefold())
             rows[ref] = (uid, path, single(fp,'sheetfile') if sx.one(fp,'sheetfile') else '',
                          single(fp,'sheetname') if sx.one(fp,'sheetname') else '')
-        return rows
+        return rows, holes
 
     def describe(refs):
         shown = []
@@ -940,8 +948,8 @@ def sheet_review(sources, root_name, tree, baseline, *, index=None):
         return text if text.isprintable() and 0<len(text)<=80 else '(check in KiCad)'
 
     try:
-        original = anchors(baseline)
-        if not original or original!=anchors(tree):
+        original, holes = anchors(baseline)
+        if not original or (original, holes)!=anchors(tree):
             return 'PCB links changed. Reopen the saved snapshot before comparing sheets.', []
         trees = {name:sx.parse(data.decode()) for name,data in sources.items()}
         _, pages, _, root, project = hierarchy._instance_index(trees,root_name)
@@ -950,7 +958,7 @@ def sheet_review(sources, root_name, tree, baseline, *, index=None):
             raise ValueError
         symbols = {(name,single(item,'uuid')):item for name,page in trees.items()
                    for item in sx.children(page,'symbol')}
-        members, skipped, groups = {}, [], defaultdict(set)
+        members, skipped, groups, shared = {}, [], defaultdict(set), set()
         for ref,(_,path,filename,title) in original.items():
             try:
                 levels = path.split('/')
@@ -963,7 +971,8 @@ def sheet_review(sources, root_name, tree, baseline, *, index=None):
                 # Other projects on this shared drawing are not evidence for it.
                 address = '/'+root+path.rsplit('/',1)[0]
                 matches = []
-                for block in sx.children(sx.one(item,'instances'),'project'):
+                projects = sx.children(sx.one(item,'instances'),'project')
+                for block in projects:
                     tag = sx.unquote(block[1])
                     rows = hierarchy._instance_paths(['symbol',['instances',block]],tag,('reference','unit'))
                     if address in rows:
@@ -973,6 +982,8 @@ def sheet_review(sources, root_name, tree, baseline, *, index=None):
                         or not title or not re.fullmatch(r'[1-9][0-9]*',binding['unit'])):
                     raise ValueError
                 members[ref] = dict(file=filename,path=path,sheet=target)
+                if len(projects)>1:
+                    shared.add(ref)
                 if owner!=project:
                     groups['project',owner,project].add(ref)
                 if title!=target:
@@ -998,6 +1009,9 @@ def sheet_review(sources, root_name, tree, baseline, *, index=None):
         details.append(f'{issue} · {len(refs)} · {describe(refs)}')
     if len(groups)>10:
         details.append(f'Check {len(groups)-10} further groups in KiCad.')
+    if shared:
+        details.append(f'{len(shared)} with multiple project entries · {describe(shared)}. '
+                       'Only the current instance path was compared. Some part calculations require a single project entry.')
     if missing:
         try:
             details.extend(_unlinked_labels(index, trees, pages, tree, baseline, missing))
@@ -1027,6 +1041,14 @@ def sheet_review(sources, root_name, tree, baseline, *, index=None):
     if unresolved:
         count = len(unresolved)
         headline += f' {count} ' + ('link' if count==1 else 'links') + ' unchecked.'
+    if shared:
+        count = len(shared)
+        headline += f' {count} ' + ('symbol has' if count==1 else 'symbols have') + ' multiple project entries. See Details.'
+    if holes:
+        amount = '1 unassigned mounting hole' if len(holes)==1 else f'{len(holes)} unassigned mounting holes'
+        headline += f' {amount} counted separately.'
+        details.insert(0, f'{len(original)+len(holes)} footprints total · {amount} marked REF**. '
+                          'No net or schematic path. Check their purpose before synchronizing.')
     return headline, details
 
 

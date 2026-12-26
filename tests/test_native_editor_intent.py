@@ -2717,6 +2717,25 @@ class ControlledAssistantJob(unittest.TestCase):
         board = links.sx.parse(self.board.decode())
         def review(text):
             return links.sheet_review({name:text.encode()},name,board,board)
+        def hole(i):
+            return (f'(footprint "MountingHole:MountingHole_Test" (uuid "{uid(i)}")'
+                    '(property "Reference" "REF**")(attr exclude_from_pos_files exclude_from_bom)'
+                    f'(pad "1" thru_hole circle (drill 2)(layers "*.Cu" "*.Mask")(uuid "{uid(i+1)}")))')
+        def compare(extra, previous=None):
+            current=board+links.sx.parse('(parts'+extra+')')[1:]
+            return links.sheet_review({name:sheet.encode()},name,current,previous or current)
+        both=hole(401)+hole(403)
+        headline,rows=compare(both)
+        self.assertIn('1 project tag, 1 page name',headline)
+        self.assertIn('2 unassigned mounting holes',headline)
+        self.assertIn('3 footprints total',str(rows))
+        self.assertIn('multiple project entries · U4',str(rows))
+        self.assertNotIn('Else',str(rows))
+        self.assertIn('changed',compare(both,board)[0])
+        for changed in [both.replace('(drill','(net "BUS")(drill',1),both.replace(uid(401),uid(403)),
+                        both.replace(uid(402),uid(30)),both.replace('(attr','(path "/other")(attr',1),
+                        both.replace('circle','rect'),both.replace('exclude_from_bom','dnp')]:
+            self.assertIn('unavailable',compare(changed)[0])
         self.assertIn('blank',str(review(sheet.replace('Previous',''))))
         for uncertain in (sheet.replace('U4','U5'),sheet.replace(uid(900),root),
                           sheet.replace(uid(501),uid(905),1),sheet.replace(uid(31),root)):
