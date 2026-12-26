@@ -36,6 +36,8 @@
 
 [Routing around slots](evidence/native-routing-locators-001.json) · The four-layer geometry trial kept both rule areas and moved the proposed via by 1.675 mm. Native validation and editor readback pending.
 
+[Place missing parts](evidence/native-extension-intent-001.json) · Controlled requests reach the ordinary review on a matching populated board. Live handoff, placement and later routing need an installed check.
+
 [Analog supply](evidence/native-ferrite-path-001.json) · Motor controller VDDA reaches FB1.1. FB1.2 shares a rail with U2.2. The two nets and all three marked-open return pins remain distinct. Retained export only.
 
 [Non-plated holes](evidence/native-locator-clearance-001.json) · In an owned slot exercise, one bend instead of four shortened the proposed track from 18.73 to 16.10 mm. Native checks pending.

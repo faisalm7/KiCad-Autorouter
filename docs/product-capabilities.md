@@ -36,6 +36,8 @@
 
 [Protect mounting slots](../evidence/native-routing-locators-001.json) · Development. The saved handoff and combined search distinguish verified unnumbered non-plated holes from pins. Check screw and enclosure clearance separately. Native application pending.
 
+[Ask for additional parts](../evidence/native-extension-intent-001.json) · Development. “Bring in the missing components while retaining existing copper then finish open connections” opens placement review only for the matching handoff. Check the proposed parts before routing.
+
 [Follow a ferrite bead](../evidence/native-ferrite-path-001.json) · In development. Ask “What powers U3?” with your device reference. A verified ferrite can reveal a possible source on a different net. Details keep the connectors and unknown contacts. Confirm the fitted part, voltage drop and actual drive.
 
 [Route around a hole](../evidence/native-locator-clearance-001.json) · Development. Select a pad with one open connection and use Finish gaps on the intended outer layer. The planner can test a short alternate path around a non-plated locating hole or slot. Check the space needed by mounting hardware separately.

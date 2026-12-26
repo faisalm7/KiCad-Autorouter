@@ -36,6 +36,8 @@
 
 [Non-plated holes](evidence/native-routing-locators-001.json) · Preserve owner, shape, clearance and position. Count the object, exclude it from net membership, and check both faces plus through-via land and drill.
 
+[Placement before routing](evidence/native-extension-intent-001.json) · Bind the current saved footprint list. Protect retained parts and copper. Keep route preview and application separate.
+
 [Filtered supplies](evidence/native-ferrite-path-001.json) · Distinguish far-side connector pins from declared outputs. Preserve no-connect and unknown-pin warnings. No implicit short or supply assumption.
 
 [Mechanical clearances](evidence/native-locator-clearance-001.json) · A selected gap can avoid centered round holes and slots on either face. No screw-head assumption, added holes or whole-board eligibility change.
