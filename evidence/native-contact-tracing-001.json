@@ -1,0 +1,71 @@
+{
+  "blocker": "The previously tested edition remained open for an unsent draft. Protect it. Install both workers together only after normal closure.",
+  "input": "74ef350bc764a48f750a17e71df6bba7364e0d7fbb48d5555e94afa0b0d97c4d",
+  "previous_edition": "2bfb9512a75d7703d7a41b5073e00bbae372f3caf90b34962a1069ae624ea768",
+  "schematic": {
+    "commit": "92858e167b32899ce228a4daf6617055cc5bc8cb",
+    "controls": [
+      "collision",
+      "exclusion",
+      "printed",
+      "value",
+      "role"
+    ],
+    "independent_board": "2aef0a920fe5bb2aee302d2aef15e05cee4a0b6177fe65c05313295d50396b89",
+    "independent_netlist": "ca61d4b4c796b8b7e7ff6227aa5f26b65c0cfba7ee57e7be40887a69b85cdfb5",
+    "limitations": "Two controlled editor entries. No AI. No assertion that similarly marked components are interchangeable. Named-net lookup alone initially failed. Saved wiring and receipt paths now agree despite different labels. No gain estimate, continuity or fitted-value assertion.",
+    "method": "Read the exact page placement, pin roles and complete terminal sets separately on either side of one resistor. Cross-check original and captured pads and IDs. Never assume matching strings across the board and schematic.",
+    "results": [
+      {
+        "reply": "ac4a95003ea88f3728cbcee6edbfff291ebf7ba865e9f9595689df46603601db",
+        "seconds": 1.013,
+        "summary": "J3.1 is on /IO_Banks/IO_Buffer_B/. Same net \u00b7 D16.1, R59.2.\nSame drawing, other instance \u00b7 J2.1 on /IO_Banks/IO_Buffer_A/.\nBeyond R59 \u00b7 U12.8 (Vbus input) and C90.2. Net names differ. Check C90 labels.\nOpening snapshot \u00b7 reopen to refresh. Copper continuity unchecked.\nOlder design. Board-wide and assembly checks unavailable.",
+        "trace": [
+          "J3.1 is on /IO_Banks/IO_Buffer_B/. Same net \u00b7 D16.1, R59.2.\nSame drawing, other instance \u00b7 J2.1 on /IO_Banks/IO_Buffer_A/.\nBeyond R59 \u00b7 U12.8 (Vbus input) and C90.2. Net names differ. Check C90 labels.",
+          "/IO_Banks/IO_Buffer_B/ \u00b7 io_buffer.kicad_sch \u00b7 J3.1, D16.1, R59.2",
+          "The other reference identifies a schematic instance only. Inspect its own PCB pad separately.",
+          "R59.2 is on the selected net. R59.1, U12.8 and C90.2 share a separate net.",
+          "Schematic labels \u00b7 R59 470 \u00b7 U12 INA233 \u00b7 C90 1n 50V C0G",
+          "Same three terminals \u00b7 PCB Net-(C90-Pad2) \u00b7 schematic Net-(U12-Vbus). Check names before syncing.",
+          "C90 \u00b7 schematic 1n 50V C0G \u00b7 PCB 1n. Confirm the intended value.",
+          "Try \u201cFind pad U12.8\u201d to see the input. Saved pin assignments only. Continuity, response and fitted values unchecked."
+        ]
+      },
+      {
+        "reply": "c4af056b261424ed0b8b09854b0a38ba0e5244d6b2b3d70caa8a9d87c887dd5f",
+        "seconds": 1.032,
+        "summary": "J2.1 is on /IO_Banks/IO_Buffer_A/. Same net \u00b7 D17.1, R60.2.\nSame drawing, other instance \u00b7 J3.1 on /IO_Banks/IO_Buffer_B/.\nBeyond R60 \u00b7 U21.8 (Vbus input) and C91.2. Net names differ. Check C91 labels.\nOpening snapshot \u00b7 reopen to refresh. Copper continuity unchecked.\nOlder design. Board-wide and assembly checks unavailable.",
+        "trace": [
+          "J2.1 is on /IO_Banks/IO_Buffer_A/. Same net \u00b7 D17.1, R60.2.\nSame drawing, other instance \u00b7 J3.1 on /IO_Banks/IO_Buffer_B/.\nBeyond R60 \u00b7 U21.8 (Vbus input) and C91.2. Net names differ. Check C91 labels.",
+          "/IO_Banks/IO_Buffer_A/ \u00b7 io_buffer.kicad_sch \u00b7 J2.1, D17.1, R60.2",
+          "The other reference identifies a schematic instance only. Inspect its own PCB pad separately.",
+          "R60.2 is on the selected net. R60.1, U21.8 and C91.2 share a separate net.",
+          "Schematic labels \u00b7 R60 470 \u00b7 U21 INA233 \u00b7 C91 1n 50V C0G",
+          "Same three terminals \u00b7 PCB Net-(C91-Pad2) \u00b7 schematic Net-(U21-Vbus). Check names before syncing.",
+          "C91 \u00b7 schematic 1n 50V C0G \u00b7 PCB 1n. Confirm the intended value.",
+          "Try \u201cFind pad U21.8\u201d to see the input. Saved pin assignments only. Continuity, response and fitted values unchecked."
+        ]
+      }
+    ]
+  },
+  "scope": "Glasgow, previously studied. Additional saved-contact and via observations. Worker and independent native checks only. No new installed walkthrough in this record.",
+  "via": {
+    "commit": "d3435bd15e42f528a031e78d2d663eaef071ae1c",
+    "limitations": "Stored fill only, no refill or signal integrity claim. First read reused the previous board capture.",
+    "measured": [
+      "Layer changes \u00b7 first stored fill on each adjacent layer from the via centre",
+      "Via (57.9, 94.7) mm \u00b7 In1.Cu \u00b7 GND after 0.469 mm / In2.Cu \u00b7 no fill before next via",
+      "Via (57.9, 95.7949) mm \u00b7 3 branches. Check each side separately.",
+      "F.Cu toward (57.8551, 95.75) mm \u2192 In1.Cu \u00b7 GND after 0.467 mm",
+      "F.Cu toward (58.045343, 95.649557) mm \u2192 In1.Cu \u00b7 GND after 0.489 mm",
+      "B.Cu toward (57.9, 94.7) mm \u2192 In2.Cu \u00b7 no fill before next via",
+      "Follows drawn endpoints only. Check junctions, refill and inspect return connections in KiCad.",
+      "Outer totals exclude inner tracks, arcs, via barrels and other copper. Refill in KiCad. This does not determine the return path."
+    ],
+    "method": "KiCad 10.0.8 stock track endpoints, HitTest and HitTestFilledArea. Walk away from both via centres every 100 nm or less to first positive sample or next via. All five directions agree at displayed 0.001 mm precision.",
+    "observations": 36159,
+    "previous": "The same retained /USB_N capture reported an unchecked via with three arms.",
+    "scope": "Two to four distinct centred arms on two layers. No choice of privileged path. Interior crossings at centre, duplicates, overlaps, additional layers and arcs held. Limits preserved. The reversal test initially compared unrelated layer-total ordering. Corrected to compare the full via section.",
+    "stock": "d9121b63cc97f2aee580a582bea8bf637c42df81d76829923b6709b41ffa1f76"
+  }
+}
