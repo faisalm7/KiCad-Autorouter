@@ -34,7 +34,7 @@ inline void Require( bool condition, const char* reason )
 inline bool TrackRuleAreas( const BOARD& board, bool previewPlanes = false )
 {
     if( board.Zones().size() > 16 ) return false;
-    std::set<PCB_LAYER_ID> inner;
+    std::set<PCB_LAYER_ID> filled;
     for( const auto* zone : board.Zones() )
     {
         if( !zone || zone->GetBoard() != &board
@@ -44,13 +44,15 @@ inline bool TrackRuleAreas( const BOARD& board, bool previewPlanes = false )
         if( layers.none() || ( layers & board.GetEnabledLayers() ) != layers ) return false;
         if( !zone->GetIsRuleArea() )
         {
-            if( !previewPlanes || board.GetCopperLayerCount() != 4 || layers.count() != 1
-                || ( board.GetEnabledLayers() & LSET::AllCuMask() ) != LSET::AllCuMask( 4 )
+            const auto count = board.GetCopperLayerCount();
+            if( !previewPlanes || ( count != 2 && count != 4 ) || layers.count() != 1
+                || ( board.GetEnabledLayers() & LSET::AllCuMask() ) != LSET::AllCuMask( count )
                 || zone->GetNetCode() <= 0 || !zone->GetNet() || zone->GetNetname().empty()
                 || board.FindNet( zone->GetNetCode() ) != zone->GetNet()
                 || !zone->IsFilled() || zone->NeedRefill() ) return false;
             const auto layer = zone->GetFirstLayer();
-            if( ( layer != In1_Cu && layer != In2_Cu ) || !inner.insert( layer ).second
+            const bool allowed = count == 2 ? layer == B_Cu : ( layer == In1_Cu || layer == In2_Cu );
+            if( !allowed || !filled.insert( layer ).second
                 || !zone->HasFilledPolysForLayer( layer ) ) return false;
             const auto polys = zone->GetFilledPolysList( layer );
             if( !polys || !polys->OutlineCount() ) return false;
@@ -137,8 +139,8 @@ inline void CheckRules( PCB_EDIT_FRAME& frame, bool combined = false, bool previ
     Require( settings.UseNetClassTrack() && !settings.m_TempOverrideTrackWidth,
              "Finish gaps supports the netclass width and automatic connected-track width. Clear a custom track size before checking this net." );
     Require( combined ? TrackRuleAreas( board, previewPlanes ) : board.Zones().empty(),
-             "Check the pours and rule areas. Refill and save before previewing surface tracks above "
-             "inner pours. Outer pours and other rule areas need a different routing workflow." );
+             "Check the pours and rule areas. Refill and save. Preview supports one back pour on two layers "
+             "or inner pours on four layers. Use the whole-board preview without new holes." );
     Require( !settings.GetTeadropParamsList()->GetParameters( TARGET_TRACK )->m_Enabled,
              "Track-to-track teardrops require a routing workflow that can preview their changes." );
     for( const FOOTPRINT* fp : board.Footprints() )
@@ -1518,7 +1520,14 @@ inline PCB_CAPTURE CaptureAutoRoute( PCB_EDIT_FRAME& frame, BOARD& board, PCB_SE
     {
         capture.planePreview = true;
         capture.singleGapLayer.clear();
-        if( wholeRouteRefusal.empty() )
+        capture.offerBridge = capture.offerVia = capture.offerSelectedVia = false;
+        if( board.GetCopperLayerCount() == 2 )
+        {
+            capture.offerOuter = backRequired.empty() && wholeRouteRefusal.empty();
+            wholeRouteRefusal = capture.offerOuter ? "Preview front tracks only. The back pour stays protected."
+                    : "The back pour is protected. Each gap needs accessible front pads without a layer change.";
+        }
+        else if( wholeRouteRefusal.empty() )
         {
             capture.offerOuter = true;
             wholeRouteRefusal = "Only the outer faces can receive new tracks. Inner pours stay in place.";
@@ -1922,6 +1931,9 @@ inline bool MatchesCombinedConnectivity( BOARD& before, BOARD& after, const nloh
         for( const auto* zone : before.Zones() )
         {
             if( zone->GetIsRuleArea() ) continue;
+            if( zone->GetFirstLayer() == B_Cu )
+                for( const auto& track : route.segments )
+                    if( track.layer != "F.Cu" ) return false;
             const auto name = zone->GetNetname().ToStdString( wxConvUTF8 );
             if( std::find( route.affectedNets.begin(), route.affectedNets.end(), name ) != route.affectedNets.end() )
                 return false;

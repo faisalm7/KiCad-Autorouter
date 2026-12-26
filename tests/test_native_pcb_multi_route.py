@@ -337,6 +337,50 @@ class CombinedRouteTest(unittest.TestCase):
         with self.assertRaises(batch.REFUSE):
             batch._outer_search_board(bad, self.board, self.ctx)
 
+    def test_two_layer_back_pour_constrains_every_search_and_retains_the_actual_zone(self):
+        self.board.append(sexpr.parse('(layers (0 "F.Cu" signal) (2 "B.Cu" signal) (25 "Edge.Cuts" user))'))
+        self.board.append(sexpr.parse(f'(zone (net "Keep") (uuid "{uid(47)}") (layer "B.Cu") (fill yes) '
+                                     '(polygon (pts (xy 1 1) (xy 1 9) (xy 11 1))) '
+                                     '(filled_polygon (layer "B.Cu") (pts (xy 1 1) (xy 1 9) (xy 11 1))))'))
+        ctx = dict(self.ctx,layer='outer')
+        saved = deepcopy(self.board)
+        def solve(current=lambda:True):
+            batch._keep_original_areas(saved,self.board)
+            search,planes = batch._outer_search_board(saved,self.board,ctx)
+            self.assertEqual(planes,{'B.Cu':'Keep'})
+            self.assertEqual(search,self.board[:-1])
+            outline = batch._routing_outline(search,self.project['board']['design_settings']['rules'])
+            front = batch._geometry(search,self.project,self.ctx,outline=outline,outer=True)
+            return front,batch._solve_outer(search,self.project,ctx,front,outline,current,back_pour=True)
+        front,(segments,joins,_,_,_) = solve()
+        self.assertEqual({s['layer'] for s in segments},{'F.Cu'})
+        self.assertEqual({n for n,_,_ in joins},{'A','B'})
+        self.assertEqual({s['net'] for s in segments},{'A','B'})
+        before = sexpr.dump(self.board).encode()
+        after = batch._candidate(before,front[0],segments)
+        batch.validation._same_zone_fill(before,after)
+        self.assertEqual(batch.route.pcb._tree(after)[:-len(segments)],saved)
+        with self.assertRaisesRegex(batch.REFUSE,'cancelled'):
+            solve(lambda:False)
+        for field,value in [('layer','"F.Cu"'),('fill','no'),('net','""')]:
+            changed=deepcopy(saved)
+            sexpr.one(changed[-1],field)[1]=value
+            with self.assertRaises(batch.REFUSE):
+                batch._outer_search_board(changed,changed,ctx)
+        changed=deepcopy(saved)
+        changed.append(deepcopy(changed[-1]))
+        sexpr.one(changed[-1],'uuid')[1]=f'"{uid(48)}"'
+        with self.assertRaises(batch.REFUSE):
+            batch._outer_search_board(changed,changed,ctx)
+        for fp in sexpr.children(self.board,'footprint')[:2]:
+            sexpr.one(fp,'layer')[1]='"B.Cu"'
+            sexpr.one(sexpr.one(fp,'pad'),'layers')[1]='"B.Cu"'
+        with self.assertRaisesRegex(batch.REFUSE,'protects the back pour'):
+            solve()
+        sexpr.one(self.board[-1],'fill')[1]='no'
+        with self.assertRaisesRegex(batch.REFUSE,'saved and open'):
+            solve()
+
     def test_refill_preserves_every_ring_and_rejects_stale_polygon(self):
         zone = '(zone (net "R") (layer "In1.Cu") (filled_polygon (pts (xy 1 1) (xy 2 1) (xy 2 2))))'
         raw = f'(kicad_pcb {zone})'.encode()

@@ -352,7 +352,7 @@ inline ROUTE_RESULT_TEXT CombinedRouteText( const ROUTE& route, const std::strin
     if( route.planePreview )
         return { route.preview == ROUTE_VIEW::FRONT ? wxS( "Preview only · front copper" )
                  : route.preview == ROUTE_VIEW::BACK ? wxS( "Preview only · back copper" )
-                 : wxS( "Preview only · inner pours protected" ), {}, {} };
+                 : wxS( "Preview only · pours protected" ), {}, {} };
     if( route.preview != ROUTE_VIEW::BOTH )
         return { route.preview == ROUTE_VIEW::FRONT ? wxS( "Front proposal only · show both to apply" )
                                                      : wxS( "Back proposal only · show both to apply" ), {}, {} };
@@ -1539,7 +1539,7 @@ public:
                         && before->revision.document == outerChoice->revision.document
                         && before->revision.live == outerChoice->revision.live && before->revision.saved == outerChoice->revision.saved
                         && before->revision.selection == outerChoice->revision.selection )
-                        add( 4, before->planePreview ? wxS( "Preview surface tracks · keep inner pours" )
+                        add( 4, before->planePreview ? wxS( "Preview surface tracks · protect pours" )
                                                       : wxS( "Finish the board · front and back" ) );
                 }
                 if( before->offerVia || before->offerBridge || before->offerSelectedVia )

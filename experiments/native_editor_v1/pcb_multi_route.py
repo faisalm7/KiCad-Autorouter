@@ -338,17 +338,23 @@ def _track_areas(board, side):
 
 
 def _outer_search_board(saved, board, ctx):
-    """An existing inner plane cannot obstruct surface tracks. Never project away drills or keepouts."""
+    """Exclude pours only from searches confined to other layers. Never omit drills or keepouts."""
     areas = sx.children(board, 'zone')
     pours = [z for z in areas if not sx.children(z, 'keepout')]
     if not pours:
         return board, {}
     if (ctx['layer'] != 'outer' or ctx['allow_vias'] or ctx['scope'] != 'all_missing'
             or len(areas) > 16 or len(pours) > 2):
-        raise REFUSE('Use both faces without new holes. Auto-route can preserve up to two filled inner zones.')
-    layers = {'F.Cu', 'In1.Cu', 'In2.Cu', 'B.Cu'}
-    if any(_verified_stack(tree, {'20260206'}) != layers for tree in (saved, board)):
-        raise REFUSE('Inner pours require the same four copper layers on the saved and open boards.')
+        raise REFUSE('Use the whole-board surface preview without new holes. Keep one back pour or up to two inner pours.')
+    layers = _verified_stack(board, {'20260206'})
+    if _verified_stack(saved, {'20260206'}) != layers:
+        raise REFUSE('The saved and open layer stacks differ. Review and save the board first.')
+    if layers == {'F.Cu', 'B.Cu'}:
+        permitted = {'B.Cu'}
+    elif layers == {'F.Cu', 'In1.Cu', 'In2.Cu', 'B.Cu'}:
+        permitted = {'In1.Cu', 'In2.Cu'}
+    else:
+        raise REFUSE('The surface preview requires two or four copper layers.')
     codes = route._net_codes(board)
     identities = Counter(sx.unquote(row[1]).lower() for row in route._walk(board)
                          if len(row) == 2 and row[0] == 'uuid' and type(row[1]) is str)
@@ -359,17 +365,17 @@ def _outer_search_board(saved, board, ctx):
         keys = [field[0] for field in zone[1:] if isinstance(field, list) and field]
         if (len(keys) != len(zone)-1 or not set(keys) <= allowed
                 or any(n > 1 and k != 'filled_polygon' for k, n in Counter(keys).items())):
-            raise REFUSE('Use a single-layer inner copper zone with one outline. Other pours need a separate review.')
+            raise REFUSE('Use a single-layer copper zone with one outline. Other pours need a separate review.')
         layer = route.pcb._value(zone, 'layer')
         net = route._net_assignment(zone, codes)[0]
         uid = route.pcb._value(zone, 'uuid')
         polygons = sx.children(zone, 'filled_polygon')
-        if (layer not in ('In1.Cu', 'In2.Cu') or layer in planes or not net
+        if (layer not in permitted or layer in planes or not net
                 or not validation.UUID.fullmatch(uid) or not uuid.UUID(uid).int or identities[uid.lower()] != 1
                 or not sx.one(zone, 'polygon') or sx.one(zone, 'fill', [])[:2] != ['fill', 'yes']
                 or not polygons or any(route.pcb._value(poly, 'layer') != layer
                                        or len(sx.one(poly, 'pts', [])) < 4 for poly in polygons)):
-            raise REFUSE('Refill and save the board. Use one named-net pour per inner layer and no outer pours.')
+            raise REFUSE('Refill and save. Preview supports one named back pour on two layers or one per inner layer on four.')
         planes[layer] = net
     # Only the 2D search sees this view. Both KiCad checks and the additive edit
     # always consume the complete board, with explicit refill readback.
@@ -407,7 +413,7 @@ def _keep_original_areas(saved, board):
     def areas(tree):
         return [_registered_area(row) for row in sx.children(tree, 'zone')]
     if areas(saved) != areas(board):
-        raise REFUSE('The saved and open rule areas differ. Review the keepouts and save the board first.')
+        raise REFUSE('The saved and open rule areas or pours differ. Review the keepouts and fills before saving.')
     if any(sx.one(row, 'layer') == ['layer', '"Edge.Cuts"']
            for tree in (saved, board) for row in sx.children(tree, 'gr_arc')):
         def perimeter(tree):
@@ -1968,13 +1974,18 @@ def _with_via(raw, objects, via):
     return candidate
 
 
-def _solve_outer(board, project, ctx, front, front_outline, current, *, check_alternative=None):
+def _solve_outer(board, project, ctx, front, front_outline, current, *, check_alternative=None,
+                 back_pour=False):
     # Solve against the original obstacles on each face. The only shared
     # endpoint is an existing plated pad, never a new hole or a geometric crossing.
     objects, ids, original = front[:3]
     faces = _routing_faces(original, objects)
     exits = _via_ends(original, objects)
-    if not exits and not {'B.Cu', 'plated'}.intersection(faces.values()):
+    if back_pour:
+        # Never feed a search on B.Cu a view with its obstacles removed.
+        if not faces or exits or any(face != 'F.Cu' for face in faces.values()):
+            raise REFUSE('This preview protects the back pour. Each gap needs front pads without via repairs.')
+    elif not exits and not {'B.Cu', 'plated'}.intersection(faces.values()):
         raise REFUSE('No connection needs the back. Choose front routing for this board.')
     if sum(len(original[n])-1 for n in faces) > MAX_GAPS:
         raise REFUSE('The board exceeds this bounded routing task. Select an individual net.')
@@ -2204,8 +2215,9 @@ def check_route(job, project_files, board_name, captured, saved_pcb, request, *,
             return _candidate(before, objects, segments, ctx['layer'])
         # Both the original and optional combined search checked each face's
         # outline and layer-specific keepouts separately.
-        if planes and any(s['layer'] not in ('F.Cu', 'B.Cu') or s['net'] in planes.values() for s in segments):
-            raise REFUSE('The proposed tracks would change a protected plane net or inner layer.')
+        if planes and any(s['layer'] not in ('F.Cu', 'B.Cu') or s['layer'] in planes
+                          or s['net'] in planes.values() for s in segments):
+            raise REFUSE('The proposed tracks would change a protected pour net or layer.')
         candidate = before
         for side in ('F.Cu', 'B.Cu'):
             tracks = [t for t in segments if t['layer'] == side]
@@ -2268,7 +2280,8 @@ def check_route(job, project_files, board_name, captured, saved_pcb, request, *,
             segments, joins, groups, including_new, stats = _solve_via(board,project,ctx,geometry,outline,fresh)
         elif outer:
             segments, joins, groups, including_new, stats = _solve_outer(
-                board, project, ctx, geometry, outline, fresh, check_alternative=check_alternative)
+                board, project, ctx, geometry, outline, fresh, check_alternative=check_alternative,
+                back_pour='B.Cu' in planes)
         else:
             segments, joins, groups, including_new, stats = _solve(geometry, ctx, fresh, check_alternative=check_alternative, eligible=via_taps)
         candidate = materialize(segments)
@@ -2329,9 +2342,11 @@ def check_route(job, project_files, board_name, captured, saved_pcb, request, *,
             findings['summary'] += '\nFront and back would meet through existing pins · ' + ', '.join(labels) + '. No new holes.'
         if planes:
             labels = ', '.join(f'{layer} ({net})' for layer, net in sorted(planes.items()))
-            findings['summary'] += f'\nInner copper unchanged after KiCad refill · {labels}.'
+            area = 'Back pour' if 'B.Cu' in planes else 'Inner copper'
+            findings['summary'] += f'\n{area} unchanged after KiCad refill · {labels}.'
         if sx.children(board, 'zone'):
-            findings['summary'] += '\nTrack keepouts checked separately on each face.'
+            checked_faces = sorted({s['layer'] for s in segments})
+            findings['summary'] += '\nTrack keepouts checked for new copper on ' + ' and '.join(checked_faces) + '.'
             if drill:
                 findings['summary'] += ' New via lands clear keepouts on both sides.'
     elif outline.track_keepouts:
