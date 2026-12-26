@@ -39,6 +39,43 @@ class FootprintPlacementTests(unittest.TestCase):
     def solve(self, limit=3):
         return placement.solve_placement(self.parts, self.request, board=self.board, limit=limit)
 
+    def test_fixed_pad_limit_off_lattice_and_all_obstacles_still_apply(self):
+        del self.parts['C1']
+        pair = dict(a=['R1','1'], b=['J1','2'], max_nm=1250000)
+        self.request.update(fixed={'J1':dict(pad='1',at_nm=[3000000,5350000],rotation_deg=0)},
+                            movable={'R1':[0]}, distances=[pair], region_nm=mm(4,3,11,10))
+        row, = self.solve()
+        self.assertEqual(row['poses']['R1'],dict(at_nm=[5750000,5350000],rotation_deg=0))
+        self.assertEqual(row['distances_squared_nm2'],[1250000**2])
+        pair['b'], pair['a'] = pair['a'], pair['b']
+        self.assertEqual(self.solve(), [row])
+        pair['max_nm'] -= 1
+        with self.assertRaisesRegex(ValueError, '1.249999 mm requested, at least 1.25 mm'):
+            self.solve()
+        pair['max_nm'] += 1
+        for obstacle in (
+            fp('U8', origin='6.5 5.35', extra='(locked yes)'),
+            sexpr.parse('(segment (start 6 4) (end 6 6) (width .2) (layer "F.Cu") (net "keep"))'),
+            sexpr.parse("""(zone (layer "F.Cu")
+                (keepout (tracks allowed) (vias allowed) (pads allowed) (copperpour allowed) (footprints not_allowed))
+                (polygon (pts (xy 6 5) (xy 7 5) (xy 7 6) (xy 6 6))))""")):
+            self.board = ['kicad_pcb', obstacle]
+            initial = deepcopy(self.board)
+            with self.subTest(kind=obstacle[0]), self.assertRaisesRegex(ValueError, 'pad-distance'):
+                self.solve()
+            self.assertEqual(initial, self.board)
+
+    def test_fixed_pad_axis_projection_rotated_and_clipped_by_movement_region(self):
+        del self.parts['C1']
+        self.request.update(fixed={'J1':dict(pad='1', at_nm=[5350000,9000000], rotation_deg=90)},
+                            movable={'R1':[90]}, region_nm=mm(3,2,10,8),
+                            distances=[dict(a=['J1','2'], b=['R1','1'], max_nm=1250000)])
+        row, = self.solve()
+        self.assertEqual(row['poses']['R1'], dict(at_nm=[5350000,6250000],rotation_deg=90))
+        self.request['region_nm'][3] = 7274999
+        with self.assertRaisesRegex(ValueError,'pad-distance'):
+            self.solve()
+
     def test_back_neighbors_are_stationary_and_offsets_are_already_flipped(self):
         body = fp('U8',origin='12 9 90',pads=[('1','1 -2','.4 .5','signal')])
         back = sexpr.parse(sexpr.dump(body).replace('"F.', '"B.'))

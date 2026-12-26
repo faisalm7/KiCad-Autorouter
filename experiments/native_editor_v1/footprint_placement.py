@@ -541,7 +541,7 @@ def _distance_failure(a, b, maximum, squared):
     return f'{_distance_label(a, b, maximum)} requested, {comparison} {route._mm(floor)} mm apart'
 
 
-def _limit_options(ref, options, baseline, distances):
+def _limit_options(ref, options, baseline, distances, projections=()):
     """Filter static-to-moving and intra-part pairs before joint search.
 
     Only measure poses that fit the original envelope and protected geometry.
@@ -550,23 +550,28 @@ def _limit_options(ref, options, baseline, distances):
     known = set(baseline) | {ref}
     relevant = [(a, b, maximum) for a, b, maximum in distances
                 if ref in (a[0], b[0]) and a[0] in known and b[0] in known]
-    if not relevant or not options:
+    if not relevant:
         return options
     valid = []
     nearest = [None] * len(relevant)
-    for choice in options:
-        placed = {**baseline, ref: choice}
-        fits = True
-        for i, (a, b, maximum) in enumerate(relevant):
-            squared = _measure(placed, a, b)
-            if nearest[i] is None or squared < nearest[i]:
-                nearest[i] = squared
-            if squared > maximum:
-                fits = False
-        if fits:
-            valid.append(choice)
-    if valid:
-        return valid
+    # Keep every successful grid result unchanged. Only evaluate the second
+    # (lazy) batch when this part has no eligible ordinary pose.
+    for batch in (options, projections):
+        for choice in batch:
+            placed = {**baseline, ref: choice}
+            fits = True
+            for i, (a, b, maximum) in enumerate(relevant):
+                squared = _measure(placed, a, b)
+                if nearest[i] is None or squared < nearest[i]:
+                    nearest[i] = squared
+                if squared > maximum:
+                    fits = False
+            if fits:
+                valid.append(choice)
+        if valid:
+            return valid
+    if nearest[0] is None:
+        return []
     conflicts = [_distance_failure(a, b, maximum, best)
                  for (a, b, maximum), best in zip(relevant, nearest, strict=True) if best > maximum]
     if conflicts:
@@ -610,14 +615,51 @@ def _axis(low, high, origin):
     return sorted({low, high, (low + high) // 2, *range(first, high + 1, stride)})
 
 
+def _translation_bounds(box, region, outline, gap):
+    return [(max(region[i], outline[i] + gap) - box[i],
+             min(region[i+2], outline[i+2] - gap) - box[i+2]) for i in range(2)]
+
+
+def _fixed_pad_proposals(ref, baseline, distances, shape, rotations, region, outline, gap):
+    """Project pad alignment onto four clear sides of a stationary partner.
+
+    At most four trials per orientation per pair. Corners and other obstacles
+    may admit further solutions. These are seeds, never clearance proofs.
+    """
+    seen = set()
+    for a, b, _ in distances:
+        if b[0] == ref:
+            a, b = b, a
+        if a[0] != ref or b[0] not in baseline:
+            continue
+        partner = baseline[b[0]]
+        target = partner.pads[b[1]]
+        for rotation in sorted(rotations):
+            offset = _rotate(shape.pads[a[1]], rotation)
+            box = _box_at(shape.box, (0, 0, rotation))
+            bounds = _translation_bounds(box, region, outline, gap)
+            for axis in range(2):
+                low, high = bounds[axis]
+                before = partner.box[axis] - gap - box[axis+2]
+                after = partner.box[axis+2] + gap - box[axis]
+                for interval in ((low, min(high, before)), (max(low, after), high)):
+                    clipped = bounds.copy()
+                    clipped[axis] = interval
+                    if any(lo > hi for lo, hi in clipped):
+                        continue
+                    x, y = (max(lo, min(hi, target[i] - offset[i]))
+                            for i, (lo, hi) in enumerate(clipped))
+                    pose = (x, y, rotation)
+                    if abs(x) <= COORD_LIMIT and abs(y) <= COORD_LIMIT and pose not in seen:
+                        seen.add(pose)
+                        yield _placed(shape, pose)
+
+
 def _proposals(shape, rotations, region, outline, gap):
     for rotation in sorted(rotations):
         box = _box_at(shape.box, (0, 0, rotation))
-        axes = []
-        for i in range(2):
-            low = max(region[i], outline[i] + gap) - box[i]
-            high = min(region[i + 2], outline[i + 2] - gap) - box[i + 2]
-            axes.append(_axis(low, high, region[i]))
+        bounds = _translation_bounds(box, region, outline, gap)
+        axes = [_axis(low, high, region[i]) for i, (low, high) in enumerate(bounds)]
         for x, y in product(*axes):
             if abs(x) <= COORD_LIMIT and abs(y) <= COORD_LIMIT:
                 yield _placed(shape, (x, y, rotation))
@@ -847,18 +889,22 @@ def solve_placement(footprints, mechanics, *, board, limit=3):
 
     moving = sorted(mechanics['movable'])
     options = []
+
+    def fits(choice):
+        return (_on_material(material, choice.box, gap)
+                and all(_separated(choice.box, item.box, gap) for item in baseline.values())
+                and all(_clear_keepout(choice.box, area, gap) for area in keepouts)
+                and all(track.clears(choice.box, gap) for track in copper))
+
     for ref in moving:
         _require(ref not in protected, f'{ref} must stay at its current pose to preserve {protected.get(ref, "")}.')
-        valid = []
-        for choice in _proposals(shapes[ref], mechanics['movable'][ref], region, outline, gap):
-            if (_on_material(material, choice.box, gap)
-                    and all(_separated(choice.box, item.box, gap) for item in baseline.values())
-                    and all(_clear_keepout(choice.box, area, gap) for area in keepouts)
-                    and all(track.clears(choice.box, gap) for track in copper)):
-                valid.append(choice)
+        args = shapes[ref], mechanics['movable'][ref], region, outline, gap
+        grid = [choice for choice in _proposals(*args) if fits(choice)]
+        seeds = _fixed_pad_proposals(ref, baseline, distances, *args)
+        valid = _limit_options(ref, grid, baseline, distances, filter(fits, seeds))
         _require(valid, f'No sampled {ref} pose fits the region, board edges, cutouts, keepouts and protected clearances. '
                  'Check the footprint size, region and allowed orientations.')
-        options.append(_limit_options(ref, valid, baseline, distances))
+        options.append(valid)
 
     # Only nets touching a movable pad can contribute a varying cost. Keep the
     # same fixed-net contribution in the reported full HPWL for every alternative.
