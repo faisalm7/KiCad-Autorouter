@@ -2327,6 +2327,13 @@ class ControlledAssistantJob(unittest.TestCase):
             self.assertEqual((step['status'],step['command']), ('proposed','Review footprints'))
             self.assertEqual(step['parameters'],dict(revise_limit=False,after_scope='all_missing',
                              pad_limit=dict(a=['C18','2'],b=['U5','3'],max_nm=2300000)))
+            with patch.object(native, 'prepare', side_effect=self.fail):
+                _, joined = self.step('prepare', 'Keep C18.2 within 2.3 mm of U5.3 while using '
+                                      'the placement region 120,69 to 130.5,81 mm then route all open connections',
+                                      board_work=work, allow_interpretation=allow)
+            self.assertEqual(joined['metrics'], answer['metrics'])
+            self.assertEqual(joined['board_step']['parameters'], dict(step['parameters'],
+                             region_nm=[120000000,69000000,130500000,81000000]))
         self.assertEqual(self.hashes, {n:assistant_job.digest(raw) for n,raw in installed_worker.source_files(self.document).items()})
 
     def test_board_priorities_stay_advisory_and_local_even_with_interpretation_enabled(self):

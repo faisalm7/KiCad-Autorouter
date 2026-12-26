@@ -2156,14 +2156,17 @@ def board_step(facts, task):
         message = ('Check just the new parts on existing nets. Keep existing parts, edges and copper in place.'
                    if work['footprint_mode'] == 'extend' else
                    'Review the footprint targets and mechanical requirements before checking alternatives.')
+        if 'region_nm' in params:
+            left, top, right, bottom = (Decimal(n) / 1_000_000 for n in params['region_nm'])
+            message += f' Movement region ({left:f}, {top:f}) to ({right:f}, {bottom:f}) mm.'
         if 'pad_limit' in params:
             pair = params['pad_limit']
             verb = 'Revise' if params['revise_limit'] else 'Check'
             mm = Decimal(pair['max_nm']) / 1_000_000
-            message = (f"{verb} {'.'.join(pair['a'])} to {'.'.join(pair['b'])} ≤ {mm:f} mm between pad centres. "
-                       'Review the limit and positions in Auto-place.')
+            message += f" {verb} {'.'.join(pair['a'])} to {'.'.join(pair['b'])} ≤ {mm:f} mm between pad centres."
         if 'after_scope' in params:
-            message += ' After applying the placement, preview the remaining connections for separate approval.'
+            message += (' After placement, preview all remaining connections for separate approval.'
+                        ' Front copper only, no vias added. Keep existing copper.')
         return reply('proposed', message, params=params, command='Review footprints')
     if op != AUTO_ROUTE or task.get('scope') not in native_action.AUTO_ROUTE_COMMANDS:
         raise IntentError('This board task has no supported routing scope.')

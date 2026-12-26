@@ -66,6 +66,31 @@ class SharedPcbScope(unittest.TestCase):
         blocked = native.board_step(self.ctx, native_action.board_task(update))
         self.assertEqual((blocked['status'],blocked['command']),('unsupported',None))
 
+    def test_one_placement_brief_requires_both_complete_clauses(self):
+        self.ctx['board_work']['footprint_mode'] = 'extend'
+        area = 'Use placement region -4, 9 to 12.05, 21 mm'
+        pair = 'Revise the maximum distance between R12.2 and U1.3 to 1.999999 mm'
+        route = ' then route the remaining connections'
+        def answer(text):
+            return native.receive(self.ctx, text, native.TOOLS[native.PLACEMENT], {})
+        for text in (area + ' and ' + pair, pair + '; ' + area, pair + ', and ' + area):
+            plan = answer(text + route)
+            self.assertEqual(plan['parameters'], dict(region_nm=[-4000000,9000000,12050000,21000000],
+                             pad_limit=dict(a=['R12','2'],b=['U1','3'],max_nm=1999999),
+                             revise_limit=True, after_scope='all_missing'))
+            self.assertEqual(plan['command'], 'Review footprints')
+            self.assertTrue(plan['requires_editor_approval'])
+            for note in ('(-4, 9) to (12.05, 21) mm', 'R12.2 to U1.3 ≤ 1.999999 mm',
+                         'separate approval', 'no vias added', 'existing parts'):
+                self.assertIn(note, plan['summary'])
+        for text in ('Do not ' + area + ' and ' + pair, pair + ' or ' + area, area + ' and ' + area,
+                     area + ' and ' + pair + ' and ' + pair, area + ' and ' + pair + ' unless locked',
+                     area + ' and ' + pair.replace('R12', 'K12') + route, pair + ' and ' + area + ' then route this net'):
+            with self.subTest(text=text):
+                self.assertIsNone(answer(text)['command'])
+        for text in (area + ' and place R12 near U1', pair + ' and ' + area.replace('12.05','-8')):
+            self.assertEqual(set(native_action.board_task(text + route)), {'question'})
+
     def test_fabrication_tool_is_versioned_and_has_no_delivery_parameters(self):
         old = [op for op in self.ctx['offered'] if op != native.FABRICATION_REVIEW]
         name = native.TOOLS[native.FABRICATION_REVIEW]

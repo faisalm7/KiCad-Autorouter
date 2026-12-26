@@ -47,7 +47,7 @@ _PROTECTED = re.compile(
     r'|(?:on |use |using )?(?:the )?(?:front(?: copper)?(?: layer)?|f\.cu)(?: only)?'
     r'|(?:no|without(?: any)?) (?:new )?vias)')
 _MM = r'(-?(?:0|[1-9]\d{0,3})(?:\.\d{1,6})?)'
-_REGION = re.compile(r'(?:set|change|revise|use)\s+(?:the\s+)?(?:movement|placement)\s+region\s+(?:to\s+)?'
+_REGION = re.compile(r'(?:set|change|revise|use|using)\s+(?:the\s+)?(?:movement|placement)\s+region\s+(?:to\s+)?'
                      + _MM + r'\s*,\s*' + _MM + r'\s+(?:to|through)\s+' + _MM + r'\s*,\s*' + _MM + r'\s*mm')
 _PAD = r'(?:pad )?([a-z]{1,12}[0-9]{1,9})\.([0-9]{1,9})'
 _NEAR = re.compile(r'(?:keep|place|position) ' + _PAD + r' within ' + _MM + r' *mm of ' + _PAD, re.ASCII)
@@ -77,6 +77,29 @@ def _proximity(words):
                 revise_limit=revise)
 
 
+def _placement_limits(words):
+    """One area and/or one pair. Never split decimal coordinates or 'between A and B'."""
+    area = _REGION.search(words)
+    if not area:
+        return _proximity(words)
+    before, after = words[:area.start()], words[area.end():]
+    if before and after:
+        return None
+    task = dict(operation=FOOTPRINT_TRANSFER)
+    if before or after:
+        join = r'(?:,? (?:and|while) |[;,] )'
+        clause = re.fullmatch(r'(.+?)' + join, before) if before else re.fullmatch(join + r'(.+)', after)
+        if not clause:
+            return None
+        task = _proximity(clause[1])
+        if not task or 'question' in task:
+            return task
+    region = [int(Decimal(n) * 1_000_000) for n in area.groups()]
+    if not (region[0] < region[2] and region[1] < region[3]) or any(abs(n) > 2_000_000_000 for n in region):
+        return {'question': 'Enter opposite corners in millimetres with left < right and top < bottom.'}
+    return dict(task, region_nm=region)
+
+
 def board_task(text):
     """Resolve complete local requests. A partial match can never dispatch engineering."""
     if type(text) is not str or not 0 < len(text.encode()) <= 1024:
@@ -100,11 +123,13 @@ def board_task(text):
         if ' then ' in second:
             return None
         place, route = board_task(first), board_task(second)
-        if (place and place.get('operation') == FOOTPRINT_TRANSFER and route and
-                route.get('operation') == PCB_AUTO_ROUTE and route['scope'] == 'all_missing'):
-            if 'pad_limit' in place and not text.isascii():
+        if place and route and route.get('operation') == PCB_AUTO_ROUTE and route['scope'] == 'all_missing':
+            if not text.isascii():
                 return None
-            return dict(place, after_scope=route['scope'])
+            if place.get('operation') == FOOTPRINT_TRANSFER:
+                return dict(place, after_scope=route['scope'])
+            if 'question' in place and _placement_limits(first) == place:
+                return place
         return None
     if words in ('inspect the board', 'check board readiness', 'what work remains on this board',
                  'what still needs routing', 'show remaining connections'):
@@ -113,13 +138,8 @@ def board_task(text):
                  'place the schematic footprints', 'transfer the footprints from the schematic',
                  'review the footprint assignments'):
         return {'operation': FOOTPRINT_TRANSFER}
-    if text.isascii() and (limit := _proximity(words)):
+    if text.isascii() and (limit := _placement_limits(words)):
         return limit
-    if match := _REGION.fullmatch(words):
-        region = [int(Decimal(n) * 1_000_000) for n in match.groups()]
-        if not (region[0] < region[2] and region[1] < region[3]) or any(abs(n) > 2_000_000_000 for n in region):
-            return {'question': 'Enter opposite corners in millimetres with left < right and top < bottom.'}
-        return {'operation': FOOTPRINT_TRANSFER, 'region_nm': region}
     parts = re.split(r'\s*(?:[,;]|\s+and\s+|\s+while\s+)\s*', words)
     legacy = {'finish gaps', 'finish gaps on selected net', 'finish gaps on the selected net'}
     if any(part in legacy for part in parts):
