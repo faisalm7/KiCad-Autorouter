@@ -1670,7 +1670,7 @@ public:
 
     void ReviewFootprints( bool fromMessage = false, bool currentTurn = false, const nlohmann::json& region = nullptr,
                            const nlohmann::json& padLimit = nullptr, bool revise = false,
-                           std::string expectedHandoff = {} )
+                           std::string expectedHandoff = {}, CONVERSATION_VIEW::ID continuedLayout = 0 )
     {
         if( !m_enabled || !IsEnabled() || m_pid || !m_transferApply || !m_transferPreview ) return;
         try
@@ -1679,6 +1679,8 @@ public:
             const auto before = m_capture( command );
             if( !before || !before->refusal.empty() )
                 throw CAPTURE_REFUSAL( before ? before->refusal : "Reopen the PCB to review footprints." );
+            if( continuedLayout && !CurrentLayoutInvitation( continuedLayout, *before ) )
+                throw CAPTURE_REFUSAL( "This layout changed. Start a fresh Auto-place review." );
             const auto file = m_session + wxS( "/footprint-input.json" );
             const auto bytes = ReadResult( file, 32 * 1024 );
             if( !expectedHandoff.empty() && Sha256Hex( bytes ) != expectedHandoff )
@@ -1711,6 +1713,7 @@ public:
                 throw CAPTURE_REFUSAL( "Set placement limits only for new parts. Existing footprints stay fixed." );
             const auto now = m_capture( command );
             if( !now || !( now->revision == before->revision ) || !now->refusal.empty()
+                || ( continuedLayout && !CurrentLayoutInvitation( continuedLayout, *now ) )
                 || bytes != ReadResult( file, 32 * 1024 ) )
                 throw CAPTURE_REFUSAL( "The PCB, selection or saved project changed while its placement requirements were open." );
             m_transferMechanics = std::move( mechanics );
@@ -1721,7 +1724,8 @@ public:
                 m_command = command;
                 StartEngineering();
             }
-            else Begin( fromMessage ? wxString() : wxString::FromUTF8( command ), nullptr, {}, command );
+            else Begin( fromMessage ? wxString() : wxString::FromUTF8( command ), nullptr, {}, command,
+                        nullptr, continuedLayout != 0 );
         }
         catch( const PLACEMENT_FORM::LIMIT_ERROR& why ) { RefuseTurn( wxString::FromUTF8( why.what() ) ); }
         catch( const CAPTURE_REFUSAL& why )
@@ -2212,6 +2216,15 @@ private:
                     wxS( "Show all copper layers, tracks and vias, then run Auto-route again." ), true );
     }
 
+    // A different layout may inherit the invitation to review routes, never approval.
+    bool CurrentLayoutInvitation( CONVERSATION_VIEW::ID id, const PCB_CAPTURE& now )
+    {
+        return id && id == m_turn && id == m_afterPlacement && m_checked && m_planVisible
+               && IsFootprintTransferRequest( m_command ) && !m_turnFootprintInput.empty()
+               && m_gate.IsCurrent( m_ticket, now.revision ) && RequestRecord( now ) == m_checked->request
+               && Sha256Hex( ReadResult( m_session + wxS( "/footprint-input.json" ), 32 * 1024 ) ) == m_turnFootprintInput;
+    }
+
     void OnAction( CONVERSATION_VIEW::ID id, CONVERSATION_VIEW::ACTION action )
     {
         if( !m_thread->HasAction( id, action ) )
@@ -2386,8 +2399,11 @@ private:
                     if( !now || !now->refusal.empty() || !m_gate.IsCurrent( m_ticket, now->revision )
                         || RequestRecord( *now ) != m_checked->request )
                         throw std::runtime_error( "stale layout" );
+                    const bool follow = id == m_afterPlacement;
+                    if( follow && !CurrentLayoutInvitation( id, *now ) )
+                        throw std::runtime_error( "stale handoff" );
                     m_transferIndex = ( m_transferIndex + 1 ) % m_transferCount;
-                    Begin( wxS( "Review footprints" ) );
+                    Begin( wxS( "Review footprints" ), nullptr, {}, {}, nullptr, follow );
                 }
                 catch( const std::exception& ) { Invalidate( wxS( "The PCB changed. Review the footprints and requirements again." ) ); }
             }
@@ -2400,7 +2416,10 @@ private:
             {
                 if( IsFootprintTransferRequest( m_command ) && m_transferApply )
                 {
-                    ReviewFootprints();
+                    if( id == m_afterPlacement && m_checked && m_planVisible )
+                        ReviewFootprints( false, false, nullptr, nullptr, false, m_turnFootprintInput, id );
+                    else
+                        ReviewFootprints();
                     return;
                 }
                 if( id == m_indicatorTurn )
@@ -3536,7 +3555,8 @@ private:
     }
 
     void Begin( wxString typed = {}, const INDICATOR_INPUTS* form = nullptr, std::string expectedSheet = {},
-                const std::string& canonical = {}, const PCB_CAPTURE* routingScope = nullptr )
+                const std::string& canonical = {}, const PCB_CAPTURE* routingScope = nullptr,
+                bool continueLayout = false )
     {
         if( !IsEnabled() || !m_enabled || m_pid )
             return;
@@ -3560,6 +3580,7 @@ private:
         m_displayRequest = form ? form->Request() : typed;
         RetirePadReading();
         m_turn = m_thread->Append( tooLong ? m_displayRequest.Left( 128 ) + wxS( "…" ) : m_displayRequest, m_context );
+        m_afterPlacement = continueLayout ? m_turn : 0;
         if( !fromMessage && !form )
             m_controlTurn = m_turn;
         if( form )
@@ -4119,6 +4140,7 @@ private:
                 const auto summary = wxString::FromUTF8( findings.at( "summary" ).get<std::string>() );
                 const auto count = value.at( "placement_count" );
                 const auto index = value.at( "placement_index" );
+                const auto routeHold = value.at( "placement_route_hold" ).get<std::string>();
                 FOOTPRINT_TRANSFER transfer{ fresh->revision.selection, plan.at( "source_sha256" ).get<std::string>(),
                         plan.at( "candidate_sha256" ).get<std::string>(), plan.dump(), worker.substr( 8 ) };
                 if( !m_transferApply || !m_transferPreview || summary.empty() || context.at( "operation" ) != "pcb.footprint.transfer"
@@ -4131,6 +4153,8 @@ private:
                 m_checked = std::move( checked );
                 m_planVisible = true;
                 m_transferCount = count.get<int>();
+                if( !routeHold.empty() )
+                    m_afterPlacement = 0;
                 m_details = details;
                 m_thread->SetApplyLabel( m_turn, wxS( "Apply footprints" ) );
                 m_thread->Reply( m_turn, m_transferCount > 1 ? wxString::Format( wxS( "Footprint layout %d of %d" ),

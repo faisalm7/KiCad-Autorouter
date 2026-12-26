@@ -1086,7 +1086,11 @@ def prepare(job, files, name, captured, request, cli, current, *, saved=None):
         raise ValueError('The project or a footprint library changed before the preview was ready.')
     delta['candidate_sha256']=validation._digest(candidate)
     count=len(delta['additions'])
+    route_hold = ''
     if count:
+        from . import pcb_multi_route
+        route_hold = pcb_multi_route.placement_route_hold(
+            nets, (single(item, 'net') for tag in ('segment', 'via') for item in sx.children(after, tag)))
         title = f'Proposed layout adds {count} footprint{"s" if count != 1 else ""}'
         title += ' and the board outline.' if delta['outline'] else '. All existing board edges stay in place.'
         if existing:
@@ -1118,6 +1122,8 @@ def prepare(job, files, name, captured, request, cli, current, *, saved=None):
     if counts['error']:
         count = counts['error']
         title += f' The saved schematic has {count} ERC error{"s" if count != 1 else ""}.'
+    if route_hold:
+        title += ' ' + route_hold
     details=summary(rows)
     if placement and sx.children(board, 'gr_arc'):
         details += '\nRounded corners preserved. New parts stay inside the lines joining each bend’s endpoints.'
@@ -1161,7 +1167,8 @@ def prepare(job, files, name, captured, request, cli, current, *, saved=None):
     details += ('\n\nElectrical checks on the original saved schematic\n' + sheet_findings['summary']
                 + '\n' + sheet_findings['details'])
     return dict(before=before,candidate=candidate,plan=delta,native=native,
-                findings=dict(summary=title,details=details),change_categories=rows,placement=placement,placement_count=len(choices),placement_index=pick)
+                findings=dict(summary=title,details=details),change_categories=rows,placement=placement,
+                placement_count=len(choices),placement_index=pick,placement_route_hold=route_hold)
 
 
 def checked_context(data):

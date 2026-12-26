@@ -84,6 +84,26 @@ def _context(files, name, captured, saved, request):
     return ctx
 
 
+def _population_hold(population):
+    shared = sum(size > 1 for size in population.values())
+    if shared > MAX_NETS:
+        return (f'Auto-route supports up to {MAX_NETS} nets with multiple copper items. '
+                f'This layout has {shared}. Use the saved-project workflow for a larger board.')
+    return ''
+
+
+def placement_route_hold(pad_nets, tracks_and_vias):
+    """Predict definite size refusals only. Routing still needs a fresh KiCad capture."""
+    population = Counter({name: len(pins) for name, pins in pad_nets.items()})
+    pads = sum(population.values())
+    population.update(tracks_and_vias)
+    total = sum(population.values())
+    if pads > MAX_PADS or total > MAX_OBJECTS:
+        return (f'Auto-route supports up to {MAX_OBJECTS} pads, tracks and vias combined. '
+                f'This layout has {total}. Review placement here and route in KiCad.')
+    return _population_hold(population)
+
+
 def _groups(value, objects):
     pads = {uid: o.net for uid, o in objects.items() if o.kind == 'pad' and o.net}
     if (not isinstance(value, dict) or not pads or len(pads) > MAX_PADS
@@ -93,9 +113,8 @@ def _groups(value, objects):
     # exact membership below and retain the entire object as an obstacle.
     # Count even a single pad when its net includes a track or via.
     population = Counter(o.net for o in objects.values())
-    if sum(size > 1 for size in population.values()) > MAX_NETS:
-        raise REFUSE('Auto-route supports up to 16 nets with multiple copper items. '
-                     'Use the saved-project workflow for a larger board.')
+    if hold := _population_hold(population):
+        raise REFUSE(hold)
     for net, partitions in value.items():
         if (not isinstance(partitions, list) or not partitions or len(partitions) > MAX_PADS
                 or any(not isinstance(group, list) or not group or len(group) > MAX_PADS

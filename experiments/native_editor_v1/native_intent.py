@@ -2165,7 +2165,7 @@ def board_step(facts, task):
             mm = Decimal(pair['max_nm']) / 1_000_000
             message += f" {verb} {'.'.join(pair['a'])} to {'.'.join(pair['b'])} ≤ {mm:f} mm between pad centres."
         if 'after_scope' in params:
-            message += (' After placement, preview all remaining connections for separate approval.'
+            message += (' After placement, check whether all remaining connections can be previewed for separate approval.'
                         ' Front copper only, no vias added. Keep existing copper.')
         return reply('proposed', message, params=params, command='Review footprints')
     if op != AUTO_ROUTE or task.get('scope') not in native_action.AUTO_ROUTE_COMMANDS:

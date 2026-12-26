@@ -131,6 +131,17 @@ class CombinedRouteTest(unittest.TestCase):
         with self.assertRaisesRegex(batch.REFUSE,'cancel'):
             batch._solve(data,self.ctx,lambda:False)
 
+    def test_placement_handoff_accounts_for_fixed_pads_tracks_and_vias(self):
+        nets = {f'N{i}': [('U1',str(i))] for i in range(64)}
+        self.assertFalse(batch.placement_route_hold(nets, []))
+        self.assertIn('65',batch.placement_route_hold(nets, iter(['N1'])))
+        for i in (0,1):
+            nets[f'N{i}'].append(('R1',str(i+1)))
+        self.assertIn('66',batch.placement_route_hold(nets, []))
+        reduced = {f'N{i}':nets[f'N{i}'] for i in range(17)}
+        self.assertFalse(batch.placement_route_hold(reduced, iter(list(reduced)[2:-1])))
+        self.assertIn('17', batch.placement_route_hold(reduced, iter(list(reduced)[2:])))
+
     def test_many_occupied_nets_still_refuse_even_when_already_joined(self):
         objects,_,groups,*_=self.geometry()
         for k in range(10,24):
