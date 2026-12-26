@@ -57,6 +57,17 @@ def supply_requirements(part, component, roles):
     return dict.fromkeys(required,note)
 
 
+def series_contacts(ref, others):
+    """Describe declared roles beyond one component, never a voltage or direction."""
+    for peer, pin, role, library in sorted(others):
+        if peer == ref:
+            continue
+        if role == 'power_out':
+            yield role, f'{peer}.{pin} (power output)'
+        elif role == 'passive' and library.partition(':')[0] in ('Connector','Connector_Generic'):
+            yield role, f'{peer}.{pin} (connector)'
+
+
 def supply_branches(net, parts, kinds):
     """First neighbours beyond a passive. Never merge nets or infer current direction."""
     members = defaultdict(list)
@@ -103,14 +114,8 @@ def supply_branches(net, parts, kinds):
         elif lib in {'Device:Fuse', 'Device:FerriteBead', 'Device:L'} and simple(ref, {'1':'','2':''}):
             far = '1' if near == '2' else '2'
             other = pads[far]['net']
-            candidates = []
-            for peer,pin,role in sorted(members[other]):
-                if peer == ref:
-                    continue
-                if role == 'power_out':
-                    candidates.append(f'{peer}.{pin} (power output)')
-                elif role == 'passive' and kinds.get(peer,'').split(':')[0] in ('Connector','Connector_Generic'):
-                    candidates.append(f'{peer}.{pin} (connector)')
+            peers = ((peer,pin,role,kinds.get(peer,'')) for peer,pin,role in members[other])
+            candidates = [label for _,label in series_contacts(ref, peers)]
             if candidates:
                 found.append((f'Across {ref} · {ref}.{far} shares {other} with ' + ', '.join(candidates) + '.',
                               ['Separate nets. Verify the part is fitted, its rating and the source wiring.']))

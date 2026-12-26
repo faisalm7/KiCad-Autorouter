@@ -1981,6 +1981,52 @@ def _switch_feed(index, parts, pins, roles, net):
     return (key if feedback else None), note, details, warnings
 
 
+def _bead_contacts(index, parts, roles, net, target):
+    """Inspect one exported boundary. Only the located far pin shares the other net."""
+    branches = [(key,n) for key,n in index['nets'][net]
+                if parts.get(key, ('',))[0] == 'Device:FerriteBead']
+    if not branches:
+        return [], []
+    if len(branches) != 1:
+        return [], ['Several ferrite contacts. Check the filtered branches separately.']
+    (bead, near), = branches
+    ends = index.get('two_pin', {}).get(bead)
+    contacts = roles(bead)
+    if (not ends or len(ends)!=2 or near not in ('1','2') or ends[int(near)-1]!=net
+            or ends[0]==ends[1] or set(contacts)!={'1','2'}
+            or any(k!='passive' for _,k in contacts.values())
+            or any(not n.isprintable() or len(n)>80 for n in ends)):
+        return [], [f'Check the pin mapping and fit of {bead} before following this branch.']
+    far = '2' if near=='1' else '1'
+    other = ends[int(far)-1]
+    members = index['nets'].get(other, [])
+    if len(members)>64 or [n for key,n in members if key==bead]!=[far]:
+        return [], [f'Review the far side of {bead} in KiCad.']
+    peers, unknown = [], 0
+    for key,n in members:
+        if key == bead:
+            continue
+        role = roles(key).get(n, ('',''))[1]
+        if role not in check.DRIVER_TYPES or key in index['unresolved']:
+            unknown += 1
+        else:
+            peers.append((key,n,role,parts[key][0]))
+    outputs, connectors = [], []
+    for role, label in components.series_contacts(bead, peers):
+        (outputs if role=='power_out' else connectors).append(label)
+    if not outputs and not connectors:
+        return [], []
+    lines = [f'{target} · {bead}.{near} ↔ {bead}.{far} on {other} with ' + ', '.join(outputs or connectors)]
+    if outputs and connectors:
+        lines.append(f'Also check {other} · ' + ', '.join(connectors))
+    if any(len(line)>240 or not line.isprintable() for line in lines):
+        return [], [f'Review the connections across {bead} in KiCad.']
+    checks = [f'Across {bead} · {unknown} unconfirmed or open on {other}.'] if unknown else []
+    if sum(k in check.DECLARED_OUTPUTS + check.CONDITIONAL_PINS for _,_,k,_ in peers)>1:
+        checks.append(f'Check possible competing outputs on {other} across {bead}.')
+    return [*lines, 'Separate nets. Check ferrite fit, rating and voltage drop. No direction assumed.'], checks
+
+
 def _saved_feed(index, parts, pins, roles, net):
     """One verified converter and one series protection part. Never merge nets."""
     notes, rows, checks = [], [], []
@@ -2178,6 +2224,15 @@ def _saved_power(index, parts, pins, trees, ref, focus=None, *, boards=(), trace
                 if len(extra)>room:
                     feed.append('Additional switch details omitted. Inspect the input network in KiCad.')
                 route.extend(extra[:room])
+                cautions.extend(alerts)
+            inputs = [n for n in targets if selected[n][1]=='power_in']
+            if inputs:
+                label = f'{ref}.{inputs[0]} {selected[inputs[0]][0]}' if len(inputs)==1 else net
+                branch, alerts = _bead_contacts(index, parts, roles, net, label)
+                if branch and feed:
+                    converter = None
+                    alerts.append('Check the ferrite branch and the other possible supply path separately.')
+                feed.extend(branch)
                 cautions.extend(alerts)
             if feed and any(summary[k] for k in check.DECLARED_OUTPUTS + check.CONDITIONAL_PINS):
                 cautions.append('Also connected to a declared or conditional output. Verify source sharing.')

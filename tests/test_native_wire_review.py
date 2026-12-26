@@ -698,6 +698,40 @@ class RootSignals(unittest.TestCase):
         with self.assertRaises(ValueError):
             ask()
 
+    def test_filtered_supply_keeps_pin_order_unknowns_and_competing_outputs(self):
+        parts = {'Z3':('Device:FerriteBead',), 'U7':('Regulator:Example',),
+                 'J1':('Connector_Generic:Header',), 'C2':('Device:C',)}
+        index = dict(nets={'measured':[['Z3','2']],
+                           'other':[['Z3','1'],['U7','4'],['J1','3'],['C2','1']]},
+                     two_pin={'Z3':['other','measured']}, unresolved=[])
+        pins = {'Z3':{'1':('~','passive'),'2':('~','passive')}, 'J1':{'3':('~','passive')},
+                'U7':{'4':('VO','power_out')}, 'C2':{}}
+
+        def ask():
+            return review._bead_contacts(index, parts, pins.get, 'measured', 'IC2.A1 VBUS')
+
+        lines, checks = ask()
+        self.assertIn('IC2.A1 VBUS · Z3.2 ↔ Z3.1 on other with U7.4 (power output)', lines)
+        self.assertIn('J1.3 (connector)', lines[1])
+        self.assertIn('Separate nets',lines[-1])
+        self.assertIn('1 unconfirmed', checks[0])
+        self.assertNotIn('competing', str(checks))
+        pins['J1']['3'] = ('S','tri_state')
+        self.assertIn('competing outputs', str(ask()[1]))
+        index['unresolved'] = ['U7']
+        self.assertEqual(ask()[0], [])
+        index['unresolved'] = []
+        pins['Z3']['2'] = ('~','passive+no_connect')
+        self.assertEqual(ask()[0], [])
+        pins['Z3']['2'] = ('~','passive')
+        index['two_pin']['Z3'].reverse()
+        self.assertEqual(ask()[0], [])
+        index['two_pin']['Z3'].reverse()
+        index['nets']['other'].remove(['Z3','1'])
+        self.assertEqual(ask()[0], [])
+        parts['Z3'] = ('Device:C',)
+        self.assertEqual(ask(), ([], []))
+
     def test_supply_query_can_resolve_explicit_alt_pins_without_qualifying_other_tools(self):
         lib = '(alternate "RX" input line)'
         text = (f'(kicad_sch(lib_symbols(symbol "Demo:Chip"(symbol "Chip_1_1"'
