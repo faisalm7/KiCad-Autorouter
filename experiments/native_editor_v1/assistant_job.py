@@ -546,7 +546,8 @@ def _run(job, config, document, lane, worker_python, *, stock_cli):
             or type(request['message']) is not str or not 0 < len(request['message'].encode()) <= 2048):
         raise ValueError('Invalid assistant request.')
     phase = request['phase']
-    spacing = native_intent.spacing_target(request['message'])
+    parallel = native_intent.parallel_target(request['message'])
+    spacing = parallel[0] if parallel else native_intent.spacing_target(request['message'])
     length = native_intent.length_target(request['message'])
     dc = native_intent.dc_target(request['message'])
     if dc is not None and (config['editor'] != 'pcbnew' or not local_net_request(request)):
@@ -1187,7 +1188,8 @@ def _run(job, config, document, lane, worker_python, *, stock_cli):
                     from .pcb_route_worker import named_spacing, named_length
                     net = decision['parameters']['net']
                     if spacing is not None:
-                        summary, rows = named_spacing(tree, net, spacing)
+                        summary, rows = (named_spacing(tree, net, *parallel) if parallel
+                                         else named_spacing(tree, net, spacing))
                     elif length is not None:
                         summary, rows = named_length(tree, net, *length, selected_id=request['identity']['target'])
                     else:

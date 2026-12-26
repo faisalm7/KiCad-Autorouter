@@ -2988,6 +2988,18 @@ class ControlledAssistantJob(unittest.TestCase):
         template = '(kicad_pcb (version 20260206) (layers (0 "F.Cu" signal) (2 "B.Cu" signal) (25 "Edge.Cuts" user))'
         def capture(y):
             return (template+line(3,(0,0),(6,0))+line(4,(0,y),(6,y),'"Tx-"')+')').encode()
+        span = 'Measure parallel runs within 0.7 mm of Tx-'
+        for y, expected in [(1,'6.000 mm of 6.000 mm'),(1.000001,'0.000 mm of 6.000 mm')]:
+            _, result = self.step('inspect',span,snapshot=capture(y))
+            decision = result['decision']
+            self.assertEqual(result['metrics']['request_count'],0)
+            self.assertIn(expected,decision['summary'])
+            self.assertIsNone(decision['command'])
+            self.assertFalse(decision['requires_editor_approval'])
+        for invalid in (span+' and route',span.replace('0.7','0'),span.replace('mm','mil'),'do not '+span):
+            self.assertFalse(native.local_net_question(invalid))
+        with self.assertRaisesRegex(ValueError,'fresh local'):
+            self.step('prepare',span,snapshot=capture(1))
         message = 'Measure spacing to Tx-'
         for y, expected in [(1,'0.700 mm'), (2,'1.700 mm')]:
             _, result = self.step('inspect', message, snapshot=capture(y))

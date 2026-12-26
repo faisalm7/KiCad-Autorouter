@@ -872,6 +872,13 @@ inline std::string TrackQuestion( const std::string& request )
     if( phrase == "measure spacing to" || phrase == "measure the gap to"
         || phrase == "how close is this net to" || phrase == "how close are these tracks to" )
         return "Measure spacing to " + name;
+    for( std::string_view prefix : { "measure parallel runs within ", "show parallel runs within ",
+                                     "how much runs parallel within " } )
+    {
+        const auto limit = LengthLimit( phrase, prefix, "mm of" );
+        if( limit.find_first_of( "123456789" ) != limit.npos )
+            return "Measure parallel runs within " + limit + " mm of " + name;
+    }
     for( std::string_view prefix : { "check length within ", "is this length within ",
                                      "is this trace length within ", "is this net's length within " } )
     {

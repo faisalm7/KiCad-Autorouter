@@ -107,6 +107,11 @@ int main()
     for( const auto* prompt : { "How close is this net to Tx-?", "Measure spacing to Tx-",
                                 "Could you measure the gap to Tx-?" } )
         assert( IsPcbNetInspectionRequest( prompt ) && TrackQuestion( prompt ) == "Measure spacing to Tx-" );
+    assert( TrackQuestion( "How much runs parallel within 0.35 mm of /Eth/TX-?" )
+            == "Measure parallel runs within 0.35 mm of /Eth/TX-" );
+    assert( TrackQuestion( "Show parallel runs within 0 mm of P" ).empty() );
+    assert( TrackQuestion( "Show parallel runs within 1 mil of P" ).empty() );
+    assert( TrackQuestion( "Show parallel runs within 1 mm of P and move it" ).empty() );
     assert( TrackQuestion( "Measure spacing to /USB/Lane[1]+" ) == "Measure spacing to /USB/Lane[1]+" );
     {
         const std::string first = "Estimate DC drop at 0.2 A and 0.5 mOhm/sq";

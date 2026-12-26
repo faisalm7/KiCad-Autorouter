@@ -2198,6 +2198,15 @@ def spacing_target(message):
     return None
 
 
+def parallel_target(message):
+    prefix = 'Measure parallel runs within '
+    if isinstance(message,str) and message.startswith(prefix):
+        result = length_target('Check length within '+message[len(prefix):])
+        if result and result[0] and result[1]>0:
+            return result
+    return None
+
+
 def length_target(message):
     """Canonical local length tolerance. Preserve the exact net spelling."""
     if isinstance(message,str):
@@ -2236,7 +2245,8 @@ def local_net_question(message):
     from .component_review import pullup_budget
     return (message in ('Inspect the selected net', BYPASS_REVIEW, FILL_REVIEW, VIA_EXCLUSIONS, *SNAPSHOT_QUESTIONS)
             or (power := snapshot_supply_task(message)) is not None and power[1] == 'selected'
-            or spacing_target(message) is not None or length_target(message) is not None or dc_target(message) is not None
+            or spacing_target(message) is not None or parallel_target(message) is not None
+            or length_target(message) is not None or dc_target(message) is not None
             or pullup_budget(message) is not None)
 
 

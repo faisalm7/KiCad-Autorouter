@@ -722,7 +722,79 @@ def _straight_runs(lines):
         yield layer, a, b, width
 
 
-def _straight_spacing(left, right, *, locate=False):
+def _parallel_spans(primary, other, limit_nm):
+    """Portions of each straight centreline opposite an exactly parallel peer.
+
+    Work in integer dot/cross coordinates along a primitive direction. Union
+    longitudinal intervals per stroke so folds on the other net count once.
+    No inference about differential pairing, intervening copper or fields.
+    """
+    from fractions import Fraction
+    from math import gcd
+    if type(limit_nm) is not int or not 0 < limit_nm < 10**9:
+        raise REFUSE('Give a positive edge gap below 1000 mm, to at most three decimal places.')
+
+    def indexed(lines):
+        by_axis = defaultdict(list)
+        for layer, a, b, width in _straight_runs(lines):
+            u,v = b[0]-a[0], b[1]-a[1]
+            div = gcd(u,v)
+            u,v = u//div, v//div
+            along = u*a[0]+v*a[1]
+            by_axis[layer,u,v].append((u*a[1]-v*a[0], along, u*b[0]+v*b[1], width))
+        for spans in by_axis.values():
+            spans.sort()
+            # Same-width overlaps were merged above. A stacked width
+            # change has no single edge to compare in this representation.
+            for prev, cur in zip(spans,spans[1:]):
+                if prev[0]==cur[0] and cur[1]<prev[2]:
+                    raise REFUSE('Overlapping widths on one track. Review the stacked segments in KiCad.')
+        return by_axis
+
+    def measure(first, second):
+        total = covered = 0
+        longest = None
+        for axis, spans in first.items():
+            layer,u,v = axis
+            norm = u*u+v*v
+            def pm(distance):
+                return isqrt(distance**2 * 10**6 // norm)
+            for offset,start,end,width in spans:
+                total += pm(end-start)
+                intervals = []
+                for cross,lo,hi,other_width in second.get(axis, ()):
+                    lo,hi = max(lo,start),min(hi,end)
+                    if lo>=hi:
+                        continue
+                    squared = 4*(offset-cross)**2
+                    combined = width+other_width
+                    if squared<=norm*combined**2:
+                        raise REFUSE('The named tracks touch or overlap. Check the copper in KiCad.')
+                    if squared<=norm*(combined+2*limit_nm)**2:
+                        intervals.append((lo,hi))
+                cursor = start
+                for lo,hi in [*sorted(intervals),(end,end)]:
+                    if cursor<lo:
+                        key = pm(lo-cursor), layer, u, v, offset, cursor+lo
+                        if longest is None or key>longest:
+                            longest = key
+                    if hi>max(cursor,lo):
+                        covered += pm(hi-max(cursor,lo))
+                    cursor = max(cursor,hi)
+        where = ''
+        if longest:
+            length, layer, u, v, offset, twice_mid = longest
+            scale = 2*(u*u+v*v)*1000
+            x,y = (round(Fraction(m,scale))/1000
+                   for m in (u*twice_mid-2*v*offset, v*twice_mid+2*u*offset))
+            where = f'{layer} · longest straight stretch outside this test {_span_mm(length)} · midpoint ({x:.3f}, {y:.3f}) mm'
+        return covered,total,where
+
+    a,b = indexed(primary), indexed(other)
+    return measure(a,b),measure(b,a)
+
+
+def _straight_spacing(left, right, *, locate=False, require_clear=False):
     """Round-ended stroke distances, in nm. Compare at displayed micrometre precision."""
     from autorouter.thermal_geometry import orient, point_segment_sq
     if not left or not right or max(len(left), len(right)) > 256:
@@ -765,6 +837,8 @@ def _straight_spacing(left, right, *, locate=False):
             best[layer] = min(best.get(layer, entry), entry)
     if not best:
         return []
+    if require_clear and any(gap<0 for gap,_ in best.values()):
+        raise REFUSE('The named tracks touch or overlap. Check the copper in KiCad.')
     rows = ['Narrowest gap between straight track edges · rounded to 0.001 mm']
     for layer, (gap, negative_span) in sorted(best.items())[:6]:
         if gap < 0:
@@ -1787,7 +1861,7 @@ def switch_layout(board, stage):
     return signature, alert, rows
 
 
-def named_spacing(tree, selected, peer):
+def named_spacing(tree, selected, peer, limit_nm=None):
     """All straight strokes assigned to two exact nets, including disconnected stubs."""
     from . import pcb_multi_route as multi
     if selected == peer:
@@ -1806,11 +1880,24 @@ def named_spacing(tree, selected, peer):
         raise REFUSE('The selected net has no straight tracks to measure. Select another net.')
     layers = multi._verified_stack(tree, {'20241229', '20250513', '20260206'})
     strokes = [[multi._straight_track(row, layers) for row in group] for group in groups.values()]
-    rows = _straight_spacing(*strokes)
+    rows = _straight_spacing(*strokes, require_clear=limit_nm is not None)
     if not rows:
         raise REFUSE('These nets have no straight tracks on the same copper layer. Check the layer view in KiCad.')
     title = f'{selected} and {peer}'
-    return (title + ' · Straight track edges only. ' + rows[1] + ('. See Details for the other layers.' if len(rows) > 3 else ''),
+    if limit_nm is not None:
+        summaries = [f'Straight parallel runs · edge gap up to {_mm(limit_nm)} mm']
+        detail = []
+        for name,(length,total,where) in zip((selected,peer), _parallel_spans(*strokes,limit_nm)):
+            summaries.append(f'{name} · {_span_mm(length)} of {_span_mm(total)}')
+            if where:
+                detail.append(f'{name} · {where}')
+        summaries.append('Drawn geometry only, including branches and isolated tracks.')
+        return '\n'.join(summaries), [
+            *summaries, *detail, 'Same layer only. Counts overlapping projections once per straight run. '
+            'Other conductors between tracks are unchecked. No signal or impedance conclusion.', *rows]
+    rows.append(f'To measure parallel length, ask “Show parallel runs within 0.35 mm of {peer}”. '
+                'Replace 0.35 mm with your own edge-gap limit.')
+    return (title + ' · Straight track edges only. ' + rows[1] + ('. See Details for the other layers.' if len(rows) > 4 else ''),
             [title, *rows, 'All straight segments on each listed layer, including isolated sections. No differential relationship assumed.'])
 
 

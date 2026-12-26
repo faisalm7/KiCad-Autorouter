@@ -1091,6 +1091,37 @@ class NativeRoutePolicy(unittest.TestCase):
             with self.subTest(peer=peer), self.assertRaises(ValueError):
                 ask(text,peer)
 
+    def test_parallel_length_merges_overlaps_and_tests_exact_physical_edge_gap(self):
+        def line(x,u,y=0,w=200000,layer='F.Cu'):
+            return layer,(x,y),(u,y),w
+        unit=10**6
+        primary=[line(0,2*unit),line(6*unit,unit),line(6*unit,10*unit)]
+        other=[line(7*unit,unit,500000),line(4*unit,8*unit,-500000)]
+        def spans(peers):
+            return route._parallel_spans(primary,peers,300000)
+        first,second=spans(other)
+        self.assertEqual(first[:2],(7*10**9,10**10))
+        self.assertEqual(second[:2],(10**10,10**10))
+        self.assertIn('2.000 mm · midpoint (9.000, 0.000)',first[2])
+        self.assertEqual((first,second),route._parallel_spans(other[::-1],primary[::-1],300000)[::-1])
+        for track in (line(0,unit,500001),line(0,unit,500000,w=199999),
+                      line(0,unit,500000,layer='B.Cu'),line(10*unit,11*unit,490000),
+                      ('F.Cu',(0,400000),(unit,400001),200000)):
+            self.assertEqual(spans([track])[0][0],0)
+        self.assertEqual(spans([line(0,unit,500000)])[0][0],10**9)
+        with self.assertRaisesRegex(ValueError,'touch'):
+            spans([line(0,unit,200000)])
+        with self.assertRaisesRegex(ValueError,'Overlapping widths'):
+            spans([*other,line(4*unit,6*unit,-500000,210000)])
+        # 3-4-5 diagonal, exact 0.5 mm normal offset and reversed direction.
+        a=[('F.Cu',(0,0),(3*unit,-4*unit),200000)]
+        b=[('F.Cu',(3400000,-3700000),(400000,300000),200000)]
+        self.assertEqual(route._parallel_spans(a,b,300000)[0],(5*10**9,5*10**9,''))
+        self.assertEqual(route._parallel_spans(a,b,299999)[0][0],0)
+        self.assertIn('(1.500, -2.000)',route._parallel_spans(a,b,299999)[0][2])
+        with self.assertRaisesRegex(ValueError,'touch'):
+            route._straight_spacing(primary,[('F.Cu',(unit,-unit),(unit,unit),200000)],require_clear=True)
+
     def test_spacing_uses_round_caps_physical_width_and_same_face_only(self):
         def track(a,b,width=200000,layer='F.Cu'):
             return layer,a,b,width

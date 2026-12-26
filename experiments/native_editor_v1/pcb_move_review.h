@@ -6069,6 +6069,7 @@ private:
                                  : dispatched.at( "message" ).get_ref<const std::string&>().starts_with( "Estimate DC drop at " ) ? wxS( "Trace drop · ideal DC estimate" )
                                  : dispatched.at( "message" ).get_ref<const std::string&>().starts_with( "Check direct paths within " ) ? wxS( "Direct path lengths" )
                                  : dispatched.at( "message" ).get_ref<const std::string&>().starts_with( "Check length within " ) ? wxS( "Planar length check" )
+                                 : message.starts_with( "Measure parallel runs within " ) ? wxS( "Parallel runs" )
                                  : !TrackQuestion( dispatched.at( "message" ).get_ref<const std::string&>() ).empty() ? wxS( "Track spacing" )
                                  : dispatched.at( "message" ) == PCB_FILL_REVIEW ? wxS( "Adjacent fill · selected net" )
                                  : dispatched.at( "message" ) == PCB_VIA_EXCLUSIONS ? wxS( "Via keepouts · selected net" )
