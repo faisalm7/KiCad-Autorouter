@@ -1251,6 +1251,26 @@ class _ExportContact:
     kind: str
 
 
+def _stacked_mark(root, project, pins, contacts, stamps):
+    """Explain a single no-connect mark on coincident pins, never a conductive link."""
+    try:
+        ref, = {r for r,_ in pins}
+        if any(not contacts[r,n][1].endswith('+no_connect') for r,n in pins):
+            return None
+        symbol, = [s for s in sx.children(root,'symbol') if fields._single(s,'uuid')==stamps[ref]]
+        lib, = [s for s in sx.children(sx.one(root,'lib_symbols'),'symbol')
+                if sx.unquote(s[1])==fields._single(symbol,'lib_id')]
+        hits,_ = _symbol_contacts(symbol, lib, project, '/'+fields._single(root,'uuid'))
+        target = {(r,n,contacts[r,n][1].removesuffix('+no_connect')) for r,n in pins}
+        point, = {h.point for h in hits if (h.ref,h.pin,h.kind) in target}
+        if ({(h.ref,h.pin,h.kind) for h in hits if h.point==point} == target
+                and sum(_position(m)==point for m in sx.children(root,'no_connect'))==1):
+            return point
+    except (ValueError, TypeError, LookupError, AttributeError):
+        pass
+    return None
+
+
 def _export_map(staged, report, root, raw, link=None):
     """Read-only KiCad nets. No guess at wiring from ambiguous drawn contacts."""
     from . import signal_links
@@ -1262,7 +1282,7 @@ def _export_map(staged, report, root, raw, link=None):
     if not contacts or len(contacts) > 2048 or index['sheets'] != 1:
         raise ValueError('Check the exported pins in KiCad.')
     if link is not None:
-        link.update(root=root, index=index)
+        link.update(root=root, index=index, stacked_opens=set())
     groups = []
     notes_by_net, checks_by_net = {}, {}
     if any(':SolderJumper_' in kind for kind,_,_ in observed.values()):
@@ -1298,8 +1318,18 @@ def _export_map(staged, report, root, raw, link=None):
                 description += ' · verify symbol or footprint'
             rows.append(description)
         if len(pins) > 1 and nc:
-            raise ValueError('Check a no-connect pin with other terminals in KiCad.')
-        if len(pins) == 1:
+            point = _stacked_mark(root, staged.stem, pins, contacts, stamps)
+            if point is None or any(p in conflicts for p in map(tuple,pins)):
+                raise ValueError('Check a no-connect pin with other terminals in KiCad.')
+            if link is not None:
+                link['stacked_opens'].add(label)
+            marked += len(pins)
+            note = f'{len(pins)} pins share a no-connect mark at {_location(point)}.'
+            caution = 'Check every pad and its intended connection. This export group does not establish continuity.'
+            if any(contacts[r,n][1]=='power_in+no_connect' for r,n in pins):
+                caution = 'Power input marked unconnected. Verify the supply pins against the data sheet. ' + caution
+            checks_by_net.setdefault(label, []).append(caution)
+        elif len(pins) == 1:
             typed += int(intrinsic)
             marked += int(role.endswith('+no_connect'))
             singles += int(not nc)
@@ -1344,7 +1374,7 @@ def _export_map(staged, report, root, raw, link=None):
             group.setdefault('checks', []).append(caution)
             group['note'] += '\n' + caution
     summary = (warning + f'KiCad netlist · {len(contacts)} pins on {len(groups)} nets · '
-               f'{singles} single-pin nets to review · {marked} marked no-connect{unused}.')
+               f'{singles} single-pin nets to review · {marked} pins marked no-connect{unused}.')
     result = dict(sheets=1, ports=len(contacts), source=check.digest(raw), flat=True, groups=groups, netlist=summary)
     if converter:
         result['converter'] = converter
@@ -1392,6 +1422,9 @@ def _saved_question(text):
         if query in ('CHECK PARTS BEFORE ORDERING', 'CHECK ORDER FIELDS', 'COMPARE BOM FIELDS'):
             return 'orders'
         ref = r'([A-Z]{1,6}[0-9]{1,6})'
+        if found := re.fullmatch(rf'(?:COMPARE (?:THE )?PINOUTS (?:OF )?{ref} (?:AND|WITH|VS) {ref}|'
+                                 rf'(?:DO {ref} AND {ref} HAVE THE SAME PINOUT|ARE {ref} AND {ref} WIRED (?:ALIKE|THE SAME)))',query):
+            return ('pinout',*filter(None,found.groups()))
         if found := re.fullmatch(rf"(?:CHECK (?:THE )?CAN TERMINATION (?:AT |ON |FOR )?{ref}|"
                                  rf"HOW IS {ref}'S CAN BUS TERMINATED|IS THE CAN BUS AT {ref} TERMINATED)",query):
             return ('termination',next(filter(None,found.groups())))
@@ -1703,6 +1736,53 @@ def _erc_groups(report, counts, display, closure, focus, locations, related, *, 
         result.append(block('Disabled checks', 'Project settings',
                             [text(item['description'])+' · '+text(item['key']) for item in ignored]))
     return result
+
+
+def _connector_comparison(index, parts, pins, trees, boards, left, right):
+    """Literal pin numbers on one saved root drawing. Never reorder a cable by appearance."""
+    from . import signal_links as sl
+    refs = (left,right)
+    def held(reason):
+        return [dict(title=f'Check {left} and {right}',note=reason,joined=False,
+                     rows=['Use two different generic single-row connectors with 2–20 numbered pins.',
+                           *sl._other_symbols(index)])]
+    if (left==right or index['sheets']!=1 or len(trees)!=1
+            or not sl._verified_root_paths(next(iter(trees.values())),next(iter(trees)),index['components'])):
+        return held('Choose two references on one saved root sheet.')
+    roles = _verified_roles(index,parts,pins,trees)
+    ends = {}
+    for ref in refs:
+        match = re.fullmatch(r'Connector_Generic:Conn_01x(0[2-9]|1[0-9]|20)',parts.get(ref,('',))[0])
+        if not match or ref in index['unresolved']:
+            return held(f'Confirm the saved connector identity and footprint for {ref}.')
+        numbers = [str(i+1) for i in range(int(match[1]))]
+        if (roles(ref)!={n:(f'Pin_{n}','passive') for n in numbers}
+                or any([ref,n] not in index['nets'][pins[ref][n][0]] for n in numbers)):
+            return held(f'Check missing, no-connect or ambiguous pins on {ref}.')
+        ends[ref] = {n:pins[ref][n][0] for n in numbers}
+    if ends[left].keys()!=ends[right].keys():
+        return held('The connectors have different pin counts. Compare individual contacts.')
+    rows, changed = [], 0
+    for n in numbers:
+        a,b = ends[left][n], ends[right][n]
+        if a==b:
+            rows.append(f'{left}.{n} ↔ {right}.{n} · {a}')
+        else:
+            changed += 1
+            alternatives = [f'{right}.{k}' for k,val in ends[right].items() if val==a]
+            note = ', '.join(alternatives) if alternatives else f'no such net on {right}'
+            rows.append(f'{left}.{n} · {a} ≠ {right}.{n} · {b}. {a} → {note}.')
+    title = (f'{left} and {right} · {changed} of {len(numbers)} pin assignments differ' if changed
+             else f'{left} and {right} · same nets on all {len(numbers)} numbered pins')
+    board = 'Schematic only. Reopen with the saved PCB to compare pads.'
+    if len(boards)==1:
+        try:
+            board = sl.connector_endpoints(index,boards[0],ends)
+        except (ValueError,LookupError,TypeError,AttributeError):
+            board = 'PCB comparison held. Verify the linked footprints, pads and population fields.'
+    rows += [*sl._other_symbols(index),
+             'Numbers on the drawing only. Check connector orientation, mating face and cable pinout before connecting.']
+    return [dict(title=title,note=board,rows=rows,joined=False)]
 
 
 def _can_review(index, boards, ref):
@@ -2472,21 +2552,28 @@ def check_hierarchy(project, result, request, job, cli, *, part=False, board_evi
                     or provenance.read_bytes(member,check.OUTPUT_LIMIT) != content):
                 raise ValueError('A sheet changed or opened. Close the project and reopen the map.')
 
-    electrical = part and question[0] in ('erc','gain','isolated','led','termination')
+    electrical = part and question[0] in ('erc','gain','isolated','led','termination','pinout')
 
     def read(staged, report, read_erc=None):
-        if electrical and question[0] in ('erc','led','termination'):
+        if electrical and question[0] in ('erc','led','termination','pinout'):
             led = question[0]=='led'
             bus = question[0]=='termination'
+            pinout = question[0]=='pinout'
             groups = []
             linked = None
             try:
-                linked = sl._index(staged, report, closure, snapshot=led or bus)
+                export_parts, export_pins = {}, {}
+                linked = sl._index(staged, report, closure, snapshot=led or bus,
+                                   role_sources=export_parts if pinout else None,
+                                   export_pins=export_pins if pinout else None)
             except (KeyError, TypeError, IndexError, ValueError, AttributeError):
                 # A multi-unit or unassigned symbol can prevent component linking.
                 # Still require the same native export identity for a report-only view.
                 sl._export_sheets(staged, report, closure[1])
                 locations = {}
+                if pinout:
+                    groups.append(dict(title='Pin comparison held', joined=False,
+                                       note='Cannot verify connector identities.', rows=['Review the electrical findings below.']))
                 if bus:
                     groups.append(dict(title='Termination check held', joined=False,
                                        note='Cannot verify schematic pin identities.',
@@ -2496,13 +2583,19 @@ def check_hierarchy(project, result, request, job, cli, *, part=False, board_evi
                                        note='Cannot verify the schematic identities. Check the exported pins in KiCad.',
                                        rows=['Review the electrical findings below.']))
             else:
+                if pinout:
+                    pinmap = defaultdict(dict)
+                    for net,ends in linked['nets'].items():
+                        for ref,n in ends:
+                            pinmap[ref][n] = (net,*export_pins[ref,n])
+                    groups = _connector_comparison(linked,export_parts,pinmap,closure[0],boards,*question[1:])
                 if bus:
                     groups = _can_review(linked, boards, question[1])
                 if led:
                     groups = _led_review(linked, boards, *question[1:])
                 locations = {(r,c['path'].rsplit('/',1)[1]):c['sheet']
                              for r,c in linked['components'].items() if r not in linked['unresolved']}
-            return groups + _saved_erc(staged,read_erc(),closure,None if led or bus else question[1],locations,
+            return groups + _saved_erc(staged,read_erc(),closure,None if led or bus or pinout else question[1],locations,
                                        source=raw,netlist=report,index=linked)
         if part and question[0] == 'gain':
             erc = _sheet_report(staged,read_erc(),closure)
@@ -2618,7 +2711,7 @@ def check_hierarchy(project, result, request, job, cli, *, part=False, board_evi
         result.pop(key, None)
     if part:
         result.update(groups=groups, lookup=fingerprint, question=request['question'])
-        if electrical and question[0] in ('erc','led','termination'):
+        if electrical and question[0] in ('erc','led','termination','pinout'):
             result['erc_review'] = True
         elif question[0] == 'gain' and len(question)==7:
             result['gain_inputs'] = ['.'.join(key) for key in question[1:4]] + [f'{n:.4f}'.rstrip('0').rstrip('.') for n in question[4:]]
@@ -2660,7 +2753,7 @@ def saved_port_map(project, trace=None, *, native=None, question=None, sensing=N
                 or question is not None and sensing is not None):
             raise ValueError('Open a saved map before asking a question.')
         lookup = []
-        electrical = question is not None and _saved_question(question.get('question'))[0] in ('erc','gain','isolated','led','termination')
+        electrical = question is not None and _saved_question(question.get('question'))[0] in ('erc','gain','isolated','led','termination','pinout')
 
     def export_flat(root):
         job, cli = native

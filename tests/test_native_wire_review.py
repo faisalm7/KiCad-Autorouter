@@ -708,6 +708,68 @@ class RootSignals(unittest.TestCase):
             with self.subTest(new=new):
                 self.assertEqual(find(text.replace(old,new,1)),{})
 
+    def test_one_no_connect_on_stacked_pins_never_confirms_continuity(self):
+        root = sx.parse(self.flat())
+        symbol = sx.children(root,'symbol')[0]
+        lib = sx.children(sx.one(root,'lib_symbols'),'symbol')[0]
+        unit = sx.children(lib,'symbol')[0]
+        unit.append(sx.parse('(pin power_in line(at 0 0 0)(name "VSS")(number "2"))'))
+        symbol.append(sx.parse(f'(pin "2"(uuid "{uid(80)}"))'))
+        pins = [('J1','1'),('J1','2')]
+        roles = {pins[0]:('','passive+no_connect'),pins[1]:('VSS','power_in+no_connect')}
+        stamps = {'J1':uid(11)}
+        def match():
+            return review._stacked_mark(root,'Test',pins,roles,stamps)
+        self.assertIsNone(match())
+        mark = sx.parse(f'(no_connect(at 0 1)(uuid "{uid(70)}"))')
+        root.append(mark)
+        self.assertEqual(match(),review._position(mark))
+        for mismatch in ('passive','no_connect','input+no_connect'):
+            roles[pins[0]] = ('',mismatch)
+            self.assertIsNone(match())
+        roles[pins[0]] = ('','passive+no_connect')
+        stamps['J1']=uid(12)
+        self.assertIsNone(match())
+        stamps['J1']=uid(11)
+        sx.one(unit[-1],'at')[1]='0.01'
+        self.assertIsNone(match())
+
+    def test_two_headers_compare_numbers_and_confront_swaps_without_cable_advice(self):
+        from unittest.mock import patch
+        from experiments.native_editor_v1 import signal_links as sl
+        for text in ('Do J2 and J5 have the same pinout?', 'Compare pinouts of J2 and J5',
+                     'Are J2 and J5 wired alike?'):
+            self.assertEqual(review._saved_question(text),('pinout','J2','J5'))
+        for text in ('Rewire J2 and J5', 'Do not compare pinouts J2 and J5',
+                     'Compare pinouts of J2 and J5 and J3'):
+            with self.assertRaises(ValueError):
+                review._saved_question(text)
+        parts = {r:('Connector_Generic:Conn_01x03',) for r in ('J2','J5')}
+        roles = {n:('Pin_'+n,'passive') for n in '123'}
+        def compare(right, other='J5'):
+            idx = dict(sheets=1, components={}, unresolved=['L1'], nets={})
+            pins = {}
+            for ref,order in [('J2','ABB'),('J5',right)]:
+                pins[ref] = {}
+                for n,net in zip('123',order):
+                    idx['nets'].setdefault(net,[]).append([ref,n])
+                    pins[ref][n] = (net,*roles[n])
+            with patch.object(sl,'_verified_root_paths',return_value=True), patch.object(
+                    review,'_verified_roles',return_value=lambda ref: roles):
+                return review._connector_comparison(idx,parts,pins,{'Demo':[]},[],'J2',other)[0]
+        same = compare('ABB')
+        self.assertIn('same nets on all 3',same['title'])
+        self.assertIn('Schematic only',same['note'])
+        self.assertIn('L1',str(same['rows']))
+        self.assertFalse(same['joined'])
+        swapped = compare('BBA')
+        self.assertIn('2 of 3',swapped['title'])
+        self.assertIn('J5.1, J5.2',swapped['rows'][2])
+        self.assertIn('no such net',compare('BBB')['rows'][0])
+        self.assertIn('different',compare('ABB','J2')['rows'][0])
+        parts['J5'] = ('Connector_Generic:Conn_01x21',)
+        self.assertIn('Confirm',compare('ABB')['note'])
+
     def test_exported_pin_map_distinguishes_singletons_and_verifies_origin(self):
         sheet = self.flat().encode()
         staged = Path('/case/Test.kicad_sch')

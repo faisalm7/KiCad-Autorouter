@@ -824,6 +824,23 @@ class SignalLinks(unittest.TestCase):
         self.assertEqual(matches,{'BUS'})
         self.assertFalse(notes)
         self.assertIn('U3.1',summary)
+        _, stack_notes, stack_matches = links.saved_export_pads(pcb.encode(),root,index,stacked_opens={'BUS'})
+        self.assertNotIn('BUS',stack_matches)
+        self.assertIn('no-connect',stack_notes['BUS'][0])
+        extra = ''.join(f'(pad "" thru_hole circle (at 0 {i})(size 1 1)(drill 0.3)'
+                        f'(layers "*.Cu" "*.Mask")(net "BUS")(uuid "{uid(i)}"))' for i in range(50,54))
+        drilled = pcb.replace('(pad "1"',extra+'(pad "1"',1)
+        _, issues, confirmed = compare(drilled)
+        self.assertNotIn('BUS',confirmed)
+        self.assertIn('4 assigned through-hole',issues['BUS'][0])
+        self.assertEqual(compare(drilled.replace('(net "BUS")(uuid','(net "X")(uuid'))[2],{'BUS'})
+        with self.assertRaises(ValueError):
+            links._pad_inventory(sx.parse(drilled),numbered_only=True,export_marks=True)
+        for bad in [drilled.replace(uid(50),uid(51)),drilled.replace(uid(50),uid(201)),
+                    drilled.replace('thru_hole circle','smd circle'),drilled.replace('(drill 0.3)',''),
+                    drilled.replace('(drill 0.3)','(drill 0.3)(pintype "passive")')]:
+            with self.assertRaises(ValueError):
+                compare(bad)
         old = (pcb.replace('20260206','20241229').replace('(net "BUS")','(net 1 "BUS")')
                .replace('(net "OTHER")','(net 2 "OTHER")')[:-1]+'(net 0 "")(net 1 "BUS")(net 2 "OTHER"))')
         self.assertEqual(compare(old), (summary,notes,matches))

@@ -2527,7 +2527,7 @@ def shunt_review(tree, index, pins, monitor, shunt, positive, legs):
             'Only drawn track endpoints and widths checked. Verify pad current distribution and Kelvin pickup.']
 
 
-def saved_export_pads(raw, root, index, *, boards=None):
+def saved_export_pads(raw, root, index, *, boards=None, stacked_opens=()):
     """Compare complete named endpoint sets, never infer physical continuity or assembly status."""
     from . import pcb_route_worker as route
     tree = sx.parse(raw.decode())
@@ -2543,7 +2543,9 @@ def saved_export_pads(raw, root, index, *, boards=None):
                        for fp in sx.children(tree,'footprint') for pad in sx.children(fp,'pad')
                        for row in sx.children(pad,'net'))):
             raise ValueError(UNAVAILABLE)
-    inventory, _, pads, ambiguous, _ = _pad_inventory(tree, numbered_only=True, export_marks=True)
+    unnumbered = Counter()
+    inventory, _, pads, ambiguous, _ = _pad_inventory(tree, numbered_only=True, export_marks=True,
+                                                      unnumbered=unnumbered)
     if ambiguous or not 0 < len(pads) <= 2048:
         raise ValueError(UNAVAILABLE)
     paths = Counter(single(fp,'path').casefold() for fp in sx.children(tree,'footprint') if sx.one(fp,'path'))
@@ -2597,6 +2599,18 @@ def saved_export_pads(raw, root, index, *, boards=None):
                 continue
             issue = 'verify symbol unit, package and PCB link'
         notes[name] = [f'{ref}.{pin} · {issue}.']
+    for name in stacked_opens:
+        matched.discard(name)
+        notes.setdefault(name,[]).append('Compare each no-connect pad separately in KiCad.')
+    # A net with assigned but unnumbered through holes has no exact
+    # schematic endpoint census. Keep its findings, including any other
+    # discrepancy, while allowing unrelated nets to be compared.
+    for name,count in unnumbered.items():
+        matched.discard(name)
+        if name in index['nets']:
+            notes.setdefault(name,[]).append(
+                f'{count} assigned through-hole pad{"s" if count!=1 else ""} without a number. '
+                'Compare this net in KiCad. No complete pin match.')
     extras = sorted(pads.keys() - expected)
     summary = f'Saved PCB · {len(matched)}/{len(index["nets"])} net assignments confirmed.'
     if root_paths:
@@ -2606,12 +2620,14 @@ def saved_export_pads(raw, root, index, *, boards=None):
     if extras:
         ref, pin = extras[0]
         summary += f' {len(extras)} extra pad numbers, including {ref}.{pin}.'
+    if unnumbered:
+        summary += f' Unnumbered through-hole pads with nets: {sum(unnumbered.values())}.'
     if boards is not None:
         boards.append(tree)
     return summary, notes, matched
 
 
-def _pad_inventory(tree, *, numbered_only=False, export_marks=False):
+def _pad_inventory(tree, *, numbered_only=False, export_marks=False, unnumbered=None):
     """Keep conflicting identities localizable, including collisions with non-pad items."""
     from . import pcb_route_worker as route
     if not tree or tree[0] != 'kicad_pcb':
@@ -2668,6 +2684,14 @@ def _pad_inventory(tree, *, numbered_only=False, export_marks=False):
             number, label = sx.unquote(pad[1]), route._net_assignment(pad, codes)[0]
             if not number and not label:
                 continue
+            if (not number and label and numbered_only and export_marks and unnumbered is not None
+                    and pad[2:4]==['thru_hole','circle'] and sx.one(pad,'drill')
+                    and sx.one(pad,'layers',[])[1:2]==['"*.Cu"'] and len(label)<=200 and label.isprintable()
+                    and not any(sx.children(pad,k) for k in ('pinfunction','pintype'))):
+                if identities[identify(pad)]!=1 or identities[owner]!=1:
+                    raise ValueError(UNAVAILABLE)
+                unnumbered[label] += 1
+                continue
             if (not number or not number.isprintable() or len(number) > 64
                     or len(label) > 200 or (label and not label.isprintable())):
                 raise ValueError(UNAVAILABLE)
@@ -2679,6 +2703,44 @@ def _pad_inventory(tree, *, numbered_only=False, export_marks=False):
     # statement about individual assigned lands is supportable.
     assignments = {pin:sorted(items) for pin, items in pins.items()}
     return result, padless, assignments, frozenset(ambiguous), holes
+
+
+def connector_endpoints(index, tree, ends):
+    """Read selected connector pads only. No continuity or complete-net verdict."""
+    from . import pcb_route_worker as route
+    if sx.children(tree,'variant'):
+        raise ValueError(UNAVAILABLE)
+    other = Counter()
+    inventory,_,pads,ambiguous,_ = _pad_inventory(tree,numbered_only=True,export_marks=True,unnumbered=other)
+    if ambiguous:
+        raise ValueError(UNAVAILABLE)
+    paths = Counter(single(fp,'path').casefold() for fp in sx.children(tree,'footprint') if sx.one(fp,'path'))
+    by_ref = {route._footprint_reference(fp):fp for fp in sx.children(tree,'footprint')}
+    changes = []
+    for ref,assignments in ends.items():
+        fp = by_ref[ref]
+        source = index['components'][ref]
+        path = single(fp,'path')
+        if (path!=source['path'] or paths[path.casefold()]!=1 or not _root_package(fp,source)
+                or inventory[ref][2] or single(fp,'sheetfile')!=source['file'] or single(fp,'sheetname')!=source['sheet']
+                or sx.unquote(fp[1])!=source['footprint'] or len(sx.children(fp,'pad'))!=len(assignments)
+                or inventory[ref][1]!=assignments.keys() or _assembly_fields(fp)['flags']!=index['assembly'][ref]['flags']):
+            raise ValueError(UNAVAILABLE)
+        _checked_branch_fields(index,fp,ref,None)
+        for pad in sx.children(fp,'pad'):
+            n = sx.unquote(pad[1])
+            if single(pad,'pinfunction') not in ('Pin_'+n,'Pin_'+n+'_'+n) or single(pad,'pintype')!='passive':
+                raise ValueError(UNAVAILABLE)
+            (_,_,net), = pads[ref,n]
+            if net!=assignments[n]:
+                changes.append(f'{ref}.{n} · PCB {net or "unassigned"}, schematic {assignments[n]}')
+    if changes:
+        return 'PCB differences · '+str(len(changes))+'. First difference: '+changes[0]+'. Review both editors.'
+    note = 'Saved PCB · these numbered pads agree. Trace continuity and the rest of each net are unchecked.'
+    for name in sorted(set().union(*(row.values() for row in ends.values()))):
+        if other[name]:
+            note += f' {name} also has {other[name]} unnumbered through-hole pads.'
+    return note
 
 
 def _checked_inventory(tree, baseline):
