@@ -442,9 +442,10 @@ public:
                     if( requested && index == requested ) ReadSelection();
                     return index;
                 };
-            PCB_MOVE_REVIEW::FIND_PAD focusPad;
+            PCB_MOVE_REVIEW::FOCUS_PAD focusPad;
             if( aFindPad )
-                focusPad = [this, find = std::move( aFindPad )]( const wxString& ref, const wxString& number ){
+                focusPad = [this, find = std::move( aFindPad )]( const wxString& ref, const wxString& number,
+                                                                   std::string& selectedId ){
                     auto message = find( ref, number );
                     if( !message.empty() ) return message;
                     ReadSelection();
@@ -453,6 +454,7 @@ public:
                         || wxString::FromUTF8( m_current->selectedPad->reference ).CmpNoCase( ref )
                         || wxString::FromUTF8( m_current->selectedPad->number ).CmpNoCase( number ) )
                         return wxString( wxS( "Selection changed. Check the selected pad on the board." ) );
+                    selectedId = m_current->identity.ToStdString( wxConvUTF8 );
                     BOX2D bounds( VECTOR2D( m_current->bounds.GetOrigin() ), VECTOR2D( m_current->bounds.GetSize() ) );
                     bounds.Inflate( 3.0 * m_current->unitsPerMillimetre );
                     FrameLayout( *view, bounds, m_current->unitsPerMillimetre );

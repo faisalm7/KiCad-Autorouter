@@ -502,6 +502,15 @@ static void CheckMeasuredGap()
 
 int main( int argc, char** argv )
 {
+    assert( AddressedPadQuestion( "Where does J3.1 go on the schematic?" ) == "J3.1" );
+    assert( AddressedPadQuestion( "Where does J2.1 go?" ) == "J2.1" );
+    assert( AddressedPadQuestion( "Which sheet is U11 pin 01 on?" ) == "U11.01" );
+    assert( AddressedPadQuestion( "What connects to J2 pin 1?" ) == "J2.1" );
+    assert( AddressedPadQuestion( "Could you trace pad j1.a06?" ) == "J1.A06" );
+    for( const auto* bad : { "Trace pad J2", "Where does J2.1 go and route it", "Do not trace pad J2.1",
+                             "What connects to J2.1 or J3.1?", "Which sheet is on", "Trace pad J2.VDD",
+                             "Which sheet is this pad on?", "Where does the selected pin go on the schematic?" } )
+        assert( AddressedPadQuestion( bad ).empty() );
     assert( SnapshotPadRequest( "Please find pad J3.1" ) == "J3.1" );
     assert( SnapshotPadRequest( "Find j1.a06" ) == "J1.A06" );
     assert( SnapshotPadRequest( "Could you show pad U23 pin 12?" ) == "U23.12" );

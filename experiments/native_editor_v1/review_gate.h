@@ -209,6 +209,23 @@ inline std::string SheetTerminal( std::string_view target, bool allowPackage, bo
     return number.empty() ? std::string() : ref + "." + number;
 }
 
+// Parse only a complete local lookup. Do not implicitly redirect a question
+// about a named pin to whichever item happens to be selected.
+inline std::string AddressedPadQuestion( const std::string& request )
+{
+    if( request.size() > 128 ) return {};
+    const auto words = LocalRequestPhrase( request );
+    constexpr std::pair<std::string_view, std::string_view> forms[] = {
+        { "where does ", " go on the schematic" }, { "where does ", " go" },
+        { "which sheet is ", " on" }, { "what connects to ", "" }, { "trace pad ", "" }
+    };
+    for( auto [prefix, suffix] : forms )
+        if( words.starts_with( prefix ) && words.ends_with( suffix ) && words.size() > prefix.size() + suffix.size() )
+            return SheetTerminal( std::string_view( words ).substr( prefix.size(),
+                                  words.size() - prefix.size() - suffix.size() ), false, false );
+    return {};
+}
+
 // No target inference. Recognized but incomplete commands keep the draft.
 inline std::optional<std::string> SnapshotPadRequest( const std::string& request )
 {
