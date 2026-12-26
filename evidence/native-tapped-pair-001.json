@@ -1,0 +1,38 @@
+{
+  "admission": {
+    "available_memory_bytes": 3146399744,
+    "load": 6.6142578125,
+    "load_limit": 8,
+    "memory_pressure": "2",
+    "passed": false,
+    "space": {
+      "available_bytes": 29652324352,
+      "guarantee": "forecast, not filesystem reservation",
+      "operation": "In-editor KiCad review",
+      "peak_temporary_bytes": 1073741824,
+      "required_free_bytes": 4294967296,
+      "reserve_bytes": 3221225472
+    }
+  },
+  "level": "Worker, original coordinates. Controlled snapshot syntax conversion of layer IDs and references in memory. Comparison held before stock readback. No hosted model or engineering changes.",
+  "limits": "Measured to the drawn ends. Planar lengths only. No impedance, delay, polarity, continuity or electrical conclusion. No native qualification yet.",
+  "result": {
+    "answer": "F.Cu \u00b7 difference 3.372 mm \u00b7 within \u00b7 limit 3.45 mm\n/TXP \u00b7 U1.21 \u2192 J2.R1 \u00b7 15.621 mm \u00b7 0.131 mm off this path to R3.2\n/TXN \u00b7 U1.20 \u2192 J2.R2 \u00b7 12.249 mm \u00b7 R4.2 lies on this path\nMeasured to drawn ends inside the pads.\nSide arms excluded. No pairing or delay assumed.",
+    "details": [
+      "F.Cu \u00b7 difference 3.372 mm \u00b7 within \u00b7 limit 3.45 mm",
+      "/TXP \u00b7 U1.21 \u2192 J2.R1 \u00b7 15.621 mm \u00b7 0.131 mm off this path to R3.2",
+      "/TXN \u00b7 U1.20 \u2192 J2.R2 \u00b7 12.249 mm \u00b7 R4.2 lies on this path",
+      "Measured to drawn ends inside the pads.",
+      "Side arms excluded. No pairing or delay assumed.",
+      "U1.21 \u00b7 track end 0.100 mm off centre.",
+      "U1.20 \u00b7 track end 0.100 mm off centre.",
+      "Drawn centre lines only. Check pad connections, fills and timing separately."
+    ],
+    "original": "efc90b979e0c5572d768cc4f1f3b4960b98970a15965cded8890d556a35b596e",
+    "raw_all_difference_mm": 3.5030762690861437,
+    "raw_main_difference_mm": 3.37191500577576,
+    "stock": false
+  },
+  "scope": "254. Same Ethernet PMOD, exposed for development in 253. Can a user compare the drawn paths between two unambiguous shared packages on tapped nets? Select U1.21. Ask \u201cCheck length within 3.45 mm of /TXN\u201d. Deliberately illustrative geometric limit between the independent main-path difference and the whole-net difference, not an electrical specification. Verify against the existing raw reference before reporting. No board edit, model, automatic pairing, speed claim or new design coverage.\nLimit to straight, single-outer-layer trees with three separate components apiece, exactly two shared packages, an explicit named peer and selected shared pad. Report orientation, actual ends, offsets, side branches and unresolved boundary. Refuse ambiguous identities, mixed faces, loops, crossings, disconnected copper, net ties, stacked/offset holes, third terminal as the selected origin and unidentified tracks. Avoid changing two-terminal and repeated-contact interpretations. Real snapshot held for resource admission.\n",
+  "source": "085512390d7c016970fe35d4751a400c5408dc6a"
+}

@@ -1,5 +1,7 @@
 # Current state
 
+[Compare tapped nets](evidence/native-tapped-pair-001.json) · The Ethernet paths between the shared packages differ by 3.372 mm. Comparing all drawn copper gives 3.503 mm. Worker checked on original coordinates with controlled file syntax. Native checks pending.
+
 [Ethernet PMOD](evidence/native-ethernet-links-001.json) · A new licensed design exposed a KiCad 6 snapshot limitation. Local calculations distinguish 15.621 mm to J2.R1 from another 0.131 mm to R3.2. Controlled contact checks only. Independent KiCad export, readback and installed editor verification are pending.
 
 [Travel through the layer stack](evidence/native-path-travel-001.json) · An independent path calculation matched the worker on Glasgow. J1.B6 uses both through vias and adds 3.160 mm. J1.A6 and A7 stay on one face. The planar check stays separate. Compilation and the combined installation are held for memory and an open draft.

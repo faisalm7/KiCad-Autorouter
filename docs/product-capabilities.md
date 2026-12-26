@@ -1,5 +1,7 @@
 # Copperpath from design brief to delivery
 
+[Check two paths with side arms](../evidence/native-tapped-pair-001.json) · Source only. Select a pad on one of two shared components and ask “Check length within 3.45 mm of /TXN”. This is an illustrative test limit. Show both endpoints and what lies off each path, excluding any branch length.
+
 [Three-terminal path review](../evidence/native-ethernet-links-001.json) · Source only. The pad question can follow a verified two-pin resistor to a second net. Net details separates additional drawn length from the path to each pad. No fitted value, continuity or timing claim.
 
 [Path-specific layer travel](../evidence/native-path-travel-001.json) · Worker only. For supported SMD paths with an explicit stack and two distinct layer landings per via, the details show vertical travel separately. Shared branches only contribute to the paths using them. The named tolerance still compares drawn lengths in the board plane.

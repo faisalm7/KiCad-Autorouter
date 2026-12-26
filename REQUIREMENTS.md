@@ -1,5 +1,7 @@
 # Requirements and release gates
 
+[End-to-end path differences](evidence/native-tapped-pair-001.json) · Require an explicit peer and limit, shared endpoints and a unique tree on one face. Report ambiguous bounds as unresolved. Separate path length from branch copper and electrical requirements.
+
 [Taps and resistor boundaries](evidence/native-ethernet-links-001.json) · Show a branch only on a connected, unambiguous single-face tree. Verify both pad assignments and markings before describing the far side. Keep KiCad 6 flat instance tables limited to saved pin inspection. No edit or assembly authority.
 
 [Cross-layer measurements](evidence/native-path-travel-001.json) · Check actual entry and exit layers on each path. An explicit stack supports a geometric estimate. No automatic pairing, impedance approval or time-domain claim. Worker checked. Installed results open.
