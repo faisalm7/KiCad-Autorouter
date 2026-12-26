@@ -248,7 +248,9 @@ constexpr size_t MAX_SAMPLED_PADS = 32;
 
 inline bool NeedsAnchor( const json& pads, bool firstBoard, size_t& count, bool retained = false )
 {
-    Require( pads.is_array() && !pads.empty() && pads.size() <= 64 );
+    // Existing parts do not create nets or search domains. They still
+    // consume the same total pad budget as the new placement below.
+    Require( pads.is_array() && !pads.empty() && ( ( retained && !firstBoard ) || pads.size() <= 64 ) );
     const bool dense = pads.size() > MAX_SAMPLED_PADS;
     Require( !dense || firstBoard || retained );
     count += pads.size();

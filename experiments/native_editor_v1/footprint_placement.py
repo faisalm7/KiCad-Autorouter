@@ -264,8 +264,11 @@ def _read_shape(fp, *, stationary=False, retained=False, anchor=False):
                  'A footprint rule area extends beyond the verified front courtyard.')
     rows = sexpr.children(fp, 'pad')
     if anchor and len(rows) > MAX_SAMPLED_PADS:
-        _require(len(rows) <= MAX_ANCHOR_PADS and all(p[2:3]==['smd'] for p in rows),
-                 'A fixed package can use up to 64 numbered surface pads.')
+        # A retained package is never instantiated or transformed by the
+        # transaction. Account for every pad against the shared layout budget.
+        cap = FIRST_PAD_BUDGET if retained else MAX_ANCHOR_PADS
+        _require(len(rows) <= cap and all(p[2:3]==['smd'] for p in rows),
+                 f'A fixed package can use up to {cap} numbered surface pads.')
     else:
         _require(1 <= len(rows) <= MAX_SAMPLED_PADS,
                  'Use one to 32 numbered pads, or fix a larger SMD package on a new board and keep it in place.')
@@ -895,7 +898,8 @@ def solve_placement(footprints, mechanics, *, board, limit=3):
     # A retained board instance consumes no search domain. Only pool its
     # terminals for an addition, never when repositioning an existing part.
     anchors = set(mechanics['fixed']) if not existing and not copper else set()
-    if existing and existing.keys().isdisjoint(footprints) and len(all_parts) <= MAX_FIRST_LAYOUT:
+    extending = bool(existing) and existing.keys().isdisjoint(footprints) and len(all_parts) <= MAX_FIRST_LAYOUT
+    if extending:
         anchors = set(existing)
     shapes = {ref: _read_shape(fp, retained=ref not in footprints, anchor=ref in anchors)
               for ref, fp in all_parts.items()}
@@ -930,7 +934,15 @@ def solve_placement(footprints, mechanics, *, board, limit=3):
         elif tracked_nets.intersection(names.values()) or any(not track.clears(source.box, 0) for track in copper):
             protected[ref] = 'protected existing copper'
 
-    _require(not dense or len(net_pads)<=64, 'This PCB needs more than 64 nets. Use Update PCB from Schematic in KiCad.')
+    if dense and extending:
+        # Independent of net count, the addition path never creates nets.
+        # Check this here as well as in transfer's registration of the pads.
+        _require(all(any(ref in existing for ref, _ in members) for members in net_pads.values())
+                 and all(route._net_assignment(pad, codes)[0] for fp in footprints.values()
+                         for pad in sexpr.children(fp, 'pad')),
+                 'Every new pad must use an existing net. Use Update PCB from Schematic in KiCad first.')
+    elif dense:
+        _require(len(net_pads)<=64, 'This PCB needs more than 64 nets. Use Update PCB from Schematic in KiCad.')
     fixed = {}
     failures = []
     for ref, anchor in sorted(mechanics['fixed'].items()):

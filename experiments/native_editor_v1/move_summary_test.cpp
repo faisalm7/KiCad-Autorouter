@@ -33,6 +33,11 @@ static void CheckProposedPlacementLimit()
         catch( const std::invalid_argument& ) { refused = true; }
         assert( refused );
     }
+    assert( !NeedsAnchor( package( 100 ), false, terminals, true ) && terminals == 228 );
+    try { NeedsAnchor( package( 100 ), false, terminals ); assert( false ); }
+    catch( const std::invalid_argument& ) {}
+    try { NeedsAnchor( package( 285 ), false, terminals, true ); assert( false ); }
+    catch( const std::invalid_argument& ) {}
     terminals = 512;
     try { NeedsAnchor( package( 1 ), true, terminals ); assert( false ); }
     catch( const std::invalid_argument& ) {}

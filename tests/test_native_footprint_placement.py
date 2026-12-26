@@ -110,6 +110,42 @@ class FootprintPlacementTests(unittest.TestCase):
             with self.subTest(change=change), self.assertRaises(ValueError):
                 self.solve()
 
+    def test_many_retained_nets_do_not_authorize_creating_or_moving_them(self):
+        from experiments.native_editor_v1 import footprint_transfer as transfer
+        def retained(n):
+            return fp('U1',origin='2 5',bounds=f'(start 0 -1)(end {n+1} 1)', extra='(locked yes)',
+                      pads=[(str(i),f'{i} 0','.4 .6',f'N{i}') for i in range(1,n+1)])
+        chip = retained(100)
+        self.parts={'C2':fp('C2',pads=[('1','-.5 0','.6 .6','N100'),('2','.5 0','.6 .6','N99')])}
+        self.board=['kicad_pcb',['version','20260206'],chip,
+                    sexpr.parse('(gr_rect(start 0 0)(end 110 15)(layer "Edge.Cuts")(fill no))')]
+        raw=sexpr.dump(self.board).encode()
+        hint=transfer.placement_input(self.board,{'U1':list(map(str,range(1,101))),'C2':['1','2']})
+        self.assertEqual((hint['mode'],hint['kept']),('extend',['U1']))
+        positions=transfer._existing_positions(raw,self.board,{'U1':chip})
+        self.assertEqual(positions['U1'],{str(i):mm(i+2,5) for i in range(1,101)})
+        self.request.update(fixed={},movable={'C2':[0,180]},region_nm=mm(104,3,108,7),
+                            outline_nm=hint['outline'],distances=[dict(a=['C2','1'],b=['U1','100'],max_nm=4*NM)])
+        placements=self.solve()
+        self.assertEqual(len(placements),3)
+        for choice in placements:
+            self.assertEqual(list(choice['poses']),['C2'])
+            self.assertTrue(transfer._measured_limits(self.request['distances'], choice['distances_squared_nm2'],
+                                                      dict(positions,**choice['pads_nm'])))
+        self.assertEqual(raw,sexpr.dump(self.board).encode())
+        net=sexpr.one(sexpr.children(self.parts['C2'],'pad')[0],'net')
+        net[1]='"new"'
+        with self.assertRaisesRegex(ValueError,'existing net'):
+            self.solve()
+        net[1]='"N100"'
+        self.board[2]=retained(511)
+        with self.assertRaisesRegex(ValueError, '512'):
+            self.solve()
+        self.board[2]=chip
+        sexpr.one(sexpr.children(chip,'pad')[99],'at')[1]='99'
+        with self.assertRaisesRegex(ValueError, 'saved board'):
+            transfer._existing_positions(raw,self.board,{'U1':chip})
+
     def test_opposed_pads_require_explicit_angles_and_never_add_an_unrequested_choice(self):
         del self.parts['C1']
         pair = dict(a=['R1','2'], b=['J1','2'], max_nm=1250000)
