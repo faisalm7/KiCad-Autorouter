@@ -1,0 +1,56 @@
+{
+  "limits": "Local geometry and controlled request only. First fixture passed unnormalized Show to the worker, corrected to the Measure command emitted by TrackQuestion. Verified invalid identities, side-arm-only overlap, cancellation, no execution access. No pairing, intervening copper, impedance or timing guarantee. Installed test pending.",
+  "observed": {
+    "answer": "U1 \u2192 J2 \u00b7 parallel runs \u00b7 edge gap up to 0.35 mm\n/TXP \u00b7 5.094 mm of 15.621 mm\n/TXN \u00b7 5.094 mm of 12.249 mm\nDrawn paths only, side arms excluded. All tracks in Details.",
+    "converted": "59dd35a6af9070c95c873ff26c6ad1b589847b2cefc55218ad5ac235f0ed343f",
+    "details": [
+      "U1 \u2192 J2 \u00b7 parallel runs \u00b7 edge gap up to 0.35 mm",
+      "/TXP \u00b7 5.094 mm of 15.621 mm",
+      "/TXN \u00b7 5.094 mm of 12.249 mm",
+      "Drawn paths only, side arms excluded. All tracks in Details.",
+      "/TXP \u00b7 U1.21 \u2192 J2.R1 \u00b7 15.621 mm \u00b7 0.131 mm off this path to R3.2",
+      "/TXN \u00b7 U1.20 \u2192 J2.R2 \u00b7 12.249 mm \u00b7 R4.2 lies on this path",
+      "U1.21 \u00b7 track end 0.100 mm off centre.",
+      "U1.20 \u00b7 track end 0.100 mm off centre.",
+      "/TXP \u00b7 F.Cu \u00b7 longest straight stretch outside this test 4.572 mm \u00b7 midpoint (83.967, 65.425) mm",
+      "/TXN \u00b7 F.Cu \u00b7 longest straight stretch outside this test 3.627 mm \u00b7 midpoint (81.014, 65.632) mm",
+      "All straight tracks",
+      "Straight parallel runs \u00b7 edge gap up to 0.35 mm",
+      "/TXP \u00b7 5.094 mm of 15.752 mm",
+      "/TXN \u00b7 5.094 mm of 12.249 mm",
+      "Drawn geometry only, including branches and isolated tracks.",
+      "/TXP \u00b7 F.Cu \u00b7 longest straight stretch outside this test 4.572 mm \u00b7 midpoint (83.967, 65.425) mm",
+      "/TXN \u00b7 F.Cu \u00b7 longest straight stretch outside this test 3.627 mm \u00b7 midpoint (81.014, 65.632) mm",
+      "Same layer only. Counts overlapping projections once per straight run. Other conductors between tracks are unchecked. No signal or impedance conclusion.",
+      "Narrowest gap between straight track edges \u00b7 rounded to 0.001 mm",
+      "F.Cu \u00b7 0.300 mm \u00b7 longest parallel run at this displayed gap 5.094 mm",
+      "Excludes arcs, pads, vias and fills. Check clearances with DRC. Coupling is unverified."
+    ],
+    "original": "efc90b979e0c5572d768cc4f1f3b4960b98970a15965cded8890d556a35b596e",
+    "seconds": 0.06203675000870135
+  },
+  "original_decimal": {
+    "/TXN": {
+      "excluded_mm": "0E-26",
+      "parallel_mm": "5.0935",
+      "total_mm": "12.24936904245653161188873687"
+    },
+    "/TXP": {
+      "excluded_mm": "0.13116126331038525944923729",
+      "parallel_mm": "5.0935",
+      "total_mm": "15.62128404823229194005165746"
+    }
+  },
+  "proof": {
+    "batch.json": "e045f0a41ee088c097d4105156a46eb427fee519395aec7bad5f72241e1782f0",
+    "batch.log": "66d7f02e5e7604d11a13073c43406debc246815417aa915790dc3160c63bb034",
+    "final.json": "a7bd62e37afaec16685a3f72cc30b7ce24fc730e33ec54c7b4b5cc852d118780",
+    "independent.py": "a779cfa994b09d449bb5b806cfa2c81c401f97210ff71fbb00a2e2b344c10cc4",
+    "read.py": "c2eb5b5e80945410ec6d3744e30892a35cebdb7d926fae387b0b7cc5ab4b1a04",
+    "scope.txt": "da6e5e02d063507e5729921d572818deb141f647ec3f53e6f5aceefb107090b8",
+    "verification.json": "e02226b66754bc370ff6c6a1a653c8657e5fa3eae11be0ff68d254088b2bf5c5"
+  },
+  "question": "Select U1.21 and ask Show parallel runs within 0.35 mm of /TXN",
+  "scope": "Ethernet PMOD by Brian Swetland, a9add2332c45e6b08aac4c5f9187f12ab66ab294, CERN-OHL-P-2.0. Reused artwork and retained KiCad conversion from native-parallel-spans-001. No new board or native run.",
+  "source": "4a9b5f8867087066fca2c63de23e4fe948469778"
+}

@@ -8,7 +8,7 @@
 
 [One supply question](evidence/native-linked-supply-setting-001.json) · The retained motor export identifies U2.2 directly. A controlled five-sheet projection follows one regulator, checks its load and preserves wiring when the value is unclear. Native validation pending.
 
-[Parallel spans](evidence/native-parallel-spans-001.json) · Independent reading of the original Ethernet coordinates confirmed 5.0935 mm at the chosen gap on both nets. Geometry only. Native UI pending.
+[Parallel spans](evidence/native-parallel-spans-001.json) · Independent reading of the original Ethernet coordinates confirmed 5.0935 mm at the chosen gap on both nets. Geometry only. Native UI pending. [Device paths](evidence/native-terminal-spans-001.json) · On the same PCB, 5.0935 mm of both paths passed the gap test. Measuring from U1 to J2 excludes 0.131 mm to R3. Source and independent artwork check only.
 
 [Selection-free project review](evidence/native-selection-free-reviews-001.json) · Verified the controlled worker with no net on the PCB. Pending native verification.
 
