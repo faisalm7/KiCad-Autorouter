@@ -600,7 +600,9 @@ def _first_review(index, tree, baseline, power, attention, functions):
     # distinct pad labels. Keep the difference, never recommend joining them.
     marked = {net for net, terminals in index['nets'].items() if terminals and
               all(functions[r,n][1].endswith('+no_connect') for r,n in terminals)}
-    pins, pin_rows = project_pins(index, tree, baseline, attention=attention, marked=marked)
+    face = []
+    pins, pin_rows = project_pins(index, tree, baseline, attention=attention, marked=marked,
+                                  face_review=face)
     order, parts = assembly_review(index, tree, baseline)
     unknown = sorted(set(index['unresolved']) | set(index['project_issues']))
     if not index.get('assembly'):
@@ -615,6 +617,7 @@ def _first_review(index, tree, baseline, power, attention, functions):
     else:
         notes.append('No split or joined groups found among compared labels. Verify pin ownership separately.')
     notes.extend(pin_rows)
+    notes.extend(face)
     notes.extend(line for line in power_title.splitlines() if line not in power_rows)
     notes.extend(power_rows)
     if unknown:
@@ -628,6 +631,8 @@ def _first_review(index, tree, baseline, power, attention, functions):
         headline = ['Start with the pin assignments', pins]
         if pin_rows and pin_rows[0] != pins:
             headline.append(pin_rows[0])
+        if face:
+            headline.append(face[0])
         headline.append('Compare the pins in KiCad before updating the PCB.')
     elif attention.intersection({'power','trace_source'}):
         headline = ['Start with the supply pins', *power_title.splitlines()[:3]]
@@ -2522,7 +2527,7 @@ def _assignments(index, actual):
     return expected, live
 
 
-def _partitions(expected, live, *, issues=None, marked=(), marked_rows=None):
+def _partitions(expected, live, *, issues=None, marked=(), marked_rows=None, joined=None):
     """Compare joined terminal groups independently of net naming and drawing geometry."""
     pcb_groups, sch_groups = defaultdict(dict), defaultdict(dict)
     bare = defaultdict(list)
@@ -2566,6 +2571,8 @@ def _partitions(expected, live, *, issues=None, marked=(), marked_rows=None):
                 rows.append(f'Schematic {name} splits on the PCB · {example(first)} and {example(other)}.')
             else:
                 rows.append(f'PCB {name} joins distinct schematic nets · {example(first)} and {example(other)}.')
+                if joined is not None and first not in marked and other not in marked:
+                    joined.append((name, parts[first]))
             if issues is not None:
                 if split:
                     issues[name].append('This group splits across PCB nets. Compare the pad assignments.')
@@ -3684,7 +3691,7 @@ def _unnumbered_finding(tree):
     return None
 
 
-def project_pins(index, tree, baseline, *, focus=None, attention=None, marked=()):
+def project_pins(index, tree, baseline, *, focus=None, attention=None, marked=(), face_review=None):
     """A missing number may have no PCB object to select. Include the project view on any net.
 
     Inspect the export for PCB synchronization, not every symbol in XML (which can
@@ -3722,8 +3729,14 @@ def project_pins(index, tree, baseline, *, focus=None, attention=None, marked=()
     absent = sorted(declared - actual.keys())
     details, counts = [], []
     expected, live = _assignments(index, assigned)
-    marked_rows = []
-    differences = [] if ambiguous else _partitions(expected, live, marked=marked, marked_rows=marked_rows)
+    marked_rows, joined = [], []
+    differences = [] if ambiguous else _partitions(expected, live, marked=marked, marked_rows=marked_rows,
+                                                    joined=joined)
+    if face_review is not None and joined and not omitted:
+        from . import pcb_route_worker as route
+        name, pin = joined[0]
+        if len(assigned[pin]) == 1:
+            face_review.extend(route.joined_face_review(tree, name, assigned[pin][0][1]))
     if attention is not None and (ambiguous or differences or missing or absent or extra):
         attention.add('pins')
     if ambiguous:

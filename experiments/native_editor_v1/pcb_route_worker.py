@@ -2681,23 +2681,89 @@ def _repeated_length(lines, measure):
     return excess
 
 
-def _drawn_lengths(tree, reading, codes, selected, pads, *, continuous=None, measurements=None, strokes=None, via_nodes=None,
-                   contact_highlights=None):
-    """Local measurements only. Keep the checked width record and provider payload unchanged."""
-    from . import component_review as measure, pcb_multi_route as multi
-    net = reading['net']
-    if not reading['segments'] and not reading['arcs']:
+def _face_overlap(tree, reading, codes, pads, lines):
+    """Identify an apparent landing in plan view. Never add an edge to the path graph."""
+    if (not 1 <= len(lines) <= 256 or len(lines) != reading['segments']
+            or reading['arcs'] or reading['vias'] or not 1 <= len(pads) <= 64
+            or len(pads) != reading['pads'] or len({label.casefold() for _,_,label in pads}) != len(pads)):
         return []
+    layer = lines[0][0]
+    other = {'F.Cu':'B.Cu', 'B.Cu':'F.Cu'}.get(layer)
+    if not other or not sexpr.one(tree, 'layers') or any(side != layer for side, *_ in lines):
+        return []
+    net = reading['net']
+    ends = {point for _, a, b, _ in lines for point in (a, b)}
+    hits = []
+    try:
+        for zone in sexpr.children(tree, 'zone'):
+            if (_net_assignment(zone, codes)[0] == net
+                    or (sexpr.one(zone, 'net_name') and pcb._value(zone, 'net_name') == net)):
+                return []
+        for fp, pad, label in pads:
+            if (sexpr.children(fp, 'net_tie_pad_groups') or sexpr.children(fp, 'zone')
+                    or sexpr.children(fp, 'variant')):
+                return []
+            if pad[2] != 'smd' or pcb._value(fp, 'layer') != other:
+                continue
+            copper = [sexpr.unquote(v) for v in sexpr.one(pad, 'layers', [])[1:]
+                      if sexpr.unquote(v).endswith('.Cu')]
+            if copper != [other] or sexpr.one(pad, 'rect_delta') or len(sexpr.one(pad, 'at', [])) not in (3,4):
+                continue
+            inside = _ends_in_pad(pad, _anchor_position(fp, pad), ends)
+            if inside:
+                hits.append((label, min(inside)))
+    except (ValueError, TypeError, AttributeError, IndexError, KeyError):
+        return []
+    if not hits:
+        return []
+    hits.sort()
+    names = ', '.join(label for label,_ in hits[:4]) + (' …' if len(hits)>4 else '')
+    return [f'{net} · {layer} track ends line up with {other} pads only in plan view · {names}.',
+            f'All straight tracks on this net are on {layer}. No via on this net. '
+            'XY overlap across layers does not connect a pad. Highlight the net and run KiCad DRC.',
+            *(f'{label} · {other} pad opposite a {layer} endpoint at ({_mm(x)}, {_mm(y)}) mm'
+              for label,(x,y) in hits[:8])]
+
+
+def joined_face_review(tree, net, pad_id):
+    """Check the current capture for one conflicting PCB assignment group."""
+    try:
+        reading = inspect_net(tree, pad_id, net)
+        if not 1 <= reading['segments'] <= 256 or reading['arcs'] or reading['vias']:
+            return []
+        codes, pads, _, _, unnamed = _reading_pads(tree, reading)
+        if unnamed:
+            return []
+        _, _, _, _, strokes = _track_geometry(tree, net, codes)
+        return _face_overlap(tree, reading, codes, pads, strokes)
+    except (ValueError, TypeError, AttributeError, IndexError, KeyError):
+        return []
+
+
+def _track_geometry(tree, net, codes):
+    from . import pcb_multi_route as multi
+
     def matching(kind):
         return [row for row in sexpr.children(tree, kind) if _net_assignment(row, codes)[0] == net]
     tracks, vias, curves = matching('segment'), matching('via'), matching('arc')
-    if via_nodes is not None:
-        via_nodes.extend(vias)
     # Local measurements accept older saved tables after checking physical IDs and stack order.
     # Editing and routing continue to require their own KiCad 10 geometry checks.
     layers = (multi._verified_stack(tree, {'20241229', '20250513', '20260206'}) if sexpr.one(tree, 'layers')
               else multi._retained_copper_stack(tree, tracks + curves, vias))
     lines = [multi._straight_track(row, layers) for row in tracks]
+    return tracks, vias, curves, layers, lines
+
+
+def _drawn_lengths(tree, reading, codes, selected, pads, *, continuous=None, measurements=None, strokes=None, via_nodes=None,
+                   contact_highlights=None):
+    """Local measurements only. Keep the checked width record and provider payload unchanged."""
+    from . import component_review as measure
+    net = reading['net']
+    if not reading['segments'] and not reading['arcs']:
+        return []
+    tracks, vias, curves, layers, lines = _track_geometry(tree, net, codes)
+    if via_nodes is not None:
+        via_nodes.extend(vias)
     if strokes is not None and len(lines) <= 256:
         strokes.extend(lines)
     sums = Counter()
@@ -3483,7 +3549,12 @@ def local_net_pad_findings(tree, reading, *, selected_id=None, sheet_context=Non
             findings.extend(_drawn_lengths(tree, reading, codes, selected_id, pads if count == len(labels) else [],
                                            continuous=paths, via_nodes=via_nodes if project_fill else None,
                                            contact_highlights=highlights,
-                                           strokes=strokes if project_fill or paths is not None else None))
+                                           strokes=strokes))
+            overlap = _face_overlap(tree, reading, codes, pads, strokes)
+            if overlap:
+                findings.extend(overlap)
+                if highlights is not None:
+                    highlights.append(overlap[0])
             if fill_reply is not None and not reading['segments']:
                 fill_reply.append('No straight segments to project. Select a net with outer tracks.')
             elif fill_reply is not None and not sexpr.children(tree, 'zone'):

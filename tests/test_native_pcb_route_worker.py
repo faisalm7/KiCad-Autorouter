@@ -588,6 +588,54 @@ class NativeRoutePolicy(unittest.TestCase):
         self.assertIn('Drawn track length · 3.142 mm → 5.536 mm',route._routing_changes(
             board(arc),board(arc.replace('mid 1 1','mid 1 2')),'/signal'))
 
+    def test_layer_overlap_explains_assignments_without_creating_a_chain(self):
+        from experiments.native_editor_v1 import signal_links as links
+        parts = ''.join(
+            f'(footprint "Demo:X" (uuid "{uid(n+10)}")(at {x} 1)(layer "F.Cu")(property "Reference" "U{n}")'
+            f'(pad "1" smd roundrect (at 0 0)(size 1 1)(roundrect_rratio 0.25)(layers "F.Cu")'
+            f'(net "/signal")(uuid "{uid(n)}")))'
+            for n,x in [(1,0),(2,4)])
+        stroke = line(3,(0,1),(4,1)).replace('F.Cu','B.Cu')
+        header = '(kicad_pcb(version 20260206)(layers(0 "F.Cu" signal)(2 "B.Cu" signal)(25 "Edge.Cuts" user))'
+        raw = header+parts+stroke+')'
+        def report(text):
+            board = sexpr.parse(text)
+            reading = route.inspect_net(board,uid(1),'/signal')
+            alerts = []
+            notes = route.local_net_pad_findings(board,reading,selected_id=uid(1),highlights=alerts)
+            return '\n'.join(notes), '\n'.join(alerts)
+        notes, alerts = report(raw)
+        self.assertIn('B.Cu track ends line up with F.Cu pads',alerts)
+        self.assertIn('U1.1, U2.1',alerts)
+        self.assertIn('U2.1 · no measured chain',notes)
+        self.assertIn('U2.1 · F.Cu pad opposite a B.Cu endpoint at (4, 1) mm',notes)
+        reflected = header+parts.replace('F.Cu','B.Cu')+stroke.replace('B.Cu','F.Cu')+')'
+        self.assertIn('F.Cu track ends line up with B.Cu pads',report(reflected)[1])
+        same_face=header+parts+stroke.replace('B.Cu','F.Cu')+')'
+        for sample in (same_face,raw.replace(stroke,''),
+                       reflected.replace(header,'(kicad_pcb'),
+                       raw.replace(stroke,stroke.replace('/signal','/other')),
+                       raw.replace(stroke,stroke.replace('0 1)', '0 1.5)').replace('4 1)', '4 1.5)')),
+                       raw.replace('(size 1 1)','(size 1 1)(chamfer top_left)'),
+                       raw[:-1]+'(zone(net "/signal")))',
+                       raw[:-1]+f'(via(at 4 1)(size 0.6)(drill 0.3)(layers "F.Cu" "B.Cu")'
+                                f'(net "/signal")(uuid "{uid(4)}")))',
+                       raw[:-1]+line(4,(2,1),(4,1))+')'):
+            with self.subTest(sample=sample):
+                self.assertNotIn('plan view',report(sample)[0])
+        ix = dict(nets={'SUPPLY':[('U1','1')],'RETURN':[('U2','1')]},
+                  components={'U1':{},'U2':{}}, unresolved=[])
+        original=sexpr.parse(raw)
+        def first(text):
+            extra=[]
+            title,_=links.project_pins(ix,sexpr.parse(text),original,attention=set(),face_review=extra)
+            return title,extra
+        title, rows = first(raw)
+        self.assertIn('distinct schematic nets',title)
+        self.assertEqual(rows[0],alerts)
+        self.assertEqual(first(same_face), (title,[]))
+        self.assertIn('changed',first(raw.replace('"/signal"','"/other"'))[0])
+
     def test_distinct_dead_ends_in_a_solid_pad_never_grant_a_connected_path(self):
         raw = '(kicad_pcb'
         for n, x in [(1,0),(2,2),(3,4)]:
