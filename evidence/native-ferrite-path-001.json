@@ -1,0 +1,34 @@
+{
+  "case": "Motor controller 271. Retained KiCad netlist and unchanged PCB, no new export or editor use.",
+  "corrections": "The first independent check expected one pad per terminal. Verified the four terminals against all five unique pads. The first answer grouped passive connectors with competing drivers. Now only multiple declared or conditional outputs trigger that warning.",
+  "current": "U3 \u00b7 saved schematic at opening. By schematic reference only. No PCB match assumed.\nU3 \u00b7 VSS \u00b7 no-connect \u00b7 +3V3 \u00b7 GND \u00b7 Net-(U3-VDDA)\n+3V3 \u00b7 declared output U2.2\nU3.9 VDDA \u00b7 FB1.1 \u2194 FB1.2 on +3V3 with U2.2 (power output)\nPower input marked unconnected. Check the required supply and return pins before use. (+4 in Details)\nSee Details for pins and checks. Actual drive unverified.",
+  "elapsed_read_only": 0.10810758300067391,
+  "pad_counts": {
+    "FB1.1": 1,
+    "FB1.2": 1,
+    "U2.2": 2,
+    "U3.9": 1
+  },
+  "previous": "U3 \u00b7 saved schematic at opening. By schematic reference only. No PCB match assumed.\nU3 \u00b7 VSS \u00b7 no-connect \u00b7 +3V3 \u00b7 GND \u00b7 Net-(U3-VDDA)\n+3V3 \u00b7 declared output U2.2\nPower input marked unconnected. Check the required supply and return pins before use. (+3 in Details)\nSee Details for pins and checks. Actual drive unverified.",
+  "proof": {
+    "after.json": "676c11ab1be21dcfe810ac5a78bd5b9f179b5f42e6fde24d24bdc07d1e8900ff",
+    "batch.json": "f92304f2af790816fede75e3a78dd4f85aeba27aeb768699676d0c045c9338d0",
+    "before.json": "a97adfdfad4e0bce8aa55ac45bded7103943b40146f33830cb5e4b2a586a04b8",
+    "checked.json": "e2d5207a3fcf8d8d3f2b3746f75e1e769076759195c8a5a37a44d57c8330d9ae",
+    "scope.txt": "2211414a4ff76b76da692916b9440c0c8592278e62d277b1f54fb28d0a4648b2",
+    "start.log": "19e0b9c7ddad1ab7d2a32a3a52ea2c6f450119e0582b1be824c571454b8f0f9c",
+    "verify.py": "2f5e60f6739a83c3d821a9ba67db0425a8c4ac6344c9f4373bbb020935f52ab3"
+  },
+  "scope": "One fitted, ordinary ferrite across two distinct nets. U2.2 has two separate lands with the same assignment. Preserved marked-open VSS group 23, 35, 47 and unconfirmed J3.1. No continuity, filtering, direction or actual voltage claim.",
+  "source": "a5f52f72b9b15074ffec63b9b0e84738a459830b",
+  "source_files": {
+    "netlist": "d035de0ba25c0583a58e7dc49e5adfd77340079002b8181b4416a92ff54f576c",
+    "pcb": "486bb0f76e77c3dc194c8f430d244ea55befdbfe30299626ac48b54bf610b3cd"
+  },
+  "verified": {
+    "FB1.1": "Net-(U3-VDDA)",
+    "FB1.2": "+3V3",
+    "U2.2": "+3V3",
+    "U3.9": "Net-(U3-VDDA)"
+  }
+}

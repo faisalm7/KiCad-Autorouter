@@ -1,5 +1,7 @@
 # Copperpath from design brief to delivery
 
+[Follow a ferrite bead](../evidence/native-ferrite-path-001.json) · In development. Ask “What powers U3?” with your device reference. A verified ferrite can reveal a possible source on a different net. Details keep the connectors and unknown contacts. Confirm the fitted part, voltage drop and actual drive.
+
 [Route around a hole](../evidence/native-locator-clearance-001.json) · Development. Select a pad with one open connection and use Finish gaps on the intended outer layer. The planner can test a short alternate path around a non-plated locating hole or slot. Check the space needed by mounting hardware separately.
 
 [Where does power come from?](../evidence/native-linked-supply-setting-001.json) · Development. In a PCB snapshot, ask “What powers U5?” using the schematic reference. One clear switching path can include its divider estimate and a supported load check in the same answer. Actual drive remains unverified. Details keep each pin finding.

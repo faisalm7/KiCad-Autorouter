@@ -1,5 +1,7 @@
 # Current state
 
+[Analog supply](evidence/native-ferrite-path-001.json) · Motor controller VDDA reaches FB1.1. FB1.2 shares a rail with U2.2. The two nets and all three marked-open return pins remain distinct. Retained export only.
+
 [Non-plated holes](evidence/native-locator-clearance-001.json) · In an owned slot exercise, one bend instead of four shortened the proposed track from 18.73 to 16.10 mm. Native checks pending.
 
 [One supply question](evidence/native-linked-supply-setting-001.json) · The retained motor export identifies U2.2 directly. A controlled five-sheet projection follows one regulator, checks its load and preserves wiring when the value is unclear. Native validation pending.

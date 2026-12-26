@@ -1,5 +1,7 @@
 # Requirements and release gates
 
+[Filtered supplies](evidence/native-ferrite-path-001.json) · Distinguish far-side connector pins from declared outputs. Preserve no-connect and unknown-pin warnings. No implicit short or supply assumption.
+
 [Mechanical clearances](evidence/native-locator-clearance-001.json) · A selected gap can avoid centered round holes and slots on either face. No screw-head assumption, added holes or whole-board eligibility change.
 
 [Supply follow-up](evidence/native-linked-supply-setting-001.json) · One export, same rail and calculation-grade identities. An uncertain setpoint cannot erase an observed connection. No write authority.
