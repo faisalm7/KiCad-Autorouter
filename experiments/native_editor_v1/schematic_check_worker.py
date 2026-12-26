@@ -1158,7 +1158,18 @@ def _sheet_connections(sheet, captured, netlist, erc, counts, board_bytes, focus
                     brief, detail = _pin_answer(focus, contacts, False, drivers=drivers, drawing=True, terminals=terminals)
                 answer = (brief + '\nDrawing only · footprint mapping and PCB connections unchecked.', detail)
             except (ValueError, IndexError, TypeError, KeyError, AttributeError, RecursionError):
-                pass
+                # A different part with a blank project association cannot
+                # authorize board comparison. Keep any focused reading in the
+                # text-only branch, with the original refusal and complete ERC.
+                if drawing and focus:
+                    from . import wire_review
+                    try:
+                        if not wire_review.label_conflict(closure[0][sheet.name],erc):
+                            answer, choices = wire_review.focused_drawing(sheet,closure,netlist,focus,drivers)
+                            if terminals is not None:
+                                terminals.extend(choices)
+                    except (ValueError, LookupError, TypeError, AttributeError, RecursionError):
+                        pass
         if load:
             answer = ('Load estimate unavailable. ' + answer[0], '')
         return '', unsupported, _saved_pad_review(board_bytes, {})[:2], answer

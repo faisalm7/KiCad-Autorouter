@@ -2574,6 +2574,69 @@ def _saved_component(index, pins, question, *, sections=None):
     return [dict(title=f'{ref} · {len(entries)} pins',note=place(ref),rows=entries,joined=False)]
 
 
+def focused_drawing(sheet, closure, netlist, focus, drivers):
+    """Answer from one verified symbol when an unrelated blank project blocks the full census."""
+    from . import signal_links as sl
+    trees = closure[0]
+    root = trees[sheet.name]
+    requested, item = focus
+    if len(trees)!=1 or sx.children(root,'sheet') or sx.children(root,'variant'):
+        raise ValueError
+    functions, stamps, parts = {}, {}, {}
+    index = sl._index(sheet, netlist, closure, export_pins=functions, export_stamps=stamps,
+                      role_sources=parts, snapshot=item=='pins')
+    unknown = index['unresolved']
+    if (not unknown or index['project_issues']!={r:'' for r in unknown}
+            or not sl._verified_root_paths(root,sheet.name,index['components'])):
+        raise ValueError
+    ref, = [key for key in index['components'] if key.upper()==requested]
+    pins = defaultdict(dict)
+    for name, ends in index['nets'].items():
+        for key,n in ends:
+            pins[key][n] = (name,*functions[key,n])
+    if ref not in parts or ref in unknown or not 1<=len(pins[ref])<=96:
+        raise ValueError
+    # Bind placed names, active functions and types to this export. A board
+    # or previous message never provides a pin, label or selected function.
+    selected = _verified_roles(index,parts,pins,trees,supply_ref=ref)(ref)
+    if not selected or item not in ('pins','supplies') and not check._literal_pin(selected,item):
+        raise ValueError
+    opened = set()
+    for n,(_,kind) in selected.items():
+        if kind.endswith('+no_connect'):
+            name = pins[ref][n][0]
+            if name not in opened and _stacked_mark(root,sheet.stem,index['nets'][name],functions,stamps) is None:
+                raise ValueError
+            opened.add(name)
+    targets = []
+    if item=='supplies' or drivers:
+        groups = _saved_power(index,parts,pins,trees,ref,None if item=='supplies' else item)
+        head = groups[0]
+        if item=='supplies':
+            targets = [(ref,n) for n,(name,role) in selected.items() if role=='power_in+no_connect']
+            title = (head['title'] + '. ' + head['checks'][0] if targets and head.get('checks')
+                     else (f'{ref} supply review · '+', '.join(g['title'] for g in groups)))
+        else:
+            title = f'{ref}.{item} · {selected[item][0]} · '+head['title']
+            targets = [(ref,item)]
+    else:
+        groups = _saved_component(index,pins,((ref,None if item=='pins' else item),))
+        title = groups[0]['title']
+        if item!='pins':
+            title += ' · '+('no-connect' if selected[item][1].endswith('no_connect') else pins[ref][item][0])
+            targets = [(ref,item)]
+        if ref in index.get('can_links',{}) and item in ('pins','6','7'):
+            branch, = _can_review(index,[],ref)
+            title = branch['title']
+            groups.insert(0,branch)
+            targets = [(ref,'7'),(ref,'6')]
+    issues = ', '.join(unknown[:4])+(' …' if len(unknown)>4 else '')
+    details = ['\n'.join((g['title'],g['note'],*g['rows'])) for g in groups]
+    details.append('Only declared functions on this drawing. Verify firmware, fitted options and external wiring.')
+    return (title+'\nOpen sheet only · check the missing project name on '+issues+'. Choose Show findings.',
+            '\n\n'.join(details)), targets
+
+
 def check_hierarchy(project, result, request, job, cli, *, part=False, board_evidence=None, exported=(), boards=()):
     """Explicit closed-hierarchy trace. The root map never reads children for this automatically."""
     import os

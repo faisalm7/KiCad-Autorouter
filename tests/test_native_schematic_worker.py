@@ -72,6 +72,55 @@ def export_erc():
 
 
 class WorkerTests(unittest.TestCase):
+    def test_focus_survives_unrelated_blank_owner_without_granting_project_identity(self):
+        sheet = FIXTURE / worker.SHEET
+        tree = sexpr.parse(current_syntax_fixture().decode())
+        symbols = sexpr.children(tree,'symbol')
+        export = sexpr.parse(export_netlist(sheet).decode())
+        for comp, symbol in zip(sexpr.children(sexpr.one(export,'components'),'comp'),symbols):
+            value, = [p[2] for p in sexpr.children(symbol,'property') if p[1]=='"Value"']
+            comp.append(['value',value])
+        for net in sexpr.children(sexpr.one(export,'nets'),'net'):
+            for row in sexpr.children(net,'node'):
+                row.extend([['pintype','passive'],['pinfunction',sexpr.one(row,'pin')[1]]])
+        dual, = [lib for lib in sexpr.children(sexpr.one(tree,'lib_symbols'),'symbol')
+                 if lib[1]=='"OwnedPlacement:Dual"']
+        second, = [p for unit in sexpr.children(dual,'symbol') for p in sexpr.children(unit,'pin')
+                   if sexpr.one(p,'number')[1]=='"2"']
+        second.append(['alternate','"READ"','input','line'])
+        chosen, = [p for p in sexpr.children(symbols[0],'pin') if p[1]=='"2"']
+        chosen.append(['alternate','"READ"'])
+        terminal = sexpr.children(sexpr.children(sexpr.one(export,'nets'),'net')[1],'node')[0]
+        sexpr.one(terminal,'pinfunction')[1]='"READ"'
+        sexpr.one(terminal,'pintype')[1]='input'
+        owner = sexpr.one(sexpr.one(symbols[-1],'instances'),'project')
+        owner[1]='""'
+        report = export_erc()
+        def ask(ref='J1',pin='pins'):
+            return worker.sheet_diagnosis(sheet,sexpr.dump(tree).encode(),sexpr.dump(export).encode(),
+                                          json.dumps(report).encode(),focus=(ref,pin),locate=True)
+        response = ask()
+        self.assertIn('J1 · 2 pins', response['summary'])
+        self.assertIn('missing project name on J6',response['summary'])
+        self.assertIn('Example inherited finding',response['details'])
+        self.assertIn('Project-ignored ERC checks',response['details'])
+        self.assertIn('could not be matched independently',response['details'])
+        self.assertIn('ROUTE_A',response['details'])
+        self.assertEqual(set(response),{'summary','details'})
+        self.assertEqual(ask(pin='1')['locations'][0]['number'],'1')
+        self.assertNotIn('locations',ask('J6','1'))
+        self.assertNotIn('locations',ask('J1','3'))
+        for project in ('"Elsewhere"', '"other"'):
+            owner[1]=project
+            self.assertNotIn('locations',ask(pin='1'))
+        owner[1]='""'
+        report['ignored_checks'].append(dict(key='multiple_net_names',description='Conflicting labels'))
+        self.assertNotIn('locations',ask(pin='1'))
+        report['ignored_checks'].pop()
+        pin = sexpr.one(sexpr.children(sexpr.children(sexpr.one(export,'nets'),'net')[0],'node')[0],'pintype')
+        pin[1]='power_out'
+        self.assertNotIn('locations',ask(pin='1'))
+
     def test_wiring_conflict_requires_a_real_change_of_peer(self):
         def node(net, kind='passive'):
             return dict(pads={'1':dict(net=net,type=kind)})
