@@ -227,6 +227,38 @@ class NativeRoutePolicy(unittest.TestCase):
         with self.assertRaises(ValueError):
             spans((1,1),(1,9),rim+[(1,6),(1,5)])
 
+    def test_stored_fill_openings_follow_bends_only_on_one_unambiguous_chain(self):
+        tree = sexpr.parse('(kicad_pcb(version 20260206)(layers(0 "F.Cu" signal)'
+                           '(4 "In1.Cu" signal)(6 "In2.Cu" signal)(2 "B.Cu" signal)(25 "Edge.Cuts" user))'
+                           '(zone(net "A")(layer "In1.Cu")(fill yes)'
+                           '(filled_polygon(layer "In1.Cu")(pts(xy 0 0)(xy 2 0)(xy 2 4)(xy 0 4)))))')
+        def track(x,y,u,v,layer='F.Cu'):
+            return layer, (x*1000000,y*1000000),(u*1000000,v*1000000),200000
+        a,b,c = track(1,1,5,1),track(5,3,5,1),track(5,3,1,3)
+        def read(lines,**kw):
+            return route._project_fill(tree,lines,{},**kw)
+        title,details = read([b,a,c])
+        self.assertIn('8.000 mm along 3 segments',title)
+        self.assertIn('from (2, 1) to (2, 3)',str(details))
+        self.assertIn('3.000 mm on In1.Cu',str(details))
+        fp = sexpr.parse('(footprint "Demo"(layer "F.Cu")(at 5 1)(property "Reference" "J1")'
+                         '(pad "1" thru_hole roundrect (at 0 0)(layers "*.Cu")(drill 1)))')
+        tree.append(fp)
+        pads=[(fp,fp[-1],'J1.1')]
+        self.assertIn('through J1.1',read([a,b,c],pads=pads)[0])
+        tree.append(copy.deepcopy(fp))
+        self.assertNotIn('J1.1',read([a,b,c],pads=pads)[0])
+        self.assertEqual(title,read([c,b,a])[0])
+        self.assertNotIn('along 3 segments',read([a,b,c],arcs=True)[0])
+        for extra in (track(5,1,6,0),track(1,3,1,1),track(5,1,4,1),
+                      track(10,1,12,3),track(3,1,3,3),track(3,0,3,4),track(0,0,1,1,'In2.Cu')):
+            self.assertNotIn('Longest run',str(read([a,b,c,extra])))
+        separate = read([a,track(1,1,1,3),c])
+        self.assertIn('3.000 mm on one segment',separate[0])
+        self.assertNotIn('Longest run',str(separate))
+        # A loop elsewhere has no end vertex but rules out a complete chain.
+        self.assertNotIn('Longest run',str(read([a,b,c,track(7,2,8,3),track(8,3,9,2),track(9,2,7,2)])))
+
     def test_adjacent_fill_includes_short_segments_and_never_defaults_to_ground(self):
         tree = sexpr.parse('(kicad_pcb(version 20260206)(layers(0 "F.Cu" signal)'
                            '(4 "In1.Cu" power)(6 "In2.Cu" power)(2 "B.Cu" signal)(25 "Edge.Cuts" user))'

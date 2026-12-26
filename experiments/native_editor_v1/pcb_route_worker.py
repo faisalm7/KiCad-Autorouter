@@ -1011,7 +1011,65 @@ def _via_fill_rows(vias, lines, stack, clip):
                   *rows, 'Follows drawn endpoints only. Check junctions, refill and inspect return connections in KiCad.']
 
 
-def _project_fill(tree, lines, codes, *, vias=(), arcs=False):
+def _longest_fill_span(lines, near, partitions, guard):
+    """Combine consecutive unfilled intervals only on one simple planar polyline."""
+    from . import component_review as measure
+    if len(lines)<2 or len({face for face,*_ in lines})!=1 or _repeated_length(lines,measure):
+        return None
+    incident = defaultdict(list)
+    for i,(_,a,b,_) in enumerate(lines):
+        guard.charge(i+1)
+        if a==b or any(intersects(a,b,c,d) and not {a,b}.intersection((c,d))
+                       for _,c,d,_ in lines[:i]):
+            return None
+        incident[a].append((i,b))
+        incident[b].append((i,a))
+    ends = sorted(p for p,v in incident.items() if len(v)==1)
+    if len(ends)!=2 or any(len(v)>2 for v in incident.values()):
+        return None
+    p = ends[0]
+    walked = set()
+    active, best = [], None
+    distance = 0
+    while p!=ends[1]:
+        (i,q), = [(i,q) for i,q in incident[p] if i not in walked]
+        walked.add(i)
+        length, parts = partitions[i,near]
+        guard.charge(1+len(parts))
+        reverse = p == lines[i][2]
+        for low,high,net in (reversed(parts) if reverse else parts):
+            if net is not None:
+                active, distance = [], 0
+                continue
+            a,b = (1-high,1-low) if reverse else (low,high)
+            distance += round(length*(b-a))
+            active.append((p,q,a,b))
+            if len(active)>1 and (not best or distance>best[0]):
+                best = distance,tuple(active)
+        p = q
+    guard.charge()
+    return best if len(walked)==len(lines) else None
+
+
+def _span_landmarks(tree, parts, pads):
+    """Exact pad anchors strictly between the ends, never an explanation of the clearance."""
+    if not 1<=len(pads)<=16:
+        return []
+    refs = Counter(ref.casefold() for fp in sexpr.children(tree,'footprint') for ref in _inspection_references(fp))
+    locations = defaultdict(list)
+    for fp,pad,label in pads:
+        if (pad[2]=='thru_hole' and pad[3] in ('rect','roundrect','circle','oval')
+                and '*.Cu' in map(sexpr.unquote,sexpr.one(pad,'layers',[])[1:])):
+            ref,number = label.split('.')
+            if (refs[ref.casefold()]!=1 or _inspection_references(fp)!=[ref]
+                    or sum(sexpr.unquote(p[1]).casefold()==number.casefold() for p in sexpr.children(fp,'pad'))!=1):
+                return []
+            point = _anchor_position(fp,pad)
+            locations[point].append(label)
+    return [locations[q][0] for _,q,_,_ in parts[:-1] if len(locations[q])==1]
+
+
+def _project_fill(tree, lines, codes, *, vias=(), arcs=False, pads=()):
     """Partition every outer segment. Keep layer changes, signal roles and return currents separate."""
     from autorouter.thermal_geometry import Guard
     from . import component_review as measure, pcb_multi_route as multi
@@ -1078,6 +1136,26 @@ def _project_fill(tree, lines, codes, *, vias=(), arcs=False):
                      f'outside stored {sides[face]} fill. Refill and inspect in KiCad.')
             rows.append(f'Longest such section within one {face} segment · {show(size)} on {sides[face]} '
                         f'from {xy(a,b,start)} to {xy(a,b,stop)} mm.')
+            if not vias and not arcs and len(gaps)>1:
+                try:
+                    joined = _longest_fill_span(lines,sides[face],partitions,guard)
+                except (ValueError, LookupError, ArithmeticError):
+                    joined = None
+                if joined and joined[0]>size:
+                    span,parts = joined
+                    x,y = xy(*parts[0][:3]), xy(*parts[-1][:2],parts[-1][3])
+                    try:
+                        anchors = _span_landmarks(tree,parts,pads)
+                    except (ValueError, LookupError, AttributeError, TypeError):
+                        anchors = []
+                    landmark = f' through {anchors[0]}' if anchors else ''
+                    alert = (f'Check {face}{landmark} near {x} mm. {show(span)} along {len(parts)} segments '
+                             f'projects outside stored {sides[face]} fill. Refill and inspect in KiCad.')
+                    rows.append(f'Longest run without adjacent zone fill · {show(span)} along {face} '
+                                f'from {x} to {y} mm across {len(parts)} segments.')
+                    if anchors:
+                        rows.append('Through-hole pad centres on this run · '+', '.join(anchors)+
+                                    '. Inspect pad clearances and other copper separately.')
         if vias and arcs:
             rows.append('Via projections unavailable on a net with arcs.')
         elif vias:
@@ -2945,7 +3023,8 @@ def local_net_pad_findings(tree, reading, *, selected_id=None, sheet_context=Non
             if project_fill and reading['segments']:
                 if len(strokes) == reading['segments']:
                     alert, projection = _project_fill(tree, strokes, codes, vias=via_nodes,
-                                                      arcs=bool(reading['arcs']))
+                                                      arcs=bool(reading['arcs']),
+                                                      pads=pads if count==len(labels) else ())
                     if highlights is not None:
                         if alert:
                             highlights.append(alert)
