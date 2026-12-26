@@ -1434,7 +1434,36 @@ def _application_reviews(sheet, root, netlist, erc, focus, board_bytes):
         return []  # Optional cross-checks never displace ERC findings.
 
 
-def sheet_diagnosis(sheet, captured, netlist, raw_erc, board_bytes=None, *, focus=None, pair=None, load=None, drivers=False, locate=False, gain=None):
+def _connector_check(sheet, root, report, erc, board_bytes, question):
+    """Use the live export with the same role and owner checks as the closed project."""
+    from . import signal_links as links, wire_review
+    closure = links.hierarchy._instance_index({sheet.name:root},sheet.name)
+    parts, functions = {}, {}
+    try:
+        index = links._index(sheet,report,closure,role_sources=parts,export_pins=functions)
+    except (KeyError, TypeError, IndexError, ValueError, AttributeError):
+        links._export_sheets(sheet,report,closure[1])
+        return ('Pin comparison held. Check connector identities in KiCad.',
+                'Verify project ownership, symbol references, units and pin declarations.')
+    contacts = {}
+    for name, ends in index['nets'].items():
+        for ref, pin in ends:
+            contacts.setdefault(ref,{})[pin] = (name,*functions[ref,pin])
+    boards = []
+    if board_bytes is not None:
+        try:
+            boards.append(field.schematic_classes._tree(board_bytes, 'saved board', 'kicad_pcb'))
+        except ValueError:
+            return ('Pin comparison held. The saved PCB could not be read.',
+                    'Verify the saved project and board before checking the connector again.')
+    group, = wire_review.connector_groups(index,parts,contacts,closure[0],boards,question,erc)
+    headline = group['title']+'\n'+group['note']
+    if group['rows'] and group['rows'][0].startswith('Check '):
+        headline += '\n'+group['rows'][0]
+    return headline, '\n'.join(group['rows'])
+
+
+def sheet_diagnosis(sheet, captured, netlist, raw_erc, board_bytes=None, *, focus=None, pair=None, load=None, drivers=False, locate=False, gain=None, connector=None):
     """Keep the complete ERC visible even when topology cannot support a diagnosis."""
     root = field.schematic_classes._tree(captured, 'live schematic', 'kicad_sch')
     sheet_id = field.schematic_classes._uuid(field.schematic_classes._single(root, 'uuid'))
@@ -1443,6 +1472,16 @@ def sheet_diagnosis(sheet, captured, netlist, raw_erc, board_bytes=None, *, focu
     erc = field.read_erc(sheet, raw_erc, '/' + sheet_id)
     _complete_erc(erc)
     counts, finding = describe_erc(erc)
+    if connector:
+        if focus or pair or load or drivers or gain or connector[0] != 'pinout':
+            raise ValueError('Check one connector question at a time.')
+        title, rows = _connector_check(sheet,root,netlist,erc,board_bytes,connector)
+        scope = ('Open schematic and last saved PCB only. Unsaved PCB edits are outside this comparison.'
+                 if board_bytes is not None else 'Open schematic only. No saved PCB in this comparison.')
+        details = '\n\n'.join([scope,rows,finding['details']])
+        if len(details.encode()) > 24000:
+            raise ValueError('Open the Electrical Rules Checker for the full report. Too many findings for the pane.')
+        return dict(summary=title+'\n'+finding['summary'],details=details)
     if gain:
         from . import signal_links, wire_review
         if focus or pair or load or drivers:
@@ -1543,7 +1582,7 @@ def sheet_diagnosis(sheet, captured, netlist, raw_erc, board_bytes=None, *, focu
     return result
 
 
-def inspect_sheet(job, files, document, captured, cli, current, pins, *, focus=None, pair=None, load=None, drivers=False, gain=None):
+def inspect_sheet(job, files, document, captured, cli, current, pins, *, focus=None, pair=None, load=None, drivers=False, gain=None, connector=None):
     from . import schematic_indicator as indicator
     tools = signed_tools(cli)
     tree = field.schematic_classes._tree(captured, 'live schematic', 'kicad_sch')
@@ -1553,7 +1592,7 @@ def inspect_sheet(job, files, document, captured, cli, current, pins, *, focus=N
 
     def read(sheet, netlist, read_erc):
         return sheet_diagnosis(sheet, captured, netlist, read_erc(), files.get(document.with_suffix('.kicad_pcb').name),
-                               focus=focus, pair=pair, load=load, drivers=drivers, locate=True, gain=gain)
+                               focus=focus, pair=pair, load=load, drivers=drivers, locate=True, gain=gain, connector=connector)
 
     checked = _native(job/'native', files, captured, None, current, cli=cli, installed_profile=True,
                       sheet_name=document.name, read_source_netlist=read, allow_source_erc=True)['source']

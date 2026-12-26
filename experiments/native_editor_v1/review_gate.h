@@ -576,6 +576,16 @@ inline std::string SheetNetworkQuery( const std::string& request )
 {
     if( request.size() > 128 ) return {};
     auto text = LocalRequestPhrase( request );
+    // Preserve literal case and punctuation of net names. The worker validates
+    // each assignment using the same parser as the saved-project review.
+    if( text.starts_with( "check " ) || text.starts_with( "verify " ) || text.starts_with( "compare " ) )
+    {
+        static const std::regex cable(
+                "(?:(?:check|verify|compare) (?:the )?(?:pinout (?:of |for )?)?[a-z]{1,6}[0-9]{1,6} "
+                "(?:against|for) (?:pin )?[0-9]+ *[=:].+|compare (?:the )?pinouts (?:of )?"
+                "[a-z]{1,6}[0-9]{1,6} (?:and|with|vs) [a-z]{1,6}[0-9]{1,6}[?]?)", std::regex::icase );
+        if( std::regex_match( request, cable ) ) return "connector " + request;
+    }
     if( text.starts_with( "what is the gain " ) ) text.erase( 0, 12 );
     for( std::string_view prefix : { "estimate ", "calculate " } )
         if( text.starts_with( prefix ) && text.substr( prefix.size() ).starts_with( "dc power " ) )

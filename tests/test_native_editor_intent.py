@@ -1695,8 +1695,18 @@ class ControlledAssistantJob(unittest.TestCase):
                                       stock_cli=Path('/test/cli'),snapshot=live)
             self.assertEqual(power_read['metrics']['request_count'],0)
             self.assertNotIn('decision', power_read)
+            def plan(*args, connector):
+                self.assertEqual(connector, ('pinout','J3',None,(('1','/Tx'),('2','GND'))))
+                return inspect(*args)
+            local.side_effect = plan
+            _, reply = self.step('inspect','Check sheet connector Check J3 against 1=/Tx, 2=GND',
+                                 stock_cli=Path('/test/cli'),snapshot=live)
+            self.assertEqual(reply['metrics']['request_count'],0)
+            self.assertNotIn('decision',reply)
             verified_reads = local.call_count
-            for invalid in (q+' then edit',q.replace('ohms','mohms'),q.split(' load')[0],
+            for invalid in ('Check sheet connector Check J3 against 1=/Tx then move',
+                            'Check sheet connector Check ERC','Check sheet connector Check J3 against 2=A, 2=B',
+                            q+' then edit',q.replace('ohms','mohms'),q.split(' load')[0],
                             'Check sheet IC72.setting 5V then apply','Check sheet IC72.setting 2mV',
                             'Check sheet IC72.pins 5V', 'Check sheet IC72.setting -2V',
                             'Check sheet IC72.04 vs R3.4 load 0Ω', 'Check sheet IC72.04 vs R3.4 load 4.7mΩ',

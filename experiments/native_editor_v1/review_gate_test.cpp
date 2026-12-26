@@ -7,6 +7,12 @@ using namespace COPPERPATH_NATIVE;
 
 int main()
 {
+    const std::string cable = "Check J2 against 1=/CanH, 2=/CanL, 3=GND";
+    assert( SheetNetworkQuery( "Check the schematic against the PCB" ).empty() );
+    assert( IsSheetCheck( cable ) && SheetNetworkQuery( cable ) == "connector " + cable );
+    assert( IsSheetCheck( "Compare pinouts of J1 and J2" ) );
+    assert( !IsSheetCheck( "Don't check J2 against 1=+5V" ) );
+    assert( !IsSheetCheck( "Rewire J2 against 1=+5V" ) );
     const std::string response = "gain from j7.1 to j8.1 return j7.2 at 1500 hz source 220 ohms load 8200 ohms";
     const std::string initial = "Could you please tell me the gain?";
     assert( !IsSheetCheck( initial ) );

@@ -5871,8 +5871,9 @@ private:
             // can supply a new target, previous answer, or approval.
             m_lastPart = SheetQuestionReference( m_sheetQuestion );
             m_lastLoad.clear();
+            const bool connector = m_sheetQuestion.starts_with( "Check sheet connector " );
             const bool gain = m_sheetQuestion.starts_with( "Check sheet gain " );
-            const auto split = gain ? std::string::npos : m_sheetQuestion.find( " load " );
+            const auto split = gain || connector ? std::string::npos : m_sheetQuestion.find( " load " );
             if( split != std::string::npos )
             {
                 const auto first = std::string( SHEET_CHECK ).size() + 1;
@@ -5897,6 +5898,7 @@ private:
                                           || m_sheetQuestion.find( " estimate " ) != std::string::npos );
             const auto title = sizing ? wxS( "Cutoff estimate · open sheet" )
                     : m_sheetQuestion.starts_with( "Check sheet dc power " ) ? wxS( "DC power · open sheet" )
+                    : connector ? wxS( "Pin assignments · open sheet" )
                     : gain ? wxS( "Loaded gain · open sheet" )
                     : m_sheetQuestion.ends_with( ".supplies" ) ? wxS( "Power inputs · open sheet" )
                     : actions && overview ? wxS( "Check these pins · open sheet" )

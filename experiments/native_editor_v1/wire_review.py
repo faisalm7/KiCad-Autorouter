@@ -1795,6 +1795,14 @@ def _erc_groups(report, counts, display, closure, focus, locations, related, *, 
     return result
 
 
+def connector_groups(index, parts, pins, trees, boards, question, erc):
+    """A winning export label cannot resolve a label conflict on the schematic."""
+    if any(v['type'] == 'multiple_net_names' for page in erc['sheets'] for v in page['violations']):
+        return [dict(title='Pin comparison held', note='Resolve conflicting net names before comparing connector labels.',
+                     joined=False, rows=['See the electrical findings. No change was made.'])]
+    return _connector_comparison(index,parts,pins,trees,boards,*question[1:])
+
+
 def _requested_pinout(index, boards, ref, verified, assignments, wanted):
     """Compare literal labels separately. Never present a matched pin as a safe connection."""
     from . import signal_links as sl
@@ -3280,7 +3288,8 @@ def check_hierarchy(project, result, request, job, cli, *, part=False, board_evi
                         groups = _feedback_review(linked,export_parts,pinmap,closure[0],
                                                   _sheet_report(staged,raw_erc,closure),*question[1:])
                     else:
-                        groups = _connector_comparison(linked,export_parts,pinmap,closure[0],boards,*question[1:])
+                        groups = connector_groups(linked,export_parts,pinmap,closure[0],boards,question,
+                                                   _sheet_report(staged,raw_erc,closure))
                 if bus:
                     groups = _can_review(linked, boards, question[1])
                 if led:

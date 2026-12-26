@@ -101,6 +101,36 @@ class WorkerTests(unittest.TestCase):
         graph = sexpr.dump(export).encode()
         return sheet, captured, graph
 
+    def test_live_connector_intent_keeps_erc_and_separates_saved_pcb(self):
+        from experiments.native_editor_v1 import wire_review
+        contacts = [('Tx','Pin_1','passive'), ('Rx','Pin_2','passive')]
+        sheet, raw, data = self.application_sheet([
+            ('J7','Connector_Generic:Conn_01x02','Port',contacts,'Demo:Port'),
+            ('J8','Connector_Generic:Conn_01x02','Port',contacts,'Demo:Port')])
+        report = export_erc()
+        def ask(q, captured=raw, links=data):
+            return worker.sheet_diagnosis(sheet,captured,links,json.dumps(report).encode(),
+                                          connector=wire_review._saved_question(q))
+        request = 'Check J7 against 1=Tx, 2=Rx'
+        first = ask(request)
+        self.assertIn('Requested schematic labels match',first['summary'])
+        self.assertIn('No saved PCB',first['details'])
+        self.assertIn('Example inherited finding',first['details'])
+        self.assertIn('Project-ignored ERC checks',first['details'])
+        self.assertIn('same nets on all 2',ask('Compare pinouts of J7 and J8')['summary'])
+        swapped = ask(request,links=data.replace(b'"Tx"',b'"temp"').replace(b'"Rx"',b'"Tx"').replace(b'"temp"',b'"Rx"'))
+        self.assertIn('2 differences',swapped['summary'])
+        self.assertIn('J7.1',swapped['summary'])
+        wrong = ask(request,raw.replace(b'Pin_2',b'Unknown'))
+        self.assertNotIn('labels match',wrong['summary'])
+        self.assertIn('Example inherited finding',wrong['details'])
+        unreadable = worker.sheet_diagnosis(sheet,raw,data,json.dumps(report).encode(),b'bad',
+                                            connector=wire_review._saved_question(request))
+        self.assertIn('Pin comparison held',unreadable['summary'])
+        self.assertIn('Example inherited finding',unreadable['details'])
+        report['sheets'][0]['violations'][0]['type'] = 'multiple_net_names'
+        self.assertIn('Pin comparison held',ask(request)['summary'])
+
     def test_usb_paths_use_current_symbols_even_when_net_names_are_misleading(self):
         def branch(ref, near, far, value='27'):
             return (ref,'Device:R',value,[(near,'~','passive'),(far,'~','passive')],'Demo:0402')
