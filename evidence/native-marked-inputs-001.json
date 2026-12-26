@@ -1,0 +1,74 @@
+{
+  "board": {
+    "controlled_seconds": {
+      "J2.2": 0.3752057500096271,
+      "U3.35": 0.376174709002953
+    },
+    "cost": "Local adapter checks only. No requests. UI and operator time unmeasured.",
+    "labels": "Three different pad labels for the shared no-connect point. Full pin inventory held. U4 has four unnumbered GND pads.",
+    "selected": [
+      "U3.23",
+      "U3.35",
+      "U3.47"
+    ],
+    "unrelated_withheld": "U3.45"
+  },
+  "commits": [
+    "6f4d85550087a078b6d31c6770cf8f611f13b56f",
+    "598a2494b0468f5c36dbdce28549d183d15fa9d9",
+    "85a32fab1e3f28e61754f7793eda11120b1e7c4b"
+  ],
+  "coverage": {
+    "answer": {
+      "/CANH": "Check F.Cu through J5.2 near (145.1245, 88.1) mm. 2.914 mm along 2 segments projects outside stored In1.Cu fill. Refill and inspect in KiCad.",
+      "/CANL": "Check F.Cu through J5.1 near (145.406928, 89.406928) mm. 3.375 mm along 2 segments projects outside stored In1.Cu fill. Refill and inspect in KiCad."
+    },
+    "independent": {
+      "/CANH": {
+        "intervals": [
+          2.538645382513998,
+          2.9143880594897387,
+          0.5989462391460268,
+          1.4754999999999825
+        ],
+        "longest": 2.9143880594897387,
+        "segments": 23,
+        "uncovered": 7.527479681149746
+      },
+      "/CANL": {
+        "intervals": [
+          3.364154564017414,
+          3.3745177820644128,
+          1.6935240912783385
+        ],
+        "longest": 3.3745177820644128,
+        "segments": 25,
+        "uncovered": 8.432196437360165
+      }
+    },
+    "limits": "A single outer-face chain without vias, arcs, loops, branches, overlaps or crossings. A pad clearance can explain an opening. No claim of actual return path, delay or impedance.",
+    "method": "Independently ordered all 48 segments, intersected stored In1.Cu outlines and classified interval midpoints by horizontal ray crossings. Compared total and longest unfilled projection to 0.001 mm. The old single-segment statistic is still shown separately."
+  },
+  "design": "native-can-termination-001.json",
+  "mode": "Source workers. Existing native netlist. Controlled sheet ERC with one warning and one ignored check. No installed-editor, refill or live ERC claim.",
+  "sheet": {
+    "coincident": [
+      "U3.35",
+      "U3.47"
+    ],
+    "prior_no_location": true,
+    "reading": "Marked supply input. A no-connect mark is not proof of a physical break. See native-mux-supply-001.json for the device requirement.",
+    "selected": [
+      "U3.23"
+    ],
+    "withheld": [
+      "alternate",
+      "foreign",
+      "identity",
+      "remove_mark",
+      "stale source",
+      "unchecked labels",
+      "wrong_role"
+    ]
+  }
+}

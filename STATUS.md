@@ -1,5 +1,7 @@
 # Current state
 
+[Supply markers and plane openings](evidence/native-marked-inputs-001.json) · Check sheet now points to the marked input on replay. PCB Net details traces all three pad labels and explains the incomplete project check. The longest CAN projections cross connector J5. Independent arithmetic agreed for both paths. Real ERC, native readback and installation are pending.
+
 [Motor-controller follow-up](evidence/native-focused-sheet-001.json) · Five focused answers recovered using an earlier KiCad netlist and controlled electrical report. The larger paired PCB passed Python entry controls in inspection mode. The PCB worker now traces both CAN lines in pad order, with all eight distances independently reproduced from the drawing. Native admission and installed checks remain open. The previous editor session has an unsent draft.
 
 [Multiplexed pins](evidence/native-mux-supply-001.json) · Saved-source replay flags U3.23, 35 and 47 as VSS with a no-connect mark. Pin 45 is declared CAN_RX. The original sheet could not pass whole-project inspection. A focused open-sheet reading is next. No edits or hosted requests.
