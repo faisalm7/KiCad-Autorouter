@@ -1491,7 +1491,8 @@ def _saved_question(text):
             if 'COMPARE' in query:
                 raise ValueError('Compare one part before the frequency, for example “compare C1 with 82 nF at 1 kHz”. Use ohm, kOhm, nF, uF or uH.')
             raise ValueError('Specify pins, frequency and both resistances. Try “Gain J1.1 to J2.1 return J1.2 at 1500 Hz source 50 ohm load 100000 ohm”.')
-        if found := (re.fullmatch(rf"WHAT SETS {ref}(?:'S)? (?:OUTPUT )?VOLTAGE",query)
+        if found := (re.fullmatch(rf"HOW IS THE OUTPUT OF {ref} SET",query)
+                     or re.fullmatch(rf"WHAT SETS {ref}(?:'S)? (?:OUTPUT )?VOLTAGE",query)
                      or re.fullmatch(rf"HOW IS {ref}(?:'S)? (?:OUTPUT )?VOLTAGE SET",query)
                      or re.fullmatch(rf"WHAT SETS THE (?:OUTPUT )?VOLTAGE (?:ON|OF) {ref}",query)):
             return ('divider',found[1])
@@ -1967,6 +1968,8 @@ def _switch_feed(index, parts, pins, roles, net):
     for n,(name,t) in ic.items():
         if name in ('EN','FB') and t=='input':
             details.append(f'{key}.{n} {name} · {pins[key][n][0]}')
+    if any(name=='FB' and role=='input' for name,role in ic.values()):
+        note.append(f'Ask “What sets {key} output voltage?” to check the divider.')
     warnings = []
     for number, name, node in ((vin, 'VIN', supply), (gnd, 'GND', ground)):
         if not any(r != key and roles(r).get(n, ('',''))[1] in check.DRIVER_TYPES
@@ -2758,7 +2761,7 @@ def pin_pair_review(staged, report, closure, question, *, expected=None, flat_dr
     return groups,series
 
 
-def _saved_component(index, pins, question, *, sections=None):
+def _saved_component(index, pins, question, *, sections=None, divider_source=None):
     """Report exported membership. Never equate matching names across pages without a native group."""
     sections = sections or {}
     def locate(ref,pin):
@@ -2792,8 +2795,15 @@ def _saved_component(index, pins, question, *, sections=None):
         ref = question[1]
         locate(ref, None)
         matches = [case for case in index.get('dividers',{}).values() if case['refs'][0] == ref]
+        if not matches and divider_source:
+            parts, trees = divider_source
+            if ref in parts and parts[ref][0].startswith('Regulator_Switching:'):
+                group = components.switch_divider(ref, parts, pins, index['nets'],
+                                                   _verified_roles(index,parts,pins,trees), index['assembly'])
+                group['note'] = place(ref)+'\n'+group['note']
+                return [group]
         if len(matches) != 1:
-            raise ValueError(f'No verified fixed divider for {ref}. Check the TPS54260 symbol, inductor, '
+            raise ValueError(f'No verified fixed divider for {ref}. Check the regulator symbol, inductor, '
                              'feedback resistors and return, or ask about a specific pin.')
         stage, = matches
         return [dict(title=stage['output'],note='\n'.join([place(ref), *stage['rows']]),
@@ -3128,7 +3138,8 @@ def check_hierarchy(project, result, request, job, cli, *, part=False, board_evi
                 pin = pins.get(ref,{}).get(number)
                 peers = index['nets'][pin[0]] if pin else ()
                 sections = _terminal_sections(closure,units,pins,question,peers=peers)
-            groups = _saved_component(index,pins,question,sections=sections)
+            groups = _saved_component(index,pins,question,sections=sections,
+                                      divider_source=(parts,closure[0]) if question[0]=='divider' else None)
             if index.get('drawing_only'):
                 groups[0]['note'] = 'Drawing only · footprints pending. ' + groups[0]['note']
             if terminal and (ladder := _passive_ladder(index,parts,pins,closure[0],terminal)):

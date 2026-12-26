@@ -928,6 +928,46 @@ class ComponentReview(unittest.TestCase):
         sx.one(sx.children(board['U72'],'pad')[0],'net')[1] = '"other"'
         self.assertNotIn(' mm',report())
 
+    def test_switch_setpoint_requires_verified_feedback_and_keeps_reference_conditions(self):
+        parts = {'U9': ('Regulator_Switching:TLV62569DBV','TLV62569DBVR','uid'),
+                 'L2': ('Device:L','2.2uH_3.4A','uid'), 'R3': ('Device:R','33k_1%','uid'),
+                 'R4': ('Device:R','33k ±1%','uid'), 'C2': ('Device:C','22pF','uid')}
+        control = dict(zip('12345',zip('igxif',['EN','GND','SW','VIN','FB'],
+                                       ['input','power_in','power_out','power_in','input'])))
+        passive = lambda nodes: {str(i+1):(n,'~','passive') for i,n in enumerate(nodes)}
+        pins = dict(U9=control,L2=passive('ox'),R3=passive('fo'),R4=passive('gf'),C2=passive('of'),J=passive('ig'))
+        def read(**changes):
+            graph = dict(pins,**changes)
+            nets = {}
+            for r,contacts in graph.items():
+                for n,(node,fn,t) in contacts.items():
+                    nets.setdefault(node, []).append([r,n])
+            def roles(ref):
+                return {n:(fn,t) for n,(_,fn,t) in graph[ref].items()}
+            return review.switch_divider('U9',parts,graph,nets,roles,{'U9':{'package':'Package_TO_SOT_SMD:SOT-23-5'}})
+
+        answer = read()
+        self.assertFalse(answer['joined'])
+        self.assertIn('1.2000 V nominal if regulating',answer['note'])
+        self.assertIn('1.1643–1.2364 V',str(answer['rows']))
+        self.assertIn('C2 parallels R3',str(answer['rows']))
+        for change in (dict(C2=passive('fg')),dict(L2=passive('ix')),dict(R4=passive('of')),
+                       dict(U9={**control,'1':('g','EN','input')}),dict(J=passive('gg')),
+                       dict(X={'1':('o','line','power_out')}),dict(X={'1':('f','P','input')})):
+            with self.subTest(change=change),self.assertRaises(ValueError):
+                read(**change)
+        parts['R3'] = ('Device:R','330k 1%','uid')
+        self.assertIn('headroom',read()['note'])
+        self.assertNotIn('25 °C',str(read()['rows']))
+        parts['R3'] = ('Device:R','100k12%','uid')
+        with self.assertRaises(ValueError):
+            read()
+        parts['R3'] = ('Device:R','100k','uid')
+        self.assertIn('No range',str(read()['rows']))
+        parts['U9'] = ('Regulator_Switching:TLV62569DBV','TLV62569P','uid')
+        self.assertIn('resistance ratio',read()['note'])
+        self.assertNotIn('V nominal',str(read()))
+
     def test_switching_divider_uses_ph_inductor_and_ep_not_net_names(self):
         kinds = dict(IC='Regulator_Switching:TPS54260DGQ', Coil='Device:L', A='Device:R',
                      B='Device:R', Free='Diode:SS34', Cap='Device:C')

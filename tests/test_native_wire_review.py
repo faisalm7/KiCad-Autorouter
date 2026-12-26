@@ -488,7 +488,8 @@ class RootSignals(unittest.TestCase):
         self.assertEqual(ask('what connects to ic7.12?'), (('IC7','12'),))
         for text in ('Is IC7.12 connected to J3.A1?', 'Are IC7 pin 12 and J3:A1 on the same net?'):
             self.assertEqual(ask(text), (('IC7','12'),('J3','A1')))
-        for wording in ("What sets IC9's voltage?", "How is IC9 output voltage set?", "What sets the voltage on IC9?"):
+        for wording in ("What sets IC9's voltage?", "How is IC9 output voltage set?", "What sets the voltage on IC9?",
+                        "How is the output of IC9 set?"):
             self.assertEqual(ask(wording), ('divider', 'IC9'))
         self.assertEqual(ask('What supplies IC8 pin 2?'), ('supply','IC8','2'))
         self.assertEqual(ask('What powers U12?'), ('supply','U12',None))

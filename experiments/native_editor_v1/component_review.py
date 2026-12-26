@@ -5,7 +5,7 @@ from collections import Counter, defaultdict
 from dataclasses import dataclass
 from fractions import Fraction
 from heapq import heappop, heappush
-from math import isqrt, pi, sqrt
+from math import ceil, floor, isqrt, pi, sqrt
 import re
 
 from autorouter import sexpr as sx, schematic_classes as fields
@@ -1775,7 +1775,7 @@ _MODE_OHMS = (7150, 8870, 11000, 13700, 16900, 21000)
 
 def _marked_resistance(value):
     """Explicit ohms and optional percentage marking. Never infer tolerance from package or series."""
-    match = re.fullmatch(r'([^ ]+) *(?:(?:±|\+/-)?(\d{1,2}(?:\.\d{1,4})?)%)?', value)
+    match = re.fullmatch(r'([^ ±+]+)(?:(?: +| *(?:±|\+/-) *)(\d{1,2}(?:\.\d{1,4})?)%)?', value)
     if not match or not re.search('[RkKMΩ]', match[1]):
         raise ValueError
     ohms = _ohms(match[1])
@@ -1796,6 +1796,118 @@ def _fixed_divider(upper, lower, reference, minimum, maximum):
         limits = (minimum * (1 + top*(1-a)/(bottom*(1+b))),
                   maximum * (1 + top*(1+a)/(bottom*(1-b))))
     return nominal, reference / bottom, limits
+
+
+def _voltage_interval(bounds):
+    # Do not shrink the interval when presenting four decimal places.
+    low, high = bounds
+    return f'{floor(low*10000)/10000:.4f}–{ceil(high*10000)/10000:.4f} V'
+
+
+def switch_divider(ref, parts, pins, nets, roles, assembly):
+    """Read the drawn SW → L → divider path. Never infer a reference voltage from a net label."""
+    def stop():
+        raise ValueError(f'Check {ref} in KiCad. Need one fitted switching regulator, a single switch inductor, '
+                         'two feedback resistors and a common return. Check extra taps and pin assignments.')
+
+    kind, value, _ = parts[ref]
+    control = roles(ref)
+    if not kind.startswith('Regulator_Switching:') or not control:
+        stop()
+
+    def pin(name, allowed):
+        matches = [n for n,(label,t) in control.items() if label==name]
+        if len(matches)!=1 or control[matches[0]][1] not in allowed:
+            stop()
+        return matches[0], pins[ref][matches[0]][0]
+
+    sw, pulse = pin('SW', ('output','power_out'))
+    fb, sense = pin('FB', ('input',))
+    gnd, ground = pin('GND', ('power_in',))
+    vin, supply = pin('VIN', ('power_in',))
+
+    def other(key, n):
+        checked = roles(key)
+        if (n not in ('1','2') or set(checked) != {'1','2'}
+                or any(t!='passive' for _,t in checked.values())):
+            stop()
+        return pins[key]['1' if n=='2' else '2'][0]
+
+    if len(nets[pulse])!=2 or len(nets[sense]) not in (3,4):
+        stop()
+    winding = [(k,n) for k,n in nets[pulse] if k!=ref and parts.get(k, ('',))[0]=='Device:L']
+    if len(winding) != 1:
+        stop()
+    coil, near = winding[0]
+    output = other(coil, near)
+    # A suffix may specify current rating. It does not establish saturation current.
+    coil_mark = re.sub(r'_\d{1,3}(?:\.\d{1,3})?A$', '', parts[coil][1])
+    if not _henries(coil_mark):
+        stop()
+    nodes = {pulse, sense, ground, supply, output}
+    if len(nodes) != 5 or any(len(node) > 80 or not node.isprintable() for node in nodes):
+        stop()
+    links, cap = {}, None
+    for key,n in nets[sense]:
+        if (key,n) == (ref,fb):
+            continue
+        node = other(key,n)
+        symbol = parts[key][0]
+        if symbol=='Device:R' and node in (output,ground) and node not in links:
+            links[node] = key
+        elif symbol=='Device:C' and node==output and cap is None and picofarads(parts[key][1]):
+            cap = key
+        else:
+            stop()
+    if set(links) != {output,ground}:
+        stop()
+    top, bottom = links[output], links[ground]
+
+    def mark(key):
+        raw = parts[key][1]
+        # Permit an underscore only as the separator before a literal tolerance.
+        return re.sub(r'_(?=[0-9]{1,2}(?:\.[0-9]{1,4})?%$)', ' ', raw)
+    try:
+        upper, lower = mark(top), mark(bottom)
+        ratio = _marked_resistance(upper)[0] / _marked_resistance(lower)[0]
+    except ValueError:
+        raise ValueError(f'Check {top} and {bottom}. Need literal positive resistances with units.') from None
+    rows = [f'{ref}.{sw} SW · {coil} · {output}',
+            f'{top} ({upper}) from {output} to {ref}.{fb} FB. {bottom} ({lower}) to {ref}.{gnd} GND on {ground}.',
+            f'Input · {ref}.{vin} VIN on {supply}. Verify input headroom, enable and load.']
+    if cap:
+        rows.append(f'{cap} parallels {top}. Open for this ideal DC calculation. Check stability separately.')
+    hold = 'Ideal divider only. Verify the part and its feedback reference before estimating output voltage.'
+    title = f'{ref} · {top}/{bottom} resistance ratio {float(ratio):.5g}'
+    if (kind == 'Regulator_Switching:TLV62569DBV' and value in ('TLV62569DBV','TLV62569DBVR','TLV62569DBVT')
+            and (sw,fb,gnd,vin) == ('3','5','2','4') and len(control)==5 and control.get('1')==('EN','input')
+            and assembly[ref].get('package') == 'Package_TO_SOT_SMD:SOT-23-5'):
+        enable = pins[ref]['1'][0]
+        if enable in {pulse, ground, sense, output} or len(enable) > 80:
+            stop()
+        for node in (supply, ground, enable):
+            if not any(k!=ref and n in roles(k) and not roles(k)[n][1].endswith('no_connect')
+                       for k,n in nets[node]):
+                raise ValueError(f'{ref} · check {node}. No verified peer on the input, return or enable.')
+        if any(pins[k][n][2] in ('output','power_out','open_collector','open_emitter','tri_state','bidirectional')
+               for k,n in nets[output]):
+            raise ValueError(f'{output} also has a declared or possible driver. Check source sharing first.')
+        # TI SLVSDG1C table 6.5 (5 V, 25 °C) and equation 2.
+        nominal, draw, limits = _fixed_divider(upper, lower, Fraction(3,5), Fraction(588,1000), Fraction(612,1000))
+        title = f'{ref} · {float(nominal):.4f} V nominal if regulating'
+        rows.extend([f'0.600 V × (1 + {top}/{bottom}). Nominal divider current {float(draw*10**6):.2f} µA.',
+                     'TLV62569 · TI SLVSDG1C §6.5 and equation 2. Assumes components as marked.'])
+        hold = 'Setpoint only. Input power, leakage, ripple, regulation, wiring and actual voltage unverified.'
+        if (limits and (limits[0]<Fraction(3,5) or limits[1]>=5)) or nominal>=5:
+            title = f'{ref} · divider requests {float(nominal):.4f} V nominal'
+            hold = ('No 5 V range. Check headroom and tolerances. TI §6.3 specifies 0.6 V to VIN for this buck, '
+                    'with VIN 2.5–5.5 V. The divider cannot establish regulation.')
+        elif limits:
+            rows.append('At 5 V input and 25 °C junction · '+_voltage_interval(limits)+
+                        ' from reference and marked resistor limits alone.')
+        else:
+            rows.append('No range estimated. Check both resistor tolerances.')
+    return dict(title=output, note=title+'\n'+hold, rows=rows, checks=[hold], joined=False)
 
 
 def buck_divider(ref, kinds, values, pins, nets):
@@ -1861,7 +1973,7 @@ def buck_divider(ref, kinds, values, pins, nets):
             f'0.8 V × (1 + {top}/{bottom}). Nominal divider current {float(draw*10**6):.2f} µA.']
     if bounds:
         rows.append('At 25 °C junction, reference and marked resistor limits alone give about '
-                    f'{float(bounds[0]):.4f}–{float(bounds[1]):.4f} V.')
+                    f'{_voltage_interval(bounds)}.')
     checks = []
     if draw <= Fraction(1,10**6):
         checks.append('Check divider loading. TI recommends more than 1 µA.')
