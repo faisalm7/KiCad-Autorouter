@@ -1,5 +1,7 @@
 # Requirements and release gates
 
+[Revise one condition](evidence/native-revise-filter-001.json) · A fresh same-sheet question can revise one quantity. Refuse a different part or incompatible field. Test the routing shortcut with an intervening edit before installed qualification. [Locate parallel sections](evidence/native-route-windows-001.json) · Exclude tap arms, show locations and widths separately and retain all measurement limits.
+
 [Loaded cutoff](evidence/native-loaded-corner-001.json) · Require an identified single storage element, checked topology, explicit drive and loading. Show the drawing, hypothetical value, written conflicts and disabled checks. Nominal only.
 
 [One via beside a keepout](evidence/native-drill-search-001.json) · Preserve working paths. Only explicit single-via requests can use additional obstacle projections within the nine-site limit. Verify both faces, inner layers, drills, contact, native constraints, cancellation and preserved copper.

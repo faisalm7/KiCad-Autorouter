@@ -1,5 +1,7 @@
 # Copperpath from design brief to delivery
 
+[Revise one condition](../evidence/native-revise-filter-001.json) · After sizing, ask “What if the cutoff is 1.5 kHz?” or “What if C1 were 39 nF?” on the same drawing. These are local calculations only. The PCB readiness answer can open Auto-route settings after a successful link check. [Locate parallel sections](../evidence/native-route-windows-001.json) · Compare named lengths to see parallel runs in Details. Locations describe trace centres, without inferring a matched pair or checking impedance. Development build.
+
 [Loaded cutoff](../evidence/native-loaded-corner-001.json) · Ask “Gain J1.1 to J2.1 return J1.2 size C1 for low-pass cutoff at 2 kHz source 50 ohm load 100 kohm”. The worker compares the drawing with a calculated first-order alternative. No part changes, tolerance analysis or active-device prediction.
 
 [One via beside a keepout](../evidence/native-drill-search-001.json) · After explicit through-via consent for a supported pair, the search can look beside obstacles when the usual drill points are blocked. Check the proposed land on all layers. Worker verified, awaiting installation.

@@ -1,0 +1,54 @@
+{
+  "correction": "First independent check caught 83.891 vs 83.890 at exactly 83.8905. Projected centres now rounded once in rational arithmetic, ties to even, to 0.001 mm. Independent raw checks matched three windows including a diagonal. No timing, signal integrity, routing success or installed claim.",
+  "inputs": "Existing Ethernet PMOD, Brian Swetland, CERN-OHL-P-2.0. See native-ethernet-links-001. Reuse stock KiCad 10.0.8 readback. Development only.",
+  "result": {
+    "drawing": "efc90b979e0c5572d768cc4f1f3b4960b98970a15965cded8890d556a35b596e",
+    "layout": {
+      "answer": "F.Cu \u00b7 difference 3.372 mm \u00b7 within \u00b7 limit 3.45 mm\n/TXP \u00b7 U1.21 \u2192 J2.R1 \u00b7 15.621 mm \u00b7 0.131 mm off this path to R3.2\n/TXN \u00b7 U1.20 \u2192 J2.R2 \u00b7 12.249 mm \u00b7 R4.2 lies on this path\nMeasured to drawn ends inside the pads.\nSide arms excluded. No pairing or delay assumed.",
+      "details": [
+        "F.Cu \u00b7 difference 3.372 mm \u00b7 within \u00b7 limit 3.45 mm",
+        "/TXP \u00b7 U1.21 \u2192 J2.R1 \u00b7 15.621 mm \u00b7 0.131 mm off this path to R3.2",
+        "/TXN \u00b7 U1.20 \u2192 J2.R2 \u00b7 12.249 mm \u00b7 R4.2 lies on this path",
+        "Measured to drawn ends inside the pads.",
+        "Side arms excluded. No pairing or delay assumed.",
+        "U1.21 \u00b7 track end 0.100 mm off centre.",
+        "U1.20 \u00b7 track end 0.100 mm off centre.",
+        "Drawn centre lines only. Check pad connections, fills and timing separately.",
+        "Narrowest gap between straight track edges \u00b7 rounded to 0.001 mm",
+        "F.Cu \u00b7 0.300 mm \u00b7 longest parallel run at this displayed gap 5.094 mm",
+        "Longest parallel sections \u00b7 3 of 3 \u00b7 centre points in path order, mm",
+        "F.Cu \u00b7 5.094 mm parallel \u00b7 edge gap 0.300 mm \u00b7 widths 0.2/0.2 mm \u00b7 (77.184, 63.850) \u2194 (77.184, 64.350)",
+        "F.Cu \u00b7 3.189 mm parallel \u00b7 edge gap 1.290 mm \u00b7 widths 0.2/0.2 mm \u00b7 (83.890, 65.425) \u2194 (83.890, 66.915)",
+        "F.Cu \u00b7 2.140 mm parallel \u00b7 edge gap 0.419 mm \u00b7 widths 0.2/0.2 mm \u00b7 (80.925, 64.669) \u2194 (80.487, 65.106)",
+        "Separate projections may overlap. Other conductors between these paths are not checked.",
+        "Excludes arcs, pads, vias and fills. Check clearances with DRC. Coupling is unverified."
+      ],
+      "original": "efc90b979e0c5572d768cc4f1f3b4960b98970a15965cded8890d556a35b596e",
+      "raw_all_difference_mm": 3.5030762690861437,
+      "raw_main_difference_mm": 3.37191500577576,
+      "stock": true
+    },
+    "reference": [
+      [
+        "5.094",
+        "0.300",
+        "(77.184, 63.850)",
+        "(77.184, 64.350)"
+      ],
+      [
+        "3.189",
+        "1.290",
+        "(83.890, 65.425)",
+        "(83.890, 66.915)"
+      ],
+      [
+        "2.140",
+        "0.419",
+        "(80.925, 64.669)",
+        "(80.487, 65.106)"
+      ]
+    ]
+  },
+  "scope": "Can the native length comparison reveal where two named paths change spacing rather than quoting a single minimum? Keep the timing and DRC boundaries explicit. Use the already-exposed Ethernet PMOD human layout at the existing TXP/TXN limit, original saved file and original stock KiCad conversion only. Preserve the earlier answer and excludes. Verify that tapped off-path segments do not count. Independently compare coordinates, widths and projected lengths to source dimensions. Include split and reversed strokes, different widths, jogs, overlapping projections and misaligned layers. At most four longest straight parallel windows in Details, identified by both locations, no inferred pair identity, uniformity, required gap, return or impedance verdict. Continue to require explicit names.\n",
+  "source": "54c409d3c9a9bc60232157c2f0fc4ea0cbe4bd02"
+}

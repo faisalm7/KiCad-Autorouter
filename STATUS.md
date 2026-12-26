@@ -1,5 +1,7 @@
 # Current state
 
+[Revise one condition](evidence/native-revise-filter-001.json) · Both native modules compiled. Five local follow-ups preserved the named terminals. Changing C1 to 39 nF in the calculation revealed a 1,288.531 Hz corner outside the written range. [Locate parallel sections](evidence/native-route-windows-001.json) · Three projected windows on the Ethernet PMOD matched separate source-coordinate calculations. Verification used the existing stock readback. The open Glasgow draft remains protected.
+
 [Loaded cutoff](evidence/native-loaded-corner-001.json) · The read-only checker calculated 25.49 nF at 100 kΩ and 32.65 nF at 10 kΩ. Both 2 kHz requests conflict with the written range. The second load also conflicts. Two fresh worker answers and a saved audio branch agreed with independent ngspice at nine points. Installation remains pending.
 
 [One via beside a keepout](evidence/native-drill-search-001.json) · The old sites missed an available path. A fresh KiCad worker check and independent reload verified both nets on an owned four-layer variant with a locked keepout. Four tracks and one via preserved. Installed interaction pending.

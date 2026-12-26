@@ -1,0 +1,94 @@
+{
+  "followups": [
+    {
+      "answer": [
+        "What-if only. The two resistances fall inside the notes. DC gain and pole limits are separate checks.",
+        "Drawing \u00b7 C1 33n",
+        "1500 Hz   \u00b7   0.3964 V/V   \u00b7   -8.04 dB   \u00b7   -44.2\u00b0",
+        "For this cutoff \u00b7 C1 \u2248 33.987483 nF. No edit.",
+        "1500 Hz   \u00b7   0.3907 V/V   \u00b7   -8.16 dB   \u00b7   -45.0\u00b0",
+        "Low-pass \u00b7 drawing corner 1544.89 Hz \u2192 1500 Hz nominal.",
+        "With source and load attached, C1 sees 3121.83 \u03a9. C = 1/(2\u03c0fR).",
+        "At the corner, gain is 3.01 dB below the loaded passband (0.55254 V/V).",
+        "Ideal target only. Check a real part\u2019s tolerance, losses, rating and availability before editing.",
+        "Drive J1.1 through 50 \u03a9   \u00b7   Load J2.1 with 100000 \u03a9",
+        "Both use J1.2 as return. Gain is relative to the unloaded source voltage."
+      ],
+      "computed_question": "gain j1.1 to j2.1 return j1.2 size c1 for low-pass cutoff at 1.5 khz source 50 ohm load 100 kohm",
+      "independent_nF_or_ratio": 33.98748332418667,
+      "turn": "What if the cutoff is 1.5 kHz?"
+    },
+    {
+      "answer": [
+        "What-if outside the written ranges \u00b7 source 10\u201350 \u03a9.",
+        "Drawing \u00b7 C1 33n",
+        "1500 Hz   \u00b7   0.389 V/V   \u00b7   -8.20 dB   \u00b7   -44.6\u00b0",
+        "For this cutoff \u00b7 C1 \u2248 33.501811 nF. No edit.",
+        "1500 Hz   \u00b7   0.3861 V/V   \u00b7   -8.27 dB   \u00b7   -45.0\u00b0",
+        "Low-pass \u00b7 drawing corner 1522.81 Hz \u2192 1500 Hz nominal.",
+        "With source and load attached, C1 sees 3167.09 \u03a9. C = 1/(2\u03c0fR).",
+        "At the corner, gain is 3.01 dB below the loaded passband (0.54605 V/V).",
+        "Ideal target only. Check a real part\u2019s tolerance, losses, rating and availability before editing.",
+        "Drive J1.1 through 200 \u03a9   \u00b7   Load J2.1 with 100000 \u03a9",
+        "Both use J1.2 as return. Gain is relative to the unloaded source voltage."
+      ],
+      "computed_question": "gain j1.1 to j2.1 return j1.2 size c1 for low-pass cutoff at 1.5 khz source 200 ohm load 100 kohm",
+      "independent_nF_or_ratio": 33.50181062631698,
+      "turn": "What if the source resistance is 200 ohm?"
+    },
+    {
+      "answer": [
+        "What-if outside the written ranges \u00b7 source 10\u201350 \u03a9, proposed corner 1288.531 Hz versus pole 1300\u20131800 Hz.",
+        "Drawing \u00b7 C1 33n",
+        "1500 Hz   \u00b7   0.389 V/V   \u00b7   -8.20 dB   \u00b7   -44.6\u00b0",
+        "What if C1 were 39nF? No edit.",
+        "1500 Hz   \u00b7   0.3558 V/V   \u00b7   -8.98 dB   \u00b7   -49.3\u00b0",
+        "Low-pass \u00b7 drawing corner 1522.81 Hz \u2192 1288.531 Hz nominal.",
+        "Drive J1.1 through 200 \u03a9   \u00b7   Load J2.1 with 100000 \u03a9",
+        "Both use J1.2 as return. Gain is relative to the unloaded source voltage."
+      ],
+      "computed_question": "gain j1.1 to j2.1 return j1.2 compare c1 with 39 nf at 1.5 khz source 200 ohm load 100 kohm",
+      "independent_nF_or_ratio": 0.3558129845395244,
+      "turn": "What if C1 were 39 nF?"
+    },
+    {
+      "answer": [
+        "What-if outside the written ranges \u00b7 source 10\u201350 \u03a9, proposed corner 1255.884 Hz versus pole 1300\u20131800 Hz.",
+        "Drawing \u00b7 C1 33n",
+        "1500 Hz   \u00b7   0.3941 V/V   \u00b7   -8.09 dB   \u00b7   -45.3\u00b0",
+        "What if C1 were 39nF? No edit.",
+        "1500 Hz   \u00b7   0.3597 V/V   \u00b7   -8.88 dB   \u00b7   -50.1\u00b0",
+        "Low-pass \u00b7 drawing corner 1484.23 Hz \u2192 1255.884 Hz nominal.",
+        "Drive J1.1 through 200 \u03a9   \u00b7   Load J2.1 with 500000 \u03a9",
+        "Both use J1.2 as return. Gain is relative to the unloaded source voltage."
+      ],
+      "computed_question": "gain j1.1 to j2.1 return j1.2 compare c1 with 39 nf at 1.5 khz source 200 ohm load 500 k\u03a9",
+      "independent_nF_or_ratio": 0.3596536059006293,
+      "turn": "What if the load is 500 k\u03a9?"
+    },
+    {
+      "answer": [
+        "What-if outside the written ranges \u00b7 source 10\u201350 \u03a9, proposed corner 1255.884 Hz versus pole 1300\u20131800 Hz.",
+        "Drawing \u00b7 C1 33n",
+        "10000 Hz   \u00b7   0.08225 V/V   \u00b7   -21.70 dB   \u00b7   -81.6\u00b0",
+        "What if C1 were 39nF? No edit.",
+        "10000 Hz   \u00b7   0.06981 V/V   \u00b7   -23.12 dB   \u00b7   -82.8\u00b0",
+        "Low-pass \u00b7 drawing corner 1484.23 Hz \u2192 1255.884 Hz nominal.",
+        "Drive J1.1 through 200 \u03a9   \u00b7   Load J2.1 with 500000 \u03a9",
+        "Both use J1.2 as return. Gain is relative to the unloaded source voltage."
+      ],
+      "computed_question": "gain j1.1 to j2.1 return j1.2 compare c1 with 39 nf at 10 khz source 200 ohm load 500 k\u03a9",
+      "independent_nF_or_ratio": 0.06981187734643866,
+      "turn": "What if the frequency is 10 kHz?"
+    }
+  ],
+  "modules": {
+    "eeschema": "2dba882ef95cc581c0c6363fa0ca2dbe4a69ff86ca3f14504c0af03191d1262d",
+    "pcbnew": "5d9047e5aa9223e6c075b68019d237a1b0a30f3fecb61d395f5a8580e436fb71"
+  },
+  "notes": "Native C++ parser sequence with retained FilteredInput KiCad netlist and ERC. Independent voltage-divider and cutoff calculations on five revisions. Fresh source and prior ERC preserved. Read-only. The first comparison harness imported a conflicting directory variable, fixed by using explicit imports. No model calls. No fresh editor or new regulatory approval.",
+  "pcb": "Source worker and compiled view controls only. The navigation affordance opens Auto-route settings from an eligible local answer. A conflicting pin or value blocks the suggestion. No command or approval inferred.",
+  "scope": "Revise a single AC assumption from the latest checked drawing. A request to bring 2 kHz inside the written range must preserve all terminals and the load and target reference. Then try a different drive and compare a specified capacitor. No multi-field guesses, implicit remote requests, edits or reuse after changed sheet. Check the dispatch code, parser and actual sheet answers. Only rebuild both modules after the related pane work is ready. Do not replace a running editor.\nOffer the ordinary route scope chooser on verified, current, local readiness answers with open connections only. No implicit routing or design changes. Check changed symbol links, footprint values, missing assignment and existing requirements. Compare nominal corner under part substitutions including out-of-range operating conditions.\n",
+  "source": "d4463eaf99277e3ad293236cb493cbccd0ef3310",
+  "warnings": "Eight compile warnings for the assertion driver including shadows and missing initializer fields. Full local logs retained. Linked and installed qualification separate."
+}
