@@ -6,6 +6,29 @@ from experiments.native_editor_v1 import component_review as review
 
 
 class ComponentReview(unittest.TestCase):
+    def test_dc_choices_compare_by_slope_with_the_other_branches_present(self):
+        from fractions import Fraction as F
+        paths = [('s','a',1000),('a','b',2000),('a','g',3000),('b','g',4000)]
+        def solve(position, target):
+            return review._dc_resistor_options(paths,position,'b','s','g',target)
+        # Independent series/parallel reduction at the junction.
+        def divider(series,load):
+            seen = F(1)/(F(1,3000)+1/(F(2000)+load))
+            return seen/(series+seen)*load/(2000+load)
+        for position in [0,3]:
+            base,choices = solve(position,F(2,5))
+            self.assertEqual(base,divider(1000,F(4000)))
+            self.assertEqual(len(choices),2)
+            self.assertLessEqual(abs(choices[0][0]-F(2,5)),abs(choices[1][0]-F(2,5)))
+            self.assertEqual({gain>F(2,5) for gain,_ in choices},{True,False})
+            for gain,ohms in choices:
+                self.assertEqual(gain,divider(ohms,F(4000)) if position==0 else divider(1000,ohms))
+        _,exact = solve(3,divider(1000,F(3300)))
+        self.assertEqual(exact,[(divider(1000,F(3300)),3300)])
+        for position,target in ((0,F(99,100)),(3,F(0)),(4,F(1,2)),(False,F(1,2)),(3,0.5)):
+            with self.assertRaises(ValueError):
+                solve(position,target)
+
     def test_supply_warning_requires_the_declared_device_package_and_roles(self):
         part = ('MCU_ST_STM32F1:STM32F103C8Tx','STM32F103C8Tx','stamp')
         comp = dict(footprint='Package_QFP:LQFP-48_7x7mm_P0.5mm')

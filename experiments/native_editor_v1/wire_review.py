@@ -1452,6 +1452,13 @@ def _saved_question(text):
         if found := re.fullmatch(rf'(?:CHECK CRYSTAL|WHAT LOAD DOES) {ref}(?: SEE)?',query):
             return ('crystal', found[1], None)
         terminal = ref + r'(?:[.:]| PIN #?)([0-9]{1,6}|[A-Z]{1,2}[0-9]{1,4})'
+        if found := re.fullmatch(rf'WHAT (?:VALUE OF |VALUE FOR )?(R[1-9][0-9]{{0,5}}) (?:GIVES|GETS) '
+                                 rf'(0\.[0-9]{{1,6}}) V/V DC AT {terminal}',query):
+            from fractions import Fraction
+            target = Fraction(found[2])
+            if target:
+                return ('feedback',found[3],found[4],found[1],target)
+            raise ValueError('Choose a nominal DC slope strictly between zero and one.')
         if found := re.fullmatch(rf'(?:EXPLAIN (?:THE )?FEEDBACK AT|HOW DOES (?:THE )?FEEDBACK WORK AT|IS THERE DIRECT FEEDBACK AT) {terminal}',query):
             return ('feedback',*found.groups())
         if found := re.fullmatch(rf'COMPARE (?:(?:THE )?(?:CHANNELS|PATHS|FILTERS) (?:AT |FROM )?)?{terminal} (?:AND|WITH|TO|VS) {terminal}',query):
@@ -2368,7 +2375,7 @@ def _isolated_elements(index, parts, trees, steps, taps):
     return segment
 
 
-def _feedback_review(index, parts, pins, trees, erc, ref, number):
+def _feedback_review(index, parts, pins, trees, erc, ref, number, requested=None, target=None):
     """Read a directly fed-back channel. No inferred part identity or ground."""
     def hold(message):
         return [dict(title=f'{ref}.{number} · feedback not established',note=message,
@@ -2438,10 +2445,11 @@ def _feedback_review(index, parts, pins, trees, erc, ref, number):
     try:
         _isolation_notices(trees,erc)
         _isolated_elements(index,parts,trees,steps,taps)
-        branches, labels = [], []
+        branches, labels, resistors = [], [], []
         for here,(key,near,far,there) in steps+taps:
             library,value,_ = parts[key]
             if library=='Device:R' and (ohms:=components._ohms(value)):
+                resistors.append(key)
                 branches.append((here,there,ohms))
             elif library!='Device:C' or there!=common or not components.picofarads(value):
                 raise ValueError
@@ -2459,6 +2467,28 @@ def _feedback_review(index, parts, pins, trees, erc, ref, number):
                              f'Resistance seen at {ref}.{plus} with both boundaries fixed · {float(resistance):.5g} Ω.',
                              'Nominal resistor values, open capacitors and zero input current. No actual voltage, bias or AC response inferred.'],
                        joined=False))
+    if requested:
+        group = dict(title=f'{requested} · comparison held',note='No value change proposed.',rows=[],joined=False)
+        groups.insert(0,group)
+        try:
+            if resistors.count(requested)!=1:
+                raise ValueError('Choose one of the verified input resistors: '+', '.join(resistors)+'.')
+            baseline, choices = components._dc_resistor_options(
+                branches,resistors.index(requested),signal,source,common,target)
+            current = parts[requested][1]
+            group['title'] = f'{requested} · target {float(target):.6g} V/V DC'
+            group['note'] = f'Ideal follower with the output load removed. Hold {common} fixed.'
+            group['rows'] = [f'Drawn {current} · {float(baseline):.6g} V/V']
+            for gain,r in choices:
+                delta = gain-target
+                error = 'exact nominal match' if not delta else f'{float(delta):+.5g} V/V from target'
+                group['rows'].append(f'E24 · {float(r):g} Ω → {float(gain):.6g} V/V ({error})')
+            if abs(baseline-target)<=abs(choices[0][0]-target):
+                group['rows'].append('The drawn value is already as close or closer.')
+            group['rows'].append('Only this resistor varied. No changes made. Check tolerances, frequency response, '
+                                 'device limits, footprint and order code before choosing a part.')
+        except ValueError as error:
+            group['rows'].append(str(error))
     return groups
 
 

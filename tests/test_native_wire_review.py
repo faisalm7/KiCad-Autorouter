@@ -363,12 +363,26 @@ class RootSignals(unittest.TestCase):
         for net,rows in ends.items():
             for ref,num in rows:
                 pins.setdefault(ref,{})[num]=(net,*roles[ref][num])
-        def ask(pin='6',findings=()):
+        def ask(pin='6',findings=(),query=''):
+            if query:
+                op,ref,pin,*target = review._saved_question(query)
+                self.assertEqual((op,ref),('feedback','U7'))
+            else:
+                target = []
             erc=dict(sheets=[dict(violations=findings)])
             with patch.object(review,'_verified_roles',return_value=lambda k: roles.get(k,{})):
-                return str(review._feedback_review(index,parts,pins,{'s':sheet},erc,'U7',pin))
+                return str(review._feedback_review(index,parts,pins,{'s':sheet},erc,'U7',pin,*target))
         self.assertIn('0.25 V/V',ask())
         self.assertIn('750 Ω',ask())
+        target = 'What value of R3 gives 0.4 V/V DC at U7.6?'
+        self.assertIn('2000 Ω → 0.4 V/V (exact nominal match)',ask(query=target))
+        self.assertIn('already as close',ask(query=target.replace('0.4','0.25')))
+        self.assertIn('comparison held',ask(query=target.replace('R3','R17')))
+        with patch.dict(roles,R1={}):
+            self.assertNotIn('E24',ask(query=target))
+        for wrong in ('Never '+target, target+' if this is safe',target.replace('DC','AC'),target.replace('0.4','0.0')):
+            with self.assertRaises(ValueError):
+                review._saved_question(wrong)
         self.assertIn('not established',ask('3'))
         self.assertIn('DC ratio held',ask(findings=[dict(type='pin_to_pin',description='wiring error',severity='error')]))
         with patch.dict(roles,R1={}):

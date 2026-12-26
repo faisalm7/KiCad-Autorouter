@@ -1436,6 +1436,35 @@ def _resistive_port(branches, port, fixed):
     return {n: g / total for n, g in conductance.items()}, 1 / total
 
 
+def _dc_resistor_options(branches, position, port, source, common, target):
+    """Bracket a dimensionless slope on the E24 grid using only the isolated input."""
+    from .filtered_divider import E24_1K_10K
+    if (not isinstance(target,Fraction) or not 0 < target < 1
+            or type(position) is not int or not 0 <= position < len(branches)
+            or len({port,source,common})!=3):
+        raise ValueError('Choose one resistor and a DC slope strictly between zero and one.')
+    a,b,original = branches[position]
+
+    def evaluate(ohms):
+        trial = list(branches)
+        trial[position] = a,b,ohms
+        weights,_ = _resistive_port(trial,port,{source,common})
+        return weights[source]
+
+    baseline = evaluate(original)
+    series = sorted({Fraction(x,1000)*10**d for d in range(6) for x in E24_1K_10K})
+    tests = [(evaluate(r),r) for r in series]
+    if all(v==baseline for v,_ in tests):
+        raise ValueError('This part does not change the ideal DC slope. Check the selected branch.')
+    # Assess both directions in gain space. A series resistor may have
+    # the opposite effect from a shunt. Never extrapolate past the grid.
+    below = max((row for row in tests if row[0]<=target),default=None)
+    above = min((row for row in tests if row[0]>=target),default=None)
+    if not below or not above:
+        raise ValueError('The tested E24 values from 1 Ω to 1 MΩ do not bracket that target. Check the network and target.')
+    return baseline, sorted({below,above},key=lambda row:(abs(row[0]-target),row[1]))
+
+
 def resistor_revision_effect(parts, physical, libraries, target, proposed):
     """Bound the model at the changed part's two terminals. No external voltage is inferred."""
     original, revised = _ohms(parts[target]['value']), _ohms(proposed)
