@@ -1,0 +1,48 @@
+{
+  "actions": [
+    "Choose a design\u2026",
+    "Open project",
+    "Inspect copper snapshot",
+    "View \u2192 Zoom to All Objects",
+    "Enter request or refine setting",
+    "Send",
+    "Enter request or refine setting",
+    "Send",
+    "Enter request or refine setting",
+    "Send",
+    "Enter request or refine setting",
+    "Send",
+    "Enter request or refine setting",
+    "Send"
+  ],
+  "edition": "2bfb9512a75d7703d7a41b5073e00bbae372f3caf90b34962a1069ae624ea768",
+  "friction": "1160 \u00d7 720. Launch and path entry in addition to logged controls. Five messages including the intentional error and correction. No canvas targeting or design correction. Times include automation and pauses. Long net label clipped in header, full path visible in conversation. Source readback unchanged. Left open for an unsent draft after the result.",
+  "launch_to_last_result_s": 42.212,
+  "limits": "One visible uniquely identified connected pad at a time. No group or multi-selection replacement, layer or filter changes, design edits or live schematic access.",
+  "native_tests": "Pinned editor objects, duplicate and stacked addresses, identity collision, unmodified locks, grammar and mixed requests. Native selection uses the same single-pad lock exception as PCB_SELECTION_TOOL::itemPassesFilter in KiCad 10.0.8.",
+  "negative": "No such pad on J2. Draft retained, prior pad retained, corrected directly in the field.",
+  "probe": "74ef350bc764a48f750a17e71df6bba7364e0d7fbb48d5555e94afa0b0d97c4d",
+  "recovery_screen": "11e6acb488857f995ff0fe996be83d69e9c961a79bb34a1fe5e85ebb8dbc6b28",
+  "scope": "Glasgow, same design as native-repeated-board-pages-001. Copper snapshot only. Explicit local messages. No change or model job, no spending.",
+  "source": "40b6b2cdff030294a5f91d09188fdbcc3579bea2",
+  "terminal_checks": [
+    {
+      "answer": "J2.1 is on /IO_Banks/IO_Buffer_A/. Same net \u00b7 D17.1, R60.2.\nSame drawing, other instance \u00b7 J3.1 on /IO_Banks/IO_Buffer_B/.\nOpening snapshot \u00b7 reopen to refresh. Copper continuity unchecked.\nOlder design. Board-wide and assembly checks unavailable.",
+      "followup_seconds": 3.174,
+      "message": "Find pad J2.1",
+      "result": "4415fb2abcdf2454c2dbe979e38f8c66f979de6eff67f12588a70d1c418e0be1",
+      "screen": "62399f5f1296b1544080013aa54514650a4860a61a6685db209e7c22fa6b38f9",
+      "selection_seconds": 0.089,
+      "target": "J2.1"
+    },
+    {
+      "answer": "J3.1 is on /IO_Banks/IO_Buffer_B/. Same net \u00b7 D16.1, R59.2.\nSame drawing, other instance \u00b7 J2.1 on /IO_Banks/IO_Buffer_A/.\nOpening snapshot \u00b7 reopen to refresh. Copper continuity unchecked.\nOlder design. Board-wide and assembly checks unavailable.",
+      "followup_seconds": 3.572,
+      "message": "Could you show pad j3 pin 1?",
+      "result": "4be08db0e5417227a74b8520a31161725451c88b83714b9ce8ac510628bae035",
+      "screen": "4557422fcaae9e684be4c6ac1510c22994a1f88ac97cf08be92b759f4f82867c",
+      "selection_seconds": 0.067,
+      "target": "J3.1"
+    }
+  ]
+}
