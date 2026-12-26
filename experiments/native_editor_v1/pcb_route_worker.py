@@ -1555,7 +1555,8 @@ def _series_sections(feet, codes, by_net, pair, selected):
     return groups
 
 
-def _series_difference(pair, groups, readings, transitions, limit_nm, drawn):
+def _series_difference(pair, groups, readings, transitions, limit_nm, drawn, by_net):
+    from .component_review import usb_labels
     left, right = sorted(groups[0])
     rows, totals = [], []
     for ref, group in zip(pair, groups):
@@ -1575,6 +1576,20 @@ def _series_difference(pair, groups, readings, transitions, limit_nm, drawn):
                'Drawn tracks only. Excludes component interiors and vertical travel. Timing unverified.')
     if drawn:
         summary += ' Off-centre ends in Details.'
+    labels = []
+    for ref, group in zip(pair, groups):
+        ends = []
+        for key in (left, right):
+            pad, = [p for f,p in by_net[group[key]] if _footprint_reference(f) == key]
+            fn = sexpr.one(pad, 'pinfunction', [])
+            ends.append((key+'.'+sexpr.unquote(pad[1]), sexpr.unquote(fn[1]) if len(fn)==2 else ''))
+        labels.append((ref, *ends))
+    compared = usb_labels(labels)
+    if compared:
+        crossed, notes = compared
+        if crossed:
+            summary = 'PCB · ' + notes[0] + '\n' + summary
+        rows.extend(['PCB · ' + notes[0], *notes[1:], 'Pad labels only. Schematic and connector orientation unchecked.'])
     rows.append('Parts identified by board reference. Check assembly, pair identity and timing separately.')
     return summary, rows
 
@@ -1737,7 +1752,7 @@ def _path_review(tree, selected, peer, limit_nm, selected_id, dc, *, parallel=Fa
 
     if series:
         readings = {name: path(name) for name in [selected, *peers]}
-        return _series_difference(series, groups, readings, transitions, limit_nm, drawn)
+        return _series_difference(series, groups, readings, transitions, limit_nm, drawn, by_net)
     if dc is not None:
         return path(selected)
     if tapped:

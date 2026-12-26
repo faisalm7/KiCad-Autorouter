@@ -1611,6 +1611,22 @@ def _index(staged, raw, closure, *, drawing=False, setting=None, drawing_contact
                 root_paths=root_paths, dividers=dividers, two_pin=two_pin,
                 feedback=feedback, rails=dict(rails), assembly=assembly, capacitors=capacitors,
                 project_issues=project_issues, type_c=type_c, regulators=regulators, limited=sorted(limited))
+    if drawing and root_paths:
+        from .wire_review import _verified_roles
+        from .component_review import usb_sections
+        devices = [ref for ref in trusted if {'USB_DP','USB_DM'} <= {item[1] for item in terminals_by_part[ref].values()}]
+        if devices:
+            part_map = {r:(kinds[r],values[r],components[r]['path'].split('/')[-1]) for r in trusted}
+            roles = _verified_roles(index, part_map, terminals_by_part, trees, verify_fit=True)
+            if len(devices)>8:
+                index['limited'].append('usb_data')
+            for ref in devices[:8]:
+                try:
+                    case = usb_sections(ref, trusted, values, terminals_by_part, nets, roles)
+                    if case:
+                        index.setdefault('usb_data', {})[ref] = case
+                except (ValueError, LookupError, TypeError, AttributeError):
+                    continue
     if trace_parts or marks:
         try:
             branches = {}
@@ -2204,8 +2220,9 @@ def _circuit_members(index, tree, baseline, case):
                     or any(len(ids) != 1 for pads in current.values()
                            for (r, _), (_, ids) in pads.items() if r == ref)):
                 raise ValueError
-            if ref == case['refs'][0]:
-                for number, function in case['functions'].items():
+            if ref == case['refs'][0] or ref in case.get('other_functions', {}):
+                functions = (case['functions'] if ref == case['refs'][0] else case['other_functions'][ref])
+                for number, function in functions.items():
                     pad, = [p for p in sx.children(fp, 'pad') if sx.unquote(p[1]) == number]
                     if single(pad, 'pinfunction') not in (function, function+'_'+number):
                         raise ValueError

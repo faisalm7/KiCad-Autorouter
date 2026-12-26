@@ -1334,6 +1334,7 @@ def _application_reviews(sheet, root, netlist, erc, focus, board_bytes):
         def supported(symbol):
             key = signal_links.single(symbol, 'lib_id')
             return (key in component_review.TYPE_C_RECEPTACLES or key.startswith('Regulator_Linear:')
+                    or key.startswith('Connector:USB')
                     or startup or setting and key.startswith('Regulator_Switching:'))
 
         if (fabrication.ambiguous_power_names(erc) or sexpr.children(root, 'variant')
@@ -1389,13 +1390,19 @@ def _application_reviews(sheet, root, netlist, erc, focus, board_bytes):
         for key, title, scope, check in (
             ('regulators', 'Regulator', 'regulator pin nets, regulator and listed capacitor values',
              'regulator links, enable wiring, values and population'),
+            ('usb_data', 'USB data', 'both data paths and series markings',
+             'data pin mapping, resistor values and project links'),
             ('type_c', 'USB-C', 'CC, return and VBUS assignments and listed part values',
              'connector and resistor links, values and population'),
         ):
-            ranked = sorted(index[key].items(), key=lambda row: not row[1]['attention'])
+            ranked = sorted(index.get(key, {}).items(), key=lambda row: not row[1]['attention'])
             if setting:
                 ranked = [(ref, case) for ref,case in ranked
                           if ref.upper() == setting[0] and case.get('drawing_only')]
+            elif focus and key == 'usb_data':
+                ranked = [(ref, case) for ref,case in ranked if focus[0] in case['refs']
+                          and (focus[1] == 'pins' or focus[1] in (case['functions'] if focus[0]==ref else
+                               case['other_functions'].get(focus[0], {})))]
             elif focus:
                 ranked = [(ref, case) for ref,case in ranked if ref.upper() == focus[0]
                           and (focus[1] == 'pins' or focus[1] in

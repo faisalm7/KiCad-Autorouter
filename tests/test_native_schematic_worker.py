@@ -101,6 +101,57 @@ class WorkerTests(unittest.TestCase):
         graph = sexpr.dump(export).encode()
         return sheet, captured, graph
 
+    def test_usb_paths_use_current_symbols_even_when_net_names_are_misleading(self):
+        def branch(ref, near, far, value='27'):
+            return (ref,'Device:R',value,[(near,'~','passive'),(far,'~','passive')],'Demo:0402')
+        def check(reverse=False, value='27', changed=False, board=None, pico=False):
+            pins = [('D+','USB_DM','bidirectional'),('D-','USB_DP','bidirectional')]
+            remote = [('first','D-','passive'), ('second','D+','passive')]
+            if reverse:
+                remote = [(net,name,'passive') for (net,_,_),(_,name,_) in zip(remote, remote[::-1])]
+            model, part = 'Demo:Controller', 'Demo'
+            if pico:
+                pins = [(f'spare{n}',f'S{n}','passive') for n in range(50)] + pins
+                model, part = 'MCU_RaspberryPi_RP2350:RP2350_60QFN','RP2350_60QFN'
+            sheet,raw,data = self.application_sheet([
+                ('U8',model,part,pins,'Demo:QFN'),
+                ('J3','Connector:USB_B_Micro','USB',remote,'Demo:USB'),
+                branch('R11','D-','second',value), branch('R12','first','D+')])
+            if changed:
+                raw = raw.replace(b'(name "USB_DM")',b'(name "BUS")')
+            return worker.sheet_diagnosis(sheet,raw,data,json.dumps(export_erc()).encode(),board,focus=('J3','pins'))
+        good = check()
+        self.assertIn('USB pin labels agree',good['summary'])
+        self.assertIn('U8.2 USB_DP → R11 → J3.2 D+',good['details'])
+        self.assertIn('Example inherited finding',good['details'])
+        self.assertIn('Project-ignored ERC checks',good['details'])
+        self.assertNotIn('RP2350', good['details'])
+        self.assertIn('crossed USB',check(reverse=True)['summary'])
+        self.assertIn('27 Ω per leg',check(pico=True)['details'])
+        self.assertIn('Check the series values',check(pico=True,value='33')['summary'])
+        self.assertNotIn('27 Ω',check(value='33')['details'])
+        self.assertNotIn('USB pin labels agree',check(value='DNF')['details'])
+        self.assertNotIn('USB pin labels agree',check(changed=True)['details'])
+        self.assertIn('check the data pin mapping',check(board=b'(kicad_pcb)')['details'])
+
+        # A second valid assignment at the connector is insufficient if the
+        # opposite pad function changed or a saved series part differs.
+        from uuid import UUID
+        def footprint(ref, i, package, value, pins):
+            part = (f'(footprint "{package}" (property "Reference" "{ref}")(property "Value" "{value}")'
+                    f'(uuid "{UUID(int=i+9000)}")(path "/{UUID(int=i)}")(sheetname "/")(sheetfile "{worker.SHEET}")')
+            for n,(fn,net) in enumerate(pins,1):
+                part += f'(pad "{n}" (net "{net}")(pinfunction "{fn}")(uuid "{UUID(int=i*100+n)}"))'
+            return part+')'
+        board = ('(kicad_pcb'+footprint('U8',30,'Demo:QFN','Demo',[('USB_DM','D+'),('USB_DP','D-')])
+                 + footprint('J3',31,'Demo:USB','USB',[('D-','first'),('D+','second')])
+                 + footprint('R11',32,'Demo:0402','27',[('~','D-'),('~','second')])
+                 + footprint('R12',33,'Demo:0402','27',[('~','first'),('~','D+')])+')').encode()
+        self.assertIn('series markings agree',check(board=board)['details'])
+        for edit in [board.replace(b'"D+"',b'"D-"'),board.replace(b'"27"',b'"33"'),
+                     board.replace(b'pinfunction "D+"',b'pinfunction "D-"')]:
+            self.assertNotIn('series markings agree',check(board=edit)['details'])
+
     def test_startup_in_open_sheet_binds_current_values_and_keeps_erc_visible(self):
         model = 'RF_Module:ESP32-S3-WROOM-1'
         contacts = [(f'line{i}',f'IOX{i}','bidirectional') for i in range(1,42)]

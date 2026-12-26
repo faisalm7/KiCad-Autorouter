@@ -1051,6 +1051,79 @@ def parallel_notes(branches, *, pcb=False):
 
 # Application check, not a USB role detector. Require the library identity
 # and independently exported contact functions, never a connector's value.
+def usb_labels(paths):
+    """Compare declared endpoint functions, never infer a signal from its net name."""
+    # Each entry is (series component, (pin address, function), (pin address, function)).
+    if len(paths) != 2:
+        return None
+    a, b = ({row[i][1] for row in paths} for i in (1, 2))
+    if b == {'USB_DP', 'USB_DM'}:
+        paths = [(key, right, left) for key, left, right in paths]
+        a, b = b, a
+    if a != {'USB_DP', 'USB_DM'} or b != {'D+', 'D-'}:
+        return None
+    crossed = any((start[1] == 'USB_DP') != (end[1] == 'D+') for _, start, end in paths)
+    status = ('Check crossed USB pin labels before routing or assembly.' if crossed else
+              'USB pin labels agree in polarity.')
+    return crossed, [status, *(f'{x} {a} → {key} → {y} {b}' for key, (x,a), (y,b) in paths)]
+
+
+def usb_sections(ref, kinds, values, terminals, nets, roles):
+    """Follow both controller functions across two identified series resistors."""
+    device = roles(ref)
+    outputs = {n:fn for n,(fn,role) in device.items()
+               if fn in ('USB_DP', 'USB_DM') and role == 'bidirectional'}
+    if len(outputs) != 2 or len(set(outputs.values())) != 2:
+        return None
+
+    def neighbor(key, pin):
+        net = terminals[key][pin][0]
+        others = [(r, n) for r, n in nets[net] if (r, n) != (key, pin)]
+        if len(others) != 1 or len(nets[net]) != 2:
+            raise ValueError('Check additional branches or missing connections.')
+        return net, *others[0]
+
+    paths, parts, nodes, connectors = [], [], [], set()
+    end_roles = {}
+    for pin, role in sorted(outputs.items()):
+        near, resistor, entry = neighbor(ref, pin)
+        if (kinds.get(resistor) not in ('Device:R', 'Device:R_US','Device:R_Small','Device:R_Small_US')
+                or resistor in parts or not re.fullmatch(r'R[0-9]{1,8}', resistor)
+                or set(roles(resistor)) != {'1', '2'} or entry not in ('1','2')
+                or any(t != 'passive' or fn not in ('', '~') for fn,t in roles(resistor).values())
+                or not _ohms(values[resistor])):
+            return None
+        far, remote, end = neighbor(resistor, '2' if entry == '1' else '1')
+        if remote == ref or not kinds.get(remote, '').startswith('Connector:'):
+            return None
+        fn, kind = roles(remote)[end]
+        if kind not in ('bidirectional', 'passive'):
+            return None
+        connectors.add(remote)
+        end_roles[end] = fn
+        parts.append(resistor)
+        nodes.extend([near,far])
+        paths.append((resistor, (f'{ref}.{pin}',role), (f'{remote}.{end}',fn)))
+    if len(set(nodes)) != 4 or len(connectors) != 1:
+        return None
+    compared = usb_labels(paths)
+    if compared is None:
+        return None
+    crossed, rows = compared
+    rows[0] = f'{ref} · ' + rows[0]
+    rows.append('Series markings · ' + ', '.join(f'{key} {values[key]}' for key in parts))
+    attention = crossed
+    if (kinds[ref] == 'MCU_RaspberryPi_RP2350:RP2350_60QFN' and values[ref] == 'RP2350_60QFN'
+            and outputs == {'51':'USB_DM','52':'USB_DP'}):
+        if any(_ohms(values[key]) != 27 for key in parts):
+            rows[0] += ' Check the series values against the 27 Ω reference.'
+            attention = True
+        rows.append('Hardware design with RP2350, §5.1 · 27 Ω per leg near the chip. Check actual placement.')
+    rows.append('Check the physical pinout, fitted parts and routed pair separately. No timing or impedance check.')
+    return dict(refs=[ref,*parts,remote], functions=outputs, other_functions={remote:end_roles},
+                nodes=nodes, rows=rows, attention=attention)
+
+
 TYPE_C_RECEPTACLES = frozenset({'Connector:USB_C_Receptacle_USB2.0_16P',
                                 'Connector:USB_C_Receptacle_USB2.0'})
 

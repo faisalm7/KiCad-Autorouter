@@ -64,6 +64,19 @@ def series_board():
 
 
 class SeriesMeasurementTest(unittest.TestCase):
+    def test_usb_polarity_is_independent_of_length_and_net_names(self):
+        raw = series_board()
+        for n,fn in [(11,'USB_DM'), (12,'USB_DP'), (21,'D+'), (22,'D-')]:
+            tag = f'(uuid "{uid(n)}")'
+            raw = raw.replace(tag, f'(pinfunction "{fn}")'+tag)
+        def check(text):
+            return route.named_length(sexpr.parse(text), '/signal', ('R3','R4'), 200000)
+        summary,details = check(raw)
+        self.assertTrue(summary.startswith('PCB · Check crossed USB'))
+        self.assertIn('Within limit',summary)
+        self.assertIn('U1.1 USB_DM → R3 → J2.1 D+', details)
+        self.assertNotIn('USB pin labels', str(check(raw.replace('USB_DM','other'))))
+
     def test_both_sections_and_distinct_component_ids(self):
         raw = series_board()
         def read(text, selected='D', pair=('R3','R4'), limit=100000):
