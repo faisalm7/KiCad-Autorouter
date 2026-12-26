@@ -552,6 +552,9 @@ def _run(job, config, document, lane, worker_python, *, stock_cli):
         raise native_action.SelectionRefusal('Use a fresh local inspection to compare track lengths.')
     if spacing is not None and (config['editor'] != 'pcbnew' or not local_net_request(request)):
         raise native_action.SelectionRefusal('Use a fresh local inspection to measure track spacing.')
+    fill = request['message'] == native_intent.FILL_REVIEW
+    if fill and (config['editor'] != 'pcbnew' or not local_net_request(request)):
+        raise native_action.SelectionRefusal('Select one net for a fresh local fill check.')
     bypass = request['message'] == native_intent.BYPASS_REVIEW
     if bypass and (config['editor'] != 'pcbnew' or not local_net_request(request)):
         raise native_action.SelectionRefusal('Select the supply pin for a fresh local reading.')
@@ -1167,14 +1170,21 @@ def _run(job, config, document, lane, worker_python, *, stock_cli):
                         summary, rows = named_length(tree, net, None, 0, selected_id=request['identity']['target'], dc=dc)
                     decision['facts'][:0] = rows
                     decision['summary'] = summary
+                fill_reply = [] if fill else None
                 supply_reply = [] if bypass else None
                 decision['facts'].extend(local_net_pad_findings(
                     tree, decision['parameters'], selected_id=request['identity']['target'],
                     sheet_context=lambda: (saved_inputs(), document.with_suffix('.kicad_sch').name),
                     highlights=highlights, compare_snapshot=compare_snapshot,
                     pullups=pullup_budget(request['message']), supply_reply=supply_reply,
-                    project_fill=request['message'] in ('Inspect the selected net', native_intent.NET_LINKS)))
-                if bypass:
+                    fill_reply=fill_reply, project_fill=fill or request['message'] in ('Inspect the selected net', native_intent.NET_LINKS)))
+                if fill:
+                    decision['facts'].insert(0, decision['summary'])
+                    net = decision['parameters']['net']
+                    detail = ' '.join(fill_reply) or 'No measurement. Check the straight tracks and refill the zones in KiCad.'
+                    decision['summary'] = (f'{net} · {detail}\nStored fill only. This cannot establish the electrical return path.'
+                                           + ('\n' + ' '.join(highlights) if highlights else ''))
+                elif bypass:
                     # Preserve the net inventory and any project holds, but
                     # put the specific question first in the conversation.
                     decision['facts'].insert(0, decision['summary'])

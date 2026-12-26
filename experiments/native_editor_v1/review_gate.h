@@ -884,6 +884,26 @@ inline std::string TrackQuestion( const std::string& request )
     return {};
 }
 
+inline constexpr char PCB_FILL_REVIEW[] = "Inspect adjacent zone fill";
+
+inline bool FillQuestion( const std::string& request )
+{
+    if( request.size() > 128 ) return false;
+    const auto words = LocalRequestPhrase( request );
+    if( words == "inspect adjacent zone fill" || words == "check the return path"
+        || words == "check return path" || words == "show gaps in the plane" ) return true;
+    for( const char* target : { "this net", "this trace", "the selected net", "the selected track" } )
+    {
+        const std::string subject( target );
+        if( words == "what copper is under " + subject || words == "what is under " + subject
+            || words == "check the return path for " + subject || words == "show the fill under " + subject
+            || words == "where does the adjacent fill stop on " + subject
+            || words == "does " + subject + " cross a gap in the ground plane"
+            || words == "does " + subject + " cross a plane split" ) return true;
+    }
+    return false;
+}
+
 inline constexpr char PCB_BYPASS_REVIEW[] = "Check selected supply bypass";
 
 inline bool BypassQuestion( const std::string& request )
@@ -926,7 +946,7 @@ inline bool IsPcbNetInspectionRequest( const std::string& request )
 {
     if( request.size() > 128 ) return false;
     const auto phrase = LocalRequestPhrase( request );
-    if( PcbClassQuestion( request ) || BypassQuestion( request ) || !SnapshotQuestion( request ).empty() || !TrackQuestion( request ).empty() ) return true;
+    if( PcbClassQuestion( request ) || FillQuestion( request ) || BypassQuestion( request ) || !SnapshotQuestion( request ).empty() || !TrackQuestion( request ).empty() ) return true;
     // Match the whole request. Additional clauses, named nets and edits need their own review.
     for( std::string_view subject : { "this net", "the selected net" } )
     {

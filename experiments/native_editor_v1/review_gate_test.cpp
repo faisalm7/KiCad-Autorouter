@@ -57,6 +57,13 @@ int main()
         assert( !PcbClassQuestion( input ) && !IsPcbNetInspectionRequest( input ) );
     assert( IsPcbNetInspectionRequest( "How long are the tracks on this net?" ) );
     assert( IsPcbNetInspectionRequest( "Show paths from this pad" ) );
+    for( const auto* q : { "What copper is under this net?", "Please check the return path",
+                           "Does this trace cross a gap in the ground plane?", "Show the fill under the selected track",
+                           "Where does the adjacent fill stop on the selected net?", PCB_FILL_REVIEW } )
+        assert( FillQuestion( q ) && IsPcbNetInspectionRequest( q ) && TrackQuestion( q ).empty() );
+    for( const auto* q : { "Don't check the return path", "Check the return path and refill",
+                           "Add a ground plane", "Check the return path for CLK if powered" } )
+        assert( !FillQuestion( q ) && !IsPcbNetInspectionRequest( q ) );
     for( const auto* prompt : { "Is the bypass capacitor close to this pin?", "Check decoupling",
                                 "How far is this pin from its decoupling cap?",
                                 "Could you please check the bypass cap?", "Where is the decoupling capacitor for this pin?" } )

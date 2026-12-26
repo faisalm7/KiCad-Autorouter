@@ -1158,7 +1158,7 @@ def _fill_rows(totals, sides, prefix=''):
     return rows
 
 
-def _project_fill(tree, lines, codes, *, vias=(), arcs=False, pads=()):
+def _project_fill(tree, lines, codes, *, vias=(), arcs=False, pads=(), reply=None):
     """Partition every outer segment. Keep layer changes, signal roles and return currents separate."""
     from autorouter.thermal_geometry import Guard
     from . import component_review as measure, pcb_multi_route as multi
@@ -1200,7 +1200,8 @@ def _project_fill(tree, lines, codes, *, vias=(), arcs=False, pads=()):
         totals, gaps = _fill_totals(lines,sides,clip)
         rows = [('Track centres · stored zone fill on the opposite face' if len(stack)==2
                  else 'Outer track centres · captured zone polygons on the adjacent layer')] if totals else []
-        rows.extend(_fill_rows(totals,sides))
+        readings = _fill_rows(totals,sides)
+        rows.extend(readings)
         alert = ''
         if gaps:
             size,face,a,b,start,stop = max(gaps)
@@ -1242,6 +1243,10 @@ def _project_fill(tree, lines, codes, *, vias=(), arcs=False, pads=()):
         omissions = ('Zone fill only. Excludes pads, tracks on the opposite face, arcs and via barrels.'
                      if len(stack)==2 else 'Outer totals exclude inner tracks, arcs, via barrels and other copper.')
         rows.append(omissions + ' Refill in KiCad. This does not determine the return path.')
+        if reply is not None and readings:
+            reply.append('Outer straight tracks only. ' + ' · '.join(readings) + '.')
+            if alert:
+                reply.append(alert)
         return alert, rows
     except (ValueError, IndexError, TypeError, AttributeError, ArithmeticError):
         return '', ['Adjacent fill unavailable. Check the layer stack and filled zones in KiCad.']
@@ -3044,7 +3049,7 @@ def linked_drawing(tree, reading, selected, owners, *, focus=None):
 
 
 def local_net_pad_findings(tree, reading, *, selected_id=None, sheet_context=None, highlights=None, compare_snapshot=None,
-                           pullups=None, supply_reply=None, project_fill=False):
+                           pullups=None, supply_reply=None, project_fill=False, fill_reply=None):
     """Display the captured pad labels locally, without adding fields to the shared geometry result."""
     codes,pads,labels,count,unnamed = _reading_pads(tree,reading)
     findings = []
@@ -3162,12 +3167,18 @@ def local_net_pad_findings(tree, reading, *, selected_id=None, sheet_context=Non
                                            continuous=paths, via_nodes=via_nodes if project_fill else None,
                                            contact_highlights=highlights,
                                            strokes=strokes if project_fill or paths is not None else None))
-            if project_fill and reading['segments']:
+            if fill_reply is not None and not reading['segments']:
+                fill_reply.append('No straight segments to project. Select a net with outer tracks.')
+            elif fill_reply is not None and not sexpr.children(tree, 'zone'):
+                fill_reply.append('This PCB snapshot contains no zones. Check the board and layer selection in KiCad.')
+            elif project_fill and reading['segments']:
                 if len(strokes) == reading['segments']:
                     alert, projection = _project_fill(tree, strokes, codes, vias=via_nodes,
                                                       arcs=bool(reading['arcs']),
-                                                      pads=pads if count==len(labels) else ())
-                    if highlights is not None:
+                                                      pads=pads if count==len(labels) else (), reply=fill_reply)
+                    if fill_reply is not None and not fill_reply and projection:
+                        fill_reply.append(projection[0])
+                    if highlights is not None and fill_reply is None:
                         if alert:
                             highlights.append(alert)
                         elif projection and projection[0].startswith('Adjacent fill unavailable'):

@@ -2962,6 +2962,34 @@ class ControlledAssistantJob(unittest.TestCase):
                 self.step('inspect',message,snapshot=capture(1))
             self.assertFalse((job/'checked-result.json').exists())
 
+    def test_fill_question_reads_current_outer_tracks_locally_and_never_authorizes_changes(self):
+        self.select_test_net()
+        self.operation = native.NET_INFO
+        ask = native.FILL_REVIEW
+        self.assertFalse(native.local_net_question(ask+' and refill'))
+        with self.assertRaisesRegex(ValueError,'fresh local'):
+            self.step('prepare', ask)
+        _, result = self.step('inspect',ask)
+        self.assertIn('contains no zones',result['decision']['summary'])
+        def capture(edge):
+            return (self.board[:-1] + b'(version 20260206)(layers(0 "F.Cu" signal)(2 "B.Cu" signal)(25 "Edge.Cuts" user))'
+                    b'(zone(net "VREF")(layer "B.Cu")(fill yes)(filled_polygon(layer "B.Cu")'
+                    +f'(pts(xy 0 0)(xy {edge} 0)(xy {edge} 3)(xy 0 3)))))'.encode())
+        for edge,expected in [(2,'VREF 1.000 mm / no zone fill 1.000 mm'),(5,'VREF 2.000 mm')]:
+            _,result = self.step('inspect',ask,snapshot=capture(edge))
+            reading = result['decision']
+            self.assertIn(expected,reading['summary'])
+            self.assertEqual('outside stored B.Cu fill' in reading['summary'], edge==2)
+            self.assertIn('cannot establish the electrical return path',reading['summary'])
+            self.assertNotIn('GND',reading['summary'])
+            self.assertIsNone(reading['command'])
+            self.assertFalse(reading['requires_editor_approval'])
+            self.assertEqual(result['metrics'],dict(request_count=0,cost_nano_usd=0,transport='local'))
+        _,missing = self.step('inspect',ask,snapshot=capture(5).replace(b'fill yes',b'fill no'))
+        self.assertIn('Adjacent fill unavailable',missing['decision']['summary'])
+        self.assertNotIn('VREF 2.000 mm',missing['decision']['summary'])
+        self.assertEqual(self.document.read_bytes(),self.board)
+
     def test_supply_question_is_a_fresh_local_read_even_without_a_match(self):
         self.select_test_net()
         self.operation = native.NET_INFO
