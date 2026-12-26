@@ -89,6 +89,18 @@ class WorkerTests(unittest.TestCase):
         parts['J2']['pads']['1']['marked_open'] = True
         self.assertFalse(worker._wiring_conflict(parts,split))
 
+    def test_reversed_assignments_point_to_both_contacts_without_selecting_the_authority(self):
+        def item(net):
+            return dict(net=net,type='passive')
+        parts=dict(U2=dict(pads={'1':item('A'),'2':item('B')}), J1=dict(pads={'1':item('A'),'2':item('B')}))
+        saved={'J1.1':'A','J1.2':'B','U2.1':'B','U2.2':'A'}
+        pair,summary=worker._wiring_conflict(parts,saved,allow_exchange=True)
+        self.assertEqual(pair,(('U2','1'),('U2','2')))
+        self.assertIn('Check the pinout',summary)
+        self.assertNotIn('reversed',worker._wiring_conflict(parts,saved)[1])
+        parts['U2']['pads']['1']['marked_open']=True
+        self.assertFalse(worker._wiring_conflict(parts,saved,allow_exchange=True))
+
     def test_navigation_only_for_complete_checked_answers(self):
         def row(net, role):
             return dict(net=net, type=role, function='x'*40)

@@ -973,7 +973,7 @@ def _connector_pin_scope(board_bytes, parts, pair):
         return {}
 
 
-def _wiring_conflict(parts, saved):
+def _wiring_conflict(parts, saved, *, allow_exchange=False):
     """Find one pair which would split or join, never infer the intended connection."""
     if not saved:
         return ()
@@ -981,14 +981,20 @@ def _wiring_conflict(parts, saved):
     if (len(terminals) != len(saved) or any(f'{r}.{n}' not in saved for r,n in terminals)
             or any(p.get('marked_open') for p in terminals.values())):
         return ()
+    if any(not row['net'] or not saved['.'.join(k)] for k,row in terminals.items()):
+        return ()
+    if allow_exchange:
+        from .signal_links import exchanged_pins
+        pair = exchanged_pins({k:row['net'] for k,row in terminals.items()},
+                              {k:saved['.'.join(k)] for k in terminals})
+        if pair:
+            return pair
     # Retain one representative per group on each side. A peer must
     # differ on the other side. Prefer explicit power inputs as witnesses.
     old, new, candidates = {}, {}, []
     for key in sorted(terminals, key=lambda k: (terminals[k]['type'] != 'power_in', k)):
         ref, number = key
         previous, current = saved[f'{ref}.{number}'], terminals[key]['net']
-        if not previous or not current:
-            return ()
         for index, common, other, where in ((old,previous,current,'saved PCB'),
                                             (new,current,previous,'open sheet')):
             name, first = index.setdefault(common, (other, key))
@@ -1165,7 +1171,13 @@ def _sheet_connections(sheet, captured, netlist, erc, counts, board_bytes, focus
     headline, comparison, differs = _saved_pad_review(
         board_bytes, parts, footprint_index=index, segments=segments, saved_values=saved_values,
         assignment_notes=None if ambiguous else assignment_notes, saved_nets=saved_nets)
-    if overview and differs and (example := _wiring_conflict(parts, saved_nets)):
+    if overview and differs and saved_nets:
+        allow_exchange = all(not sexpr.children(fp,tag) for fp in index.values()
+                             for tag in ('variant','net_tie_pad_groups'))
+        example = _wiring_conflict(parts,saved_nets,allow_exchange=allow_exchange)
+    else:
+        example = ()
+    if example:
         contacts, prompt = example
         terminals.extend(contacts)
         answer = (prompt, '')

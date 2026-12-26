@@ -1557,6 +1557,65 @@ def related_links(index, tree, baseline, net):
         return []  # The selected net and its own findings remain available.
 
 
+def exchanged_pins(sheet, pcb):
+    """A reciprocal assignment, with an unchanged peer off the part on each side.
+
+    The caller verifies the complete participating groups and package links.
+    A rename, a split or a pair of labels without peers cannot identify a swap.
+    """
+    if sheet.keys()!=pcb.keys() or len(sheet)>4096:
+        return ()
+    changed = sorted(key for key in sheet if sheet[key]!=pcb[key])
+    if len(changed)!=2:
+        return ()
+    a,b = changed
+    first,second = sheet[a],sheet[b]
+    if (a[0]!=b[0] or a[1].casefold()==b[1].casefold() or first!=pcb[b] or second!=pcb[a]
+            or first.casefold()==second.casefold()
+            or any(not n or not n.isprintable() or len(n)>48 or n!=n.strip()
+                   or n.casefold().startswith('unconnected-') for n in (first,second))
+            or any(not re.fullmatch(r'[a-zA-Z0-9_+-]{1,24}',v) for v in (*a,*b))):
+        return ()
+    anchored = {name for (ref,_),name in sheet.items() if ref.casefold()!=a[0].casefold()}
+    if first not in anchored or second not in anchored:
+        return ()
+    left,right = ('.'.join(key) for key in changed)
+    return (a,b), (f'{left} and {right} have reversed assignments.\n'
+                   f'Schematic · {left} on {first}, {right} on {second}.\n'
+                   f'PCB · {left} on {second}, {right} on {first}.\n'
+                   'Check the pinout and intended wiring before synchronizing.')
+
+
+def _exchange_on_board(index, tree, baseline, net, actual, missing, extra, members_of):
+    if len(missing)!=1 or len(extra)!=1:
+        return ''
+    present, = extra
+    absent, = missing
+    if present[0]!=absent[0]:
+        return ''
+    try:
+        other, = [n for n,group in index['nets'].items() if list(present) in group]
+        peer = members_of(tree,False,other)
+        if (peer!=members_of(baseline,True,other) or other==net or actual.keys() & peer.keys()
+                or any(len(ids)!=1 for _,ids in (*actual.values(),*peer.values()))):
+            return ''
+        owned = {ref:uid for (ref,_),(uid,_) in {**actual,**peer}.items()}
+        for board,field in ((tree,'uuid'),(baseline,'tstamp' if index.get('older_root_only')
+                                          or index.get('older_contact_paths') else 'uuid')):
+            by_id = {single(fp,field):fp for fp in sx.children(board,'footprint') if sx.one(fp,field)}
+            if (sx.children(board,'variant') or sx.children(board,'variants')
+                    or any(not _pin_package(by_id[uid],index['components'][ref]) for ref,uid in owned.items())):
+                return ''
+        expected = {tuple(k):n for n in (net,other) for k in index['nets'][n]}
+        if len(expected)!=sum(len(index['nets'][n]) for n in (net,other)):
+            return ''
+        current = {k:n for n,group in ((net,actual),(other,peer)) for k in group}
+        result = exchanged_pins(expected,current)
+        return result[1] if result else ''
+    except (ValueError, LookupError, TypeError, AttributeError):
+        return ''
+
+
 def _assignments(index, actual):
     expected = {(ref, pin):label for label, terms in index['nets'].items() for ref, pin in terms}
     live = {pin:{label for _, _, label in items} for pin, items in actual.items()}
@@ -1999,6 +2058,9 @@ def compare(index, tree, baseline, net, *, locate_pad=None, drawing=None):
     missing, extra = expected - members, members - expected
     if missing or extra:
         rows = ['The open PCB and snapshot netlist disagree. Check these pins before updating the PCB.']
+        exchange = _exchange_on_board(index,tree,baseline,net,actual,missing,extra,members_of)
+        if exchange:
+            rows.insert(0, exchange)
         if missing:
             rows.append('Only on the schematic net · ' + labels(missing))
         if extra:

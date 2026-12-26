@@ -59,6 +59,36 @@ class SignalLinks(unittest.TestCase):
             with self.assertRaises(ValueError):
                 resolve(report=bad)
 
+    def test_reciprocal_assignments_need_two_independently_anchored_groups(self):
+        a,b,c,d=('J1','1'),('J1','2'),('U3','5'),('U3','6')
+        pins={a:'L',b:'R',c:'L',d:'R'}
+        changed={**pins,a:'R',b:'L'}
+        pair,message=links.exchanged_pins(pins,changed)
+        self.assertEqual(pair,(a,b))
+        self.assertIn('Schematic · J1.1 on L, J1.2 on R',message)
+        self.assertIn('PCB · J1.1 on R, J1.2 on L',message)
+        for bad in (pins,{a:'R',b:'L'}, {**changed,d:'L'}, {**changed,c:'R',d:'L'},
+                    {**pins,b:'L'}, {**pins,b:'L',c:'R'}, {**changed,a:'Renamed'}):
+            self.assertFalse(links.exchanged_pins(pins,bad))
+        self.assertFalse(links.exchanged_pins({a:'L',b:'R'}, {a:'R',b:'L'}))
+
+    def test_two_net_snapshot_exchange_requires_unchanged_second_net(self):
+        current = ('(kicad_pcb(version 20260206)'+footprint(1,'B')[:-1]+f'(pad "2"(net "A")(uuid "{uid(30)}")))'
+                   +footprint(2,'A')+footprint(3,'B')+')')
+        index=dict(components={f'U{n}':dict(path='/'+uid(n),sheet='/',file='A.kicad_sch',
+                    pins=['1','2'] if n==1 else ['1'],footprint='Demo:Land') for n in (1,2,3)},
+                   unresolved=[],nets={'A':[['U1','1'],['U2','1']],'B':[['U1','2'],['U3','1']]})
+        def compare(tree=current, baseline=current, net='A'):
+            return links.compare(index,sx.parse(tree),sx.parse(baseline),net,locate_pad=uid(30))
+        self.assertEqual(compare()[0],compare(net='B')[0])
+        self.assertIn('U1.1 and U1.2 have reversed assignments',compare()[0])
+        self.assertIn('Only on the PCB net · U1.2',compare())
+        self.assertNotIn('reversed',str(compare(current.replace(uid(203),uid(99)))))
+        for refused in (current.replace('"U3"','"U9"'),current.replace(uid(203),uid(30)),
+                        current.replace('(property "Reference" "U3")','(property "Reference" "U3")(variant "A")'),
+                        current.replace('(property "Reference" "U3")','(property "Reference" "U3")(net_tie_pad_groups "1,2")')):
+            self.assertNotIn('reversed',str(compare(refused,refused)))
+
     def test_schematic_resistor_trace_checks_both_nets_and_labels(self):
         # A passive tap is not evidence of rail voltage, tolerance or continuity.
         sheet = Path('/owned/Flat.kicad_sch')
