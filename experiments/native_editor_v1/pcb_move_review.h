@@ -1156,7 +1156,8 @@ public:
         m_request = new wxTextCtrl( this, wxID_ANY, wxEmptyString, wxDefaultPosition,
                                     FromDIP( wxSize( -1, 48 ) ), wxTE_MULTILINE | wxTE_WORDWRAP );
         m_request->SetName( wxS( "Message to Copperpath" ) );
-        m_request->SetHint( m_netReader ? wxS( "How long is this net?" )
+        m_request->SetHint( m_netReader && wxGetEnv( wxS( "COPPERPATH_NATIVE_COPPER_SNAPSHOT" ), nullptr )
+                           ? wxS( "Check schematic links" ) : m_netReader ? wxS( "How long is this net?" )
                            : m_projectFootprints ? wxS( "Review fabrication files" )
                            : m_pcbLabel ? wxS( "Ask about the board or describe a change…" )
                                        : wxS( "Describe a move…" ) );
@@ -2072,8 +2073,8 @@ private:
     wxString SelectionGuidance() const
     {
         if( m_netReader && wxGetEnv( wxS( "COPPERPATH_NATIVE_COPPER_SNAPSHOT" ), nullptr ) )
-            return wxS( "Saved copy · reopen to refresh. Try “What powers U1?” or “Where does J2.1 go?”. "
-                        "Select a net and ask “What copper is under this net?” or “Show via keepouts”." );
+            return wxS( "Saved copy · reopen after changes. Ask “Check schematic links”, “What powers U1?” "
+                        "or “Check parts before ordering”. Select a pad or track for Net details." );
         if( m_netReader )
             return wxS( "Select a pad and choose Net details to see paths to other pads. Select a track for widths and layer totals. "
                         "This project exceeds Copperpath’s editing limit. These local readings include unsaved PCB changes." );
@@ -3407,8 +3408,9 @@ private:
         if( !IsSchematic() && !SnapshotQuestion( request ).empty()
             && !( m_netReader && wxGetEnv( wxS( "COPPERPATH_NATIVE_COPPER_SNAPSHOT" ), nullptr ) ) )
         {
-            ShowEntryNotice( wxS( "This check uses saved sheets. Choose Inspect copper snapshot in Copperpath, "
-                                  "then ask again by reference or select a pad. Unsaved edits stay in this editor." ) );
+            ShowEntryNotice( ProjectSnapshotQuestion( request )
+                             ? wxS( "Choose Inspect copper snapshot in Copperpath and ask again. This reads the saved project only." )
+                             : wxS( "Choose Inspect copper snapshot in Copperpath, then select a pad or track and ask again. Unsaved edits stay here." ) );
             return;
         }
         if( m_netReader && !IsPcbNetInspectionRequest( request ) )
@@ -3505,7 +3507,7 @@ private:
         }
         else if( !IsSchematic() && IsPcbNetInspectionRequest( request ) )
         {
-            if( !m_hasRouteSelection && !NamedSupplyQuestion( request ) )
+            if( !m_hasRouteSelection && !ProjectSnapshotQuestion( request ) )
                 ShowEntryNotice( SnapshotQuestion( request ).starts_with( "Read saved selected." )
                                  ? wxS( "Select a linked pad or name the part, for example “What powers U1?”" )
                                  : wxS( "Select one pad or straight track on a named net, then send your message again." ) );
@@ -3808,8 +3810,8 @@ private:
                     ? wxS( "Reading the controlled reply." ) : wxS( "Waiting for the requested model response." ) )
                 : m_phase == "inspect" ? ( m_command == SHEET_CHECK ? wxS( "Checking the open sheet’s connections and electrical rules with KiCad." )
                                                          : IsSchematic() ? wxS( "Reading the selected resistor's connections with KiCad." )
-                                                         : m_command == PCB_SAVED_PART
-                                                         ? wxS( "Checking the saved schematic connections and pin roles." )
+                                                         : m_command == PCB_SNAPSHOT_REVIEW
+                                                         ? wxS( "Checking the saved design and its project files." )
                                                          : m_command == PCB_PROJECT_PAD_COMPARISON
                                                          ? wxS( "Checking the selected pad against its linked project symbol and KiCad netlist." )
                                                          : PadComparisonRequest( m_displayRequest.ToStdString( wxConvUTF8 ) ) == PAD_COMPARISON_REQUEST::COMPARE
@@ -5061,12 +5063,12 @@ private:
                      { "identity", AssistantIdentity( revision, "schematic.electrical.inspect", "" ) },
                      { "message", m_sheetQuestion }, { "previous", nullptr }, { "preparation", nullptr } };
         }
-        if( m_command == PCB_SAVED_PART )
+        if( m_command == PCB_SNAPSHOT_REVIEW )
         {
             auto text = m_displayRequest.ToStdString( wxConvUTF8 );
-            if( !m_netReader || IsSchematic() || m_phase != "inspect" || !NamedSupplyQuestion( text )
+            if( !m_netReader || IsSchematic() || m_phase != "inspect" || !ProjectSnapshotQuestion( text )
                 || !captured.reference.empty() || !revision.selection.empty() )
-                throw CAPTURE_REFUSAL( "Reopen Inspect copper snapshot and name one schematic part." );
+                throw CAPTURE_REFUSAL( "Reopen Inspect copper snapshot and ask about the saved project again." );
             return { { "schema", "copperpath.native-assistant-job/1" }, { "phase", m_phase },
                      { "identity", AssistantIdentity( revision, "pcb.snapshot.inspect", "" ) },
                      { "message", SnapshotQuestion( text ) }, { "previous", nullptr }, { "preparation", nullptr } };
@@ -5296,12 +5298,12 @@ private:
                 expectedSelection = m_lastSheet;
             }
         }
-        const bool namedPart = localRead && m_netReader && !IsSchematic()
-                               && NamedSupplyQuestion( submitted.ToStdString( wxConvUTF8 ) )
+        const bool projectQuestion = localRead && m_netReader && !IsSchematic()
+                               && ProjectSnapshotQuestion( submitted.ToStdString( wxConvUTF8 ) )
                                && wxGetEnv( wxS( "COPPERPATH_NATIVE_COPPER_SNAPSHOT" ), nullptr );
         const bool projectPad = localRead && comparePad && m_projectSymbols && CanonicalPcbId( displayedPad );
         if( !m_enabled || m_pid || !IsEnabled() || ( localRead && ( ( m_projectFootprints && !projectPad )
-            || ( !m_hasRouteSelection && !m_hasResistor && !sheetCheck && !namedPart ) || m_planVisible ) ) ) return;
+            || ( !m_hasRouteSelection && !m_hasResistor && !sheetCheck && !projectQuestion ) || m_planVisible ) ) ) return;
         wxString text = submitted;
         if( text.empty() )
         {
@@ -5367,7 +5369,7 @@ private:
                                                    : std::string( SHEET_CHECK ) + " " + sheetTarget;
         }
         m_command = sheetCheck ? SHEET_CHECK : projectPad ? PCB_PROJECT_PAD_COMPARISON : m_projectFootprints ? PCB_FABRICATION
-                    : namedPart ? PCB_SAVED_PART : localRead && !IsSchematic() ? PCB_NET_INSPECTION : InspectionCommand();
+                    : projectQuestion ? PCB_SNAPSHOT_REVIEW : localRead && !IsSchematic() ? PCB_NET_INSPECTION : InspectionCommand();
         m_phase = localRead ? "inspect" : "prepare";
         try
         {
@@ -5873,16 +5875,15 @@ private:
         const auto& decision = value.at( "decision" );
         const bool answered = decision.at( "status" ) == "answered";
         const auto opName = decision.at( "operation" );
-        const bool savedPart = m_command == PCB_SAVED_PART;
-        if( savedPart || opName == "pcb.snapshot.inspect" )
+        const bool snapshotReview = m_command == PCB_SNAPSHOT_REVIEW;
+        if( snapshotReview || opName == "pcb.snapshot.inspect" )
         {
             const auto& params = decision.at( "parameters" );
             const auto metrics = nlohmann::json{ { "request_count", 0 }, { "cost_nano_usd", 0 }, { "transport", "local" } };
-            if( !savedPart || !answered || opName != "pcb.snapshot.inspect" || dispatched != AssistantRecord( fresh )
-                || value.at( "metrics" ) != metrics || params.size() != 2
-                || dispatched.at( "message" ) != "Read saved " + params.at( "reference" ).get<std::string>()
-                                                 + "." + params.at( "topic" ).get<std::string>() )
-                throw std::runtime_error( "the named schematic question changed" );
+            if( !snapshotReview || !answered || opName != "pcb.snapshot.inspect" || dispatched != AssistantRecord( fresh )
+                || value.at( "metrics" ) != metrics || params.size() != 1
+                || params.at( "question" ) != dispatched.at( "message" ) )
+                throw std::runtime_error( "the saved project question changed" );
         }
         const bool boardTask = !IsSchematic() && !localRead && dispatched.at( "identity" ).contains( "board_work" )
                                && ( opName == "pcb.work.inspect" || opName == "pcb.route.auto" || opName == "pcb.footprint.transfer"
@@ -5920,7 +5921,7 @@ private:
             || decision.at( "schema" ) != "copperpath.native-intent/1"
             || decision.at( "requires_editor_approval" ) != !answered
             || ( answered && !decision.at( "command" ).is_null() )
-            || ( answered && !savedPart && !boardTask && !previewAnswer && !boardAnswer && !refusalAnswer && !resistorAnswer && ( IsSchematic() || !m_hasRouteSelection || decision.at( "operation" ) != "pcb.net.inspect"
+            || ( answered && !snapshotReview && !boardTask && !previewAnswer && !boardAnswer && !refusalAnswer && !resistorAnswer && ( IsSchematic() || !m_hasRouteSelection || decision.at( "operation" ) != "pcb.net.inspect"
                                                 || decision.at( "parameters" ).at( "net" ) != fresh.reference ) )
             || ( !answered && decision.at( "status" ) != "proposed" && decision.at( "status" ) != "clarification"
                  && decision.at( "status" ) != "unsupported" ) )

@@ -55,9 +55,9 @@ def local_net_request(request):
                 'instance', 'document', 'revision_sha256', 'saved_sha256', 'operation', 'target', 'reference'}
             and ((request['identity']['operation'] == native_intent.NET_INFO
                   and native_intent.local_net_question(request['message']))
-                 or (request['identity']['operation'] == native_intent.SAVED_PART
+                 or (request['identity']['operation'] == native_intent.SNAPSHOT_REVIEW
                      and request['identity']['target'] == request['identity']['reference'] == ''
-                     and native_intent.named_supply(request['message']))))
+                     and native_intent.project_snapshot_question(request['message']))))
 
 
 def design_bytes(board, *, net_reading=False):

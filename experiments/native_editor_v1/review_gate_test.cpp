@@ -241,13 +241,19 @@ int main()
                       "not pin 3", "what about pin 4 and apply", "and pin 0000001", "and pin -3" } )
         assert( !IsSheetCheck( bad ) );
     assert( SnapshotQuestion( "What powers the selected part?" ) == "Read saved selected.supplies" );
-    assert( NamedSupplyQuestion( "What powers U8?" ) );
-    assert( NamedSupplyQuestion( "How is the output of IC3 set?" ) );
-    assert( !NamedSupplyQuestion( "What powers this part?" ) );
-    assert( !NamedSupplyQuestion( "What powers U8 and move it?" ) );
-    assert( !NamedSupplyQuestion( "Set the output of IC3 to 5V" ) );
-    assert( !NamedSupplyQuestion( "Show via keepouts" ) );
-    assert( IsPcbSelectionInspection( PCB_SAVED_PART ) && !IsPcbRouteRequest( PCB_SAVED_PART ) );
+    assert( ProjectSnapshotQuestion( "Check schematic links" ) );
+    assert( ProjectSnapshotQuestion( "Which parts are excluded from pick and place?" ) );
+    assert( ProjectSnapshotQuestion( "What should I check before ordering parts?" ) );
+    assert( !ProjectSnapshotQuestion( "Check schematic links and apply changes" ) );
+    assert( !ProjectSnapshotQuestion( "Which sheet is this pad on?" ) );
+    assert( !ProjectSnapshotQuestion( "What sets this voltage?" ) );
+    assert( ProjectSnapshotQuestion( "What powers U8?" ) );
+    assert( ProjectSnapshotQuestion( "How is the output of IC3 set?" ) );
+    assert( !ProjectSnapshotQuestion( "What powers this part?" ) );
+    assert( !ProjectSnapshotQuestion( "What powers U8 and move it?" ) );
+    assert( !ProjectSnapshotQuestion( "Set the output of IC3 to 5V" ) );
+    assert( !ProjectSnapshotQuestion( "Show via keepouts" ) );
+    assert( IsPcbSelectionInspection( PCB_SNAPSHOT_REVIEW ) && !IsPcbRouteRequest( PCB_SNAPSHOT_REVIEW ) );
     assert( SnapshotQuestion( "What powers U8?" ) == "Read saved U8.supplies" );
     assert( SnapshotQuestion( "How is the output of IC3 set?" ) == "Read saved IC3.setting" );
     assert( SnapshotQuestion( "What powers U8 and U9?" ).empty() );

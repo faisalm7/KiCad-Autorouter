@@ -106,7 +106,7 @@ struct MOVE
     }
 };
 
-inline constexpr char PCB_SAVED_PART[] = "Inspect a named part on the saved schematic";
+inline constexpr char PCB_SNAPSHOT_REVIEW[] = "Review the saved project snapshot";
 inline constexpr char PCB_NET_INSPECTION[] = "Inspect the selected net";
 inline constexpr char PCB_PAD_COMPARISON[] = "Compare the selected pad with the saved schematic";
 inline constexpr char PCB_PROJECT_PAD_COMPARISON[] = "Compare the selected pad with its linked project symbol";
@@ -117,7 +117,7 @@ inline constexpr char PCB_AUTO_ROUTE_SELECTED[] = "Auto-route selected net";
 
 inline bool IsPcbSelectionInspection( const std::string& request )
 {
-    return request == PCB_NET_INSPECTION || request == PCB_PROJECT_PAD_COMPARISON || request == PCB_SAVED_PART;
+    return request == PCB_NET_INSPECTION || request == PCB_PROJECT_PAD_COMPARISON || request == PCB_SNAPSHOT_REVIEW;
 }
 
 inline std::string PcbCommandName( std::string aRequest )
@@ -985,10 +985,11 @@ inline bool PcbClassQuestion( const std::string& request )
     return false;
 }
 
-inline bool NamedSupplyQuestion( const std::string& request )
+inline bool ProjectSnapshotQuestion( const std::string& request )
 {
     const auto question = SnapshotQuestion( request );
-    return question.starts_with( "Read saved " ) && !question.starts_with( "Read saved selected." );
+    return question == PCB_SHEET_LINKS || question == PCB_POSITION_SCOPE || question == PCB_ASSEMBLY_REVIEW
+           || ( question.starts_with( "Read saved " ) && !question.starts_with( "Read saved selected." ) );
 }
 
 inline bool IsPcbNetInspectionRequest( const std::string& request )

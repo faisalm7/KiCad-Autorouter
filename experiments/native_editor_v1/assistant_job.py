@@ -400,7 +400,7 @@ def context_for(identity, captured, config, document, message='', *, tree=None):
                   'tracks':sum(len(sexpr.children(tree,t)) for t in ('segment','arc','via'))}
         if op == native_intent.BOARD_WORK and 'board_work' in identity:
             offered, selection = [op], None
-        elif (op == native_intent.SAVED_PART and config.get('net_reading_only') and 'signal_snapshot' in config
+        elif (op == native_intent.SNAPSHOT_REVIEW and config.get('net_reading_only') and 'signal_snapshot' in config
               and len(identity) == 7 and identity['target'] == name == ''):
             offered, selection = [op], None
         elif op not in (native_intent.GAP,native_intent.PCB_MOVE,native_intent.NET_INFO) or not identity['target'] or not name:
@@ -1032,14 +1032,14 @@ def _run(job, config, document, lane, worker_python, *, stock_cli):
                                                         stock_cli, current, evidence_pins)
                     return publish(dict(result, provider='local', pad_comparison=comparison, **review,
                                         metrics=dict(request_count=0, cost_nano_usd=0, transport='local')))
-            elif (native_intent.SAVED_PART in context['offered'] or
+            elif (native_intent.SNAPSHOT_REVIEW in context['offered'] or
                   native_intent.local_net_question(request['message']) and native_intent.NET_INFO in context['offered']):
                 from .component_review import pullup_budget
                 from .pcb_route_worker import local_net_pad_findings
-                if native_intent.SAVED_PART in context['offered']:
-                    # A reference question has no selected net or follow-up authority.
-                    decision = dict(schema=native_intent.SCHEMA, status='answered', operation=native_intent.SAVED_PART,
-                                    parameters={'reference':supply_task[1], 'topic':supply_task[2]},
+                if native_intent.SNAPSHOT_REVIEW in context['offered']:
+                    # A project question has no selected net or follow-up authority.
+                    decision = dict(schema=native_intent.SCHEMA, status='answered', operation=native_intent.SNAPSHOT_REVIEW,
+                                    parameters={'question':request['message']},
                                     requirements={}, unknowns=[], command=None, requires_editor_approval=False)
                 else:
                     decision = native_intent.receive(context,request['message'],native_intent.TOOLS[native_intent.NET_INFO],
@@ -1096,8 +1096,7 @@ def _run(job, config, document, lane, worker_python, *, stock_cli):
                         return publish(dict(result, provider='local', decision=decision,
                                             metrics=dict(request_count=0, cost_nano_usd=0, transport='local')))
                     if request['message'] in (native_intent.ASSEMBLY_REVIEW, native_intent.POSITION_SCOPE):
-                        # Keep the selection and its capture binding. The question concerns
-                        # every part, so do not bury the answer under selected track lengths.
+                        # Check all parts, even on an unrouted board with no selection.
                         baseline = sexpr.parse(saved_inputs()[document.name].decode())
                         review = (signal_links.position_review if request['message'] == native_intent.POSITION_SCOPE
                                   else signal_links.order_review)

@@ -2700,6 +2700,9 @@ class ControlledAssistantJob(unittest.TestCase):
             self.assertIn('1 footprint needs review · 1 project tag, 1 page name',result['summary'])
             self.assertIn('Previous',str(result['facts']))
             self.assertNotIn('Else',str(result))
+            self.operation,self.reference,self.target=native.SNAPSHOT_REVIEW,'',''
+            with patch('experiments.native_editor_v1.pcb_route_worker.inspect_net',side_effect=AssertionError):
+                self.assertEqual(ask(self.board)['facts'],result['facts'])
             self.assertIn('PCB links changed',ask(self.board.replace(b'/Prior/',b'/'))['summary'])
             original = links.sheet_review
             def changed(*args,**kwargs):
@@ -2716,6 +2719,48 @@ class ControlledAssistantJob(unittest.TestCase):
         for uncertain in (sheet.replace('U4','U5'),sheet.replace(uid(900),root),
                           sheet.replace(uid(501),uid(905),1),sheet.replace(uid(31),root)):
             self.assertIn('unavailable',review(uncertain)[0])
+
+    def test_project_question_needs_no_net_and_never_binds_an_edit(self):
+        from experiments.native_editor_v1 import signal_links as links
+        self.document = self.document.with_suffix('.kicad_pcb')
+        self.config = dict(editor='pcbnew')
+        self.operation,self.reference,self.target = native.SNAPSHOT_REVIEW,'',''
+        self.board = b'(kicad_pcb (version 20260101))'
+        self.document.write_bytes(self.board)
+        self.hashes = installed_worker.source_pins(installed_worker.source_files(self.document, net_reading=True))
+        self.config.update(net_reading_only=True,saved_sha256=self.hashes,signal_snapshot=None)
+        (self.root/'unused-engineering-lane').touch(mode=0o600)
+        with patch.object(assistant_job.resources, 'measure', return_value={'passed':True}), \
+                patch('experiments.native_editor_v1.pcb_route_worker.inspect_net',side_effect=AssertionError):
+            for question in (native.SHEET_LINKS,native.POSITION_SCOPE,native.ASSEMBLY_REVIEW):
+                _,packet=self.step('inspect',question)
+                decision=packet['decision']
+                self.assertEqual(decision['summary'],'This PCB has no footprints to place.'
+                                 if question == native.POSITION_SCOPE else links.UNAVAILABLE)
+                self.assertEqual(packet['metrics']['request_count'],0)
+                self.assertEqual(decision['parameters'],dict(question=question))
+                self.assertFalse(decision['requires_editor_approval'])
+                self.assertIsNone(decision['command'])
+            for question in (native.SHEET_LINKS+' and fix it',native.NET_LINKS,native.PIN_SHEETS,
+                             native.VIA_EXCLUSIONS,native.RAIL_SETTING,'Read saved selected.supplies'):
+                with self.subTest(question=question),self.assertRaisesRegex(ValueError,'inspection only'):
+                    self.step('inspect',question)
+            for extra in [dict(target='old'),dict(previous={'job':'old'}),dict(model='controlled')]:
+                with self.assertRaisesRegex(ValueError,'inspection only'):
+                    self.step('inspect',native.POSITION_SCOPE,**extra)
+            original = links.position_review
+            for changed in ('cancel','snapshot.kicad_pcb','request.json'):
+                folder = self.jobs/f'{self.job_number+1:032x}'
+                def interrupt(*args):
+                    review = original(*args)
+                    (folder/changed).write_bytes(b'changed')
+                    return review
+                with patch.object(links,'position_review',side_effect=interrupt), self.assertRaisesRegex(ValueError,'changed'):
+                    self.step('inspect',native.POSITION_SCOPE)
+                self.assertFalse((folder/'checked-result.json').exists())
+            del self.config['signal_snapshot']
+            with self.assertRaisesRegex(ValueError,'snapshot'):
+                self.step('inspect',native.POSITION_SCOPE)
 
     def test_position_scope_binds_an_unchanged_snapshot_and_never_creates_an_order(self):
         from experiments.native_editor_v1 import signal_links as links
@@ -3089,11 +3134,11 @@ class ControlledAssistantJob(unittest.TestCase):
             self.assertIn('linked pad',ask(snapshot=unlinked)['summary'])
             with self.assertRaisesRegex(ValueError,'inspection only'):
                 ask('U1')
-            self.operation,self.reference,self.target=native.SAVED_PART,'',''
+            self.operation,self.reference,self.target=native.SNAPSHOT_REVIEW,'',''
             with patch('experiments.native_editor_v1.pcb_route_worker.inspect_net',side_effect=AssertionError):
                 answer=ask('U1',snapshot=unlinked)
                 self.assertIn('No PCB match assumed',answer['summary'])
-                self.assertEqual(answer['parameters'],dict(reference='U1',topic='supplies'))
+                self.assertEqual(answer['parameters'],dict(question='Read saved U1.supplies'))
                 with self.assertRaisesRegex(ValueError,'inspection only'):
                     ask('U1',target=uid(11))
                 with self.assertRaisesRegex(ValueError,'inspection only'):

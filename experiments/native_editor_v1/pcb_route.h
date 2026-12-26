@@ -1569,9 +1569,9 @@ inline std::optional<PCB_CAPTURE> CapturePcbRoute( PCB_EDIT_FRAME& frame, const 
             return std::nullopt;
         if( IsPcbAutoRouteRequest( request ) )
             return CaptureAutoRoute( frame, *board, *selector, expected, request, stagedGroups );
-        if( request == PCB_SAVED_PART )
+        if( request == PCB_SNAPSHOT_REVIEW )
         {
-            // No PCB subject. Bind the saved-sheet question to the complete open
+            // No selected subject. Bind the project question to the complete open
             // board and project, independent of any incidental selection.
             if( tools->GetModel() != board || !wxGetEnv( wxS( "COPPERPATH_NATIVE_NET_READER" ), nullptr )
                 || !wxGetEnv( wxS( "COPPERPATH_NATIVE_COPPER_SNAPSHOT" ), nullptr ) )
