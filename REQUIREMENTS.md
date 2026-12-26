@@ -1,5 +1,7 @@
 # Requirements and release gates
 
+[Stored zone seams](evidence/native-retraced-seam-001.json) · The D+ follow-up now identifies a 1.050 mm back segment outside stored In2.Cu fill. All 1,152 sampled points matched KiCad. Real contour boundaries remain held. Inspect after refill before drawing electrical conclusions.
+
 [Glasgow contact review](evidence/native-glasgow-contacts-001.json) · Saved copper snapshots can inspect a pad on a dense board through 16,384 object visits. The separate 8,192 member and ordinary scan bounds remain. Duplicate identity, stale links and incomplete scans must refuse. No change to editing.
 
 [Isolate one passive stage](evidence/native-isolated-gain-001.json) · After comparing outputs use Look up again. Explicit test conditions replace the active endpoints. Four disabled checks and 61 unavailable-library warnings remain visible. Six nominal answers agreed with ngspice. No live hierarchy, circuit qualification or edit.

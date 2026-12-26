@@ -1,0 +1,83 @@
+{
+  "actions": "Open project as before, Inspect copper snapshot, select A6 through Show More Choices, Net details, Show findings. Automated interaction, no manual design edits, no model requests.",
+  "cause": "KiCad 10.0.8 SHAPE_POLY_SET fractures an outline to a hole with two opposite horizontal edges. At y 95.25 mm the outline links x 56.9555 to 64.444867 and back. Hold real boundaries. Require both edges in one contour and the complete bridge to match one inside interval.",
+  "controls": "Reversed contour, shorter reversed probe, hole crossings, real walls, separate polygons, exterior spikes, repeated edges and unpaired boundaries. 97 worker and channel checks.",
+  "edition": "aa1b2448870af2fc1ef0d6feefb2255ca593e92c6ff6faf8bd438655a439ad79",
+  "head": "26d071861900bf567bee3d784de67a1e5e875a3d",
+  "independent": "Pinned stock KiCad 10.0.8 on original PCB. All 18 track IDs, 64 midpoint samples per segment on its adjacent layer, 0 nm tolerance. Additional triplets at x in nm, y=95.25 mm minus 1 um, centre, plus 1 um. Reader first called an unavailable Python method, retained failed control then used GetIsRuleArea. No screenshots of other applications.",
+  "input": "74ef350bc764a48f750a17e71df6bba7364e0d7fbb48d5555e94afa0b0d97c4d",
+  "inspection_s": 3.676,
+  "job": "c3ec8806159eb3831a8bb215a4660d225d13b2ef32da805ddf9a1173340bc623",
+  "launch_to_answer_s": 32.831,
+  "limitations": "Saved projection, not refilled continuity or electrical assurance. Sampling is not exhaustive. Library and drill checks still held. D\u2212 junction unresolved.",
+  "prior": "native-glasgow-contacts-001.json",
+  "scope": "Development follow-up to /USB_P fill refusal, same A6 contact. Read-only.",
+  "screens": [
+    "5dfea3f0b45ce4366972832b5dae6081d0913d2de017b92b9b9c48ffec5b862a",
+    "51e55a20d3f35d46edae9c798e48003f3752b5908bc6d2c46169214d5cf22a49"
+  ],
+  "summary": "Older design \u00b7 Root sheet \u00b7 all 5 terminals agree across 5 assigned pads. D+ \u00b7 planar paths to U1.8 \u00b7 J1.A6 10.657 mm \u00b7 J1.B6 14.118 mm. Excludes via depth and fills. Check B.Cu near (55.5, 95.25) mm. 1.050 mm on one segment projects outside stored In2.Cu fill. Refill and inspect in KiCad. /USB_P has 5 pads, 18 straight segments, 0 arcs and 2 vias. See findings for all 3 layer and width combinations.",
+  "verified": {
+    "boundary": [],
+    "mismatch": [],
+    "points": {
+      "56800000": [
+        [],
+        [],
+        []
+      ],
+      "57527750": [
+        [
+          "GND"
+        ],
+        [
+          "GND"
+        ],
+        [
+          "GND"
+        ]
+      ],
+      "58000000": [
+        [
+          "GND"
+        ],
+        [
+          "GND"
+        ],
+        [
+          "GND"
+        ]
+      ]
+    },
+    "rows": [
+      "Outer track centres \u00b7 captured zone polygons on the adjacent layer",
+      "B.Cu \u2192 In2.Cu \u00b7 no zone fill 1.050 mm",
+      "F.Cu \u2192 In1.Cu \u00b7 GND 10.397 mm / no zone fill 1.079 mm / /SHLD 1.592 mm",
+      "Longest such section within one B.Cu segment \u00b7 1.050 mm on In2.Cu from (55.5, 95.25) to (55.5, 96.3) mm.",
+      "Layer changes \u00b7 first stored fill on each adjacent layer from the via centre",
+      "Via (55.5, 95.25) mm \u00b7 In1.Cu \u00b7 /SHLD after 0.455 mm / In2.Cu \u00b7 no fill before next via",
+      "Via (55.5, 96.3) mm \u00b7 In1.Cu \u00b7 /SHLD after 0.469 mm / In2.Cu \u00b7 no fill before next via",
+      "Follows drawn endpoints only. Check junctions, refill and inspect return connections in KiCad.",
+      "Outer totals exclude inner tracks, arcs, via barrels and other copper. Refill in KiCad. This does not determine the return path."
+    ],
+    "samples": 1152,
+    "seam": [
+      [
+        "0",
+        "2289/2810",
+        "GND"
+      ],
+      [
+        "2289/2810",
+        "260/281",
+        null
+      ],
+      [
+        "260/281",
+        "1",
+        "/SHLD"
+      ]
+    ],
+    "stock": "73779fd6cc18660e833a5e7887b92efcfec70d6dfd981ec8a1994a11744a2670"
+  }
+}
