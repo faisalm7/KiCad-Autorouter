@@ -144,6 +144,10 @@ int main()
                                 "Do not check pin assignments", "What sets the voltage on VCC?",
                                 "Please explain this feedback divider if R7 is fitted", "Check pin assignments then save" } )
         assert( !IsPcbNetInspectionRequest( prompt ) );
+    for( const auto* prompt : { "How far are the nearest vias on /Gnd?", "Find nearest vias on /Gnd" } )
+        assert( IsPcbNetInspectionRequest( prompt ) && TrackQuestion( prompt ) == "Find nearest vias on /Gnd" );
+    assert( TrackQuestion( "Don't find nearest vias on GND" ).empty() );
+    assert( TrackQuestion( "Find nearest vias on GND and move them" ).empty() );
     for( const auto* prompt : { "How close is this net to Tx-?", "Measure spacing to Tx-",
                                 "Could you measure the gap to Tx-?" } )
         assert( IsPcbNetInspectionRequest( prompt ) && TrackQuestion( prompt ) == "Measure spacing to Tx-" );

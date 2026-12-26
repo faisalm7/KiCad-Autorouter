@@ -49,6 +49,37 @@ def tapped_board():
     return head+first+last+taps+segments+')'
 
 
+def via_distance_board():
+    def through(n, x, net, free=''):
+        return (f'(via (at {x} 1) (size 0.6) (drill 0.3) (layers "F.Cu" "B.Cu") '
+                f'(net "{net}") (uuid "{uid(n)}") {free})')
+
+    return ('(kicad_pcb (version 20260206) (layers (0 "F.Cu" signal) (2 "B.Cu" signal) (25 "Edge.Cuts" user))'
+            + line(3,(1,1),(2,1)) + line(4,(2,1),(3,1)).replace('F.Cu','B.Cu')
+            + through(5,2,'/signal') + through(6,2.8,'Gnd','(free yes)') + through(7,1.2,'Gnd')
+            + through(8,2.1,'Other') + ')')
+
+
+class ViaGeometryTest(unittest.TestCase):
+    def test_via_proximity_is_geometry_only(self):
+        raw = via_distance_board()
+        tree = sexpr.parse(raw)
+        _, facts = route.named_via_distances(tree, '/signal', 'Gnd')
+        self.assertIn('(+1 equally close)', facts[0])
+        self.assertEqual(tree, sexpr.parse(raw))
+        with self.assertRaisesRegex(route.REFUSE, 'full-stack'):
+            route._measured_via(sexpr.children(tree,'via')[1])
+        for design,peer,reason in (
+                (raw, 'gnd', 'exact net'), (raw, '/signal', 'different net'),
+                (raw.replace('layer "B.Cu"','layer "F.Cu"'), 'Gnd', 'centred'),
+                (raw.replace('(free yes)', '(free maybe)'), 'Gnd', 'ordinary through'),
+                (raw.replace('(via (at 2.8','(via blind (at 2.8'), 'Gnd', 'ordinary through'),
+                (raw.replace('(at 2.8','(at 2'), 'Gnd','Coincident'),
+                (raw[:-1]+'(arc (net "/signal")))', 'Gnd', 'straight tracks')):
+            with self.subTest(reason=reason), self.assertRaisesRegex(route.REFUSE, reason):
+                route.named_via_distances(sexpr.parse(design), '/signal', peer)
+
+
 class TerminalReportTest(unittest.TestCase):
     def test_only_the_reviewed_track_contact_can_stand_for_the_same_pad(self):
         witness = pair(1, 2)

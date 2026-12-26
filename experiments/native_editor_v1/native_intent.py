@@ -2290,6 +2290,13 @@ def spacing_target(message):
     return None
 
 
+def via_distance_target(message):
+    prefix = 'Find nearest vias on '
+    if isinstance(message, str) and message.startswith(prefix):
+        return spacing_target('Measure spacing to '+message[len(prefix):])
+    return None
+
+
 def parallel_target(message):
     prefix = 'Measure parallel runs within '
     if isinstance(message,str) and message.startswith(prefix):
@@ -2349,7 +2356,8 @@ def local_net_question(message):
     from .component_review import pullup_budget
     return (message in ('Inspect the selected net', BYPASS_REVIEW, FILL_REVIEW, VIA_EXCLUSIONS, *SNAPSHOT_QUESTIONS)
             or (power := snapshot_supply_task(message)) is not None and power[1] == 'selected'
-            or width_minimum(message) is not None or spacing_target(message) is not None or parallel_target(message) is not None
+            or width_minimum(message) is not None or via_distance_target(message) is not None
+            or spacing_target(message) is not None or parallel_target(message) is not None
             or length_target(message) is not None or dc_target(message) is not None
             or pullup_budget(message) is not None)
 

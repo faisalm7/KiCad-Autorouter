@@ -1003,6 +1003,9 @@ inline std::string TrackQuestion( const std::string& request )
     if( name.size() > 80 || name.back() == '.' || name.find_first_of( "0123456789ABCDEFGHIJKLMNOPQRSTUVWXYZabcdefghijklmnopqrstuvwxyz" ) == name.npos
         || name.find_first_not_of( "0123456789ABCDEFGHIJKLMNOPQRSTUVWXYZabcdefghijklmnopqrstuvwxyz._+-/[]()" ) != name.npos )
         return {};
+    if( phrase == "find nearest vias on" || phrase == "find the nearest vias on"
+        || phrase == "how far are the nearest vias on" )
+        return "Find nearest vias on " + name;
     if( phrase == "measure spacing to" || phrase == "measure the gap to"
         || phrase == "how close is this net to" || phrase == "how close are these tracks to" )
         return "Measure spacing to " + name;

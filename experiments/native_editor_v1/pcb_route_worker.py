@@ -1940,6 +1940,81 @@ def switch_layout(board, stage):
     return signature, alert, rows
 
 
+def named_via_distances(tree, selected, peer):
+    """Measure centres on the captured board. Net membership alone cannot prove a return path."""
+    if not selected or not peer or selected == peer:
+        raise REFUSE('Select a signal, then name a different net to find nearby vias.')
+    codes = _net_codes(tree)
+    _, vias, curves, _, lines = _track_geometry(tree, selected, codes)
+    other = [v for v in sexpr.children(tree, 'via') if _net_assignment(v, codes)[0] == peer]
+    if not vias:
+        raise REFUSE(f'No vias on {selected}. Select a signal that changes layers.')
+    if not other:
+        raise REFUSE(f'No vias found on {peer}. Check the exact net name and case.')
+    if curves or len(vias) > 32 or len(other) > 512 or len(lines) > 256:
+        raise REFUSE('Choose a signal with straight tracks only, up to 256 segments and 32 vias, '
+                     'and a comparison net with up to 512 vias.')
+    ends = defaultdict(set)
+    for layer, a, b, _ in lines:
+        ends[a].add(layer)
+        ends[b].add(layer)
+
+    free = set()
+
+    def center(v):
+        # KiCad PCB_VIA::GetIsFree controls net reassignment only. Keep the
+        # declared net for this geometry query and the original node for editing.
+        flag = sexpr.one(v, 'free')
+        if flag == ['free', 'yes']:
+            point = _measured_via([field for field in v if field is not flag])[0]
+            free.add(point)
+            return point
+        return _measured_via(v)[0]
+
+    def centers(items):
+        try:
+            return [center(v) for v in items]
+        except REFUSE as error:
+            raise REFUSE('Check via types on both nets. This measurement needs ordinary through vias.') from error
+
+    signals, references = centers(vias), centers(other)
+    if len(set(signals + references)) != len(signals) + len(references):
+        raise REFUSE('Coincident via centres on the selected or comparison net. Check them in KiCad.')
+
+    def position(point):
+        return f'({_mm(point[0])}, {_mm(point[1])})'
+
+    rows = []
+    skipped = []
+    for x, y in signals:
+        faces = ends[x, y]
+        if len(faces) < 2:
+            skipped.append(position((x, y)))
+            continue
+        squares = [((a - x)**2 + (b - y)**2, (a, b)) for a, b in references]
+        best = min(squares)[0]
+        matches = sorted(p for d, p in squares if d == best)
+        target = position(matches[0]) + (' (free)' if matches[0] in free else '')
+        if len(matches) > 1:
+            target += f' (+{len(matches)-1} equally close)'
+        origin = position((x, y)) + (' (free)' if (x, y) in free else '')
+        rows.append((best, f'{origin} · {" / ".join(sorted(faces))} → {peer} {target}'))
+    if not rows:
+        raise REFUSE('No via on this signal has straight track endpoints centred on two different layers. '
+                     'Inspect pad, fill and off-centre connections in KiCad.')
+    rows.sort(reverse=True)
+    facts = [f'{distance**0.5/1e6:.6f} mm · {text}' for distance, text in rows]
+    if skipped:
+        facts.append('No centred layer change verified at ' + ', '.join(skipped) + ' mm.')
+    if free:
+        facts.append(f'{len(free)} free vias across both nets. KiCad does not automatically reassign their nets.')
+    facts.append(f'Board coordinates in mm. Compared {len(references)} through vias on {peer} by assignment only. '
+                 'Check plane continuity, connectivity and return requirements separately.')
+    return (f'{selected} · layer changes at {len(rows)} of {len(signals)} vias. '
+            f'Largest distance to the nearest {peer} via · {rows[0][0]**0.5/1e6:.6f} mm centre to centre. '
+            'Return path unverified.', facts)
+
+
 def named_spacing(tree, selected, peer, limit_nm=None, *, selected_id=None):
     """All straight strokes assigned to two exact nets, including disconnected stubs."""
     from . import pcb_multi_route as multi

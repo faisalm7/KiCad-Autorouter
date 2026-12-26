@@ -551,6 +551,9 @@ def _run(job, config, document, lane, worker_python, *, stock_cli):
             or type(request['message']) is not str or not 0 < len(request['message'].encode()) <= 2048):
         raise ValueError('Invalid assistant request.')
     phase = request['phase']
+    via_peer = native_intent.via_distance_target(request['message'])
+    if via_peer is not None and (config['editor'] != 'pcbnew' or not local_net_request(request)):
+        raise native_action.SelectionRefusal('Use a fresh local inspection to measure via distances.')
     parallel = native_intent.parallel_target(request['message'])
     spacing = parallel[0] if parallel else native_intent.spacing_target(request['message'])
     length = native_intent.length_target(request['message'])
@@ -1232,10 +1235,13 @@ def _run(job, config, document, lane, worker_python, *, stock_cli):
                 else:
                     compare_snapshot = None
                 highlights = []
-                if spacing is not None or length is not None or dc is not None:
+                if via_peer is not None or spacing is not None or length is not None or dc is not None:
                     from .pcb_route_worker import named_spacing, named_length
                     net = decision['parameters']['net']
-                    if spacing is not None:
+                    if via_peer is not None:
+                        from .pcb_route_worker import named_via_distances
+                        summary, rows = named_via_distances(tree, net, via_peer)
+                    elif spacing is not None:
                         summary, rows = (named_spacing(tree, net, *parallel, selected_id=request['identity']['target'])
                                          if parallel
                                          else named_spacing(tree, net, spacing))
@@ -1284,7 +1290,7 @@ def _run(job, config, document, lane, worker_python, *, stock_cli):
                         decision['summary'] += '\n' + ' '.join(highlights)
                 elif highlights:
                     notes = ' '.join(highlights)
-                    if spacing is not None or length is not None or dc is not None:
+                    if via_peer is not None or spacing is not None or length is not None or dc is not None:
                         decision['summary'] += '\n' + notes
                     else:
                         decision['summary'] = notes + ' ' + decision['summary']

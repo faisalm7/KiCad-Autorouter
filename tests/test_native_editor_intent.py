@@ -3072,6 +3072,25 @@ class ControlledAssistantJob(unittest.TestCase):
             self.step('inspect',message,snapshot=capture(6))
         self.assertFalse((self.jobs/f'{self.job_number:032x}'/'checked-result.json').exists())
 
+    def test_nearest_vias_from_capture_no_inference(self):
+        from tests.test_native_pcb_route_worker import via_distance_board
+        self.select_test_net()
+        self.operation = native.NET_INFO
+        msg = 'Find nearest vias on Gnd'
+        raw = via_distance_board().encode()
+        _, result = self.step('inspect', msg, snapshot=raw)
+        answer = result['decision']
+        self.assertIn('0.800000 mm centre to centre', answer['summary'])
+        self.assertIn('Return path unverified', answer['summary'])
+        self.assertIn('free vias', str(answer['facts']))
+        self.assertEqual(result['metrics']['request_count'], 0)
+        self.assertIsNone(answer['command'])
+        self.assertFalse(answer['requires_editor_approval'])
+        with self.assertRaisesRegex(ValueError, 'fresh local'):
+            self.step('prepare', msg, snapshot=raw)
+        for invalid in (msg + ' and route', msg + '.', 'do not ' + msg):
+            self.assertFalse(native.local_net_question(invalid))
+
     def test_selected_terminal_scopes_parallel_coverage_without_editing(self):
         from tests.test_native_pcb_route_worker import tapped_board, uid
         self.select_test_net()
