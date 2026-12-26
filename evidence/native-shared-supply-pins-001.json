@@ -1,0 +1,21 @@
+{
+  "baseline": "U5 pin 3 and 2 on distinct nets. No paired warning.",
+  "handoff": "Skeptical review found that Next layout lost an invitation and a 66-pad board could get an unusable shortcut. Python controls exercised 64/65/66 copper objects and 16/17 shared nets. Preserve fresh routing eligibility checks. Compile and test Next layout and Revise before claiming native navigation.",
+  "injected": "U5.3 (VCC) and U5.2 (GND) share GND. Check the wiring and intended power mode against the datasheet before declaring a source.",
+  "limits": "Conditional review only for exact paired names on power inputs of the same device and same schematic net. Neither ERC result nor proof of a short. No flag, edit, or change to acceptance.",
+  "method": "Source checks on an already studied controller index and controlled graph change. No PCB, schematic or model calls.",
+  "pending": "Native tests held, memory pressure 2. Installed 246 unchanged. Preserve its unsent draft.",
+  "proof": {
+    "native-layout-continuation-307/scope.txt": "26c4d12d6398c9ca590574a8721b64cf3d15f0c00277bf8307f8ff02e5c1552a",
+    "native-layout-continuation-307/unit.log": "5d6a2ed72d8a1044039f59b095e83dd79012334938689baf3ff6307d63217d0d",
+    "native-shared-rails-308/fault.json": "b792d28beaa691c2b9860f5d6e5f88ac5074da580ea5d8182f671957d2ae8ae8",
+    "native-shared-rails-308/guard.log": "12827b8bc06d2c9106bad1ba7359d78887b2e837bbaf473e226bb73a96c9e680",
+    "native-shared-rails-308/scope.txt": "6e4d34691d40167396fbad6d8e467f1aceb7796a97c33de1572fde367ded2784",
+    "native-shared-rails-308/unit.log": "fc64688305986ae0775cef9a875f3812cef703a6e8d5fab321f5e51fe0b18c3d"
+  },
+  "saved_netlist": "d035de0ba25c0583a58e7dc49e5adfd77340079002b8181b4416a92ff54f576c",
+  "sources": [
+    "25d80bf2bb7ea556ad0d31b4164667666b6088e9",
+    "afa759f340062d6618ef22cdcb75057a1c7735ac"
+  ]
+}

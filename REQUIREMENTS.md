@@ -1,5 +1,7 @@
 # Requirements and release gates
 
+[Same-node supply checks](evidence/native-shared-supply-pins-001.json) · Identify both power input pins and the shared net before offering connector guidance. Distinguish possible intentional wiring from a proven short. Preserve ERC and every delivery hold.
+
 [Incremental placement](evidence/native-retained-controller-001.json) · Show both area and pad limits. Preserve existing dense packages, remeasure every distance and withhold application on source drift. Require a separate routing review.
 
 [Supply pins](evidence/native-regulator-terminals-001.json) · Match the exact selected pin and same-node returns. A disconnected return or ambiguous bank prevents an estimate. Never choose a regulator mode or equate PCB pad spacing with electrical performance.

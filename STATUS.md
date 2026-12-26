@@ -1,5 +1,7 @@
 # Current state
 
+[Supply pair review](evidence/native-shared-supply-pins-001.json) · A controlled U5 wiring change exposed both shared pin labels. The published design does not show that fault. Both editor builds and the revised routing invitation await native tests.
+
 [Combined placement request](evidence/native-retained-controller-001.json) · Both limits reached the solver. A separate three-capacitor exercise retained all 48 controller pad positions. The original KiCad 9 model paths still block transfer. No installed qualification yet.
 
 [Power and capacitor review](evidence/native-regulator-terminals-001.json) · The pedal’s two VCAP traces independently measured 2.629 and 4.156 mm tip to tip. The motor controller still needs three marked returns checked. PCB worker evidence only.

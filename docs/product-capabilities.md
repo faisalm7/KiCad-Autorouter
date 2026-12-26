@@ -1,5 +1,7 @@
 # Copperpath from design brief to delivery
 
+[What powers this part?](../evidence/native-shared-supply-pins-001.json) · In development. When a device’s VCC and GND power inputs share one net, review the named terminals and check the intended power mode. No flag is added. A layout above 64 pads, tracks and vias combined can still be reviewed for placement but needs another routing path.
+
 [Review both limits together](../evidence/native-retained-controller-001.json) · In development. Try “Use movement region 10,12 to 23,28 mm and keep C2.1 within 3 mm of U1.4”. Check the proposed rectangle and two pad centres in Auto-place. On compatible linked boards a retained 33–64 pad SMD package stays fixed. The 16-part, 512-pad and 64-net limits still apply.
 
 [Check individual supply pins](../evidence/native-regulator-terminals-001.json) · In development. In Inspect copper snapshot, try “Check decoupling on U9.48” with a real front VDD, VCC or VCAP pad. Compare component spacing, any measured trace and the closest labelled return separately. Confirm mode and capacitor properties from the fitted parts. For the whole selected net, ask “What copper is under the net at U9.48?”
