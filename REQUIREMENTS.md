@@ -1,5 +1,7 @@
 # Requirements and release gates
 
+[CAN motor controller](evidence/native-can-termination-001.json) · Require the complete verified passive path before explaining a conditional termination. Never assume jumper state. Verify both headers by pin number, preserve every uncertain pad group and distinguish matching names from cable orientation and continuity. No design edits.
+
 [Revise one condition](evidence/native-revise-filter-001.json) · A fresh same-sheet question can revise one quantity. Refuse a different part or incompatible field. Test the routing shortcut with an intervening edit before installed qualification. [Locate parallel sections](evidence/native-route-windows-001.json) · Exclude tap arms, show locations and widths separately and retain all measurement limits.
 
 [Loaded cutoff](evidence/native-loaded-corner-001.json) · Require an identified single storage element, checked topology, explicit drive and loading. Show the drawing, hypothetical value, written conflicts and disabled checks. Nominal only.

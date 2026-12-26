@@ -1,5 +1,7 @@
 # Source and provenance ledger
 
+[Mohamed Belal motor controller](https://github.com/mohamed-belal-10/can-motor-controller-node/tree/f632a7c15268957cdfcd1b880d79d3b40c656db9) · 2026 MIT, Mohamed Belal. The original README credits CVRA’s motor control board for CAN daisy chaining and termination and Cormack for the STM32L433 driver. Only the saved project trio, README and licence were read locally. No redistribution. [TI SN65HVD230 data sheet](https://www.ti.com/lit/ds/symlink/sn65hvd230.pdf) pp. 5 and 26 for the CANL/CANH pins and line termination. Unknown remote nodes and jumper population preclude a whole-bus verdict.
+
 [Rose-Hulman ECE 205 §2.2](https://www.rose-hulman.edu/class/ee/throne/ECE-205%20Fall%202013/ECE205%20Notes.pdf#page=16) · Reference for first-order time constants with resistance seen by the storage element. Independent implementation checked by ngspice. No course material redistributed.
 
 [Simon Schoelly matrix breakout](https://github.com/simonschoelly/is31fl3729-breakout-board/tree/78ad8cf9147f7252f2553e1ca1573239ca6f0762) · MIT, copyright 2026 Simon Schoelly. Local development input only. [Lumissil IS31FL3729 Rev E](https://lumissil.com/upload/assets/pdf/core/IS31FL3729_DS.PDF) · checked the pin map, p. 6 test conditions, pp. 12 and 17 equations and pp. 18–19 layout guidance. PDF SHA256 140696dd78b37d5b11b89115400b8555048877d540b98fb64d8f1aa3a36ec6e5. No redistribution of board or datasheet. [Evidence](evidence/native-matrix-current-001.json).

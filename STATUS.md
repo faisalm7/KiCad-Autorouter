@@ -1,5 +1,7 @@
 # Current state
 
+[CAN motor controller](evidence/native-can-termination-001.json) · Local inspection traces U5 through R7 and J4. Both three-pin headers match by number. Four net groups remain unresolved, including the processor return pins. KiCad exported the netlist. The map replay used a controlled ERC response. The native reader and installed walkthrough remain open.
+
 [Revise one condition](evidence/native-revise-filter-001.json) · Both native modules compiled. Five local follow-ups preserved the named terminals. Changing C1 to 39 nF in the calculation revealed a 1,288.531 Hz corner outside the written range. [Locate parallel sections](evidence/native-route-windows-001.json) · Three projected windows on the Ethernet PMOD matched separate source-coordinate calculations. Verification used the existing stock readback. The open Glasgow draft remains protected.
 
 [Loaded cutoff](evidence/native-loaded-corner-001.json) · The read-only checker calculated 25.49 nF at 100 kΩ and 32.65 nF at 10 kΩ. Both 2 kHz requests conflict with the written range. The second load also conflicts. Two fresh worker answers and a saved audio branch agreed with independent ngspice at nine points. Installation remains pending.

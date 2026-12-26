@@ -1,0 +1,82 @@
+{
+  "checks": "Both stale inputs held on replay. Negative cases in memory. Net identity only. No KiCad continuity or fitted-state inference. Native ERC and installed review outstanding.",
+  "connector_controls": {
+    "board only": "PCB comparison held. Verify the linked footprints, pads and population fields.",
+    "duplicate": "PCB comparison held. Verify the linked footprints, pads and population fields.",
+    "footprint": "PCB comparison held. Verify the linked footprints, pads and population fields.",
+    "function": "PCB comparison held. Verify the linked footprints, pads and population fields.",
+    "identity": "PCB comparison held. Verify the linked footprints, pads and population fields.",
+    "missing": "PCB comparison held. Verify the linked footprints, pads and population fields.",
+    "swap": "PCB differences \u00b7 1. First difference: J2.1 \u00b7 PCB /CANH, schematic /CANL. Review both editors.",
+    "type": "PCB comparison held. Verify the linked footprints, pads and population fields."
+  },
+  "findings": [
+    "U4 has four unnumbered through-hole pads assigned to GND. GND remains unconfirmed.",
+    "L1 has a blank project name affecting +5V and Net-(D2-K).",
+    "U3.23, 35 and 47 coincide at a no-connect mark on the sheet. Separate PCB assignments. Verify VSS on all three pads."
+  ],
+  "held_bus": [
+    "assignment",
+    "header function",
+    "high low exchange",
+    "missing peer",
+    "ownership",
+    "resistance",
+    "unfitted",
+    "unplaced",
+    "wrong resistor pin"
+  ],
+  "netlist": {
+    "font": "Bahnschrift substituted by Verdana",
+    "seconds": 1.1456971669977065,
+    "sha256": "d035de0ba25c0583a58e7dc49e5adfd77340079002b8181b4416a92ff54f576c",
+    "version": "10.0.8"
+  },
+  "observations": {
+    "kind": "Replayed KiCad netlist, synthetic ERC for response and stale state checks only.",
+    "pins": {
+      "joined": false,
+      "note": "Saved PCB \u00b7 these numbered pads agree. Trace continuity and the rest of each net are unchecked. GND also has 4 unnumbered through-hole pads.",
+      "rows": [
+        "J2.1 \u2194 J5.1 \u00b7 /CANL",
+        "J2.2 \u2194 J5.2 \u00b7 /CANH",
+        "J2.3 \u2194 J5.3 \u00b7 GND",
+        "Other unresolved symbols \u00b7 L1. This is a local trace, not a whole-project match.",
+        "Numbers on the drawing only. Check connector orientation, mating face and cable pinout before connecting."
+      ],
+      "title": "J2 and J5 \u00b7 same nets on all 3 numbered pins"
+    },
+    "readback": "Saved PCB \u00b7 55/59 net assignments confirmed. 4 to review. Unnumbered through-hole pads with nets: 4.",
+    "trace": {
+      "joined": false,
+      "note": "Saved PCB assignments match this branch. Routed continuity is unchecked.",
+      "rows": [
+        "U5.7 CANH \u2192 R7.2 \u2192 R7.1 \u2192 J4.2 \u21e2 J4.1 (conditional) \u2192 U5.6 CANL",
+        "This branch only. Fitted parts and jumper state are unknown.",
+        "Check the cable impedance and both ends of the bus. Other nodes and the total load are unknown.",
+        "Other unresolved symbols \u00b7 L1. This is a local trace, not a whole-project match."
+      ],
+      "title": "R7 \u00b7 120 \u03a9 between CANH and CANL only if J4.2 and J4.1 are bridged."
+    }
+  },
+  "original": "Selected U5.7 trace did not explain the bridge. Assigned unnumbered pads held all PCB comparisons. A grouped no-connect also prevented the map from opening.",
+  "scope": "Find how the CAN transceiver is terminated and compare the pinouts of both bus headers on an unfamiliar design. No wiring, physical or power-up approval.",
+  "software": [
+    "e5c02ddca5cbf183421aacd80059b02de73846fd",
+    "ae131beff82abae5da628edd43d7122505429c4e"
+  ],
+  "source": {
+    "files": {
+      "LICENSE": "b425fb0ed631cd143f0dc5f63b974f973660aec47773173c31e4b8c3cc59ce4f",
+      "README.md": "9f7cc8c0fc3327b73a61f38089823cba85df8a62c5fe7345b8623050e9ff921b",
+      "motor_controller.kicad_pcb": "486bb0f76e77c3dc194c8f430d244ea55befdbfe30299626ac48b54bf610b3cd",
+      "motor_controller.kicad_pro": "b72b3438d647625db54313795ba73ad49cc39fb633bad3e99e20bbda9f6d5173",
+      "motor_controller.kicad_sch": "bab53db3fd016b8e6b455b669d0c77e8c18478be6bc41c4bbeee31355e0a72c0"
+    },
+    "repo": "mohamed-belal-10/can-motor-controller-node",
+    "revision": "f632a7c15268957cdfcd1b880d79d3b40c656db9",
+    "scope": "6f0e3f070c99611620a1a6a00dccf4bb85e734bfb411f87838c7191e25887bad"
+  },
+  "stage": "Read-only local development. Existing case after first observation. Closed-project queries with source workers, no installed result or live model claimed.",
+  "transfer": "No project files, model requests or new model costs."
+}
