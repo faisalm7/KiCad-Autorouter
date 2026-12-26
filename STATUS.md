@@ -1,5 +1,7 @@
 # Current state
 
+[Glasgow contact review](evidence/native-glasgow-contacts-001.json) · The installed PCB Editor now shows individual paths to repeated contacts on a dense board. The read-only walkthrough checked both connector nets and all ten terminals in 51.9 seconds including automation pauses. D+ adjacent fill was unavailable, and one D− via remains ambiguous.
+
 [Isolate one passive stage](evidence/native-isolated-gain-001.json) · After comparing outputs use Look up again. Explicit test conditions replace the active endpoints. Four disabled checks and 61 unavailable-library warnings remain visible. Six nominal answers agreed with ngspice. No live hierarchy, circuit qualification or edit.
 
 [Compare two channels](evidence/native-channel-comparison-001.json) · Choose a design → Map sheet signals → “Compare paths from U402.6 and U102.6”. Verified matching series and branch positions on ML-HPA4, then identified a tenfold capacitor label change in a disposable control. Use two independent inputs or two outputs. Compare literal values only. Check electrical behavior and part numbers separately.

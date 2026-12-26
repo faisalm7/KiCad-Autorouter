@@ -1,0 +1,134 @@
+{
+  "actions": [
+    "Choose a design\u2026",
+    "Open project",
+    "Inspect copper snapshot",
+    "View \u2192 Zoom to All Objects",
+    "Select Glasgow USB connector region",
+    "Show More Choices...",
+    "Pad A6 [/USB_P] of J1 on F.Cu",
+    "Net details",
+    "Select Glasgow USB connector region",
+    "Show More Choices...",
+    "Pad A7 [/USB_N] of J1 on F.Cu",
+    "Net details"
+  ],
+  "before": "Intake held with project tables. Older reader verified by stock netlist and controlled channel. First installed attempt selected A6 but the 8192 visit cap held before any worker. Read-only exit preserved source.",
+  "checks": "12 native cases. 14672 owners on the native original. 75 and 81 microseconds for explicit inspections in that isolated test, not total latency. Limit 16384 only for snapshot inspection. Editing unchanged. A constructed late collision and excess traversal refused. Early fixture attempted a duplicate rebinding rejected by KiCad, corrected to simulate an unindexed drawing. Another control lacked the required second pad UUID, corrected before running all 78 route worker tests.",
+  "commit": "b4131e7d04dbe425ed20036ff73b638dd45589c3",
+  "comparison": "Stock KiCad 10.0.8 reader plus saved segment IDs, actual pad layers and planar Floyd-Warshall distances. All four connector paths and each selected-to-peer reading agreed to the shown precision. Via depth and fill excluded.",
+  "installed": "26433d61ab4d4ec59ac7b85e9ca3c9f3ba571e4cfe033d5227b066d94981d1dd",
+  "launch_to_both_answers_s": 51.9,
+  "nets": {
+    "/USB_N": {
+      "common": "U1.9",
+      "report": [
+        "Selected at inspection: /USB_N.",
+        "Objects at inspection: 272 footprints, 5131 tracks.",
+        "B.Cu \u00b7 0.19 mm \u00b7 1 drawn",
+        "F.Cu \u00b7 0.19 mm \u00b7 17 drawn",
+        "Root sheet \u00b7 all 5 terminals agree across 5 assigned pads.",
+        "Compared symbol paths and original pad IDs. Project libraries and continuity unchecked.",
+        "Routing comparison unavailable. Inspect both revisions in KiCad.",
+        "Pad labels \u00b7 J1.A7, J1.B7, TP16.1, U1.9, U15.5",
+        "Check via drills against the saved limits in KiCad.",
+        "Drawn segments \u00b7 B.Cu 1.095 mm \u00b7 F.Cu 11.937 mm",
+        "Layer totals count each segment, including branches and overlaps.",
+        "From J1.A7 along drawn track centres",
+        "J1.B7 \u00b7 3.544 mm",
+        "TP16.1 \u00b7 2.318 mm",
+        "U1.9 \u00b7 10.712 mm",
+        "U15.5 \u00b7 7.360 mm",
+        "D- \u00b7 planar paths to U1.9 \u00b7 J1.A7 10.712 mm \u00b7 J1.B7 11.809 mm",
+        "Shortest drawn paths may share copper. Do not add them. Excludes via depth and fills. Matching pin labels do not establish polarity, delay or a length target.",
+        "Shortest explicit chains only. Excludes vertical travel and fills. Use KiCad DRC to check connections. Timing needs a separate analysis.",
+        "Outer track centres \u00b7 captured zone polygons on the adjacent layer",
+        "B.Cu \u2192 In2.Cu \u00b7 no zone fill 1.095 mm",
+        "F.Cu \u2192 In1.Cu \u00b7 GND 9.991 mm / no zone fill 1.736 mm / /SHLD 0.210 mm",
+        "Longest such section within one B.Cu segment \u00b7 1.095 mm on In2.Cu from (57.9, 94.7) to (57.9, 95.7949) mm.",
+        "Layer changes \u00b7 first stored fill on each adjacent layer from the via centre",
+        "Via (57.9, 94.7) mm \u00b7 In1.Cu \u00b7 GND after 0.469 mm / In2.Cu \u00b7 no fill before next via",
+        "Via (57.9, 95.7949) mm \u00b7 unchecked. Need one centred track on each of two different layers.",
+        "Follows drawn endpoints only. Check junctions, refill and inspect return connections in KiCad.",
+        "Outer totals exclude inner tracks, arcs, via barrels and other copper. Refill in KiCad. This does not determine the return path."
+      ],
+      "result": "a1b48fef1f21c96728938dc1aef963ee8e927ca2fc695d97597d8c44ec59096d",
+      "screen": "727f01fcd2aa742c454f4de55cfb8b606be5959e836c12545e42dc7724aff52d",
+      "seconds": 3.52,
+      "selected": "J1.A7",
+      "selected_to_other_pads_mm": {
+        "J1.B7": 3.544209,
+        "TP16.1": 2.318498,
+        "U1.9": 10.711529,
+        "U15.5": 7.36033
+      },
+      "snapshot": "f583cfddedba48b89765cf8c913309740e11071385b2de4eb995c4ef83224166",
+      "stock_by_layer_nm": {
+        "B.Cu": 1094900.0,
+        "F.Cu": 11937239.412673837
+      },
+      "terminal_paths_mm": {
+        "J1.A7": 10.711529,
+        "J1.B7": 11.808541
+      },
+      "visible": "Older design \u00b7 Root sheet \u00b7 all 5 terminals agree across 5 assigned pads. D- \u00b7 planar paths to U1.9 \u00b7 J1.A7 10.712 mm \u00b7 J1.B7 11.809 mm. Excludes via depth and fills. Check In2.Cu. Part of the track projects outside stored zone fill. /USB_N has 5 pads, 18 straight segments, 0 arcs and 2 vias. See findings for all 2 layer and width combinations."
+    },
+    "/USB_P": {
+      "common": "U1.8",
+      "report": [
+        "Selected at inspection: /USB_P.",
+        "Objects at inspection: 272 footprints, 5131 tracks.",
+        "B.Cu \u00b7 0.19 mm \u00b7 1 drawn",
+        "F.Cu \u00b7 0.15 mm \u00b7 1 drawn",
+        "F.Cu \u00b7 0.19 mm \u00b7 16 drawn",
+        "Root sheet \u00b7 all 5 terminals agree across 5 assigned pads.",
+        "Compared symbol paths and original pad IDs. Project libraries and continuity unchecked.",
+        "Routing comparison unavailable. Inspect both revisions in KiCad.",
+        "Pad labels \u00b7 J1.A6, J1.B6, TP15.1, U1.8, U15.6",
+        "Check via drills against the saved limits in KiCad.",
+        "Drawn segments \u00b7 B.Cu 1.050 mm \u00b7 F.Cu 13.068 mm",
+        "Layer totals count each segment, including branches and overlaps.",
+        "From J1.A6 along drawn track centres",
+        "J1.B6 \u00b7 3.461 mm",
+        "TP15.1 \u00b7 2.245 mm",
+        "U1.8 \u00b7 10.657 mm",
+        "U15.6 \u00b7 7.306 mm",
+        "D+ \u00b7 planar paths to U1.8 \u00b7 J1.A6 10.657 mm \u00b7 J1.B6 14.118 mm",
+        "Shortest drawn paths may share copper. Do not add them. Excludes via depth and fills. Matching pin labels do not establish polarity, delay or a length target.",
+        "Shortest explicit chains only. Excludes vertical travel and fills. Use KiCad DRC to check connections. Timing needs a separate analysis.",
+        "Adjacent fill unavailable. Check the layer stack and filled zones in KiCad."
+      ],
+      "result": "9a31a4c1f4738120c8de474db69029d8d05ce100e232e3f324964f2d90af3a69",
+      "screen": "ac2328d48d86307071ea32893af5b3dd2dc55884b9107275863ba57dd1b2f653",
+      "seconds": 3.536,
+      "selected": "J1.A6",
+      "selected_to_other_pads_mm": {
+        "J1.B6": 3.460711,
+        "TP15.1": 2.245,
+        "U1.8": 10.657397,
+        "U15.6": 7.306198
+      },
+      "snapshot": "f583cfddedba48b89765cf8c913309740e11071385b2de4eb995c4ef83224166",
+      "stock_by_layer_nm": {
+        "B.Cu": 1050000.0,
+        "F.Cu": 13068107.499061545
+      },
+      "terminal_paths_mm": {
+        "J1.A6": 10.657397,
+        "J1.B6": 14.118107
+      },
+      "visible": "Older design \u00b7 Root sheet \u00b7 all 5 terminals agree across 5 assigned pads. D+ \u00b7 planar paths to U1.8 \u00b7 J1.A6 10.657 mm \u00b7 J1.B6 14.118 mm. Excludes via depth and fills. /USB_P has 5 pads, 18 straight segments, 0 arcs and 2 vias. See findings for all 3 layer and width combinations."
+    }
+  },
+  "pcb": "74ef350bc764a48f750a17e71df6bba7364e0d7fbb48d5555e94afa0b0d97c4d",
+  "prelaunch_verification_s": 6.332,
+  "prior": "f6c7d1868a074ce0cb6ab723af46008609f11cdf4687fb2d702cb8e5051590fe",
+  "remaining": "D+ adjacent fill unavailable on a coincident edge. D\u2212 branch via unresolved. Projection cannot establish a return path.",
+  "repo": "GlasgowEmbedded/glasgow",
+  "requests": 0,
+  "rev": "dea426cd629db21d567ed5848f4a2f2320ba2c26",
+  "snapshot": "Normal app, 1160 \u00d7 720. Original tables retained, not followed. Older schematic root IDs and pad assignments verified. No child interpretation for this query. Unresolved U30 elsewhere. No editing, timing, impedance, polarity, DRC or physical approval.",
+  "spend": 0,
+  "task": "Unchanged Glasgow revC3 directory, USB connector paths. First project development exposure found in the checked history, no holdout claim. Title blocks say C2. revD1 exceeds snapshot file size.",
+  "unlogged": "Launch, Go to Folder, enter path and choose exact result. Automation at a dense zoom needed Show More Choices for each contact. No manual design correction. Fresh automation task includes screenshot, selection and tool pauses. Human time unknown."
+}

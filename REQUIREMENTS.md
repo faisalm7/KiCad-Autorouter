@@ -1,5 +1,7 @@
 # Requirements and release gates
 
+[Glasgow contact review](evidence/native-glasgow-contacts-001.json) · Saved copper snapshots can inspect a pad on a dense board through 16,384 object visits. The separate 8,192 member and ordinary scan bounds remain. Duplicate identity, stale links and incomplete scans must refuse. No change to editing.
+
 [Isolate one passive stage](evidence/native-isolated-gain-001.json) · After comparing outputs use Look up again. Explicit test conditions replace the active endpoints. Four disabled checks and 61 unavailable-library warnings remain visible. Six nominal answers agreed with ngspice. No live hierarchy, circuit qualification or edit.
 
 [Compare two channels](evidence/native-channel-comparison-001.json) · Choose a design → Map sheet signals → “Compare paths from U402.6 and U102.6”. Verified matching series and branch positions on ML-HPA4, then identified a tenfold capacitor label change in a disposable control. Use two independent inputs or two outputs. Compare literal values only. Check electrical behavior and part numbers separately.

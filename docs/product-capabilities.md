@@ -1,5 +1,7 @@
 # Copperpath from design brief to delivery
 
+[Glasgow contact review](../evidence/native-glasgow-contacts-001.json) · Choose a design → Inspect copper snapshot → select one numbered pad → Net details. Repeated signed contacts on one component now show separate planar paths to a common pin with the same label. Other branches remain in Show findings. Lengths may share copper and exclude via depth. No polarity, matching or timing conclusion.
+
 [Isolate one passive stage](../evidence/native-isolated-gain-001.json) · After comparing outputs use Look up again. Explicit test conditions replace the active endpoints. Four disabled checks and 61 unavailable-library warnings remain visible. Six nominal answers agreed with ngspice. No live hierarchy, circuit qualification or edit. Example on the original schematic — “Isolated gain U402.6 to U403.3 return C419.2 compare C419 with 22nF at 10kHz source 50 ohm load 100 kohm”. The source and load are examples. Use a shared-side pin from one of the verified branches. Only embedded values are used. Other findings or exclusions block this calculation.
 
 [Compare two channels](../evidence/native-channel-comparison-001.json) · Choose a design → Map sheet signals → “Compare paths from U402.6 and U102.6”. Verified matching series and branch positions on ML-HPA4, then identified a tenfold capacitor label change in a disposable control. Use two independent inputs or two outputs. Compare literal values only. Check electrical behavior and part numbers separately.
