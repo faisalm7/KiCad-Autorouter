@@ -1,0 +1,79 @@
+{
+  "command": "Review footprints",
+  "distances_mm": [
+    2.18,
+    2.205
+  ],
+  "failures": [
+    "Comma before and prevented a combined request. Fixed and retained a regression.",
+    "Use one to 32 numbered pads, or fix a larger SMD package on a new board.",
+    "The first isolated instance lacked the board net table and was rejected. The full table and a separate decode of every named pad agreed.",
+    "Existing legacy 3D references still prevent the controller source from entering the current board handoff. Never migrate or drop them automatically.",
+    "Two half-micron ties rounded in opposite directions. Review now displays measured distances to board resolution. Exact squared checks unchanged."
+  ],
+  "geometry_seconds": 0.002773249987512827,
+  "increment": {
+    "distances_mm": [
+      [
+        1.8425,
+        1.8425,
+        1.8675
+      ],
+      [
+        1.8425,
+        1.8425,
+        1.8675
+      ],
+      [
+        1.8425,
+        2.2957161192098643,
+        1.8675
+      ]
+    ],
+    "first_review": [
+      "C8.2 to U3.48 \u00b7 1.8425 mm apart (limit 2.3 mm)",
+      "C9.2 to U3.36 \u00b7 1.8425 mm apart (limit 2.3 mm)",
+      "C11.2 to U3.24 \u00b7 1.8675 mm apart (limit 2.3 mm)"
+    ],
+    "kept_pad_coordinates": 48,
+    "limits_mm": [
+      2.3,
+      2.3,
+      2.3
+    ],
+    "scope": "Reuse the fixed U3 instance in the previously studied four-part geometry. Only C8, C9 and C11 can move. No proof of the whole board or electrical suitability. Three unresolved VSS marks remain.",
+    "source": "486bb0f76e77c3dc194c8f430d244ea55befdbfe30299626ac48b54bf610b3cd"
+  },
+  "owned_current_format": {
+    "distances": [
+      [
+        "R1.1 to U1.48 \u00b7 2.525 mm apart (limit 4 mm)"
+      ],
+      [
+        "R1.1 to U1.48 \u00b7 2.552695 mm apart (limit 4 mm)"
+      ],
+      [
+        "R1.1 to U1.48 \u00b7 2.552695 mm apart (limit 4 mm)"
+      ]
+    ],
+    "retained": [
+      "U1"
+    ],
+    "stale": "The existing parts, pads or edges differ from the saved board. Review those changes and reopen a saved copy first."
+  },
+  "pending": "Compile both modules and check the editable review, retained identities, preserved tracks, cancellation, independent native remeasurement, Undo and save on a complete compatible project.",
+  "receipts": {
+    "geometry.json": "89d8bf4b4703bb11707a8b378af6eaeabfcbaf7a3de6f15f4a33a490614a1b59",
+    "increment.json": "60945ac2c85d41ac2fc2de784d5d52dcd136b360ede6cd47bd0f8c8a7e7bf5f7",
+    "owned.json": "7861096349358f6b2b9be3c9e733987a5f1d4737bb164769c7a2a26857ac47ea",
+    "precise.json": "d3a3edd12c0ec3d9da3de3683b9b2aec3ba6436793454b41af6fb30b303830bb",
+    "with-net-table.json": "243d7e55b1f282a45f79354032b0768c848cf6a4bd4da257d8b6229ba9524725"
+  },
+  "request": "Use movement region 121.125,69 to 130.5,81 mm and keep U5.3 within 2.30 mm of C18.2 then route the remaining connections",
+  "review": "Review the footprint targets and mechanical requirements before checking alternatives. Movement region (121.125, 69) to (130.5, 81) mm. Check U5.3 to C18.2 \u2264 2.3 mm between pad centres. After placement, preview all remaining connections for separate approval. Front copper only, no vias added. Keep existing copper.",
+  "scope": "Local worker and geometry checks. No live model, GUI, routing or board changes.",
+  "sources": [
+    "00b85f754c7afc34d2069cf9231262754d6ddef3",
+    "a1edd5517611dda4d53dab5883d751d9b7f69c81"
+  ]
+}

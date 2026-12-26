@@ -1,5 +1,7 @@
 # Copperpath from design brief to delivery
 
+[Review both limits together](../evidence/native-retained-controller-001.json) · In development. Try “Use movement region 10,12 to 23,28 mm and keep C2.1 within 3 mm of U1.4”. Check the proposed rectangle and two pad centres in Auto-place. On compatible linked boards a retained 33–64 pad SMD package stays fixed. The 16-part, 512-pad and 64-net limits still apply.
+
 [Check individual supply pins](../evidence/native-regulator-terminals-001.json) · In development. In Inspect copper snapshot, try “Check decoupling on U9.48” with a real front VDD, VCC or VCAP pad. Compare component spacing, any measured trace and the closest labelled return separately. Confirm mode and capacitor properties from the fitted parts. For the whole selected net, ask “What copper is under the net at U9.48?”
 
 [Inspect nearby fill](../evidence/native-back-pour-preview-001.json) · In development. Select one pad or track and ask “What copper is under this net?” Review stored fill totals and the location of an opening. Refill in KiCad before drawing conclusions. A separate preview for boards with a back pour keeps new tracks on the front and cannot apply changes.

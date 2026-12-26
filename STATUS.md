@@ -1,5 +1,7 @@
 # Current state
 
+[Combined placement request](evidence/native-retained-controller-001.json) · Both limits reached the solver. A separate three-capacitor exercise retained all 48 controller pad positions. The original KiCad 9 model paths still block transfer. No installed qualification yet.
+
 [Power and capacitor review](evidence/native-regulator-terminals-001.json) · The pedal’s two VCAP traces independently measured 2.629 and 4.156 mm tip to tip. The motor controller still needs three marked returns checked. PCB worker evidence only.
 
 [Back pour and fill questions](evidence/native-back-pour-preview-001.json) · The local worker measured both PMOD signals. A controlled solver kept proposed copper off the back. Actual refill, native build and preview remain pending.

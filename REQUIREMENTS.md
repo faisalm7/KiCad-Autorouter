@@ -1,5 +1,7 @@
 # Requirements and release gates
 
+[Incremental placement](evidence/native-retained-controller-001.json) · Show both area and pad limits. Preserve existing dense packages, remeasure every distance and withhold application on source drift. Require a separate routing review.
+
 [Supply pins](evidence/native-regulator-terminals-001.json) · Match the exact selected pin and same-node returns. A disconnected return or ambiguous bank prevents an estimate. Never choose a regulator mode or equate PCB pad spacing with electrical performance.
 
 [Protected pour](evidence/native-back-pour-preview-001.json) · Separate captured fill from current flow. Require exact source and candidate refills, unchanged contacts and no additions to the pour net or face. Keep application disabled.
