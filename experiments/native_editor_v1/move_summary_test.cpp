@@ -665,6 +665,30 @@ int main( int argc, char** argv )
     assert( BoundedSha256( library, HASH_INPUT::STOCK_LIBRARY ) == Sha256Hex( library, true ) );
     assert( BoundedSha256( library, HASH_INPUT::STOCK_LIBRARY ).size() == 64 );
     CheckNominalRevision();
+    {
+        PCB_CAPTURE sample{};
+        sample.reference = "PWM";
+        nlohmann::json data = { { "net", "PWM" }, { "segments", 2 }, { "arcs", 1 },
+                { "widths", { { { "width_nm", 250000 }, { "count", 2 } },
+                              { { "width_nm", 125000 }, { "count", 1 } } } } };
+        assert( TrackClassSummary( sample, data ).Contains( wxS( "Net Inspector" ) ) );
+        sample.trackClass = TRACK_CLASS_READING{ "Output\nF", 250000, 200000, 150000, false };
+        const auto result = TrackClassSummary( sample, data );
+        assert( result.Contains( wxS( "1 of 3" ) ) && result.Contains( wxS( "minimum: 1" ) )
+                && !result.Contains( wxS( "\n" ) ) && result.Contains( wxS( "Output\\u000AF" ) ) );
+        data["widths"][1]["width_nm"] = 250000;
+        assert( TrackClassSummary( sample, data ).Contains( wxS( "All drawn widths" ) ) );
+        data["widths"] = nlohmann::json::array();
+        auto refuses = [&]{
+            try { TrackClassSummary( sample, data ); } catch( const CAPTURE_REFUSAL& ) { return true; }
+            return false;
+        };
+        assert( refuses() );
+        data["arcs"] = data["segments"] = 0;
+        assert( TrackClassSummary( sample, data ).Contains( wxS( "No drawn tracks" ) ) );
+        sample.reference = "SENSE";
+        assert( refuses() );
+    }
     assert( AddressedPadQuestion( "Where does J3.1 go on the schematic?" ) == "J3.1" );
     assert( AddressedPadQuestion( "Where does J2.1 go?" ) == "J2.1" );
     assert( AddressedPadQuestion( "Which sheet is U11 pin 01 on?" ) == "U11.01" );

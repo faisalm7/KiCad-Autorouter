@@ -49,6 +49,12 @@ int main()
     assert( Sha256Hex( page ).empty() && Sha256Hex( page, true ).size() == 64 );
     assert( Sha256Hex( page + "x", true ).empty() );
 #endif
+    for( const auto* input : { "What netclass is this net in?", "Compare the selected net with its netclass",
+                               "Do the traces on this net match the class width?", "Show routing rules for the selected net" } )
+        assert( PcbClassQuestion( input ) && IsPcbNetInspectionRequest( input ) );
+    for( const auto* input : { "Which class is VCC in?", "Set this net to Default", "Show routing rules for this net and repair it",
+                               "Don't compare the selected net with its netclass" } )
+        assert( !PcbClassQuestion( input ) && !IsPcbNetInspectionRequest( input ) );
     assert( IsPcbNetInspectionRequest( "How long are the tracks on this net?" ) );
     assert( IsPcbNetInspectionRequest( "Show paths from this pad" ) );
     for( const auto* prompt : { "Is the bypass capacitor close to this pin?", "Check decoupling",

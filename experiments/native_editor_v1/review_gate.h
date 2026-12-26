@@ -855,11 +855,24 @@ inline bool BypassQuestion( const std::string& request )
     return false;
 }
 
+inline bool PcbClassQuestion( const std::string& request )
+{
+    if( request.size() > 128 ) return false;
+    const auto text = LocalRequestPhrase( request );
+    for( const std::string target : { "this net", "the selected net" } )
+        if( text == "what netclass is " + target + " in" || text == "which class is " + target + " in"
+            || text == "show routing rules for " + target || text == "what is the class width for " + target
+            || text == "do the traces on " + target + " match the class width"
+            || text == "compare " + target + " with its netclass" )
+            return true;
+    return false;
+}
+
 inline bool IsPcbNetInspectionRequest( const std::string& request )
 {
     if( request.size() > 128 ) return false;
     const auto phrase = LocalRequestPhrase( request );
-    if( BypassQuestion( request ) || !SnapshotQuestion( request ).empty() || !TrackQuestion( request ).empty() ) return true;
+    if( PcbClassQuestion( request ) || BypassQuestion( request ) || !SnapshotQuestion( request ).empty() || !TrackQuestion( request ).empty() ) return true;
     // Match the whole request. Additional clauses, named nets and edits need their own review.
     for( std::string_view subject : { "this net", "the selected net" } )
     {

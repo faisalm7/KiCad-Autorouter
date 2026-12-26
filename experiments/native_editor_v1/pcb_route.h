@@ -75,6 +75,11 @@ inline void CheckRules( PCB_EDIT_FRAME& frame, bool combined = false, bool previ
 {
     auto& board = *frame.GetBoard();
     auto& settings = board.GetDesignSettings();
+    const auto& nets = settings.m_NetSettings;
+    Require( nets && nets->GetNetclasses().empty() && nets->GetNetclassLabelAssignments().empty()
+             && nets->GetNetclassPatternAssignments().empty(),
+             "This board uses routing classes or assignments. Native gap repair only supports unassigned Default. "
+             "Keep your rules and route in KiCad. Select a track or pad and ask “What netclass is this net in?”" );
     Require( LoadedPcbRoutePolicyMatches( frame ),
              "Finish gaps needs the saved Default netclass and the rules loaded with this PCB. Check Board Setup and reopen the saved project." );
     Require( settings.UseNetClassTrack() && !settings.m_TempOverrideTrackWidth,
@@ -1543,6 +1548,22 @@ inline std::optional<PCB_CAPTURE> CapturePcbRoute( PCB_EDIT_FRAME& frame, const 
         if( inspect )
         {
             PCB_CAPTURE capture{ { instance, selection, live, saved.dump(), request }, netName, origin };
+            wxFileName project( expected );
+            project.SetExt( wxS( "kicad_pro" ) );
+            auto& settings = board->GetDesignSettings();
+            const auto& nets = settings.m_NetSettings;
+            const auto* cls = net->GetNetClass();
+            if( request == PCB_NET_INSPECTION && nets && cls && frame.Prj().GetProjectFullName() == project.GetFullPath()
+                && saved.contains( project.GetFullName().ToStdString( wxConvUTF8 ) )
+                && nets->HasEffectiveNetClass( net->GetNetname() )
+                && nets->GetCachedEffectiveNetClass( net->GetNetname() ).get() == cls
+                && cls->GetTrackWidth() > 0 && cls->GetClearance() >= 0 && settings.m_TrackMinWidth >= 0
+                && !cls->GetName().empty() )
+            {
+                capture.trackClass = TRACK_CLASS_READING{ cls->GetName().ToStdString( wxConvUTF8 ),
+                    cls->GetTrackWidth(), cls->GetClearance(), settings.m_TrackMinWidth,
+                    cls == nets->GetDefaultNetclass().get() && !PcbDefaultRouteClass( settings ).empty() };
+            }
             if( projectPad )
             {
                 const auto* selected = static_cast<const PAD*>( item );

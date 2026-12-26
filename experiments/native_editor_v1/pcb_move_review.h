@@ -59,6 +59,15 @@ struct PCB_PAD_SOURCE
     bool operator==( const PCB_PAD_SOURCE& ) const = default;
 };
 
+// Display only. Sampled again when a selected-net answer is shown. This
+// information never becomes a requested width, a tool input or edit authority.
+struct TRACK_CLASS_READING
+{
+    std::string name;
+    int width, clearance, minimum;
+    bool defaultOnly;
+};
+
 struct PCB_CAPTURE
 {
     REVISION revision;
@@ -85,6 +94,7 @@ struct PCB_CAPTURE
     bool fourLayerVia = false;
     bool offerSelectedVia = false;
     bool planePreview = false;
+    std::optional<TRACK_CLASS_READING> trackClass{};
 };
 
 struct SELECTED_GAP_WITNESS
@@ -347,6 +357,44 @@ inline wxString Millimetres( std::int64_t aUnits, double aUnitsPerMillimetre )
 {
     return wxNumberFormatter::ToString( aUnits / aUnitsPerMillimetre, 6,
                                         wxNumberFormatter::Style_NoTrailingZeroes );
+}
+
+inline wxString TrackClassSummary( const PCB_CAPTURE& fresh, const nlohmann::json& data )
+{
+    if( data.at( "net" ) != fresh.reference || fresh.reference.empty() )
+        throw CAPTURE_REFUSAL( "Select this net again to check its routing class." );
+    if( !fresh.trackClass )
+        return wxS( "I couldn’t match a routing class to this open project. Check Net Inspector in KiCad." );
+
+    const auto& cls = *fresh.trackClass;
+    auto mm = []( int v ){ return Millimetres( v, 1e6 ) + wxS( " mm" ); };
+    auto text = wxS( "Class " ) + wxString::FromUTF8( RouteScopeNetName( cls.name ) )
+            + wxS( " · target " ) + mm( cls.width ) + wxS( " · board minimum " ) + mm( cls.minimum )
+            + wxS( " · class clearance " ) + mm( cls.clearance ) + wxS( "." );
+    int total = 0, different = 0, below = 0;
+    for( const auto& row : data.at( "widths" ) )
+    {
+        const int count = row.at( "count" ).get<int>();
+        const int width = row.at( "width_nm" ).get<int>();
+        if( count < 1 || count > 100000 - total || width < 1 )
+            throw CAPTURE_REFUSAL( "Read the drawn widths again in KiCad." );
+        total += count;
+        if( width != cls.width ) different += count;
+        if( width < cls.minimum ) below += count;
+    }
+    const int segments = data.at( "segments" ).get<int>();
+    if( segments < 0 || segments > total || data.at( "arcs" ) != total - segments )
+        throw CAPTURE_REFUSAL( "The width count changed. Inspect the selected net again." );
+    if( below )
+        text += wxString::Format( wxS( " Below the board minimum: %d. Check these in DRC." ), below );
+    if( different )
+        text += wxString::Format( wxS( " %d of %d strokes differ from the target. A difference alone isn’t a violation." ),
+                                  different, total );
+    else if( total )
+        text += wxS( " All drawn widths match that target." );
+    else
+        text += wxS( " No drawn tracks to compare." );
+    return text;
 }
 
 inline wxString BridgeLocations( const ROUTE& route )
@@ -3216,6 +3264,11 @@ private:
                 StartAssistant( true, nullptr, text );
             return;
         }
+        if( !IsSchematic() && m_projectFootprints && PcbClassQuestion( request ) )
+        {
+            ShowEntryNotice( wxS( "Choose Inspect copper snapshot in Copperpath, select one track or pad and ask again." ) );
+            return;
+        }
         if( !IsSchematic() && m_projectFootprints && !TrackQuestion( request ).empty() )
         {
             ShowEntryNotice( wxS( "Open Inspect copper snapshot in Copperpath for this saved project. Select one net and name the other." ) );
@@ -5740,7 +5793,22 @@ private:
             {
                 m_netRead = link;
                 m_netReadTurn = m_turn;
-                if( !m_netReader && m_routeApply && ( !localRead || dispatched.at( "message" ) == PCB_NET_INSPECTION )
+                if( localRead && m_command == PCB_NET_INSPECTION && dispatched.at( "message" ) == PCB_NET_INSPECTION )
+                {
+                    const auto rules = TrackClassSummary( fresh, decision.at( "parameters" ) );
+                    if( PcbClassQuestion( m_displayRequest.ToStdString( wxConvUTF8 ) ) )
+                    {
+                        m_intentDetails.Prepend( m_understood + wxS( "\n" ) );
+                        m_understood = rules;
+                    }
+                    else
+                        m_intentDetails.Prepend( rules + wxS( "\n" ) );
+                    m_intentDetails += wxS( "\nClass values at inspection only. Custom rules, local overrides and pair constraints need KiCad checks." );
+                    if( fresh.trackClass && !fresh.trackClass->defaultOnly )
+                        m_intentDetails += wxS( "\nNative gap repair needs an untuned Default class without other assignments. Keep the project rules and use KiCad routing." );
+                }
+                if( !m_netReader && m_routeApply && fresh.trackClass && fresh.trackClass->defaultOnly
+                    && ( !localRead || dispatched.at( "message" ) == PCB_NET_INSPECTION )
                     && decision.at( "parameters" ).at( "widths" ).size() == 1 )
                     m_intentDetails += wxS( "\n\nIf a gap remains, keep this selection and ask "
                                              "“Repair this gap using that width.” Review the preview before applying." );
