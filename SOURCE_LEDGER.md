@@ -1,5 +1,7 @@
 # Source and provenance ledger
 
+[Rose-Hulman ECE 205 §2.2](https://www.rose-hulman.edu/class/ee/throne/ECE-205%20Fall%202013/ECE205%20Notes.pdf#page=16) · Reference for first-order time constants with resistance seen by the storage element. Independent implementation checked by ngspice. No course material redistributed.
+
 [Simon Schoelly matrix breakout](https://github.com/simonschoelly/is31fl3729-breakout-board/tree/78ad8cf9147f7252f2553e1ca1573239ca6f0762) · MIT, copyright 2026 Simon Schoelly. Local development input only. [Lumissil IS31FL3729 Rev E](https://lumissil.com/upload/assets/pdf/core/IS31FL3729_DS.PDF) · checked the pin map, p. 6 test conditions, pp. 12 and 17 equations and pp. 18–19 layout guidance. PDF SHA256 140696dd78b37d5b11b89115400b8555048877d540b98fb64d8f1aa3a36ec6e5. No redistribution of board or datasheet. [Evidence](evidence/native-matrix-current-001.json).
 
 [Microchip LAN8720A QFN schematic checklist, page 3](https://ww1.microchip.com/downloads/aemDocuments/documents/OTH/ProductDocuments/SupportingCollateral/LAN8720AQFNRevDSchematicChecklist.pdf#page=3) · Compare the transmit pin mapping and the separate 49.9 Ω, 1% resistors against the original design. A 49.9 marking alone cannot confirm the tolerance, actual supply or compliance.

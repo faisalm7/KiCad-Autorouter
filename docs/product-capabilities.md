@@ -1,5 +1,7 @@
 # Copperpath from design brief to delivery
 
+[Loaded cutoff](../evidence/native-loaded-corner-001.json) · Ask “Gain J1.1 to J2.1 return J1.2 size C1 for low-pass cutoff at 2 kHz source 50 ohm load 100 kohm”. The worker compares the drawing with a calculated first-order alternative. No part changes, tolerance analysis or active-device prediction.
+
 [One via beside a keepout](../evidence/native-drill-search-001.json) · After explicit through-via consent for a supported pair, the search can look beside obstacles when the usual drill points are blocked. Check the proposed land on all layers. Worker verified, awaiting installation.
 
 [Shared-net electrical findings](../evidence/native-related-erc-001.json) · In a saved project, ask “Check ERC U1”. See findings that name U1 and additional findings on its nets. An arrow links contacts on the drawing. It does not imply direction, a physical supply or a faulty chip. Use KiCad for the complete list. Worker verified.

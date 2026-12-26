@@ -1,5 +1,7 @@
 # Requirements and release gates
 
+[Loaded cutoff](evidence/native-loaded-corner-001.json) · Require an identified single storage element, checked topology, explicit drive and loading. Show the drawing, hypothetical value, written conflicts and disabled checks. Nominal only.
+
 [One via beside a keepout](evidence/native-drill-search-001.json) · Preserve working paths. Only explicit single-via requests can use additional obstacle projections within the nine-site limit. Verify both faces, inner layers, drills, contact, native constraints, cancellation and preserved copper.
 
 [Shared-net electrical findings](evidence/native-related-erc-001.json) · Match exact symbol occurrences and pin identities. Keep reported subjects, additional affected pins, totals, exclusions and disabled checks distinct. Withhold uncertain associations. Omit excessive optional detail visibly.

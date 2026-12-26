@@ -1,5 +1,7 @@
 # Current state
 
+[Loaded cutoff](evidence/native-loaded-corner-001.json) · The read-only checker calculated 25.49 nF at 100 kΩ and 32.65 nF at 10 kΩ. Both 2 kHz requests conflict with the written range. The second load also conflicts. Two fresh worker answers and a saved audio branch agreed with independent ngspice at nine points. Installation remains pending.
+
 [One via beside a keepout](evidence/native-drill-search-001.json) · The old sites missed an available path. A fresh KiCad worker check and independent reload verified both nets on an owned four-layer variant with a locked keepout. Four tracks and one via preserved. Installed interaction pending.
 
 [Shared-net electrical findings](evidence/native-related-erc-001.json) · “Check ERC U1” connected both sensor errors to U1 in a fresh KiCad worker run. An IMU replay linked only its ground finding. The regulator bridge shared both reported rails. The supply errors remain open. Installed walkthrough pending.

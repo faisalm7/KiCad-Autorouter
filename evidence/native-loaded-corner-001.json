@@ -1,0 +1,139 @@
+{
+  "cases": [
+    {
+      "erc": [
+        "0 errors \u00b7 0 warnings \u00b7 0 exclusions \u00b7 4 ERC checks disabled in project",
+        "Assigned footprint doesn't match footprint filters \u00b7 footprint_filter",
+        "Four connection points are joined together \u00b7 four_way_junction",
+        "Global label only appears once in the schematic \u00b7 single_global_label",
+        "SPICE model issue \u00b7 simulation_model_issue"
+      ],
+      "native_worker_seconds": 2.9933139579952694,
+      "ratio": [
+        [
+          200,
+          0.547066402217673,
+          -0.05470663916341562
+        ],
+        [
+          2000,
+          0.2762685383587657,
+          -0.2762685330140896
+        ],
+        [
+          20000,
+          0.005470664229655578,
+          -0.05470664123820407
+        ]
+      ],
+      "recalculated_pole": 2000.0000386918916,
+      "request": "Gain J1.1 to J2.1 return J1.2 size C1 for low-pass cutoff at 2 kHz source 50 ohm load 100 kohm",
+      "summary": [
+        "What-if outside the written ranges \u00b7 target 2000 Hz versus pole 1300\u20131800 Hz.",
+        "Drawing \u00b7 C1 33n",
+        "2000 Hz   \u00b7   0.3378 V/V   \u00b7   -9.43 dB   \u00b7   -52.3\u00b0",
+        "For this cutoff \u00b7 C1 \u2248 25.490612 nF. No edit.",
+        "2000 Hz   \u00b7   0.3907 V/V   \u00b7   -8.16 dB   \u00b7   -45.0\u00b0",
+        "Low-pass \u00b7 drawing corner 1544.89 Hz \u2192 2000 Hz nominal.",
+        "With source and load attached, C1 sees 3121.83 \u03a9. C = 1/(2\u03c0fR).",
+        "At the corner, gain is 3.01 dB below the loaded passband (0.55254 V/V).",
+        "Ideal target only. Check a real part\u2019s tolerance, losses, rating and availability before editing.",
+        "Drive J1.1 through 50 \u03a9   \u00b7   Load J2.1 with 100000 \u03a9",
+        "Both use J1.2 as return. Gain is relative to the unloaded source voltage."
+      ],
+      "target_nF": "25.490612"
+    },
+    {
+      "erc": [
+        "0 errors \u00b7 0 warnings \u00b7 0 exclusions \u00b7 4 ERC checks disabled in project",
+        "Assigned footprint doesn't match footprint filters \u00b7 footprint_filter",
+        "Four connection points are joined together \u00b7 four_way_junction",
+        "Global label only appears once in the schematic \u00b7 single_global_label",
+        "SPICE model issue \u00b7 simulation_model_issue"
+      ],
+      "native_worker_seconds": 2.427414833000512,
+      "ratio": [
+        [
+          200,
+          0.4270736203567184,
+          -0.04270736212425117
+        ],
+        [
+          2000,
+          0.21567217784167517,
+          -0.21567217828900073
+        ],
+        [
+          20000,
+          0.004270736186202127,
+          -0.042707361950600604
+        ]
+      ],
+      "recalculated_pole": 1999.9999958518003,
+      "request": "Gain J1.1 to J2.1 return J1.2 size C1 for low-pass cutoff at 2 kHz source 50 ohm load 10 kohm",
+      "summary": [
+        "What-if outside the written ranges \u00b7 load 100000\u20131000000 \u03a9, target 2000 Hz versus pole 1300\u20131800 Hz.",
+        "Drawing \u00b7 C1 33n",
+        "2000 Hz   \u00b7   0.3034 V/V   \u00b7   -10.36 dB   \u00b7   -45.3\u00b0",
+        "For this cutoff \u00b7 C1 \u2248 32.652585 nF. No edit.",
+        "2000 Hz   \u00b7   0.305 V/V   \u00b7   -10.31 dB   \u00b7   -45.0\u00b0",
+        "Low-pass \u00b7 drawing corner 1978.94 Hz \u2192 2000 Hz nominal.",
+        "With source and load attached, C1 sees 2437.1 \u03a9. C = 1/(2\u03c0fR).",
+        "At the corner, gain is 3.01 dB below the loaded passband (0.43134 V/V).",
+        "Ideal target only. Check a real part\u2019s tolerance, losses, rating and availability before editing.",
+        "Drive J1.1 through 50 \u03a9   \u00b7   Load J2.1 with 10000 \u03a9",
+        "Both use J1.2 as return. Gain is relative to the unloaded source voltage."
+      ],
+      "target_nF": "32.652585"
+    },
+    {
+      "ratio": [
+        [
+          2000,
+          0.4577776393600793,
+          -0.04577776296333245
+        ],
+        [
+          20000,
+          0.23117771269158374,
+          -0.2311777077795725
+        ],
+        [
+          200000,
+          0.0045777765842837164,
+          -0.04577776487016164
+        ]
+      ],
+      "recalculated_pole": 20000.000424955444,
+      "replay": "ML-HPA4 saved KiCad exports, 61 warnings and 4 disabled ERC checks, active parts isolated at stated terminals",
+      "request": "Isolated gain from U402.6 to U403.3 return C419.2 estimate C419 for a low pass corner at 20 kHz source 50 ohm load 100 kohm",
+      "summary": [
+        "Active devices replaced by the stated source and load. Ideal return.",
+        "0 errors \u00b7 61 warnings \u00b7 0 exclusions \u00b7 4 ERC checks disabled in project",
+        "Drawing \u00b7 C419 2.2nF",
+        "20000 Hz   \u00b7   0.4581 V/V   \u00b7   -6.78 dB   \u00b7   -7.7\u00b0",
+        "For this cutoff \u00b7 C419 \u2248 16.169366 nF. No edit.",
+        "20000 Hz   \u00b7   0.3269 V/V   \u00b7   -9.71 dB   \u00b7   -45.0\u00b0",
+        "Low-pass \u00b7 drawing corner 146994 Hz \u2192 20000 Hz nominal.",
+        "With source and load attached, C419 sees 492.15 \u03a9. C = 1/(2\u03c0fR).",
+        "At the corner, gain is 3.01 dB below the loaded passband (0.46236 V/V).",
+        "Ideal target only. Check a real part\u2019s tolerance, losses, rating and availability before editing.",
+        "Drive U402.6 through 50 \u03a9   \u00b7   Load U403.3 with 100000 \u03a9",
+        "Both use C419.2 as return. Gain is relative to the unloaded source voltage."
+      ],
+      "target_nF": "16.169366"
+    }
+  ],
+  "limits": "Local read-only answers, 0 model calls. Worker and saved export evidence only. No installed walkthrough, component tolerances, active loading or hardware signoff. Revision initially held before dispatch on memory pressure.",
+  "ngspice": {
+    "image": "250054ecb62f93c869e976d428f84acc34dd4daabfe42b875c702f3077ef6be3",
+    "max_absolute_complex_error": 1.6653345369377348e-16,
+    "messages": [
+      "stderr Warning: can't find the initialization file spinit."
+    ],
+    "samples": 9,
+    "seconds": 0.06823812500806525
+  },
+  "scope": "268. Derive a nominal C or L for an explicit loaded first-order cutoff, no edits. Existing Gain question or explicit Isolated gain only. Require exactly one reactive part on the verified path, named terminals and return, positive source and load, and a structural low/high-pass response. Refuse feed-through, multiple storage elements, unknown modes, out-of-range inputs, edits and undermined identities. Compare the calculated and drawing gains using the shared nodal model. Qualify textbook series/shunt RC/RL, a new 2 kHz request on FilteredInput at 50 ohms and 100k, revised 10k load, and 20 kHz on ML-HPA4 with the active terminals explicitly isolated. Verify proposed rounded values against independent ngspice in our sandbox, with absolute complex ratio error below 1e-8, retaining warning and disabled-check counts. No hardware, edits, automatic component purchase or live distribution.",
+  "source": "f52a8c73c18a5972afb717b9a706dabbd4a9040c"
+}
