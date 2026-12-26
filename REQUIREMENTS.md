@@ -1,5 +1,7 @@
 # Requirements and release gates
 
+[Diagnose pin exchanges](evidence/native-pin-exchange-001.json) · Use stable participant identities on both nets. Locate both mismatches, retain other findings and never choose the intended wiring automatically.
+
 [Join the sheet and board answer](evidence/native-linked-journey-001.json) · Require the same original and current contact IDs before adding measured paths and a separate match for the far net. Withhold after source or evidence changes. Keep unrelated warnings, unmeasured paths and resistive boundaries visible.
 
 [End-to-end path differences](evidence/native-tapped-pair-001.json) · Require an explicit peer and limit, shared endpoints and a unique tree on one face. Report ambiguous bounds as unresolved. Separate path length from branch copper and electrical requirements.

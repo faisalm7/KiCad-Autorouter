@@ -1,0 +1,124 @@
+{
+  "after": "J2.1 and J2.2 have reversed assignments.\nSchematic \u00b7 J2.1 on ROUTE_A, J2.2 on ROUTE_B.\nPCB \u00b7 J2.1 on ROUTE_B, J2.2 on ROUTE_A.\nCheck the pinout and intended wiring before synchronizing.\n0 errors \u00b7 12 warnings \u00b7 0 exclusions \u00b7 4 ERC checks disabled in project\nThe current configuration does not include the footprint library '' \u2014 Symbol J1 [Dual]\n2 differences with the saved PCB. Review before updating.",
+  "anchors": [
+    {
+      "number": "1",
+      "pin_uuid": "8b3668aa-2026-5d1d-87d1-33b09fd47623",
+      "reference": "J2",
+      "symbol_uuid": "3e70a59e-1b79-5de1-922f-17b475eb7648"
+    },
+    {
+      "number": "2",
+      "pin_uuid": "2f75dbe8-80b3-529a-ad60-2726f4afa9ff",
+      "reference": "J2",
+      "symbol_uuid": "3e70a59e-1b79-5de1-922f-17b475eb7648"
+    }
+  ],
+  "before": "Compare J2.1 and J1.1. They share a net only on the open sheet.\n0 errors \u00b7 12 warnings \u00b7 0 exclusions \u00b7 4 ERC checks disabled in project\nThe current configuration does not include the footprint library '' \u2014 Symbol J1 [Dual]\n2 differences with the saved PCB. Review before updating.",
+  "level": "Original schematic and KiCad 10.0.8 export. Deliberate PCB fault in a detached test only. Native DRC including schematic parity on both, and shared worker diagnostics. No installed screen or edit claim.",
+  "limit": "Embedded fixture lacks a verifiable shipped library. Delivery remains closed. No editor update while the earlier draft remains open. Stock CLI was used for diagnostic parity only. No external calls.",
+  "linked_lookup_check": {
+    "case": "Prior Ethernet task. Controlled launch with the real sandbox worker and pinned netlist. No on-screen timing.",
+    "controlled": [
+      "launcher process boundary",
+      "startup signature",
+      "state root",
+      "python and app locations",
+      "selected object"
+    ],
+    "original_unchanged": true,
+    "through_worker_seconds": 1.189970417006407
+  },
+  "native": {
+    "exit_codes": [
+      5,
+      5
+    ],
+    "ignored": [
+      {
+        "description": "Track endpoint not centered on via",
+        "key": "track_not_centered_on_via"
+      },
+      {
+        "description": "Tuning profile track geometries",
+        "key": "tuning_profile_track_geometries"
+      }
+    ],
+    "parity": [
+      {
+        "description": "Pad net (ROUTE_B) doesn't match net given by schematic (ROUTE_A)",
+        "items": [
+          {
+            "description": "Pad 1 [ROUTE_B] of J2 on F.Cu",
+            "pos": {
+              "x": 26.0,
+              "y": 9.175
+            },
+            "uuid": "6c0b4acc-1c9c-516f-a326-f06bf1de5824"
+          }
+        ],
+        "severity": "error",
+        "type": "net_conflict"
+      },
+      {
+        "description": "Pad net (ROUTE_A) doesn't match net given by schematic (ROUTE_B)",
+        "items": [
+          {
+            "description": "Pad 2 [ROUTE_A] of J2 on F.Cu",
+            "pos": {
+              "x": 26.0,
+              "y": 10.825
+            },
+            "uuid": "5df5498e-3e21-58c2-9122-1a21ef0262f3"
+          }
+        ],
+        "severity": "error",
+        "type": "net_conflict"
+      }
+    ],
+    "reports": {
+      "fault": "c0f99db17533e63fa42a729c2b0dc370b3549dd7eff4ecdff8c6dd188c6873d5",
+      "original": "9d14ef5c34540d5a60b2fb31a3c861b216f64b196b52c0f34583161bb543ea6b"
+    },
+    "retained": [
+      {
+        "description": "Text height out of range (board setup constraints silk text height min height 0.8000 mm; actual 0.7000 mm)",
+        "items": [
+          {
+            "description": "PCB text 'Owned ordinary geometry task' on F.Silkscreen",
+            "pos": {
+              "x": 20.0,
+              "y": 3.0
+            },
+            "uuid": "3bd0eb3b-4351-52b9-9d2c-c24a9ed26e78"
+          }
+        ],
+        "severity": "warning",
+        "type": "text_height"
+      }
+    ],
+    "unconnected": 2
+  },
+  "normal": "Eight unchanged assignments. Only J2 reversed in the controlled copy. Six other assignments unchanged. Stale board pair withheld.",
+  "original": "0 errors \u00b7 12 warnings \u00b7 0 exclusions \u00b7 4 ERC checks disabled in project\nThe current configuration does not include the footprint library '' \u2014 Symbol J1 [Dual]\nSaved PCB \u00b7 8 pad assignments match.",
+  "pcb": [
+    "J2.1 and J2.2 have reversed assignments.\nSchematic \u00b7 J2.1 on ROUTE_A, J2.2 on ROUTE_B.\nPCB \u00b7 J2.1 on ROUTE_B, J2.2 on ROUTE_A.\nCheck the pinout and intended wiring before synchronizing.",
+    "The open PCB and snapshot netlist disagree. Check these pins before updating the PCB.",
+    "Only on the schematic net \u00b7 J2.1",
+    "Only on the PCB net \u00b7 J2.2"
+  ],
+  "pins": {
+    "owned-placement-ordinary.kicad_pcb": "3b70e68cd1ebdc81e5e747efad5a2b2f95c5946aa150f1c98922fc2abb325068",
+    "owned-placement-ordinary.kicad_pro": "12b6713ee09ebd4345efa3fc2841c4879af6c3085b1a7c0cd3153aefdb0e9989",
+    "owned-placement-ordinary.kicad_sch": "79ed76c28d7969535966d52c89d22ab9786a2be5f97418b9f7aefda6a1e64c9c"
+  },
+  "related_build": {
+    "checks": "Native pane controls and attached transaction regression passed before the worker-only pin change. No replacement of active edition 246.",
+    "compiled": {
+      "eeschema": "e25f4c61640258b18004a9182aeab5a256809830e870eb82641a518f76ac43d4",
+      "pcbnew": "d53d94e3f77e7ecac954f651e6d7f8c011c15e9e4079bccf8a11ea00a8964a1a"
+    }
+  },
+  "scope": "256 \u00b7 Can a pin question in a snapshot and Check sheet on an existing design identify the same two reversed pin assignments before synchronizing? One deliberately controlled two-pin fault only. Use the existing owned general board, first verify the unchanged pin baseline. On one disposable copy exchange exactly two assignments on a single package. Require a stable participant from another package on each net, equal verified ownership and no polarity or repair direction inference. Preserve all warnings. Reject unsupported, partial, repeated, stale and pure rename cases. Do not edit any source or infer that either file is right. No inference, hidden changes or new edition.\nOwned project J2.1 and J2.2 on ROUTE_A and ROUTE_B. Keep J1, J3 through J6 and all retained copper as controls. Read fresh export and ERC electronically against the original. Only in-memory isolated assignments differ. No design output or electrical pass.\n",
+  "source": "fb056631ed8db8555438732aabdc9c2b70557f05"
+}

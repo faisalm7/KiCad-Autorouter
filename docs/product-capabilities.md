@@ -1,5 +1,7 @@
 # Copperpath from design brief to delivery
 
+[Check connector assignments](../evidence/native-pin-exchange-001.json) · Diagnostic worker verification. A reciprocal two-pin mismatch now shows both schematic and board assignments before synchronization. It cannot decide which drawing is correct. No automatic rewiring.
+
 [From pin assignment to measured copper](../evidence/native-linked-journey-001.json) · Worker and native files. One sheet lookup can explain the saved page and measured tracks from a named pad. For a verified resistor leading to a capacitor and input, show each side separately. The PCB evidence cannot validate an electrical design. Installed editor verification pending.
 
 [Check two paths with side arms](../evidence/native-tapped-pair-001.json) · Source only. Select a pad on one of two shared components and ask “Check length within 3.45 mm of /TXN”. This is an illustrative test limit. Show both endpoints and what lies off each path, excluding any branch length.

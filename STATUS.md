@@ -1,5 +1,7 @@
 # Current state
 
+[Reversed assignments](evidence/native-pin-exchange-001.json) · Both workers now name the same two pins and show the conflicting net names. KiCad independently flagged J2.1 and J2.2 on a detached fault copy. Delivery remains blocked. Both editor builds and native controls passed. The update waits for the previous draft to be safe.
+
 [One pad question](evidence/native-linked-journey-001.json) · Shared worker and native file checks passed. Glasgow J3.1 to R59.2 measures 17.285 mm and R59.1 to U12.8 measures 3.355 mm. The check flags the off-centre bend at C90.2. KiCad 10.0.8 now independently confirmed the Ethernet assignments and previous geometric result. Older admission holds below remain historical. Installed screen check still open.
 
 [Compare tapped nets](evidence/native-tapped-pair-001.json) · The Ethernet paths between the shared packages differ by 3.372 mm. Comparing all drawn copper gives 3.503 mm. Worker checked on original coordinates with controlled file syntax. Native checks pending.
