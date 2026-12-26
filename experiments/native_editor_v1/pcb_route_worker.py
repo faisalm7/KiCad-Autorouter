@@ -675,8 +675,12 @@ def _straight_spacing(left, right):
     return rows
 
 
-def _outer_layer_span(tree, layers):
-    """Explicit simple stack only. F.Cu to B.Cu includes both copper foils, excludes masks."""
+def _layer_spans(tree, layers):
+    """KiCad 10.0.8 BOARD_STACKUP::GetLayerDistance, explicit single-ply rows only.
+
+    At the start and end of a traversal, count outer copper in full and inner
+    copper at half thickness (integer nm). Do not estimate missing dielectrics.
+    """
     try:
         stack = sexpr.one(sexpr.one(tree, 'setup'), 'stackup')
         rows = sexpr.children(stack, 'layer')
@@ -684,7 +688,7 @@ def _outer_layer_span(tree, layers):
         first, last = names.index('F.Cu'), names.index('B.Cu')
         if last-first != 2*(len(layers)-1) or len(set(names)) != len(rows):
             return None
-        total = 0
+        thicknesses = []
         for i, row in enumerate(rows[first:last+1]):
             kind = pcb._value(row, 'type')
             name = sexpr.unquote(row[1])
@@ -697,21 +701,57 @@ def _outer_layer_span(tree, layers):
             if ('addsublayer' in row or sexpr.children(row, 'addsublayer') or not field
                     or len(field) != 2 or not 0 < (thickness := _nm(field[1])) <= 10_000_000):
                 return None
-            total += thickness
-        return total * 1000 if total else None
+            thicknesses.append(thickness)
+        spans = {}
+        for i in range(0,last-first,2):
+            for j in range(i+2,last-first+1,2):
+                start = thicknesses[i] if i==0 else thicknesses[i]//2
+                stop = thicknesses[j] if j==last-first else thicknesses[j]//2
+                a,b = names[first+i],names[first+j]
+                spans[a,b] = spans[b,a] = 1000*(start + sum(thicknesses[i+1:j]) + stop)
+        return spans
     except (ValueError, IndexError, TypeError, AttributeError):
         return None
 
 
-def _outer_transitions(lines, vias, pads):
-    """Require exactly one incident stroke on each outer layer at every via."""
-    if any(pad[2] != 'smd' for _,pad,_ in pads):
-        return False
+def _vertical_links(lines, vias, pads, spans):
+    """Only two unambiguous landings. A fork on one face is not an extra traversal."""
+    if not spans or any(pad[2] != 'smd' for _,pad,_ in pads):
+        return None
+    links = []
     for via in vias:
         point = _measured_via(via)[0]
-        if sorted(layer for layer,a,b,_ in lines if point in (a,b)) != ['B.Cu','F.Cu']:
-            return False
-    return True
+        sides = set()
+        for layer,a,b,_ in lines:
+            if point in (a,b):
+                sides.add(layer)
+            elif _on_line(point,a,b):
+                return None
+        if len(sides)!=2:
+            return None
+        a,b = sorted(sides)
+        if (a,b) not in spans:
+            return None
+        links.append(((a,point),(b,point),spans[a,b]))
+    return links
+
+
+def _path_rise(net, lines, labels, links, group, measure):
+    """Reopen the proven tree at each via. Count only the layers used by this path."""
+    if links is None:
+        return None
+    _,anchor,paths = group
+    edges = _trace_graph(lines, net=net, terminals=labels.values(), centers=set())
+    for u,v,height in links:
+        edges[net,u].append((v,height))
+        edges[net,v].append((u,height))
+    result = {}
+    for pin,(flat,hops) in paths:
+        chain = measure._chain(edges, net, labels[anchor], labels[pin])
+        if not chain or chain[0]<flat or not 0<=chain[1]-hops<=len(links):
+            return None
+        result[pin] = chain[0]-flat
+    return result
 
 
 def _zone_intervals(a, b, contours, guard):
@@ -1074,7 +1114,8 @@ def named_length(tree, selected, peer, limit_nm, *, selected_id=None):
             raise REFUSE(f'Check {peer}. Compare two unbranched, two-pad nets sharing at least one component.')
         split = next(iter(shared)), next(iter(endpoints-other)), next(iter(other-endpoints))
     drawn, transitions, strokes, layer_totals = set(), {}, {}, {}
-    span = _outer_layer_span(tree, layers) if peer is not None else None
+    spans = _layer_spans(tree, layers) if peer is not None else None
+    span = spans['F.Cu','B.Cu'] if spans else None
     def path(name):
         if not repeated and ((not split and packages(name) != endpoints) or len(by_net[name]) != 2):
             raise REFUSE(f'Check {name} and its spelling. Both nets need two pads on the same two components.')
@@ -1096,7 +1137,7 @@ def named_length(tree, selected, peer, limit_nm, *, selected_id=None):
         lines = [multi._straight_track(t,layers) for t in tracks]
         if repeated:
             return _branch_inventory(tree, name, pads, lines, vias, selected_id if name == selected else None,
-                                     identities, tracks, measure)
+                                     identities, tracks, measure, spans)
         chain_reading, offsets = [], {}
         _pad_paths(name, pcb._value(pads[0][1], 'uuid'), pads, lines, vias,
                    continuous=chain_reading, drawn_ends=offsets)
@@ -1127,11 +1168,12 @@ def named_length(tree, selected, peer, limit_nm, *, selected_id=None):
                             _mm(widths[0])+'–'+_mm(widths[-1])) + ' mm wide'
             strokes[name] = lines
             layer_totals[name] = per_layer
-        transitions[name] = count, _outer_transitions(lines, vias, pads) if span else False
+        links = _vertical_links(lines, vias, pads, spans)
+        transitions[name] = count, sum(edge[2] for edge in links) if links is not None else None
         return minimum, minimum+uncertainty, row
 
     if repeated:
-        return _branch_delta(path(selected),path(peer),limit_nm)
+        return _branch_delta(path(selected),path(peer),limit_nm,span)
     a,b,anchor = path(selected)
     rows, counts = [anchor], Counter()
     limit = limit_nm*1000
@@ -1168,11 +1210,19 @@ def named_length(tree, selected, peer, limit_nm, *, selected_id=None):
         summary += '\nMeasured to drawn ends inside the pads, without extending to pad centres.'
     if len({count for count, _ in transitions.values()}) > 1:
         summary += '\nDifferent via counts. The limit above is planar only.'
-        if span and all(known for _, known in transitions.values()):
-            first = a + transitions[selected][0] * span
-            second = c + transitions[peer][0] * span
-            rows.extend([f'With outer layer changes · {_span_mm(span)} per through via, including both outer foils.',
-                         f'{selected} ≈ {_span_mm(first)} · {peer} ≈ {_span_mm(second)}',
+    if span and all(rise is not None for _,rise in transitions.values()):
+        first_count, left = transitions[selected]
+        second_count, right = transitions[peer]
+        if left != right:
+            first, second = a + left, c + right
+            if left == first_count*span and right == second_count*span:
+                rows.append(f'With outer layer changes · {_span_mm(span)} per through via, including both outer foils.')
+            else:
+                rows.append(f'Layer travel · {selected} {_span_mm(left)} · {peer} {_span_mm(right)}. '
+                            'Outer faces and inner foil centres. Unused barrel excluded.')
+                if first_count == second_count:
+                    summary += '\nEqual via counts, different layer travel. The limit above is planar only.'
+            rows.extend([f'{selected} ≈ {_span_mm(first)} · {peer} ≈ {_span_mm(second)}',
                          f'Estimated difference ≈ {_span_mm(abs(first-second))}. No timing model.'])
             if (a > d and first + (b-a) < second) or (b < c and first > second + (d-c)):
                 summary += ' In the stack estimate the other path is longer.'
@@ -1641,7 +1691,7 @@ def _contact_lengths(tree, net, source, pads, edges, labels, centers):
             'Matching pin labels do not establish polarity, delay or a length target.']
 
 
-def _branch_inventory(tree, net, pads, lines, vias, selected, identities, tracks, measure):
+def _branch_inventory(tree, net, pads, lines, vias, selected, identities, tracks, measure, spans):
     """Explicit, repeated contacts on a single tree. Never combine lanes by pin order."""
     refusal = 'Select a repeated contact. Both nets need unambiguous pad-centre paths to the same two parts.'
     for fp,pad,_ in pads:
@@ -1690,7 +1740,8 @@ def _branch_inventory(tree, net, pads, lines, vias, selected, identities, tracks
             roles.add(role)
             group = _contact_paths(tree,net,name,pads,edges,labels,centers)
             if group and (not selected or name in dict(group[2])):
-                found.append((group,name))
+                links = _vertical_links(lines, vias, pads, spans)
+                found.append((group,name,_path_rise(net, lines, labels, links, group, measure)))
         return []
     _pad_paths(net, selected or pcb._value(pads[0][1],'uuid'), pads, lines, vias, contact_report=collect)
     if len(found)!=1:
@@ -1698,9 +1749,9 @@ def _branch_inventory(tree, net, pads, lines, vias, selected, identities, tracks
     return found[0]
 
 
-def _branch_delta(left,right,limit_nm):
-    (role,anchor,paths),source = left
-    (other,target,candidates),_ = right
+def _branch_delta(left,right,limit_nm,span):
+    (role,anchor,paths),source,rise = left
+    (other,target,candidates),_,peers = right
     suffix = next(k for k in ('+','-','_P','_N') if role.endswith(k))
     opposite = role[:-len(suffix)] + {'+':'-', '-':'+', '_P':'_N', '_N':'_P'}[suffix]
     if (other!=opposite or len(paths)!=len(candidates)
@@ -1721,6 +1772,15 @@ def _branch_delta(left,right,limit_nm):
         summary.append(f'{contact} → {target} · {shown} · {verdict}')
         rows.append(f'{contact} → {target} · {_span_mm(distance)} · difference {shown} · {verdict}')
     summary.append('No contact pairing assumed. Excludes via depth, fills and delay.')
+    if span and rise is not None and peers is not None and (rise[source] or any(peers.values())):
+        rows.append('Estimated layer travel · outer faces and inner foil centres, excluding masks and unused barrel.')
+        rows.append(f'{source} · add {_span_mm(rise[source])} · total ≈ {_span_mm(length+rise[source])}')
+        for contact,(distance,_) in candidates:
+            adjusted = distance+peers[contact]
+            difference = abs(length+rise[source]-adjusted)
+            rows.append(f'{contact} · add {_span_mm(peers[contact])} · total ≈ {_span_mm(adjusted)} · '
+                        f'difference ≈ {_span_mm(difference)}')
+        rows.append('The limit above applies only to planar distances. Layer travel is a separate stack estimate.')
     rows.append('Each comparison uses the selected pad and one candidate. Shared paths count separately. '
                 'Pin names do not establish polarity, matched routing, timing or electrical suitability.')
     return '\n'.join(summary),rows

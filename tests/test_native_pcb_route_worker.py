@@ -336,6 +336,32 @@ class NativeRoutePolicy(unittest.TestCase):
         self.assertIn('4.900 mm', rows[0])
         self.assertIn('U2.1 ends 0.100 mm off centre',rows[0])
         self.assertIn('8.040 mm',str(rows))
+        # Two vias per net, but one net uses the first inner layer and
+        # the other uses B.Cu. Never charge both the entire barrel length.
+        layered = raw.replace('(2 "B.Cu"', '(4 "In1.Cu" signal)(6 "In2.Cu" signal)(2 "B.Cu"').replace(
+            '(thickness 1.5)', '(thickness 0.2))(layer "In1.Cu"(type "copper")(thickness 0.035001))'
+            '(layer "dielectric 2"(type "core")(thickness 1.0))'
+            '(layer "In2.Cu"(type "copper")(thickness 0.035))'
+            '(layer "dielectric 3"(type "prepreg")(thickness 0.2)').replace(
+            '(layer "B.Cu") (net "/signal")', '(layer "In1.Cu") (net "/signal")').replace(
+            line(4,(0,2),(5,2),'"B"'),
+            line(4,(0,2),(1,2),'"B"')+line(5,(1,2),(4,2),'"B"').replace('F.Cu','B.Cu')+
+            line(8,(4,2),(5,2),'"B"')+
+            ''.join(via(i,x).replace('/signal','B').replace(f'(at {x} 0)',f'(at {x} 2)')
+                    for i,x in ((21,1),(22,4))))
+        note,details = read(layered)
+        self.assertIn('Equal via counts, different layer travel',note)
+        self.assertIn('Over limit',note)
+        self.assertIn('/signal 0.505 mm · B 3.080 mm',str(details))
+        self.assertIn('Estimated difference ≈ 2.675 mm',str(details))
+        stack = route._layer_spans(sexpr.parse(layered),{'F.Cu','In1.Cu','In2.Cu','B.Cu'})
+        self.assertEqual(stack['In1.Cu','F.Cu'],252500000)
+        self.assertEqual(stack['In1.Cu','In2.Cu'],1035000000)
+        self.assertEqual(stack['B.Cu','F.Cu'],1540001000)
+        for incomplete in (layered.replace('(thickness 1.0)',''),layered.replace('1.0)','1.0 locked)'),
+                           layered.replace('(thickness 0.2)','(thickness 0.2) addsublayer')):
+            self.assertNotIn('Layer travel',str(read(incomplete)))
+            self.assertIn('Over limit',read(incomplete)[0])
         self.assertIn('0.3 mm wide',rows[0])
         self.assertIn('F.Cu · 1.700 mm',str(rows))
         for bad in [raw.replace('4.9 0','4.85 0'),raw.replace('4.9 0','4.69 0'),
@@ -870,6 +896,19 @@ class NativeRoutePolicy(unittest.TestCase):
         self.assertIn('J8.5 → U3.1',summary)
         self.assertIn('J8.4 → U3.2 · 2.000 mm · over',summary)
         self.assertIn('J8.6 → U3.2 · 1.000 mm · within',summary)
+        stack = ('(setup(stackup(layer "F.Cu"(type "copper")(thickness 0.035))'
+                 '(layer "dielectric 1"(type "core")(thickness 1.5))'
+                 '(layer "B.Cu"(type "copper")(thickness 0.035))))')
+        def change(i,y):
+            return f'(via(at 4 {y})(size 0.5)(drill 0.25)(layers "F.Cu" "B.Cu")(net "B")(uuid "{uid(i)}"))'
+        inner = raw.replace(line(14,(4,5),(4,8),'"B"'),stack+line(14,(4,5),(4,6),'"B"')+
+                            change(20,6)+line(15,(4,6),(4,7),'"B"').replace('F.Cu','B.Cu')+
+                            change(21,7)+line(16,(4,7),(4,8),'"B"'))
+        note, extra = compare(inner)
+        self.assertEqual(note,summary)
+        self.assertIn('J8.4 · add 0.000 mm · total ≈ 4.000 mm · difference ≈ 2.000 mm',extra)
+        self.assertIn('J8.6 · add 3.140 mm · total ≈ 10.140 mm · difference ≈ 4.140 mm',extra)
+        self.assertNotIn('total ≈',str(compare(inner.replace(stack,''))))
         self.assertIn('No contact pairing assumed',summary)
         self.assertIn('6.000 mm',rows[0])
         self.assertIn('too close to resolve',compare(limit=1000000)[0])
