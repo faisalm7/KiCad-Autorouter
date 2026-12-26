@@ -24,6 +24,8 @@
 
 [Circuit follow-ups](evidence/native-reference-continuity-001.json) · The local reader confirms U5 through power, reset and back. Unknown parts, unlinked pads and unsupported estimates yield no follow-up identity. Native pane pending.
 
+[Assembly conflict](evidence/native-discrepancy-impact-001.json) · Verified R3 on a shared page against the original regulator export. Preserved supply and fit holds. Corrected inspection lifetime for circuit follow-ups. Native build pending.
+
 [Analog supply](evidence/native-ferrite-path-001.json) · Motor controller VDDA reaches FB1.1. FB1.2 shares a rail with U2.2. The two nets and all three marked-open return pins remain distinct. Retained export only.
 
 [Non-plated holes](evidence/native-locator-clearance-001.json) · In an owned slot exercise, one bend instead of four shortened the proposed track from 18.73 to 16.10 mm. Native checks pending.

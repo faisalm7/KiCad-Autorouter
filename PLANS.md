@@ -10,7 +10,7 @@ The checked indicator repair and full preview framing passed. The first sensor s
 
 **Now** · Keep edition 246 and the unsent Glasgow draft intact. On normal memory pressure, check [bridging one pair](evidence/native-selected-bridge-001.json) with RETURN still open, compile both editor modules and verify staged insertion, cancellation, stale selection and native Undo. While blocked, work on high-value diagnosis and repair gaps without additional inference.
 
-1. **Understand a board.** Follow [power to reset and back](evidence/native-reference-continuity-001.json) on the same part. Require an actual saved export and refuse changed links. Resolve parts-list disagreements before assembly.
+1. **Understand a board.** Follow [power to reset and back](evidence/native-reference-continuity-001.json) on the same part. Require an actual saved export and refuse changed links. Trace [parts-list disagreements](evidence/native-discrepancy-impact-001.json) before assembly. Keep inherited supply issues visible.
 2. **Plan and check a change.** Verify both editors, the selected bridge around copper obstacles, and the remaining open connection. Preserve original rules, keepouts and unrelated edits through approval, Undo, Redo and readback.
 3. **Deliver in the native workspace.** Confirm the checked modules, install only after the old session closes, then verify visible selection, questions, revision and saved handoff. Keep the wider brief-to-manufacturing roadmap active after each checkpoint.
 

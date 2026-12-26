@@ -1,0 +1,43 @@
+{
+  "basis": "Regulator retained 152 export and unchanged source. An exact current project inside a shared sheet is required. Reader and first review checked separately, including independent literal terminal sets on both nets and the 470/1000 ratio. Existing assembly warnings and supply hold remain.",
+  "correction": "Skeptical review found 339 repeated the captured-record comparison after the phase cleared. Moved subject validation into the active inspection phase. Still needs native compilation and actual follow-up.",
+  "limits": "First literal mismatch only. Marked two-pin resistor with checked passive roles. No choice of part, fitted state, current, physical connection or manufacturing approval inferred. No fresh native export, GUI run, model or edit.",
+  "observed": {
+    "board": "37e2dee5a0e1f463560eefb0bbec308301b211f9b5f134740b88f50e3f34e5c6",
+    "contacts": [
+      [
+        [
+          "D5",
+          "2"
+        ],
+        [
+          "R3",
+          "2"
+        ]
+      ],
+      [
+        [
+          "JP1",
+          "2"
+        ],
+        [
+          "R3",
+          "1"
+        ]
+      ]
+    ],
+    "guidance": "R3.1 shares a net with JP1.2. R3.2 shares a net with D5.2. At equal nonzero voltage across R3, the PCB value implies about 0.47\u00d7 the schematic current (nominal). Assignments only. Continuity, fitted parts and operating current unverified.",
+    "headline": "R3 value \u00b7 schematic 470R \u00b7 PCB 1K. Confirm the intended value before ordering. See the affected connections in Details. Review assembly flags on JP1, TP1, TP2, TP3. Review project links in Details.",
+    "netlist": "10bef9b6f33ba7eec6ad461aecd9c4728bcefcf7eb797f41c821a557b5464c94",
+    "reader_seconds": 0.1738024160003988
+  },
+  "proof": {
+    "inspect_case.py": "11c44144d913a3e24674e8cf5750d0f501e31731f70845772842eeb127424cc5",
+    "outcome.json": "25540028cfbf325ed7825d841185a6f59d57c422494248fdf1759f60fec33a09",
+    "regression.log": "764ab38aad4bd107e0f8e40dfdc88eb17f65cd740342df265e1b32abb62588cf",
+    "result.py": "934e9401af23dbe974b3231e1b0fce592986dbe3076d0e3a807ca46dc9c80d86",
+    "scope.txt": "5714a91beda0c7c4ec36424794dbc5d1fb3c21d28db8d3273cde91591632a41f"
+  },
+  "question": "For a linked schematic and board with conflicting component values, identify the circuit affected before ordering. Use the retained 3.3V regulator job 152 with 470R vs 1K at R3. Recheck the saved export, sheet instance, nets and pads. Only a supported explicitly marked Device:R may compare nominal current at equal resistor voltage. No guess at applied voltage, tolerance, LED current, correct choice or edit. Withhold the effect for stale, inconsistent, DNP, ambiguous or unverified data. One retained design, independent literal readback and controlled negative tests. No live inference or physical claim.",
+  "source": "75bd40221c96f1e4d7877431c73fccfb9795b429"
+}

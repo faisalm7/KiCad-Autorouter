@@ -24,6 +24,8 @@
 
 [Question context](evidence/native-reference-continuity-001.json) · Bind a power or reset follow-up to its last verified subject and document. Never infer a new target from answer text. Keep pad questions tied to their selection.
 
+[Resistor conflict](evidence/native-discrepancy-impact-001.json) · Keep both labels. Require verified pin roles and both complete terminal sets before comparing equal-drop currents. Never select a replacement from the comparison.
+
 [Filtered supplies](evidence/native-ferrite-path-001.json) · Distinguish far-side connector pins from declared outputs. Preserve no-connect and unknown-pin warnings. No implicit short or supply assumption.
 
 [Mechanical clearances](evidence/native-locator-clearance-001.json) · A selected gap can avoid centered round holes and slots on either face. No screw-head assumption, added holes or whole-board eligibility change.
