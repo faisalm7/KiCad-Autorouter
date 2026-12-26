@@ -1,0 +1,10 @@
+{
+  "gates": "C++ question recognition, installed single-sheet test and stock KiCad checks pending at pressure 2. No live hierarchy support.",
+  "outcome": "20k/10k returned 1.8000 V, 40k/10k returned 3.0000 V with corresponding export. With mismatched export no nominal. Preserved the inherited warning, ignored checks and original contents. No new value proposed for 5 V. Conflicting labels, ignored label rule or errors withhold voltage.",
+  "proof": {
+    "scope.txt": "64f82afdd947a6a477fe47f3063ebe8488ed2c28f0d0339abf9dd8dec3f0c9df",
+    "unit.log": "7ec3aabb530d6e9192e2aaa8b7eda2762501954c65979c5ce211dfdcab4d6be1"
+  },
+  "scope": "Controlled Python worker with simulated netlist and ERC responses, one flat owned test sheet. No editor or model calls. Distinct from Agentpad.",
+  "source": "8e9fd75fe237afc2302ded897289818a2387aae1"
+}

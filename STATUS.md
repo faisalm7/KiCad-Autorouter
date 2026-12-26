@@ -1,5 +1,7 @@
 # Current state
 
+[Open schematic setpoint](evidence/native-open-switch-setting-001.json) · Controlled value edit changed 1.8 V to 3.0 V. Mismatched export withheld the estimate. Native build held.
+
 [Supply to setpoint](evidence/native-switch-setting-001.json) · A controlled cross-sheet query found 3.3273 V nominal. All eight independent corners fit the corrected outward interval. Stock export and UI remain pending.
 
 [Agentpad S3](evidence/native-switch-branches-001.json) · A controlled projection traced a buck input across separate USB and battery branches. Stock export held. All 166 footprints lack paths, so PCB links remain unverified.

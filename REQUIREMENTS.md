@@ -1,5 +1,7 @@
 # Requirements and release gates
 
+[Open schematic setpoint](evidence/native-open-switch-setting-001.json) · Require a fresh netlist from the same capture. Report electrical issues and disabled checks. Never translate a target into an unverified component suggestion.
+
 [Supply to setpoint](evidence/native-switch-setting-001.json) · Require component identity, switch and return topology, marked tolerances and applicable reference conditions. Refuse a voltage based only on a net label or generic symbol.
 
 [Source branches](evidence/native-switch-branches-001.json) · In a power answer, preserve alternate sources, fuse findings and open inputs. A transistor, diode or fuse never merges nets.
