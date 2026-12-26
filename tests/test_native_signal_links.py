@@ -109,8 +109,8 @@ class SignalLinks(unittest.TestCase):
     def test_mapped_return_pads_need_the_same_symbol_pad_id_and_role_in_both_boards(self):
         text = ('(kicad_pcb(footprint "Demo:Land"(property "Reference" "U1")(property "Value" "Part")'
                 f'(uuid "{uid(101)}")(path "/{uid(1)}")(sheetname "/")(sheetfile "A.kicad_sch")'
-                f'(pad "1"(uuid "{uid(201)}")(net "A")(pinfunction "VSS")(pintype "power_in+no_connect"))'
-                f'(pad "2"(uuid "{uid(202)}")(net "B")(pinfunction "VSS")(pintype "passive+no_connect"))))')
+                f'(pad "1" smd rect(uuid "{uid(201)}")(net "A")(pinfunction "VSS")(pintype "power_in+no_connect"))'
+                f'(pad "2" smd rect(uuid "{uid(202)}")(net "B")(pinfunction "VSS")(pintype "passive+no_connect"))))')
         opening = sx.parse(text)
         marks = dict(roles={'1':['VSS','power_in+no_connect'],'2':['VSS','passive+no_connect']},
                      groups=[dict(pins=['1','2'], notes=['One mark.'])])
@@ -119,6 +119,9 @@ class SignalLinks(unittest.TestCase):
         index = dict(sheets=1,components={'U1':part},assembly={'U1':assembly},marked_power={'U1':marks})
         def read(board=text, net='B', selected=uid(202)):
             return links.marked_pad_review(index,sx.parse(board),opening,net,selected)
+        def locate(board):
+            return links._inspect_marked_pin(index,sx.parse(board),opening,'U1','2')
+        self.assertEqual(locate(text),read())
         self.assertIn('2 different PCB net labels',read()[0])
         self.assertIn('U1.2 · PCB label B',read())
         self.assertIn('U1.1 · no-connect',read(net='A',selected=uid(201))[0])
@@ -129,6 +132,7 @@ class SignalLinks(unittest.TestCase):
                              ('"A.kicad_sch"','"Other.kicad_sch"'),(uid(1),uid(2))):
             with self.subTest(before=before):
                 self.assertFalse(read(text.replace(before,after)))
+                self.assertFalse(locate(text.replace(before,after)))
 
     def test_termination_requires_both_header_pins_the_passive_resistor_and_known_fit(self):
         from unittest.mock import patch

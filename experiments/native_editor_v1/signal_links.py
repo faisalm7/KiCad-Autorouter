@@ -331,12 +331,30 @@ def _linked_setting(index, pins, calculated, trees, net, controller):
                 [f'Open the source schematic and check {controller} assignment, divider, return and other drivers.'])
 
 
-def _power_overview(index, parts, pins, trees, origin):
+def _inspect_marked_pin(index, tree, baseline, key, number):
+    """A suggested location is not a selection. Check both boards before naming it."""
+    from . import pcb_route_worker as route
+    if (tree is None or baseline is None or not index.get('marked_power',{}).get(key)
+            or not re.fullmatch(r'[A-Z]{1,6}[0-9]{1,6}',key) or not re.fullmatch(r'[1-9][0-9]{0,4}',number)):
+        return []
+    try:
+        fp, = [f for f in sx.children(tree,'footprint') if route._footprint_reference(f)==key]
+        pad, = [p for p in sx.children(fp,'pad') if sx.unquote(p[1])==number]
+        net,_ = route._net_assignment(pad,route._net_codes(tree))
+        if net and pad[2] in ('smd','thru_hole'):
+            return marked_pad_review(index,tree,baseline,net,single(pad,'uuid'))
+    except (ValueError, LookupError, AttributeError, TypeError, RecursionError):
+        pass
+    return []
+
+
+def _power_overview(index, parts, pins, trees, origin, *, tree=None, baseline=None):
     """First-pass review of saved pin declarations. No net name supplies an electrical role."""
     from . import component_review as components, wire_review as wire
     roles = wire._verified_roles(index,parts,pins,trees)
     opens, open_outputs, common, drivers, unknown = [], [], [], defaultdict(list), []
     reviewed = partial = 0
+    location = []
     alternates_left = 8
     for key,contacts in sorted(pins.items()):
         if not any(kind.removesuffix('+no_connect') in ('power_in','power_out')
@@ -370,6 +388,11 @@ def _power_overview(index, parts, pins, trees, origin):
             elif kind=='power_out' and not local_only:
                 drivers[net].append((key,n))
         for group in marked.values():
+            if not opens:
+                number = group[0][0]
+                location = _inspect_marked_pin(index,tree,baseline,key,number)
+                if location:
+                    first_pad = f'{key}.{number}'
             labels = ', '.join(f'{key}.{n} {label}' for n,label in group)
             advice = list(dict.fromkeys(required[n] for n,_ in group if n in required))
             opens.append((key, f'{labels} · exported as unconnected · {page}', advice))
@@ -399,7 +422,9 @@ def _power_overview(index, parts, pins, trees, origin):
     if findings:
         key,first,_ = findings[0]
         brief = f'{len(findings)} power {"finding" if len(findings)==1 else "findings"} · saved schematic\n{first}'
-        if key and re.fullmatch(r'[A-Z]{1,6}[0-9]{1,6}',key):
+        if location:
+            brief += f'\nTry “Find pad {first_pad}”. See Details for the PCB labels.'
+        elif key and re.fullmatch(r'[A-Z]{1,6}[0-9]{1,6}',key):
             brief += f'\nAsk “What powers {key}?” to inspect the connections.'
     else:
         brief = 'No flagged pattern among reviewed pins.' if reviewed else 'No power pins verified.'
@@ -409,6 +434,8 @@ def _power_overview(index, parts, pins, trees, origin):
             'and multiple declared power outputs. An open pin may be intentional. Verify each source and return.']
     for _,note,explanation in findings:
         rows.extend((note,*explanation))
+    if location:
+        rows.extend(['Matched PCB pads · opening and current capture',*location])
     if unknown:
         rows.append('Check symbol, fit and pin details in KiCad · '+', '.join(unknown))
     if (any(len(row)>700 or not row.isprintable() for row in rows)
@@ -431,7 +458,8 @@ def snapshot_supply(sheets, staged, raw, baseline, tree, net, target, subject, o
         use_wiring = operation in ('supplies', 'overview')
         parts = wiring if use_wiring else calculated
         index = _index(staged, raw, closure, export_pins=functions,
-                       role_sources=wiring if use_wiring else None, export_parts=calculated)
+                       role_sources=wiring if use_wiring else None, export_parts=calculated,
+                       mark_power=operation=='overview' and tree is not None)
         if not _unique_page_links(trees, closure[1], index['components']):
             return unavailable, [origin]
         pins = defaultdict(dict)
@@ -441,7 +469,7 @@ def snapshot_supply(sheets, staged, raw, baseline, tree, net, target, subject, o
         if operation=='overview':
             if subject or target or net:
                 raise ValueError
-            return _power_overview(index, parts, pins, trees, origin)
+            return _power_overview(index, parts, pins, trees, origin, tree=tree, baseline=baseline)
     except (ValueError, LookupError, AttributeError, TypeError, RecursionError):
         return unavailable, [origin]
 
@@ -973,7 +1001,7 @@ def _export_sheets(staged, raw, instances):
 
 
 def _index(staged, raw, closure, *, drawing=False, setting=None, drawing_contacts=None, export_pins=None,
-           export_stamps=None, export_parts=None, order_records=None, role_sources=None, snapshot=False, passive_only=False,
+           export_stamps=None, export_parts=None, order_records=None, role_sources=None, snapshot=False, mark_power=False, passive_only=False,
            comparison_units=None):
     """Follow one-unit symbols by sheet instance and UUID, never by label alone."""
     trees, instances, paths, root_id, project = closure
@@ -1269,7 +1297,7 @@ def _index(staged, raw, closure, *, drawing=False, setting=None, drawing_contact
     # A separate part with an unresolved project label cannot establish
     # board parity. It need not hide a trace whose every terminal has an
     # unambiguous verified instance on this one sheet.
-    if (snapshot and len(instances)==1 and b'power_in+no_connect' in raw
+    if ((snapshot or mark_power) and len(instances)==1 and b'power_in+no_connect' in raw
             and project_issues=={r:'' for r in unresolved}
             and _verified_root_paths(trees[staged.name],staged.name,components)):
         from .wire_review import _marked_groups
