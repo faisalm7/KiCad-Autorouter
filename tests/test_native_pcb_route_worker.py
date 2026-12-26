@@ -902,6 +902,44 @@ class NativeRoutePolicy(unittest.TestCase):
         self.assertIn('0.507 mm · longest parallel run at this displayed gap 2.121 mm',
                       route._straight_spacing(a,b)[1])
 
+    def test_tapped_comparison_reports_drawn_centres_only_between_explicit_shared_packages(self):
+        head='(kicad_pcb(version 20260206)(layers(0 "F.Cu" signal)(2 "B.Cu" signal)(25 "Edge.Cuts" user))'
+        def part(ref,number,contacts):
+            fp=f'(footprint "Demo" (layer "F.Cu")(at 0 0)(property "Reference" "{ref}")(uuid "{uid(number)}")'
+            for n,net,x,y in contacts:
+                fp+=(f'(pad "{n}" smd roundrect(size 0.8 0.5)(roundrect_rratio 0.25)(at {x} {y})'
+                     f'(layers "F.Cu")(net "{net}")(uuid "{uid(n)}"))')
+            return fp+')'
+        first=part('U1',21,[(1,'A',0,0),(2,'B',0,5)])
+        last=part('J2',22,[(3,'A',4,0),(4,'B',5,5)])
+        taps=part('R3',23,[(5,'A',2,1)])+part('R4',24,[(6,'B',2,5)])
+        segments=line(10,(0.1,0),(4,0),'"A"')+line(11,(2,0),(2,1),'"A"')+line(12,(0,5),(5,5),'"B"')
+        raw=head+first+last+taps+segments+')'
+        def check(text=raw, selected=1, limit=500000, peer='B'):
+            return route.named_length(sexpr.parse(text),'A',peer,limit,selected_id=uid(selected))
+        message,notes=check()
+        self.assertIn('1.100 mm · over',message) # Total lengths differ by only 0.1 mm.
+        self.assertIn('U1.1 → J2.3 · 3.900 mm · 1.000 mm off this path to R3.5',message)
+        self.assertIn('R4.6 lies on this path',message)
+        self.assertIn('U1.1 · track end 0.100 mm off centre.',notes)
+        self.assertIn('J2.4 → U1.2',check(selected=3)[0])
+        self.assertIn('too close to resolve',check(limit=1100000)[0])
+        self.assertIn('within',check(limit=1100001)[0])
+        for selected in (2,5,6,10,80):
+            with self.assertRaises(route.REFUSE):
+                check(selected=selected)
+        with self.assertRaises(route.REFUSE):
+            check(peer=None)
+        for text in (raw.replace(uid(10),uid(11)),raw.replace(uid(1),uid(2)),raw.replace('"J2"','"U1"'),
+                     raw.replace('(width 0.3)','(width 0.6)'),raw.replace('(width 0.3)','(width 0.4)'),
+                     raw.replace('(start 0.1 0)','(start 0.6 0)'),raw.replace('F.Cu" signal','B.Cu" signal'),
+                     raw.replace('(start 2 0)','(start 2 0.1)'),raw.replace('(at 2 5)','(at 2 4)'),
+                     raw.replace('(at 0 0)','(net_tie_pad_groups "1,2")(at 0 0)'),
+                     raw[:-1]+line(15,(4,0),(2,1),'"A"')+')', raw[:-1]+line(15,(1,5),(1,6),'"B"')+')',
+                     raw[:-1]+line(15,(1,0),(3,0),'"A"')+')'):
+            with self.subTest(text=text),self.assertRaises(route.REFUSE):
+                check(text)
+
     def test_selected_repeated_pad_against_each_peer_never_infers_a_pair(self):
         raw = '(kicad_pcb(version 20260206)(layers(0 "F.Cu" signal)(2 "B.Cu" signal)(25 "Edge.Cuts" user))'
         for ref,x,items in [('U3',0,[(1,0),(2,5)]),('J8',4,[(3,0),(4,5),(5,2),(6,8)])]:

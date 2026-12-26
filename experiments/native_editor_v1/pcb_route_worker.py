@@ -1082,6 +1082,15 @@ def named_length(tree, selected, peer, limit_nm, *, selected_id=None):
 
     endpoints = packages(selected)
     repeated = bool(selected_id and peer and 3 <= len(by_net[selected]) <= 16 and 3 <= len(by_net[peer]) <= 16)
+    shared = endpoints & packages(peer) if repeated else set()
+    tapped = (repeated and len(shared)==2 and None not in shared
+              and all(len(packages(k))==len(by_net[k])==3 for k in (selected,peer)))
+    if tapped:
+        origin = next((_footprint_reference(fp) for fp,pad in by_net[selected]
+                       if pcb._value(pad,'uuid')==selected_id), None)
+        if origin not in shared:
+            raise REFUSE('Select a pad on one of the two shared components to compare only the paths between them.')
+        destination, = shared - {origin}
     if not repeated and (len(endpoints) != 2 or None in endpoints or len(by_net[selected]) != 2):
         raise REFUSE('Select a two-pad net between two distinct components. Use Net details for branches.')
     if peer is None:
@@ -1135,6 +1144,8 @@ def named_length(tree, selected, peer, limit_nm, *, selected_id=None):
         if routes[name]['arc'] or not 1 <= len(tracks) <= 256 or len(vias) > 64:
             raise REFUSE('Use Net details. This check needs straight tracks and ordinary through vias.')
         lines = [multi._straight_track(t,layers) for t in tracks]
+        if tapped:
+            return _tapped_inventory(name, pads, lines, vias, identities, tracks, origin, destination)
         if repeated:
             return _branch_inventory(tree, name, pads, lines, vias, selected_id if name == selected else None,
                                      identities, tracks, measure, spans)
@@ -1172,6 +1183,8 @@ def named_length(tree, selected, peer, limit_nm, *, selected_id=None):
         transitions[name] = count, sum(edge[2] for edge in links) if links is not None else None
         return minimum, minimum+uncertainty, row
 
+    if tapped:
+        return _tap_delta(path(selected),path(peer),limit_nm)
     if repeated:
         return _branch_delta(path(selected),path(peer),limit_nm,span)
     a,b,anchor = path(selected)
@@ -1607,9 +1620,9 @@ def _bore_tip(pad, center, lines, centers):
     return (next(iter(sides)), tip) if count == len(local) else None
 
 
-def _offset_terminal(pad, center, side, tip, lines, centers):
-    """Only a single straight stroke ending fully inside a plain rectangular SMD."""
-    if (pad[2:4] != ['smd','rect'] or tip in centers
+def _offset_terminal(pad, center, side, tip, lines, centers, *, rounded=False):
+    """Only one stroke ending fully inside a rectangular SMD's straight sides."""
+    if (pad[2]!='smd' or (pad[3]!='rect' and not (rounded and pad[3]=='roundrect')) or tip in centers
             or any(sexpr.children(pad, k) for k in ('rect_delta','padstack','drill','offset','chamfer','chamfer_ratio'))):
         return False
     # _ends_in_pad has already established the face, size and cardinal angle.
@@ -1627,6 +1640,13 @@ def _offset_terminal(pad, center, side, tip, lines, centers):
         if tip in (a,b):
             if (2*abs(tip[0]-x)+stroke >= width or 2*abs(tip[1]-y)+stroke >= height):
                 return False
+            if pad[3]=='roundrect':
+                # Require the entire cap to fit inside one central strip, clear of all corners.
+                ratio = _nm(pcb._value(pad,'roundrect_rratio'))
+                margin = (min(width,height)*ratio+999999)//1000000
+                if (not 0 <= ratio <= 500000 or (2*abs(tip[0]-x)+stroke >= width-2*margin
+                        and 2*abs(tip[1]-y)+stroke >= height-2*margin)):
+                    return False
             seen += 1
         else:
             dx, dy = (width+stroke+1)//2, (height+stroke+1)//2
@@ -1691,11 +1711,9 @@ def _contact_lengths(tree, net, source, pads, edges, labels, centers):
             'Matching pin labels do not establish polarity, delay or a length target.']
 
 
-def _branch_inventory(tree, net, pads, lines, vias, selected, identities, tracks, measure, spans):
-    """Explicit, repeated contacts on a single tree. Never combine lanes by pin order."""
-    refusal = 'Select a repeated contact. Both nets need unambiguous pad-centre paths to the same two parts.'
+def _check_tree_ids(pads, tracks, vias, identities, refusal):
     for fp,pad,_ in pads:
-        if (pad[2]!='smd' or sexpr.one(fp,'net_tie_pad_groups') or sexpr.one(fp,'variant')
+        if (sexpr.one(fp,'net_tie_pad_groups') or sexpr.one(fp,'variant')
                 or sum(sexpr.unquote(p[1]).casefold()==sexpr.unquote(pad[1]).casefold()
                        for p in sexpr.children(fp,'pad'))!=1):
             raise REFUSE(refusal)
@@ -1703,6 +1721,14 @@ def _branch_inventory(tree, net, pads, lines, vias, selected, identities, tracks
         uid = pcb._value(obj,'uuid').lower()
         if not validation.UUID.fullmatch(uid) or not uuid.UUID(uid).int or identities[uid]!=1:
             raise REFUSE(refusal)
+
+
+def _branch_inventory(tree, net, pads, lines, vias, selected, identities, tracks, measure, spans):
+    """Explicit, repeated contacts on a single tree. Never combine lanes by pin order."""
+    refusal = 'Select a repeated contact. Both nets need unambiguous pad-centre paths to the same two parts.'
+    if any(pad[2]!='smd' for _,pad,_ in pads):
+        raise REFUSE(refusal)
+    _check_tree_ids(pads, tracks, vias, identities, refusal)
     if _repeated_length(lines, measure):
         raise REFUSE(refusal)
     for i,(layer,a,b,_) in enumerate(lines):
@@ -1749,6 +1775,44 @@ def _branch_inventory(tree, net, pads, lines, vias, selected, identities, tracks
     return found[0]
 
 
+def _tapped_inventory(net, pads, lines, vias, identities, tracks, origin, destination):
+    """Two shared packages and one other terminal. Never infer the tap's purpose."""
+    refusal = f'Check {net} in Net details. Each path needs one clear tree on one outer face.'
+    if vias or any(pad[3]=='custom' for _,pad,_ in pads):
+        raise REFUSE(refusal)
+    _check_tree_ids(pads, tracks, vias, identities, refusal)
+    start, = [pcb._value(pad,'uuid') for fp,pad,_ in pads if _footprint_reference(fp)==origin]
+    target, = [label for fp,_,label in pads if _footprint_reference(fp)==destination]
+    paths = {}
+    _pad_paths(net,start,pads,lines,vias,tap_readings=paths)
+    if target not in paths:
+        raise REFUSE(refusal)
+    return paths[target]
+
+
+def _drawn_verdict(length, steps, distance, count, limit):
+    # length_pm floors each split edge by less than one picometre.
+    low = max(0,length-distance-count,distance-length-steps)
+    high = max(length+steps-distance,distance+count-length)
+    verdict = 'within' if high<=limit else 'over' if low>limit else 'too close to resolve'
+    delta = abs(length-distance)
+    shown = _span_mm(delta) if abs(delta-limit)>500000 else f'{delta/1e9:.9f} mm'
+    return shown, verdict
+
+
+def _tap_delta(left, right, limit_nm):
+    if left[0]!=right[0]:
+        raise REFUSE('Compare the two trees on the same copper face. Check their layers in Net details.')
+    shown, verdict = _drawn_verdict(*left[1],*right[1],limit_nm*1000)
+    title = f'{left[0]} · difference {shown} · {verdict} · limit {_mm(limit_nm)} mm'
+    lines = [title, left[2], right[2]]
+    notes = [item for *_,details in (left,right) for item in details]
+    if notes:
+        lines.append('Measured to drawn ends inside the pads.')
+    lines.append('Side arms excluded. No pairing or delay assumed.')
+    return '\n'.join(lines), [*lines, *notes, 'Drawn centre lines only. Check pad connections, fills and timing separately.']
+
+
 def _branch_delta(left,right,limit_nm,span):
     (role,anchor,paths),source,rise = left
     (other,target,candidates),_,peers = right
@@ -1763,12 +1827,7 @@ def _branch_delta(left,right,limit_nm,span):
     summary = [f'{source} → {anchor} · planar differences against {_mm(limit_nm)} mm']
     limit = limit_nm*1000
     for contact,(distance,count) in candidates:
-        # length_pm floors each split edge by less than one picometre.
-        low = max(0,length-distance-count,distance-length-steps)
-        high = max(length+steps-distance,distance+count-length)
-        verdict = 'within' if high<=limit else 'over' if low>limit else 'too close to resolve'
-        delta = abs(length-distance)
-        shown = _span_mm(delta) if abs(delta-limit)>500000 else f'{delta/1e9:.9f} mm'
+        shown, verdict = _drawn_verdict(length,steps,distance,count,limit)
         summary.append(f'{contact} → {target} · {shown} · {verdict}')
         rows.append(f'{contact} → {target} · {_span_mm(distance)} · difference {shown} · {verdict}')
     summary.append('No contact pairing assumed. Excludes via depth, fills and delay.')
@@ -1820,7 +1879,7 @@ def _three_pad_tree(net, edges, labels, centers, lines):
 
 
 def _pad_paths(net, selected, pads, lines, vias, arcs=(), *, continuous=None, measurements=None, drawn_ends=None,
-               contact_report=None):
+               contact_report=None, tap_readings=None):
     """Walk drawn centre lines through known joins. Ignore widths, pours and airwires."""
     from . import component_review as measure
     # Bound the point/line split and number of shortest-path queries on the UI's read path.
@@ -1916,6 +1975,9 @@ def _pad_paths(net, selected, pads, lines, vias, arcs=(), *, continuous=None, me
     total = None
     if len(pads)==3 and not (arcs or vias or contacts or tips or hole_anchors or bends):
         total = _three_pad_tree(net, edges, labels, centers, lines)
+    report_tap = (tap_readings is not None and total is not None
+                  and all(_offset_terminal(pad,_anchor_position(fp,pad),*labels[label],lines,centers,rounded=True)
+                          for fp,pad,label in pads if label in offsets))
     result = []
     for name, terminal in sorted(labels.items()):
         if name == source:
@@ -1943,6 +2005,9 @@ def _pad_paths(net, selected, pads, lines, vias, arcs=(), *, continuous=None, me
                 length += f' · {amount} off this path to {other}'
             else:
                 length += f' · {other} lies on this path'
+            if report_tap:
+                notes = [f'{k} · track end {offsets[k]} off centre.' for k in sorted(offsets)]
+                tap_readings[name] = lines[0][0], found, f'{net} · {source} → {name} · {length}', notes
         result.append(f'{name} · {length}')
     notes = []
     for name, (side, point) in sorted(tips.items()):
