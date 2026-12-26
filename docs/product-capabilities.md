@@ -1,5 +1,7 @@
 # Copperpath from design brief to delivery
 
+[Compare one pull-up change](../evidence/native-pullup-change-001.json) · In development. Select a signal pad, ask “Check pull-ups” and supply the fitted bank and electrical limits. On a miss the worker checks individual E24 alternatives against rise time and sink current. The planned Adjust inputs action keeps the other limits visible. Confirm assembly, component ratings, loading and driver specs independently.
+
 [Continue work beside the board](../evidence/native-board-next-review-001.json) · Development. Ask “Where should I pick up on this board?” to see the next appropriate review. A closed pad graph can lead to output checks. It cannot establish electrical correctness or manufacturing readiness.
 
 [One gap between two routing classes](../evidence/native-selected-rules-001.json) · In development. Select a pad or trace and choose Auto-route for a single gap. Only Default plus one explicitly dimensioned class with exact assignments. Preserve the wider clearance. The pane also has a pending local DC follow-up for changing just current or sheet resistance.

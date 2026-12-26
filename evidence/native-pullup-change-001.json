@@ -1,0 +1,23 @@
+{
+  "basis": "Each 10 k\u03a9 \u00b11%, 3.3 V, guaranteed 0.4 V low at 3 mA, 300 ns maximum. Lumped first-order step. TI SLVA689A \u00a72. Actual population, load, leakage, other paths, drive and thresholds unverified.",
+  "board": "a577ba5e2b337c9b827f3c30256161a1893da8303d278fb7db10dba4f02ea810",
+  "controls": "Passing data line, overload, no available change, ambiguous bank, schematic instance freshness, duplicate references, omitted lower-case parallel leg, local-only message. Review exposed variant and lowercase omissions. Corrected and regression tested before final replay.",
+  "method": "When either limit fails, minimize the larger worst-case fraction of the limits across one E24 replacement, unchanged spread and remaining paths. Require both to pass before reporting. Separate Decimal check with 66 digits, two threshold crossings, branch currents and 145 E24 values per branch. Timings cover selected net inspection after parsing only.",
+  "netlist": "850afceda7cefb480cb192b2ffc7dd0e59fe3a7955908e42dabea30bd47a2482",
+  "readings": {
+    "/SCL": {
+      "option": "What if only R28 were 2200 \u03a9 (E24, same spread)? The group would be 1803.279 \u03a9 nominal. Worst rise 154.3193 ns and 1.624426 mA at the low-level limit. Check fit, ratings and actual assembly before any change.",
+      "rise_ns": 154.31933162134152,
+      "sink_ma": 1.6244260789715335,
+      "source": "/SCL \u00b7 assuming +3V3 is a 3.3 V pull-up. Over limit for rise time in the ideal model. Worst rise 427.8854 ns and 0.5858586 mA at the low-level limit. Compare the alternative for R28.",
+      "worker_seconds": 0.17193491599755362
+    },
+    "/SDA": {
+      "source": "/SDA \u00b7 assuming +3V3 is a 3.3 V pull-up. Within both supplied limits in the ideal model. Worst rise 256.7313 ns and 0.5858586 mA at the low-level limit.",
+      "worker_seconds": 0.08473674999549985
+    }
+  },
+  "scope": "Development replay of the same OpenAir Max inputs under CC BY-SA 4.0. Source worker via bundled Python with real PCB and earlier stock XML. No board edit or inference.",
+  "source": "77a599031592ae0c513a9d869b8f92ef0a756b6c",
+  "unverified": "No live pane check. Adjust inputs and draft retention still need compilation and stale-state tests. This cannot determine population, power rating or bus compatibility. No component changed."
+}

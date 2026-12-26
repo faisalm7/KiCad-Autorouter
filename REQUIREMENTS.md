@@ -1,5 +1,7 @@
 # Requirements and release gates
 
+[Resistor comparison](evidence/native-pullup-change-001.json) · Keep the original failure visible. Require the complete named parallel bank and both supplied limits at tolerance extremes. Refuse variant-dependent banks. Verify Adjust inputs against the original selection, document and turn before installation claims.
+
 [Next review](evidence/native-board-next-review-001.json) · Show one ordinary review from a local readiness answer only. Recheck the live board, saved files, selection and handoff. Protect a pending draft and require fresh engineering and separate approval.
 
 [Scope of a selected gap](evidence/native-selected-rules-001.json) · Match all native routing classes and parameter owners to the saved project and both drawings. Keep prior eligibility for other operations. Reject a changed board or selection before using previous current or sheet resistance.
