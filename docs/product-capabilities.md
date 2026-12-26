@@ -1,5 +1,7 @@
 # Copperpath from design brief to delivery
 
+[Path-specific layer travel](../evidence/native-path-travel-001.json) · Worker only. For supported SMD paths with an explicit stack and two distinct layer landings per via, the details show vertical travel separately. Shared branches only contribute to the paths using them. The named tolerance still compares drawn lengths in the board plane.
+
 [Review power findings together](../evidence/native-mixed-power-001.json) · Worker replay. Check sheet and a power question can list which exported pins share the reported power nets, including a bridge whose two passive outputs sit on different nets. Verify polarity, external wiring and supply capability separately.
 
 [Planar path comparison](../evidence/native-contact-delta-001.json) · A selected contact on a simple routed tree can be compared against two to four contacts on another named net between the same packages. Worker evidence only. Excludes via depth, fill and timing.

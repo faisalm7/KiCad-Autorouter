@@ -1,5 +1,7 @@
 # Requirements and release gates
 
+[Cross-layer measurements](evidence/native-path-travel-001.json) · Check actual entry and exit layers on each path. An explicit stack supports a geometric estimate. No automatic pairing, impedance approval or time-domain claim. Worker checked. Installed results open.
+
 [Cross-reference KiCad power errors](evidence/native-mixed-power-001.json) · Report symbol and physical pin anchors together. Reject inconsistent terminal roles, preserve the full ERC and withhold export as before. Replays passed. Native pane pending.
 
 [Compare individual connector paths](evidence/native-contact-delta-001.json) · Worker verified against stock measurements. Require a specific contact, a named peer and an explicit tolerance. Report each planar difference separately. No automatic pairing or delay claim. Editor check open.

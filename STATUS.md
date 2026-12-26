@@ -1,5 +1,7 @@
 # Current state
 
+[Travel through the layer stack](evidence/native-path-travel-001.json) · An independent path calculation matched the worker on Glasgow. J1.B6 uses both through vias and adds 3.160 mm. J1.A6 and A7 stay on one face. The planar check stays separate. Compilation and the combined installation are held for memory and an open draft.
+
 **Schematic diagnosis** · [Three preserved ERC reports](evidence/native-mixed-power-001.json) checked in the worker. The regulator drawing links both bridge terminals to specific findings. The sensor still needs a confirmed cable supply and return. The IMU has an unresolved board mismatch. [Single-question pad lookup](experiments/native_editor_v1/review_gate.h) awaiting native compile. Edition 246 remains installed.
 
 **Repeated contacts** · A local check on the Glasgow snapshot found a 0.054 mm difference to A6 and 3.407 mm to B6 from A7. Only A6 fell within the example 0.25 mm limit. Installation and editor verification remain pending. [Measurements](evidence/native-contact-delta-001.json)

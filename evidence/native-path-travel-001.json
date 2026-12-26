@@ -1,0 +1,36 @@
+{
+  "board": "74ef350bc764a48f750a17e71df6bba7364e0d7fbb48d5555e94afa0b0d97c4d",
+  "case": "Can two different electrical contacts on one net incur different vertical travel, and can equally many vias hide different travel? Support separate optional stack distances on simple direct and repeated SMD pad paths with explicit copper and dielectric thicknesses. Check against the KiCad 10.0.8 layer distance convention in board_stackup.cpp and independently traced geometry in preserved Glasgow native readback, plus a synthetic four-layer case with equal via counts. Disclose which layers count. Unresolved stacks, ambiguous intersections or via connections keep planar-only evidence. Never infer timing, acceptable electrical skew, finished barrel length, pad-to-die length or polarity. Preserve the original planar verdict, including the exact 249 summary. No new model calls or CAD writes.\n",
+  "comparisons": {
+    "J1.A6": [
+      10.657397,
+      10.657397
+    ],
+    "J1.A7": [
+      10.711529,
+      10.711529
+    ],
+    "J1.B6": [
+      14.118107,
+      17.278107
+    ]
+  },
+  "controls": "Equal-count synthetic four-layer example: two transitions each, first path 0.505 mm vertical and second 3.080002 mm. Missing thickness held the estimate. Checked a fork with different traversal counts. Original planar limit preserved.",
+  "details": [
+    "J1.A7 \u2192 U1.9 \u00b7 10.712 mm in the board plane.",
+    "J1.A6 \u2192 U1.8 \u00b7 10.657 mm \u00b7 difference 0.054 mm \u00b7 within",
+    "J1.B6 \u2192 U1.8 \u00b7 14.118 mm \u00b7 difference 3.407 mm \u00b7 over",
+    "Estimated layer travel \u00b7 outer faces and inner foil centres, excluding masks and unused barrel.",
+    "J1.A7 \u00b7 add 0.000 mm \u00b7 total \u2248 10.712 mm",
+    "J1.A6 \u00b7 add 0.000 mm \u00b7 total \u2248 10.657 mm \u00b7 difference \u2248 0.054 mm",
+    "J1.B6 \u00b7 add 3.160 mm \u00b7 total \u2248 17.278 mm \u00b7 difference \u2248 6.567 mm",
+    "The limit above applies only to planar distances. Layer travel is a separate stack estimate.",
+    "Each comparison uses the selected pad and one candidate. Shared paths count separately. Pin names do not establish polarity, matched routing, timing or electrical suitability."
+  ],
+  "formula": "KiCad 10.0.8 e432beac2668303194ba2040274f9e5efe773fc0 BOARD_STACKUP::GetLayerDistance at pcbnew/board_stackup_manager/board_stackup.cpp:887. This explicit dimensional estimate does not represent the project tuning configuration.",
+  "level": "Reused Glasgow development case. Worker-only. No new editor or model call. Actual timings, installed rendering and hardware checks open.",
+  "meaning": "Per-contact planar distance and optional distance including layer travel, in mm. Independent all-pairs read from saved segments, IDs and contacts in the previous stock KiCad measurement. Four 35 \u00b5m foils and three 480 \u00b5m dielectric layers. Board thickness includes other material. No travel through masks.",
+  "source": "dd2a0739b93bb6eb8100ea690dcb258b84ef6284",
+  "stock": "ae238c218955c6354ef57aaadf627755a52828f105767b64e0a053a66156befd",
+  "summary": "J1.A7 \u2192 U1.9 \u00b7 planar differences against 0.25 mm\nJ1.A6 \u2192 U1.8 \u00b7 0.054 mm \u00b7 within\nJ1.B6 \u2192 U1.8 \u00b7 3.407 mm \u00b7 over\nNo contact pairing assumed. Excludes via depth, fills and delay."
+}
