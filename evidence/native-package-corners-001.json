@@ -1,0 +1,119 @@
+{
+  "comparison": {
+    "controls": "Old 2.40 mm and new 1.60 mm proposals reproduced exactly after correcting the closest-miss explanation.",
+    "readback": [
+      {
+        "measured": {
+          "C14": {
+            "gap_mm": 1.935004,
+            "land_nm": 379992.0,
+            "stroke_nm": 100000.0
+          },
+          "C30": {
+            "gap_mm": 1.3349298371244087,
+            "land_nm": 374994.0,
+            "stroke_nm": 100000.0
+          }
+        },
+        "span_mm": 67.810006
+      },
+      {
+        "measured": {
+          "C14": {
+            "gap_mm": 1.935004,
+            "land_nm": 380000.0,
+            "stroke_nm": 100000.0
+          },
+          "C30": {
+            "gap_mm": 1.3349298371244087,
+            "land_nm": 374994.0,
+            "stroke_nm": 100000.0
+          }
+        },
+        "span_mm": 67.810006
+      },
+      {
+        "measured": {
+          "C14": {
+            "gap_mm": 2.12897066678172,
+            "land_nm": 544993.0,
+            "stroke_nm": 265000.0
+          },
+          "C30": {
+            "gap_mm": 1.3349298371244087,
+            "land_nm": 374994.0,
+            "stroke_nm": 100000.0
+          }
+        },
+        "span_mm": 68.490005
+      }
+    ]
+  },
+  "coverage": "Existing pedal study. Geometry only on an isolated subset. Conservative corners of moving packages and stroke and every pad on the fixed package. 512 total pad limit, all prior assignments, 64 new-net transaction limit and cost bounds retained. No new nets allowed in additions.",
+  "earlier": "e763e5f06b452928aa2d82b850b859775cd4755a",
+  "earlier_result": {
+    "gaps_squared": [
+      3744240480016,
+      3744232740004
+    ],
+    "pad_distances_mm": [
+      1.935004,
+      1.935002
+    ],
+    "span_mm": 69.640006
+  },
+  "failures": "Bounding all adjacent endpoints missed the bay. Closest four unrestricted vertex offsets were all inside. Only project outward at reflex vertices, then check the full contour. First negative test misreported a distance miss as no space. Retained closest clear misses for the normal explanation.",
+  "independent": "All 20 segments enlarged by their stroke, exterior parity, 100 lands, moving boxes, poses, pad limits and 89-net spans checked independently. Original distances descriptive only. New first span still exceeds authored span. Does not establish route quality or manufacturability.",
+  "initial_refusals": [
+    "A fixed package can use up to 64 numbered surface pads.",
+    "No sampled C30 position meets this pad-distance limit. C30.1 to U9.50 \u2264 1.6 mm requested, at least 1.935002 mm apart.\nClosest eligible positions, measured between pad centres:\nC30.1 to U9.50 \u2264 1.6 mm requested, at least 1.935002 mm apart\nCheck the chosen pads, region and orientations."
+  ],
+  "intent": "Bounded isolated placement geometry from the pedal's U9, C30 and C14. Use all 100 fixed U9 pads and 89 nets at their existing pose, original library templates for the two additions, retain every assignment, and use only the already-held nets. Study region [120,78]..[143,101] mm within [119,77]..[144,102] mm. Clearance 0.10 mm. C30 0/180 and C14 -90/90. Require C30.1 to U9.50 and C14.1 to U9.20 no more than 2.40 mm by centre. Inspect authored distances and compare to independent arithmetic. No product mechanical/electrical requirements inferred. Report unsupported absolute handoff or net labels separately. A full project transfer is not attempted.",
+  "limits": [
+    "The project uses legacy 3D references. Update PCB from Schematic in KiCad to keep the existing model paths safe when adding parts.",
+    "Retained unchanged licensed project. No project-wide update, native approval, DRC, model use or physical test. Controlled template orientation and movement held on changed geometry. Stock reader and compiled interface await admission."
+  ],
+  "nets": 89,
+  "original": {
+    "gaps_squared": [
+      3525449552225,
+      1812600801908
+    ],
+    "pad_distances_mm": [
+      1.8776180528065338,
+      1.3463286381519188
+    ],
+    "span_mm": 67.524914
+  },
+  "package": "Package_QFP:LQFP-100_14x14mm_P0.5mm",
+  "proof": {
+    "native-package-corners-342/check.py": "2a15bc6d17b58789a92efc1154dee31b3b9f6337c89ebedb25e99b707b2e0b58",
+    "native-package-corners-342/corners.json": "0eb7b9b5978fbe70a53300a62577905eda63358c8c982253d2dedae25e339d8d",
+    "native-package-corners-342/edge.json": "6693c339d59c42adb679f73b333f8cc07b2b42a98d9333f1eb205d86ccfed4b4",
+    "native-package-corners-342/final.log": "6c72edd4fff234abac5d747f37b74083bae80b36ff91202cc8b075e9a5dbfc64",
+    "native-package-corners-342/held.json": "135ae6da286199fc9ec141056d85a63c1e6b7972f358077df91d9f0fade3f6af",
+    "native-package-corners-342/independent.json": "21264d34c10adf22f3208982172ab915b026211932839da9fbe3571ea43b03ab",
+    "native-package-corners-342/relief.json": "a1e9e218436e7833585c1ff1b16071282ed2a6e056a00ec3cff354a85c3d22ad",
+    "native-package-corners-342/scope.txt": "78c8b73f56cbd880166b33f0fac6f88aae67a165c915de2dd8ab066c781cdbe8",
+    "native-package-corners-342/stock.py": "3791088767f1627018ad302edc8812fba1f06817cef566d2ceb56dff1d538e45",
+    "native-package-corners-342/test-land.json": "6fefcbbd59ba6dd87d56e768269f3bef72d0ea4272cdd6e2ed8354c03d013c86",
+    "native-package-corners-342/unit.log": "83d021cdf8a8ee96e67c035b77a6a4cb52e02d53cb4213eb6fc530b7d7ba79a6",
+    "native-retained-package-341/before.json": "8bb6c747784d986347a7ae55db0507e09ffc5b98ddce68baf8836e58e5c5ead3",
+    "native-retained-package-341/proposed.json": "67ef2d7310575fb1f6d4420a75086a138d1a91807c78eda1a8704f913a9eac70",
+    "native-retained-package-341/task.txt": "efb05ef16003cb3e686f8f4596ffa649881f16664cf7ff3af055c709c250588e",
+    "native-retained-package-341/unit.log": "4d1666911e33e5c8519e516107065b580f110d870bbb049c23cf35c827bda7f8",
+    "native-retained-package-341/verified.json": "2226cf1e405d4d864c100c3ef68cac58b3eff91301026b244db5c12ecb06393b",
+    "native-retained-package-341/verify.py": "f47fc3bfda5fde0de3b23099b50d8fb1f84a0ccaa206133066b7decb941dae1a"
+  },
+  "question": "Observed gap on 341: C30.1 to U9.50 is 1.935 mm vs 1.346 authored. Hypothesis: an axis-aligned bounding rectangle incorrectly occupies a concave courtyard corner. In a second prospective proximity task, keep C14 limit, hardware, area, orientations and clearances unchanged. Ask for C30 <= 1.60 mm. A legitimate refusal is preserved. Adopt a bounded corner projection only if the old task and first-board limits remain intact and the new task meets both limits with independent proof against every pad and the complete stroked, closed courtyard. Require full board, track, via and keepout exclusion, freshness, stock comparison and final native review as before. Only for immobile dense, front-side, surface-mount packages during additions. A pose is a suggestion for registered additions only. Measure authored distances but do not assume the authored layout satisfies this exercise. No changes to source files or legacy model paths.",
+  "search_seconds": {
+    "before": 0.056722875000559725,
+    "corners": 0.06735208399186376,
+    "edge": 0.07464316600817256,
+    "held": 0.06700320899835788,
+    "proposed": 0.06670920799660962,
+    "relief": 0.06807266699615866
+  },
+  "source": "518d5c0a9960058377a78ca61472f56af9800b1f",
+  "terminals": 100
+}

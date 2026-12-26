@@ -26,6 +26,8 @@
 
 [Resistor conflict](evidence/native-discrepancy-impact-001.json) · Keep both labels. Require verified pin roles and both complete terminal sets before comparing equal-drop currents. Never select a replacement from the comparison.
 
+[Retained geometry](evidence/native-package-corners-001.json) · Count every retained terminal, prohibit new nets and remeasure any corner fit against the imported footprint, full stroked courtyard and every fixed land. Keep the existing board and protected copper.
+
 [Filtered supplies](evidence/native-ferrite-path-001.json) · Distinguish far-side connector pins from declared outputs. Preserve no-connect and unknown-pin warnings. No implicit short or supply assumption.
 
 [Mechanical clearances](evidence/native-locator-clearance-001.json) · A selected gap can avoid centered round holes and slots on either face. No screw-head assumption, added holes or whole-board eligibility change.
