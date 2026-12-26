@@ -1,5 +1,7 @@
 # Copperpath from design brief to delivery
 
+[Three-terminal path review](../evidence/native-ethernet-links-001.json) · Source only. The pad question can follow a verified two-pin resistor to a second net. Net details separates additional drawn length from the path to each pad. No fitted value, continuity or timing claim.
+
 [Path-specific layer travel](../evidence/native-path-travel-001.json) · Worker only. For supported SMD paths with an explicit stack and two distinct layer landings per via, the details show vertical travel separately. Shared branches only contribute to the paths using them. The named tolerance still compares drawn lengths in the board plane.
 
 [Review power findings together](../evidence/native-mixed-power-001.json) · Worker replay. Check sheet and a power question can list which exported pins share the reported power nets, including a bridge whose two passive outputs sit on different nets. Verify polarity, external wiring and supply capability separately.

@@ -1,0 +1,48 @@
+{
+  "before": "Saved schematic comparison unavailable. Check the sheets in KiCad.",
+  "drawn_paths": {
+    "/TXN": {
+      "far": "/VDD1A",
+      "main_mm": 12.249369042456532,
+      "marking": "49.9",
+      "off_path_mm": 0.0,
+      "offset_mm": 0.1,
+      "terminals": {
+        "J2": "R2",
+        "R4": "2",
+        "U1": "20"
+      },
+      "track_mm": 12.249369042456532
+    },
+    "/TXP": {
+      "far": "/VDD1A",
+      "main_mm": 15.621284048232292,
+      "marking": "49.9",
+      "off_path_mm": 0.131161263,
+      "offset_mm": 0.1,
+      "terminals": {
+        "J2": "R1",
+        "R3": "2",
+        "U1": "21"
+      },
+      "track_mm": 15.752445311542676
+    }
+  },
+  "files": {
+    "CERN-OHL-P-v2.txt": "6e471d647db50527d0c75ee5f1a55a74012ab177c73282bef0bdc7f6562b7ded",
+    "LICENSE.txt": "1c0148a880b898e7d6897dbb9ac903285f8d7e3f1c999c18b11be270964c48df",
+    "ethernet-pmod.bom.csv": "82162fbaf03d9d128d21ed469429a67d0e0184bc2140316e4608392c046abeb5",
+    "ethernet-pmod.kicad_pcb": "efc90b979e0c5572d768cc4f1f3b4960b98970a15965cded8890d556a35b596e",
+    "ethernet-pmod.kicad_pro": "7860af04b92a001f8eb2f14a06412c59cb627137b24e39db9cb2d01457265baf",
+    "ethernet-pmod.kicad_sch": "9e55588766c3fd9720f7db3b742fe0b9f904118673e753ccd116f3d9d8d455d9"
+  },
+  "level": "Source checks. Measured original coordinates with pad ID spelling mapped in memory. Simulated netlist derived from PCB assignments and controlled KiCad 10 field encoding for the cross-probe ONLY. No independent schematic validation yet.",
+  "license": "CERN-OHL-P-2.0",
+  "native": "Unrun. Memory pressure 2 prevented admission of schematic export and stock PCB import. Last PCB check also had load 13.374 against 8. No installation, timing or GUI claim.",
+  "reference": "Independent distance walk from original PCB endpoints, original resistor labels and BOM. Full drawn branch shown including track inside pads. A physical stub, actual fitted resistance, tolerance, transmission line performance and voltage cannot be inferred.",
+  "repository": "swetland/ethernet-pmod",
+  "revision": "a9add2332c45e6b08aac4c5f9187f12ab66ab294",
+  "scope": "New development task 253 \u00b7 Ethernet PHY handoff\nOne bounded design intake. Brian Swetland Ethernet PMOD, CERN-OHL-P v2, a9add2332c45e6b08aac4c5f9187f12ab66ab294. No project or study match in the source ledger, tracked markdown or evidence. Development only. No held-out claim. Other considered design lacks modern schematic in the listing. No additional searches.\nReview the LAN8720A transmit path to the RJ45 magnetics. (1) Identify both PHY pins, the other terminals on each path and any explicit terminations from the schematic. (2) Check pin and assigned part differences on the board. (3) Measure actual trace lengths from each transmitter to the connector including any side branches separately. State assumptions, trust and any refusal. Compare the original routing with the original design files and saved fab artifacts where possible. Do not model the cable, identify unverified part internals, assume impedance, skew tolerance, assembly or modify the engineering design. Reuse ordinary local controls, snapshot only and independent readback. All timing and cost claims depend on real installed qualification. Prioritize fixing one reusable obstacle in the journey. No hosted inference.",
+  "source": "9326370550d973a596c061e0bbc268adb8c1b718",
+  "tests": "81 routing and 46 signal controls. Conflicting far-net membership, net tie, variant and board-only rejected. No model or manual edits."
+}

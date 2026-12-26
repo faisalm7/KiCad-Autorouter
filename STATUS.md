@@ -1,5 +1,7 @@
 # Current state
 
+[Ethernet PMOD](evidence/native-ethernet-links-001.json) · A new licensed design exposed a KiCad 6 snapshot limitation. Local calculations distinguish 15.621 mm to J2.R1 from another 0.131 mm to R3.2. Controlled contact checks only. Independent KiCad export, readback and installed editor verification are pending.
+
 [Travel through the layer stack](evidence/native-path-travel-001.json) · An independent path calculation matched the worker on Glasgow. J1.B6 uses both through vias and adds 3.160 mm. J1.A6 and A7 stay on one face. The planar check stays separate. Compilation and the combined installation are held for memory and an open draft.
 
 **Schematic diagnosis** · [Three preserved ERC reports](evidence/native-mixed-power-001.json) checked in the worker. The regulator drawing links both bridge terminals to specific findings. The sensor still needs a confirmed cable supply and return. The IMU has an unresolved board mismatch. [Single-question pad lookup](experiments/native_editor_v1/review_gate.h) awaiting native compile. Edition 246 remains installed.
