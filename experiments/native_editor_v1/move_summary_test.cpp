@@ -740,15 +740,28 @@ int main( int argc, char** argv )
         sample.reference = "SENSE";
         assert( refuses() );
     }
-    assert( AddressedPadQuestion( "Where does J3.1 go on the schematic?" ) == "J3.1" );
-    assert( AddressedPadQuestion( "Where does J2.1 go?" ) == "J2.1" );
-    assert( AddressedPadQuestion( "Which sheet is U11 pin 01 on?" ) == "U11.01" );
-    assert( AddressedPadQuestion( "What connects to J2 pin 1?" ) == "J2.1" );
-    assert( AddressedPadQuestion( "Could you trace pad j1.a06?" ) == "J1.A06" );
+    assert( AddressedPadQuestion( "Where does J3.1 go on the schematic?" ).terminal == "J3.1" );
+    assert( AddressedPadQuestion( "Where does J2.1 go?" ).terminal == "J2.1" );
+    assert( AddressedPadQuestion( "Which sheet is U11 pin 01 on?" ).terminal == "U11.01" );
+    assert( AddressedPadQuestion( "What connects to J2 pin 1?" ).terminal == "J2.1" );
+    assert( AddressedPadQuestion( "Could you trace pad j1.a06?" ).terminal == "J1.A06" );
     for( const auto* bad : { "Trace pad J2", "Where does J2.1 go and route it", "Do not trace pad J2.1",
                              "What connects to J2.1 or J3.1?", "Which sheet is on", "Trace pad J2.VDD",
                              "Which sheet is this pad on?", "Where does the selected pin go on the schematic?" } )
-        assert( AddressedPadQuestion( bad ).empty() );
+        assert( AddressedPadQuestion( bad ).terminal.empty() );
+    assert( AddressedPadQuestion( "What connects to J2.1?" ).operation == PCB_PIN_SHEETS );
+    for( const char* prompt : { "Check decoupling on U9.48", "How far is the bypass cap from U9 pin 48?",
+                                 "Could you please check the bypass capacitor for u9.48?" } )
+    {
+        const auto lookup = AddressedPadQuestion( prompt );
+        assert( lookup.terminal == "U9.48" && lookup.operation == PCB_BYPASS_REVIEW );
+    }
+    const auto fill = AddressedPadQuestion( "What copper is under the net at J1.A06?" );
+    assert( fill.terminal == "J1.A06" && fill.operation == PCB_FILL_REVIEW );
+    for( const char* bad : { "Check decoupling on this supply", "Check the return path for this net",
+                             "Check decoupling for U2.3 or R4.1", "Check decoupling for U3.2 and add C1",
+                             "Check decoupling for C1", "Don't check decoupling on U3.1" } )
+        assert( AddressedPadQuestion( bad ).operation.empty() );
     assert( SnapshotPadRequest( "Please find pad J3.1" ) == "J3.1" );
     assert( SnapshotPadRequest( "Find j1.a06" ) == "J1.A06" );
     assert( SnapshotPadRequest( "Could you show pad U23 pin 12?" ) == "U23.12" );

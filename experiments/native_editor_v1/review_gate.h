@@ -218,23 +218,6 @@ inline std::string SheetTerminal( std::string_view target, bool allowPackage, bo
     return number.empty() ? std::string() : ref + "." + number;
 }
 
-// Parse only a complete local lookup. Do not implicitly redirect a question
-// about a named pin to whichever item happens to be selected.
-inline std::string AddressedPadQuestion( const std::string& request )
-{
-    if( request.size() > 128 ) return {};
-    const auto words = LocalRequestPhrase( request );
-    constexpr std::pair<std::string_view, std::string_view> forms[] = {
-        { "where does ", " go on the schematic" }, { "where does ", " go" },
-        { "which sheet is ", " on" }, { "what connects to ", "" }, { "trace pad ", "" }
-    };
-    for( auto [prefix, suffix] : forms )
-        if( words.starts_with( prefix ) && words.ends_with( suffix ) && words.size() > prefix.size() + suffix.size() )
-            return SheetTerminal( std::string_view( words ).substr( prefix.size(),
-                                  words.size() - prefix.size() - suffix.size() ), false, false );
-    return {};
-}
-
 // No target inference. Recognized but incomplete commands keep the draft.
 inline std::optional<std::string> SnapshotPadRequest( const std::string& request )
 {
@@ -886,6 +869,43 @@ inline std::string TrackQuestion( const std::string& request )
 
 inline constexpr char PCB_FILL_REVIEW[] = "Inspect adjacent zone fill";
 
+inline constexpr char PCB_BYPASS_REVIEW[] = "Check selected supply bypass";
+
+// Only a complete local question can select a pad. Never redirect an
+// addressed reading to the current selection or give it edit authority.
+struct PAD_QUESTION
+{
+    std::string terminal;
+    std::string operation;
+};
+
+inline PAD_QUESTION AddressedPadQuestion( const std::string& request )
+{
+    if( request.size() > 128 ) return {};
+    const auto words = LocalRequestPhrase( request );
+    struct FORM { std::string_view prefix, suffix; const char* operation; };
+    constexpr FORM forms[] = {
+        { "where does ", " go on the schematic", PCB_PIN_SHEETS },
+        { "where does ", " go", PCB_PIN_SHEETS }, { "which sheet is ", " on", PCB_PIN_SHEETS },
+        { "what connects to ", "", PCB_PIN_SHEETS }, { "trace pad ", "", PCB_PIN_SHEETS },
+        { "check decoupling on ", "", PCB_BYPASS_REVIEW }, { "check decoupling for ", "", PCB_BYPASS_REVIEW },
+        { "check the bypass capacitor for ", "", PCB_BYPASS_REVIEW },
+        { "how far is the bypass cap from ", "", PCB_BYPASS_REVIEW },
+        { "what copper is under the net at ", "", PCB_FILL_REVIEW },
+        { "check the return path for ", "", PCB_FILL_REVIEW },
+        { "show the fill under the net at ", "", PCB_FILL_REVIEW }
+    };
+    for( auto [prefix, suffix, operation] : forms )
+    {
+        if( !words.starts_with( prefix ) || !words.ends_with( suffix ) || words.size() <= prefix.size()+suffix.size() )
+            continue;
+        auto terminal = SheetTerminal( std::string_view( words ).substr( prefix.size(),
+                                       words.size()-prefix.size()-suffix.size() ), false, false );
+        if( !terminal.empty() ) return { std::move( terminal ), operation };
+    }
+    return {};
+}
+
 inline bool FillQuestion( const std::string& request )
 {
     if( request.size() > 128 ) return false;
@@ -903,8 +923,6 @@ inline bool FillQuestion( const std::string& request )
     }
     return false;
 }
-
-inline constexpr char PCB_BYPASS_REVIEW[] = "Check selected supply bypass";
 
 inline bool BypassQuestion( const std::string& request )
 {

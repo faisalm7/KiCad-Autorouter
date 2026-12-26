@@ -2068,8 +2068,8 @@ private:
     wxString SelectionGuidance() const
     {
         if( m_netReader && wxGetEnv( wxS( "COPPERPATH_NATIVE_COPPER_SNAPSHOT" ), nullptr ) )
-            return wxS( "Saved copy · reopen to refresh. Ask “Where does J2.1 go?” or click a pad for Net details. "
-                        "Try “What copper is under this net?”, “Check decoupling” on a front VDD pad or “Measure spacing to GND”." );
+            return wxS( "Saved copy · reopen to refresh. Ask “Where does J2.1 go?” or “Check decoupling on U1.3”. "
+                        "On a selected net, try “What copper is under this net?” or “Measure spacing to GND”." );
         if( m_netReader )
             return wxS( "Select a pad and choose Net details to see paths to other pads. Select a track for widths and layer totals. "
                         "This project exceeds Copperpath’s editing limit. These local readings include unsaved PCB changes." );
@@ -3288,7 +3288,8 @@ private:
             return;
         }
         const auto request = text.ToStdString( wxConvUTF8 );
-        const auto question = IsSchematic() ? std::string{} : AddressedPadQuestion( request );
+        const auto lookup = IsSchematic() ? PAD_QUESTION{} : AddressedPadQuestion( request );
+        const auto& question = lookup.terminal;
         if( m_findPad && m_netReader && wxGetEnv( wxS( "COPPERPATH_NATIVE_COPPER_SNAPSHOT" ), nullptr ) )
         {
             auto address = SnapshotPadRequest( request );
@@ -3325,7 +3326,7 @@ private:
         }
         if( !question.empty() )
         {
-            ShowEntryNotice( wxS( "Choose Inspect copper snapshot in Copperpath to trace this pad to the saved schematic." ) );
+            ShowEntryNotice( wxS( "Choose Inspect copper snapshot in Copperpath to locate this pad, then send the question again." ) );
             return;
         }
         if( !IsSchematic() && PullupQuestion( request ) )
@@ -5114,17 +5115,18 @@ private:
         else if( m_phase == "inspect" && !IsSchematic() && !message.starts_with( "Check pull-ups R" ) )
         {
             auto question = m_netReader ? SnapshotQuestion( message ) : std::string{};
-            const auto target = AddressedPadQuestion( message );
+            const auto lookup = AddressedPadQuestion( message );
+            const auto& target = lookup.terminal;
             if( !target.empty() )
             {
                 if( !m_netReader || !captured.selectedPad || !wxGetEnv( wxS( "COPPERPATH_NATIVE_COPPER_SNAPSHOT" ), nullptr )
                     || wxString::FromUTF8( captured.selectedPad->reference + "." + captured.selectedPad->number )
                            .CmpNoCase( wxString::FromUTF8( target ) ) )
                     throw CAPTURE_REFUSAL( "The selected pad changed. Send the pad question again." );
-                question = PCB_PIN_SHEETS;
             }
             const auto track = TrackQuestion( message );
-            message = FillQuestion( message ) ? PCB_FILL_REVIEW :
+            message = !target.empty() ? lookup.operation :
+                      FillQuestion( message ) ? PCB_FILL_REVIEW :
                       BypassQuestion( message ) ? PCB_BYPASS_REVIEW :
                       !track.empty() ? track : !question.empty() ? question :
                       PadComparisonRequest( message ) == PAD_COMPARISON_REQUEST::COMPARE ? PCB_PAD_COMPARISON : PCB_NET_INSPECTION;
