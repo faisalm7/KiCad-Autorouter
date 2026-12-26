@@ -6,6 +6,42 @@ from experiments.native_editor_v1 import component_review as review
 
 
 class ComponentReview(unittest.TestCase):
+    def test_can_branch_depends_on_actual_passive_contacts_and_pin_roles(self):
+        from collections import defaultdict
+        driver = 'U37'
+        roles = {driver:dict(zip('12345678',zip(('D','GND','VCC','R','Vref','CANL','CANH','Rs'),
+                 ('input','power_in','power_in','output','output','bidirectional','bidirectional','input'))))}
+        kinds = {driver:'Interface_CAN_LIN:SN65HVD230','R8':'Device:R','P3':'Connector_Generic:Conn_01x02'}
+        parts = {driver:dict(value='SN65HVD230',package='Package_SO:SOIC-8_3.9x4.9mm_P1.27mm'),
+                 'R8':dict(value='0k12'),'P3':dict(package='Connector_PinHeader_2.54mm:PinHeader_1x02_P2.54mm_Vertical')}
+        for ref in ('R8','P3'):
+            roles[ref] = {n:('Pin_'+n if ref=='P3' else '~','passive') for n in '12'}
+        def circuit(**paths):
+            ends = defaultdict(list)
+            pins = defaultdict(dict)
+            for ref,connections in {driver:'12345ab8',**paths}.items():
+                for i,name in enumerate(connections,1):
+                    n = str(i)
+                    pins[ref][n] = (name,*roles[ref][n])
+                    ends[name].append([ref,n])
+            return review.can_termination(driver,kinds,parts,pins,ends,roles.get)
+        self.assertIn('directly',circuit(R8='ab')['rows'][0])
+        for resistor,header in (('ax','bx'),('xb','xa')):
+            branch = circuit(R8=resistor,P3=header)
+            self.assertIn('only if',branch['rows'][0])
+            self.assertIn('120 Ω',branch['rows'][0])
+            self.assertIn('P3.1',branch['rows'][0])
+        self.assertIsNone(circuit(R8='ax',P3='xa'))
+        self.assertIsNone(circuit(R8='a2',P3='2b'))  # a supply return is also attached
+        self.assertIsNone(circuit(R8='a3'))
+        parts['P3']['package']=parts['P3']['package'].replace('1x02','1x04')
+        self.assertIsNone(circuit(R8='ax',P3='bx'))
+        kinds['P3']='Device:R'
+        parts['P3']['value']='60'
+        self.assertIsNone(circuit(R8='ab',P3='ba'))
+        roles[driver]['6']=('CANH','bidirectional')
+        self.assertIsNone(circuit(R8='ab'))
+
     def test_matrix_example_requires_a_known_setting_and_scan(self):
         setting = dict(gcc=64, scaling=255, pwm=181, switches=9)
         peak, average = review.matrix_currents('10k', **setting)

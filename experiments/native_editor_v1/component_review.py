@@ -1151,6 +1151,82 @@ def matrix_currents(marking, *, gcc, scaling, pwm, switches):
     return peak, peak * duty * Fraction(pwm,256)
 
 
+def can_termination(ref, kinds, assembly, terminals, nets, roles):
+    """Identify one physical resistor path. No implied state, protocol or external load."""
+    driver = assembly[ref]
+    if (kinds.get(ref) != 'Interface_CAN_LIN:SN65HVD230' or driver['value'] != 'SN65HVD230'
+            or driver['package'] != 'Package_SO:SOIC-8_3.9x4.9mm_P1.27mm'):
+        return None
+    # TI SN65HVD230 pin functions, D package. Pins 6 and 7 are I/O.
+    expected = dict(zip('12345678',('D','GND','VCC','R','Vref','CANL','CANH','Rs')))
+    labels = roles(ref)
+    pins = terminals[ref]
+    if (not labels or set(pins)!=set(expected) or {n:f for n,(f,t) in labels.items()}!=expected
+            or any(labels[n][1]!='bidirectional' for n in ('6','7'))):
+        return None
+    high, low = pins['7'][0], pins['6'][0]
+    if (len({high,low,pins['2'][0],pins['3'][0]})!=4
+            or any(len(nets[node])>32 for node in (high,low))
+            or any(pins[n][0] in (high,low) for n in ('1','4','5','8'))):
+        return None
+
+    def passive(key, library):
+        return (kinds.get(key)==library and set(terminals[key])=={'1','2'}
+                and (functions := roles(key)) and set(functions)=={'1','2'}
+                and all(t=='passive' for _,t in functions.values()))
+
+    paths = []
+    for start,finish in ((high,low),(low,high)):
+        for leg,near in nets[start]:
+            if not passive(leg,'Device:R') or near not in ('1','2'):
+                continue
+            far = '1' if near=='2' else '2'
+            middle = terminals[leg][far][0]
+            if middle==start:
+                continue
+            branch = [(leg,near,far)]
+            if middle!=finish:
+                if len(nets[middle])!=2 or [leg,far] not in nets[middle]:
+                    continue
+                (link,n), = (pair for pair in nets[middle] if pair!=[leg,far])
+                if (not passive(link,'Connector_Generic:Conn_01x02') or n not in ('1','2')
+                        or any(roles(link)[k][0]!='Pin_'+k for k in ('1','2'))
+                        or not re.fullmatch(r'Connector_PinHeader_([0-9]{1,2}[.][0-9]{2})mm:'
+                                            r'PinHeader_1x02_P\1mm_(?:Vertical|Horizontal)',assembly[link]['package'])):
+                    continue
+                other = '2' if n=='1' else '1'
+                if terminals[link][other][0]!=finish:
+                    continue
+                branch.append((link,n,other))
+            elif start==low:
+                continue  # A direct resistor was already visited from CANH.
+            paths.append((start,finish,middle,branch))
+    if len(paths)!=1:
+        return None
+    start,finish,middle,branch = paths[0]
+    names = list(dict.fromkeys([high,low,middle]))
+    if any(len(nets[k])>32 or any(r not in kinds for r,_ in nets[k]) for k in names):
+        return None
+    leg, near, far = branch[0]
+    value = _ohms(assembly[leg]['value'])
+    if not value or not Fraction(1,1000) <= value <= 10**7:
+        return None
+    marking = f'{float(value):.9g} Ω'
+    begin,end = ('7 CANH','6 CANL') if start==high else ('6 CANL','7 CANH')
+    path = f'{ref}.{begin} → {leg}.{near} → {leg}.{far}'
+    if len(branch)==2:
+        link,n,other = branch[1]
+        title = f'{leg} · {marking} between CANH and CANL only if {link}.{n} and {link}.{other} are bridged.'
+        path += f' → {link}.{n} ⇢ {link}.{other} (conditional)'
+    else:
+        title = f'{leg} · {marking} drawn directly between CANH and CANL.'
+    notes = [title,path+f' → {ref}.{end}',
+             'This branch only. Fitted parts and jumper state are unknown.',
+             'Check the cable impedance and both ends of the bus. Other nodes and the total load are unknown.']
+    return dict(nodes=names, refs=[ref,*(k for k,_,_ in branch)], rows=notes,
+                functions=expected, pin_types={k:t for k,(_,t) in labels.items()})
+
+
 def matrix_setting(ref, kinds, assembly, terminals, nets, roles):
     """Locate a populated current-setting branch by pin census, independent of net names."""
     part = assembly[ref]

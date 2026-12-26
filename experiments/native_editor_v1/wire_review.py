@@ -1392,6 +1392,9 @@ def _saved_question(text):
         if query in ('CHECK PARTS BEFORE ORDERING', 'CHECK ORDER FIELDS', 'COMPARE BOM FIELDS'):
             return 'orders'
         ref = r'([A-Z]{1,6}[0-9]{1,6})'
+        if found := re.fullmatch(rf"(?:CHECK (?:THE )?CAN TERMINATION (?:AT |ON |FOR )?{ref}|"
+                                 rf"HOW IS {ref}'S CAN BUS TERMINATED|IS THE CAN BUS AT {ref} TERMINATED)",query):
+            return ('termination',next(filter(None,found.groups())))
         if found := re.fullmatch(rf"(?:WHAT SETS (?:THE )?LED CURRENT (?:ON|FOR) {ref}|"
                                  rf"WHAT SETS {ref}(?:'S)? LED CURRENT|EXPLAIN {ref} LED CURRENT)",query):
             return ('led',next(filter(None,found.groups())),None)
@@ -1700,6 +1703,26 @@ def _erc_groups(report, counts, display, closure, focus, locations, related, *, 
         result.append(block('Disabled checks', 'Project settings',
                             [text(item['description'])+' · '+text(item['key']) for item in ignored]))
     return result
+
+
+def _can_review(index, boards, ref):
+    from . import signal_links as sl
+    case = index.get('can_links',{}).get(ref)
+    if not case:
+        return [dict(title=f'Check the CAN branch at {ref}',note='No verified termination path.',
+                     rows=['This check supports an SN65HVD230 with separate bus lines and one resistor, directly or via a two-pin header.',
+                           'Other circuits, split terminations and ambiguous branches require manual review.',
+                           *sl._other_symbols(index)],joined=False)]
+    notes = [*case['rows'][1:], *sl._other_symbols(index)]
+    board = 'Schematic only. Compare the PCB pins separately.'
+    if len(boards)==1:
+        try:
+            sl.termination_members(index,boards[0],boards[0],case)
+        except (ValueError,LookupError,TypeError,AttributeError):
+            board = 'PCB match held. Compare both lines, the branch pins and the component values.'
+        else:
+            board = 'Saved PCB assignments match this branch. Routed continuity is unchecked.'
+    return [dict(title=case['rows'][0],note=board,rows=notes,joined=False)]
 
 
 def _led_review(index, boards, ref, codes):
@@ -2449,30 +2472,37 @@ def check_hierarchy(project, result, request, job, cli, *, part=False, board_evi
                     or provenance.read_bytes(member,check.OUTPUT_LIMIT) != content):
                 raise ValueError('A sheet changed or opened. Close the project and reopen the map.')
 
-    electrical = part and question[0] in ('erc','gain','isolated','led')
+    electrical = part and question[0] in ('erc','gain','isolated','led','termination')
 
     def read(staged, report, read_erc=None):
-        if electrical and question[0] in ('erc','led'):
+        if electrical and question[0] in ('erc','led','termination'):
             led = question[0]=='led'
+            bus = question[0]=='termination'
             groups = []
             linked = None
             try:
-                linked = sl._index(staged, report, closure, snapshot=led)
+                linked = sl._index(staged, report, closure, snapshot=led or bus)
             except (KeyError, TypeError, IndexError, ValueError, AttributeError):
                 # A multi-unit or unassigned symbol can prevent component linking.
                 # Still require the same native export identity for a report-only view.
                 sl._export_sheets(staged, report, closure[1])
                 locations = {}
+                if bus:
+                    groups.append(dict(title='Termination check held', joined=False,
+                                       note='Cannot verify schematic pin identities.',
+                                       rows=['Review the electrical findings below.']))
                 if led:
                     groups.append(dict(title='Current estimate held', joined=False,
                                        note='Cannot verify the schematic identities. Check the exported pins in KiCad.',
                                        rows=['Review the electrical findings below.']))
             else:
+                if bus:
+                    groups = _can_review(linked, boards, question[1])
                 if led:
                     groups = _led_review(linked, boards, *question[1:])
                 locations = {(r,c['path'].rsplit('/',1)[1]):c['sheet']
                              for r,c in linked['components'].items() if r not in linked['unresolved']}
-            return groups + _saved_erc(staged,read_erc(),closure,None if led else question[1],locations,
+            return groups + _saved_erc(staged,read_erc(),closure,None if led or bus else question[1],locations,
                                        source=raw,netlist=report,index=linked)
         if part and question[0] == 'gain':
             erc = _sheet_report(staged,read_erc(),closure)
@@ -2588,7 +2618,7 @@ def check_hierarchy(project, result, request, job, cli, *, part=False, board_evi
         result.pop(key, None)
     if part:
         result.update(groups=groups, lookup=fingerprint, question=request['question'])
-        if electrical and question[0] in ('erc','led'):
+        if electrical and question[0] in ('erc','led','termination'):
             result['erc_review'] = True
         elif question[0] == 'gain' and len(question)==7:
             result['gain_inputs'] = ['.'.join(key) for key in question[1:4]] + [f'{n:.4f}'.rstrip('0').rstrip('.') for n in question[4:]]
@@ -2630,7 +2660,7 @@ def saved_port_map(project, trace=None, *, native=None, question=None, sensing=N
                 or question is not None and sensing is not None):
             raise ValueError('Open a saved map before asking a question.')
         lookup = []
-        electrical = question is not None and _saved_question(question.get('question'))[0] in ('erc','gain','isolated','led')
+        electrical = question is not None and _saved_question(question.get('question'))[0] in ('erc','gain','isolated','led','termination')
 
     def export_flat(root):
         job, cli = native

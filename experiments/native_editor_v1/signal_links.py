@@ -826,6 +826,24 @@ def _index(staged, raw, closure, *, drawing=False, setting=None, drawing_contact
             index['input_branches'] = branches
     # Read only the captured sheet and its embedded pins. A project library
     # outside this snapshot cannot establish part availability or edit authority.
+    # A separate part with an unresolved project label cannot establish
+    # board parity. It need not hide a trace whose every terminal has an
+    # unambiguous verified instance on this one sheet.
+    buses = [r for r in trusted if kinds[r]=='Interface_CAN_LIN:SN65HVD230']
+    if (snapshot and len(instances)==1 and 0<len(buses)<=8
+            and _verified_root_paths(trees[staged.name],staged.name,components)):
+        from .component_review import can_termination
+        from .wire_review import _verified_roles
+        part_map = {r:(kinds[r],values[r],components[r]['path'].split('/')[-1]) for r in trusted}
+        roles = _verified_roles(index,part_map,terminals_by_part,trees)
+        for ref in buses:
+            try:
+                case = can_termination(ref,trusted,assembly,terminals_by_part,nets,roles)
+                if case and all(_linked_value(crystal_parts[key][1],False,passive=False)==assembly[key]['value']
+                                for key in case['refs']):
+                    index.setdefault('can_links',{})[ref] = case
+            except (ValueError, LookupError, TypeError, AttributeError):
+                continue
     if root_paths and snapshot:
         from .component_review import matrix_setting
         from .wire_review import _verified_roles
@@ -1463,6 +1481,33 @@ def _matrix_layout(index, tree, baseline, case):
     return rows
 
 
+def _checked_branch_fields(index, fp, key, leg):
+    actual = _assembly_fields(fp)
+    if (not actual or _uncertain_fit(fp) or actual['order_fields'] is None or actual['aliases']
+            or _linked_value(fp,False,passive=key == leg) != actual['value']
+            or actual['order_fields'] != index['assembly'][key]['order_fields']):
+        raise ValueError
+
+
+def termination_members(index, tree, baseline, case):
+    from . import pcb_route_worker as route
+    ref,leg,*links = case['refs']
+    members = _circuit_members(index,tree,baseline,case)
+    for board in (tree,) if tree is baseline else (tree,baseline):
+        for fp in sx.children(board,'footprint'):
+            key = route._footprint_reference(fp)
+            if key not in case['refs']:
+                continue
+            _checked_branch_fields(index,fp,key,leg)
+            if key in links:
+                for pad in sx.children(fp,'pad'):
+                    n = sx.unquote(pad[1])
+                    if (n not in ('1','2') or single(pad,'pintype')!='passive'
+                            or single(pad,'pinfunction') not in ('Pin_'+n,'Pin_'+n+'_'+n)):
+                        raise ValueError(UNAVAILABLE)
+    return members
+
+
 def matrix_members(index, tree, baseline, case):
     """Shared proof for PCB selection and saved schematic questions."""
     from . import pcb_route_worker as route
@@ -1473,11 +1518,7 @@ def matrix_members(index, tree, baseline, case):
             key = route._footprint_reference(fp)
             if key not in (ref,leg):
                 continue
-            actual = _assembly_fields(fp)
-            if (not actual or _uncertain_fit(fp) or actual['order_fields'] is None or actual['aliases']
-                    or _linked_value(fp,False,passive=key == leg) != actual['value']
-                    or actual['order_fields'] != index['assembly'][key]['order_fields']):
-                raise ValueError
+            _checked_branch_fields(index,fp,key,leg)
             required = case['terminal_types'] if key == ref else {'1':'passive', '2':'passive'}
             seen = set()
             for pad in sx.children(fp,'pad'):
@@ -1494,6 +1535,30 @@ def matrix_members(index, tree, baseline, case):
             if seen != set(required):
                 raise ValueError
     return members
+
+
+def termination_review(index, tree, baseline, net, selected):
+    """Verify the assignments of both data lines and the entire intermediate net."""
+    candidates = [c for c in index.get('can_links',{}).values() if net in c['nodes']]
+    if not candidates:
+        return []
+    try:
+        case, = candidates
+        members = termination_members(index,tree,baseline,case)
+        if not any(ids==[selected] for _,ids in members[net].values()):
+            return []
+        return [*case['rows'], 'Saved PCB pin assignments match on this branch. Track continuity is unchecked.',
+                *_other_symbols(index)]
+    except (ValueError,LookupError,TypeError,AttributeError):
+        return ['CAN termination held. Compare both bus lines, header pins and resistance on the PCB and schematic.']
+
+
+def _other_symbols(index):
+    other = index['unresolved']
+    if not other:
+        return []
+    return ['Other unresolved symbols · '+', '.join(other[:6])+(' …' if len(other)>6 else '')+
+            '. This is a local trace, not a whole-project match.']
 
 
 def matrix_review(index, tree, baseline, net, selected):
@@ -2108,6 +2173,10 @@ def pad_journey(index, tree, baseline, reading, selected):
     pages = compare(index,tree,baseline,reading['net'],locate_pad=selected,drawing=drawing)
     if not drawing:
         return pages
+    branch = termination_review(index, tree, baseline, reading['net'], selected)
+    if branch:
+        pages[0] += '\n'+branch[0]+' See Details.'
+        pages.extend(branch[1:])
     try:
         summary, tracks = route.linked_drawing(tree,reading,selected,drawing['near'],focus=drawing.get('focus'))
         if not summary:

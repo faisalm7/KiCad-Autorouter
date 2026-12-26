@@ -19,6 +19,32 @@ def footprint(n, net, shared=''):
 
 
 class SignalLinks(unittest.TestCase):
+    def test_termination_requires_both_header_pins_the_passive_resistor_and_known_fit(self):
+        from unittest.mock import patch
+        from experiments.native_editor_v1 import wire_review
+        raw = ('(kicad_pcb '
+               '(footprint "demo:driver" (property "Reference" "U2")(property "Value" "SN65HVD230"))'
+               '(footprint "demo:R" (property "Reference" "R9")(property "Value" "120")'
+               '(pad "1" (pintype "passive"))(pad "2" (pintype "passive")))'
+               '(footprint "demo:header" (property "Reference" "P4")(property "Value" "Enable")'
+               '(pad "1" (pintype "passive")(pinfunction "Pin_1"))'
+               '(pad "2" (pintype "passive")(pinfunction "Pin_2"))))')
+        t = sx.parse(raw)
+        refs = ['U2','R9','P4']
+        branch = dict(nodes=['a','b','c'],refs=refs,rows=['conditional','check assembly'])
+        index = dict(assembly=dict(zip(refs,map(links._assembly_fields,sx.children(t,'footprint')))),
+                     can_links={'U2':branch},unresolved=['L7'])
+        # Isolate the additional assembly checks after an otherwise matching pad census.
+        with patch.object(links,'_circuit_members',return_value={'a':{('U2','7'):('fp',['id'])}}):
+            self.assertIn('conditional',links.termination_review(index,t,t,'a','id'))
+            self.assertFalse(links.termination_review(index,t,t,'a','other'))
+            for changed in (raw.replace('Pin_2','Pin_1'),raw.replace('passive','input',1),
+                            raw.replace('(property "Value" "120")','(property "Value" "120")(property "DNF" "yes")')):
+                changed = sx.parse(changed)
+                self.assertIn('held',links.termination_review(index,changed,t,'a','id')[0])
+                self.assertIn('held',links.termination_review(index,t,changed,'a','id')[0])
+                self.assertIn('held',wire_review._can_review(index,[changed],'U2')[0]['note'])
+
     def test_ambiguous_part_and_population_notes_hold_setting(self):
         source = sx.parse('(footprint "Package" (property "Value" "10k")(property "MPN" "Order"))')
         for name in ('manufacturer_part_number','Mfr. Part #',' MPN','Manufacturer Part Number'):

@@ -69,6 +69,18 @@ class RootSignals(unittest.TestCase):
         self.assertNotIn('↔',answer())
         self.assertIn('Naming conflict',answer())
 
+    def test_selectable_can_path_is_an_inspection_not_an_edit_or_operating_state(self):
+        for message in ('Check CAN termination on U5', 'Is the CAN bus at U5 terminated?', "How is U5's CAN bus terminated?"):
+            self.assertEqual(review._saved_question(message),('termination','U5'))
+        for message in ('Is U5 terminated?', 'How is U5 terminated?', 'Is the bus terminated?', 'Is U5 terminated and powered?', 'Do not check CAN termination U5',
+                        'Bridge J4 for U5', 'Check CAN termination on U5 and U6'):
+            with self.assertRaises(ValueError):
+                review._saved_question(message)
+        idx = {'unresolved':['L1'],'can_links':{'U5':{'rows':['Conditional path','Details']}}}
+        self.assertIn('Schematic only',review._can_review(idx,[],'U5')[0]['note'])
+        self.assertIn('No verified',review._can_review(idx,[],'U8')[0]['note'])
+        self.assertIn('L1',str(review._can_review(idx,[],'U5')))
+
     def test_led_request_binds_one_operation_and_complete_register_scenario(self):
         for query in ('What sets the LED current on U7?', "What sets U7's LED current?",
                       'Explain u7 LED current'):

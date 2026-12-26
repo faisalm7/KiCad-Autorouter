@@ -1089,6 +1089,10 @@ def _run(job, config, document, lane, worker_python, *, stock_cli):
                             if cc:
                                 highlights.append(cc[0])
                                 details.extend(cc)
+                            branch = signal_links.termination_review(index, tree, baseline, net, request['identity']['target'])
+                            if branch:
+                                highlights.append(branch[0])
+                                details.extend(branch)
                             drive = signal_links.matrix_review(index, tree, baseline, net, request['identity']['target'])
                             if drive:
                                 highlights.append(drive[0])
