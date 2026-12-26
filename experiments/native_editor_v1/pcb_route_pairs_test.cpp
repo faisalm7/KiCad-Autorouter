@@ -391,3 +391,45 @@ BOOST_AUTO_TEST_CASE( BackViaConnectionRequiresItsActualTwoIslandsAndOnlyOneBack
     left->SetIsFree( true );
     BOOST_CHECK( !VerifiedSelectedGap( board, source, joined, route, witness ) );
 }
+
+BOOST_AUTO_TEST_CASE( SelectedBridgeResolvesOnlyTheTwoIsolatedFrontPads )
+{
+    using namespace COPPERPATH_NATIVE;
+    using namespace PCB_ROUTE_DETAIL;
+    BOARD board;
+    board.SetCopperLayerCount( 4 );
+    auto* line = new NETINFO_ITEM( &board, wxS( "LINE" ), 1 );
+    auto* other = new NETINFO_ITEM( &board, wxS( "OTHER" ), 2 );
+    board.Add( line );
+    board.Add( other );
+    const auto add = [&]( NETINFO_ITEM* net, int x, int y ){
+        auto fp = std::make_unique<FOOTPRINT>( &board );
+        auto* pad = new PAD( fp.get() );
+        pad->SetNumber( wxS( "1" ) );
+        pad->SetAttribute( PAD_ATTRIB::SMD );
+        pad->SetLayerSet( LSET( { F_Cu } ) );
+        pad->SetSize( PADSTACK::ALL_LAYERS, { 500000, 500000 } );
+        pad->SetPosition( { x * 1000000, y * 1000000 } );
+        pad->SetNet( net );
+        fp->Add( pad );
+        board.Add( fp.release() );
+    };
+    for( int x : { 2, 9 } )
+    {
+        add( line, x, 2 );
+        add( other, x, 6 );
+    }
+    BOOST_REQUIRE( board.BuildConnectivity() );
+    const auto original = PhysicalPartition( board, 64, true );
+    BOOST_REQUIRE_EQUAL( original.opens, 2 );
+    BOOST_CHECK( !ThroughViaEnds( board, original.pads, true ) );
+    BOOST_CHECK( !ThroughViaEnds( board, original.pads, false, "LINE" ) );
+    const auto ends = ThroughViaEnds( board, original.pads, true, "LINE" );
+    BOOST_REQUIRE( ends && ends->net == "LINE" );
+    auto trace = NewTrack( board, *line,
+            { KIID().AsStdString(), "F.Cu", { 2000000, 2000000 }, { 3000000, 2000000 }, 200000 }, F_Cu );
+    InsertTrack( board, trace );
+    BOOST_REQUIRE( board.BuildConnectivity() );
+    BOOST_CHECK( !ThroughViaEnds( board, original.pads, true, "LINE" ) );
+    BOOST_CHECK( ThroughViaEnds( board, original.pads, true, "OTHER" ).has_value() );
+}

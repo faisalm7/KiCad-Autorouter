@@ -46,8 +46,9 @@ def _context(files, name, captured, saved, request):
             or request['schema'] != 'copperpath.editor-request/1' or not isinstance(request['context'], dict)):
         raise REFUSE('Inspect the open board before requesting Auto-route.')
     ctx = request['context']
-    bridge = request['request'] == native_action.AUTO_ROUTE_BRIDGE
-    selected_via = request['request'] == native_action.AUTO_ROUTE_SELECTED_VIA
+    selected_bridge = request['request'] == native_action.AUTO_ROUTE_SELECTED_BRIDGE
+    bridge = selected_bridge or request['request'] == native_action.AUTO_ROUTE_BRIDGE
+    selected_via = selected_bridge or request['request'] == native_action.AUTO_ROUTE_SELECTED_VIA
     via = bridge or selected_via or request['request'] == native_action.AUTO_ROUTE_VIA
     required = CONTEXT_KEYS | {'via_diameter_iu','via_drill_iu'} if via else CONTEXT_KEYS
     if bridge:
@@ -716,7 +717,8 @@ def _geometry(board, project, ctx, *, outline=None, outer=False):
     side = ctx['layer']
     back = side == 'B.Cu'
     if (outer and (ctx['scope'] != 'all_missing' or ctx['nets'])
-            and not (ctx['scope']=='selected_net' and ctx.get('allow_vias') is True and 'via_count' not in ctx
+            and not (ctx['scope']=='selected_net' and ctx.get('allow_vias') is True
+                     and ('via_count' not in ctx or type(ctx['via_count']) is int and ctx['via_count'] == 2)
                      and len(ctx['nets'])==len(ctx['selection'])==1)):
         raise REFUSE('Choose the whole board to plan tracks on both faces.')
     selected_back = back and not outer
@@ -1710,11 +1712,14 @@ def _via_pair(groups, objects, *, bridge=False):
 def _drill_target(groups, objects, ctx):
     if ctx['scope'] == 'selected_net':
         net, = ctx['nets']
-        if 'via_count' in ctx or ctx['allow_vias'] is not True:
-            raise REFUSE('Choose one through via on a selected pad.')
-        _, ends = _via_pair({net:groups[net]}, objects)
+        bridge = 'via_count' in ctx
+        if (net not in groups or ctx['allow_vias'] is not True
+                or bridge and (type(ctx['via_count']) is not int or ctx['via_count'] != 2)):
+            raise REFUSE('Choose the selected pads and number of new holes again.')
+        _, ends = _via_pair({net:groups[net]}, objects, bridge=bridge)
         if len(ctx['selection']) != 1 or ctx['selection'][0] not in ends:
-            raise REFUSE('Select one of the two opposite surface pads before reviewing a new via.')
+            raise REFUSE('Select one of the two front pads to bridge.' if bridge else
+                         'Select one of the two opposite surface pads before reviewing a new via.')
         return net, ends
     return _via_pair(groups, objects, bridge=ctx.get('via_count') == 2)
 
@@ -1821,7 +1826,14 @@ def _front_barrier(board, project, ctx, outline, groups, objects):
     if ctx['layer'] != 'F.Cu' or not outline.track_keepouts:
         return None
     try:
-        net, ends = _via_pair(groups, objects, bridge=True)
+        targets = groups
+        if ctx['scope'] == 'selected_net':
+            if len(ctx['nets']) != 1 or ctx['nets'][0] not in groups:
+                return None
+            targets = {ctx['nets'][0]: groups[ctx['nets'][0]]}
+        net, ends = _via_pair(targets, objects, bridge=True)
+        if ctx['scope'] == 'selected_net' and (len(ctx['selection']) != 1 or ctx['selection'][0] not in ends):
+            return None
     except REFUSE:
         return None
     if ctx['nets'] and net not in ctx['nets']:
@@ -1843,7 +1855,8 @@ def _front_barrier(board, project, ctx, outline, groups, objects):
                                        via_drill_iu=mm(cls['via_drill'])))
     except (REFUSE, KeyError, ValueError, TypeError, IndexError):
         return why + ' Review other layers in KiCad. No change made.'
-    return why + ' If drilling is allowed, show all copper layers, tracks and vias and check Auto-route > Bridge front pads.'
+    choice = 'Bridge selected front pads' if targets is not groups else 'Bridge front pads'
+    return why + ' If drilling is allowed, show all copper layers, tracks and vias and check Auto-route > ' + choice + '.'
 
 
 def _drill_projections(a, b, middle, walls, inner, restricted, radius, width, prior):
@@ -1925,7 +1938,23 @@ def _solve_via(board, project, ctx, front, outline, current):
     if bridge:
         # Bounded paired quarter-span escapes, never two independent best guesses.
         spacing = max(step, radius + (drill+1)//2 + hole_gap)
-        sites = ((p,q) for p,q in product(available(offsets(left)), available(offsets(right)))
+        cut = _separating_edge(outline, a, b)
+
+        def escapes(pad, quarter):
+            usual = offsets(quarter)
+            if cut is None:
+                yield from available(usual)
+                return
+            # The front lead cannot cross the certified cut. Preserve usable
+            # choices first, then fill unused slots on the pad's own side.
+            direction = geo.orient(*cut, pad)
+            def candidates():
+                yield from available(usual)
+                budget.check()
+                yield from available(_drill_projections(a,b,midpoint,walls,inner,restricted,radius,width,usual))
+            yield from islice((p for p in candidates() if geo.orient(*cut, p) * direction > 0), 5)
+
+        sites = ((p,q) for p,q in product(escapes(a,left), escapes(b,right))
                  if not _too_close(p,p,q,q,spacing,inclusive=True))
     else:
         choices = [midpoint, left, right, *offsets(midpoint)[1:], (a[0],b[1]), (b[0],a[1])]
@@ -2330,7 +2359,9 @@ def check_route(job, project_files, board_name, captured, saved_pcb, request, *,
         if selected_via:
             net, endpoints = _drill_target(original, objects, ctx)
             if (proposal['joins'] != [(net,*endpoints)] or proposal['groups'] != (original | {net:[sorted(endpoints)]})
-                    or proposal['stats']['via']['net'] != net or any(s['net'] != net for s in proposal['segments'])):
+                    or proposal['stats']['via']['net'] != net or any(s['net'] != net for s in proposal['segments'])
+                    or ('return_via' in proposal['stats']) != ('via_count' in ctx)
+                    or 'via_count' in ctx and proposal['stats']['return_via']['net'] != net):
                 raise REFUSE('The proposed copper does not match the selected pair.')
             _check_drill_scope(source, after, endpoints, before=before, groups=original, objects=objects)
         if role is native:

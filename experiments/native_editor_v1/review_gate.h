@@ -133,19 +133,30 @@ inline std::string PcbCommandName( std::string aRequest )
 inline constexpr char PCB_AUTO_ROUTE_OUTER[] = "Auto-route remaining connections on both faces";
 inline constexpr char PCB_AUTO_ROUTE_SELECTED_VIA[] = "Connect selected net with one through via";
 inline constexpr char PCB_AUTO_ROUTE_VIA[] = "Connect opposite faces with one through via";
+inline constexpr char PCB_AUTO_ROUTE_SELECTED_BRIDGE[] = "Bridge selected front pads with two through vias";
 inline constexpr char PCB_AUTO_ROUTE_BRIDGE[] = "Bridge two front pads with two through vias";
+
+inline bool IsBridgeRequest( const std::string& request )
+{
+    return request == PCB_AUTO_ROUTE_BRIDGE || request == PCB_AUTO_ROUTE_SELECTED_BRIDGE;
+}
+
+inline bool IsSelectedDrill( const std::string& request )
+{
+    return request == PCB_AUTO_ROUTE_SELECTED_VIA || request == PCB_AUTO_ROUTE_SELECTED_BRIDGE;
+}
 
 inline bool IsOuterRouteRequest( const std::string& request )
 {
     return request == PCB_AUTO_ROUTE_OUTER || request == PCB_AUTO_ROUTE_VIA
-           || request == PCB_AUTO_ROUTE_SELECTED_VIA || request == PCB_AUTO_ROUTE_BRIDGE;
+           || IsSelectedDrill( request ) || IsBridgeRequest( request );
 }
 
 inline constexpr char PCB_AUTO_ROUTE_BACK[] = "Auto-route selected net on B.Cu";
 
 inline bool SelectedAutoRoute( const std::string& request )
 {
-    return request == PCB_AUTO_ROUTE_SELECTED || request == PCB_AUTO_ROUTE_BACK || request == PCB_AUTO_ROUTE_SELECTED_VIA;
+    return request == PCB_AUTO_ROUTE_SELECTED || request == PCB_AUTO_ROUTE_BACK || IsSelectedDrill( request );
 }
 
 inline bool IsPcbAutoRouteRequest( const std::string& request )
@@ -1209,8 +1220,8 @@ struct ROUTE
 
     bool MatchesViaRequest( const std::string& command ) const
     {
-        const bool bridge = command == PCB_AUTO_ROUTE_BRIDGE;
-        return selectedVia == ( command == PCB_AUTO_ROUTE_SELECTED_VIA )
+        const bool bridge = IsBridgeRequest( command );
+        return selectedVia == IsSelectedDrill( command )
                && via.has_value() == ( command == PCB_AUTO_ROUTE_VIA || bridge || selectedVia )
                && returnVia.has_value() == bridge;
     }
@@ -1384,7 +1395,7 @@ struct ROUTE
             || !std::is_sorted( affectedNets.begin(), affectedNets.end() )
             || std::adjacent_find( affectedNets.begin(), affectedNets.end() ) != affectedNets.end() )
             return false;
-        if( selectedVia && ( !via || returnVia || !outerFaces || sourceOpens - remainingOpens != 1 ) ) return false;
+        if( selectedVia && ( !via || !outerFaces || sourceOpens - remainingOpens != 1 ) ) return false;
         if( outerFaces && !selectedVia && remainingOpens != 0 ) return false;
         std::map<std::string, std::set<std::string>> faces;
         std::set<std::string> ids, routed;

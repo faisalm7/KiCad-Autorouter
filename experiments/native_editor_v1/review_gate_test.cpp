@@ -624,6 +624,21 @@ int main()
                 && !bridge.BridgeLegs( "/SIG", {1000,0}, {1,0} )
                 && !bridge.BridgeLegs( "/OTHER", {1000,0}, {0,0} )
                 && !bridge.JoinsVia( "/SIG", {0,0}, {1000,0} ) );
+        auto scoped = bridge;
+        scoped.sourceOpens = 2;
+        scoped.remainingOpens = 1;
+        scoped.padGroups["/OTHER"] = { { "other-a" }, { "other-b" } };
+        assert( !scoped.IsCombinedCopper() );
+        scoped.selectedVia = true;
+        assert( scoped.IsCombinedCopper() );
+        auto pairRequest = targeted;
+        pairRequest.request = PCB_AUTO_ROUTE_SELECTED_BRIDGE;
+        assert( SelectedAutoRoute( pairRequest.request ) && IsOuterRouteRequest( pairRequest.request ) );
+        assert( !review.Receive( review.Begin( pairRequest ), pairRequest, bridge ) );
+        for( const auto& wrong : { request, drill, targeted, both, automatic, net } )
+            assert( !review.Receive( review.Begin( wrong ), wrong, scoped ) );
+        assert( review.Receive( review.Begin( pairRequest ), pairRequest, scoped ) && !review.ApproveEdit( switched ) );
+        assert( review.Receive( review.Begin( pairRequest ), pairRequest, scoped ) && review.ApproveEdit( pairRequest ) );
         for( const auto& unauthorized : { automatic, both, drill, net } )
             assert( !review.Receive( review.Begin( unauthorized ), unauthorized, bridge ) );
         for( const auto& unauthorized : { single, linked, combined } )

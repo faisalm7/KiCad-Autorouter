@@ -528,6 +528,56 @@ class CombinedRouteTest(unittest.TestCase):
         groups['B'] = [[uid(3)], [uid(4)]]
         self.assertIsNone(notice())
 
+        self.assertIn('Bridge selected front pads', notice(scope='selected_net',nets=['A'],selection=[uid(1)]))
+        self.assertIsNone(notice(scope='selected_net',nets=['A'],selection=[uid(3)]))
+
+    def test_selected_bridge_leaves_other_airwires_and_enforces_two_distinct_holes(self):
+        self.bridge_context()
+        self.board.remove(sexpr.children(self.board, 'segment')[1])  # B is intentionally open in this fixture.
+        self.board.append(sexpr.parse(f'''(zone (layer "F.Cu") (uuid "{uid(840)}")
+            (keepout (tracks not_allowed)(vias not_allowed)(pads allowed)(copperpour allowed)(footprints allowed))
+            (polygon (pts (xy 6 0)(xy 7 0)(xy 7 10)(xy 6 10))))'''))
+        self.ctx['pad_groups']['B'] = [[uid(3)], [uid(4)]]
+        self.ctx.update(scope='selected_net', nets=['A'], selection=[uid(2)])
+        self.raw = (sexpr.dump(self.board)+'\n').encode()
+        self.ctx.update(revision_sha256=batch.validation._digest(self.raw),
+                        saved_sha256={'Board.kicad_pcb':batch.validation._digest(self.raw)})
+        command = batch.native_action.AUTO_ROUTE_SELECTED_BRIDGE
+
+        def read(cmd, **changes):
+            return batch._context({}, 'Board.kicad_pcb', self.raw, self.raw,
+                                  dict(schema='copperpath.editor-request/1',request=cmd,context=dict(self.ctx,**changes)))
+        self.assertEqual(batch.native_action.pcb_request_kind(command),batch.OPERATION)
+        self.assertEqual(read(command),self.ctx)
+        for wrong in (batch.native_action.AUTO_ROUTE_SELECTED_VIA,batch.native_action.AUTO_ROUTE_BRIDGE,
+                      batch.native_action.AUTO_ROUTE_OUTER, *batch.COMMANDS.values()):
+            with self.assertRaises(batch.REFUSE):
+                read(wrong)
+        for changes in (dict(scope='all_missing',nets=[]),dict(via_count=1),dict(via_count=2.0),
+                        dict(allow_vias=False),dict(revision_sha256='1'*64),dict(selection=[])):
+            with self.assertRaises(batch.REFUSE):
+                read(command, **changes)
+        original = sexpr.dump(self.board)
+        for layers in (2,4):
+            if layers==4:
+                sexpr.one(self.board,'layers')[2:2] = [['4','"In1.Cu"','signal'],['6','"In2.Cu"','signal']]
+                original = sexpr.dump(self.board)
+            tracks, joins, groups, objects, stats = self.transition()
+            self.assertEqual(joins, [('A',uid(1),uid(2))])
+            self.assertEqual(groups, dict(self.ctx['pad_groups'], A=[[uid(1),uid(2)]]))
+            self.assertEqual(objects[uid(7)].net,'Keep')
+            self.assertEqual({s['net'] for s in tracks},{'A'})
+            self.assertEqual({s['layer'] for s in tracks},{'F.Cu','B.Cu'})
+            self.assertLess(stats['via']['at'][0],6000000)
+            self.assertGreater(stats['return_via']['at'][0],7000000)
+            self.assertEqual(len({stats[k]['uuid'] for k in ('via','return_via')}),2)
+            self.assertEqual(sexpr.dump(self.board),original)
+        with self.assertRaisesRegex(batch.REFUSE,'cancelled'):
+            self.transition(lambda:False)
+        self.ctx['selection'] = [uid(3)]
+        with self.assertRaises(batch.REFUSE):
+            self.transition()
+
     def test_bridge_must_be_requested_and_both_holes_confirmed(self):
         self.bridge_context()
         def capture(command, **changes):

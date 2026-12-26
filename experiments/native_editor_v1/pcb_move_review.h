@@ -96,6 +96,7 @@ struct PCB_CAPTURE
     bool planePreview = false;
     std::optional<TRACK_CLASS_READING> trackClass{};
     std::string resistorMarking{};
+    bool offerSelectedBridge = false;
 };
 
 struct SELECTED_GAP_WITNESS
@@ -215,7 +216,8 @@ inline bool HasRoutingChoice( const std::string& request, const PCB_CAPTURE* cho
            && !choice->structuredRequest.empty() && ( request != PCB_AUTO_ROUTE_OUTER || choice->offerOuter )
            && ( request != PCB_AUTO_ROUTE_VIA || choice->offerVia )
            && ( request != PCB_AUTO_ROUTE_SELECTED_VIA || choice->offerSelectedVia )
-           && ( request != PCB_AUTO_ROUTE_BRIDGE || choice->offerBridge );
+           && ( request != PCB_AUTO_ROUTE_BRIDGE || choice->offerBridge )
+           && ( request != PCB_AUTO_ROUTE_SELECTED_BRIDGE || choice->offerSelectedBridge );
 }
 
 inline bool IsSingleGapCommand( const std::string& command )
@@ -250,7 +252,7 @@ inline bool SameRoutingScope( const PCB_CAPTURE& shown, const PCB_CAPTURE& chose
         return false;
     if( a.request == b.request )
         return a.selection == b.selection && shown.structuredRequest == chosen.structuredRequest;
-    if( a.request == PCB_AUTO_ROUTE_BRIDGE || b.request == PCB_AUTO_ROUTE_BRIDGE
+    if( IsBridgeRequest( a.request ) || IsBridgeRequest( b.request )
         || a.request == PCB_AUTO_ROUTE_SELECTED_VIA || b.request == PCB_AUTO_ROUTE_SELECTED_VIA ) return false;
 
     // A combined capture records the selected IDs as an array. Finish gaps pins a single UUID.
@@ -364,6 +366,11 @@ inline ROUTE_RESULT_TEXT CombinedRouteText( const ROUTE& route, const std::strin
         const auto& net = route.affectedNets.at( 0 );
         const wxString name = wxString::FromUTF8( RouteScopeNetName( net ) );
         const auto remaining = static_cast<int>( route.padGroups.at( net ).size() ) - 1;
+        if( request == PCB_AUTO_ROUTE_SELECTED_BRIDGE )
+            return { wxString::Format( wxS( "Preview · two new drilled vias on %s" ), name ),
+                     wxS( "Apply tracks and 2 vias" ),
+                     wxString::Format( wxS( "Bridged %s on the back. " ), name ) + boardOpens
+                     + wxS( " Undo once to remove the tracks and both vias." ) };
         if( request == PCB_AUTO_ROUTE_SELECTED_VIA )
             return { wxString::Format( wxS( "Preview · one new drilled via on %s" ), name ),
                      wxS( "Apply tracks and via" ),
@@ -1071,8 +1078,8 @@ public:
                                const nlohmann::json& action, const nlohmann::json& plan, ROUTE& route )
     {
         const auto& command = fresh.revision.request;
-        const bool bridge = command == PCB_AUTO_ROUTE_BRIDGE;
-        const bool selected = command == PCB_AUTO_ROUTE_SELECTED_VIA;
+        const bool bridge = IsBridgeRequest( command );
+        const bool selected = IsSelectedDrill( command );
         const bool drill = bridge || command == PCB_AUTO_ROUTE_VIA || selected;
         const auto validCount = [&]( const auto& record ){
             return record.contains( "via_count" ) == bridge
@@ -1113,7 +1120,13 @@ public:
                 throw std::runtime_error( "The selected pad is no longer one of two isolated terminals." );
             route.selectedVia = true;
         }
-        if( bridge ) route.returnVia = read( "return_via" );
+        if( bridge )
+        {
+            route.returnVia = read( "return_via" );
+            if( route.returnVia->net != route.via->net || route.returnVia->uuid == route.via->uuid
+                || route.returnVia->at == route.via->at )
+                throw std::runtime_error( "Both holes must be distinct and on the same net." );
+        }
     }
 
     static std::optional<size_t> CheckedGapStart( const FABRICATION_LOCATION& location, const FIND_GAP_START& find,
@@ -1580,11 +1593,12 @@ public:
                         add( 4, before->planePreview ? wxS( "Preview surface tracks · protect pours" )
                                                       : wxS( "Finish the board · front and back" ) );
                 }
-                if( before->offerVia || before->offerBridge || before->offerSelectedVia )
+                if( before->offerVia || before->offerBridge || before->offerSelectedVia || before->offerSelectedBridge )
                 {
                     const bool bridge = before->offerBridge;
-                    const bool selected = before->offerSelectedVia;
-                    const auto command = selected ? PCB_AUTO_ROUTE_SELECTED_VIA :
+                    const bool selected = before->offerSelectedVia || before->offerSelectedBridge;
+                    const auto command = before->offerSelectedBridge ? PCB_AUTO_ROUTE_SELECTED_BRIDGE :
+                                         selected ? PCB_AUTO_ROUTE_SELECTED_VIA :
                                          bridge ? PCB_AUTO_ROUTE_BRIDGE : PCB_AUTO_ROUTE_VIA;
                     viaChoice = m_capture( command );
                     if( viaChoice && HasRoutingChoice( command, &*viaChoice )
@@ -1595,7 +1609,15 @@ public:
                     {
                         const auto via = nlohmann::json::parse( viaChoice->structuredRequest ).at( "context" );
                         const auto drill = Millimetres( via.at( "via_drill_iu" ).get<int>(), 1e6 );
-                        if( selected )
+                        if( before->offerSelectedBridge )
+                        {
+                            add( 8, wxS( "Bridge selected front pads on B.Cu · " )
+                                    + wxString::FromUTF8( RouteScopeNetName( before->reference ) )
+                                    + ( viaChoice->fourLayerVia ? wxS( " only · two vias through all four layers · " )
+                                                              : wxS( " only · two through vias · " ) )
+                                    + drill + wxS( " mm drills" ) );
+                        }
+                        else if( selected )
                         {
                             offerSingle = false;
                             add( 7, wxString::FromUTF8( RouteScopeNetName( before->reference ) )
@@ -1657,7 +1679,7 @@ public:
                         : wxS( "\nSelect a pad or track on another open net." ) ), true );
                 return;
             }
-            if( viaChoice && before->offerBridge )
+            if( viaChoice && ( before->offerBridge || before->offerSelectedBridge ) )
                 description += "\n\nOnly the bridge adds two holes. Check the drill size against your fabrication limits.";
             else if( viaChoice ) description += "\n\nKeep existing copper. Check the new drill against your fabrication limits.";
             else if( combined ) description += "\n\nKeep existing copper. No new vias.";
@@ -1668,15 +1690,17 @@ public:
                                          wxS( "Auto-route" ), names );
             const auto previous = std::find( choices.begin(), choices.end(), m_routeChoice );
             // A previous drilling choice never opts in to drilling on a new request.
-            dialog.SetSelection( previous == choices.end() || m_routeChoice >= 5
-                                 ? 0 : static_cast<int>( previous - choices.begin() ) );
+            const auto ordinary = std::find_if( choices.begin(), choices.end(), []( int id ){ return id < 5; } );
+            const auto initial = previous == choices.end() || m_routeChoice >= 5 ? ordinary : previous;
+            dialog.SetSelection( initial == choices.end() ? 0 : static_cast<int>( initial - choices.begin() ) );
             wxWeakRef<PCB_MOVE_REVIEW> alive( this );
             if( dialog.ShowModal() != wxID_OK || !alive || IsBeingDeleted() ) return;
             m_routeChoice = choices.at( dialog.GetSelection() );
-            if( m_routeChoice == 5 || m_routeChoice == 6 || m_routeChoice == 7 )
+            if( m_routeChoice >= 5 && m_routeChoice <= 8 )
             {
                 if( !viaChoice ) throw CAPTURE_REFUSAL( "Choose Auto-route again to review the proposed holes." );
-                Begin( wxString::FromUTF8( m_routeChoice == 7 ? PCB_AUTO_ROUTE_SELECTED_VIA :
+                Begin( wxString::FromUTF8( m_routeChoice == 8 ? PCB_AUTO_ROUTE_SELECTED_BRIDGE :
+                                           m_routeChoice == 7 ? PCB_AUTO_ROUTE_SELECTED_VIA :
                                            m_routeChoice == 6 ? PCB_AUTO_ROUTE_BRIDGE : PCB_AUTO_ROUTE_VIA ),
                        nullptr, {}, {}, &*viaChoice );
                 return;

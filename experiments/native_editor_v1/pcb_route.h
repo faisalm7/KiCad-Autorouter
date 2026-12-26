@@ -1284,8 +1284,8 @@ inline PCB_CAPTURE CaptureAutoRoute( PCB_EDIT_FRAME& frame, BOARD& board, PCB_SE
                  "Show filled zones, all copper layers, tracks and vias before previewing a surface route." );
     }
     const bool back = request == PCB_AUTO_ROUTE_BACK;
-    const bool bridge = request == PCB_AUTO_ROUTE_BRIDGE;
-    const bool selectedVia = request == PCB_AUTO_ROUTE_SELECTED_VIA;
+    const bool bridge = IsBridgeRequest( request );
+    const bool selectedVia = IsSelectedDrill( request );
     const bool newVia = request == PCB_AUTO_ROUTE_VIA || bridge || selectedVia;
     const bool outer = IsOuterRouteRequest( request );
     if( outer )
@@ -1314,7 +1314,7 @@ inline PCB_CAPTURE CaptureAutoRoute( PCB_EDIT_FRAME& frame, BOARD& board, PCB_SE
                      && board.FindNet( copper->GetNetCode() ) == copper->GetNet(),
                      "Select a pad or a straight track belonging to one named net." );
             if( selectedVia )
-                Require( copper->Type() == PCB_PAD_T, "Select a pad on the net to connect with one new via." );
+                Require( copper->Type() == PCB_PAD_T, "Select a pad on the net to connect with new vias." );
             if( back )
             {
                 Require( copper->Type() == PCB_PAD_T, "Select a back surface pad or plated through-hole pad on B.Cu." );
@@ -1493,7 +1493,7 @@ inline PCB_CAPTURE CaptureAutoRoute( PCB_EDIT_FRAME& frame, BOARD& board, PCB_SE
     }
     // A bridge is an explicit alternative to a front-only route. Never infer
     // approval to drill from a failed attempt to finish the board on F.Cu.
-    capture.offerBridge = ( !outer || bridge ) && !back && wholeRouteRefusal.empty() && viaSize
+    capture.offerBridge = !selectedNet && ( !outer || bridge ) && !back && wholeRouteRefusal.empty() && viaSize
                           && ThroughViaEnds( board, groups, true ).has_value()
                           && ThroughViaVisible( frame, board );
     if( capture.offerBridge )
@@ -1505,22 +1505,29 @@ inline PCB_CAPTURE CaptureAutoRoute( PCB_EDIT_FRAME& frame, BOARD& board, PCB_SE
         const auto selected = groups.find( capture.reference );
         if( selected != groups.end() && selected->second.size() > 1 )
         {
-            const auto ends = ThroughViaEnds( board, groups, false, capture.reference );
-            if( ends && std::any_of( selected->second.begin(), selected->second.end(),
+            const bool opposite = ThroughViaEnds( board, groups, false, capture.reference ).has_value();
+            const bool frontPair = !opposite && ThroughViaEnds( board, groups, true, capture.reference ).has_value();
+            if( ( opposite || frontPair ) && std::any_of( selected->second.begin(), selected->second.end(),
                         [&]( const auto& group ){ return group.size() == 1 && ids.contains( group.front() ); } ) )
             {
                 const bool visible = ThroughViaVisible( frame, board );
-                capture.offerSelectedVia = viaSize && visible;
+                capture.offerSelectedVia = opposite && viaSize && visible;
+                capture.offerSelectedBridge = frontPair && viaSize && visible;
                 capture.fourLayerVia = board.GetCopperLayerCount() == 4;
                 const std::string help = !visible
                         ? "Show all copper layers, tracks and vias in normal contrast to review the selected drill."
                         : !viaSize ? "Check the Default via size and drill in Board Setup."
                                    : "You can connect the selected pads with one new through via.";
-                if( selectedSplit || wholeRouteRefusal.empty() ) wholeRouteRefusal = help;
-                else wholeRouteRefusal += "\n" + help;
+                if( opposite )
+                {
+                    if( selectedSplit || wholeRouteRefusal.empty() ) wholeRouteRefusal = help;
+                    else wholeRouteRefusal += "\n" + help;
+                }
             }
-            Require( !selectedVia || capture.offerSelectedVia,
-                     "Select one of two unconnected opposite surface pads on a net with no existing copper." );
+            if( selectedVia )
+                Require( bridge ? capture.offerSelectedBridge : capture.offerSelectedVia,
+                         bridge ? "Select one of two isolated front surface pads and show all copper, tracks and vias."
+                                : "Select one of two unconnected opposite surface pads on a net with no existing copper." );
         }
     }
     // A committed board (including Redo) must remain readable without offering more holes.
@@ -1532,7 +1539,7 @@ inline PCB_CAPTURE CaptureAutoRoute( PCB_EDIT_FRAME& frame, BOARD& board, PCB_SE
     {
         capture.planePreview = true;
         capture.singleGapLayer.clear();
-        capture.offerBridge = capture.offerVia = capture.offerSelectedVia = false;
+        capture.offerBridge = capture.offerVia = capture.offerSelectedVia = capture.offerSelectedBridge = false;
         if( board.GetCopperLayerCount() == 2 )
         {
             capture.offerOuter = backRequired.empty() && wholeRouteRefusal.empty();
