@@ -1,5 +1,7 @@
 # Current state
 
+[Power review](evidence/native-power-overview-001.json) · The saved motor controller exposes the three open U3 returns without a selection. BenchPod has 8 parts with exported power pins out of 427. U1 is unresolved. The installed app remains at 246.
+
 [Analog supply](evidence/native-ferrite-path-001.json) · Motor controller VDDA reaches FB1.1. FB1.2 shares a rail with U2.2. The two nets and all three marked-open return pins remain distinct. Retained export only.
 
 [Non-plated holes](evidence/native-locator-clearance-001.json) · In an owned slot exercise, one bend instead of four shortened the proposed track from 18.73 to 16.10 mm. Native checks pending.

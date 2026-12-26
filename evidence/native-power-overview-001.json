@@ -1,0 +1,84 @@
+{
+  "board_limits": "The same retained motor board served as the baseline and captured input. A changed identity on U3.47 removed the pad suggestion and the PCB labels, retaining the schematic concern. Times only cover the Python reading. Fresh capture, compilation and native UI remain pending.",
+  "counts": {
+    "controller": {
+      "all_components": 55,
+      "contacts": 184,
+      "power_parts": 4,
+      "unspecified": 19
+    },
+    "pod": {
+      "all_components": 427,
+      "contacts": 1473,
+      "power_parts": 8,
+      "unspecified": 455
+    }
+  },
+  "observed": "Retained KiCad 10.0.8 exports. BenchPod has 14 sheets. Motor controller has one sheet. First totals incorrectly omitted one unresolved part in each design. Independently counted exported nodes and all component records after correction.",
+  "proof": {
+    "board.py": "02528663b6a98741f8becff0e8877aa4bdc64e953e30376ea287391cda0a7ccc",
+    "corrected.json": "c64bc3a389727596fb750b2b173b27450f432f9564b49bd296d9f2d30e348928",
+    "final.json": "126accf45340d3607979a3851513fbd8aae5ff872df8acec6c763537b9d83d40",
+    "first.json": "0fecadef04ca96db7e4432423b363efc908b037d270ee2a7996b9832802b996c",
+    "independent.py": "ac855a1c43037f3cd70e55cc0b64bece0de32e8a89c5a276c2b436ba97b8f2b5",
+    "pad-batch.json": "39cd907066346c391559765de914b2e7820101afd8ee1cac27dae1aff72ea6bf",
+    "pad.log": "d866ea3163d408b133dafb1c0d0c1f06f29bc914d9cd6c245877de1bbfdbfac0",
+    "pads.txt": "9b2ee2584a819f1a8e029057f529e6dfa7c7e66c3275386f6ea1fd6f1f849184",
+    "refined.log": "8481e9fdf91f192506d075a1cfd3424ea22f84b47e75c2476fa3835e888f937c",
+    "reviewed-counts.json": "1ed41e9c346b912a226a2bd25d2496e81404487d2713f50e5a237ea68ee0c1d7",
+    "reviewed.log": "fa285c1ea138be017b1c3dc2a4c944153780d5dc59b8faf855b0263d0ed6cb19",
+    "scope.txt": "bf3d4765cc4053fd83273cebb1cd86f6321bbf99bd216da280e583dbcc9b0dfa",
+    "verify.py": "2dc79382d15a00f13c7cd9cf7842050b7c474e4f9f0f6802d70e32edf582c60b"
+  },
+  "question": "Check power connections",
+  "review": "The initial review missed unconnected power outputs. Added an advisory for these, retained an intermediate test failure due to variable reuse, then corrected that failure. Controls include multiple outputs, excluded parts, opposing supply pins sharing a net, altered and cancelled jobs. No claims that an unreported marker, omitted electrical type or passive path is acceptable.",
+  "role": "Local, read only, in the saved copper snapshot. No automatic connection, model, ERC or write authority.",
+  "source": "6cc5043bd4cccf57dab71ea52347be732349d837",
+  "with_board": {
+    "changed": "1 power finding \u00b7 saved schematic\nU3.23 VSS, U3.35 VSS, U3.47 VSS \u00b7 exported as unconnected \u00b7 Root\nAsk \u201cWhat powers U3?\u201d to inspect the connections.\nExported power pins \u00b7 4 of 55 parts. 4 reviewed. Driver checks skipped on 1. 19 contacts lack a declared electrical type. Run ERC in KiCad.",
+    "details": [
+      "Saved schematic at opening. Reopen after changes. No live sheet, ERC or electrical verification.",
+      "Exported power pins \u00b7 4 of 55 parts. 4 reviewed. Driver checks skipped on 1. 19 contacts lack a declared electrical type.",
+      "Checks exported no-connect power pins, selected supply and return name pairs on one net, and multiple declared power outputs. An open pin may be intentional. Verify each source and return.",
+      "U3.23 VSS, U3.35 VSS, U3.47 VSS \u00b7 exported as unconnected \u00b7 Root",
+      "STM32F103C8 \u00b7 ST requires every VSS, VSSA, VDD and VDDA pin to be connected. See DS5319 Rev 20, pp. 26 and 37. Confirm the fitted device and intended rails.",
+      "Matched PCB pads \u00b7 opening and current capture",
+      "U3.23 \u00b7 no-connect mark on the saved schematic. One drawing point has 3 different PCB net labels.",
+      "U3.23 \u00b7 VSS \u00b7 power input marked unconnected.",
+      "Same drawing point \u00b7 U3.35, U3.47. Verify each pin separately.",
+      "STM32F103C8 \u00b7 ST requires every VSS, VSSA, VDD and VDDA pin to be connected. See DS5319 Rev 20, pp. 26 and 37. Confirm the fitted device and intended rails.",
+      "U3.23 \u00b7 PCB label unconnected-(U3-VSS-Pad23)_2",
+      "U3.35 \u00b7 PCB label unconnected-(U3-VSS-Pad23)",
+      "U3.47 \u00b7 PCB label unconnected-(U3-VSS-Pad23)_1",
+      "Check the intended supply and return pins in the schematic before routing. These labels do not prove a connection or a break. ERC was not run for this snapshot."
+    ],
+    "match": "1 power finding \u00b7 saved schematic\nU3.23 VSS, U3.35 VSS, U3.47 VSS \u00b7 exported as unconnected \u00b7 Root\nTry \u201cFind pad U3.23\u201d. See Details for the PCB labels.\nExported power pins \u00b7 4 of 55 parts. 4 reviewed. Driver checks skipped on 1. 19 contacts lack a declared electrical type. Run ERC in KiCad."
+  },
+  "without_board": {
+    "controller": {
+      "elapsed": 0.2932353750074981,
+      "netlist": "d035de0ba25c0583a58e7dc49e5adfd77340079002b8181b4416a92ff54f576c",
+      "rows": [
+        "Saved schematic at opening. Reopen after changes. No live sheet, ERC or electrical verification.",
+        "Exported power pins \u00b7 4 of 55 parts. 4 reviewed. Driver checks skipped on 1. 19 contacts lack a declared electrical type.",
+        "Checks exported no-connect power pins, selected supply and return name pairs on one net, and multiple declared power outputs. An open pin may be intentional. Verify each source and return.",
+        "U3.23 VSS, U3.35 VSS, U3.47 VSS \u00b7 exported as unconnected \u00b7 Root",
+        "STM32F103C8 \u00b7 ST requires every VSS, VSSA, VDD and VDDA pin to be connected. See DS5319 Rev 20, pp. 26 and 37. Confirm the fitted device and intended rails."
+      ],
+      "sheets": 1,
+      "summary": "1 power finding \u00b7 saved schematic\nU3.23 VSS, U3.35 VSS, U3.47 VSS \u00b7 exported as unconnected \u00b7 Root\nAsk \u201cWhat powers U3?\u201d to inspect the connections.\nExported power pins \u00b7 4 of 55 parts. 4 reviewed. Driver checks skipped on 1. 19 contacts lack a declared electrical type. Run ERC in KiCad."
+    },
+    "pod": {
+      "elapsed": 1.0117542910011252,
+      "netlist": "f62de77ee5e877c073d57b8aa4cb561c0e133efd463a055396a03ff24a65ec4c",
+      "rows": [
+        "Saved schematic at opening. Reopen after changes. No live sheet, ERC or electrical verification.",
+        "Exported power pins \u00b7 8 of 427 parts. 7 reviewed. Unverified \u00b7 U1. 455 contacts lack a declared electrical type.",
+        "Checks exported no-connect power pins, selected supply and return name pairs on one net, and multiple declared power outputs. An open pin may be intentional. Verify each source and return.",
+        "Check symbol, fit and pin details in KiCad \u00b7 U1"
+      ],
+      "sheets": 14,
+      "summary": "No flagged pattern among reviewed pins. Saved schematic only.\nExported power pins \u00b7 8 of 427 parts. 7 reviewed. Unverified \u00b7 U1. 455 contacts lack a declared electrical type. Run ERC in KiCad."
+    }
+  }
+}

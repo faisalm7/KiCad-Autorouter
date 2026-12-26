@@ -1,5 +1,7 @@
 # Requirements and release gates
 
+[Power review](evidence/native-power-overview-001.json) · Start without a selection. Keep no-connect, shared return and output warnings, unresolved packages and unspecified roles distinct. A changed linked pad invalidates board guidance without erasing the schematic finding.
+
 [Filtered supplies](evidence/native-ferrite-path-001.json) · Distinguish far-side connector pins from declared outputs. Preserve no-connect and unknown-pin warnings. No implicit short or supply assumption.
 
 [Mechanical clearances](evidence/native-locator-clearance-001.json) · A selected gap can avoid centered round holes and slots on either face. No screw-head assumption, added holes or whole-board eligibility change.
