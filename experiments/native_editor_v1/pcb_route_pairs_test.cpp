@@ -158,6 +158,45 @@ BOOST_AUTO_TEST_CASE( MultipleAirwiresRequireTheSelectedPadAndItsExactPair )
     BOOST_CHECK( OpenPairs( board, *net, &action ) == remaining );
 }
 
+BOOST_AUTO_TEST_CASE( FrontInventoryRetainsSinglePadNetsAsStaticObstacles )
+{
+    using namespace COPPERPATH_NATIVE;
+    using namespace PCB_ROUTE_DETAIL;
+    BOARD board;
+    auto fp = std::make_unique<FOOTPRINT>( &board );
+    for( int i = 1; i <= 100; ++i )
+    {
+        auto* net = new NETINFO_ITEM( &board, wxString::Format( "Pad%d", i ), i );
+        board.Add( net );
+        auto* pad = new PAD( fp.get() );
+        pad->SetAttribute( PAD_ATTRIB::SMD );
+        pad->SetLayerSet( LSET( { F_Cu } ) );
+        pad->SetSize( PADSTACK::ALL_LAYERS, { 300000, 300000 } );
+        pad->SetPosition( { i * 500000, 2000000 } );
+        pad->SetNet( net );
+        fp->Add( pad );
+    }
+    board.Add( fp.release() );
+    BOOST_REQUIRE( board.BuildConnectivity() );
+    auto actual = PhysicalPartition( board, MAX_FRONT_INVENTORY, true );
+    BOOST_CHECK_EQUAL( actual.terminals.size(), 100 );
+    BOOST_CHECK( WithinActiveBudget( actual, MAX_FRONT_INVENTORY ) );
+    BOOST_CHECK( !WithinActiveBudget( actual, MAX_ROUTE_ACTIVE ) );
+
+    // A track on a singleton makes both the pad and track active.
+    COPPER_PARTITION test;
+    for( int i = 0; i < 34; ++i )
+    {
+        const auto id = std::to_string( i );
+        test.pads[id] = { { id } };
+        test.terminals[id] = { id };
+        if( i < 32 ) test.terminals["trace" + id] = { id };
+    }
+    BOOST_CHECK( WithinActiveBudget( test, MAX_FRONT_INVENTORY ) );
+    test.terminals["via"] = { "33" };
+    BOOST_CHECK( !WithinActiveBudget( test, MAX_FRONT_INVENTORY ) );
+}
+
 BOOST_AUTO_TEST_CASE( CombinedRoutingProvesActualPadGroupsAndProtectedTracks )
 {
     using namespace COPPERPATH_NATIVE;

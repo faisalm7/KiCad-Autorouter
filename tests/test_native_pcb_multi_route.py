@@ -158,13 +158,50 @@ class CombinedRouteTest(unittest.TestCase):
     def test_placement_handoff_accounts_for_fixed_pads_tracks_and_vias(self):
         nets = {f'N{i}': [('U1',str(i))] for i in range(64)}
         self.assertFalse(batch.placement_route_hold(nets, []))
-        self.assertIn('65',batch.placement_route_hold(nets, iter(['N1'])))
+        self.assertFalse(batch.placement_route_hold(nets, iter(['N1'])))
         for i in (0,1):
             nets[f'N{i}'].append(('R1',str(i+1)))
-        self.assertIn('66',batch.placement_route_hold(nets, []))
+        self.assertFalse(batch.placement_route_hold(nets, []))
+        dense = {**nets, **{f'S{i}':[('U2',str(i))] for i in range(62)}}
+        self.assertFalse(batch.placement_route_hold(dense, []))
+        self.assertIn('129', batch.placement_route_hold(dense, ['N1']))
+        self.assertIn('65 active', batch.placement_route_hold(nets, ['N1']*61))
         reduced = {f'N{i}':nets[f'N{i}'] for i in range(17)}
         self.assertFalse(batch.placement_route_hold(reduced, iter(list(reduced)[2:-1])))
         self.assertIn('17', batch.placement_route_hold(reduced, iter(list(reduced)[2:])))
+
+    def test_sparse_front_board_keeps_every_unselected_obstacle_and_net(self):
+        # 60 additional pads on one retained component, including one on B's straight path.
+        package = sexpr.parse('(footprint "Fixture:Q" (layer "F.Cu") (at 0 0) (uuid "' + uid(300) + '"))')
+        for k in range(60):
+            name = f'S{k}'
+            x,y = (5,6) if not k else ((10+k%14*7)/10,7+k//14*0.5)
+            package.append(sexpr.parse(f'(pad "{k+1}" smd rect (at {x} {y}) (size 0.3 0.3) '
+                                        f'(layers "F.Cu")(net "{name}")(uuid "{uid(k+200)}"))'))
+            self.ctx['pad_groups'][name] = [[uid(k+200)]]
+        self.board.append(package)
+        config = dict(self.ctx,scope='selected_net',nets=['B'],selection=[uid(3)])
+        data = self.geometry(config)
+        self.assertEqual(len(data[0]),67)
+        result = batch._solve(data,config,lambda:True)
+        self.assertGreater(len(result[0]),1)
+        obstacle, = [wall for wall in data[3] if wall.uid == uid(200)]
+        for line in result[0]:
+            self.assertEqual(line['net'],'B')
+            self.assertFalse(obstacle.blocks(tuple(line['start']),tuple(line['end'])))
+        for net, group in self.ctx['pad_groups'].items():
+            if net != 'B':
+                self.assertEqual(result[2][net],group)
+        with self.assertRaisesRegex(batch.REFUSE, 'cancel'):
+            batch._solve(data,config,lambda:False)
+        with self.assertRaisesRegex(batch.REFUSE, 'front tracks'):
+            self.geometry(dict(config,layer='B.Cu'))
+        del self.ctx['pad_groups']['S59']
+        with self.assertRaisesRegex(batch.REFUSE,'named pads'):
+            self.geometry(config)
+
+    def test_compact_turns_keeps_both_extremes_and_terminal_coordinates(self):
+        self.assertEqual(batch._compact_turns([1,2,3,4,5,100000], (3,), 200000), [1,3,5,100000])
 
     def test_many_occupied_nets_still_refuse_even_when_already_joined(self):
         objects,_,groups,*_=self.geometry()
@@ -1625,6 +1662,22 @@ class CombinedRouteTest(unittest.TestCase):
             edit()
             with self.assertRaises(ValueError):
                 self.geometry()
+
+    def test_dense_rows_compact_only_turns_and_keep_clearance_and_grid_limit(self):
+        a, b = (2_000_003, 5_000_000), (12_000_000, 5_000_002)
+        wall = batch.Obstacle((5_000_000, 3_000_000, 8_000_000, 7_000_000), 'block', 'other')
+        def path(step):
+            rows = [batch.Obstacle((n, n, n+400_000, n+400_000), str(n), 'other')
+                    for n in (500_000 + i*step for i in range(70))]
+            return batch._grid_path(a, b, [wall, *rows], (0, 0, 15_000_000, 10_000_000),
+                                    'signal', set(), 200_000, batch.SearchBudget(lambda: True))
+        proposed = path(1)
+        self.assertEqual((proposed[0], proposed[-1]), (a, b))
+        self.assertTrue(all(not wall.blocks(p, q) for p, q in zip(proposed, proposed[1:])))
+        self.assertIsNone(path(70_000))
+        tiny = dict(net='VCC', start=a, end=(a[0]+1, a[1]-1))
+        self.assertIn("Inspect VCC", batch._short_corner([tiny]))
+        self.assertEqual(batch._short_corner([dict(tiny, end=(a[0], a[1]+1000))]), '')
 
     def test_alternate_prefers_the_other_side_of_a_wall_without_crossing_it(self):
         wall = (5_000_000, 3_000_000, 8_000_000, 7_000_000)

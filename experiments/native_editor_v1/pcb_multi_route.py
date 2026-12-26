@@ -30,6 +30,9 @@ REFUSE = native_action.SelectionRefusal
 MAX_SEGMENTS = 96
 MAX_OBJECTS = 64
 MAX_PADS = 64
+# A singleton consumes an obstacle and a partition, never a search terminal.
+# Bound those inventories separately without increasing the active graph.
+MAX_INVENTORY = 128
 MAX_NETS = 16
 MAX_GAPS = 24
 MAX_VISITS = 80_000
@@ -93,28 +96,33 @@ def _population_hold(population):
     return ''
 
 
+def _inventory_hold(population, pad_nets, total):
+    if total > MAX_INVENTORY:
+        return (f'Auto-route can inspect {MAX_INVENTORY} pads, tracks and vias. '
+                f'This layout has {total}. Use the saved-project workflow for a larger board.')
+    # Derive this from actual object assignments, never the requested scope,
+    # open count, a no-connect naming convention or the proposed groups.
+    isolated = sum(bool(net) and population[net] == 1 for net in pad_nets)
+    active = total - isolated
+    if active > MAX_OBJECTS:
+        return (f'Auto-route supports {MAX_OBJECTS} items after setting aside single-pad nets. '
+                f'This layout has {active} active items out of {total}. Review the layout in KiCad.')
+    return _population_hold(population)
+
+
 def placement_route_hold(pad_nets, tracks_and_vias):
     """Predict definite size refusals only. Routing still needs a fresh KiCad capture."""
     population = Counter({name: len(pins) for name, pins in pad_nets.items()})
-    pads = sum(population.values())
     population.update(tracks_and_vias)
-    total = sum(population.values())
-    if pads > MAX_PADS or total > MAX_OBJECTS:
-        return (f'Auto-route supports up to {MAX_OBJECTS} pads, tracks and vias combined. '
-                f'This layout has {total}. Review placement here and route in KiCad.')
-    return _population_hold(population)
+    return _inventory_hold(population, pad_nets, sum(population.values()))
 
 
 def _groups(value, objects):
     pads = {uid: o.net for uid, o in objects.items() if o.kind == 'pad' and o.net}
-    if (not isinstance(value, dict) or not pads or len(pads) > MAX_PADS
-            or len(objects)>MAX_OBJECTS or set(value) != set(pads.values())):
-        raise REFUSE('The captured net list and named pads differ or exceed the supported routing size.')
-    # One isolated land has no connection to search. Still require its
-    # exact membership below and retain the entire object as an obstacle.
-    # Count even a single pad when its net includes a track or via.
+    if not isinstance(value, dict) or not pads or set(value) != set(pads.values()):
+        raise REFUSE('The captured net list and named pads differ. Inspect the board again.')
     population = Counter(o.net for o in objects.values() if o.kind != 'locator')
-    if hold := _population_hold(population):
+    if hold := _inventory_hold(population, set(pads.values()), len(objects)):
         raise REFUSE(hold)
     for net, partitions in value.items():
         if (not isinstance(partitions, list) or not partitions or len(partitions) > MAX_PADS
@@ -745,7 +753,11 @@ def _geometry(board, project, ctx, *, outline=None, outer=False):
     elif outline.track_keepouts != _track_areas(board, side):
         raise REFUSE('The track keepouts changed. Review the current board.')
     objects, ids = route._contacts(board, {'layer': side, 'net': None}, track_areas=sx.children(board, 'zone'))
-    if len(objects) > MAX_OBJECTS or any(o.kind not in ('track', 'via', 'pad') for o in objects.values()):
+    if len(objects) > MAX_OBJECTS and (outer or back or ctx.get('allow_vias')):
+        raise REFUSE('For boards above 64 items choose front tracks without new vias or pours.')
+    if len(objects) > MAX_INVENTORY:
+        raise REFUSE(f'This layout has {len(objects)} items. Auto-route can inspect up to {MAX_INVENTORY}.')
+    if any(o.kind not in ('track', 'via', 'pad') for o in objects.values()):
         raise REFUSE('Auto-route supports retained straight tracks, ordinary through vias and centered pads within its routing limit.')
     if any(uid not in ids or uid == '00000000-0000-0000-0000-000000000000' for uid in objects):
         raise REFUSE('Each pad, track and via needs a unique object identity.')
@@ -902,6 +914,24 @@ def _compress(points):
     return answer
 
 
+def _compact_turns(axis, fixed, width):
+    """Discard near-duplicate turn options, never snap or discard copper."""
+    # Library rotations can put nominal rows only nanometres apart. Retain
+    # both outside lanes, the board bounds and the two exact terminal axes.
+    turns = set(fixed)
+    start = last = None
+    for value in axis:
+        if start is None or value - start > min(width // 8, 25_000):
+            if last is not None:
+                turns.add(last)
+            start = value
+            turns.add(start)
+        last = value
+    if last is not None:
+        turns.add(last)
+    return sorted(turns)
+
+
 def _grid_path(source, target, obstacles, bounds, net, endpoints, width, budget, *, interior=None, avoid=()):
     """A* on neighboring free horizontal/vertical obstacle coordinates, with a bend cost."""
     if source == target:
@@ -938,7 +968,10 @@ def _grid_path(source, target, obstacles, bounds, net, endpoints, width, budget,
         ys.update(extra_y)
     xs, ys = sorted(xs), sorted(ys)
     if len(xs) * len(ys) > MAX_GRID:
-        return None
+        xs = _compact_turns(xs, (source[0], target[0], bounds[0], bounds[2]), width)
+        ys = _compact_turns(ys, (source[1], target[1], bounds[1], bounds[3]), width)
+        if len(xs) * len(ys) > MAX_GRID:
+            return None
     start, destination = (xs.index(source[0]), ys.index(source[1])), (xs.index(target[0]), ys.index(target[1]))
     edges = {}
 
@@ -2233,6 +2266,17 @@ def _alternate_copper_loss(source, after, added):
         and any(item['uuid'] in added for item in row['items']) for row in extra)
 
 
+def _short_corner(segments):
+    """Flag sub-micron turns without treating a layout detail as a DRC finding."""
+    for segment in segments:
+        x, y = segment['start']
+        u, v = segment['end']
+        if 0 < (u-x)**2 + (v-y)**2 < 1_000**2:
+            return (f"\nInspect {segment['net']} near ({route._mm(x)}, {route._mm(y)}) mm. "
+                    "This proposal includes a track shorter than 0.001 mm.")
+    return ''
+
+
 def _copper_summary(start, remaining, added, nets, tracks, vias, layer='F.Cu'):
     def quantity(number, noun):
         return f'{number} {noun}' + ('' if number == 1 else 's')
@@ -2411,6 +2455,7 @@ def check_route(job, project_files, board_name, captured, saved_pcb, request, *,
     warning_word = 'warning' if findings['warnings'] == 1 else 'warnings'
     findings['summary'] = (f'{status} {_copper_summary(start, remaining, len(segments), finished, tracks, vias, ctx["layer"])} '
                            f'{findings["warnings"]} inherited PCB {warning_word}. Saved schematic: {sheet["summary"]}.')
+    findings['summary'] += _short_corner(segments)
     if any(sx.one(row, 'layer') == ['layer', '"Edge.Cuts"'] for row in sx.children(board, 'gr_arc')):
         findings['summary'] += '\nRounded corners preserved. New tracks stay inside the lines joining their endpoints.'
     if outer:

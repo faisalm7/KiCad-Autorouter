@@ -303,9 +303,18 @@ inline size_t AddedCopperCount( const ROUTE& route )
     return route.segments.size() + route.via.has_value() + route.returnVia.has_value();
 }
 
+inline constexpr size_t MAX_ROUTE_ACTIVE = 64;
+inline constexpr size_t MAX_FRONT_INVENTORY = 128;
+
+inline size_t CombinedSourceLimit( const ROUTE& route )
+{
+    return !route.outerFaces && !route.planePreview && !route.via && !route.segments.empty()
+            && route.segments.front().layer == "F.Cu" ? MAX_FRONT_INVENTORY : MAX_ROUTE_ACTIVE;
+}
+
 inline size_t CombinedLimit( const ROUTE& route )
 {
-    return 64 + AddedCopperCount( route );
+    return CombinedSourceLimit( route ) + AddedCopperCount( route );
 }
 
 inline bool ContainsTrack( const BOARD& board, const PCB_TRACK* track )
@@ -466,10 +475,29 @@ inline COPPER_PARTITION PhysicalPartition( BOARD& board, size_t maximum, bool co
     return result;
 }
 
+// PhysicalPartition already proved that each track and via reaches a pad.
+// Only a net with one pad AND no other copper is static. A connected pad
+// group can have one member even when tracks on the same net are present.
+inline bool WithinActiveBudget( const COPPER_PARTITION& original, size_t maximum )
+{
+    const size_t count = original.terminals.size() + original.locators.size();
+    if( count > maximum ) return false;
+    if( count <= MAX_ROUTE_ACTIVE ) return true;
+    std::set<std::string> isolated;
+    for( const auto& [name, groups] : original.pads )
+        if( groups.size() == 1 && groups.front().size() == 1 )
+            isolated.insert( groups.front().front() );
+    for( const auto& [id, pins] : original.terminals )
+        if( pins.size() == 1 && pins.front() != id )
+            isolated.erase( pins.front() );
+    return count <= MAX_ROUTE_ACTIVE + isolated.size();
+}
+
 inline bool VerifiedMerges( const COPPER_PARTITION& before, const COPPER_PARTITION& after,
                             const ROUTE& route, const std::vector<std::string>& selectedNets )
 {
-    if( !route.IsCombinedCopper() || before.pads.size() != after.pads.size() || before.locators != after.locators
+    if( !route.IsCombinedCopper() || !WithinActiveBudget( before, CombinedSourceLimit( route ) )
+        || before.pads.size() != after.pads.size() || before.locators != after.locators
         || before.opens != route.sourceOpens || after.opens != route.remainingOpens
         || after.pads != route.padGroups || selectedNets.size() > 1
         || ( !selectedNets.empty() && route.affectedNets != selectedNets )
@@ -1379,9 +1407,11 @@ inline PCB_CAPTURE CaptureAutoRoute( PCB_EDIT_FRAME& frame, BOARD& board, PCB_SE
         Require( viaSize, "Use the Default via size and check its diameter, drill and annular ring in Board Setup." );
     }
     // Captures are also used to inspect or Undo a previously approved route. New engineering
-    // requests have the stricter 64-original-object limit at source admission and before preview.
+    // requests must also fit the active graph budget before preview.
+    const auto originalLimit = outer || back || planePreview || newVia ? MAX_ROUTE_ACTIVE : MAX_FRONT_INVENTORY;
     const PAD_GROUPS groups = stagedGroups ? *stagedGroups
-            : PhysicalPartition( board, 64 + ROUTE::MAX_COMBINED_SEGMENTS + newVia + bridge, true, planePreview ).pads;
+            : PhysicalPartition( board, originalLimit + ROUTE::MAX_COMBINED_SEGMENTS + newVia + bridge,
+                                 true, planePreview ).pads;
     std::string wholeRouteRefusal;
     for( const auto& [name, components] : groups )
     {
@@ -1988,7 +2018,7 @@ inline bool MatchesCombinedConnectivity( BOARD& before, BOARD& after, const nloh
         return false;
     if( route.planePreview != HasCopperPour( before ) || route.planePreview != HasCopperPour( after ) )
         return false;
-    const auto old = PhysicalPartition( before, 64, true, route.planePreview );
+    const auto old = PhysicalPartition( before, CombinedSourceLimit( route ), true, route.planePreview );
     auto fresh = PhysicalPartition( after, CombinedLimit( route ), true, route.planePreview );
     if( route.planePreview )
     {
