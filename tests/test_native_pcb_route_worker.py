@@ -683,6 +683,44 @@ class NativeRoutePolicy(unittest.TestCase):
         for owner in [(uid(6),[uid(1),uid(4)]),(uid(8),[uid(1)]),(uid(6),[uid(4)])]:
             self.assertEqual(route.linked_drawing(board,reading,uid(1),{**owners,('U1','1'):owner}),('',[]))
 
+    def test_selected_contact_order_splits_a_verified_tree_and_rejects_ambiguous_traces(self):
+        def fp(i,x,y):
+            return (f'(footprint "demo" (layer "F.Cu")(at {x} {y})(property "Reference" "P{i}")'
+                    f'(uuid "{uid(20+i)}")(pad "1" smd rect (at 0 0)(size 0.2 0.2)'
+                    f'(layers "F.Cu")(uuid "{uid(i)}")(net "/signal")))')
+        def read(members, selected=1):
+            tree = sexpr.parse('(kicad_pcb(version 20260206)(layers(0 "F.Cu" signal)(2 "B.Cu" signal)'
+                               '(25 "Edge.Cuts" user))'+members+')')
+            reading = route.inspect_net(tree,uid(selected),'/signal')
+            highlights = []
+            rows = route.local_net_pad_findings(tree,reading,selected_id=uid(selected),highlights=highlights)
+            return ' '.join(highlights), '\n'.join(rows)
+        pads = fp(1,0,0)+fp(4,1,0)+fp(2,3,0)+fp(3,6,0)
+        trunk = line(10,(6,0),(0,0))
+        title, legs = read(pads+trunk)
+        self.assertIn('P1.1 → P4.1 → P2.1 → P3.1', title)
+        self.assertIn('P4.1 → P2.1 · 2.000 mm', legs)
+        self.assertIn('P3.1 → P2.1 → P4.1 → P1.1',read(pads+trunk,3)[0])
+        self.assertNotIn('drawn order',read(pads+trunk,4)[0])
+        self.assertIn('under 0.001 mm',read(pads.replace('(at 1 0)','(at 0.0001 0)')+trunk)[1])
+        alias = fp(6,7,1).replace('"Reference" "P6"', 'Reference "p3"').replace('/signal','/other')
+        self.assertNotIn('Each section',read(pads+trunk+alias)[1])
+        split = pads+fp(5,2,1)+trunk+line(11,(2,0),(2,1))
+        title, legs = read(split)
+        self.assertNotIn('drawn order',title)
+        self.assertIn('P4.1 → junction 1 · 1.000 mm', legs)
+        self.assertIn('junction 1 → P5.1 · 1.000 mm', legs)
+        self.assertIn('junction 1 → P2.1 · 1.000 mm', legs)
+        for bad in (pads+trunk+line(11,(1,0),(3,0)), pads+trunk+line(11,(2,0),(2,2)),
+                    pads+trunk+line(11,(1,0),(0,2))+line(12,(0,2),(0,0)),
+                    pads+trunk+fp(5,2,1)+fp(6,2,-1)+line(11,(2,-1),(2,1)),
+                    pads+line(10,(0,0),(3,0)), pads+trunk+fp(5,3,0),
+                    pads.replace(uid(2),uid(3))+trunk, pads+trunk.replace(uid(10),uid(2)),
+                    pads.replace('P2','P3')+trunk, pads.replace('(at 3 0)','(at 3 0.02)')+trunk,
+                    pads+trunk+line(11,(6,0),(6,0))):
+            with self.subTest(board=bad):
+                self.assertNotIn('Each section',read(bad)[1])
+
     def test_three_contacts_show_drawn_side_arm_only_for_a_proven_tree(self):
         def line(a,b,layer='F.Cu'):
             return layer, a,b,150000

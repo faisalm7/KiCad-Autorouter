@@ -1957,16 +1957,16 @@ def _branch_delta(left,right,limit_nm,span):
     return '\n'.join(summary),rows
 
 
-def _three_pad_tree(net, edges, labels, centers, lines):
-    """Total drawn length only if the third contact accounts for any side arm."""
+def _surface_tree_length(net, edges, labels, centers, lines):
+    """Only one continuous outer-layer tree, with a labelled contact at every tip."""
     from . import component_review as measure
     faces = {layer for layer, *_ in lines}
-    if (len(labels) != 3 or len(faces) != 1 or not faces <= {'F.Cu','B.Cu'}
+    if (len(labels) < 3 or len(faces) != 1 or not faces <= {'F.Cu','B.Cu'}
             or sum(map(len, edges.values())) != 2 * (len(edges)-1)
             or _repeated_length(lines, measure)):
         return None
     terminals = {_vertex(*point, centers) for point in labels.values()}
-    if len(terminals) != 3 or any((net,v) not in edges for v in terminals):
+    if len(terminals) != len(labels) or any((net,v) not in edges for v in terminals):
         return None
     if any(len(links)==1 and v not in terminals for (_,v),links in edges.items()):
         return None
@@ -1988,6 +1988,58 @@ def _three_pad_tree(net, edges, labels, centers, lines):
     if len(seen) != len(edges):
         return None
     return sum(pm for links in edges.values() for _,pm in links)//2
+
+
+def _drawn_itinerary(tree, net, source, pads, tracks, lines, edges, labels, centers):
+    """Collapse bends between contacts, preserving every segment once on a unique tree."""
+    if (not 4 <= len(pads) <= 16 or len(labels) != len(pads)
+            or any(pad[3]=='custom' for _,pad,_ in pads)):
+        return []
+    total = _surface_tree_length(net, edges, labels, centers, lines)
+    if total is None:
+        return []
+    refs = Counter(ref.casefold() for fp in sexpr.children(tree,'footprint') for ref in _inspection_references(fp))
+    if any(refs[label.split('.')[0].casefold()] != 1 for _,_,label in pads):
+        return []
+    ids = Counter(sexpr.unquote(row[1]).lower() for row in _walk(tree)
+                  if len(row)==2 and row[0]=='uuid' and isinstance(row[1], str))
+    try:
+        _check_tree_ids(pads, tracks, [], ids, 'Check pad and track identity in KiCad.')
+    except REFUSE:
+        return []
+    for _,pad,_ in pads:
+        key = pcb._value(pad,'uuid').lower()
+        if not validation.UUID.fullmatch(key) or not uuid.UUID(key).int or ids[key] != 1:
+            return []
+    start = _vertex(*labels[source], centers)
+    names = {_vertex(*pos, centers): label for label,pos in labels.items()}
+    legs, forks = [], 0
+    pending = [(start, None, source, 0)]
+    while pending:
+        point, parent, anchor, length = pending.pop()
+        onward = sorted((q,pm) for q,pm in edges[net,point] if q != parent)
+        if point != start and (point in names or len(onward)>1):
+            if point not in names:
+                forks += 1
+                names[point] = f'junction {forks}'
+            legs.append((anchor,names[point],length))
+            anchor, length = names[point], 0
+        pending.extend((target,point,anchor,length+step) for target,step in reversed(onward))
+    if not legs or sum(pm for _,_,pm in legs) != total:
+        return []
+    face = lines[0][0]
+    order = [source, *(end for _,end,_ in legs)]
+    path = ' → '.join(order)
+    if any(a != order[i] for i,(a,_,_) in enumerate(legs)) or len(path)>110:
+        heading = f'{face} · {len(pads)} pad centres from {source}. See individual sections in Details.'
+    else:
+        heading = f'{face} · drawn order from selection · {path}'
+    def display(pm):
+        return _span_mm(pm) if pm >= 1_000_000 else 'under 0.001 mm'
+    return [heading, *(f'{a} → {b} · {display(pm)}' for a,b,pm in legs),
+            'Each section is counted once and rounded separately. Arrows start at your selection. '
+            'Signal direction is unknown. '
+            'No fills, pad shortcuts, delay or impedance included.']
 
 
 def _pad_paths(net, selected, pads, lines, vias, arcs=(), *, continuous=None, measurements=None, drawn_ends=None,
@@ -2090,7 +2142,7 @@ def _pad_paths(net, selected, pads, lines, vias, arcs=(), *, continuous=None, me
                 chain_end = terminal[0]
     total = None
     if len(pads)==3 and not (arcs or vias or contacts or tips or hole_anchors or bends):
-        total = _three_pad_tree(net, edges, labels, centers, lines)
+        total = _surface_tree_length(net, edges, labels, centers, lines)
     report_tap = (tap_readings is not None and total is not None
                   and all(_offset_terminal(pad,_anchor_position(fp,pad),*labels[label],lines,centers,rounded=True)
                           for fp,pad,label in pads if label in offsets))
@@ -2224,6 +2276,10 @@ def _drawn_lengths(tree, reading, codes, selected, pads, *, continuous=None, mea
         rows = _contact_lengths(tree, net, source, pads, edges, labels, centers)
         if rows and contact_highlights is not None:
             contact_highlights.append(rows[0] + '. Excludes via depth and fills.')
+        if not rows and not vias and not arcs:
+            rows = _drawn_itinerary(tree, net, source, pads, tracks, lines, edges, labels, centers)
+            if rows and contact_highlights is not None:
+                contact_highlights.append(rows[0])
         return rows
 
     try:
@@ -2711,15 +2767,19 @@ def _supply_pair(tree, pads, codes, selected_id, net):
     return rows
 
 
+def _inspection_references(fp):
+    return [sexpr.unquote(row[2]) for row in sexpr.children(fp, 'property')
+            if len(row) >= 3 and isinstance(row[1], str) and sexpr.unquote(row[1]) == 'Reference'
+            and isinstance(row[2], str)]
+
+
 def _reading_pads(tree, reading):
     codes = _net_codes(tree)
     labels = set()
     pads = []
     count = unnamed = 0
     for fp in sexpr.children(tree, 'footprint'):
-        refs = [sexpr.unquote(row[2]) for row in sexpr.children(fp, 'property')
-                if len(row) >= 3 and isinstance(row[1], str) and sexpr.unquote(row[1]) == 'Reference'
-                and isinstance(row[2], str)]
+        refs = _inspection_references(fp)
         ref = refs[0] if len(refs) == 1 else ''
         for pad in sexpr.children(fp, 'pad'):
             if _net_assignment(pad, codes)[0] != reading['net']:
