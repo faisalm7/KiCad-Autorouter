@@ -579,6 +579,22 @@ class RootSignals(unittest.TestCase):
         self.assertIn('Multiple switching stages',str(read()))
         self.assertNotIn('3.2000',str(read()))
 
+    def test_saved_supply_pair_requires_both_verified_power_pins_on_one_net(self):
+        sheet = sx.parse(f'''(kicad_sch
+            (lib_symbols (symbol "X:Load"(symbol "Load_1_1"
+             (pin power_in line(name "VCC")(number "1"))(pin power_in line(name "GND")(number "2")))))
+            (symbol(lib_id "X:Load")(uuid "{uid(1)}")(pin "1")(pin "2")))''')
+        parts = {'U5':('X:Load','A',uid(1))}
+        contacts = {'U5':{'1':('N','VCC','power_in'),'2':('N','GND','power_in')}}
+        index = dict(components={'U5':dict(file='x',path='/'+uid(1),pins=['1','2'],sheet='/')},
+                     assembly={'U5':dict(path='/'+uid(1),flags=[])},nets={'N':[['U5','1'],['U5','2']]})
+        def ask():
+            return review._saved_power(index,parts,contacts,{'x':sheet},'U5','2')[0]
+        self.assertIn('U5.1 (VCC) and U5.2 (GND) share N', ask()['checks'][0])
+        contacts['U5']['2'] = ('N','VSS','power_in')
+        with self.assertRaises(ValueError):
+            ask()
+
     def test_saved_power_requires_embedded_roles_and_export_agreement(self):
         sheet = sx.parse(f'''(kicad_sch
             (lib_symbols

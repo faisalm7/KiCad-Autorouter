@@ -1999,6 +1999,8 @@ def _saved_power(index, parts, pins, trees, ref, focus=None, *, boards=()):
     if focus and (not check._literal_pin(index['components'][ref]['pins'],focus) or focus not in selected):
         raise ValueError(f'No unique exported pin {ref}.{focus}. Check the number in KiCad.')
     required = components.supply_requirements(parts[ref],index['components'][ref],selected)
+    shared = components.shared_power_pins((ref, n, pins[ref][n][0], label, kind)
+                                           for n,(label,kind) in selected.items())
     for number, (name, kind) in selected.items():
         if focus == number or not focus and (kind in ('power_in','power_in+no_connect')
                                              or number in required and kind=='passive+no_connect'):
@@ -2049,6 +2051,9 @@ def _saved_power(index, parts, pins, trees, ref, focus=None, *, boards=()):
                            checks=warnings,rows=rows,joined=False)))
             continue
         summary, warnings, details, review_role = _rail_roles(index, parts, roles, net, ref, targets)
+        if (ref,net) in shared:
+            warnings.insert(0, shared[ref,net])
+            review_role = True
         if any(selected[n][1] not in summary for n in targets):
             warnings.append('Selected contact marked open or role unavailable. Check its no-connect marker.')
         feed = []

@@ -493,6 +493,10 @@ def _rail_inventory(targets, parts, physical, global_power, *, contacts=None):
         if len(pins) > 16 or len(members) > 512:
             return '', 'The complete power-net pin list exceeds this view. Inspect these nets in KiCad.'
         lines.append(f'{net} — {members}. No physical pin on this net is declared a power output.')
+    from .component_review import shared_power_on_sheet
+    paired = [text for (_, net), text in shared_power_on_sheet(parts).items() if net in rails]
+    if paired:
+        return '', '\n'.join(paired[:4] + lines)
     question = _connector_question(rails, physical, contacts=contacts)
     lines.append('A passive connector pin alone cannot identify the external supply. '
                  'Verify the intended supply and return against the system wiring.')

@@ -13,6 +13,33 @@ from autorouter import sexpr as sx, schematic_classes as fields
 TWO_PIN_PASSIVES = frozenset(('Device:R', 'Device:C', 'Device:L', 'Device:Fuse', 'Device:FerriteBead'))
 
 
+def shared_power_pins(contacts):
+    """Describe one concrete same-node pair per device and net. Never infer a short."""
+    groups = defaultdict(dict)
+    for ref, pin, net, name, role in contacts:
+        if (role == 'power_in' and all(isinstance(s, str) and s and s.isprintable() and len(s) <= 80
+                                      for s in (ref, pin, net, name)) and name.isascii()):
+            groups[ref, net].setdefault(name.upper(), (pin, name))
+    notes = {}
+    for (ref, net), names in groups.items():
+        for supply, common in (('VDD','VSS'), ('VDDA','VSSA'), ('VCC','GND'), ('VDD','GND'),
+                               ('AVCC','AGND'), ('DVDD','DGND'), ('VDDIO','VSSIO')):
+            if supply in names and common in names:
+                a, left = names[supply]
+                b, right = names[common]
+                if a != b:
+                    notes[ref, net] = (f'{ref}.{a} ({left}) and {ref}.{b} ({right}) share {net}. '
+                                       'Check the wiring and intended power mode against the datasheet before declaring a source.')
+                    break
+    return notes
+
+
+def shared_power_on_sheet(parts):
+    return shared_power_pins((ref, number, pin['net'], pin.get('function'), pin['type'])
+                             for ref, part in parts.items() for number, pin in part['pads'].items()
+                             if not pin.get('marked_open'))
+
+
 def supply_requirements(part, component, roles):
     """Attach a specific manufacturer requirement only to the reviewed package and pin map."""
     library, value, _ = part

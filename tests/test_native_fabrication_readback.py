@@ -422,6 +422,23 @@ class ElectricalRuleRefusals(unittest.TestCase):
         report['sheets'][0]['violations'][2]['items'][0]['uuid'] = str(UUID(int=42))
         self.assertEqual([], fabrication._power_pin_targets(report, counts, self.name, sheet, read_only_sheet=True))
 
+    def test_shared_device_rail_needs_review_before_a_connector_can_be_suggested(self):
+        def node(net, label='', kind='power_in'):
+            return dict(net=net,function=label,type=kind)
+        physical = dict(J1=dict(alias=False,lib_id='Connector_Generic:Conn_01x02'),
+                        U1=dict(alias=False,lib_id='Test:IC'))
+        pins = {'1':node('A','VDD'), '2':node('B','GND'), '3':node('B','VSS')}
+        parts = dict(U1=dict(pads=pins), J1=dict(pads={'1':node('A','','passive'),'2':node('B','','passive')}))
+        targets = [dict(number='1',value=s,lib_id='power:'+s) for s in ('A','B')]
+        def observe():
+            return fabrication._rail_inventory(targets, parts, physical, {'power:A','power:B'})
+        self.assertIn('J1 pin',observe()[0])
+        pins['3']['net']='A'
+        title, details = observe()
+        self.assertFalse(title)
+        self.assertIn('U1.1 (VDD) and U1.3 (VSS) share A',details)
+        self.assertIn('No physical pin',details)
+
     def test_supply_question_needs_one_unambiguous_connector_and_load_on_both_rails(self):
         rails = {'GND': [('X7','9','passive'), ('U3','5','power input')],
                  'VDD': [('X7','2','passive'), ('U3','6','power input')]}

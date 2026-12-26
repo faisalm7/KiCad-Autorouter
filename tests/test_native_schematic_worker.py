@@ -168,6 +168,27 @@ class WorkerTests(unittest.TestCase):
         worker._pin_answer(('U7','1'), parts, True, terminals=choices)
         self.assertFalse(choices)
 
+    def test_power_pair_review_is_conditional_and_scoped_to_one_physical_part(self):
+        a = dict(net='node7', function='VDD', type='power_in')
+        b = dict(a, function='VSS')
+        pads = {'4':a,'6':b}
+        parts = {'U2':dict(pads=pads)}
+        def ask():
+            return worker._supply_answer(('U2','supplies'), parts, {}, [dict(reference='U2',number='4')])
+        text = 'U2.4 (VDD) and U2.6 (VSS) share node7'
+        summary, detail = ask()
+        self.assertIn(text, summary)
+        self.assertIn('intended power mode', summary)
+        self.assertIn('KiCad reports no power output', detail)
+        self.assertIn(text, worker._pin_answer(('U2','6'),parts,False,drivers=True)[0])
+        for edit in (dict(net='other'), dict(marked_open=True,type='power_in+no_connect'),
+                     dict(function='VSS_SENSE'), dict(type='input'), dict(function='VDD')):
+            pads['6'] = dict(b, **edit)
+            self.assertNotIn('shared supply pins', str(ask()))
+        del pads['6']
+        parts['U3'] = dict(pads={'1':b})
+        self.assertNotIn('intended power mode', str(ask()))
+
     def test_power_question_distinguishes_direct_and_remote_pins(self):
         def pad(net, kind='passive', label=''):
             return dict(net=net, type=kind, function=label)

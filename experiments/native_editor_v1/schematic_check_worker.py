@@ -628,8 +628,10 @@ DRIVER_TYPES = DECLARED_OUTPUTS + CONDITIONAL_PINS + ('power_in', 'input', 'pass
 
 def _driver_answer(title, net, parts, *, drawing=False):
     """Report physical pin declarations. Never infer a driven state, voltage or permission to tie outputs."""
+    from .component_review import shared_power_pins
     groups = {k: [] for k in DRIVER_TYPES}
     rows = []
+    contacts = []
     for ref, part in sorted(parts.items()):
         for pin, node in sorted(part['pads'].items()):
             if node['net'] != net:
@@ -641,10 +643,15 @@ def _driver_answer(title, net, parts, *, drawing=False):
                 return title + '. Check the full pin list and electrical types in KiCad before identifying a driver.', ''
             groups[kind].append(label)
             function = node.get('function', '')
+            contacts.append((ref, pin, net, function, kind))
             suffix = ' · ' + function if function and len(function) <= 48 and function.isprintable() else ''
             rows.append(f'{label} · {kind.replace("_", " ")}{suffix}')
 
     brief = _driver_summary(groups, partial=drawing)
+    paired = list(shared_power_pins(contacts).values())
+    if paired:
+        brief = (paired[0] if len(paired) == 1 else f'Check shared supply pins on {len(paired)} parts. Choose Show findings.') + '\n' + brief
+        rows = paired + rows
     return (title + '\n' + brief + '\nSymbol declarations only. Actual drive and power are unverified.',
             ('Exported pins' if drawing else 'Physical pins') + ' on the open sheet\n' + '\n'.join(rows))
 
@@ -755,7 +762,7 @@ def _supply_findings(sheet, root, targets, parts, kinds, *, links=None):
 
 def _supply_answer(focus, parts, kinds, targets, *, drawing=False, terminals=None):
     """Use the same terminal and drive checks as a single-pin question."""
-    from .component_review import supply_branches
+    from .component_review import supply_branches, shared_power_on_sheet
     name = focus[0]
     matches = [r for r in parts if r.isascii() and r.upper() == name]
     if len(matches) != 1:
@@ -828,6 +835,10 @@ def _supply_answer(focus, parts, kinds, targets, *, drawing=False, terminals=Non
     summary = '\n'.join(notes)
     if len(summary.encode()) > 460 or len(inputs) > 3:
         summary = f'{ref} · {len(inputs)} power inputs. Choose Show findings for supply paths.'
+    pairs = shared_power_on_sheet({ref: parts[ref]})
+    if pairs:
+        details.insert(0, '\n'.join(notes))
+        summary = f'{ref} · Check shared supply pins.\n' + next(iter(pairs.values()))
     if len('\n'.join(details).encode()) > 8000:
         return f'Check one input at a time. Try “What drives {ref}.{inputs[0]}?”', ''
     if terminals is not None:
@@ -1288,6 +1299,12 @@ def _sheet_connections(sheet, captured, netlist, erc, counts, board_bytes, focus
     if not inventory:
         return brief_note, paths, board, answer
     names = sorted({p['value'] for p in targets})
+    shared = [note for (_, net), note in component_review.shared_power_on_sheet(parts).items() if net in names]
+    if shared:
+        return ('KiCad reports missing power drive. ' + shared[0],
+                inventory + '\nReview the shared pins before adding power flags. Run Check sheet again after edits.'
+                + ('\n\n' + paths if paths else ''),
+                board, answer)
     if question and not markers and not counts['warning'] and (board_bytes is None or index) and not differs:
         title, mapping = component_review.connector_wiring(closure[0][sheet.name], parts, physical, set(names), question)
         if mapping:
