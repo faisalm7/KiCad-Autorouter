@@ -5883,7 +5883,7 @@ private:
             // part the implicit subject of a later command.
             const bool overview = m_sheetQuestion == SHEET_CHECK;
             const bool pair = SheetPairNavigation( m_sheetQuestion );
-            const bool show = m_focusPin && ( overview || pair || !m_lastPart.empty() ) && review.contains( "locations" );
+            const bool show = m_focusPin && ( overview || pair || connector || !m_lastPart.empty() ) && review.contains( "locations" );
             if( gain || m_sheetQuestion.starts_with( "Check sheet dc power " )
                 || show || !m_lastPart.empty() || !m_lastLoad.empty() )
                 m_lastSheet = dispatched.at( "identity" );

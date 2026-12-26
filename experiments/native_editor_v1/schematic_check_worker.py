@@ -1434,7 +1434,7 @@ def _application_reviews(sheet, root, netlist, erc, focus, board_bytes):
         return []  # Optional cross-checks never displace ERC findings.
 
 
-def _connector_check(sheet, root, report, erc, board_bytes, question):
+def _connector_check(sheet, root, report, erc, board_bytes, question, targets):
     """Use the live export with the same role and owner checks as the closed project."""
     from . import signal_links as links, wire_review
     closure = links.hierarchy._instance_index({sheet.name:root},sheet.name)
@@ -1456,7 +1456,7 @@ def _connector_check(sheet, root, report, erc, board_bytes, question):
         except ValueError:
             return ('Pin comparison held. The saved PCB could not be read.',
                     'Verify the saved project and board before checking the connector again.')
-    group, = wire_review.connector_groups(index,parts,contacts,closure[0],boards,question,erc)
+    group, = wire_review.connector_groups(index,parts,contacts,closure[0],boards,question,erc,targets=targets)
     headline = group['title']+'\n'+group['note']
     if group['rows'] and group['rows'][0].startswith('Check '):
         headline += '\n'+group['rows'][0]
@@ -1475,13 +1475,20 @@ def sheet_diagnosis(sheet, captured, netlist, raw_erc, board_bytes=None, *, focu
     if connector:
         if focus or pair or load or drivers or gain or connector[0] != 'pinout':
             raise ValueError('Check one connector question at a time.')
-        title, rows = _connector_check(sheet,root,netlist,erc,board_bytes,connector)
+        targets = [] if locate else None
+        title, rows = _connector_check(sheet,root,netlist,erc,board_bytes,connector,targets)
         scope = ('Open schematic and last saved PCB only. Unsaved PCB edits are outside this comparison.'
                  if board_bytes is not None else 'Open schematic only. No saved PCB in this comparison.')
         details = '\n\n'.join([scope,rows,finding['details']])
         if len(details.encode()) > 24000:
             raise ValueError('Open the Electrical Rules Checker for the full report. Too many findings for the pane.')
-        return dict(summary=title+'\n'+finding['summary'],details=details)
+        result = dict(summary=title+'\n'+finding['summary'],details=details)
+        if targets:
+            from .schematic_indicator import reading_locations
+            locations = reading_locations(root,sheet,targets)
+            if locations:
+                result['locations'] = locations
+        return result
     if gain:
         from . import signal_links, wire_review
         if focus or pair or load or drivers:

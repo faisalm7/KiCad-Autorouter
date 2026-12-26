@@ -110,7 +110,7 @@ class WorkerTests(unittest.TestCase):
         report = export_erc()
         def ask(q, captured=raw, links=data):
             return worker.sheet_diagnosis(sheet,captured,links,json.dumps(report).encode(),
-                                          connector=wire_review._saved_question(q))
+                                          connector=wire_review._saved_question(q),locate=True)
         request = 'Check J7 against 1=Tx, 2=Rx'
         first = ask(request)
         self.assertIn('Requested schematic labels match',first['summary'])
@@ -121,6 +121,10 @@ class WorkerTests(unittest.TestCase):
         swapped = ask(request,links=data.replace(b'"Tx"',b'"temp"').replace(b'"Rx"',b'"Tx"').replace(b'"temp"',b'"Rx"'))
         self.assertIn('2 differences',swapped['summary'])
         self.assertIn('J7.1',swapped['summary'])
+        self.assertNotIn('locations',first)
+        self.assertEqual([(r['reference'],r['number']) for r in swapped['locations']],[('J7','1'),('J7','2')])
+        single = ask('Check J7 against 1=Tx, 2=Reset')
+        self.assertEqual(single['locations'],swapped['locations'][1:])
         wrong = ask(request,raw.replace(b'Pin_2',b'Unknown'))
         self.assertNotIn('labels match',wrong['summary'])
         self.assertIn('Example inherited finding',wrong['details'])
@@ -130,6 +134,7 @@ class WorkerTests(unittest.TestCase):
         self.assertIn('Example inherited finding',unreadable['details'])
         report['sheets'][0]['violations'][0]['type'] = 'multiple_net_names'
         self.assertIn('Pin comparison held',ask(request)['summary'])
+        self.assertNotIn('locations',ask('Check J7 against 1=Rx'))
 
     def test_usb_paths_use_current_symbols_even_when_net_names_are_misleading(self):
         def branch(ref, near, far, value='27'):

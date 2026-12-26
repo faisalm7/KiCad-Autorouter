@@ -1795,15 +1795,15 @@ def _erc_groups(report, counts, display, closure, focus, locations, related, *, 
     return result
 
 
-def connector_groups(index, parts, pins, trees, boards, question, erc):
+def connector_groups(index, parts, pins, trees, boards, question, erc, *, targets=None):
     """A winning export label cannot resolve a label conflict on the schematic."""
     if any(v['type'] == 'multiple_net_names' for page in erc['sheets'] for v in page['violations']):
         return [dict(title='Pin comparison held', note='Resolve conflicting net names before comparing connector labels.',
                      joined=False, rows=['See the electrical findings. No change was made.'])]
-    return _connector_comparison(index,parts,pins,trees,boards,*question[1:])
+    return _connector_comparison(index,parts,pins,trees,boards,*question[1:],targets=targets)
 
 
-def _requested_pinout(index, boards, ref, verified, assignments, wanted):
+def _requested_pinout(index, boards, ref, verified, assignments, wanted, targets):
     """Compare literal labels separately. Never present a matched pin as a safe connection."""
     from . import signal_links as sl
     pads = None
@@ -1830,6 +1830,8 @@ def _requested_pinout(index, boards, ref, verified, assignments, wanted):
             alternatives = [ref+'.'+n for n,label in assignments.items() if label == target]
             if name != target and alternatives:
                 row += '. Schematic label found on ' + ', '.join(alternatives)
+            if targets is not None:
+                targets.append((ref,pin))
             issues.append('Check '+row)
         else:
             matches.append(row)
@@ -1845,7 +1847,7 @@ def _requested_pinout(index, boards, ref, verified, assignments, wanted):
                        'voltage and continuity before connecting.'])]
 
 
-def _connector_comparison(index, parts, pins, trees, boards, left, right, wanted=None):
+def _connector_comparison(index, parts, pins, trees, boards, left, right, wanted=None, *, targets=None):
     """Literal pin numbers on one saved root drawing. Never reorder a cable by appearance."""
     from . import signal_links as sl
     refs = (left,) if wanted else (left,right)
@@ -1871,7 +1873,7 @@ def _connector_comparison(index, parts, pins, trees, boards, left, right, wanted
     if wanted:
         if not all(n in ends[left] for n,_ in wanted):
             return held(f'{left} has pins 1 to {len(ends[left])}. Check the requested numbers.')
-        return _requested_pinout(index, boards, left, roles(left), ends[left], wanted)
+        return _requested_pinout(index, boards, left, roles(left), ends[left], wanted, targets)
     if ends[left].keys()!=ends[right].keys():
         return held('The connectors have different pin counts. Compare individual contacts.')
     rows, changed = [], 0
@@ -1881,6 +1883,8 @@ def _connector_comparison(index, parts, pins, trees, boards, left, right, wanted
             rows.append(f'{left}.{n} ↔ {right}.{n} · {a}')
         else:
             changed += 1
+            if targets is not None:
+                targets.extend(((left,n),(right,n)))
             alternatives = [f'{right}.{k}' for k,val in ends[right].items() if val==a]
             note = ', '.join(alternatives) if alternatives else f'no such net on {right}'
             rows.append(f'{left}.{n} · {a} ≠ {right}.{n} · {b}. {a} → {note}.')
