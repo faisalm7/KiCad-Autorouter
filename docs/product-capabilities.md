@@ -1,5 +1,7 @@
 # Copperpath from design brief to delivery
 
+[Inspect nearby fill](../evidence/native-back-pour-preview-001.json) · In development. Select one pad or track and ask “What copper is under this net?” Review stored fill totals and the location of an opening. Refill in KiCad before drawing conclusions. A separate preview for boards with a back pour keeps new tracks on the front and cannot apply changes.
+
 [Rounded corners and two-layer paths](../evidence/native-rounded-edges-and-fill-001.json) · In development. Placement and combined routing reserve extra room inside qualifying outside corners. For an existing signal, inspect a pad in Net details or compare two direct or supported tapped paths with “Check length within 1 mm of /RXN”. Supply your own limit. Read the opposite face totals and inspect the marked coordinates after refilling in KiCad. Missing zone fill may be intentional. Other copper and current flow need separate checks.
 
 [Compare one pull-up change](../evidence/native-pullup-change-001.json) · In development. Select a signal pad, ask “Check pull-ups” and supply the fitted bank and electrical limits. On a miss the worker checks individual E24 alternatives against rise time and sink current. The planned Adjust inputs action keeps the other limits visible. Confirm assembly, component ratings, loading and driver specs independently.

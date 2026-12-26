@@ -1,0 +1,28 @@
+{
+  "answers": {
+    "/RXN": {
+      "ms": 258.3581660001073,
+      "summary": "/RXN \u00b7 Outer straight tracks only. F.Cu \u2192 B.Cu \u00b7 GND 10.407 mm / no zone fill 1.408 mm Check F.Cu near (84.532536, 62.115) mm. 1.408 mm along 3 segments projects outside stored B.Cu fill. Refill and inspect in KiCad.\nStored fill only. This cannot establish the electrical return path."
+    },
+    "/RXP": {
+      "ms": 132.0439169940073,
+      "summary": "/RXP \u00b7 Outer straight tracks only. F.Cu \u2192 B.Cu \u00b7 no zone fill 7.129 mm / GND 11.428 mm Check F.Cu near (85.017057, 60.345489) mm. 7.129 mm along 4 segments projects outside stored B.Cu fill. Refill and inspect in KiCad.\nStored fill only. This cannot establish the electrical return path."
+    }
+  },
+  "controls": "Synthetic B.Cu fill and retained obstacle, rejected repeat pour, front pour, stale area, opposite-face demand, cancelled search. Existing four-layer guards intact. Static review corrected an overclaim about which keepouts were checked.",
+  "exercise": {
+    "joins": 2,
+    "segments": 10,
+    "source": "Owned three-header front obstacle, 102. Front search before adding back pour, no validation claim.",
+    "visits": 209,
+    "worker_seconds": 0.019350250004208647
+  },
+  "geometry": "Two layers, one saved back pour. Preview only with all openings accessible on the front and all pour contacts already connected without using the pour. No drill, pour-net addition, back track or apply.",
+  "pending": "Native compilation, installed controls, exact source and candidate zone refill, DRC, schematic, retained-track and topology checks. PMOD and matrix still blocked. No claim of return current, electrical suitability or editable delivery.",
+  "question": "What copper is under this net?",
+  "scope": "Development worker and bundled Python. Ethernet PMOD captured board from 253. Checked against the independent published-board measurements in 300. Timings are worker calls only, before a final punctuation change. No live model or new board.",
+  "sources": [
+    "108b79eb2c187416dae65b476aef2bd5dbd47c19",
+    "cf1af55c9a8efccf605100c6261141afafa75d26"
+  ]
+}

@@ -1,5 +1,7 @@
 # Requirements and release gates
 
+[Protected pour](evidence/native-back-pour-preview-001.json) · Separate captured fill from current flow. Require exact source and candidate refills, unchanged contacts and no additions to the pour net or face. Keep application disabled.
+
 [Geometry](evidence/native-rounded-edges-and-fill-001.json) · Prove each arc lies outside its search boundary. Retain actual Edge.Cuts and all existing gates. Keep stored fill, connectivity, return currents and timing distinct.
 
 [Resistor comparison](evidence/native-pullup-change-001.json) · Keep the original failure visible. Require the complete named parallel bank and both supplied limits at tolerance extremes. Refuse variant-dependent banks. Verify Adjust inputs against the original selection, document and turn before installation claims.
