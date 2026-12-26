@@ -1,5 +1,7 @@
 # Current state
 
+[Shared-net electrical findings](evidence/native-related-erc-001.json) · “Check ERC U1” connected both sensor errors to U1 in a fresh KiCad worker run. An IMU replay linked only its ground finding. The regulator bridge shared both reported rails. The supply errors remain open. Installed walkthrough pending.
+
 [LED follow-up](evidence/native-current-questions-001.json) · The saved project worker now completed both questions with fresh KiCad exports and electrical checks. The 0.7735 mA average is conditional on the supplied settings. Installation remains pending.
 
 [Auto-route readiness](evidence/native-route-readiness-001.json) · A changed component now holds the direct and conditional routing proposals as well as appearing in both board questions. Worker verified. [LED questions](evidence/native-current-questions-001.json) · The initial native ERC run reports one library warning with four checks disabled. Local replay of the two saved-sheet questions retains all findings. Fresh combined checks remain held for memory.

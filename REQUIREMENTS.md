@@ -1,5 +1,7 @@
 # Requirements and release gates
 
+[Shared-net electrical findings](evidence/native-related-erc-001.json) · Match exact symbol occurrences and pin identities. Keep reported subjects, additional affected pins, totals, exclusions and disabled checks distinct. Withhold uncertain associations. Omit excessive optional detail visibly.
+
 [Consistent board guidance](evidence/native-route-readiness-001.json) · Compare the live package against the saved schematic across conversation and Auto-route. Stop on a known mismatch, never take a preliminary match as approval. [Current-setting question](evidence/native-current-questions-001.json) · Never assume an operating register. Preserve warnings and disabled checks. Complete fresh native and installed checks.
 
 [Saved symbol handoff](evidence/native-symbol-handoff-001.json) · Preserve escaped signal identities. Recheck source, cache and order fields, constrain local paths to named entries, and refuse unknown or linked inputs. Inventory gives no staging or edit permission.

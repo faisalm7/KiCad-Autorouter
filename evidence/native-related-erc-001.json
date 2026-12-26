@@ -1,0 +1,73 @@
+{
+  "before": "For both sensor and IMU, U1 had zero named findings. A supply marker can be the only item in a report even when the processor uses the rail.",
+  "bounds": "Shared exported net only, not the cause or a correction. Single-sheet power markers require unique validated power anchors. Multi-sheet physical pins need a resolved export. Indirect display limited to 16 related findings within the panel budget. Refer to the full KiCad report.",
+  "controls": "Tampered pin UUID, connector label, ambiguous net name, unresolved package, sibling occurrence and reported symbol UUID did not support a link. A review reproduced a 64 KiB overflow on a long list. The 600-finding control now shows an omission count with direct rows and disabled checks intact.",
+  "inputs": {
+    "imu-U1": {
+      "related": [
+        "GND \u00b7 U1.1, U1.11, U1.18 \u2194 #PWR02.1"
+      ],
+      "retained": {
+        "erc": "0893ec02f304e6394635d2959bcffe1edde72e3a3a27aa120b021b1798efa02d",
+        "netlist": "e29f881bbb7496a2bb71c5e42417d60d707d9f1852d25d9b75782de15a295540",
+        "source": "e8a1c8fb8179a7b13c9f78ca494049c767aa6c1ccba4b7652750842a952b70f4"
+      },
+      "summary": [
+        "3 errors \u00b7 1 warning \u00b7 0 exclusions \u00b7 4 ERC checks disabled in project",
+        "U1 \u00b7 0 directly named \u00b7 1 more on shared nets. Other affected nets may be missing."
+      ]
+    },
+    "regulator-D1": {
+      "related": [
+        "/rect \u00b7 D1.1 \u2194 U1.3",
+        "GND \u00b7 D1.2 \u2194 #PWR01.1"
+      ],
+      "retained": {
+        "erc": "28cdb43cdcde7ff4fbf874274e977942fde182616b1356ab9316ad33f78ad5a7",
+        "netlist": "c2b8571c42452da9f709d18742e06fee837c4f76e5c0f1a8a03b48fcb8194633",
+        "source": "d7c5fc0489d54f648e5c95ffc8e5118b6011df19c6288b19a0b99fcbbaa5a2b0"
+      },
+      "summary": [
+        "2 errors \u00b7 5 warnings \u00b7 0 exclusions \u00b7 4 ERC checks disabled in project",
+        "D1 \u00b7 0 directly named \u00b7 2 more on shared nets. Other affected nets may be missing."
+      ]
+    },
+    "regulator-U1": {
+      "related": [],
+      "retained": {
+        "erc": "28cdb43cdcde7ff4fbf874274e977942fde182616b1356ab9316ad33f78ad5a7",
+        "netlist": "c2b8571c42452da9f709d18742e06fee837c4f76e5c0f1a8a03b48fcb8194633",
+        "source": "d7c5fc0489d54f648e5c95ffc8e5118b6011df19c6288b19a0b99fcbbaa5a2b0"
+      },
+      "summary": [
+        "2 errors \u00b7 5 warnings \u00b7 0 exclusions \u00b7 4 ERC checks disabled in project",
+        "U1 \u00b7 1 directly named \u00b7 0 more on shared nets. Other affected nets may be missing."
+      ]
+    },
+    "sensor-U1": {
+      "related": [
+        "GND \u00b7 U1.1 \u2194 #PWR01.1",
+        "VDD \u00b7 U1.3 \u2194 #PWR02.1"
+      ],
+      "retained": {
+        "erc": "070cb1cf1406e9205bb5ec41b0cadc6788aea52a9238a29f5ede5567f8202dc4",
+        "netlist": "d36e87ddbd95224f103c6b1c48fe44cfb4bc6043869f94b880d35c8fc30c8ec8",
+        "source": "f846b9dfdebd175031214cb40169ae4c3f7f8c70b1b9158b172cad1bca87ea2a"
+      },
+      "summary": [
+        "2 errors \u00b7 0 warnings \u00b7 0 exclusions \u00b7 4 ERC checks disabled in project",
+        "U1 \u00b7 0 directly named \u00b7 2 more on shared nets. Other affected nets may be missing."
+      ]
+    }
+  },
+  "levels": "Fresh KiCad sensor evidence above, retained KiCad input sets for the four focus checks. No hosted call or GUI. Evidence reader initially looked in the wrong session folder and then used the wrong staging identity. Corrected without a repeat CAD run.",
+  "native": {
+    "erc": "caae032c5f768669332ecf258cbf0321ebac90b987c309b83f8a1a6768229f16",
+    "netlist": "f5a49474ff268959c897bdebcd2b11634dd0c943d0dac65cd39349cf164968b4",
+    "report": "9422c63cbf7faab08b7427d0294c393742b5de51c0e04ef42665fe516b46d029",
+    "seconds": 2.696,
+    "status": "New native worker check, 10.0.8, simulated startup identity. Final presentation checked against those same exports, dropping a repeated wiring hint. Original two errors open. No editor or electrical changes."
+  },
+  "source": "e536701adab53f37671807d296b98fdde2a986fd",
+  "tests": "2a9955d56324bac77132e6385675215eb6466117e68cdb1481dac80283a96489"
+}

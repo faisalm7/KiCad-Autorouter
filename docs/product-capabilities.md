@@ -1,5 +1,7 @@
 # Copperpath from design brief to delivery
 
+[Shared-net electrical findings](../evidence/native-related-erc-001.json) · In a saved project, ask “Check ERC U1”. See findings that name U1 and additional findings on its nets. An arrow links contacts on the drawing. It does not imply direction, a physical supply or a faulty chip. Use KiCad for the complete list. Worker verified.
+
 [Route readiness](../evidence/native-route-readiness-001.json) · Ask “Check board readiness” before Auto-route. A known difference between a live part and its saved symbol now explains which item to compare. Only local worker behavior was checked. [Current scenarios](../evidence/native-current-questions-001.json) · In the saved map, “What sets the LED current on U1?” explains the linked branch and offers an editable register scenario for the supported matrix driver. Report replay only, awaiting native confirmation.
 
 [Check project libraries](../evidence/native-symbol-handoff-001.json) · In the saved map ask “Which local library files are missing?” A single project-native symbol file may live up to three folders down for this sharing check. Keep the folder layout. This checks definitions against the sheet. It does not install libraries or confirm global libraries, supplier availability or fabrication. Native map worker verified, launcher UI pending.
