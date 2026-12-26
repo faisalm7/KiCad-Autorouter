@@ -928,6 +928,46 @@ class ComponentReview(unittest.TestCase):
         sx.one(sx.children(board['U72'],'pad')[0],'net')[1] = '"other"'
         self.assertNotIn(' mm',report())
 
+    def test_documented_load_uses_physical_contacts_and_unrounded_extremes(self):
+        from fractions import Fraction as F
+        name = 'ESP32-S3-WROOM-1-N16R8'
+        package = 'RF_Module:ESP32-S3-WROOM-1'
+        assembly = dict(package=package, value=name, flags=[], order_fields={})
+        other = {str(n):(f'p{n}',f'SIG{n}','bidirectional') for n in range(1,42)}
+        other.update({'1':('ret','GND','power_in'),'2':('out','3V3','power_in'),
+                      '40':('ret','GND','passive'),'41':('ret','GND','passive')})
+        for n in (28,29,30):
+            other[str(n)] = f'p{n}', f'IO{n+7}', 'bidirectional+no_connect'
+
+        def read(*, edits=None, identity=None, value=name, output='out', limits=(F(31,10), F(7,2))):
+            contacts = {**other,**(edits or {})}
+            groups = {}
+            for n,(node,fn,role) in contacts.items():
+                groups.setdefault(node,[]).append(['A14',n])
+            groups.setdefault('alert',[]).append(['R12','1'])
+            def roles(ref):
+                return {n:(fn,t) for n,(_,fn,t) in contacts.items()}
+            rows = review.load_requirements('A14',{'A14':(package,value,'stamp')},{'A14':contacts},groups,roles,
+                                            {'A14':{**assembly,**(identity or {})}},output=output,ground='ret',limits=limits,conditions='test only')
+            return ' '.join(rows)
+
+        self.assertIn('100 mV minimum',read())
+        self.assertIn('500 mA',read())
+        self.assertIn('test only',read())
+        for name,role in [('GND','passive'),('3v3','passive'),('IO36','input'),('POWER','power_in')]:
+            self.assertNotIn('modeled margin',read(edits={'33':('other',name,role)}))
+        self.assertIn('outside',read(limits=(F(299999,100000),F(36,10))))
+        self.assertIn('outside',read(limits=(F(3),F(360001,100000))))
+        self.assertIn('0 mV minimum',read(limits=(F(3),F(36,10))))
+        self.assertIn('A14.28 (IO35) with R12.1',read(edits={'28':('alert','IO35','bidirectional')}))
+        self.assertNotIn('margin',read(limits=None))
+        self.assertNotIn('margin',read(edits={'41':('ret2','GND','passive')}))
+        self.assertNotIn('margin',read(edits={'2':('out','VDD','power_in')}))
+        self.assertFalse(read(output='p3'))
+        self.assertFalse(read(value='ESP32-S3-WROOM-1-N16'))
+        for change in ({'flags':['dnp']},{'package':'other'},{'order_fields':{'MPN':'different'}},{'fit_review':True}):
+            self.assertNotIn('margin',read(identity=change))
+
     def test_switch_setpoint_requires_verified_feedback_and_keeps_reference_conditions(self):
         parts = {'U9': ('Regulator_Switching:TLV62569DBV','TLV62569DBVR','uid'),
                  'L2': ('Device:L','2.2uH_3.4A','uid'), 'R3': ('Device:R','33k_1%','uid'),

@@ -1804,6 +1804,84 @@ def _voltage_interval(bounds):
     return f'{floor(low*10000)/10000:.4f}–{ceil(high*10000)/10000:.4f} V'
 
 
+@dataclass(frozen=True)
+class SupplyRequirement:
+    package: str
+    pins: int
+    supply: tuple[str, str]
+    returns: tuple[tuple[str, str, str], ...]
+    recommended_mv: tuple[int, int]
+    source_ma: int
+    reserved: tuple[tuple[str, str], ...]
+    source: str
+
+
+# A reference designator, rail spelling or generic module family never selects a profile.
+SUPPLY_REQUIREMENTS = {
+    ('RF_Module:ESP32-S3-WROOM-1', 'ESP32-S3-WROOM-1-N16R8'): SupplyRequirement(
+        'RF_Module:ESP32-S3-WROOM-1', 41, ('2', '3V3'),
+        (('1','GND','power_in'), ('40','GND','passive'), ('41','GND','passive')),
+        (3000,3600), 500, (('28','IO35'), ('29','IO36'), ('30','IO37')),
+        'Espressif ESP32-S3-WROOM-1 / 1U v1.8 · tables 1-1, 3-1 note b and 6-2'),
+}
+
+
+def load_requirements(ref, parts, pins, nets, roles, assembly, *, output, ground=None, limits=None, conditions=None):
+    """Review one documented load on this exact schematic node. No assembly or drive verdict."""
+    import hashlib
+    part = parts.get(ref)
+    spec = part and SUPPLY_REQUIREMENTS.get(tuple(part[:2]))
+    if not spec:
+        return []
+    pin, label = spec.supply
+    contacts = pins.get(ref, {})
+    if pin not in contacts or contacts[pin][0] != output:
+        return []
+    source = assembly.get(ref) or {}
+    codes = source.get('order_fields')
+    kinds = roles(ref)
+    known = {pin:label, **{n:fn for n,fn,_ in spec.returns}, **dict(spec.reserved)}
+    labels = {name.casefold() for name in known.values()}
+    if (source.get('package') != spec.package or source.get('value') != part[1]
+            or source.get('fit_review') or source.get('flags') != [] or not isinstance(codes, dict)
+            or ('MPN' in codes and codes['MPN'] != hashlib.sha256(part[1].encode()).hexdigest())
+            or set(kinds) != {str(n) for n in range(1, spec.pins+1)}
+            or set(contacts)!=set(kinds)
+            or any((name.strip().casefold() in labels or kind.startswith('power_'))
+                   for n,(name,kind) in kinds.items() if n not in known)
+            or kinds.get(pin) != (label,'power_in')
+            or any(kinds[n] != (name,role) for n,name,role in spec.returns)
+            or any(kinds[n][0] != name or kinds[n][1] not in ('bidirectional','bidirectional+no_connect')
+                   for n,name in spec.reserved)):
+        return [f'Check {ref} package, fitted option and pin map. No load comparison.']
+    low, high = spec.recommended_mv
+    rows = []
+    for n, name in spec.reserved:
+        # A singleton, including a named net, does not prove that a pad is free.
+        others = [(key,p) for key,p in nets[contacts[n][0]] if (key,p) != (ref,n)]
+        if others:
+            key, pad = others[0]
+            rows.append(f'Check {ref}.{n} ({name}) with {key}.{pad}. Reserved for onboard memory.')
+    returns = {contacts[n][0] for n,_,_ in spec.returns}
+    if len(returns)!=1 or output in returns or ground is not None and ground not in returns:
+        rows.append(f'Check {ref} returns at pins '+', '.join(n for n,_,_ in spec.returns)+
+                    '. No shared return verified for voltage comparison.')
+    elif limits is not None and conditions and ground is not None:
+        lo, hi = limits
+        # Compare exact values, before display rounding. Round available margin down.
+        delta = min(lo*1000-low, high-hi*1000)
+        if delta < 0:
+            verdict = f'outside the recommended range by up to {ceil(-delta)} mV'
+        else:
+            verdict = f'within the recommended range with {floor(delta)} mV minimum modeled margin'
+        rows.append(f'{ref}.{pin} · divider corners at {conditions} {verdict}. Excludes wiring drop, ripple and transients.')
+    rows.extend([f'{ref}.{pin} · {part[1]} as marked. Recommended {low/1000:g}–{high/1000:g} V. '
+                 f'Check for at least {spec.source_ma} mA source capability, plus other loads.',
+                 'Reserved for onboard memory · '+', '.join(name for _,name in spec.reserved)+'.',
+                 spec.source+'. Verify the fitted module and measure at its pins.'])
+    return rows
+
+
 def switch_divider(ref, parts, pins, nets, roles, assembly):
     """Read the drawn SW → L → divider path. Never infer a reference voltage from a net label."""
     def stop():
@@ -1878,6 +1956,7 @@ def switch_divider(ref, parts, pins, nets, roles, assembly):
     if cap:
         rows.append(f'{cap} parallels {top}. Open for this ideal DC calculation. Check stability separately.')
     hold = 'Ideal divider only. Verify the part and its feedback reference before estimating output voltage.'
+    extra_checks = []
     title = f'{ref} · {top}/{bottom} resistance ratio {float(ratio):.5g}'
     if (kind == 'Regulator_Switching:TLV62569DBV' and value in ('TLV62569DBV','TLV62569DBVR','TLV62569DBVT')
             and (sw,fb,gnd,vin) == ('3','5','2','4') and len(control)==5 and control.get('1')==('EN','input')
@@ -1907,7 +1986,21 @@ def switch_divider(ref, parts, pins, nets, roles, assembly):
                         ' from reference and marked resistor limits alone.')
         else:
             rows.append('No range estimated. Check both resistor tolerances.')
-    return dict(title=output, note=title+'\n'+hold, rows=rows, checks=[hold], joined=False)
+        # Scope the check to loads on this rail, without following fuses or assuming drop.
+        loads = sorted({r for r,_ in nets[output] if r in parts and tuple(parts[r][:2]) in SUPPLY_REQUIREMENTS})
+        if len(loads)>4:
+            rows.append('Review the supply requirements of all connected modules in KiCad.')
+        else:
+            for load in loads:
+                compare = limits if limits and limits[0]>=Fraction(3,5) and limits[1]<5 else None
+                details = load_requirements(load, parts, pins, nets, roles, assembly,
+                                            output=output, ground=ground, limits=compare,
+                                            conditions='5 V input and 25 °C junction')
+                if details:
+                    rows.extend(details)
+                    extra_checks.extend(x for x in details if x.startswith('Check ') or 'outside the recommended' in x)
+                    title += '\n'+details[0]
+    return dict(title=output, note=title+'\n'+hold, rows=rows, checks=[*extra_checks,hold], joined=False)
 
 
 def buck_divider(ref, kinds, values, pins, nets):

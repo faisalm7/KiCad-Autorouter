@@ -2188,6 +2188,15 @@ def _saved_power(index, parts, pins, trees, ref, focus=None, *, boards=()):
         if feed and not any(summary[k] for k in check.DECLARED_OUTPUTS + check.CONDITIONAL_PINS
                             + ('unspecified', 'free')):
             direct = 'No directly connected output identified. Check the supply under load.'
+        load = components.load_requirements(ref, parts, pins, index['nets'], roles, index.get('assembly', {}), output=net)
+        if load:
+            if len(details)+len(load)<=24:
+                details.extend(load)
+            else:
+                warnings.append('Check the module supply requirements and reserved pins in its datasheet.')
+            warnings.extend(row for row in load if row.startswith('Check '))
+        if len(warnings)>12:
+            raise ValueError('Too many warnings. Review the full pin list in KiCad.')
         note = [', '.join(ref+'.'+n for n in targets), *feed, *warnings, direct]
         group = dict(title=net, note='\n'.join(note), checks=warnings, rows=details, joined=False)
         reports.append((not review_role, group))
