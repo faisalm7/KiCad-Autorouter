@@ -1,5 +1,7 @@
 # Current state
 
+[One via beside a keepout](evidence/native-drill-search-001.json) · The old sites missed an available path. A fresh KiCad worker check and independent reload verified both nets on an owned four-layer variant with a locked keepout. Four tracks and one via preserved. Installed interaction pending.
+
 [Shared-net electrical findings](evidence/native-related-erc-001.json) · “Check ERC U1” connected both sensor errors to U1 in a fresh KiCad worker run. An IMU replay linked only its ground finding. The regulator bridge shared both reported rails. The supply errors remain open. Installed walkthrough pending.
 
 [LED follow-up](evidence/native-current-questions-001.json) · The saved project worker now completed both questions with fresh KiCad exports and electrical checks. The 0.7735 mA average is conditional on the supplied settings. Installation remains pending.

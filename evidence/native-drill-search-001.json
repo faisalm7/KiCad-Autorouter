@@ -1,0 +1,82 @@
+{
+  "aligned": {
+    "seconds": 7.126458124999772,
+    "sha": "76892ef04e7e373b3ceb02d56d271139133a53c568d34b72943ec3de225d880b"
+  },
+  "first": "First verified route propagated a 1 nm tangency guard into coordinates. Used the guard only in clearance decisions and rechecked the changed route.",
+  "first_check": {
+    "seconds": 7.217059333008365,
+    "sha": "cc94fbe4075f76144b3565d78bbba089222e4773016c5d061bdbfe48eeaad768"
+  },
+  "limits": "Worker under a controlled editor request. Approval required. The independent KiCad readback initially held for memory, subsequently admitted on the identical candidate. No live transaction or fabrication claim. No pours or bridge expansion. One additional previous refusal fixture found a valid path. A full barrier on both sides still refused.",
+  "native": "This preview would close every requested gap. The board would go from 1 open connection to 0. The route would add 6 track segments on /LINE and preserve 4 existing tracks and 1 through via. 0 inherited PCB warnings. Saved schematic: 0 errors \u00b7 0 warnings \u00b7 0 exclusions \u00b7 4 ERC checks disabled in project.\nOrange \u00b7 front: /LINE\nCyan \u00b7 back: /LINE\nTrack keepouts checked separately on each face. New via lands clear keepouts on both sides.\nOne new through via on /LINE at (43.1, 25) mm \u00b7 0.8 mm land \u00b7 0.4 mm drill.",
+  "opens": [
+    1,
+    0
+  ],
+  "previous": {
+    "reason": "No clear site and two-sided path found for one Default through via. Review the gap in KiCad.",
+    "seconds": 5.616925791997346
+  },
+  "provenance": {
+    "after": {
+      "Breakout.kicad_pcb": "006d80a1793efdc1f14c33f4e4fe9474936d8963755ba07237e2bf4407f5bf8a",
+      "Breakout.kicad_pro": "51881811f8675ba8f5edddd3db8002fdc4007f948bf7c2a8b2b9365cdb762233",
+      "Breakout.kicad_sch": "6bed43b6715225e5bdba8a044be4788435ae9b308919764816609429a2796292"
+    },
+    "disabled_drc": [
+      {
+        "description": "Track endpoint not centered on via",
+        "key": "track_not_centered_on_via"
+      },
+      {
+        "description": "Tuning profile track geometries",
+        "key": "tuning_profile_track_geometries"
+      }
+    ],
+    "review": "controlled separate output, not applied",
+    "source": {
+      "Breakout.kicad_pcb": "a76b0193508a7a4b4b7b74af43a5c15c78a05eb5dba96a56d1f4fd602f22b542",
+      "Breakout.kicad_pro": "51881811f8675ba8f5edddd3db8002fdc4007f948bf7c2a8b2b9365cdb762233",
+      "Breakout.kicad_sch": "6bed43b6715225e5bdba8a044be4788435ae9b308919764816609429a2796292"
+    },
+    "via": {
+      "at": [
+        43100000,
+        25000000
+      ],
+      "diameter": 800000,
+      "drill": 400000,
+      "net": "/LINE",
+      "uuid": "f5082ac2-93d2-5fef-a004-462f15f723ba"
+    }
+  },
+  "readback": "6e1b1d927391f93b60bb15f39a27f45a39bb3e9983e074b2c52bc18d936867a2",
+  "scope": "267. One owned four-layer development variant in the 169 family, not a new board. Route the last /LINE via one explicitly approved 0.8/0.4 mm Default through hole. Preserve every track and the via of RETURN, original rules and full geometry, and a new locked front keepout x31.5 through 42.6 and y23 through 27. This covers all non-terminal fixed sites. First verify current refusal. Use obstacle geometry for any missing candidate sites, keep the first valid routing choices, maximum nine sites entering path search, current wall time and path budgets, independent DRC, parity, native readback. Countercheck original successes and no-room controls. A successful native candidate is not a live application. No inference. No retries unless a concrete defect needs correction.",
+  "search": [
+    2,
+    52
+  ],
+  "source": "df0303e40dea7229f3eafaff02625042b531af8e",
+  "stock_reload": {
+    "/LINE": {
+      "mm": 20.148528137423856,
+      "pads": [
+        "R1.1",
+        "R2.1"
+      ],
+      "tracks": 6,
+      "via": 1
+    },
+    "/RETURN": {
+      "mm": 27.824264068711926,
+      "pads": [
+        "R1.2",
+        "R2.2"
+      ],
+      "tracks": 4,
+      "via": 1
+    }
+  },
+  "tests": "348e31b92a1cbb79d378c4b33e460917a799ab1d9426bbb1eb530a31e60abb55"
+}
