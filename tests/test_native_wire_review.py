@@ -253,6 +253,61 @@ class RootSignals(unittest.TestCase):
             with self.assertRaises(ValueError):
                 ask(q.replace('470 uh',invalid)+'12 ohm')
 
+    def test_isolated_transfer_needs_exact_boundaries_one_return_and_no_hidden_load(self):
+        from unittest.mock import patch
+        question = ('Isolated gain U1.2 to U2.3 return C4.2 compare C4 with 22nF '
+                    'at 10kHz source 50 ohm load 100 kohm')
+        self.assertEqual(review._saved_question(question)[0],'isolated')
+        self.assertEqual(review._saved_question(question[9:])[0],'gain')
+        with self.assertRaises(ValueError):
+            review._saved_question(question.replace(' source 50 ohm',''))
+        libs = sx.parse('(lib_symbols (symbol "Device:C") (symbol "Device:R"))')
+        sheet = ['kicad_sch',libs]
+        ends = {'a':[('U1','2')],'c':[('U2','3')]}
+        parts = {}
+        roles = {'U1':{'2':('out','output')}, 'U2':{'3':('in','input')}}
+        pairs = dict(R1=['a','b'],R2=['b','c'],C4=['b','g'],R3=['c','g'])
+        for ref,value in [('R1','470R'),('R2','4.7k'),('C4','2.2nF'),('R3','4.7k')]:
+            parts[ref]=('Device:'+ref[0], value,ref)
+            sheet.append(sx.parse(f'(symbol (uuid "{ref}") (property "Reference" "{ref}") '
+                                  f'(property "Value" "{value}") (exclude_from_sim no))'))
+            roles[ref]={p:('','passive') for p in ('1','2')}
+            for i,net in enumerate(pairs[ref],1):
+                ends.setdefault(net,[]).append((ref,str(i)))
+        pins = {}
+        for net,entries in ends.items():
+            for ref,pin in entries:
+                pins.setdefault(ref,{})[pin]=(net,*roles[ref][pin])
+        index=dict(nets=ends,two_pin=pairs,unresolved=[],components={ref:{'file':'s'} for ref in parts})
+        warning=dict(type='lib_symbol_issues',severity='warning',items=[],
+                     description="The current configuration does not include the symbol library 'supplier'")
+        def estimate(query=question,issue=warning):
+            erc=dict(ignored_checks=[],sheets=[dict(path='/',uuid_path='/id',violations=[issue])])
+            with patch.object(review,'_verified_roles',return_value=roles.get):
+                return review._isolated_gain(index,parts,pins,{'s':sheet},erc,*review._saved_question(query)[1:])
+        text=str(estimate())
+        for item in ('0.4613 V/V','0.3823 V/V','1 warning','supplier','Ideal return','Active devices replaced'):
+            self.assertIn(item,text)
+        for change in (dict(severity='error'),dict(excluded=True),dict(type='power_pin_not_driven'),
+                       dict(description='library mismatch')):
+            with self.assertRaisesRegex(ValueError,'ERC'):
+                estimate(issue=dict(warning,**change))
+        for invalid in (question.replace('C4.2','C4.1'),question.replace('U1.2 to U2.3','U2.3 to U1.2'),
+                        question.replace('compare C4','compare C5'),question.replace('100 kohm','0 ohm')):
+            with self.assertRaises(ValueError):
+                estimate(invalid)
+        sheet[-1].append(sx.parse('(property "Sim.Model" "other")'))
+        with self.assertRaisesRegex(ValueError,'custom models'):
+            estimate()
+        sheet[-1].pop()
+        libs[1].append(sx.parse('(exclude_from_sim yes)'))
+        with self.assertRaisesRegex(ValueError,'embedded passive model'):
+            estimate()
+        libs[1].pop()
+        ends['b'].append(('R9','1'))
+        with self.assertRaisesRegex(ValueError,'single passive path'):
+            estimate()
+
     def test_gain_does_not_silently_replace_models_or_skip_symbols(self):
         sheet = sx.parse('(kicad_sch (symbol (uuid "z") (property "Reference" "C5") '
                          '(property "Value" "10n") (exclude_from_sim no)))')

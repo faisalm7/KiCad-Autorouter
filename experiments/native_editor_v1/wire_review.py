@@ -1397,6 +1397,9 @@ def _saved_question(text):
         terminal = ref + r'(?:[.:]| PIN #?)([0-9]{1,6}|[A-Z]{1,2}[0-9]{1,4})'
         if found := re.fullmatch(rf'COMPARE (?:(?:THE )?(?:CHANNELS|PATHS|FILTERS) (?:AT |FROM )?)?{terminal} (?:AND|WITH|TO|VS) {terminal}',query):
             return ('compare',found.group(1,2),found.group(3,4))
+        isolated = query.startswith('ISOLATED GAIN ')
+        if isolated:
+            query = query.removeprefix('ISOLATED ')
         if re.match(r'(?:WHAT IS THE )?GAIN\b',query):
             from fractions import Fraction
             # The live pane folds case. Kilo is unambiguous here, but "m"
@@ -1409,7 +1412,7 @@ def _saved_question(text):
                        rf'AT {num}HZ SOURCE {num}(?:OHMS?|Ω) LOAD {num}(?:OHMS?|Ω)')
             if found := re.fullmatch(pattern,query):
                 values = (float(Fraction(found[i])*(1000 if found[i+1] else 1)) for i in (10,12,14))
-                base = ('gain',*(found.group(i,i+1) for i in (1,3,5)),*values)
+                base = ('isolated' if isolated else 'gain',*(found.group(i,i+1) for i in (1,3,5)),*values)
                 return base + (found.group(7,8,9),) if found[7] else base
             if 'COMPARE' in query:
                 raise ValueError('Compare one part before the frequency, for example “compare C1 with 82 nF at 1 kHz”. Use ohm, kOhm, nF, uF or uH.')
@@ -1454,18 +1457,26 @@ def _sheet_report(staged, raw, closure):
 def _passive_sources(tree, parts):
     """Do not silently drop unexported symbols or replace custom simulation models."""
     symbols = sx.children(tree,'symbol')
-    if len(symbols) != len(parts) or sx.children(tree,'variant'):
+    if sx.children(tree,'variant'):
         raise ValueError('The saved parts and netlist differ. Use a flat sheet without variants.')
+    _passive_values(symbols,parts)
+
+
+def _passive_values(symbols, parts):
+    if len(symbols)!=len(parts):
+        raise ValueError('The saved parts and netlist differ. Check every selected symbol.')
+    seen = set()
     for symbol in symbols:
         props = sx.children(symbol,'property')
         labels = [fields._atom(p[1],'field') for p in props]
         ref = next((fields._atom(p[2],'reference') for p in props if p[1]=='"Reference"'), None)
         value = next((fields._atom(p[2],'value') for p in props if p[1]=='"Value"'), None)
-        if (len(labels)!=len(set(labels)) or ref not in parts or value != parts[ref][1]
+        if (len(labels)!=len(set(labels)) or ref in seen or ref not in parts or value != parts[ref][1]
                 or fields._single(symbol,'uuid') != parts[ref][2]
                 or sx.one(symbol,'exclude_from_sim') != ['exclude_from_sim','no']
                 or any(k.lower().startswith(('sim.','spice')) for k in labels)):
             raise ValueError('Use the KiCad simulator for custom models, overrides or excluded parts.')
+        seen.add(ref)
 
 
 def passive_groups(staged, report, closure, erc, question):
@@ -1904,6 +1915,7 @@ class _Channel:
     stages: dict[tuple[int,str],str]
     end: tuple[str,str]
     branch: str
+    side_pin: tuple[str,str]
 
 
 def _compare_paths(index, parts, pins, trees, first, second):
@@ -1923,7 +1935,8 @@ def _compare_paths(index, parts, pins, trees, first, second):
         stages = {(i,'Series'):edge[0] for i,(_,edge) in enumerate(steps)}
         for net,edge in taps:
             stages[signal.index(net),'Branch'] = edge[0]
-        return _Channel(kind, set(signal), stages, target, taps[0][1][3])
+        _, (ref,_,far,branch) = taps[0]
+        return _Channel(kind, set(signal), stages, target, branch, (ref,far))
 
     left, right = path(first), path(second)
     if left and not right:
@@ -1964,9 +1977,69 @@ def _compare_paths(index, parts, pins, trees, first, second):
             changed.append(f'{position} · {label(a)} vs {label(b)}')
     title = ('Check these differences' if changed or left.branch!=right.branch
              else 'Same passive types and value labels')
-    return [dict(title=title, note='From each selected '+left.role, rows=ends+changed, joined=False),
-            dict(title='Compared by position', note='Drawing only. Check ratings and response separately.',
-                 rows=shared or ['No matching passive positions.'], joined=False)]
+    result = [dict(title=title, note='From each selected '+left.role, rows=ends+changed, joined=False),
+              dict(title='Compared by position', note='Drawing only. Check ratings and response separately.',
+                   rows=shared or ['No matching passive positions.'], joined=False)]
+    if left.role=='output' and sum(role=='Branch' for _,role in left.stages)>=2:
+        example = (f'Isolated gain {".".join(first)} to {".".join(left.end)} return '
+                   f'{".".join(left.side_pin)} at … Hz source … ohm load … ohm')
+        result.append(dict(title='Model just the passive path',note='If this return fits your test, fill in the three values.',
+                           rows=[example],joined=False))
+    return result
+
+
+def _isolated_gain(index, parts, pins, trees, erc, drive, output, common, *test):
+    """An explicitly terminated passive section, never a simulation of the active devices."""
+    # Library availability cannot validate a model. This calculation uses
+    # only embedded symbols and literal values corroborated by the export.
+    notices = {}
+    libraries = {'lib_symbol_issues':'symbol', 'footprint_link_issues':'footprint'}
+    for sheet in erc['sheets']:
+        for issue in sheet['violations']:
+            kind = libraries.get(issue['type'])
+            detail = issue['description']
+            if (not kind or issue.get('excluded') or issue['severity']!='warning'
+                    or not re.fullmatch(rf"The current configuration does not include the {kind} library '[A-Za-z0-9_.+-]{{1,64}}'",detail)):
+                raise ValueError('Check ERC before isolating this path. Only unavailable library notices are supported.')
+            notices[detail] = notices.get(detail,0)+1
+    if len(notices)>8 or any(sx.children(sheet,'variant') for sheet in trees.values()):
+        raise ValueError('Review the libraries and variants in KiCad before isolating a path.')
+    for ref,pin in (drive,output,common):
+        if not check._literal_pin(pins.get(ref,{}),pin):
+            raise ValueError(f'Check the unique pin number for {ref}.{pin}.')
+    roles = _verified_roles(index,parts,pins,trees)
+    path = _passive_topology(index,parts,pins,roles,drive,output)
+    if (not path or roles(drive[0])[drive[1]][1]!='output'
+            or roles(output[0])[output[1]][1]!='input'):
+        raise ValueError('Choose one output to one input through a single passive path. Check the branches first.')
+    steps, taps, _ = path
+    if common not in {(ref,far) for _,(ref,_,far,_) in taps}:
+        raise ValueError('Choose a shared-side pin of one of the branch parts as the ideal return.')
+    members = {edge[0] for _,edge in steps+taps}
+    segment = {ref:parts[ref] for ref in members}
+    expected = {(index['components'][ref]['file'],parts[ref][2]) for ref in members}
+    symbols = [s for filename,sheet in trees.items() for s in sx.children(sheet,'symbol')
+               if (filename,fields._single(s,'uuid')) in expected]
+    _passive_values(symbols,segment)
+    for name,library in {(index['components'][r]['file'],parts[r][0]) for r in members}:
+        definition, = [lib for lib in sx.children(sx.one(trees[name],'lib_symbols',[]),'symbol')
+                       if sx.unquote(lib[1])==library]
+        if (sx.one(definition,'exclude_from_sim',['exclude_from_sim','no'])!=['exclude_from_sim','no']
+                or any(sx.unquote(p[1]).lower().startswith(('sim.','spice'))
+                       for p in sx.children(definition,'property'))):
+            raise ValueError('Review the embedded passive model in KiCad before isolating a path.')
+    nets = {net for net,_ in steps} | {steps[-1][1][3],taps[0][1][3]}
+    answer = components._nominal_response(nets,segment,pins,roles,drive,output,common,*test)
+    _, display = check.describe_erc(erc)
+    answer[0]['title'] = 'Isolated passive path'
+    answer[0]['note'] = 'Test conditions only'
+    answer[0]['rows'][:0] = ['Active devices replaced by the stated source and load. Ideal return.',
+                             display['summary']]
+    answer.append(dict(title='KiCad electrical checks',note='Embedded values only. See Check ERC.',
+                       rows=[f'{count} × {text}' for text,count in notices.items()]
+                           + ['Disabled · '+row['description']+' · '+row['key'] for row in erc['ignored_checks']]
+                           or ['No reported findings or disabled checks.'],joined=False))
+    return answer
 
 
 def _series_link(index, parts, pins, trees, pair, *, waypoints=None):
@@ -2203,7 +2276,7 @@ def check_hierarchy(project, result, request, job, cli, *, part=False, board_evi
                     or provenance.read_bytes(member,check.OUTPUT_LIMIT) != content):
                 raise ValueError('A sheet changed or opened. Close the project and reopen the map.')
 
-    electrical = part and question[0] in ('erc','gain')
+    electrical = part and question[0] in ('erc','gain','isolated')
 
     def read(staged, report, read_erc=None):
         if electrical and question[0] == 'erc':
@@ -2239,8 +2312,9 @@ def check_hierarchy(project, result, request, job, cli, *, part=False, board_evi
         terminal = question[0] if part and len(question)==1 and question[0][1] else None
         units = {terminal[0]:None} if terminal else None
         compare = part and question[0]=='compare'
-        if compare:
-            units = {r:None for r,_ in question[1:]}
+        isolated = part and question[0]=='isolated'
+        if compare or isolated:
+            units = {r:None for r,_ in question[1:4]}
         index = sl._index(staged, report, closure, export_pins=functions,
                           role_sources=parts if power else None, export_parts=None if power else parts,
                           comparison_units=units,
@@ -2250,6 +2324,10 @@ def check_hierarchy(project, result, request, job, cli, *, part=False, board_evi
             for ref,pin in ends:
                 pins[ref][pin] = (net,*functions[ref,pin])
         if part:
+            if isolated:
+                _terminal_sections(closure,units,pins,question[1:4])
+                erc = _sheet_report(staged,read_erc(),closure)
+                return _isolated_gain(index,parts,pins,closure[0],erc,*question[1:])
             if compare:
                 _terminal_sections(closure,units,pins,question[1:])
                 return _compare_paths(index,parts,pins,closure[0],*question[1:])
@@ -2369,7 +2447,7 @@ def saved_port_map(project, trace=None, *, native=None, question=None, sensing=N
                 or question is not None and sensing is not None):
             raise ValueError('Open a saved map before asking a question.')
         lookup = []
-        electrical = question is not None and _saved_question(question.get('question'))[0] in ('erc','gain')
+        electrical = question is not None and _saved_question(question.get('question'))[0] in ('erc','gain','isolated')
 
     def export_flat(root):
         job, cli = native

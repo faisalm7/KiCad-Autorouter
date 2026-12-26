@@ -253,13 +253,18 @@ def _trial_value(change, kind):
 
 def passive_response(index, parts, pins, roles, drive, output, common, hz, source, load, change=None):
     """Closed, fully accounted sheet only. Never interpret arbitrary SPICE models or labels."""
+    if (not index['complete_drawing']
+            or not 1 <= len(parts) <= 32 or set(parts) != set(index['components']) or set(parts) != set(pins)):
+        raise ValueError('Use one fully resolved sheet with up to 32 parts, including connectors.')
+    return _nominal_response(index['nets'],parts,pins,roles,drive,output,common,hz,source,load,change)
+
+
+def _nominal_response(nets, parts, pins, roles, drive, output, common, hz, source, load, change=None):
+    """Caller verifies either a complete drawing or an explicitly isolated two-port."""
     import cmath
     import math
     if not (1 <= hz <= 1e6 and 0.01 <= source <= 1e7 and 1 <= load <= 1e9):
         raise ValueError('Use 1–1000000 Hz, 0.01–10000000 ohms source and 1–1000000000 ohms load.')
-    if (not index['complete_drawing']
-            or not 1 <= len(parts) <= 32 or set(parts) != set(index['components']) or set(parts) != set(pins)):
-        raise ValueError('Use one fully resolved sheet with up to 32 parts, including connectors.')
     def port(key):
         ref,number = key
         if number not in pins.get(ref,{}):
@@ -305,7 +310,7 @@ def passive_response(index, parts, pins, roles, drive, output, common, hz, sourc
         for a,b,_,_ in edges:
             if {a,b} & reached:
                 reached.update({a,b} - {zero})
-    if reached != set(index['nets']) - {zero}:
+    if reached != set(nets) - {zero}:
         raise ValueError('Check the signal path. Every non-return net must connect through R, L or C to the input.')
     def group(title,note,rows):
         return dict(title=title,note=note,rows=rows,joined=False)
