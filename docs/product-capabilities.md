@@ -1,5 +1,7 @@
 # Copperpath from design brief to delivery
 
+[Explain feedback](../evidence/native-buffer-review-001.json) · Worker replay. From Map sheet signals, ask “Explain feedback at U403.1” using a real output pin. Inspect the feedback pin, input network and warnings. The optional DC slope assumes an ideal linear follower, disconnected output load and fixed source and reference. Split symbols and unknown channel roles remain held.
+
 [Trace drop](../evidence/native-strip-estimate-001.json) · In development. Select a two-pad net and ask “Estimate DC drop at 0.2 A and 0.5 mOhm/sq”. Replace both numbers with your DC current and sheet resistance at operating temperature. The local estimate adds each straight section’s length divided by its width. It omits contacts, return, spreading, parallel copper and heating. Ask “What netclass is this net in?” to compare target and measured widths. A difference alone does not establish a violation.
 
 [Many unused pins](../evidence/native-single-land-scope-001.json) · Source Auto-route keeps isolated pads as obstacles without spending a routing slot on each one. No change to board size, class or copper checks.

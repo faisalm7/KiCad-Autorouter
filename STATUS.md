@@ -1,5 +1,7 @@
 # Current state
 
+[Direct feedback](evidence/native-buffer-review-001.json) · The saved map worker distinguished a follower from the attenuator feeding it in three audio channels. The DAC output refused. Preserved 61 warnings and four disabled checks. Replay of existing KiCad reports, installed check pending.
+
 [Class review and trace loss](evidence/native-strip-estimate-001.json) · The worker measured four nets and checked three separate two-pin strip calculations on the motor controller against decimal arithmetic. Current and sheet resistance were explicit exercise inputs. Editor class readings and UI remain unverified.
 
 [Isolated terminals](evidence/native-single-land-scope-001.json) · Source planning now connects pins 5–7 on a 48-pin exercise with 44 singletons. Preserved pin 8 and all assignments. Native and installed checks pending.

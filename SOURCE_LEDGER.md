@@ -1,5 +1,7 @@
 # Source and provenance ledger
 
+[Texas Instruments OPA161x, SBOS450C, p. 3](https://www.ti.com/lit/ds/symlink/opa1612.pdf#page=3) · Compared both channels of the OPA1612 D pin table to the ML-HPA4 drawing for the direct feedback control. No vendor library, simulation model or data sheet redistributed. No system-level operating claim.
+
 [Georgia Tech, Resistivity and Sheet Resistance, p. 13](https://alan.ece.gatech.edu/ECE4813/Lectures/Lecture2ResistivityAndSheetResistance.pdf#page=13) and [Berkeley EE105, IC resistors, p. 8](https://rfic.eecs.berkeley.edu/courses/ee105/pdf/module2-2_ICtech_ann.pdf#page=8) · Checked the uniform rectangular conductor relation for a DC strip. Analytic reference only. No teaching materials copied. This does not supply a PCB material property or a current rating.
 
 [GuitarML STM32H7 guitar pedal](https://github.com/GuitarML/GuitarPedalSTM32/tree/72dfd26114fa515f8440eb86c7d32173be304a98) · [MIT](https://github.com/GuitarML/GuitarPedalSTM32/blob/72dfd26114fa515f8440eb86c7d32173be304a98/LICENSE.txt), Keith Bloemer 2026. New development design. Checked the author’s JLCPCB position file and parts list against the unchanged PCB. The README warns that IC orientations need review. Project, source notices and supplied assembly files retained locally. [Pinned KiCad position writer](https://gitlab.com/kicad/code/kicad/-/blob/e432beac2668303194ba2040274f9e5efe773fc0/pcbnew/exporters/place_file_exporter.cpp) checked for units, axes, flags and package naming.

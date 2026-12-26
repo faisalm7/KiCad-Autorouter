@@ -1,0 +1,51 @@
+{
+  "calculation": "Independent 4700/(4700+4700+470) = 0.47619 V/V relative to the common branch net. Input Thevenin resistance 4700 || 5170 = 2461.9 ohms. Explicit ideal boundaries, capacitors open and external output load disconnected. Device operation and signal limits unknown.",
+  "controls": "Independent review exposed mixed-case pin references and shorted loads. Both blocked. Includes unrelated outputs, mixed labels, other drivers, shifted passive value, unknown fit and ERC errors. Guitar pedal requires separate unit and supply links. No result inferred.",
+  "erc": "f5e7b750f2996cc13a2ddc6d888afecf648a1c4638ab52a44eed3ca04845deb9",
+  "marks": "0 errors, 61 warnings, 0 exclusions, 4 disabled checks. Grouped in all four replies.",
+  "netlist": "9d05d84f60a082876a71bba159cceee2da51456986a2a89c97a6e49815cb706a",
+  "receipts": {
+    "all.log": "b4865dabbeeaedecffc2d6afa864236a5268aa4b32e1746b54df41a7b9696213",
+    "final.json": "017f5a5c67c21ab27d729bf14e83601b1a794a9ee7f18d6566bdb953909f74b4",
+    "flow.json": "b0961a8841f840c51f841b6a3a3e48a94f474baa7f093b4e06f1eb46dfdd06ef",
+    "scope.txt": "ca2203edc5b8c019d09f239ffb28bdd3df193602aa00803c8fb30685c731902d"
+  },
+  "reference": "https://www.ti.com/lit/ds/symlink/opa1612.pdf#page=3",
+  "scope": "Saved map worker on ML-HPA4. Replay checked-in development logic against previously exported KiCad netlist and ERC. Controlled native boundary. No new KiCad run, editor verification, simulation, live AI or edit.",
+  "source": "604ef3c302a49adee14f4971cc5a29bd5b788115",
+  "stale": "Reopen the saved map to check the current connections.",
+  "summary": [
+    {
+      "observed": [
+        "U403.1 \u00b7 direct feedback",
+        "Ideal DC slope \u00b7 0.47619 V/V"
+      ],
+      "prompt": "Explain feedback at U403.1",
+      "seconds": 0.7721028749947436
+    },
+    {
+      "observed": [
+        "U403.7 \u00b7 direct feedback",
+        "Ideal DC slope \u00b7 0.47619 V/V"
+      ],
+      "prompt": "Is there direct feedback at U403.7?",
+      "seconds": 0.6502145419945009
+    },
+    {
+      "observed": [
+        "U103.1 \u00b7 direct feedback",
+        "Ideal DC slope \u00b7 0.47619 V/V"
+      ],
+      "prompt": "How does the feedback work at U103 pin 1?",
+      "seconds": 0.6255219169979682
+    },
+    {
+      "observed": [
+        "U402.6 \u00b7 feedback not established",
+        "All sheets"
+      ],
+      "prompt": "Explain feedback at U402.6",
+      "seconds": 0.6152737499942305
+    }
+  ]
+}

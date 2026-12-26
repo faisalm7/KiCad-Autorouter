@@ -1,5 +1,7 @@
 # Requirements and release gates
 
+[Amplifier review](evidence/native-buffer-review-001.json) · Require verified signed input and output roles, direct feedback, exact passive branches, a supported ERC report and explicit ideal boundaries before estimating the DC slope. Never claim actual gain, device identity or safe operation from that calculation.
+
 [Trace review](evidence/native-strip-estimate-001.json) · Preserve class dimensions separately from observed widths. Require explicit DC current and sheet resistance for the single-layer series estimate. Rejection and cancellation confer no authority to repair. Check the installed answer and keep custom routing classes held.
 
 [Routing capacity](evidence/native-single-land-scope-001.json) · Keep all geometry and partition checks for isolated terminals. All multi-object nets still count toward 16, total object limit 64. More complex classes remain held.
