@@ -1,5 +1,7 @@
 # Source and provenance ledger
 
+[Espressif ESP32-S3-WROOM-1 and 1U datasheet v1.8](https://documentation.espressif.com/esp32-s3-wroom-1_wroom-1u_datasheet_en.pdf) · Reviewed tables 1-1, 3-1 with note b and 6-2. The N16R8 has Octal PSRAM, which reserves IO35 through IO37. The module requires a 3.0–3.6 V supply capable of at least 500 mA. Applied to the [controlled load comparison](evidence/native-downstream-voltage-001.json). Data facts only. No datasheet redistribution.
+
 [Texas Instruments TLV62569, SLVSDG1C](https://www.ti.com/lit/ds/symlink/tlv62569.pdf) · Checked the five-pin DBV table, §6.3 input and output conditions, §6.5 feedback reference (0.588/0.600/0.612 V at 5 V input and 25 °C junction), order suffixes and equation 2. [Controlled estimate](evidence/native-switch-setting-001.json) excludes losses, leakage, transient and stability behavior.
 
 [HiggsQi Agentpad S3](https://github.com/HiggsQi/agentpad-s3-hardware/tree/bb12d2ffde96bf4639a8a60984505115c283aa07/hardware/kicad) · [MIT, © 2026 HiggsQi](https://github.com/HiggsQi/agentpad-s3-hardware/blob/bb12d2ffde96bf4639a8a60984505115c283aa07/LICENSE). Pinned five sheets, project, PCB and licence locally. Development only. No project assets published. The generated PCB omits footprint paths. See [supply trace](evidence/native-switch-branches-001.json).

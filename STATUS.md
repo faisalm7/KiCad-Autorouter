@@ -1,5 +1,7 @@
 # Current state
 
+[Downstream voltage](evidence/native-downstream-voltage-001.json) · Conditional comparison across schematic pages. The 160 kΩ control looked reasonable at nominal voltage and crossed the recommended maximum at one corner. Native verification pending.
+
 [PCB power questions](evidence/native-pcb-supply-001.json) · The source worker can now flag a disconnected supply on a selected part or trace a named part without an unrelated selection. Verified with a retained motor-controller export and controlled cases. Installed edition 246 unchanged.
 
 [Missing schematic links](evidence/native-unlinked-comparison-001.json) · The board itself lacks all 166 footprint paths. The controlled label comparison suggests manual checks by page only. No links inferred.

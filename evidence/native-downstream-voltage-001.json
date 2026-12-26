@@ -1,0 +1,41 @@
+{
+  "conflict": "Injecting a peer at U5.28 identified IO35 reserved for memory. This was not an observed conflict in the source.",
+  "corrections": "Initial missing assembly map failure fixed. Static review led to duplicate-role refusal and conditions shown next to the result. Duplicate mock GPIO names tripped the guard, so the valid control now has unique labels. 165 targeted controls passed.",
+  "examples": [
+    {
+      "answer": "U3 \u00b7 saved schematic at opening. By schematic reference only. No PCB match assumed.\nU3 \u00b7 3.3273 V nominal if regulating\nU5.2 \u00b7 divider corners at 5 V input and 25 \u00b0C junction within the recommended range with 149 mV minimum modeled margin. Excludes wiring drop, ripple and transients.\nSetpoint only. Input power, leakage, ripple, regulation, wiring and actual voltage unverified.",
+      "helper_seconds": 0.24530366699036676,
+      "nearest_limit_mV": "149.9834710743801652892561980",
+      "upper_mark": "150k_1%"
+    },
+    {
+      "answer": "U3 \u00b7 saved schematic at opening. By schematic reference only. No PCB match assumed.\nU3 \u00b7 3.5091 V nominal if regulating\nU5.2 \u00b7 divider corners at 5 V input and 25 \u00b0C junction outside the recommended range by up to 40 mV. Excludes wiring drop, ripple and transients.\nSetpoint only. Input power, leakage, ripple, regulation, wiring and actual voltage unverified.",
+      "helper_seconds": 0.15382662499905564,
+      "nearest_limit_mV": "-39.21763085399449035812672200",
+      "upper_mark": "160k_1% in memory"
+    },
+    {
+      "answer": "U3 \u00b7 saved schematic at opening. By schematic reference only. No PCB match assumed.\nU3 \u00b7 3.3273 V nominal if regulating\nU5.2 \u00b7 ESP32-S3-WROOM-1-N16R8 as marked. Recommended 3\u20133.6 V. Check for at least 500 mA source capability, plus other loads.\nSetpoint only. Input power, leakage, ripple, regulation, wiring and actual voltage unverified.",
+      "helper_seconds": 0.15285754199430812,
+      "nearest_limit_mV": null,
+      "upper_mark": "150k with no tolerance in memory"
+    }
+  ],
+  "limits": "5 V input and 25 \u00b0C junction only. Regulating, nominal marks with stated tolerances. Independent decimal enumeration of eight reference and resistor corners. No total current, source headroom, PSRAM function, layout or rail delivery claim.",
+  "method": "Controlled projection from saved Agentpad board labels and embedded pin definitions. No independent KiCad export, editor test, hardware measurement, provider call or design change.",
+  "proof": {
+    "batch.json": "a82b47ba24eaefda4728fcc5efa87e1d0f18faab00d1b3ede542c8e0826cad2a",
+    "final.log": "82a32352a2062b2e2a99695d6ce63e167036538d04d89a8289f7afdcac1eba45",
+    "final2.log": "7f001dde0fcfabc99baad41a27a1a71223929d2893668cae1879b14056e6fc75",
+    "revised.json": "613a75c7a625d1f1ab8b8de2c2edb3da6a88ca960862a0f59e18fae3210b4168",
+    "revised2.py": "ccd661a703ce195c1667e6342a5560c2346246b048663efb8af36ad0af59d6c0",
+    "scope.txt": "4659b000d66338b3d9e6159b7faedd9840abe55d41efee901f303454537a869f",
+    "start.log": "e27e1c3d9f66b9acd1333db48f68bac504496b3017e4e1e79fff520e97dee8f9"
+  },
+  "question": "Is the divider setting consistent with a documented load, and are reserved pins in use?",
+  "source": "2450445eb6fa41de8049c4b5b7fdaedea1a4f037",
+  "sources": [
+    "https://documentation.espressif.com/esp32-s3-wroom-1_wroom-1u_datasheet_en.pdf",
+    "https://www.ti.com/lit/ds/symlink/tlv62569.pdf"
+  ]
+}

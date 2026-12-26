@@ -1,5 +1,7 @@
 # Copperpath from design brief to delivery
 
+[Check the load](../evidence/native-downstream-voltage-001.json) · In development. A regulator setting question can compare the TLV62569 DBV divider with a directly connected ESP32-S3-WROOM-1-N16R8. See Details for power-source requirements and pins reserved for memory. Verify the actual fitted parts, input range, transient demand and voltage at the load.
+
 [Power from the PCB](../evidence/native-pcb-supply-001.json) · In development. In a copper snapshot ask “What powers this part?” on a linked pad, or “What powers U5?” by saved reference. Ask “How is the output of U3 set?” to check a supported divider. Reopen after changes. No inference of actual rail voltage or current.
 
 [Check schematic links](../evidence/native-unlinked-comparison-001.json) · Development. On a PCB with missing paths, the assistant can group manual checks by page. Compare the schematic and PCB on a copy before considering replacements. No automatic relinking.
