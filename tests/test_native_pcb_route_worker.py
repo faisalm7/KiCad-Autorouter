@@ -245,6 +245,26 @@ class NativeRoutePolicy(unittest.TestCase):
         self.assertIn('SUP after 1.000 mm / In2.Cu · CHASSIS after 2.414 mm',str(rows))
         self.assertIn('does not determine the return path',str(rows))
         self.assertIn('no fill before branch',str(trace((front,back,bend,track('B.Cu',2,2,1,2)))))
+        second = track('F.Cu',1,1,1,0)
+        fork = (front,back,bend,second)
+        warning, branches = trace(fork)
+        self.assertNotIn('Different zone nets',warning)
+        self.assertIn('3 branches',str(branches))
+        self.assertIn('F.Cu toward (1, 0) mm → In1.Cu · no fill before branch or end',branches)
+        self.assertIn('F.Cu toward (4, 1) mm → In1.Cu · SUP after 1.000 mm',branches)
+        self.assertIn('B.Cu toward (2, 2) mm → In2.Cu · CHASSIS after 2.414 mm',branches)
+        # Layer total display follows drawing order. Directional observations
+        # from a fixed via must be identical if every track is reversed.
+        backwards = trace(tuple((l,b,a,w) for l,a,b,w in fork))[1]
+        def transitions(rows):
+            return rows[next(i for i,row in enumerate(rows) if row.startswith('Layer changes')):]
+        self.assertEqual(transitions(branches),transitions(backwards))
+        four = (*fork,track('B.Cu',0,1,1,1))
+        self.assertIn('4 branches',str(trace(four)))
+        for ambiguous in ((*four,track('B.Cu',0,2,1,1)), (*fork,track('F.Cu',1,1,2,1)),
+                          (*fork,track('In2.Cu',1,1,2,1)), (*fork,track('B.Cu',0,1,4,1))):
+            self.assertIn('unchecked',str(trace(ambiguous)))
+            self.assertNotIn('toward',str(trace(ambiguous)))
         for args in (dict(vias=(via,via)), dict(arcs=True), dict(lines=(front,back,back)),
                      dict(vias=(via+[['free','yes']],)), dict(lines=(front,bend)),
                      dict(lines=(front,back,bend,track('B.Cu',0,1,4,1)))):

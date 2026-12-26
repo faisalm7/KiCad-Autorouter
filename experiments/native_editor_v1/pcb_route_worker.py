@@ -853,12 +853,14 @@ def _via_fill_rows(vias, lines, stack, clip):
         edges = incident[point]
         location = f'({_mm(point[0])}, {_mm(point[1])}) mm'
         where = 'Via '+location
-        if (len(edges)!=2 or edges[0][1]==edges[1][1]
-                or any(point not in (a,b) and on_segment(point,a,b) for _,a,b,_ in lines)):
-            rows.append(f'{where} · unchecked. Need one centred track on each of two different layers.')
+        crossing = any(point not in (a,b) and on_segment(point,a,b) for _,a,b,_ in lines)
+        if (crossing or not 2 <= len(edges) <= 4 or len({face for _,face,_ in edges}) != 2
+                or any(stop == point or any(i != j and side == face and on_segment(stop,point,end)
+                                            for j,side,end in edges) for i,face,stop in edges)):
+            rows.append(f'{where} · unchecked. Need one centred junction with distinct arms on two layers.')
             continue
         notes, outer = [], []
-        ordered = sorted(edges, key=lambda item:stack.index(item[1]))
+        ordered = sorted(edges, key=lambda item:(stack.index(item[1]),item[2]))
         for step in ordered:
             face = step[1]
             index = stack.index(face)
@@ -870,6 +872,14 @@ def _via_fill_rows(vias, lines, stack, clip):
                 if len(adjacent)==1:
                     outer.append(name)
             notes.append(' / '.join(details))
+        if len(ordered)>2:
+            # An endpoint fork has no privileged arrival/departure pair. Report
+            # each geometric arm without inferring a shared reference or current.
+            rows.append(f'{where} · {len(ordered)} branches. Check each side separately.')
+            for (_,face,end),note in zip(ordered,notes):
+                direction = f'({_mm(end[0])}, {_mm(end[1])}) mm'
+                rows.append(f'{face} toward {direction} → {note}')
+            continue
         if len(outer)==2 and all(outer) and outer[0]!=outer[1] and not alert:
             names = ' · '+' and '.join(outer) if max(map(len,outer))<=16 else ''
             alert = f'Different zone nets near via {location}{names}. Check return connections.'
