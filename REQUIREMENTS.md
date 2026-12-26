@@ -1,5 +1,7 @@
 # Requirements and release gates
 
+[Compare two channels](evidence/native-channel-comparison-001.json) · Choose a design → Map sheet signals → “Compare paths from U402.6 and U102.6”. Verified matching series and branch positions on ML-HPA4, then identified a tenfold capacitor label change in a disposable control. Use two independent inputs or two outputs. Compare literal values only. Check electrical behavior and part numbers separately.
+
 [Layer-change review](evidence/native-via-projection-001.json) · Inspect copper snapshot → select a track → Net details. At a centred transition between front and back tracks the installed app reported different adjacent zone nets, verified independently in KiCad. [Both inner transitions](evidence/native-inner-transition-001.json) now show each neighboring layer separately. The first reply locates the outer change. Ambiguous junctions stay unchecked. Stored fill can be stale. The result establishes neither a return path nor controlled impedance.
 
 [Compare a part before editing](evidence/native-ac-alternative-001.json) · Installed native conversation. Two loads, same proposed capacitor, unchanged drawing. All 12 nominal samples agreed with independent ngspice at display precision. Four disabled checks retained.

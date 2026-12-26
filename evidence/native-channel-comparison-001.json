@@ -1,0 +1,47 @@
+{
+  "cases": {
+    "baseline": {
+      "launch_to_answer_s": 15.574,
+      "lookup_s": 2.801,
+      "netlist": "b206235f6697329d79d5147520068225a9f321d2f469ac052052c1f93aa9181b",
+      "reply": [
+        "Same passive types and value labels    From each selected output",
+        "U402.6 \u2194 U403.3 \u00b7 branches to GND",
+        "U102.6 \u2194 U103.3 \u00b7 branches to GND",
+        "",
+        "Compared by position    Drawing only. Check ratings and response separately.",
+        "Series 1 \u00b7 R410 and R110 \u00b7 470R",
+        "Branch after 1 \u00b7 C419 and C119 \u00b7 2.2nF",
+        "Series 2 \u00b7 R412 and R112 \u00b7 4.7k",
+        "Branch after 2 \u00b7 R414 and R114 \u00b7 4.7k"
+      ],
+      "screen": "ec4c69705b571112c5cc5a679f06ceebbcc40a5bb01118be85e7d93e496e7e58"
+    },
+    "changed": {
+      "launch_to_answer_s": 14.436,
+      "lookup_s": 2.934,
+      "netlist": "ef0245551ffe36c8f4cadb5d4fa6b4147bf7d0b22e13dde8d3e2f63c64dfb1ad",
+      "reply": [
+        "Check these differences    From each selected output",
+        "U402.6 \u2194 U403.3 \u00b7 branches to GND",
+        "U102.6 \u2194 U103.3 \u00b7 branches to GND",
+        "Branch after 1 \u00b7 C419 (C) 22nF vs C119 (C) 2.2nF",
+        "",
+        "Compared by position    Drawing only. Check ratings and response separately.",
+        "Series 1 \u00b7 R410 and R110 \u00b7 470R",
+        "Series 2 \u00b7 R412 and R112 \u00b7 4.7k",
+        "Branch after 2 \u00b7 R414 and R114 \u00b7 4.7k"
+      ],
+      "screen": "e9d1bd2f52c83badc42b3caa3b88a9272cf8b7ef01051139635c0d5dc894c6d4"
+    }
+  },
+  "edition": "1afbc33712af61268f996d9b7eec1dbae35f41bee997f9f0fd334404874fa16b",
+  "limitations": "Closed saved design only. Exact passive types and value labels. No inference of intent, matching tolerances, simulation or PCB association. Check ERC separately. Original project has 61 library warnings and four checks disabled. Changed control intentionally leaves other fields untouched.",
+  "readback": "Compared each answer against the six exact KiCad net groups, four ground contacts, eight passive labels and two endpoints per path from separate pinned stock exports. Stale lookup against changed child refused in controlled entry.",
+  "revision": "e6403a23c759b94ae57b2dee9b643a6800d0e4ab",
+  "scope": "6b62f1afa7867f6353508818bda3ef9dd42d6e287a2dc5b5465ee5e95caf4355",
+  "source": "d9734bd974106f8f81ac05e2633add4f2a89c0f7",
+  "steps": "Launch Copperpath, choose design, locate project via Go to Folder, select, open, map sheet signals, type request, Find part or pin. Both visible without scrolling. Done. Measured automated software use including waits. Zero manual corrections, zero inference.",
+  "task": "Saved ML-HPA4 sheets already in development. Compare paths from U402.6 and U102.6. Then on a disposable local copy change only C419 from 2.2nF to 22nF. Ask Compare the filters at U402 pin 6 vs U102 pin 6?",
+  "upstream": "marlonladino/ml-hpa4"
+}
