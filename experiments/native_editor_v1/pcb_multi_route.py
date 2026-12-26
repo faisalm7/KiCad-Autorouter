@@ -1719,6 +1719,35 @@ def _front_barrier(board, project, ctx, outline, groups, objects):
     return why + ' If drilling is allowed, show all copper layers, tracks and vias and check Auto-route > Bridge front pads.'
 
 
+def _drill_projections(a, b, middle, walls, inner, restricted, radius, width, prior):
+    """Offer escapes alongside obstacles when the usual drill sites are blocked.
+
+    Project each endpoint and the midpoint onto the outside of the expanded
+    obstacles. These are search hints only. The exact site test, path search
+    and final board checks still apply to every proposed transition.
+    """
+    from .footprint_placement import _bounds
+    boxes = set(walls)
+    boxes.update(route._box(u,v,clearance) for u,v,clearance in inner)
+    # The extra nanometre used to test tangency is a rejection guard,
+    # not part of the design coordinates. The escape step clears it.
+    boxes.update(_bounds(ring,radius) for ring in restricted)
+    step = max(1, min(width//2, 100_000))
+    candidates = set()
+    for left,top,right,bottom in boxes:
+        for x,y in (a,b,middle):
+            candidates.update(((left-step,y), (right+step,y), (x,top-step), (x,bottom+step)))
+    candidates.difference_update(prior)
+
+    def rank(site):
+        x,y = site
+        first = abs(x-a[0])+abs(y-a[1])
+        second = abs(x-b[0])+abs(y-b[1])
+        return first+second, max(first,second), site
+
+    return sorted(candidates,key=rank)[:64]
+
+
 def _solve_via(board, project, ctx, front, outline, current):
     """Route only the selected topology. Never add a drill as a fallback."""
     dia, drill, hole_gap, layers = _via_rules(board, project, ctx)
@@ -1774,7 +1803,14 @@ def _solve_via(board, project, ctx, front, outline, current):
                  if not _too_close(p,p,q,q,spacing,inclusive=True))
     else:
         choices = [midpoint, left, right, *offsets(midpoint)[1:], (a[0],b[1]), (b[0],a[1])]
-        sites = ((p,) for p in available(choices))
+
+        def singles():
+            # Preserve successful routes. Spend only unused slots on new
+            # geometry, with the same nine-site and whole-search limits.
+            yield from available(choices)
+            yield from available(_drill_projections(a,b,midpoint,walls,inner,restricted,radius,width,choices))
+
+        sites = ((p,) for p in islice(singles(), 9))
     for points in sites:
         copper = dict(objects)
         vias = []

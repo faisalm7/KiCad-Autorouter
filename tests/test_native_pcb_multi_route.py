@@ -489,11 +489,60 @@ class CombinedRouteTest(unittest.TestCase):
         self.board.append(sexpr.parse(f'''(zone (layer "B.Cu")(uuid "{uid(841)}")
             (keepout (tracks not_allowed)(vias not_allowed)(pads allowed)(copperpour allowed)(footprints allowed))
             (polygon (pts (xy 2.5 0.5)(xy 8.5 0.5)(xy 8.5 4)(xy 2.5 4))))'''))
+        # All original sites are covered or occupied. A straight-sided
+        # aperture around the back keepout is still wide enough for a via.
+        prior = deepcopy(self.board)
+        with patch.object(batch,'_drill_projections',return_value=[]), self.assertRaisesRegex(
+                batch.REFUSE,'No clear site'):
+            self.transition()
+        tracks, joins, _, _, stats = self.transition()
+        self.assertEqual(self.board,prior)
+        self.assertEqual(joins,[('A',uid(1),uid(2))])
+        position = stats['via']['at']
+        self.assertEqual(position,[950000,2000000])
+        ring, = batch._track_areas(self.board,'B.Cu')
+        self.assertFalse(batch._hits_keepout(position,position,ring,300001))
+        for side in ('F.Cu','B.Cu'):
+            legs = [t for t in tracks if t['layer']==side]
+            self.assertEqual(legs[-1]['end'],position)
+            batch._routing_outline(self.board,self.project['board']['design_settings']['rules'],side).verify(legs)
+        # Even an adaptive site cannot cross a full-width exclusion on both
+        # faces. Keep a real blocked-path control with both pads in clear air.
+        self.board[-1] = sexpr.parse(f'''(zone (layers "F.Cu" "B.Cu")(uuid "{uid(841)}")
+            (keepout (tracks not_allowed)(vias not_allowed)(pads allowed)(copperpour allowed)(footprints allowed))
+            (polygon (pts (xy 3 -1)(xy 4 -1)(xy 4 11)(xy 3 11))))''')
         with self.assertRaisesRegex(batch.REFUSE,'No clear site'):
             self.transition()
         sexpr.one(sexpr.one(self.board[-1],'keepout'),'tracks')[1]='allowed'
         with self.assertRaises(batch.REFUSE):
             self.transition()
+
+    def test_drill_candidates_keep_prior_order_budget_and_cancellation(self):
+        self.single_transition()
+        with patch.object(batch,'_drill_projections',side_effect=AssertionError):
+            self.transition()
+        # All projection coordinates come from a real bound or anchor. The
+        # keepout test's one-nanometre tangency guard never shifts the design.
+        ring = [(3_000_000,1_000_000),(7_000_000,1_000_000),(7_000_000,4_000_000),(3_000_000,4_000_000)]
+        prior = [(5_000_000,900_000)]
+        points = batch._drill_projections((2_000_000,2_000_000),(8_000_000,2_000_000),
+                                          (5_000_000,2_000_000),[],[],[ring],300000,200000,prior)
+        self.assertIn((5_000_000,600000),points)
+        self.assertTrue(all(x%100000==y%100000==0 for x,y in points))
+        self.assertFalse(set(points).intersection(prior))
+        with patch.object(batch,'_grid_path',return_value=None) as paths:
+            with self.assertRaisesRegex(batch.REFUSE,'No clear site'):
+                self.transition()
+            self.assertLessEqual(paths.call_count,9)
+        running = True
+        project = batch._drill_projections
+        def stop(*args):
+            nonlocal running
+            running = False
+            return project(*args)
+        with patch.object(batch,'_drill_projections',side_effect=stop), patch.object(batch,'_grid_path',return_value=None):
+            with self.assertRaisesRegex(batch.REFUSE,'cancelled'):
+                self.transition(lambda:running)
 
     def test_one_new_drill_avoids_preserved_track_and_preserves_terminal_scope(self):
         self.single_transition()
