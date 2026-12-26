@@ -1,0 +1,82 @@
+{
+  "after": {
+    "source": {
+      "owned-placement-ordinary.kicad_pcb": "3b70e68cd1ebdc81e5e747efad5a2b2f95c5946aa150f1c98922fc2abb325068",
+      "owned-placement-ordinary.kicad_pro": "12b6713ee09ebd4345efa3fc2841c4879af6c3085b1a7c0cd3153aefdb0e9989",
+      "owned-placement-ordinary.kicad_sch": "79ed76c28d7969535966d52c89d22ab9786a2be5f97418b9f7aefda6a1e64c9c"
+    },
+    "steps": {
+      "conditional": {
+        "command": null,
+        "parameters": {},
+        "status": "clarification",
+        "summary": "J1 has different values (PCB \u201cChanged\u201d, schematic \u201cowned_placement_dual\u201d). Check which value is intended before routing. No values have changed."
+      },
+      "direct": {
+        "command": null,
+        "parameters": {},
+        "status": "clarification",
+        "summary": "J1 has different values (PCB \u201cChanged\u201d, schematic \u201cowned_placement_dual\u201d). Check which value is intended before routing. No values have changed."
+      },
+      "explicit": {
+        "command": null,
+        "parameters": {},
+        "status": "answered",
+        "summary": "J1 has different values (PCB \u201cChanged\u201d, schematic \u201cowned_placement_dual\u201d). Check which value is intended before routing. No values have changed."
+      },
+      "next": {
+        "command": null,
+        "parameters": {},
+        "status": "answered",
+        "summary": "J1 has different values (PCB \u201cChanged\u201d, schematic \u201cowned_placement_dual\u201d). Check which value is intended before routing. No values have changed."
+      }
+    }
+  },
+  "before": {
+    "source": {
+      "owned-placement-ordinary.kicad_pcb": "3b70e68cd1ebdc81e5e747efad5a2b2f95c5946aa150f1c98922fc2abb325068",
+      "owned-placement-ordinary.kicad_pro": "12b6713ee09ebd4345efa3fc2841c4879af6c3085b1a7c0cd3153aefdb0e9989",
+      "owned-placement-ordinary.kicad_sch": "79ed76c28d7969535966d52c89d22ab9786a2be5f97418b9f7aefda6a1e64c9c"
+    },
+    "steps": {
+      "conditional": {
+        "command": "Auto-route remaining connections",
+        "parameters": {
+          "allow_vias": false,
+          "layer": "F.Cu",
+          "preserve_existing": true,
+          "scope": "all_missing"
+        },
+        "status": "proposed",
+        "summary": "Check remaining connections on the board. Keep all existing copper and placements, use front copper only and add no vias."
+      },
+      "direct": {
+        "command": "Auto-route remaining connections",
+        "parameters": {
+          "allow_vias": false,
+          "layer": "F.Cu",
+          "preserve_existing": true,
+          "scope": "all_missing"
+        },
+        "status": "proposed",
+        "summary": "Check remaining connections on the board. Keep all existing copper and placements, use front copper only and add no vias."
+      },
+      "explicit": {
+        "command": null,
+        "parameters": {},
+        "status": "answered",
+        "summary": "KiCad sees 3 missing pad connections across the named nets. The populated PCB keeps its current footprint positions."
+      },
+      "next": {
+        "command": null,
+        "parameters": {},
+        "status": "answered",
+        "summary": "J1 has different values (PCB \u201cChanged\u201d, schematic \u201cowned_placement_dual\u201d). Check which value is intended before routing. No values have changed."
+      }
+    }
+  },
+  "limits": "The preliminary inspection is a check for known differences, not proof of parity. The normal combined route census, approval and KiCad validation remain mandatory. Neither the hosted client nor a new model was exercised.",
+  "scope": "265. Does a changed component in the editor get the same guidance from \u201cWhat\u2019s next?\u201d, a readiness inspection, and a direct request to finish wiring? Use the owned multi-package PCB and a deliberately changed live value, no modifications to its original files. Test a conditional request and assignment changes. If the tools disagree, use the same link diagnosis at the transition to engineering. No invented fix or inference. Distinguish a proved mismatch from no library check. Preserve matched board behavior, prior conditions and approval. Keep source and tests separate from any installed claim.",
+  "source": "c049445bf7fd4042cf50a11712a640a8cade6b7b",
+  "verification": "Controlled editor identities and open-pad count, real request worker and original owned example plus in-memory altered PCB. Both values and links covered. Matched case permits a protected preview. Combined router stops before the first native job. No claim about actual routing or UI on this edition."
+}

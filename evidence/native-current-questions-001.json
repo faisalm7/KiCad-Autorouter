@@ -1,0 +1,58 @@
+{
+  "actual": {
+    "conditions": "KiCad 10.0.8 command with isolated stock libraries. The saved project file exists separately and matched the cache in native-symbol-handoff-001.",
+    "erc": "87905eb48b0d873b316415616b0ba2964cf265c5fd67d970d0b2c44ee97301e4",
+    "map": "ddcff00d8a8da7d4d7c302e05974857325ea21e542b0dd45c82143af29996888",
+    "netlist": "25524114288eb416dc8ff280b5e0d1ae0db09c996bcd0c608e04e71dfda347e3",
+    "result": [
+      {
+        "joined": false,
+        "note": "1 checked",
+        "rows": [
+          "0 errors \u00b7 1 warning \u00b7 0 exclusions \u00b7 4 ERC checks disabled in project",
+          "Type \u201cCheck ERC U2\u201d to find reports that name a particular symbol."
+        ],
+        "title": "All sheets"
+      },
+      {
+        "joined": false,
+        "note": "lib_symbol_issues",
+        "rows": [
+          "ERC group root \u00b7 The current configuration does not include the symbol library 'custom'",
+          "Symbol U1 [IS31FL3729-QFLS4-TR_C2940549] \u00b7 (69.85, 69.85) mm \u00b7 symbol on /"
+        ],
+        "title": "1 warning \u00b7 Symbol library"
+      },
+      {
+        "joined": false,
+        "note": "Project settings",
+        "rows": [
+          "Assigned footprint doesn't match footprint filters \u00b7 footprint_filter",
+          "Four connection points are joined together \u00b7 four_way_junction",
+          "Global label only appears once in the schematic \u00b7 single_global_label",
+          "SPICE model issue \u00b7 simulation_model_issue"
+        ],
+        "title": "Disabled checks"
+      }
+    ],
+    "worker_seconds": 2.9872308329941006
+  },
+  "held": "Normal memory admission not satisfied. No fresh combined native or installed result.",
+  "related": "Same unchanged MIT matrix breakout as native-matrix-current-001.",
+  "replay": {
+    "held": [
+      "identity",
+      "previous lookup",
+      "other reference"
+    ],
+    "outcome": "12.825 mA conditional peak setting, 0.7735 mA average. No firmware state inferred. All four disabled checks and the custom library warning remained visible.",
+    "responses": [
+      "What sets the current",
+      "0.7735 mA per LED on average \u00b7 conditional",
+      "Check J1 before estimating current"
+    ],
+    "status": "Local saved map entry with retained reports. Synthetic invocation of the exporter, no new CAD verification or inference."
+  },
+  "scope": "264. Saved-sheet question to current and actionable checks. Use the 263 matrix map unchanged. First read actual ERC with inherited and disabled checks, inspect what is trustworthy. Answer \u201cWhat sets the LED current on U1?\u201d and a fresh explicit 30 us scan scenario with GCC 32, scaling 192, PWM 128, 8 active switches, B2h 0x01. Expect 12.825 mA nominal sink peak and 12.825*128/256/8.29 mA per LED. No operating-current guess without settings. Match source and PCB before showing geometry. Refuse ambiguity, unrelated parts, edits, stale files and partial register packets. Use the existing sheet questions, native exporter and ERC. No firmware reads, manufacturing verdict or external calls.",
+  "source": "a86592492f87c76f95662b5808a1c821a5cf59fb"
+}

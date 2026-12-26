@@ -1,5 +1,7 @@
 # Current state
 
+[Auto-route readiness](evidence/native-route-readiness-001.json) · A changed component now holds the direct and conditional routing proposals as well as appearing in both board questions. Worker verified. [LED questions](evidence/native-current-questions-001.json) · The initial native ERC run reports one library warning with four checks disabled. Local replay of the two saved-sheet questions retains all findings. Fresh combined checks remain held for memory.
+
 [Saved library handoff](evidence/native-symbol-handoff-001.json) · The previously refused map now opens with 95 pins and 36 matching PCB net assignments. The unchanged project’s nested symbol library matched its cache. Nine library names still need checking on the receiving machine.
 
 [Matrix current and layout](evidence/native-matrix-current-001.json) · On a new IS31FL3729 breakout, both ends of the programming resistor connection explain the conditional current and identify switch widths and exposed-pad ground vias for review. The stock KiCad readback agreed. Controlled entry only. The older installed editor remains open.

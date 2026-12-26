@@ -1,5 +1,7 @@
 # Copperpath from design brief to delivery
 
+[Route readiness](../evidence/native-route-readiness-001.json) · Ask “Check board readiness” before Auto-route. A known difference between a live part and its saved symbol now explains which item to compare. Only local worker behavior was checked. [Current scenarios](../evidence/native-current-questions-001.json) · In the saved map, “What sets the LED current on U1?” explains the linked branch and offers an editable register scenario for the supported matrix driver. Report replay only, awaiting native confirmation.
+
 [Check project libraries](../evidence/native-symbol-handoff-001.json) · In the saved map ask “Which local library files are missing?” A single project-native symbol file may live up to three folders down for this sharing check. Keep the folder layout. This checks definitions against the sheet. It does not install libraries or confirm global libraries, supplier availability or fabrication. Native map worker verified, launcher UI pending.
 
 [LED matrix driver](../evidence/native-matrix-current-001.json) · Worker verified. In Copper snapshot use “What connects to U1.25?” with the actual ISET pad number or the connected resistor pad. Details explains the 10 kΩ example, required registers, switch and sink trace widths and thermal vias. Limited to verified IS31FL3729-QFLS4-TR assignments. No firmware reading or safety rating.
