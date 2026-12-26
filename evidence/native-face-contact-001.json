@@ -1,0 +1,63 @@
+{
+  "counts": {
+    "arcs": 0,
+    "net": "+5V",
+    "pads": 4,
+    "segments": 6,
+    "vias": 0,
+    "widths": [
+      {
+        "count": 6,
+        "layer": "B.Cu",
+        "width_nm": 500000
+      }
+    ]
+  },
+  "decision": "On the first conflicting joined group or the selected net, show face and endpoint positions separately from the pin assignment difference. Changing the captured track layer removed the hint and kept the pin warning. Checked current capture and decimal coordinate transforms independently. Neither a short nor an open inferred.",
+  "failures": "Initial worker skipped the finding when an unrelated zone omitted optional net_name. Corrected the read. Test inputs without a layer table or Edge.Cuts also refused as designed. Added the required layer identities to the positive control only.",
+  "inputs": [
+    "e8a1c8fb8179a7b13c9f78ca494049c767aa6c1ccba4b7652750842a952b70f4",
+    "3b89271b9a2a6b5f5c31d95dab56051526cac0f0f7dee55f2377675e79a8cc3d",
+    "e29f881bbb7496a2bb71c5e42417d60d707d9f1852d25d9b75782de15a295540",
+    "0893ec02f304e6394635d2959bcffe1edde72e3a3a27aa120b021b1798efa02d"
+  ],
+  "limitations": "Retained IMU export and PCB, controlled geometry variants. No new ERC, DRC, correction, installation or native delivery. Independent code review only.",
+  "observation": "Start with the pin assignments\nPCB +5V joins distinct schematic nets \u00b7 C1.1 (+5V) and J1.1 (+5VL).\n+5V \u00b7 B.Cu track ends line up with F.Cu pads only in plan view \u00b7 C1.1, R2.1, U2.1.\nCompare the pins in KiCad before updating the PCB.\nAlso check the supply wiring.\nSaved snapshot \u00b7 see Details for pin, power and parts coverage.",
+  "points_mm": {
+    "C1.1": [
+      [
+        "97.16",
+        "76.56"
+      ]
+    ],
+    "R2.1": [
+      [
+        "92.84",
+        "82"
+      ]
+    ],
+    "U2.1": [
+      [
+        "97.5",
+        "78.39"
+      ]
+    ]
+  },
+  "proof": {
+    "after.json": "4cbd255d1dc490567e4cfa3d03c36bc9de4dd9227bf7a738df32284bcf998f78",
+    "batch.json": "8c8c5a0c689df9e205e776a0fe7e36d1317337961a3008ced6c6e5856f54f98c",
+    "before.json": "9a493327be594fa6e1a52a3a1c7cc105146b29349f81460496e3fa76d3c41af4",
+    "checked.json": "4d9e0721addd7ca8dc7eab6e13ea1925b0c1309f420b4fa9d3d8c5ef89a546ba",
+    "control.log": "e215cc6b92d802053979058aeddd8c08ab0853d5f4cdd433ae745cc3fcd9525c",
+    "fixed.json": "c2d4d6cb3a9fed68655cbff12eb513c3baaea3751ff18f8aefe59d86e2856753",
+    "fixture.log": "4e2ec07aad4c432de04c0920601fc12926bf6b10925defd76aaaad8662d46539",
+    "geometry.json": "21100e2aea1659192c22aafb9128b3f4f442e85939e9592c2d427b0d91f3427e",
+    "layers.log": "884398754d4055c030688dd51df8e20f09ab15610d928f513a3f03bf8835322f",
+    "read.py": "371ab92a9b8a67f1e636b2de87ea7791b1e985d45dc2056ed5fb9743699afa20",
+    "scope.txt": "0b412846a0a068c3d23606b22a83a8cef9d3ca361b5201e2fec0b50081afa35a",
+    "verify.py": "53d3b4d82b1ceaa04333d4ed95622847b01db1afe8b86ef81613cd7f5a7743e8",
+    "worker.log": "e8888195b5a7e2404dd71fba5584f7506813e58b2c5f2e2150ea8dd25843eff0"
+  },
+  "question": "Question. Can the existing assignment warning point the reviewer at the correct layer without claiming a short or an open? Use the retained unmodified IMU +5V case as development. First confirm PCB terminal assignments vs exported +5V and +5VL, then independently count faces, vias and tracks. Report only same-net back/front endpoints well within rectangular or rounded SMD projections when all segments are on the other face, with no same-net zones, arcs or vias. Reuse pad and track checks. Do not report a physical verdict. Preserve power and pin holds. Test reflected geometry, current vs saved state, via, zone, no overlap, chamfer, radius, wrong net and no tracks. One bounded layer diagnosis, no PCB edits or new export.",
+  "source": "55060413e8d7dbea0279ed6b8faaac1d53cf5efd"
+}

@@ -16,6 +16,8 @@
 
 [Paired placement](evidence/native-moving-pad-pair-001.json) · If neither part is fixed, keep both movement choices, region, maximum pad separation, envelope gaps, keepouts and copper protections active even during fallback.
 
+[Layer-aware troubleshooting](evidence/native-face-contact-001.json) · Compare pad layers to drawn tracks before interpreting apparent contact. XY projection must never assert connectivity or clear a pin or power finding.
+
 [Filtered supplies](evidence/native-ferrite-path-001.json) · Distinguish far-side connector pins from declared outputs. Preserve no-connect and unknown-pin warnings. No implicit short or supply assumption.
 
 [Mechanical clearances](evidence/native-locator-clearance-001.json) · A selected gap can avoid centered round holes and slots on either face. No screw-head assumption, added holes or whole-board eligibility change.

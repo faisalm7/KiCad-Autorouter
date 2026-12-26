@@ -16,6 +16,8 @@
 
 [Keep two parts close](../evidence/native-moving-pad-pair-001.json) · In development. For two movable parts with a maximum pad distance, the search can align their pads between grid points if the grid alone misses. It keeps the allowed orientations and never fixes either part permanently. This is a spacing check. Verify the routed current loop separately.
 
+[Check the pad face](../evidence/native-face-contact-001.json) · In development. “Where should I start?” and Net details can flag a front pad lined up with a back track end, or the reverse. Details gives coordinates. For a single-face net with no vias or same-net zones, check both layers and run DRC before changing the design. A shared PCB net name does not prove continuity.
+
 [Follow a ferrite bead](../evidence/native-ferrite-path-001.json) · In development. Ask “What powers U3?” with your device reference. A verified ferrite can reveal a possible source on a different net. Details keep the connectors and unknown contacts. Confirm the fitted part, voltage drop and actual drive.
 
 [Route around a hole](../evidence/native-locator-clearance-001.json) · Development. Select a pad with one open connection and use Finish gaps on the intended outer layer. The planner can test a short alternate path around a non-plated locating hole or slot. Check the space needed by mounting hardware separately.
