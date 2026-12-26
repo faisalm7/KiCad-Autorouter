@@ -6303,6 +6303,8 @@ private:
                                  : dispatched.at( "message" ).get_ref<const std::string&>().starts_with( "Check direct paths within " ) ? wxS( "Direct path lengths" )
                                  : dispatched.at( "message" ).get_ref<const std::string&>().starts_with( "Check length within " ) ? wxS( "Planar length check" )
                                  : comparingWidth ? wxS( "Drawn widths · your minimum" )
+                                 : message.starts_with( "Compare paths through " ) ? wxS( "Planar lengths · both sections" )
+                                 : message.starts_with( "Find nearest vias on " ) ? wxS( "Layer changes · via distances" )
                                  : message.starts_with( "Measure parallel runs within " ) ? wxS( "Parallel runs" )
                                  : !TrackQuestion( dispatched.at( "message" ).get_ref<const std::string&>() ).empty() ? wxS( "Track spacing" )
                                  : dispatched.at( "message" ) == PCB_FILL_REVIEW ? wxS( "Adjacent fill · selected net" )

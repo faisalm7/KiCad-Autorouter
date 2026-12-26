@@ -3072,6 +3072,22 @@ class ControlledAssistantJob(unittest.TestCase):
             self.step('inspect',message,snapshot=capture(6))
         self.assertFalse((self.jobs/f'{self.job_number:032x}'/'checked-result.json').exists())
 
+    def test_two_section_length_is_a_local_question_only(self):
+        from tests.test_native_pcb_route_worker import series_board
+        self.select_test_net()
+        self.operation = native.NET_INFO
+        msg = 'Compare paths through R3 and R4 within 0.05 mm'
+        raw = series_board().encode()
+        _, job = self.step('inspect',msg,snapshot=raw)
+        self.assertIn('Over limit', job['decision']['summary'])
+        self.assertIn('Timing unverified', job['decision']['summary'])
+        self.assertIsNone(job['decision']['command'])
+        self.assertEqual(job['metrics']['request_count'], 0)
+        with self.assertRaisesRegex(ValueError, 'fresh local'):
+            self.step('prepare',msg,snapshot=raw)
+        for bad in [msg+' and tune',msg.replace('mm','mil'),'do not '+msg]:
+            self.assertFalse(native.local_net_question(bad))
+
     def test_nearest_vias_from_capture_no_inference(self):
         from tests.test_native_pcb_route_worker import via_distance_board
         self.select_test_net()

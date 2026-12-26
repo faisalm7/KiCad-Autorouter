@@ -1526,12 +1526,69 @@ def _loaded_tree(net, pads, lines, identities, tracks, selected, loads, sheet):
     return summary,details
 
 
+def _series_sections(feet, codes, by_net, pair, selected):
+    """Two explicit two-terminal packages connecting the same two end packages."""
+    groups = []
+    for name in pair:
+        matches = [fp for fp in feet if (_footprint_reference(fp) or '').casefold() == name.casefold()]
+        if len(matches) != 1 or _footprint_reference(matches[0]) != name:
+            raise REFUSE(f'Check {name}. Pick two distinct, uniquely labelled parts.')
+        fp = matches[0]
+        pads = sexpr.children(fp, 'pad')
+        if (len(pads) != 2 or sexpr.one(fp, 'dnp') is not None or 'dnp' in sexpr.one(fp, 'attr', [])
+                or sexpr.children(fp, 'net_tie_pad_groups') or sexpr.children(fp, 'variant')):
+            raise REFUSE(f'Check {name}. Choose an ordinary two-pad part without DNP, variants or net ties.')
+        parts = {}
+        for pad in pads:
+            net = _net_assignment(pad, codes)[0]
+            ends = by_net.get(net, ())
+            others = [_footprint_reference(f) for f, _ in ends if f is not fp]
+            if len(ends) != 2 or len(others) != 1 or not others[0] or others[0] in pair or others[0] in parts:
+                raise REFUSE(f'Check {name}. Both nets must run directly to distinct end components without taps.')
+            parts[others[0]] = net
+        groups.append(parts)
+    sections = [net for group in groups for net in group.values()]
+    if groups[0].keys() != groups[1].keys() or len(set(sections)) != 4:
+        raise REFUSE('Choose two paths with four separate nets between the same end components.')
+    if selected not in sections:
+        raise REFUSE('Select a pad or track on one of the four sections to compare.')
+    return groups
+
+
+def _series_difference(pair, groups, readings, transitions, limit_nm, drawn):
+    left, right = sorted(groups[0])
+    rows, totals = [], []
+    for ref, group in zip(pair, groups):
+        legs = [group[left], group[right]]
+        low, high = (sum(readings[leg][i] for leg in legs) for i in (0, 1))
+        totals.append((low, high))
+        vias = sum(transitions[leg][0] for leg in legs)
+        rows.append(f'{left} → {ref} → {right} · {_span_mm(low)} planar · {vias} via' + ('s' if vias != 1 else ''))
+        rows.extend(readings[leg][2] for leg in legs)
+    (a, b), (c, d) = totals
+    low, high = max(0, a-d, c-b), max(b-c, d-a)
+    limit = limit_nm * 1000
+    verdict = 'Within limit' if high <= limit else 'Over limit' if low > limit else 'Too close to resolve'
+    difference = f'{abs(a-c)/1e9:.9f} mm' if low <= limit + 500000 and high >= limit - 500000 else _span_mm(abs(a-c))
+    summary = (f'{verdict} · planar difference ≈ {difference} · limit {_mm(limit_nm)} mm\n'
+               f'{pair[0]} · {_span_mm(a)}     {pair[1]} · {_span_mm(c)}\n'
+               'Drawn tracks only. Excludes component interiors and vertical travel. Timing unverified.')
+    if drawn:
+        summary += ' Off-centre ends in Details.'
+    rows.append('Parts identified by board reference. Check assembly, pair identity and timing separately.')
+    return summary, rows
+
+
 def named_length(tree, selected, peer, limit_nm, *, selected_id=None, dc=None):
     """Verify a direct chain for a strip estimate or compare two or more named paths."""
+    if isinstance(peer, tuple):
+        if len(peer) != 2 or peer[0] == peer[1] or dc is not None:
+            raise REFUSE('Name two different parts to compare planar lengths.')
+        return _path_review(tree, selected, None, limit_nm, selected_id, None, series=peer)
     return _path_review(tree, selected, peer, limit_nm, selected_id, dc)
 
 
-def _path_review(tree, selected, peer, limit_nm, selected_id, dc, *, parallel=False):
+def _path_review(tree, selected, peer, limit_nm, selected_id, dc, *, parallel=False, series=None):
     """Share pin, topology and identity checks across comparisons."""
     from . import component_review as measure, pcb_multi_route as multi
     if selected == peer or type(limit_nm) is not int or not 0 <= limit_nm < 1000_000_000:
@@ -1550,6 +1607,8 @@ def _path_review(tree, selected, peer, limit_nm, selected_id, dc, *, parallel=Fa
     def packages(name):
         return frozenset(_footprint_reference(fp) for fp, _ in by_net.get(name, ()))
 
+    if series:
+        groups = _series_sections(feet, codes, by_net, series, selected)
     endpoints = packages(selected)
     repeated = bool(selected_id and peer and 3 <= len(by_net[selected]) <= 16 and 3 <= len(by_net[peer]) <= 16)
     shared = endpoints & packages(peer) if repeated else set()
@@ -1572,6 +1631,8 @@ def _path_review(tree, selected, peer, limit_nm, selected_id, dc, *, parallel=Fa
         if peer is not None or limit_nm != 0:
             raise REFUSE('Review a single DC path separately from a length comparison.')
         peers = []
+    elif series:
+        peers = [n for group in groups for n in group.values() if n != selected]
     elif peer is None:
         peers = sorted(n for n, group in by_net.items()
                        if n != selected and len(group) == 2 and packages(n) == endpoints)
@@ -1605,7 +1666,7 @@ def _path_review(tree, selected, peer, limit_nm, selected_id, dc, *, parallel=Fa
     spans = _layer_spans(tree, layers) if peer is not None else None
     span = spans['F.Cu','B.Cu'] if spans else None
     def path(name):
-        if not distribution and not repeated and ((not split and packages(name) != endpoints) or len(by_net[name]) != 2):
+        if not series and not distribution and not repeated and ((not split and packages(name) != endpoints) or len(by_net[name]) != 2):
             raise REFUSE(f'Check {name} and its spelling. Both nets need two pads on the same two components.')
         pads = []
         for fp, pad in by_net[name]:
@@ -1620,6 +1681,9 @@ def _path_review(tree, selected, peer, limit_nm, selected_id, dc, *, parallel=Fa
         pads.sort(key=lambda item:item[2])
         vias = routes[name]['via']
         tracks = routes[name]['segment']
+        if series:
+            _check_tree_ids(pads, tracks, vias, identities,
+                            f'Check {name}. Series measurements need distinct identities and plain component pins.')
         if routes[name]['arc'] or not 1 <= len(tracks) <= 256 or len(vias) > 64:
             raise REFUSE('Use Net details. This check needs straight tracks and ordinary through vias.')
         lines = [multi._straight_track(t,layers) for t in tracks]
@@ -1637,7 +1701,7 @@ def _path_review(tree, selected, peer, limit_nm, selected_id, dc, *, parallel=Fa
                                      identities, tracks, measure, spans)
         chain_reading, offsets = [], {}
         _pad_paths(name, pcb._value(pads[0][1], 'uuid'), pads, lines, vias,
-                   continuous=chain_reading, drawn_ends=offsets)
+                   continuous=chain_reading, drawn_ends=offsets, rounded_ends=dc is None)
         if not chain_reading or _repeated_length(lines, measure):
             raise REFUSE(f'{name} needs one continuous route. Check branches, pad contacts and gaps in KiCad.')
         a,b,length,count = chain_reading[0]
@@ -1671,6 +1735,9 @@ def _path_review(tree, selected, peer, limit_nm, selected_id, dc, *, parallel=Fa
         transitions[name] = count, sum(edge[2] for edge in links) if links is not None else None
         return minimum, minimum+uncertainty, row
 
+    if series:
+        readings = {name: path(name) for name in [selected, *peers]}
+        return _series_difference(series, groups, readings, transitions, limit_nm, drawn)
     if dc is not None:
         return path(selected)
     if tapped:
@@ -2568,7 +2635,7 @@ def _drawn_itinerary(tree, net, source, pads, tracks, lines, edges, labels, cent
             'No fills, pad shortcuts, delay or impedance included.']
 
 
-def _pad_paths(net, selected, pads, lines, vias, arcs=(), *, continuous=None, measurements=None, drawn_ends=None,
+def _pad_paths(net, selected, pads, lines, vias, arcs=(), *, continuous=None, measurements=None, drawn_ends=None, rounded_ends=False,
                contact_report=None, tap_readings=None):
     """Walk drawn centre lines through known joins. Ignore widths, pours and airwires."""
     from . import component_review as measure
@@ -2655,7 +2722,7 @@ def _pad_paths(net, selected, pads, lines, vias, arcs=(), *, continuous=None, me
     chain_end = None
     eligible = not offsets
     if offsets and drawn_ends is not None and not (arcs or bends or contacts) and len(pads) == 2:
-        eligible = all(_offset_terminal(pad, _anchor_position(fp,pad), *labels[label], lines, centers)
+        eligible = all(_offset_terminal(pad, _anchor_position(fp,pad), *labels[label], lines, centers, rounded=rounded_ends)
                        for fp,pad,label in pads if label in offsets)
     if continuous is not None and not tips and eligible and not hole_anchors and distinct_vias:
         chain_tips = {point for (_, point), links in edges.items() if len(links) == 1}

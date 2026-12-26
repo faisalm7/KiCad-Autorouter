@@ -986,6 +986,18 @@ inline std::string TrackQuestion( const std::string& request )
     if( request.size() > 128 ) return {};
     const auto prompt = LocalRequestPhrase( request );
     if( auto width = MinimumWidthQuestion( prompt ); !width.empty() ) return width;
+    if( prompt.starts_with( "compare " ) || prompt.starts_with( "check " ) )
+    {
+        static const std::regex series( "(?:compare|check) (?:paths|lengths) through r([0-9]{1,8}) and r([0-9]{1,8}) within ([0-9.]+ ?mm)" );
+        std::smatch parts;
+        if( std::regex_match( prompt, parts, series ) )
+        {
+            const auto limit = LengthLimit( parts[3].str(), "", "mm" );
+            if( !limit.empty() )
+                return "Compare paths through R" + parts[1].str() + " and R" + parts[2].str()
+                        + " within " + limit + " mm";
+        }
+    }
     for( std::string_view prefix : { "check direct paths within ", "compare direct paths within ",
                                      "are the other direct paths within " } )
     {

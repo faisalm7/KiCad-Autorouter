@@ -49,6 +49,45 @@ def tapped_board():
     return head+first+last+taps+segments+')'
 
 
+def series_board():
+    def part(ref, num, contacts):
+        pads = ''.join(f'(pad "{index}" smd roundrect(size 0.8 0.6)(roundrect_rratio 0.25)(at {x} {y})'
+                       f'(layers "F.Cu")(net "{name}")(uuid "{uid(num+index)}"))'
+                       for index, (name,x,y) in enumerate(contacts, 1))
+        return (f'(footprint "Demo" (layer "F.Cu")(at 0 0)(property "Reference" "{ref}")'
+                f'(uuid "{uid(num)}"){pads})')
+    return ('(kicad_pcb(version 20260206)(layers(0 "F.Cu" signal)(2 "B.Cu" signal)(25 "Edge.Cuts" user))'
+            + part('U1',10,[('/signal',0,0),('B',0,4)]) + part('J2',20,[('C',6,0),('D',6,4)])
+            + part('R3',30,[('/signal',2,0),('C',3,0)]) + part('R4',40,[('D',3,4),('B',2,4)])
+            + line(3,(0,0),(2,0)) + line(4,(0,4),(2,4),'"B"')
+            + line(5,(3,0),(6,0),'"C"') + line(6,(3.1,4),(6,4),'"D"', width="0.2") + ')')
+
+
+class SeriesMeasurementTest(unittest.TestCase):
+    def test_both_sections_and_distinct_component_ids(self):
+        raw = series_board()
+        def read(text, selected='D', pair=('R3','R4'), limit=100000):
+            return route.named_length(sexpr.parse(text), selected, pair, limit)
+        summary, details = read(raw)
+        self.assertIn('Within limit', summary)
+        self.assertIn('5.000 mm', summary)
+        self.assertIn('4.900 mm', summary)
+        self.assertIn('R4.1 ends 0.100 mm off centre', str(details))
+        self.assertIn('Over limit', read(raw, limit=99999)[0])
+        with self.assertRaisesRegex(route.REFUSE, 'continuous'):
+            route.named_length(sexpr.parse(raw), 'D', None, 0, selected_id=uid(6), dc=(100,1000))
+        for invalid in [raw.replace('3.1 4','3.3 4'),raw.replace('3.1 4','3.16 4.14'),
+                        raw.replace('"R4")','"R4")(attr smd dnp)'), raw.replace('"R4"', '"R3"'),
+                        raw.replace(uid(3),uid(4)),raw.replace('net "C"', 'net "B"', 1),
+                        raw.replace('net "D"', 'net "E"', 1),
+                        raw[:-1] + line(99,(2,4),(3,4),'"B"') + ')']:
+            with self.subTest(end=invalid[-100:]), self.assertRaises(route.REFUSE):
+                read(invalid)
+        for selected, pair in [('unrelated', ('R3','R4')), ('C', ('R3','R3'))]:
+            with self.assertRaises(route.REFUSE):
+                read(raw, selected, pair)
+
+
 def via_distance_board():
     def through(n, x, net, free=''):
         return (f'(via (at {x} 1) (size 0.6) (drill 0.3) (layers "F.Cu" "B.Cu") '

@@ -169,6 +169,9 @@ int main()
         assert( !IsPcbNetInspectionRequest( text ) );
     assert( TrackQuestion( "How much runs parallel within 0.35 mm of /Eth/TX-?" )
             == "Measure parallel runs within 0.35 mm of /Eth/TX-" );
+    assert( TrackQuestion( "Check lengths through R2 and R3 within 0.25mm?" )
+            == "Compare paths through R2 and R3 within 0.25 mm" );
+    assert( TrackQuestion( "Compare paths through R2 and R3 within 1 mm and fix them" ).empty() );
     assert( TrackQuestion( "Show parallel runs within 0 mm of P" ).empty() );
     assert( TrackQuestion( "Show parallel runs within 1 mil of P" ).empty() );
     assert( TrackQuestion( "Show parallel runs within 1 mm of P and move it" ).empty() );
