@@ -1,6 +1,6 @@
 # Current state
 
-[Power review](evidence/native-power-overview-001.json) · The saved motor controller exposes the three open U3 returns without a selection. BenchPod has 8 parts with exported power pins out of 427. U1 is unresolved. The installed app remains at 246. [First checks](evidence/native-project-first-001.json) · The motor controller points to the marked U3 returns. A simulated missing U3.9 assignment took priority. BenchPod pointed to assembly fields. Saved inputs, worker evidence only.
+[Power review](evidence/native-power-overview-001.json) · The saved motor controller exposes the three open U3 returns without a selection. BenchPod has 8 parts with exported power pins out of 427. U1 is unresolved. The installed app remains at 246. [First checks](evidence/native-project-first-001.json) · The motor controller points to the marked U3 returns. A simulated missing U3.9 assignment took priority. BenchPod pointed to assembly fields. Saved inputs, worker evidence only. [Part numbers](evidence/native-assembly-columns-001.json) · The 196 BenchPod holds include 109 empty records and 87 with a single matching manufacturer part number. Both alternate spellings of a conflicting number now stopped the manufacturing fixture.
 
 [Analog supply](evidence/native-ferrite-path-001.json) · Motor controller VDDA reaches FB1.1. FB1.2 shares a rail with U2.2. The two nets and all three marked-open return pins remain distinct. Retained export only.
 

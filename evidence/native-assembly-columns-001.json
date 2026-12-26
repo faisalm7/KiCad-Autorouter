@@ -1,0 +1,28 @@
+{
+  "behavior": "Unverified remains unverified. Describe matching alternate columns without choosing a part number. Keep conflicts and unknown fields visible. Standard BOM.csv excludes MPN. Never qualify an order from a label.",
+  "controlled": "Manufacturing fixture initially missed conflicts under Manufacturer_Part_Number and MFR. Part #. The final reader refused both and Manufacturer Part Number. Kept MFR distinct. Also exercised embedded template, repeated fields, blank, different and stale records.",
+  "coverage": "427 references. Independent raw comparison found 197 with multiple aliases, 110 all empty and 87 with a single filled field. U1 remains unresolved and outside the matched count.",
+  "export_sha256": "f62de77ee5e877c073d57b8aa4cb561c0e133efd463a055396a03ff24a65ec4c",
+  "limits": "Worker and offline output fixtures. No new production output, supplier verification, native run or purchase.",
+  "proof": {
+    "after.txt": "3b2ffbb957654fc5ce7623f9c6e09607c7cd2fbf6642e94936513ed79061b3f4",
+    "audit.json": "20057d054dbe86bcb0bb03f399d84c48b82c5c483ae8518058e9ec1306036ec8",
+    "audit.py": "fdf63cb16e5aa64f99e9c53a6fe9f33f854782f63ee47a6435a6e5e2dbc5bad9",
+    "batch.json": "5e1999805abd5bd100f0d9e3ba2ccb7d4a21e1280703fca9fa5361195ccceb04",
+    "before.txt": "c95357ec89484de3d07bb156da45a39b1eefe4f04766a2130fb5d30c90a679a8",
+    "check.log": "01ea3ce05c65a071b16df1696af750218b7168afc9a09d0dcde0562590f63c84",
+    "final.json": "8721722d756547a4a98bc425dd9cd27d6d0028f70de8ed8d0070fdcb00df1909",
+    "recheck.log": "9098106acff9ff86c82b5fd2be3645c42115bc42a3a907b6476b19eecf070a2c",
+    "scope.txt": "6ed03e50ea1db16bc1b07d8efe4a826d17403f2b1131e5349359052ec8ed2ddc",
+    "verify.py": "96f11f86bd303f584209ede277f000ab4f8fa7331af120e00ea79fa4c966ac6a"
+  },
+  "retained_input": "BenchPod \u00b7 same export as native-project-first-001. No new board. No supplier values included.",
+  "review_seconds": 1.640320292004617,
+  "reviewed_assembly_alias_cases": {
+    "blank_both_sides": 109,
+    "single_matching": 87,
+    "total": 196
+  },
+  "sheets": 14,
+  "source": "2a28a37191ae4f42ca237af01e1934d2f728ca60"
+}
