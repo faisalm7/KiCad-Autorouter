@@ -5784,7 +5784,8 @@ private:
                 throw std::runtime_error( "invalid placement distance" );
             m_afterPlacement = params.contains( "after_scope" ) ? m_turn : 0;
             ReviewFootprints( false, true, params.value( "region_nm", nlohmann::json( nullptr ) ),
-                              params.value( "pad_limit", nlohmann::json( nullptr ) ), params.value( "revise_limit", false ) );
+                              params.value( "pad_limit", nlohmann::json( nullptr ) ), params.value( "revise_limit", false ),
+                              m_turnFootprintInput );
             return;
         }
         if( command == PCB_FABRICATION && params.empty() && m_pcbLabel )
@@ -5970,7 +5971,7 @@ private:
             // binds that consent link; compare the still-live design and question here.
             std::string handoff;
             const auto current = AssistantRecord( fresh, &handoff );
-            if( localPreparation && handoff != m_turnFootprintInput )
+            if( handoff != m_turnFootprintInput )
                 throw CAPTURE_REFUSAL( "The schematic handoff changed. Ask about this board again." );
             if( current.at( "identity" ) != dispatched.at( "identity" ) || current.at( "previous" ) != dispatched.at( "previous" )
                 || current.value( "allow_interpretation", false ) != dispatched.value( "allow_interpretation", false )

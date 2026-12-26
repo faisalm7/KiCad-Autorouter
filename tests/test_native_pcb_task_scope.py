@@ -17,6 +17,37 @@ class SharedPcbScope(unittest.TestCase):
     def decide(self, op, message, read=None):
         return native.receive(self.ctx, message, native.TOOLS[op], {'net': '/SENSE'}, inspect_net=read)
 
+    def test_placement_on_populated_boards_requires_the_extension_handoff(self):
+        self.ctx['board_work']['footprint_mode'] = 'extend'
+        msg = 'Place the missing footprints from the schematic and keep my existing routing, then finish the remaining connections'
+        def proposal(text, **args):
+            return native.receive(self.ctx, text, native.TOOLS[native.PLACEMENT], args)
+
+        for profile in (native.hosted_profiles.SOL, native.hosted_profiles.HAIKU):
+            packet = native.prepare(self.ctx, msg, model=profile)
+            self.assertIn('extend: review missing parts', str(packet))
+            self.assertNotIn('On a populated PCB only', str(packet))
+        self.assertIn('On a populated PCB only', str(native.contract(self.ctx['offered'], version=10)))
+        for text in (msg, 'Keep the original parts in place and add all the new components then route all open connections'):
+            decision = proposal(text)
+            self.assertTrue(decision['requires_editor_approval'])
+            self.assertEqual(decision['parameters'], dict(after_scope='all_missing'))
+            self.assertEqual(decision['command'], 'Review footprints')
+            self.assertIn('separate approval', decision['summary'])
+            self.assertIn('existing nets', decision['summary'])
+            self.assertIsNone(native.receive(self.ctx, text, native.TOOLS[native.AUTO_ROUTE],
+                                             dict(scope='all_missing'))['command'])
+        with self.assertRaises(native.IntentError):
+            proposal(msg, requires_extension=True)
+        for unsafe in ('Place new parts except R1', 'Do not add missing parts', 'Place new parts and move U1',
+                       'Place missing parts only if they fit', 'Add all new components and use 90 ohm pairs',
+                       'Add new parts then route the selected net', 'Place new parts then route all nets and add vias'):
+            self.assertIsNone(proposal(unsafe)['command'], unsafe)
+        for mode in ('available', 'prepare', 'repair'):
+            self.ctx['board_work']['footprint_mode'] = mode
+            self.assertIsNone(proposal(msg)['command'])
+            self.assertEqual(proposal('Place new parts')['status'], 'unsupported')
+
     def test_proximity_proposals_use_only_the_users_complete_quantity_and_current_handoff(self):
         self.ctx['board_work']['footprint_mode'] = 'extend'
         pair = dict(a=['C18','2'], b=['U5','3'], max_nm=2300000)

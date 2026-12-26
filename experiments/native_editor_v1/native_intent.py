@@ -50,7 +50,7 @@ TOOLS = {INDICATOR: 'check_indicator', GAP: 'check_selected_gap', PCB_MOVE: 'che
          FABRICATION_REVIEW: 'review_fabrication_files'}
 RESISTORS = ((2700, 'CRCW06032K70FKEA'), (3300, 'CRCW06033K30FKEA'))
 SCHEMA = 'copperpath.native-intent/1'
-EDITOR_CONTRACT_VERSION = 10
+EDITOR_CONTRACT_VERSION = 11
 REVISE_CURRENT = 'revise_indicator_current'
 READ_INDICATOR = 'inspect_checked_indicator'
 TRACE_RESISTOR_PEER = 'trace_resistor_peer'
@@ -429,12 +429,20 @@ def contract(offered, *, version=1, checked_current=False, reviewed_resistor=Fal
                            'uses this reading to offer the applicable ordinary control. Other constraints need clarification.',
                            dict(purpose=dict(type='string', enum=['inspect', 'suggest_next']))))
     if PLACEMENT in offered:
-        tools.append(_tool(TOOLS[PLACEMENT], 'Open the ordinary mechanical review. A bare board can receive reviewed '
-                           'schematic footprints. On a populated PCB only check or repair associations. '
-                           'Review fixed anchors, movable parts, region, orientations and explicit pad distances before searching.', {}))
+        description = ('Open the ordinary mechanical review. A bare board can receive reviewed '
+                       'schematic footprints. On a populated PCB only check or repair associations. '
+                       'Review fixed anchors, movable parts, region, orientations and explicit pad distances before searching.')
+        if version >= 11:
+            description = ('Use board_work.footprint_mode. prepare: review schematic footprints for an empty board. '
+                           'extend: review missing parts on existing nets, keeping placed parts and copper fixed. '
+                           'repair: review links for repair. available: check links only. '
+                           'Review anchors, region, orientations and pad distances before search. '
+                           'For placement then routing, start here. Routing needs separate approval.')
+        tools.append(_tool(TOOLS[PLACEMENT], description, {}))
     if AUTO_ROUTE in offered:
         tools.append(_tool(TOOLS[AUTO_ROUTE], 'Request an additive front-copper preview for current open connections. '
-                           'All original copper, placements and rules are protected. No new vias, rip-up or implicit changes.',
+                           'All original copper, placements and rules are protected. No new vias, rip-up or implicit changes.'
+                           + (' Review footprints first in prepare, extend or repair mode.' if version >= 11 else ''),
                            dict(scope=dict(type='string', enum=list(native_action.AUTO_ROUTE_COMMANDS)))))
     if FABRICATION_REVIEW in offered:
         if version < 9:
@@ -2187,6 +2195,16 @@ def board_step(facts, task):
                      command='Finish gaps on the selected net')
     if op == PLACEMENT:
         params = {k: v for k, v in task.items() if k != 'operation'}
+        if 'requires_extension' in params:
+            if params.pop('requires_extension') is not True:
+                raise IntentError('Invalid request for additional footprints.')
+            mode = work['footprint_mode']
+            if mode != 'extend':
+                return reply('unsupported', {
+                    'prepare': 'This board is empty. Use Auto-place to review the full set of schematic footprints.',
+                    'repair': 'Check the flagged schematic links in Review footprints before adding parts.',
+                    'available': 'Adding parts is unavailable here. Choose Review footprints to compare this board with the saved schematic.',
+                }.get(mode, 'Open the matching saved schematic and check its footprint assignments first.'))
         if (params.keys() - {'region_nm', 'after_scope', 'pad_limit', 'revise_limit'}
                 or 'after_scope' in params and params['after_scope'] != 'all_missing'
                 or ('pad_limit' in params) != ('revise_limit' in params)):

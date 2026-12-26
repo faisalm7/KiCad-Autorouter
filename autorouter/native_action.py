@@ -47,6 +47,9 @@ _PROTECTED = re.compile(
     r'(?:copper|tracks|traces|routing|footprints|placements|parts|components)(?:\s+(?:unchanged|intact|fixed|in place|alone))?'
     r'|(?:on |use |using )?(?:the )?(?:front(?: copper)?(?: layer)?|f\.cu)(?: only)?'
     r'|(?:no|without(?: any)?) (?:new )?vias)')
+_ADD_MISSING = re.compile(
+    r'(?:place|add|transfer|bring in|auto[- ]?place) (?:all )?(?:the )?(?:new|missing) '
+    r'(?:schematic )?(?:footprints|parts|components)(?: from (?:the |my )?schematic)?')
 _MM = r'(-?(?:0|[1-9]\d{0,3})(?:\.\d{1,6})?)'
 _REGION = re.compile(r'(?:set|change|revise|use|using)\s+(?:the\s+)?(?:movement|placement)\s+region\s+(?:to\s+)?'
                      + _MM + r'\s*,\s*' + _MM + r'\s+(?:to|through)\s+' + _MM + r'\s*,\s*' + _MM + r'\s*mm')
@@ -142,6 +145,17 @@ def board_task(text):
     if text.isascii() and (limit := _placement_limits(words)):
         return limit
     parts = re.split(r'\s*(?:[,;]|\s+and\s+|\s+while\s+)\s*', words)
+    # Only the saved handoff can determine the set of additional components.
+    # Never reinterpret a named subset, a condition or another edit as that set.
+    if text.isascii() and sum(bool(_ADD_MISSING.fullmatch(p)) for p in parts) == 1:
+        forms = {'keeping': 'keep', 'preserving': 'preserve', 'retaining': 'retain', 'leaving': 'leave'}
+        def preserve(clause):
+            verb, _, target = clause.partition(' ')
+            verb = forms.get(verb, verb)
+            return verb in forms.values() and _PROTECTED.fullmatch(verb + ' ' + target)
+        if all(_ADD_MISSING.fullmatch(p) or preserve(p) for p in parts):
+            return dict(operation=FOOTPRINT_TRANSFER, requires_extension=True)
+        return None
     legacy = {'finish gaps', 'finish gaps on selected net', 'finish gaps on the selected net'}
     if any(part in legacy for part in parts):
         others = [part for part in parts if part not in legacy]

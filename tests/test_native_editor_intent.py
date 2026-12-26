@@ -2316,6 +2316,24 @@ class ControlledAssistantJob(unittest.TestCase):
         self.hashes = {n:assistant_job.digest(raw) for n,raw in installed_worker.source_files(self.document).items()}
         self.config = dict(editor='pcbnew',saved_sha256=self.hashes)
 
+    def test_extension_brief_checks_current_board_before_suggesting_the_review(self):
+        self.select_test_net()
+        self.operation, self.reference, self.target = native.BOARD_WORK, '', ''
+        msg = 'Bring in the missing components while retaining existing copper then finish open connections'
+        with patch.object(native, 'prepare', side_effect=self.fail):
+            for mode in ('extend', 'repair', 'prepare', 'available', 'unavailable'):
+                _, answer = self.step('prepare', msg, board_work=dict(open_pad_connections=2, footprint_mode=mode),
+                                      allow_interpretation=True)
+                self.assertEqual(answer['metrics']['request_count'], 0)
+                step = answer['board_step']
+                if mode == 'extend':
+                    self.assertEqual(step['parameters'], dict(after_scope='all_missing'))
+                    self.assertEqual(step['command'], 'Review footprints')
+                else:
+                    self.assertIsNone(step['command'])
+                    self.assertEqual(step['parameters'], {})
+        self.assertEqual(self.hashes, {n:assistant_job.digest(raw) for n,raw in installed_worker.source_files(self.document).items()})
+
     def test_pad_limit_uses_the_local_placement_review_even_when_interpretation_is_enabled(self):
         self.select_test_net()
         self.operation, self.reference, self.target = native.BOARD_WORK, '', ''
