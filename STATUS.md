@@ -1,5 +1,7 @@
 # Current state
 
+[Opposite placement angles](evidence/native-opposed-placement-001.json) · Source solver found three legal C34 positions under a 2.30 mm exercise limit where 0° and 90° yielded none. Two-part geometry only. Full PCB and native checks remain separate.
+
 [Saved project links](evidence/native-sheet-links-001.json) · 86 distinct pedal footprints warrant link review. 75 project tags and 20 page titles differed, nine in both groups. Checked source worker with a controlled opening manifest. No edit or installation.
 
 [Split symbols](evidence/native-split-symbols-001.json) · U2 pin 1 belongs to A even though the footprint points to C. U6 has a different page title. U3 bears a different project tag. Real pedal files with controlled export metadata.

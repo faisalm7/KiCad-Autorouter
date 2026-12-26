@@ -1,0 +1,98 @@
+{
+  "basis": "native-smd-positions-001.json",
+  "checked": {
+    "angles": {
+      "-90.0": 23,
+      "0.0": 20,
+      "180.0": 19,
+      "90.0": 21
+    },
+    "reference_mm": 2.212015829512303,
+    "summary": {
+      "board": {
+        "checked": 3,
+        "distances_mm": [
+          1.9340415016263222,
+          2.183578606327924,
+          1.9660913076490114
+        ],
+        "solver_seconds": 0.004163582998444326
+      },
+      "stock": {
+        "checked": 3,
+        "distances_mm": [
+          1.9340415016263222,
+          2.183578606327924,
+          1.9660913076490114
+        ],
+        "solver_seconds": 0.003638625013991259
+      }
+    }
+  },
+  "control": "No sampled C34 position meets this pad-distance limit. U2.5 to C34.2 \u2264 1 mm requested, more than 1.934041 mm apart.",
+  "finding": "42 of 83 eligible positions used a rotation unavailable in movable mode. Explicitly select one or two cardinal angles, never silently rotate. Native preview and transaction pending.",
+  "input": {
+    "clearance_nm": 100000,
+    "distances": [
+      {
+        "a": [
+          "U2",
+          "5"
+        ],
+        "b": [
+          "C34",
+          "2"
+        ],
+        "max_nm": 2300000
+      }
+    ],
+    "fixed": {
+      "U2": {
+        "at_nm": [
+          139104998,
+          112975003
+        ],
+        "pad": "5",
+        "rotation_deg": -90
+      }
+    },
+    "movable": {
+      "C34": [
+        90,
+        -90
+      ]
+    },
+    "outline_nm": [
+      130920000,
+      101774999,
+      148734988,
+      119225001
+    ],
+    "region_nm": [
+      135670000,
+      110425000,
+      138180000,
+      114375000
+    ]
+  },
+  "limitations": "The stock U2 pin offsets differed by up to 5 nm. Each comparison independently anchored by pad 5. First board extraction lacked its KiCad 9 net code table. The corrected extraction included the unchanged table. No edits to original files. No model or KiCad execution.",
+  "prior": "No sampled C34 position meets this pad-distance limit. U2.5 to C34.2 \u2264 2.3 mm requested, more than 2.31312 mm apart.",
+  "prior_allowed": [
+    0,
+    90
+  ],
+  "receipts": {
+    "before-board.json": "44caf81c3248f265fc2a7da19d5661d008ad78e9f12d4f56f3c6c4e2a8f47952",
+    "before-stock.json": "deefca82753408e0f181324bac9d341adbca309dcf2d3db56cbd1040034284a7",
+    "controls.log": "619ed9d6c9ded323030e3f3d7cd70a3d77813b9f18c468f11edd5f5b7392dd24",
+    "correction.txt": "4fc73d61f6618b87e3cc85720370c08ef0975c675dd7af08c8d3570e452a4c32",
+    "exercise.txt": "3d67b4f85f2e58e8c6737f2fd684b134600fda46f6cd5a9662ea6cc287c3cae3",
+    "independent.json": "4b3655325e143b2a5898b6258a3baae53499c09a4d7711ddc40754e31bfded75",
+    "pre-board-with-nets.json": "2e733c7d8eed497259ef16f931691775f57a8f37c632f074ef9bab6208220643",
+    "result-board.json": "91899ab23c04ced5500f20024088d4dd4d4f93b2136d02a0192ec581965919d6",
+    "result-stock.json": "22cc08d71d87752c83678fcd1414b714c9e0e9a517f25734776283360b17c973",
+    "scope.txt": "a6109de173a38f13d63fb707c30cd8a5aeeae58cc24d6c350c37978ed38d5039"
+  },
+  "scope": "MIT pedal. Separate fixed U2.5 to movable C34.2 exercise only. Actual PCB labels and pad centres. No inference of electrical need, identity repair or clearance on the populated board.",
+  "source": "f1444be3f09b585fe69a387527a03e3bd28d39a5"
+}

@@ -1,5 +1,7 @@
 # Copperpath from design brief to delivery
 
+[Choose one or two cardinal orientations](../evidence/native-opposed-placement-001.json) · In development. Movable front parts can use −90° or 180° as well as 0° or 90°. The existing default stays unchanged. The form still needs native checks.
+
 [Check saved project links](../evidence/native-sheet-links-001.json) · In development. In Inspect copper snapshot, select a connected pad and ask “Which footprints have different sheet names?” Check the named groups against the original project before synchronizing.
 
 [Find a section from a pad](../evidence/native-split-symbols-001.json) · In development. Inspect copper snapshot → select pad → Locate selected pad in saved sheets. Complete disjoint same-page units only. No parity or edit permission follows from this reading.
