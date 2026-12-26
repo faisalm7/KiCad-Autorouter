@@ -1,5 +1,7 @@
 # Current state
 
+[Selected capacitor change](evidence/native-capacitor-revision-001.json) · Replaying stored KiCad reports and independently checking 32 corners confirmed that 54 nF fits the written example. At 51 nF the upper pole reaches 1205.40 Hz against a 1200 Hz limit. Native checks remain pending.
+
 [Supply pair review](evidence/native-shared-supply-pins-001.json) · A controlled U5 wiring change exposed both shared pin labels. The published design does not show that fault. Both editor builds and the revised routing invitation await native tests.
 
 [Combined placement request](evidence/native-retained-controller-001.json) · Both limits reached the solver. A separate three-capacitor exercise retained all 48 controller pad positions. The original KiCad 9 model paths still block transfer. No installed qualification yet.

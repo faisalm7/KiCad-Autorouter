@@ -1,5 +1,7 @@
 # Copperpath from design brief to delivery
 
+[Review a capacitor value](../evidence/native-capacitor-revision-001.json) · In development. Select a plain chip capacitor and include the exact old marking, for example “Change C1 from 56n to 54n”. Review the pins and any supported operating limits. Confirm the actual part rating and bias performance separately. The PCB keeps its old marking until separately checked and approved.
+
 [What powers this part?](../evidence/native-shared-supply-pins-001.json) · In development. When a device’s VCC and GND power inputs share one net, review the named terminals and check the intended power mode. No flag is added. A layout above 64 pads, tracks and vias combined can still be reviewed for placement but needs another routing path.
 
 [Review both limits together](../evidence/native-retained-controller-001.json) · In development. Try “Use movement region 10,12 to 23,28 mm and keep C2.1 within 3 mm of U1.4”. Check the proposed rectangle and two pad centres in Auto-place. On compatible linked boards a retained 33–64 pad SMD package stays fixed. The 16-part, 512-pad and 64-net limits still apply.

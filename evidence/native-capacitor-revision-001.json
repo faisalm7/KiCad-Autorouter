@@ -1,0 +1,59 @@
+{
+  "independent": {
+    "actual": {
+      "51": [
+        45.9828778938844,
+        47.57452418332909,
+        954.9488695386983,
+        1205.3952274948751,
+        285.5297316910112
+      ],
+      "54": [
+        45.9828778938844,
+        47.57452418332909,
+        901.8961545643263,
+        1138.428825967382,
+        285.5297316910112
+      ]
+    },
+    "corners_each": 32,
+    "display": [
+      45.982,
+      47.575,
+      901.896,
+      1138.429,
+      285.53
+    ]
+  },
+  "method": "Source tests and offline replay of byte-matched owned FilterPractice sheets with existing KiCad ERC and netlist reports. No installed edit.",
+  "negative": "Refused changed pin, stale selection, polarity change, disabled library mismatch check and fractional nF in this integer-nF filter model.",
+  "pending": "Memory pressure 2. Native recheck, build, actual selection, approval, Undo, Redo, save and independent PCB readback remain open. No dielectric, bias, ratings or part suitability claim.",
+  "pins": {
+    "FilterPractice.kicad_pcb": "191d26fecbf061760e736232f8b8f1b6060b553c33565444d5448554a0b4dcb3",
+    "FilterPractice.kicad_pro": "15a1a3ab6daf0e1cc4f8b8fdea27a387ef7b1ffcf394712ee17ce417b77cc0ba",
+    "FilterPractice.kicad_sch": "8332206918cecc5b9aabb9396a3947deaa15789be1869e9c899079fa6f0ebdbd"
+  },
+  "proof": {
+    "control2.log": "3dce57af690bd8405d0146529f151f8e17e6bce11a1c3bee320d2efb079588b6",
+    "corners.py": "29beecd7c8752eacf3fee645015f9aa9d6fe5c055e729d215ad82c45e141dda9",
+    "replay.py": "873a9898603539be48e9211be50b4ea279a1eab29112985473e78c2a3380e664",
+    "replay2.json": "b868bd276cf44985df38b5905844d7e4a9bce40dc37e9d8101ba21cfc61a738f",
+    "scope.txt": "f7a36cc569c14e04f8fffebdad28c96fd17d069650b72aa8aac33234be20448b"
+  },
+  "result": [
+    {
+      "candidate_sha256": "d591fc82ab250098a26ba1d823c36b2f7c5e916a969d5021a480da6a0135b9c5",
+      "report": {
+        "details": "Unchanged connections \u00b7 pin 1 /FILTERED \u00b7 pin 2 /RETURN\nNominal capacitance \u00b7 56000 \u2192 54000 pF\nSame footprint \u00b7 Capacitor_SMD:C_0603_1608Metric\nCurrent C1 \u00b7 56n\nThe divider meets the written DC and pole limits under the stated assumptions.\nProposed sheet \u00b7 R1 6200 \u03a9 in series, R2 5600 \u03a9 and C1 54 nF to return.\nSource 0\u20133.3 V DC through 25\u201375 \u03a9    |    Load 200\u2013500 k\u03a9 to RETURN\nRequired gain 0.45\u20130.5    |    Pole 800\u20131200 Hz    |    DC draw up to 450 \u00b5A\nOperating tolerances: resistors \u00b11%, effective capacitance \u00b110%\nDC gain 45.982\u201347.575% \u00b7 pole 901.896\u20131138.429 Hz \u00b7 draw up to 285.53 \u00b5A.\nConditional calculation only. Confirm external wiring, drive, bias and ratings. No changes made.\nConfirm the rating and circuit behavior. The saved PCB still carries the old marking. Check the value separately on the PCB after saving.\n\nSheet / (/f6757a11-b44d-48a8-b1d4-a0dc0d9b5f97)\nNo ERC findings.\n\nProject-ignored ERC checks\nfootprint_filter \u00b7 Assigned footprint doesn't match footprint filters\nfour_way_junction \u00b7 Four connection points are joined together\nsingle_global_label \u00b7 Global label only appears once in the schematic\nsimulation_model_issue \u00b7 SPICE model issue",
+        "summary": "C1 \u00b7 56n \u2192 54n \u00b7 schematic only"
+      }
+    },
+    {
+      "candidate_sha256": "4c6e5fd8a50f39ce204ec30d47f66bc20a03b0e9b1881efb38e8b0e17614314e",
+      "report": "C1 at 51n misses the written limits \u00b7 pole frequency"
+    }
+  ],
+  "scope": "Selected ordinary Device:C body and exact current and proposed nominal, same plain chip package and connections. Separate PCB review required.",
+  "source": "be11dec33a6dffc5cb756d7391d109c280154520",
+  "unit": "DC gain percent min/max, pole Hz min/max, maximum DC draw in microamps. Independent series and parallel calculation."
+}

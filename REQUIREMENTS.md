@@ -1,5 +1,7 @@
 # Requirements and release gates
 
+[Value changes](evidence/native-capacitor-revision-001.json) · Show the current marking separately from any proposed operating range. Preserve the written limits, both pin mappings and the separate PCB approval. Refuse unknown constraints.
+
 [Same-node supply checks](evidence/native-shared-supply-pins-001.json) · Identify both power input pins and the shared net before offering connector guidance. Distinguish possible intentional wiring from a proven short. Preserve ERC and every delivery hold.
 
 [Incremental placement](evidence/native-retained-controller-001.json) · Show both area and pad limits. Preserve existing dense packages, remeasure every distance and withhold application on source drift. Require a separate routing review.
