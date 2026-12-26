@@ -263,10 +263,10 @@ class LabelReports(unittest.TestCase):
         with self.assertRaises(native_action.SelectionRefusal):
             check._check_passive_value_reports(roles, reading, project)
 
-    def value_contact_case(self):
+    def value_contact_case(self, package='Resistor_SMD:R_0603_1608Metric'):
         from .test_native_pcb_route_worker import uid
         from experiments.native_editor_v1.pcb_label_action import passive_value_candidate
-        board = f'''(kicad_pcb (footprint "Test:R" (layer "F.Cu") (at 1 2) (uuid "{uid(1)}")
+        board = f'''(kicad_pcb (footprint "{package}" (layer "F.Cu") (at 1 2) (uuid "{uid(1)}")
           (property "Reference" "R1") (property "Value" "5K1" (uuid "{uid(2)}"))
           (pad "1" smd rect (at 0 0) (size 0.5 0.5) (layers "F.Cu") (net "VDD") (uuid "{uid(3)}")))
           (footprint "Test:C" (layer "F.Cu") (at 5 2) (uuid "{uid(4)}") (property "Reference" "C1")
@@ -274,7 +274,8 @@ class LabelReports(unittest.TestCase):
             (pad "2" smd rect (at 0 2) (size 0.5 0.5) (layers "F.Cu") (net "GND") (uuid "{uid(6)}")))
           (segment (start 3 2) (end 5 2) (width 0.25) (layer "F.Cu") (net "VDD") (uuid "{uid(7)}")))'''.encode()
         read = dict(schema='copperpath.pad-schematic/2', reference='R1', footprint_id=uid(1),
-                    value_correction=dict(field_id=uid(2),library_id='Device:R'), pcb=dict(value='5K1'), schematic=dict(value='4K7'))
+                    value_correction=dict(field_id=uid(2),library_id='Device:R'), pcb=dict(value='5K1', footprint=package),
+                    schematic=dict(value='4K7', footprint=package))
         after = passive_value_candidate(board, read)
         def item(n, desc, x):
             return dict(uuid=uid(n), description=desc, pos=dict(x=x,y=2))
@@ -308,8 +309,7 @@ class LabelReports(unittest.TestCase):
             self.assertIsNone(check._track_pad_clearance(dict(row,items=[parts[1],dict(description=value)])))
 
     def test_new_chip_body_value_requires_both_native_library_comparisons(self):
-        read, board, after, result = self.value_contact_case()
-        read['pcb']['footprint'] = 'Resistor_SMD:R_0805_2012Metric'
+        read, board, after, result = self.value_contact_case('Resistor_SMD:R_0805_2012Metric')
         files = dict(self.project, **{'Board.kicad_pcb':board})
         for phase in ('source','candidate'):
             for kind in ('lib_footprint_issues','lib_footprint_mismatch'):

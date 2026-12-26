@@ -439,6 +439,33 @@ static void CheckPadComparison()
             value["pcb"]["footprint"] = value["schematic"]["footprint"] = name;
             const bool supported = body != "0805_1608Metric" && !body.ends_with( "HandSolder" );
             assert( rejected( revised, value ) == !supported );
+            if( supported )
+            {
+                auto unchecked = value;
+                unchecked["disabled_erc"].push_back( "lib_symbol_mismatch" );
+                assert( rejected( revised, unchecked ) );
+                json pins = json::object();
+                for( const std::string member : { "template/fp-lib-table", "template/sym-lib-table", "symbols/Device.kicad_sym" } )
+                    pins[member] = member;
+                const auto file = "footprints/Capacitor_SMD.pretty/C_" + body + ".kicad_mod";
+                pins[file] = file;
+                size_t count = 0;
+                auto verify = [&]( const std::string& member, const std::string& pin ){
+                    ++count;
+                    if( member != pin ) throw std::runtime_error( "changed" );
+                };
+                VerifyValueLibraries( name, pins, verify );
+                assert( count == 4 );
+                for( const auto& key : { file, std::string( "symbols/Device.kicad_sym" ), std::string( "template/fp-lib-table" ) } )
+                {
+                    pins[key] = "changed";
+                    bool held = false;
+                    try { VerifyValueLibraries( name, pins, verify ); }
+                    catch( const std::exception& ) { held = true; }
+                    assert( held );
+                    pins[key] = key;
+                }
+            }
             value["warnings"] = 1;
             assert( rejected( revised, value ) );
         }

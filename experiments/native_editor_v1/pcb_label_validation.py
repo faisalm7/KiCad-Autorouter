@@ -1086,7 +1086,9 @@ def checked_passive_value(job, files, document, captured, reading, cli, current,
     native = observe_pcb_reports(review, {k:v for k,v in files.items() if k != document.name},
                                  document.name, captured, candidate, cli=cli, current=current,
                                  original_project=document.parent)
-    if reading['pcb'].get('footprint') not in ('Resistor_SMD:R_0603_1608Metric','Capacitor_SMD:C_0603_1608Metric'):
+    footprint = reading['pcb'].get('footprint')
+    extended = footprint not in ('Resistor_SMD:R_0603_1608Metric','Capacitor_SMD:C_0603_1608Metric')
+    if extended:
         from .fabrication import check_project_footprint_findings
         for role in report_roles(native):
             for phase in ('source','candidate'):
@@ -1126,5 +1128,18 @@ def checked_passive_value(job, files, document, captured, reading, cli, current,
                  **reports(native, root), protected_artwork=None, verify_physical_partition=bool(changes))
     if 'protected_artwork' in native:
         proof['protected_artwork'] = reports(native['protected_artwork'], root/'protected-artwork')
+    if extended:
+        from . import footprint_transfer as transfer, schematic_indicator as indicator
+        if footprint not in transfer.RESISTOR_BODIES | transfer.CAPACITOR_BODIES:
+            raise native_action.SelectionRefusal('Compare the selected chip with the saved sheet again.')
+        library, name = footprint.split(':')
+        support = provenance.canonical(cli).parents[1] / 'SharedSupport'
+        # Only the selected part's fixed library resources travel with the
+        # review. No request-supplied filesystem path is accepted.
+        pins = {'template/' + k: native['shipped_tables_sha256'][k] for k in TABLES}
+        for member in ('symbols/Device.kicad_sym', f'footprints/{library}.pretty/{name}.kicad_mod'):
+            pins[member] = native['shipped_libraries_sha256'][member]
+        proof.update(schema='copperpath.pcb-value-preview/3', library_files_sha256=pins)
+        evidence_pins.update(indicator.handoff_library_pins(support, proof))
     current()
     return dict(value_preview=proof, value_findings=findings)

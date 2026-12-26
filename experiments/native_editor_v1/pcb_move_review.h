@@ -586,6 +586,33 @@ struct PCB_VALUE_CHANGE
     bool operator==( const PCB_VALUE_CHANGE& ) const = default;
 };
 
+inline bool StandardChipPackage( const std::string& footprint, bool capacitor )
+{
+    const std::string prefix = capacitor ? "Capacitor_SMD:C_" : "Resistor_SMD:R_";
+    static const std::set<std::string> bodies{ "0402_1005Metric", "0603_1608Metric",
+                                               "0805_2012Metric", "1206_3216Metric" };
+    return footprint.starts_with( prefix ) && bodies.contains( footprint.substr( prefix.size() ) );
+}
+
+inline bool ExtendedChipPackage( const std::string& footprint )
+{
+    return footprint != "Resistor_SMD:R_0603_1608Metric" && footprint != "Capacitor_SMD:C_0603_1608Metric";
+}
+
+inline void VerifyValueLibraries( const std::string& footprint, const nlohmann::json& pins,
+                                  const std::function<void( const std::string&, const std::string& )>& read )
+{
+    if( !StandardChipPackage( footprint, footprint.starts_with( "Capacitor_SMD:" ) )
+        || !ExtendedChipPackage( footprint ) || !pins.is_object() || pins.size() != 4 )
+        throw CAPTURE_REFUSAL( "Compare the selected chip with its library again." );
+    const auto colon = footprint.find( ':' );
+    const std::array<std::string, 4> names{
+        "template/fp-lib-table", "template/sym-lib-table", "symbols/Device.kicad_sym",
+        "footprints/" + footprint.substr( 0, colon ) + ".pretty/" + footprint.substr( colon + 1 ) + ".kicad_mod" };
+    for( const auto& name : names )
+        read( name, pins.at( name ).get<std::string>() );
+}
+
 struct PAD_COMPARISON_TEXT
 {
     wxString heading, body, details;
@@ -685,11 +712,8 @@ inline PAD_COMPARISON_TEXT CheckedPadComparison( const PCB_CAPTURE& captured, co
         static const std::regex marking( R"([0-9]{1,8}([RrKkM][0-9]{0,5}|\.[0-9]{1,5}[RrKkM]?)?)" );
         static const std::regex capacitance( R"([0-9]{1,8}(\.[0-9]{1,5})?[pnu]F?)" );
         static const std::regex resistorRef( R"(R[1-9][0-9]{0,5})" ), capacitorRef( R"(C[1-9][0-9]{0,5})" );
-        const std::string prefix = capacitor ? "Capacitor_SMD:C_" : "Resistor_SMD:R_";
-        static const std::set<std::string> bodies{ "0402_1005Metric", "0603_1608Metric",
-                                                   "0805_2012Metric", "1206_3216Metric" };
         check( std::regex_match( pad.reference, capacitor ? capacitorRef : resistorRef )
-               && pad.footprint.starts_with( prefix ) && bodies.contains( pad.footprint.substr( prefix.size() ) ) );
+               && StandardChipPackage( pad.footprint, capacitor ) );
         if( capacitor || pad.footprint != "Resistor_SMD:R_0603_1608Metric" )
             check( result.at( "errors" ) == 0 && result.at( "warnings" ) == 0 && result.at( "exclusions" ) == 0 );
         const auto literal = [&]( const nlohmann::json& v ){
@@ -781,6 +805,8 @@ inline PAD_COMPARISON_TEXT CheckedPadComparison( const PCB_CAPTURE& captured, co
     {
         const auto name = text( entry, 128 );
         check( distinct.insert( name ).second );
+        if( out.valueChange && ExtendedChipPackage( out.valueChange->footprint ) )
+            check( name != wxS( "lib_symbol_issues" ) && name != wxS( "lib_symbol_mismatch" ) );
         if( !names.empty() ) names += wxS( ", " );
         names += name;
     }
@@ -4233,10 +4259,27 @@ private:
         ValueInputs( m_valueSourceJob, source, change, m_padReading->identity, PCB_PAD_COMPARISON );
         ValueInputs( job, result, change, m_padReading->identity, PCB_VALUE_REVIEW );
         const auto& proof = result.at( "value_preview" );
-        if( !proof.is_object() || proof.size() != 7 || proof.at( "schema" ) != "copperpath.pcb-value-preview/2"
+        const bool extended = ExtendedChipPackage( change.footprint );
+        if( !proof.is_object() || proof.size() != ( extended ? 8u : 7u )
+            || proof.at( "schema" ) != ( extended ? "copperpath.pcb-value-preview/3" : "copperpath.pcb-value-preview/2" )
             || !proof.at( "verify_physical_partition" ).is_boolean()
             || proof.at( "source_sha256" ) != change.sourceHash || proof.at( "candidate_sha256" ) == change.sourceHash )
             throw CAPTURE_REFUSAL( "The checked PCB value preview is incomplete." );
+        if( extended )
+        {
+            namespace fs = std::filesystem;
+            const fs::path runtime( m_runtime.ToStdString( wxConvUTF8 ) );
+            const auto contents = runtime.parent_path().parent_path();
+            const fs::path self( wxStandardPaths::Get().GetExecutablePath().ToStdString( wxConvUTF8 ) );
+            if( runtime != contents / "Resources/Copperpath" || fs::canonical( runtime ) != runtime
+                || self != contents / "Applications/pcbnew.app/Contents/MacOS/pcbnew" || fs::canonical( self ) != self )
+                throw CAPTURE_REFUSAL( "Review the part in the installed PCB Editor." );
+            const auto stock = contents / "Resources/Validation/KiCad.app/Contents/SharedSupport";
+            VerifyValueLibraries( change.footprint, proof.at( "library_files_sha256" ),
+                    [&]( const std::string& name, const std::string& pin ){
+                        ValueFile( stock / name, pin, name.starts_with( "symbols/" ) ? 32 * 1024 * 1024 : 128 * 1024 );
+                    } );
+        }
         const auto native = job / "value-review" / "native";
         const auto board = std::filesystem::path( m_padReading->identity.at( "document" ).get<std::string>() ).filename();
         const auto reports = [&]( const auto& base, const nlohmann::json& pins ){
@@ -5289,6 +5332,8 @@ private:
                             + wxString::Format( wxS( "\nPCB checks · %d open connections, %d warnings. Saved schematic ERC · %d errors, %d warnings." ),
                                     count( "opens" ), count( "warnings" ), comparison.at( "errors" ).get<int>(),
                                     comparison.at( "warnings" ).get<int>() );
+                    text.body += wxString::Format( wxS( " %d ERC checks disabled. See Details for the full check list." ),
+                                                   int( comparison.at( "disabled_erc" ).size() ) );
                     text.details += wxS( "\n\nPCB checks for the proposed value\n" ) + details;
                     m_valueReadyTurn = m_turn;
                     m_thread->Reply( m_turn, text.heading, text.body, text.details,

@@ -636,7 +636,7 @@ class SavedResistorValue(unittest.TestCase):
         self.native = {'R1':dict(sheet=self.sheet.name,path=path,library=self.assignment,value='4K7',fields={},
                         pads={'1':dict(net='VDD',type='passive',function=''),'2':dict(net='/SIG',type='passive',function='')})}
 
-    def read(self, *, selected='1', original=None, live=None, sheet=None, native=None, extra=None, errors=2):
+    def read(self, *, selected='1', original=None, live=None, sheet=None, native=None, extra=None, errors=2, disabled=None):
         observations = self.native if native is None else native
         board = sexpr.parse(self.body if live is None else live)
         source_name = self.sheet.with_suffix('.kicad_pcb').name
@@ -645,7 +645,7 @@ class SavedResistorValue(unittest.TestCase):
         pad, net = (self.first,'VDD') if selected == '1' else (self.second,'/SIG')
         result = transfer.compare_selected_pad(board, observations, pad, net)
         result.update(schema='copperpath.pad-schematic/1', errors=errors, warnings=0, exclusions=0,
-                      disabled_erc=['simulation_model_issue'], erc_details='Observed stock findings')
+                      disabled_erc=disabled if disabled is not None else ['simulation_model_issue'], erc_details='Observed stock findings')
         ordinary = deepcopy(result)
         transfer.qualify_passive_value(result, board, observations, source, source_name)
         return ordinary, result
@@ -690,11 +690,13 @@ class SavedResistorValue(unittest.TestCase):
             pcb = self.body.replace(self.assignment, package)
             sheet = self.raw_sheet.replace(self.assignment.encode(), package.encode())
             native = {'R1':dict(self.native['R1'], library=package)}
-            def compare(errors, raw=sheet):
-                return self.read(original=pcb, live=pcb, sheet=raw, native=native, errors=errors)
+            def compare(errors, raw=sheet, disabled=None):
+                return self.read(original=pcb, live=pcb, sheet=raw, native=native, errors=errors, disabled=disabled)
             with self.subTest(body=body):
                 self.assertEqual('value_correction' in compare(0)[1], supported)
                 self.assertEqual(*compare(1))
+                for key in ('lib_symbol_issues', 'lib_symbol_mismatch'):
+                    self.assertEqual(*compare(0, disabled=[key]))
                 self.assertEqual(*compare(0, self.raw_sheet))
                 issued = self.specified.replace(self.assignment.encode(), package.encode())
                 self.assertEqual(*compare(0, issued))

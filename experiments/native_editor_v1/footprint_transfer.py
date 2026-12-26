@@ -438,6 +438,11 @@ def qualify_passive_value(reading, board, observations, source, board_name, *, s
     if (footprint != 'Resistor_SMD:R_0603_1608Metric'
             and any(reading.get(key) != 0 for key in ('errors','warnings','exclusions'))):
         return
+    if footprint not in ('Resistor_SMD:R_0603_1608Metric','Capacitor_SMD:C_0603_1608Metric'):
+        disabled = reading.get('disabled_erc')
+        if (not isinstance(disabled, list) or not all(isinstance(k, str) for k in disabled)
+                or {'lib_symbol_issues', 'lib_symbol_mismatch'}.intersection(disabled)):
+            return
     if footprint in CAPACITOR_BODIES:
         library = 'Device:C'
         if not capacitor_markings(old['value'], new['value']):
