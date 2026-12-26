@@ -680,6 +680,28 @@ class ManufacturingReadback(unittest.TestCase):
         self.assertIn('R1 pad 1', report('1 1', BOARD.replace('(at 1 2) (attr', '(at 1 2 90) (attr'))[1])
         self.assertIsNone(report('2 2', BOARD.replace('(via (at', '(via micro (at'))[2])
 
+    def test_order_questions_follow_populated_rows_and_same_record_sources(self):
+        def entries(maker, number):
+            return dict(Manufacturer=dict(source=maker), MPN=dict(source=number))
+        bom = dict(references=['R1','R2','C1','C2'], assembly_fields={
+            'R1':entries('both','PCB only'), 'R2':entries('schematic only','schematic only'),
+            'C1':entries('PCB only','schematic only'), 'R3':entries('PCB only','schematic only')})
+        board = dict(ignored_checks=[], violations=[])
+        erc = dict(ignored_checks=[], sheets=[])
+        summary, detail = fabrication._handoff_questions(bom, board, erc)
+        self.assertIn('2 BOM parts', summary)
+        self.assertIn('"C1", "C2"', detail)
+        self.assertNotIn('R3', detail)
+        bom['references'] = ['R1','R2']
+        self.assertEqual(fabrication._handoff_questions(bom, board, erc), ('',''))
+        board['ignored_checks'].append(dict(key='lib_footprint_mismatch'))
+        erc['sheets'].append(dict(violations=[dict(type='lib_symbol_issues')]))
+        summary, detail = fabrication._handoff_questions(bom, board, erc)
+        self.assertIn('Footprint library comparison needs review', summary)
+        self.assertIn('Symbol library comparison needs review', summary)
+        self.assertIn('Board Setup', detail)
+        self.assertNotIn('sourcing', summary)
+
     def test_project_footprint_comparison_must_run_and_match(self):
         report = dict(violations=[dict(type='silk_overlap', items=[])], ignored_checks=[])
         fabrication.check_project_footprint_findings(report)

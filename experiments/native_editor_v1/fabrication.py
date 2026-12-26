@@ -645,6 +645,37 @@ def _export(job, cli, board_name, support, captured, check, footprint_files, ori
     return before, inventory
 
 
+def _handoff_questions(bom, board, erc):
+    """Separate manufacturing file checks from library and ordering evidence."""
+    summary, details = [], []
+    for label, verify, report in (('Footprint', check_project_footprint_findings, board),
+                                  ('Symbol', check_project_symbol_findings, erc)):
+        try:
+            verify(report)
+        except ValueError as error:
+            # The required project-library gates have already run. The stock
+            # workflow may retain warnings. Never imply a clean comparison.
+            summary.append(label + ' library comparison needs review.')
+            details.append(str(error))
+
+    fields = bom.get('assembly_fields', {})
+    unpaired = []
+    for ref in bom['references']:
+        values = fields.get(ref, {})
+        # Don't construct an ordering identity by mixing unrelated records.
+        sources = {values[k]['source'] for k in ('Manufacturer','MPN') if k in values}
+        if (not {'Manufacturer','MPN'} <= values.keys()
+                or sources == {'schematic only','PCB only'}):
+            unpaired.append(ref)
+    if unpaired:
+        noun = 'part' if len(unpaired) == 1 else 'parts'
+        summary.append(f'Check sourcing for {len(unpaired)} BOM {noun} before ordering.')
+        details.append('No paired Manufacturer and MPN fields in one record for '
+                       + ', '.join(json.dumps(ref, ensure_ascii=False) for ref in unpaired)
+                       + '. Check the symbol, footprint and purchasing list. Other supplier fields may exist.')
+    return ' '.join(summary), '\n'.join(details)
+
+
 def _assembly_review(bom):
     """Show sourced fields beside the unchanged KiCad BOM, never as a parts qualification."""
     fields = bom.get('assembly_fields')
@@ -835,6 +866,10 @@ def review(job, support, board_name, captured, raw, request, cli, current):
         if assembly_detail:
             summary += assembly_summary
             details.insert(2, assembly_detail)
+        questions, guidance = _handoff_questions(inventory['bom'], result, erc)
+        if questions:
+            summary += '\n' + questions
+            details.insert(2, guidance)
         summary += via_summary
         if 'project_footprints' in native:
             details.append('The saved project footprint table and its referenced files were checked. '
