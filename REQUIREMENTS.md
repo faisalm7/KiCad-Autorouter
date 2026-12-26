@@ -8,6 +8,8 @@
 
 [Cable questions](evidence/native-interface-wiring-001.json) · Separate exported pin roles, global supply symbols, PCB mismatches and actual ERC errors. Never infer external drive or resolve a project name implicitly.
 
+[Width check](evidence/native-trace-floor-001.json) · Compare only the selected net to the stated minimum. Include arcs, distinguish stackup thickness and never turn that measurement into an edit.
+
 [Filtered supplies](evidence/native-ferrite-path-001.json) · Distinguish far-side connector pins from declared outputs. Preserve no-connect and unknown-pin warnings. No implicit short or supply assumption.
 
 [Mechanical clearances](evidence/native-locator-clearance-001.json) · A selected gap can avoid centered round holes and slots on either face. No screw-head assumption, added holes or whole-board eligibility change.

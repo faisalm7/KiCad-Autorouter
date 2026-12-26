@@ -8,6 +8,8 @@
 
 [What should I check?](../evidence/native-interface-wiring-001.json) · “Check power connections” can identify a passive cable contact on a supply group with no exported output type. For a complete single drawing with blank project names, compare the drawing only. Check KiCad ERC and actual cable wiring before making a change.
 
+[Check drawn widths](../evidence/native-trace-floor-001.json) · Worker verified. With a pad or track selected, ask “Do any traces on this net fall below 300 µm?” The answer includes layers, counts and a narrowest starting point when below the requested limit. Check current capacity, actual rules and fabrication data separately. Editor verification pending.
+
 [Follow a ferrite bead](../evidence/native-ferrite-path-001.json) · In development. Ask “What powers U3?” with your device reference. A verified ferrite can reveal a possible source on a different net. Details keep the connectors and unknown contacts. Confirm the fitted part, voltage drop and actual drive.
 
 [Route around a hole](../evidence/native-locator-clearance-001.json) · Development. Select a pad with one open connection and use Finish gaps on the intended outer layer. The planner can test a short alternate path around a non-plated locating hole or slot. Check the space needed by mounting hardware separately.

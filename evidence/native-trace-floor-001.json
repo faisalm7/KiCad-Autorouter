@@ -1,0 +1,34 @@
+{
+  "checked": {
+    "agentpad": {
+      "below": 1194,
+      "drawn": 1536,
+      "example": "9 of 45 below your 0.30 mm minimum on B.Cu. +3V3 has 23 pads, 45 straight segments, 0 arcs and 24 vias. Widths vary from 0.22 mm to 0.85 mm. Rule compliance and current capacity unchecked.",
+      "input_sha256": "e3ae9e9926899f0bac4e2b62cb2e5ee31333f216656958cc94cfbd798481efe9",
+      "locator": "B.Cu \u00b7 segment starts at X 146.8625, Y 119.75 mm",
+      "mixed": 34,
+      "nets": 100
+    },
+    "motor": {
+      "below": 168,
+      "drawn": 396,
+      "example": "0 of 17 below your 0.30 mm minimum. +5V has 6 pads, 17 straight segments, 0 arcs and 0 vias. Drawn track width is 0.60 mm on F.Cu. Rule compliance and current capacity unchecked.",
+      "input_sha256": "486bb0f76e77c3dc194c8f430d244ea55befdbfe30299626ac48b54bf610b3cd",
+      "locator": null,
+      "mixed": 5,
+      "nets": 32
+    }
+  },
+  "controls": "Controlled receipt and selection, stale target, negative coordinates, arc, 1 nm below versus equal, across-layer uniformity, thickness and ampacity clarification. Corrected a fixture that expected a return where the worker raises SelectionRefusal. Static second review found no blocker.",
+  "limits": "No live provider. Editor dispatch, installation and on-canvas use pending normal memory pressure and preservation of the open draft. No new KiCad checks. No claims about electrical intent.",
+  "proof": {
+    "batch.json": "7ab710225d90a4d948436c611e9bfc30d48bec9434a8569290057ff2c0e060b5",
+    "final.log": "74dc4405c1f9f743a9117ee5ee801f0da79ff8d2383157e5342d0839bdba62c7",
+    "fixture.log": "c67833ab56dff62fa7c730015930301d937a7041fed5ea458feec41ef49ada75",
+    "read.json": "f2c720cba432d166ce78b468c2348a787ed93ef5d3ae0b7b59f20227083da287",
+    "read.py": "0b5e34592b1c1cc750c2f3c8ba3de0ac63708b48b81e204d8cae9bddbe969ab8",
+    "scope.txt": "b5210fefba899d389e239f5c6b0b6f972e884dcfde65fd111c31314b64fb117d"
+  },
+  "scope": "Read-only source worker with an operator example of 0.30 mm on retained boards, compared to independent Decimal counts per layer and width from the original files. No rule, electrical or manufacturing judgment. No floor used for edits.",
+  "source": "2fdba0a18601240ef5ea22e2dadf917ee04a1eae"
+}

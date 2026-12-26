@@ -8,6 +8,8 @@
 
 [Trace a supply](evidence/native-interface-wiring-001.json) · Saved review now raises wiring questions for three IMU groups and two sensor groups. No flags inserted. Sensor project ownership remains unverified.
 
+[Selected width](evidence/native-trace-floor-001.json) · Offline, 9 of 45 Agentpad +3V3 strokes fell below the example 0.30 mm limit. Motor +5V had none below it. Editor check pending.
+
 [Analog supply](evidence/native-ferrite-path-001.json) · Motor controller VDDA reaches FB1.1. FB1.2 shares a rail with U2.2. The two nets and all three marked-open return pins remain distinct. Retained export only.
 
 [Non-plated holes](evidence/native-locator-clearance-001.json) · In an owned slot exercise, one bend instead of four shortened the proposed track from 18.73 to 16.10 mm. Native checks pending.
