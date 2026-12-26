@@ -1067,20 +1067,37 @@ def matrix_setting(ref, kinds, assembly, terminals, nets, roles):
         return None
     rows = [f'{ref}.25 ISET · {leg} ({marking}) sets the current scale.',
             f'{leg}.{near} connects to ISET. {leg}.{far} shares the return with {ref}.9, .24 and the exposed pad.']
-    if _ohms(marking) == 10000:
+    return dict(nodes=[node,common,supply], refs=[ref,leg], functions={k:v[0] for k,v in required.items()},
+                terminal_types={k:v[1] for k,v in required.items()}, rows=rows)
+
+
+def matrix_operating_point(marking, codes=None):
+    """Label the published example separately from the user-supplied register scenario."""
+    rows = []
+    title = 'What sets the current'
+    if codes is not None and _ohms(marking) == 10000:
+        peak, average = matrix_currents(marking, **codes)
+        title = f'{float(average):.4g} mA per LED on average · conditional'
+        divisor = {8:'8.29',9:'9.32'}[codes['switches']]
+        rows.extend([f'Your scenario · GCC {codes["gcc"]}, scaling {codes["scaling"]}, PWM {codes["pwm"]}, '
+                     f'{codes["switches"]} switches, B2h 0x01 (30 µs scan).',
+                     f'Peak setting per active sink · {float(peak):.5g} mA. '
+                     f'Average per LED uses that setting × {codes["pwm"]}/256 ÷ {divisor}.'])
+    elif _ohms(marking) == 10000:
         peak, average = matrix_currents(marking, gcc=64, scaling=255, pwm=181, switches=9)
         rows += [f'Example only · B2h = 0x01 (30 µs scan), GCC 64, scaling 255, PWM 181 and 9 switches give about {float(peak):.2f} mA '
-                 f'peak per sink and {float(average):.2f} mA average per LED.',
-                 'Lumissil IS31FL3729 rev E pp. 12, 17 · equations 1–3. The 35 mA figure on p. 6 is a typical '
-                 'test value. Neither figure establishes a safe LED rating.']
+                 f'peak per sink and {float(average):.2f} mA average per LED.']
+    if _ohms(marking) == 10000:
+        rows.append('Lumissil IS31FL3729 rev E pp. 12, 17 · equations 1–3. The 35 mA figure on p. 6 is a typical '
+                    'test value. Neither figure establishes a safe LED rating.')
     else:
+        title = 'Current estimate held · check the resistor value'
         rows.append('Outside the 10 kΩ example. Check the permitted current range before calculating drive.')
     rows += ['For operating current, check the actual scan mode, GCC, scaling and PWM registers, supply headroom '
              'and shutdown state. Pin 14 can change role. No firmware or measured current was read.',
              'Keep the setting resistor close and check its ground route. The active switch carries the combined '
              'sink current. Check trace capacity and thermal limits separately.']
-    return dict(nodes=[node,common,supply], refs=[ref,leg], functions={k:v[0] for k,v in required.items()},
-                terminal_types={k:v[1] for k,v in required.items()}, rows=rows)
+    return title, rows
 
 
 def power_stage(ref, kinds, assembly, terminals, nets):

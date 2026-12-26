@@ -1392,6 +1392,17 @@ def _saved_question(text):
         if query in ('CHECK PARTS BEFORE ORDERING', 'CHECK ORDER FIELDS', 'COMPARE BOM FIELDS'):
             return 'orders'
         ref = r'([A-Z]{1,6}[0-9]{1,6})'
+        if found := re.fullmatch(rf"(?:WHAT SETS (?:THE )?LED CURRENT (?:ON|FOR) {ref}|"
+                                 rf"WHAT SETS {ref}(?:'S)? LED CURRENT|EXPLAIN {ref} LED CURRENT)",query):
+            return ('led',next(filter(None,found.groups())),None)
+        if found := re.fullmatch(rf'(?:ESTIMATE|CALCULATE) {ref} LED CURRENT(?: AT)? (.+)',query):
+            terms = re.fullmatch(r'GCC ([0-9]{1,3}),? (?:SCALING|SL) ([0-9]{1,3}),? PWM ([0-9]{1,3}),? '
+                                 r'([89]) SWITCHES,? B2H 0X01',found[2])
+            if not terms or int(terms[1]) > 64 or max(map(int,terms.group(2,3))) > 255:
+                raise ValueError('Give decimal GCC (0–64), scaling and PWM (0–255), 8 or 9 switches and B2h 0x01. '
+                                 'Leave out edits and conditions.')
+            codes = dict(zip(('gcc','scaling','pwm','switches'),map(int,terms.groups())))
+            return ('led',found[1],codes)
         if found := re.fullmatch(rf'(?:CHECK ERC|CHECK ELECTRICAL RULES)(?: (?:ON )?{ref})?', query):
             return ('erc', found[1])
         if found := re.fullmatch(rf'(?:CHECK (?:CRYSTAL )?{ref} WITH ([0-9]{{1,3}}(?:\.[0-9]{{1,4}})?) PF STRAY)', query):
@@ -1555,11 +1566,43 @@ def _saved_erc(staged, raw, closure, focus, locations):
                 lines.append('Comment · '+text(row['comment']))
         if not focus and len(paths)>1:
             lines.append('ERC groups · '+', '.join(text(p) if p!='/' else 'root' for p in paths))
+        if code == 'lib_symbol_issues':
+            lines.append('This ERC run uses bundled libraries. A project library may exist outside that set. '
+                         'Ask “Check libraries” to compare local definitions before changing the symbol.')
         result.append(block(title+' · '+label, text(code), lines))
     if ignored:
         result.append(block('Disabled checks', 'Project settings',
                             [text(item['description'])+' · '+text(item['key']) for item in ignored]))
     return result
+
+
+def _led_review(index, boards, ref, codes):
+    """One conditional operating point, with no inferred firmware or board edits."""
+    from . import signal_links as sl
+    case = index.get('current_settings',{}).get(ref)
+    if not case:
+        return [dict(title=f'Check {ref} before estimating current', joined=False,
+                     note='Need an IS31FL3729-QFLS4-TR with verified pin roles and a fitted ISET resistor to ground.',
+                     rows=['Check the part number, footprint, population options, pin 25 and both return pins.'])]
+    if len(boards)!=1:
+        return [dict(title='PCB check needed', joined=False,
+                     note='No drive estimate. Open the saved map with the matching PCB closed.',
+                     rows=['Verify the links between the driver and its setting resistor first.'])]
+    board = boards[0]
+    try:
+        sl.matrix_members(index,board,board,case)
+    except (ValueError,LookupError,TypeError,AttributeError):
+        return [dict(title='Current estimate held', joined=False, note='Check the driver and resistor on both designs.',
+                     rows=['Compare the ISET, supply and ground pads, part values and population choices.'])]
+    leg = case['refs'][1]
+    marking = index['assembly'][leg]['value']
+    summary, path = case['rows']
+    title, notes = components.matrix_operating_point(marking,codes)
+    if not codes and components._ohms(marking)==10000:
+        notes.append(f'Try “Estimate {ref} LED current at GCC 32, scaling 192, PWM 128, 8 switches, B2h 0x01”.')
+    return [dict(title=title, note=summary, rows=[path,*notes],joined=False),
+            dict(title='Check on the saved PCB', note='Measured geometry only. Copper continuity unchecked.',
+                 rows=sl._matrix_layout(index,board,board,case),joined=False)]
 
 
 def _rail_roles(index, parts, roles, net, ref, targets):
@@ -2280,21 +2323,29 @@ def check_hierarchy(project, result, request, job, cli, *, part=False, board_evi
                     or provenance.read_bytes(member,check.OUTPUT_LIMIT) != content):
                 raise ValueError('A sheet changed or opened. Close the project and reopen the map.')
 
-    electrical = part and question[0] in ('erc','gain','isolated')
+    electrical = part and question[0] in ('erc','gain','isolated','led')
 
     def read(staged, report, read_erc=None):
-        if electrical and question[0] == 'erc':
+        if electrical and question[0] in ('erc','led'):
+            led = question[0]=='led'
+            groups = []
             try:
-                linked = sl._index(staged, report, closure)
+                linked = sl._index(staged, report, closure, snapshot=led)
             except (KeyError, TypeError, IndexError, ValueError, AttributeError):
                 # A multi-unit or unassigned symbol can prevent component linking.
                 # Still require the same native export identity for a report-only view.
                 sl._export_sheets(staged, report, closure[1])
                 locations = {}
+                if led:
+                    groups.append(dict(title='Current estimate held', joined=False,
+                                       note='Cannot verify the schematic identities. Check the exported pins in KiCad.',
+                                       rows=['Review the electrical findings below.']))
             else:
+                if led:
+                    groups = _led_review(linked, boards, *question[1:])
                 locations = {(r,c['path'].rsplit('/',1)[1]):c['sheet']
                              for r,c in linked['components'].items() if r not in linked['unresolved']}
-            return _saved_erc(staged,read_erc(),closure,question[1],locations)
+            return groups + _saved_erc(staged,read_erc(),closure,None if led else question[1],locations)
         if part and question[0] == 'gain':
             erc = _sheet_report(staged,read_erc(),closure)
             answer = passive_groups(staged,report,closure,erc,question)
@@ -2409,7 +2460,7 @@ def check_hierarchy(project, result, request, job, cli, *, part=False, board_evi
         result.pop(key, None)
     if part:
         result.update(groups=groups, lookup=fingerprint, question=request['question'])
-        if electrical and question[0] == 'erc':
+        if electrical and question[0] in ('erc','led'):
             result['erc_review'] = True
         elif question[0] == 'gain' and len(question)==7:
             result['gain_inputs'] = ['.'.join(key) for key in question[1:4]] + [f'{n:.4f}'.rstrip('0').rstrip('.') for n in question[4:]]
@@ -2451,7 +2502,7 @@ def saved_port_map(project, trace=None, *, native=None, question=None, sensing=N
                 or question is not None and sensing is not None):
             raise ValueError('Open a saved map before asking a question.')
         lookup = []
-        electrical = question is not None and _saved_question(question.get('question'))[0] in ('erc','gain','isolated')
+        electrical = question is not None and _saved_question(question.get('question'))[0] in ('erc','gain','isolated','led')
 
     def export_flat(root):
         job, cli = native

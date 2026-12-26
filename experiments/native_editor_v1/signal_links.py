@@ -1463,44 +1463,52 @@ def _matrix_layout(index, tree, baseline, case):
     return rows
 
 
+def matrix_members(index, tree, baseline, case):
+    """Shared proof for PCB selection and saved schematic questions."""
+    from . import pcb_route_worker as route
+    ref, leg = case['refs']
+    members = _circuit_members(index, tree, baseline, case)
+    for board in (tree,) if tree is baseline else (tree, baseline):
+        for fp in sx.children(board, 'footprint'):
+            key = route._footprint_reference(fp)
+            if key not in (ref,leg):
+                continue
+            actual = _assembly_fields(fp)
+            if (not actual or _uncertain_fit(fp) or actual['order_fields'] is None or actual['aliases']
+                    or _linked_value(fp,False,passive=key == leg) != actual['value']
+                    or actual['order_fields'] != index['assembly'][key]['order_fields']):
+                raise ValueError
+            required = case['terminal_types'] if key == ref else {'1':'passive', '2':'passive'}
+            seen = set()
+            for pad in sx.children(fp,'pad'):
+                number = sx.unquote(pad[1])
+                if (not number and sx.one(pad,'layers') == ['layers','"F.Paste"']
+                        and not any(sx.children(pad,k) for k in ('net','pintype','pinfunction'))):
+                    continue
+                if (pad[2] != 'smd' or sorted(sx.one(pad,'layers')[1:]) not in (
+                        ['"F.Cu"','"F.Mask"'], ['"F.Cu"','"F.Mask"','"F.Paste"'])
+                        or number in seen or number not in required or single(pad,'pintype') != required[number]
+                        or key == leg and sx.one(pad,'pinfunction') not in (None,['pinfunction','""'],['pinfunction','"~"'])):
+                    raise ValueError
+                seen.add(number)
+            if seen != set(required):
+                raise ValueError
+    return members
+
+
 def matrix_review(index, tree, baseline, net, selected):
     """Check each saved board witness again, including both ground pins and the exposed pad."""
-    from . import pcb_route_worker as route
     cases = [c for c in index.get('current_settings', {}).values() if c['nodes'][0] == net]
     if not cases:
         return []
     try:
         case, = cases
-        ref, leg = case['refs']
-        members = _circuit_members(index, tree, baseline, case)
+        members = matrix_members(index, tree, baseline, case)
         if not any(ids == [selected] for _, ids in members[net].values()):
             return []
-        for board in (tree,) if tree is baseline else (tree, baseline):
-            for fp in sx.children(board, 'footprint'):
-                key = route._footprint_reference(fp)
-                if key not in (ref,leg):
-                    continue
-                actual = _assembly_fields(fp)
-                if (not actual or _uncertain_fit(fp) or actual['order_fields'] is None or actual['aliases']
-                        or _linked_value(fp,False,passive=key == leg) != actual['value']
-                        or actual['order_fields'] != index['assembly'][key]['order_fields']):
-                    raise ValueError
-                required = case['terminal_types'] if key == ref else {'1':'passive', '2':'passive'}
-                seen = set()
-                for pad in sx.children(fp,'pad'):
-                    number = sx.unquote(pad[1])
-                    if (not number and sx.one(pad,'layers') == ['layers','"F.Paste"']
-                            and not any(sx.children(pad,k) for k in ('net','pintype','pinfunction'))):
-                        continue
-                    if (pad[2] != 'smd' or sorted(sx.one(pad,'layers')[1:]) not in (
-                            ['"F.Cu"','"F.Mask"'], ['"F.Cu"','"F.Mask"','"F.Paste"'])
-                            or number in seen or number not in required or single(pad,'pintype') != required[number]
-                            or key == leg and sx.one(pad,'pinfunction') not in (None,['pinfunction','""'],['pinfunction','"~"'])):
-                        raise ValueError
-                    seen.add(number)
-                if seen != set(required):
-                    raise ValueError
-        return [*case['rows'], *_matrix_layout(index,tree,baseline,case),
+        from .component_review import matrix_operating_point
+        _, notes = matrix_operating_point(index['assembly'][case['refs'][1]]['value'])
+        return [*case['rows'], *notes, *_matrix_layout(index,tree,baseline,case),
                 'Opening snapshot · saved pin assignments only. Check routed continuity, library sources and ERC separately.']
     except (ValueError, LookupError, TypeError, AttributeError):
         return ['Current estimate held. Check the driver, ISET resistor and ground assignments on both designs.']

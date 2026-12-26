@@ -17,6 +17,26 @@ def uid(n):
 
 
 class RootSignals(unittest.TestCase):
+    def test_led_request_binds_one_operation_and_complete_register_scenario(self):
+        for query in ('What sets the LED current on U7?', "What sets U7's LED current?",
+                      'Explain u7 LED current'):
+            self.assertEqual(review._saved_question(query),('led','U7',None))
+        query = 'Estimate U7 LED current at GCC 32, SL 192, PWM 128, 8 switches, B2h 0x01'
+        op, ref, codes = review._saved_question(query)
+        self.assertEqual((op,ref), ('led','U7'))
+        self.assertEqual(codes,dict(gcc=32,scaling=192,pwm=128,switches=8))
+        self.assertNotIn('mA',str(review._led_review({},[],ref,codes)))
+        title, lines = review.components.matrix_operating_point('10k',codes)
+        self.assertIn('0.7735 mA',title)
+        self.assertIn('12.825 mA',str(lines))
+        self.assertNotIn('Example only',str(lines))
+        self.assertNotIn(' mA',str(review.components.matrix_operating_point('15k',codes)))
+        for change in (query+' then route',query.replace('GCC 32','GCC 65'),query.replace('B2h 0x01',''),
+                       query.replace('SL 192','SL -1'),query.replace('128','256'),query.replace('8 switches','7 switches'),
+                       'Do not explain U7 LED current', 'Change U7 LED current', 'Explain U7 or U8 LED current'):
+            with self.subTest(change=change), self.assertRaises(ValueError):
+                review._saved_question(change)
+
     def test_between_names_two_literal_pins_without_an_edit_or_condition(self):
         for phrase in ("What's between J3.A1 and U1 pin 2?", 'Trace from j3.a1 to U1.2',
                        'What is between J3.A1 and U1.2?'):
