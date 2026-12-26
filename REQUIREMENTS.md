@@ -30,6 +30,8 @@
 
 [Inspection menu](evidence/native-inspection-menu-001.json) · Keep drafts on selection, cancellation and refusal. Check the pad again before reading it. Missing calculation evidence must not imply a missing symbol.
 
+[Sheet coverage](evidence/native-sheet-coverage-001.json) · Compare every numbered component and account separately for identical verified mounting holes. Never give a placeholder a schematic identity.
+
 [Filtered supplies](evidence/native-ferrite-path-001.json) · Distinguish far-side connector pins from declared outputs. Preserve no-connect and unknown-pin warnings. No implicit short or supply assumption.
 
 [Mechanical clearances](evidence/native-locator-clearance-001.json) · A selected gap can avoid centered round holes and slots on either face. No screw-head assumption, added holes or whole-board eligibility change.

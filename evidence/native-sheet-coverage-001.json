@@ -1,0 +1,39 @@
+{
+  "basis": "Retained regulator project 152. The 343 sheet hold came from repeated anonymous mounting holes. Direct reading of footprint paths, literal netlist timestamps, references, project blocks and symbol IDs matched the local checker. Reader time excludes file intake.",
+  "limits": "No repair, electrical verdict, new native export or GUI verification. Startup, R3 markings, power and SMD position issues remain.",
+  "observed": {
+    "linked": 22,
+    "multiple_entries": [
+      "C1",
+      "D4",
+      "D5",
+      "F1",
+      "J1",
+      "R1",
+      "R3",
+      "U1",
+      "U2"
+    ],
+    "netlist": "10bef9b6f33ba7eec6ad461aecd9c4728bcefcf7eb797f41c821a557b5464c94",
+    "pcb": "37e2dee5a0e1f463560eefb0bbec308301b211f9b5f134740b88f50e3f34e5c6",
+    "read_seconds": 0.04592062499432359,
+    "readout": [
+      "No different project tag or page name found on the compared footprint links. 9 symbols have multiple project entries. See Details. 2 unassigned mounting holes counted separately.",
+      "24 footprints total \u00b7 2 unassigned mounting holes marked REF**. No net or schematic path. Check their purpose before synchronizing.",
+      "22 of 22 footprint paths compared across 3 saved sheet instances.",
+      "Opening snapshot only. Reopen after changes. Only unique symbol links qualify. Wiring and electrical behavior unchecked.",
+      "9 with multiple project entries \u00b7 C1, D4, D5, F1, J1, R1, R3, U1, U2. Only the current instance path was compared. Some part calculations require a single project entry."
+    ],
+    "unassigned": 2
+  },
+  "proof": {
+    "batch.json": "d5f17085655dabdba542d2163f9ffaca0069bad64bdfcfc1c6c5b195f879cf8e",
+    "case.py": "4323d5286c4a932c6fc472102b4254601983146f52bfac660e9a23176c7c26e4",
+    "check.log": "3a9cc210137f6545eddc032b03b1d519e808a7962e2d0e446293a951aaf6b22a",
+    "result.json": "86f2d5f4194d207af308b8d424cfc852ce4588fa1dba030312707ae7ae2a5ea3",
+    "scope.txt": "b540b6c88547ccc54e6891dcdbce2ad287e477ef7ec0a598065966bd8085acac",
+    "verify.py": "945171e24f63732c03fbf4613d57030035fb325e29a1faf48bd75a3eb6d2bd6e"
+  },
+  "question": "A user asking why U2 has incomplete project evidence hits a whole-board sheet refusal caused by two unassigned plated mounting holes. Reuse the assembly and pin checks. Account for every footprint, require identical mounting-hole records on both captures, and show the exact remaining link counts. Keep unverified associations visible. No special exception for board name, pin count or mismatched references. Compare independently from literal paths, netlist and sheet instances on the retained regulator. Preserve the three 343 holds as observed. Test changed, linked, duplicated and assigned holes. Read-only, no identity transfer, placement, order or edit authority.",
+  "source": "0075b328463e3869c068a8563f7175450b860038"
+}

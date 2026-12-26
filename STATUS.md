@@ -30,6 +30,8 @@
 
 [Saved board inspection](evidence/native-inspection-menu-001.json) · The nine local readers preserved the regulator warnings. Sheet comparison, position export and startup remain held. Native Inspect menu pending compilation.
 
+[Regulator sheet paths](evidence/native-sheet-coverage-001.json) · The local checker compared 22 paths and separately counted both unassigned holes. Nine linked symbols have multiple project entries. Other findings remain.
+
 [Analog supply](evidence/native-ferrite-path-001.json) · Motor controller VDDA reaches FB1.1. FB1.2 shares a rail with U2.2. The two nets and all three marked-open return pins remain distinct. Retained export only.
 
 [Non-plated holes](evidence/native-locator-clearance-001.json) · In an owned slot exercise, one bend instead of four shortened the proposed track from 18.73 to 16.10 mm. Native checks pending.
