@@ -83,10 +83,10 @@ def _export_flags(comp):
     return sorted(flags)
 
 
-def _order_fields(item, *, exported):
+def _order_fields(item, *, exported, evidence=None):
     """Compare literal saved field text locally. Never interpret or repeat a supplier code."""
     from .fabrication_readback import _ASSEMBLY_NAMES
-    values = {}
+    values, mpn = {}, {}
     try:
         fields = sx.one(item, 'fields', []) if exported else item
         for row in sx.children(fields, 'field' if exported else 'property'):
@@ -96,23 +96,45 @@ def _order_fields(item, *, exported):
             else:
                 canonical = key.strip().casefold()
                 name = _ASSEMBLY_NAMES.get(canonical)
-                if canonical in ('manufacturer_part_number','mfr. part #'):
-                    name = 'MPN'
                 if name and key != key.strip():
                     return None
             if not name:
                 continue
-            if name in values or len(values) >= 32:
+            if name in values or len(values)+len(mpn) >= 32:
                 return None
             if exported and len(row) not in (2,3):
                 return None
             value = '' if exported and len(row) == 2 else sx.unquote(row[2])
             if not value.isprintable() or len(value) > 256 or '${' in value:
                 return None
-            values[name] = check.digest(value.encode()) if value else ''
+            fingerprint = check.digest(value.encode()) if value else ''
+            if name == 'MPN':
+                if canonical in mpn:
+                    return None
+                mpn[canonical] = (key,fingerprint)
+            else:
+                values[name] = fingerprint
+        if len(mpn)>1:
+            # Never promote alternate columns to one verified order code.
+            # Distinguish literal empty cells from different populated values
+            # and bind even the empty headings for the snapshot recheck.
+            if evidence is not None:
+                populated = [pin for _,pin in mpn.values() if pin]
+                stamp = check.digest(check._json([sorted(mpn.values()),sorted(values.items())]))
+                evidence['mpn_columns'] = dict(digest=stamp, filled=len(populated),
+                                               conflict=len(set(populated))>1)
+            return None
+        if mpn:
+            values['MPN'] = next(iter(mpn.values()))[1]
         return {key:value for key,value in values.items() if value}
     except (ValueError, TypeError, IndexError, AttributeError):
         return None
+
+
+def _order_evidence(item, *, exported):
+    evidence = {}
+    evidence['order_fields'] = _order_fields(item, exported=exported, evidence=evidence)
+    return evidence
 
 
 def _assembly_source(comp, path, *, unassigned=False):
@@ -120,7 +142,7 @@ def _assembly_source(comp, path, *, unassigned=False):
         description = single(comp, 'description') if sx.one(comp, 'description') else ''
         return dict(path=path, package=None if unassigned else single(comp, 'footprint'), value=single(comp, 'value'),
                     flags=_export_flags(comp), description=check.digest(description.encode()),
-                    order_fields=_order_fields(comp, exported=True))
+                    **_order_evidence(comp, exported=True))
     except (ValueError, TypeError, KeyError, IndexError):
         return None
 
@@ -144,7 +166,7 @@ def _assembly_fields(fp):
     return dict(path=single(fp, 'path') if sx.one(fp, 'path') else '', package=sx.unquote(fp[1]),
                 value=props.get('Value'), flags=sorted(set(attrs).intersection(_ASSEMBLY)), aliases=aliases,
                 description=check.digest(props.get('Description','').encode()),
-                order_fields=_order_fields(fp, exported=False))
+                **_order_evidence(fp, exported=False))
 
 
 def assembly_review(index, tree, baseline):
@@ -197,7 +219,7 @@ def assembly_review(index, tree, baseline):
 
     conflicts, fields, partial, positions, symbol_only, values = [], [], [], [], [], []
     unlinked = []
-    ordering = defaultdict(list)
+    ordering, columns = defaultdict(list), defaultdict(list)
     for ref in sorted(exported):
         source = exported[ref]
         _, board = actual.get(ref, (None, None))
@@ -208,7 +230,14 @@ def assembly_review(index, tree, baseline):
             continue
         left, right = source.get('order_fields'), board.get('order_fields')
         if left is None or right is None:
-            ordering[None].append(ref)
+            a, b = source.get('mpn_columns'), board.get('mpn_columns')
+            if any(row and row['conflict'] for row in (a,b)):
+                columns['conflict'].append(ref)
+            elif a and b and a == b:
+                group = ('empty', 'single', 'repeated')[min(a['filled'], 2)]
+                columns[group].append(ref)
+            else:
+                ordering[None].append(ref)
         else:
             for key in sorted(left.keys() | right.keys()):
                 if left.get(key) != right.get(key):
@@ -241,6 +270,22 @@ def assembly_review(index, tree, baseline):
             rows.append(f'{len(values)-4} more value differences.')
         rows.append('Compare the schematic parts list with the PCB placement file. '
                     'Confirm the intended values before updating either design.')
+    if columns:
+        for key, label in [('conflict','Conflicting manufacturer part numbers'),
+                           ('empty','All manufacturer part number fields blank on both sides'),
+                           ('single','One matching manufacturer part number, alternate fields blank'),
+                           ('repeated','Same manufacturer part number repeated in matching fields')]:
+            if key in columns:
+                refs = columns[key]
+                rows.append(f'{label} ({len(refs)}) · '+', '.join(refs[:6])+(' …' if len(refs)>6 else ''))
+        rows.append('Assembly fields unverified. Copperpath’s standard BOM.csv excludes manufacturer part numbers. '
+                    'Confirm the intended column in your purchasing list. Check the actual parts before ordering.')
+        if not headline:
+            if 'conflict' in columns:
+                headline = f"{columns['conflict'][0]} has conflicting manufacturer part numbers. Check both editors."
+            else:
+                count = sum(len(v) for v in columns.values())
+                headline = f'{count} part{"s" if count!=1 else ""} with multiple manufacturer part number fields. Check the purchasing list.'
     if ordering:
         for key, refs in list(ordering.items())[:8]:
             label = f'{key} differs' if key else 'Assembly fields unverified'

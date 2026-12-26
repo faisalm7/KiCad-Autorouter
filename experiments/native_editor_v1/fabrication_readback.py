@@ -939,7 +939,10 @@ def _drill_file(path, kind, ncu, expected):
 
 _ASSEMBLY_NAMES = {n.casefold(): n for n in (
     "Effective tolerance", "Tolerance", "Voltage rating", "Power rating", "Manufacturer", "MPN")}
-_ASSEMBLY_NAMES["manufacturer part number"] = "MPN"
+# Use the same explicit aliases in the snapshot comparison and final readback.
+# "MFR" by itself is not a part number.
+for _label in ("manufacturer part number", "manufacturer_part_number", "mfr. part #"):
+    _ASSEMBLY_NAMES[_label] = "MPN"
 
 
 def _assembly_fields(item, ref):

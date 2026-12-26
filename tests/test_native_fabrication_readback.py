@@ -1237,6 +1237,26 @@ class ManufacturingReadback(unittest.TestCase):
         with self.assertRaisesRegex(ValueError, 'between schematic units'):
             self.verify()
 
+    def test_part_number_aliases_cannot_hide_a_manufacturing_conflict(self):
+        ref = '(property "Reference" "J1")'
+        self.schematic.write_text(self.schematic.read_text().replace(ref,ref+'(property "MPN" "EXAMPLE-A")'))
+        bom = self.bom.read_bytes()
+        for key in ('Manufacturer_Part_Number', 'MFR. Part #', 'Manufacturer Part Number'):
+            with self.subTest(key=key):
+                text = BOARD.replace(ref,ref+f'(property "{key}" "EXAMPLE-B")')
+                self.board.write_text(text)
+                with self.assertRaisesRegex(ValueError,'different MPN'):
+                    self.verify()
+                same = text.replace('EXAMPLE-B','EXAMPLE-A')
+                self.board.write_text(same.replace(ref,ref+'(property "MPN" "")'))
+                self.assertEqual(self.verify()['bom']['assembly_fields']['J1']['MPN']['source'],'both')
+                self.board.write_text(same.replace(ref,ref+'(property "MPN" "EXAMPLE-C")'))
+                with self.assertRaisesRegex(ValueError,'Conflicting MPN'):
+                    self.verify()
+        self.board.write_text(BOARD.replace(ref,ref+'(property "MFR" "Example")'))
+        self.assertEqual(self.verify()['bom']['assembly_fields']['J1']['MPN']['source'],'schematic only')
+        self.assertEqual(self.bom.read_bytes(),bom)
+
     def test_bom_missing_extras_crossview_assembly_flags_and_units(self):
         for target, before, after, reason in [
             (self.bom, '"J1","Header, 2"', '"J1","Header"', "Exported BOM"),

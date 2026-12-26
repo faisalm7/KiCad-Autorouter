@@ -1184,6 +1184,31 @@ class SignalLinks(unittest.TestCase):
             with self.subTest(bad=bad), self.assertRaises(ValueError):
                 links._export_flags(sx.parse(f'(comp {bad})'))
 
+    def test_alternate_mpn_columns_do_not_confer_part_identity_or_mask_conflicts(self):
+        def inspect(first, second, key='Manufacturer_Part_Number', changed=None):
+            src = sx.parse(f'(comp (footprint "Demo:Land")(value "Z1")(fields'
+                           f'(field(name "MPN") "{first}")(field(name "{key}") "{second}")))')
+            source = links._assembly_source(src, '/'+uid(1))
+            self.index['assembly'] = {'U1':source}
+            self.assertIsNone(source['order_fields'])
+            def board(value):
+                fields=f'(property "Value" "Z1")(property "MPN" "{first}")(property "{key}" "{value}")'
+                return sx.parse('(kicad_pcb '+footprint(1,'BUS')[:-1]+fields+'))')
+            a = board(second)
+            answer = str(links.assembly_review(self.index, board(changed) if changed else a, a))
+            self.assertNotIn('literal-',answer + str(source))
+            return answer
+        self.assertIn('fields blank on both sides', inspect('',''))
+        self.assertIn('alternate fields blank',inspect('literal-x',''))
+        self.assertIn('repeated in matching fields',inspect('literal-x','literal-x'))
+        self.assertIn('conflicting manufacturer part numbers',inspect('literal-x','literal-y'))
+        self.assertIn('Assembly data changed',inspect('literal-x','','MFR. Part #','literal-y'))
+        for first,second,name in [('literal-x','', 'mpn'),('literal-x','',' MPN'),
+                                  ('${MPN}','','MFR. Part #'),('literal-x','', 'Manufacturer Part Number ')]:
+            note=inspect(first,second,name)
+            self.assertIn('Assembly fields unverified',note)
+            self.assertNotIn('alternate fields blank',note)
+
     def test_supplier_field_differences_do_not_publish_untrusted_part_codes(self):
         src = sx.parse('(comp (footprint "Demo:Land")(value "Z1")(fields'
                        '(field(name "BOM-VENDOR") "literal-a")(field(name "MPN") "same")))')
