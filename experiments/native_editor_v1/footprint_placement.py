@@ -3,7 +3,9 @@
 All coordinates, distances and calculations are in integer nanometres. A pose
 uses KiCad's footprint origin. The physical envelope encloses the entire closed,
 stroked front courtyard and the pad copper. For nonrectangular courtyards this
-bounding rectangle is conservative. The search ranks a finite set of poses by
+bounding rectangle is conservative. When it prevents a requested pad limit, a
+fixed surface package can expose a corner outside its stroked courtyard and
+all pad bounds. The moving box stays intact. Rank the finite set of poses by
 the total half-perimeter of the named pad nets. This is a placement estimate.
 The editor worker is responsible for source identity, native checks and Apply.
 """
@@ -157,10 +159,10 @@ def _courtyard(rows):
         if row[0] == 'fp_rect':
             _require(len(rows) == 1 and a[0] != b[0] and a[1] != b[1],
                      'The front courtyard rectangle must enclose one positive area.')
-            return route._box(a, b, radius)
+            return route._box(a, b, radius), (), radius
         lines.append((a, b))
     ring = _simple_contour(lines)
-    return _bounds(ring, radius)
+    return _bounds(ring, radius), ring, radius
 
 
 def _bounds(points, radius=0):
@@ -219,6 +221,7 @@ class _Shape:
     pads: dict
     source_pose: tuple | None
     locked: bool
+    retained_contour: tuple | None = None
 
 
 def _read_shape(fp, *, stationary=False, retained=False, anchor=False):
@@ -255,7 +258,7 @@ def _read_shape(fp, *, stationary=False, retained=False, anchor=False):
             courts.append(child)
         else:
             _require(layer in PASSIVE_LAYERS, f'Unsupported footprint geometry on {layer}.')
-    box = _courtyard(courts)
+    box, ring, radius = _courtyard(courts)
     for area in sexpr.children(fp, 'zone'):
         _require(pcb._value(area, 'layer') == 'F.Cu'
                  and sexpr.one(area, 'layers') is None
@@ -274,11 +277,17 @@ def _read_shape(fp, *, stationary=False, retained=False, anchor=False):
                  'Use one to 32 numbered pads, or fix a larger SMD package on a new board and keep it in place.')
     pads = {}
     points = [box[:2], box[2:]]
+    contour = None
+    if (anchor and retained and source and face=='F' and ring and len(rows)>MAX_SAMPLED_PADS
+            and not sexpr.children(fp, 'zone')):
+        contour = ([_translated(v, source) for v in ring], radius, [])
     for pad in rows:
         name, center, copper = _pad(pad, source[2] if source else 0, face)
         _require(name not in pads, f'Pad {name} is repeated on one footprint.')
         pads[name] = center
         points.extend((copper[:2], copper[2:]))
+        if contour:
+            contour[2].append(_box_at(copper, source))
     units = sexpr.one(fp, 'units')
     if units is not None:
         # KiCad 10 can include symbol-unit membership in a board instance.
@@ -290,7 +299,7 @@ def _read_shape(fp, *, stationary=False, retained=False, anchor=False):
                  and len(pins) == len(pads) + 1 and all(isinstance(p, str) for p in pins[1:])
                  and {sexpr.unquote(p) for p in pins[1:]} == pads.keys(),
                  'The symbol unit needs to cover each pad exactly once. Review its pin mapping.')
-    return _Shape(_bounds(points), pads, source, locked)
+    return _Shape(_bounds(points), pads, source, locked, contour)
 
 
 def _placed(shape, pose):
@@ -572,7 +581,7 @@ def _distance_failure(a, b, maximum, squared):
     return f'{_distance_label(a, b, maximum)} requested, {comparison} {route._mm(floor)} mm apart'
 
 
-def _limit_options(ref, options, baseline, distances, projections=(), *, enriched=None):
+def _limit_options(ref, options, baseline, distances, projections=(), *, enriched=None, corners=()):
     """Filter static-to-moving and intra-part pairs before joint search.
 
     Only measure poses that fit the original envelope and protected geometry.
@@ -587,7 +596,9 @@ def _limit_options(ref, options, baseline, distances, projections=(), *, enriche
     nearest = [None] * len(relevant)
     # Retain the ordinary domain independently so exact search can fall
     # back to it if even one expanded prefix might exceed the work cap.
-    for batch in (options, projections):
+    for step, batch in enumerate((options, projections, corners)):
+        if step == 2 and valid:
+            break  # Existing feasible choices retain their exact ranking.
         batch_valid = []
         for choice in batch:
             placed = {**baseline, ref: choice}
@@ -691,6 +702,83 @@ def _fixed_pad_proposals(ref, baseline, distances, shape, rotations, region, out
                     if abs(x) <= COORD_LIMIT and abs(y) <= COORD_LIMIT and pose not in seen:
                         seen.add(pose)
                         yield _placed(shape, pose)
+
+
+def _clears_contour(box, shape, fixed_box, gap):
+    ring, radius, copper = shape.retained_contour
+    return (_clear_keepout(box, (fixed_box, ring), gap+radius)
+            and all(_separated(box, pad, gap) for pad in copper))
+
+
+def stock_corner_review(existing, additions, envelopes, gap):
+    """Remeasure any corner fit on the actual imported KiCad geometry."""
+    notes = []
+    for partner, fp in existing.items():
+        if len(sexpr.children(fp, 'pad')) <= MAX_SAMPLED_PADS:
+            continue
+        body = _read_shape(fp, retained=True, anchor=True)
+        fixed_box = _box_at(body.box, body.source_pose)
+        for ref, planned in envelopes.items():
+            if _separated(planned, fixed_box, gap):
+                continue
+            actual = _read_shape(additions[ref])
+            _require(actual.source_pose and body.retained_contour
+                     and _box_at(actual.box, actual.source_pose) == tuple(planned)
+                     and _clears_contour(planned, body, fixed_box, gap),
+                     f'Check {ref} beside {partner}. The imported footprint does not confirm corner clearance.')
+            notes.append(f'{ref} fits beside a corner of {partner}. Checked the full courtyard stroke and '
+                         f'all {len(body.pads)} pads. Check body height and assembly access separately.')
+    return notes
+
+
+def _corner_proposals(ref, baseline, shapes, distances, rotations, region, outline, gap):
+    """One stationary partner, never collective relief from other obstacles.
+
+    A vertex and its two neighboring edges suggest an empty quadrant. This
+    only proposes a location. Check the entire closed, stroked ring and all
+    copper independently, including lands outside the courtyard.
+    """
+    seen = set()
+    for a, b, _ in distances:
+        if b[0] == ref:
+            a, b = b, a
+        if a[0] != ref or b[0] not in baseline or not shapes[b[0]].retained_contour:
+            continue
+        ring, radius, _ = shapes[b[0]].retained_contour
+        partner = baseline[b[0]]
+        target = partner.pads[b[1]]
+        winding = sum(p[0]*q[1] - p[1]*q[0] for p,q in geometry.edges(ring))
+        for rotation in sorted(rotations):
+            box = _box_at(shapes[ref].box, (0, 0, rotation))
+            limits = _translation_bounds(box, region, outline, gap)
+            offset = _rotate(shapes[ref].pads[a[1]], rotation)
+            trials = set()
+            for i, v in enumerate(ring):
+                prev, nxt = ring[i-1], ring[(i+1)%len(ring)]
+                turn = (v[0]-prev[0])*(nxt[1]-v[1]) - (v[1]-prev[1])*(nxt[0]-v[0])
+                if turn*winding >= 0:
+                    continue  # Only a reentrant corner can expose a bay.
+                # Project toward the gap between the two incident edges.
+                # Respect both endpoints of an almost axial imported edge.
+                origin = []
+                for k in range(2):
+                    near, far = sorted((prev[k],nxt[k]), key=lambda c: abs(c-v[k]))
+                    origin.append(min(v[k],near)-gap-radius-box[k+2] if far<v[k] else
+                                  max(v[k],near)+gap+radius-box[k])
+                x, y = origin
+                d = geometry.point_sq(target, (x+offset[0], y+offset[1]))
+                # Keep the nearest misses for the normal distance explanation.
+                if (limits[0][0]<=x<=limits[0][1] and limits[1][0]<=y<=limits[1][1]
+                        and max(abs(x),abs(y))<=COORD_LIMIT):
+                    trials.add((d,x,y))
+            for _,x,y in sorted(trials)[:4]:
+                key = b[0], x, y, rotation
+                if key in seen:
+                    continue
+                seen.add(key)
+                choice = _placed(shapes[ref], (x,y,rotation))
+                if _clears_contour(choice.box, shapes[b[0]], partner.box, gap):
+                    yield choice, b[0]
 
 
 def _proposals(shape, rotations, region, outline, gap):
@@ -976,9 +1064,9 @@ def solve_placement(footprints, mechanics, *, board, limit=3):
     sampled = len(footprints) > MAX_MOVABLE and len(moving) > 2
     options, expanded = [], []
 
-    def fits(choice):
+    def fits(choice, checked=None):
         return (_on_material(material, choice.box, gap)
-                and all(_separated(choice.box, item.box, gap) for item in baseline.values())
+                and all(key==checked or _separated(choice.box, item.box, gap) for key,item in baseline.items())
                 and all(_clear_keepout(choice.box, area, gap) for area in keepouts)
                 and all(track.clears(choice.box, gap) for track in copper))
 
@@ -988,7 +1076,9 @@ def solve_placement(footprints, mechanics, *, board, limit=3):
         grid = [choice for choice in _proposals(*args) if fits(choice)]
         seeds = _fixed_pad_proposals(ref, baseline, distances, *args)
         extra = [] if not sampled and distances else None
-        valid = _limit_options(ref, grid, baseline, distances, filter(fits, seeds), enriched=extra)
+        corners = _corner_proposals(ref, baseline, shapes, distances, *args[1:])
+        valid = _limit_options(ref, grid, baseline, distances, filter(fits, seeds), enriched=extra,
+                               corners=(p for p,partner in corners if fits(p,partner)))
         _require(valid, f'No sampled {ref} pose fits the region, board edges, cutouts, keepouts and protected clearances. '
                  'Check the footprint size, region and allowed orientations.')
         options.append(valid)

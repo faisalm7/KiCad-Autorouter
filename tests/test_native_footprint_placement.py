@@ -146,6 +146,47 @@ class FootprintPlacementTests(unittest.TestCase):
         with self.assertRaisesRegex(ValueError, 'saved board'):
             transfer._existing_positions(raw,self.board,{'U1':chip})
 
+    def test_concave_fixed_body_still_protects_every_pad_stroke_and_route(self):
+        body=fp('U1',origin='0 0',pads=[('1','7.4 6.4','.4 .4','return')]+[
+            (str(i+2),f'{8+i%4} {3+i//4}', '.4 .4','signal') for i in range(32)])
+        body.remove(sexpr.one(body,'fp_rect'))
+        ring=['7 7','7 2','13 2','13 13','2 13','2 7']
+        for a,b in zip(ring,ring[1:]+ring[:1]):
+            body.append(sexpr.parse(f'(fp_line(start {a})(end {b})(stroke(width .05)(type solid))(layer "F.CrtYd"))'))
+        self.board=['kicad_pcb',body]
+        self.parts={'R1':fp('R1')}
+        pair=dict(a=['R1','2'],b=['U1','1'],max_nm=1100000)
+        self.request.update(fixed={},movable={'R1':[0]},distances=[pair],clearance_nm=100000,
+                            region_nm=mm(4,5,7,8),outline_nm=mm(0,0,16,16))
+        original=deepcopy(self.board)
+        choice,=self.solve()
+        self.assertEqual(choice['envelopes_nm']['R1'][2:],[6875000,6875000])
+        def stock(part):
+            return placement.stock_corner_review({'U1':body},{'R1':part},choice['envelopes_nm'],100000)
+        self.assertIn('all 33 pads',stock(fp('R1',origin='5.85 6.25'))[0])
+        with self.assertRaisesRegex(ValueError, 'corner clearance'):
+            stock(fp('R1',origin='5.85 6.250001'))
+        with self.assertRaisesRegex(ValueError, 'corner clearance'):
+            stock(fp('R1',origin='5.85 6.25',bounds='(start -1 -.6)(end 1 .8)'))
+        self.assertEqual(self.board,original)
+        for obstacle in ('(segment(start 6 6)(end 7 6)(layer "F.Cu")(width .2)(net "signal"))',
+                         '(via(at 6 6)(size .6)(drill .3)(layers "F.Cu" "B.Cu")(net "signal"))',
+                         '''(zone(layer "F.Cu")(keepout(tracks allowed)(vias allowed)
+                            (pads allowed)(copperpour allowed)(footprints not_allowed))
+                            (polygon(pts(xy 6 6)(xy 6.1 6)(xy 6.1 6.1)(xy 6 6.1))))'''):
+            self.board=original+[sexpr.parse(obstacle)]
+            with self.subTest(obstacle=obstacle), self.assertRaisesRegex(ValueError,'clearances'):
+                self.solve()
+        self.board=deepcopy(original)
+        # A protruding land in the recess is still an obstacle.
+        sexpr.one(sexpr.children(self.board[1],'pad')[2],'at')[1:]=['6','6']
+        with self.assertRaisesRegex(ValueError,'clearances'):
+            self.solve()
+        self.board=original
+        pair['max_nm']=1025000
+        with self.assertRaisesRegex(ValueError,'pad-distance'):
+            self.solve()
+
     def test_opposed_pads_require_explicit_angles_and_never_add_an_unrequested_choice(self):
         del self.parts['C1']
         pair = dict(a=['R1','2'], b=['J1','2'], max_nm=1250000)

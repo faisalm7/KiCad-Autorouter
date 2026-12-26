@@ -983,6 +983,7 @@ def prepare(job, files, name, captured, request, cli, current, *, saved=None):
                placements=[],outline=None,nets=[])
     placement=None
     measurements=[]
+    corners_checked=[]
     choices=[]
     pick=0
     library_pins={}
@@ -1030,6 +1031,8 @@ def prepare(job, files, name, captured, request, cli, current, *, saved=None):
             delta['additions'].append(dict(reference=ref,uuid=single(fp,'uuid'),library=parts[ref]['library'],
                                           path=parts[ref]['path'],at_iu=pose['at_nm'],angle_deg=pose['rotation_deg']))
         measurements = _measured_limits(mechanics['distances'], placement['distances_squared_nm2'], pad_positions)
+        corners_checked = footprint_placement.stock_corner_review(
+            existing, footprints, placement['envelopes_nm'], mechanics['clearance_nm'])
         corners=mechanics['outline_nm']
         mm=lambda n: route._mm(n)
         if not edges:
@@ -1158,6 +1161,8 @@ def prepare(job, files, name, captured, request, cli, current, *, saved=None):
             else:
                 details += f'\n{ref} proposed origin {point(pose["at_nm"])}'
             details += f' · {pose["rotation_deg"]}° front'
+        if corners_checked:
+            details += '\n' + '\n'.join(corners_checked)
         if measurements:
             details += '\nPad centres · straight-line distance, not routed length\n' + '\n'.join(measurements)
     for label, role in [('Stock KiCad', native)] + ([('Stored artwork outlines', native['protected_artwork'])]
