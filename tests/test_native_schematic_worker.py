@@ -72,6 +72,57 @@ def export_erc():
 
 
 class WorkerTests(unittest.TestCase):
+    def test_open_switch_setting_tracks_each_capture_without_edit_or_cached_estimate(self):
+        from uuid import UUID
+        sheet = self.source / worker.SHEET
+        root = field.SHEET_UUID
+        libraries, symbols, nets = {}, [], {}
+        def place(ref, kind, value, contacts):
+            uid = str(UUID(int=30+len(symbols)))
+            definition = pins = ''
+            for number,(node,label,role) in enumerate(contacts,1):
+                definition += f'(pin {role} line(name "{label}")(number "{number}"))'
+                pins += f'(pin "{number}"(uuid "{UUID(int=1000+10*len(symbols)+number)}"))'
+                nets.setdefault(node,[]).append(f'(node(ref "{ref}")(pin "{number}")(pinfunction "{label}")(pintype "{role}"))')
+            libraries[kind] = f'(symbol "{kind}"(symbol "{kind.split(":")[1]}_1_1"{definition}))'
+            fp = 'Package_TO_SOT_SMD:SOT-23-5' if ref=='IC4' else 'Demo:Passive'
+            symbols.append(f'(symbol(lib_id "{kind}")(uuid "{uid}")(unit 1)(in_bom yes)(on_board yes)(dnp no)'
+                           f'(property "Reference" "{ref}")(property "Value" "{value}")(property "Footprint" "{fp}")'
+                           f'{pins}(instances(project "{sheet.stem}"(path "/{root}"(reference "{ref}")(unit 1)))))')
+        place('IC4','Regulator_Switching:TLV62569DBV','TLV62569DBVR',[
+            ('in','EN','input'),('g','GND','power_in'),('pulse','SW','power_out'),
+            ('in','VIN','power_in'),('tap','FB','input')])
+        for key,kind,mark,a,b in [('J1','Connector:Port','Feed','g','in'),('L7','Device:L','1uH','pulse','rail'),
+                                   ('R8','Device:R','20k','rail','tap'),('R9','Device:R','10k','g','tap')]:
+            place(key,kind,mark,[(a,'~','passive'),(b,'~','passive')])
+        captured = (f'(kicad_sch(version 20260306)(generator "eeschema")(uuid "{root}")(lib_symbols'
+                    +''.join(libraries.values())+')'+''.join(symbols)+')').encode()
+        sheet.write_bytes(captured)
+        export = sexpr.parse(export_netlist(sheet).decode())
+        for part, symbol in zip(sexpr.children(sexpr.one(export,'components'),'comp'),symbols):
+            value, = [p[2] for p in sexpr.children(sexpr.parse(symbol),'property') if p[1]=='"Value"']
+            part.append(['value',value])
+        sexpr.one(export,'nets')[1:] = [sexpr.parse(f'(net(name "{n}")'+''.join(entries)+')') for n,entries in nets.items()]
+        graph = sexpr.dump(export).encode()
+        report = export_erc()
+        def read(raw=captured, data=graph, command='setting'):
+            return worker.sheet_diagnosis(sheet,raw,data,json.dumps(report).encode(),focus=('IC4',command),locate=True)
+        first = read()
+        self.assertIn('1.8000 V nominal if regulating',first['summary'])
+        self.assertIn('Example inherited finding',first['details'])
+        self.assertIn('Project-ignored ERC checks',first['details'])
+        revised = captured.replace(b'20k',b'40k')
+        self.assertNotIn('nominal',read(revised)['summary'])
+        self.assertIn('3.0000 V nominal',read(revised,graph.replace(b'20k',b'40k'))['summary'])
+        self.assertIn('No resistor proposed',read(command='setting 5V')['summary'])
+        self.assertIn('actual voltage unverified',first['summary'])
+        report['sheets'][0]['violations'][0]['severity']='error'
+        self.assertIn('Check ERC',read()['summary'])
+        self.assertNotIn('nominal',read()['summary'])
+        report['ignored_checks'].append(dict(key='multiple_net_names',description='Multiple net names'))
+        self.assertNotIn('nominal',read()['details'])
+        self.assertEqual(captured,sheet.read_bytes())
+
     def test_focus_survives_unrelated_blank_owner_without_granting_project_identity(self):
         sheet = FIXTURE / worker.SHEET
         tree = sexpr.parse(current_syntax_fixture().decode())

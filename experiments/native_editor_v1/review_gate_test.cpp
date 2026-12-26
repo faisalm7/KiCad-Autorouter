@@ -240,6 +240,9 @@ int main()
     for( auto bad : { "And pin 1 or 2", "What about pin 8 if powered", "What about pin 4 on U7?",
                       "not pin 3", "what about pin 4 and apply", "and pin 0000001", "and pin -3" } )
         assert( !IsSheetCheck( bad ) );
+    assert( SheetPinQuery( "How is the output of IC5 set?" ) == "IC5.setting" );
+    assert( SheetPinQuery( "How is the output of this part set?" ) == "selected.setting" );
+    assert( SheetPinQuery( "How is the output of U1 and U2 set?" ).empty() );
     assert( SheetPinQuery( "What sets U1’s output voltage?" ) == "U1.setting" );
     assert( SheetPinQuery( "Explain the output setting of ic73" ) == "IC73.setting" );
     assert( IsSheetCheck( "What sets the output voltage on a17?" ) );

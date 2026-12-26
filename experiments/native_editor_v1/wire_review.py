@@ -2761,6 +2761,15 @@ def pin_pair_review(staged, report, closure, question, *, expected=None, flat_dr
     return groups,series
 
 
+def switch_setting(index, parts, pins, trees, ref):
+    """Both the open capture and the closed map need calculation-grade instance bindings."""
+    if (ref in index['unresolved'] or ref not in parts
+            or not parts[ref][0].startswith('Regulator_Switching:')):
+        raise ValueError(f'Check the project, pin numbers and symbol assignment for {ref}.')
+    return components.switch_divider(ref, parts, pins, index['nets'],
+                                     _verified_roles(index,parts,pins,trees), index['assembly'])
+
+
 def _saved_component(index, pins, question, *, sections=None, divider_source=None):
     """Report exported membership. Never equate matching names across pages without a native group."""
     sections = sections or {}
@@ -2798,8 +2807,7 @@ def _saved_component(index, pins, question, *, sections=None, divider_source=Non
         if not matches and divider_source:
             parts, trees = divider_source
             if ref in parts and parts[ref][0].startswith('Regulator_Switching:'):
-                group = components.switch_divider(ref, parts, pins, index['nets'],
-                                                   _verified_roles(index,parts,pins,trees), index['assembly'])
+                group = switch_setting(index, parts, pins, trees, ref)
                 group['note'] = place(ref)+'\n'+group['note']
                 return [group]
         if len(matches) != 1:

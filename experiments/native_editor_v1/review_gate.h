@@ -305,6 +305,16 @@ inline std::string SheetPinQuery( const std::string& request )
         return part.substr( 0, part.size() - 5 ) + ".setting " + volts;
     }
     // Keep a voltage-setting question separate from a measurement or edit.
+    if( words.starts_with( "how is the output of " ) && words.ends_with( " set" ) )
+    {
+        auto name = std::string_view( words ).substr( std::string_view( "how is the output of " ).size() );
+        if( name.size() <= 4 ) return {};
+        name.remove_suffix( 4 );
+        if( SelectedSheetSubject( name ) ) return "selected.setting";
+        const auto part = SheetTerminal( name, true, true );
+        if( !part.empty() ) return part.substr( 0, part.size() - 5 ) + ".setting";
+        return {};
+    }
     for( std::string_view prefix : { "what sets the output voltage of ", "what sets the output of ",
                                      "what sets the output voltage on ", "what sets the voltage at ",
                                      "what sets ", "explain the output setting of " } )

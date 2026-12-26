@@ -1333,17 +1333,41 @@ def _setting_query(focus):
 def _application_reviews(sheet, root, netlist, erc, focus, board_bytes):
     """Read one export for all supported parts. Never treat a snapshot as live PCB state."""
     from . import component_review, fabrication, signal_links
+    setting = _setting_query(focus)
     try:
         def supported(symbol):
             key = signal_links.single(symbol, 'lib_id')
-            return key in component_review.TYPE_C_RECEPTACLES or key.startswith('Regulator_Linear:')
+            return (key in component_review.TYPE_C_RECEPTACLES or key.startswith('Regulator_Linear:')
+                    or setting and key.startswith('Regulator_Switching:'))
 
         if (fabrication.ambiguous_power_names(erc) or sexpr.children(root, 'variant')
                 or not any(supported(row) for row in sexpr.children(root, 'symbol'))):
             return []
         closure = signal_links.hierarchy._instance_index({sheet.name:root}, sheet.name)
-        setting = _setting_query(focus)
-        index = signal_links._index(sheet, netlist, closure, drawing=True, setting=setting)
+        parts, functions = {}, {}
+        index = signal_links._index(sheet, netlist, closure, drawing=True, setting=setting,
+                                    export_parts=parts if setting else None, export_pins=functions if setting else None)
+        if setting:
+            switches = [r for r,row in parts.items() if r.upper()==setting[0] and row[0].startswith('Regulator_Switching:')]
+            if len(switches)==1:
+                from . import wire_review
+                ref, = switches
+                if setting[1] is not None:
+                    return [('Switching regulator', [f'No resistor proposed. I can explain the existing divider. '
+                                                    f'Ask “What sets the output voltage of {ref}?”'])]
+                if any(v['severity']=='error' or v.get('excluded') or v['severity']=='exclusion'
+                       for group in erc['sheets'] for v in group['violations']):
+                    return [('Switching regulator', ['Check ERC errors and exclusions before estimating this setpoint.'])]
+                pins = {}
+                for net, ends in index['nets'].items():
+                    for r, n in ends:
+                        pins.setdefault(r, {})[n] = (net, *functions[r,n])
+                try:
+                    group = wire_review.switch_setting(index, parts, pins, closure[0], ref)
+                except ValueError as exc:
+                    return [('Switching regulator', [str(exc)])]
+                return [('Switching regulator', [group['note'], *group['rows'],
+                        'From the open schematic only. PCB connections and fitted hardware unchecked.'])]
         answers = []
         board = None
         if board_bytes:
@@ -1474,7 +1498,7 @@ def sheet_diagnosis(sheet, captured, netlist, raw_erc, board_bytes=None, *, focu
                         terminals.extend(target for target,_ in alerts)
                 advice += f'\nCopperpath · {first} Check the symbol and intended wiring.'
     if setting and (not reviews or len(details.encode()) > 24000):
-        pin = (f'No verified adjustment network for {focus[0]}. Check the part, ADJ connections '
+        pin = (f'No verified adjustment network for {focus[0]}. Check the part, feedback connections '
                'and sheet findings. No voltage inferred.')
     if reviews and len(details.encode()) <= 24000:
         advice += '\n' + '\n'.join(summaries.values()) + ' Choose Show findings for the open sheet.'
