@@ -17,6 +17,58 @@ def uid(n):
 
 
 class RootSignals(unittest.TestCase):
+    def test_shared_pin_erc_requires_the_reported_occurrence_and_pin(self):
+        doc=export_erc()
+        sheet,=doc['sheets']
+        root=sheet['uuid_path'][1:]
+        sheet['violations']=[]
+        pages=[dict(file='Main',ids=(),names=())]
+        for i,page in enumerate(('Left','Right'),1):
+            pages.append(dict(file='Channel',ids=(uid(i),),names=(page,)))
+            doc['sheets'].append(dict(path='/'+page+'/',uuid_path='/'+root+'/'+uid(i),violations=[]))
+        violation=dict(type='pin_not_driven',severity='error',description='Input has no source',
+                       items=[dict(uuid=uid(6),description='Symbol U2 Pin 1 [Input, Line]',pos=dict(x=0,y=0))])
+        doc['sheets'][2]['violations']=[violation]
+        trees=dict(Main=sx.parse(f'(sheet (uuid {root}) (sheet (uuid {uid(1)})) (sheet (uuid {uid(2)})) '
+                                 f'(symbol (uuid {uid(3)}) (pin "2" (uuid {uid(4)}))))'),
+                   Channel=sx.parse(f'(sheet (uuid {uid(7)}) (symbol (uuid {uid(5)}) (pin "1" (uuid {uid(6)}))))'))
+        parts={'J1':dict(file='Main',path='/'+uid(3),sheet='/',pins=['2'])}
+        for i,page in enumerate(('Left','Right'),1):
+            parts['U'+str(i)]=dict(file='Channel',path='/'+uid(i)+'/'+uid(5),sheet='/'+page+'/',pins=['1'])
+        index=dict(nets={'A':[('J1','2'),('U2','1')],'B':[('U1','1')]},
+                   components=parts,unresolved=[],project_issues={})
+
+        def answer(focus='J1'):
+            closure=(trees,pages,{},root,'test')
+            return str(review._saved_erc(Path(doc['source']),json.dumps(doc).encode(),closure,focus,{},
+                                         netlist=b'present',index=index))
+        self.assertIn('A · J1.2 ↔ U2.1',answer())
+        self.assertIn('1 directly named · 0 more',answer('U2'))
+        self.assertNotIn('↔',answer('U1'))
+        direct=deepcopy(violation)
+        direct['items'][0]['description']='Symbol J1 Pin 2 [Input, Line]'
+        doc['sheets'][2]['violations']=[violation]*600+[direct]
+        small=answer()
+        self.assertIn('1 directly named · 600 shared-net findings omitted',small)
+        self.assertIn('Symbol J1 Pin 2',small)
+        self.assertIn('Disabled checks',small)
+        self.assertLess(len(small),2000)
+        doc['sheets'][2]['violations']=[violation]
+        violation['excluded']=True
+        self.assertIn('1 exclusion · Input without a declared source',answer())
+        doc['sheets'][1]['violations'],doc['sheets'][2]['violations']=[violation],[]
+        self.assertNotIn('↔',answer())
+        doc['sheets'][1]['violations'],doc['sheets'][2]['violations']=[],[violation]
+        violation['items'][0]['uuid']=uid(5)
+        self.assertNotIn('↔',answer())
+        violation['items'][0]['uuid']=uid(6)
+        index['unresolved']=['J1']
+        self.assertNotIn('↔',answer())
+        index['unresolved']=[]
+        doc['ignored_checks'].append(dict(key='multiple_net_names',description='Naming conflict'))
+        self.assertNotIn('↔',answer())
+        self.assertIn('Naming conflict',answer())
+
     def test_led_request_binds_one_operation_and_complete_register_scenario(self):
         for query in ('What sets the LED current on U7?', "What sets U7's LED current?",
                       'Explain u7 LED current'):

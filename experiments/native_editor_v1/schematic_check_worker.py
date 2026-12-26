@@ -673,7 +673,7 @@ def _driver_summary(groups, *, partial=False):
     return brief
 
 
-def _supply_findings(sheet, root, targets, parts, kinds):
+def _supply_findings(sheet, root, targets, parts, kinds, *, links=None):
     """Relate the actual ERC anchors to the exported pins, for diagnosis only.
 
     KiCad may report one virtual power symbol instead of a load pin. Never use
@@ -715,8 +715,10 @@ def _supply_findings(sheet, root, targets, parts, kinds):
             rails[net] = ref+'.'+number
 
         lines = []
+        matched = {}
         for net, anchor in rails.items():
             members = []
+            contacts = []
             for ref, part in sorted(parts.items()):
                 for number, item in sorted(part['pads'].items()):
                     if item['net'] != net:
@@ -724,6 +726,8 @@ def _supply_findings(sheet, root, targets, parts, kinds):
                     if item.get('marked_open') or item['type'] not in fabrication._CONNECTED_PIN_TYPES:
                         return ''
                     members.append(f'{ref}.{number}')
+                    contacts.append((ref,number))
+            matched[anchor] = (net,contacts)
             if not 1 <= len(members) <= 16:
                 return ''
             lines.append(f'{net} · reported at {anchor} · exported pins ' + ', '.join(members))
@@ -733,6 +737,9 @@ def _supply_findings(sheet, root, targets, parts, kinds):
                     lines.append(checks[-1])
         if any(not line.isprintable() or len(line) > 300 for line in lines):
             return ''
+        if links is not None:
+            links.update({target['pin_uuid']:matched[target['reference']+'.'+target['number']]
+                          for target in targets})
         return ('KiCad reports undriven power inputs · check the source and return together\n' + '\n'.join(lines)
                 + '\nConfirm the source and wiring. A power flag declares drive to KiCad but cannot supply power.')
     except (ValueError, IndexError, KeyError, TypeError, AttributeError):
@@ -1078,7 +1085,7 @@ def _compare_pins(pair, parts, ambiguous, physical, saved, has_board, *, trace=N
 
 
 def _sheet_connections(sheet, captured, netlist, erc, counts, board_bytes, focus, assignment_notes=None,
-                       section_notes=None, pair=None, load=None, drivers=False, terminals=None):
+                       section_notes=None, pair=None, load=None, drivers=False, terminals=None, *, supply_links=None):
     """Require a complete, unambiguous census before offering any pin interpretation."""
     from . import component_review, fabrication, footprint_transfer, schematic_indicator as indicator
     unsupported = 'Physical supply pins could not be matched independently.'
@@ -1140,7 +1147,7 @@ def _sheet_connections(sheet, captured, netlist, erc, counts, board_bytes, focus
                 signal_links._index(sheet, netlist, instances, drawing=True, drawing_contacts=contacts)
                 kinds = {r:c['library'] for r,c in contacts.items()}
                 if targets and section_notes is not None:
-                    links = _supply_findings(sheet, tree, targets, contacts, kinds)
+                    links = _supply_findings(sheet, tree, targets, contacts, kinds, links=supply_links)
                     if links:
                         section_notes.append('Drawing only · footprint mapping and PCB connections unchecked.\n' + links)
                 if not focus:
@@ -1248,7 +1255,8 @@ def _sheet_connections(sheet, captured, netlist, erc, counts, board_bytes, focus
         paths = _supply_paths(parts, physical, libraries, check_peers=supplies or bool(targets))
         kinds = {r:p['lib_id'] for r,p in physical.items() if not p['alias']}
         if targets and section_notes is not None and not markers:
-            links = _supply_findings(sheet, closure[0][sheet.name], targets, parts, kinds)
+            links = _supply_findings(sheet, closure[0][sheet.name], targets, parts, kinds,
+                                     links=supply_links)
             if links:
                 section_notes.append(links)
         if supplies:

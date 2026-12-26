@@ -376,9 +376,15 @@ class ElectricalRuleRefusals(unittest.TestCase):
         parts = {'U4':dict(pads={'1':dict(net='/rect', type='power_in')}),
                  'D2':dict(pads={'2':dict(net='GND',type='passive'), '1':dict(net='/rect',type='passive')})}
         kinds = {'U4':'Regulator:Linear','D2':'Device:D'}
-        def result(raw=sheet):
+        def result(raw=sheet, links=None):
             targets = fabrication._power_pin_targets(report,counts,self.name,raw,read_only_sheet=True)
-            return fabrication.schematic._supply_findings(Path(self.name),sexpr.parse(raw.decode()),targets,parts,kinds)
+            return fabrication.schematic._supply_findings(Path(self.name),sexpr.parse(raw.decode()),targets,parts,kinds,links=links)
+        links = {}
+        result(links=links)
+        self.assertEqual(links[row['uuid']], ('/rect',[('D2','1'),('U4','1')]))
+        links.clear()
+        self.assertFalse(result(sheet.replace(b'(name "GND")',b'(name "VEE")'),links))
+        self.assertFalse(links)
         self.assertIn('GND · reported at #PWR01.1 · exported pins D2.2',result())
         self.assertIn('/rect · reported at U4.1 · exported pins D2.1, U4.1',result())
         self.assertNotIn('Part123',result())

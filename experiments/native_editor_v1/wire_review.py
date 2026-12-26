@@ -1459,7 +1459,7 @@ def _saved_question(text):
 
 
 def _sheet_report(staged, raw, closure):
-    """Read findings, never confer approval. Focus matches the reported item text only."""
+    """Read findings, never confer approval. Check the sheet occurrence as well as the project."""
     _, instances, _, root, _ = closure
     expected = {'/'+'/'.join((root,*i['ids'])):'/'+''.join(n+'/' for n in i['names']) for i in instances}
     if len(expected) != len(instances):
@@ -1517,17 +1517,123 @@ def passive_groups(staged, report, closure, erc, question):
     return answer
 
 
-def _saved_erc(staged, raw, closure, focus, locations):
+def _erc_contacts(closure, index, focus):
+    """Match electrical pins by placed occurrence, symbol and pin UUID. No net-name joins."""
+    from . import signal_links as sl
+    trees, instances, _, root, _ = closure
+    parts = index['components']
+    if (focus not in parts or index['unresolved'] or index.get('project_issues')
+            or not sl._unique_page_links(trees, instances, parts)):
+        return {}
+    symbols = {(name,fields._single(s,'uuid')):s for name,t in trees.items() for s in sx.children(t,'symbol')}
+    counts = {name:sl._identities(t) for name,t in trees.items()}
+    cache = {}
+
+    def pin(ref,number):
+        part = parts[ref]
+        path,stamp = part['path'].rsplit('/',1)
+        name = part['file']
+        if ref not in cache:
+            symbol = symbols[name,stamp]
+            pins = sx.children(symbol,'pin')
+            if sorted(sx.unquote(p[1]) for p in pins) != part['pins']:
+                raise ValueError
+            cache[ref] = {sx.unquote(p[1]):fields._uuid(fields._single(p,'uuid')) for p in pins}
+        uid = cache[ref][number]
+        if counts[name][uid.casefold()] != 1 or not int(uid.replace('-',''),16):
+            raise ValueError
+        return '/'+root+path,uid,ref,number
+
+    matches = {}
+    for net,contacts in index['nets'].items():
+        if any(ref == focus for ref,num in contacts):
+            for ref,num in contacts:
+                key = pin(ref,num)
+                if key in matches:
+                    raise ValueError
+                matches[key] = net,contacts
+    return matches
+
+
+def _erc_neighbors(staged, closure, focus, report, counts, source, netlist, index):
+    """An optional explanation, never an alternate count or a clearance to edit."""
+    from . import fabrication
+    if (not focus or not netlist or fabrication.ambiguous_power_names(report)
+            or any(r['type']=='multiple_net_names' for s in report['sheets'] for r in s['violations'])):
+        return {}
+    relevant = {'pin_to_pin','power_pin_not_driven','pin_not_driven'}
+    types = {row['type'] for sheet in report['sheets'] for row in sheet['violations']}
+    if not (types & relevant):
+        return {}
+    links, contacts = {}, {}
+    optional = (ValueError, LookupError, TypeError, AttributeError, RecursionError)
+    if len(closure[1])==1 and 'power_pin_not_driven' in types and counts['error'] and source:
+        try:
+            # A power marker has no physical node in the netlist. Reuse the
+            # live-sheet proof, including the independent drawing-only path.
+            check._sheet_connections(staged,source,netlist,report,counts,None,None,
+                                     section_notes=[],supply_links=links)
+        except optional:
+            links.clear()
+    if index:
+        try:
+            contacts = _erc_contacts(closure,index,focus)
+        except optional:
+            pass
+    related = {}
+    captions = {}
+    for sheet in report['sheets']:
+        for ordinal,row in enumerate(sheet['violations']):
+            if row['type'] not in relevant:
+                continue
+            if any(item['description'].startswith('Symbol '+focus+' ') for item in row['items']):
+                continue
+            hits = []
+            for item in row['items']:
+                label = re.match(r'Symbol (\S+) (?:Hidden pin|Pin) (\S+) \[',item['description'])
+                if not label:
+                    continue
+                ref,num = label.groups()
+                bound = contacts.get((sheet['uuid_path'],item['uuid'],ref,num))
+                if row['type']=='power_pin_not_driven' and not row.get('excluded') and row['severity']=='error':
+                    bound = links.get(item['uuid'],bound)
+                if bound:
+                    net,ends = bound
+                    if net not in captions:
+                        pins = [focus+'.'+n for r,n in ends if r==focus]
+                        captions[net] = ', '.join(pins[:8]) + (f' and {len(pins)-8} more' if len(pins)>8 else '')
+                    if captions[net]:
+                        hits.append(f'{net} · {captions[net]} ↔ {ref}.{num}')
+            if hits:
+                related[sheet['uuid_path'],ordinal] = hits
+    return related
+
+
+def _saved_erc(staged, raw, closure, focus, locations, *, source=None, netlist=None, index=None):
     report = _sheet_report(staged,raw,closure)
     counts, display = check.describe_erc(report)
+    related = _erc_neighbors(staged,closure,focus,report,counts,source,netlist,index)
+    # Optional cross-references must never crowd out the direct findings or
+    # disabled checks. Leave room for the rest of the 64 KiB chooser packet.
+    if related and len(related) <= 16:
+        import json
+        expanded = _erc_groups(report, counts, display, closure, focus, locations, related)
+        if len(json.dumps(expanded,ensure_ascii=False).encode()) <= 60*1024:
+            return expanded
+    return _erc_groups(report, counts, display, closure, focus, locations, {}, omitted=len(related))
+
+
+def _erc_groups(report, counts, display, closure, focus, locations, related, *, omitted=0):
     categories = ('error','warning','exclusion')
     groups = defaultdict(list)
     for sheet in report['sheets']:
-        for row in sheet['violations']:
-            if focus and not any(item['description'].startswith('Symbol '+focus+' ') for item in row['items']):
+        for ordinal,row in enumerate(sheet['violations']):
+            connections = related.get((sheet['uuid_path'],ordinal))
+            if focus and not connections and not any(
+                    item['description'].startswith('Symbol '+focus+' ') for item in row['items']):
                 continue
             kind = 'exclusion' if row.get('excluded') else row['severity']
-            groups[categories.index(kind),row['type']].append((sheet['path'],row))
+            groups[categories.index(kind),row['type']].append((sheet['path'],row,connections))
 
     def text(value):
         return ''.join(c if c.isprintable() else ascii(c)[1:-1] for c in value)
@@ -1539,21 +1645,34 @@ def _saved_erc(staged, raw, closure, focus, locations):
     total = sum(map(len,groups.values()))
     if not focus and total != sum(counts.values()):
         raise ValueError('Electrical finding totals changed. Recheck in KiCad.')
-    hint = (f'{total} finding{"s" if total!=1 else ""} explicitly naming symbol {focus}. Other affected nets may be missing.'
+    hint = (f'{focus} · {total-len(related)} directly named · {len(related)} more on shared nets. '
+            'Other affected nets may be missing.'
             if focus else 'Type “Check ERC U2” to find reports that name a particular symbol.')
-    result = [block('All sheets', str(len(closure[1]))+' checked',[display['summary'],hint])]
+    intro = [display['summary'],hint]
+    if omitted:
+        intro[1] = (f'{focus} · {total} directly named · {omitted} shared-net findings omitted for space. '
+                    'See the full report in KiCad.')
+    if related:
+        intro.append('Shared net in the saved drawing only. This does not identify the faulty part or prove PCB wiring.')
+    result = [block('All sheets', str(len(closure[1]))+' checked',intro)]
     names = {'pin_to_pin':'Pin compatibility', 'power_pin_not_driven':'Power input without a declared source',
              'pin_not_driven':'Input without a declared source', 'pin_not_connected':'Unconnected pin',
              'lib_symbol_issues':'Symbol library', 'footprint_link_issues':'Footprint library',
              'multiple_net_names':'Conflicting net names'}
     for (rank, code), rows in sorted(groups.items(),key=lambda x:(x[0][0],-len(x[1]),x[0][1])):
-        paths = sorted(set(path for path,_ in rows))
+        paths = sorted(set(path for path,_,_ in rows))
         label = text(names.get(code,code.replace('_',' ').capitalize()))
         title = check._count(len(rows),categories[rank]).capitalize()
         lines = []
         if not focus and len(rows)>1:
             lines.append(check._count(len(paths),'ERC group')+' · one example shown')
-        for path,row in rows if focus else rows[:1]:
+        for path,row,connections in rows if focus else rows[:1]:
+            if connections:
+                lines.extend(connections)
+                if code == 'power_pin_not_driven' and not row.get('excluded'):
+                    advice = 'Check the supply and return wiring before declaring a power source.'
+                    if advice not in lines:
+                        lines.append(advice)
             lines.append('ERC group '+(text(path) if path!='/' else 'root')+' · '+text(row['description']))
             for item in row['items']:
                 pos = item['pos']
@@ -2329,6 +2448,7 @@ def check_hierarchy(project, result, request, job, cli, *, part=False, board_evi
         if electrical and question[0] in ('erc','led'):
             led = question[0]=='led'
             groups = []
+            linked = None
             try:
                 linked = sl._index(staged, report, closure, snapshot=led)
             except (KeyError, TypeError, IndexError, ValueError, AttributeError):
@@ -2345,7 +2465,8 @@ def check_hierarchy(project, result, request, job, cli, *, part=False, board_evi
                     groups = _led_review(linked, boards, *question[1:])
                 locations = {(r,c['path'].rsplit('/',1)[1]):c['sheet']
                              for r,c in linked['components'].items() if r not in linked['unresolved']}
-            return groups + _saved_erc(staged,read_erc(),closure,None if led else question[1],locations)
+            return groups + _saved_erc(staged,read_erc(),closure,None if led else question[1],locations,
+                                       source=raw,netlist=report,index=linked)
         if part and question[0] == 'gain':
             erc = _sheet_report(staged,read_erc(),closure)
             answer = passive_groups(staged,report,closure,erc,question)
