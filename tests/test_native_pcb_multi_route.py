@@ -109,6 +109,30 @@ class CombinedRouteTest(unittest.TestCase):
     def geometry(self, ctx=None):
         return batch._geometry(self.board, self.project, self.ctx if ctx is None else ctx)
 
+    def test_unassigned_mechanical_slot_is_a_wall_and_never_a_terminal(self):
+        fp=sexpr.children(self.board,'footprint')[0]
+        original=deepcopy(self.board)
+        raw=(f'(pad "" np_thru_hole oval (at 3 4 90)(size 0.6 1.2)(drill oval 0.6 1.2)'
+             f'(layers "*.Cu" "*.Mask")(uuid "{uid(70)}"))')
+        fp.append(sexpr.parse(raw))
+        data=self.geometry()
+        self.assertEqual(data[0][uid(70)].kind,'locator')
+        self.assertEqual(data[2],self.ctx['pad_groups'])
+        wall,=[item for item in data[3] if item.uid==uid(70)]
+        self.assertEqual(wall.box,(4100000,5100000,5900000,6900000))
+        segments=batch._solve(data,self.ctx,lambda:True)[0]
+        self.assertTrue(all(not batch.route._touches_box(s['start'],s['end'],wall.box) for s in segments))
+        self.assertGreater(sum(s['net']=='B' for s in segments),1)
+        self.assertNotEqual(batch._locator_records(self.board),batch._locator_records(original))
+        moved=deepcopy(self.board)
+        sexpr.one(sexpr.children(moved,'footprint')[0],'at')[1]='2.000001'
+        self.assertNotEqual(batch._locator_records(self.board),batch._locator_records(moved))
+        for old,new in [('""','"1"'),('0.6 1.2','0.7 1.2'),('np_thru_hole','thru_hole'),
+                        ('(size','(net "A")(size'),('(size','(offset 1 0)(size'),(uid(70),uid(3))]:
+            fp[-1]=sexpr.parse(raw.replace(old,new,1))
+            with self.subTest(new=new), self.assertRaises(batch.REFUSE):
+                self.geometry()
+
     def test_isolated_pads_are_obstacles_but_do_not_consume_routing_targets(self):
         # A singleton lies directly on B. No net-name convention is needed.
         for k in range(10,26):
@@ -922,6 +946,8 @@ class CombinedRouteTest(unittest.TestCase):
 
     def test_selected_drill_preserves_the_exact_pad_track_contact_on_an_unrelated_escape(self):
         self.via_escape('B.Cu')
+        sexpr.children(self.board,'footprint')[0].append(sexpr.parse(
+            f'(pad "" np_thru_hole circle (at 0 6)(size 1 1)(drill 1)(layers "*.Cu" "*.Mask")(uuid "{uid(71)}"))'))
         sexpr.children(self.board, 'footprint')[1].append(['property','"Reference"','"R1"'])
         track = sexpr.children(self.board, 'segment')[-1]
         start,end = sexpr.one(track,'start'),sexpr.one(track,'end')
@@ -1743,13 +1769,17 @@ class CombinedRouteTest(unittest.TestCase):
         doc = base.with_suffix('.kicad_pcb')
         raw = doc.read_bytes()
         files = {p.name:p.read_bytes() for p in (base.with_suffix('.kicad_sch'),base.with_suffix('.kicad_pro'))}
-        for change, reason in [('value','J1 has different values'),('link','Check symbol links for J1')]:
+        for change, reason in [('value','J1 has different values'),('link','Check symbol links for J1'),
+                               ('locator','mechanical hole or its footprint changed')]:
             capture = sexpr.parse(raw.decode())
             parts = sexpr.children(capture,'footprint')
             for fp in parts:
                 fp[2:2] = [sexpr.one(capture,k) for k in ('version','generator','generator_version')]
             if change=='value':
                 next(p for p in sexpr.children(parts[0],'property') if sexpr.unquote(p[1])=='Value')[2] = '"Changed"'
+            elif change=='locator':
+                parts[0].append(sexpr.parse(f'(pad "" np_thru_hole circle (at 0 4)(size 1 1)'
+                                            f'(drill 1)(layers "*.Cu" "*.Mask")(uuid "{uid(71)}"))'))
             else:
                 sexpr.one(parts[0],'path')[1] = sexpr.one(parts[1],'path')[1]
             live = sexpr.dump(capture).encode()

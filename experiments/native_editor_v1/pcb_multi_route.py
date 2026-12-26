@@ -113,7 +113,7 @@ def _groups(value, objects):
     # One isolated land has no connection to search. Still require its
     # exact membership below and retain the entire object as an obstacle.
     # Count even a single pad when its net includes a track or via.
-    population = Counter(o.net for o in objects.values())
+    population = Counter(o.net for o in objects.values() if o.kind != 'locator')
     if hold := _population_hold(population):
         raise REFUSE(hold)
     for net, partitions in value.items():
@@ -712,6 +712,21 @@ def _routing_faces(groups, objects):
     return faces
 
 
+def _locator_records(board):
+    """Bind non-plated obstacles to their owners and local positions independently of the net graph."""
+    result = {}
+    for fp in sx.children(board, 'footprint'):
+        for pad in sx.children(fp, 'pad'):
+            if pad[2] != 'np_thru_hole':
+                continue
+            uid = route.pcb._value(pad, 'uuid')
+            if uid in result:
+                raise REFUSE('Two mechanical holes have the same identity. Check them in KiCad.')
+            result[uid] = (route.pcb._value(fp, 'uuid'), sx.one(fp,'layer'), sx.one(fp,'at'),
+                           sx.one(fp,'clearance'), pad)
+    return result
+
+
 def _geometry(board, project, ctx, *, outline=None, outer=False):
     from . import footprint_placement as place
     side = ctx['layer']
@@ -732,8 +747,8 @@ def _geometry(board, project, ctx, *, outline=None, outer=False):
     objects, ids = route._contacts(board, {'layer': side, 'net': None}, track_areas=sx.children(board, 'zone'))
     if len(objects) > MAX_OBJECTS or any(o.kind not in ('track', 'via', 'pad') for o in objects.values()):
         raise REFUSE('Auto-route supports retained straight tracks, ordinary through vias and centered pads within its routing limit.')
-    if any(uid not in ids or uid == '00000000-0000-0000-0000-000000000000' or not obj.net for uid, obj in objects.items()):
-        raise REFUSE('Each pad, track and via needs a named net and a unique object identity.')
+    if any(uid not in ids or uid == '00000000-0000-0000-0000-000000000000' for uid in objects):
+        raise REFUSE('Each pad, track and via needs a unique object identity.')
     width = max(ctx['width_iu'], ctx['min_width_iu'])
     half = (width + 1) // 2
     gap = max(ctx['clearance_iu'], ctx['min_clearance_iu'])
@@ -759,6 +774,14 @@ def _geometry(board, project, ctx, *, outline=None, outer=False):
     for fp in sx.children(board, 'footprint'):
         for pad in sx.children(fp, 'pad'):
             uid = route.pcb._value(pad, 'uuid')
+            if pad[2] == 'np_thru_hole':
+                box = route._locator_box(fp, pad, half, gap, hole, rules)
+                center = route._anchor_position(fp, pad)
+                objects[uid] = replace(objects[uid], kind='locator', points=(center,))
+                # Both faces, including the expanded land and drill envelope
+                # used by _solve_via. Never a candidate entry point.
+                obstacles.append(Obstacle(box, uid, ''))
+                continue
             pad_layers = {sx.unquote(x) for x in sx.one(pad, 'layers', [])[1:]}
             box = route._pad_obstacle(fp, pad, half, gap, hole, both_faces=True)
             if box is None:
@@ -798,13 +821,16 @@ def _geometry(board, project, ctx, *, outline=None, outer=False):
             obstacles.append(_track_wall(a, b, half + gap + (old_width + 1) // 2, uid, objects[uid].net))
     if any(not obj.points for obj in objects.values()):
         raise REFUSE('Some retained copper is outside the supported board tracks, through vias and footprint pads.')
+    if any(not obj.net for obj in objects.values() if obj.kind != 'locator'):
+        raise REFUSE('Each copper pad, track and via needs a named net. Only verified mechanical holes can be unassigned.')
     if ctx['scope'] == 'selected_net' and any(uid not in objects or objects[uid].kind not in ('pad', 'track')
             or objects[uid].net != ctx['nets'][0] for uid in ctx['selection']):
         raise REFUSE('Select pads or tracks on one net before requesting a selected-net route.')
     if selected_back and objects[ctx['selection'][0]].kind != 'pad':
         raise REFUSE('Select a pad on the net to connect on B.Cu.')
     groups = _groups(ctx['pad_groups'], objects)
-    if any(obj.net not in groups for obj in objects.values()) or any(net not in groups for net in ctx['nets']):
+    if (any(obj.net not in groups for obj in objects.values() if obj.kind != 'locator')
+            or any(net not in groups for net in ctx['nets'])):
         raise REFUSE('Every retained net needs a captured pad group. Inspect disconnected copper before routing.')
     chosen = {net for net in (ctx['nets'] or groups) if len(groups[net]) > 1}
     drill = outer and ctx['allow_vias']
@@ -2230,6 +2256,8 @@ def check_route(job, project_files, board_name, captured, saved_pcb, request, *,
     if warning := transfer.routing_conflict(board, board_name, project_files):
         raise REFUSE(warning)
     _keep_original_areas(saved_board, board)
+    if _locator_records(saved_board) != _locator_records(board):
+        raise REFUSE('A mechanical hole or its footprint changed. Save and review the new placement before routing.')
     before = (sx.dump(board)+'\n').encode()
     project = validation._json(project_files[Path(board_name).with_suffix('.kicad_pro').name])
     route._rules(project, ctx)
@@ -2261,7 +2289,8 @@ def check_route(job, project_files, board_name, captured, saved_pcb, request, *,
     # and retain all ERC findings, including its project-ignored checks.
     erc = {}
     parts = transfer.read_parts(job/'schematic', project_files, board_name, cli, fresh, source_erc=erc)
-    rows, _ = transfer.census(board, parts)
+    locators = {uid for uid, item in objects.items() if item.kind == 'locator'}
+    rows, _ = transfer.census(board, parts, routing_locators=locators)
     if any(rows[k] for k in transfer.CATEGORIES):
         raise REFUSE('Resolve the PCB and schematic differences before routing.\n'+transfer.summary(rows))
     proposal = {}
@@ -2451,9 +2480,12 @@ def check_route(job, project_files, board_name, captured, saved_pcb, request, *,
             via_note += span
             summary += span
         findings['summary'] += '\n' + summary
+    holes_note = (f'\nUnassigned mounting holes or slots kept clear on both faces: {len(locators)}. '
+                  'Check fastener and enclosure clearance separately.' if locators else '')
     findings['details'] = ('Requested routing: '+(', '.join(ctx['nets']) or 'all missing connections')
                            +'\nChanged nets: '+', '.join(finished)
                            +'\n'+via_note+' Existing copper, footprint positions and design rules are preserved.'
+                           +holes_note
                            +'\n\nBoard check\n'+findings['details']
                            +'\n\nElectrical checks on the saved schematic\n'+sheet['details'])
     plan = dict(segments=segments, nets=finished, pad_groups=groups, protected_routes=tracks + vias,

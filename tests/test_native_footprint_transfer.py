@@ -289,6 +289,22 @@ class FirstBoardLabels(unittest.TestCase):
 
 
 class Transfer(unittest.TestCase):
+    def test_router_census_requires_the_exact_set_of_verified_locators(self):
+        board=sexpr.parse(BOARD)
+        fp=sexpr.one(board,'footprint')
+        fp.append(['path','"/aa"'])
+        hole=sexpr.parse('(pad "" np_thru_hole circle (at 3 4)(size 1 1)(drill 1)(layers "*.Cu" "*.Mask")(uuid "33"))')
+        fp.append(hole)
+        parts={'R1':PART}
+        self.assertTrue(transfer.census(board,parts)[0]['net_changes'])
+        changes,_=transfer.census(board,parts,routing_locators={'33'})
+        self.assertFalse(any(changes[k] for k in transfer.CATEGORIES))
+        with self.assertRaises(ValueError):
+            transfer.census(board,parts,routing_locators={'34'})
+        hole.append(['net','"SIG"'])
+        with self.assertRaises(ValueError):
+            transfer.census(board,parts,routing_locators={'33'})
+
     def test_all_distances_remeasured_from_actual_pad_coordinates(self):
         pads = {'IC1': {'1': [0, 0], '2': [100, 101]},
                 'C1': {'1': [3000000, 4000000]}, 'C2': {'2': [101, 103]}}

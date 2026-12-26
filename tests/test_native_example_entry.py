@@ -54,6 +54,22 @@ class NativeExampleEntry(unittest.TestCase):
         read_nets.return_value = native_nets, terminals
         self.assertEqual(entry.pcb_handoff(sheet, files, work), 'available')
         read_nets.assert_called_once()
+        tree = sexpr.parse(files[board].decode())
+        fp = sexpr.children(tree, 'footprint')[0]
+        locator = ('(pad "" np_thru_hole oval (at 3 0)(size 0.5 0.8)(drill oval 0.5 0.8)'
+                   '(layers "*.Cu" "*.Mask")(uuid "78003000-1234-4123-8123-400000000001"))')
+        fp.append(sexpr.parse(locator))
+        def handoff():
+            return entry.pcb_handoff(sheet, {**files,board:sexpr.dump(tree).encode()}, work)
+        self.assertEqual(handoff(),'available')
+        self.assertEqual(read_nets.call_count,2)
+        read_nets.reset_mock()
+        for old,new in [('(size','(net "KEEP")(size'),('0.5 0.8','0.6 0.8'),('""','"2"'),
+                        ('np_thru_hole','thru_hole'),('(size','(pintype "passive")(size')]:
+            fp[-1]=sexpr.parse(locator.replace(old,new,1))
+            with patch.object(entry.transfer,'read_parts',side_effect=ValueError('no transfer')),self.subTest(new=new):
+                self.assertNotEqual(handoff(),'available')
+        read_nets.assert_not_called()
         with patch.object(entry.transfer, 'sheet_parts', side_effect=ValueError('hierarchy parity: power definition schema differs')):
             held = entry.pcb_handoff(sheet, files, work)
             self.assertIn('inspection only', held)

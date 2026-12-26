@@ -343,6 +343,9 @@ struct COPPER_PARTITION
     // Also bind protected tracks and through vias to the pads they actually reach.
     std::map<std::string, std::vector<std::string>> terminals;
     int opens = 0;
+    // Owner, position, bore dimensions, slot and orientation. The full PCB
+    // comparison additionally binds the mask, clearances and other fields.
+    std::map<std::string, std::tuple<std::string, int, int, int, int, bool, double>> locators;
     bool operator==( const COPPER_PARTITION& ) const = default;
 };
 
@@ -366,8 +369,36 @@ inline COPPER_PARTITION PhysicalPartition( BOARD& board, size_t maximum, bool co
                  && objects.emplace( item->m_Uuid.AsStdString(), item ).second,
                  "Each pad, track and via needs a unique identity and a named net." );
     };
+    COPPER_PARTITION result;
     for( PAD* pad : pads )
-        registerItem( pad );
+    {
+        if( !combined || !pad || pad->GetAttribute() != PAD_ATTRIB::NPTH )
+        {
+            registerItem( pad );
+            continue;
+        }
+        // These still count against the object limit. The routing worker
+        // expands each drill on both faces and for new through-via sites.
+        const auto* owner = pad->GetParentFootprint();
+        const auto drill = pad->GetDrillSize();
+        const auto pos = pad->GetPosition();
+        const bool slot = pad->GetDrillShape() == PAD_DRILL_SHAPE::OBLONG;
+        Require( owner && owner->m_Uuid != niluuid && pad->GetBoard() == &board && pad->m_Uuid != niluuid
+                 && board.GetCachedItemById( pad->m_Uuid ) == pad && pad->GetNumber().empty()
+                 && pad->GetNetCode() == NETINFO_LIST::UNCONNECTED && pad->GetNetname().empty()
+                 && pad->Padstack().Mode() == PADSTACK::MODE::NORMAL && pad->IsNPTHWithNoCopper()
+                 && pad->GetOffset( F_Cu ) == VECTOR2I( 0, 0 ) && pad->GetSize( F_Cu ) == drill
+                 && pad->GetSecondaryDrillShape() == PAD_DRILL_SHAPE::UNDEFINED
+                 && pad->GetTertiaryDrillShape() == PAD_DRILL_SHAPE::UNDEFINED
+                 && drill.x > 0 && drill.y > 0
+                 && ( slot ? pad->GetShape( F_Cu ) == PAD_SHAPE::OVAL
+                           : pad->GetDrillShape() == PAD_DRILL_SHAPE::CIRCLE && drill.x == drill.y
+                             && pad->GetShape( F_Cu ) == PAD_SHAPE::CIRCLE )
+                 && result.locators.emplace( pad->m_Uuid.AsStdString(),
+                         std::make_tuple( owner->m_Uuid.AsStdString(), pos.x, pos.y, drill.x, drill.y,
+                                          slot, pad->GetOrientation().AsDegrees() ) ).second,
+                 "Check the mounting hole. Auto-route needs a centred round hole or slot without copper or a net." );
+    }
     for( PCB_TRACK* track : board.Tracks() )
     {
         if( track && track->Type() == PCB_VIA_T )
@@ -385,9 +416,9 @@ inline COPPER_PARTITION PhysicalPartition( BOARD& board, size_t maximum, bool co
         registerItem( track );
     }
 
-    COPPER_PARTITION result;
     for( PAD* pad : pads )
     {
+        if( result.locators.contains( pad->m_Uuid.AsStdString() ) ) continue;
         if( result.terminals.contains( pad->m_Uuid.AsStdString() ) )
             continue;
         std::set<std::string> members, terminals;
@@ -419,7 +450,7 @@ inline COPPER_PARTITION PhysicalPartition( BOARD& board, size_t maximum, bool co
                      "This preview cannot trace connections that depend on pours. Review them in KiCad." );
         }
     }
-    Require( objects.size() == result.terminals.size(),
+    Require( !result.pads.empty() && objects.size() == result.terminals.size(),
              "Some copper has no verified path to a pad through tracks and vias. Check for islands or paths through pours." );
     for( auto& [name, groups] : result.pads )
     {
@@ -438,7 +469,7 @@ inline COPPER_PARTITION PhysicalPartition( BOARD& board, size_t maximum, bool co
 inline bool VerifiedMerges( const COPPER_PARTITION& before, const COPPER_PARTITION& after,
                             const ROUTE& route, const std::vector<std::string>& selectedNets )
 {
-    if( !route.IsCombinedCopper() || before.pads.size() != after.pads.size()
+    if( !route.IsCombinedCopper() || before.pads.size() != after.pads.size() || before.locators != after.locators
         || before.opens != route.sourceOpens || after.opens != route.remainingOpens
         || after.pads != route.padGroups || selectedNets.size() > 1
         || ( !selectedNets.empty() && route.affectedNets != selectedNets )

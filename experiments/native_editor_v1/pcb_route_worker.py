@@ -4288,12 +4288,17 @@ def _retained_airwire_aliases(before, layer, residual_rows, objects, *, both_fac
             layers = {sexpr.unquote(x) for x in sexpr.one(pad, 'layers', [])[1:]}
             if not layers.intersection({layer, '*.Cu', 'F&B.Cu'}):
                 continue
+            uid = pcb._value(pad, 'uuid')
+            if both_faces and pad[2] == 'np_thru_hole' and uid in objects and objects[uid].kind == 'locator':
+                # Only the combined geometry pass classifies a no-copper
+                # locator. A coincident endpoint still precludes an alias.
+                pads_at[_anchor_position(fp, pad)].append(None)
+                continue
             # Count every possible physical contact, including pads absent from the report.
             try:
                 center = _pad_position(fp, pad, both_faces=both_faces)
             except REFUSE:
                 return {}  # An unsupported pad can make an apparently unique contact ambiguous.
-            uid = pcb._value(pad, 'uuid')
             item = reported.get(uid)
             label = None
             flashed = sexpr.one(pad, 'remove_unused_layers') in (None, ['remove_unused_layers', 'no'])

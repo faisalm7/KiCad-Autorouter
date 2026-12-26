@@ -221,9 +221,33 @@ BOOST_AUTO_TEST_CASE( CombinedRoutingProvesActualPadGroupsAndProtectedTracks )
     auto broken = after;
     broken.terminals.at( existing.uuid ) = { terminals[4] };
     BOOST_CHECK( !VerifiedMerges( before, broken, route, {} ) );
+    auto mount = std::make_unique<FOOTPRINT>( &board );
+    auto* slot = new PAD( mount.get() );
+    slot->SetAttribute( PAD_ATTRIB::NPTH );
+    slot->SetShape( PADSTACK::ALL_LAYERS, PAD_SHAPE::OVAL );
+    slot->SetDrillShape( PAD_DRILL_SHAPE::OBLONG );
+    slot->SetDrillSize( { 500000, 800000 } );
+    slot->SetSize( PADSTACK::ALL_LAYERS, slot->GetDrillSize() );
+    slot->SetPosition( { 16000000, 7000000 } );
+    mount->Add( slot );
+    board.Add( mount.release() );
+    BOOST_REQUIRE( board.BuildConnectivity() );
+    auto located = PhysicalPartition( board, 64, true );
+    BOOST_REQUIRE_EQUAL( located.locators.size(), 1 );
+    BOOST_CHECK( located.pads == after.pads && located.terminals == after.terminals );
+    BOOST_CHECK( !VerifiedMerges( before, located, route, {} ) );
+    auto original = before;
+    original.locators = located.locators;
+    BOOST_CHECK( VerifiedMerges( original, located, route, {} ) );
+    slot->SetPosition( { 16000001, 7000000 } );
+    BOOST_REQUIRE( board.BuildConnectivity() );
+    BOOST_CHECK( !VerifiedMerges( original, PhysicalPartition( board, 64, true ), route, {} ) );
+    slot->SetSize( PADSTACK::ALL_LAYERS, { 600000, 800000 } );
+    BOOST_CHECK_THROW( PhysicalPartition( board, 64, true ), CAPTURE_REFUSAL );
+    slot->SetSize( PADSTACK::ALL_LAYERS, slot->GetDrillSize() );
     track( signal, 4, 2, 4, 10 ); // actual cross-net contact with the protected ground trace
     BOOST_REQUIRE( board.BuildConnectivity() );
-    BOOST_CHECK_THROW( PhysicalPartition( board, 64 + route.segments.size() + 1 ), CAPTURE_REFUSAL );
+    BOOST_CHECK_THROW( PhysicalPartition( board, 64 + route.segments.size() + 1, true ), CAPTURE_REFUSAL );
 }
 
 BOOST_AUTO_TEST_CASE( SelectedGapWithRetainedTrackRequiresItsExactPhysicalMerge )

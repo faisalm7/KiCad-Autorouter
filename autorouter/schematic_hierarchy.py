@@ -376,7 +376,7 @@ def _symbols(trees, instances, paths, root_uuid, project, *, inspected_global_po
     return components, powers
 
 
-def _board(tree, components, *, four_layer_addition=False):
+def _board(tree, components, *, four_layer_addition=False, check_locator=None):
     version = sx.one(tree, 'version')
     if version not in (['version', '20241229'], ['version', '20260206']):
         _fail('board version unqualified')
@@ -423,13 +423,20 @@ def _board(tree, components, *, four_layer_addition=False):
             _fail('net ties remain unsupported')
         connected = set()
         for pad in sx.children(fp, 'pad'):
-            if len(pad) < 4 or pad[2] not in {'smd', 'thru_hole'}:
-                _fail('ordinary copper pad required')
-            pin = _pin(flat._atom(pad[1], 'pad number'))
             pad_id = flat._uuid(flat._single(pad, 'uuid'))
             if pad_id in uuids or len(uuids) > flat.MAX_TERMINALS + flat.MAX_COMPONENTS:
                 _fail('duplicate or excessive PCB UUID')
             uuids.add(pad_id)
+            # Only the saved editor handoff supplies a geometry check.
+            # Count the identity, never match a drill to a symbol terminal.
+            if check_locator is not None and not numeric and pad[1:3] == ['""','np_thru_hole']:
+                if (any(sx.children(pad,k) for k in ('net','pintype','pinfunction'))
+                        or check_locator(fp,pad) is not True):
+                    _fail('unverified mechanical hole')
+                continue
+            if len(pad) < 4 or pad[2] not in {'smd', 'thru_hole'}:
+                _fail('ordinary copper pad required')
+            pin = _pin(flat._atom(pad[1], 'pad number'))
             layers = _atoms(pad, 'layers')
             if not any(name.endswith('.Cu') for name in layers):
                 _fail('copper pad layer required')

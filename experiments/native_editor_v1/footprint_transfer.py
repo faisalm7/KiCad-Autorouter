@@ -516,7 +516,10 @@ def qualify_passive_value(reading, board, observations, source, board_name, *, s
         return
 
 
-def census(board, parts):
+def census(board, parts, *, routing_locators=frozenset()):
+    # Only the router passes identities, after capturing and comparing
+    # the actual hole geometry. Ordinary footprint transfer stays strict.
+    remaining = set(routing_locators)
     rows = {kind: [] for kind in (*CATEGORIES, 'retained_labels')}
     existing = {}
     expected_paths = {part['path']: ref for ref, part in parts.items()}
@@ -543,6 +546,11 @@ def census(board, parts):
         ids = set()
         for pad in sx.children(fp, 'pad'):
             pin = sx.unquote(pad[1])
+            if remaining and pad[1:3] == ['""', 'np_thru_hole'] and single(pad,'uuid') in remaining:
+                if any(sx.children(pad, key) for key in ('net','pinfunction','pintype')):
+                    raise ValueError(f'Check the unexpected electrical assignment on a mechanical hole in {ref}.')
+                remaining.remove(single(pad,'uuid'))
+                continue
             if pin in ids:
                 raise ValueError(f'{ref} has multiple pads numbered {pin}. Review those terminals in KiCad.')
             ids.add(pin)
@@ -564,6 +572,8 @@ def census(board, parts):
             if path in expected_paths:
                 rows['properties'].append(f'{ref}: existing link belongs to {expected_paths[path]}')
             rows['associations'].append(dict(reference=ref, uuid=single(fp,'uuid'), before=path, path=p['path']))
+    if remaining:
+        raise ValueError('Check which component owns each mechanical hole before routing.')
     rows['additions'] = sorted(parts.keys()-existing.keys())
     return rows, existing
 

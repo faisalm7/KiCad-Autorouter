@@ -321,6 +321,30 @@ def _saved_pad_nets(sheet, source, work, instances, symbols, power):
     return checked['source']['observation']
 
 
+def _handoff_terminals(tree, symbols, source, sheet):
+    """Only a saved terminal census. No placement, layer or routing authority."""
+    from autorouter import schematic_hierarchy, sexpr
+    from experiments.native_editor_v1 import pcb_multi_route as multi
+
+    rules = None
+    def check_locator(fp, pad):
+        # Validate the same centred, copper-free drill as the router. This
+        # read checks identity only. Actual trace and drill margins are
+        # computed on the current editor capture before any proposed edit.
+        nonlocal rules
+        if rules is None:
+            project = multi.validation._json(source[sheet.with_suffix('.kicad_pro').name])
+            rules = project['board']['design_settings']['rules']
+        multi.route._locator_box(fp, pad, 0, 0, 0, rules)
+        return True
+
+    four = False
+    if sexpr.one(tree, 'version') == ['version', '20260206']:
+        copper = multi._verified_stack(tree, {'20260206'})
+        four = len(copper) == 4
+    return schematic_hierarchy._board(tree, symbols, four_layer_addition=four, check_locator=check_locator)
+
+
 def pcb_handoff(sheet, source, work):
     """Check saved symbol instances, footprint and pad identities, and the actual schematic connections."""
     from experiments.native_editor_v1 import schematic_indicator as indicator
@@ -336,7 +360,7 @@ def pcb_handoff(sheet, source, work):
         values = {indicator.object_id(part): indicator.fields._properties(part).get('Value')
                   for part in placed}
         tree = indicator.fields._tree(source[board.name], 'saved PCB', 'kicad_pcb')
-        board_nets, board_pins, extra_pads = indicator.hierarchy._board(tree, symbols)
+        board_nets, board_pins, extra_pads = _handoff_terminals(tree, symbols, source, sheet)
         if extra_pads:
             return 'This PCB contains additional pads. Review their assignments in KiCad before switching.'
         for fp in indicator.sexpr.children(tree, 'footprint'):
