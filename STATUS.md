@@ -1,5 +1,7 @@
 # Current state
 
+[Current delivery boundary](evidence/native-live-connector-001.json) · The installed edition still predates the new inspections. The connector worker detected both swapped PCB labels on a controlled variant and retained electrical findings. Native build held for memory pressure. Preserve the unsent editor draft.
+
 [Power review](evidence/native-power-overview-001.json) · The saved motor controller exposes the three open U3 returns without a selection. BenchPod has 8 parts with exported power pins out of 427. U1 is unresolved. The installed app remains at 246. [First checks](evidence/native-project-first-001.json) · The motor controller points to the marked U3 returns. A simulated missing U3.9 assignment took priority. BenchPod pointed to assembly fields. Saved inputs, worker evidence only. [Part numbers](evidence/native-assembly-columns-001.json) · The 196 BenchPod holds include 109 empty records and 87 with a single matching manufacturer part number. Both alternate spellings of a conflicting number now stopped the manufacturing fixture.
 
 [Supply navigation](evidence/native-power-navigation-001.json) · Both local reviews identified U3 pads 23, 35 and 47. Three mismatch cases withheld navigation. Native buttons await compilation and installed checks.

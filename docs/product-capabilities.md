@@ -1,5 +1,7 @@
 # Copperpath from design brief to delivery
 
+[Check a wiring plan in the Schematic Editor](../evidence/native-live-connector-001.json) · In development. Ask “Check J2 against 1=/CANL, 2=/CANH, 3=GND” using the actual labels. Review discrepancies on the open drawing and the last saved board. Check the cable and mating face separately.
+
 [Start with a power review](../evidence/native-power-overview-001.json) · Development. In a PCB snapshot, ask “Check power connections”. Inspect the named pins and review coverage. Use “Find pad” when Copperpath confirms a matching board location. Ask “What powers U3?” using your own reference. Check intended supply and return connections against the device requirements before changing anything. Run ERC in KiCad. [Where should I start on this board?](../evidence/native-project-first-001.json) · In development for Inspect copper snapshot. Start with no selection. See the first issue among pin assignments, power findings and assembly fields. Details explains what was compared. Reopen after changes and run KiCad’s checks before editing. [Parts list](../evidence/native-assembly-columns-001.json) · Multiple manufacturer part number columns stay unverified. Check which ones contain values and confirm the ordering list. Copperpath’s standard BOM.csv omits manufacturer part numbers.
 
 [Supply navigation](../evidence/native-power-navigation-001.json) · In source, step through the first matched group of up to eight marked pads in the copper snapshot. Never alters copper. Installed interaction pending.

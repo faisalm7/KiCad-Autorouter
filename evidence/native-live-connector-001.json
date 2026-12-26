@@ -1,0 +1,30 @@
+{
+  "controls": "Local job dispatch with controlled worker, captured drawing different from saved, no edit or inference. Electrical reader controls for in-memory contact changes, role mismatch, unreadable board and conflicting labels. Retained inherited and disabled checks.",
+  "design": "Same unchanged motor controller as native-connector-intent-001.json. Replayed KiCad export and synthetic ERC. The board mismatch is an isolated in-memory control. No launch or new KiCad run.",
+  "limits": "Single root drawing, identified generic connectors. Electrical operation, actual harness orientation and live PCB buffers excluded. C++ compilation, installed editor and fresh KiCad read pending.",
+  "observations": {
+    "both": {
+      "seconds": 0.26922191699850373,
+      "summary": "J2 and J5 \u00b7 same nets on all 3 numbered pins\nSaved PCB \u00b7 these numbered pads agree. Trace continuity and the rest of each net are unchecked. GND also has 4 unnumbered through-hole pads.\n0 errors \u00b7 1 warning \u00b7 0 exclusions \u00b7 1 ERC check disabled in project"
+    },
+    "change": {
+      "seconds": 0.25588741700630635,
+      "summary": "J2 \u00b7 2 differences \u00b7 3 of 3 pins requested\nSchematic and saved PCB labels.\nCheck J2.1 \u00b7 requested /CANL \u00b7 schematic /CANL \u00b7 PCB /CANH\n0 errors \u00b7 1 warning \u00b7 0 exclusions \u00b7 1 ERC check disabled in project"
+    },
+    "first": {
+      "seconds": 0.2742318329983391,
+      "summary": "J2 \u00b7 Requested labels match \u00b7 3 of 3 pins requested\nSchematic and saved PCB labels.\n0 errors \u00b7 1 warning \u00b7 0 exclusions \u00b7 1 ERC check disabled in project"
+    },
+    "net": "d035de0ba25c0583a58e7dc49e5adfd77340079002b8181b4416a92ff54f576c",
+    "pcb": "486bb0f76e77c3dc194c8f430d244ea55befdbfe30299626ac48b54bf610b3cd",
+    "sheet": "bab53db3fd016b8e6b455b669d0c77e8c18478be6bc41c4bbeee31355e0a72c0"
+  },
+  "proof": {
+    "final.log": "7cf993006611077c7d0d4ed841cc1f95422281d089c3156e58a1a8a0a42390d1",
+    "replay.json": "d41169f0daaeb0a53d38556011e5780995f2093125c2e3dc11b1725790a8bbd6",
+    "replay.py": "cd3e869a9b36b4c0cc37835c3a859b90482e8b7a7031ea37433ccfdd980b4afa",
+    "scope.txt": "739d27cd4c5ffd01df06ca362f7800e0e96436a2af2ed5479f5765d822558976"
+  },
+  "scope": "One open schematic question to compare a cable plan without switching to the closed-project launcher. Reuse connector checks and project ERC. Read open sheet and optional saved PCB. Demonstrate active edit, stale symbol links, incompatible pinout, conflicting labels, missing board, mixed edit request, controlled transport and stock motor netlist replay. Do not infer electrical safety. Editor builds and fresh stock reads remain separate.",
+  "source": "eac95f545a7bb866ac16614083125ee5e99ac95d"
+}
