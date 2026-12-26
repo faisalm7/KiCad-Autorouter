@@ -1,0 +1,40 @@
+{
+  "controls": "Two and four copper layers, wrong command, wrong end pad, mismatched drill count, cancellation, terminal scope, blocked lands. Independent static review. Linked KiCad regression prepared for another open pair and retained trace.",
+  "exercise": "New controlled partial layout derived from the owned four-layer bridge fixture. The starting board omits the final In2.Cu return leg. Seven tracks, three through vias and both rule areas remain fixed. No changes to the earlier project.",
+  "limits": "Source and offline geometry only. Memory warning level 2 held KiCad before launch. No independent DRC, native delivery, GUI, application, Undo or release claim. Not general multilayer routing.",
+  "observation": "Offline two- and four-layer cut fixture. Initial refusal retained. Of five proposed return locations, four intersected the keepout and one touched the expanded pad envelope. With a certified front cut, retain feasible locations on the correct side and project additional sites along obstacle edges within the same five slots per side. Same 14-second search and full native policy.",
+  "proof": {
+    "batch.json": "68d0b7db50eb3297dc3182658e44f21df03fc6dc34e97ab6993d6b8e89dc1e8b",
+    "combined.log": "781628c99038601f32d5b92c3caf80eeb44a671d003fd6dbcdf95d99b785d796",
+    "fixture.log": "75b5fcbbce8bc848c4b1afadea51b3a4853294d04c48b86d5a4f1d9c47f15c89",
+    "plan.json": "86b4e3b0133e6dd3ee1467cc30a5d93aea680367a438f0205a7958789a2c202a",
+    "preview.json": "459be6d6b8e039fec9aa094a731e45998f47f4cd71fcff09fcf3ab971220b4ba",
+    "revised.log": "089d0839d954b9a44fdc2dd1b8565fcc1fa1a84d3c547561f4019d04b6674324",
+    "scope.txt": "f5503b8ed7e7736f4e71e6d72bb542d2fbbe9caa9789c5c768dbe683ef128507",
+    "why.json": "70e3e3dff09430978d0a902537bf73f11a4e903f92e92255d1ca85c704cf6eb2"
+  },
+  "question": "Can a selected, isolated front pair bridge an obstacle while another net remains open? Explicit choice only. Preserve the all-board and single-via command boundaries.",
+  "result": {
+    "before": 2,
+    "input_pins": {
+      "Breakout.kicad_pcb": "00e0e4b1d505ed46c54c96f52bee5d9776583a51d869882b764f482f7125182a",
+      "Breakout.kicad_pro": "51881811f8675ba8f5edddd3db8002fdc4007f948bf7c2a8b2b9365cdb762233",
+      "Breakout.kicad_sch": "6bed43b6715225e5bdba8a044be4788435ae9b308919764816609429a2796292"
+    },
+    "new_segments": 9,
+    "projected_open": 1,
+    "requested": "/LINE",
+    "untouched": "/RETURN",
+    "via_centres_nm": [
+      [
+        33175000,
+        24000000
+      ],
+      [
+        41175000,
+        25000000
+      ]
+    ]
+  },
+  "source": "41b0c4c8596ea648de6b244058d28f3ecc38c15b"
+}

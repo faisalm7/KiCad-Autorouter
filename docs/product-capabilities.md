@@ -10,6 +10,8 @@
 
 [Check drawn widths](../evidence/native-trace-floor-001.json) · Worker verified. With a pad or track selected, ask “Do any traces on this net fall below 300 µm?” The answer includes layers, counts and a narrowest starting point when below the requested limit. Check current capacity, actual rules and fabrication data separately. Editor verification pending.
 
+[Bridge selected front pads](../evidence/native-selected-bridge-001.json) · In development. Select one of two isolated surface pads on a net without copper. Review both through holes and the rear path before applying. Other connections can stay open. A failed front route never permits drilling. Offline geometry passed, native validation pending.
+
 [Follow a ferrite bead](../evidence/native-ferrite-path-001.json) · In development. Ask “What powers U3?” with your device reference. A verified ferrite can reveal a possible source on a different net. Details keep the connectors and unknown contacts. Confirm the fitted part, voltage drop and actual drive.
 
 [Route around a hole](../evidence/native-locator-clearance-001.json) · Development. Select a pad with one open connection and use Finish gaps on the intended outer layer. The planner can test a short alternate path around a non-plated locating hole or slot. Check the space needed by mounting hardware separately.
