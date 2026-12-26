@@ -154,7 +154,7 @@ def assembly_review(index, tree, baseline):
     if not exported:
         return '', []
     def inventory(board):
-        if sx.children(board, 'variant'):
+        if sx.children(board, 'variant') or sx.children(board, 'variants'):
             raise ValueError
         result, seen, anonymous = {}, set(), {}
         identities = None
@@ -271,6 +271,41 @@ def assembly_review(index, tree, baseline):
     if rows:
         rows.append('Default assembly only. Compared fields on matching references, paths and packages. Check project ownership separately.')
     return headline, rows
+
+
+def position_review(index, tree, baseline):
+    """Explain the board-side filter. No external position file is read or approved here."""
+    from .fabrication_readback import _position_targets
+    try:
+        expected, exclusions = _position_targets(baseline)
+        if (expected, exclusions) != _position_targets(tree):
+            return 'The position list changed. Reopen the saved PCB before comparing parts.', []
+    except (ValueError, TypeError, KeyError, IndexError, AttributeError) as error:
+        why = str(error) if isinstance(error, ValueError) else 'Check the footprint fields in KiCad.'
+        return 'Position list unavailable. ' + why, []
+    if not expected and not exclusions:
+        return 'This PCB has no footprints to place.', []
+    top = sum(row[-1] == 'top' for row in expected.values())
+    omitted = sum(map(len, exclusions.values()))
+    heading = f'{len(expected)} eligible · {top} top, {len(expected)-top} bottom. {omitted} omitted.'
+    rows = ['Board settings only. This predicts the default SMD list. No file was opened or generated.']
+    for reason, refs in exclusions.items():
+        rows.append(f"{reason[0].upper()+reason[1:]} ({len(refs)}) · {', '.join(refs)}")
+    uncertain = exclusions.get('no SMD footprint flag', [])
+    if uncertain:
+        heading += ' Check the mounting type on ' + ', '.join(uncertain[:3]) + (', and others.' if len(uncertain)>3 else '.')
+    if expected:
+        rows.append('Included references · ' + ', '.join(sorted(expected)))
+    if index and index.get('assembly'):
+        warning, details = assembly_review(index, tree, baseline)
+        if warning:
+            heading += ' ' + warning
+        rows.extend(details)
+    else:
+        rows.append('Schematic assembly flags and BOM membership are unverified.')
+    rows.append('Review through-hole and mixed packages separately with the assembler. '
+                'Verify pin 1, pickup centres and rotations before ordering.')
+    return heading, rows
 
 
 def order_review(index, tree, baseline):

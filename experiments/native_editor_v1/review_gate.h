@@ -722,12 +722,19 @@ inline constexpr char PCB_RAIL_SETTING[] = "Explain the selected voltage setting
 inline constexpr char PCB_NET_LINKS[] = "Check selected net assignments";
 inline constexpr char PCB_PIN_SHEETS[] = "Locate selected pad in saved sheets";
 
+inline constexpr char PCB_POSITION_SCOPE[] = "Check SMD position exclusions";
 inline constexpr char PCB_ASSEMBLY_REVIEW[] = "Compare saved assembly fields";
 
 inline std::string SnapshotQuestion( const std::string& request )
 {
     if( request.size() > 128 ) return {};
     const auto phrase = LocalRequestPhrase( request );
+    if( phrase == "check smd position exclusions" || phrase == "which parts are excluded from pick and place"
+        || phrase == "which parts are omitted from the position file"
+        || phrase == "which components are missing from the placement file"
+        || phrase == "what gets left out of pick and place" || phrase == "check pick and place"
+        || phrase == "what goes into the smd position file" )
+        return PCB_POSITION_SCOPE;
     if( phrase == "check parts before ordering" || phrase == "what should i check before ordering parts"
         || phrase == "do the board and schematic agree on part values"
         || phrase == "do the pcb and schematic values match"

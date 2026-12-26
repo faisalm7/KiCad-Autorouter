@@ -5755,6 +5755,7 @@ private:
                                  : !TrackQuestion( dispatched.at( "message" ).get_ref<const std::string&>() ).empty() ? wxS( "Track spacing" )
                                  : dispatched.at( "message" ) == PCB_BYPASS_REVIEW ? wxS( "Bypass geometry · PCB only" )
                                  : dispatched.at( "message" ) == PCB_RAIL_SETTING ? wxS( "Saved voltage setting" )
+                                 : dispatched.at( "message" ) == PCB_POSITION_SCOPE ? wxS( "SMD positions · saved PCB" )
                                  : dispatched.at( "message" ) == PCB_ASSEMBLY_REVIEW ? wxS( "Parts review · saved project" )
                                  : dispatched.at( "message" ) == PCB_NET_LINKS ? wxS( "Saved pin assignments" )
                                  : dispatched.at( "message" ) == PCB_PIN_SHEETS ? wxS( "Saved schematic sheets" )

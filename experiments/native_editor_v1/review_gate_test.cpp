@@ -71,6 +71,11 @@ int main()
     for( const auto* prompt : { "Move this pad to the other sheet", "Which sheet is this pin on and reroute it",
                                 "Don't check which sheet this pin is on", "Which sheet is U3 on?" } )
         assert( !IsPcbNetInspectionRequest( prompt ) );
+    for( const auto* prompt : { "What gets left out of pick and place?", "Check SMD position exclusions",
+                                "Which components are missing from the placement file?" } )
+        assert( IsPcbNetInspectionRequest( prompt ) && SnapshotQuestion( prompt ) == PCB_POSITION_SCOPE );
+    assert( SnapshotQuestion( "Check pick and place then order parts" ).empty() );
+    assert( SnapshotQuestion( "Do not check pick and place" ).empty() );
     for( const auto* prompt : { "Do the board and schematic agree on part values?",
                                 "What should I check before ordering parts?", "Please check parts before ordering.",
                                 "Could you compare the schematic and PCB values?" } )

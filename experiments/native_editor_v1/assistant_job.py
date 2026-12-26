@@ -1036,11 +1036,13 @@ def _run(job, config, document, lane, worker_python, *, stock_cli):
                     older = index and (index.get('older_root_only') or index.get('older_contact_paths'))
                     if older and request['message'] not in (native_intent.PIN_SHEETS,native_intent.NET_LINKS,'Inspect the selected net'):
                         index = None  # Only the contact comparison supports these files.
-                    if request['message'] == native_intent.ASSEMBLY_REVIEW:
+                    if request['message'] in (native_intent.ASSEMBLY_REVIEW, native_intent.POSITION_SCOPE):
                         # Keep the selection and its capture binding. The question concerns
                         # every part, so do not bury the answer under selected track lengths.
                         baseline = sexpr.parse(saved_inputs()[document.name].decode())
-                        decision['summary'], decision['facts'] = signal_links.order_review(index, tree, baseline)
+                        review = (signal_links.position_review if request['message'] == native_intent.POSITION_SCOPE
+                                  else signal_links.order_review)
+                        decision['summary'], decision['facts'] = review(index, tree, baseline)
                         return publish(dict(result, provider='local', decision=decision,
                                             metrics=dict(request_count=0, cost_nano_usd=0, transport='local')))
                     if request['message'] == native_intent.PIN_SHEETS:

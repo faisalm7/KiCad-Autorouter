@@ -2637,6 +2637,44 @@ class ControlledAssistantJob(unittest.TestCase):
                 self.step('inspect', message)
             self.assertFalse((self.jobs/f'{self.job_number:032x}'/'checked-result.json').exists())
 
+    def test_position_scope_binds_an_unchanged_snapshot_and_never_creates_an_order(self):
+        from experiments.native_editor_v1 import signal_links as links
+        self.select_test_net()
+        self.operation = native.NET_INFO
+        from tests.test_native_pcb_route_worker import uid
+        fp = f'''(footprint "Device:X" (uuid "{uid(5)}") (attr smd) (layer "F.Cu") (at 2 3 90)
+            (property "Reference" "C6") (property "Value" "100n")
+            (pad "1" smd rect (at 0 0) (size 1 1) (layers "F.Cu") (uuid "{uid(6)}")))'''.encode()
+        self.board = self.board[:-1]+fp+b')'
+        self.document.write_bytes(self.board)
+        self.hashes = installed_worker.source_pins(installed_worker.source_files(self.document, net_reading=True))
+        self.config.update(net_reading_only=True, saved_sha256=self.hashes, signal_snapshot=None)
+        (self.root/'unused-engineering-lane').touch(mode=0o600)
+        with patch.object(assistant_job.resources, 'measure',return_value={'passed':True}):
+            _, packet = self.step('inspect',native.POSITION_SCOPE)
+            decision = packet['decision']
+            self.assertEqual(packet['metrics']['request_count'],0)
+            self.assertIn("1 eligible",decision['summary'])
+            self.assertIn("BOM membership are unverified",str(decision['facts']))
+            self.assertIsNone(decision['command'])
+            self.assertFalse(decision['requires_editor_approval'])
+            original = links.position_review
+            for change in ('cancel','snapshot.kicad_pcb'):
+                folder = self.jobs/f'{self.job_number+1:032x}'
+                def interrupt(*args):
+                    reading = original(*args)
+                    (folder/change).write_bytes(b'changed')
+                    return reading
+                with patch.object(links,'position_review',side_effect=interrupt), self.assertRaisesRegex(ValueError,'changed'):
+                    self.step('inspect',native.POSITION_SCOPE)
+                self.assertFalse((folder/'checked-result.json').exists())
+        saved = links.sx.parse(self.board.decode())
+        for before,after in [('attr smd','attr smd dnp'),('2 3 90','2 3 -90'),('C6','C7'),('100n','10n')]:
+            changed = links.sx.parse(self.board.decode().replace(before,after))
+            held,notes = links.position_review(None,changed,saved)
+            self.assertIn("changed",held)
+            self.assertFalse(notes)
+
     def test_large_board_net_reader_separates_local_inspection_from_all_other_jobs(self):
         from experiments.native_editor_v1 import installed_entry as entry
         self.select_test_net()
