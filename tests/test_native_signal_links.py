@@ -19,6 +19,32 @@ def footprint(n, net, shared=''):
 
 
 class SignalLinks(unittest.TestCase):
+    def test_older_root_requires_full_pin_paths_and_matching_pad_ids_in_both_encodings(self):
+        index=dict(older_root_only=True,nets={'S':[['U1','1']]},unresolved=[],
+                   components={'U1':dict(path='/'+uid(1),sheet='/',file='A.kicad_sch',pins=['1'],footprint='Demo:Land')})
+        current = '(kicad_pcb(version 20260206)'+footprint(1,'S').replace('(sheetname "/")','')+')'
+        old = (current.replace('20260206','20221018').replace('(uuid','(tstamp')
+               .replace('property "Reference"','fp_text reference').replace('(sheetfile "A.kicad_sch")',''))
+        def check(before=old,after=current):
+            return ' '.join(links.compare(index,sx.parse(after),sx.parse(before),'S'))
+        self.assertIn('1 terminal agrees',check())
+        for before in (old.replace('20221018','20230201'), old.replace(uid(1),uid(3)),
+                       old.replace(uid(201),uid(44)),old.replace(uid(101),uid(201)),
+                       old.replace('U1','U2'),old.replace('Demo:Land','ABC:Land'),
+                       old[:-1]+f'(segment(tstamp "{uid(201)}")))',
+                       old.replace('(pad', '(pad "1" (net "X")) (pad'),
+                       old.replace('(pad','(property "Reference" "U1")(pad')):
+            self.assertNotIn('terminal agrees',check(before=before))
+        for after in (current.replace('A.kicad_sch','B.kicad_sch'), current.replace(uid(101),uid(42)),
+                      current.replace('(pad', '(sheetname "/Else/")(pad'), current.replace('20260206','20250513')):
+            self.assertNotIn('terminal agrees',check(after=after))
+        root = sx.parse(f'(kicad_sch (sheet(uuid "{uid(55)}"))(symbol(uuid "{uid(1)}")))')
+        self.assertTrue(links._unique_root_links(root,'A.kicad_sch',index['components']))
+        root.append(sx.parse(f'(wire(uuid "{uid(1)}"))'))
+        self.assertFalse(links._unique_root_links(root,'A.kicad_sch',index['components']))
+        index.pop('older_root_only')
+        self.assertNotIn('terminal agrees',check())
+
     def test_fit_annotation_is_a_hold_not_a_kicad_exclusion(self):
         for name in ('JLC_DNF',' DnP ','not fitted'):
             self.assertTrue(links._uncertain_fit(sx.parse(f'(symbol(property "{name}" "yes"))')))
@@ -619,6 +645,15 @@ class SignalLinks(unittest.TestCase):
             child.write_text(f'(kicad_sch (version 20250114)(uuid "{uid(3)}"))')
             raw = (template % '').encode()
             self.assertEqual(len(links._capture(root, raw)[1][1]), 2)
+            older = raw.replace(b'20250114',b'20230121')
+            with self.assertRaises(ValueError):
+                links._capture(root,older,copper_snapshot=True)
+            original = child.read_bytes()
+            child.write_bytes(original.replace(b'20250114',b'20230121'))
+            with self.assertRaises(ValueError):
+                links._capture(root,older)
+            self.assertEqual(len(links._capture(root,older,copper_snapshot=True)[1][1]),2)
+            child.write_bytes(original)
             larger = raw.ljust(links.check.SHEET_LIMIT + 1)
             self.assertEqual(len(links._capture(root, larger)[1][1]), 2)
             with self.assertRaises(ValueError):

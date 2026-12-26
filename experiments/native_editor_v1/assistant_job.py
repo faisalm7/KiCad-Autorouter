@@ -1010,6 +1010,9 @@ def _run(job, config, document, lane, worker_python, *, stock_cli):
                                 raise native_action.SelectionRefusal(signal_links.UNAVAILABLE)
                             evidence_pins[session/'signals'/name] = (MAX_REVIEW, pin)
                         current()
+                    older = index and index.get('older_root_only')
+                    if older and request['message'] not in (native_intent.PIN_SHEETS,native_intent.NET_LINKS,'Inspect the selected net'):
+                        index = None  # Only the root contact comparison supports these files.
                     if request['message'] == native_intent.ASSEMBLY_REVIEW:
                         # Keep the selection and its capture binding. The question concerns
                         # every part, so do not bury the answer under selected track lengths.
@@ -1027,8 +1030,12 @@ def _run(job, config, document, lane, worker_python, *, stock_cli):
                             net = decision['parameters']['net']
                             pages = signal_links.compare(index, tree, baseline, net,
                                                          locate_pad=request['identity']['target'])
-                            hold, pins = signal_links.project_pins(index, tree, baseline)
-                            warning, assembly = signal_links.assembly_review(index, tree, baseline)
+                            if older:
+                                hold, pins = '', []
+                                warning, assembly = 'Older design. Board-wide and assembly checks unavailable.', []
+                            else:
+                                hold, pins = signal_links.project_pins(index, tree, baseline)
+                                warning, assembly = signal_links.assembly_review(index, tree, baseline)
                             decision['facts'][:0] = [*pages, *pins, *assembly]
                             decision['summary'] = '\n'.join(row for row in (
                                 pages[0], 'Opening snapshot · reopen to refresh. Copper continuity unchecked.',
@@ -1042,6 +1049,9 @@ def _run(job, config, document, lane, worker_python, *, stock_cli):
                             return [signal_links.UNAVAILABLE]
                         net = decision['parameters']['net']
                         selected_rows = signal_links.compare(index, tree, baseline, net)
+                        if older:
+                            highlights.append('Older design · '+selected_rows[0])
+                            return selected_rows
                         compare_pins = request['message'] == native_intent.NET_LINKS
                         attention, pin_notes = signal_links.project_pins(index, tree, baseline, focus=net if compare_pins else None)
                         if attention:

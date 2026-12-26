@@ -24,16 +24,19 @@ def check_member(name, *, drawing=False):
     return hierarchy._relative(name)
 
 
-def _capture(sheet, raw):
+def _capture(sheet, raw, *, copper_snapshot=False):
     """No directory traversal, variable expansion, library lookup or link following."""
     if len(raw) > check.OUTPUT_LIMIT or '/' in str(check_member(sheet.name)):
         raise ValueError(UNAVAILABLE)
     sheets, trees = {sheet.name: raw}, {}
     names = {sheet.name.casefold()}
+    versions = ('20250114','20250610','20260306')
     while len(trees) < len(sheets):
         name = next(k for k in sheets if k not in trees)
         tree = sx.parse(sheets[name].decode())
-        if (tree[:1] != ['kicad_sch'] or single(tree, 'version') not in ('20250114', '20250610', '20260306')
+        if copper_snapshot and not trees and sx.one(tree,'version')==['version','20230121']:
+            versions = ('20230121',)  # Read-only export. Never mix generations in this hierarchy.
+        if (tree[:1] != ['kicad_sch'] or single(tree, 'version') not in versions
                 or sx.children(tree, 'variant')):
             raise ValueError(UNAVAILABLE)
         trees[name] = tree
@@ -767,7 +770,7 @@ def freeze(session, board, files, cli, child_pins):
     sheet = board.with_suffix('.kicad_sch')
     project = board.with_suffix('.kicad_pro').name
     try:
-        source, closure = _capture(sheet, files[sheet.name])
+        source, closure = _capture(sheet, files[sheet.name], copper_snapshot=True)
     except (ValueError, LookupError, TypeError, OSError, RecursionError):
         return None
 
@@ -795,6 +798,13 @@ def freeze(session, board, files, cli, child_pins):
     current()
     if result is None:
         return None
+    if single(closure[0][sheet.name],'version')=='20230121':
+        root_links = {r:c for r,c in result['components'].items() if c['sheet']=='/'}
+        if not root_links or not _unique_root_links(closure[0][sheet.name],sheet.name,root_links):
+            return None
+        # Do not offer assembly, setting, edit or paired-board evidence.
+        result = {k:result[k] for k in ('nets','components','unresolved','project_issues','sheets')}
+        result['older_root_only'] = True
     result.update(files={k:check.digest(v) for k,v in files.items()},
                   evidence={**artifacts, **{'source/' + k:check.digest(v) for k,v in inputs.items()}})
     raw = check._json(result)
@@ -922,6 +932,11 @@ def _verified_root_paths(root, filename, components):
     """Only an unambiguous one-sheet export may be compared without redundant sheet labels."""
     if not components or sx.children(root, 'sheet') or sx.children(root, 'variant'):
         return False
+    return _unique_root_links(root,filename,components)
+
+
+def _unique_root_links(root, filename, components):
+    """Count all UUIDs on the page, including wires and pins of unrelated symbols."""
     identities = _identities(root)
     for entry in components.values():
         path = entry['path']
@@ -1498,6 +1513,59 @@ def _pad_pages(components, actual, selected):
     return [summary, *rows]
 
 
+def _older_root_members(board, components, net, *, original):
+    """KiCad 7 source versus 10 snapshot. Pure pad census, no rewrites or PCB authority."""
+    from . import pcb_route_worker as route
+    version, key, other = (('20221018','tstamp','uuid') if original else ('20260206','uuid','tstamp'))
+    if board[:1]!=['kicad_pcb'] or single(board,'version')!=version or sx.children(board,'variant'):
+        raise ValueError(UNAVAILABLE)
+    codes = route._net_codes(board)
+    ids = Counter(sx.unquote(row[1]).lower() for row in route._walk(board)
+                  if len(row)==2 and row[0] in (key,other) and isinstance(row[1],str))
+    def identity(node):
+        uid = hierarchy.flat._uuid(single(node,key))
+        if sx.children(node,other) or not uuid.UUID(uid).int or ids[uid.lower()]!=1:
+            raise ValueError(UNAVAILABLE)
+        return uid
+
+    fps = sx.children(board,'footprint')
+    paths = Counter(single(fp,'path').casefold() for fp in fps if sx.one(fp,'path'))
+    seen, result = set(), {}
+    for fp in fps:
+        pads = sx.children(fp,'pad')
+        if not pads and not sx.one(fp,'path'):
+            continue  # Artwork cannot contribute a numbered contact to this net.
+        refs = [sx.unquote(r[2]) for r in sx.children(fp,'fp_text') if r[1]=='reference']
+        props = [sx.unquote(r[2]) for r in sx.children(fp,'property') if sx.unquote(r[1]).casefold()=='reference']
+        if (props if original else refs):
+            raise ValueError(UNAVAILABLE)
+        ref, = refs if original else props
+        if not ref or ref.casefold() in seen:
+            raise ValueError(UNAVAILABLE)
+        seen.add(ref.casefold())
+        lands = defaultdict(list)
+        for pad in pads:
+            lands[sx.unquote(pad[1])].append((route._net_assignment(pad,codes)[0],pad))
+        if not any(name==net for group in lands.values() for name,_ in group):
+            continue
+        part = components[ref]
+        link = single(fp,'path')
+        if (not _root_package(fp,part) or link!=part['path'] or paths[link.casefold()]!=1
+                or link.count('/')!=1 or not link.startswith('/') or sx.unquote(fp[1])!=part['footprint']
+                or (sx.one(fp,'sheetname') and single(fp,'sheetname')!='/')
+                or (sx.one(fp,'sheetfile') and single(fp,'sheetfile')!=part['file'])):
+            raise ValueError(UNAVAILABLE)
+        owner = identity(fp)
+        for pin,group in lands.items():
+            if any(name==net for name,_ in group):
+                if not pin or any(name!=net for name,_ in group):
+                    raise ValueError(UNAVAILABLE)
+                result[ref,pin] = owner, sorted(identity(pad) for _,pad in group)
+    if not result:
+        raise ValueError(UNAVAILABLE)
+    return result
+
+
 def compare(index, tree, baseline, net, *, locate_pad=None):
     """Report only exact membership. An identical terminal set does not confer net-name equality."""
     def labels(keys):
@@ -1527,9 +1595,14 @@ def compare(index, tree, baseline, net, *, locate_pad=None):
         rows.append('Saved KiCad netlist only · ' + show(saved) + '. No PCB pin match confirmed.')
         return rows
     try:
-        root_paths = _root_comparison(index, tree, baseline)
-        actual = _member_sets(tree, {net}, index['components'], root_paths=root_paths)[net]
-        if actual != _member_sets(baseline, {net}, index['components'], root_paths=root_paths)[net]:
+        older = index.get('older_root_only')
+        root_paths = not older and _root_comparison(index, tree, baseline)
+        def members_of(board, original):
+            if older:
+                return _older_root_members(board,index['components'],net,original=original)
+            return _member_sets(board,{net},index['components'],root_paths=root_paths)[net]
+        actual = members_of(tree,False)
+        if actual != members_of(baseline,True):
             return ['This net’s pads changed after opening. Check the PCB before comparing to the snapshot.']
     except AmbiguousPad as error:
         return [str(error)]
@@ -1553,6 +1626,9 @@ def compare(index, tree, baseline, net, *, locate_pad=None):
     count = sum(len(pads) for _, pads in actual.values())
     terminals = '1 terminal agrees' if len(members) == 1 else f'all {len(members)} terminals agree'
     pages = [] if locate_pad is None else _pad_pages(index['components'], actual, locate_pad)
+    if older:
+        return [*pages, f'Root sheet · {terminals} across {count} assigned pad{"s" if count!=1 else ""}.',
+                'Compared symbol paths and original pad IDs. Project libraries and continuity unchecked.']
     if root_paths:
         pages.append('Root sheet matched by symbol IDs and footprints. PCB sheet labels are absent.')
     return [*pages, f'Snapshot netlist · {terminals} across {count} assigned pad{"s" if count != 1 else ""}.',
