@@ -1278,6 +1278,13 @@ public:
             } );
         }
         auto* tools = new wxBoxSizer( wxHORIZONTAL );
+        if( m_netReader && wxGetEnv( wxS( "COPPERPATH_NATIVE_COPPER_SNAPSHOT" ), nullptr ) )
+        {
+            m_inspect = new wxButton( this, wxID_ANY, wxS( "Inspect…" ), wxDefaultPosition, wxDefaultSize, wxBU_EXACTFIT );
+            m_inspect->SetToolTip( wxS( "Local checks on the saved design. Select a pad for part questions. Your draft stays here." ) );
+            tools->Add( m_inspect, 0, wxALIGN_CENTER_VERTICAL | wxRIGHT, FromDIP( 4 ) );
+            m_inspect->Bind( wxEVT_BUTTON, [this]( wxCommandEvent& ){ ChooseInspection(); } );
+        }
         m_options = new wxButton( this, wxID_ANY, wxS( "Move controls…" ), wxDefaultPosition,
                                   wxDefaultSize, wxBU_EXACTFIT );
         m_options->SetToolTip( wxS( "Choose a move using direction and distance" ) );
@@ -1816,9 +1823,15 @@ public:
     }
 
     void SetContext( const wxString& project, const wxString& selected, const wxString& routeNet = {},
-                     bool resistor = false, bool movableSchematicReference = false, bool selectedVia = false )
+                     bool resistor = false, bool movableSchematicReference = false, bool selectedVia = false,
+                     const wxString& padId = {} )
     {
         // The editor calls this when the document or the selected target changes.
+        if( m_inspect )
+        {
+            m_snapshotPad = padId.ToStdString( wxConvUTF8 );
+            if( m_localReadMessage.starts_with( "Read saved selected." ) ) m_localReadTurn = 0;
+        }
         m_refusalTurn = 0;
         RetireResistorReading();
         m_context = selected.IsEmpty() ? project : project + wxS( " · " ) + selected;
@@ -2134,8 +2147,8 @@ private:
     wxString SelectionGuidance() const
     {
         if( m_netReader && wxGetEnv( wxS( "COPPERPATH_NATIVE_COPPER_SNAPSHOT" ), nullptr ) )
-            return wxS( "Saved copy · reopen after changes. Ask “Where should I start on this board?”, “What powers U1?” "
-                        "or “Check schematic links”. Select a pad or track for Net details." );
+            return wxS( "Choose Inspect for a local review. Select a pad for part questions, or type “What powers U1?” "
+                        "Reopen this saved snapshot after changes." );
         if( m_netReader )
             return wxS( "Select a pad and choose Net details to see paths to other pads. Select a track for widths and layer totals. "
                         "This project exceeds Copperpath’s editing limit. These local readings include unsaved PCB changes." );
@@ -2173,6 +2186,7 @@ private:
     void UpdateComposer()
     {
         m_request->Enable( m_enabled );
+        if( m_inspect ) m_inspect->Enable( m_enabled && !HasPendingWork() );
         m_options->Show( !m_projectFootprints && ( !m_netReader || m_hasRouteSelection )
                          && ( !IsSchematic() || m_movableSchematicReference || m_hasResistor ) );
         m_options->Enable( m_enabled && !m_pid && !( ( m_hasRouteSelection || m_hasResistor ) && m_planVisible ) );
@@ -3353,6 +3367,43 @@ private:
             }
             return;
         }
+    }
+
+    void ChooseInspection()
+    {
+        if( !m_inspect || !m_enabled || HasPendingWork() || !IsEnabled() || IsSchematic() ) return;
+        const auto pad = m_snapshotPad;
+        const auto turn = m_turn;
+        wxMenu menu;
+        std::map<int, std::string> questions;
+        auto offer = [&]( const auto& labels ){
+            for( const char* label : labels )
+                questions.emplace( menu.Append( wxID_ANY, wxString::FromUTF8( label ) )->GetId(), label );
+        };
+        offer( SAVED_BOARD_QUESTIONS );
+        if( m_hasRouteSelection && CanonicalPcbId( pad ) )
+        {
+            menu.AppendSeparator();
+            offer( SAVED_PAD_QUESTIONS );
+        }
+        const auto below = m_inspect->ClientToScreen( wxPoint( 0, m_inspect->GetSize().y ) );
+        wxWeakRef<PCB_MOVE_REVIEW> self( this );
+        const int id = GetPopupMenuSelectionFromUser( menu, ScreenToClient( below ) );
+        const auto it = questions.find( id );
+        if( !self || id == wxID_NONE || it == questions.end() || !m_enabled || !IsEnabled()
+            || HasPendingWork() || m_turn != turn ) return;
+        const bool project = ProjectSnapshotQuestion( it->second );
+        if( SnapshotQuestion( it->second ).empty() || !m_netReader
+            || !wxGetEnv( wxS( "COPPERPATH_NATIVE_COPPER_SNAPSHOT" ), nullptr )
+            || ( !project && ( !m_hasRouteSelection || !CanonicalPcbId( pad ) || pad != m_snapshotPad ) ) )
+        {
+            ShowEntryNotice( wxS( "Check the selection and choose Inspect again." ) );
+            return;
+        }
+        // Capture again in the normal reader. Its identity check binds this pad
+        // even when the editor has not yet reported a selection change.
+        StartAssistant( true, nullptr, wxString::FromUTF8( it->second ), false,
+                        project ? std::string{} : pad, {}, true );
     }
 
     void SendMessage()
@@ -6588,6 +6639,8 @@ private:
     bool                 m_savedHandoffRequested = false;
     wxTextCtrl*         m_request;
     wxStaticText*       m_notice;
+    wxButton*           m_inspect = nullptr;
+    std::string         m_snapshotPad;
     wxButton*           m_options;
     wxButton*           m_finish = nullptr;
     wxButton*           m_send;

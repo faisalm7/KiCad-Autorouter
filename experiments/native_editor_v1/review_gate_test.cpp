@@ -87,6 +87,22 @@ int main()
     for( const auto* prompt : { "Do the PCB and schematic sheet names match?", "Check saved project links",
                                 "Which footprints have different sheet names?", "Check the project tags" } )
         assert( IsPcbNetInspectionRequest( prompt ) && SnapshotQuestion( prompt ) == PCB_SHEET_LINKS );
+    const std::array<std::string,5> boardReads = {
+        PCB_FIRST_REVIEW, PCB_POWER_REVIEW, PCB_SHEET_LINKS, PCB_ASSEMBLY_REVIEW, PCB_POSITION_SCOPE
+    };
+    const std::array<std::string,4> padReads = {
+        PCB_PIN_SHEETS, PCB_NET_LINKS, "Read saved selected.supplies", "Read saved selected.startup"
+    };
+    for( size_t i = 0; i < SAVED_BOARD_QUESTIONS.size(); ++i )
+    {
+        const auto text = SAVED_BOARD_QUESTIONS[i];
+        assert( SnapshotQuestion( text ) == boardReads.at( i ) && ProjectSnapshotQuestion( text ) );
+    }
+    for( size_t i = 0; i < SAVED_PAD_QUESTIONS.size(); ++i )
+    {
+        const auto text = SAVED_PAD_QUESTIONS[i];
+        assert( SnapshotQuestion( text ) == padReads.at( i ) && !ProjectSnapshotQuestion( text ) );
+    }
     assert( SnapshotQuestion( "Check schematic links and update the PCB" ).empty() );
     assert( SnapshotQuestion( "Do not check saved project links" ).empty() );
     for( const auto* prompt : { "What should I check first on this PCB?", "Where should I start on this board?",

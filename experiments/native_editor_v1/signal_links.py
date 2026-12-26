@@ -779,8 +779,14 @@ def snapshot_supply(sheets, staged, raw, baseline, tree, net, target, subject, o
     else:
         ref = subject
         subject_note = 'By schematic reference only. No PCB match assumed.'
-    if ref not in parts or ref not in index['components'] or ref in index['unresolved']:
-        return f'No unique fitted {ref} in the saved schematic. Check its reference and project.', [origin]
+    if ref not in index['components'] or ref in index['unresolved']:
+        return f'Cannot identify {ref} uniquely. Check its reference and saved project.', [origin]
+    if ref not in parts:
+        if not use_wiring:
+            return (f'{ref} is on the schematic. No estimate verified. Check the project instance and fitted part. '
+                    f'Try “What powers {ref}?” for wiring only.',
+                    [origin, subject_note, 'A calculation needs one project entry, matching sheet paths and a verified populated symbol.'])
+        return f'Cannot verify a populated symbol for {ref}. Check the saved value, footprint and fitting options.', [origin, subject_note]
     traces = {}
     try:
         if operation=='startup':

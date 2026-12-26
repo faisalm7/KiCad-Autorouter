@@ -826,7 +826,8 @@ private:
         if( m_move )
             m_move->SetContext( m_project->GetLabelText(), m_current ? m_current->label : wxString(),
                                 m_current ? m_current->routeNet : wxString(), m_current && m_current->resistor,
-                                m_current && m_current->movableSchematicReference, m_current && m_current->selectedVia );
+                                m_current && m_current->movableSchematicReference, m_current && m_current->selectedVia,
+                                m_current && m_current->selectedPad ? m_current->identity : wxString() );
 
         if( m_current )
         {

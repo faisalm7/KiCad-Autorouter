@@ -1147,6 +1147,17 @@ inline bool ProjectSnapshotQuestion( const std::string& request )
            || ( question.starts_with( "Read saved " ) && !question.starts_with( "Read saved selected." ) );
 }
 
+// Local questions, using the same parser as the composer. Labels are also
+// the submitted conversation text. Do not include drafts or file contents.
+inline constexpr std::array<const char*, 5> SAVED_BOARD_QUESTIONS{
+    "Where should I start on this board?", "Check power connections", "Check schematic links",
+    "Check parts before ordering", "Check pick and place"
+};
+inline constexpr std::array<const char*, 4> SAVED_PAD_QUESTIONS{
+    "Which sheet is this pad on?", "Compare this net with the schematic",
+    "What powers this part?", "Check startup on this part"
+};
+
 inline bool IsPcbNetInspectionRequest( const std::string& request )
 {
     if( request.size() > 128 ) return !DcStripQuestion( request ).empty();
