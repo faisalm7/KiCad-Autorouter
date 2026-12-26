@@ -1575,7 +1575,8 @@ public:
 
     static wxString HeldFabricationHeading() { return wxS( "Last PCB check · export held" ); }
 
-    void ReviewFootprints( bool fromMessage = false, bool currentTurn = false, const nlohmann::json& region = nullptr )
+    void ReviewFootprints( bool fromMessage = false, bool currentTurn = false, const nlohmann::json& region = nullptr,
+                           const nlohmann::json& padLimit = nullptr, bool revise = false )
     {
         if( !m_enabled || !IsEnabled() || m_pid || !m_transferApply || !m_transferPreview ) return;
         try
@@ -1596,7 +1597,7 @@ public:
             {
                 wxWeakRef<PCB_MOVE_REVIEW> alive( this );
                 const auto choice = PromptFootprintPlacement( *this, input.at( "pins" ), m_lastMechanics, region,
-                                                              extend ? input : nlohmann::json( nullptr ) );
+                                                              extend ? input : nlohmann::json( nullptr ), padLimit, revise );
                 if( !alive || IsBeingDeleted() ) return;
                 if( !choice )
                 {
@@ -1610,8 +1611,8 @@ public:
                 }
                 mechanics = *choice;
             }
-            else if( !region.is_null() )
-                throw CAPTURE_REFUSAL( "Choose a region for new parts only. Existing footprint positions stay fixed." );
+            else if( !region.is_null() || !padLimit.is_null() )
+                throw CAPTURE_REFUSAL( "Set placement limits only for new parts. Existing footprints stay fixed." );
             const auto now = m_capture( command );
             if( !now || !( now->revision == before->revision ) || !now->refusal.empty()
                 || bytes != ReadResult( file, 32 * 1024 ) )
@@ -1626,8 +1627,18 @@ public:
             }
             else Begin( fromMessage ? wxString() : wxString::FromUTF8( command ), nullptr, {}, command );
         }
-        catch( const CAPTURE_REFUSAL& why ) { ShowEntryNotice( wxString::FromUTF8( why.what() ) ); }
-        catch( const std::exception& ) { ShowEntryNotice( wxS( "Open this project from its saved schematic to prepare a footprint review." ) ); }
+        catch( const PLACEMENT_FORM::LIMIT_ERROR& why ) { RefuseTurn( wxString::FromUTF8( why.what() ) ); }
+        catch( const CAPTURE_REFUSAL& why )
+        {
+            if( currentTurn ) RefuseTurn( wxString::FromUTF8( why.what() ) );
+            else ShowEntryNotice( wxString::FromUTF8( why.what() ) );
+        }
+        catch( const std::exception& )
+        {
+            const auto help = wxS( "Open this project from its saved schematic to prepare a footprint review." );
+            if( currentTurn ) RefuseTurn( help );
+            else ShowEntryNotice( help );
+        }
     }
 
     void CheckSheet( const wxString& submitted = {} )
@@ -5306,12 +5317,18 @@ private:
         if( command == "Review footprints" && m_transferApply )
         {
             for( const auto& item : params.items() )
-                if( item.key() != "region_nm" && item.key() != "after_scope" )
+                if( item.key() != "region_nm" && item.key() != "after_scope"
+                    && item.key() != "pad_limit" && item.key() != "revise_limit" )
                     throw std::runtime_error( "unsupported placement requirement" );
             if( params.contains( "after_scope" ) && params.at( "after_scope" ) != "all_missing" )
                 throw std::runtime_error( "unsupported subsequent route" );
+            if( params.contains( "pad_limit" ) != params.contains( "revise_limit" )
+                || ( params.contains( "pad_limit" ) && ( !params.at( "pad_limit" ).is_object()
+                                                        || !params.at( "revise_limit" ).is_boolean() ) ) )
+                throw std::runtime_error( "invalid placement distance" );
             m_afterPlacement = params.contains( "after_scope" ) ? m_turn : 0;
-            ReviewFootprints( false, true, params.value( "region_nm", nlohmann::json( nullptr ) ) );
+            ReviewFootprints( false, true, params.value( "region_nm", nlohmann::json( nullptr ) ),
+                              params.value( "pad_limit", nlohmann::json( nullptr ) ), params.value( "revise_limit", false ) );
             return;
         }
         if( command == PCB_FABRICATION && params.empty() && m_pcbLabel )

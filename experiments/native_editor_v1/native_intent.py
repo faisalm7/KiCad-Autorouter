@@ -2138,19 +2138,28 @@ def board_step(facts, task):
         return reply('proposed', 'Check one missing connection on the selected net. Existing tracks stay in place.',
                      command='Finish gaps on the selected net')
     if op == PLACEMENT:
-        if work['footprint_mode'] == 'extend':
-            message = 'Check just the new parts on existing nets. Keep existing parts, edges and copper in place.'
-            if 'after_scope' in task:
-                message += ' After applying the placement, preview the remaining connections for separate approval.'
-            return reply('proposed', message, command='Review footprints',
-                         params={k: v for k, v in task.items() if k in ('region_nm', 'after_scope')})
-        if ('region_nm' in task or 'after_scope' in task) and work['footprint_mode'] != 'prepare':
-            return reply('unsupported', 'Choose a region only for new parts on a supported board. Existing placements stay fixed.')
+        params = {k: v for k, v in task.items() if k != 'operation'}
+        if (params.keys() - {'region_nm', 'after_scope', 'pad_limit', 'revise_limit'}
+                or 'after_scope' in params and params['after_scope'] != 'all_missing'
+                or ('pad_limit' in params) != ('revise_limit' in params)):
+            raise IntentError('Unrecognized placement requirement.')
+        if params and work['footprint_mode'] not in ('prepare', 'extend'):
+            return reply('unsupported', 'Placement limits apply only when adding new parts. Existing placements stay fixed.')
         if work['footprint_mode'] == 'repair':
             return reply('proposed', 'Check the footprint links against the saved schematic. No parts or tracks will move.',
                          command='Review footprints')
-        return reply('proposed', 'Review the footprint targets and mechanical requirements before checking alternatives.',
-                     params={k: v for k, v in task.items() if k in ('region_nm', 'after_scope')}, command='Review footprints')
+        message = ('Check just the new parts on existing nets. Keep existing parts, edges and copper in place.'
+                   if work['footprint_mode'] == 'extend' else
+                   'Review the footprint targets and mechanical requirements before checking alternatives.')
+        if 'pad_limit' in params:
+            pair = params['pad_limit']
+            verb = 'Revise' if params['revise_limit'] else 'Check'
+            mm = Decimal(pair['max_nm']) / 1_000_000
+            message = (f"{verb} {'.'.join(pair['a'])} to {'.'.join(pair['b'])} ≤ {mm:f} mm between pad centres. "
+                       'Review the limit and positions in Auto-place.')
+        if 'after_scope' in params:
+            message += ' After applying the placement, preview the remaining connections for separate approval.'
+        return reply('proposed', message, params=params, command='Review footprints')
     if op != AUTO_ROUTE or task.get('scope') not in native_action.AUTO_ROUTE_COMMANDS:
         raise IntentError('This board task has no supported routing scope.')
     if work['footprint_mode'] == 'prepare':

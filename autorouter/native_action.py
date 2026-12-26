@@ -49,6 +49,32 @@ _PROTECTED = re.compile(
 _MM = r'(-?(?:0|[1-9]\d{0,3})(?:\.\d{1,6})?)'
 _REGION = re.compile(r'(?:set|change|revise|use)\s+(?:the\s+)?(?:movement|placement)\s+region\s+(?:to\s+)?'
                      + _MM + r'\s*,\s*' + _MM + r'\s+(?:to|through)\s+' + _MM + r'\s*,\s*' + _MM + r'\s*mm')
+_PAD = r'(?:pad )?([a-z]{1,12}[0-9]{1,9})\.([0-9]{1,9})'
+_NEAR = re.compile(r'(?:keep|place|position) ' + _PAD + r' within ' + _MM + r' *mm of ' + _PAD, re.ASCII)
+_MAXIMUM = re.compile(r'(set|change|revise) (?:the )?(?:maximum|max) (?:pad )?distance (?:from|between) '
+                      + _PAD + r' (?:to|and) ' + _PAD + r' to ' + _MM + r' *mm', re.ASCII)
+
+
+def _proximity(words):
+    """Only a complete, explicit maximum. The editor must resolve both pads."""
+    if match := _NEAR.fullmatch(words):
+        ref, pad, number, other, pin = match.groups()
+        revise = False
+    elif match := _MAXIMUM.fullmatch(words):
+        verb, ref, pad, other, pin, number = match.groups()
+        revise = verb != 'set'
+    elif re.fullmatch(r'(?:keep|place|position) (?:pad )?[a-z]+[0-9]+(?:\.[0-9]+)? '
+                      r'(?:near|close to|within [0-9.]+ *mm of) (?:pad )?[a-z]+[0-9]+(?:\.[0-9]+)?', words):
+        return {'question': 'Which two numbered pads and maximum centre distance should I use? '
+                            'For example, “Keep C2.1 within 3 mm of U1.4”.'}
+    else:
+        return None
+    maximum = int(Decimal(number) * 1_000_000)
+    if (ref, pad) == (other, pin) or not 0 <= maximum <= 2_000_000_000:
+        return {'question': 'Choose two different pads and a maximum centre distance from 0 to 2000 mm.'}
+    return dict(operation=FOOTPRINT_TRANSFER,
+                pad_limit=dict(a=[ref.upper(), pad], b=[other.upper(), pin], max_nm=maximum),
+                revise_limit=revise)
 
 
 def board_task(text):
@@ -76,6 +102,8 @@ def board_task(text):
         place, route = board_task(first), board_task(second)
         if (place and place.get('operation') == FOOTPRINT_TRANSFER and route and
                 route.get('operation') == PCB_AUTO_ROUTE and route['scope'] == 'all_missing'):
+            if 'pad_limit' in place and not text.isascii():
+                return None
             return dict(place, after_scope=route['scope'])
         return None
     if words in ('inspect the board', 'check board readiness', 'what work remains on this board',
@@ -85,6 +113,8 @@ def board_task(text):
                  'place the schematic footprints', 'transfer the footprints from the schematic',
                  'review the footprint assignments'):
         return {'operation': FOOTPRINT_TRANSFER}
+    if text.isascii() and (limit := _proximity(words)):
+        return limit
     if match := _REGION.fullmatch(words):
         region = [int(Decimal(n) * 1_000_000) for n in match.groups()]
         if not (region[0] < region[2] and region[1] < region[3]) or any(abs(n) > 2_000_000_000 for n in region):

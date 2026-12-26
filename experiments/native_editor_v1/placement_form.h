@@ -102,6 +102,55 @@ inline bool Identifier( const std::string& name )
             []( unsigned char c ){ return c >= 32 && c != 127; } );
 }
 
+// Return an editable copy. Never discard another limit, guess a pad, or
+// tighten/loosen a previous pair without an explicit revision.
+struct LIMIT_ERROR : std::runtime_error
+{
+    using std::runtime_error::runtime_error;
+};
+
+inline json ProposedLimits( const json& pins, json rows, const json& proposal, bool revise )
+{
+    Require( rows.is_array() && rows.size() <= MAX_DISTANCES && proposal.is_object()
+             && proposal.size() == 3 && Stored( proposal.at( "max_nm" ) ) >= 0 );
+    const auto& a = proposal.at( "a" );
+    const auto& b = proposal.at( "b" );
+    Require( a != b );
+    for( const auto* pad : { &a, &b } )
+    {
+        Require( pad->is_array() && pad->size() == 2 && pad->at( 0 ).is_string() && pad->at( 1 ).is_string() );
+        const auto ref = pad->at( 0 ).get<std::string>();
+        // Local requests normalize ordinary reference prefixes to uppercase.
+        // Do not let case folding choose between distinct schematic objects.
+        const auto name = wxString::FromUTF8( ref );
+        size_t matches = 0;
+        for( const auto& entry : pins.items() )
+            if( name.CmpNoCase( wxString::FromUTF8( entry.key() ) ) == 0 ) ++matches;
+        if( matches > 1 )
+            throw LIMIT_ERROR( "More than one reference matches " + ref + ". Choose the exact pads in Auto-place." );
+        auto it = pins.find( ref );
+        if( it == pins.end() || !it->is_array()
+            || std::count( it->begin(), it->end(), pad->at( 1 ) ) != 1 )
+            throw LIMIT_ERROR( "This placement has no matching pad " + ref + "." + pad->at( 1 ).get<std::string>()
+                               + ". Open Auto-place and check the pad names." );
+    }
+    for( auto& row : rows )
+    {
+        if( !( ( row.at( "a" ) == a && row.at( "b" ) == b )
+               || ( row.at( "a" ) == b && row.at( "b" ) == a ) ) ) continue;
+        if( !revise && row.at( "max_nm" ) != proposal.at( "max_nm" ) )
+            throw LIMIT_ERROR( "That pair already has a different limit. Edit it in Auto-place or ask to change the maximum distance." );
+        row["max_nm"] = proposal.at( "max_nm" );
+        return rows;
+    }
+    if( revise )
+        throw LIMIT_ERROR( "That pair has no previous limit here. Set a new distance or check the pads in Auto-place." );
+    if( rows.size() == MAX_DISTANCES )
+        throw LIMIT_ERROR( "All 16 distance limits are in use. Review them in Auto-place before adding another." );
+    rows.push_back( proposal );
+    return rows;
+}
+
 struct FIELD_ERROR
 {
     wxWindow* field;
@@ -171,7 +220,8 @@ inline constexpr std::array<int, 4> FIXED_ANGLES{ 0, 90, -90, 180 };
 // document. Nothing in this dialog changes the board or approves a transaction.
 inline std::optional<nlohmann::json> PromptFootprintPlacement(
         wxWindow& owner, const nlohmann::json& pinsByReference, const nlohmann::json& previous = nullptr,
-        const nlohmann::json& proposedRegion = nullptr, const nlohmann::json& extension = nullptr )
+        const nlohmann::json& proposedRegion = nullptr, const nlohmann::json& extension = nullptr,
+        const nlohmann::json& padLimit = nullptr, bool revise = false )
 {
     using namespace PLACEMENT_FORM;
     Require( pinsByReference.is_object() && !pinsByReference.empty() && pinsByReference.size() <= 16 );
@@ -202,15 +252,32 @@ inline std::optional<nlohmann::json> PromptFootprintPlacement(
                  && previous.at( "fixed" ).size() + previous.at( "movable" ).size() == additions
                  && previous.at( "distances" ).is_array() && previous.at( "distances" ).size() <= MAX_DISTANCES );
 
+    json limitsToReview = restore ? previous.at( "distances" ) : json::array();
+    if( !padLimit.is_null() )
+        limitsToReview = ProposedLimits( pinsByReference, limitsToReview, padLimit, revise );
+
     wxDialog dialog( &owner, wxID_ANY, wxS( "Footprint placement" ), wxDefaultPosition, wxDefaultSize,
                      wxDEFAULT_DIALOG_STYLE | wxRESIZE_BORDER );
     dialog.SetName( wxS( "Footprint placement" ) );
+    if( !padLimit.is_null() )
+        dialog.SetTitle( wxS( "Review placement and pad distance" ) );
     const int pad = dialog.FromDIP( 8 );
     auto* layout = new wxBoxSizer( wxVERTICAL );
     auto* page = new wxScrolledWindow( &dialog, wxID_ANY, wxDefaultPosition, wxDefaultSize, wxHSCROLL | wxVSCROLL );
     auto* content = new wxBoxSizer( wxVERTICAL );
     page->SetScrollRate( pad, pad );
     auto label = [&]( const wxString& text ){ return new wxStaticText( page, wxID_ANY, text ); };
+    if( !padLimit.is_null() )
+    {
+        const auto terminal = [&]( const char* side ){
+            const auto& item = padLimit.at( side );
+            return wxString::FromUTF8( item.at( 0 ).get<std::string>() + "." + item.at( 1 ).get<std::string>() );
+        };
+        auto* proposed = label( wxS( "Requested · " ) + terminal( "a" ) + wxS( " to " ) + terminal( "b" ) + wxS( " ≤ " )
+                + Millimetres( Stored( padLimit.at( "max_nm" ) ) ) + wxS( " mm · Edit under pad distances below" ) );
+        proposed->SetFont( proposed->GetFont().Bold() );
+        content->Add( proposed, 0, wxALL, pad );
+    }
     auto field = [&]( const wxString& name ){
         auto* control = new wxTextCtrl( page, wxID_ANY, wxEmptyString, wxDefaultPosition, dialog.FromDIP( wxSize( 79, -1 ) ) );
         control->SetName( name );
@@ -441,12 +508,11 @@ inline std::optional<nlohmann::json> PromptFootprintPlacement(
             addPair->SetFocus();
         } );
     };
-    if( restore )
-        for( const auto& saved : previous.at( "distances" ) )
-        {
-            Require( saved.is_object() );
-            addLimit( saved );
-        }
+    for( const auto& saved : limitsToReview )
+    {
+        Require( saved.is_object() );
+        addLimit( saved );
+    }
     addPair->Bind( wxEVT_BUTTON, [&]( wxCommandEvent& ){
         if( pairs.size() >= MAX_DISTANCES ) return;
         addLimit( nullptr );

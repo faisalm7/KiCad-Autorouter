@@ -17,6 +17,55 @@ class SharedPcbScope(unittest.TestCase):
     def decide(self, op, message, read=None):
         return native.receive(self.ctx, message, native.TOOLS[op], {'net': '/SENSE'}, inspect_net=read)
 
+    def test_proximity_proposals_use_only_the_users_complete_quantity_and_current_handoff(self):
+        self.ctx['board_work']['footprint_mode'] = 'extend'
+        pair = dict(a=['C18','2'], b=['U5','3'], max_nm=2300000)
+        def ask(message, params=None):
+            return native.receive(self.ctx, message, native.TOOLS[native.PLACEMENT], params or {})
+        for text in ('Keep C18.2 within 2.30 mm of U5.3',
+                     'Could you position pad c18.2 within 2.3mm of pad u5.3?',
+                     'Set the maximum pad distance between C18.2 and U5.3 to 2.300000 mm'):
+            local = native.board_step(self.ctx, native_action.board_task(text))
+            decision = ask(text)
+            self.assertEqual(decision['parameters'],dict(pad_limit=pair,revise_limit=False))
+            self.assertEqual(local['parameters'],decision['parameters'])
+            self.assertEqual(local['command'],'Review footprints')
+            self.assertIn('C18.2 to U5.3 ≤ 2.3 mm',local['summary'])
+            self.assertTrue(decision['requires_editor_approval'])
+        update = 'Change the max distance from U5.3 to C18.2 to 2.200001 mm then route the remaining connections'
+        self.ctx['board_work']['footprint_mode'] = 'prepare'
+        answer = ask(update)
+        self.assertEqual(answer['parameters'],dict(revise_limit=True,after_scope='all_missing',
+                pad_limit=dict(a=pair['b'],b=pair['a'],max_nm=2200001)))
+        self.assertIn('separate approval',answer['summary'])
+        with self.assertRaises(native.IntentError):
+            ask(update,dict(pad_limit=pair))
+        for short in ('Place C18 near U5', 'Position C18.2 close to U5.3'):
+            step = native.board_step(self.ctx, native_action.board_task(short))
+            self.assertEqual((step['status'],step['command']),('clarification',None))
+            self.assertIn('maximum centre distance', step['summary'])
+        for text in ('Do not place C18.2 within 2 mm of U5.3', 'Place C18.2 within 1 mm of U5.3 except at startup',
+                     'Place C18 within 2 mm of U5', 'Place C18.2 within 0.0000005 mm of U5.3',
+                     'Keep C18.2 at least 2 mm from U5.3', 'Keep C18.2 within 2 mil of U5.3',
+                     'Keep ß18.2 within 1 mm of U5.3 then route all connections',
+                     'Keep C18.2 within -1 mm of U5.3', 'Keep C18.2 within 1 mm of C18.2',
+                     'Place C18.2 within 1 mm of U5.3 then route the selected net'):
+            with self.subTest(text=text):
+                self.assertIsNone(ask(text)['command'])
+        for mode in ('repair','available'):
+            self.ctx['board_work']['footprint_mode'] = mode
+            refused = ask(update)
+            self.assertIsNone(refused['command'])
+            self.assertEqual((refused['status'], refused['parameters']), ('unsupported', {}))
+            self.assertTrue(refused['requires_editor_approval'])
+
+        self.ctx['board_work']['footprint_mode'] = 'unavailable'
+        with self.assertRaises(native.IntentError):
+            ask(update)  # Mismatched capability and board state.
+        self.ctx['offered'].remove(native.PLACEMENT)
+        blocked = native.board_step(self.ctx, native_action.board_task(update))
+        self.assertEqual((blocked['status'],blocked['command']),('unsupported',None))
+
     def test_fabrication_tool_is_versioned_and_has_no_delivery_parameters(self):
         old = [op for op in self.ctx['offered'] if op != native.FABRICATION_REVIEW]
         name = native.TOOLS[native.FABRICATION_REVIEW]

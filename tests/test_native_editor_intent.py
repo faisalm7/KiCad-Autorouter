@@ -2314,6 +2314,21 @@ class ControlledAssistantJob(unittest.TestCase):
         self.hashes = {n:assistant_job.digest(raw) for n,raw in installed_worker.source_files(self.document).items()}
         self.config = dict(editor='pcbnew',saved_sha256=self.hashes)
 
+    def test_pad_limit_uses_the_local_placement_review_even_when_interpretation_is_enabled(self):
+        self.select_test_net()
+        self.operation, self.reference, self.target = native.BOARD_WORK, '', ''
+        work = dict(open_pad_connections=2, footprint_mode='extend')
+        for allow in (False,True):
+            with patch.object(native, 'prepare', side_effect=self.fail):
+                _, answer = self.step('prepare', 'Place C18.2 within 2.30 mm of U5.3 then route the remaining nets',
+                                      board_work=work, allow_interpretation=allow)
+            step = answer['board_step']
+            self.assertEqual(answer['metrics'],dict(request_count=0,cost_nano_usd=0,transport='local'))
+            self.assertEqual((step['status'],step['command']), ('proposed','Review footprints'))
+            self.assertEqual(step['parameters'],dict(revise_limit=False,after_scope='all_missing',
+                             pad_limit=dict(a=['C18','2'],b=['U5','3'],max_nm=2300000)))
+        self.assertEqual(self.hashes, {n:assistant_job.digest(raw) for n,raw in installed_worker.source_files(self.document).items()})
+
     def test_board_priorities_stay_advisory_and_local_even_with_interpretation_enabled(self):
         self.select_test_net()
         self.operation, self.reference, self.target = native.BOARD_WORK, '', ''

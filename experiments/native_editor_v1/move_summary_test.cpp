@@ -14,6 +14,40 @@ static nlohmann::json Proposal( int ceiling )
              { "parameters", limits }, { "requirements", limits }, { "conversation", { { "requirements", limits } } } };
 }
 
+static void CheckProposedPlacementLimit()
+{
+    using namespace PLACEMENT_FORM;
+    const json pins = { { "C18", { "1", "2" } }, { "U5", { "3", "4" } } };
+    const json pair = { { "a", { "C18", "2" } }, { "b", { "U5", "3" } }, { "max_nm", 2300000 } };
+    const json prior = json::array( { { { "a", { "U5", "4" } }, { "b", { "C18", "1" } }, { "max_nm", 9500000 } } } );
+    auto added = ProposedLimits( pins, prior, pair, false );
+    assert( prior.size() == 1 && added.size() == 2 && added.at( 0 ) == prior.at( 0 ) && added.at( 1 ) == pair );
+    assert( ProposedLimits( pins, added, pair, false ) == added );
+    auto revision = pair;
+    std::swap( revision.at( "a" ), revision.at( "b" ) );
+    revision["max_nm"] = 2200000;
+    const auto changed = ProposedLimits( pins, added, revision, true );
+    assert( changed.at( 0 ) == prior.at( 0 ) && changed.at( 1 ).at( "max_nm" ) == 2200000 );
+    assert( changed.at( 1 ).at( "a" ) == pair.at( "a" ) && added.at( 1 ) == pair );
+    auto held = [&]( json input, json rows, json limit, bool revise ){
+        try { ProposedLimits( input, rows, limit, revise ); }
+        catch( const LIMIT_ERROR& ) { return true; }
+        return false;
+    };
+    assert( held( pins, added, revision, false ) && held( pins, prior, revision, true ) );
+    auto different = pins;
+    different["c18"] = { "2" };
+    assert( held( different, prior, pair, false ) );
+    different.erase( "c18" );
+    different.erase( "C18" );
+    assert( held( different, prior, pair, false ) );
+    different["C18"] = { "2", "2" };
+    assert( held( different, prior, pair, false ) );
+    auto full = prior;
+    while( full.size() < MAX_DISTANCES ) full.push_back( prior.at( 0 ) );
+    assert( held( pins, full, pair, false ) );
+}
+
 static void CheckSelectedRouteText()
 {
     const nlohmann::json step{ { "status", "answered" }, { "parameters", nlohmann::json::object() },
@@ -627,6 +661,7 @@ int main( int argc, char** argv )
                        nlohmann::json::parse( request ).at( "request" ).get<std::string>(), request ) ? 0 : 1;
     }
     assert( argc == 1 );
+    CheckProposedPlacementLimit();
     CheckSelectedRouteText();
     CheckBridgeReview();
     CheckPadComparison();
