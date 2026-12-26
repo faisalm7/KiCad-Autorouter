@@ -52,6 +52,8 @@ def _context(project_files, board_name, captured, saved_pcb, request):
     ctx = request['context']
     via = isinstance(ctx, dict) and ctx.get('target_kind') == 'via'
     permitted = {'required_copper'}
+    if not via:
+        permitted.add('selected_classes')
     if via:
         permitted.add('via_max_segments')
         if 'via_max_segments' in ctx and (type(ctx['via_max_segments']) is not int or ctx['via_max_segments'] != 5):
@@ -74,7 +76,8 @@ def _context(project_files, board_name, captured, saved_pcb, request):
     if (any(type(ctx[k]) is not str or not validation.UUID.fullmatch(ctx[k]) for k in ('target_id', 'parent_id'))
             or ctx['parent_id'] == ctx['target_id'] or ctx['target_kind'] not in ('pad', 'track', 'via')
             or ctx['layer'] not in LAYERS or type(ctx['net']) is not str or not ctx['net'].strip()
-            or not ctx['net'].isprintable() or len(ctx['net'].encode()) > 256 or ctx['netclass'] != 'Default'
+            or not ctx['net'].isprintable() or len(ctx['net'].encode()) > 256 or type(ctx['netclass']) is not str
+            or ('selected_classes' not in ctx and ctx['netclass'] != 'Default')
             or type(ctx['from_iu']) is not list or len(ctx['from_iu']) != 2
             or any(type(n) is not int or abs(n) > 2_000_000_000 for n in ctx['from_iu'])):
         raise REFUSE('Choose one named signal pad or straight track on the active front or back copper layer.')
@@ -88,11 +91,49 @@ def _context(project_files, board_name, captured, saved_pcb, request):
     return ctx
 
 
+def _selected_rules(project, ctx):
+    """Compare KiCad's actual heads and dimension owners with saved literal assignments."""
+    settings = project['net_settings']
+    assignments = netclass.selected_class_assignments(project)
+    proof = ctx['selected_classes']
+    if (type(proof) is not dict or set(proof) != {'classes','patterns','nets'}
+            or proof['patterns'] != [[k,v] for k,v in assignments.items()]):
+        raise ValueError('live assignments changed')
+    table = {c['name']: c for c in settings['classes']}
+    dimensions = {name:[netclass._millimetres_to_nm(row['track_width']),
+                        netclass._millimetres_to_nm(row['clearance']), row['priority']]
+                  for name,row in table.items()}
+    if (proof['classes'] != dimensions
+            or any(type(v) is not int or v > 2147483647 for row in proof['classes'].values() for v in row)):
+        raise ValueError('named rule dimensions changed')
+    nets = proof['nets']
+    if type(nets) is not dict or not 1 <= len(nets) <= 512 or ctx['net'] not in nets:
+        raise ValueError('missing effective routing classes')
+    rows = []
+    for name, values in nets.items():
+        if (type(name) is not str or not name or not name.isprintable() or len(name.encode()) > 256
+                or type(values) is not list or len(values) != 3 or not all(type(v) is str for v in values)):
+            raise ValueError('unverified net class')
+        effective, width, clearance = values
+        row = {'name':name, 'class':effective}
+        head = netclass._parent_class(row, table)['name']
+        if width != head or clearance != head:
+            raise ValueError('width or clearance inherited from a different class')
+        rows.append(row)
+    netclass.check_selected_class_rows(project, rows)
+    if ctx['netclass'] != nets[ctx['net']][1]:
+        raise ValueError('selected class changed')
+    return table[ctx['netclass']]
+
+
 def _rules(project, ctx):
     try:
-        if netclass.qualify_project(project)['mode'] != 'single_default':
-            raise ValueError('multiple classes')
-        cls = project['net_settings']['classes'][0]
+        if 'selected_classes' in ctx:
+            cls = _selected_rules(project, ctx)
+        else:
+            if netclass.qualify_project(project)['mode'] != 'single_default':
+                raise ValueError('multiple classes')
+            cls = project['net_settings']['classes'][0]
         rules = project['board']['design_settings']['rules']
         dimensions = {'width_iu': cls['track_width'], 'clearance_iu': cls['clearance'],
                       'min_width_iu': rules['min_track_width'], 'min_clearance_iu': rules['min_clearance']}
@@ -101,6 +142,9 @@ def _rules(project, ctx):
             if type(ctx[key]) is not int or not 0 <= nm <= 2_000_000_000 or nm != ctx[key]:
                 raise ValueError('live and saved dimensions differ')
     except (KeyError, ValueError, TypeError) as error:
+        if 'selected_classes' in ctx:
+            raise REFUSE('The open routing classes, widths or clearances could not be confirmed against the saved project. '
+                         'Check Board Setup. This repair needs Default and one untuned class with exact net names.') from error
         raise REFUSE('Finish gaps requires matching live and saved Default routing rules without custom classes or tuning.') from error
 
 
@@ -3282,7 +3326,7 @@ def _route_width(pair, objects, ctx):
         if width < minimum:
             raise REFUSE('The connected track width is below the required width for this gap. Review its routing settings.')
         return width, 'existing track width'
-    return minimum, 'Default class and board minimum'
+    return minimum, f"{ctx['netclass']} class and board minimum"
 
 
 def _direct_path(a, b):
@@ -3612,6 +3656,9 @@ def _detour(before, project, ctx, objects, witness, direct):
     width = direct[0]['width']
     half = (width + 1) // 2
     clearance = max(ctx['clearance_iu'], ctx['min_clearance_iu'])
+    if 'selected_classes' in ctx:
+        # Both objects constrain the corridor, including unnamed obstacles.
+        clearance = max(clearance, *(row[1] for row in ctx['selected_classes']['classes'].values()))
     rules = project['board']['design_settings']['rules']
     hole = (netclass._millimetres_to_nm(rules['min_hole_clearance'], allow_zero=True)
             if 'min_hole_clearance' in rules else None)
@@ -3961,6 +4008,13 @@ def _route_inputs(project_files, board_name, captured, saved_pcb, request, *, ap
     _selection(original, ctx, live=False)
     objects, ids = _contacts(live, ctx)
     _selection(objects, ctx, live=True)
+    if 'selected_classes' in ctx:
+        observed = set(ctx['selected_classes']['nets'])
+        for drawing, contacts in ((pcb._tree(anchor),original),(live,objects)):
+            names = {obj.net for obj in contacts.values() if obj.net}
+            names.update(filter(None,_net_codes(drawing).values()))
+            if names != observed:
+                raise REFUSE('The saved, open and class-checked net lists differ. Save and reopen the project before repair.')
     if ctx['target_kind'] == 'via':
         registered = _via_registration(before, objects, ids, ctx)
         registrations = [_via_registration(anchor, original, original_ids, ctx)]

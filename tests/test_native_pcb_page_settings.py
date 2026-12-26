@@ -18,6 +18,7 @@ class PcbPageSettings(unittest.TestCase):
 #include <memory>
 #include <set>
 #include <string>
+#include <vector>
 using wxString = std::string;
 #define wxS(literal) literal
 enum SEVERITY { Warning, Error };
@@ -29,7 +30,10 @@ struct Any { std::string data; std::string value() const { return data; } };
 struct CLASS {
     struct Profile { bool IsEmpty() const { return true; } };
     std::string width = "original width";
-    std::string GetName() const { return "Default"; }
+    std::string name = "Default";
+    std::string GetName() const { return name; }
+    int GetTrackWidth() const { return 400000; }
+    int GetClearance() const { return 250000; }
     Profile GetTuningProfile() const { return {}; }
     void Serialize(google::protobuf::Any& out) const { out.data = width; }
 };
@@ -37,8 +41,14 @@ struct NET_SETTINGS {
     int assigned = 0;
     std::map<std::string,int> colors;
     std::shared_ptr<CLASS> cls = std::make_shared<CLASS>();
-    std::set<int> GetNetclasses() const { return {}; }
-    std::set<int> GetNetclassPatternAssignments() const { return {}; }
+    struct Matcher {
+        std::string value;
+        const std::string& GetPattern() const { return value; }
+    };
+    std::map<std::string,std::shared_ptr<CLASS>> classes;
+    std::vector<std::pair<std::shared_ptr<Matcher>,std::string>> patterns;
+    const auto& GetNetclasses() const { return classes; }
+    const auto& GetNetclassPatternAssignments() const { return patterns; }
     std::set<int> GetNetclassLabelAssignments() const { return assigned ? std::set<int>{assigned} : std::set<int>{}; }
     auto GetDefaultNetclass() const { return cls; }
     const auto& GetNetColorAssignments() const { return colors; }
@@ -122,6 +132,31 @@ int main() {
     assert(LivePcbPolicyMatches(frame));
     BASE_SCREEN::m_DrawingSheetFileName = "new.kicad_wks";
     assert(!LivePcbPolicyMatches(frame));
+    auto& nets = *original.rules.m_NetSettings;
+    auto rail = std::make_shared<CLASS>();
+    rail->name = "Rail";
+    nets.classes.emplace("Rail",rail);
+    auto pattern = std::make_shared<NET_SETTINGS::Matcher>();
+    pattern->value = "VBUS";
+    nets.patterns.emplace_back(pattern,"Rail");
+    RememberPcbPolicy(frame);
+    assert(!LoadedPcbRoutePolicyMatches(frame) && SelectedPcbRulesMatch(frame));
+    assert(original.rules.m_NetSettings.use_count() == 1);
+    pattern->value = "ADC";
+    assert(!SelectedPcbRulesMatch(frame));
+    pattern->value = "VBUS";
+    rail->width = "changed";
+    assert(!SelectedPcbRulesMatch(frame));
+    rail->width = "original width";
+    assert(SelectedPcbRulesMatch(frame));
+    ++original.rules.minimumWidth;
+    assert(!SelectedPcbRulesMatch(frame));
+    --original.rules.minimumWidth;
+    nets.assigned = 1;
+    assert(!SelectedPcbRulesMatch(frame));
+    nets.assigned = 0;
+    nets.colors.clear();
+    assert(!SelectedPcbRulesMatch(frame));
     frame.board = nullptr;
     RememberPcbPolicy(frame);
     frame.board = &original;

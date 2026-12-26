@@ -1464,6 +1464,10 @@ public:
                         description += "\nSelected gap · " + before->refusal;
                     throw CAPTURE_REFUSAL( description );
                 }
+                const auto context = nlohmann::json::parse( before->structuredRequest ).at( "context" );
+                if( context.contains( "selected_classes" ) )
+                    description = "Single gap · " + RouteScopeNetName( context.at( "netclass" ).get<std::string>() )
+                                  + " class. The project rules and existing copper stay in place.";
                 description += "\n\nCheck one gap on the selected net "
                                + RouteScopeNetName( before->reference ) + " using its active copper layer.";
             }
@@ -3620,6 +3624,12 @@ private:
         {
             RefuseTurn( wxS( "The placement request exceeds the editor’s size limit. All constraints are retained. "
                              "Review the placement in KiCad. Nothing was applied." ) );
+            return;
+        }
+        if( m_phase.empty() && IsPcbRouteRequest( m_command ) && record.size() > 8192 )
+        {
+            RefuseTurn( wxS( "The complete routing scope and rules exceed this editor’s request limit. "
+                             "Use the saved-project workflow or route in KiCad. Nothing was applied." ) );
             return;
         }
         m_jobRequest = record;
@@ -5884,7 +5894,7 @@ private:
                         m_intentDetails.Prepend( rules + wxS( "\n" ) );
                     m_intentDetails += wxS( "\nClass values at inspection only. Custom rules, local overrides and pair constraints need KiCad checks." );
                     if( fresh.trackClass && !fresh.trackClass->defaultOnly )
-                        m_intentDetails += wxS( "\nNative gap repair needs an untuned Default class without other assignments. Keep the project rules and use KiCad routing." );
+                        m_intentDetails += wxS( "\nSelect one pad or straight track to check a gap. One extra class needs exact net names and explicit dimensions. Board-wide routing needs unassigned Default." );
                 }
                 if( !m_netReader && m_routeApply && fresh.trackClass && fresh.trackClass->defaultOnly
                     && ( !localRead || dispatched.at( "message" ) == PCB_NET_INSPECTION )

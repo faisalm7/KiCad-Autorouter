@@ -71,17 +71,69 @@ inline bool HasCopperPour( const BOARD& board )
     return false;
 }
 
-inline void CheckRules( PCB_EDIT_FRAME& frame, bool combined = false, bool previewPlanes = false )
+// Collect actual native resolution. The worker independently checks literal
+// membership, completeness, each class and the saved board and project.
+inline nlohmann::json SelectedRouteClasses( BOARD& board, NETINFO_ITEM* selected )
+{
+    const auto& settings = board.GetDesignSettings().m_NetSettings;
+    Require( settings && settings->GetNetclasses().size() == 1 && settings->GetDefaultNetclass()
+             && settings->GetNetclasses().begin()->second, "Check the two routing classes in Board Setup." );
+    const auto& named = settings->GetNetclasses().begin()->second;
+    const auto ordinary = settings->GetDefaultNetclass();
+    nlohmann::json classes = nlohmann::json::object(), nets = nlohmann::json::object();
+    for( const auto& cls : { ordinary, named } )
+        classes[cls->GetName().ToStdString( wxConvUTF8 )] =
+                { cls->GetTrackWidth(), cls->GetClearance(), cls->GetPriority() };
+    nlohmann::json patterns = nlohmann::json::array();
+    std::set<wxString> assigned;
+    for( const auto& [matcher, target] : settings->GetNetclassPatternAssignments() )
+    {
+        Require( matcher && assigned.insert( matcher->GetPattern() ).second, "Review the duplicate net class assignments in Board Setup." );
+        patterns.push_back( nlohmann::json::array( { matcher->GetPattern().ToStdString( wxConvUTF8 ),
+                                                      target.ToStdString( wxConvUTF8 ) } ) );
+    }
+    bool found = false;
+    for( auto* net : board.GetNetInfo() )
+    {
+        Require( net, "The net table is incomplete." );
+        const auto& key = net->GetNetname();
+        if( key.empty() ) continue;
+        const auto literal = key.ToStdString( wxConvUTF8 );
+        const auto* effective = net->GetNetClass();
+        const auto* source = assigned.count( key ) ? named.get() : ordinary.get();
+        Require( !literal.empty() && literal.size() <= 256 && nets.size() < 512 && !nets.contains( literal )
+                 && effective && settings->HasEffectiveNetClass( key )
+                 && settings->GetCachedEffectiveNetClass( key ).get() == effective
+                 && effective->GetTrackWidthParent() == source && effective->GetClearanceParent() == source
+                 && effective->GetTrackWidth() == source->GetTrackWidth()
+                 && effective->GetClearance() == source->GetClearance(),
+                 "KiCad's routing classes do not match simple net names and explicit dimensions. Check Board Setup." );
+        const auto parent = source->GetName().ToStdString( wxConvUTF8 );
+        nets[literal] = { effective->GetName().ToStdString( wxConvUTF8 ), parent, parent };
+        if( net == selected ) found = true;
+    }
+    Require( found, "Choose a pad or trace with a verified routing class." );
+    return { { "classes", classes }, { "patterns", patterns }, { "nets", nets } };
+}
+
+inline void CheckRules( PCB_EDIT_FRAME& frame, bool combined = false, bool previewPlanes = false,
+                        bool selectedClasses = false )
 {
     auto& board = *frame.GetBoard();
     auto& settings = board.GetDesignSettings();
-    const auto& nets = settings.m_NetSettings;
-    Require( nets && nets->GetNetclasses().empty() && nets->GetNetclassLabelAssignments().empty()
-             && nets->GetNetclassPatternAssignments().empty(),
-             "This board uses routing classes or assignments. Native gap repair only supports unassigned Default. "
-             "Keep your rules and route in KiCad. Select a track or pad and ask “What netclass is this net in?”" );
-    Require( LoadedPcbRoutePolicyMatches( frame ),
-             "Finish gaps needs the saved Default netclass and the rules loaded with this PCB. Check Board Setup and reopen the saved project." );
+    if( selectedClasses && !combined )
+        Require( SelectedPcbRulesMatch( frame ),
+                 "Check Board Setup and reopen the saved project. One gap supports Default and one other untuned "
+                 "class with explicit dimensions and exact net names." );
+    else
+    {
+        const auto& nets = settings.m_NetSettings;
+        Require( nets && nets->GetNetclasses().empty() && nets->GetNetclassLabelAssignments().empty()
+                 && nets->GetNetclassPatternAssignments().empty(),
+                 "Board-wide routing needs unassigned Default. Select a pad or straight track to check one gap." );
+        Require( LoadedPcbRoutePolicyMatches( frame ),
+                 "Finish gaps needs the saved Default netclass and the rules loaded with this PCB. Check Board Setup and reopen the saved project." );
+    }
     Require( settings.UseNetClassTrack() && !settings.m_TempOverrideTrackWidth,
              "Finish gaps supports the netclass width and automatic connected-track width. Clear a custom track size before checking this net." );
     Require( combined ? TrackRuleAreas( board, previewPlanes ) : board.Zones().empty(),
@@ -1581,7 +1633,8 @@ inline std::optional<PCB_CAPTURE> CapturePcbRoute( PCB_EDIT_FRAME& frame, const 
         int positive = 0, negative = 0;
         Require( !DRC_ENGINE::IsNetADiffPair( board, net, positive, negative ),
                  "This net is part of a differential pair. Finish gaps cannot route the pair together." );
-        CheckRules( frame );
+        const bool selectedClasses = !via && LoadedPcbPolicy().selectedSettings != nullptr;
+        CheckRules( frame, false, false, selectedClasses );
         const auto layer = frame.GetActiveLayer();
         if( via )
             Require( layer == B_Cu, "Make B.Cu active in the Layers panel, keep the through via selected, then choose Auto-route again." );
@@ -1589,8 +1642,9 @@ inline std::optional<PCB_CAPTURE> CapturePcbRoute( PCB_EDIT_FRAME& frame, const 
             Require( ActiveOuterContact( *board, *item, layer ),
                      "Make F.Cu or B.Cu active and select a pad or straight track on that layer." );
         auto* cls = item->GetEffectiveNetClass();
-        Require( cls && cls->GetName() == wxS( "Default" ) && cls->GetTrackWidth() > 0 && cls->GetClearance() >= 0,
-                 "Finish gaps needs a selected net with a known Default track width and clearance." );
+        Require( cls && cls == net->GetNetClass() && ( selectedClasses || cls->GetName() == wxS( "Default" ) )
+                 && cls->GetTrackWidth() > 0 && cls->GetClearance() >= 0,
+                 "Finish gaps needs KiCad's actual track width and clearance for the selected net." );
         wxFileName rules( expected );
         rules.SetExt( wxS( "kicad_dru" ) );
         Require( !saved.contains( rules.GetFullName().ToStdString( wxConvUTF8 ) ),
@@ -1606,6 +1660,16 @@ inline std::optional<PCB_CAPTURE> CapturePcbRoute( PCB_EDIT_FRAME& frame, const 
             { "min_width_iu", settings.m_TrackMinWidth }, { "clearance_iu", cls->GetClearance() },
             { "min_clearance_iu", settings.m_MinClearance }
         };
+        if( selectedClasses )
+        {
+            wxFileName project( expected );
+            project.SetExt( wxS( "kicad_pro" ) );
+            Require( frame.Prj().GetProjectFullName() == project.GetFullPath()
+                     && saved.contains( project.GetFullName().ToStdString( wxConvUTF8 ) ),
+                     "Open the saved project with its routing classes in KiCad." );
+            context["selected_classes"] = SelectedRouteClasses( *board, net );
+            context["netclass"] = cls->GetTrackWidthParent()->GetName().ToStdString( wxConvUTF8 );
+        }
         if( via )
         {
             std::set<std::string> ids;

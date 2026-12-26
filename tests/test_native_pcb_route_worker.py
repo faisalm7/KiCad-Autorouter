@@ -1703,6 +1703,65 @@ class NativeRoutePolicy(unittest.TestCase):
         self.prepare()
         self.context['from_iu'] = point(1, 4)
 
+    def named_barrier(self, assigned):
+        self.pad_gap_with_barrier(spans_board=False)
+        default = self.project['net_settings']['classes'][0]
+        default['priority'] = 2147483647
+        named = dict(default, name='Rail', priority=0, track_width=0.4, clearance=0.45)
+        self.project['net_settings'].update(classes=[default,named],
+                                             netclass_patterns=[dict(pattern=assigned,netclass='Rail')])
+        self.prepare()
+        default_row = ['Default']*3
+        rail_row = ['Rail,Default','Rail','Rail']
+        tables = dict(classes={'Default':[200000,200000,2147483647],'Rail':[400000,450000,0]},
+                      patterns=[[assigned,'Rail']],
+                      nets={name:rail_row if name == assigned else default_row for name in ('/signal','other')})
+        cls = tables['nets']['/signal'][1]
+        width, clearance, _ = tables['classes'][cls]
+        self.context.update(from_iu=point(1,4), netclass=cls, width_iu=width, clearance_iu=clearance, selected_classes=tables)
+        return tables
+
+    def test_selected_class_uses_both_clearances_and_only_selected_width(self):
+        for net,cls,width in (('/signal','Rail',400000),('other','Default',200000)):
+            self.named_barrier(net)
+            result = self.run_check()
+            segments = result['action']['segments']
+            self.assertIn(cls+' class and board minimum',result['findings']['summary'])
+            self.assertEqual(sexpr.parse(result['before'].decode()),sexpr.parse(result['candidate'].decode())[:-len(segments)])
+            self.assertEqual(result['action']['net'],'/signal')
+            self.assertEqual({seg['width'] for seg in segments},{width})
+            self.assertTrue(result['action']['requires_editor_approval'])
+            from autorouter import thermal_geometry as geom
+            for seg in segments:
+                self.assertFalse(geom.intersects(tuple(seg['start']),tuple(seg['end']),(4000000,2000000),(4000000,6000000)))
+            margin = 450000 + 150000 + width//2
+            from experiments.native_editor_v1.pcb_multi_route import _too_close
+            for seg in segments:
+                self.assertFalse(_too_close(tuple(seg['start']),tuple(seg['end']),(4000000,2000000),(4000000,6000000),margin))
+
+    def test_selected_class_refuses_missing_extra_inherited_or_changed_evidence(self):
+        for change in ('missing','foreign','inherited','composite','pattern','priority','clearance','membership','selected','tuning','wildcard','stock'):
+            table = self.named_barrier('/signal')
+            if change == 'missing': del table['nets']['other']
+            if change == 'foreign': table['nets']['new'] = ['Default']*3
+            if change == 'inherited': table['nets']['/signal'][2] = 'Default'
+            if change == 'composite': table['nets']['/signal'][0] = 'Rail,Unknown'
+            if change == 'pattern': table['patterns'][0][0] = 'other'
+            if change == 'priority': table['classes']['Rail'][2] = False
+            if change == 'clearance': table['classes']['Default'][1] = 199999
+            if change == 'membership': table['nets']['other'] = ['Rail']*3
+            if change == 'selected': self.context.update(netclass='Default',width_iu=200000,clearance_iu=200000)
+            if change in ('tuning','wildcard'):
+                settings = self.project['net_settings']
+                if change == 'tuning': settings['classes'][1]['tuning_profile'] = 'USB'
+                else: settings['netclass_patterns'][0]['pattern'] = '*'
+                raw = json.dumps(self.project).encode()
+                self.files['Test.kicad_pro'] = raw
+                self.context['saved_sha256']['Test.kicad_pro'] = sha256(raw).hexdigest()
+            self.after.update(blocking=int(change=='stock'))
+            with self.subTest(change=change), self.assertRaises(route.RejectedPath if change=='stock' else route.REFUSE):
+                self.run_check()
+
     def test_foreign_copper_crossing_gets_one_bounded_detour(self):
         self.pad_gap_with_barrier(spans_board=False)
         self.copper += ' (setup (stackup (layer "F.Cu" (type "copper")) (layer "B.Cu" (type "copper"))))'
