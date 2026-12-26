@@ -85,6 +85,48 @@ class SignalLinks(unittest.TestCase):
         index['older_root_only']=True
         self.assertNotIn('is on /Left/',answer())
 
+    def test_far_side_identity_and_population_holds_preserve_the_near_net(self):
+        ids={'J4':1, 'R7':2, 'U3':3, 'C8':4}
+        values={'J4':'Test','R7':'330','U3':'ADC','C8':'1n'}
+        pads={'J4':[('1','S','passive')], 'R7':[('1','S','passive'),('2','F','passive')],
+              'U3':[('8','F','input')], 'C8':[('1','F','passive'),('2','X','passive')]}
+        case=dict(resistor='R7', near='1', end='2', target='U3', number='8', label='Vin',
+                  capacitor='C8', branch='1', other='F', values=dict(values,C8='1n 50V'))
+        index=dict(input_branches={'S':case},unresolved=[],components={},nets={})
+        text='(kicad_pcb'
+        for ref,i in ids.items():
+            path='/'+uid(i)
+            index['components'][ref]=dict(sheet='/',file='Board.kicad_sch',path=path,footprint='Test:Land',
+                                          pins=[t[0] for t in pads[ref]])
+            text+=(f'(footprint "Test:Land"(uuid "{uid(20+i)}")(property "Reference" "{ref}")'
+                   f'(property "Value" "{values[ref]}")(path "{path}")(sheetname "/")(sheetfile "Board.kicad_sch")')
+            for pin,net,role in pads[ref]:
+                index['nets'].setdefault(net,[]).append([ref,pin])
+                name='(pinfunction "Vin")' if role=='input' else ''
+                text+=f'(pad "{pin}"(net "{net}")(uuid "{uid(100+i*10+int(pin))}")(pintype "{role}"){name})'
+            text+=')'
+        text+=')'
+        def answer(live=text, before=text, target=uid(111)):
+            return links.compare(index,sx.parse(live),sx.parse(before),'S',locate_pad=target)
+        self.assertIn('Beyond R7 · U3.8 (Vin input) and C8.1',answer()[0])
+        self.assertIn('schematic 1n 50V · PCB 1n',str(answer()))
+        self.assertNotIn('Beyond R7',str(answer(target=uid(138))))
+        renamed=text.replace('(net "F")','(net "Alias")')
+        self.assertIn('Net names differ',answer(renamed,renamed)[0])
+        self.assertNotIn('Beyond R7',answer(renamed)[0])
+        near=f'(uuid "{uid(121)}")(pintype "passive")'
+        for bad in (text.replace(near,near.replace('passive','output')),
+                    text.replace('(property "Value" "330")','(property "Value" "330")(pad "3"(net "X"))'),
+                    text.replace('(kicad_pcb','(kicad_pcb(variant "Alt")'),
+                    text.replace('(property "Value" "1n")','(property "DNF" "yes")(property "Value" "1n")'),
+                    text.replace('Vin','Vout'),text.replace('input','output'),text.replace('330','390'),
+                    text.replace(uid(138),uid(139)),text.replace('(net "X")','(net "F")')):
+            self.assertNotEqual(text,bad)
+            for result in (answer(bad),answer(before=bad)):
+                self.assertIn('J4.1 is on',result[0])
+                self.assertNotIn('Beyond R7',str(result))
+                self.assertIn('Path unverified',str(result))
+
     def test_fit_annotation_is_a_hold_not_a_kicad_exclusion(self):
         for name in ('JLC_DNF',' DnP ','not fitted'):
             self.assertTrue(links._uncertain_fit(sx.parse(f'(symbol(property "{name}" "yes"))')))

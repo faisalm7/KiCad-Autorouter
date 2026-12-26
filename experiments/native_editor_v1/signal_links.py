@@ -504,6 +504,7 @@ def _index(staged, raw, closure, *, drawing=False, setting=None, drawing_contact
     assembly, cap_symbols, kinds = {}, set(), {}
     oscillators = set()
     crystal_parts = {}
+    trace_parts, trace_pins = {}, defaultdict(dict)
     project_issues, observations, terminals_by_part = {}, {}, defaultdict(dict)
     for comp in sx.children(sx.one(doc, 'components'), 'comp'):
         ref = hierarchy._ref(single(comp, 'ref'))
@@ -565,6 +566,20 @@ def _index(staged, raw, closure, *, drawing=False, setting=None, drawing_contact
                 or bindings['/' + root_id + ids[:-1]]['reference'] != ref):
             raise ValueError(UNAVAILABLE)
         owners.add(ids + stamp)
+        if snapshot and assembly[ref] and not assembly[ref].get('fit_review'):
+            # A reused drawing has ONE displayed Reference. The already checked
+            # instance selects the actual ref. Only let an explicitly listed
+            # sibling supply the displayed spelling for this read-only trace.
+            try:
+                props = hierarchy.flat._properties(symbol)
+                printed = props['Reference']
+                if (single(link,'names') == name and len(sx.children(sx.one(symbol,'instances'),'project')) == 1
+                        and sum(v == {'reference':printed,'unit':'1'} for v in bindings.values()) == 1
+                        and props['Footprint'] == single(comp,'footprint')
+                        and _populated_part(comp, symbol, printed)):
+                    trace_parts[ref] = single(symbol,'lib_id'), single(comp,'value'), stamp
+            except (ValueError, LookupError, TypeError):
+                pass
         if role_sources is not None and _populated_part(comp, symbol, ref):
             # _snapshot_bindings selected exactly this project, even on a
             # shared sheet. No authority for feedback or order calculations.
@@ -598,6 +613,12 @@ def _index(staged, raw, closure, *, drawing=False, setting=None, drawing_contact
             if export_pins is not None:
                 export_pins[ref,pin] = (single(node, 'pinfunction') if sx.one(node,'pinfunction') else '',
                                         single(node,'pintype'))
+            if ref in trace_parts:
+                try:
+                    fn = single(node,'pinfunction') if sx.one(node,'pinfunction') else ''
+                    trace_pins[ref][pin] = label, fn, single(node,'pintype')
+                except ValueError:
+                    trace_parts.pop(ref)
             if ref in observations:
                 try:
                     fn = single(node, 'pinfunction') if sx.one(node, 'pinfunction') else ''
@@ -707,6 +728,14 @@ def _index(staged, raw, closure, *, drawing=False, setting=None, drawing_contact
                 root_paths=root_paths, dividers=dividers, two_pin=two_pin,
                 feedback=feedback, rails=dict(rails), assembly=assembly, capacitors=capacitors,
                 project_issues=project_issues, type_c=type_c, regulators=regulators, limited=sorted(limited))
+    if trace_parts:
+        try:
+            branches = (_input_branches(index, trace_parts, trace_pins, trees)
+                        if _unique_page_links(trees, instances, components) else {})
+        except (ValueError, TypeError, LookupError, AttributeError):
+            branches = {}  # Keep the independent pad census available.
+        if branches:
+            index['input_branches'] = branches
     if root_paths and oscillators:
         from .wire_review import _verified_roles
         from .component_review import crystal_load
@@ -723,6 +752,48 @@ def _index(staged, raw, closure, *, drawing=False, setting=None, drawing_contact
                                                         common=terminals_by_part[ref]['2'][0],
                                                         binding=crystal_binding(index, signals, roles, orders)))
     return index
+
+
+def _input_branches(index, parts, pins, trees):
+    """Find a resistor boundary leading to exactly one input and one capacitor.
+    Preserve the far net as a separate node. No source/load or return assumption.
+    """
+    from .wire_review import _verified_roles
+    roles = _verified_roles(index, parts, pins, trees)
+    nets = index['nets']
+    def passive(ref, kind):
+        return (parts[ref][0] == kind and set(pins[ref]) == {'1','2'}
+                and all(roles(ref).get(n) == ('~','passive') for n in ('1','2'))
+                and pins[ref]['1'][0] != pins[ref]['2'][0])
+    result = {}
+    for far, contacts in nets.items():
+        if len(contacts) != 3 or len({r for r,_ in contacts}) != 3 or len(far)>96:
+            continue
+        if any(r not in parts or not re.fullmatch(r'[a-zA-Z]+[0-9]{1,6}',r) or len(n)>6 for r,n in contacts):
+            continue
+        resistor = [(r,n) for r,n in contacts if passive(r,'Device:R')]
+        capacitor = [(r,n) for r,n in contacts if passive(r,'Device:C')]
+        if len(resistor)!=1 or len(capacitor)!=1:
+            continue
+        (r,p), = resistor
+        (c,q), = capacitor
+        (u,t), = [(k,n) for k,n in contacts if k not in (r,c)]
+        label, kind = roles(u).get(t, ('',''))
+        near = str(3-int(p))
+        source = pins[r][near][0]
+        if (kind != 'input' or not re.fullmatch(r'[a-zA-Z0-9_+/-]{1,24}',label)
+                or pins[c][str(3-int(q))][0]==source or not 2<=len(nets[source])<=6
+                or any(key in (c,u) for key,_ in nets[source])
+                or any(not re.fullmatch(r'[a-zA-Z0-9 .+µΩ/-]{1,32}',parts[key][1])
+                       or parts[key][1].strip()!=parts[key][1] for key in (r,c,u))):
+            continue
+        # Show only a single unambiguous continuation on a small starting net.
+        case = dict(other=far, resistor=r, near=near, end=p, capacitor=c, branch=q,
+                    target=u, number=t, label=label, values={k:parts[k][1] for k in (r,c,u)})
+        result[source] = case if source not in result else None
+        if len(result)>64:
+            return {}
+    return {name:case for name,case in result.items() if case}
 
 
 def _drawing_contacts(tree, kinds, observations, terminals):
@@ -804,11 +875,14 @@ def freeze(session, board, files, cli, child_pins):
         if not complete and (not root_links or not _unique_root_links(closure[0][sheet.name],sheet.name,root_links)):
             return None
         # Do not offer assembly, setting, edit or paired-board evidence.
-        result = {k:result[k] for k in ('nets','components','unresolved','project_issues','sheets')}
+        result = {k:result[k] for k in ('nets','components','unresolved','project_issues','sheets','input_branches')
+                  if k in result and (complete or k != 'input_branches')}
         result['older_contact_paths' if complete else 'older_root_only'] = True
     result.update(files={k:check.digest(v) for k,v in files.items()},
                   evidence={**artifacts, **{'source/' + k:check.digest(v) for k,v in inputs.items()}})
     raw = check._json(result)
+    if len(raw) > check.OUTPUT_LIMIT and result.pop('input_branches', None):
+        raw = check._json(result)
     if len(raw) > check.OUTPUT_LIMIT:
         return None
     check._write_new(session/'signal-links.json', raw)
@@ -1629,6 +1703,75 @@ def _older_root_members(board, components, net, *, original, pages=False):
     return result
 
 
+def _opposite_assignment(tree, actual, case):
+    # A PCB saved by a different version can give an autogenerated net a
+    # different name. Start from the physical owner, never a spelling guess.
+    from . import pcb_route_worker as route
+    owner = actual[case['resistor'],case['near']][0]
+    fp, = [f for f in sx.children(tree,'footprint') if sx.one(f,'uuid') and single(f,'uuid')==owner]
+    pad, = [p for p in sx.children(fp,'pad') if sx.unquote(p[1])==case['end']]
+    name = route._net_assignment(pad,route._net_codes(tree))[0]
+    if not name or not name.isprintable() or len(name)>96:
+        raise ValueError(UNAVAILABLE)
+    return name
+
+
+def _input_note(case, tree, baseline, actual, far, older, pcb_name, components):
+    """Require both physical pad sets, plus the same resistor on both nets."""
+    r,c,u = case['resistor'],case['capacitor'],case['target']
+    near,end,q,t = case['near'],case['end'],case['branch'],case['number']
+    owner, pads = actual[r,near]
+    if (len(pads)!=1 or far[r,end][0]!=owner or pads==far[r,end][1]
+            or set(far)!={(r,end),(c,q),(u,t)}):
+        raise ValueError(UNAVAILABLE)
+    def markings(board, original):
+        if sx.children(board,'variant'):
+            raise ValueError(UNAVAILABLE)
+        key = 'tstamp' if original else 'uuid'
+        by_id = {single(f,key):f for f in sx.children(board,'footprint') if sx.one(f,key)}
+        readings = {}
+        for ref,pin in far:
+            fp = by_id[far[ref,pin][0]]
+            if (not _pin_package(fp,components[ref]) or _uncertain_fit(fp) or sx.children(fp,'dnp')
+                    or set(sx.one(fp,'attr',[])[1:]).intersection({'dnp','exclude_from_bom','exclude_from_board'})):
+                raise ValueError(UNAVAILABLE)
+            if ref in (r,c):
+                lands = sx.children(fp,'pad')
+                if (len(lands)!=2 or any(single(pin_row,'pintype')!='passive' for pin_row in lands)
+                        or any(sx.one(pin_row,'pinfunction') not in (None,['pinfunction','"~"'],['pinfunction','""'])
+                               for pin_row in lands)):
+                    raise ValueError(UNAVAILABLE)
+            if original:
+                value, = [sx.unquote(row[2]) for row in sx.children(fp,'fp_text') if row[1]=='value']
+            else:
+                value, = [sx.unquote(row[2]) for row in sx.children(fp,'property') if sx.unquote(row[1]).casefold()=='value']
+            if not re.fullmatch(r'[a-zA-Z0-9 .+µΩ/-]{1,32}',value) or value.strip()!=value:
+                raise ValueError(UNAVAILABLE)
+            readings[ref] = value
+            pad, = [p for p in sx.children(fp,'pad') if sx.unquote(p[1])==pin]
+            if ref==u and (single(pad,'pintype')!='input' or single(pad,'pinfunction') not in (case['label'],case['label']+'_'+t)):
+                raise ValueError(UNAVAILABLE)
+        return readings
+    labels = markings(tree,False)
+    if labels!=markings(baseline,older):
+        raise ValueError(UNAVAILABLE)
+    changed = [k for k in (r,c,u) if labels[k]!=case['values'][k]]
+    title = f"Beyond {r} · {u}.{t} ({case['label']} input) and {c}.{q}."
+    details = [f"{r}.{near} is on the selected net. {r}.{end}, {u}.{t} and {c}.{q} share a separate net.",
+               f"Schematic labels · {r} {case['values'][r]} · {u} {case['values'][u]} · {c} {case['values'][c]}"]
+    if pcb_name != case['other']:
+        title += ' Net names differ.'
+        details.append(f"Same three terminals · PCB {pcb_name} · schematic {case['other']}. Check names before syncing.")
+    else:
+        details.append(f'Separate net · {pcb_name}')
+    if changed:
+        title += ' Check ' + ', '.join(changed) + ' labels.'
+        details.extend(f"{k} · schematic {case['values'][k]} · PCB {labels[k]}. Confirm the intended value." for k in changed)
+    details.append(f'Try “Find pad {u}.{t}” to see the input. Saved pin assignments only. '
+                   'Continuity, response and fitted values unchecked.')
+    return title,details
+
+
 def compare(index, tree, baseline, net, *, locate_pad=None):
     """Report only exact membership. An identical terminal set does not confer net-name equality."""
     def labels(keys):
@@ -1661,10 +1804,10 @@ def compare(index, tree, baseline, net, *, locate_pad=None):
         paged = index.get('older_contact_paths') is True
         older = paged or index.get('older_root_only')
         root_paths = not older and _root_comparison(index, tree, baseline)
-        def members_of(board, original):
+        def members_of(board, original, name=net):
             if older:
-                return _older_root_members(board,index['components'],net,original=original,pages=paged)
-            return _member_sets(board,{net},index['components'],root_paths=root_paths)[net]
+                return _older_root_members(board,index['components'],name,original=original,pages=paged)
+            return _member_sets(board,{name},index['components'],root_paths=root_paths)[name]
         actual = members_of(tree,False)
         if actual != members_of(baseline,True):
             return ['This net’s pads changed after opening. Check the PCB before comparing to the snapshot.']
@@ -1690,6 +1833,21 @@ def compare(index, tree, baseline, net, *, locate_pad=None):
     count = sum(len(pads) for _, pads in actual.values())
     terminals = '1 terminal agrees' if len(members) == 1 else f'all {len(members)} terminals agree'
     pages = [] if locate_pad is None else _pad_pages(index['components'], actual, locate_pad, show_reuse=paged)
+    branch = index.get('input_branches',{}).get(net)
+    if branch and pages and sum(locate_pad in ids for _,ids in actual.values()) == 1:
+        try:
+            other = branch['other']
+            name = _opposite_assignment(tree, actual, branch)
+            far = members_of(tree,False,name)
+            if (far != members_of(baseline,True,name) or set(far) != set(map(tuple,index['nets'][other]))
+                    or any(len(ids)!=1 for _,ids in far.values()) or other==net or name==net
+                    or (name!=other and name in index['nets'])):
+                raise ValueError(UNAVAILABLE)
+            note, detail = _input_note(branch, tree, baseline, actual, far, older, name, index["components"])
+            pages[0] += '\n'+note
+            pages.extend(detail)
+        except (ValueError, TypeError, IndexError, KeyError):
+            pages.append('Beyond the selected net, check the resistor, pad assignments and input in KiCad. Path unverified.')
     if older:
         title = 'Sheet paths' if any(index['components'][ref]['sheet'] != '/' for ref,_ in members) else 'Root sheet'
         return [*pages, f'{title} · {terminals} across {count} assigned pad{"s" if count!=1 else ""}.',
