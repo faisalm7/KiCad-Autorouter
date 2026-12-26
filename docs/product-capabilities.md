@@ -52,6 +52,8 @@
 
 [Check USB data paths](../evidence/native-auto-pair-001.json) · In development. Select a pad in a saved PCB snapshot, then choose Inspect → Check USB data paths. For two simple lines with one series resistor each, compare pad polarity and drawn length. This does not test timing or USB compliance.
 
+[Compare cable labels](../evidence/native-connector-intent-001.json) · In development. Map sheet signals → Ask about this sheet. Try “Check J2 against 1=/CANL, 2=/CANH, 3=GND”. Use exact net names and numbered pins on a single-row generic connector. Check physical orientation and voltage separately.
+
 [Follow a ferrite bead](../evidence/native-ferrite-path-001.json) · In development. Ask “What powers U3?” with your device reference. A verified ferrite can reveal a possible source on a different net. Details keep the connectors and unknown contacts. Confirm the fitted part, voltage drop and actual drive.
 
 [Route around a hole](../evidence/native-locator-clearance-001.json) · Development. Select a pad with one open connection and use Finish gaps on the intended outer layer. The planner can test a short alternate path around a non-plated locating hole or slot. Check the space needed by mounting hardware separately.

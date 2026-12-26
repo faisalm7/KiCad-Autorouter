@@ -52,6 +52,8 @@
 
 [USB pair discovery](evidence/native-auto-pair-001.json) · From one section require paired functions at both end packages and distinct uninterrupted paths. Report crossed labels separately from length.
 
+[Requested pin assignments](evidence/native-connector-intent-001.json) · Keep exact net case, pin coverage, saved PCB scope and ERC visible. Never grant cable or edit approval.
+
 [Filtered supplies](evidence/native-ferrite-path-001.json) · Distinguish far-side connector pins from declared outputs. Preserve no-connect and unknown-pin warnings. No implicit short or supply assumption.
 
 [Mechanical clearances](evidence/native-locator-clearance-001.json) · A selected gap can avoid centered round holes and slots on either face. No screw-head assumption, added holes or whole-board eligibility change.

@@ -1,0 +1,29 @@
+{
+  "controls": "Connector pin role, numbering, partial coverage, polarity, literal case, repeated instruction, unavailable PCB, mismatched board, unresolved instance, stale snapshot and stale lookup. No external transfer.",
+  "design": "Same unchanged motor controller as native-connector-compare-001.json. Development follow-up only.",
+  "first": "J2 \u00b7 2 differences \u00b7 3 of 3 pins requested",
+  "limits": "Reread of existing KiCad export. ERC fixture including inherited issue and disabled checking. Fresh KiCad export, ERC and native walkthrough held for normal memory pressure. No wiring or build approval.",
+  "observations": {
+    "independent": {
+      "1": "/CANL",
+      "2": "/CANH",
+      "3": "GND"
+    },
+    "kind": "Replay of KiCad netlist. Synthetic ERC only. No inference or edit.",
+    "net": "d035de0ba25c0583a58e7dc49e5adfd77340079002b8181b4416a92ff54f576c",
+    "pcb": "486bb0f76e77c3dc194c8f430d244ea55befdbfe30299626ac48b54bf610b3cd",
+    "times_seconds": [
+      0.4479620409983909,
+      0.3833215000049677
+    ]
+  },
+  "proof": {
+    "flow.json": "4d33f9973a305658ee87e47f65ef2236a71bf69ec570fe26e7391e2de63f9ec6",
+    "run.py": "a39bd248305a02efbe39977bc5139411e067075b94cf529392e9760f13866289",
+    "scope.txt": "90abeb9e691b24183604ab5fbc4b901798f9235bb4b61dc57f0e644110455c1b",
+    "unit.log": "84bd24a6f8ac3a8be4e8f33052e3fe20d8415671c71a1bb90d7dda4035cd4d6c"
+  },
+  "revision": "J2 \u00b7 Requested labels match \u00b7 3 of 3 pins requested",
+  "scope": "Compare a stated wiring plan to actual saved schematic labels and independently matched PCB labels. Exposed motor controller J2. Assumed test cable plan J2.1 /CANH, J2.2 /CANL, J2.3 GND, intentionally reversed. Show both mismatches. Revise only the requirement for a second check against /CANL, /CANH, GND. Retain excluded symbols, all ERC findings and disabled checks. Require fresh project and symbol ownership. No cable orientation, signal, hardware, continuity or electrical verdict. No edits, inference or extra hardware. Controlled ERC for the application replay, independent parse of retained exported contacts and pads. Reuse the existing two-header comparison, one saved root, no new interpreter.",
+  "source": "b99c410b2cf1efdb7d4b82534b0738d404be75f1"
+}

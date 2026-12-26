@@ -52,6 +52,8 @@
 
 [One selection for both USB paths](evidence/native-auto-pair-001.json) · Each section on the unchanged GPIO card returned the same two lines. No tolerance inferred. Native menu pending.
 
+[Wiring requirements](evidence/native-connector-intent-001.json) · Motor controller J2 caught both reversed CAN assignments and accepted the revised labels in replay. L1 unresolved. Native checks pending.
+
 [Analog supply](evidence/native-ferrite-path-001.json) · Motor controller VDDA reaches FB1.1. FB1.2 shares a rail with U2.2. The two nets and all three marked-open return pins remain distinct. Retained export only.
 
 [Non-plated holes](evidence/native-locator-clearance-001.json) · In an owned slot exercise, one bend instead of four shortened the proposed track from 18.73 to 16.10 mm. Native checks pending.
