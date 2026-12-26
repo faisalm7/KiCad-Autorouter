@@ -1,0 +1,32 @@
+{
+  "case": "Library geometry and assignments retained from the motor-controller exercise. Sixteen related movement regions, not sixteen boards. No edits, model calls, routing or native validation.",
+  "checks": "Every returned C18.2 was 2.18 mm left of U5.3 with equal Y. Independently checked poses, bounds, 0.20 mm separation and distance. Both versions refused the 1 nm tighter limit. Additional regressions cover a protected trace and placement keepout between the pair, reversed pin order and exhausted budget. The first receipt write refused an already occupied name and was corrected before changing search.",
+  "corrected_success": 16,
+  "limits": "Two mobile packages with at least one independently eligible sampled origin each. No inference of decoupling quality. Editor and installed delivery pending.",
+  "method": "When no ordinary eligible pair was found, project either free package around poses of the other. Test only the paired placements within the unspent part of the original joint search allowance. A finite search miss is not proof of infeasibility.",
+  "original_success": 0,
+  "proof": {
+    "adjacent.log": "65821bdf2059e08e0cb68e52941e33f3954e9939b43b1f944891dbba4ee484e5",
+    "after.json": "6a5be45d5096d2835c1d2b83869e106ca4ef1daa65eed94a2869fd06ed9ff37a",
+    "batch.json": "682611b5c5fcc2fe8b80fc76377d1dbe1e778430758de34ac6ddc1be1d8d0693",
+    "before.json": "60146dd82afe9d547b47d3406245a366d658c7664c76d2cdb8b202a5faf2924a",
+    "check.py": "eff948d434733b2cd7effcdbbb01c50954a5365d3a25ffd2230a1babf5f9c84a",
+    "checked.json": "88b33ecd207d422ec30d44d06b43d98e75e679d6c92df0541fa33ba919212917",
+    "first.log": "4709ec609d89a8faf9959c688d910e0d81ebc460ce11673a58ffc21fd27ec499",
+    "pair.py": "cbb36657dd9131ffaa3fb32b7fa944c0a385d6fe9dde5014d1fa9842bc7034e1",
+    "scope.txt": "b2c0effbbf8037b64ec0f783a5c64276c3fd38bbbd442c426f1b0fd59eebbad9"
+  },
+  "question": "Before changing placement search, use both library packages from 280 on the same exercise outline. Let U5 move at 0 degrees and C18 at 0 or 90 inside the shared box [120,69,139,81] mm with the same 0.2 mm envelope clearance. Test the hard centre limit U5.3 to C18.2 of 2.18 mm, the minimum possible for left-facing horizontal alignment at these widths and gap. Compare the prior placements and results for 16 predeclared left bounds stepped by 0.125 mm. If a valid surface is missed, allow both partners as temporary anchors within the existing cap. Retain all successes. Independently measure both pad centres, orientations, envelope extents, board/region, clearance. Test 1 nm tighter and blocked projections. No electrical claims or modification of the populated board.",
+  "source": "1839f1d61b5056f584e9ff122416c9e8847c0268",
+  "verified": {
+    "alternatives": 48,
+    "library": {
+      "Capacitor_SMD:C_0603_1608Metric": "fe0dbfefbb181a0466f93a8de52d84ba7b00fcd9acdbb69575f4128a0af4e405",
+      "Package_SO:SOIC-8_3.9x4.9mm_P1.27mm": "074ecb2092b24fa4b4b9cdd7c926fc587b0d7d6d21e7341e57935fd42d36894f"
+    },
+    "seconds": [
+      0.5514629160024924,
+      0.710371541994391
+    ]
+  }
+}
