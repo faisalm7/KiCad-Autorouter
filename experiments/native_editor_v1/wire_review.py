@@ -479,6 +479,7 @@ class _Contact:
     text: str
     dnp: bool
     resistance: components.DrawnResistance | None = None
+    function: str = ""
 
 
 def _power_mark(item, lib, project, path, *, flat_sheet=False):
@@ -642,7 +643,7 @@ def _symbol_contacts(item, lib, project, path):
             if props.get('Status','').strip().casefold() == 'not recommended':
                 text += ' · Saved Status “Not Recommended”. Check current part availability.'
             hits.append(_Contact(ref, number, kind, (x+dx, y-dy), text, sx.one(item, 'dnp') == ['dnp','yes'],
-                                 resistance))
+                                 resistance, name))
     if found != numbers:
         raise ValueError('Check symbol body style.')
     pair = set(symbol['pins']) == {'1', '2'} and len(hits) == 2 and all(p.kind == 'passive' for p in hits)
@@ -2062,7 +2063,7 @@ def _saved_power(index, parts, pins, trees, ref, focus=None, *, boards=()):
     return [group for _,group in sorted(reports,key=lambda row:row[0])]
 
 
-def _pin_sections(closure, comp, ref, exported):
+def _pin_sections(closure, comp, ref, exported, *, physical=None):
     """Bind disjoint sections to this drawing for display, never for board or assembly decisions."""
     from . import signal_links as sl
     trees, instances, paths, root, project = closure
@@ -2085,7 +2086,7 @@ def _pin_sections(closure, comp, ref, exported):
     if (not project or not 1<=len(stamps)<=26 or len(stamps)!=len(set(stamps)) or len(stamps)!=len(definition['units'])
             or sl.single(comp,'ref')!=ref or sl._export_flags(comp) or sl._uncertain_fit(comp,exported=True)):
         raise ValueError(sl.UNAVAILABLE)
-    units, positions = {}, {}
+    units, positions, roles = {}, {}, {}
     for row in sx.children(sx.one(comp,'units'),'unit'):
         label = sl.single(row,'name')
         if not re.fullmatch('[A-Z]',label) or label in units:
@@ -2112,10 +2113,24 @@ def _pin_sections(closure, comp, ref, exported):
         contacts,_ = _symbol_contacts(symbol,embedded,project,path)
         if {p.pin for p in contacts}!=units[label] or any(p.ref!=ref for p in contacts):
             raise ValueError(sl.UNAVAILABLE)
+        if physical is not None:
+            for contact in contacts:
+                number = contact.pin
+                _, fn, kind = exported[number]
+                if (number in roles or kind!=contact.kind or not re.fullmatch(r'[A-Za-z0-9]{1,8}',number)
+                        or fn not in (contact.function,contact.function+'_'+number)
+                        and not (contact.function=='~' and not fn)):
+                    raise ValueError(sl.UNAVAILABLE)
+                roles[number] = (contact.function,kind)
         positions[label] = stamp
     if (set(positions.values())!=set(stamps) or positions.keys()!=units.keys()
             or set(exported)!=definition['pins']):
         raise ValueError(sl.UNAVAILABLE)
+    if physical is not None:
+        if set(roles)!=set(exported) or any(not pins for pins in units.values()):
+            raise ValueError(sl.UNAVAILABLE)
+        physical.update(paths={ids+stamp:label for label,stamp in positions.items()},roles=roles,
+                        footprint=sl.single(comp,'footprint'),value=sl.single(comp,'value'))
     return dict(file=file,sheet=page,pins={number:label for label,pins in units.items() for number in pins})
 
 

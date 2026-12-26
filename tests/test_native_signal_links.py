@@ -19,6 +19,70 @@ def footprint(n, net, shared=''):
 
 
 class SignalLinks(unittest.TestCase):
+    def test_split_package_pin_location_does_not_clear_the_net_hold(self):
+        import json
+        root = uid(1)
+        lib = '(symbol "Chip:X"'+''.join(
+            f'(symbol "X_{i}_1"(pin input line(at 0 0 0)(name "A")(number "{i}")))'
+            for i in (1,2))+')'
+        symbols = ''.join(f'''(symbol(lib_id "Chip:X")(at 10 10 0)(unit {i})(uuid "{uid(i+1)}")
+            (on_board yes)(in_bom yes)(dnp no)(property "Reference" "U4")
+            (property "Value" "X")(property "Footprint" "P:X")
+            (pin "1"(uuid "{uid(10*i)}"))(pin "2"(uuid "{uid(10*i+1)}"))
+            (instances(project "demo"(path "/{root}"(reference "U4")(unit {i})))))''' for i in (1,2))
+        package = f'''(comp(ref "U4")(libsource(lib "Chip")(part "X"))(footprint "P:X")(value "X")
+            (sheetpath(names "/")(tstamps "/"))(tstamps "{uid(3)}" "{uid(2)}")
+            (units(unit(name "A")(pins(pin(num "1"))))(unit(name "B")(pins(pin(num "2"))))))'''
+        doc = f'''(export(version "E")(design(source "demo.kicad_sch")(tool "Eeschema 10.0.8")
+            (sheet(tstamps "/")(name "/")))(variants)(components {package})
+            (nets(net(name "N")(node(ref "U4")(pin "1")(pinfunction "A")(pintype "input")))
+            (net(name "P")(node(ref "U4")(pin "2")(pinfunction "A")(pintype "input")))))'''
+        def snapshot(placed=symbols,export=doc):
+            name = 'demo.kicad_sch'
+            tree = sx.parse(f'(kicad_sch(uuid "{root}")(lib_symbols {lib}){placed})')
+            closure = ({name:tree},[dict(file=name,ids=(),names=())],{name:{'/'+root}},root,'demo')
+            return json.loads(json.dumps(links._index(Path(name),export.encode(),closure,snapshot=True)))
+        ix = snapshot()
+        raw = f'''(kicad_pcb(footprint "P:X"(uuid "{uid(101)}")(path "/{uid(3)}")
+            (property "Reference" "U4")(property "Value" "X")(sheetname "/")(sheetfile "demo.kicad_sch")
+            (pad "1"(uuid "{uid(201)}")(net "N")(pinfunction "A")(pintype "input"))
+            (pad "2"(uuid "{uid(202)}")(net "P")(pinfunction "A")(pintype "input"))))'''
+        board = sx.parse(raw)
+        pages = links.pad_journey(ix,board,board,dict(net='N'),uid(201))
+        self.assertIn('section A',pages[0])
+        self.assertIn('links to section B',pages[1])
+        suffixed = snapshot(export=doc.replace('pinfunction "A"', 'pinfunction "A_1"',1))
+        self.assertEqual(links.pad_journey(suffixed,board,board,dict(net='N'),uid(201)),pages)
+        drift = sx.parse(raw.replace('pinfunction "A"','pinfunction "A_1"',1))
+        self.assertFalse(links._section_answer(suffixed,drift,board,'N',uid(201)))
+        self.assertIn('Whole net unverified',pages[0])
+        self.assertEqual(ix['unresolved'],['U4'])
+        self.assertIsNone(ix['assembly']['U4'])
+        self.assertNotIn('U4',ix['components'])
+        other = sx.parse(raw.replace('sheetname "/"','sheetname "/Old/"'))
+        self.assertIn('page names differ',links._section_answer(ix,other,other,'N',uid(201))[0])
+        self.assertFalse(links._section_answer(ix,other,board,'N',uid(201)))
+        self.assertFalse(links._section_answer(ix,board,board,'N',uid(202)))
+        tagged = raw.replace('(pad "1"', '(units(unit(name "A")(pins "1"))(unit(name "B")(pins "2")))(pad "1"')
+        with_table = sx.parse(tagged)
+        self.assertIn('PCB section table agrees', str(links._section_answer(ix,with_table,with_table,'N',uid(201))))
+        self.assertFalse(links._section_answer(ix,with_table,board,'N',uid(201)))
+        for conflict in (tagged.replace('pins "1"','pins "2"'),tagged.replace('name "A"','name "B"')):
+            bad = sx.parse(conflict)
+            self.assertFalse(links._section_answer(ix,bad,bad,'N',uid(201)))
+        for bad in (raw.replace(uid(202),uid(204)),raw.replace(uid(3),uid(2)),
+                    raw.replace(uid(3),uid(5)),raw.replace('"P"','"N"'),raw.replace('"X"','"Y"'),
+                    raw.replace('input','passive'),raw.replace('"P:X"','"Q:X"'),
+                    raw.replace('kicad_pcb','kicad_pcb(variant)'),
+                    raw.replace('kicad_pcb',f'kicad_pcb(segment(uuid "{uid(202)}"))')):
+            self.assertFalse(links._section_answer(ix,sx.parse(bad),board,'N',uid(201)))
+        for bad in (doc.replace('pinfunction "A"','pinfunction "Z"'),doc.replace('input','passive'),
+                    doc.replace('num "2"','num "1"'),doc.replace(uid(2),uid(9))):
+            self.assertNotIn('package_sections',snapshot(export=bad))
+        foreign = snapshot(symbols.replace('project "demo"','project "other"'))
+        self.assertNotIn('package_sections',foreign)
+        self.assertEqual(foreign['project_issues']['U4'],'other')
+
     def test_unmapped_pads_explain_the_project_hold_without_guessing_correspondence(self):
         part = footprint(4,'GND').replace('(pad "1"', '(pad ""')
         tree = sx.parse('(kicad_pcb'+part+')')

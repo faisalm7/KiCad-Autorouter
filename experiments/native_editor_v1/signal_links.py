@@ -597,6 +597,7 @@ def _index(staged, raw, closure, *, drawing=False, setting=None, drawing_contact
 
     components, folded, owners, unresolved = {}, set(), set(), []
     drawing_pins = {}
+    packages, package_pins = {}, defaultdict(dict)
     two_pin_symbols = set()
     assembly, cap_symbols, kinds = {}, set(), {}
     oscillators = set()
@@ -615,6 +616,8 @@ def _index(staged, raw, closure, *, drawing=False, setting=None, drawing_contact
         if comparison_units is not None and (ref in comparison_units or len(stamps)>1):
             comparison_units[ref] = comp
         if len(stamps) != 1:
+            if snapshot and 2 <= len(stamps) <= 26:
+                packages[ref] = comp
             unresolved.append(ref)
             continue  # An unverified package with multiple symbol units cannot corroborate a net.
         stamp, = stamps
@@ -725,6 +728,12 @@ def _index(staged, raw, closure, *, drawing=False, setting=None, drawing_contact
             if export_pins is not None:
                 export_pins[ref,pin] = (single(node, 'pinfunction') if sx.one(node,'pinfunction') else '',
                                         single(node,'pintype'))
+            if ref in packages:
+                try:
+                    fn = single(node,'pinfunction') if sx.one(node,'pinfunction') else ''
+                    package_pins[ref][pin] = label, fn, single(node,'pintype')
+                except ValueError:
+                    packages.pop(ref)
             if ref in trace_parts:
                 try:
                     fn = single(node,'pinfunction') if sx.one(node,'pinfunction') else ''
@@ -913,6 +922,8 @@ def _index(staged, raw, closure, *, drawing=False, setting=None, drawing_contact
                         index.setdefault('current_settings', {})[ref] = case
                 except (ValueError, KeyError, TypeError, IndexError, AttributeError):
                     continue
+    if packages and len(packages)<=16 and sum(map(len,package_pins.values()))<=256:
+        _section_links(index, closure, packages, package_pins)
     if root_paths and oscillators:
         from .wire_review import _verified_roles
         from .component_review import crystal_load
@@ -1085,6 +1096,8 @@ def freeze(session, board, files, cli, child_pins):
     result.update(files={k:check.digest(v) for k,v in files.items()},
                   evidence={**artifacts, **{'source/' + k:check.digest(v) for k,v in inputs.items()}})
     raw = check._json(result)
+    if len(raw) > check.OUTPUT_LIMIT and result.pop('package_sections', None):
+        raw = check._json(result)
     if len(raw) > check.OUTPUT_LIMIT and result.pop('marked_power', None):
         raw = check._json(result)
     if len(raw) > check.OUTPUT_LIMIT and result.pop('resistor_ends', None):
@@ -2216,12 +2229,135 @@ def _input_note(case, tree, baseline, actual, far, older, pcb_name, components):
     return title,details
 
 
+def _section_links(index, closure, packages, pins):
+    """Supplement a saved snapshot for locating a pad. Keep every package unresolved."""
+    from .wire_review import _pin_sections
+    trees, instances, _, _, project = closure
+    links, members = {}, {}
+    for ref, comp in packages.items():
+        try:
+            if not re.fullmatch(r'[a-zA-Z]{1,6}[0-9]{1,6}',ref):
+                continue
+            record = {}
+            section = _pin_sections(closure,comp,ref,pins[ref],physical=record)
+            if not section or len(section['pins'])>64:
+                continue
+            for path in record['paths']:
+                members[ref,path] = dict(path=path, sheet=section['sheet'], file=section['file'])
+            links[ref] = dict(section, **record)
+        except (ValueError, LookupError, TypeError, AttributeError):
+            # A common copied-sheet problem. Identify it only when *every*
+            # stamped unit has the same single foreign project tag.
+            try:
+                ids = single(sx.one(comp,'sheetpath'),'tstamps')
+                page, = [row for row in instances if ids=='/'+''.join(s+'/' for s in row['ids'])]
+                stamps = hierarchy._atoms(comp,'tstamps')
+                units = [s for s in sx.children(trees[page['file']],'symbol') if single(s,'uuid') in stamps]
+                owners = {sx.unquote(sx.one(sx.one(s,'instances'),'project')[1]) for s in units}
+                owner, = owners
+                if (len(units)==len(stamps) and owner!=project and re.fullmatch(r'[a-zA-Z0-9_ .-]{0,64}',owner)):
+                    index['project_issues'][ref] = owner
+            except (ValueError, LookupError, TypeError, AttributeError):
+                continue
+    try:
+        if links and _unique_page_links(trees,instances,members):
+            index['package_sections'] = links
+    except (ValueError, LookupError, TypeError, AttributeError):
+        return
+
+
+def _board_sections(fp, part):
+    """KiCad 10 stores flat physical pin lists here, unlike the exported netlist."""
+    table = sx.one(fp,'units')
+    if table is None:
+        return False
+    groups = defaultdict(set)
+    for number, label in part['pins'].items():
+        groups[label].add(number)
+    if check._board_unit_pins(table)!=groups:
+        raise ValueError(UNAVAILABLE)
+    return True
+
+
+def _section_answer(index, tree, baseline, net, selected):
+    """Locate one land by UUID and its entire package by sheet, section and exact pin assignments."""
+    from . import pcb_route_worker as route
+    packages = index.get('package_sections')
+    if not selected or not packages:
+        return []
+    def locate(board):
+        fp, pad = next((f,p) for f in sx.children(board,'footprint') for p in sx.children(f,'pad')
+                       if single(p,'uuid')==selected)
+        ref = route._footprint_reference(fp)
+        part = packages[ref]
+        n, path = sx.unquote(pad[1]), single(fp,'path')
+        lands = sx.children(fp,'pad')
+        fields = _assembly_fields(fp)
+        if (sx.children(board,'variant') or sx.children(board,'variants')
+                or not _pin_package(fp,part) or not fields or fields['flags']
+                or fields['package']!=part['footprint'] or fields['value']!=part['value']
+                or len(lands)!=len(part['pins'])
+                or single(fp,'sheetfile')!=part['file'] or path not in part['paths']):
+            raise ValueError(UNAVAILABLE)
+        paths = Counter(single(f,'path').casefold() for f in sx.children(board,'footprint') if sx.one(f,'path'))
+        if sum(paths[key.casefold()] for key in part['paths'])!=1:
+            raise ValueError(UNAVAILABLE)
+        _,_,pads,ambiguous,_ = _pad_inventory(board,numbered_only=True,export_marks=True,unnumbered=Counter())
+        verified = {}
+        for land in lands:
+            pin = sx.unquote(land[1])
+            fn = single(land,'pinfunction') if sx.one(land,'pinfunction') else ''
+            (assignment,) = pads[ref,pin]
+            name, kind = part['roles'][pin]
+            if ((ref,pin) in ambiguous or single(land,'pintype')!=kind
+                    or (fn not in (name,name+'_'+pin) and not (name=='~' and not fn))
+                    or [ref,pin] not in index['nets'][assignment[2]]):
+                raise ValueError(UNAVAILABLE)
+            verified[pin] = (*assignment,fn)
+        if verified[n][2]!=net:
+            raise ValueError(UNAVAILABLE)
+        return ref,n,path,verified,single(fp,'sheetname'),_board_sections(fp,part)
+    try:
+        current = locate(tree)
+        if current!=locate(baseline):
+            return []
+        ref,n,path,_,title,metadata = current
+        part = packages[ref]
+        label = part['pins'][n]
+        fn, kind = part['roles'][n]
+        name = '' if fn in ('','~') else ' '+fn
+        page = part['sheet'].strip('/') or 'Root'
+        if not all(v.isprintable() and len(v)<=96 for v in (name or '-',page,part['file'],net)):
+            return []
+        if title!=part['sheet']:
+            if title.isprintable() and len(title)<=96:
+                return [f"{ref} · page names differ. PCB “{title}” · saved schematic “{part['sheet']}”.",
+                        "Check the sheet name and footprint link in KiCad before syncing. Pin match withheld."]
+            return []
+        groups = defaultdict(list)
+        for pin,unit in part['pins'].items():
+            groups[unit].append(pin)
+        return [f"{ref}.{n}{name} · section {label} · {page} · {net}\n"
+                "Package pin labels agree. Whole net unverified.",
+                f"{part['file']} · {kind.replace('_',' ')} · footprint links to section {part['paths'][path]}.",
+                ("PCB section table agrees." if metadata else
+                 "No PCB section table. Sections come from the saved schematic."),
+                *[f"Section {key} · pins {', '.join(sorted(groups[key]))}" for key in sorted(groups)]]
+    except (ValueError, LookupError, TypeError, AttributeError, StopIteration):
+        return []
+
+
 def pad_journey(index, tree, baseline, reading, selected):
     """One local question. Pin comparison is mandatory before adding board evidence."""
     from . import pcb_route_worker as route
     drawing = {}
     pages = compare(index,tree,baseline,reading['net'],locate_pad=selected,drawing=drawing)
     if not drawing:
+        section = _section_answer(index, tree, baseline, reading['net'], selected)
+        if section:
+            # Retain the unresolved net census separately. This local answer
+            # cannot confirm the rest of the net, assembly or synchronization.
+            return section + ['Whole net · ' + row for row in pages]
         return pages
     branch = termination_review(index, tree, baseline, reading['net'], selected)
     if branch:
@@ -2264,8 +2400,10 @@ def compare(index, tree, baseline, net, *, locate_pad=None, drawing=None):
         refs = sorted(set(blocked))
         def show(items):
             return ', '.join(items[:12]) + (f' and {len(items)-12} more' if len(items)>12 else '')
+        split = index.get('package_sections',{})
         rows = ['Check the saved symbol instances for ' + show(refs)
-                + '. Their project or unit links could not be verified.']
+                + ('. Whole-net checks exclude split symbols.' if any(r in split for r in refs)
+                   else '. Their project or unit links could not be verified.')]
         groups = defaultdict(list)
         owners = index.get('project_issues', {})
         for ref in refs:
@@ -2280,7 +2418,8 @@ def compare(index, tree, baseline, net, *, locate_pad=None, drawing=None):
                 rows.append(f'{len(groups)-6} more project names need review.')
             rows.append('Check project ownership in KiCad before synchronizing.')
         saved = [f'{r}.{p}' for r,p in sorted(index['nets'][net])]
-        rows.append('Saved KiCad netlist only · ' + show(saved) + '. No PCB pin match confirmed.')
+        verdict = 'No whole-net PCB match confirmed.' if any(r in split for r in refs) else 'No PCB pin match confirmed.'
+        rows.append('Saved KiCad netlist only · ' + show(saved) + '. ' + verdict)
         return rows
     try:
         paged = index.get('older_contact_paths') is True

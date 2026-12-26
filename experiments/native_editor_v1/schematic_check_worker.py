@@ -365,9 +365,24 @@ def _supply_paths(parts, physical, libraries, *, check_peers=False):
             'Pin types identify connections. They do not verify voltage, current or external power.\n\n' + result)
 
 
+def _board_unit_pins(units):
+    """KiCad 10 stores physical unit pins as flat lists, unlike schematic exports."""
+    from autorouter import schematic_hierarchy as hierarchy
+    fields = field.schematic_classes
+    fields._only(units, {'unit'})
+    actual = {}
+    for unit in units[1:]:
+        fields._only(unit, {'name','pins'})
+        name = fields._single(unit,'name')
+        pins = hierarchy._atoms(unit, 'pins')
+        if name in actual or len(set(pins)) != len(pins):
+            raise ValueError('Duplicate PCB unit or pin.')
+        actual[name] = set(pins)
+    return actual
+
+
 def _inspection_links(board, parts):
     """A multi-unit package may link to any verified sibling in this sheet only."""
-    from autorouter import schematic_hierarchy as hierarchy
     fields = field.schematic_classes
     view = dict(parts)
     for fp in sexpr.children(board, 'footprint'):
@@ -380,15 +395,7 @@ def _inspection_links(board, parts):
         units = sexpr.one(fp, 'units')
         if units is None or props.get('Value') != part['value']:
             raise ValueError('Check the package value and unit assignments in KiCad.')
-        fields._only(units, {'unit'})
-        actual = {}
-        for unit in units[1:]:
-            fields._only(unit, {'name','pins'})
-            name = fields._single(unit,'name')
-            pins = hierarchy._atoms(unit, 'pins')
-            if name in actual or len(set(pins)) != len(pins):
-                raise ValueError('Duplicate PCB unit or pin.')
-            actual[name] = set(pins)
+        actual = _board_unit_pins(units)
         if actual != {name: member['pins'] for name, member in expected.items()}:
             raise ValueError('Different PCB unit pin assignments.')
         path = fields._single(fp, 'path')
