@@ -1462,15 +1462,22 @@ inline std::optional<PCB_CAPTURE> CapturePcbRoute( PCB_EDIT_FRAME& frame, const 
         const auto* via = dynamic_cast<const PCB_VIA*>( item );
         if( via )
             Require( BackViaContact( *board, *via ), "This operation needs an ordinary through via with a back copper land. Review its padstack in KiCad." );
-        if( inspect && pad ? !ReadablePcbPad( *board, *static_cast<const PAD*>( item ), true )
-                           : board->GetCachedItemById( item->m_Uuid ) != item )
+        const bool netReading = request == PCB_NET_INSPECTION
+                                && wxGetEnv( wxS( "COPPERPATH_NATIVE_NET_READER" ), nullptr );
+        if( inspect && pad )
+        {
+            const bool snapshot = netReading && wxGetEnv( wxS( "COPPERPATH_NATIVE_COPPER_SNAPSHOT" ), nullptr );
+            Require( ReadablePcbPad( *board, *static_cast<const PAD*>( item ), true,
+                                     snapshot ? PAD_SCAN::COPPER_SNAPSHOT : PAD_SCAN::STANDARD ),
+                     "Could not verify this pad and its footprint within the board scan limit. "
+                     "Select a straight track on the same net or use KiCad’s Net Inspector." );
+        }
+        else if( board->GetCachedItemById( item->m_Uuid ) != item )
             return std::nullopt;
         NETINFO_ITEM* net = item->GetNet();
         Require( net && item->GetNetCode() > 0 && !net->GetNetname().empty() && board->FindNet( item->GetNetCode() ) == net,
                  "Select a pad or a straight track assigned to a named net." );
         const auto live = SerializePcb( *board );
-        const bool netReading = request == PCB_NET_INSPECTION
-                                && wxGetEnv( wxS( "COPPERPATH_NATIVE_NET_READER" ), nullptr );
         Require( !live.empty() && live.size() <= ( netReading ? NET_READING_BYTES : 512 * 1024 ),
                  netReading ? "This live PCB exceeds 4 MiB. Inspect the net in KiCad’s Net Inspector."
                             : "This selection check supports PCB captures up to 512 KiB." );

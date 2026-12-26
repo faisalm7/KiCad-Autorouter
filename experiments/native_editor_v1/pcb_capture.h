@@ -105,9 +105,15 @@ inline bool OrdinaryThroughVia( const PCB_VIA& via )
 // image. Its parent chain also names this board. Read only the pad actually
 // held by a board-owned footprint; never resolve, repair or dereference the
 // displaced index entry. Routing and editing still require their native index.
-inline bool ReadablePcbPad( const BOARD& board, const PAD& pad, bool verifyIdentity )
+enum class PAD_SCAN { STANDARD, COPPER_SNAPSHOT };
+
+inline bool ReadablePcbPad( const BOARD& board, const PAD& pad, bool verifyIdentity,
+                            PAD_SCAN scope = PAD_SCAN::STANDARD )
 {
     constexpr size_t limit = 8192;
+    // A saved copper snapshot can contain thousands of tracks in addition to the
+    // footprint fields and graphics. Only its explicit read gets the larger walk.
+    const size_t visits = verifyIdentity && scope == PAD_SCAN::COPPER_SNAPSHOT ? 2 * limit : limit;
     const auto* owner = dynamic_cast<const FOOTPRINT*>( pad.GetParent() );
     if( !owner || owner->GetParent() != &board || owner->m_Uuid == niluuid || pad.m_Uuid == niluuid
         || owner->m_Uuid == pad.m_Uuid || owner->m_Uuid == board.m_Uuid || pad.m_Uuid == board.m_Uuid )
@@ -146,7 +152,7 @@ inline bool ReadablePcbPad( const BOARD& board, const PAD& pad, bool verifyIdent
     size_t visited = 0;
     struct UNVERIFIED {};
     const auto check = [&]( const BOARD_ITEM* item ){
-        if( ++visited > limit || !item
+        if( ++visited > visits || !item
             || ( item->m_Uuid == pad.m_Uuid && item != &pad )
             || ( item->m_Uuid == owner->m_Uuid && item != owner )
             || ( cached != &pad && cached == item ) )

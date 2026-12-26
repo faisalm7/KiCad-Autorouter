@@ -204,3 +204,42 @@ BOOST_AUTO_TEST_CASE( PadPropertiesRequiresTheExactSelectedPadAndCompleteFootpri
     BOOST_CHECK( !check() );
     BOOST_CHECK( board.GetItemByIdCache() == index );
 }
+
+BOOST_AUTO_TEST_CASE( DenseSnapshotVerifiesLateOwnersAndRefusesIncompleteScans )
+{
+    using namespace COPPERPATH_NATIVE;
+    BOARD board;
+    PAD& pad = AddReadbackPad( board, wxS( "J1" ) );
+    const auto inspect = [&]{ return ReadablePcbPad( board, pad, true, PAD_SCAN::COPPER_SNAPSHOT ); };
+    const auto addDrawing = [&]() {
+        auto* shape = new PCB_SHAPE( &board, SHAPE_T::RECTANGLE );
+        shape->SetLayer( Edge_Cuts );
+        board.Add( shape, ADD_MODE::BULK_APPEND, true );
+        return shape;
+    };
+    size_t count = 1;
+    for( const auto* net : board.GetNetInfo() )
+        if( net ) ++count;
+    board.RunOnChildren( [&]( const BOARD_ITEM* ){ ++count; }, RECURSE_MODE::RECURSE );
+    BOOST_REQUIRE_LT( count, 8192u );
+    for( ; count < 8192; ++count ) addDrawing();
+    BOOST_REQUIRE( ReadablePcbPad( board, pad, true ) );
+    for( ; count < 16383; ++count ) addDrawing();
+    auto* late = addDrawing();
+    BOOST_CHECK( !ReadablePcbPad( board, pad, true ) );
+    BOOST_REQUIRE( inspect() );
+    const KIID before = late->m_Uuid;
+    // Preserve the cache entry for the real pad while an additional owner uses its ID.
+    board.UncacheItemById( before ); // Simulate a live drawing missing from the index.
+    late->SetUuid( pad.m_Uuid );
+    BOOST_REQUIRE( late->m_Uuid == pad.m_Uuid );
+    BOOST_REQUIRE( board.GetCachedItemById( pad.m_Uuid ) == &pad );
+    BOOST_CHECK( !inspect() );
+    late->SetUuid( pad.GetParentFootprint()->m_Uuid );
+    BOOST_CHECK( !inspect() );
+    late->SetUuid( before );
+    board.CacheItemById( late );
+    BOOST_REQUIRE( inspect() );
+    addDrawing();
+    BOOST_CHECK( !inspect() );
+}

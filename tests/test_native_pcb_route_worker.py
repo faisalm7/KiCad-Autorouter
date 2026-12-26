@@ -802,6 +802,40 @@ class NativeRoutePolicy(unittest.TestCase):
         self.assertIn('0.507 mm · longest parallel run at this displayed gap 2.121 mm',
                       route._straight_spacing(a,b)[1])
 
+    def test_repeated_signed_contacts_show_individual_drawn_paths_only_with_unique_identities(self):
+        raw = '(kicad_pcb (version 20260206) '
+        for ref,x,parts in [('U3',0,[(1,0)]), ('J9',5,[(2,0),(3,2)]), ('TP3',3,[(4,0)])]:
+            raw += f'(footprint "A" (layer "F.Cu") (at {x} 0) (property "Reference" "{ref}")'
+            for i,y in parts:
+                name = "DATA_N" if i != 4 else "TP"
+                raw += (f'(pad "P{i}" smd rect (at 0 {y}) (size .3 .3) (layers "F.Cu")'
+                        f' (pinfunction "{name}") (net "/x") (uuid "{uid(i)}"))')
+            raw += ')'
+        raw += line(8,(0,0),(5,0),'"/x"') + line(9,(5,0),(5,2),'"/x"') + ')'
+
+        def report(text, selection=2):
+            tree = sexpr.parse(text)
+            notes = []
+            rows = route.local_net_pad_findings(tree,route.inspect_net(tree,uid(selection),'/x'),
+                                                selected_id=uid(selection),highlights=notes)
+            return [v for v in rows + notes if 'planar paths' in v]
+
+        for start in (1,2,3):
+            body, summary = report(raw,start)
+            self.assertIn('U3.P1 · J9.P2 5.000 mm · J9.P3 7.000 mm', body)
+            self.assertIn(body, summary)
+            self.assertIn('Excludes via depth', summary)
+        self.assertFalse(report(raw,4))
+        self.assertFalse(report(raw,8))
+        for held in (raw.replace('(end 5 2)', '(end 5 1)'),
+                     raw.replace(uid(4),uid(3)),
+                     raw.replace('(pinfunction "TP")','(pinfunction "DATA_N")'),
+                     raw.replace('pad "P3"', 'pad "p2"'),
+                     raw.replace('"TP3"', '"j9"'),
+                     raw.replace('(pad "P3"', '(pad "p3" smd rect (net "other") (uuid "10000000-0000-4000-8000-000000000015"))(pad "P3"')):
+            with self.subTest(case=held):
+                self.assertFalse(report(held))
+
     def test_full_opposite_paths_need_agreement_at_both_ends_and_every_edge(self):
         raw = ('(kicad_pcb (version 20260206) (layers (0 "F.Cu" signal) (2 "B.Cu" signal)'
                ' (25 "Edge.Cuts" user))')

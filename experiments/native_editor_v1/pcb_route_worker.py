@@ -1556,7 +1556,56 @@ def _offset_terminal(pad, center, side, tip, lines, centers):
     return seen == 1
 
 
-def _pad_paths(net, selected, pads, lines, vias, arcs=(), *, continuous=None, measurements=None, drawn_ends=None):
+def _contact_lengths(tree, net, source, pads, edges, labels, centers):
+    """Display each physical contact separately. No pairing by number or inferred signal direction."""
+    from . import component_review as measure
+    if not source or len(pads) < 3:
+        return []
+    functions = {name:pcb._value(pad, 'pinfunction') for _,pad,name in pads if sexpr.one(pad, 'pinfunction')}
+    role = functions.get(source, '')
+    if not re.fullmatch(r'[\w.]{1,40}(?:[+-]|_[PN])', role):
+        return []
+    groups = defaultdict(list)
+    for name, function in functions.items():
+        if function == role:
+            groups[name.split('.')[0]].append(name)
+    if len(groups) != 2 or sorted(map(len, groups.values())) not in ([1,2], [1,3], [1,4]):
+        return []
+    (anchor,), contacts = sorted(groups.values(), key=len)
+    refs = Counter((_footprint_reference(fp) or '').casefold() for fp in sexpr.children(tree, 'footprint'))
+    if any(refs[ref.casefold()] != 1 for ref in groups):
+        return []
+    # A pin on another net can still make a displayed terminal ambiguous.
+    terminals = [anchor, *sorted(contacts)]
+    ids = []
+    for fp, pad, name in pads:
+        if name not in terminals:
+            continue
+        number = sexpr.unquote(pad[1]).casefold()
+        if sum(sexpr.unquote(p[1]).casefold() == number for p in sexpr.children(fp, 'pad')) != 1:
+            return []
+        ids.append(pcb._value(pad, 'uuid').lower())
+    if len(set(ids)) != len(terminals) or any(not validation.UUID.fullmatch(i) or not uuid.UUID(i).int for i in ids):
+        return []
+    counts = Counter(sexpr.unquote(row[1]).lower() for row in _walk(tree)
+                     if len(row) == 2 and row[0] == 'uuid' and isinstance(row[1], str)
+                     and sexpr.unquote(row[1]).lower() in ids)
+    if any(counts[i] != 1 for i in ids):
+        return []
+    points = [_vertex(*labels[name], centers) for name in terminals]
+    if len(set(points)) != len(points):
+        return []
+    paths = [measure._chain(edges, net, points[0], point) for point in points[1:]]
+    if not all(paths):
+        return []
+    lengths = [f'{name} {_span_mm(path[0])}' for name,path in zip(terminals[1:],paths)]
+    return [f'{role} · planar paths to {anchor} · ' + ' · '.join(lengths),
+            'Shortest drawn paths may share copper. Do not add them. Excludes via depth and fills. '
+            'Matching pin labels do not establish polarity, delay or a length target.']
+
+
+def _pad_paths(net, selected, pads, lines, vias, arcs=(), *, continuous=None, measurements=None, drawn_ends=None,
+               contact_report=None):
     """Walk drawn centre lines through known joins. Ignore widths, pours and airwires."""
     from . import component_review as measure
     # Bound the point/line split and number of shortest-path queries on the UI's read path.
@@ -1679,6 +1728,11 @@ def _pad_paths(net, selected, pads, lines, vias, arcs=(), *, continuous=None, me
         notes.append(f'{name} · {kind} {delta} off centre inside the pad. No extra length added.')
     if hole_anchors:
         notes.append('Measured at the plated hole, not the offset copper centre · ' + ', '.join(sorted(hole_anchors)))
+    if contact_report and distinct_vias and not (contacts or tips or offsets or hole_anchors):
+        try:
+            notes.extend(contact_report(source, edges, labels, centers))
+        except (ValueError, TypeError, AttributeError, KeyError, IndexError):
+            notes.append('Could not distinguish every contact. Check individual pad identities in KiCad.')
     return [f'From {source} along drawn track centres', *result, *notes,
             'Shortest explicit chains only. Excludes vertical travel and fills. '
             'Use KiCad DRC to check connections. Timing needs a separate analysis.']
@@ -1707,7 +1761,8 @@ def _repeated_length(lines, measure):
     return excess
 
 
-def _drawn_lengths(tree, reading, codes, selected, pads, *, continuous=None, measurements=None, strokes=None, via_nodes=None):
+def _drawn_lengths(tree, reading, codes, selected, pads, *, continuous=None, measurements=None, strokes=None, via_nodes=None,
+                   contact_highlights=None):
     """Local measurements only. Keep the checked width record and provider payload unchanged."""
     from . import component_review as measure, pcb_multi_route as multi
     net = reading['net']
@@ -1751,9 +1806,15 @@ def _drawn_lengths(tree, reading, codes, selected, pads, *, continuous=None, mea
         if len(pads) > 16:
             totals.append('Individual paths also need at most 16 pads.')
         return totals
+    def show_contacts(source, edges, labels, centers):
+        rows = _contact_lengths(tree, net, source, pads, edges, labels, centers)
+        if rows and contact_highlights is not None:
+            contact_highlights.append(rows[0] + '. Excludes via depth and fills.')
+        return rows
+
     try:
         return totals + _pad_paths(net, selected, pads, lines, vias, arcs, continuous=continuous,
-                                  measurements=measurements)
+                                  measurements=measurements, contact_report=show_contacts if measurements is None else None)
     except (ValueError, TypeError, AttributeError, KeyError, IndexError):
         return totals + ['Pad paths need supported pads and through vias. Check this net in KiCad.']
 
@@ -2363,6 +2424,7 @@ def local_net_pad_findings(tree, reading, *, selected_id=None, sheet_context=Non
         try:
             findings.extend(_drawn_lengths(tree, reading, codes, selected_id, pads if count == len(labels) else [],
                                            continuous=paths, via_nodes=via_nodes if project_fill else None,
+                                           contact_highlights=highlights,
                                            strokes=strokes if project_fill or paths is not None else None))
             if project_fill and reading['segments']:
                 if len(strokes) == reading['segments']:
