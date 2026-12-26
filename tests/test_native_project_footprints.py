@@ -104,6 +104,48 @@ class ProjectFootprints(unittest.TestCase):
         with self.assertRaises(ValueError):
             check()
 
+    def test_subfolder_symbols_keep_exact_order_fields_only_for_sharing(self):
+        raw, library = symbol_fixture()
+        sub = 'lib/symbols/' + SYMBOL_PATH
+        table = library[SYMBOL_TABLE].replace(SYMBOL_PATH.encode(),sub.encode())
+        (self.source/SYMBOL_TABLE).write_bytes(table)
+        sample = self.source/sub
+        sample.parent.mkdir()
+        check = lambda: fp.library_review(self.source, BOARD, raw)
+        self.assertIn('Symbol library · ' + sub, str(check()))
+        cached = sexpr.parse(raw.decode())
+        source = sexpr.parse(library[SYMBOL_PATH].decode())
+        part = next(r for r in sexpr.children(sexpr.one(cached,'lib_symbols'),'symbol')
+                    if sexpr.unquote(r[1]) == SYMBOL_ID)
+        for symbol in (part,sexpr.one(source,'symbol')):
+            symbol.append(['property','"MPN"','"TEST-CORE"'])
+        raw = sexpr.dump(cached).encode()
+        member = sexpr.dump(source).encode()
+        sample.write_bytes(member)
+        self.assertIn(sub + ' · 1 local symbol',str(check()))
+        with self.assertRaises(ValueError):
+            fp.capture(self.source, BOARD, raw, net_reading=True)
+        with self.assertRaises(ValueError):
+            fp.pins({SYMBOL_TABLE:table,sub:member})
+        sample.write_bytes(member.replace(b'TEST-CORE',b'OTHER'))
+        with self.assertRaisesRegex(ValueError, 'differs'):
+            check()
+        sample.unlink()
+        real = self.source/'external'
+        real.write_bytes(member)
+        sample.symlink_to(real)
+        with self.assertRaises(ValueError):
+            check()
+        sample.unlink()
+        sample.parent.rmdir()
+        sample.parent.symlink_to(self.source)
+        (self.source/SYMBOL_PATH).write_bytes(member)
+        with self.assertRaises(ValueError):
+            check()
+        for folder in ('..', 'sym-lib-table', 'LPT1', 'foo.pretty', 'a//b', 'a/b/c/d', 'a.kicad_sch', '/abs'):
+            with self.subTest(folder=folder),self.assertRaises(ValueError):
+                fp.project_symbols.handoff_count(raw,table.replace(b'lib/symbols',folder.encode()),member)
+
     def test_net_reader_limits_assignments_to_board_and_requires_actual_members(self):
         board_bytes = BOARD + b' ' * fp.FILE_LIMIT
         hierarchical = SHEET[:-1] + b'(sheet (property "Sheetfile" "not-resolved.kicad_sch")))'

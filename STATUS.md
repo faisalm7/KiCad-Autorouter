@@ -1,5 +1,7 @@
 # Current state
 
+[Saved library handoff](evidence/native-symbol-handoff-001.json) · The previously refused map now opens with 95 pins and 36 matching PCB net assignments. The unchanged project’s nested symbol library matched its cache. Nine library names still need checking on the receiving machine.
+
 [Matrix current and layout](evidence/native-matrix-current-001.json) · On a new IS31FL3729 breakout, both ends of the programming resistor connection explain the conditional current and identify switch widths and exposed-pad ground vias for review. The stock KiCad readback agreed. Controlled entry only. The older installed editor remains open.
 
 [Selected resistor revision](evidence/native-selected-resistor-001.json) · Checked a single schematic value against both KiCad netlists, ERC and the original PCB. R1 changed from 4k7 to 2k2 in the detached proposal. R2 stayed at 1k. Estimated resistance across the two fitted branches changed from 824.56 to 687.5 Ω. Both editors compiled. Installation and live approval await the open Glasgow session.

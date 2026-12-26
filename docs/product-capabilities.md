@@ -1,5 +1,7 @@
 # Copperpath from design brief to delivery
 
+[Check project libraries](../evidence/native-symbol-handoff-001.json) · In the saved map ask “Which local library files are missing?” A single project-native symbol file may live up to three folders down for this sharing check. Keep the folder layout. This checks definitions against the sheet. It does not install libraries or confirm global libraries, supplier availability or fabrication. Native map worker verified, launcher UI pending.
+
 [LED matrix driver](../evidence/native-matrix-current-001.json) · Worker verified. In Copper snapshot use “What connects to U1.25?” with the actual ISET pad number or the connected resistor pad. Details explains the 10 kΩ example, required registers, switch and sink trace widths and thermal vias. Limited to verified IS31FL3729-QFLS4-TR assignments. No firmware reading or safety rating.
 
 [Change one resistor](../evidence/native-selected-resistor-001.json) · Compiled, awaiting installed verification. Select a plain stock resistor on a linked, single-sheet design. Try “Change R1 from 4k7 to 2k2” using the actual reference and markings. Review the pin connections, nominal estimate and project checks. The PCB remains unchanged. Explicit schematic approval and a separate PCB review are required. Specified parts, variants, operating notes, missing PCB links and longer labels require manual review.

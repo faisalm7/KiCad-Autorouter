@@ -189,7 +189,11 @@ def root_ports(raw, project, *, paths=None, project_bytes=0, drawing=None, expor
         # A connector's unused lands may have no-connect *pin type*
         # without a cross on the sheet. The drawing tracer cannot verify
         # those pins. Choose the netlist before attempting a geometric trace.
+        # Only the native exporter resolves KiCad's escaped slash. Never
+        # flatten it into a sheet separator or merge it with a literal label.
         if export_flat and (sx.children(root, 'no_connect') or len(sx.children(root, 'symbol')) > 256
+                or any('{slash}' in sx.unquote(row[1]) for tag in ('label','global_label')
+                       for row in sx.children(root,tag) if len(row)>1 and isinstance(row[1],str))
                 or any(sx.unquote(lib[1]).endswith(':MCP4725') or components.monitor_symbol(sx.unquote(lib[1]))
                        for lib in sx.children(sx.one(root,'lib_symbols', []), 'symbol'))
                 or any(pin[1] == 'no_connect'

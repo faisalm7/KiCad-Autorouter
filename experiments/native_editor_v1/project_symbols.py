@@ -56,7 +56,7 @@ def _portable(name, limit):
             and not _RESERVED.fullmatch(name.split('.')[0]))
 
 
-def _table(raw):
+def _table(raw, *, handoff=False):
     table = _tree(raw, 'sym_lib_table', TABLE_LIMIT)
     entries = sx.children(table, 'lib')
     if len(table) != 3 or len(entries) != 1 or sx.children(table, 'version') != [['version', '7']]:
@@ -71,8 +71,17 @@ def _table(raw):
     if fields.get('type') != 'KiCad' or fields.get('options', '') or not _portable(nick, 72):
         raise ProjectSymbolRefusal('The project symbol table needs a portable nickname, native KiCad type and empty options.')
     name = uri.removeprefix(_ROOT)
-    if (not uri.startswith(_ROOT) or len(name) > 128 or not name.endswith('.kicad_sym')
-            or not _portable(name.removesuffix('.kicad_sym'), 118)):
+    *folders, leaf = name.split('/')
+    # Extra directories are only read by the descriptor-based handoff
+    # inventory. Editor, pin and fabrication receipts still require a root file.
+    if (not uri.startswith(_ROOT) or len(name) > 128 or not leaf.endswith('.kicad_sym')
+            or not _portable(leaf.removesuffix('.kicad_sym'), 118)
+            or len(folders) > (3 if handoff else 0)
+            or any(not _portable(d,72) or d.casefold() in {'sym-lib-table','fp-lib-table','design-block-lib-table'}
+                   or d.lower().endswith('.pretty') or '.kicad_' in d.lower() for d in folders)):
+        if handoff:
+            raise ProjectSymbolRefusal('Use a project-relative native symbol file under ${KIPRJMOD}/ '
+                                       'with at most three portable folders.')
         raise ProjectSymbolRefusal('Use ${KIPRJMOD}/ and a single portable .kicad_sym filename in the project root.')
     return nick, name
 
@@ -150,7 +159,7 @@ def _declarations(nodes, label, bindings):
     return result
 
 
-def _body(node, prefix, who):
+def _body(node, prefix, who, *, handoff=False):
     """Retain every atom; normalize only prefix spelling on native unit/style declaration names."""
     properties, blocks, body = set(), set(), []
     power_or_hidden = False
@@ -182,7 +191,8 @@ def _body(node, prefix, who):
                 if len(child) < 3 or not isinstance(child[1], str) or not isinstance(child[2], str):
                     raise ProjectSymbolRefusal(f'{who} has an invalid library property.')
                 name = sx.unquote(child[1])
-                if name not in _PROPERTIES or name in properties:
+                order = handoff and name in {'Manufacturer','MPN','LCSC Part'}
+                if (name not in _PROPERTIES and not order) or name in properties:
                     raise ProjectSymbolRefusal(f'{who} has an unsupported or duplicate symbol property ({name}).')
                 properties.add(name)
             if any(isinstance(v, str) and ('${' in v or 'kicad-embed://' in v) for v in child[1:]):
@@ -193,8 +203,10 @@ def _body(node, prefix, who):
     return body, {int(unit) for unit, _ in blocks if unit != '0'} or {1}, power_or_hidden
 
 
-def _verify(sheet_bytes, table_bytes, source_bytes, *, inspection=False):
-    nick, filename = _table(table_bytes)
+def _verify(sheet_bytes, table_bytes, source_bytes, *, inspection=False, handoff=False):
+    if handoff and not inspection:
+        raise ProjectSymbolRefusal('A library inventory cannot authorize fabrication.')
+    nick, filename = _table(table_bytes, handoff=handoff)
     sheet = _tree(sheet_bytes, 'kicad_sch', FILE_LIMIT)
     placed, unit_counts = _placed(sheet, nick, filename)
     first = _where(*placed[0][:3]) if placed else f'Project library {nick}'
@@ -227,7 +239,7 @@ def _verify(sheet_bytes, table_bytes, source_bytes, *, inspection=False):
     if not source:
         raise ProjectSymbolRefusal(f'{first} has no declared symbols in {filename}.', references=first_ref)
     # The worker stages the entire single library. Unused declarations must also be self-contained.
-    sources = {part: _body(node, part, by_part.get(part.casefold(), nick + ':' + part) + ' in ' + filename)
+    sources = {part: _body(node, part, by_part.get(part.casefold(), nick + ':' + part) + ' in ' + filename, handoff=handoff)
                for part, node in source.items()}
     assigned, checked, multi, powers = {}, set(), defaultdict(list), []
     for ref, unit, identifier, part, key in placed:
@@ -240,7 +252,7 @@ def _verify(sheet_bytes, table_bytes, source_bytes, *, inspection=False):
                                        references=(ref,))
         body, available, power_or_hidden = sources[part]
         if (part, key) not in checked:
-            snapshot, _, _ = _body(embedded[key], key.rsplit(':', 1)[-1], who + ' on the saved sheet')
+            snapshot, _, _ = _body(embedded[key], key.rsplit(':', 1)[-1], who + ' on the saved sheet', handoff=handoff)
             if snapshot != body:
                 raise ProjectSymbolRefusal(f'{who} differs between {filename} and its embedded definition ({key}). '
                                            'Review the original assignment in KiCad.', references=(ref,))
@@ -272,9 +284,9 @@ def _verify(sheet_bytes, table_bytes, source_bytes, *, inspection=False):
     return assigned
 
 
-def _validated(sheet_bytes, table_bytes, source_bytes, *, inspection):
+def _validated(sheet_bytes, table_bytes, source_bytes, *, inspection, handoff=False):
     try:
-        return _verify(sheet_bytes, table_bytes, source_bytes, inspection=inspection)
+        return _verify(sheet_bytes, table_bytes, source_bytes, inspection=inspection, handoff=handoff)
     except ProjectSymbolRefusal:
         raise
     except (ValueError, TypeError, IndexError) as error:
@@ -290,6 +302,12 @@ def verify(sheet_bytes, table_bytes, source_bytes_or_None):
 def inspection_assignments(sheet_bytes, table_bytes, source_bytes):
     """Return matched local IDs for read-only staging, including multi-unit and power declarations."""
     return _validated(sheet_bytes, table_bytes, source_bytes, inspection=True)[0]
+
+
+def handoff_count(sheet_bytes, table_bytes, source_bytes):
+    """Give the sharing checklist a count, never a map usable for staging."""
+    matches, _, _ = _validated(sheet_bytes, table_bytes, source_bytes, inspection=True, handoff=True)
+    return len(matches)
 
 
 def check_native_library(netlist, table_bytes, placed_ids):

@@ -1,0 +1,60 @@
+{
+  "acceptance": "263. Open the same unmodified matrix breakout in the saved drawing map, ask which local library files are needed for handoff. A present project-relative nested library must match the embedded definitions including manufacturer and order fields. Report missing, changed, ambiguous or linked inputs without resolving arbitrary paths or implying the global libraries are available. Scope limited to the read-only inventory. Exercise one project, with controls on tiny files and reuse native path handling. Do not expand editor or fabrication authority. Decide on further staging only against a concrete engineering need.",
+  "after": {
+    "board": "Saved PCB \u00b7 36/36 net assignments confirmed.",
+    "groups": [
+      {
+        "joined": false,
+        "note": "Check these names in KiCad\u2019s global library tables on the receiving computer.",
+        "rows": [
+          "Footprint \u00b7 Capacitor_SMD",
+          "Footprint \u00b7 Connector_PinHeader_2.54mm",
+          "Footprint \u00b7 Jumper",
+          "Footprint \u00b7 Package_DFN_QFN",
+          "Footprint \u00b7 Resistor_SMD",
+          "Symbol \u00b7 Connector_Generic",
+          "Symbol \u00b7 Device",
+          "Symbol \u00b7 Jumper",
+          "Symbol \u00b7 power"
+        ],
+        "title": "No project table entry"
+      },
+      {
+        "joined": false,
+        "note": "Include these files with the design and tables.",
+        "rows": [
+          "libs/custom.kicad_sym \u00b7 1 local symbol IDs checked against the sheet",
+          "Keep this folder layout. Local symbol subfolders are checked for sharing only."
+        ],
+        "title": "Local sources found"
+      },
+      {
+        "joined": false,
+        "note": "Include sym-lib-table.",
+        "rows": [
+          "0 KiCad 10 paths declared. No global libraries checked.",
+          "Include any .kicad_dru rule file. Only assigned local footprints and the registered symbol file were inventoried.",
+          "Footprint names only. Geometry, custom rules, models and fabrication are unchecked."
+        ],
+        "title": "Before sharing"
+      }
+    ],
+    "matched_escape": true,
+    "netlist": "KiCad netlist \u00b7 95 pins on 36 nets \u00b7 0 single-pin nets to review \u00b7 0 marked no-connect.",
+    "question": "Which local library files are missing?",
+    "snapshot": "ddcff00d8a8da7d4d7c302e05974857325ea21e542b0dd45c82143af29996888",
+    "times_seconds": {
+      "inventory": 0.6467402919952292,
+      "linked": 0.7219126249983674
+    }
+  },
+  "before": {
+    "data": "Choose a closed project with matching project and sheet names, up to 1 MiB combined. Check page links or, on one sheet, symbol references, wire ends and junctions. For a large sheet or no-connect marks, check KiCad netlist export.\n",
+    "exit": 1,
+    "local_seconds": 0.02931816600903403
+  },
+  "checks": "The receiving machine needs global tables checked separately. Reject symbolic links in files and parents, changes in part number, traversal, reserved names and ambiguous directories. Editor and fabrication staging still reject subfolder symbol members.",
+  "design": "Same matrix breakout and seven file hashes as native-matrix-current-001. No new board claim.",
+  "reason": "A label uses KiCad\u2019s {slash} encoding. The geometric tracer requires literal names. The native map now selects the stock exporter before tracing and preserves the exported name. Earlier requirements also limited symbol placement to the project root and rejected component sourcing metadata.",
+  "scope": "Controlled local entry boundary, original unmodified. Real installed KiCad 10.0.8 tool. Map and inventory worker times exclude UI. No provider, edits, ERC, manufacturability or installed interface claim."
+}

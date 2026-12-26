@@ -183,26 +183,27 @@ def _requests(board, sheet, libs, *, net_reading=False, inventory=None):
     return assigned, references
 
 
-def _symbol_member(files):
+def _symbol_member(files, *, handoff=False):
     if project_symbols.TABLE not in files:
         return None
     table = files[project_symbols.TABLE]
     if type(table) is not bytes or not 0 < len(table) <= TABLE_LIMIT:
         raise _Refusal('The project symbol table is empty, too large, or has no file bytes.')
-    return project_symbols.member(table)
+    return project_symbols._table(table, handoff=handoff)[1]
 
 
 def _check_symbol_root(member, footprint_paths):
-    if member and any(path.split('/', 1)[0].casefold() == member.casefold() for path in footprint_paths):
+    if member and any(member.casefold() in {p.casefold() for p in _dirs(path)}
+                      for path in footprint_paths if path != member):
         raise _Refusal('The project symbol file collides with a footprint library directory.')
 
 
-def pins(files):
+def pins(files, *, handoff=False):
     """Digests for launch/live freshness. An explicitly absent file has the non-digest marker 'missing'."""
     if (type(files) is not dict or len(files) > MEMBER_LIMIT + 1
             or (files and not any(name in files for name in _TABLES))):
         raise _Refusal('The project library inventory exceeds the supported member count or lacks its table.')
-    symbol_file = _symbol_member(files)
+    symbol_file = _symbol_member(files, handoff=handoff)
     if symbol_file and symbol_file not in files:
         raise _Refusal('The project symbol inventory must include its declared member or an explicit missing record.')
     result, total = {}, 0
@@ -392,7 +393,7 @@ def _collect(root, tables, libs, symbol_file, assigned, *, originals=None):
     if symbol_file:
         members.add(symbol_file)
     files = {**tables, **dict.fromkeys(sorted(members))}
-    pins(files)  # Check count and receipt budget before reading any member.
+    pins(files, handoff=originals is not None)  # Check count and receipt budget before reading any member.
     for directory in set(libs.values()):
         try:
             with _directory(root, directory):
@@ -452,13 +453,13 @@ def library_review(project_dir, board, sheet):
             tables = _read_tables(root)
             local, external = _local_rows(tables)
             libs = _libs(local[TABLE]) if TABLE in local else {}
-            member = _symbol_member(local)
+            member = _symbol_member(local, handoff=True)
             _check_symbol_root(member, libs.values())
             inventory = defaultdict(set)
             assigned, refs = _requests(board, sheet, libs, inventory=inventory)
             unknown = []
             for key, label in ((TABLE, 'Footprint'), (project_symbols.TABLE, 'Symbol')):
-                known = set(libs) if key == TABLE else ({project_symbols._table(local[key])[0]} if member else set())
+                known = set(libs) if key == TABLE else ({project_symbols._table(local[key], handoff=True)[0]} if member else set())
                 for name in sorted(inventory[key] - known - external[key]):
                     if name and (not _safe(name) or len(name)>72):
                         raise _Refusal('Check the spelling of the assigned library names in KiCad.')
@@ -470,8 +471,10 @@ def library_review(project_dir, board, sheet):
                 if files[member] is None:
                     missing.append('Symbol library · ' + member)
                 else:
-                    matches = project_symbols.inspection_assignments(sheet, local[project_symbols.TABLE], files[member])
-                    found.append(f'{member} · {len(matches)} local symbol IDs checked against the sheet')
+                    count = project_symbols.handoff_count(sheet, local[project_symbols.TABLE], files[member])
+                    found.append(f'{member} · {count} local symbol IDs checked against the sheet')
+                    if '/' in member:
+                        found.append('Keep this folder layout. Local symbol subfolders are checked for sharing only.')
             for identifier, path in sorted(assigned.items()):
                 names = ', '.join(sorted(refs[identifier])) or 'Check reference in KiCad'
                 target = missing if files[path] is None else found

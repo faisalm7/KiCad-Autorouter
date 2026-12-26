@@ -1,5 +1,7 @@
 # Requirements and release gates
 
+[Saved symbol handoff](evidence/native-symbol-handoff-001.json) · Preserve escaped signal identities. Recheck source, cache and order fields, constrain local paths to named entries, and refuse unknown or linked inputs. Inventory gives no staging or edit permission.
+
 [Driver analysis](evidence/native-matrix-current-001.json) · Verify pin roles, fitted parts, return and selected board terminals before quoting an operating example. Separate actual layout measurements from firmware state, current limits, thermal and assembly decisions. Installed pane check pending.
 
 [Selected schematic revision](evidence/native-selected-resistor-001.json) · Require the original marking, one selected symbol, matched PCB links, unchanged nets and no new authority from the assistant. Verify installed rejection, Undo, Redo and independent reopening. Keep the PCB value change a separate approval.

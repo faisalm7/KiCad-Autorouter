@@ -588,6 +588,12 @@ class RootSignals(unittest.TestCase):
             with self.assertRaises((ValueError,KeyError)):
                 review.pin_pair_review(staged,bad.encode(),closure,pair)
 
+    def test_escaped_slash_uses_native_names_before_drawing_traces(self):
+        item = self.flat().replace('"SIG"', '"ADDR{slash}EN"').encode()
+        with self.assertRaisesRegex(ValueError,'nonliteral'):
+            review.root_ports(item,'Test')
+        self.assertEqual(review.root_ports(item,'Test',export_flat=lambda _: 'native'), 'native')
+
     def test_small_monitor_sheets_choose_native_export_before_tracing(self):
         for key in ('Sensor_Energy:INA226', 'Demo:INA238AIDGSR'):
             raw = self.flat().replace('Test:Pin', key).encode()
