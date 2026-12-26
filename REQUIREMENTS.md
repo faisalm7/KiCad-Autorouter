@@ -32,6 +32,8 @@
 
 [Sheet coverage](evidence/native-sheet-coverage-001.json) · Compare every numbered component and account separately for identical verified mounting holes. Never give a placeholder a schematic identity.
 
+[Series branches](evidence/native-series-branches-001.json) · Keep both sides of each diode or fuse separate. Retain driver, coverage and assembly warnings. Do not infer conduction or a source from a connector.
+
 [Filtered supplies](evidence/native-ferrite-path-001.json) · Distinguish far-side connector pins from declared outputs. Preserve no-connect and unknown-pin warnings. No implicit short or supply assumption.
 
 [Mechanical clearances](evidence/native-locator-clearance-001.json) · A selected gap can avoid centered round holes and slots on either face. No screw-head assumption, added holes or whole-board eligibility change.

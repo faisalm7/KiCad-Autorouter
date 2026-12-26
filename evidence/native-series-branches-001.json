@@ -1,0 +1,41 @@
+{
+  "basis": "Retained regulator project 152. Matched eight contacts across three separate nets against the literal export. Direct contact U2.3 is listed under a net heading, which the initial single-line verification missed. Rechecked that group and both exact branch rows.",
+  "limits": "Reader time only. Nearby contact evidence cannot establish an energized path. TP2 and partial coverage warnings retained. No new export, GUI, inference or modification.",
+  "observed": {
+    "limits": [
+      "Nearby contacts and series parts \u00b7 check direction and gate states. No current path assumed.",
+      "Some contacts omitted or unverified. Inspect the complete input network in KiCad."
+    ],
+    "observed": {
+      "/ldo/5V": [
+        "U2.3",
+        "D4.1"
+      ],
+      "/ldo/RegUSB5VIn": [
+        "D4.2",
+        "F1.2",
+        "J2.1"
+      ],
+      "Net-(D1-A1)": [
+        "F1.1",
+        "J1.A4B9",
+        "J1.B4A9"
+      ]
+    },
+    "reader_seconds": 0.06625616700330283,
+    "source": "10bef9b6f33ba7eec6ad461aecd9c4728bcefcf7eb797f41c821a557b5464c94",
+    "summary": "U2 \u00b7 saved schematic at opening. From pad U2.3 \u00b7 schematic wiring only.\nGND \u00b7 /ldo/5V\n/ldo/5V \u00b7 D4.1 K / D4.2 A \u00b7 /ldo/RegUSB5VIn \u00b7 Schottky \u00b7 check direction, drive unverified.\n1 contact unconfirmed or marked open \u00b7 TP2.1\nSee Details for pins and checks. Actual drive unverified."
+  },
+  "proof": {
+    "batch.json": "f4240ee5caa0d5523b02b10559ed30ff7262babe2a6f576ecf584d7f47c0c323",
+    "before.txt": "b453fdd9856f7da7a6babf460b784db4f2087559df12e667f8f9a70c6579d933",
+    "case.py": "4323d5286c4a932c6fc472102b4254601983146f52bfac660e9a23176c7c26e4",
+    "check.py": "c781b8bc6f92046bfa7c0f7391e63a7722063d4899951d1cad508a799d34eb60",
+    "result.json": "b937e7532efee6bfd852f0ec7435d18d512739a9ae3b8f22e2a50bf54ac4c8a3",
+    "scope.txt": "8ec7b3bdacc6e337c1f01352cccab8c72f4090ffba6963251d065c0cbbfc2b79",
+    "stock.py": "93f116e305d3e4beb965d3e19537d405c237aba7113557675a91d9bbfc1afcc9",
+    "test.log": "ec38d869b09fed5110aabf7e05a1b61b160c490383fa992f983ac1321f406c87"
+  },
+  "question": "A direct power question on regulator U2 stops at VI despite a verified diode and fuse within two steps. Extend the existing bounded contact walk to independently verified supply inputs, including custom-library power-input contacts without guessing their purpose. Require agreement of pin roles and each net membership. Show separate nets, omitted peers, explicit references and pin labels, never conduction, external drive, actual current or fit. Do not weaken direct-output or assembly warnings. One retained project, renamed synthetic case, reversed and malformed/DNP branch, no inference, no editor writes. Compare against literal netlist pin sets.",
+  "source": "b95207d8ddab565fb37cef87f52673dce1d3eb99"
+}
