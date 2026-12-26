@@ -1021,7 +1021,7 @@ def _adjacent_fills(tree, strokes, layers, codes):
         return unavailable
 
 
-def named_length(tree, selected, peer, limit_nm):
+def named_length(tree, selected, peer, limit_nm, *, selected_id=None):
     """Compare direct routes. Only an explicit pair can terminate at different parts."""
     from . import component_review as measure, pcb_multi_route as multi
     if selected == peer or type(limit_nm) is not int or not 0 <= limit_nm < 1000_000_000:
@@ -1041,7 +1041,8 @@ def named_length(tree, selected, peer, limit_nm):
         return frozenset(_footprint_reference(fp) for fp, _ in by_net.get(name, ()))
 
     endpoints = packages(selected)
-    if len(endpoints) != 2 or None in endpoints or len(by_net[selected]) != 2:
+    repeated = bool(selected_id and peer and 3 <= len(by_net[selected]) <= 16 and 3 <= len(by_net[peer]) <= 16)
+    if not repeated and (len(endpoints) != 2 or None in endpoints or len(by_net[selected]) != 2):
         raise REFUSE('Select a two-pad net between two distinct components. Use Net details for branches.')
     if peer is None:
         peers = sorted(n for n, group in by_net.items()
@@ -1066,7 +1067,7 @@ def named_length(tree, selected, peer, limit_nm):
     # Separate series parts, terminations and fan-out legs may share only one
     # package. Never infer such a pair from names or include it in a bus scan.
     split = None
-    if peer is not None and packages(peer) != endpoints:
+    if not repeated and peer is not None and packages(peer) != endpoints:
         other = packages(peer)
         shared = endpoints & other
         if None in other or len(other) != 2 or len(by_net[peer]) != 2 or len(shared) != 1:
@@ -1075,7 +1076,7 @@ def named_length(tree, selected, peer, limit_nm):
     drawn, transitions, strokes, layer_totals = set(), {}, {}, {}
     span = _outer_layer_span(tree, layers) if peer is not None else None
     def path(name):
-        if (not split and packages(name) != endpoints) or len(by_net[name]) != 2:
+        if not repeated and ((not split and packages(name) != endpoints) or len(by_net[name]) != 2):
             raise REFUSE(f'Check {name} and its spelling. Both nets need two pads on the same two components.')
         pads = []
         for fp, pad in by_net[name]:
@@ -1093,6 +1094,9 @@ def named_length(tree, selected, peer, limit_nm):
         if routes[name]['arc'] or not 1 <= len(tracks) <= 256 or len(vias) > 64:
             raise REFUSE('Use Net details. This check needs straight tracks and ordinary through vias.')
         lines = [multi._straight_track(t,layers) for t in tracks]
+        if repeated:
+            return _branch_inventory(tree, name, pads, lines, vias, selected_id if name == selected else None,
+                                     identities, tracks, measure)
         chain_reading, offsets = [], {}
         _pad_paths(name, pcb._value(pads[0][1], 'uuid'), pads, lines, vias,
                    continuous=chain_reading, drawn_ends=offsets)
@@ -1126,6 +1130,8 @@ def named_length(tree, selected, peer, limit_nm):
         transitions[name] = count, _outer_transitions(lines, vias, pads) if span else False
         return minimum, minimum+uncertainty, row
 
+    if repeated:
+        return _branch_delta(path(selected),path(peer),limit_nm)
     a,b,anchor = path(selected)
     rows, counts = [anchor], Counter()
     limit = limit_nm*1000
@@ -1579,25 +1585,25 @@ def _offset_terminal(pad, center, side, tip, lines, centers):
     return seen == 1
 
 
-def _contact_lengths(tree, net, source, pads, edges, labels, centers):
+def _contact_paths(tree, net, source, pads, edges, labels, centers):
     """Display each physical contact separately. No pairing by number or inferred signal direction."""
     from . import component_review as measure
     if not source or len(pads) < 3:
-        return []
+        return None
     functions = {name:pcb._value(pad, 'pinfunction') for _,pad,name in pads if sexpr.one(pad, 'pinfunction')}
     role = functions.get(source, '')
     if not re.fullmatch(r'[\w.]{1,40}(?:[+-]|_[PN])', role):
-        return []
+        return None
     groups = defaultdict(list)
     for name, function in functions.items():
         if function == role:
             groups[name.split('.')[0]].append(name)
     if len(groups) != 2 or sorted(map(len, groups.values())) not in ([1,2], [1,3], [1,4]):
-        return []
+        return None
     (anchor,), contacts = sorted(groups.values(), key=len)
     refs = Counter((_footprint_reference(fp) or '').casefold() for fp in sexpr.children(tree, 'footprint'))
     if any(refs[ref.casefold()] != 1 for ref in groups):
-        return []
+        return None
     # A pin on another net can still make a displayed terminal ambiguous.
     terminals = [anchor, *sorted(contacts)]
     ids = []
@@ -1606,25 +1612,118 @@ def _contact_lengths(tree, net, source, pads, edges, labels, centers):
             continue
         number = sexpr.unquote(pad[1]).casefold()
         if sum(sexpr.unquote(p[1]).casefold() == number for p in sexpr.children(fp, 'pad')) != 1:
-            return []
+            return None
         ids.append(pcb._value(pad, 'uuid').lower())
     if len(set(ids)) != len(terminals) or any(not validation.UUID.fullmatch(i) or not uuid.UUID(i).int for i in ids):
-        return []
+        return None
     counts = Counter(sexpr.unquote(row[1]).lower() for row in _walk(tree)
                      if len(row) == 2 and row[0] == 'uuid' and isinstance(row[1], str)
                      and sexpr.unquote(row[1]).lower() in ids)
     if any(counts[i] != 1 for i in ids):
-        return []
+        return None
     points = [_vertex(*labels[name], centers) for name in terminals]
     if len(set(points)) != len(points):
-        return []
+        return None
     paths = [measure._chain(edges, net, points[0], point) for point in points[1:]]
     if not all(paths):
+        return None
+    return role,anchor,list(zip(terminals[1:],paths))
+
+
+def _contact_lengths(tree, net, source, pads, edges, labels, centers):
+    inventory = _contact_paths(tree,net,source,pads,edges,labels,centers)
+    if not inventory:
         return []
-    lengths = [f'{name} {_span_mm(path[0])}' for name,path in zip(terminals[1:],paths)]
+    role,anchor,paths = inventory
+    lengths = [f'{name} {_span_mm(path[0])}' for name,path in paths]
     return [f'{role} · planar paths to {anchor} · ' + ' · '.join(lengths),
             'Shortest drawn paths may share copper. Do not add them. Excludes via depth and fills. '
             'Matching pin labels do not establish polarity, delay or a length target.']
+
+
+def _branch_inventory(tree, net, pads, lines, vias, selected, identities, tracks, measure):
+    """Explicit, repeated contacts on a single tree. Never combine lanes by pin order."""
+    refusal = 'Select a repeated contact. Both nets need unambiguous pad-centre paths to the same two parts.'
+    for fp,pad,_ in pads:
+        if (pad[2]!='smd' or sexpr.one(fp,'net_tie_pad_groups') or sexpr.one(fp,'variant')
+                or sum(sexpr.unquote(p[1]).casefold()==sexpr.unquote(pad[1]).casefold()
+                       for p in sexpr.children(fp,'pad'))!=1):
+            raise REFUSE(refusal)
+    for obj in [*(fp for fp,_,_ in pads), *tracks, *vias]:
+        uid = pcb._value(obj,'uuid').lower()
+        if not validation.UUID.fullmatch(uid) or not uuid.UUID(uid).int or identities[uid]!=1:
+            raise REFUSE(refusal)
+    if _repeated_length(lines, measure):
+        raise REFUSE(refusal)
+    for i,(layer,a,b,_) in enumerate(lines):
+        if any(side==layer and intersects(a,b,c,d) and not {a,b}.intersection((c,d))
+               for side,c,d,_ in lines[:i]):
+            raise REFUSE(refusal)
+    found = []
+    def collect(_, edges, labels, centers):
+        # Every stroke must be connected. One fewer edge than vertices
+        # excludes alternate paths only after reachability has been proven.
+        vertices = {u for _,u in edges}
+        ends = {_vertex(*pos,centers) for pos in labels.values()}
+        if (len(ends)!=len(pads) or not ends.issubset(vertices)
+                or not all(('*.Cu',point) in vertices for point in centers)
+                or sum(map(len,edges.values()))!=2*(len(vertices)-1)
+                or any(len(legs)==1 and u not in ends for (_,u),legs in edges.items())):
+            return []
+        seen, pending = set(), [next(iter(vertices))]
+        while pending:
+            u = pending.pop()
+            if u not in seen:
+                seen.add(u)
+                pending.extend(v for v,_ in edges[net,u])
+        if seen!=vertices:
+            return []
+        # One representative per distinct pin function. A peer with multiple
+        # matching groups is ambiguous even if their length numbers coincide.
+        roles = set()
+        for _,pad,name in pads:
+            if selected and pcb._value(pad,'uuid')!=selected:
+                continue
+            role = pcb._value(pad,'pinfunction') if sexpr.one(pad,'pinfunction') else ''
+            if role in roles:
+                continue
+            roles.add(role)
+            group = _contact_paths(tree,net,name,pads,edges,labels,centers)
+            if group and (not selected or name in dict(group[2])):
+                found.append((group,name))
+        return []
+    _pad_paths(net, selected or pcb._value(pads[0][1],'uuid'), pads, lines, vias, contact_report=collect)
+    if len(found)!=1:
+        raise REFUSE(refusal)
+    return found[0]
+
+
+def _branch_delta(left,right,limit_nm):
+    (role,anchor,paths),source = left
+    (other,target,candidates),_ = right
+    suffix = next(k for k in ('+','-','_P','_N') if role.endswith(k))
+    opposite = role[:-len(suffix)] + {'+':'-', '-':'+', '_P':'_N', '_N':'_P'}[suffix]
+    if (other!=opposite or len(paths)!=len(candidates)
+            or target.split('.')[0]!=anchor.split('.')[0]
+            or source.split('.')[0]!=candidates[0][0].split('.')[0]):
+        raise REFUSE('Check both pin functions and packages. No matching set of repeated contacts was identified.')
+    length,steps = dict(paths)[source]
+    rows = [f'{source} → {anchor} · {_span_mm(length)} in the board plane.']
+    summary = [f'{source} → {anchor} · planar differences against {_mm(limit_nm)} mm']
+    limit = limit_nm*1000
+    for contact,(distance,count) in candidates:
+        # length_pm floors each split edge by less than one picometre.
+        low = max(0,length-distance-count,distance-length-steps)
+        high = max(length+steps-distance,distance+count-length)
+        verdict = 'within' if high<=limit else 'over' if low>limit else 'too close to resolve'
+        delta = abs(length-distance)
+        shown = _span_mm(delta) if abs(delta-limit)>500000 else f'{delta/1e9:.9f} mm'
+        summary.append(f'{contact} → {target} · {shown} · {verdict}')
+        rows.append(f'{contact} → {target} · {_span_mm(distance)} · difference {shown} · {verdict}')
+    summary.append('No contact pairing assumed. Excludes via depth, fills and delay.')
+    rows.append('Each comparison uses the selected pad and one candidate. Shared paths count separately. '
+                'Pin names do not establish polarity, matched routing, timing or electrical suitability.')
+    return '\n'.join(summary),rows
 
 
 def _pad_paths(net, selected, pads, lines, vias, arcs=(), *, continuous=None, measurements=None, drawn_ends=None,

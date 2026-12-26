@@ -853,6 +853,44 @@ class NativeRoutePolicy(unittest.TestCase):
         self.assertIn('0.507 mm · longest parallel run at this displayed gap 2.121 mm',
                       route._straight_spacing(a,b)[1])
 
+    def test_selected_repeated_pad_against_each_peer_never_infers_a_pair(self):
+        raw = '(kicad_pcb(version 20260206)(layers(0 "F.Cu" signal)(2 "B.Cu" signal)(25 "Edge.Cuts" user))'
+        for ref,x,items in [('U3',0,[(1,0),(2,5)]),('J8',4,[(3,0),(4,5),(5,2),(6,8)])]:
+            raw += f'(footprint "Demo" (layer "F.Cu")(at {x} 0)(property "Reference" "{ref}")(uuid "{uid(80+x)}")'
+            for n,y in items:
+                net,role=('A','D+') if n%2 else ('B','D-')
+                raw += (f'(pad "{n}" smd rect(size 0.4 0.4)(at 0 {y})(layers "F.Cu")(net "{net}")'
+                        f'(uuid "{uid(n)}")(pinfunction "{role}"))')
+            raw += ')'
+        raw += (line(11,(0,0),(4,0),'"A"')+line(12,(4,0),(4,2),'"A"')+
+                line(13,(0,5),(4,5),'"B"')+line(14,(4,5),(4,8),'"B"')+')')
+        def compare(text=raw, selected=5, peer='B', limit=1500000):
+            return route.named_length(sexpr.parse(text),'A',peer,limit,selected_id=uid(selected))
+        summary,rows=compare()
+        self.assertIn('J8.5 → U3.1',summary)
+        self.assertIn('J8.4 → U3.2 · 2.000 mm · over',summary)
+        self.assertIn('J8.6 → U3.2 · 1.000 mm · within',summary)
+        self.assertIn('No contact pairing assumed',summary)
+        self.assertIn('6.000 mm',rows[0])
+        self.assertIn('too close to resolve',compare(limit=1000000)[0])
+        self.assertIn('0.000 mm · within',compare(selected=3)[0])
+        for k in (1,2,4,11,38):
+            with self.assertRaises(route.REFUSE):
+                compare(selected=k)
+        for issue in (raw.replace('"D-"','"CLK-"'),raw.replace('"D+"','"D-"'),
+                      raw.replace(uid(4),uid(6)),raw.replace(uid(11),uid(13)),raw.replace(uid(84),uid(80)),
+                      raw.replace('pad "6"','pad "4"'),raw.replace('end 4 8','end 4 7'),
+                      raw[:-1]+line(20,(4,0),(4,1),'"A"')+')',
+                      raw[:-1]+line(21,(4,2),(0,0),'"A"')+')',
+                      raw[:-1]+line(21,(2,0),(2,3),'"A"')+')',
+                      raw.replace('(at 4 0)','(at 4 0)(net_tie_pad_groups "3,4")')):
+            self.assertNotEqual(issue,raw)
+            with self.assertRaises(route.REFUSE):
+                compare(issue)
+        for other in (None,'missing'):
+            with self.assertRaises(route.REFUSE):
+                compare(peer=other)
+
     def test_repeated_signed_contacts_show_individual_drawn_paths_only_with_unique_identities(self):
         raw = '(kicad_pcb (version 20260206) '
         for ref,x,parts in [('U3',0,[(1,0)]), ('J9',5,[(2,0),(3,2)]), ('TP3',3,[(4,0)])]:

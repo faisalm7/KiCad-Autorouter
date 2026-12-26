@@ -1094,7 +1094,7 @@ def _run(job, config, document, lane, worker_python, *, stock_cli):
                 if spacing is not None or length is not None:
                     from .pcb_route_worker import named_spacing, named_length
                     net = decision['parameters']['net']
-                    summary, rows = (named_length(tree, net, *length) if length is not None
+                    summary, rows = (named_length(tree, net, *length, selected_id=request['identity']['target']) if length is not None
                                      else named_spacing(tree, net, spacing))
                     decision['facts'][:0] = rows
                     decision['summary'] = summary
