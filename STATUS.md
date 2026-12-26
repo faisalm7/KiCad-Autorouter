@@ -1,5 +1,7 @@
 # Current state
 
+[Input resistor choices](evidence/native-buffer-target-001.json) · Three comparisons on existing ML-HPA4 exports, two explicit refusals and one stale context held. The short schematic edit request is separate, in source only. Existing literal worker passed. C++ compilation remains held by host memory pressure.
+
 [Direct feedback](evidence/native-buffer-review-001.json) · The saved map worker distinguished a follower from the attenuator feeding it in three audio channels. The DAC output refused. Preserved 61 warnings and four disabled checks. Replay of existing KiCad reports, installed check pending.
 
 [Class review and trace loss](evidence/native-strip-estimate-001.json) · The worker measured four nets and checked three separate two-pin strip calculations on the motor controller against decimal arithmetic. Current and sheet resistance were explicit exercise inputs. Editor class readings and UI remain unverified.

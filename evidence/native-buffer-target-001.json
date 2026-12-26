@@ -1,0 +1,122 @@
+{
+  "checks": {
+    "answers": [
+      {
+        "prompt": "What value of R414 gives 0.4 V/V DC at U403.1?",
+        "response": {
+          "joined": false,
+          "note": "Ideal follower with the output load removed. Hold GND fixed.",
+          "rows": [
+            "Drawn 4.7k \u00b7 0.47619 V/V",
+            "E24 \u00b7 3300 \u03a9 \u2192 0.38961 V/V (-0.01039 V/V from target)",
+            "E24 \u00b7 3600 \u03a9 \u2192 0.41049 V/V (+0.01049 V/V from target)",
+            "Only this resistor varied. No changes made. Check tolerances, frequency response, device limits, footprint and order code before choosing a part."
+          ],
+          "title": "R414 \u00b7 target 0.4 V/V DC"
+        },
+        "seconds": 0.7789097080094507
+      },
+      {
+        "prompt": "What R414 gets 0.5 V/V DC at U403.1?",
+        "response": {
+          "joined": false,
+          "note": "Ideal follower with the output load removed. Hold GND fixed.",
+          "rows": [
+            "Drawn 4.7k \u00b7 0.47619 V/V",
+            "E24 \u00b7 5100 \u03a9 \u2192 0.496592 V/V (-0.003408 V/V from target)",
+            "E24 \u00b7 5600 \u03a9 \u2192 0.519963 V/V (+0.019963 V/V from target)",
+            "Only this resistor varied. No changes made. Check tolerances, frequency response, device limits, footprint and order code before choosing a part."
+          ],
+          "title": "R414 \u00b7 target 0.5 V/V DC"
+        },
+        "seconds": 0.6390653340058634
+      },
+      {
+        "prompt": "What value for R415 gives 0.4 V/V DC at U403 pin 7?",
+        "response": {
+          "joined": false,
+          "note": "Ideal follower with the output load removed. Hold GND fixed.",
+          "rows": [
+            "Drawn 4.7k \u00b7 0.47619 V/V",
+            "E24 \u00b7 3300 \u03a9 \u2192 0.38961 V/V (-0.01039 V/V from target)",
+            "E24 \u00b7 3600 \u03a9 \u2192 0.41049 V/V (+0.01049 V/V from target)",
+            "Only this resistor varied. No changes made. Check tolerances, frequency response, device limits, footprint and order code before choosing a part."
+          ],
+          "title": "R415 \u00b7 target 0.4 V/V DC"
+        },
+        "seconds": 0.6304717090097256
+      },
+      {
+        "prompt": "What R416 gives 0.4 V/V DC at U403.1?",
+        "response": {
+          "joined": false,
+          "note": "No value change proposed.",
+          "rows": [
+            "Choose one of the verified input resistors: R412, R410, R414."
+          ],
+          "title": "R416 \u00b7 comparison held"
+        },
+        "seconds": 0.6224437500059139
+      },
+      {
+        "prompt": "What value of R414 gives 0.4 V/V DC at U402.6?",
+        "response": {
+          "joined": false,
+          "note": "Choose a uniquely mapped amplifier output with explicit signed input labels.",
+          "rows": [
+            "Inspect the output and both inputs on the schematic."
+          ],
+          "title": "U402.6 \u00b7 feedback not established"
+        },
+        "seconds": 0.742155374988215
+      }
+    ],
+    "erc": "f5e7b750f2996cc13a2ddc6d888afecf648a1c4638ab52a44eed3ca04845deb9",
+    "lookup": "04a19a7692d1a8b7b5678b0050efd5e0e1c9685d86c9460e795425c222ae4f2b",
+    "netlist": "9d05d84f60a082876a71bba159cceee2da51456986a2a89c97a6e49815cb706a",
+    "source": "cec49dca6e28835afcb15ed163075b933dcb0b855363b1c57eb184961362d304",
+    "stale": "A sheet changed. Reopen the map and review the new wiring."
+  },
+  "implementation": "4179b3e82828a94e455eb4653dc4e9206c6d8614",
+  "independent": [
+    [
+      3300,
+      "0.3896103896103896103896103896"
+    ],
+    [
+      3600,
+      "0.4104903078677309007981755986"
+    ],
+    [
+      5100,
+      "0.4965920155793573515092502434"
+    ],
+    [
+      5600,
+      "0.5199628597957288765088207985"
+    ],
+    [
+      3300,
+      "0.3896103896103896103896103896"
+    ],
+    [
+      3600,
+      "0.4104903078677309007981755986"
+    ]
+  ],
+  "method": "Exact rational conductance elimination for each existing E24 grid value from 1 \u03a9 to 1 M\u03a9. Report gains bracketing the target, retain the original if closer. Independent series divider calculation and a controlled loaded multi-node reduction. All other resistor values fixed. Nominal isolated DC slope only.",
+  "receipts": {
+    "native-feedback-target-294/checks.json": "fdec7dcc57f7dd04fbd5c5b1fb49b93f1c4ee5ca64a67b94f49f78286d070adf",
+    "native-feedback-target-294/independent.json": "e24a96ae573192e852af4f00dcc43fdd2b57ff43f7141a27919106d21374886e",
+    "native-feedback-target-294/scope.txt": "33f332bc7d6c1ac2c84ccc6e46f79bf233c38da3fbe01fa87c0f2cf5e50ac332",
+    "native-feedback-target-294/unit.log": "45ce403b705867802611cf25f95628ae5586ac990dcfd6f4db0debf960efb574",
+    "native-short-value-293/literal.log": "8a3404d52a7825be65a91d8e11e8693c4a4d2fdde656787eb56a1e69ad6a3f82",
+    "native-short-value-293/scope.txt": "b56766aa3e0bb0a2c47ca70e0520824b6798c9ddd85f216e9c7059af7c00ea84"
+  },
+  "scope": "Replay saved sheet requests against ML-HPA4 on unchanged earlier export with original warning and disabled-check groups. Real passive network arithmetic, controlled report boundary. No editor, AI, write, load or real component performance claim.",
+  "separate_edit": {
+    "source": "9a661d81d7deba35daf117212eaa7367d284ec57",
+    "status": "Selected stock resistor shortcut added to source. Existing literal change worker passed. New C++ binding, installation and editor controls untested. No automatic application or handoff from a saved map."
+  },
+  "source": "native-buffer-review-001.json"
+}

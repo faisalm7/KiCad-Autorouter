@@ -1,5 +1,7 @@
 # Requirements and release gates
 
+[From target to review](evidence/native-buffer-target-001.json) · Source comparison preserves the original resistor choice and explicitly fixes the other components. An ideal estimate cannot authorize editing. Independently bind a short resistor request to the current selection, marking, active drawing and project before the existing preview, acceptance and Undo checks. New native controls pending.
+
 [Amplifier review](evidence/native-buffer-review-001.json) · Require verified signed input and output roles, direct feedback, exact passive branches, a supported ERC report and explicit ideal boundaries before estimating the DC slope. Never claim actual gain, device identity or safe operation from that calculation.
 
 [Trace review](evidence/native-strip-estimate-001.json) · Preserve class dimensions separately from observed widths. Require explicit DC current and sheet resistance for the single-layer series estimate. Rejection and cancellation confer no authority to repair. Check the installed answer and keep custom routing classes held.

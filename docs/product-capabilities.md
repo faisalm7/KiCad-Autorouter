@@ -1,5 +1,7 @@
 # Copperpath from design brief to delivery
 
+[Compare an input resistor](../evidence/native-buffer-target-001.json) · In development. In Map sheet signals, ask “What value of R414 gives 0.4 V/V DC at U403.1?” with the input resistor and output pin from your schematic. Compare the drawn value and nominal E24 alternatives under the displayed assumptions. The map stays read-only. The separate selected-resistor editor shortcut “Set this resistor to 2.2 kΩ” needs installed verification.
+
 [Explain feedback](../evidence/native-buffer-review-001.json) · Worker replay. From Map sheet signals, ask “Explain feedback at U403.1” using a real output pin. Inspect the feedback pin, input network and warnings. The optional DC slope assumes an ideal linear follower, disconnected output load and fixed source and reference. Split symbols and unknown channel roles remain held.
 
 [Trace drop](../evidence/native-strip-estimate-001.json) · In development. Select a two-pad net and ask “Estimate DC drop at 0.2 A and 0.5 mOhm/sq”. Replace both numbers with your DC current and sheet resistance at operating temperature. The local estimate adds each straight section’s length divided by its width. It omits contacts, return, spreading, parallel copper and heating. Ask “What netclass is this net in?” to compare target and measured widths. A difference alone does not establish a violation.
