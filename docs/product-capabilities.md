@@ -1,5 +1,7 @@
 # Copperpath from design brief to delivery
 
+[Review power findings together](../evidence/native-mixed-power-001.json) · Worker replay. Check sheet and a power question can list which exported pins share the reported power nets, including a bridge whose two passive outputs sit on different nets. Verify polarity, external wiring and supply capability separately.
+
 [Planar path comparison](../evidence/native-contact-delta-001.json) · A selected contact on a simple routed tree can be compared against two to four contacts on another named net between the same packages. Worker evidence only. Excludes via depth, fill and timing.
 
 [Sense inputs and via branches](../evidence/native-contact-tracing-001.json) · Worker checks on both Glasgow channels linked connector nets across a resistor to the correct monitor input. Check the differing saved net names and capacitor descriptions before synchronization. Five stored via projections matched stock KiCad, including three directions at a fork. Installed checks pending.

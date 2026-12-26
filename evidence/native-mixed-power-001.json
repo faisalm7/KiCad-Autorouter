@@ -1,0 +1,53 @@
+{
+  "level": "Local replay through the shared sheet checker. No new KiCad export, GUI measurement or model call.",
+  "limits": "No physical source inference or declaration, output or editing authority. One root sheet, saved report replay. Native editor installation pending.",
+  "result": {
+    "imu": {
+      "anchors": [
+        "check the source and return together",
+        "+5V \u00b7 reported at #PWR01.1 \u00b7 exported pins C1.1, R2.1, U2.1",
+        "GND \u00b7 reported at #PWR02.1 \u00b7 exported pins C1.2, C2.2, C3.2, C4.1, C5.2, C6.2, C7.2, D1.1, J1.2, R5.2, U1.1, U1.11, U1.18, U2.2",
+        "+5VL \u00b7 reported at #PWR04.1 \u00b7 exported pins J1.1",
+        "Confirm the source and wiring. A power flag declares drive to KiCad but cannot supply power."
+      ],
+      "checked": "3 errors \u00b7 1 warning \u00b7 0 exclusions \u00b7 4 ERC checks disabled in project",
+      "erc": "0893ec02f304e6394635d2959bcffe1edde72e3a3a27aa120b021b1798efa02d",
+      "netlist": "e29f881bbb7496a2bb71c5e42417d60d707d9f1852d25d9b75782de15a295540",
+      "source": "e8a1c8fb8179a7b13c9f78ca494049c767aa6c1ccba4b7652750842a952b70f4"
+    },
+    "regulator": {
+      "anchors": [
+        "check the source and return together",
+        "GND \u00b7 reported at #PWR01.1 \u00b7 exported pins C1.2, C2.2, C3.2, D1.2, R1.2, R3.2, Rload1.2",
+        "D1.2 is the bridge \u2212 pin. Its pins are passive in KiCad. The AC pins connect to T1.4 and T1.3 on the transformer.",
+        "Check the actual AC input, return, polarity and voltage under load.",
+        "/rect \u00b7 reported at U1.3 \u00b7 exported pins C1.1, D1.1, D2.1, U1.3",
+        "D1.1 is the bridge + pin. Its pins are passive in KiCad. The AC pins connect to T1.4 and T1.3 on the transformer.",
+        "Confirm the source and wiring. A power flag declares drive to KiCad but cannot supply power."
+      ],
+      "checked": "2 errors \u00b7 5 warnings \u00b7 0 exclusions \u00b7 4 ERC checks disabled in project",
+      "erc": "28cdb43cdcde7ff4fbf874274e977942fde182616b1356ab9316ad33f78ad5a7",
+      "netlist": "c2b8571c42452da9f709d18742e06fee837c4f76e5c0f1a8a03b48fcb8194633",
+      "source": "d7c5fc0489d54f648e5c95ffc8e5118b6011df19c6288b19a0b99fcbbaa5a2b0"
+    },
+    "sensor": {
+      "anchors": [
+        "check the source and return together",
+        "GND \u00b7 reported at #PWR01.1 \u00b7 exported pins C1.2, J1.3, U1.1",
+        "VDD \u00b7 reported at #PWR02.1 \u00b7 exported pins C1.1, J1.1, R1.1, U1.3",
+        "Confirm the source and wiring. A power flag declares drive to KiCad but cannot supply power."
+      ],
+      "checked": "2 errors \u00b7 0 warnings \u00b7 0 exclusions \u00b7 4 ERC checks disabled in project",
+      "erc": "070cb1cf1406e9205bb5ec41b0cadc6788aea52a9238a29f5ede5567f8202dc4",
+      "netlist": "d36e87ddbd95224f103c6b1c48fe44cfb4bc6043869f94b880d35c8fc30c8ec8",
+      "source": "f846b9dfdebd175031214cb40169ae4c3f7f8c70b1b9158b172cad1bca87ea2a"
+    }
+  },
+  "retained": [
+    "All canonical ERC rows, disabled checks and project mismatches. Regulator remains drawing only. The IMU mismatch (+5V vs +5VL) remains.",
+    "The passive role check was tightened after review. A corrupted contact function withholds optional guidance while preserving the complete ERC.",
+    "An initial comparison in raw report order failed. The native reader sorts findings and ignored checks. Compared the entire normalized report including repeats."
+  ],
+  "source": "7587d64b66b5b8ee7e61e0f5b0f3202ada242eb1",
+  "task": "Test one gap. Can a power-input investigation map KiCad findings on physical pins AND power symbols to their own rails in one sheet? Reuse three preserved stock exports (LM317 mixed, DS18B20 two symbols, IMU with PCB mismatch). Hold ambiguity, changed IDs or aliases, no-connect, conflicting physical role and power outputs, avoid source assertions. Surface the original reported item and matched physical pins, next inspection, any preserved mismatches and warning/disabled counts. Keep fabrication checks exactly as before. No editing or new inference. Previously exposed cases only.\n"
+}

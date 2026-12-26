@@ -1,5 +1,7 @@
 # Requirements and release gates
 
+[Cross-reference KiCad power errors](evidence/native-mixed-power-001.json) · Report symbol and physical pin anchors together. Reject inconsistent terminal roles, preserve the full ERC and withhold export as before. Replays passed. Native pane pending.
+
 [Compare individual connector paths](evidence/native-contact-delta-001.json) · Worker verified against stock measurements. Require a specific contact, a named peer and an explicit tolerance. Report each planar difference separately. No automatic pairing or delay claim. Editor check open.
 
 [Sense inputs and via branches](evidence/native-contact-tracing-001.json) · Worker checks on both Glasgow channels linked connector nets across a resistor to the correct monitor input. Check the differing saved net names and capacitor descriptions before synchronization. Five stored via projections matched stock KiCad, including three directions at a fork. Installed checks pending.
