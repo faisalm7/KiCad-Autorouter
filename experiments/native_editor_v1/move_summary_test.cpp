@@ -812,6 +812,36 @@ int main( int argc, char** argv )
                              "Check decoupling for U2.3 or R4.1", "Check decoupling for U3.2 and add C1",
                              "Check decoupling for C1", "Don't check decoupling on U3.1" } )
         assert( AddressedPadQuestion( bad ).operation.empty() );
+    {
+        using json = nlohmann::json;
+        const json pad{ { "reference", "U7" }, { "number", "29" }, { "uuid", "12345678-1234-1234-1234-123456789abc" } };
+        json receipt{ { "phase", "inspect" }, { "provider", "local" }, { "power_pads", json::array( { pad } ) },
+            { "decision", { { "parameters", { { "question", PCB_FIRST_REVIEW } } }, { "status", "answered" },
+                            { "operation", "pcb.snapshot.inspect" }, { "command", nullptr }, { "requires_editor_approval", false } } } };
+        assert( SupplyPads( receipt ).front().Label() == "U7.29" );
+        auto held = []( const json& reply ){
+            try { SupplyPads( reply ); } catch( const std::exception& ) { return true; }
+            return false;
+        };
+        receipt["decision"]["parameters"]["question"] = PCB_POWER_REVIEW;
+        receipt["power_pads"].push_back( pad );
+        assert( held( receipt ) );
+        receipt["power_pads"][1]["number"] = "31";
+        assert( held( receipt ) );
+        receipt["power_pads"][1]["uuid"] = "12345678-1234-1234-1234-123456789abd";
+        assert( SupplyPads( receipt ).size() == 2 );
+        for( const char* ref : { "U7.1", "U8", "U7 and route" } )
+        {
+            auto changed = receipt;
+            changed["power_pads"][1]["reference"] = ref;
+            assert( held( changed ) );
+        }
+        receipt["provider"] = "controlled";
+        assert( held( receipt ) );
+        receipt["provider"] = "local";
+        receipt["decision"]["parameters"]["question"] = PCB_SHEET_LINKS;
+        assert( held( receipt ) );
+    }
     assert( SnapshotPadRequest( "Please find pad J3.1" ) == "J3.1" );
     assert( SnapshotPadRequest( "Find j1.a06" ) == "J1.A06" );
     assert( SnapshotPadRequest( "Could you show pad U23 pin 12?" ) == "U23.12" );

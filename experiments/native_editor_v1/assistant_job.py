@@ -1090,10 +1090,14 @@ def _run(job, config, document, lane, worker_python, *, stock_cli):
                                     raise native_action.SelectionRefusal(signal_links.UNAVAILABLE)
                                 export = pinned_bytes(session/'signals'/name, MAX_REVIEW, index['evidence'][name],
                                                       evidence_pins, signal_links.UNAVAILABLE)
+                                locations = []
                                 answer = signal_links.snapshot_supply(
                                     sheets, session/'signals/source'/root, export, baseline, tree,
                                     decision['parameters'].get('net'), request['identity']['target'],
-                                    *(('', 'first' if first_review else 'overview') if overview else supply_task.groups()))
+                                    *(('', 'first' if first_review else 'overview') if overview else supply_task.groups()),
+                                    locations)
+                                if locations and overview:
+                                    result['power_pads'] = locations
                             else:
                                 answer = signal_links.sheet_review(sheets,root,tree,baseline,index=index)
                             decision['summary'], decision['facts'] = answer

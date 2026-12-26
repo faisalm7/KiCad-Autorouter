@@ -376,7 +376,7 @@ def _linked_setting(index, pins, calculated, trees, net, controller):
                 [f'Open the source schematic and check {controller} assignment, divider, return and other drivers.'])
 
 
-def _inspect_marked_pin(index, tree, baseline, key, number):
+def _inspect_marked_pin(index, tree, baseline, key, number, targets=None):
     """A suggested location is not a selection. Check both boards before naming it."""
     from . import pcb_route_worker as route
     if (tree is None or baseline is None or not index.get('marked_power',{}).get(key)
@@ -387,13 +387,27 @@ def _inspect_marked_pin(index, tree, baseline, key, number):
         pad, = [p for p in sx.children(fp,'pad') if sx.unquote(p[1])==number]
         net,_ = route._net_assignment(pad,route._net_codes(tree))
         if net and pad[2] in ('smd','thru_hole'):
-            return marked_pad_review(index,tree,baseline,net,single(pad,'uuid'))
+            rows = marked_pad_review(index,tree,baseline,net,single(pad,'uuid'))
+            if rows and targets is not None:
+                # marked_pad_review verifies the whole package against both boards.
+                # Offer the complete drawing point or no button at all.
+                group, = [g for g in index['marked_power'][key]['groups'] if number in g['pins']]
+                numbers = group['pins']
+                lands = {sx.unquote(p[1]):p for p in sx.children(fp,'pad')}
+                codes = route._net_codes(tree)
+                if (1 <= len(numbers) <= 8 and len(set(numbers)) == len(numbers)
+                        and all(re.fullmatch(r'[1-9][0-9]{0,4}',n)
+                                and lands[n][2] in ('smd','thru_hole')
+                                and route._net_assignment(lands[n],codes)[0] for n in numbers)):
+                    targets.extend(dict(reference=key,number=n,uuid=single(lands[n],'uuid').lower())
+                                   for n in [number,*(i for i in numbers if i!=number)])
+            return rows
     except (ValueError, LookupError, AttributeError, TypeError, RecursionError):
         pass
     return []
 
 
-def _power_overview(index, parts, pins, trees, origin, *, tree=None, baseline=None, attention=None):
+def _power_overview(index, parts, pins, trees, origin, *, tree=None, baseline=None, attention=None, targets=None):
     """First-pass review of saved pin declarations. No net name supplies an electrical role."""
     from . import component_review as components, wire_review as wire
     roles = wire._verified_roles(index,parts,pins,trees)
@@ -435,7 +449,7 @@ def _power_overview(index, parts, pins, trees, origin, *, tree=None, baseline=No
         for group in marked.values():
             if not opens:
                 number = group[0][0]
-                location = _inspect_marked_pin(index,tree,baseline,key,number)
+                location = _inspect_marked_pin(index,tree,baseline,key,number,targets)
                 if location:
                     first_pad = f'{key}.{number}'
             labels = ', '.join(f'{key}.{n} {label}' for n,label in group)
@@ -469,7 +483,10 @@ def _power_overview(index, parts, pins, trees, origin, *, tree=None, baseline=No
             attention.add('power')
         key,first,_ = findings[0]
         brief = f'{len(findings)} power {"finding" if len(findings)==1 else "findings"} · saved schematic\n{first}'
-        if location:
+        if targets:
+            brief += '\nSelect the marked pad to inspect its PCB label.' if len(targets)==1 else (
+                f'\nStep through {len(targets)} pads at this drawing point. Check each PCB label.')
+        elif location:
             brief += f'\nTry “Find pad {first_pad}”. See Details for the PCB labels.'
         elif key and re.fullmatch(r'[A-Z]{1,6}[0-9]{1,6}',key):
             brief += f'\nAsk “What powers {key}?” to inspect the connections.'
@@ -487,6 +504,8 @@ def _power_overview(index, parts, pins, trees, origin, *, tree=None, baseline=No
         rows.append('Check symbol, fit and pin details in KiCad · '+', '.join(unknown))
     if (any(len(row)>700 or not row.isprintable() for row in rows)
             or sum(len(row.encode()) for row in rows)>24000 or len(brief.encode())>850):
+        if attention is not None:
+            attention.add('power_hidden')
         return 'The power review is too large for one reply. Run ERC and inspect individual parts.', [origin,coverage]
     return brief,rows
 
@@ -521,6 +540,7 @@ def _first_review(index, tree, baseline, power, attention, functions):
     notes.append('Confirm footprint links, variants, ratings and actual sources before changing or ordering parts.')
     first_pins = 'pins' in attention or (pins and not pin_rows)
     if first_pins:
+        attention.add('pin_coverage_hold')
         headline = ['Start with the pin assignments', pins]
         if pin_rows and pin_rows[0] != pins:
             headline.append(pin_rows[0])
@@ -545,12 +565,13 @@ def _first_review(index, tree, baseline, power, attention, functions):
         headline.insert(-1, 'Unnumbered pads remain unchecked.')
     if (any(len(line)>700 or not line.isprintable() for line in notes)
             or sum(len(line.encode()) for line in notes)>32000 or len('\n'.join(headline).encode())>1100):
+        attention.add('power_hidden')
         return ('This review is too large to show together. Check pin assignments, power and parts separately.',
                 [notes[0], 'Run KiCad DRC with parity. Ask “Check power connections” and “Check parts before ordering”.'])
     return '\n'.join(headline), notes
 
 
-def snapshot_supply(sheets, staged, raw, baseline, tree, net, target, subject, operation):
+def snapshot_supply(sheets, staged, raw, baseline, tree, net, target, subject, operation, locations=None):
     """One local question using the pinned opening export. Never rebind by reference alone."""
     from . import pcb_route_worker as route, wire_review as wire
     origin = 'Saved schematic at opening. Reopen after changes. No live sheet, ERC or electrical verification.'
@@ -577,10 +598,13 @@ def snapshot_supply(sheets, staged, raw, baseline, tree, net, target, subject, o
             if subject or target or net:
                 raise ValueError
             attention = set()
-            power = _power_overview(index, parts, pins, trees, origin, tree=tree, baseline=baseline, attention=attention)
-            if operation == 'first':
-                return _first_review(index, tree, baseline, power, attention, functions)
-            return power
+            targets = [] if locations is not None else None
+            power = _power_overview(index, parts, pins, trees, origin, tree=tree, baseline=baseline,
+                                    attention=attention, targets=targets)
+            answer = _first_review(index, tree, baseline, power, attention, functions) if operation=='first' else power
+            if locations is not None and targets and attention.isdisjoint({'power_hidden','pin_coverage_hold'}):
+                locations.extend(targets)
+            return answer
     except (ValueError, LookupError, AttributeError, TypeError, RecursionError):
         return unavailable, [origin]
 

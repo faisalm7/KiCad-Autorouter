@@ -159,9 +159,12 @@ class SignalLinks(unittest.TestCase):
         index = dict(sheets=1,components={'U1':part},assembly={'U1':assembly},marked_power={'U1':marks})
         def read(board=text, net='B', selected=uid(202)):
             return links.marked_pad_review(index,sx.parse(board),opening,net,selected)
-        def locate(board):
-            return links._inspect_marked_pin(index,sx.parse(board),opening,'U1','2')
-        self.assertEqual(locate(text),read())
+        def locate(board,targets=None):
+            return links._inspect_marked_pin(index,sx.parse(board),opening,'U1','2',targets)
+        targets = []
+        self.assertEqual(locate(text,targets),read())
+        self.assertEqual(targets,[dict(reference='U1',number='2',uuid=uid(202)),
+                                  dict(reference='U1',number='1',uuid=uid(201))])
         self.assertIn('2 different PCB net labels',read()[0])
         self.assertIn('U1.2 · PCB label B',read())
         self.assertIn('U1.1 · no-connect',read(net='A',selected=uid(201))[0])
@@ -172,7 +175,9 @@ class SignalLinks(unittest.TestCase):
                              ('"A.kicad_sch"','"Other.kicad_sch"'),(uid(1),uid(2))):
             with self.subTest(before=before):
                 self.assertFalse(read(text.replace(before,after)))
-                self.assertFalse(locate(text.replace(before,after)))
+                offered = []
+                self.assertFalse(locate(text.replace(before,after),offered))
+                self.assertFalse(offered)
 
     def test_termination_requires_both_header_pins_the_passive_resistor_and_known_fit(self):
         from unittest.mock import patch

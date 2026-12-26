@@ -606,6 +606,42 @@ inline bool CanonicalPcbId( const std::string& id )
 }
 
 // Navigation comes only from the local inspection receipt, never from prose.
+struct SUPPLY_PAD
+{
+    std::string reference, number, uuid;
+    bool operator==( const SUPPLY_PAD& ) const = default;
+    wxString Label() const { return wxString::FromUTF8( reference + "." + number ); }
+};
+
+inline std::vector<SUPPLY_PAD> SupplyPads( const nlohmann::json& result )
+{
+    if( !result.contains( "power_pads" ) ) return {};
+    const auto& rows = result.at( "power_pads" );
+    const auto& decision = result.at( "decision" );
+    const auto& question = decision.at( "parameters" ).at( "question" );
+    if( !rows.is_array() || rows.empty() || rows.size() > 8
+        || result.at( "phase" ) != "inspect" || result.at( "provider" ) != "local"
+        || decision.at( "operation" ) != "pcb.snapshot.inspect" || decision.at( "status" ) != "answered"
+        || !decision.at( "command" ).is_null() || decision.at( "requires_editor_approval" ) != false
+        || ( question != PCB_FIRST_REVIEW && question != PCB_POWER_REVIEW ) )
+        throw std::runtime_error( "unexpected supply pad list" );
+    std::set<std::string> numbers, ids;
+    std::vector<SUPPLY_PAD> pads;
+    for( const auto& row : rows )
+    {
+        SUPPLY_PAD pad{ row.at( "reference" ).get<std::string>(), row.at( "number" ).get<std::string>(),
+                        row.at( "uuid" ).get<std::string>() };
+        if( row.size() != 3 || !CanonicalPcbId( pad.uuid )
+            || !std::regex_match( pad.reference, std::regex( "[A-Z]{1,6}[0-9]{1,6}" ) )
+            || !std::regex_match( pad.number, std::regex( "[1-9][0-9]{0,4}" ) )
+            || ( !pads.empty() && pad.reference != pads.front().reference )
+            || !numbers.insert( pad.number ).second || !ids.insert( pad.uuid ).second )
+            throw std::runtime_error( "ambiguous supply pad" );
+        pads.push_back( pad );
+    }
+    return pads;
+}
+
 inline std::vector<SCHEMATIC_PEER_PIN> SheetPinLocations( const nlohmann::json& review )
 {
     if( !review.contains( "locations" ) ) return {};
@@ -2339,6 +2375,8 @@ private:
                 else if( action == CONVERSATION_VIEW::PLACE_OPTIONS || action == CONVERSATION_VIEW::REVIEW_LINKS )
                     ReviewFootprints( false, false, nullptr, nullptr, false, m_turnFootprintInput );
             }
+            else if( action == CONVERSATION_VIEW::SELECT_POWER_PAD )
+                ShowSupplyPad( id );
             else if( action == CONVERSATION_VIEW::ADJUST_PULLUPS && !IsSchematic() && m_thread->IsLatest( id ) )
                 CheckPullups( m_request->GetValue(), true );
             else if( action == CONVERSATION_VIEW::READ_NET && !m_inspectSelection.is_null() )
@@ -4466,6 +4504,59 @@ private:
                  { "operation", operation }, { "target", revision.selection }, { "reference", reference } };
     }
 
+    struct SUPPLY_READING
+    {
+        CONVERSATION_VIEW::ID turn;
+        nlohmann::json identity;
+        std::filesystem::path job;
+        std::string digest;
+        std::vector<SUPPLY_PAD> pads;
+        size_t next = 0;
+    };
+
+    void ShowSupplyPad( CONVERSATION_VIEW::ID id )
+    {
+        constexpr auto action = CONVERSATION_VIEW::SELECT_POWER_PAD;
+        if( !m_supplyReading || id != m_supplyReading->turn || !m_thread->HasAction( id, action )
+            || !m_findPad || !m_netReader || IsSchematic() || m_planVisible || !m_phase.empty() ) return;
+        try
+        {
+            const auto reading = *m_supplyReading;
+            const auto receipt = PinnedPadReceipt( reading.job, reading.digest, 64 * 1024 );
+            const auto current = m_capture( PCB_SNAPSHOT_REVIEW );
+            if( !current || !current->refusal.empty()
+                || AssistantIdentity( current->revision, "pcb.snapshot.inspect", "" ) != reading.identity
+                || SupplyPads( receipt ) != reading.pads
+                || id != m_turn || !m_thread->HasAction( id, action ) )
+                throw std::runtime_error( "supply review expired" );
+            const auto& pad = reading.pads.at( reading.next );
+            std::string selected;
+            auto error = m_findPad( wxString::FromUTF8( pad.reference ), wxString::FromUTF8( pad.number ), selected );
+            if( !m_supplyReading || id != m_turn || !m_thread->HasAction( id, action ) ) return;
+            if( !error.empty() )
+            {
+                ShowEntryNotice( error + wxS( " If the editor is idle, press Esc on the board, then try the pad button again." ) );
+                return;
+            }
+            if( selected != pad.uuid ) throw std::runtime_error( "different supply pad" );
+            m_notice->Hide();
+            const auto next = ( reading.next + 1 ) % reading.pads.size();
+            m_supplyReading->next = next;
+            m_thread->Reply( id, wxS( "Selected " ) + pad.Label() + wxS( " · PCB snapshot" ),
+                             wxString::FromUTF8( receipt.at( "decision" ).at( "summary" ).get<std::string>() ),
+                             IntentDetails( receipt.at( "decision" ) ), action );
+            m_thread->SetFindingTarget( id, reading.pads[next].Label(), action, reading.pads.size() > 1 );
+            UpdateComposer();
+        }
+        catch( const std::exception& )
+        {
+            if( id != m_turn ) return;
+            m_supplyReading.reset();
+            m_thread->RemoveAction( id, action );
+            ShowEntryNotice( wxS( "I can’t verify this pad now. Reopen the snapshot and check power connections again." ) );
+        }
+    }
+
     bool PadReadingCurrent()
     {
         if( !m_padReading || m_padReading->turn != m_turn ) return false;
@@ -5878,6 +5969,7 @@ private:
         const bool answered = decision.at( "status" ) == "answered";
         const auto opName = decision.at( "operation" );
         const bool snapshotReview = m_command == PCB_SNAPSHOT_REVIEW;
+        const auto pads = SupplyPads( value );
         if( snapshotReview || opName == "pcb.snapshot.inspect" )
         {
             const auto& params = decision.at( "parameters" );
@@ -6066,6 +6158,10 @@ private:
                         && AssistantIdentity( fresh.revision, "pcb.net.inspect", fresh.reference ) == m_pullups->selection
                         && message == PullupRequest( m_pullups->references, m_pullups->fields );
                 if( compare ) m_padReading = PAD_READING{ m_turn, dispatched.at( "identity" ), {} };
+                const bool navigate = snapshotReview && localRead && m_findPad && !pads.empty();
+                if( navigate )
+                    m_supplyReading = SUPPLY_READING{ m_turn, dispatched.at( "identity" ),
+                                std::filesystem::path( m_job.ToStdString( wxConvUTF8 ) ), hash, pads };
                 m_thread->Reply( m_turn, dispatched.at( "message" ).get_ref<const std::string&>().starts_with( "Check pull-ups R" )
                                  ? wxS( "Pull-up estimate" )
                                  : dispatched.at( "message" ).get_ref<const std::string&>().starts_with( "Estimate DC drop at " ) ? wxS( "Trace drop · ideal DC estimate" )
@@ -6086,7 +6182,10 @@ private:
                                  : dispatched.at( "message" ) == PCB_NET_LINKS ? wxS( "Saved pin assignments" )
                                  : dispatched.at( "message" ) == PCB_PIN_SHEETS ? wxS( "Saved schematic sheets" )
                                  : wxS( "Selected net details" ), m_understood, m_intentDetails,
+                                 navigate ? CONVERSATION_VIEW::SELECT_POWER_PAD :
                                  adjust ? CONVERSATION_VIEW::ADJUST_PULLUPS : compare ? CONVERSATION_VIEW::COMPARE_PAD : 0 );
+                if( navigate )
+                    m_thread->SetFindingTarget( m_turn, pads.front().Label(), CONVERSATION_VIEW::SELECT_POWER_PAD );
             }
             UpdateComposer();
             return;
@@ -6351,6 +6450,7 @@ private:
         std::string hash{};
         std::string footprint{};
     };
+    std::optional<SUPPLY_READING> m_supplyReading;
     std::optional<PAD_READING> m_padReading;
     std::optional<PCB_VALUE_CHANGE> m_expectedValue;
     CONVERSATION_VIEW::ID m_valueReviewTurn = 0, m_valueReadyTurn = 0;
