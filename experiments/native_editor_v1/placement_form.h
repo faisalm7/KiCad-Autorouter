@@ -246,14 +246,14 @@ struct PART
 };
 constexpr size_t MAX_SAMPLED_PADS = 32;
 
-inline bool NeedsAnchor( const json& pads, bool firstBoard, size_t& count )
+inline bool NeedsAnchor( const json& pads, bool firstBoard, size_t& count, bool retained = false )
 {
     Require( pads.is_array() && !pads.empty() && pads.size() <= 64 );
     const bool dense = pads.size() > MAX_SAMPLED_PADS;
-    Require( !dense || firstBoard );
+    Require( !dense || firstBoard || retained );
     count += pads.size();
     Require( count <= 16 * MAX_SAMPLED_PADS );
-    return dense;
+    return dense && !retained;
 }
 
 inline constexpr std::array<int, 4> FIXED_ANGLES{ 0, 90, -90, 180 };
@@ -268,18 +268,6 @@ inline std::optional<nlohmann::json> PromptFootprintPlacement(
 {
     using namespace PLACEMENT_FORM;
     Require( pinsByReference.is_object() && !pinsByReference.empty() && pinsByReference.size() <= 16 );
-    size_t terminalCount = 0;
-    std::set<std::string> anchors;
-    for( const auto& [ref, pads] : pinsByReference.items() )
-    {
-        Require( Identifier( ref ) );
-        if( NeedsAnchor( pads, extension.is_null(), terminalCount ) )
-            anchors.insert( ref );
-        std::set<std::string> seen;
-        for( const auto& pin : pads )
-            Require( pin.is_string() && Identifier( pin.get<std::string>() )
-                     && seen.insert( pin.get<std::string>() ).second );
-    }
     std::set<std::string> kept;
     if( !extension.is_null() )
     {
@@ -290,6 +278,18 @@ inline std::optional<nlohmann::json> PromptFootprintPlacement(
             Require( pinsByReference.contains( ref ) && kept.insert( ref ).second );
         }
         Require( !kept.empty() && kept.size() < pinsByReference.size() );
+    }
+    size_t terminalCount = 0;
+    std::set<std::string> anchors;
+    for( const auto& [ref, pads] : pinsByReference.items() )
+    {
+        Require( Identifier( ref ) );
+        if( NeedsAnchor( pads, extension.is_null(), terminalCount, kept.count( ref ) != 0 ) )
+            anchors.insert( ref );
+        std::set<std::string> seen;
+        for( const auto& pin : pads )
+            Require( pin.is_string() && Identifier( pin.get<std::string>() )
+                     && seen.insert( pin.get<std::string>() ).second );
     }
     const auto additions = pinsByReference.size() - kept.size();
     const bool restore = !previous.is_null();

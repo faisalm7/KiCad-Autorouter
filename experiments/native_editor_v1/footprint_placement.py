@@ -265,10 +265,10 @@ def _read_shape(fp, *, stationary=False, retained=False, anchor=False):
     rows = sexpr.children(fp, 'pad')
     if anchor and len(rows) > MAX_SAMPLED_PADS:
         _require(len(rows) <= MAX_ANCHOR_PADS and all(p[2:3]==['smd'] for p in rows),
-                 'A fixed first-board package can use up to 64 numbered surface pads.')
+                 'A fixed package can use up to 64 numbered surface pads.')
     else:
         _require(1 <= len(rows) <= MAX_SAMPLED_PADS,
-                 'Use one to 32 numbered pads, or fix a larger SMD package on a new board.')
+                 'Use one to 32 numbered pads, or fix a larger SMD package on a new board and keep it in place.')
     pads = {}
     points = [box[:2], box[2:]]
     for pad in rows:
@@ -864,14 +864,18 @@ def solve_placement(footprints, mechanics, *, board, limit=3):
         _require(ref not in existing or fp == existing[ref],
                  f'The reviewed {ref} differs from its existing board footprint.')
     all_parts = {**existing, **footprints}
-    # Fixed geometry consumes no search domain. Pool only the original first
-    # layout terminal budget. Existing footprints retain their own checks.
+    # A retained board instance consumes no search domain. Only pool its
+    # terminals for an addition, never when repositioning an existing part.
     anchors = set(mechanics['fixed']) if not existing and not copper else set()
+    if existing and existing.keys().isdisjoint(footprints) and len(all_parts) <= MAX_FIRST_LAYOUT:
+        anchors = set(existing)
     shapes = {ref: _read_shape(fp, retained=ref not in footprints, anchor=ref in anchors)
               for ref, fp in all_parts.items()}
     _require(sum(len(shapes[ref].pads) for ref in footprints) <= FIRST_PAD_BUDGET,
              'The first layout supports at most 512 numbered pads in total.')
     dense = {ref for ref in anchors if len(shapes[ref].pads)>MAX_SAMPLED_PADS}
+    _require(not dense or sum(len(s.pads) for s in shapes.values()) <= FIRST_PAD_BUDGET,
+             'Allow up to 512 pads in total, including existing fixed parts.')
     distances = _distances(mechanics['distances'], shapes)
     tracked_nets = {c.net for c in copper if c.net}
     protected, static, net_pads = {}, {}, defaultdict(list)
@@ -898,7 +902,7 @@ def solve_placement(footprints, mechanics, *, board, limit=3):
         elif tracked_nets.intersection(names.values()) or any(not track.clears(source.box, 0) for track in copper):
             protected[ref] = 'protected existing copper'
 
-    _require(not dense or len(net_pads)<=64, 'This first PCB needs more than 64 nets. Use Update PCB from Schematic in KiCad.')
+    _require(not dense or len(net_pads)<=64, 'This PCB needs more than 64 nets. Use Update PCB from Schematic in KiCad.')
     fixed = {}
     failures = []
     for ref, anchor in sorted(mechanics['fixed'].items()):

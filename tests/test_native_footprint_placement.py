@@ -77,6 +77,39 @@ class FootprintPlacementTests(unittest.TestCase):
         with self.assertRaisesRegex(ValueError,'512'):
             self.solve()
 
+    def test_addition_measures_to_an_unchanged_dense_package_and_avoids_protected_copper(self):
+        device = fp('U1', origin='2 5', bounds='(start 0 -1)(end 49 1)', extra='(locked yes)',
+                    pads=[(str(i), f'{i} 0', '.4 .6', 'signal' if i % 2 == 0 else 'return')
+                          for i in range(1,49)])
+        self.board = ['kicad_pcb', device]
+        self.parts = {'R1':fp('R1')}
+        self.request.update(fixed={}, movable={'R1':[0]}, region_nm=mm(52,4,55,6),
+                            outline_nm=mm(0,0,60,15),
+                            distances=[dict(a=['R1','1'], b=['U1','48'], max_nm=4*NM)])
+        before = deepcopy(self.board)
+        for choice in self.solve():
+            self.assertEqual(set(choice['poses']), {'R1'})
+            x,y = choice['pads_nm']['R1']['1']
+            self.assertEqual(choice['distances_squared_nm2'], [(x-50*NM)**2+(y-5*NM)**2])
+        self.assertEqual(self.board, before)
+        self.board.append(sexpr.parse('(segment (start 50 5) (end 56 5) (width .2) (layer "F.Cu") (net "signal"))'))
+        with self.assertRaisesRegex(ValueError, 'protected clearances'):
+            self.solve()
+        self.board.pop()
+        for change in ('absent','hole','repeated','oversize'):
+            self.board = deepcopy(before)
+            pads = sexpr.children(self.board[1], 'pad')
+            if change == 'absent':
+                pads[0].remove(sexpr.one(pads[0], 'net'))
+            elif change == 'hole':
+                pads[0][2] = 'thru_hole'
+            elif change == 'repeated':
+                pads[0][1] = pads[1][1]
+            else:
+                self.board[1].extend(deepcopy(pads[:17]))
+            with self.subTest(change=change), self.assertRaises(ValueError):
+                self.solve()
+
     def test_opposed_pads_require_explicit_angles_and_never_add_an_unrequested_choice(self):
         del self.parts['C1']
         pair = dict(a=['R1','2'], b=['J1','2'], max_nm=1250000)

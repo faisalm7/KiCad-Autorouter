@@ -25,6 +25,7 @@ static void CheckProposedPlacementLimit()
     size_t terminals = 0;
     assert( !NeedsAnchor( package( 32 ), false, terminals ) );
     assert( NeedsAnchor( package( 48 ), true, terminals ) && terminals == 80 );
+    assert( !NeedsAnchor( package( 48 ), false, terminals, true ) && terminals == 128 );
     for( auto [size,first] : { std::pair{ 33, false }, std::pair{ 65, true }, std::pair{ 0, true } } )
     {
         bool refused = false;

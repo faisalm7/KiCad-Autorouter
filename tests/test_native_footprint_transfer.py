@@ -299,6 +299,9 @@ class Transfer(unittest.TestCase):
         self.assertEqual(len(result), 2)
         self.assertIn('5.000 mm apart', result[0])
         self.assertIn('IC1.2 to C2.2 · 0.000002 mm apart', result[1])
+        for gap in (1842500, 1867500):
+            rows = transfer._measured_limits(limits[:1], [gap**2], dict(pads, C1={'1':[gap, 0]}))
+            self.assertIn(f'{gap / 1000000:.4f} mm apart', rows[0])
         for wrong in (planned[:1], planned[::-1]):
             with self.assertRaises(ValueError):
                 transfer._measured_limits(limits, wrong, pads)

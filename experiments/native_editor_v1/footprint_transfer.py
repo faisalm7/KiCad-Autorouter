@@ -3,6 +3,7 @@ from __future__ import annotations
 
 from collections import Counter
 import json
+from math import isqrt
 from pathlib import Path
 import re
 import time
@@ -813,11 +814,10 @@ def _measured_limits(constraints, planned, pads):
         limit = constraint['max_nm']
         if squared != expected or squared > limit**2:
             raise ValueError(f"Review {'.'.join(a)} and {'.'.join(b)}. The measured pad distance differs from the plan or exceeds the limit.")
-        distance = squared**0.5 / 1_000_000
-        # Keep tiny distances nonzero and never round the display above an exact limit.
-        rounded = f'{distance:.3f}'
-        if (squared and rounded == '0.000') or sx.coordinate_units(rounded, 1_000_000) > limit:
-            rounded = f'{distance:.6f}'
+        # Report to the nearest board unit. Binary float rounded two half-micron
+        # ties in opposite directions. Approval always uses the exact square above.
+        mm, nm = divmod((isqrt(4 * squared) + 1) // 2, 1_000_000)
+        rounded = f'{mm}.' + f'{nm:06d}'.rstrip('0').ljust(3, '0')
         lines.append(f"{'.'.join(a)} to {'.'.join(b)} · {rounded} mm apart (limit {route._mm(limit)} mm)")
     return lines
 
