@@ -1,0 +1,85 @@
+{
+  "cause": "Initial sheet stores whole ohms. The edit grammar rejected them even for the instrumented filter. Ordinary unmarked stock values are still ineligible. The proposal needs units.",
+  "controlled_seconds": 0.22983766700781416,
+  "controls": "5 V fixture with different references and reversed resistor pin order for diagnosis, 4.7 k\u03a9 to 5.6 or 7.5 k\u03a9 correction on the appropriate leg, stale PCB, marked part, wrong tolerance, out-of-range values, different selection and extra instruction. Python workers checked. C++ input and approval controls pending.",
+  "limits": "For the written bounds and topology only. Source 0 to 3.3 V with 25\u201375 \u03a9 and 200\u2013500 k\u03a9 load. 1% resistor and 10% effective capacitor tolerance. No part qualification. Separate schematic and PCB changes each require fresh checks and approval.",
+  "method": "Independent enumeration at each of 32 endpoints per case. Compare percent gain extrema, pole Hz extrema and maximum microamps to outward-rounded reports. Refused changes gave no PCB candidate. Each accepted PCB proposal changes only the matching Value in the original bytes.",
+  "observations": [
+    {
+      "board_proposal": "c50fd50fd489f141b7883235a5acb30d969b2d34b9fb6c4986e9dfae36ccbd9a",
+      "missed": [],
+      "points": 32,
+      "question": "Change R1 from 6200 to 6k",
+      "ranges_percent_hz_ua": [
+        46.78851293396029,
+        48.38954164159953,
+        883.1099043759185,
+        1114.7786114156363,
+        290.50662847193433
+      ]
+    },
+    {
+      "board_proposal": "489928b386a110534cc110d496d57545ca1fbe46f8e1a3592b9032871f9f09c5",
+      "missed": [],
+      "points": 32,
+      "question": "Change R2 from 5600 to 6k",
+      "ranges_percent_hz_ua": [
+        47.652630996019646,
+        49.277524967450084,
+        839.2319691631933,
+        1059.7976356645756,
+        276.57485208966136
+      ]
+    },
+    {
+      "board_proposal": null,
+      "missed": [
+        "DC gain"
+      ],
+      "points": 32,
+      "question": "Change R1 from 6200 to 6k8",
+      "ranges_percent_hz_ua": [
+        43.724259688422876,
+        45.28627529326389,
+        834.09941399416,
+        1052.7273792430847,
+        271.57218379189936
+      ]
+    },
+    {
+      "board_proposal": null,
+      "missed": [
+        "DC gain",
+        "pole frequency"
+      ],
+      "points": 32,
+      "question": "Change R2 from 5600 to 4k7",
+      "ranges_percent_hz_ua": [
+        41.77803921171204,
+        43.27843381919912,
+        957.158708276769,
+        1206.8420881395275,
+        308.11723142026983
+      ]
+    }
+  ],
+  "proof": {
+    "batch.json": "42b8d06403e0ad692cd99791588a1fe6e4c71ede52f02adb48c6f0d47e9dd853",
+    "before.log": "5fdfdd5a6835b0e851910fd39d94a69368bccd7a726bfed47a44146d6b62729e",
+    "board.py": "84ac2731c19570f9769a0a16829a2a0bc8b9092e8569f31e5a86d42bf2c2720b",
+    "compare.py": "72e3f736050a3e3cf10e9fd62f3ac545ab8511cab8c021d0f0ca981650c4151d",
+    "corner-proof.json": "8dbc157e088e42f752cd95dc5fc37eda167534e2a47bc513ab9b14227fcc1a14",
+    "native.py": "4b62bae1c4af0f5ad3d71e8ccdd54432bcb951cbf34e592fdb9fbc55341aa728",
+    "no-unit.log": "c808650405ca91eab35f05371778588c81e4f5b09ce14941be9d889a077ae668",
+    "proof.json": "b163ee05de19ed7841bab79ebec1d1be4c01ec886c51dddbff3d539690f7bc8b",
+    "recheck.log": "70c158f6a0adf81e5c9410f91f17cc7e339e2244f3f430bafdbeb0fc53ebb447",
+    "scope.txt": "d1b4c65891acea99cc0d189d9e8d1f88486f2cce02d2a33df123f587855bd86b"
+  },
+  "source": "aebee4c90e0ae6ed4ab001cf72301ccb4b201c37",
+  "source_pins": {
+    "FilterPractice.kicad_pcb": "191d26fecbf061760e736232f8b8f1b6060b553c33565444d5448554a0b4dcb3",
+    "FilterPractice.kicad_pro": "15a1a3ab6daf0e1cc4f8b8fdea27a387ef7b1ffcf394712ee17ce417b77cc0ba",
+    "FilterPractice.kicad_sch": "8332206918cecc5b9aabb9396a3947deaa15789be1869e9c899079fa6f0ebdbd"
+  },
+  "study": "Loaded divider from the owned exercise. Retained KiCad source, simulated post-change observations, real in-memory checker and literal PCB proposal. No live editor or native rerun. No spending."
+}

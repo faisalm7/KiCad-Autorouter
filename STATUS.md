@@ -30,7 +30,7 @@
 
 [Trial vs operating range](evidence/native-operating-window-001.json) · Source replay found a nominal 1066.977 Hz result that exceeds 1200 Hz at a corner. An independent sweep confirmed 52–60 nF under these assumptions. Reversed ports now hold that comparison.
 
-[Selected capacitor change](evidence/native-capacitor-revision-001.json) · Replaying stored KiCad reports and independently checking 32 corners confirmed that 54 nF fits the written example. At 51 nF the upper pole reaches 1205.40 Hz against a 1200 Hz limit. Native checks remain pending.
+[Selected capacitor change](evidence/native-capacitor-revision-001.json) · Replaying stored KiCad reports and independently checking 32 corners confirmed that 54 nF fits the written example. At 51 nF the upper pole reaches 1205.40 Hz against a 1200 Hz limit. Native checks remain pending. [Either resistor](evidence/native-divider-resistor-review-001.json) · Two of four changes met the stated limits with separately checked in-memory PCB proposals. The other two kept the board update blocked. Controlled observations only.
 
 [Supply pair review](evidence/native-shared-supply-pins-001.json) · A controlled U5 wiring change exposed both shared pin labels. The published design does not show that fault. Both editor builds and the revised routing invitation await native tests.
 
