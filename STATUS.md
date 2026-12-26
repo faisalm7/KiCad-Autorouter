@@ -1,5 +1,7 @@
 # Current state
 
+[Class review and trace loss](evidence/native-strip-estimate-001.json) · The worker measured four nets and checked three separate two-pin strip calculations on the motor controller against decimal arithmetic. Current and sheet resistance were explicit exercise inputs. Editor class readings and UI remain unverified.
+
 [Isolated terminals](evidence/native-single-land-scope-001.json) · Source planning now connects pins 5–7 on a 48-pin exercise with 44 singletons. Preserved pin 8 and all assignments. Native and installed checks pending.
 
 [Fixed controller placement](evidence/native-controller-placement-001.json) · Three proposals passed the 2.30 mm limits in a separate four-part exercise. Best worst-pair distance 1.868 mm, down from 2.296 mm. Author coordinates were closer on all three. No whole-board, electrical or native result.

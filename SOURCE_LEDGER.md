@@ -1,5 +1,7 @@
 # Source and provenance ledger
 
+[Georgia Tech, Resistivity and Sheet Resistance, p. 13](https://alan.ece.gatech.edu/ECE4813/Lectures/Lecture2ResistivityAndSheetResistance.pdf#page=13) and [Berkeley EE105, IC resistors, p. 8](https://rfic.eecs.berkeley.edu/courses/ee105/pdf/module2-2_ICtech_ann.pdf#page=8) · Checked the uniform rectangular conductor relation for a DC strip. Analytic reference only. No teaching materials copied. This does not supply a PCB material property or a current rating.
+
 [GuitarML STM32H7 guitar pedal](https://github.com/GuitarML/GuitarPedalSTM32/tree/72dfd26114fa515f8440eb86c7d32173be304a98) · [MIT](https://github.com/GuitarML/GuitarPedalSTM32/blob/72dfd26114fa515f8440eb86c7d32173be304a98/LICENSE.txt), Keith Bloemer 2026. New development design. Checked the author’s JLCPCB position file and parts list against the unchanged PCB. The README warns that IC orientations need review. Project, source notices and supplied assembly files retained locally. [Pinned KiCad position writer](https://gitlab.com/kicad/code/kicad/-/blob/e432beac2668303194ba2040274f9e5efe773fc0/pcbnew/exporters/place_file_exporter.cpp) checked for units, axes, flags and package naming.
 
 [ST STM32F103x8/xB](https://www.st.com/resource/en/datasheet/stm32f103c8.pdf) · DS5319 Rev 20 pp. 26 and 37. Reviewed LQFP48 pinout and the requirement to connect all main supply and ground pins. The diagnostic checks the STM32F103C8Tx symbol, package and assigned pin roles. No sheet, pin drawing or datasheet distributed.

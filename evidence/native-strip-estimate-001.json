@@ -1,0 +1,223 @@
+{
+  "basis": "https://alan.ece.gatech.edu/ECE4813/Lectures/Lecture2ResistivityAndSheetResistance.pdf#page=13",
+  "board": "native-can-termination-001.json",
+  "checks": "Independent Decimal sum from all 13 numeric-net segments. Initial verifier expected named nets. Updated verifier to use the source net table. Cancellation test initially exposed an extra keyword on the existing length path. Restored its call signature. Controlled selection and cancellation, mixed widths, wrong units, branches, stale context and existing length/spacing pass in Python. Real KiCad pane, class resolution and installation await resources.",
+  "drawn": {
+    "readings": {
+      "+12V": {
+        "drawings": {
+          "arcs": 0,
+          "net": "+12V",
+          "pads": 7,
+          "segments": 8,
+          "vias": 5,
+          "widths": [
+            {
+              "count": 3,
+              "layer": "F.Cu",
+              "width_nm": 500000
+            },
+            {
+              "count": 5,
+              "layer": "F.Cu",
+              "width_nm": 1000000
+            }
+          ]
+        },
+        "seconds": 0.027705500004231
+      },
+      "+3V3": {
+        "drawings": {
+          "arcs": 0,
+          "net": "+3V3",
+          "pads": 22,
+          "segments": 36,
+          "vias": 15,
+          "widths": [
+            {
+              "count": 8,
+              "layer": "F.Cu",
+              "width_nm": 300000
+            },
+            {
+              "count": 27,
+              "layer": "F.Cu",
+              "width_nm": 500000
+            },
+            {
+              "count": 1,
+              "layer": "F.Cu",
+              "width_nm": 600000
+            }
+          ]
+        },
+        "seconds": 0.027373624994652346
+      },
+      "+5V": {
+        "drawings": {
+          "arcs": 0,
+          "net": "+5V",
+          "pads": 6,
+          "segments": 17,
+          "vias": 0,
+          "widths": [
+            {
+              "count": 17,
+              "layer": "F.Cu",
+              "width_nm": 600000
+            }
+          ]
+        },
+        "seconds": 0.02740204099973198
+      },
+      "GND": {
+        "drawings": {
+          "arcs": 0,
+          "net": "GND",
+          "pads": 65,
+          "segments": 60,
+          "vias": 50,
+          "widths": [
+            {
+              "count": 20,
+              "layer": "F.Cu",
+              "width_nm": 300000
+            },
+            {
+              "count": 28,
+              "layer": "F.Cu",
+              "width_nm": 600000
+            },
+            {
+              "count": 12,
+              "layer": "F.Cu",
+              "width_nm": 800000
+            }
+          ]
+        },
+        "seconds": 0.02867487500770949
+      }
+    },
+    "rules": "b72b3438d647625db54313795ba73ad49cc39fb633bad3e99e20bbda9f6d5173",
+    "scope": "Source inspection of recorded segments and arcs only. No class assignment, averaging, DRC or live result.",
+    "source": "486bb0f76e77c3dc194c8f430d244ea55befdbfe30299626ac48b54bf610b3cd"
+  },
+  "limits": "One direct, two-terminal straight-segment path on one layer. No parallel paths, fill, return, via depth, switching, thermal or electrical validation. The source worker never routes, edits, uses a provider or assigns classes. Editor reads dimensions from the KiCad net and matched project cache only.",
+  "proofs": {
+    "native-copper-loss-291/calculated.json": "f4ea9f6335cc3bc21d34222c492c3a97b1542410bdf11c3a9d2a7bc5f5440310",
+    "native-copper-loss-291/checked.json": "8e9e4993c1a28994f5b40b4714c230d1f759c21d800942305ef1252d394c5436",
+    "native-copper-loss-291/paths.log": "650ddc74ed67c3c4f77741c91bd91193a93e7c02409eeafb24289972527525e8",
+    "native-copper-loss-291/recovery.log": "7e391f0ac2d376f140616736bbfae92136ac21b21c4d7e921963ecada7872279",
+    "native-copper-loss-291/scope.txt": "b4579d68d42e558d7a501c60a9867b74c969b5f8f68bf19f3adf10399f0ed024",
+    "native-width-context-290/drawn.json": "42ea14d41a28d1ad8a2735d1e4c835f958daf5bac38d74d1c3f0f68bc86aca94",
+    "native-width-context-290/scope.txt": "93ac66c67eaf70156a8986bb5142dc93df197ae9a35124339a05d6e9c37473e3",
+    "native-width-context-290/unit.log": "e2a0b1d32129341b41b9d4531f893c02f75d355bbc57de9f95282ab76d6d55fe"
+  },
+  "readings": {
+    "input": "486bb0f76e77c3dc194c8f430d244ea55befdbfe30299626ac48b54bf610b3cd",
+    "request": "Estimate DC drop at 0.2 A and 0.5 mOhm/sq",
+    "results": {
+      "/CPH": {
+        "details": [
+          "/CPH \u00b7 C17.2 \u2192 U4.13 \u00b7 6.198 mm \u00b7 0 vias",
+          "Assume 0.2 A through each section and 0.5 m\u03a9/sq at operating temperature.",
+          "Sum of length \u00f7 width = 20.6615 squares. R = squares \u00d7 sheet resistance. Drop = I \u00d7 R. Loss = I\u00b2 \u00d7 R.",
+          "0.3 mm wide \u00b7 6.19846 mm long \u00b7 20.6615 squares",
+          "Ideal straight strips from the drawn centreline. Excludes bends and end effects, pads, contacts, fills, alternate paths, return and self-heating. Check connectivity and actual current separately."
+        ],
+        "drawn": {
+          "arcs": 0,
+          "net": "/CPH",
+          "pads": 2,
+          "segments": 7,
+          "vias": 0,
+          "widths": [
+            {
+              "count": 7,
+              "layer": "F.Cu",
+              "width_nm": 300000
+            }
+          ]
+        },
+        "seconds": 0.054194249998545274,
+        "title": "At 0.2 A DC and 0.5 m\u03a9/sq, the drawn trace alone gives about 2.066 mV drop, 10.33 m\u03a9 and 0.4132 mW. No current rating or thermal check."
+      },
+      "/CPL": {
+        "details": [
+          "/CPL \u00b7 C17.1 \u2192 U4.14 \u00b7 3.992 mm \u00b7 0 vias",
+          "Assume 0.2 A through each section and 0.5 m\u03a9/sq at operating temperature.",
+          "Sum of length \u00f7 width = 13.3059 squares. R = squares \u00d7 sheet resistance. Drop = I \u00d7 R. Loss = I\u00b2 \u00d7 R.",
+          "0.3 mm wide \u00b7 3.99178 mm long \u00b7 13.3059 squares",
+          "Ideal straight strips from the drawn centreline. Excludes bends and end effects, pads, contacts, fills, alternate paths, return and self-heating. Check connectivity and actual current separately."
+        ],
+        "drawn": {
+          "arcs": 0,
+          "net": "/CPL",
+          "pads": 2,
+          "segments": 4,
+          "vias": 0,
+          "widths": [
+            {
+              "count": 4,
+              "layer": "F.Cu",
+              "width_nm": 300000
+            }
+          ]
+        },
+        "seconds": 0.054489542002556846,
+        "title": "At 0.2 A DC and 0.5 m\u03a9/sq, the drawn trace alone gives about 1.331 mV drop, 6.653 m\u03a9 and 0.2661 mW. No current rating or thermal check."
+      },
+      "/VCP": {
+        "details": [
+          "/VCP \u00b7 C16.2 \u2192 U4.12 \u00b7 3.271 mm \u00b7 0 vias",
+          "Assume 0.2 A through each section and 0.5 m\u03a9/sq at operating temperature.",
+          "Sum of length \u00f7 width = 8.17637 squares. R = squares \u00d7 sheet resistance. Drop = I \u00d7 R. Loss = I\u00b2 \u00d7 R.",
+          "0.4 mm wide \u00b7 3.27055 mm long \u00b7 8.17637 squares",
+          "Ideal straight strips from the drawn centreline. Excludes bends and end effects, pads, contacts, fills, alternate paths, return and self-heating. Check connectivity and actual current separately."
+        ],
+        "drawn": {
+          "arcs": 0,
+          "net": "/VCP",
+          "pads": 2,
+          "segments": 2,
+          "vias": 0,
+          "widths": [
+            {
+              "count": 2,
+              "layer": "F.Cu",
+              "width_nm": 400000
+            }
+          ]
+        },
+        "seconds": 0.09970391700335313,
+        "title": "At 0.2 A DC and 0.5 m\u03a9/sq, the drawn trace alone gives about 0.8176 mV drop, 4.088 m\u03a9 and 0.1635 mW. No current rating or thermal check."
+      }
+    },
+    "scope": "b4579d68d42e558d7a501c60a9867b74c969b5f8f68bf19f3adf10399f0ed024"
+  },
+  "reference": {
+    "/CPH": {
+      "mOhm": "10.33077491238510962967827289",
+      "mV": "2.066154982477021925935654578",
+      "mW": "0.4132309964954043851871309156",
+      "segments": 7
+    },
+    "/CPL": {
+      "mOhm": "6.652965545158598010034739625",
+      "mV": "1.330593109031719602006947925",
+      "mW": "0.266118621806343920401389585",
+      "segments": 4
+    },
+    "/VCP": {
+      "mOhm": "4.088185873621111298357754731",
+      "mV": "0.8176371747242222596715509462",
+      "mW": "0.1635274349448444519343101892",
+      "segments": 2
+    }
+  },
+  "scope": "MIT motor controller. Explicit hypothetical DC strip problem only. 0.2 A and 0.5 m\u03a9 per square are test inputs. No inference about the actual current, waveform, copper foil, temperature or allowed current. See included limits.",
+  "sources": [
+    "8905e0294ff5dedc0e15848f98c84494b3ba06d5",
+    "c327257c80926868bd0b6f579f47bc235902291f"
+  ]
+}

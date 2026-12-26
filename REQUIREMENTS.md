@@ -1,5 +1,7 @@
 # Requirements and release gates
 
+[Trace review](evidence/native-strip-estimate-001.json) · Preserve class dimensions separately from observed widths. Require explicit DC current and sheet resistance for the single-layer series estimate. Rejection and cancellation confer no authority to repair. Check the installed answer and keep custom routing classes held.
+
 [Routing capacity](evidence/native-single-land-scope-001.json) · Keep all geometry and partition checks for isolated terminals. All multi-object nets still count toward 16, total object limit 64. More complex classes remain held.
 
 [Controller placement](evidence/native-controller-placement-001.json) · Keep all pad assignments, fixed poses, distance limits and terminal budget. Admit extra boundary positions only if exhaustive ranking fits the current work cap. Independent geometry checks passed. Installed review pending.

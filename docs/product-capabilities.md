@@ -1,5 +1,7 @@
 # Copperpath from design brief to delivery
 
+[Trace drop](../evidence/native-strip-estimate-001.json) · In development. Select a two-pad net and ask “Estimate DC drop at 0.2 A and 0.5 mOhm/sq”. Replace both numbers with your DC current and sheet resistance at operating temperature. The local estimate adds each straight section’s length divided by its width. It omits contacts, return, spreading, parallel copper and heating. Ask “What netclass is this net in?” to compare target and measured widths. A difference alone does not establish a violation.
+
 [Many unused pins](../evidence/native-single-land-scope-001.json) · Source Auto-route keeps isolated pads as obstacles without spending a routing slot on each one. No change to board size, class or copper checks.
 
 [Anchor a dense controller](../evidence/native-controller-placement-001.json) · Source checks. On an empty first PCB, fix a package with 33–64 distinct surface pads by angle and pad position. Movable parts still have at most 32 pads. The board-wide limit is 512 form entries. No native routing claim.
