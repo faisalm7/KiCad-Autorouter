@@ -3423,13 +3423,14 @@ private:
         {
             if( m_projectFootprints )
             {
-                ShowEntryNotice( wxS( "Choose Inspect copper snapshot in Copperpath, then select a two-pad net." ) );
+                ShowEntryNotice( wxS( "Choose Inspect copper snapshot, then select a source pad or a two-pad net." ) );
                 return;
             }
             if( DcStripQuestion( request ).empty() )
             {
                 ShowEntryNotice( wxS( "What current and sheet resistance should I use? For example, “Estimate DC drop at "
-                                      "0.2 A and 0.5 mOhm/sq”. Use your own values at operating temperature." ) );
+                                      "0.2 A and 0.5 mOhm/sq”. For branches, select the supply pad and name every load, e.g. "
+                                      "“Estimate DC drop with U2.3 0.2 A, C1.1 0 A at 0.5 mOhm/sq”. Use your operating values." ) );
                 return;
             }
         }
@@ -6128,8 +6129,16 @@ private:
                     m_dcSelection = dispatched.at( "identity" );
                     m_dcMessage = message;
                     m_dcTurn = m_turn;
-                    m_intentDetails += wxS( "\nKeep this selection and change one input, for example “What about 0.3 A?” "
-                                             "or “Use 0.6 mOhm/sq instead”. The other value stays the same." );
+                    if( message.starts_with( DC_LOAD_PREFIX ) )
+                    {
+                        const auto start = DC_LOAD_PREFIX.size();
+                        m_intentDetails += wxS( "\nKeep the source selected. To change just one load, type “Use 0.15 A at " )
+                                + wxString::FromUTF8( message.substr( start, message.find( ' ', start ) - start ) )
+                                + wxS( "” with your own current and pad." );
+                    }
+                    else
+                        m_intentDetails += wxS( "\nKeep this selection and change one input, for example “What about 0.3 A?” "
+                                                 "or “Use 0.6 mOhm/sq instead”. The other value stays the same." );
                 }
                 if( localRead && m_command == PCB_NET_INSPECTION && dispatched.at( "message" ) == PCB_NET_INSPECTION )
                 {
@@ -6164,7 +6173,7 @@ private:
                                 std::filesystem::path( m_job.ToStdString( wxConvUTF8 ) ), hash, pads };
                 m_thread->Reply( m_turn, dispatched.at( "message" ).get_ref<const std::string&>().starts_with( "Check pull-ups R" )
                                  ? wxS( "Pull-up estimate" )
-                                 : dispatched.at( "message" ).get_ref<const std::string&>().starts_with( "Estimate DC drop at " ) ? wxS( "Trace drop · ideal DC estimate" )
+                                 : dispatched.at( "message" ).get_ref<const std::string&>().starts_with( "Estimate DC drop " ) ? wxS( "Trace drop · ideal DC estimate" )
                                  : dispatched.at( "message" ).get_ref<const std::string&>().starts_with( "Check direct paths within " ) ? wxS( "Direct path lengths" )
                                  : dispatched.at( "message" ).get_ref<const std::string&>().starts_with( "Check length within " ) ? wxS( "Planar length check" )
                                  : message.starts_with( "Measure parallel runs within " ) ? wxS( "Parallel runs" )

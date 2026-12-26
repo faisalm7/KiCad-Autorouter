@@ -812,14 +812,50 @@ inline bool DcStripTopic( const std::string& request )
     return false;
 }
 
+inline constexpr std::string_view DC_LOAD_PREFIX = "Estimate DC drop with ";
+
 inline std::string DcStripQuestion( const std::string& request )
 {
-    if( request.size() > 128 || !DcStripTopic( request ) ) return {};
+    if( request.size() > 640 || !DcStripTopic( request ) ) return {};
     // Parse numbers with original case intact. Never turn megohms into milliohms.
     const auto split = request.find( " at " );
     if( split == request.npos ) return {};
     auto tail = request.substr( split + 4 );
     if( tail.ends_with( '?' ) || tail.ends_with( '.' ) ) tail.pop_back();
+    // The selected pad is the source. Never infer that an omitted pad draws zero.
+    const auto with = request.find( " with " );
+    if( with < split )
+    {
+        if( with + 6 >= split ) return {};
+        const auto topic = LocalRequestPhrase( request.substr( 0, with ) );
+        if( topic != "estimate dc drop" && topic != "estimate voltage drop" && topic != "estimate dc voltage drop" )
+            return {};
+        const auto sheet = LengthLimit( tail, "", "mOhm/sq" );
+        if( sheet.find_first_not_of( "0." ) == sheet.npos ) return {};
+        auto loads = request.substr( with + 6, split - with - 6 );
+        std::string list;
+        std::set<std::string> pads;
+        bool positive = false;
+        for( ;; )
+        {
+            const auto comma = loads.find( ", " );
+            const auto row = loads.substr( 0, comma );
+            const auto space = row.find( ' ' );
+            if( space == row.npos ) return {};
+            const auto pad = row.substr( 0, space );
+            const auto amps = LengthLimit( row.substr( space + 1 ), "", "A" );
+            if( pad.empty() || SheetTerminal( LocalRequestPhrase( pad ), false, false ) != pad
+                || amps.empty() || !pads.insert( pad ).second || pads.size() > 15 ) return {};
+            if( amps.find_first_not_of( "0." ) != amps.npos ) positive = true;
+            if( !list.empty() ) list += ", ";
+            list += pad + " " + amps + " A";
+            if( comma == loads.npos ) break;
+            loads.erase( 0, comma + 2 );
+        }
+        if( pads.size() < 2 || !positive ) return {};
+        return std::string( DC_LOAD_PREFIX ) + list + " at " + sheet + " mOhm/sq";
+    }
+    if( request.size() > 128 ) return {};
     const auto join = tail.find( " A and " );
     if( join == tail.npos ) return {};
     const auto lead = LocalRequestPhrase( request.substr( 0, split ) );
@@ -846,10 +882,24 @@ inline std::string RevisedDcStrip( const std::string& previous, const std::strin
     if( lead != "what about" && lead != "what if i use" && lead != "use" && lead != "try" && lead != "and at" )
         return {};
     value.erase( 0, number );
-    const auto amps = LengthLimit( value, "", "A" );
-    const auto sheet = LengthLimit( value, "", "mOhm/sq" );
-    if( amps.empty() && sheet.empty() ) return {};
     const auto prior = DcStripQuestion( previous );
+    const auto sheet = LengthLimit( value, "", "mOhm/sq" );
+    if( prior.starts_with( DC_LOAD_PREFIX ) )
+    {
+        if( !sheet.empty() )
+            return DcStripQuestion( prior.substr( 0, prior.rfind( " at " ) + 4 ) + sheet + " mOhm/sq" );
+        const auto at = value.find( " at " );
+        if( at == value.npos ) return {};
+        const auto load = LengthLimit( value.substr( 0, at ), "", "A" );
+        const auto pad = value.substr( at + 4 );
+        if( load.empty() || pad.empty() || SheetTerminal( LocalRequestPhrase( pad ), false, false ) != pad ) return {};
+        const auto start = prior.find( " " + pad + " " );
+        if( start == prior.npos ) return {};
+        const auto amps = start + pad.size() + 2;
+        return DcStripQuestion( prior.substr( 0, amps ) + load + prior.substr( prior.find( " A", amps ) ) );
+    }
+    const auto amps = LengthLimit( value, "", "A" );
+    if( amps.empty() && sheet.empty() ) return {};
     const auto join = prior.find( " A and " );
     if( join == prior.npos ) return {};
     return DcStripQuestion( amps.empty() ? prior.substr( 0, join + 7 ) + sheet + " mOhm/sq"
@@ -1011,7 +1061,7 @@ inline bool ProjectSnapshotQuestion( const std::string& request )
 
 inline bool IsPcbNetInspectionRequest( const std::string& request )
 {
-    if( request.size() > 128 ) return false;
+    if( request.size() > 128 ) return !DcStripQuestion( request ).empty();
     const auto phrase = LocalRequestPhrase( request );
     if( PcbClassQuestion( request ) || FillQuestion( request ) || ViaAreaQuestion( request )
         || BypassQuestion( request ) || !SnapshotQuestion( request ).empty() || !TrackQuestion( request ).empty() ) return true;

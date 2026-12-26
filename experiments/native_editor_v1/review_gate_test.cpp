@@ -148,6 +148,24 @@ int main()
                               "Estimate voltage drop on GND at 1 A and 0.2 mOhm/sq",
                               "Estimate DC drop at 0.000 A and 0.5 mOhm/sq" } )
         assert( DcStripTopic( text ) && TrackQuestion( text ).empty() && !IsPcbNetInspectionRequest( text ) );
+    {
+        const std::string first = "Estimate DC drop with J2.R1 0.2 A, C1.1 0 A at 0.5 mOhm/sq";
+        assert( TrackQuestion( "Please estimate voltage drop with J2.R1 0.2A, C1.1 0 A at 0.5 mOhm/sq?" ) == first );
+        assert( RevisedDcStrip( first, "Use 0.15 A at J2.R1" ) == "Estimate DC drop with J2.R1 0.15 A, C1.1 0 A at 0.5 mOhm/sq" );
+        assert( RevisedDcStrip( first, "Try 0.1 A at C1.1 instead" ) == "Estimate DC drop with J2.R1 0.2 A, C1.1 0.1 A at 0.5 mOhm/sq" );
+        assert( RevisedDcStrip( first, "What about 0.6 mOhm/sq?" ) == "Estimate DC drop with J2.R1 0.2 A, C1.1 0 A at 0.6 mOhm/sq" );
+        for( auto text : { "Try 0.1 A", "Use 0 A at J2.R1", "Use 1 A at C1.11", "Use 0.25 A at j2.r1",
+                           "Try 2 A at J2.R1 and route", "Do not use 1 A at C1.1" } )
+            assert( RevisedDcStrip( first, text ).empty() );
+        std::string longer( DC_LOAD_PREFIX );
+        for( int n = 1; n <= 15; ++n )
+            longer += ( n > 1 ? ", U" : "U" ) + std::to_string( n ) + ".4 0.01 A";
+        assert( longer.size() > 128 && IsPcbNetInspectionRequest( longer + " at 0.5 mOhm/sq" ) );
+        assert( !IsPcbNetInspectionRequest( longer + ", U16.4 0.01 A at 0.5 mOhm/sq" ) );
+        assert( TrackQuestion( "Don't " + first ).empty() );
+        assert( TrackQuestion( first + " and change C1" ).empty() );
+        assert( TrackQuestion( "Estimate DC drop with C1.1 0 A, C1.1 1 A at 1 mOhm/sq" ).empty() );
+    }
     assert( TrackQuestion( "Don't estimate DC drop at 0.2 A and 0.5 mOhm/sq" ).empty() );
     assert( TrackQuestion( "Are the other direct paths within 1mm?" ) == "Check direct paths within 1 mm" );
     assert( !IsPcbNetInspectionRequest( "Do not compare direct paths within 1 mm" ) );

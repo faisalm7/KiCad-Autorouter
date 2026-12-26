@@ -2876,6 +2876,50 @@ class ControlledAssistantJob(unittest.TestCase):
             with self.assertRaisesRegex(ValueError, 'library tables'):
                 installed_worker.source_files(self.document, net_reading=True)
 
+    def test_loaded_tree_requires_every_load_and_counts_the_common_stroke_once(self):
+        from tests.test_native_pcb_route_worker import tapped_board, uid, line
+        self.select_test_net()
+        self.operation,self.reference,self.target=native.NET_INFO,'A',uid(1)
+        message='Estimate DC drop with J2.3 0.2 A, R3.5 0.1 A at 0.5 mOhm/sq'
+        self.assertEqual(native.dc_target(message),({'J2.3':200,'R3.5':100},500))
+        for bad in (message.replace('0.1 A','-1 A'),message.replace('0.1 A','0.1 mA'),
+                    message.replace('R3.5','J2.3'),message.replace('R3.5','r3.5'),
+                    message.replace('mOhm','MOhm'),message+' and apply', 'Do not '+message,
+                    message.replace('0.1 A','0 A').replace('0.2 A','0 A')):
+            self.assertFalse(native.local_net_question(bad))
+        raw=tapped_board()
+        def ask(query=message,board=raw,target=1):
+            _,reply=self.step('inspect',query,snapshot=board.encode(),target=uid(target))
+            self.assertEqual(reply['metrics'],dict(transport='local',request_count=0,cost_nano_usd=0))
+            self.assertIsNone(reply['decision']['command'])
+            self.assertFalse(reply['decision']['requires_editor_approval'])
+            return reply['decision']
+        # Common leg of 1.9 mm carries 0.3 A. Two tails of 2 and 1 mm
+        # carry 0.2 A and 0.1 A respectively, all at 0.3 mm width.
+        answer=ask()
+        self.assertIn('J2.3 at 1.6167 mV',answer['summary'])
+        self.assertIn('0.435 mW',answer['summary'])
+        self.assertIn('up to 0.3 A · 0.285 mW',str(answer['facts']))
+        self.assertIn('1.11667 mV',str(answer['facts']))
+        revised=ask(message.replace('0.1 A','0 A'))
+        self.assertIn('J2.3 at 1.3 mV',revised['summary'])
+        self.assertIn('0.633333 mV',str(revised['facts']))
+        backward=ask(message.replace('J2.3','U1.1'),target=3)
+        self.assertIn('J2.3 supplies',backward['summary'])
+        self.assertIn('U1.1 at 1.6333 mV',backward['summary'])
+        for bad in (message.replace('R3.5','R3.6'),message.replace('R3.5','U1.1')):
+            with self.assertRaisesRegex(ValueError,'R3.5'):
+                ask(bad)
+        with self.assertRaisesRegex(ValueError,'source|supplying'):
+            ask(target=10)
+        for broken in (raw.replace(uid(23),uid(21)), raw.replace(uid(10),uid(11)),
+                       raw[:-1]+line(14,(2,1),(4,0),'"A"')+')',
+                       raw[:-1]+line(14,(2,1),(4,1),'"A"')+')'):
+            with self.assertRaises(ValueError):
+                ask(board=broken)
+        with self.assertRaisesRegex(ValueError,'fresh local'):
+            self.step('prepare',message,snapshot=raw.encode())
+
     def test_dc_strip_estimate_needs_named_units_live_selection_and_unbranched_drawing(self):
         from tests.test_native_pcb_route_worker import line, uid
         self.select_test_net()

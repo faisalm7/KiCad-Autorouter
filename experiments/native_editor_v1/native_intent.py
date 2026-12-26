@@ -2226,6 +2226,18 @@ def dc_target(message):
     """Explicit DC current in mA and sheet resistance in µΩ per square."""
     value = r'((?:0|[1-9][0-9]{0,2})(?:\.[0-9]{1,3})?)'
     if isinstance(message, str):
+        if message.startswith('Estimate DC drop with '):
+            loads, _, end = message.removeprefix('Estimate DC drop with ').partition(' at ')
+            sheet = re.fullmatch(value+' mOhm/sq',end)
+            if not sheet or not 1 <= (resistance := sexpr.coordinate_units(sheet[1],1000)):
+                return None
+            terminals = {}
+            for entry in loads.split(', '):
+                row = re.fullmatch(r'([A-Z]{1,6}[0-9]{1,6}[.](?:[A-Z]{1,2}[0-9]{1,4}|[0-9]{1,6})) '+value+' A',entry)
+                if not row or row[1] in terminals or len(terminals)>=15:
+                    return None
+                terminals[row[1]] = sexpr.coordinate_units(row[2],1000)
+            return (terminals,resistance) if len(terminals)>=2 and any(terminals.values()) else None
         match = re.fullmatch('Estimate DC drop at '+value+' A and '+value+' mOhm/sq', message)
         if match:
             pair = tuple(sexpr.coordinate_units(v, 1000) for v in match.groups())

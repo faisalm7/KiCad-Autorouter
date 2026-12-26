@@ -1470,6 +1470,58 @@ def _strip_loss(lines, pair, path_description):
             f'{resistance:.4g} mΩ and {current*mv:.4g} mW. No current rating or thermal check.', detail)
 
 
+def _loaded_tree(net, pads, lines, identities, tracks, selected, loads, sheet):
+    """Single source. Sum downstream mA before computing I²R on each shared stroke."""
+    from math import fsum, isclose
+    refusal = 'Each load needs one unambiguous drawn path from the source on a single outer layer.'
+    _check_tree_ids(pads, tracks, (), identities, refusal)
+    source = next((label for _,pad,label in pads if pcb._value(pad,'uuid')==selected), None)
+    if not source:
+        raise REFUSE('Select the pad supplying the current, then name each load and its current.')
+    if (type(sheet) is not int or not 0 < sheet < 1_000_000 or not any(loads.values())
+            or any(type(v) is not int or not 0 <= v < 1_000_000 for v in loads.values())):
+        raise REFUSE('Specify positive sheet resistance and nonnegative DC loads with at least one drawing current.')
+    if any(pad[3]=='custom' for _,pad,_ in pads):
+        raise REFUSE(refusal)
+    expected = {k for _,_,k in pads} - {source}
+    if expected != loads.keys():
+        raise REFUSE(f'With {source} as the source, enter one current for each of '+', '.join(sorted(expected))+
+                     '. Use 0 A only for known unloaded pads.')
+    paths = {}
+    _pad_paths(net,selected,pads,lines,(),tap_readings=paths)
+    if paths.keys()!=expected or not all(reading[-1] for reading in paths.values()):
+        raise REFUSE(refusal)
+    flow, consumers = Counter(), Counter()
+    notes = []
+    for name,(_,_,_,offsets,path) in paths.items():
+        for edge in path:
+            flow[edge] += loads[name]
+            consumers[edge] += int(loads[name]>0)
+        notes.extend(offsets)
+    # The path helper consistently orients each atomic stroke away from the source.
+    resistance = {e:hypot(e[1][0]-e[2][0],e[1][1]-e[2][1])/e[3]*sheet/1000 for e in flow}
+    drops = {k:fsum(resistance[e]*flow[e]/1000 for e in v[-1]) for k,v in paths.items()}
+    loss = fsum(resistance[e]*(ma/1000)**2 for e,ma in flow.items())
+    if not isclose(loss,fsum(loads[k]*v/1000 for k,v in drops.items()),rel_tol=1e-10):
+        raise REFUSE(refusal)
+    worst = max(drops,key=drops.get)
+    summary = (f'{source} supplies {sum(loads.values())/1000:.9g} A in this model. Largest drop · '
+               f'{worst} at {drops[worst]:.5g} mV. Trace loss · {loss:.5g} mW. '
+               'Ideal strips only. No current rating or thermal check.')
+    details = [f'{net} · {lines[0][0]} · {sheet/1000:g} mΩ/sq at operating temperature. Simultaneous loads from {source}.']
+    details.extend(f'{name} · {loads[name]/1000:g} A · {drop:.6g} mV drop from {source}' for name,drop in drops.items())
+    shared = [edge for edge,count in consumers.items() if count>1]
+    if shared:
+        trunk = fsum(resistance[e]*(flow[e]/1000)**2 for e in shared)
+        details.append(f'Shared copper · up to {max(flow[e] for e in shared)/1000:.9g} A · {trunk:.5g} mW loss included above.')
+    details.extend(dict.fromkeys(notes))
+    details.extend(['Sum the downstream currents on shared sections before calculating each I × R and I² × R. '
+                    'Resistance = sheet resistance × length ÷ width.',
+                    'Only drawn track centres. Excludes pad and bend effects, contacts, planes, alternate paths, '
+                    'return and self-heating. Verify connectivity, sources and actual currents separately.'])
+    return summary,details
+
+
 def named_length(tree, selected, peer, limit_nm, *, selected_id=None, dc=None):
     """Verify a direct chain for a strip estimate or compare two or more named paths."""
     return _path_review(tree, selected, peer, limit_nm, selected_id, dc)
@@ -1507,7 +1559,10 @@ def _path_review(tree, selected, peer, limit_nm, selected_id, dc, *, parallel=Fa
         if origin not in shared:
             raise REFUSE('Select a pad on one of the two shared components to compare only the paths between them.')
         destination, = shared - {origin}
-    if not repeated and (len(endpoints) != 2 or None in endpoints or len(by_net[selected]) != 2):
+    distribution = type(dc) is tuple and len(dc)==2 and type(dc[0]) is dict
+    if distribution and not 3 <= len(by_net[selected]) <= 16:
+        raise REFUSE('Select the source pad of a 3–16 pad tree. Use one current for a two-pad trace.')
+    if not distribution and not repeated and (len(endpoints) != 2 or None in endpoints or len(by_net[selected]) != 2):
         raise REFUSE('Select a two-pad net between two distinct components. Use Net details for branches.')
     if dc is not None:
         if peer is not None or limit_nm != 0:
@@ -1546,7 +1601,7 @@ def _path_review(tree, selected, peer, limit_nm, selected_id, dc, *, parallel=Fa
     spans = _layer_spans(tree, layers) if peer is not None else None
     span = spans['F.Cu','B.Cu'] if spans else None
     def path(name):
-        if not repeated and ((not split and packages(name) != endpoints) or len(by_net[name]) != 2):
+        if not distribution and not repeated and ((not split and packages(name) != endpoints) or len(by_net[name]) != 2):
             raise REFUSE(f'Check {name} and its spelling. Both nets need two pads on the same two components.')
         pads = []
         for fp, pad in by_net[name]:
@@ -1569,6 +1624,8 @@ def _path_review(tree, selected, peer, limit_nm, selected_id, dc, *, parallel=Fa
                 raise REFUSE('DC estimates need one layer without vias. Check each layer and via resistance separately.')
             if selected_id not in {pcb._value(t,'uuid') for t in tracks + [pad for _,pad,_ in pads]}:
                 raise REFUSE('Select a track or pad on the path to estimate.')
+            if distribution:
+                return _loaded_tree(name, pads, lines, identities, tracks, selected_id, *dc)
         if tapped:
             return _tapped_inventory(name, pads, lines, vias, identities, tracks, origin, destination)
         if repeated:
@@ -2264,6 +2321,8 @@ def _main_strokes(net, edges, start, end, lines, measured):
         before = parents[end]
         layer,a = before
         _,b = end
+        if layer=='*.Cu':
+            layer = lines[0][0]  # Exact plated pad centre on this single-face tree.
         # A tee may have split a continuous stroke. Both ends must be on
         # the same source segment or its width is ambiguous.
         matches = [w for face,u,v,w in lines if layer==face and _on_line(a,u,v) and _on_line(b,u,v)]
@@ -2529,7 +2588,7 @@ def _pad_paths(net, selected, pads, lines, vias, arcs=(), *, continuous=None, me
             if len(terminal) == 1:
                 chain_end = terminal[0]
     total = None
-    if len(pads)==3 and not (arcs or vias or contacts or tips or hole_anchors or bends):
+    if (len(pads)==3 or tap_readings is not None) and not (arcs or vias or contacts or tips or hole_anchors or bends):
         total = _surface_tree_length(net, edges, labels, centers, lines)
     report_tap = (tap_readings is not None and total is not None
                   and all(_offset_terminal(pad,_anchor_position(fp,pad),*labels[label],lines,centers,rounded=True)
@@ -2560,13 +2619,14 @@ def _pad_paths(net, selected, pads, lines, vias, arcs=(), *, continuous=None, me
         if length == 'no measured chain':
             length += ' between the reported anchors'
         if total is not None and found:
-            other, = labels.keys() - {source, name}
-            extra = total - found[0]
-            if extra:
-                amount = _span_mm(extra) if extra >= 1_000_000 else 'under 0.001 mm'
-                length += f' · {amount} off this path to {other}'
-            else:
-                length += f' · {other} lies on this path'
+            if len(pads)==3:
+                other, = labels.keys() - {source, name}
+                extra = total - found[0]
+                if extra:
+                    amount = _span_mm(extra) if extra >= 1_000_000 else 'under 0.001 mm'
+                    length += f' · {amount} off this path to {other}'
+                else:
+                    length += f' · {other} lies on this path'
             if report_tap:
                 notes = [f'{k} · track end {offsets[k]} off centre.' for k in sorted(offsets)]
                 path = _main_strokes(net,edges,origin,target,lines,found)
