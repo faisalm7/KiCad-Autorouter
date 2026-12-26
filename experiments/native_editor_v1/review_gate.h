@@ -988,6 +988,11 @@ inline std::string TrackQuestion( const std::string& request )
     if( prompt == "check usb data paths" || prompt == "compare usb data paths"
         || prompt == "trace both usb data lines" || prompt == "are the usb data lines crossed" )
         return "Compare USB data paths";
+    for( std::string_view start : { "check usb data paths within ", "compare usb data paths within " } )
+    {
+        const auto limit = LengthLimit( prompt, start, "mm" );
+        if( !limit.empty() ) return "Compare USB data paths within " + limit + " mm";
+    }
     if( auto width = MinimumWidthQuestion( prompt ); !width.empty() ) return width;
     if( prompt.starts_with( "compare " ) || prompt.starts_with( "check " ) )
     {
@@ -1036,6 +1041,33 @@ inline std::string TrackQuestion( const std::string& request )
     {
         const auto limit = LengthLimit( phrase, prefix, "mm of" );
         if( !limit.empty() ) return "Check length within " + limit + " mm of " + name;
+    }
+    return {};
+}
+
+// Only reuse the canonical local question from a checked read. Retain the exact
+// resistor references or net spelling. Never parse a tool answer as an instruction.
+inline bool IsLengthRead( const std::string& previous )
+{
+    return ( previous.starts_with( "Compare USB data paths" ) || previous.starts_with( "Compare paths through " )
+             || previous.starts_with( "Check direct paths within " ) || previous.starts_with( "Check length within " ) )
+           && TrackQuestion( previous ) == previous;
+}
+
+inline std::string RevisedLength( const std::string& previous, const std::string& request )
+{
+    if( request.size() > 96 || !IsLengthRead( previous ) ) return {};
+    auto prompt = LocalRequestPhrase( request );
+    if( prompt.ends_with( " instead" ) ) prompt.resize( prompt.size() - 8 );
+    for( std::string_view prefix : { "are they within ", "within ", "use ", "what about ", "try ",
+                                     "check against ", "change the tolerance to " } )
+    {
+        const auto limit = LengthLimit( prompt, prefix, "mm" );
+        if( limit.empty() ) continue;
+        const auto of = previous.find( " mm of " );
+        const auto revised = previous.substr( 0, previous.find( " within " ) ) + " within " + limit + " mm"
+                             + ( of == previous.npos ? std::string{} : previous.substr( of + 3 ) );
+        return TrackQuestion( revised );
     }
     return {};
 }

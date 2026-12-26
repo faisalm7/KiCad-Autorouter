@@ -1584,7 +1584,7 @@ def _series_sections(feet, codes, by_net, pair, selected):
     return groups
 
 
-def _series_difference(pair, groups, readings, transitions, limit_nm, drawn, by_net):
+def _series_difference(pair, groups, readings, transitions, limit_nm, drawn, by_net, *, require_usb=False):
     from .component_review import usb_labels
     left, right = sorted(groups[0])
     rows, totals = [], []
@@ -1615,17 +1615,17 @@ def _series_difference(pair, groups, readings, transitions, limit_nm, drawn, by_
         for key in (left, right):
             (end, pad), = [(f,p) for f,p in by_net[group[key]] if _footprint_reference(f) == key]
             fn = sexpr.one(pad, 'pinfunction', [])
-            if limit_nm is None and len(fn) == 2 and sum(
+            if require_usb and len(fn) == 2 and sum(
                     sexpr.one(p, 'pinfunction', []) == fn for p in sexpr.children(end, 'pad')) != 1:
                 raise REFUSE(f'Check {key}. More than one pad has this USB function. Name the two series parts instead.')
             ends.append((key+'.'+sexpr.unquote(pad[1]), sexpr.unquote(fn[1]) if len(fn)==2 else ''))
         labels.append((ref, *ends))
     compared = usb_labels(labels)
-    if limit_nm is None and not compared:
+    if require_usb and not compared:
         raise REFUSE('Verify the USB pin labels on both end parts. Use the two resistor references for a geometry-only check.')
     if compared:
         crossed, notes = compared
-        if crossed or limit_nm is None:
+        if crossed or require_usb:
             summary = 'PCB · ' + notes[0] + '\n' + summary
         rows.extend(['PCB · ' + notes[0], *notes[1:], 'Pad labels only. Schematic and connector orientation unchecked.'])
     rows.append('Parts identified by board reference. Check assembly, pair identity and timing separately.')
@@ -1635,8 +1635,8 @@ def _series_difference(pair, groups, readings, transitions, limit_nm, drawn, by_
 def named_length(tree, selected, peer, limit_nm, *, selected_id=None, dc=None):
     """Verify a direct chain for a strip estimate or compare two or more named paths."""
     if isinstance(peer, tuple):
-        if not peer and limit_nm is None and dc is None:
-            return _path_review(tree, selected, None, None, selected_id, None, series=())
+        if not peer and dc is None:
+            return _path_review(tree, selected, None, limit_nm, selected_id, None, series=())
         if len(peer) != 2 or peer[0] == peer[1] or dc is not None:
             raise REFUSE('Name two different parts to compare planar lengths.')
         return _path_review(tree, selected, None, limit_nm, selected_id, None, series=peer)
@@ -1646,8 +1646,9 @@ def named_length(tree, selected, peer, limit_nm, *, selected_id=None, dc=None):
 def _path_review(tree, selected, peer, limit_nm, selected_id, dc, *, parallel=False, series=None):
     """Share pin, topology and identity checks across comparisons."""
     from . import component_review as measure, pcb_multi_route as multi
-    discovery = series == () and limit_nm is None and peer is None and dc is None
-    if selected == peer or not discovery and (type(limit_nm) is not int or not 0 <= limit_nm < 1000_000_000):
+    discovery = series == () and peer is None and dc is None
+    valid_limit = type(limit_nm) is int and 0 <= limit_nm < 1000_000_000
+    if selected == peer or not (valid_limit or discovery and limit_nm is None):
         raise REFUSE('Name a different net and a maximum length difference in mm.')
     layers = multi._verified_stack(tree, {'20241229', '20250513', '20260206'})
     codes = _net_codes(tree)
@@ -1795,7 +1796,7 @@ def _path_review(tree, selected, peer, limit_nm, selected_id, dc, *, parallel=Fa
 
     if series:
         readings = {name: path(name) for name in [selected, *peers]}
-        return _series_difference(series, groups, readings, transitions, limit_nm, drawn, by_net)
+        return _series_difference(series, groups, readings, transitions, limit_nm, drawn, by_net, require_usb=discovery)
     if dc is not None:
         return path(selected)
     if tapped:

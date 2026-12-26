@@ -175,6 +175,22 @@ int main()
     assert( TrackQuestion( "Trace both USB data lines" ) == "Compare USB data paths" );
     assert( TrackQuestion( "Don't check USB data paths" ).empty() );
     assert( TrackQuestion( "Check USB data paths and route" ).empty() );
+    {
+        const auto checked = TrackQuestion( "Trace both USB data lines" );
+        const auto limit = RevisedLength( checked, "Are they within 0.2 mm?" );
+        assert( limit == "Compare USB data paths within 0.2 mm" );
+        assert( RevisedLength( limit, "Use 0 mm instead." ) == "Compare USB data paths within 0 mm" );
+        assert( RevisedLength( "Compare paths through R2 and R3 within 0 mm", "Try 1mm" )
+                == "Compare paths through R2 and R3 within 1 mm" );
+        assert( RevisedLength( "Check length within 2 mm of /a/Lane-", "Change the tolerance to 0.24 mm" )
+                == "Check length within 0.24 mm of /a/Lane-" );
+        assert( RevisedLength( "Check direct paths within 1 mm", "Check against 0.05 mm" )
+                == "Check direct paths within 0.05 mm" );
+        for( auto text : { "Use 1 mm and route", "Not within 0.2 mm", "Use 20 mil", "Use 1.0012 mm", "Within 2 mm of USB" } )
+            assert( RevisedLength( limit, text ).empty() );
+        for( auto prior : { "", "Check minimum width 0.2 mm", "Compare USB data paths and move it", "Find nearest vias on VCC" } )
+            assert( RevisedLength( prior, "Use 1 mm" ).empty() );
+    }
     assert( TrackQuestion( "Check lengths through R2 and R3 within 0.25mm?" )
             == "Compare paths through R2 and R3 within 0.25 mm" );
     assert( TrackQuestion( "Compare paths through R2 and R3 within 1 mm and fix them" ).empty() );

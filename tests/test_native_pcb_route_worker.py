@@ -102,6 +102,12 @@ class SeriesMeasurementTest(unittest.TestCase):
                     read(invalid,net)
         with self.assertRaises(route.REFUSE):
             read(raw, 'unknown')
+        for limit in (True, -1, 1_000_000_000, '0', 0.0):
+            with self.assertRaises(route.REFUSE):
+                route.named_length(sexpr.parse(raw), 'C', (), limit)
+        for invalid in (duplicate, raw.replace('USB_DM','other')):
+            with self.assertRaises(route.REFUSE):
+                route.named_length(sexpr.parse(invalid), 'C', (), 120000)
 
     def test_both_sections_and_distinct_component_ids(self):
         raw = series_board()

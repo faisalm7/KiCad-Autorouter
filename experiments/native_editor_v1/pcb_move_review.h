@@ -3485,10 +3485,10 @@ private:
         if( !IsSchematic() && m_localReadTurn && m_turn == m_localReadTurn && m_thread->IsLatest( m_localReadTurn ) )
         {
             const auto revised = RevisedDcStrip( m_localReadMessage, request );
-            if( !revised.empty() )
+            if( !revised.empty() || !RevisedLength( m_localReadMessage, request ).empty() )
             {
                 if( m_planVisible || !m_hasRouteSelection || !m_localReadSelection.is_object() )
-                    ShowEntryNotice( wxS( "Finish any open review, select the same pad or track and ask with both inputs." ) );
+                    ShowEntryNotice( wxS( "Finish the current review, select the pad or track and repeat the full question." ) );
                 else
                     StartAssistant( true, m_localReadSelection, text );
                 return;
@@ -5523,6 +5523,7 @@ private:
             if( m_currentQuestionTurn && m_turn == m_currentQuestionTurn )
                 m_previous["reply_to_question"] = true;
         }
+        const auto revisedLength = sameRead && follow.empty() ? RevisedLength( m_localReadMessage, prompt ) : std::string{};
         const auto revisedDc = sameRead && follow.empty() ? RevisedDcStrip( m_localReadMessage, prompt ) : std::string{};
         m_localReadTurn = 0;
         m_pullups.reset();
@@ -5547,6 +5548,7 @@ private:
         }
         m_requiredCopper = nlohmann::json::object();
         m_displayRequest = !follow.empty() ? wxString::FromUTF8( follow )
+                           : !revisedLength.empty() ? wxString::FromUTF8( revisedLength )
                            : revisedDc.empty() ? text : wxString::FromUTF8( revisedDc );
         m_turn = m_thread->Append( text.Left( 2048 ), m_context );
         m_expectedValue = std::move( valueReview );
@@ -5621,6 +5623,8 @@ private:
             {
                 RefuseTurn( !follow.empty()
                                         ? wxS( "The board or selection changed. Ask about the part again by name or select its pad." )
+                                        : !revisedLength.empty()
+                                        ? wxS( "The board or selection changed. Repeat the full path comparison with your limit." )
                                         : !revisedDc.empty()
                                         ? wxS( "The board or selection changed. Ask again with both current and sheet resistance." )
                                         : sheetCheck && SheetGainRevision( submitted.ToStdString( wxConvUTF8 ) )
@@ -6249,13 +6253,16 @@ private:
                     m_localReadMessage = message;
                     m_localReadTurn = m_turn;
                 }
-                else if( m_command == PCB_NET_INSPECTION && !DcStripQuestion( message ).empty()
+                else if( m_command == PCB_NET_INSPECTION && ( IsLengthRead( message ) || !DcStripQuestion( message ).empty() )
                          && AssistantIdentity( fresh.revision, "pcb.net.inspect", fresh.reference ) == dispatched.at( "identity" ) )
                 {
                     m_localReadSelection = dispatched.at( "identity" );
                     m_localReadMessage = message;
                     m_localReadTurn = m_turn;
-                    if( message.starts_with( DC_LOAD_PREFIX ) )
+                    if( IsLengthRead( message ) )
+                        m_intentDetails += wxS( "\nKeep this selection and ask “Are they within 0.2 mm?” using your limit. "
+                                                 "This compares planar length only." );
+                    else if( message.starts_with( DC_LOAD_PREFIX ) )
                     {
                         const auto start = DC_LOAD_PREFIX.size();
                         m_intentDetails += wxS( "\nKeep the source selected. To change just one load, type “Use 0.15 A at " )
@@ -6303,7 +6310,7 @@ private:
                                  : dispatched.at( "message" ).get_ref<const std::string&>().starts_with( "Check direct paths within " ) ? wxS( "Direct path lengths" )
                                  : dispatched.at( "message" ).get_ref<const std::string&>().starts_with( "Check length within " ) ? wxS( "Planar length check" )
                                  : comparingWidth ? wxS( "Drawn widths · your minimum" )
-                                 : message == "Compare USB data paths" ? wxS( "USB data · PCB labels and lengths" )
+                                 : message.starts_with( "Compare USB data paths" ) ? wxS( "USB data · PCB labels and lengths" )
                                  : message.starts_with( "Compare paths through " ) ? wxS( "Planar lengths · both sections" )
                                  : message.starts_with( "Find nearest vias on " ) ? wxS( "Layer changes · via distances" )
                                  : message.starts_with( "Measure parallel runs within " ) ? wxS( "Parallel runs" )

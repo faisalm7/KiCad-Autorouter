@@ -3085,7 +3085,13 @@ class ControlledAssistantJob(unittest.TestCase):
         self.assertEqual(job['metrics']['request_count'], 0)
         with self.assertRaisesRegex(ValueError, 'fresh local'):
             self.step('prepare', msg, snapshot=raw)
-        for bad in [msg+' then tune', 'do not '+msg, msg+' within 1 mm']:
+        for limit, verdict in [('0','Over limit'), ('0.1','Within limit')]:
+            _, revised = self.step('inspect', msg+' within '+limit+' mm', snapshot=raw)
+            self.assertIn(verdict,revised['decision']['summary'])
+            self.assertIn('crossed USB',revised['decision']['summary'])
+            self.assertIsNone(revised['decision']['command'])
+            self.assertEqual(revised['metrics']['request_count'],0)
+        for bad in [msg+' then tune', 'do not '+msg, msg+' within -1 mm', msg+' within 0.1234 mm']:
             self.assertFalse(native.local_net_question(bad))
 
     def test_two_section_length_is_a_local_question_only(self):
