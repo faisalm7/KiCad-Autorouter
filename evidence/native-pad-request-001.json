@@ -1,0 +1,20 @@
+{
+  "attempts": [
+    "Test expected false approval flag on refusal. This flag is mandatory outside read-only answers. Command and parameters were empty.",
+    "Unavailable test still offered placement. Capability mismatch correctly held. Corrected both test expectations and retained both controls."
+  ],
+  "control": "tests.test_native_editor_action tests.test_native_pcb_task_scope tests.test_native_editor_intent",
+  "cost_usd": 0,
+  "limits": "One numbered pair per message. Explicit positive request with units, conventional references. No implicit substitution. Existing positions fixed in extension mode. Merge and rejection in the C++ controls need a native run.",
+  "local_step": "Review footprints. Additional routing preview only after application and separately approved.",
+  "receipts": {
+    "integration.log": "703570e606b378f04531f6298946d71ef2a98dea4b92d34edd58966b9d1a13e0",
+    "small.log": "fe231033cbc2e31a6ba4e2f79db22f09f5f18b4a37711260864f5536e5bd967c",
+    "unit.log": "4d49f36210f279be204bb61f9742a2d54599bcf521991a200436c459e672eaee",
+    "unit2.log": "91bcbf7d8cb64e81aa83328b93d49bddbbb6c20b6388694e89b6079742ac7b8c"
+  },
+  "request": "Place C18.2 within 2.30 mm of U5.3 then route the remaining nets",
+  "result": "Local worker with controlled captures and editor decision checks passed. No live model, native compile or installer result.",
+  "revision": "Change the maximum distance from U5.3 to C18.2 to 2.200001 mm",
+  "source": "0404c69da4daef1c4563537241845fa0d3e861d2"
+}
