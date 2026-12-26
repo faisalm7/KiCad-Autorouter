@@ -1,0 +1,42 @@
+{
+  "cases": {
+    "imu": {
+      "original_erc": "3 errors \u00b7 1 warning \u00b7 0 exclusions \u00b7 4 ERC checks disabled in project",
+      "question_groups": [
+        "+5V",
+        "+5VL",
+        "GND"
+      ],
+      "summary": "Start with the pin assignments\nPCB +5V joins distinct schematic nets \u00b7 C1.1 (+5V) and J1.1 (+5VL).\nCompare the pins in KiCad before updating the PCB.\nAlso check the supply wiring.\nSaved snapshot \u00b7 see Details for pin, power and parts coverage."
+    },
+    "sensor": {
+      "original_erc": "2 errors \u00b7 0 warnings \u00b7 0 exclusions \u00b7 4 ERC checks disabled in project",
+      "question_groups": [
+        "GND",
+        "VDD"
+      ],
+      "summary": "Drawing only \u00b7 project names are blank. Check schematic links before comparing the PCB.\nGND \u00b7 power input U1.1. No output type among these exported pins. Check external wiring at J1.3.\nSee Details and run ERC in KiCad."
+    }
+  },
+  "inputs": "Existing KiCad reports. Same sensor, IMU and unassigned regulator as native-mixed-power-001. No new board or ERC run.",
+  "limits": "Questions from complete physical pin groups, no inferred source, drive, electrical repair or permission. Existing ERC results retained separately. Unassigned regulator remains outside the PCB snapshot. Existing schematic review kept two errors, five warnings and four disabled checks.",
+  "observations": "Sensor J1.3 shares the GND group with U1.1 and J1.1 shares VDD with U1.3 in the drawing only. Blank project names withhold PCB comparison. IMU +5VL matches a global symbol and passive J1.1. Do not join to +5V from this evidence.",
+  "prior": {
+    "imu": "No flagged pattern among reviewed pins. Saved schematic only.\nExported power pins \u00b7 2 of 16 parts. 2 reviewed. Run ERC in KiCad.",
+    "regulator": "Reopen the complete saved project to refresh the schematic export.",
+    "sensor": "Reopen the complete saved project to refresh the schematic export."
+  },
+  "proof": {
+    "batch.json": "752600e26beb8e04773ecb6c8dd626b95236abb8de64dc58b806aba1f8285f6b",
+    "before.json": "1aa3e350cc7d3a2df99cb05045797f39fcdbde68d41de0f725bf661332f088b4",
+    "facts.json": "58d64541d787d9049a0736046271dfe30f47c20f416f597e4d0e92c2209a2b19",
+    "fixture.log": "72a1fec1d1b7098186564ea39e0e7b52f2e79570b88f203f7c04d06ac36ee941",
+    "fixture2.log": "0433c2f3eb5d217ece8734a8cadae4e62c7a57600aab67fdbf698d661a93af93",
+    "qualification.py": "c2010941a198f2503011e58aa17deaa8f49b4f6eedd46a428a4b4095981f59e7",
+    "scope.txt": "1db7d1d8967c631285d42a301530a237210b6d9ba0d95ef8e0115662db9d6312",
+    "sheet.json": "8a4e1fda75febf5b2ddb4f1cc3497993e3522bc43135071c19af89f37928d8e3",
+    "wider.json": "bc8389800ed1742e952a21f613452fa56678561258ace7a37923a8502081f696"
+  },
+  "source": "72b788cc7e568fe4cc3131bf19d737501c7b18b8",
+  "tests": "Checked three retained reports against the schematic worker, including altered contacts. Offline root, wiring and supply controls. First synthetic fixture had a wrong unit name, corrected it before the final controls. Compiled and installed checks deferred."
+}

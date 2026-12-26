@@ -6,6 +6,8 @@
 
 [Simultaneous DC loads](evidence/native-distributed-load-001.json) · Independent 17-segment calculation confirmed both hypothetical motor-controller load cases at all five contacts. Native walkthrough remains pending.
 
+[Trace a supply](evidence/native-interface-wiring-001.json) · Saved review now raises wiring questions for three IMU groups and two sensor groups. No flags inserted. Sensor project ownership remains unverified.
+
 [Analog supply](evidence/native-ferrite-path-001.json) · Motor controller VDDA reaches FB1.1. FB1.2 shares a rail with U2.2. The two nets and all three marked-open return pins remain distinct. Retained export only.
 
 [Non-plated holes](evidence/native-locator-clearance-001.json) · In an owned slot exercise, one bend instead of four shortened the proposed track from 18.73 to 16.10 mm. Native checks pending.

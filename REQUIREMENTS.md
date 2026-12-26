@@ -6,6 +6,8 @@
 
 [Shared copper](evidence/native-distributed-load-001.json) · Count the sum of downstream currents on each shared section once. Require a selected source, all load currents and explicit sheet resistance. Reject loops and uncertain contacts.
 
+[Cable questions](evidence/native-interface-wiring-001.json) · Separate exported pin roles, global supply symbols, PCB mismatches and actual ERC errors. Never infer external drive or resolve a project name implicitly.
+
 [Filtered supplies](evidence/native-ferrite-path-001.json) · Distinguish far-side connector pins from declared outputs. Preserve no-connect and unknown-pin warnings. No implicit short or supply assumption.
 
 [Mechanical clearances](evidence/native-locator-clearance-001.json) · A selected gap can avoid centered round holes and slots on either face. No screw-head assumption, added holes or whole-board eligibility change.
