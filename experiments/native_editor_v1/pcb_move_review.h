@@ -6020,6 +6020,16 @@ private:
                 || params.at( "question" ) != dispatched.at( "message" ) )
                 throw std::runtime_error( "the saved project question changed" );
         }
+        // Reconstruct the exact record while the inspect phase is still active.
+        const bool partReading = value.contains( "read_subject" );
+        if( partReading )
+        {
+            const auto ref = SnapshotSubject( dispatched.at( "message" ).get_ref<const std::string&>() );
+            if( !localRead || !m_netReader || !answered || ref.empty() || value.at( "read_subject" ) != ref
+                || ( ref == "selected" ? m_command != PCB_NET_INSPECTION || opName != "pcb.net.inspect"
+                                           || dispatched != AssistantRecord( fresh ) : !snapshotReview ) )
+                throw std::runtime_error( "the saved component question changed" );
+        }
         const bool boardTask = !IsSchematic() && !localRead && dispatched.at( "identity" ).contains( "board_work" )
                                && ( opName == "pcb.work.inspect" || opName == "pcb.route.auto" || opName == "pcb.footprint.transfer"
                                     || opName == "pcb.fabrication.review" );
@@ -6164,12 +6174,8 @@ private:
                     m_netRead = link;
                     m_netReadTurn = m_turn;
                 }
-                else if( localRead && m_netReader && value.contains( "read_subject" ) )
+                else if( partReading )
                 {
-                    const auto ref = SnapshotSubject( message );
-                    if( ref.empty() || value.at( "read_subject" ) != ref || dispatched != AssistantRecord( fresh )
-                        || ( ref == "selected" ? m_command != PCB_NET_INSPECTION : !snapshotReview ) )
-                        throw std::runtime_error( "the saved component question changed" );
                     m_localReadSelection = dispatched.at( "identity" );
                     m_localReadMessage = message;
                     m_localReadTurn = m_turn;

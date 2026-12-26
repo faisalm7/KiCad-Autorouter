@@ -169,6 +169,55 @@ def _assembly_fields(fp):
                 **_order_evidence(fp, exported=False))
 
 
+def _resistor_impact(index, tree, baseline, ref, source, board):
+    """Compare two literal resistor marks at the same hypothetical drop, never the installed current."""
+    from . import component_review as parts, pcb_route_worker as route
+    try:
+        if (ref not in index.get('marked_resistors', ()) or source.get('fit_review')
+                or any({'dnp','exclude_from_bom'}.intersection(data['flags']) for data in (source,board))
+                or not isinstance(board['value'],str)):
+            return ''
+        sheet_r, _ = parts._marked_resistance(source['value'])
+        pcb_r, _ = parts._marked_resistance(board['value'])
+        ends = {pin:name for name,rows in index['nets'].items() for label,pin in rows if label==ref}
+        if set(ends)!={'1','2'} or len(set(ends.values()))!=2:
+            return ''
+        names = set(ends.values())
+        roots = _root_comparison(index, tree, baseline)
+        def land_map(pcb):
+            fp, = [f for f in sx.children(pcb,'footprint') if route._footprint_reference(f)==ref]
+            if (not _pin_package(fp,index['components'][ref]) or _uncertain_fit(fp)
+                    or len(sx.children(fp,'pad'))!=2
+                    or any(single(p,'pintype')!='passive' for p in sx.children(fp,'pad'))):
+                raise ValueError
+            return _member_sets(pcb,names,index['components'],root_paths=roots)
+        actual = land_map(tree)
+        if actual != land_map(baseline):
+            return ''
+        links = []
+        for pin in ('1','2'):
+            net = ends[pin]
+            if (set(actual[net])!=set(map(tuple,index['nets'][net])) or len(actual[net])<2
+                    or any(key in index['unresolved'] for key,_ in actual[net])):
+                return ''
+            peers = sorted(f'{key}.{number}' for key,number in actual[net] if key!=ref)
+            extra = f' +{len(peers)-2} more' if len(peers)>2 else ''
+            links.append(f'{ref}.{pin} shares a net with '+', '.join(peers[:2])+extra)
+        if sheet_r==pcb_r:
+            change = 'Same nominal resistance. Compare tolerance, ratings and part numbers.'
+        else:
+            # I = V/R. The user has supplied neither the actual drop nor the fitted part.
+            ratio = sheet_r/pcb_r
+            factor = f'{float(ratio):.5g}'
+            change = ('Different nominal resistances.' if factor=='1' else
+                      f'At equal nonzero voltage across {ref}, the PCB value implies about {factor}× '
+                      'the schematic current (nominal).')
+        return ('. '.join(links)+'. '+change+
+                ' Assignments only. Continuity, fitted parts and operating current unverified.')
+    except (ValueError, LookupError, TypeError, AttributeError, ArithmeticError):
+        return ''  # Keep the original mismatch and order hold visible.
+
+
 def assembly_review(index, tree, baseline):
     """Assembly discrepancies for the saved default variant only. Never a release or parity check."""
     from . import pcb_route_worker as route
@@ -218,6 +267,7 @@ def assembly_review(index, tree, baseline):
         return 'Check the assembly variant and footprint fields in KiCad.', []
 
     conflicts, fields, partial, positions, symbol_only, values = [], [], [], [], [], []
+    impact = ''
     unlinked = []
     ordering, columns = defaultdict(list), defaultdict(list)
     for ref in sorted(exported):
@@ -249,6 +299,8 @@ def assembly_review(index, tree, baseline):
             def display(value):
                 return value if (isinstance(value, str) and value.isprintable()
                                  and 0 < len(value) <= 48 and value.strip()) else '(inspect in KiCad)'
+            if not values:
+                impact = _resistor_impact(index, tree, baseline, ref, source, board)
             values.append(f"{ref} value · schematic {display(source['value'])} · PCB {display(board['value'])}.")
             # Population disagreements remain important even on a value mismatch.
         left, right = source['flags'], board['flags']
@@ -266,6 +318,9 @@ def assembly_review(index, tree, baseline):
     headline = ''
     if values:
         headline = values[0] + ' Confirm the intended value before ordering.'
+        if impact:
+            rows.insert(1, impact)
+            headline += ' See the affected connections in Details.'
         if len(values) > 4:
             rows.append(f'{len(values)-4} more value differences.')
         rows.append('Compare the schematic parts list with the PCB placement file. '
@@ -1263,7 +1318,7 @@ def _index(staged, raw, closure, *, drawing=False, setting=None, drawing_contact
     assembly, cap_symbols, kinds = {}, set(), {}
     oscillators = set()
     crystal_parts = {}
-    trace_parts, trace_pins = {}, defaultdict(dict)
+    trace_parts, marks, trace_pins = {}, {}, defaultdict(dict)
     project_issues, observations, terminals_by_part = {}, {}, defaultdict(dict)
     for comp in sx.children(sx.one(doc, 'components'), 'comp'):
         ref = hierarchy._ref(single(comp, 'ref'))
@@ -1356,6 +1411,14 @@ def _index(staged, raw, closure, *, drawing=False, setting=None, drawing_contact
                     trace_parts[ref] = single(symbol,'lib_id'), single(comp,'value'), stamp
             except (ValueError, LookupError, TypeError):
                 pass
+        # A shared page may also carry another project's annotation. The exact
+        # named instance above and the literal displayed value must both agree.
+        # These marks never enter trace_parts or authorize simulation or edits.
+        if ((snapshot or mark_power) and assembly[ref] and not assembly[ref].get('fit_review')
+                and re.fullmatch(r'R[0-9]{1,8}',ref)
+                and _populated_part(comp,symbol,ref)
+                and single(symbol,'lib_id') in {'Device:R','Device:R_US','Device:R_Small','Device:R_Small_US'}):
+            marks[ref] = single(symbol,'lib_id'), single(comp,'value'), stamp
         if role_sources is not None and _populated_part(comp, symbol, ref):
             # _snapshot_bindings selected exactly this project, even on a
             # shared sheet. No authority for feedback or order calculations.
@@ -1395,12 +1458,13 @@ def _index(staged, raw, closure, *, drawing=False, setting=None, drawing_contact
                     package_pins[ref][pin] = label, fn, single(node,'pintype')
                 except ValueError:
                     packages.pop(ref)
-            if ref in trace_parts:
+            if ref in trace_parts or ref in marks:
                 try:
                     fn = single(node,'pinfunction') if sx.one(node,'pinfunction') else ''
                     trace_pins[ref][pin] = label, fn, single(node,'pintype')
                 except ValueError:
-                    trace_parts.pop(ref)
+                    trace_parts.pop(ref, None)
+                    marks.pop(ref, None)
             if ref in observations:
                 try:
                     fn = single(node, 'pinfunction') if sx.one(node, 'pinfunction') else ''
@@ -1519,12 +1583,20 @@ def _index(staged, raw, closure, *, drawing=False, setting=None, drawing_contact
                 root_paths=root_paths, dividers=dividers, two_pin=two_pin,
                 feedback=feedback, rails=dict(rails), assembly=assembly, capacitors=capacitors,
                 project_issues=project_issues, type_c=type_c, regulators=regulators, limited=sorted(limited))
-    if trace_parts:
+    if trace_parts or marks:
         try:
             branches = {}
             if _unique_page_links(trees, instances, components):
-                branches = _input_branches(index, trace_parts, trace_pins, trees)
-                _resistor_ends(index, assembly, trace_parts, trace_pins, trees)
+                if marks:
+                    from .wire_review import _verified_roles
+                    fitted = _verified_roles(index, marks, trace_pins, trees, verify_fit=True)
+                    resistors = [ref for ref in marks if set(fitted(ref))=={'1','2'}
+                                 and all(name in ('','~') and role=='passive' for name,role in fitted(ref).values())]
+                    if resistors:
+                        index['marked_resistors'] = sorted(resistors)
+                if trace_parts:
+                    branches = _input_branches(index, trace_parts, trace_pins, trees)
+                    _resistor_ends(index, assembly, trace_parts, trace_pins, trees)
         except (ValueError, TypeError, LookupError, AttributeError):
             branches = {}  # Keep the independent pad census available.
         if branches:
@@ -1757,6 +1829,8 @@ def freeze(session, board, files, cli, child_pins):
     result.update(files={k:check.digest(v) for k,v in files.items()},
                   evidence={**artifacts, **{'source/' + k:check.digest(v) for k,v in inputs.items()}})
     raw = check._json(result)
+    if len(raw) > check.OUTPUT_LIMIT and result.pop('marked_resistors', None):
+        raw = check._json(result)
     if len(raw) > check.OUTPUT_LIMIT and result.pop('package_sections', None):
         raw = check._json(result)
     if len(raw) > check.OUTPUT_LIMIT and result.pop('marked_power', None):

@@ -621,6 +621,54 @@ class SignalLinks(unittest.TestCase):
         self.assertIn('Check the saved symbol instances', locate()[0])
         self.assertNotIn('root sheet', str(locate()))
 
+    def test_resistor_conflict_maps_both_ends_without_authorizing_a_value(self):
+        name = 'A.kicad_sch'
+        root = uid(901)
+        declared, components, pads = [], [], []
+        for i, ref in enumerate(('R8','U2','U3'),1):
+            resistor = i == 1
+            kind, mark = ('R','2K2') if resistor else ('X','other')
+            pins = ''.join(f'(pin "{n}"(uuid "{uid(i*10+n)}"))' for n in ([1,2] if resistor else [1]))
+            declared.append(f'''(symbol(lib_id "Device:{kind}")(unit 1)(uuid "{uid(i)}")
+                (on_board yes)(in_bom yes)(dnp no)(property "Reference" "{ref}")
+                (property "Value" "{mark}")(property "Footprint" "Demo:Land"){pins}
+                (instances(project "A"(path "/{root}"(reference "{ref}")(unit 1)))
+                  (project "Other"(path "/{uid(902)}"(reference "Other{i}")(unit 1)))))''')
+            components.append(f'''(comp(ref "{ref}")(libsource(lib "Device")(part "{kind}"))
+                (footprint "Demo:Land")(value "{mark}")(sheetpath(names "/")(tstamps "/"))(tstamps "{uid(i)}"))''')
+            land = footprint(i, 'B' if i==3 else 'A').replace(f'"U{i}"',f'"{ref}"')
+            if resistor:
+                land = land.replace('(pad "1"', f'''(property "Value" "4.7k")
+                    (pad "2"(net "B")(pintype "passive")(uuid "{uid(351)}"))(pad "1"(pintype "passive")''')
+            pads.append(land)
+        board = '(kicad_pcb'+''.join(pads)+')'
+        library = '(symbol "Device:R"(symbol "R_1_1"'+''.join(
+            f'(pin passive line(at 0 0 0)(name "~")(number "{n}"))' for n in (1,2))+'))'
+        symbols = f'(kicad_sch(uuid "{root}")(lib_symbols {library})'+''.join(declared)+')'
+        report = f'''(export(version "E")(design(source "{name}")(tool "Eeschema 10.0.8")
+          (sheet(tstamps "/")(name "/")))(variants)(components{''.join(components)})
+          (nets(net(name "A")(node(ref "R8")(pin "1")(pintype "passive"))(node(ref "U2")(pin "1")))
+               (net(name "B")(node(ref "R8")(pin "2")(pintype "passive"))(node(ref "U3")(pin "1")))))'''
+        def review(raw=board, sheet=symbols, export=report, prior=None):
+            closure = ({name:sx.parse(sheet)},[dict(file=name,ids=(),names=())],{name:{'/'+root}},root,'A')
+            index = links._index(Path(name),export.encode(),closure,snapshot=True)
+            return str(links.order_review(index,sx.parse(raw),sx.parse(prior or raw)))
+        good = review()
+        self.assertIn('2K2 · PCB 4.7k',good)
+        self.assertIn('R8.1 shares a net with U2.1',good)
+        self.assertIn('R8.2 shares a net with U3.1',good)
+        self.assertIn('0.46809×',good)
+        self.assertIn('Same nominal resistance',review(board.replace('4.7k','2200R')))
+        for held in (review(board.replace('4.7k','4701')),review(board.replace('4.7k','4m7')),
+                     review(board.replace('(pad "2"','(attr dnp)(pad "2"')),
+                     review(sheet=symbols.replace('pin passive','pin output',1)),
+                     review(export=report.replace('pintype "passive"','pintype "input"',1)),
+                     review(board.replace(uid(351),uid(352)),prior=board),
+                     review(board.replace('(net "B")','(net "A")',1))):
+            self.assertIn('Confirm the intended value',held)
+            self.assertNotIn('shares a net',held)
+            self.assertNotIn('0.46809',held)
+
     def test_follow_a_passive_from_either_end_and_check_the_far_assignment(self):
         part = sx.parse(footprint(1, 'BUS'))
         part[-1].append(['pintype','"passive"'])
