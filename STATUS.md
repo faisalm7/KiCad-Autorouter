@@ -1,5 +1,7 @@
 # Current state
 
+[One pad question](evidence/native-linked-journey-001.json) · Shared worker and native file checks passed. Glasgow J3.1 to R59.2 measures 17.285 mm and R59.1 to U12.8 measures 3.355 mm. The check flags the off-centre bend at C90.2. KiCad 10.0.8 now independently confirmed the Ethernet assignments and previous geometric result. Older admission holds below remain historical. Installed screen check still open.
+
 [Compare tapped nets](evidence/native-tapped-pair-001.json) · The Ethernet paths between the shared packages differ by 3.372 mm. Comparing all drawn copper gives 3.503 mm. Worker checked on original coordinates with controlled file syntax. Native checks pending.
 
 [Ethernet PMOD](evidence/native-ethernet-links-001.json) · A new licensed design exposed a KiCad 6 snapshot limitation. Local calculations distinguish 15.621 mm to J2.R1 from another 0.131 mm to R3.2. Controlled contact checks only. Independent KiCad export, readback and installed editor verification are pending.

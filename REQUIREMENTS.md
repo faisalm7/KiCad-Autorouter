@@ -1,5 +1,7 @@
 # Requirements and release gates
 
+[Join the sheet and board answer](evidence/native-linked-journey-001.json) · Require the same original and current contact IDs before adding measured paths and a separate match for the far net. Withhold after source or evidence changes. Keep unrelated warnings, unmeasured paths and resistive boundaries visible.
+
 [End-to-end path differences](evidence/native-tapped-pair-001.json) · Require an explicit peer and limit, shared endpoints and a unique tree on one face. Report ambiguous bounds as unresolved. Separate path length from branch copper and electrical requirements.
 
 [Taps and resistor boundaries](evidence/native-ethernet-links-001.json) · Show a branch only on a connected, unambiguous single-face tree. Verify both pad assignments and markings before describing the far side. Keep KiCad 6 flat instance tables limited to saved pin inspection. No edit or assembly authority.

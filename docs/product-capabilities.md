@@ -1,5 +1,7 @@
 # Copperpath from design brief to delivery
 
+[From pin assignment to measured copper](../evidence/native-linked-journey-001.json) · Worker and native files. One sheet lookup can explain the saved page and measured tracks from a named pad. For a verified resistor leading to a capacitor and input, show each side separately. The PCB evidence cannot validate an electrical design. Installed editor verification pending.
+
 [Check two paths with side arms](../evidence/native-tapped-pair-001.json) · Source only. Select a pad on one of two shared components and ask “Check length within 3.45 mm of /TXN”. This is an illustrative test limit. Show both endpoints and what lies off each path, excluding any branch length.
 
 [Three-terminal path review](../evidence/native-ethernet-links-001.json) · Source only. The pad question can follow a verified two-pin resistor to a second net. Net details separates additional drawn length from the path to each pad. No fitted value, continuity or timing claim.

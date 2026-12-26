@@ -1,0 +1,113 @@
+{
+  "boundary": "Fresh native export and stock geometry supersede only the unrun fields. Original admission holds remain. Correctness of connections, continuity, impedance, voltage and timing are outside this lookup. No parity, DRC or manufacturing approval.",
+  "channel": {
+    "controlled": [
+      "launcher process boundary",
+      "startup signature",
+      "state root",
+      "python and app locations",
+      "selected object"
+    ],
+    "original_unchanged": true,
+    "through_worker_seconds": 5.856752833002247
+  },
+  "ethernet": {
+    "components": 26,
+    "netlist": "8540f59c5eff33c5e6569d4ba691fbe453325a442c5fff5db888f0bdf32ff425",
+    "observed": "59dd35a6af9070c95c873ff26c6ad1b589847b2cefc55218ad5ac235f0ed343f",
+    "results": {
+      "/TXN": {
+        "answer": "U1.20 is on the root sheet. Same net \u00b7 J2.R2, R4.2.\nR4.2 is on this net. R4.1 is assigned to /VDD1A. Resistor marked 49.9.\nPCB \u00b7 U1.20 \u2192 J2.R2 12.249 mm, R4.2 8.721 mm \u00b7 to drawn ends\nDrawn paths exclude via depth and fills.",
+        "count": 4,
+        "details": [
+          "the root sheet \u00b7 ethernet-pmod.kicad_sch \u00b7 U1.20, J2.R2, R4.2",
+          "Checked assignments on both nets. Fitted value, tolerance and voltage unverified.",
+          "Root sheet \u00b7 all 3 terminals agree across 3 assigned pads.",
+          "Compared symbol paths and original pad IDs. Project libraries and continuity unchecked.",
+          "PCB paths from U1.20 \u00b7 /TXN",
+          "Drawn segments \u00b7 F.Cu 12.249 mm",
+          "Layer totals count each segment, including branches and overlaps.",
+          "From U1.20 along drawn track centres",
+          "J2.R2 \u00b7 12.249 mm \u00b7 R4.2 lies on this path",
+          "R4.2 \u00b7 8.721 mm \u00b7 3.528 mm off this path to J2.R2",
+          "U1.20 \u00b7 track end 0.100 mm off centre inside the pad. No extra length added.",
+          "Drawn lengths can include track inside a pad. Off-path copper alone does not measure an electrical stub.",
+          "Shortest explicit chains only. Excludes vertical travel and fills. Use KiCad DRC to check connections. Timing needs a separate analysis."
+        ],
+        "stock_length_nm": {
+          "F.Cu": 12249369.042456532
+        }
+      },
+      "/TXP": {
+        "answer": "U1.21 is on the root sheet. Same net \u00b7 J2.R1, R3.2.\nR3.2 is on this net. R3.1 is assigned to /VDD1A. Resistor marked 49.9.\nPCB \u00b7 U1.21 \u2192 J2.R1 15.621 mm, R3.2 8.549 mm \u00b7 to drawn ends\nDrawn paths exclude via depth and fills.",
+        "count": 9,
+        "details": [
+          "the root sheet \u00b7 ethernet-pmod.kicad_sch \u00b7 U1.21, J2.R1, R3.2",
+          "Checked assignments on both nets. Fitted value, tolerance and voltage unverified.",
+          "Root sheet \u00b7 all 3 terminals agree across 3 assigned pads.",
+          "Compared symbol paths and original pad IDs. Project libraries and continuity unchecked.",
+          "PCB paths from U1.21 \u00b7 /TXP",
+          "Drawn segments \u00b7 F.Cu 15.752 mm",
+          "Layer totals count each segment, including branches and overlaps.",
+          "From U1.21 along drawn track centres",
+          "J2.R1 \u00b7 15.621 mm \u00b7 0.131 mm off this path to R3.2",
+          "R3.2 \u00b7 8.549 mm \u00b7 7.204 mm off this path to J2.R1",
+          "U1.21 \u00b7 track end 0.100 mm off centre inside the pad. No extra length added.",
+          "Drawn lengths can include track inside a pad. Off-path copper alone does not measure an electrical stub.",
+          "Shortest explicit chains only. Excludes vertical travel and fills. Use KiCad DRC to check connections. Timing needs a separate analysis."
+        ],
+        "stock_length_nm": {
+          "F.Cu": 15752445.311542679
+        }
+      }
+    }
+  },
+  "glasgow": {
+    "J2": {
+      "lengths_mm": {
+        "J2.1 to R60.2": 33.91291593391147,
+        "R60.1 to U21.8": 4.5547413408594535
+      },
+      "reply": "J2.1 is on /IO_Banks/IO_Buffer_A/. Same net \u00b7 D17.1, R60.2.\nSame drawing, other instance \u00b7 J3.1 on /IO_Banks/IO_Buffer_B/.\nBeyond R60 \u00b7 U21.8 (Vbus input) and C91.2. Net names differ. Check C91 labels.\nPCB \u00b7 J2.1 \u2192 R60.2 33.913 mm\nR60.1 \u2192 U21.8 4.555 mm \u00b7 check C91.2\nDrawn paths exclude via depth and fills.",
+      "unresolved": "C91.2 \u00b7 no measured chain to pad centre. Two joined track ends lie inside C91.2. Check the pad contact in KiCad."
+    },
+    "J3": {
+      "lengths_mm": {
+        "J3.1 to R59.2": 17.28516377390926,
+        "R59.1 to U12.8": 3.3547413408594533
+      },
+      "reply": "J3.1 is on /IO_Banks/IO_Buffer_B/. Same net \u00b7 D16.1, R59.2.\nSame drawing, other instance \u00b7 J2.1 on /IO_Banks/IO_Buffer_A/.\nBeyond R59 \u00b7 U12.8 (Vbus input) and C90.2. Net names differ. Check C90 labels.\nPCB \u00b7 J3.1 \u2192 R59.2 17.285 mm\nR59.1 \u2192 U12.8 3.355 mm \u00b7 check C90.2\nDrawn paths exclude via depth and fills.",
+      "unresolved": "C90.2 \u00b7 no measured chain to pad centre. Two joined track ends lie inside C90.2. Check the pad contact in KiCad."
+    }
+  },
+  "independent": "Raw footprint and pad transforms, per-face endpoints, plated via links and all-pairs distances, no vertical length. The four displayed lengths agree. Capacitor centres omitted, actual vertices inside pads reported. Retain label and net-name differences.",
+  "length": {
+    "answer": "F.Cu \u00b7 difference 3.372 mm \u00b7 within \u00b7 limit 3.45 mm\n/TXP \u00b7 U1.21 \u2192 J2.R1 \u00b7 15.621 mm \u00b7 0.131 mm off this path to R3.2\n/TXN \u00b7 U1.20 \u2192 J2.R2 \u00b7 12.249 mm \u00b7 R4.2 lies on this path\nMeasured to drawn ends inside the pads.\nSide arms excluded. No pairing or delay assumed.",
+    "details": [
+      "F.Cu \u00b7 difference 3.372 mm \u00b7 within \u00b7 limit 3.45 mm",
+      "/TXP \u00b7 U1.21 \u2192 J2.R1 \u00b7 15.621 mm \u00b7 0.131 mm off this path to R3.2",
+      "/TXN \u00b7 U1.20 \u2192 J2.R2 \u00b7 12.249 mm \u00b7 R4.2 lies on this path",
+      "Measured to drawn ends inside the pads.",
+      "Side arms excluded. No pairing or delay assumed.",
+      "U1.21 \u00b7 track end 0.100 mm off centre.",
+      "U1.20 \u00b7 track end 0.100 mm off centre.",
+      "Drawn centre lines only. Check pad connections, fills and timing separately."
+    ],
+    "original": "efc90b979e0c5572d768cc4f1f3b4960b98970a15965cded8890d556a35b596e",
+    "raw_all_difference_mm": 3.5030762690861437,
+    "raw_main_difference_mm": 3.37191500577576,
+    "stock": true
+  },
+  "level": "Combined worker, prior Glasgow KiCad capture, real saved netlist export, controlled launcher and selection. Ethernet results below use fresh KiCad 10.0.8 netlist export and separate stock pcbnew load/save. Editor operation and installed timing pending. No model requests or edits.",
+  "prior": [
+    "native-ethernet-links-001.json",
+    "native-tapped-pair-001.json"
+  ],
+  "scope": "Can \u201cWhat connects to J3.1?\u201d or a selected sheet question show both verified pad assignments and compact measured evidence in the same local PCB answer without forcing a second inspection? Use the existing selected pad and frozen snapshots. Test Glasgow native capture, controlled Ethernet PMOD encoding, mismatched schematic, unrouted and ambiguous contacts. Require exact saved-to-current pad ownership before juxtaposing a measurement. Never imply continuity or count a fill or an unverified path as a track. No extra tool calls, access or authority.\n",
+  "source": "f622e4153da1cb6f17c9780202ec63ac7dbb18c2",
+  "worker_seconds": {
+    "delta": 1.0701417079981184,
+    "journey": 1.1701469999970868,
+    "net": 1.163356749995728
+  }
+}
