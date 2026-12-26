@@ -4,6 +4,8 @@
 
 [Supply navigation](../evidence/native-power-navigation-001.json) · In source, step through the first matched group of up to eight marked pads in the copper snapshot. Never alters copper. Installed interaction pending.
 
+[Trace loss with branches](../evidence/native-distributed-load-001.json) · In source, select the feed pad and ask “Estimate DC drop with J2.3 0.2 A, R3.5 0.1 A at 0.5 mOhm/sq”. Replace the example with every load and your operating values. To revise one input, keep the pad selected and ask “Use 0.15 A at J2.3”. Single-face trace model only. Native verification pending.
+
 [Follow a ferrite bead](../evidence/native-ferrite-path-001.json) · In development. Ask “What powers U3?” with your device reference. A verified ferrite can reveal a possible source on a different net. Details keep the connectors and unknown contacts. Confirm the fitted part, voltage drop and actual drive.
 
 [Route around a hole](../evidence/native-locator-clearance-001.json) · Development. Select a pad with one open connection and use Finish gaps on the intended outer layer. The planner can test a short alternate path around a non-plated locating hole or slot. Check the space needed by mounting hardware separately.

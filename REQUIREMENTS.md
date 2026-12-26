@@ -4,6 +4,8 @@
 
 [Supply findings](evidence/native-power-navigation-001.json) · Show only verified contacts. Recheck the receipt and PCB before selecting each pad. Keep the draft and never infer permission to connect them.
 
+[Shared copper](evidence/native-distributed-load-001.json) · Count the sum of downstream currents on each shared section once. Require a selected source, all load currents and explicit sheet resistance. Reject loops and uncertain contacts.
+
 [Filtered supplies](evidence/native-ferrite-path-001.json) · Distinguish far-side connector pins from declared outputs. Preserve no-connect and unknown-pin warnings. No implicit short or supply assumption.
 
 [Mechanical clearances](evidence/native-locator-clearance-001.json) · A selected gap can avoid centered round holes and slots on either face. No screw-head assumption, added holes or whole-board eligibility change.

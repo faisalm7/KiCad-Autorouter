@@ -1,0 +1,76 @@
+{
+  "basis": "See native-strip-estimate-001 for sheet resistance. Sum DC currents downstream on each shared stroke. Calculate voltage drop and dissipated power once for each stroke.",
+  "comparison": "Separate nodal conductance matrix from 17 raw segments, decimal elimination. Five endpoint drops for both cases agree within 0.0000051 mV. Loss agrees within 0.000051 mW. Numerical consistency only.",
+  "controls": "Local worker, shared-leg, reversed source, refusal and branch regressions. No hosted requests. C++ active-pane verification pending including >128-byte and follow-up control.",
+  "geometry": "Retained Ethernet /TXP used solely as a tapped path fixture with hypothetical loads. Not a DC functional model of Ethernet.",
+  "independent": {
+    "load0": {
+      "loss_mW": "1.034600486858404167017331142",
+      "solved_mV": {
+        "C2.1": "1.772919070212033580301336901",
+        "C3.1": "4.008726428249469163974502113",
+        "L1.2": "0",
+        "TP2.1": "2.882489415897418038804586174",
+        "U1.4": "0.02776028137423857029281013234",
+        "U2.3": "5.172863632885149642235191674"
+      }
+    },
+    "load1": {
+      "loss_mW": "0.5819749189809535733217518718",
+      "solved_mV": {
+        "C2.1": "1.329689302659025185226002676",
+        "C3.1": "3.006544821187101872980876585",
+        "L1.2": "0",
+        "TP2.1": "2.161867061923063529103439631",
+        "U1.4": "0.02776028137423857029281013234",
+        "U2.3": "3.879647724663862231676393756"
+      }
+    }
+  },
+  "limits": "Single outer face, 3\u201316 pads, one selected source, explicit loads, splits on drawn centrelines, no vias or loops. No prediction of planes, interfaces, temperature, alternate paths, return, self-heating or actual current.",
+  "proof": {
+    "batch.json": "5d04786adebe0b99284f6cc29d28d5fe2168dd734d92718bcceb59f7d8649e6a",
+    "controls.log": "a3d3a3379db1fe5955ea37d1641cb2cc758b8b268a5f6537b0fdbe39c858225d",
+    "independent.py": "5b9b83523dd2e39484b5c2ed2d2893e1fb438f95ce12967ff9dcd85556c070d9",
+    "read.py": "97dcc4536b46d13a80029c577df27422a5986381750385a5bc798e6c6a4b31eb",
+    "scope.txt": "dfd53286108bbb247958b8b46d2cd424a9c3e7948ef477580be80ae60a4a44b3",
+    "solved.json": "f42f0649f1ae7e63f760d7846dccc871e935b25196e11e2b8e2f19ef7a60c897",
+    "verified.json": "8ae2e4175b3ca64b46adbbe34ff84250c592e99734a31c755b01aa4aa163211e"
+  },
+  "results": [
+    {
+      "command": "Estimate DC drop with U2.3 0.2 A, U1.4 0.001 A, C2.1 0 A, C3.1 0 A, TP2.1 0 A at 0.5 mOhm/sq",
+      "rows": [
+        "+5V \u00b7 F.Cu \u00b7 0.5 m\u03a9/sq at operating temperature. Simultaneous loads from L1.2.",
+        "C2.1 \u00b7 0 A \u00b7 1.77292 mV drop from L1.2",
+        "C3.1 \u00b7 0 A \u00b7 4.00873 mV drop from L1.2",
+        "TP2.1 \u00b7 0 A \u00b7 2.88249 mV drop from L1.2",
+        "U1.4 \u00b7 0.001 A \u00b7 0.0277603 mV drop from L1.2",
+        "U2.3 \u00b7 0.2 A \u00b7 5.17286 mV drop from L1.2",
+        "Sum the downstream currents on shared sections before calculating each I \u00d7 R and I\u00b2 \u00d7 R. Resistance = sheet resistance \u00d7 length \u00f7 width.",
+        "Only drawn track centres. Excludes pad and bend effects, contacts, planes, alternate paths, return and self-heating. Verify connectivity, sources and actual currents separately."
+      ],
+      "seconds": 0.030271209005150013,
+      "source": "486bb0f76e77c3dc194c8f430d244ea55befdbfe30299626ac48b54bf610b3cd",
+      "title": "L1.2 supplies 0.201 A in this model. Largest drop \u00b7 U2.3 at 5.1729 mV. Trace loss \u00b7 1.0346 mW. Ideal strips only. No current rating or thermal check."
+    },
+    {
+      "command": "Estimate DC drop with U2.3 0.15 A, U1.4 0.001 A, C2.1 0 A, C3.1 0 A, TP2.1 0 A at 0.5 mOhm/sq",
+      "rows": [
+        "+5V \u00b7 F.Cu \u00b7 0.5 m\u03a9/sq at operating temperature. Simultaneous loads from L1.2.",
+        "C2.1 \u00b7 0 A \u00b7 1.32969 mV drop from L1.2",
+        "C3.1 \u00b7 0 A \u00b7 3.00654 mV drop from L1.2",
+        "TP2.1 \u00b7 0 A \u00b7 2.16187 mV drop from L1.2",
+        "U1.4 \u00b7 0.001 A \u00b7 0.0277603 mV drop from L1.2",
+        "U2.3 \u00b7 0.15 A \u00b7 3.87965 mV drop from L1.2",
+        "Sum the downstream currents on shared sections before calculating each I \u00d7 R and I\u00b2 \u00d7 R. Resistance = sheet resistance \u00d7 length \u00f7 width.",
+        "Only drawn track centres. Excludes pad and bend effects, contacts, planes, alternate paths, return and self-heating. Verify connectivity, sources and actual currents separately."
+      ],
+      "seconds": 0.029379208994214423,
+      "source": "486bb0f76e77c3dc194c8f430d244ea55befdbfe30299626ac48b54bf610b3cd",
+      "title": "L1.2 supplies 0.151 A in this model. Largest drop \u00b7 U2.3 at 3.8796 mV. Trace loss \u00b7 0.58197 mW. Ideal strips only. No current rating or thermal check."
+    }
+  ],
+  "source": "35ef83e9d5b14688f6e59b60c6d7faa3564e0720",
+  "task": "Retained motor controller on +5V with L1.2 as the hypothetical source. Exercise inputs only. State every load including zeros and the sheet resistance. No assumed current from part identities."
+}

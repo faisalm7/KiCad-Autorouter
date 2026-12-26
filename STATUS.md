@@ -4,6 +4,8 @@
 
 [Supply navigation](evidence/native-power-navigation-001.json) · Both local reviews identified U3 pads 23, 35 and 47. Three mismatch cases withheld navigation. Native buttons await compilation and installed checks.
 
+[Simultaneous DC loads](evidence/native-distributed-load-001.json) · Independent 17-segment calculation confirmed both hypothetical motor-controller load cases at all five contacts. Native walkthrough remains pending.
+
 [Analog supply](evidence/native-ferrite-path-001.json) · Motor controller VDDA reaches FB1.1. FB1.2 shares a rail with U2.2. The two nets and all three marked-open return pins remain distinct. Retained export only.
 
 [Non-plated holes](evidence/native-locator-clearance-001.json) · In an owned slot exercise, one bend instead of four shortened the proposed track from 18.73 to 16.10 mm. Native checks pending.
