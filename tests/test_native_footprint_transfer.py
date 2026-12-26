@@ -66,6 +66,23 @@ class FirstLayoutAreas(unittest.TestCase):
         changed['R2']['pads']['1']['net']='NEW'
         with self.assertRaisesRegex(ValueError,'additional nets'):
             check(board,changed)
+        # A new net may join added components, but two pins on one new part
+        # cannot stand in for two owners. A retained assignment never moves.
+        changed['R2']['pads']['2']['net']='NEW'
+        with self.assertRaisesRegex(ValueError,'only R2'):
+            check(board, changed)
+        changed['R2']['pads']['2']['net']='GND'
+        changed['R3']=dict(deepcopy(PART),path='/cc')
+        changed['R3']['pads']['2']['net']='NEW'
+        rows,kept=transfer.census(board,changed)
+        self.assertEqual(transfer.admissible(rows,kept,board=board,parts=changed),['NEW'])
+        self.assertEqual(transfer._new_connections(['NEW'],changed),'  NEW · R2.1, R3.2')
+        self.assertEqual(check(board,changed),positions)
+        changed['R1']=deepcopy(PART)
+        changed['R1']['pads']['1']['net']='NEW'
+        with self.assertRaisesRegex(ValueError,'differences'):
+            check(board,changed)
+        self.assertEqual(saved,sexpr.dump(board).encode())
         for before,after in [('(at 12 15','(at 11 15'),('"pad1"','"pad3"'),
                              ('smd rect','smd rect (size 3 3)'), ('(at 12 15','(locked yes)(at 12 15'),
                              ('"SIG"','"OTHER"'),('(path "/aa")',''),('(end 45 32)','(end 46 32)')]:

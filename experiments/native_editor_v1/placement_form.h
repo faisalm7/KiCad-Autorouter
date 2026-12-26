@@ -180,8 +180,7 @@ inline std::array<NM, 4> ReadOutline( const std::array<wxTextCtrl*, 4>& fields )
     return box;
 }
 
-// One or two permitted orientations. Preserve the existing default pair
-// and the per-part search budget. Equal entries represent a single angle.
+// Keep the original choices and their order. Equal entries represent a single angle.
 inline constexpr std::array<std::pair<int,int>, 10> MOVE_ANGLES{{
     { 0, 0 }, { 90, 90 }, { 0, 90 }, { -90, -90 }, { 180, 180 },
     { 0, 180 }, { 90, -90 }, { 0, -90 }, { 90, 180 }, { -90, 180 }
@@ -189,12 +188,22 @@ inline constexpr std::array<std::pair<int,int>, 10> MOVE_ANGLES{{
 
 inline json AllowedAngles( size_t index )
 {
+    if( index == MOVE_ANGLES.size() )
+        return json::array( { 0, 90, -90, 180 } );
     const auto [a,b] = MOVE_ANGLES.at( index );
     return a == b ? json::array( { a } ) : json::array( { a,b } );
 }
 
 inline int AngleChoice( const json& angles )
 {
+    if( angles.is_array() && angles.size() == 4 )
+    {
+        std::set<NM> actual;
+        for( const auto& angle : angles )
+            actual.insert( Stored( angle ) );
+        Require( actual == std::set<NM>{ -90, 0, 90, 180 } );
+        return static_cast<int>( MOVE_ANGLES.size() );
+    }
     Require( angles.is_array() && ( angles.size() == 1 || angles.size() == 2 ) );
     const NM a = Stored( angles.front() ), b = Stored( angles.back() );
     Require( angles.size() == 1 || a != b );
@@ -239,6 +248,7 @@ struct PART
                 if( a != b ) label += wxString::Format( wxS( " or %d°" ), b );
                 orientation->Append( label );
             }
+            orientation->Append( wxS( "Any quarter turn" ) );
         }
         orientation->SetSelection( wxNOT_FOUND );
         orientation->Enable( fixed || moving );

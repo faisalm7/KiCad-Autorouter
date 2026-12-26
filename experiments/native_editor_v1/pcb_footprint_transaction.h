@@ -263,6 +263,21 @@ inline bool PlacementObstacles( const BOARD& board, bool extend )
     return true;
 }
 
+inline void CheckNewNets( const std::set<wxString>& declared,
+                          const std::map<wxString, std::set<wxString>>& addedOwners, bool extend )
+{
+    Require( declared.size() == addedOwners.size() && declared.size() <= 64,
+             "The new PCB nets differ from the checked connections." );
+    for( const wxString& name : declared )
+    {
+        const auto found = addedOwners.find( name );
+        Require( found != addedOwners.end() && !found->second.empty(),
+                 "The proposed nets differ from the new footprints' required pad assignments." );
+        Require( !extend || found->second.size() >= 2,
+                 "A new net must connect pads on at least two different added parts." );
+    }
+}
+
 inline void CheckScope( BOARD& board, BOARD& candidate, const DELTA& delta )
 {
     Require( board.Footprints().size() <= 64 && board.Tracks().size() <= 512
@@ -283,11 +298,11 @@ inline void CheckScope( BOARD& board, BOARD& candidate, const DELTA& delta )
     }
 
     if( extend )
-        Require( !delta.outline && delta.nets.empty() && delta.parts.size() <= 8
+        Require( !delta.outline && delta.parts.size() <= 8
                  && board.Footprints().size() + delta.parts.size() <= 16
                  && std::all_of( delta.parts.begin(), delta.parts.end(), []( const PART& p ){ return p.kind == CHANGE::ADD; } ),
                  "Adding to a layout must keep the existing nets, outline and parts unchanged." );
-    std::set<wxString> needed;
+    std::map<wxString, std::set<wxString>> addedOwners;
     for( const PART& part : delta.parts )
     {
         FOOTPRINT& proposed = PartOn( candidate, part );
@@ -322,13 +337,13 @@ inline void CheckScope( BOARD& board, BOARD& candidate, const DELTA& delta )
                  "This footprint addition has a conflicting identity or unsupported library content." );
         for( PAD* pad : proposed.Pads() )
         {
-            Require( !extend || pad->GetNetCode() > 0, "Each added pad must use a net on this PCB." );
+            Require( !extend || pad->GetNetCode() > 0, "Each added pad must have a checked connection." );
             if( pad->GetNetCode() <= 0 )
                 continue;
             const wxString name = pad->GetNetname();
             Require( !name.empty() && candidate.FindNet( name ) == pad->GetNet(), "The checked pad has an unresolved net." );
             if( !board.FindNet( name ) )
-                needed.insert( name );
+                addedOwners[name].insert( part.ref );
         }
         proposed.RunOnChildren( [&]( BOARD_ITEM* child ){
             Require( child->m_Uuid != niluuid && child->m_Uuid != board.m_Uuid
@@ -341,7 +356,7 @@ inline void CheckScope( BOARD& board, BOARD& candidate, const DELTA& delta )
                          "A new footprint includes a net-bearing graphic outside the reviewed pad assignments." );
         }, RECURSE_MODE::RECURSE );
     }
-    Require( needed == delta.nets, "The proposed nets differ from the new footprints' required pad assignments." );
+    CheckNewNets( delta.nets, addedOwners, extend );
 }
 
 // KiCad owns an item once it appears in the relevant board container. Keep

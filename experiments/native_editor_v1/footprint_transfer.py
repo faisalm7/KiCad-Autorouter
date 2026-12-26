@@ -663,12 +663,24 @@ def admissible(rows, existing, *, board=None, parts=None):
                 label = 'track' if item[0] == 'segment' else 'via'
                 raise ValueError(f'A {label} has no matching net on the linked pads. Check the PCB nets in KiCad '
                                  'before adding parts. All existing copper stays in place.')
-        added = {pin['net'] for ref in rows['additions'] for pin in parts[ref]['pads'].values()}
-        if not added or not all(added) or not added <= original:
-            raise ValueError('The new pads need additional nets. Use Update PCB from Schematic '
-                             'in KiCad. Copperpath can add parts on existing nets only.')
+        from . import footprint_placement
+        if any(not parts[ref]['pads'] for ref in rows['additions']):
+            raise ValueError('Check the pin assignments. Every added part needs connected pads.')
+        return footprint_placement.extension_nets(existing, (
+            (ref, pin['net']) for ref, part in parts.items() for pin in part['pads'].values()))
     if not rows['additions'] and not rows['associations']:
         raise ValueError('The footprints, pad connections and symbol links already agree. Select a pad to review its routing.')
+    return []
+
+
+def _new_connections(names, parts):
+    """Show the exact endpoints, including multi-pad nets, before applying the layout."""
+    pins = {name: [] for name in names}
+    for ref, part in sorted(parts.items()):
+        for pin, assignment in sorted(part['pads'].items()):
+            if assignment['net'] in pins:
+                pins[assignment['net']].append(f'{ref}.{pin}')
+    return '\n'.join(f'  {name} · {", ".join(ends)}' for name, ends in pins.items())
 
 
 def _named_pad_tree(tree, part):
@@ -986,11 +998,11 @@ def prepare(job, files, name, captured, request, cli, current, *, saved=None):
     source_erc = {}
     parts=read_parts(job/'schematic',files,name,cli,current,source_erc=source_erc)
     rows,existing=census(board,parts)
-    admissible(rows,existing,board=board,parts=parts)
+    extension=admissible(rows,existing,board=board,parts=parts)
     after=association_candidate(board,rows)
     delta=dict(schema=SCHEMA,source_sha256=validation._digest(captured),additions=[],
                associations=[{k:v for k,v in a.items() if k!='before'} for a in rows['associations']],
-               placements=[],outline=None,nets=[])
+               placements=[],outline=None,nets=extension)
     placement=None
     measurements=[]
     corners_checked=[]
@@ -1113,7 +1125,11 @@ def prepare(job, files, name, captured, request, cli, current, *, saved=None):
         title = f'Proposed layout adds {count} footprint{"s" if count != 1 else ""}'
         title += ' and the board outline.' if delta['outline'] else '. All existing board edges stay in place.'
         if existing:
-            title += f' Placing {", ".join(rows["additions"])} on existing nets. Kept {len(existing)} existing placements.'
+            if extension:
+                title += (f' Adds {len(extension)} new net{"s" if len(extension) != 1 else ""} between new parts. '
+                          f'Kept all {len(existing)} existing placements and their pad assignments.')
+            else:
+                title += f' Placing {", ".join(rows["additions"])} on existing nets. Kept {len(existing)} existing placements.'
             tracks = len(sx.children(board, 'segment'))
             if tracks:
                 title += f' Protected {tracks} existing track{"s" if tracks != 1 else ""}.'
@@ -1147,6 +1163,8 @@ def prepare(job, files, name, captured, request, cli, current, *, saved=None):
     if route_hold:
         title += ' ' + route_hold
     details=summary(rows)
+    if extension:
+        details += '\n\nNew connections between added parts\n' + _new_connections(extension, parts)
     if placement and sx.children(board, 'gr_arc'):
         details += '\nRounded corners preserved. New parts stay inside the lines joining each bend’s endpoints.'
     if legend_note:

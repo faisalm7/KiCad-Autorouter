@@ -50,7 +50,7 @@ TOOLS = {INDICATOR: 'check_indicator', GAP: 'check_selected_gap', PCB_MOVE: 'che
          FABRICATION_REVIEW: 'review_fabrication_files'}
 RESISTORS = ((2700, 'CRCW06032K70FKEA'), (3300, 'CRCW06033K30FKEA'))
 SCHEMA = 'copperpath.native-intent/1'
-EDITOR_CONTRACT_VERSION = 11
+EDITOR_CONTRACT_VERSION = 12
 REVISE_CURRENT = 'revise_indicator_current'
 READ_INDICATOR = 'inspect_checked_indicator'
 TRACE_RESISTOR_PEER = 'trace_resistor_peer'
@@ -433,8 +433,10 @@ def contract(offered, *, version=1, checked_current=False, reviewed_resistor=Fal
                        'schematic footprints. On a populated PCB only check or repair associations. '
                        'Review fixed anchors, movable parts, region, orientations and explicit pad distances before searching.')
         if version >= 11:
+            connections = ('on existing nets' if version == 11 else
+                           'on existing nets or new nets joining at least two new parts')
             description = ('Use board_work.footprint_mode. prepare: review schematic footprints for an empty board. '
-                           'extend: review missing parts on existing nets, keeping placed parts and copper fixed. '
+                           f'extend: review missing parts {connections}, keeping placed parts and copper fixed. '
                            'repair: review links for repair. available: check links only. '
                            'Review anchors, region, orientations and pad distances before search. '
                            'For placement then routing, start here. Routing needs separate approval.')
@@ -2214,7 +2216,8 @@ def board_step(facts, task):
         if work['footprint_mode'] == 'repair':
             return reply('proposed', 'Check the footprint links against the saved schematic. No parts or tracks will move.',
                          command='Review footprints')
-        message = ('Check just the new parts on existing nets. Keep existing parts, edges and copper in place.'
+        message = ('Check the additions on existing nets and any new connections between the added parts. '
+                   'Keep existing parts, edges and copper in place.'
                    if work['footprint_mode'] == 'extend' else
                    'Review the footprint targets and mechanical requirements before checking alternatives.')
         if 'region_nm' in params:

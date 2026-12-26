@@ -41,7 +41,7 @@ static void CheckProposedPlacementLimit()
     terminals = 512;
     try { NeedsAnchor( package( 1 ), true, terminals ); assert( false ); }
     catch( const std::invalid_argument& ) {}
-    for( size_t i = 0; i < MOVE_ANGLES.size(); ++i )
+    for( size_t i = 0; i <= MOVE_ANGLES.size(); ++i )
     {
         auto allowed = AllowedAngles( i );
         assert( AngleChoice( allowed ) == static_cast<int>( i ) );
@@ -49,7 +49,8 @@ static void CheckProposedPlacementLimit()
         assert( AngleChoice( allowed ) == static_cast<int>( i ) );
     }
     assert( AllowedAngles( 2 ) == json::array( { 0, 90 } ) );
-    for( auto bad : { json::array(), json::array( { 0, 0 } ), json::array( { 0, 90, 180 } ),
+    assert( AllowedAngles( MOVE_ANGLES.size() ) == json::array( { 0, 90, -90, 180 } ) );
+    for( auto bad : { json::array( { 0, 90, -90, 90 } ), json::array(), json::array( { 0, 0 } ), json::array( { 0, 90, 180 } ),
                       json::array( { false } ), json::array( { 90.0 } ), json::array( { 45 } ) } )
     {
         bool refused = false;

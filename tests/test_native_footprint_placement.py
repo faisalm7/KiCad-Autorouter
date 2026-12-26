@@ -213,6 +213,32 @@ class FootprintPlacementTests(unittest.TestCase):
         with self.assertRaisesRegex(ValueError,'pad-distance'):
             self.solve()
 
+    def test_all_quarter_turns_fit_the_original_grid_budget(self):
+        turns = [0,90,-90,180]
+        shape = placement._read_shape(self.parts['R1'])
+        points = list(placement._proposals(shape, turns, mm(1,1,199,199), mm(0,0,200,200), 0))
+        self.assertEqual({p.pose[2] for p in points}, set(turns))
+        self.assertLessEqual(len(points), 2 * (placement.MAX_AXIS_STEPS + 3)**2)
+        del self.parts['C1']
+        self.request.update(fixed={'J1':anchor('1',5,9,90)},movable={'R1':turns},region_nm=mm(3,2,10,8),
+                            distances=[dict(a=['R1','2'], b=['J1','2'],max_nm=1250000)])
+        best = self.solve()
+        self.assertEqual(best[0]['poses']['R1']['rotation_deg'], -90)
+        turns.reverse()
+        self.assertEqual(best,self.solve())
+        turns[0]=0
+        with self.assertRaisesRegex(ValueError,'right-angle'):
+            self.solve()
+
+    def test_new_net_registration_is_distinct_from_fixed_nets(self):
+        terms = [('J1','REF'),('C1','REF'),('C1','MID'),('R1','MID')]
+        self.assertEqual(placement.extension_nets({'J1'},terms),['MID'])
+        for invalid in ('', 'ref','NC'):
+            with self.assertRaises(ValueError):
+                placement.extension_nets({'J1'},terms+[('R1',invalid)])
+        with self.assertRaisesRegex(ValueError,'64'):
+            placement.extension_nets({'J1'},[(r,str(i)) for i in range(65) for r in ('A','B')])
+
     def test_grid_success_can_still_improve_without_consuming_an_oversized_domain(self):
         from unittest.mock import patch
         del self.parts['C1']

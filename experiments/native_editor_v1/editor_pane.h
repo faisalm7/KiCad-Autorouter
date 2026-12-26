@@ -337,7 +337,7 @@ public:
                     if( requested && board->IsShownOnScreen() && board->IsEnabled() )
                         board->SetFocusFromKbd();
                     if( handoff == wxS( "extend" ) )
-                        return wxS( "New schematic parts use existing nets. Open PCB and choose Auto-place to review just those additions." );
+                        return wxS( "Open PCB and choose Auto-place to review the new parts and their connections. Existing parts stay fixed." );
                     return handoff == wxS( "repair" )
                            ? wxS( "The saved PCB has footprint links to review. Choose Open PCB to inspect them." )
                            : wxS( "This sheet’s pin connections matched the saved PCB. Choose Open PCB to see it." );

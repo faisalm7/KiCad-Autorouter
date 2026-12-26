@@ -537,9 +537,9 @@ def _mechanics(footprints, request, limit):
         d = anchor['rotation_deg']
         _require(type(d) is int and abs(d) <= 360 and d % 90 == 0, f'{ref} requires a cardinal fixed orientation.')
     for ref, directions in movable.items():
-        _require(isinstance(directions, list) and 1 <= len(directions) <= 2
+        _require(isinstance(directions, list) and len(directions) in (1, 2, 4)
                  and all(type(d) is int and d in (0, 90, -90, 180) for d in directions)
-                 and len(set(directions)) == len(directions), f'{ref} needs one or two distinct angles from 0°, 90°, −90° and 180°.')
+                 and len(set(directions)) == len(directions), f'Choose one, two or all four right-angle orientations for {ref}.')
     return outline, region, gap
 
 
@@ -655,11 +655,11 @@ def _same_pose(a, b):
     return a[:2] == b[:2] and (a[2] - b[2]) % 360 == 0
 
 
-def _axis(low, high, origin):
+def _axis(low, high, origin, steps=MAX_AXIS_STEPS):
     """Region-relative lattice plus exact extrema and midpoint, also for narrow regions."""
     if low > high:
         return ()
-    stride = max(NM, ((high - low) // (MAX_AXIS_STEPS * NM) + 1) * NM)
+    stride = max(NM, ((high - low) // (steps * NM) + 1) * NM)
     first = origin + ((low - origin + stride - 1) // stride) * stride
     return sorted({low, high, (low + high) // 2, *range(first, high + 1, stride)})
 
@@ -782,10 +782,13 @@ def _corner_proposals(ref, baseline, shapes, distances, rotations, region, outli
 
 
 def _proposals(shape, rotations, region, outline, gap):
+    # At most 4 × (5 lattice points + 3 exact points)², within the
+    # existing two-orientation grid bound of 2 × (9 + 3)².
+    steps = 5 if len(rotations) == 4 else MAX_AXIS_STEPS
     for rotation in sorted(rotations):
         box = _box_at(shape.box, (0, 0, rotation))
         bounds = _translation_bounds(box, region, outline, gap)
-        axes = [_axis(low, high, region[i]) for i, (low, high) in enumerate(bounds)]
+        axes = [_axis(low, high, region[i], steps) for i, (low, high) in enumerate(bounds)]
         for x, y in product(*axes):
             if abs(x) <= COORD_LIMIT and abs(y) <= COORD_LIMIT:
                 yield _placed(shape, (x, y, rotation))
@@ -964,6 +967,27 @@ def _joint_choices(moving, options, baseline, distances, gap, nets, limit, *, sa
     return best
 
 
+def extension_nets(existing, terminals):
+    """Return only nets wholly between new components, never a rewire of a retained pad."""
+    owners = defaultdict(set)
+    for ref, name in terminals:
+        if ref not in existing:
+            _require(name and name.isprintable() and name == name.strip(),
+                     f'Check the pad assignments on {ref}. Each new pad needs a named connection.')
+        if name:
+            owners[name].add(ref)
+    _require(len({name.casefold() for name in owners}) == len(owners),
+             'Check the schematic for connections that differ only in name capitalization.')
+    fresh = sorted(name for name, refs in owners.items() if refs.isdisjoint(existing))
+    _require(len(fresh) <= 64, 'Use Update PCB from Schematic in KiCad for more than 64 new nets.')
+    for name in fresh:
+        refs = owners[name]
+        _require(len(refs) >= 2,
+                 f'{name} reaches only {min(refs)}. Connect it to an existing net or check the schematic. '
+                 'Each of the additional nets must join at least two different new parts.')
+    return fresh
+
+
 def solve_placement(footprints, mechanics, *, board, limit=3):
     """Rank checked proposals for the reviewed parsed footprints and supplied mechanics.
 
@@ -1023,12 +1047,9 @@ def solve_placement(footprints, mechanics, *, board, limit=3):
             protected[ref] = 'protected existing copper'
 
     if dense and extending:
-        # Independent of net count, the addition path never creates nets.
-        # Check this here as well as in transfer's registration of the pads.
-        _require(all(any(ref in existing for ref, _ in members) for members in net_pads.values())
-                 and all(route._net_assignment(pad, codes)[0] for fp in footprints.values()
-                         for pad in sexpr.children(fp, 'pad')),
-                 'Every new pad must use an existing net. Use Update PCB from Schematic in KiCad first.')
+        # Existing, fixed terminals do not consume the new-net allowance.
+        extension_nets(existing, ((ref, route._net_assignment(pad, codes)[0])
+                                  for ref, fp in all_parts.items() for pad in sexpr.children(fp, 'pad')))
     elif dense:
         _require(len(net_pads)<=64, 'This PCB needs more than 64 nets. Use Update PCB from Schematic in KiCad.')
     fixed = {}

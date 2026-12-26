@@ -269,3 +269,20 @@ BOOST_AUTO_TEST_CASE( DenseSnapshotVerifiesLateOwnersAndRefusesIncompleteScans )
     addDrawing();
     BOOST_CHECK( !inspect() );
 }
+
+BOOST_AUTO_TEST_CASE( ExtendingTheBoardRequiresExactOwnershipOfNewNets )
+{
+    using namespace COPPERPATH_NATIVE;
+    using PCB_FOOTPRINT_DETAIL::CheckNewNets;
+    const std::set<wxString> declared{ wxS( "/MID" ) };
+    std::map<wxString, std::set<wxString>> owners;
+    // A live-only collision leaves no missing donor net. Never overwrite that net.
+    BOOST_CHECK_THROW( CheckNewNets( declared, owners, true ), CAPTURE_REFUSAL );
+    owners[wxS( "/MID" )].insert( wxS( "R3" ) );
+    BOOST_CHECK_NO_THROW( CheckNewNets( declared, owners, false ) );
+    BOOST_CHECK_THROW( CheckNewNets( declared, owners, true ), CAPTURE_REFUSAL );
+    owners[wxS( "/MID" )].insert( wxS( "R4" ) );
+    BOOST_CHECK_NO_THROW( CheckNewNets( declared, owners, true ) );
+    const std::set<wxString> wrong{ wxS( "/OTHER" ) };
+    BOOST_CHECK_THROW( CheckNewNets( wrong, owners, true ), CAPTURE_REFUSAL );
+}
