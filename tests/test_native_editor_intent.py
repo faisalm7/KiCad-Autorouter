@@ -2341,7 +2341,8 @@ class ControlledAssistantJob(unittest.TestCase):
         for mode, count, positive, negative in cases:
             work = dict(open_pad_connections=count, footprint_mode=mode)
             for allow, wording in [(False, 'Help me finish this board'), (True, 'What should we do next on our PCB?'),
-                                   (True, 'How can I continue this layout?')]:
+                                   (True, 'How can I continue this layout?'), (True, 'Where should I pick up on this board?'),
+                                   (False, 'What still needs doing on my PCB?')]:
                 with self.subTest(mode=mode, count=count, text=wording), patch.object(native, 'prepare', side_effect=self.fail):
                     _, answer = self.step('prepare', wording, board_work=work, allow_interpretation=allow)
                     self.assertEqual(answer['metrics'], dict(request_count=0, cost_nano_usd=0, transport='local'))
@@ -2349,6 +2350,7 @@ class ControlledAssistantJob(unittest.TestCase):
                     self.assertEqual((step['status'], step['parameters'], step['command']), ('answered', {}, None))
                     self.assertIn(positive, step['summary'])
                     self.assertNotIn(negative, step['summary'])
+                    self.assertEqual(step.get('next_review'), mode if mode in ('prepare','extend','repair') else None)
         work = dict(open_pad_connections=5, footprint_mode='repair')
         facts = dict(editor='pcb', document='/example/Owned.kicad_pcb', instance='owned',
                      revision_sha256='b'*64, offered=[native.BOARD_WORK, native.PLACEMENT, native.AUTO_ROUTE],
@@ -2357,7 +2359,8 @@ class ControlledAssistantJob(unittest.TestCase):
         self.assertIsNone(controlled['command'])
         self.assertNotIn('Review footprints', native.local_board_advice('What’s next?', facts, continuing=True)['summary'])
         for msg in ('Help me finish this board except for the power rail', 'What next if we keep J1 fixed?',
-                    'Do not start this board', 'What is next on my PCB after moving J1?'):
+                    'Do not start this board', 'What is next on my PCB after moving J1?',
+                    'What is left on my PCB except power?', 'Where do I start with this board then route it?'):
             self.assertIsNone(native.local_board_advice(msg, facts, continuing=False))
         _, answer = self.step('prepare', 'Review footprints', board_work=work, allow_interpretation=False)
         self.assertEqual(answer['board_step']['command'], 'Review footprints')
@@ -2385,6 +2388,19 @@ class ControlledAssistantJob(unittest.TestCase):
             self.assertIs(result['board_step'].get('route_options', False), options)
             return result['board_step']['summary']
 
+        def completion(snapshot, count):
+            with patch.object(native, 'prepare', side_effect=self.fail):
+                _, outcome = self.step('prepare','Where can we start with our layout?',snapshot=snapshot,
+                                        board_work=dict(footprint_mode='available',open_pad_connections=count),
+                                        allow_interpretation=True)
+            self.assertEqual(outcome['metrics']['request_count'],0)
+            self.assertIsNone(outcome['board_step']['command'])
+            return outcome['board_step']
+        ready = completion(self.board,0)
+        self.assertEqual(ready['next_review'],'outputs')
+        self.assertIn('Saving files is a separate decision',ready['summary'])
+        self.assertNotIn('next_review',completion(self.board,None))
+
         tree = sexpr.parse(self.board.decode())
         first, second = sexpr.children(tree, 'footprint')[:2]
         path = sexpr.one(first, 'path')
@@ -2396,6 +2412,10 @@ class ControlledAssistantJob(unittest.TestCase):
         path[1] = original
         value = next(p for p in sexpr.children(first, 'property') if sexpr.unquote(p[1]) == 'Value')
         value[2] = '"Changed"'
+        held = completion(sexpr.dump(tree).encode(),0)
+        self.assertNotIn('next_review',held)
+        self.assertNotIn('route_options',held)
+        self.assertIn('different values',held['summary'])
         self.assertIn('PCB “Changed”, schematic “owned_placement_dual”', answer(sexpr.dump(tree).encode()))
         for msg in ('Check board readiness','Connect the remaining gaps and preserve existing tracks',
                     'If there are missing connections, route them'):

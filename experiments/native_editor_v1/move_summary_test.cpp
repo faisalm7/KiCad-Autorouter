@@ -88,6 +88,33 @@ static void CheckSelectedRouteText()
                                { "command", nullptr }, { "route_options", true } };
     nlohmann::json identity{ { "board_work", { { "footprint_mode", "available" }, { "open_pad_connections", 2 } } } };
     assert( OfferRoutingDialog( step, identity ) );
+    assert( ReviewShortcut( step, identity ) == CONVERSATION_VIEW::ROUTE_OPTIONS );
+    auto navigation = step;
+    navigation.erase( "route_options" );
+    auto status = identity;
+    auto& work = status["board_work"];
+    for( const auto* mode : { "prepare", "extend", "repair" } )
+    {
+        navigation["next_review"] = mode;
+        assert( !ReviewShortcut( navigation, identity ) );
+        work["footprint_mode"] = mode;
+        assert( ReviewShortcut( navigation, status ) == ( std::string_view( mode ) == "repair"
+                ? CONVERSATION_VIEW::REVIEW_LINKS : CONVERSATION_VIEW::PLACE_OPTIONS ) );
+    }
+    navigation["next_review"] = "outputs";
+    work["open_pad_connections"] = 0;
+    assert( !ReviewShortcut( navigation, status ) );
+    work["footprint_mode"] = "available";
+    assert( ReviewShortcut( navigation, status ) == CONVERSATION_VIEW::REVIEW_OUTPUTS );
+    assert( !ReviewShortcut( navigation, identity ) );
+    for( const auto* key : { "status", "command", "parameters", "next_review", "route_options" } )
+    {
+        auto invalid = navigation;
+        invalid[key] = "apply";
+        assert( !ReviewShortcut( invalid, status ) );
+    }
+    work["open_pad_connections"] = nullptr;
+    assert( !ReviewShortcut( navigation, status ) );
     for( const auto* field : { "route_options", "command", "parameters", "status" } )
     {
         auto invalid = step;

@@ -2074,7 +2074,9 @@ def local_board_advice(text, facts, *, continuing):
     """A question about progress is never a request for an engineering command."""
     words = ' '.join(text.casefold().split()).rstrip('.?!')
     if re.fullmatch(r"(?:what(?:'s|’s| is) next|what (?:should|can) (?:i|we) do next)"
-                    r"(?: (?:on|for|with) (?:my|this|the|our) (?:pcb|board|layout))?", words):
+                    r"(?: (?:on|for|with) (?:my|this|the|our) (?:pcb|board|layout))?"
+                    r"|(?:where (?:do|should|can) (?:i|we) (?:start|pick up)|what (?:remains|is left|still needs doing))"
+                    r" (?:on|with) (?:my|this|the|our) (?:pcb|board|layout)", words):
         suggestion = _board_priority(facts['board_work'])
     else:
         suggestion = next_board_task(text, facts)
@@ -2094,7 +2096,7 @@ def board_guidance(facts, suggestion):
         return observation + ' Which requirement should guide the next step? Your complete request remains in this conversation.'
     if suggestion['operation'] == PLACEMENT:
         if facts['board_work']['footprint_mode'] == 'repair':
-            return observation + ' Ask “Review footprints” to check the symbol links before routing. Parts and copper stay in place.'
+            return observation + ' Choose Review footprints to check symbol links. Parts and copper stay in place.'
         if facts['board_work']['footprint_mode'] == 'extend':
             return observation + ' Choose Auto-place to check the new parts and their distances to existing pads before routing.'
         return observation + ' Next, choose Auto-place to identify fixed anchors and a movement region for the reviewed footprints.'

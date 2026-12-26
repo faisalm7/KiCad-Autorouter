@@ -167,6 +167,31 @@ inline bool OfferRoutingDialog( const nlohmann::json& step, const nlohmann::json
            && work.at( "open_pad_connections" ) > 0;
 }
 
+// One navigation choice from a local, non-executing board status answer.
+// It grants no permission to apply a proposal or write an output package.
+inline std::optional<CONVERSATION_VIEW::ACTION> ReviewShortcut( const nlohmann::json& step,
+                                                              const nlohmann::json& identity )
+{
+    if( !step.contains( "next_review" ) )
+        return OfferRoutingDialog( step, identity ) ? std::optional{ CONVERSATION_VIEW::ROUTE_OPTIONS } : std::nullopt;
+    if( step.contains( "route_options" ) || !identity.contains( "board_work" )
+        || !step.contains( "status" ) || step.at( "status" ) != "answered"
+        || !step.contains( "command" ) || !step.at( "command" ).is_null()
+        || !step.contains( "parameters" ) || step.at( "parameters" ) != nlohmann::json::object() )
+        return {};
+    const auto& work = identity.at( "board_work" );
+    if( !work.contains( "footprint_mode" ) || !work.contains( "open_pad_connections" ) ) return {};
+    const auto& mode = work.at( "footprint_mode" );
+    const auto& goal = step.at( "next_review" );
+    const auto& count = work.at( "open_pad_connections" );
+    if( goal == "outputs" && mode == "available" && count.is_number_integer() && count == 0 )
+        return CONVERSATION_VIEW::REVIEW_OUTPUTS;
+    if( goal == mode && ( mode == "prepare" || mode == "extend" ) )
+        return CONVERSATION_VIEW::PLACE_OPTIONS;
+    if( goal == mode && mode == "repair" ) return CONVERSATION_VIEW::REVIEW_LINKS;
+    return {};
+}
+
 inline bool HasRoutingChoice( const std::string& request, const PCB_CAPTURE* choice )
 {
     if( request != PCB_AUTO_ROUTE_BACK && !IsOuterRouteRequest( request ) )
@@ -1629,7 +1654,8 @@ public:
     static wxString HeldFabricationHeading() { return wxS( "Last PCB check · export held" ); }
 
     void ReviewFootprints( bool fromMessage = false, bool currentTurn = false, const nlohmann::json& region = nullptr,
-                           const nlohmann::json& padLimit = nullptr, bool revise = false )
+                           const nlohmann::json& padLimit = nullptr, bool revise = false,
+                           std::string expectedHandoff = {} )
     {
         if( !m_enabled || !IsEnabled() || m_pid || !m_transferApply || !m_transferPreview ) return;
         try
@@ -1640,6 +1666,8 @@ public:
                 throw CAPTURE_REFUSAL( before ? before->refusal : "Reopen the PCB to review footprints." );
             const auto file = m_session + wxS( "/footprint-input.json" );
             const auto bytes = ReadResult( file, 32 * 1024 );
+            if( !expectedHandoff.empty() && Sha256Hex( bytes ) != expectedHandoff )
+                throw CAPTURE_REFUSAL( "The schematic handoff changed. Ask about this board again." );
             const auto input = FootprintInput( bytes );
             nlohmann::json mechanics = nullptr;
             if( !before->boardFootprints ) throw CAPTURE_REFUSAL( "KiCad could not read the current footprint count." );
@@ -1766,14 +1794,17 @@ public:
         return wxWindow::FindFocus() == m_request && m_thread->FocusActions();
     }
 
+    void ClearBoardAdvice()
+    {
+        if( m_boardAction ) m_thread->RemoveAction( m_turn, *m_boardAction );
+        m_boardAction.reset();
+        m_boardAdvice = nullptr;
+    }
+
     void Invalidate( const wxString& reason = wxS( "The selection or view changed. Check the selection before previewing again." ),
                      bool restoreDraft = true )
     {
-        if( !m_routeAdvice.is_null() )
-        {
-            m_routeAdvice = nullptr;
-            m_thread->RemoveAction( m_turn, CONVERSATION_VIEW::ROUTE_OPTIONS );
-        }
+        ClearBoardAdvice();
         if( m_routeScopeNotice )
         {
             m_routeScopeNotice = false;
@@ -2244,30 +2275,36 @@ private:
         }
         else if( id == m_turn && !m_pid && IsEnabled() && m_enabled )
         {
-            if( action == CONVERSATION_VIEW::ROUTE_OPTIONS && m_finish && m_finish->IsEnabled()
-                && !m_planVisible && m_phase.empty() && m_previous.is_null() && m_thread->IsLatest( id ) )
+            if( m_boardAction && *m_boardAction == action && !m_planVisible && m_phase.empty()
+                && m_previous.is_null() && m_thread->IsLatest( id ) )
             {
                 if( !m_request->IsEmpty() )
                 {
-                    ShowEntryNotice( wxS( "Send or clear your draft before choosing routing settings." ) );
+                    ShowEntryNotice( wxS( "Send or clear your draft before starting another review." ) );
                     return;
                 }
                 bool current = false;
                 try
                 {
                     const auto now = m_capture( m_command );
-                    current = now && now->refusal.empty() && !m_routeAdvice.is_null()
-                              && AssistantRecord( *now ).at( "identity" ) == m_routeAdvice;
+                    std::string handoff;
+                    current = now && now->refusal.empty() && !m_boardAdvice.is_null()
+                              && AssistantRecord( *now, &handoff ).at( "identity" ) == m_boardAdvice
+                              && !handoff.empty() && handoff == m_turnFootprintInput;
                 }
                 catch( const std::exception& ) {}
                 if( !current )
                 {
-                    m_routeAdvice = nullptr;
-                    m_thread->RemoveAction( id, CONVERSATION_VIEW::ROUTE_OPTIONS );
-                    ShowEntryNotice( wxS( "The board or selection changed. Ask “What’s next?” again." ) );
+                    ClearBoardAdvice();
+                    ShowEntryNotice( wxS( "The PCB, selection or schematic handoff changed. Ask “What’s next?” again." ) );
                     return;
                 }
-                ChooseRouteScope();
+                if( action == CONVERSATION_VIEW::ROUTE_OPTIONS && m_finish && m_finish->IsEnabled() )
+                    ChooseRouteScope();
+                else if( action == CONVERSATION_VIEW::REVIEW_OUTPUTS )
+                    ReviewFabrication();
+                else if( action == CONVERSATION_VIEW::PLACE_OPTIONS || action == CONVERSATION_VIEW::REVIEW_LINKS )
+                    ReviewFootprints( false, false, nullptr, nullptr, false, m_turnFootprintInput );
             }
             else if( action == CONVERSATION_VIEW::READ_NET && !m_inspectSelection.is_null() )
                 StartAssistant( true, m_inspectSelection );
@@ -4943,7 +4980,7 @@ private:
         m_padReading.reset();
     }
 
-    nlohmann::json AssistantRecord( const PCB_CAPTURE& captured ) const
+    nlohmann::json AssistantRecord( const PCB_CAPTURE& captured, std::string* handoff = nullptr ) const
     {
         const auto& revision = captured.revision;
         if( IsSchematic() && m_phase == "inspect" && m_command == SHEET_CHECK )
@@ -5017,7 +5054,9 @@ private:
                     if( state && state->refusal.empty() && state->revision.document == revision.document
                         && state->revision.live == revision.live && state->revision.saved == revision.saved && state->boardFootprints )
                     {
-                        const auto input = FootprintInput( ReadResult( m_session + wxS( "/footprint-input.json" ), 32 * 1024 ) );
+                        const auto bytes = ReadResult( m_session + wxS( "/footprint-input.json" ), 32 * 1024 );
+                        const auto input = FootprintInput( bytes );
+                        if( handoff ) *handoff = Sha256Hex( bytes );
                         mode = input.at( "mode" ).get<std::string>();
                         if( mode == "prepare" && *state->boardFootprints ) mode = "available";
                         if( mode == "extend" && *state->boardFootprints != input.at( "kept" ).size() ) mode = "unavailable";
@@ -5274,7 +5313,8 @@ private:
                                        : wxS( "The selection changed. Send the pad question again." ) );
                 return;
             }
-            const auto record = AssistantRecord( *captured );
+            m_turnFootprintInput.clear();
+            const auto record = AssistantRecord( *captured, &m_turnFootprintInput );
             const auto& identity = record.at( "identity" );
             m_assistantSheet = identity.value( "indicator_source_sha256", std::string() );
             if( m_assistantSheet.empty() && !captured->selectedResistor.empty() )
@@ -5424,12 +5464,19 @@ private:
                 ( status != "answered" && status != "unsupported" && status != "clarification" ) )
                 throw std::runtime_error( "unverified PCB decision" );
             CONVERSATION_VIEW::ACTION_MASK actions = CONVERSATION_VIEW::REVISE;
-            m_routeAdvice = nullptr;
-            if( localIdentity && m_finish && m_previous.is_null() && !m_projectFootprints
-                && OfferRoutingDialog( step, *localIdentity ) )
+            ClearBoardAdvice();
+            if( localIdentity && m_previous.is_null() && !m_projectFootprints && !m_turnFootprintInput.empty() )
             {
-                m_routeAdvice = *localIdentity;
-                actions |= CONVERSATION_VIEW::ROUTE_OPTIONS;
+                const auto option = ReviewShortcut( step, *localIdentity );
+                if( option && ( ( *option == CONVERSATION_VIEW::ROUTE_OPTIONS && m_finish )
+                       || ( *option == CONVERSATION_VIEW::REVIEW_OUTPUTS && m_pcbLabel )
+                       || ( ( *option == CONVERSATION_VIEW::PLACE_OPTIONS || *option == CONVERSATION_VIEW::REVIEW_LINKS )
+                            && m_transferApply && m_transferPreview ) ) )
+                {
+                    m_boardAdvice = *localIdentity;
+                    m_boardAction = option;
+                    actions |= *option;
+                }
             }
             m_thread->Reply( m_turn, status == "answered" ? wxS( "Current PCB" ) : status == "unsupported"
                     ? wxS( "Outside current support" ) : wxS( "One detail needed" ), message, m_intentDetails,
@@ -5641,7 +5688,10 @@ private:
         {
             // A send consumes m_prepared at dispatch. Its immutable request digest
             // binds that consent link; compare the still-live design and question here.
-            const auto current = AssistantRecord( fresh );
+            std::string handoff;
+            const auto current = AssistantRecord( fresh, &handoff );
+            if( localPreparation && handoff != m_turnFootprintInput )
+                throw CAPTURE_REFUSAL( "The schematic handoff changed. Ask about this board again." );
             if( current.at( "identity" ) != dispatched.at( "identity" ) || current.at( "previous" ) != dispatched.at( "previous" )
                 || current.value( "allow_interpretation", false ) != dispatched.value( "allow_interpretation", false )
                 || current.value( "net_observation", nlohmann::json( nullptr ) )
@@ -6241,7 +6291,9 @@ private:
     CONVERSATION_VIEW::ID m_turn = 0, m_jobTurn = 0, m_appliedTurn = 0;
     std::function<void()> m_save;
     std::string         m_command, m_sheetQuestion, m_lastPart, m_lastLoad;
-    nlohmann::json      m_lastSheet = nullptr, m_routeAdvice = nullptr;
+    std::optional<CONVERSATION_VIEW::ACTION> m_boardAction;
+    std::string         m_turnFootprintInput;
+    nlohmann::json      m_lastSheet = nullptr, m_boardAdvice = nullptr;
     wxString            m_context, m_displayRequest, m_target, m_progress, m_details;
     wxString            m_appliedDetails, m_appliedMessage, m_retireTitle, m_retireMessage;
     std::filesystem::path m_savedProject;

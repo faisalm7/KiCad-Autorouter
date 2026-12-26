@@ -948,6 +948,12 @@ def _run(job, config, document, lane, worker_python, *, stock_cli):
                 route = step['command'] in native_action.AUTO_ROUTE_COMMANDS.values()
                 inspect = step['status']=='answered' and (task is None or task.get('operation') in
                                                          (native_intent.BOARD_WORK, native_intent.AUTO_ROUTE))
+                work = context['board_work']
+                guide = inspect and readiness and request['previous'] is None
+                if guide and work['footprint_mode'] in ('prepare', 'extend', 'repair'):
+                    # Navigation only. The regular placement/relink controls
+                    # own the request, constraints, preview and approval.
+                    step['next_review'] = work['footprint_mode']
                 if link_check and (inspect or route):
                     from . import footprint_transfer
                     sheet = document.with_suffix('.kicad_sch')
@@ -957,11 +963,14 @@ def _run(job, config, document, lane, worker_python, *, stock_cli):
                         step = dict(status='clarification',summary=warning,parameters={},command=None)
                     elif warning:
                         step['summary'] = warning
-                    elif (inspect and readiness and request['previous'] is None
-                          and context['board_work']['open_pad_connections']):
-                        # Navigation only. No command, layer, width or approval
-                        # can be supplied by a status answer.
-                        step['route_options'] = True
+                    elif guide and work['open_pad_connections'] is not None:
+                        if work['open_pad_connections']:
+                            step['route_options'] = True
+                        else:
+                            step['next_review'] = 'outputs'
+                            step['summary'] = (native_intent.board_step(context, {'operation':native_intent.BOARD_WORK})['summary']
+                                               + ' Review outputs to check rules and manufacturing files locally. '
+                                               'Saving files is a separate decision.')
                 return publish(dict(result, provider='local', board_step=step,
                                     metrics=dict(request_count=0,cost_nano_usd=0,transport='local')))
         hold = None if phase == 'inspect' else native_intent.requested_reference_hold(
