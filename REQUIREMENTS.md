@@ -1,5 +1,7 @@
 # Requirements and release gates
 
+[Focused inspection](evidence/native-focused-sheet-001.json) · Prove each requested pin even if the project check is held. Keep the full hold and every electrical finding visible. A larger paired PCB must confer no edit or upload authority. Show track order only on a single verified tree with distinct terminals.
+
 [Multiplexed pins](evidence/native-mux-supply-001.json) · Verify the exact selected function and type, including all alternate pins of the requested symbol. Block ambiguous pad labels. A missing supply connection stays prominent even when the symbol uses passive secondary return pins. Keep unrelated ERC findings visible.
 
 [CAN motor controller](evidence/native-can-termination-001.json) · Require the complete verified passive path before explaining a conditional termination. Never assume jumper state. Verify both headers by pin number, preserve every uncertain pad group and distinguish matching names from cable orientation and continuity. No design edits.

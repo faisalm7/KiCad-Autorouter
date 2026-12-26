@@ -1,0 +1,89 @@
+{
+  "admission": {
+    "actual_bytes": {
+      ".kicad_pcb": 1035692,
+      ".kicad_pro": 18382,
+      ".kicad_sch": 256454
+    },
+    "checked": "Original input hashes unchanged. Python direct entry with simulated launch, disabled credentials and restricted inspection. Changes, competing startup lock, linked and oversized companions refused.",
+    "pending": "Native helper, fresh detached ERC and installed direct sheet entry."
+  },
+  "development_input": "native-can-termination-001.json",
+  "focused": {
+    "before": "Five unverified answers. Missing project on L1 still blocks complete project comparison.",
+    "erc": "Controlled warning and ignored check retained in all five responses. This is not actual ERC.",
+    "negative_controls": [
+      "foreign netlist",
+      "label check disabled",
+      "missing mark",
+      "other owner",
+      "target UUID",
+      "target project",
+      "unknown function",
+      "unknown pin",
+      "unresolved symbol"
+    ],
+    "netlist_sha256": "d035de0ba25c0583a58e7dc49e5adfd77340079002b8181b4416a92ff54f576c",
+    "results": {
+      "J2pins": {
+        "locations": [],
+        "summary": "J2 \u00b7 3 pins"
+      },
+      "J5pins": {
+        "locations": [],
+        "summary": "J5 \u00b7 3 pins"
+      },
+      "U345": {
+        "locations": [],
+        "summary": "U3.45 \u00b7 CAN_RX \u00b7 /PB8"
+      },
+      "U3supplies": {
+        "locations": [
+          "U3.23"
+        ],
+        "summary": "U3 \u00b7 VSS \u00b7 no-connect. Power input marked unconnected. Check the required supply and return pins before use."
+      },
+      "U5pins": {
+        "locations": [
+          "U5.7",
+          "U5.6"
+        ],
+        "summary": "R7 \u00b7 120 \u03a9 between CANH and CANL only if J4.2 and J4.1 are bridged."
+      }
+    }
+  },
+  "measurement": {
+    "check": "Independently followed every original segment endpoint in decimal coordinates from J2 and compared each section. Display values independently rounded. No via, arc, pour, timing or signal direction claim.",
+    "limits": "Local Net details only. Four to sixteen unique pad centres on one outer face and a continuous unambiguous segment tree. Reject loops, overlap, open tails and unmarked crossings.",
+    "previous": "Cumulative distances from the selected pad listed alphabetically.",
+    "sections": {
+      "/CANH": {
+        "legs": [
+          "J2.2 \u2192 J5.2 \u00b7 23.293 mm",
+          "J5.2 \u2192 R7.2 \u00b7 21.344 mm",
+          "R7.2 \u2192 D4.2 \u00b7 6.491 mm",
+          "D4.2 \u2192 U5.7 \u00b7 5.552 mm"
+        ],
+        "path": "J2.2 \u2192 J5.2 \u2192 R7.2 \u2192 D4.2 \u2192 U5.7",
+        "segments": 23
+      },
+      "/CANL": {
+        "legs": [
+          "J2.1 \u2192 J5.1 \u00b7 20.744 mm",
+          "J5.1 \u2192 J4.1 \u00b7 19.884 mm",
+          "J4.1 \u2192 D4.1 \u00b7 7.693 mm",
+          "D4.1 \u2192 U5.6 \u00b7 5.634 mm"
+        ],
+        "path": "J2.1 \u2192 J5.1 \u2192 J4.1 \u2192 D4.1 \u2192 U5.6",
+        "segments": 25
+      }
+    }
+  },
+  "model_requests": 0,
+  "scope": "Development source and retained export. No new installed editor, electrical pass or physical test.",
+  "sources": {
+    "focused": "1ffe26c4b4bc488203bdf7076e1e6341f131f724",
+    "inspection": "4e293d6fd9f82b43429b8ae63d938bbbd4d29195",
+    "track_order": "d73d897d6ab863a46a329c45aa4308f75cc88d12"
+  }
+}

@@ -1,5 +1,7 @@
 # Copperpath from design brief to delivery
 
+[Follow the track](../evidence/native-focused-sheet-001.json) · In the source worker, Net details can show pad order starting at a selected endpoint or separate sections at a junction. The line follows drawn track centres only. Check copper continuity with KiCad. Direct sheet checks on designs with larger paired boards await an installed test.
+
 [Multiplexed pins](../evidence/native-mux-supply-001.json) · “What powers U3?” can identify marked-open inputs on a processor with selected pin functions. “What drives U3.45?” reads the declared direction and peers. The schematic declaration cannot establish firmware state. Source checks only.
 
 [CAN motor controller](../evidence/native-can-termination-001.json) · Source workers can answer “Check CAN termination on U5” using a straight resistor or one resistor and two-pin header. “Do J2 and J5 have the same pinout?” compares two numbered generic single-row connectors on a saved root sheet. Check the cable separately. Pending installed qualification.
