@@ -1,5 +1,7 @@
 # Current state
 
+[Split symbols](evidence/native-split-symbols-001.json) · U2 pin 1 belongs to A even though the footprint points to C. U6 has a different page title. U3 bears a different project tag. Real pedal files with controlled export metadata.
+
 [Position omissions](evidence/native-position-question-001.json) · The saved-board worker identifies why 18 of 101 pedal footprints are outside the SMD filter. Source checks only. No hierarchy or file delivery inferred.
 
 [Guitar pedal](evidence/native-smd-positions-001.json) · 83 of 83 eligible SMD origins agreed with the authored placement file. Five further entries need reconciliation. [Pad-distance proposals](evidence/native-pad-request-001.json) passed local worker checks. Native build and installed checks remain held by memory pressure. Keep the open Glasgow draft.

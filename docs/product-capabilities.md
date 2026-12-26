@@ -1,5 +1,7 @@
 # Copperpath from design brief to delivery
 
+[Find a section from a pad](../evidence/native-split-symbols-001.json) · In development. Inspect copper snapshot → select pad → Locate selected pad in saved sheets. Complete disjoint same-page units only. No parity or edit permission follows from this reading.
+
 [Which parts are omitted from the position file?](../evidence/native-position-question-001.json) · In development. In Inspect copper snapshot select a connected pad and ask the question. The reading predicts the default board filter, groups omissions and preserves available project warnings. It cannot check a vendor upload.
 
 [SMD placement file](../evidence/native-smd-positions-001.json) · Source checks only. Outputs uses KiCad footprint origins in absolute mm with Y up, bottom X unchanged. Check omissions and match pin 1 with the assembler. [Pad-distance requests](../evidence/native-pad-request-001.json) reuse Auto-place. Ask “Keep C18.2 within 2.3 mm of U5.3” with the actual pad names. Only new parts can move. Native installation pending.

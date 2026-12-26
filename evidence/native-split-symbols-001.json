@@ -1,0 +1,34 @@
+{
+  "basis": "native-smd-positions-001.json",
+  "calls": 0,
+  "case": "MIT GuitarML pedal. Inspect copper snapshot, select a numbered pad and ask Locate selected pad in saved sheets.",
+  "corrections": "Initial stand-in incorrectly used the PCB page name for the schematic. Instead read each independently. Skeptical review found conflicting physical section metadata and suffixed KiCad pin functions. Both covered. Unverified whole nets stay unverified.",
+  "receipts": {
+    "final.log": "de1d702e5de157720c23a6cd483d88f6a1ba844a379a8119672e91958d7c1abd",
+    "scope.txt": "c0cd9da719cff554995db3f44fa87e5e7221964c3a514e6444f8f0765ff287c9",
+    "suffixed.json": "163b42c6d2bca1802f0ef8f632df3599625fedf4fbe0605023591fbc0659bb65"
+  },
+  "remaining": "Native export held by memory warning. Check ordinary single-unit location and installed pane with fresh actual export.",
+  "results": {
+    "U2.1": [
+      "U2.1 \u00b7 section A \u00b7 Audio Input Buffer \u00b7 /Audio Input Buffer/V_AUDIOBIAS\nPackage pin labels agree. Whole net unverified.",
+      "Audio_Input_Buffer.kicad_sch \u00b7 output \u00b7 footprint links to section C.",
+      "No PCB section table. Sections come from the saved schematic."
+    ],
+    "U2.8": [
+      "U2.8 V+ \u00b7 section C \u00b7 Audio Input Buffer \u00b7 +5V\nPackage pin labels agree. Whole net unverified.",
+      "Audio_Input_Buffer.kicad_sch \u00b7 power in \u00b7 footprint links to section C.",
+      "No PCB section table. Sections come from the saved schematic."
+    ],
+    "U3.8": [
+      "Check the saved symbol instances for U2, U3. Whole-net checks exclude split symbols.",
+      "U3 has \u201cDaisySeedPedal125b\u201d."
+    ],
+    "U6.1": [
+      "U6 \u00b7 page names differ. PCB \u201c/Power Exp Midi In/\u201d \u00b7 saved schematic \u201c/Power Exp In/\u201d.",
+      "Check the sheet name and footprint link in KiCad before syncing. Pin match withheld."
+    ]
+  },
+  "scope": "Controlled export metadata and pin assignments on unchanged real files. Five reachable pages. Two unused files excluded. Not an independent netlist, installed app or edit test.",
+  "source": "2589ffb1a9165749889e77ab971fb5ebaaf15ecc"
+}

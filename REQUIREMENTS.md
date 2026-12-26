@@ -1,5 +1,7 @@
 # Requirements and release gates
 
+[Physical pin to schematic section](evidence/native-split-symbols-001.json) · Compare every assigned land and both board captures, check physical section metadata if present, retain whole-net holds. Native export and install pending.
+
 [Parts outside SMD placement](evidence/native-position-question-001.json) · Match the saved board and the current snapshot. Keep a PCB-only forecast distinct from a verified output and independent assembly review.
 
 [Assembly positions](evidence/native-smd-positions-001.json) · Verify every eligible reference, marking, package, side, origin and angle. Surface exclusions and unresolved manufacturer rotations. Verify stock export, stale and changed file refusal, save and independent readback before claiming delivery.
