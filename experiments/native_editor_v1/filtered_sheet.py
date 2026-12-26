@@ -110,8 +110,8 @@ def _operating_brief(notes):
     return brief
 
 
-def scenario_note(tree, source, load):
-    """Compare external resistances only. A note cannot establish circuit topology or intent."""
+def scenario_note(tree, source, load, *, target_hz=None):
+    """Compare explicit inputs only. A note cannot establish circuit topology or intent."""
     notes = [sx.unquote(t[1]) for t in sx.children(tree,'text')]
     if not notes and not sx.children(tree,'text_box'):
         return ''
@@ -127,6 +127,8 @@ def scenario_note(tree, source, load):
         exceptions.append(f'source {b.series_min_ohm}–{b.series_max_ohm} Ω')
     if not b.load_min_ohm <= load <= b.load_max_ohm:
         exceptions.append(f'load {b.load_min_ohm}–{b.load_max_ohm} Ω')
+    if target_hz is not None and not b.pole_min_hz <= target_hz <= b.pole_max_hz:
+        exceptions.append(f'target {target_hz:.10g} Hz versus pole {b.pole_min_hz}–{b.pole_max_hz} Hz')
     if exceptions:
         return 'What-if outside the written ranges · ' + ', '.join(exceptions) + '.'
     return 'What-if only. The two resistances fall inside the notes. DC gain and pole limits are separate checks.'

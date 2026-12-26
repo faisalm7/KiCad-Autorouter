@@ -259,6 +259,79 @@ def passive_response(index, parts, pins, roles, drive, output, common, hz, sourc
     return _nominal_response(index['nets'],parts,pins,roles,drive,output,common,hz,source,load,change)
 
 
+@dataclass(frozen=True)
+class Cutoff:
+    reference: str
+    response: str
+
+
+def _loaded_corner(edges, position, drive, output, common, source, load, hz, task):
+    """Size a single reactive element only where the zero is structural.
+
+    A series element must cut every non-return path when open. A shunt
+    must cut every such path when shorted. A shelf also has a pole but
+    in general its pole is not its half-power frequency.
+    """
+    a,b,kind,value = edges[position]
+    resistors = [(x,y,Fraction(str(r))) for x,y,k,r in edges if k=='R']
+    if kind not in ('C','L') or len(resistors) != len(edges)-1:
+        raise ValueError('Choose the only capacitor or inductor in a resistor network. Check higher orders in the simulator.')
+    shunt = common in (a,b)
+    node = a if b==common else b
+    reached = {drive}
+    excluded = {common,node} if shunt else {common}
+    if drive in excluded:
+        reached.clear()
+    for _ in resistors:
+        for x,y,_ in resistors:
+            if {x,y} & reached:
+                reached.update({x,y} - excluded)
+    if output in reached:
+        raise ValueError('A parallel signal path remains. A single pole may not be the cutoff. Check the frequency response in KiCad.')
+    direction = 'low-pass' if (kind=='C') == shunt else 'high-pass'
+    if task.response and task.response!=direction:
+        raise ValueError(f'This connection is {direction}. Changing only the value cannot make it {task.response}.')
+
+    # Kill the ideal voltage source, keep its impedance and the load.
+    resistors.extend([(drive,common,Fraction(str(source))), (output,common,Fraction(str(load)))])
+    try:
+        _,seen = _resistive_port(resistors,a,{b})
+    except ValueError as error:
+        raise ValueError('Cannot verify resistance across this part. Use a connected network with at most ten resistors.') from error
+    r = float(seen)
+    factor = 1/r if kind=='C' else r
+    target = factor/(2*pi*hz)
+    pole = factor/(2*pi*value)
+    # Re-evaluate what the user can copy, not a hidden unrounded value.
+    scale,unit = (1e-9,'nF') if kind=='C' else (1e-6,'uH')
+    marking = f'{target/scale:.6f}'.rstrip('0').rstrip('.')
+    if not re.fullmatch(r'[0-9]{1,9}(?:\.[0-9]{1,6})?',marking) or not Fraction(marking):
+        raise ValueError('Target outside the supported nominal marking range. Check component availability and units.')
+    actual = float(marking)*scale
+    checked = factor/(2*pi*actual)
+    if abs(checked/hz-1) > 1e-4:
+        raise ValueError('The suggested marking is too coarse for this target. Check the component scale.')
+    trial = edges.copy()
+    trial[position] = (a,b,kind,actual)
+    def ratio(f):
+        return _ac_ratio(trial,drive,output,common,source,load,f)
+    middle = ratio(checked)
+    # A one-pole response must follow the same complex law on both
+    # sides. Compare against the independent loaded nodal calculation.
+    low = direction == 'low-pass'
+    gain = 2*middle.real
+    for multiple in (0.1,1,10):
+        expected = gain*(1 if low else 1j*multiple)/(1+1j*multiple)
+        if gain<=0 or abs(ratio(checked*multiple)-expected) > abs(expected)*1e-7:
+            raise ValueError('The full path did not confirm this corner. Review the circuit in the simulator.')
+    return trial, f'{marking} {unit}', [
+        f'{direction.capitalize()} · drawing corner {pole:.6g} Hz → {checked:.7g} Hz nominal.',
+        f'With source and load attached, {task.reference} sees {r:.6g} Ω. '
+        + ('C = 1/(2πfR).' if kind=='C' else 'L = R/(2πf).'),
+        f'At the corner, gain is 3.01 dB below the loaded passband ({gain:.5g} V/V).',
+        'Ideal target only. Check a real part’s tolerance, losses, rating and availability before editing.']
+
+
 def _nominal_response(nets, parts, pins, roles, drive, output, common, hz, source, load, change=None):
     """Caller verifies either a complete drawing or an explicitly isolated two-port."""
     import cmath
@@ -276,6 +349,8 @@ def _nominal_response(nets, parts, pins, roles, drive, output, common, hz, sourc
         raise ValueError('Input, output and return must be three different nets.')
     edges, values = [], []
     trial = None
+    size = change if isinstance(change,Cutoff) else None
+    part = size.reference if size else change[0] if change else None
     for ref,(library,text,_) in sorted(parts.items()):
         verified = roles(ref)
         if (not verified or set(verified) != set(pins[ref]) or any(k != 'passive' for _,k in verified.values())
@@ -296,7 +371,9 @@ def _nominal_response(nets, parts, pins, roles, drive, output, common, hz, sourc
         if a == b:
             raise ValueError(f'Both ends of {ref} share a net. Review the connection.')
         scale = 1e-12 if kind=='C' else 1
-        if change and change[0]==ref:
+        if size and part==ref:
+            trial = len(edges), f'{ref} {text}'
+        elif part==ref:
             alternative = _trial_value(change,kind)
             new_amount = parse(alternative)
             if not new_amount or new_amount == amount:
@@ -325,12 +402,18 @@ def _nominal_response(nets, parts, pins, roles, drive, output, common, hz, sourc
     if change:
         if trial is None:
             raise ValueError('Name one resistor, capacitor or inductor on this drawing to compare.')
-        position, replacement, before, after = trial
-        proposed = edges.copy()
-        proposed[position] = replacement
-        results = [f'Drawing · {before}', results[0], f'What if {change[0]} were {after}? No edit.',
-                   sample(hz,proposed)]
-        sides = [before,*sides,f'{change[0]} {after}',sample(hz/10,proposed),sample(hz*10,proposed)]
+        notes = []
+        if size:
+            position, before = trial
+            proposed, after, notes = _loaded_corner(edges,position,start,stop,zero,source,load,hz,size)
+            label = f'For this cutoff · {part} ≈ {after}. No edit.'
+        else:
+            position, replacement, before, after = trial
+            proposed = edges.copy()
+            proposed[position] = replacement
+            label = f'What if {part} were {after}? No edit.'
+        results = [f'Drawing · {before}', results[0], label, sample(hz,proposed), *notes]
+        sides = [before,*sides,f'{part} {after}',sample(hz/10,proposed),sample(hz*10,proposed)]
     return [group(f"Loaded gain at {hz:.10g} Hz", 'Nominal AC',
                   [*results, f"Drive {'.'.join(drive)} through {source:.10g} Ω   ·   Load {'.'.join(output)} with {load:.10g} Ω",
                    f"Both use {'.'.join(common)} as return. Gain is relative to the unloaded source voltage.", *caution]),

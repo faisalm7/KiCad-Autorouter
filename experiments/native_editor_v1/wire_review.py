@@ -1423,12 +1423,20 @@ def _saved_question(text):
             # Keep the load last. The editor revises just that suffix for
             # a follow-up on the same captured drawing.
             change = rf'(?:COMPARE {ref} (?:WITH )?([0-9]{{1,9}}(?:\.[0-9]{{1,6}})?) ?(K?OHMS?|K?Ω|NF|UF|UH) )?'
-            pattern = (rf'(?:WHAT IS THE )?GAIN (?:FROM )?{terminal} TO {terminal} RETURN {terminal} {change}'
+            size = rf'(?:SIZE|ESTIMATE) {ref} FOR (?:A )?(?:(LOW[- ]PASS|HIGH[- ]PASS) )?(?:CORNER|CUTOFF) '
+            pattern = (rf'(?:WHAT IS THE )?GAIN (?:FROM )?{terminal} TO {terminal} RETURN {terminal} (?:{size}|{change})'
                        rf'AT {num}HZ SOURCE {num}(?:OHMS?|Ω) LOAD {num}(?:OHMS?|Ω)')
             if found := re.fullmatch(pattern,query):
-                values = (float(Fraction(found[i])*(1000 if found[i+1] else 1)) for i in (10,12,14))
-                base = ('isolated' if isolated else 'gain',*(found.group(i,i+1) for i in (1,3,5)),*values)
-                return base + (found.group(7,8,9),) if found[7] else base
+                amount,frequency_scale,source,source_scale,load,load_scale = found.groups()[-6:]
+                def scaled(value, prefix):
+                    return float(Fraction(value)*(1000 if prefix else 1))
+                base = ('isolated' if isolated else 'gain',*(found.group(i,i+1) for i in (1,3,5)),
+                        scaled(amount,frequency_scale),scaled(source,source_scale),scaled(load,load_scale))
+                if found[7]:
+                    return (*base,components.Cutoff(found[7],(found[8] or '').lower().replace(' ','-')))
+                return base + (found.group(9,10,11),) if found[9] else base
+            if any(word in query for word in ('CUTOFF','CORNER','SIZE ','ESTIMATE ')):
+                raise ValueError('Give one target and the test conditions, for example “Gain J1.1 to J2.1 return J1.2 size C1 for cutoff at 2 kHz source 50 ohm load 10 kohm”.')
             if 'COMPARE' in query:
                 raise ValueError('Compare one part before the frequency, for example “compare C1 with 82 nF at 1 kHz”. Use ohm, kOhm, nF, uF or uH.')
             raise ValueError('Specify pins, frequency and both resistances. Try “Gain J1.1 to J2.1 return J1.2 at 1500 Hz source 50 ohm load 100000 ohm”.')
@@ -1512,7 +1520,8 @@ def passive_groups(staged, report, closure, erc, question):
     from .filtered_sheet import scenario_note
     answer = components.passive_response(index,parts,pins,_verified_roles(index,parts,pins,closure[0]),
                                          *question[1:])
-    if note := scenario_note(closure[0][staged.name], *question[5:7]):
+    target = question[4] if isinstance(question[-1],components.Cutoff) else None
+    if note := scenario_note(closure[0][staged.name], *question[5:7], target_hz=target):
         answer[0]['rows'].insert(0,note)
     return answer
 

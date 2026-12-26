@@ -142,6 +142,39 @@ class ComponentReview(unittest.TestCase):
         with self.assertRaises(ValueError):
             answer('C21','47','NF')
 
+    def test_loaded_cutoff_requires_an_actual_first_order_transfer(self):
+        from math import pi
+        from experiments.native_editor_v1 import wire_review as wire
+        task = 'Gain J1.1 to J2.1 return J1.2 size C3 for a low-pass cutoff at 2 kHz source 50 ohm load 10 kohm'
+        query = wire._saved_question(task)
+        self.assertEqual(query[-1],review.Cutoff('C3','low-pass'))
+        self.assertEqual(query[4:7],(2000,50,10000))
+        for invalid in ('Negate '+task,task+' and change the drawing',task.replace('C3','C3 or C4'),
+                        task.replace('50 ohm','5 mohm'),task.replace('2 kHz','2 ms'),task.replace('low-pass','bandpass')):
+            with self.assertRaises(ValueError):
+                wire._saved_question(invalid)
+        for kind in ('C','L'):
+            for series in (True,False):
+                target = ('high-pass' if series else 'low-pass') if kind=='C' else ('low-pass' if series else 'high-pass')
+                a,b = ('input','output') if series else ('output','common')
+                device = (a,b,kind,33e-9 if kind=='C' else 20e-6)
+                edges = [device] if series else [('input','output','R',1000),device]
+                def size(circuit,direction=target):
+                    return review._loaded_corner(circuit,len(edges)-1,'input','output','common',50,10000,2000,
+                                                 review.Cutoff(kind+'3',direction))
+                trial,marking,rows = size(edges)
+                seen = 10050 if series else 1050*10000/11050
+                self.assertAlmostEqual(trial[-1][-1],(seen if kind=='L' else 1/seen)/(4000*pi),delta=1e-11)
+                self.assertIn(target.capitalize(),rows[0])
+                self.assertEqual(device,edges[-1])
+                with self.assertRaisesRegex(ValueError,'cannot make'):
+                    size(edges, 'high-pass' if target=='low-pass' else 'low-pass')
+                with self.assertRaises(ValueError):
+                    size(edges+[device])
+                if series:
+                    with self.assertRaisesRegex(ValueError,'parallel'):
+                        size(edges+[('input','output','R',100000)])
+
     def crystal(self):
         # Different references, reversed capacitor and crystal pins, no series element.
         parts = {'X3': ('Device:Crystal_GND24','12 MHz'), 'U8':('Display:Chip','controller'),
