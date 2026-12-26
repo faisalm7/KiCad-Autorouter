@@ -681,6 +681,40 @@ class RootSignals(unittest.TestCase):
                           f'(instances(project "Test"(path "/{uid(1)}"(reference "J{n}")(unit 1)))))'
                           for n,pos in enumerate(['0 1','4 1','2 0','2 4'],1)) + ')')
 
+    def test_overview_reports_only_marked_inputs_with_verified_drawing_and_export(self):
+        from unittest.mock import patch
+        text = self.flat().replace('passive line','power_in line').replace('name "~"','name "VREF"')
+        root = sx.parse(text)
+        root[:] = [row for row in root if row[0] not in ('wire','label')]
+        terminal = ('J1','1')
+        mark = sx.parse(f'(no_connect(at 0 1)(uuid "{uid(70)}"))')
+        terms = dict(components={'J1':dict(file='Test.kicad_sch',sheet='/',path='/'+uid(11),pins=['1'])},
+                     assembly={'J1':dict(path='/'+uid(11),flags=[])},unresolved=[],nets={'O':[terminal]})
+        pins = {'J1':{'1':('O','VREF','power_in+no_connect')}}
+        parts = {'J1':('Test:Pin','Link',uid(11))}
+        exported = {terminal:('VREF','power_in+no_connect')}
+        def read():
+            with patch.object(review,'_drawing_assignments',return_value=(terms,exported,{'J1':uid(11)},parts,pins)):
+                return review.marked_input_review(Path('Test.kicad_sch'),root,b'power_in+no_connect')
+        self.assertFalse(read())
+        root.append(mark)
+        self.assertEqual(read(),[(terminal,['J1.1 · VREF · power input marked unconnected.'])])
+        root.append(mark)
+        self.assertFalse(read())
+        root.pop()
+        terms['unresolved'].append('J1')
+        self.assertFalse(read())
+        terms['unresolved'].clear()
+        terms['nets']['O'].append(('J2','1'))
+        self.assertFalse(read())
+        terms['nets']['O'].pop()
+        sx.one(mark,'at')[2]='1.001'
+        self.assertFalse(read())
+        sx.one(mark,'at')[2]='1'
+        for kind in ('input+no_connect','power_out','power_in'):
+            pins['J1']['1']=('O','VREF',kind)
+            self.assertFalse(read())
+
     def test_drawing_only_rotated_no_connect_requires_exact_exported_pin(self):
         drawing = self.flat().replace('(at 0 1 0)(unit', '(at 0 1 90)(unit').replace(
             '(at 0 0 0)(name', '(at 2 0 0)(name')

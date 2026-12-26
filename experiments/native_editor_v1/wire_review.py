@@ -2574,26 +2574,76 @@ def _saved_component(index, pins, question, *, sections=None):
     return [dict(title=f'{ref} · {len(entries)} pins',note=place(ref),rows=entries,joined=False)]
 
 
-def focused_drawing(sheet, closure, netlist, focus, drivers):
-    """Answer from one verified symbol when an unrelated blank project blocks the full census."""
+def _drawing_assignments(sheet, closure, netlist, *, snapshot=False):
     from . import signal_links as sl
     trees = closure[0]
     root = trees[sheet.name]
-    requested, item = focus
     if len(trees)!=1 or sx.children(root,'sheet') or sx.children(root,'variant'):
         raise ValueError
     functions, stamps, parts = {}, {}, {}
     index = sl._index(sheet, netlist, closure, export_pins=functions, export_stamps=stamps,
-                      role_sources=parts, snapshot=item=='pins')
+                      role_sources=parts, snapshot=snapshot)
     unknown = index['unresolved']
-    if (not unknown or index['project_issues']!={r:'' for r in unknown}
+    if (index['project_issues']!={r:'' for r in unknown}
             or not sl._verified_root_paths(root,sheet.name,index['components'])):
         raise ValueError
-    ref, = [key for key in index['components'] if key.upper()==requested]
     pins = defaultdict(dict)
     for name, ends in index['nets'].items():
         for key,n in ends:
             pins[key][n] = (name,*functions[key,n])
+    return index, functions, stamps, parts, pins
+
+
+def marked_input_review(sheet, root, netlist):
+    """Independent local hints. A no-connect marker can be intentional and need not cause ERC."""
+    from . import signal_links as sl
+    if not sx.children(root,'no_connect') or b'power_in+no_connect' not in netlist:
+        return []
+    closure = sl.hierarchy._instance_index({sheet.name:root},sheet.name)
+    index, functions, stamps, parts, pins = _drawing_assignments(sheet,closure,netlist)
+    checks = []
+    candidates = sorted({ref for (ref,_),(_,kind) in functions.items() if kind=='power_in+no_connect'})
+    for ref in candidates[:8]:
+        if ref in index['unresolved'] or ref not in parts or not 1<=len(pins[ref])<=96:
+            continue
+        roles = _verified_roles(index,parts,pins,closure[0],supply_ref=ref)(ref)
+        if not roles:
+            continue
+        requirements = components.supply_requirements(parts[ref],index['components'][ref],roles)
+        seen = set()
+        for n,(name,kind) in roles.items():
+            if kind != 'power_in+no_connect':
+                continue
+            net = pins[ref][n][0]
+            if net in seen:
+                continue
+            seen.add(net)
+            if len(seen)>8:
+                break
+            group = index['nets'][net]
+            if len(group)>24 or _stacked_mark(root,sheet.stem,group,functions,stamps) is None:
+                continue
+            notes = [f'{ref}.{n} · {name} · power input marked unconnected.']
+            if len(group)>1:
+                others = sorted(f'{key}.{pin}' for key,pin in group if (key,pin)!=(ref,n))
+                notes.append('Same drawing point · '+', '.join(others)+'. Verify each pin separately.')
+            notes.extend(dict.fromkeys(requirements[k] for _,k in group if k in requirements))
+            checks.append(((ref,n),notes))
+            if len(checks)==4:
+                return checks
+    return checks
+
+
+def focused_drawing(sheet, closure, netlist, focus, drivers):
+    """Answer from one verified symbol when an unrelated blank project blocks the full census."""
+    requested, item = focus
+    trees = closure[0]
+    root = trees[sheet.name]
+    index, functions, stamps, parts, pins = _drawing_assignments(sheet,closure,netlist,snapshot=item=='pins')
+    unknown = index['unresolved']
+    if not unknown:
+        raise ValueError
+    ref, = [key for key in index['components'] if key.upper()==requested]
     if ref not in parts or ref in unknown or not 1<=len(pins[ref])<=96:
         raise ValueError
     # Bind placed names, active functions and types to this export. A board

@@ -1430,6 +1430,25 @@ def sheet_diagnosis(sheet, captured, netlist, raw_erc, board_bytes=None, *, focu
         sections.append(f'Open schematic · {title}\n' + '\n'.join(rows))
         summaries.setdefault(title, rows[0])
     details = explain(assignment_notes, sections)
+    if not (focus or pair or drivers or load or conflict):
+        from . import fabrication
+        if not fabrication.ambiguous_power_names(erc):
+            try:
+                alerts = wire_review.marked_input_review(sheet,root,netlist)
+            except (ValueError, TypeError, LookupError, AttributeError, RecursionError):
+                alerts = []
+            if alerts:
+                first = alerts[0][1][0]
+                note = '\n'.join(['Copperpath · marked power inputs · selected examples from this sheet',
+                                  *(text for _,rows in alerts for text in rows),
+                                  'Confirm the intended supply and return connections before editing. '
+                                  'A no-connect mark does not establish PCB continuity.'])
+                if len((details+'\n\n'+note).encode()) <= 24000:
+                    sections.append(note)
+                    details = explain(assignment_notes, sections)
+                    if terminals is not None and not terminals:
+                        terminals.extend(target for target,_ in alerts)
+                advice += f'\nCopperpath · {first} Check the symbol and intended wiring.'
     if setting and (not reviews or len(details.encode()) > 24000):
         pin = (f'No verified adjustment network for {focus[0]}. Check the part, ADJ connections '
                'and sheet findings. No voltage inferred.')
