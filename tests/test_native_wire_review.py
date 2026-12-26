@@ -337,6 +337,60 @@ class RootSignals(unittest.TestCase):
             with self.assertRaises(ValueError):
                 ask(q.replace('470 uh',invalid)+'12 ohm')
 
+    def test_direct_feedback_uses_actual_signed_pins_and_keeps_dc_conditions_separate(self):
+        from unittest.mock import patch
+        self.assertEqual(review._saved_question('How does feedback work at U7 pin 6?'),('feedback','U7','6'))
+        with self.assertRaises(ValueError):
+            review._saved_question('Explain feedback at U7.6 and change R1')
+        # Deliberately nonstandard pin order and a source at a different boundary.
+        roles = {'U7':{'6':('OUT','output'),'3':('-IN','input'),'5':('+IN','input'),
+                       '2':('V+','power_in'),'4':('V-','power_in')},
+                 'U8':{'1':('OUT','output')}}
+        ends = {'s':[('U8','1')],'v':[('U7','5')],'a':[('U7','6'),('U7','3')],
+                'lo':[('U7','4')],'hi':[('U7','2')]}
+        sheet = ['kicad_sch',sx.parse('(lib_symbols (symbol "Device:R") (symbol "Device:C"))')]
+        pairs = dict(R1=['s','b'],R2=['b','v'],C1=['b','lo'],R3=['v','lo'])
+        parts = {}
+        for ref,value in [('R1','2k'),('R2','1k'),('C1','1nF'),('R3','1k')]:
+            parts[ref]=('Device:'+ref[0],value,ref)
+            sheet.append(sx.parse(f'(symbol (uuid "{ref}") (property "Reference" "{ref}") '
+                                  f'(property "Value" "{value}") (exclude_from_sim no))'))
+            roles[ref] = {p:('','passive') for p in ('1','2')}
+            for number,net in enumerate(pairs[ref],1):
+                ends.setdefault(net,[]).append((ref,str(number)))
+        index=dict(nets=ends,two_pin=pairs,unresolved=[],components={ref:{'file':'s'} for ref in parts})
+        pins = {}
+        for net,rows in ends.items():
+            for ref,num in rows:
+                pins.setdefault(ref,{})[num]=(net,*roles[ref][num])
+        def ask(pin='6',findings=()):
+            erc=dict(sheets=[dict(violations=findings)])
+            with patch.object(review,'_verified_roles',return_value=lambda k: roles.get(k,{})):
+                return str(review._feedback_review(index,parts,pins,{'s':sheet},erc,'U7',pin))
+        self.assertIn('0.25 V/V',ask())
+        self.assertIn('750 Ω',ask())
+        self.assertIn('not established',ask('3'))
+        self.assertIn('DC ratio held',ask(findings=[dict(type='pin_to_pin',description='wiring error',severity='error')]))
+        with patch.dict(roles,R1={}):
+            self.assertIn('attenuation unknown',ask())
+        with patch.dict(roles['U7'],{'3':('-INB','input')}):
+            self.assertIn('not established',ask())
+        variant = {'A5':('OUT','output'),'a5':('-IN','input'),'2':('V+','power_in'),
+                   '5':('+IN','input'),'4':('V-','power_in')}
+        with patch.dict(roles,U7=variant),patch.dict(pins['U7'],{'A5':('a','OUT','output'),'a5':('a','-IN','input')}), \
+                patch.dict(ends,a=[('U7','A5'),('U7','a5')]):
+            self.assertIn('not established',ask('A5'))
+        with patch.dict(pins['U7'],{'3':('s','-IN','input')}):
+            self.assertIn('not established',ask())
+        with patch.dict(ends,a=ends['a']+[('U8','1')]):
+            self.assertIn('not established',ask())
+        with patch.dict(ends,a=ends['a']+[('R9','1')]), patch.dict(parts,R9=('Device:R','0R','R9')), \
+                patch.dict(pairs,R9=['a','lo']), patch.dict(roles,R9=roles['R1']):
+            self.assertIn('DC ratio held',ask())
+            self.assertNotIn('V/V',ask())
+        with patch.dict(parts,R1=('Device:R','3k','R1')):
+            self.assertIn('DC ratio held',ask())
+
     def test_isolated_transfer_needs_exact_boundaries_one_return_and_no_hidden_load(self):
         from unittest.mock import patch
         question = ('Isolated gain U1.2 to U2.3 return C4.2 compare C4 with 22nF '

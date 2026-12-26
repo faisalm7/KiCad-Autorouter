@@ -1452,6 +1452,8 @@ def _saved_question(text):
         if found := re.fullmatch(rf'(?:CHECK CRYSTAL|WHAT LOAD DOES) {ref}(?: SEE)?',query):
             return ('crystal', found[1], None)
         terminal = ref + r'(?:[.:]| PIN #?)([0-9]{1,6}|[A-Z]{1,2}[0-9]{1,4})'
+        if found := re.fullmatch(rf'(?:EXPLAIN (?:THE )?FEEDBACK AT|HOW DOES (?:THE )?FEEDBACK WORK AT|IS THERE DIRECT FEEDBACK AT) {terminal}',query):
+            return ('feedback',*found.groups())
         if found := re.fullmatch(rf'COMPARE (?:(?:THE )?(?:CHANNELS|PATHS|FILTERS) (?:AT |FROM )?)?{terminal} (?:AND|WITH|TO|VS) {terminal}',query):
             return ('compare',found.group(1,2),found.group(3,4))
         isolated = query.startswith('ISOLATED GAIN ')
@@ -2333,10 +2335,7 @@ def _compare_paths(index, parts, pins, trees, first, second):
     return result
 
 
-def _isolated_gain(index, parts, pins, trees, erc, drive, output, common, *test):
-    """An explicitly terminated passive section, never a simulation of the active devices."""
-    # Library availability cannot validate a model. This calculation uses
-    # only embedded symbols and literal values corroborated by the export.
+def _isolation_notices(trees, erc):
     notices = {}
     libraries = {'lib_symbol_issues':'symbol', 'footprint_link_issues':'footprint'}
     for sheet in erc['sheets']:
@@ -2349,17 +2348,10 @@ def _isolated_gain(index, parts, pins, trees, erc, drive, output, common, *test)
             notices[detail] = notices.get(detail,0)+1
     if len(notices)>8 or any(sx.children(sheet,'variant') for sheet in trees.values()):
         raise ValueError('Review the libraries and variants in KiCad before isolating a path.')
-    for ref,pin in (drive,output,common):
-        if not check._literal_pin(pins.get(ref,{}),pin):
-            raise ValueError(f'Check the unique pin number for {ref}.{pin}.')
-    roles = _verified_roles(index,parts,pins,trees)
-    path = _passive_topology(index,parts,pins,roles,drive,output)
-    if (not path or roles(drive[0])[drive[1]][1]!='output'
-            or roles(output[0])[output[1]][1]!='input'):
-        raise ValueError('Choose one output to one input through a single passive path. Check the branches first.')
-    steps, taps, _ = path
-    if common not in {(ref,far) for _,(ref,_,far,_) in taps}:
-        raise ValueError('Choose a shared-side pin of one of the branch parts as the ideal return.')
+    return notices
+
+
+def _isolated_elements(index, parts, trees, steps, taps):
     members = {edge[0] for _,edge in steps+taps}
     segment = {ref:parts[ref] for ref in members}
     expected = {(index['components'][ref]['file'],parts[ref][2]) for ref in members}
@@ -2373,6 +2365,120 @@ def _isolated_gain(index, parts, pins, trees, erc, drive, output, common, *test)
                 or any(sx.unquote(p[1]).lower().startswith(('sim.','spice'))
                        for p in sx.children(definition,'property'))):
             raise ValueError('Review the embedded passive model in KiCad before isolating a path.')
+    return segment
+
+
+def _feedback_review(index, parts, pins, trees, erc, ref, number):
+    """Read a directly fed-back channel. No inferred part identity or ground."""
+    def hold(message):
+        return [dict(title=f'{ref}.{number} · feedback not established',note=message,
+                     rows=['Inspect the output and both inputs on the schematic.'],joined=False)]
+
+    roles = _verified_roles(index,parts,pins,trees)
+    package = roles(ref)
+    tag = package.get(number)
+    channel = re.fullmatch(r'OUT([A-D]?)',tag[0]) if tag and tag[1]=='output' else None
+    if not channel or not check._literal_pin(package,number) or ref in index['unresolved']:
+        return hold('Choose a uniquely mapped amplifier output with explicit signed input labels.')
+    # Keep the channel suffix from the embedded pin, independently of pin
+    # order or package name. Device behavior remains explicitly conditional.
+    names = {pair:n for n,pair in package.items()}
+    sections = {n[3:] for n,k in names if k=='output' and re.fullmatch('OUT[A-D]?',n)}
+    expected = {('V+','power_in'),('V-','power_in')}
+    for suffix in sections:
+        expected.update({('OUT'+suffix,'output'),('+IN'+suffix,'input'),('-IN'+suffix,'input')})
+    if (len(names)!=len(package) or set(names)!=expected or sections not in (
+            {''},{'A','B'},{'A','B','C','D'})):
+        return hold('The embedded channel labels or supply contacts are ambiguous.')
+    letter = channel[1]
+    plus, minus = (names[sign+'IN'+letter,'input'] for sign in '+-')
+    def net(n):
+        return pins[ref][n][0]
+    signal, output = net(plus),net(number)
+    supplies = [net(names[tag,'power_in']) for tag in ('V+','V-')]
+    if net(minus)!=output or len({signal,output,*supplies})!=4:
+        return hold('The output and inverting input must share one net, separate from the other input and supplies.')
+    contacts = [tuple(pair) for pair in index['nets'][output]]
+    loads = set(contacts) - {(ref,number),(ref,minus)}
+    if (len(contacts)!=len(loads)+2 or not {(ref,number),(ref,minus)} <= set(contacts)
+            or len(loads)>1 or any(key==ref or key in index['unresolved']
+                                  or roles(key).get(pin,('',''))[1] not in ('passive','input')
+                                  for key,pin in loads)):
+        return hold('Check extra drivers, branches and uncertain contacts on the feedback net.')
+    rows = [f'{ref}.{number} output and {ref}.{minus} inverting input share {output}.',
+            f'{ref}.{plus} noninverting input · {signal}',
+            'With an ideal linear op amp in negative feedback, the output follows the + input (gain 1).']
+    for component, pin in loads:
+        rows.append(f'Also on the output · {component}.{pin}. Downstream loading is unchecked.')
+    rows.append('Check device type, supply range, input range, output swing, load and stability against the data sheet.')
+    groups = [dict(title=f'{ref}.{number} · direct feedback',note='Drawing only · ideal follower if used as an op amp',
+                   rows=rows,joined=False)]
+    for key,pin in loads:
+        # A passive terminal could short the output to a fixed potential.
+        # Only isolate an identified positive series resistance for this view.
+        label, value, _ = parts[key]
+        contacts = index['two_pin'].get(key)
+        if (label!='Device:R' or not components._ohms(value) or not contacts or len(set(contacts))!=2
+                or output not in contacts or signal in contacts or set(roles(key))!={'1','2'}
+                or any(kind!='passive' for _,kind in roles(key).values())):
+            rows.append('DC ratio held. Verify the output load and check for a short or other feedback path.')
+            return groups
+        rows.append(f'For the ideal calculation disconnect {key} ({value}) and its downstream load.')
+    path = _passive_topology(index,parts,pins,roles,(ref,plus))
+    if not path:
+        rows.append('Input attenuation unknown. No single verified passive ladder to a source pin.')
+        return groups
+    steps,taps,driver = path
+    common = taps[0][1][3]
+    source = steps[-1][1][3]
+    if (driver[0]==ref or output in {n for n,_ in steps} | {common,source}
+            or any(n in supplies for n,_ in steps) or source in supplies):
+        rows.append('Input and output or supply paths interact. Check the complete circuit.')
+        return groups
+    try:
+        _isolation_notices(trees,erc)
+        _isolated_elements(index,parts,trees,steps,taps)
+        branches, labels = [], []
+        for here,(key,near,far,there) in steps+taps:
+            library,value,_ = parts[key]
+            if library=='Device:R' and (ohms:=components._ohms(value)):
+                branches.append((here,there,ohms))
+            elif library!='Device:C' or there!=common or not components.picofarads(value):
+                raise ValueError
+            labels.append(f'{key} {value} · {here} to {there}')
+        weights, resistance = components._resistive_port(branches,signal,{source,common})
+    except (KeyError,ValueError,ArithmeticError,TypeError):
+        rows.append('DC ratio held. Check ERC, the passive models, series resistors and shared branch net.')
+        return groups
+    ratio = float(weights[source])
+    groups.append(dict(title=f'Ideal DC slope · {ratio:.5g} V/V',
+                       note=f'{driver[0]}.{driver[1]} to {ref}.{number} · relative to {common}',
+                       rows=[f'Hold {common} fixed and drive {source} with an ideal source. '
+                             f'With external output loads disconnected, a 1 V change gives {ratio:.5g} V at the ideal output.',
+                             *labels,
+                             f'Resistance seen at {ref}.{plus} with both boundaries fixed · {float(resistance):.5g} Ω.',
+                             'Nominal resistor values, open capacitors and zero input current. No actual voltage, bias or AC response inferred.'],
+                       joined=False))
+    return groups
+
+
+def _isolated_gain(index, parts, pins, trees, erc, drive, output, common, *test):
+    """An explicitly terminated passive section, never a simulation of the active devices."""
+    # Library availability cannot validate a model. This calculation uses
+    # only embedded symbols and literal values corroborated by the export.
+    notices = _isolation_notices(trees,erc)
+    for ref,pin in (drive,output,common):
+        if not check._literal_pin(pins.get(ref,{}),pin):
+            raise ValueError(f'Check the unique pin number for {ref}.{pin}.')
+    roles = _verified_roles(index,parts,pins,trees)
+    path = _passive_topology(index,parts,pins,roles,drive,output)
+    if (not path or roles(drive[0])[drive[1]][1]!='output'
+            or roles(output[0])[output[1]][1]!='input'):
+        raise ValueError('Choose one output to one input through a single passive path. Check the branches first.')
+    steps, taps, _ = path
+    if common not in {(ref,far) for _,(ref,_,far,_) in taps}:
+        raise ValueError('Choose a shared-side pin of one of the branch parts as the ideal return.')
+    segment = _isolated_elements(index,parts,trees,steps,taps)
     nets = {net for net,_ in steps} | {steps[-1][1][3],taps[0][1][3]}
     answer = components._nominal_response(nets,segment,pins,roles,drive,output,common,*test)
     _, display = check.describe_erc(erc)
@@ -2757,25 +2863,30 @@ def check_hierarchy(project, result, request, job, cli, *, part=False, board_evi
                     or provenance.read_bytes(member,check.OUTPUT_LIMIT) != content):
                 raise ValueError('A sheet changed or opened. Close the project and reopen the map.')
 
-    electrical = part and question[0] in ('erc','gain','isolated','led','termination','pinout')
+    electrical = part and question[0] in ('erc','gain','isolated','led','termination','pinout','feedback')
 
     def read(staged, report, read_erc=None):
-        if electrical and question[0] in ('erc','led','termination','pinout'):
+        if electrical and question[0] in ('erc','led','termination','pinout','feedback'):
+            raw_erc = read_erc()
             led = question[0]=='led'
             bus = question[0]=='termination'
             pinout = question[0]=='pinout'
+            feedback = question[0]=='feedback'
             groups = []
             linked = None
             try:
                 export_parts, export_pins = {}, {}
                 linked = sl._index(staged, report, closure, snapshot=led or bus,
-                                   role_sources=export_parts if pinout else None,
-                                   export_pins=export_pins if pinout else None)
+                                   role_sources=export_parts if pinout or feedback else None,
+                                   export_pins=export_pins if pinout or feedback else None)
             except (KeyError, TypeError, IndexError, ValueError, AttributeError):
                 # A multi-unit or unassigned symbol can prevent component linking.
                 # Still require the same native export identity for a report-only view.
                 sl._export_sheets(staged, report, closure[1])
                 locations = {}
+                if feedback:
+                    groups.append(dict(title='Feedback review held', joined=False,
+                                       note='Cannot verify amplifier identities.', rows=['Check the electrical findings below.']))
                 if pinout:
                     groups.append(dict(title='Pin comparison held', joined=False,
                                        note='Cannot verify connector identities.', rows=['Review the electrical findings below.']))
@@ -2788,19 +2899,23 @@ def check_hierarchy(project, result, request, job, cli, *, part=False, board_evi
                                        note='Cannot verify the schematic identities. Check the exported pins in KiCad.',
                                        rows=['Review the electrical findings below.']))
             else:
-                if pinout:
+                if pinout or feedback:
                     pinmap = defaultdict(dict)
                     for net,ends in linked['nets'].items():
                         for ref,n in ends:
                             pinmap[ref][n] = (net,*export_pins[ref,n])
-                    groups = _connector_comparison(linked,export_parts,pinmap,closure[0],boards,*question[1:])
+                    if feedback:
+                        groups = _feedback_review(linked,export_parts,pinmap,closure[0],
+                                                  _sheet_report(staged,raw_erc,closure),*question[1:])
+                    else:
+                        groups = _connector_comparison(linked,export_parts,pinmap,closure[0],boards,*question[1:])
                 if bus:
                     groups = _can_review(linked, boards, question[1])
                 if led:
                     groups = _led_review(linked, boards, *question[1:])
                 locations = {(r,c['path'].rsplit('/',1)[1]):c['sheet']
                              for r,c in linked['components'].items() if r not in linked['unresolved']}
-            return groups + _saved_erc(staged,read_erc(),closure,None if led or bus or pinout else question[1],locations,
+            return groups + _saved_erc(staged,raw_erc,closure,None if led or bus or pinout or feedback else question[1],locations,
                                        source=raw,netlist=report,index=linked)
         if part and question[0] == 'gain':
             erc = _sheet_report(staged,read_erc(),closure)
@@ -2916,7 +3031,7 @@ def check_hierarchy(project, result, request, job, cli, *, part=False, board_evi
         result.pop(key, None)
     if part:
         result.update(groups=groups, lookup=fingerprint, question=request['question'])
-        if electrical and question[0] in ('erc','led','termination','pinout'):
+        if electrical and question[0] in ('erc','led','termination','pinout','feedback'):
             result['erc_review'] = True
         elif question[0] == 'gain' and len(question)==7:
             result['gain_inputs'] = ['.'.join(key) for key in question[1:4]] + [f'{n:.4f}'.rstrip('0').rstrip('.') for n in question[4:]]
@@ -2958,7 +3073,7 @@ def saved_port_map(project, trace=None, *, native=None, question=None, sensing=N
                 or question is not None and sensing is not None):
             raise ValueError('Open a saved map before asking a question.')
         lookup = []
-        electrical = question is not None and _saved_question(question.get('question'))[0] in ('erc','gain','isolated','led','termination','pinout')
+        electrical = question is not None and _saved_question(question.get('question'))[0] in ('erc','gain','isolated','led','termination','pinout','feedback')
 
     def export_flat(root):
         job, cli = native
