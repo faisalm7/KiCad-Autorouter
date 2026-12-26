@@ -146,6 +146,56 @@ class RootSignals(unittest.TestCase):
         self.assertIsNone(explain(change={'R8':['A','B']}))
         self.assertIsNone(explain(change={'C5':['C','A'],'C4':['A','B']}))
 
+    def test_channel_comparison_uses_verified_positions_and_requires_two_distinct_paths(self):
+        from unittest.mock import patch
+        def inspect(query, *, side='COM', missing=(), reverse=False, value='33pF',held=()):
+            nets,parts,pins,contacts,pairs = {},{},{},{},{}
+            def attach(ref,num,net,kind):
+                nets.setdefault(net,[]).append((ref,num))
+                pins.setdefault(ref,{})[num]=(net,'',kind)
+                contacts.setdefault(ref,{})[num]=('',kind)
+            for k in ('1','2'):
+                a,b,c,common = 'a'+k,'b'+k,'c'+k,'COM' if k=='1' else side
+                attach('U'+k,'2',a,'output')
+                attach('Q'+k,'3',c,'input')
+                for tag,x,y,label in [('R',a,b,'10k'),('R7',b,c,'1k'),('C',b,common,'33pF' if k=='1' else value),
+                                      ('L',c,common,'100uH')]:
+                    ref = tag+k
+                    if ref in missing:
+                        continue
+                    if reverse and k=='2':
+                        x,y = y,x
+                    attach(ref,'1',x,'passive')
+                    attach(ref,'2',y,'passive')
+                    parts[ref]=('Device:'+tag[0],label,'id')
+                    pairs[ref]=[x,y]
+            index = dict(nets=nets,two_pin=pairs,unresolved=held)
+            cmd,*pair = review._saved_question(query)
+            self.assertEqual(cmd,'compare')
+            with patch.object(review,'_verified_roles',return_value=contacts.get):
+                return review._compare_paths(index,parts,pins,{},*pair)
+        ask = 'Compare paths from U1.2 and U2.2'
+        self.assertIn('Same passive',inspect(ask,reverse=True)[0]['title'])
+        changed = inspect('Compare U1 pin 2 with U2 pin 2?',value='330pF')
+        self.assertIn('Branch after 1 · C1 (C) 33pF vs C2 (C) 330pF',changed[0]['rows'])
+        self.assertIn('Different branch nets',str(inspect(ask,side='OTHER')))
+        self.assertIn('no branch',str(inspect(ask,missing=['L2'])))
+        self.assertIn('no branch',str(inspect(ask,missing=['C1'])))
+        for options in (dict(held=['C1']),dict(missing=['C1','L2']),dict(side='OTHER',missing=['L2'])):
+            with self.assertRaisesRegex(ValueError,'Cannot trace'):
+                inspect(ask,**options)
+        with self.assertRaisesRegex(ValueError,'same direction'):
+            inspect('Compare U1.2 vs Q2.3')
+        with self.assertRaisesRegex(ValueError,'share signal'):
+            inspect('Compare U1.2 with U1.2')
+        for query in ('Compare U1.a5 vs U2.2','Compare U2.2 vs U1.A5'):
+            with self.assertRaisesRegex(ValueError,'No unique exported contact for U1.A5'):
+                review._compare_paths({}, {}, {'U1':{'A5':(), 'a5':()},'U2':{'2':()}}, {},
+                                      *review._saved_question(query)[1:])
+        for command in ('Change U1.2 to U2.2','Compare U1.2 and U2.2 then remove C2','Compare U2.2'):
+            with self.assertRaises(ValueError):
+                review._saved_question(command)
+
     def test_series_explanation_stops_at_taps_parallel_paths_and_uncertain_fit(self):
         from unittest.mock import patch
         ix = dict(nets={'a':[['U1','1'],['R8','2']], 'b':[['R8','1'],['C3','2']],

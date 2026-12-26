@@ -1395,6 +1395,8 @@ def _saved_question(text):
         if found := re.fullmatch(rf'(?:CHECK CRYSTAL|WHAT LOAD DOES) {ref}(?: SEE)?',query):
             return ('crystal', found[1], None)
         terminal = ref + r'(?:[.:]| PIN #?)([0-9]{1,6}|[A-Z]{1,2}[0-9]{1,4})'
+        if found := re.fullmatch(rf'COMPARE (?:(?:THE )?(?:CHANNELS|PATHS|FILTERS) (?:AT |FROM )?)?{terminal} (?:AND|WITH|TO|VS) {terminal}',query):
+            return ('compare',found.group(1,2),found.group(3,4))
         if re.match(r'(?:WHAT IS THE )?GAIN\b',query):
             from fractions import Fraction
             # The live pane folds case. Kilo is unambiguous here, but "m"
@@ -1776,12 +1778,11 @@ def _pin_sections(closure, comp, ref, exported):
     return dict(file=file,sheet=page,pins={number:label for label,pins in units.items() for number in pins})
 
 
-def _passive_ladder(index, parts, pins, trees, start, destination=None, *, locations=None):
+def _passive_topology(index, parts, pins, roles, start, destination=None, *, known_side=None):
     """Explain a branched passive path in a verified netlist, never infer a return or a transfer function."""
     if start[1] not in pins.get(start[0], {}):
         return None
     nets, candidates = index['nets'], index['two_pin']
-    roles = _verified_roles(index, parts, pins, trees)
     def endpoint(key):
         ref, number = key
         if ref in index['unresolved'] or not re.fullmatch(r'[A-Za-z]{1,6}[0-9]{1,6}', ref):
@@ -1846,7 +1847,10 @@ def _passive_ladder(index, parts, pins, trees, start, destination=None, *, locat
                 else:
                     onward.append(e)
             if target:
-                if onward or not steps or len({net for net,_ in taps})<2:
+                # A single tap can only be identified in a comparison
+                # with a complete peer on that very same exported side net.
+                minimum = 2 if known_side is None else 1
+                if onward or not steps or len({net for net,_ in taps})<minimum:
                     return []
                 return [(steps,taps,target)]
             if common is None and len(onward)==2:
@@ -1858,14 +1862,23 @@ def _passive_ladder(index, parts, pins, trees, start, destination=None, *, locat
             incoming = e[0],e[2]
         return []
 
-    paths = walk(None)
+    paths = walk(known_side)
     if len(paths)!=1:
         return None
     steps,taps,target = paths[0]
     if destination and target!=destination:
         return None
+    return steps,taps,target
+
+
+def _passive_ladder(index, parts, pins, trees, start, destination=None, *, locations=None):
+    roles = _verified_roles(index, parts, pins, trees)
+    path = _passive_topology(index, parts, pins, roles, start, destination)
+    if not path:
+        return None
+    steps,taps,target = path
     def end(key):
-        name,kind = endpoint(key)
+        name,kind = roles(key[0])[key[1]]
         return '.'.join(key) + f' ({name} · {kind})'
     def line(net, e):
         ref,near,far,there = e
@@ -1882,6 +1895,78 @@ def _passive_ladder(index, parts, pins, trees, start, destination=None, *, locat
                  rows=[line(*step) for step in steps], joined=False),
             dict(title='Branches to '+common, note='Drawing only. Direction, continuity and signal levels are unchecked.',
                  rows=[line(*tap) for tap in taps], joined=False)]
+
+
+@dataclass(frozen=True)
+class _Channel:
+    role: str
+    signals: set[str]
+    stages: dict[tuple[int,str],str]
+    end: tuple[str,str]
+    branch: str
+
+
+def _compare_paths(index, parts, pins, trees, first, second):
+    """Align by electrical position from two explicit pins. Never compare by reference order."""
+    for ref,pin in (first, second):
+        if not check._literal_pin(pins.get(ref,{}),pin):
+            raise ValueError(f'No unique exported contact for {ref}.{pin}. Check its pin number in KiCad.')
+    roles = _verified_roles(index, parts, pins, trees)
+
+    def path(start, side=None):
+        answer = _passive_topology(index,parts,pins,roles,start,known_side=side)
+        if not answer:
+            return None
+        steps, taps, target = answer
+        kind = roles(start[0])[start[1]][1]
+        signal = [net for net,_ in steps]+[steps[-1][1][3]]
+        stages = {(i,'Series'):edge[0] for i,(_,edge) in enumerate(steps)}
+        for net,edge in taps:
+            stages[signal.index(net),'Branch'] = edge[0]
+        return _Channel(kind, set(signal), stages, target, taps[0][1][3])
+
+    left, right = path(first), path(second)
+    if left and not right:
+        right = path(second,left.branch)
+    elif right and not left:
+        left = path(first,right.branch)
+    if not left or not right:
+        which = first if not left else second
+        raise ValueError(f'Cannot trace a unique passive path from {".".join(which)}. '
+                         'Check the pin separately. One path needs two branches to a shared net.')
+    if left.role!=right.role:
+        raise ValueError('Choose two output pins or two input pins so the paths run in the same direction.')
+    if (left.signals&right.signals or left.branch in right.signals or right.branch in left.signals):
+        raise ValueError('These paths share signal wiring. Choose separate channels or trace each pin.')
+    def describe(key, record):
+        return f'{".".join(key)} ↔ {".".join(record.end)} · branches to {record.branch}'
+    ends = [describe(first,left),describe(second,right)]
+    if left.branch!=right.branch:
+        ends.append('Different branch nets. Verify the intended connections.')
+    def label(ref):
+        if ref is None:
+            return 'no branch'
+        kind = parts[ref][0].split(':')[-1]
+        return f'{ref} ({kind}) {parts[ref][1]}'
+    if len(left.signals)!=len(right.signals):
+        # No arbitrary pairing across a skipped or extra stage.
+        return [dict(title='Different series lengths', note='Check these paths separately.', joined=False,
+                     rows=[f'{text} · {len(record.signals)-1} series parts'
+                           for text,record in zip(ends,(left,right))]+ends[2:])]
+    changed, shared = [], []
+    for i,kind in sorted(left.stages.keys() | right.stages.keys()):
+        a,b = (record.stages.get((i,kind)) for record in (left,right))
+        position = (f'Series {i+1}' if kind=='Series' else
+                    f'Branch after {i}' if i else 'Branch at start')
+        if a and b and parts[a][:2]==parts[b][:2]:
+            shared.append(f'{position} · {a} and {b} · {parts[a][1]}')
+        else:
+            changed.append(f'{position} · {label(a)} vs {label(b)}')
+    title = ('Check these differences' if changed or left.branch!=right.branch
+             else 'Same passive types and value labels')
+    return [dict(title=title, note='From each selected '+left.role, rows=ends+changed, joined=False),
+            dict(title='Compared by position', note='Drawing only. Check ratings and response separately.',
+                 rows=shared or ['No matching passive positions.'], joined=False)]
 
 
 def _series_link(index, parts, pins, trees, pair, *, waypoints=None):
@@ -2153,6 +2238,9 @@ def check_hierarchy(project, result, request, job, cli, *, part=False, board_evi
             return pin_pair_review(staged, report, closure, question)[0]
         terminal = question[0] if part and len(question)==1 and question[0][1] else None
         units = {terminal[0]:None} if terminal else None
+        compare = part and question[0]=='compare'
+        if compare:
+            units = {r:None for r,_ in question[1:]}
         index = sl._index(staged, report, closure, export_pins=functions,
                           role_sources=parts if power else None, export_parts=None if power else parts,
                           comparison_units=units,
@@ -2162,6 +2250,9 @@ def check_hierarchy(project, result, request, job, cli, *, part=False, board_evi
             for ref,pin in ends:
                 pins[ref][pin] = (net,*functions[ref,pin])
         if part:
+            if compare:
+                _terminal_sections(closure,units,pins,question[1:])
+                return _compare_paths(index,parts,pins,closure[0],*question[1:])
             if power:
                 return _saved_power(index,parts,pins,closure[0],*question[1:])
 
@@ -2189,6 +2280,8 @@ def check_hierarchy(project, result, request, job, cli, *, part=False, board_evi
                 groups[0]['note'] = 'Drawing only · footprints pending. ' + groups[0]['note']
             if terminal and (ladder := _passive_ladder(index,parts,pins,closure[0],terminal)):
                 groups.extend(ladder)
+                ref,pin = terminal
+                groups[-1]['note'] += f' Compare paths from {ref}.{pin} and another matching pin.'
             if component:
                 ref = question[0][0]
                 if parts.get(ref, ('',))[0] == 'Device:Crystal_GND24':
