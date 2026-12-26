@@ -1,5 +1,7 @@
 # Current state
 
+[Close placement](evidence/native-fixed-distance-001.json) · A two-part controller exercise produced legal poses in 16 of 16 boundary variants, up from 2. All 30 proposals passed a separate geometry check. Installation is pending.
+
 [Supply markers and plane openings](evidence/native-marked-inputs-001.json) · Check sheet now points to the marked input on replay. PCB Net details traces all three pad labels and explains the incomplete project check. The longest CAN projections cross connector J5. Independent arithmetic agreed for both paths. Real ERC, native readback and installation are pending.
 
 [Motor-controller follow-up](evidence/native-focused-sheet-001.json) · Five focused answers recovered using an earlier KiCad netlist and controlled electrical report. The larger paired PCB passed Python entry controls in inspection mode. The PCB worker now traces both CAN lines in pad order, with all eight distances independently reproduced from the drawing. Native admission and installed checks remain open. The previous editor session has an unsent draft.

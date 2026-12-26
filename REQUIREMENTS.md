@@ -1,5 +1,7 @@
 # Requirements and release gates
 
+[Placement near fixed pads](evidence/native-fixed-distance-001.json) · Keep ordinary successes. Check derived poses against region, board, protected geometry and every distance. A search miss does not prove infeasibility. Native review and application remain open.
+
 [Shared no-connect marks](evidence/native-marked-inputs-001.json) · Bind each selected PCB contact to both board revisions and the reviewed schematic role. Keep unmatched contacts visible. Preserve individual fill measurements and join only consecutive uncovered portions of an unbranched chain.
 
 [Focused inspection](evidence/native-focused-sheet-001.json) · Prove each requested pin even if the project check is held. Keep the full hold and every electrical finding visible. A larger paired PCB must confer no edit or upload authority. Show track order only on a single verified tree with distinct terminals.

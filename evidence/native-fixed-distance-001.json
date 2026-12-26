@@ -1,0 +1,33 @@
+{
+  "after": 16,
+  "basis": "native-focused-sheet-001.json",
+  "before": 2,
+  "exercise": "U5.3 fixed at (131.025,74.635) mm, 0 degrees. C18 allowed 0 or 90. Outline [115,60,150,90]. Region [120+i*0.125,69,130.5,81] for i=0..15. Gap 0.20, pad distance at most 2.30 mm. Exercise inputs only.",
+  "kind": "fixed_pad_projection",
+  "library_sha256": {
+    "Capacitor_SMD:C_0603_1608Metric": "fe0dbfefbb181a0466f93a8de52d84ba7b00fcd9acdbb69575f4128a0af4e405",
+    "Package_SO:SOIC-8_3.9x4.9mm_P1.27mm": "074ecb2092b24fa4b4b9cdd7c926fc587b0d7d6d21e7341e57935fd42d36894f"
+  },
+  "limits": "Source solver only. Aggregate solver time excludes loading and validation. No route, path length, decoupling quality, electrical requirement, installation or general search completeness claim.",
+  "method": "Use existing sampled results first. On a local miss align the moving pad to the anchor, projected onto four allowed sides per rotation. All existing feasibility and joint search checks remain.",
+  "original_layout_distance_mm": 2.254046361546275,
+  "receipts": {
+    "before.json": "ea2ec9954a0a453ba2400bfe79192e5e6b3afc47ba7e87c3ee7368c6242cf96d",
+    "corrected.json": "1d396b9a0899bc8c55668200a37e93018307548a40f0ad501bf63773b4f17df1",
+    "sensitivity.json": "c517239f4968604cdf2b227826cac5b34ee6b34a63b636bbb5b78836230f6f64",
+    "source-checkpoint.json": "182322540ffe980d77c0279898c0127917c9e2f465ecc478de746e115766685f"
+  },
+  "recovered_distances_mm": [
+    2.18,
+    2.205
+  ],
+  "retained": 2,
+  "scope": "Two KiCad 10.0.8 library footprints and actual U5.3 / C18.2 assignments from the MIT CAN controller. A new geometric exercise, not the populated PCB or a new board.",
+  "seconds_for_16_cases": [
+    0.022482,
+    0.045706
+  ],
+  "source": "5e25e9080fabcddcae9e98c6711b59fd68b71760",
+  "verification": "Independent integer pad and box math for every proposal. One-nanometre distance and region conflicts, track, keepout, locked obstacle and reversed endpoints tested. 57 placement and transfer controls passed after moving two new cases into the test class with the fixture.",
+  "verified_candidates": 30
+}

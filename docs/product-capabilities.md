@@ -1,5 +1,7 @@
 # Copperpath from design brief to delivery
 
+[Pad proximity](../evidence/native-fixed-distance-001.json) · When a placement grid misses a required distance, the solver can align with a stationary pad. This measures pad centres, not routed length or electrical performance. Source verified.
+
 [Check a power pin](../evidence/native-marked-inputs-001.json) · Source checks. Check sheet can highlight a marked power input before a part is selected. Net details in a copper snapshot explains different PCB labels on pins sharing that mark. On supported single-layer chains the coverage warning follows the track around bends and names a through-hole pad on the opening. Inspect the actual clearance after refill.
 
 [Follow the track](../evidence/native-focused-sheet-001.json) · In the source worker, Net details can show pad order starting at a selected endpoint or separate sections at a junction. The line follows drawn track centres only. Check copper continuity with KiCad. Direct sheet checks on designs with larger paired boards await an installed test.
