@@ -930,6 +930,63 @@ def _zone_intervals(a, b, contours, guard):
     return spans
 
 
+def via_exclusions(tree, reading):
+    """Project a net onto explicit board via prohibitions. Never authorize a drill site."""
+    from autorouter.thermal_geometry import Guard
+    from . import pcb_multi_route as multi
+    note = ('Through vias span every copper layer. This checks straight track centre lines against board rule '
+            'areas only. Check full land clearance, footprint areas, copper and project rules in KiCad before drilling.')
+    if not reading['segments'] or reading['segments'] > 256:
+        return 'Choose a net with 1–256 straight segments for this check.', [note]
+    if reading['arcs']:
+        note = 'Curved tracks were not measured. ' + note
+    try:
+        zones = sexpr.children(tree,'zone')
+        rules = [z for z in zones if sexpr.one(z,'keepout') is not None]
+        if not rules:
+            return 'No board-level rule areas found.', [note]
+        # Do not clip against stored zone fills. Keep the layer table, object
+        # identities and the original rules for the same decoder as Auto-route.
+        view = [row for row in tree if not isinstance(row,list) or row[0] != 'zone'
+                or sexpr.one(row,'keepout') is not None]
+        rings = multi._track_areas(view, None)
+        areas = [(z,ring) for z,ring in zip(rules,rings,strict=True)
+                 if sexpr.one(sexpr.one(z,'keepout'),'vias') == ['vias','not_allowed']]
+        if not areas:
+            return 'No explicit board via exclusion found.', [note]
+        layers = multi._verified_stack(tree, {'20260206'})
+        codes = _net_codes(tree)
+        tracks = [multi._straight_track(row,layers) for row in sexpr.children(tree,'segment')
+                  if _net_assignment(row,codes)[0] == reading['net']]
+        if len(tracks) != reading['segments']:
+            raise ValueError
+        guard = Guard(seconds=0.5,operations=100000)
+        def point(a,b,t):
+            return '(' + ', '.join(_mm(round(x+(y-x)*t)) for x,y in zip(a,b)) + ')'
+        rows = []
+        for i,(area,ring) in enumerate(areas,1):
+            layer = sexpr.one(area,'layers') or sexpr.one(area,'layer')
+            label = ', '.join(sexpr.unquote(v) for v in layer[1:])
+            title = pcb._value(area,'name') if sexpr.one(area,'name') else ''
+            title = f'Area {i} “{title}”' if re.fullmatch(r'[\w .+-]{1,48}', title) else f'Area {i}'
+            for side,a,b,_ in tracks:
+                spans = _zone_intervals(a,b,[(i,ring)],guard)
+                crossed = False
+                for lo,hi,inside in spans:
+                    if inside:
+                        crossed = True
+                        rows.append(f'{title} [{label}] · {side} from {point(a,b,lo)} to {point(a,b,hi)} mm')
+                if not crossed and multi._hits_keepout(a,b,ring,0):
+                    raise ValueError
+        if not rows:
+            return 'No straight centre line crosses a board via exclusion.', [note]
+        return ('Through vias blocked · ' + rows[0] + ('. More spans in Details.' if len(rows)>1 else '.'),
+                [f'Via exclusions · {len(rows)} measured {"span" if len(rows)==1 else "spans"}. Coordinates rounded to 1 nm.',
+                 *rows[:16], *(['More spans omitted. Review all rule areas in KiCad.'] if len(rows)>16 else []), note])
+    except (ValueError, IndexError, KeyError, AttributeError, TypeError, ArithmeticError):
+        return 'Via limits unverified. Check the layer stack, rule areas and boundary contacts in KiCad.', [note]
+
+
 def _stored_fills(tree, codes, wanted, guard, *, vertex_limit=60000):
     """Bound the stored polygons shared by all line observations."""
     contours = {layer:[] for layer in wanted}

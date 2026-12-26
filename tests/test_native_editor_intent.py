@@ -2969,6 +2969,33 @@ class ControlledAssistantJob(unittest.TestCase):
                 self.step('inspect',message,snapshot=capture(1))
             self.assertFalse((job/'checked-result.json').exists())
 
+    def test_via_exclusions_follow_the_current_rule_area_without_drilling_authority(self):
+        self.select_test_net()
+        self.operation = native.NET_INFO
+        ask = native.VIA_EXCLUSIONS
+        self.assertFalse(native.local_net_question(ask+' and drill here'))
+        with self.assertRaisesRegex(ValueError,'fresh local'):
+            self.step('prepare',ask)
+        def capture(y=0, tracks='allowed', vias='not_allowed'):
+            zone = f'''(zone (layer "B.Cu")(name "Access")(uuid "83f82807-7544-49e7-ac86-f1371706fe0c")
+                (keepout (tracks {tracks})(vias {vias})(pads allowed)(copperpour allowed)(footprints allowed))
+                (polygon (pts (xy 1.25 {y})(xy 1.75 {y})(xy 1.75 3)(xy 1.25 3))))'''
+            return (self.board[:-1] + b'(version 20260206)(layers(0 "F.Cu" signal)(2 "B.Cu" signal)(25 "Edge.Cuts" user))'
+                    + zone.encode() + b')')
+        for image, expected in ((self.board, 'No board-level rule areas'),
+                                (capture(), '“Access” [B.Cu] · F.Cu from (1.25, 1) to (1.75, 1)'),
+                                (capture(2), 'No straight centre line crosses'),
+                                (capture(1), 'unverified'),
+                                (capture(tracks='not_allowed',vias='allowed'), 'No explicit board via exclusion')):
+            with self.subTest(expected=expected):
+                _,result = self.step('inspect', ask, snapshot=image)
+                decision = result['decision']
+                self.assertIn(expected,decision['summary'])
+                self.assertIn('No drill site approved',decision['summary'])
+                self.assertIsNone(decision['command'])
+                self.assertFalse(decision['requires_editor_approval'])
+                self.assertEqual(result['metrics'],dict(request_count=0,cost_nano_usd=0,transport='local'))
+
     def test_fill_question_reads_current_outer_tracks_locally_and_never_authorizes_changes(self):
         self.select_test_net()
         self.operation = native.NET_INFO

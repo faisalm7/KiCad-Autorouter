@@ -553,6 +553,9 @@ def _run(job, config, document, lane, worker_python, *, stock_cli):
     if spacing is not None and (config['editor'] != 'pcbnew' or not local_net_request(request)):
         raise native_action.SelectionRefusal('Use a fresh local inspection to measure track spacing.')
     fill = request['message'] == native_intent.FILL_REVIEW
+    via_areas = request['message'] == native_intent.VIA_EXCLUSIONS
+    if via_areas and (config['editor'] != 'pcbnew' or not local_net_request(request)):
+        raise native_action.SelectionRefusal('Select one net for a fresh local via restriction check.')
     if fill and (config['editor'] != 'pcbnew' or not local_net_request(request)):
         raise native_action.SelectionRefusal('Select one net for a fresh local fill check.')
     bypass = request['message'] == native_intent.BYPASS_REVIEW
@@ -1178,7 +1181,14 @@ def _run(job, config, document, lane, worker_python, *, stock_cli):
                     highlights=highlights, compare_snapshot=compare_snapshot,
                     pullups=pullup_budget(request['message']), supply_reply=supply_reply,
                     fill_reply=fill_reply, project_fill=fill or request['message'] in ('Inspect the selected net', native_intent.NET_LINKS)))
-                if fill:
+                if via_areas:
+                    from .pcb_route_worker import via_exclusions
+                    summary, rows = via_exclusions(tree, decision['parameters'])
+                    decision['facts'][:0] = [*rows, decision['summary']]
+                    decision['summary'] = (decision['parameters']['net'] + ' · ' + summary
+                                           + '\nBoard areas and straight tracks only. No drill site approved.'
+                                           + ('\n' + ' '.join(highlights) if highlights else ''))
+                elif fill:
                     decision['facts'].insert(0, decision['summary'])
                     net = decision['parameters']['net']
                     detail = ' '.join(fill_reply) or 'No measurement. Check the straight tracks and refill the zones in KiCad.'

@@ -868,6 +868,7 @@ inline std::string TrackQuestion( const std::string& request )
 }
 
 inline constexpr char PCB_FILL_REVIEW[] = "Inspect adjacent zone fill";
+inline constexpr char PCB_VIA_EXCLUSIONS[] = "Inspect via exclusions";
 
 inline constexpr char PCB_BYPASS_REVIEW[] = "Check selected supply bypass";
 
@@ -892,6 +893,7 @@ inline PAD_QUESTION AddressedPadQuestion( const std::string& request )
         { "check the bypass capacitor for ", "", PCB_BYPASS_REVIEW },
         { "how far is the bypass cap from ", "", PCB_BYPASS_REVIEW },
         { "what copper is under the net at ", "", PCB_FILL_REVIEW },
+        { "where are vias blocked on the net at ", "", PCB_VIA_EXCLUSIONS },
         { "check the return path for ", "", PCB_FILL_REVIEW },
         { "show the fill under the net at ", "", PCB_FILL_REVIEW }
     };
@@ -904,6 +906,15 @@ inline PAD_QUESTION AddressedPadQuestion( const std::string& request )
         if( !terminal.empty() ) return { std::move( terminal ), operation };
     }
     return {};
+}
+
+inline bool ViaAreaQuestion( const std::string& request )
+{
+    if( request.size() > 128 ) return false;
+    const auto text = LocalRequestPhrase( request );
+    return text == "inspect via exclusions" || text == "where are vias blocked on this net"
+        || text == "where are vias forbidden on the selected net" || text == "show via keepouts"
+        || text == "check via keepouts on this net" || text == "where can't i put a via on this net";
 }
 
 inline bool FillQuestion( const std::string& request )
@@ -964,7 +975,8 @@ inline bool IsPcbNetInspectionRequest( const std::string& request )
 {
     if( request.size() > 128 ) return false;
     const auto phrase = LocalRequestPhrase( request );
-    if( PcbClassQuestion( request ) || FillQuestion( request ) || BypassQuestion( request ) || !SnapshotQuestion( request ).empty() || !TrackQuestion( request ).empty() ) return true;
+    if( PcbClassQuestion( request ) || FillQuestion( request ) || ViaAreaQuestion( request )
+        || BypassQuestion( request ) || !SnapshotQuestion( request ).empty() || !TrackQuestion( request ).empty() ) return true;
     // Match the whole request. Additional clauses, named nets and edits need their own review.
     for( std::string_view subject : { "this net", "the selected net" } )
     {

@@ -28,6 +28,7 @@ RAIL_SETTING = 'Explain the selected voltage setting'
 NET_LINKS = 'Check selected net assignments'
 PIN_SHEETS = 'Locate selected pad in saved sheets'
 FILL_REVIEW = 'Inspect adjacent zone fill'
+VIA_EXCLUSIONS = 'Inspect via exclusions'
 BYPASS_REVIEW = 'Check selected supply bypass'
 ASSEMBLY_REVIEW = 'Compare saved assembly fields'
 POSITION_SCOPE = 'Check SMD position exclusions'
@@ -2222,7 +2223,7 @@ def dc_target(message):
 
 def local_net_question(message):
     from .component_review import pullup_budget
-    return (message in ('Inspect the selected net', BYPASS_REVIEW, FILL_REVIEW, *SNAPSHOT_QUESTIONS)
+    return (message in ('Inspect the selected net', BYPASS_REVIEW, FILL_REVIEW, VIA_EXCLUSIONS, *SNAPSHOT_QUESTIONS)
             or spacing_target(message) is not None or length_target(message) is not None or dc_target(message) is not None
             or pullup_budget(message) is not None)
 

@@ -782,6 +782,12 @@ int main( int argc, char** argv )
     }
     const auto fill = AddressedPadQuestion( "What copper is under the net at J1.A06?" );
     assert( fill.terminal == "J1.A06" && fill.operation == PCB_FILL_REVIEW );
+    const auto exclusion = AddressedPadQuestion( "Where are vias blocked on the net at J3.8?" );
+    assert( exclusion.terminal == "J3.8" && exclusion.operation == PCB_VIA_EXCLUSIONS );
+    assert( ViaAreaQuestion( "Where can't I put a via on this net?" ) );
+    assert( IsPcbNetInspectionRequest( "Where are vias blocked on this net?" ) );
+    assert( !ViaAreaQuestion( "Show via keepouts and drill here" ) );
+    assert( AddressedPadQuestion( "Where are vias blocked on the net at J3.8 and J4.2?" ).operation.empty() );
     for( const char* bad : { "Check decoupling on this supply", "Check the return path for this net",
                              "Check decoupling for U2.3 or R4.1", "Check decoupling for U3.2 and add C1",
                              "Check decoupling for C1", "Don't check decoupling on U3.1" } )

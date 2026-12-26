@@ -2073,7 +2073,7 @@ private:
     {
         if( m_netReader && wxGetEnv( wxS( "COPPERPATH_NATIVE_COPPER_SNAPSHOT" ), nullptr ) )
             return wxS( "Saved copy · reopen to refresh. Ask “Where does J2.1 go?” or “Check decoupling on U1.3”. "
-                        "On a selected net, try “What copper is under this net?” or “Measure spacing to GND”." );
+                        "Select a net and ask “What copper is under this net?” or “Show via keepouts”." );
         if( m_netReader )
             return wxS( "Select a pad and choose Net details to see paths to other pads. Select a track for widths and layer totals. "
                         "This project exceeds Copperpath’s editing limit. These local readings include unsaved PCB changes." );
@@ -3393,7 +3393,8 @@ private:
                 return;
             }
         }
-        if( !IsSchematic() && m_projectFootprints && ( PcbClassQuestion( request ) || FillQuestion( request ) ) )
+        if( !IsSchematic() && m_projectFootprints && ( PcbClassQuestion( request ) || FillQuestion( request )
+                                                       || ViaAreaQuestion( request ) ) )
         {
             ShowEntryNotice( wxS( "Choose Inspect copper snapshot in Copperpath, select one track or pad and ask again." ) );
             return;
@@ -5154,6 +5155,7 @@ private:
             }
             const auto track = TrackQuestion( message );
             message = !target.empty() ? lookup.operation :
+                      ViaAreaQuestion( message ) ? PCB_VIA_EXCLUSIONS :
                       FillQuestion( message ) ? PCB_FILL_REVIEW :
                       BypassQuestion( message ) ? PCB_BYPASS_REVIEW :
                       !track.empty() ? track : !question.empty() ? question :
@@ -6034,6 +6036,7 @@ private:
                                  : dispatched.at( "message" ).get_ref<const std::string&>().starts_with( "Check length within " ) ? wxS( "Planar length check" )
                                  : !TrackQuestion( dispatched.at( "message" ).get_ref<const std::string&>() ).empty() ? wxS( "Track spacing" )
                                  : dispatched.at( "message" ) == PCB_FILL_REVIEW ? wxS( "Adjacent fill · selected net" )
+                                 : dispatched.at( "message" ) == PCB_VIA_EXCLUSIONS ? wxS( "Via keepouts · selected net" )
                                  : dispatched.at( "message" ) == PCB_BYPASS_REVIEW ? wxS( "Bypass geometry · PCB only" )
                                  : dispatched.at( "message" ) == PCB_RAIL_SETTING ? wxS( "Saved voltage setting" )
                                  : dispatched.at( "message" ) == PCB_SHEET_LINKS ? wxS( "Project links · saved sheets" )
