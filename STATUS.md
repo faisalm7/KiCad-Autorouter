@@ -1,5 +1,7 @@
 # Current state
 
+[Selected routing classes](evidence/native-selected-rules-001.json) · Source worker handled either side of a two-class clearance test. Seven archived assignments verified. The original 555 pour is still excluded. Owned 0.4 mm B.Cu preview needs native checks. No new editor build while macOS pressure is at warning level.
+
 [Input resistor choices](evidence/native-buffer-target-001.json) · Three comparisons on existing ML-HPA4 exports, two explicit refusals and one stale context held. The short schematic edit request is separate, in source only. Existing literal worker passed. C++ compilation remains held by host memory pressure.
 
 [Direct feedback](evidence/native-buffer-review-001.json) · The saved map worker distinguished a follower from the attenuator feeding it in three audio channels. The DAC output refused. Preserved 61 warnings and four disabled checks. Replay of existing KiCad reports, installed check pending.

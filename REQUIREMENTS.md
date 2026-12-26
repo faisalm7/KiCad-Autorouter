@@ -1,5 +1,7 @@
 # Requirements and release gates
 
+[Scope of a selected gap](evidence/native-selected-rules-001.json) · Match all native routing classes and parameter owners to the saved project and both drawings. Keep prior eligibility for other operations. Reject a changed board or selection before using previous current or sheet resistance.
+
 [From target to review](evidence/native-buffer-target-001.json) · Source comparison preserves the original resistor choice and explicitly fixes the other components. An ideal estimate cannot authorize editing. Independently bind a short resistor request to the current selection, marking, active drawing and project before the existing preview, acceptance and Undo checks. New native controls pending.
 
 [Amplifier review](evidence/native-buffer-review-001.json) · Require verified signed input and output roles, direct feedback, exact passive branches, a supported ERC report and explicit ideal boundaries before estimating the DC slope. Never claim actual gain, device identity or safe operation from that calculation.

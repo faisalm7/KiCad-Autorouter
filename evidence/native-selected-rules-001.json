@@ -1,0 +1,61 @@
+{
+  "dc": {
+    "drop_mV": [
+      2,
+      3,
+      3.6
+    ],
+    "editor": "pending compiled revision and stale-selection controls",
+    "model_calls": 0,
+    "scope": "Local worker, controlled two-segment trace. First inputs 0.2 A and 0.5 mOhm/sq. Then 0.3 A and finally 0.6 mOhm/sq."
+  },
+  "routing": {
+    "conditions": "One pad/track gap. Default and one additional class. Complete, literal assignments checked against native heads and parameter parents. No new via, zone, tuning, custom rule or pair support.",
+    "controlled": "Opposite assignments across a blocking 0.3 mm track. Widths 0.2 and 0.4 mm respectively. Both preserve 0.45 mm obstacle clearance. Missing/extra, changed, malformed, inherited and conflicting rule observations refused. Controlled stock blocker remains a refusal.",
+    "pending": "Build and linked controls on 10.0.8, fresh native DRC/parity, visual review, stale state, application, native Undo and independent readback. Memory pressure level 2 prevented native dispatch.",
+    "prior": "Initial fixture retained the second class across iterations and errored. Each controlled case now rebuilds its class table.",
+    "reconciliation": "The historical transport removed exactly two generated polygons. Its own pinned 10.0.7 checker verified the archived class rows. The current default tool selection rejected that older version. The original 555 board retains its two-layer pour and remains outside this native editor operation.",
+    "rehearsal": {
+      "controlled": "Owned Branch variant, 13 existing segments, 0.4 mm selected class on B.Cu. Prior source report reused only for geometry.",
+      "project_sha256": "85953b2d3d06b0dcacc3e741ae3cd6202636e1be0bce949972c1645fc1be43e6",
+      "segment": {
+        "end": [
+          33000000,
+          27000000
+        ],
+        "layer": "B.Cu",
+        "start": [
+          28000000,
+          27000000
+        ],
+        "uuid": "1fdcd313-a8a5-56dc-bbcb-8f874bc3dfcf",
+        "width": 400000
+      }
+    },
+    "replay": {
+      "classes": {
+        "Default": [
+          250000,
+          200000,
+          2147483647
+        ],
+        "Power": [
+          500000,
+          200000,
+          0
+        ]
+      },
+      "held": "Boards with zones, rule areas, net ties or active teardrops need the saved-project workflow.",
+      "input": "96edf07e0772de603b430be821aaae244c7ed8861bef4d5dd1010e6e6c66a482",
+      "net_count": 7,
+      "pin": "440ea9f33d282bbbaf0182746dea3072ad243f4ba2373471cdaf2ab6cea45366",
+      "rules_checked": 7,
+      "task": "5eecf96126275d8edc306823fb5530b1226a02f571621b1325994da99d9bfe54",
+      "version": "10.0.7"
+    },
+    "replay_source": "product-native-named-class-probe-001.json"
+  },
+  "routing_commit": "f4e41ccbec7bff00065f4d20bd2a54fd3c48cf37",
+  "scope": "Development. Source worker and historical replay only. No new model, native DRC, approval, delivery or installed result.",
+  "trace_commit": "1785691f2d0a589edf7f6b13d133a5cbcd93f978"
+}
