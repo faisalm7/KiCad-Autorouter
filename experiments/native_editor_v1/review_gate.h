@@ -26,10 +26,14 @@ inline std::pair<std::string, std::string> pendingSavedPcbRequest;
 
 // Only local Net details gets the detached PCB reader's input bound.
 inline constexpr size_t NET_READING_BYTES = 4 * 1024 * 1024;
-inline std::string Sha256Hex( const std::string& aBytes, bool aNetReading = false )
+// Only canonical, installation-relative library inputs get the stock library bound.
+inline constexpr size_t STOCK_LIBRARY_BYTES = 32 * 1024 * 1024;
+enum class HASH_INPUT { DOCUMENT, NET_READING, STOCK_LIBRARY };
+inline std::string BoundedSha256( const std::string& aBytes, HASH_INPUT input )
 {
 #if defined( __APPLE__ )
-    if( aBytes.size() > ( aNetReading ? NET_READING_BYTES : 2 * 1024 * 1024 ) )
+    if( aBytes.size() > ( input == HASH_INPUT::STOCK_LIBRARY ? STOCK_LIBRARY_BYTES :
+                          input == HASH_INPUT::NET_READING ? NET_READING_BYTES : 2 * 1024 * 1024 ) )
         return {};
 
     unsigned char hash[CC_SHA256_DIGEST_LENGTH];
@@ -44,9 +48,14 @@ inline std::string Sha256Hex( const std::string& aBytes, bool aNetReading = fals
     return result;
 #else
     (void) aBytes;
-    (void) aNetReading;
+    (void) input;
     return {};
 #endif
+}
+
+inline std::string Sha256Hex( const std::string& aBytes, bool aNetReading = false )
+{
+    return BoundedSha256( aBytes, aNetReading ? HASH_INPUT::NET_READING : HASH_INPUT::DOCUMENT );
 }
 
 inline bool DigestMatches( const std::string& aBytes, const std::string& aDigest )
@@ -1191,6 +1200,42 @@ inline bool IsIndicatorRequest( const std::string& request )
     return request.rfind( "Indicator ", 0 ) == 0;
 }
 
+// This literal local operation never comes from a model or a prior reading.
+// Do not run its case-sensitive markings through LocalRequestPhrase.
+inline bool IsResistorChange( const std::string& text )
+{
+    return text.starts_with( "Change R" ) || text.starts_with( "change R" )
+        || text.starts_with( "Set R" ) || text.starts_with( "set R" );
+}
+
+struct RESISTOR_CHANGE
+{
+    std::string selection, reference, symbol, previous, proposed, sourceHash, candidateHash, resultHash;
+
+    bool Matches( const REVISION& state ) const
+    {
+        const auto marking = []( const std::string& value ){
+            const auto unit = value.find_first_of( "RkKM" );
+            const auto first = value.find_first_not_of( "0123456789" );
+            if( unit == value.npos || !first || first > 6 || value.find_first_of( "123456789" ) == value.npos )
+                return false;
+            if( first == unit )
+                return value.size() - unit <= 5 && value.find_first_not_of( "0123456789", unit + 1 ) == value.npos;
+            return value[first] == '.' && unit > first + 1 && unit - first <= 5 && unit + 1 == value.size()
+                && value.find_first_not_of( "0123456789", first + 1 ) == unit;
+        };
+        const auto& text = state.request;
+        return IsResistorChange( text ) && reference.size() >= 2 && reference.size() <= 7
+            && reference.front() == 'R' && reference[1] != '0'
+            && reference.find_first_not_of( "0123456789", 1 ) == reference.npos
+            && marking( previous ) && marking( proposed ) && proposed.size() <= previous.size()
+            && previous != proposed && symbol.size() == 36 && !selection.empty() && selection == state.selection
+            && text.substr( text.find( ' ' ) + 1 ) == reference + " from " + previous + " to " + proposed
+            && DigestMatches( state.live, sourceHash ) && candidateHash.size() == 64
+            && candidateHash != sourceHash && resultHash.size() == 64;
+    }
+};
+
 struct INDICATOR
 {
     std::string selection;
@@ -1217,7 +1262,7 @@ struct FOOTPRINT_TRANSFER
     std::string selection, sourceHash, candidateHash, receipt, resultHash;
 };
 
-using EDIT = std::variant<MOVE, ROUTE, INDICATOR, FOOTPRINT_TRANSFER>;
+using EDIT = std::variant<MOVE, ROUTE, INDICATOR, FOOTPRINT_TRANSFER, RESISTOR_CHANGE>;
 
 // All transitions run on the editor thread. A detached worker has only its
 // ticket and can return findings. The UI supplies the current revision again
@@ -1249,9 +1294,11 @@ public:
         const auto* route = std::get_if<ROUTE>( &aChecked );
         const auto* circuit = std::get_if<INDICATOR>( &aChecked );
         const auto* transfer = std::get_if<FOOTPRINT_TRANSFER>( &aChecked );
+        const auto* resistor = std::get_if<RESISTOR_CHANGE>( &aChecked );
         const bool indicatorRequest = IsIndicatorRequest( aNow.request );
         const bool footprintRequest = IsFootprintTransferRequest( aNow.request );
-        const bool eligible = ( move && !routeRequest && !indicatorRequest && !footprintRequest && aNow.request != PCB_FABRICATION
+        const bool eligible = ( resistor && resistor->Matches( aNow ) )
+                              || ( move && !IsResistorChange( aNow.request ) && !routeRequest && !indicatorRequest && !footprintRequest && aNow.request != PCB_FABRICATION
                                 && !IsSheetCheck( aNow.request ) && !IsPcbSelectionInspection( aNow.request )
                                 && PadComparisonRequest( aNow.request ) == PAD_COMPARISON_REQUEST::OTHER
                                 && move->selection == aNow.selection && move->FitsRequest( aNow.request ) )

@@ -650,6 +650,51 @@ inline std::optional<std::string> ReadSchematicSheet( SCH_EDIT_FRAME& aFrame )
     return std::nullopt;
 }
 
+template<class CHANGE, class VERIFY>
+inline APPLY_RESULT CommitSchematicField( SCH_EDIT_FRAME& aFrame, SCH_SYMBOL* symbol, SCH_SCREEN* screen,
+        std::unique_ptr<SCH_SYMBOL> image, const CHECKED_PCB& aChecked, const wxString& description,
+        CHANGE mutate, VERIFY matches )
+{
+    const int undo = aFrame.GetUndoCommandCount(), redo = aFrame.GetRedoCommandCount();
+    bool pushing = false;
+    SCH_COMMIT commit( &aFrame );
+    commit.Modified( symbol, image.get(), screen );
+    if( commit.Empty() )
+        return APPLY_RESULT::REFUSED;
+    image.release(); // Native commit owns exactly the inspected preimage.
+    try
+    {
+        mutate();
+        if( matches( aChecked.after ) )
+        {
+            pushing = true;
+            commit.Push( description );
+            const int limit = aFrame.GetMaxUndoItems();
+            const int expectedUndo = limit > 0 && undo >= limit ? limit : undo + 1;
+            return matches( aChecked.after ) && aFrame.GetUndoCommandCount() == expectedUndo
+                   && aFrame.GetRedoCommandCount() == 0 && aFrame.GetUndoActionDescription() == description
+                   ? APPLY_RESULT::VERIFIED : APPLY_RESULT::UNCERTAIN;
+        }
+    }
+    catch( ... )
+    {
+        if( pushing )
+            return APPLY_RESULT::UNCERTAIN;
+    }
+    // A private staged edit has not entered history. Revert using the intact native
+    // image and prove recovery from newly resolved live bytes and the original history depth.
+    try
+    {
+        commit.Revert();
+        return matches( aChecked.before ) && aFrame.GetUndoCommandCount() == undo
+               && aFrame.GetRedoCommandCount() == redo ? APPLY_RESULT::REFUSED : APPLY_RESULT::UNCERTAIN;
+    }
+    catch( ... )
+    {
+        return APPLY_RESULT::UNCERTAIN;
+    }
+}
+
 inline APPLY_RESULT ApplySchematicMove( SCH_EDIT_FRAME& aFrame, const MOVE& aMove,
                                         const PCB_CAPTURE& aCaptured, const CHECKED_PCB& aChecked )
 {
@@ -662,7 +707,6 @@ inline APPLY_RESULT ApplySchematicMove( SCH_EDIT_FRAME& aFrame, const MOVE& aMov
         || aChecked.after.empty() || aChecked.after.size() > FILE_LIMIT )
         return APPLY_RESULT::REFUSED;
 
-    bool pushing = false;
     try
     {
         auto fresh = CaptureSchematicMove( aFrame, aCaptured.revision.request );
@@ -689,48 +733,13 @@ inline APPLY_RESULT ApplySchematicMove( SCH_EDIT_FRAME& aFrame, const MOVE& aMov
             return state && state->revision.document == aCaptured.revision.document
                    && state->revision.saved == aCaptured.revision.saved && state->revision.live == expected;
         };
-        const int undo = aFrame.GetUndoCommandCount(), redo = aFrame.GetRedoCommandCount();
-        const wxString description = wxS( "Copperpath checked Reference field move" );
-        SCH_COMMIT commit( &aFrame );
-        commit.Modified( target->symbol, image.get(), root->screen );
-        if( commit.Empty() )
-            return APPLY_RESULT::REFUSED;
-        image.release(); // Native commit owns exactly the inspected preimage.
-        try
-        {
-            target->reference->SetPosition( VECTOR2I( aMove.to[0], aMove.to[1] ) );
-            if( matches( aChecked.after ) )
-            {
-                pushing = true;
-                commit.Push( description );
-                const int limit = aFrame.GetMaxUndoItems();
-                const int expectedUndo = limit > 0 && undo >= limit ? limit : undo + 1;
-                return matches( aChecked.after ) && aFrame.GetUndoCommandCount() == expectedUndo
-                       && aFrame.GetRedoCommandCount() == 0 && aFrame.GetUndoActionDescription() == description
-                       ? APPLY_RESULT::VERIFIED : APPLY_RESULT::UNCERTAIN;
-            }
-        }
-        catch( ... )
-        {
-            if( pushing )
-                return APPLY_RESULT::UNCERTAIN;
-        }
-        // A private staged edit has not entered history. Revert using the intact native
-        // image and prove recovery from newly resolved live bytes and the original history depth.
-        try
-        {
-            commit.Revert();
-            return matches( aChecked.before ) && aFrame.GetUndoCommandCount() == undo
-                   && aFrame.GetRedoCommandCount() == redo ? APPLY_RESULT::REFUSED : APPLY_RESULT::UNCERTAIN;
-        }
-        catch( ... )
-        {
-            return APPLY_RESULT::UNCERTAIN;
-        }
+        return CommitSchematicField( aFrame, target->symbol, root->screen, std::move( image ), aChecked,
+                wxS( "Copperpath checked Reference field move" ),
+                [&]{ target->reference->SetPosition( VECTOR2I( aMove.to[0], aMove.to[1] ) ); }, matches );
     }
     catch( ... )
     {
-        return pushing ? APPLY_RESULT::UNCERTAIN : APPLY_RESULT::REFUSED;
+        return APPLY_RESULT::REFUSED;
     }
 }
 } // namespace COPPERPATH_NATIVE

@@ -540,8 +540,46 @@ static void CheckMeasuredGap()
     assert( blocked( valid, proof ) );
 }
 
+static void CheckNominalRevision()
+{
+    const std::string uuid = "9d76d7a3-fe46-46f6-9034-92db49de310a";
+    REVISION state{ "sheet", "id@pin", "original", "saved project", "Change R28 from 4.7k to 2k2" };
+    RESISTOR_CHANGE change{ state.selection, "R28", uuid, "4.7k", "2k2", Sha256Hex( state.live ),
+                            Sha256Hex( "candidate" ), Sha256Hex( "report" ) };
+    REVIEW_GATE gate;
+    auto begin = [&] { const auto ticket = gate.Begin( state ); assert( gate.Receive( ticket, state, change ) ); };
+    begin();
+    const auto approved = gate.ApproveEdit( state );
+    assert( approved && std::holds_alternative<RESISTOR_CHANGE>( *approved ) );
+    assert( !gate.ApproveEdit( state ) );
+    for( auto field : { &REVISION::live, &REVISION::saved, &REVISION::selection,
+                        &REVISION::request, &REVISION::document } )
+    {
+        begin();
+        auto stale = state;
+        stale.*field += "!";
+        assert( !gate.ApproveEdit( stale ) && !gate.ApproveEdit( state ) );
+    }
+    begin();
+    gate.Invalidate();
+    assert( !gate.ApproveEdit( state ) );
+    for( const auto& text : { "Change R29 from 4.7k to 2k2", "Change R28 from 4.7k to 2M2",
+                              "Do not change R28 from 4.7k to 2k2", "Change R28 from 4.7k to 2k2 and route" } )
+    {
+        auto wrong = state;
+        wrong.request = text;
+        const auto ticket = gate.Begin( wrong );
+        assert( !gate.Receive( ticket, wrong, change ) && !gate.ApproveEdit( wrong ) );
+    }
+}
+
 int main( int argc, char** argv )
 {
+    const std::string library( 2417475, 'x' );
+    assert( Sha256Hex( library ).empty() );
+    assert( BoundedSha256( library, HASH_INPUT::STOCK_LIBRARY ) == Sha256Hex( library, true ) );
+    assert( BoundedSha256( library, HASH_INPUT::STOCK_LIBRARY ).size() == 64 );
+    CheckNominalRevision();
     assert( AddressedPadQuestion( "Where does J3.1 go on the schematic?" ) == "J3.1" );
     assert( AddressedPadQuestion( "Where does J2.1 go?" ) == "J2.1" );
     assert( AddressedPadQuestion( "Which sheet is U11 pin 01 on?" ) == "U11.01" );

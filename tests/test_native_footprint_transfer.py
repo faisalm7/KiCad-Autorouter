@@ -683,6 +683,41 @@ class SavedResistorValue(unittest.TestCase):
         self.assertEqual(candidate, raw.replace('(property "Value" "5K1"', '(property "Value" "4K7"').encode())
         self.assertEqual(candidate.count(b'\n'), raw.count('\n'))
 
+    def test_selected_value_changes_one_literal_and_requires_the_original_marking(self):
+        import json
+        from experiments.native_editor_v1 import schematic_indicator as op
+        tree = sexpr.parse(self.raw_sheet.decode())
+        symbol, = (part for part in sexpr.children(tree, 'symbol') if transfer.single(part,'lib_id') == 'Device:R')
+        selection = op.object_id(tree) + '@' + op.sha(json.dumps([op.object_id(symbol)]).encode())
+        command = 'Change R1 from 4K7 to 2k2'
+        def review(raw=self.raw_sheet, message=command, target=selection):
+            return op.resistor_revision(raw, self.sheet, message, target)
+        after, change = review()
+        self.assertEqual(after, self.raw_sheet.replace(b'"4K7"', b'"2k2"'))
+        self.assertEqual((change['old_ohms'],change['new_ohms']), ('4700','2200'))
+        value, = (row for row in sexpr.children(symbol, 'property') if row[1] == '"Value"')
+        value.remove(sexpr.one(value, 'effects'))
+        default = sexpr.dump(tree).encode()
+        self.assertEqual(review(default)[0], default.replace(b'"4K7"', b'"2k2"'))
+        for before, new, expected in (('4.7k','2.2k','2200'), ('4K7','1M2','1200000'), ('4K7','R10',None)):
+            if expected:
+                self.assertEqual(review(self.raw_sheet.replace(b'4K7', before.encode()),
+                    f'Set R1 from {before} to {new}')[1]['new_ohms'], expected)
+            else:
+                with self.assertRaises(ValueError):
+                    review(message=f'Set R1 from {before} to {new}')
+        for text in ['Do not ' + command, command + ' if approved', command.replace('4K7','4k7'),
+                     command.replace('R1','R2'), *(command.replace('2k2', v) for v in
+                        ('0R','2m2','220','5.1k','4k7','4K7','1e3','2K2 1%'))]:
+            with self.subTest(text=text), self.assertRaises(ValueError):
+                review(message=text)
+        with self.assertRaises(ValueError):
+            review(target=selection+'x')
+        for raw in (self.specified, self.raw_sheet.replace(b'"4K7"', b'"4K7" (hide yes)'),
+                    self.raw_sheet.replace(b'(dnp no)', b'(dnp yes)')):
+            with self.assertRaises(ValueError):
+                review(raw)
+
     def test_passive_value_requires_a_consistent_package_and_clean_sheet_for_added_sizes(self):
         for body, supported in [('0402_1005Metric',True), ('0805_2012Metric',True), ('1206_3216Metric',True),
                                 ('0805_1608Metric',False), ('0402_1005Metric_Pad0.72x0.64mm_HandSolder',False)]:

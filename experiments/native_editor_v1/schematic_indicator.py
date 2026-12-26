@@ -938,17 +938,20 @@ def _read_installed_block(path):
         raise native_action.SelectionRefusal(BLOCK_RECOVERY) from error
 
 
-def check_indicator(job, config, document, cli, lane, block_path):
-    from experiments.native_editor_v1.installed_worker import schematic_files
-
+def _sheet_job(job, document, expected):
     job, document = map(provenance.canonical, (job, document))
     for path in (job, job.parent, job.parents[1]):
         worker.private_dir(path)
     require(job.parent.name == 'native-jobs' and re.fullmatch(r'[a-f0-9]{32}', job.name)
             and document.parent == job.parents[1]/'inspection',
-            'Reopen the intended schematic in Copperpath Editors before checking an indicator.')
-    require(set(os.listdir(job)) == INPUTS, 'A new indicator check requires exactly one captured sheet, proposal and request.')
-    block = _read_installed_block(block_path)
+            'Reopen the intended schematic in Copperpath Editors before checking the change.')
+    require(set(os.listdir(job)) == expected, 'Start a fresh check from the active sheet.')
+    return job, document
+
+
+def _sheet_inputs(job, document, config):
+    from experiments.native_editor_v1.installed_worker import schematic_files
+
     def source_files():
         files = schematic_files(document)
         prl = document.with_suffix('.kicad_prl').name
@@ -957,12 +960,19 @@ def check_indicator(job, config, document, cli, lane, block_path):
         return files
     files = source_files()
     pins = {name: sha(raw) for name, raw in files.items()}
-    require(pins == config['saved_sha256'], 'The protected schematic project changed. Reopen it before inserting a circuit.')
+    require(pins == config['saved_sha256'], 'The protected schematic project changed. Reopen it before reviewing changes.')
     board = files.get(document.with_suffix('.kicad_pcb').name)
-    board_issue = first_board_issue(document, files) if board is None else None
     request_raw = provenance.read_bytes(job/'request.json', 32*1024)
     request = json.loads(request_raw, object_pairs_hook=provenance._strict_object)
     before = provenance.read_bytes(job/'snapshot.kicad_sch', worker.SHEET_LIMIT)
+    return source_files, files, pins, board, request_raw, request, before
+
+
+def check_indicator(job, config, document, cli, lane, block_path):
+    job, document = _sheet_job(job, document, INPUTS)
+    block = _read_installed_block(block_path)
+    source_files, files, pins, board, request_raw, request, before = _sheet_inputs(job, document, config)
+    board_issue = first_board_issue(document, files) if board is None else None
     candidate = provenance.read_bytes(job/'proposed.kicad_sch', worker.SHEET_LIMIT)
     plan, electrical = verify_candidate(before, candidate, request, block, document)
     require(request['context']['saved_sha256'] == pins, 'The checked project sidecars have changed.')
@@ -1047,6 +1057,169 @@ def check_indicator(job, config, document, cli, lane, block_path):
                 issue = first_board_issue(document, files)
             if issue:
                 payload = write_result(out, dict(status='unverified', guidance=issue), issue, issue)
+            current()
+            os.link(out.name, job/'checked-result.json', follow_symlinks=False)
+    return sha(payload)
+
+
+# A literal nominal change is distinct from sizing a resistor for a specified load.
+# Keep the units case-sensitive. In particular "m" is never normalized to "M".
+RESISTOR_CHANGE = 'schematic.resistor.value'
+_MARKING = r'[0-9]{1,6}(?:[RkKM][0-9]{0,4}|\.[0-9]{1,4}[RkKM])'
+_CHANGE = re.compile(r'(?:Change|change|Set|set) (R[1-9][0-9]{0,5}) from (' + _MARKING + ') to (' + _MARKING + ')')
+_CHANGE_HELP = 'Select one resistor and use its exact marking, for example “Change R1 from 4k7 to 2k2”.'
+_CHANGE_PCB = 'Check the saved PCB first. All parts, values, symbol links and pad nets must match this sheet.'
+_CHANGE_PART = ('Use a plain stock chip resistor with a visible value and no part specification or operating notes. '
+                'Review any rating, tolerance or assembly requirements in KiCad.')
+
+
+def resistor_revision(before, document, instruction, selection):
+    """Patch only the selected literal, preserving KiCad's exact serialization for Undo/readback."""
+    from . import component_review, footprint_transfer as transfer
+    match = _CHANGE.fullmatch(instruction)
+    require(match and 0 < len(before) <= worker.SHEET_LIMIT, _CHANGE_HELP)
+    ref, old, new = match.groups()
+    a, b = map(component_review._ohms, (old, new))
+    require(a and b and a != b and len(new) <= len(old),
+            'Use two different positive resistor values. Keep the new marking within the existing label length.')
+    tree = fields._tree(before, 'live schematic', 'kicad_sch')
+    root = object_id(tree)
+    _, models, _ = transfer.sheet_parts(before, document)
+    part = models.get(ref)
+    require(part and part['lib_id'] == 'Device:R' and not part['alias'] and not part['ids']
+            and set(part['units']) == {1}, RESISTOR_SELECTION)
+    uid = part['units'][1]['uuid']
+    require(selection == root + '@' + sha(json.dumps([uid]).encode()), 'Select the resistor named in the change.')
+    items, _, _ = members(tree, inspect_junctions=True)
+    symbol = items[uid]
+    props = fields._properties(symbol)
+    require(props.get('Reference') == ref and props.get('Value') == old,
+            'The old marking does not match the selected resistor. Check its current Value.')
+    require(b'${' not in before and b'@{' not in before,
+            'Review text variables and cross-references in KiCad before changing a value.')
+    require(transfer._generic_passive_fields(props, 'Device:R') and 'Effective tolerance' not in props
+            and props.get('Footprint') in transfer.RESISTOR_BODIES
+            and not sexpr.children(symbol, 'variant') and not sexpr.children(tree, 'text')
+            and all(sexpr.one(symbol, k) == [k, v] for k, v in (
+                ('dnp','no'), ('in_bom','yes'), ('on_board','yes'), ('exclude_from_sim','no'))), _CHANGE_PART)
+    value, = (p for p in sexpr.children(symbol, 'property') if sexpr.unquote(p[1]) == 'Value')
+    require(not sexpr.children(value, 'hide') and not sexpr.children(sexpr.one(value,'effects', []), 'hide')
+            and value[2] == json.dumps(old), _CHANGE_PART)
+    # Locate the atom by ordinal, not a global text substitution. Compare the
+    # entire tree after patching, even if the same marking occurs elsewhere.
+    text = before.decode()
+    def atoms(node):
+        for child in node:
+            if isinstance(child, list):
+                yield from atoms(child)
+            else:
+                yield node, child
+    tokens = (m for m in sexpr.TOKEN.finditer(text) if m[0] not in ('(', ')')
+              and not m[0].isspace() and not m[0].startswith(';'))
+    for (parent, atom), token in zip(atoms(tree), tokens):
+        require(atom == token[0], _CHANGE_HELP)
+        if parent is value and atom == value[2]:
+            value[2] = json.dumps(new)
+            candidate = (text[:token.start()] + value[2] + text[token.end():]).encode()
+            require(sexpr.parse(candidate.decode()) == tree, _CHANGE_HELP)
+            return candidate, dict(reference=ref, symbol_uuid=uid, old=old, new=new,
+                                   old_ohms=str(a), new_ohms=str(b), selection=selection)
+    raise native_action.SelectionRefusal(_CHANGE_HELP)
+
+
+def _revision_observation(raw, source, netlist, erc):
+    from . import footprint_transfer as transfer
+    root, instances, parts = _sheet_components(raw, source)
+    return dict(parts=transfer.observations(netlist, source, parts, instances),
+                erc=reference.read_erc(source, erc, '/' + root))
+
+
+def _revision_pair(old, new, plan, files, document, candidate):
+    from . import component_review, footprint_transfer as transfer
+    ref = plan['reference']
+    expected = old['parts']
+    part = expected[ref]
+    require(part['path'] == '/' + plan['symbol_uuid'] and part['value'] == plan['old']
+            and set(part['pads']) == {'1','2'} and new['parts'] == {
+                **expected, ref: {**part, 'value': plan['new']}}, RESISTOR_GRAPH)
+    counts, findings = worker.describe_erc(new['erc'])
+    require(old['erc'] == new['erc'] and not any(counts[k] for k in ('error','warning','exclusion')),
+            'Review electrical findings in KiCad before changing the value. The schematic is unchanged.')
+    disabled = [r['key'] for r in new['erc']['ignored_checks']]
+    require(not {'lib_symbol_issues', 'lib_symbol_mismatch'}.intersection(disabled),
+            'Enable symbol library checks in KiCad before changing this value.')
+    board_name = document.with_suffix('.kicad_pcb').name
+    require(board_name in files, _CHANGE_PCB)
+    board = fields._tree(files[board_name], 'saved PCB', 'kicad_pcb')
+    differences, fps = transfer.census(board, expected)
+    require(not any(v for k, v in differences.items() if k != 'retained_labels'), _CHANGE_PCB)
+    pads = {sexpr.unquote(p[1]): p for p in sexpr.children(fps[ref], 'pad')}
+    links = [part['pads'][i]['net'] for i in ('1','2')]
+    require(all(links) and links[0] != links[1] and all(
+        len(net) <= 80 and net.isprintable() and len([1 for other in expected.values()
+            for pin in other['pads'].values() if pin['net'] == net]) > 1 for net in links), RESISTOR_GRAPH)
+    reading = transfer.compare_selected_pad(board, new['parts'], object_id(pads['1']), links[0])
+    reading.update(schema='copperpath.pad-schematic/1', errors=0, warnings=0, exclusions=0, disabled_erc=disabled)
+    transfer.qualify_passive_value(reading, board, new['parts'], {**files, document.name:candidate}, board_name)
+    require(reading['schema'] == 'copperpath.pad-schematic/2', _CHANGE_PART)
+    _, models, _ = transfer.sheet_parts(candidate, document)
+    definitions = sexpr.one(sexpr.parse(candidate.decode()), 'lib_symbols')
+    libraries = {sexpr.unquote(lib[1]):lib for lib in sexpr.children(definitions,'symbol')}
+    effect = component_review.resistor_revision_effect(expected, models, libraries, ref, plan['new'])
+    return dict(summary=f"{ref} · {plan['old']} → {plan['new']} · schematic only",
+                details=(f"Unchanged connections · pin 1 {links[0]} · pin 2 {links[1]}\n"
+                         f"Nominal resistance · {plan['old_ohms']} → {plan['new_ohms']} Ω\n"
+                         f"Same footprint · {part['library']}\n"
+                         f"{effect}\n"
+                         "Confirm the rating and circuit behavior. The saved PCB still carries the old marking. "
+                         "Check the value separately on the PCB after saving.\n\n" + findings['details']))
+
+
+def check_resistor_change(job, config, document, cli, lane):
+    """Return evidence for a single explicit nominal change. No schematic or PCB write authority."""
+    job, document = _sheet_job(job, document, INPUTS - {'proposed.kicad_sch'})
+    source_files, files, pins, board, request_raw, request, before = _sheet_inputs(job, document, config)
+    ctx = request['context']
+    require(board and set(request) == {'schema','request','context'}
+            and request['schema'] == 'copperpath.editor-request/1' and ctx.get('operation') == RESISTOR_CHANGE
+            and ctx.get('document') == str(document) and ctx.get('project') == document.stem
+            and re.fullmatch(re.escape(str(document)) + r'@[1-9][0-9]{0,19}', str(ctx.get('instance')))
+            and ctx.get('revision_sha256') == sha(before) and ctx.get('saved_sha256') == pins,
+            'Select the resistor on the current root sheet of a saved PCB project.')
+    candidate, plan = resistor_revision(before, document, request['request'], ctx['selection'])
+    require(ctx['selected_ids'] == [plan['symbol_uuid']] and ctx['sheet_uuid'] == plan['selection'].split('@')[0]
+            and object_id(fields._tree(files[document.name], 'saved sheet', 'kicad_sch')) == ctx['sheet_uuid'],
+            'The selected part or sheet changed. Check the current selection before continuing.')
+
+    def current():
+        require(not os.path.lexists(job/'cancel'), 'The value check was cancelled.')
+        require(source_files() == files and provenance.read_bytes(job/'snapshot.kicad_sch', worker.SHEET_LIMIT) == before
+                and provenance.read_bytes(job/'request.json', 32*1024) == request_raw,
+                'The captured design or the request changed. Review the new value again.')
+
+    with resources.review_lane(job, lane, lambda: resources.measure(job.parents[1])):
+        current()
+        tools = worker.signed_tools(cli)
+        support = cli.parents[1]/'SharedSupport'
+        tables, paths, libraries = pcb_label_validation._resource_files(support, board, before, document.stem)
+        resources_used = {**libraries, **{'template/'+name:sha(raw) for name,raw in tables.items()}}
+        findings = {}
+        def verify(old, new):
+            findings.update(_revision_pair(old, new, plan, files, document, candidate))
+        native = worker._native(job/'native', files, before, candidate, current, cli=cli, installed_profile=True,
+                                sheet_name=document.name, observe=_revision_observation, verify_pair=verify)
+        payload = worker._json(dict(schema=1, status='checked', request=request, request_sha256=sha(request_raw),
+                    candidate=candidate.decode(), snapshot_sha256=sha(before), checked_before_sha256=sha(before),
+                    checked_candidate_sha256=sha(candidate), plan=plan, findings=findings, native=native,
+                    library_files_sha256=resources_used, tool_sha256=tools))
+        require(len(payload) <= worker.OUTPUT_LIMIT, 'This value review exceeds the editor limit.')
+        with tempfile.NamedTemporaryFile(dir=job, prefix='pending-result-') as out:
+            out.write(payload)
+            out.flush()
+            require(worker.tool_identity(cli) == tools
+                    and all((support/k == paths.get(k, support/k)) and
+                            provenance.file_digest(support/k, pcb_label_validation.LIBRARY_LIMIT)[0] == pin
+                            for k,pin in resources_used.items()), 'The installed libraries or checks changed.')
             current()
             os.link(out.name, job/'checked-result.json', follow_symlinks=False)
     return sha(payload)

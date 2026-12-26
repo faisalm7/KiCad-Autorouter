@@ -612,12 +612,13 @@ inline std::optional<PCB_CAPTURE> CaptureSchematicIndicator( SCH_EDIT_FRAME& fra
     try
     {
         auto root=Root(frame);
+        const bool nominal = IsResistorChange( request );
         const bool resistorRequest = request == INSPECT_RESISTOR;
         const bool electrical = request == SHEET_CHECK;
-        const bool inspecting = resistorRequest || electrical || request == INSPECT;
+        const bool inspecting = nominal || resistorRequest || electrical || request == INSPECT;
         auto* tool = frame.GetToolManager()->GetTool<SCH_SELECTION_TOOL>();
         const auto resistor = inspecting && !electrical && tool ? SelectedResistor( *tool ) : wxString();
-        Require( !resistorRequest || !resistor.empty(), "Select one resistor body on the current sheet." );
+        Require( !( nominal || resistorRequest ) || !resistor.empty(), "Select one resistor body on the current sheet." );
         bool inspectionOnly = electrical;
         auto saved = Saved( root, frame, resistorRequest || electrical ? &inspectionOnly : nullptr );
         auto live = inspectionOnly ? std::optional<std::string>{} : SheetBytes( frame.Schematic(), root );
@@ -631,7 +632,7 @@ inline std::optional<PCB_CAPTURE> CaptureSchematicIndicator( SCH_EDIT_FRAME& fra
         }
         Require( live.has_value(), "This operation supports a small flat sheet with ordinary single-unit symbols, labels, text and straight wires. The existing sheet will stay intact." );
         const auto ids=Selection(frame);
-        const auto page = electrical ? BOX2I() : Usable( root );
+        const auto page = electrical || nominal ? BOX2I() : Usable( root );
         const auto refs = electrical ? std::set<std::string>{} : References( root );
         const std::string sheet=root.sheet->m_Uuid.AsStdString();
         const std::string selection=ids.empty() ? sheet : sheet+"@"+Sha256Hex(json(ids).dump());
@@ -660,7 +661,7 @@ inline std::optional<PCB_CAPTURE> CaptureSchematicIndicator( SCH_EDIT_FRAME& fra
         }
         captured.schematicInspectionOnly = inspectionOnly;
         json context{
-            {"operation",electrical ? "schematic.electrical.inspect" : inspectionOnly ? "schematic.resistor.inspect" : "schematic.indicator.insert"},{"document",root.document.ToStdString(wxConvUTF8)},
+            {"operation",nominal ? "schematic.resistor.value" : electrical ? "schematic.electrical.inspect" : inspectionOnly ? "schematic.resistor.inspect" : "schematic.indicator.insert"},{"document",root.document.ToStdString(wxConvUTF8)},
             {"instance",root.Identity()},{"sheet_uuid",sheet},{"project",frame.Schematic().Project().GetProjectName().ToStdString(wxConvUTF8)},
             {"selection",selection},{"selected_ids",ids},{"saved_sha256",saved},{"revision_sha256",Sha256Hex(captured.revision.live)},
             {"source_item_count",root.screen->Items().size()},{"source_refs",refs},{"usable_bounds",Rect(page)}
@@ -1009,5 +1010,66 @@ inline APPLY_RESULT ApplySchematicIndicator( SCH_EDIT_FRAME& frame, const INDICA
         }
     }
     catch( ... ) { return pushed ? APPLY_RESULT::UNCERTAIN : APPLY_RESULT::REFUSED; }
+}
+
+inline APPLY_RESULT ApplySchematicCircuitEdit( SCH_EDIT_FRAME& frame, const EDIT& edit,
+                                                const PCB_CAPTURE& captured, const CHECKED_PCB& checked )
+{
+    using namespace SCHEMATIC_INDICATOR_DETAIL;
+    if( const auto* circuit = std::get_if<INDICATOR>( &edit ) )
+        return ApplySchematicIndicator( frame, *circuit, captured, checked );
+    const auto* change = std::get_if<RESISTOR_CHANGE>( &edit );
+    if( !change || !change->Matches( captured.revision ) || change->reference != captured.selectedResistor
+        || captured.schematicInspectionOnly || checked.before != captured.revision.live
+        || checked.request != captured.structuredRequest || checked.after.empty()
+        || !DigestMatches( checked.after, change->candidateHash ) )
+        return APPLY_RESULT::REFUSED;
+    try
+    {
+        const auto now = CaptureSchematicIndicator( frame, captured.revision.request );
+        if( !now || now->revision != captured.revision || now->structuredRequest != checked.request
+            || now->sourceNotices != captured.sourceNotices || now->selectedResistor != change->reference )
+            return APPLY_RESULT::REFUSED;
+        const auto root = Root( frame );
+        auto* tool = frame.GetToolManager()->GetTool<SCH_SELECTION_TOOL>();
+        if( !tool || SelectedResistor( *tool ).ToStdString( wxConvUTF8 ) != change->reference )
+            return APPLY_RESULT::REFUSED;
+        auto* symbol = dynamic_cast<SCH_SYMBOL*>( tool->GetSelection().Front() );
+        if( !symbol || !symbol->IsSelected() || symbol->m_Uuid.AsStdString() != change->symbol || symbol->IsLocked()
+            || symbol->GetParentGroup() || symbol->IsNew() || symbol->IsMoving()
+            || symbol->GetParent() != root.screen || !root.screen->CheckIfOnDrawList( symbol )
+            || symbol->GetInstances().size() != 1 || symbol->GetUnitCount() != 1 )
+            return APPLY_RESULT::REFUSED;
+        const auto& instance = symbol->GetInstances().front();
+        const SCH_SHEET_PATH path = frame.GetCurrentSheet();
+        if( instance.m_Path != path.Path() || instance.m_Unit != 1
+            || instance.m_Reference.ToStdString( wxConvUTF8 ) != change->reference
+            || !instance.m_Variants.empty() || instance.m_ProjectName != frame.Schematic().Project().GetProjectName() )
+            return APPLY_RESULT::REFUSED;
+        SCH_FIELD* value = nullptr;
+        for( auto& field : symbol->GetFields() )
+        {
+            if( field.GetId() != FIELD_T::VALUE ) continue;
+            if( value || !field.IsVisible() || field.IsPrivate() || field.IsMoving() || field.IsNameShown()
+                || field.GetParent() != symbol || field.GetParentGroup() || field.HasTextVars()
+                || field.HasHyperlink() || field.GetText().ToStdString( wxConvUTF8 ) != change->previous
+                || field.GetShownText( &path, true ) != field.GetText() )
+                return APPLY_RESULT::REFUSED;
+            value = &field;
+        }
+        auto image = SCHEMATIC_TRANSACTION_DETAIL::UndoImage( *symbol );
+        if( !value || !image || !frame.GetCanvas() || !frame.GetCanvas()->GetView()
+            || !frame.GetCanvas()->GetView()->IsLayerVisible( value->GetLayer() ) ) return APPLY_RESULT::REFUSED;
+        return CommitSchematicField( frame, symbol, root.screen, std::move( image ), checked,
+                wxS( "Copperpath resistor value" ),
+                [&]{ value->SetText( wxString::FromUTF8( change->proposed ) ); },
+                [&]( const std::string& expected ){
+                    const auto fresh = CaptureSchematicIndicator( frame, captured.revision.request );
+                    return fresh && fresh->revision.document == captured.revision.document
+                        && fresh->revision.saved == captured.revision.saved && fresh->sourceNotices == captured.sourceNotices
+                        && fresh->revision.live == expected;
+                } );
+    }
+    catch( ... ) { return APPLY_RESULT::REFUSED; }
 }
 } // namespace COPPERPATH_NATIVE

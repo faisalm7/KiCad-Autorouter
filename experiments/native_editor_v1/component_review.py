@@ -1147,6 +1147,64 @@ def _resistive_port(branches, port, fixed):
     return {n: g / total for n, g in conductance.items()}, 1 / total
 
 
+def resistor_revision_effect(parts, physical, libraries, target, proposed):
+    """Bound the model at the changed part's two terminals. No external voltage is inferred."""
+    original, revised = _ohms(parts[target]['value']), _ohms(proposed)
+    if not original or not revised or original == revised:
+        raise ValueError('Two different positive nominal resistances are required.')
+    local = (f'{target} alone · at the same terminal voltage, current and dissipation would each be '
+             f'{float(original/revised):.5g}× the original. At the same current, dissipation would be '
+             f'{float(revised/original):.5g}×. Neither condition is established.')
+    # Include all branches between these terminals, including bridge paths.
+    # Unknown loads and supplies may attach only at the two test boundaries.
+    try:
+        port, other = (parts[target]['pads'][i]['net'] for i in ('1','2'))
+        boundary = {port, other}
+        if len(boundary) != 2 or not all(n and n.isprintable() and len(n) <= 80 for n in boundary):
+            return local
+        neighbors = defaultdict(set)
+        for ref, part in parts.items():
+            for pin in part['pads'].values():
+                neighbors[pin['net']].add(ref)
+        todo, seen, branches = list(boundary), set(), {}
+        while todo:
+            net = todo.pop()
+            if net in seen:
+                continue
+            seen.add(net)
+            for ref in sorted(neighbors[net]):
+                if ref in branches:
+                    continue
+                model, part = physical[ref], parts[ref]
+                if model['lib_id'] != 'Device:R':
+                    if net not in boundary:
+                        return local
+                    continue
+                if (len(branches) >= 12 or model['alias'] or set(part['pads']) != {'1','2'}
+                        or not re.fullmatch(r'R[1-9][0-9]{0,5}', ref)):
+                    return local
+                ends = []
+                for number, pad in part['pads'].items():
+                    if pad['function'] not in ('', '~'):
+                        return local
+                    ends.append(_endpoint(part, libraries[model['key']], number, pad['function'], 'passive'))
+                branches[ref] = (*ends, _ohms(part['value']))
+                todo.extend(ends)
+        if target not in branches or len(branches) < 2:
+            return local
+        def equivalent(value):
+            return _resistive_port([(a, b, value if ref == target else ohms)
+                                     for ref, (a, b, ohms) in branches.items()], port, {other})[1]
+        before, after = equivalent(original), equivalent(revised)
+        # A change to a direct branch changes port conductance by exactly that amount.
+        if 1/after - 1/before != 1/revised - 1/original:
+            return local
+        return (f"Between {port} and {other} · {float(before):.7g} → {float(after):.7g} Ω nominal "
+                f"for {', '.join(sorted(branches))} if fitted. Other loads at those terminals are excluded.\n" + local)
+    except (KeyError, TypeError, AttributeError, ValueError, ArithmeticError, IndexError):
+        return local
+
+
 def _value_effect(branches, port, fixed, weights, resistance, saved_values):
     """Re-evaluate the same schematic topology, changing only nominal resistor values."""
     if not saved_values:

@@ -912,7 +912,7 @@ public:
     using APPLY = std::function<APPLY_RESULT( const MOVE&, const PCB_CAPTURE&, const CHECKED_PCB& )>;
     using ROUTE_APPLY = std::function<APPLY_RESULT( const ROUTE&, const PCB_CAPTURE&, const CHECKED_PCB& )>;
     using ROUTE_PREVIEW = std::function<bool( const ROUTE&, const CHECKED_PCB* )>;
-    using CIRCUIT_APPLY = std::function<APPLY_RESULT( const INDICATOR&, const PCB_CAPTURE&, const CHECKED_PCB& )>;
+    using CIRCUIT_APPLY = std::function<APPLY_RESULT( const EDIT&, const PCB_CAPTURE&, const CHECKED_PCB& )>;
     using CIRCUIT_PREVIEW = std::function<bool( const INDICATOR&, const CHECKED_PCB& )>;
     using CIRCUIT_SAVE = std::function<wxString( const PCB_CAPTURE&, const std::string&, const std::function<bool()>& )>;
     using FOCUS_PIN = std::function<bool( const SCHEMATIC_PEER_PIN& )>;
@@ -1957,7 +1957,7 @@ private:
             if( m_movableSchematicReference )
                 return wxS( "Choose Move controls… to preview moving the selected J1 reference text up to 0.5 mm to the right." );
             if( m_hasResistor )
-                return wxS( "Choose Resistor details to read the selected resistor’s value and pin connections." );
+                return wxS( "Choose Resistor details for pins and value. To review a new marking, try “Change R1 from 4k7 to 2k2” with your part’s reference and values." );
             if( m_schematicPcbGuidance )
                 return m_schematicPcbGuidance( false ) + wxS( "\n\nSelect a symbol and ask “What connects to this part?” "
                                                               "Then try “And pin 3?”" );
@@ -2560,7 +2560,7 @@ private:
         try
         {
             const auto& command = m_beforeApply->revision.request;
-            observed = m_capture( IsIndicatorRequest( command ) ? "Inspect indicator context" :
+            observed = m_capture( IsResistorChange( command ) ? command : IsIndicatorRequest( command ) ? "Inspect indicator context" :
                                   ( IsPcbRouteRequest( command ) || IsFootprintTransferRequest( command ) ) ? command : "" );
         }
         catch( const CAPTURE_REFUSAL& reason )
@@ -2588,7 +2588,7 @@ private:
             ReadbackReply( wxS( "Check current position" ), wxS( "Select the original item to verify the open design." ), false );
         else if( observed->revision.live == m_beforeApply->revision.live )
             ReadbackReply( IsFootprintTransferRequest( m_beforeApply->revision.request ) ? wxS( "Original PCB restored" ) :
-                           IsIndicatorRequest( m_beforeApply->revision.request ) ? wxS( "Original sheet restored" ) : IsPcbRouteRequest( m_beforeApply->revision.request ) ? wxS( "Original copper restored" )
+                           ( IsIndicatorRequest( m_beforeApply->revision.request ) || IsResistorChange( m_beforeApply->revision.request ) ) ? wxS( "Original sheet restored" ) : IsPcbRouteRequest( m_beforeApply->revision.request ) ? wxS( "Original copper restored" )
                                                                               : wxS( "Original position restored" ),
                     wxS( "Verified the complete design from before approval, including edits that were already present." ), false );
         else if( !m_afterApply.empty() && observed->revision.live == m_afterApply )
@@ -2624,6 +2624,20 @@ private:
             return;
         }
 
+        const auto* nominal = std::get_if<RESISTOR_CHANGE>( &*edit );
+        if( nominal )
+        {
+            try { VerifyResistorEvidence( *nominal, checked ); }
+            catch( ... )
+            {
+                RestoreDraft();
+                m_thread->Reply( m_turn, wxS( "Review the value again" ),
+                        wxS( "The files behind this check changed or are unavailable. Nothing was applied." ),
+                        m_details, CONVERSATION_VIEW::REVISE );
+                UpdateComposer();
+                return;
+            }
+        }
         const auto* move = std::get_if<MOVE>( &*edit );
         const auto* route = std::get_if<ROUTE>( &*edit );
         const auto* circuit = std::get_if<INDICATOR>( &*edit );
@@ -2632,11 +2646,11 @@ private:
         const APPLY_RESULT result = move && m_apply ? m_apply( *move, *now, checked )
                 : route && m_routeApply ? m_routeApply( *route, *now, checked )
                 : transfer && m_transferApply ? m_transferApply( *now, checked, nlohmann::json::parse( transfer->receipt ), verifiedBoard )
-                : circuit && m_circuitApply ? m_circuitApply( *circuit, *now, checked ) : APPLY_RESULT::REFUSED;
+                : ( circuit || nominal ) && m_circuitApply ? m_circuitApply( *edit, *now, checked ) : APPLY_RESULT::REFUSED;
         if( result == APPLY_RESULT::REFUSED )
         {
             m_thread->Reply( m_turn, transfer ? wxS( "Footprint change refused" ) :
-                             circuit ? wxS( "Circuit addition refused" ) : route ? wxS( "Copper addition refused" ) : wxS( "Move refused" ),
+                             nominal ? wxS( "Value change refused" ) : circuit ? wxS( "Circuit addition refused" ) : route ? wxS( "Copper addition refused" ) : wxS( "Move refused" ),
                     wxS( "KiCad declined the change before commit. Inspect the selection and revise your request." ),
                     m_details, CONVERSATION_VIEW::REVISE );
             return;
@@ -2656,12 +2670,12 @@ private:
         }
         try
         {
-            auto after = m_capture( circuit ? "Inspect indicator context" : ( route || transfer ) ? m_beforeApply->revision.request : "" );
+            auto after = m_capture( nominal ? m_beforeApply->revision.request : circuit ? "Inspect indicator context" : ( route || transfer ) ? m_beforeApply->revision.request : "" );
             if( after && after->refusal.empty() && after->revision.document == m_beforeApply->revision.document
                 && after->revision.selection == m_beforeApply->revision.selection
                 && after->revision.saved == m_beforeApply->revision.saved
                 && after->sourceNotices == m_beforeApply->sourceNotices
-                && ( transfer ? after->revision.live == verifiedBoard : circuit ? after->revision.live == checked.after :
+                && ( transfer ? after->revision.live == verifiedBoard : ( circuit || nominal ) ? after->revision.live == checked.after :
                      route ? after->revision.live != m_beforeApply->revision.live : move && after->from == move->to ) )
                 m_afterApply = std::move( after->revision.live );
         }
@@ -2669,10 +2683,12 @@ private:
         const double scale = IsSchematic() ? 10000.0 : 1e6;
         m_appliedMessage = ( route && route->combined ? CombinedRouteText( *route, m_beforeApply->revision.request ).applied + wxS( " " ) :
                 transfer ? wxString( wxS( "The checked footprint changes are on this PCB. " ) ) :
+                nominal ? wxString::FromUTF8( nominal->reference + " now reads " + nominal->proposed + ". The PCB needs a separate value review. " ) :
                 circuit ? wxS( "The checked indicator is on this sheet. " ) : route ? wxString::Format( wxS( "Added the checked copper to %s. " ), m_target )
                 : wxString::Format( wxS( "%s moved to X %s, Y %s mm. " ), m_target,
                 Millimetres( move->to[0], scale ), Millimetres( move->to[1], scale ) ) )
                 + ( route && route->combined && route->remainingOpens ? wxS( "Save a working copy to keep these changes." ) :
+                    nominal ? wxS( "Verify Undo or Redo before saving. Use KiCad Save in this working copy, then reopen the project to compare its PCB." ) :
                     circuit && m_circuitSave ? wxS( "Save a project copy to keep this checked sheet with its original project settings." )
                     : m_save ? wxS( "Save a project copy to keep your changes." )
                            : wxS( "Use KiCad’s Save to keep this working sheet. Show working folder opens its project in Finder." ) );
@@ -3162,6 +3178,11 @@ private:
             ShowEntryNotice( SelectionGuidance() );
             return;
         }
+        if( IsSchematic() && IsResistorChange( request ) )
+        {
+            Begin();
+            return;
+        }
         if( IsSchematic() && IsSheetCheck( request ) )
         {
             CheckSheet( text );
@@ -3515,6 +3536,7 @@ private:
                                                          ? wxS( "Checking the selected pad against the saved schematic and its electrical findings." )
                                                          : wxS( "Reading pads, track widths and layers from the open PCB." ) )
                 : m_phase == "prepare" ? wxS( "Inspecting the current design and its available tools." )
+                : IsResistorChange( m_command ) ? wxS( "Checking both values, pin connections and saved PCB links with KiCad." )
                 : wxS( "The local checker is preparing a private copy." );
         m_thread->Reply( m_jobTurn, wxS( "Checking" ), WithIntent( m_progress ), m_intentDetails );
         UpdateComposer();
@@ -3731,6 +3753,7 @@ private:
                     : m_command == PCB_FABRICATION ? wxS( "Fabrication review stopped" )
                     : footprintCheck ? wxS( "Footprint review stopped" )
                     : IsPcbRouteRequest( m_command ) ? wxS( "Routing refused" )
+                    : IsResistorChange( m_command ) ? wxS( "Value check stopped" )
                     : IsIndicatorRequest( m_command ) ? wxS( "Circuit check stopped" ) : wxS( "Move refused" ),
                     heldCircuit ? WithIntent( status ) : status, details,
                     CONVERSATION_VIEW::REVISE | ( offerCopy ? CONVERSATION_VIEW::WORKING_COPY : 0 )
@@ -3807,6 +3830,27 @@ private:
                 || !DigestMatches( checked.after, value.at( "checked_candidate_sha256" ).get<std::string>() ) )
                 throw std::runtime_error( "the checked board or request has changed" );
 
+            if( sheet && IsResistorChange( m_command ) )
+            {
+                RESISTOR_CHANGE change{ plan.at( "selection" ), plan.at( "reference" ), plan.at( "symbol_uuid" ),
+                        plan.at( "old" ), plan.at( "new" ), value.at( "snapshot_sha256" ),
+                        value.at( "checked_candidate_sha256" ), worker.substr( 8 ) };
+                if( !m_circuitApply || fresh->schematicInspectionOnly || fresh->selectedResistor != change.reference
+                    || value.at( "request" ).at( "context" ).at( "selected_ids" ) != nlohmann::json::array( { change.symbol } )
+                    || !m_gate.Receive( m_ticket, fresh->revision, change ) )
+                    throw std::runtime_error( "This value change is no longer current." );
+                VerifyResistorEvidence( change, checked );
+                m_checked = std::move( checked );
+                m_planVisible = true;
+                m_details = details;
+                m_thread->SetApplyLabel( m_turn, wxS( "Apply value" ) );
+                m_thread->Reply( m_turn, wxString::FromUTF8( findings.at( "summary" ).get<std::string>() ),
+                        wxS( "KiCad verified the same pins and nets. Check the rating and circuit behavior. "
+                             "This changes the schematic only. The PCB will still show the old value." ), details,
+                        CONVERSATION_VIEW::APPLY | CONVERSATION_VIEW::DISCARD | CONVERSATION_VIEW::REVISE );
+                UpdateComposer();
+                return;
+            }
             if( sheet && IsIndicatorRequest( m_command ) )
             {
                 ShowCheckedCircuit( *fresh, value, std::move( checked ), details, worker.substr( 8 ) );
@@ -4213,7 +4257,8 @@ private:
 
     // Read fixed worker paths through an anchored descriptor. Also bind the directory name
     // after the read so an exchanged staging directory cannot supply another proposal.
-    static std::string ValueFile( const std::filesystem::path& path, const std::string& hash, size_t limit )
+    static std::string ValueFile( const std::filesystem::path& path, const std::string& hash, size_t limit,
+                                  HASH_INPUT input = HASH_INPUT::DOCUMENT )
     {
         using namespace PROJECT_COPY;
         const auto parent = path.parent_path();
@@ -4223,7 +4268,7 @@ private:
         struct stat opened{}, named{};
         Require( fstat( directory.fd, &opened ) == 0 && lstat( parent.c_str(), &named ) == 0
                  && SameEntry( opened, named ) && std::filesystem::canonical( path ) == path
-                 && DigestMatches( bytes, hash ), "The checked value files changed." );
+                 && hash.size() == 64 && BoundedSha256( bytes, input ) == hash, "The checked value files changed." );
         return bytes;
     }
 
@@ -4244,6 +4289,42 @@ private:
             if( part.empty() || part != part.filename() || name == "." || name == ".." )
                 throw CAPTURE_REFUSAL( "This value review needs a flat stock-library project." );
             ValueFile( job / "native" / "source" / part, pin.get<std::string>(), 512 * 1024 );
+        }
+    }
+
+    void VerifyResistorEvidence( const RESISTOR_CHANGE& change, const CHECKED_PCB& checked ) const
+    {
+        namespace fs = std::filesystem;
+        const fs::path job( m_job.ToStdString( wxConvUTF8 ) );
+        const auto report = nlohmann::json::parse( ValueFile( job / "checked-result.json", change.resultHash, 2 * 1024 * 1024 ) );
+        if( report.at( "request" ).dump() != checked.request || report.at( "candidate" ) != checked.after
+            || !DigestMatches( checked.after, change.candidateHash ) || !DigestMatches( checked.before, change.sourceHash )
+            || fs::symlink_status( job / "cancel" ).type() != fs::file_type::not_found )
+            throw CAPTURE_REFUSAL( "The resistor check changed or was cancelled." );
+        ValueFile( job / "request.json", Sha256Hex( checked.request ), 32 * 1024 );
+        ValueFile( job / "snapshot.kicad_sch", change.sourceHash, 512 * 1024 );
+        for( const std::string phase : { "source", "candidate" } )
+        {
+            const auto& hashes = report.at( "native" ).at( phase ).at( "sha256" );
+            ValueFile( job / "native" / ( phase + "-erc.json" ), hashes.at( "erc" ), 2 * 1024 * 1024 );
+            ValueFile( job / "native" / ( phase + "-netlist.net" ), hashes.at( "netlist" ), 2 * 1024 * 1024 );
+        }
+        const fs::path runtime( m_runtime.ToStdString( wxConvUTF8 ) );
+        const auto contents = runtime.parent_path().parent_path();
+        const fs::path self( wxStandardPaths::Get().GetExecutablePath().ToStdString( wxConvUTF8 ) );
+        const auto& pins = report.at( "library_files_sha256" );
+        if( runtime != contents / "Resources/Copperpath" || fs::canonical( runtime ) != runtime
+            || self != contents / "Applications/eeschema.app/Contents/MacOS/eeschema" || fs::canonical( self ) != self
+            || !pins.is_object() || pins.size() < 4 || pins.size() > 258 || !pins.contains( "symbols/Device.kicad_sym" )
+            || !pins.contains( "template/fp-lib-table" ) || !pins.contains( "template/sym-lib-table" ) )
+            throw CAPTURE_REFUSAL( "Recheck the selected resistor in the installed Schematic Editor." );
+        const auto stock = contents / "Resources/Validation/KiCad.app/Contents/SharedSupport";
+        for( const auto& [name, pin] : pins.items() )
+        {
+            if( !( name.starts_with( "symbols/" ) || name.starts_with( "footprints/" ) || name.starts_with( "template/" ) )
+                || name.find( ".." ) != std::string::npos )
+                throw CAPTURE_REFUSAL( "Unsupported library location." );
+            ValueFile( stock / name, pin.get<std::string>(), STOCK_LIBRARY_BYTES, HASH_INPUT::STOCK_LIBRARY );
         }
     }
 
@@ -4277,7 +4358,7 @@ private:
             const auto stock = contents / "Resources/Validation/KiCad.app/Contents/SharedSupport";
             VerifyValueLibraries( change.footprint, proof.at( "library_files_sha256" ),
                     [&]( const std::string& name, const std::string& pin ){
-                        ValueFile( stock / name, pin, name.starts_with( "symbols/" ) ? 32 * 1024 * 1024 : 128 * 1024 );
+                        ValueFile( stock / name, pin, name.starts_with( "symbols/" ) ? STOCK_LIBRARY_BYTES : 128 * 1024, HASH_INPUT::STOCK_LIBRARY );
                     } );
         }
         const auto native = job / "value-review" / "native";
@@ -5627,7 +5708,7 @@ private:
             !( ( IsSchematic() && op == "schematic.indicator.insert" && IsIndicatorRequest( m_command ) )
                || ( !IsSchematic() && op == "pcb.route.finish_gaps" && IsSingleGapCommand( m_command ) )
                || ( op == ( IsSchematic() ? "schematic.reference.translate" : "pcb.reference.translate" )
-                    && !IsIndicatorRequest( m_command ) && !IsPcbRouteRequest( m_command )
+                    && !IsIndicatorRequest( m_command ) && !IsResistorChange( m_command ) && !IsPcbRouteRequest( m_command )
                     && !IsFootprintTransferRequest( m_command ) ) ) )
             throw std::runtime_error( "unavailable engineering operation" );
         if( op == "schematic.indicator.insert" )

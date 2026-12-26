@@ -6,6 +6,31 @@ from experiments.native_editor_v1 import component_review as review
 
 
 class ComponentReview(unittest.TestCase):
+    def test_nominal_bridge_revision_and_unknown_load_boundaries(self):
+        lib = sx.parse('(symbol "R" (symbol "R_1_1" (pin passive line (name "")(number "1"))'
+                       ' (pin passive line (name "")(number "2"))))')
+        models, parts = {}, {}
+        def branch(ref, a, b, label='1k'):
+            models[ref] = dict(lib_id='Device:R', alias=False, key='R')
+            parts[ref] = dict(value=label, pads={str(i):dict(net=net, type='passive', function='')
+                                               for i,net in enumerate((a,b),1)})
+        def read():
+            return review.resistor_revision_effect(parts, models, {'R':lib}, 'R8', '2k')
+        for i,(a,b) in enumerate([('A','X'),('X','B'),('A','Y'),('Y','B'),('X','Y')],1):
+            branch('R'+str(i), a, b)
+        branch('R8','A','B')
+        self.assertIn('500 → 666.6667 Ω', read())
+        self.assertIn('0.5×', read())
+        self.assertIn('2×', read())
+        branch('J1','A','B')
+        models['J1']['lib_id']='Connector:Test'
+        self.assertIn('500 → 666.6667 Ω', read())
+        parts['J1']['pads']['1']['net']='X'
+        self.assertNotIn('Between', read())
+        parts['J1']['pads']['1']['net']='A'
+        parts['R5']['value']='unspecified'
+        self.assertNotIn('Between', read())
+
     def test_loaded_resonance_can_magnify_voltage_without_creating_power(self):
         from math import pi
         for value in ('1 mH','1000uH','1000µH','1000μH','0.001H','1000000nH'):

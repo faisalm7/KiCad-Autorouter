@@ -311,10 +311,10 @@
 +                                          : COPPERPATH_NATIVE::ApplySchematicMove( *this, move, state, checked );
 +        };
 +        if( wxGetEnv( wxS( "COPPERPATH_NATIVE_INDICATOR_BLOCK" ), nullptr ) )
-+            applyCircuit = [this]( const COPPERPATH_NATIVE::INDICATOR& circuit, const COPPERPATH_NATIVE::PCB_CAPTURE& state,
++            applyCircuit = [this]( const COPPERPATH_NATIVE::EDIT& circuit, const COPPERPATH_NATIVE::PCB_CAPTURE& state,
 +                                   const COPPERPATH_NATIVE::CHECKED_PCB& checked ){
 +                return m_schematicSetupDialog ? COPPERPATH_NATIVE::APPLY_RESULT::REFUSED
-+                        : COPPERPATH_NATIVE::ApplySchematicIndicator( *this, circuit, state, checked );
++                        : COPPERPATH_NATIVE::ApplySchematicCircuitEdit( *this, circuit, state, checked );
 +            };
 +    }
 +    std::shared_ptr<bool> gateReady;
@@ -344,7 +344,7 @@
 +        [this]( const std::string& request ){
 +            if( m_schematicSetupDialog )
 +                throw COPPERPATH_NATIVE::CAPTURE_REFUSAL( "Close Schematic Setup before checking the open sheet." );
-+            if( request == COPPERPATH_NATIVE::SHEET_CHECK || request == "Inspect indicator context" || request == "Inspect selected resistor context" || COPPERPATH_NATIVE::IsIndicatorRequest( request ) )
++            if( request == COPPERPATH_NATIVE::SHEET_CHECK || request == "Inspect indicator context" || request == "Inspect selected resistor context" || COPPERPATH_NATIVE::IsIndicatorRequest( request ) || COPPERPATH_NATIVE::IsResistorChange( request ) )
 +                return COPPERPATH_NATIVE::CaptureSchematicIndicator( *this, request );
 +            return COPPERPATH_NATIVE::CaptureSchematicMove( *this, request );
 +        }, std::move( apply ), wxString::FromUTF8( COPPERPATH_NATIVE::SCHEMATIC_RIGHT_REQUEST ),

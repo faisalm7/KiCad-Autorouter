@@ -367,6 +367,11 @@ def main(argv=None):
                 return os.EX_DATAERR
             print('checked '+result,flush=True)
             return 0
+        if config['editor'] == 'eeschema' and (request.get('context') or {}).get('operation') == 'schematic.resistor.value':
+            from experiments.native_editor_v1 import schematic_indicator
+            result = schematic_indicator.check_resistor_change(args.job, config, document, cli, lane)
+            print('checked '+result, flush=True)
+            return 0
         if config['editor']=='eeschema' and (request.get('context') or request.get('editor_context') or {}).get('operation')=='schematic.indicator.insert':
             from experiments.native_editor_v1 import schematic_indicator
             result=schematic_indicator.check_indicator(args.job,config,document,cli,lane,ROOT/BLOCK_MEMBER)
