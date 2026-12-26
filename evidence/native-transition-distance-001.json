@@ -1,0 +1,74 @@
+{
+  "controls": "Two worker suites with installed Python on checkout source. Ties, wrong case, same net, free and unsupported vias, no change of layer, curves, coincident centres, no write or inference. Synthetic selection at job boundary.",
+  "history": "First read refused free vias. PCB_VIA::m_isFree in KiCad 10.0.8 pcbnew/pcb_track.h controls automatic assignment. Keep the exact saved name and flag free vias in this measurement only. No changes to editing eligibility.",
+  "inputs": "pcba_regular, unchanged. CC BY 4.0. Tan Siret Ak\u0131nc\u0131, see SOURCE_LEDGER.",
+  "limits": "Actual board geometry only. No KiCad, editor, electrical path or SI result. Large capture harness initially used small file mode then lacked lane lock. Corrected launch held by macOS pressure 2. Capture, C++ and installed pane pending.",
+  "measured": {
+    "parse_measure_s": 0.16449175000889227,
+    "rows": [
+      "1.192686 mm \u00b7 (97.8, 74.8) \u00b7 B.Cu / F.Cu \u2192 GND (97.15, 75.8) (free)",
+      "0.800000 mm \u00b7 (92.9, 77.2) \u00b7 B.Cu / F.Cu \u2192 GND (93.7, 77.2) (free)",
+      "46 free vias across both nets. KiCad does not automatically reassign their nets.",
+      "Board coordinates in mm. Compared 77 through vias on GND by assignment only. Check plane continuity, connectivity and return requirements separately."
+    ],
+    "summary": "/GPIO0 \u00b7 layer changes at 2 of 2 vias. Largest distance to the nearest GND via \u00b7 1.192686 mm centre to centre. Return path unverified.",
+    "usb": "No vias on /USB_D+. Select a signal that changes layers."
+  },
+  "observer": {
+    "gnd": 77,
+    "measured": [
+      {
+        "distance_mm": "1.192686044187656284827285662",
+        "reference": [
+          [
+            "97.15",
+            "75.8"
+          ]
+        ],
+        "signal": [
+          "97.8",
+          "74.8"
+        ]
+      },
+      {
+        "distance_mm": "0.8",
+        "reference": [
+          [
+            "93.7",
+            "77.2"
+          ]
+        ],
+        "signal": [
+          "92.9",
+          "77.2"
+        ]
+      }
+    ],
+    "population": 2,
+    "signal": "/GPIO0",
+    "usb_plus": 0
+  },
+  "proof": {
+    "capture.py": "2e8c949d304d4f9e23de70de89182edfaf0544a096e4d7d1ad0a56f2eb2db3cd",
+    "independent.py": "05f4852b2d7b8aab72690048b90a7cb0103d59fe6453422daea90e080174791f",
+    "measure.json": "d62d5c3e4d87e44d4eee6f4586c408b987c8beb3e386e97a78d0ba98b1d79044",
+    "read.py": "37d4cb35a9851740c579f4079ba588fe855f46c78a17a8c0d323f2bf975b6c4d",
+    "scope.txt": "6b90f527566701d7691bc0ba032dd340aa6ab6d73872cc5fddbf38945e84763c",
+    "unit.log": "b50f1430e6346e36e33132b9c0ed7de5e6d86d4ab112d32cf7a8640b2da01613",
+    "worker.json": "2e4a2927877e73b605e38ac23e163da3338865dca041ff0d766a45aa233a7c86"
+  },
+  "scope": "One new layout only. Tan Siret Ak\u0131nc\u0131, RP2350 GPIO expansion card IT000024 under CC BY 4.0. Review original PCB from pcba_regular. No fabrication, edits or data redistribution. Compare straight-line centre distance from every verified through via on a selected signal with visible straight tracks on different faces to the nearest distinct through via on an explicitly requested reference net. Ask first for USB D+, otherwise the first sorted named non-power switching signal with an actual face change and reference vias. Preserve missing signals, unqualified objects, unsupported format and missing via cases. Compare independent Decimal geometry, not a return-current verdict. No selected net implies pairing, no hidden distance target, no automatic edits. Retained board controls if the new case is unsupported.",
+  "source": "0e37b85c8cdadfde300db1e1b5872aba5b67f844",
+  "source_design": {
+    "commit": "a733cbcb5b924b33fcc6adf22600dcbf5ec35a88",
+    "files": {
+      "LICENSE": "9e5f1b3c610b9c2da5c313bf81d577a7d1acec686bdb0384edefa6df0f90cd94",
+      "README.md": "133f94f561d11b4f84fafa20b5106e0ba21853597820d6ee30493d58cf0494b8",
+      "rp2350_gpio_card.kicad_pcb": "614f12504a28531f7c676ee8437bb61299b5ab6501bac56acc7e2d6dafbcaaa1",
+      "rp2350_gpio_card.kicad_pro": "55f98b105d5aeaa230d225991619f4199f888ae0feb1a6de8ef4303beb6929a3",
+      "rp2350_gpio_card.kicad_sch": "7a59623ebe3aba20972b18e510a9a3322cfa12edaf3ff66813fbe692022c7ab9"
+    },
+    "repository": "semitov/rp2350-gpio-card",
+    "scope": "6b90f527566701d7691bc0ba032dd340aa6ab6d73872cc5fddbf38945e84763c"
+  }
+}

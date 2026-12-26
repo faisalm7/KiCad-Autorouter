@@ -42,6 +42,8 @@
 
 [Measure resistor loading](../evidence/native-network-power-001.json) · Development. Ask “DC power from J1.1 to J1.2 at 3.3 V”. Review total current and the highest dissipation, including ties. Up to twelve ideal resistors and open single-row connectors on one root sheet. Verify temperature and power ratings separately.
 
+[Locate reference vias](../evidence/native-transition-distance-001.json) · In development. Select a signal track and ask “How far are the nearest vias on GND?” Replace GND with the actual reference net. Check via coordinates, manual net assignments and plane continuity in KiCad.
+
 [Follow a ferrite bead](../evidence/native-ferrite-path-001.json) · In development. Ask “What powers U3?” with your device reference. A verified ferrite can reveal a possible source on a different net. Details keep the connectors and unknown contacts. Confirm the fitted part, voltage drop and actual drive.
 
 [Route around a hole](../evidence/native-locator-clearance-001.json) · Development. Select a pad with one open connection and use Finish gaps on the intended outer layer. The planner can test a short alternate path around a non-plated locating hole or slot. Check the space needed by mounting hardware separately.
