@@ -944,6 +944,25 @@ class NativeRoutePolicy(unittest.TestCase):
         self.assertIn('0.507 mm · longest parallel run at this displayed gap 2.121 mm',
                       route._straight_spacing(a,b)[1])
 
+    def test_parallel_windows_locate_midpoints_and_do_not_count_adjoining_splits_twice(self):
+        a = [('F.Cu',(4000000,4000000),(0,0),200000)]
+        b = [('F.Cu',(0,1000000),(1000000,2000000),400000),
+             ('F.Cu',(3500000,4500000),(1000000,2000000),400000)]
+        def show(lines):
+            return '\n'.join(route._straight_spacing(a,lines,locate=True))
+        self.assertIn('4.950 mm parallel · edge gap 0.407 mm · widths 0.2/0.4 mm · (2.250, 2.250) ↔ (1.750, 2.750)',show(b))
+        self.assertIn('1 of 1',show(b[::-1]))
+        self.assertNotIn('parallel ·',show([('B.Cu',*b[0][1:])]))
+        self.assertNotIn('parallel ·',show([('F.Cu',(0,1000000),(1000000,2000001),400000)]))
+        self.assertIn('4 of 5',show([('F.Cu',(0,i),(1000000,1000000+i),100000)
+                                      for i in range(1000000,2000001,250000)]))
+
+        # 83.8905 is not exactly representable as a binary float.
+        for sign in (1,-1):
+            first = [('F.Cu',(82296000*sign,0),(85485000*sign,0),200000)]
+            other = [('F.Cu',(82296000*sign,500000),(85485000*sign,500000),200000)]
+            self.assertIn(f'({sign*83.89:.3f}, 0.000)',str(route._straight_spacing(first,other,locate=True)))
+
     def test_tapped_comparison_reports_drawn_centres_only_between_explicit_shared_packages(self):
         head='(kicad_pcb(version 20260206)(layers(0 "F.Cu" signal)(2 "B.Cu" signal)(25 "Edge.Cuts" user))'
         def part(ref,number,contacts):
@@ -963,6 +982,10 @@ class NativeRoutePolicy(unittest.TestCase):
         self.assertIn('1.100 mm · over',message) # Total lengths differ by only 0.1 mm.
         self.assertIn('U1.1 → J2.3 · 3.900 mm · 1.000 mm off this path to R3.5',message)
         self.assertIn('R4.6 lies on this path',message)
+        # The branch is 1 mm closer than the actual main path.
+        self.assertIn('3.900 mm parallel · edge gap 4.700 mm', '\n'.join(notes))
+        self.assertIn('(2.050, 0.000) ↔ (2.050, 5.000)', '\n'.join(notes))
+        self.assertNotIn('3.700 mm', '\n'.join(notes))
         self.assertIn('U1.1 · track end 0.100 mm off centre.',notes)
         self.assertIn('J2.4 → U1.2',check(selected=3)[0])
         self.assertIn('too close to resolve',check(limit=1100000)[0])

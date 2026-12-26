@@ -678,12 +678,14 @@ def _straight_runs(lines):
         yield layer, a, b, width
 
 
-def _straight_spacing(left, right):
+def _straight_spacing(left, right, *, locate=False):
     """Round-ended stroke distances, in nm. Compare at displayed micrometre precision."""
     from autorouter.thermal_geometry import orient, point_segment_sq
     if not left or not right or max(len(left), len(right)) > 256:
         return []
     best = {}
+    windows = []
+    count = 0
     peers = defaultdict(list)
     for layer, c, d, width in _straight_runs(right):
         peers[layer].append((c,d,width))
@@ -706,6 +708,15 @@ def _straight_spacing(left, right):
                 lo = max(0, dx*(c[0]-a[0]) + dy*(c[1]-a[1]))
                 hi = min(length2, dx*(d[0]-a[0]) + dy*(d[1]-a[1]))
                 along = isqrt(max(0,hi-lo)**2 * 10**6 // length2)  # picometres
+                if locate and along:
+                    # Project both points at the same longitudinal station.
+                    # Rank individual overlaps, never sum potentially shared runs.
+                    count += 1
+                    station = lo+hi
+                    offset = dx*(c[0]-a[0]) + dy*(c[1]-a[1])
+                    item = (-along, layer, gap, a, c, width, other, dx, dy, station, station-2*offset)
+                    if len(windows)<4 or item < windows[-1]:
+                        windows = sorted([*windows, item])[:4]
             entry = gap, -along
             best[layer] = min(best.get(layer, entry), entry)
     if not best:
@@ -722,6 +733,21 @@ def _straight_spacing(left, right):
         rows.append(f'{layer} · {shown}')
     if len(best) > 6:
         rows.append(f'{len(best)-6} other shared layers omitted.')
+    if windows:
+        from fractions import Fraction
+        def location(p,dx,dy,station):
+            # Round the exact projection to micrometres once (ties to
+            # even), including half-micrometre and negative coordinates.
+            fraction = Fraction(station,2*(dx*dx+dy*dy))
+            x,y = (round((v+t*fraction)/1000) for v,t in zip(p,(dx,dy)))
+            return f'({x/1000:.3f}, {y/1000:.3f})'
+        rows.append(f'Longest parallel sections · {len(windows)} of {count} · centre points in path order, mm')
+        for neg, layer, gap, a, c, width, other, dx, dy, first, second in windows:
+            length = _span_mm(-neg) if neg<=-500000 else 'under 0.001 mm'
+            clearance = _span_mm(gap*10**6) if gap else 'under 0.001 mm'
+            rows.append(f'{layer} · {length} parallel · edge gap {clearance} · widths {_mm(width)}/{_mm(other)} mm'
+                        f' · {location(a,dx,dy,first)} ↔ {location(c,dx,dy,second)}')
+        rows.append('Separate projections may overlap. Other conductors between these paths are not checked.')
     rows.append('Excludes arcs, pads, vias and fills. Check clearances with DRC. Coupling is unverified.')
     return rows
 
@@ -1235,7 +1261,13 @@ def named_length(tree, selected, peer, limit_nm, *, selected_id=None):
         return minimum, minimum+uncertainty, row
 
     if tapped:
-        return _tap_delta(path(selected),path(peer),limit_nm)
+        first,second = path(selected),path(peer)
+        summary,rows = _tap_delta(first[:4],second[:4],limit_nm)
+        if first[4] and second[4]:
+            rows.extend(_straight_spacing(first[4],second[4],locate=True))
+        else:
+            rows.append('Main-path spacing unavailable. Inspect the taps in KiCad.')
+        return summary,rows
     if repeated:
         return _branch_delta(path(selected),path(peer),limit_nm,span)
     a,b,anchor = path(selected)
@@ -1303,7 +1335,7 @@ def named_length(tree, selected, peer, limit_nm, *, selected_id=None):
                 rows.append(layer + ' · ' + ' · '.join(
                     f'{name} {_span_mm(totals[layer])}' for name, totals in layer_totals.items()
                     if layer in totals))
-        rows.extend(_straight_spacing(strokes[selected], strokes[peer]))
+        rows.extend(_straight_spacing(strokes[selected], strokes[peer], locate=True))
         rows.extend(_adjacent_fills(tree, strokes, layers, codes))
     rows += ['Lengths compared before rounding. Each straight segment contributes less than 1 pm of rounding uncertainty.',
              'Planar lengths exclude vertical travel, teardrops and fills. '
@@ -1826,6 +1858,35 @@ def _branch_inventory(tree, net, pads, lines, vias, selected, identities, tracks
     return found[0]
 
 
+def _main_strokes(net, edges, start, end, lines, measured):
+    """Recover the path of a verified single-face tree, excluding all tap arms."""
+    parents = {start:None}
+    pending = [start]
+    while pending and end not in parents:
+        point = pending.pop()
+        for target,_ in edges[net,point]:
+            if target not in parents:
+                parents[target] = point
+                pending.append(target)
+    if end not in parents:
+        return []
+    from .component_review import length_pm
+    result = []
+    while end != start:
+        before = parents[end]
+        layer,a = before
+        _,b = end
+        # A tee may have split a continuous stroke. Both ends must be on
+        # the same source segment or its width is ambiguous.
+        matches = [w for face,u,v,w in lines if layer==face and _on_line(a,u,v) and _on_line(b,u,v)]
+        if len(matches)!=1:
+            return []
+        result.append((layer,a,b,matches[0]))
+        end = before
+    total = sum(length_pm(a,b) for _,a,b,_ in result)
+    return result if (total,len(result)) == measured else []
+
+
 def _tapped_inventory(net, pads, lines, vias, identities, tracks, origin, destination):
     """Two shared packages and one other terminal. Never infer the tap's purpose."""
     refusal = f'Check {net} in Net details. Each path needs one clear tree on one outer face.'
@@ -2066,7 +2127,8 @@ def _pad_paths(net, selected, pads, lines, vias, arcs=(), *, continuous=None, me
                 length += f' · {other} lies on this path'
             if report_tap:
                 notes = [f'{k} · track end {offsets[k]} off centre.' for k in sorted(offsets)]
-                tap_readings[name] = lines[0][0], found, f'{net} · {source} → {name} · {length}', notes
+                path = _main_strokes(net,edges,origin,target,lines,found)
+                tap_readings[name] = lines[0][0], found, f'{net} · {source} → {name} · {length}', notes, path
         result.append(f'{name} · {length}')
     notes = []
     for name, (side, point) in sorted(tips.items()):
