@@ -1,5 +1,7 @@
 # Requirements and release gates
 
+[Multiplexed pins](evidence/native-mux-supply-001.json) · Verify the exact selected function and type, including all alternate pins of the requested symbol. Block ambiguous pad labels. A missing supply connection stays prominent even when the symbol uses passive secondary return pins. Keep unrelated ERC findings visible.
+
 [CAN motor controller](evidence/native-can-termination-001.json) · Require the complete verified passive path before explaining a conditional termination. Never assume jumper state. Verify both headers by pin number, preserve every uncertain pad group and distinguish matching names from cable orientation and continuity. No design edits.
 
 [Revise one condition](evidence/native-revise-filter-001.json) · A fresh same-sheet question can revise one quantity. Refuse a different part or incompatible field. Test the routing shortcut with an intervening edit before installed qualification. [Locate parallel sections](evidence/native-route-windows-001.json) · Exclude tap arms, show locations and widths separately and retain all measurement limits.

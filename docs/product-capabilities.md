@@ -1,5 +1,7 @@
 # Copperpath from design brief to delivery
 
+[Multiplexed pins](../evidence/native-mux-supply-001.json) · “What powers U3?” can identify marked-open inputs on a processor with selected pin functions. “What drives U3.45?” reads the declared direction and peers. The schematic declaration cannot establish firmware state. Source checks only.
+
 [CAN motor controller](../evidence/native-can-termination-001.json) · Source workers can answer “Check CAN termination on U5” using a straight resistor or one resistor and two-pin header. “Do J2 and J5 have the same pinout?” compares two numbered generic single-row connectors on a saved root sheet. Check the cable separately. Pending installed qualification.
 
 [Revise one condition](../evidence/native-revise-filter-001.json) · After sizing, ask “What if the cutoff is 1.5 kHz?” or “What if C1 were 39 nF?” on the same drawing. These are local calculations only. The PCB readiness answer can open Auto-route settings after a successful link check. [Locate parallel sections](../evidence/native-route-windows-001.json) · Compare named lengths to see parallel runs in Details. Locations describe trace centres, without inferring a matched pair or checking impedance. Development build.

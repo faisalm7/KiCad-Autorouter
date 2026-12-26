@@ -1,5 +1,7 @@
 # Source and provenance ledger
 
+[ST STM32F103x8/xB](https://www.st.com/resource/en/datasheet/stm32f103c8.pdf) · DS5319 Rev 20 pp. 26 and 37. Reviewed LQFP48 pinout and the requirement to connect all main supply and ground pins. The diagnostic checks the STM32F103C8Tx symbol, package and assigned pin roles. No sheet, pin drawing or datasheet distributed.
+
 [Mohamed Belal motor controller](https://github.com/mohamed-belal-10/can-motor-controller-node/tree/f632a7c15268957cdfcd1b880d79d3b40c656db9) · 2026 MIT, Mohamed Belal. The original README credits CVRA’s motor control board for CAN daisy chaining and termination and Cormack for the STM32L433 driver. Only the saved project trio, README and licence were read locally. No redistribution. [TI SN65HVD230 data sheet](https://www.ti.com/lit/ds/symlink/sn65hvd230.pdf) pp. 5 and 26 for the CANL/CANH pins and line termination. Unknown remote nodes and jumper population preclude a whole-bus verdict.
 
 [Rose-Hulman ECE 205 §2.2](https://www.rose-hulman.edu/class/ee/throne/ECE-205%20Fall%202013/ECE205%20Notes.pdf#page=16) · Reference for first-order time constants with resistance seen by the storage element. Independent implementation checked by ngspice. No course material redistributed.

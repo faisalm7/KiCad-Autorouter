@@ -1,0 +1,57 @@
+{
+  "board": "native-can-termination-001.json",
+  "claims": "Conditional on declared part and package. No PCB continuity, powering, mode or firmware inference.",
+  "holds": {
+    "duplicate drawing identity": "held",
+    "echoed uuid": "held",
+    "function": "Check U3 in KiCad. Need one populated unit with matching saved and exported pins.",
+    "kind": "Check U3 in KiCad. Need one populated unit with matching saved and exported pins.",
+    "missing function": "held",
+    "package": "held",
+    "second marked passive return": "both warnings",
+    "value": "held"
+  },
+  "observed": "Eight selected alternate functions initially blocked all 48 pin roles. Reconciled on the requested component only.",
+  "requests": [
+    "What powers U3?",
+    "What drives U3.45?"
+  ],
+  "result": {
+    "first": {
+      "checks": [
+        "Power input marked unconnected. Check the required supply and return pins before use.",
+        "STM32F103C8 \u00b7 ST requires every VSS, VSSA, VDD and VDDA pin to be connected. See DS5319 Rev 20, pp. 26 and 37. Confirm the fitted device and intended rails."
+      ],
+      "joined": false,
+      "note": "Power input marked unconnected. Check the required supply and return pins before use.\nSTM32F103C8 \u00b7 ST requires every VSS, VSSA, VDD and VDDA pin to be connected. See DS5319 Rev 20, pp. 26 and 37. Confirm the fitted device and intended rails.\nSchematic group \u00b7 unconnected-(U3-VSS-Pad23)\nPCB pad labels only. Continuity unchecked.",
+      "rows": [
+        "U3.23 \u00b7 VSS \u00b7 power in \u00b7 PCB label unconnected-(U3-VSS-Pad23)_2",
+        "U3.35 \u00b7 VSS \u00b7 passive \u00b7 PCB label unconnected-(U3-VSS-Pad23)",
+        "U3.47 \u00b7 VSS \u00b7 passive \u00b7 PCB label unconnected-(U3-VSS-Pad23)_1",
+        "Review the symbol and net labels, then synchronize and check the PCB. No connection inferred."
+      ],
+      "title": "U3 \u00b7 VSS \u00b7 no-connect"
+    },
+    "follow": {
+      "checks": [],
+      "joined": false,
+      "note": "U3.45\nDeclared outputs \u00b7 U5.4 (output)\nDirection or state depends on the circuit \u00b7 U3.45 (bidirectional)\nCheck output stages and enables before assuming these pins can share a line.",
+      "rows": [
+        "U3.45 \u00b7 CAN_RX \u00b7 bidirectional \u00b7 /",
+        "U5.4 \u00b7 R \u00b7 output \u00b7 /"
+      ],
+      "title": "/PB8"
+    },
+    "groups": [
+      "U3 \u00b7 VSS \u00b7 no-connect",
+      "+3V3",
+      "GND",
+      "Net-(U3-VDDA)"
+    ],
+    "kind": "Read-only netlist replay. No new ERC."
+  },
+  "scope": "1643737e13e722a82ab8c6d7ed9209c9477e7c9b27e69c1dc909b8e404c14827",
+  "source": "https://www.st.com/resource/en/datasheet/stm32f103c8.pdf",
+  "stage": "Source verification with retained export only. No new ERC or installed claim.",
+  "worker": "a742168d7e0624b50320370765ff32aea3b76603"
+}
