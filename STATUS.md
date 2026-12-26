@@ -1,5 +1,7 @@
 # Current state
 
+[LED follow-up](evidence/native-current-questions-001.json) · The saved project worker now completed both questions with fresh KiCad exports and electrical checks. The 0.7735 mA average is conditional on the supplied settings. Installation remains pending.
+
 [Auto-route readiness](evidence/native-route-readiness-001.json) · A changed component now holds the direct and conditional routing proposals as well as appearing in both board questions. Worker verified. [LED questions](evidence/native-current-questions-001.json) · The initial native ERC run reports one library warning with four checks disabled. Local replay of the two saved-sheet questions retains all findings. Fresh combined checks remain held for memory.
 
 [Saved library handoff](evidence/native-symbol-handoff-001.json) · The previously refused map now opens with 95 pins and 36 matching PCB net assignments. The unchanged project’s nested symbol library matched its cache. Nine library names still need checking on the receiving machine.

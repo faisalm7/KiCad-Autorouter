@@ -38,6 +38,47 @@
     "worker_seconds": 2.9872308329941006
   },
   "held": "Normal memory admission not satisfied. No fresh combined native or installed result.",
+  "native_followup": {
+    "level": "Two saved project worker calls with fresh KiCad export and ERC after normal memory admission. Full answers matched controlled replay including warning and disabled checks. Separate from the earlier held launches. No GUI, firmware read, observed LED current or hosted request.",
+    "results": [
+      {
+        "answer": {
+          "joined": false,
+          "note": "U1.25 ISET \u00b7 R3 (10k) sets the current scale.",
+          "rows": [
+            "R3.2 connects to ISET. R3.1 shares the return with U1.9, .24 and the exposed pad.",
+            "Example only \u00b7 B2h = 0x01 (30 \u00b5s scan), GCC 64, scaling 255, PWM 181 and 9 switches give about 34.07 mA peak per sink and 2.58 mA average per LED.",
+            "Lumissil IS31FL3729 rev E pp. 12, 17 \u00b7 equations 1\u20133. The 35 mA figure on p. 6 is a typical test value. Neither figure establishes a safe LED rating.",
+            "For operating current, check the actual scan mode, GCC, scaling and PWM registers, supply headroom and shutdown state. Pin 14 can change role. No firmware or measured current was read.",
+            "Keep the setting resistor close and check its ground route. The active switch carries the combined sink current. Check trace capacity and thermal limits separately.",
+            "Try \u201cEstimate U1 LED current at GCC 32, scaling 192, PWM 128, 8 switches, B2h 0x01\u201d."
+          ],
+          "title": "What sets the current"
+        },
+        "elapsed_seconds": 3.24,
+        "receipt": "1270d13cf6b72e4e5b19441a775c7cbaa53b66166f6f1e18f9026ce9f168bde6",
+        "request": "What sets the LED current on U1?"
+      },
+      {
+        "answer": {
+          "joined": false,
+          "note": "U1.25 ISET \u00b7 R3 (10k) sets the current scale.",
+          "rows": [
+            "R3.2 connects to ISET. R3.1 shares the return with U1.9, .24 and the exposed pad.",
+            "Your scenario \u00b7 GCC 32, scaling 192, PWM 128, 8 switches, B2h 0x01 (30 \u00b5s scan).",
+            "Peak setting per active sink \u00b7 12.825 mA. Average per LED uses that setting \u00d7 128/256 \u00f7 8.29.",
+            "Lumissil IS31FL3729 rev E pp. 12, 17 \u00b7 equations 1\u20133. The 35 mA figure on p. 6 is a typical test value. Neither figure establishes a safe LED rating.",
+            "For operating current, check the actual scan mode, GCC, scaling and PWM registers, supply headroom and shutdown state. Pin 14 can change role. No firmware or measured current was read.",
+            "Keep the setting resistor close and check its ground route. The active switch carries the combined sink current. Check trace capacity and thermal limits separately."
+          ],
+          "title": "0.7735 mA per LED on average \u00b7 conditional"
+        },
+        "elapsed_seconds": 2.275,
+        "receipt": "5f667c2aacd0f4faf77667bb7567fa36045696666cb5d102e04d9c101059774f",
+        "request": "Estimate U1 LED current at GCC 32, scaling 192, PWM 128, 8 switches, B2h 0x01"
+      }
+    ]
+  },
   "related": "Same unchanged MIT matrix breakout as native-matrix-current-001.",
   "replay": {
     "held": [
