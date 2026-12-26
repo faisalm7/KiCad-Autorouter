@@ -1,0 +1,30 @@
+{
+  "addition": {
+    "basis": "New exercise schematic from 348, controlled netlist and earlier ERC fixture. No new native export.",
+    "changed": "A changed resistor against the previous netlist withheld the result.",
+    "response": "3.3 V DC from R1.1 to R1.2\n400 \u03a9 \u00b7 8.25 mA \u00b7 27.225 mW total\nHighest dissipation \u00b7 R1, R2 \u00b7 10.89 mW each\nIdeal parts only. Other ports open. See findings for assumptions.\n0 errors \u00b7 0 warnings \u00b7 0 exclusions \u00b7 4 ERC checks disabled in project"
+  },
+  "baseline": {
+    "basis": "Previously retained KiCad 10.0.8 schematic netlist and ERC replay through sheet reader. Map used a controlled exporter returning those same files.",
+    "question": "Estimate DC power from R1.1 to R1.2 at 3.3 V",
+    "response": "3.3 V DC from R1.1 to R1.2\n500 \u03a9 \u00b7 6.6 mA \u00b7 21.78 mW total\nHighest dissipation \u00b7 R1, R2 \u00b7 10.89 mW each\nIdeal parts only. Other ports open. See findings for assumptions.\n0 errors \u00b7 0 warnings \u00b7 0 exclusions \u00b7 4 ERC checks disabled in project",
+    "revision": "5 V \u2192 10 mA, 50 mW total. Both resistors at 25 mW."
+  },
+  "controls": "6.5 V unbalanced bridge with independently solved 3 V and 2.5 V midpoint potentials. Five branches dissipated 12.25, 9, 8, 6.25 and 0.25 mW. Reversing terminals and doubling the voltage quadrupled each power. Unsupported parts, incomplete sheet and floating branch refused.",
+  "limits": "Calculation only. No verified ratings, fit, temperature or PCB result. C++ build, installed question and follow-up pending normal memory. No hosted requests. Review found a precision mismatch in the follow-up. Updated DC parser independently of regulator targets.",
+  "method": "Reuse conductance reduction and reconstruct each node in reverse order with rational arithmetic. Check current balance at every junction and equality of delivered and dissipated power before display.",
+  "proof": {
+    "accuracy.log": "6e5aa609581563a4f9279a1cbe3fd85c83b825fa7ea0fbec9254623c138b24a9",
+    "batch.json": "5bb144e0ef493853cc7b2ac14e234a67b0bd27d4f0897b0e6a2e7a3a2977fe6b",
+    "branch.py": "4cbbf1aa4d60b2e948c469bc4695650c3c3cc70ebb12c2fb5f192269e29feb28",
+    "checked-revision.json": "0c9998a72c9e45d91b1bca203c6693dc06f23c3c5c2f3b3c03704ae672f85e20",
+    "checked.json": "4f0fc5772d8cb7d7ecf3d92f4abac27df0881657e9c9076ecef24a234e80ee0c",
+    "checked.py": "b49847aa2d192d0e7cb6f869798cbb6d70691858651271aedb03f98374355c18",
+    "lookup.json": "5b30c015d3a1f57ec664d94e456eb7845265ddd2ca10c2adaa0b804c8926bd56",
+    "map.py": "130d8706743d4b315502fd45cb66f51ef1df99c375f38147db4952f234ff8c6f",
+    "scope.txt": "e4ed14402751d9cc7393b33a158093189a6138f56fede758b8abb3be22b66254",
+    "unit.log": "205dc5b77b48d6ae0bf288f716871d383451ed656653a23884ad85adcbd506a0"
+  },
+  "scope": "Question from new R3/R4 series branch exercise. Given two distinct verified terminals and an explicit ideal DC voltage, estimate source current, equivalent resistance and dissipation per part on one fully accounted root sheet. Limit to nominal resistors and unloaded single-row connectors under current assembly, pin and ERC checks. Require exact power balance. No voltage assumptions, edit, operating or thermal verdict. Check earlier retained export from the real KiCad reader, changed revision using controlled netlist for 348, a distinct bridge checked with hand equations, and meaningful refusals. Confirm scope in both current schematic and saved map. No inference. Local source checks only until admission.",
+  "source": "131dc4b6d374bd2e5105ee5fe9372518527f9f52"
+}

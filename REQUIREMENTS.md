@@ -40,6 +40,8 @@
 
 [New nets on an existing PCB](evidence/native-series-extension-001.json) · At least two new components per new net. Reject changes to existing pad assignments or net identities. Verify insertion, recovery and Undo before enabling normal use.
 
+[Network power](evidence/native-network-power-001.json) · Require explicit voltage and pins, checked part identities and a complete supported circuit. Reject inconsistent exports. Keep disabled checks visible.
+
 [Filtered supplies](evidence/native-ferrite-path-001.json) · Distinguish far-side connector pins from declared outputs. Preserve no-connect and unknown-pin warnings. No implicit short or supply assumption.
 
 [Mechanical clearances](evidence/native-locator-clearance-001.json) · A selected gap can avoid centered round holes and slots on either face. No screw-head assumption, added holes or whole-board eligibility change.
