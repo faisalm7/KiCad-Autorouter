@@ -1,5 +1,7 @@
 # Requirements and release gates
 
+[Supply to setpoint](evidence/native-switch-setting-001.json) · Require component identity, switch and return topology, marked tolerances and applicable reference conditions. Refuse a voltage based only on a net label or generic symbol.
+
 [Source branches](evidence/native-switch-branches-001.json) · In a power answer, preserve alternate sources, fuse findings and open inputs. A transistor, diode or fuse never merges nets.
 
 [Via guidance](evidence/native-via-exclusions-001.json) · Report the rule area, layer and endpoints from the active board. Never infer drill permission from a missing crossing.

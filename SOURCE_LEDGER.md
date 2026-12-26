@@ -1,5 +1,7 @@
 # Source and provenance ledger
 
+[Texas Instruments TLV62569, SLVSDG1C](https://www.ti.com/lit/ds/symlink/tlv62569.pdf) · Checked the five-pin DBV table, §6.3 input and output conditions, §6.5 feedback reference (0.588/0.600/0.612 V at 5 V input and 25 °C junction), order suffixes and equation 2. [Controlled estimate](evidence/native-switch-setting-001.json) excludes losses, leakage, transient and stability behavior.
+
 [HiggsQi Agentpad S3](https://github.com/HiggsQi/agentpad-s3-hardware/tree/bb12d2ffde96bf4639a8a60984505115c283aa07/hardware/kicad) · [MIT, © 2026 HiggsQi](https://github.com/HiggsQi/agentpad-s3-hardware/blob/bb12d2ffde96bf4639a8a60984505115c283aa07/LICENSE). Pinned five sheets, project, PCB and licence locally. Development only. No project assets published. The generated PCB omits footprint paths. See [supply trace](evidence/native-switch-branches-001.json).
 
 [STMicroelectronics STM32H7B0xB, DS13196 Rev 7](https://www.st.com/resource/en/datasheet/stm32h7b0vb.pdf#page=69) · Figure 5 identifies LQFP100 VCAP and VSS pads. Section 6.3.2 and Table 23 distinguish the LDO-on capacitance and ESR requirements from the common connection required with the LDO off. Pin labels and nominal markings only. Power mode and fitted behavior need independent verification. No vendor document redistributed.

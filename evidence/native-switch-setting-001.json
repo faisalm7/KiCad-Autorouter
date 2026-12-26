@@ -1,0 +1,55 @@
+{
+  "conditions": "TI SLVSDG1C sections 5, 6.3 and 6.5 and equation 2. Neither nominal nor tolerance result proves that a board is powered. Fresh KiCad export, electrical checks and editor use pending.",
+  "controls": "Veto DNP on each required part, extra taps, misplaced capacitor, missing peers, competing output and ambiguous tolerance. Unknown reference only gets the ratio. High setpoint withholds the 5 V range.",
+  "correction": "Nearest rounding initially gave an upper bound of 3.4500 V, below the 3.4500165 V corner. Now round outward for both fixed divider models.",
+  "design": "Agentpad S3 development intake 313. Same board, no verified PCB links.",
+  "outcome": {
+    "corners_v": [
+      "3.260727272727272727272727273",
+      "3.207801980198019801980198019",
+      "3.314721763085399449035812673",
+      "3.260727272727272727272727272",
+      "3.393818181818181818181818182",
+      "3.338732673267326732673267326",
+      "3.450016528925619834710743802",
+      "3.393818181818181818181818181"
+    ],
+    "elapsed_seconds": 0.017157958005554974,
+    "nominal_v": "3.327272727272727272727272727",
+    "omissions": {
+      "C8": "Check U3 in KiCad. Need one fitted switching regulator, a single switch inductor, two feedback resistors and a common return. Check extra taps and pin assignments.",
+      "L1": "Check U3 in KiCad. Need one fitted switching regulator, a single switch inductor, two feedback resistors and a common return. Check extra taps and pin assignments.",
+      "R10": "Check U3 in KiCad. Need one fitted switching regulator, a single switch inductor, two feedback resistors and a common return. Check extra taps and pin assignments.",
+      "R11": "Check U3 in KiCad. Need one fitted switching regulator, a single switch inductor, two feedback resistors and a common return. Check extra taps and pin assignments.",
+      "U3": "Check U3 in KiCad. Need one fitted switching regulator, a single switch inductor, two feedback resistors and a common return. Check extra taps and pin assignments."
+    },
+    "operating_point": {
+      "checks": [
+        "Setpoint only. Input power, leakage, ripple, regulation, wiring and actual voltage unverified."
+      ],
+      "joined": false,
+      "note": "/01_Power_USB/ \u00b7 01_power_usb.kicad_sch\nU3 \u00b7 3.3273 V nominal if regulating\nSetpoint only. Input power, leakage, ripple, regulation, wiring and actual voltage unverified.",
+      "rows": [
+        "U3.3 SW \u00b7 L1 \u00b7 +3V3",
+        "R10 (150k 1%) from +3V3 to U3.5 FB. R11 (33k 1%) to U3.2 GND on GND.",
+        "Input \u00b7 U3.4 VIN on /01_Power_USB/V_SYS. Verify input headroom, enable and load.",
+        "C8 parallels R10. Open for this ideal DC calculation. Check stability separately.",
+        "0.600 V \u00d7 (1 + R10/R11). Nominal divider current 18.18 \u00b5A.",
+        "TLV62569 \u00b7 TI SLVSDG1C \u00a76.5 and equation 2. Assumes components as marked.",
+        "At 5 V input and 25 \u00b0C junction \u00b7 3.2078\u20133.4501 V from reference and marked resistor limits alone."
+      ],
+      "title": "+3V3"
+    },
+    "source": "Synthetic index replay from existing PCB pad labels and embedded symbol roles. No KiCad export, output voltage measurement or PCB association verified."
+  },
+  "proof": {
+    "final.log": "02bbb68e16137c97a44845b8d7428b2f1031daed980ad8a107ccd2e520fc448f",
+    "finalize.py": "6d6d6538dc7d0d3f73239ba229e2ba1b14600dacb242cc11dc2b964145dd32f7",
+    "replay.py": "d551a5868e272515f164fce2242b1be1ddc6b6549c357dd4aec1b29194a7a618",
+    "scope.txt": "a6d768db9280f6863a6ffd193dce3967852fa824a79e47f662f43d2f7b0be6ba",
+    "test.py": "538e7ae1306fa6192f55fc6de2fa4ce74db77228da29ebf4508807be90db737c"
+  },
+  "route": "Saved map \u00b7 What powers U5? then How is the output of U3 set?",
+  "source": "300a6b5a1d7173c7d72ca7371f2fd1dfae9ec1b8",
+  "timing": "Local power and divider answer only, after controlled indexing. No UI or model time."
+}

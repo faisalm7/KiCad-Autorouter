@@ -1,5 +1,7 @@
 # Current state
 
+[Supply to setpoint](evidence/native-switch-setting-001.json) · A controlled cross-sheet query found 3.3273 V nominal. All eight independent corners fit the corrected outward interval. Stock export and UI remain pending.
+
 [Agentpad S3](evidence/native-switch-branches-001.json) · A controlled projection traced a buck input across separate USB and battery branches. Stock export held. All 166 footprints lack paths, so PCB links remain unverified.
 
 [Via guidance](evidence/native-via-exclusions-001.json) · Independent clipping confirmed five crossing spans on ProbeLab. Unsaved rule changes tested with a controlled worker. Native verification held.

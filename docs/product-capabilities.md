@@ -1,5 +1,7 @@
 # Copperpath from design brief to delivery
 
+[What sets the output voltage?](../evidence/native-switch-setting-001.json) · In development. Follow a saved supply trace with “How is the output of U3 set?” Shows the divider and assumptions. Reference calculation scoped to the reviewed TLV62569 DBV circuit. Other supported switch paths can show a resistance ratio only.
+
 [Follow supply branches](../evidence/native-switch-branches-001.json) · In development. “What powers U5?” follows a declared switch pin across one inductor and shows nearby port contacts up to three series parts from VIN. Verify control and external power separately.
 
 [Where are vias blocked on this net?](../evidence/native-via-exclusions-001.json) · In development. Select one net or ask about a pad such as J3.8. Straight centre lines only. Review the full land, footprint restrictions and project rules separately.
