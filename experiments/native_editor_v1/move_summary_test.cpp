@@ -627,6 +627,19 @@ static void CheckMeasuredGap()
 
 static void CheckNominalRevision()
 {
+    for( const auto* request : { "Set this resistor to 2.2 kΩ", "Please change the selected resistor to 2k2",
+                                 "Change R28 to 2.2 kohms", "set R28 to 2k2." } )
+    {
+        assert( BindResistorDraft( request, "R28", "4K7" ) == "Change R28 from 4K7 to 2k2" );
+        assert( BindResistorDraft( request, "R28", "4K7 1%" ).empty() );
+    }
+    assert( BindResistorDraft( "Set this resistor to 47 ohms", "R1", "100R" ) == "Change R1 from 100R to 47R" );
+    assert( BindResistorDraft( "Set R1 to 1 MΩ", "R1", "47k" ) == "Change R1 from 47k to 1M" );
+    for( const auto* request : { "Do not set R28 to 2k2", "Set R28 to 2k2 and apply it", "Change R28 from 1M to 2k2",
+                                 "Change R29 to 2k2", "Set R28 to 220", "Set R28 to 2.2 mΩ", "Set R28 to 0 Ω",
+                                 "Set R28 to 4K7", "Set this resistor to 2.245 kΩ", "Set R28 to 1 KHz",
+                                 "Set R28 to -1 kΩ", "Set R28 to 2.2 kΩ if safe", "Set R28 to 2k2?" } )
+        assert( BindResistorDraft( request, "R28", "4K7" ).empty() );
     const std::string uuid = "9d76d7a3-fe46-46f6-9034-92db49de310a";
     REVISION state{ "sheet", "id@pin", "original", "saved project", "Change R28 from 4.7k to 2k2" };
     RESISTOR_CHANGE change{ state.selection, "R28", uuid, "4.7k", "2k2", Sha256Hex( state.live ),

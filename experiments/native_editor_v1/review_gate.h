@@ -1317,27 +1317,98 @@ inline bool IsResistorChange( const std::string& text )
         || text.starts_with( "Set R" ) || text.starts_with( "set R" );
 }
 
+inline bool ResistorMarking( const std::string& value )
+{
+    const auto unit = value.find_first_of( "RkKM" );
+    const auto first = value.find_first_not_of( "0123456789" );
+    if( unit == value.npos || !first || first > 6 || value.find_first_of( "123456789" ) == value.npos )
+        return false;
+    if( first == unit )
+        return value.size() - unit <= 5 && value.find_first_not_of( "0123456789", unit + 1 ) == value.npos;
+    return value[first] == '.' && unit > first + 1 && unit - first <= 5 && unit + 1 == value.size()
+        && value.find_first_not_of( "0123456789", first + 1 ) == unit;
+}
+
+// Bind a concise local draft only to the currently selected stock part.
+// The long form still checks the literal "from" value the user supplied.
+inline bool ShortResistorTopic( const std::string& text )
+{
+    if( text.size() > 128 || text.find( " from " ) != text.npos ) return false;
+    const auto phrase = LocalRequestPhrase( text );
+    for( std::string_view verb : { "set ", "change " } )
+    {
+        if( !phrase.starts_with( verb ) ) continue;
+        const auto rest = phrase.substr( verb.size() );
+        if( rest.starts_with( "this resistor " ) || rest.starts_with( "the selected resistor " )
+            || ( rest.size() >= 2 && rest[0]=='r' && rest[1]>='0' && rest[1]<='9' ) )
+            return true;
+    }
+    return false;
+}
+
+inline std::string BindResistorDraft( const std::string& text, const std::string& reference,
+                                      const std::string& previous )
+{
+    if( !ShortResistorTopic( text ) || reference.size()<2 || reference.size()>7 || reference.front()!='R'
+        || reference[1]=='0' || reference.find_first_not_of( "0123456789", 1 ) != reference.npos
+        || !ResistorMarking( previous ) ) return {};
+    const auto split = text.find( " to " );
+    if( split == text.npos ) return {};
+    const auto lead = text.substr( 0, split );
+    bool matched = false;
+    for( const std::string verb : { "Set ", "set ", "Change ", "change ", "Please set ", "Please change ",
+                                    "please set ", "please change " } )
+        if( lead == verb + reference || lead == verb + "this resistor" || lead == verb + "the selected resistor" )
+            matched = true;
+    if( !matched ) return {};
+
+    auto value = text.substr( split + 4 );
+    if( value.ends_with( '.' ) ) value.pop_back();
+    // Preserve the prefix exactly. No lowercasing, rounding or bare values.
+    if( !ResistorMarking( value ) )
+    {
+        bool explicitOhm = false;
+        for( std::string_view suffix : { "Ω", "ohms", "ohm", "Ohms", "Ohm" } )
+        {
+            if( !value.ends_with( suffix ) ) continue;
+            value.resize( value.size()-suffix.size() );
+            if( value.ends_with( ' ' ) ) value.pop_back();
+            explicitOhm = true;
+            break;
+        }
+        if( value.empty() ) return {};
+        char prefix = 'R';
+        if( value.back()=='k' || value.back()=='K' || value.back()=='M' )
+        {
+            prefix = value.back();
+            value.pop_back();
+            if( value.ends_with( ' ' ) ) value.pop_back();
+        }
+        else if( !explicitOhm ) return {};
+        value += prefix;
+    }
+    if( !ResistorMarking( value ) ) return {};
+    // An engineering marker makes the decimal explicit within a shorter label.
+    if( const auto dot = value.find( '.' ); dot!=value.npos && value.size()>previous.size() )
+    {
+        value[dot] = value.back();
+        value.pop_back();
+    }
+    if( value.size()>previous.size() || value==previous ) return {};
+    return "Change " + reference + " from " + previous + " to " + value;
+}
+
 struct RESISTOR_CHANGE
 {
     std::string selection, reference, symbol, previous, proposed, sourceHash, candidateHash, resultHash;
 
     bool Matches( const REVISION& state ) const
     {
-        const auto marking = []( const std::string& value ){
-            const auto unit = value.find_first_of( "RkKM" );
-            const auto first = value.find_first_not_of( "0123456789" );
-            if( unit == value.npos || !first || first > 6 || value.find_first_of( "123456789" ) == value.npos )
-                return false;
-            if( first == unit )
-                return value.size() - unit <= 5 && value.find_first_not_of( "0123456789", unit + 1 ) == value.npos;
-            return value[first] == '.' && unit > first + 1 && unit - first <= 5 && unit + 1 == value.size()
-                && value.find_first_not_of( "0123456789", first + 1 ) == unit;
-        };
         const auto& text = state.request;
         return IsResistorChange( text ) && reference.size() >= 2 && reference.size() <= 7
             && reference.front() == 'R' && reference[1] != '0'
             && reference.find_first_not_of( "0123456789", 1 ) == reference.npos
-            && marking( previous ) && marking( proposed ) && proposed.size() <= previous.size()
+            && ResistorMarking( previous ) && ResistorMarking( proposed ) && proposed.size() <= previous.size()
             && previous != proposed && symbol.size() == 36 && !selection.empty() && selection == state.selection
             && text.substr( text.find( ' ' ) + 1 ) == reference + " from " + previous + " to " + proposed
             && DigestMatches( state.live, sourceHash ) && candidateHash.size() == 64

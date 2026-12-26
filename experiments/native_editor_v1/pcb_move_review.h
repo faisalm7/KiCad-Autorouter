@@ -95,6 +95,7 @@ struct PCB_CAPTURE
     bool offerSelectedVia = false;
     bool planePreview = false;
     std::optional<TRACK_CLASS_READING> trackClass{};
+    std::string resistorMarking{};
 };
 
 struct SELECTED_GAP_WITNESS
@@ -2035,7 +2036,7 @@ private:
             if( m_movableSchematicReference )
                 return wxS( "Choose Move controls… to preview moving the selected J1 reference text up to 0.5 mm to the right." );
             if( m_hasResistor )
-                return wxS( "Choose Resistor details for pins and value. To review a new marking, try “Change R1 from 4k7 to 2k2” with your part’s reference and values." );
+                return wxS( "Choose Resistor details for pins and value. Try “Set this resistor to 2.2 kΩ” to review a change. Check both values before applying." );
             if( m_schematicPcbGuidance )
                 return m_schematicPcbGuidance( false ) + wxS( "\n\nSelect a symbol and ask “What connects to this part?” "
                                                               "Then try “And pin 3?”" );
@@ -3300,6 +3301,34 @@ private:
             ShowEntryNotice( SelectionGuidance() );
             return;
         }
+        if( IsSchematic() && ShortResistorTopic( request ) )
+        {
+            if( m_planVisible )
+            {
+                ShowEntryNotice( wxS( "Finish or cancel the current review before changing a value." ) );
+                return;
+            }
+            try
+            {
+                const auto part = m_capture( "Inspect selected resistor context" );
+                if( !part || !part->refusal.empty() || part->schematicInspectionOnly || part->selectedResistor.empty() )
+                {
+                    ShowEntryNotice( wxS( "Select one stock resistor body on an editable sheet and try again." ) );
+                    return;
+                }
+                const auto change = BindResistorDraft( request, part->selectedResistor, part->resistorMarking );
+                if( change.empty() )
+                {
+                    ShowEntryNotice( wxS( "Match the selected resistor and use a different value with units that fits its label. "
+                                          "For example, “Set this resistor to 2.2 kΩ”." ) );
+                    return;
+                }
+                Begin( {}, nullptr, IndicatorSourceHash( *part ), change );
+            }
+            catch( const CAPTURE_REFUSAL& err ) { ShowEntryNotice( wxString::FromUTF8( err.what() ) ); }
+            catch( const std::exception& ) { ShowEntryNotice( wxS( "Check the resistor selection and current sheet." ) ); }
+            return;
+        }
         if( IsSchematic() && IsResistorChange( request ) )
         {
             Begin();
@@ -3561,7 +3590,9 @@ private:
         if( ( !expectedSheet.empty() && expectedSheet != IndicatorSourceHash( *captured ) )
             || ( !expectedRequest.empty() && expectedRequest != request ) )
         {
-            RefuseTurn( wxS( "The sheet, selection or project files changed since the earlier request. "
+            RefuseTurn( IsResistorChange( m_command )
+                        ? wxS( "The resistor, sheet or project changed. Reselect the part and check the proposed value again." )
+                        : wxS( "The sheet, selection or project files changed since the earlier request. "
                              "Choose Indicator… to check the requirements on the current sheet." ) );
             return;
         }
