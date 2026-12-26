@@ -1,0 +1,143 @@
+{
+  "basis": "native-can-termination-001.json",
+  "constraints": {
+    "clearance_nm": 100000,
+    "distances": [
+      {
+        "a": [
+          "C8",
+          "2"
+        ],
+        "b": [
+          "U3",
+          "48"
+        ],
+        "max_nm": 2300000
+      },
+      {
+        "a": [
+          "C9",
+          "2"
+        ],
+        "b": [
+          "U3",
+          "36"
+        ],
+        "max_nm": 2300000
+      },
+      {
+        "a": [
+          "C11",
+          "2"
+        ],
+        "b": [
+          "U3",
+          "24"
+        ],
+        "max_nm": 2300000
+      }
+    ],
+    "fixed": {
+      "U3": {
+        "at_nm": [
+          125800000,
+          88100000
+        ],
+        "pad": "48",
+        "rotation_deg": -90
+      }
+    },
+    "movable": {
+      "C11": [
+        90,
+        -90
+      ],
+      "C8": [
+        0,
+        180
+      ],
+      "C9": [
+        90,
+        -90
+      ]
+    },
+    "outline_nm": [
+      110000000,
+      80000000,
+      134000000,
+      102000000
+    ],
+    "region_nm": [
+      113000000,
+      82000000,
+      131000000,
+      100000000
+    ]
+  },
+  "control": "No sampled C8 position meets this pad-distance limit. C8.2 to U3.48 \u2264 1 mm requested, at least 1.8425 mm apart.",
+  "limits": "Source solve only. Unrelated parts and routes outside this separate exercise. Pair distances and bounding spans are geometry, not actual route or decoupling quality. Author coordinates win on all three pairs. Controller supply markers, installation and native checks remain unresolved. No AI.",
+  "measured": {
+    "authored_pcb": {
+      "pairs_mm": [
+        1.5331748106461962,
+        1.724909417911561,
+        1.535008143300875
+      ],
+      "span_mm": 40.425
+    },
+    "prior": {
+      "pairs_mm": [
+        1.8425,
+        2.2957161192098643,
+        1.8675
+      ],
+      "span_mm": 48.245
+    },
+    "stock_exercise": [
+      {
+        "pairs_mm": [
+          1.8425,
+          1.8425,
+          1.8675
+        ],
+        "span_mm": 47.505
+      },
+      {
+        "pairs_mm": [
+          1.8425,
+          1.8425,
+          1.8675
+        ],
+        "span_mm": 47.505
+      },
+      {
+        "pairs_mm": [
+          1.8425,
+          2.2957161192098643,
+          1.8675
+        ],
+        "span_mm": 48.245
+      }
+    ]
+  },
+  "receipts": {
+    "native-dense-fixed-287/before.json": "dcaf6b8cde130d6de30b740d25b2f72fba908002f1eb2f4b1305e1f5f3129233",
+    "native-dense-fixed-287/independent.json": "fdb7bf3f93ba424bbb2573ce6a6f413968e1fa825e505ce0fd04575bc513885d",
+    "native-dense-fixed-287/proposed.json": "b2d28d45e553adc23e62fdc578be2c7d011c0a98ef8922628ee2d56e3ad66227",
+    "native-dense-fixed-287/scope.txt": "71ce1b7da99d4f9c3323ab33328ecd4b6a248333641dfb8283e9d418688bebd4",
+    "native-dense-fixed-287/task.txt": "570ffd090038ca6a9f8c7e8844be711591c02a60f06c6fa8640a5045a385669c",
+    "native-placement-quality-288/independent.json": "6d451d011039b02a04597e6ea79e8ce9d59fa12b17361a2f6fe1295783192a68",
+    "native-placement-quality-288/result.json": "286e24bfb7a48249330d5a1d18dd3c61786113075c8c7f3737ca017f9c94515e",
+    "native-placement-quality-288/scope.txt": "501e425cd846990ea75735b5321d09a00fe24e767938196c74944c884c125304",
+    "native-placement-quality-288/suite.log": "cbc2380ca66b504a7d8d98086512746bd9eaefedf761bfa366cd85608f1a36ef"
+  },
+  "scope": "MIT CAN controller, separate four-part placement task with all 54 PCB pad labels and 45 nets, frozen rectangular study area. Original 48-pad fixed package refused. First-board anchors now share the original total pad budget (512), up to 64 SMD pads, movers remain limited to 32. The pedal U9 with 89 nets exceeds the transaction limit. No truncation.",
+  "sources": [
+    "38b13388af5cc9110b21bc9f24920718e60a9f4b",
+    "1c32934db705650742ae5c3e7b44fe35c4574dfc"
+  ],
+  "timing_seconds": {
+    "expanded": 0.008745125000132248,
+    "initial": 0.008506708007189445
+  }
+}

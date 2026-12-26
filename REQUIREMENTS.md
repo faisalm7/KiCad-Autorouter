@@ -1,5 +1,7 @@
 # Requirements and release gates
 
+[Controller placement](evidence/native-controller-placement-001.json) · Keep all pad assignments, fixed poses, distance limits and terminal budget. Admit extra boundary positions only if exhaustive ranking fits the current work cap. Independent geometry checks passed. Installed review pending.
+
 [Movable orientations](evidence/native-opposed-placement-001.json) · Retain two choices per part and explicit approval. Respect numbered pads throughout quarter turns. Six proposals independently measured across two sources.
 
 [Project identity diagnostics](evidence/native-sheet-links-001.json) · Count overlapping page and tag differences once per footprint. Stay on the exact saved instance path. Reject stale evidence. Compiled editor check pending.
