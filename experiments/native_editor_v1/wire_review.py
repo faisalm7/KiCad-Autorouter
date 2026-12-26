@@ -507,6 +507,17 @@ def _power_mark(item, lib, project, path, *, flat_sheet=False):
     return _position(item), '' if flag else props['Value']
 
 
+def global_power_input(item,lib,project,path):
+    """Literal global marker only. Matching a name cannot establish physical drive."""
+    marker = _power_mark(item, lib, project, path, flat_sheet=True)
+    if not marker or not marker[1] or fields._single(item,'lib_id') != 'power:'+marker[1]:
+        return None
+    pin, = [p for unit in sx.children(lib,'symbol') for p in sx.children(unit,'pin')]
+    if sx.unquote(sx.one(pin,'name')[1]) not in ('','~',marker[1]):
+        return None
+    return marker[1]
+
+
 def _other_ends(pairs, pins, markers, graph, junctions, points, opens, branches=None, blocked=()):
     """One drawn hop. No inference of continuity, function, population or label aliases."""
     result = {}

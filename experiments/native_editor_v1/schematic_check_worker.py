@@ -710,13 +710,8 @@ def _supply_findings(sheet, root, targets, parts, kinds, *, links=None):
                 return ''
             if ref.startswith('#PWR'):
                 lib, = [s for s in definitions if sexpr.unquote(s[1]) == key]
-                marker = wire_review._power_mark(symbol, lib, sheet.stem, path, flat_sheet=True)
                 net = target['value']
-                if (number != '1' or not marker or marker[1] != net or not net or key != 'power:'+net
-                        or sexpr.one(lib,'power') not in (['power'], ['power','global'])):
-                    return ''
-                pin, = [p for unit in sexpr.children(lib,'symbol') for p in sexpr.children(unit,'pin')]
-                if sexpr.unquote(sexpr.one(pin,'name')[1]) not in ('','~',net):
+                if number != '1' or not net or wire_review.global_power_input(symbol,lib,sheet.stem,path) != net:
                     return ''
             else:
                 contact = parts[ref]['pads'][number]

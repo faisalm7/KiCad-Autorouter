@@ -580,6 +580,36 @@ class RootSignals(unittest.TestCase):
         self.assertIn('Multiple switching stages',str(read()))
         self.assertNotIn('3.2000',str(read()))
 
+    def test_external_power_question_requires_verified_roles_and_does_not_grant_pcb_ownership(self):
+        from experiments.native_editor_v1 import signal_links as links
+        terminals = {'J8':('Connector_Generic:Conn_01x01','In',uid(1)),
+                     'U7':('X:Load','Load',uid(2))}
+        root = sx.parse(f'''(kicad_sch(uuid "{uid(3)}")
+            (lib_symbols (symbol "X:Load"(symbol "Load_1_1"
+                (pin power_in line(name "VIN")(number "1"))))
+              (symbol "Connector_Generic:Conn_01x01"(symbol "Conn_01x01_1_1"
+                (pin passive line(name "Pin_1")(number "1")))))
+            (symbol(lib_id "X:Load")(uuid "{uid(2)}")(property "Reference" "U7")(pin "1"))
+            (symbol(lib_id "Connector_Generic:Conn_01x01")(uuid "{uid(1)}")
+             (property "Reference" "J8")(pin "1")))''')
+        contacts={'J8':{'1':('IN','Pin_1','passive')},'U7':{'1':('IN','VIN','power_in')}}
+        index=dict(nets={'IN':[['J8','1'],['U7','1']]},project_issues={'J8':'','U7':''},unresolved=['J8','U7'])
+        def read():
+            return links._unbound_power(index,terminals,contacts,{'x':root},[dict(ids=(),names=(),file='x')],'x','Saved')
+        brief,detail=read()
+        self.assertIn('blank',brief)
+        self.assertIn('Check external wiring at J8.1',brief)
+        self.assertIn('No PCB match',str(detail))
+        index['project_issues']['J8']='Different'
+        self.assertNotIn('J8.1',str(read()))
+        index['project_issues']['J8']=''
+        for row in [('IN','Other','passive'),('IN','Pin_1','power_out')]:
+            contacts['J8']['1']=row
+            self.assertNotIn('J8.1',str(read()))
+        contacts['J8']['1']=('IN','Pin_1','passive')
+        root.append(sx.parse(f'(wire(uuid "{uid(1)}"))'))
+        self.assertNotIn('J8.1',str(read()))
+
     def test_saved_supply_pair_requires_both_verified_power_pins_on_one_net(self):
         sheet = sx.parse(f'''(kicad_sch
             (lib_symbols (symbol "X:Load"(symbol "Load_1_1"

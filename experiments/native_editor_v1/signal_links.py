@@ -407,6 +407,84 @@ def _inspect_marked_pin(index, tree, baseline, key, number, targets=None):
     return []
 
 
+def _power_markers(trees):
+    from .wire_review import global_power_input
+    if len(trees)!=1:
+        return set()
+    (filename,root), = trees.items()
+    names = set()
+    try:
+        path = '/'+single(root,'uuid')
+        libraries = defaultdict(list)
+        for lib in sx.children(sx.one(root,'lib_symbols'),'symbol'):
+            libraries[sx.unquote(lib[1])].append(lib)
+        for item in sx.children(root,'symbol'):
+            key = single(item,'lib_id')
+            if not key.startswith('power:') or sx.one(item,'lib_name'):
+                continue
+            lib, = libraries[key]
+            name = global_power_input(item,lib,Path(filename).stem,path)
+            if name:
+                names.add(name)
+    except (ValueError, LookupError, TypeError, AttributeError, RecursionError):
+        return set()
+    return names
+
+
+def _supply_questions(nets, pins, parts, roles, trees):
+    """Identify power inputs with only passive or input peers. No inference from net names."""
+    rows = []
+    markers = _power_markers(trees)
+    for net,ends in sorted(nets.items()):
+        if net not in markers and not any(pins[r][n][2]=='power_in' for r,n in ends):
+            continue
+        if not 1 <= len(ends) <= 64 or len(net)>80 or not net.isprintable():
+            continue
+        # Require positive agreement on every peer. An unresolved, alternate,
+        # excluded or otherwise ambiguous driver is not an absent driver.
+        if not all(roles(r).get(n,('',''))[1] in ('power_in','passive','input') for r,n in ends):
+            continue
+        inputs = [f'{r}.{n}' for r,n in ends if roles(r)[n][1]=='power_in']
+        plugs = [f'{r}.{n}' for r,n in ends if roles(r)[n][1]=='passive'
+                 and parts[r][0].partition(':')[0] in ('Connector','Connector_Generic','Connector_Generic_MountingPin')]
+        if not inputs and not plugs:
+            continue
+        def show(items):
+            return ', '.join(items[:4])+(' …' if len(items)>4 else '')
+        contact = 'power input '+show(inputs) if inputs else 'matching power symbol name'
+        rows.append(f'{net} · {contact}. No output type among these exported pins.'
+                    + (f' Check external wiring at {show(plugs)}.' if plugs else ' Trace the feed or return in KiCad.'))
+    if not rows:
+        return []
+    if len(rows)>8:
+        rows = rows[:8]+[f'{len(rows)-8} further groups. Review the whole schematic in KiCad.']
+    return rows+['Physical pins only. A power flag, series part or external source can change the interpretation. '
+                 'Run ERC and verify actual wiring before declaring drive.']
+
+
+def _unbound_power(index, parts, pins, trees, pages, filename, origin):
+    """Blank ownership across one complete drawing. Never infer a matching PCB from its references."""
+    warning = 'Check schematic links before comparing the PCB. Saved project names are missing or different.'
+    result = warning,[origin,'Open the original project in KiCad. Check symbol ownership, then run ERC.']
+    if (not parts or len(trees)!=1 or len(pages)!=1 or not set(parts)==set(pins)==set(index['unresolved'])
+            or index['project_issues']!={r:'' for r in parts}):
+        return result
+    members = {r:dict(path='/'+row[2],file=filename,sheet='/') for r,row in parts.items()}
+    if not _unique_page_links(trees,pages,members):
+        return result
+    try:
+        _drawing_contacts(trees[filename],{r:v[0] for r,v in parts.items()},parts,pins)
+    except (ValueError, LookupError, TypeError, AttributeError, RecursionError):
+        return result
+    contacts = {r:{n:(label,kind) for n,(_,label,kind) in entry.items()} for r,entry in pins.items()}
+    questions = _supply_questions(index['nets'],pins,parts,contacts.__getitem__,trees)
+    if not questions:
+        return result
+    return ('Drawing only · project names are blank. Check schematic links before comparing the PCB.\n'
+            +questions[0]+'\nSee Details and run ERC in KiCad.',
+            [origin,'No PCB match, assembly check or confirmed project ownership.',*questions])
+
+
 def _power_overview(index, parts, pins, trees, origin, *, tree=None, baseline=None, attention=None, targets=None):
     """First-pass review of saved pin declarations. No net name supplies an electrical role."""
     from . import component_review as components, wire_review as wire
@@ -465,6 +543,9 @@ def _power_overview(index, parts, pins, trees, origin, *, tree=None, baseline=No
             shared.append((None, f'{net} · multiple declared power outputs · {names}',
                            ['Check driver sharing and operating modes. Pin types do not prove contention.']))
     findings = opens + common + shared + open_outputs
+    sources = _supply_questions(index['nets'],pins,parts,roles,trees)
+    if sources and attention is not None:
+        attention.add('trace_source')
     untyped = sum(kind.removesuffix('+no_connect')=='unspecified'
                   for contacts in pins.values() for _,_,kind in contacts.values())
     total = reviewed + len(unknown)
@@ -490,6 +571,8 @@ def _power_overview(index, parts, pins, trees, origin, *, tree=None, baseline=No
             brief += f'\nTry “Find pad {first_pad}”. See Details for the PCB labels.'
         elif key and re.fullmatch(r'[A-Z]{1,6}[0-9]{1,6}',key):
             brief += f'\nAsk “What powers {key}?” to inspect the connections.'
+    elif sources:
+        brief = 'Check the supply wiring · saved schematic\n' + sources[0]
     else:
         brief = 'No flagged pattern among reviewed pins.' if reviewed else 'No power pins verified.'
         brief += ' Saved schematic only.'
@@ -498,6 +581,7 @@ def _power_overview(index, parts, pins, trees, origin, *, tree=None, baseline=No
             'and multiple declared power outputs. An open pin may be intentional. Verify each source and return.']
     for _,note,explanation in findings:
         rows.extend((note,*explanation))
+    rows.extend(sources)
     if location:
         rows.extend(['Matched PCB pads · opening and current capture',*location])
     if unknown:
@@ -545,7 +629,7 @@ def _first_review(index, tree, baseline, power, attention, functions):
         if pin_rows and pin_rows[0] != pins:
             headline.append(pin_rows[0])
         headline.append('Compare the pins in KiCad before updating the PCB.')
-    elif 'power' in attention:
+    elif attention.intersection({'power','trace_source'}):
         headline = ['Start with the supply pins', *power_title.splitlines()[:3]]
     elif order:
         headline = ['Start with the parts list', order]
@@ -559,8 +643,8 @@ def _first_review(index, tree, baseline, power, attention, functions):
     else:
         headline = ['Next, run KiCad ERC and DRC with schematic parity.', power_title.splitlines()[0]]
     headline.append('Saved snapshot · see Details for pin, power and parts coverage.')
-    if first_pins and 'power' in attention:
-        headline.insert(-1, 'Also review the power findings.')
+    if first_pins and attention.intersection({'power','trace_source'}):
+        headline.insert(-1, 'Also check the supply wiring.')
     if 'incomplete' in attention:
         headline.insert(-1, 'Unnumbered pads remain unchecked.')
     if (any(len(line)>700 or not line.isprintable() for line in notes)
@@ -588,12 +672,14 @@ def snapshot_supply(sheets, staged, raw, baseline, tree, net, target, subject, o
         index = _index(staged, raw, closure, export_pins=functions,
                        role_sources=wiring if use_wiring else None, export_parts=calculated,
                        mark_power=overview and tree is not None)
-        if not _unique_page_links(trees, closure[1], index['components']):
-            return unavailable, [origin]
         pins = defaultdict(dict)
         for name,ends in index['nets'].items():
             for key,number in ends:
                 pins[key][number] = (name,*functions[key,number])
+        if not _unique_page_links(trees, closure[1], index['components']):
+            if overview and not (subject or target or net) and not index['components'] and index['project_issues']:
+                return _unbound_power(index,calculated,pins,trees,closure[1],staged.name,origin)
+            return unavailable, [origin]
         if overview:
             if subject or target or net:
                 raise ValueError
