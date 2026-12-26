@@ -1,0 +1,81 @@
+{
+  "answers": [
+    "Isolated passive path    Test conditions only",
+    "Active devices replaced by the stated source and load. Ideal return.",
+    "0 errors \u00b7 61 warnings \u00b7 0 exclusions \u00b7 4 ERC checks disabled in project",
+    "Drawing \u00b7 C419 2.2nF",
+    "10000 Hz   \u00b7   0.4613 V/V   \u00b7   -6.72 dB   \u00b7   -3.9\u00b0",
+    "What if C419 were 22nF? No edit.",
+    "10000 Hz   \u00b7   0.3823 V/V   \u00b7   -8.35 dB   \u00b7   -34.2\u00b0",
+    "Drive U402.6 through 50 \u03a9   \u00b7   Load U403.3 with 100000 \u03a9",
+    "Both use C419.2 as return. Gain is relative to the unloaded source voltage.",
+    "",
+    "One decade either side    Same load",
+    "C419 2.2nF",
+    "1000 Hz   \u00b7   0.4623 V/V   \u00b7   -6.70 dB   \u00b7   -0.4\u00b0",
+    "100000 Hz   \u00b7   0.3823 V/V   \u00b7   -8.35 dB   \u00b7   -34.2\u00b0",
+    "C419 22nF",
+    "1000 Hz   \u00b7   0.4613 V/V   \u00b7   -6.72 dB   \u00b7   -3.9\u00b0",
+    "100000 Hz   \u00b7   0.06724 V/V   \u00b7   -23.45 dB   \u00b7   -81.6\u00b0",
+    "",
+    "Ideal parts only    Drawing values",
+    "C419 2.2nF, R410 470R, R412 4.7k, R414 4.7k",
+    "External ports open except as specified. No SPICE directives, tolerances, parasitics or hardware checks.",
+    "",
+    "KiCad electrical checks    Embedded values only. See Check ERC.",
+    "8 \u00d7 The current configuration does not include the footprint library 'lcsc'",
+    "53 \u00d7 The current configuration does not include the symbol library 'lcsc'",
+    "Disabled \u00b7 Assigned footprint doesn't match footprint filters \u00b7 footprint_filter",
+    "Disabled \u00b7 Four connection points are joined together \u00b7 four_way_junction",
+    "Disabled \u00b7 Global label only appears once in the schematic \u00b7 single_global_label",
+    "Disabled \u00b7 SPICE model issue \u00b7 simulation_model_issue"
+  ],
+  "edition": "491c7ee3cbbdf059de8f7bd66fcdc496531e240f173df80daa89140f277d5378",
+  "elapsed": {
+    "compare": 3.922,
+    "estimate": 11.433,
+    "launch_to_answer": 34.796,
+    "scheduling": "Automation incl. file selection and captures. A local history search overlapped. No performance comparison."
+  },
+  "operator": "Launch, choose design, locate, select and open, Map sheet signals, type comparison and Find part or pin, enter the test and Look up again. Done. No corrections. Text entry is still long. No inference.",
+  "reference": {
+    "library": "250054ecb62f93c869e976d428f84acc34dd4daabfe42b875c702f3077ef6be3",
+    "points": [
+      [
+        0,
+        "1000 Hz   \u00b7   0.4623 V/V   \u00b7   -6.70 dB   \u00b7   -0.4\u00b0"
+      ],
+      [
+        0,
+        "10000 Hz   \u00b7   0.4613 V/V   \u00b7   -6.72 dB   \u00b7   -3.9\u00b0"
+      ],
+      [
+        0,
+        "100000 Hz   \u00b7   0.3823 V/V   \u00b7   -8.35 dB   \u00b7   -34.2\u00b0"
+      ],
+      [
+        1,
+        "1000 Hz   \u00b7   0.4613 V/V   \u00b7   -6.72 dB   \u00b7   -3.9\u00b0"
+      ],
+      [
+        1,
+        "10000 Hz   \u00b7   0.3823 V/V   \u00b7   -8.35 dB   \u00b7   -34.2\u00b0"
+      ],
+      [
+        1,
+        "100000 Hz   \u00b7   0.06724 V/V   \u00b7   -23.45 dB   \u00b7   -81.6\u00b0"
+      ]
+    ],
+    "test": "Independent ngspice 45.2 deck with 1 V AC, 50 \u03a9 source, R410 470 \u03a9 series, C419 2.2 or 22 nF shunt, R412 4700 \u03a9 series, R414 4700 \u03a9 shunt, 100000 \u03a9 load. All six displayed magnitude, phase and dB values agree. Isolated shared library reported absent spinit. No user settings loaded."
+  },
+  "revision": "e6403a23c759b94ae57b2dee9b643a6800d0e4ab",
+  "scope": "6b62f1afa7867f6353508818bda3ef9dd42d6e287a2dc5b5465ee5e95caf4355",
+  "scope_limits": "The user must explicitly request an isolated passive stage and specify boundaries, ideal return, frequency and both test resistances. No model for the actual DAC, amplifier, PCB or real component ratings. Missing-library warnings retained on this hypothetical only. No change to ordinary gain or acceptance checks.",
+  "screens": {
+    "comparison": "eccf8c806bb61e3a5b39ab6dd8845a24982664b6cf2dcdc9e2b42c26c23be81a",
+    "gain": "a6975d6117e83319099adc34e6205f658751a5212ac3f14229fe48f5de50602a"
+  },
+  "source": "511eaa8bc9378aeada45ac6a4eb9f99b67898100",
+  "task": "Unchanged saved ML-HPA4 development schematic. Compare paths from U402.6 and U102.6, then Isolated gain U402.6 to U403.3 return C419.2 compare C419 with 22nF at 10kHz source 50 ohm load 100 kohm.",
+  "upstream": "marlonladino/ml-hpa4"
+}
