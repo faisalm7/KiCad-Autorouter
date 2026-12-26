@@ -1,5 +1,7 @@
 # Requirements and release gates
 
+[Project identity diagnostics](evidence/native-sheet-links-001.json) · Count overlapping page and tag differences once per footprint. Stay on the exact saved instance path. Reject stale evidence. Compiled editor check pending.
+
 [Physical pin to schematic section](evidence/native-split-symbols-001.json) · Compare every assigned land and both board captures, check physical section metadata if present, retain whole-net holds. Native export and install pending.
 
 [Parts outside SMD placement](evidence/native-position-question-001.json) · Match the saved board and the current snapshot. Keep a PCB-only forecast distinct from a verified output and independent assembly review.

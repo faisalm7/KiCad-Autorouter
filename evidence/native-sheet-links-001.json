@@ -1,0 +1,25 @@
+{
+  "basis": "native-split-symbols-001.json",
+  "calls": 0,
+  "details": [
+    "101 of 101 footprint paths compared across 5 saved sheet instances.",
+    "Opening snapshot only. Reopen after changes. One linked symbol per footprint. Other units, pin assignments and wiring unchecked.",
+    "PCB \u201c/Power Exp Midi In/\u201d \u00b7 sheet \u201c/Power Exp In/\u201d \u00b7 20 \u00b7 C26, C27, C45, C46, C49, C50, C55, C56, C57, C58, D1, FB1, FB2, FB3, J3, J5, R33, U1, U6, U7",
+    "Symbol project blank \u00b7 open project \u201cSTM32H7_GuitarPedal\u201d \u00b7 5 \u00b7 D3, U4, U7, U9, Y1",
+    "Symbol project \u201cDaisySeedPedal125b\u201d \u00b7 open project \u201cSTM32H7_GuitarPedal\u201d \u00b7 54 \u00b7 C1, C10, C11, C12, C13, C14, C15, C16, C17, C2, C21, C26, C27, C28, C30, C31, C32, C34, C37, C39, C40, C41, C43, C44, C5, C6, C7, C8, C9, D1, FS1, J1, J2, JP1, POT1, POT2, POT3, R10, R11, R13, R14, R17, R18, R2, R21, R23, R25, R26, R5, R6, R7, SW3, U1, U3",
+    "Symbol project \u201cSTM32F4_GuitarPedal\u201d \u00b7 open project \u201cSTM32H7_GuitarPedal\u201d \u00b7 16 \u00b7 C35, C36, C45, C46, C47, C48, FB1, J3, POT4, POT5, POT6, R15, R16, R27, R28, SW4",
+    "A part can have both issues. Check the original project and renamed sheets before updating the PCB."
+  ],
+  "limits": "Only metadata on the explicitly linked symbol per footprint. Other units, wiring and edits unverified. Unchanged page set. Saved inputs and current capture must agree. Compiled and installed controls pending.",
+  "overlap": 9,
+  "question": "Which footprints have different sheet names?",
+  "receipts": {
+    "controls.log": "397739a1ae0859ab814670f0a22574f27ef1ab282692f460d581742f90be0631",
+    "first.json": "61d49c8303e5c89e17545ac825df212858134a8384fd0c6b948bc9d1cfa117a8",
+    "scope.txt": "4b02124a486f36a74151da5927b71ef61ccfe8a0dd9ea8dae2648ff7979a6519"
+  },
+  "scope": "Source worker, synthetic capture and pinned sheet manifest, unchanged real pedal bytes, no GUI or native netlist.",
+  "source": "fa1f997c084927c2dd33a1ab2c4488d0a8eea629",
+  "summary": "86 distinct footprints need review \u00b7 75 project tags, 20 page names.",
+  "worker_seconds": 0.8648839999950724
+}

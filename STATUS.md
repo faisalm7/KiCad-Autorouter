@@ -1,5 +1,7 @@
 # Current state
 
+[Saved project links](evidence/native-sheet-links-001.json) · 86 distinct pedal footprints warrant link review. 75 project tags and 20 page titles differed, nine in both groups. Checked source worker with a controlled opening manifest. No edit or installation.
+
 [Split symbols](evidence/native-split-symbols-001.json) · U2 pin 1 belongs to A even though the footprint points to C. U6 has a different page title. U3 bears a different project tag. Real pedal files with controlled export metadata.
 
 [Position omissions](evidence/native-position-question-001.json) · The saved-board worker identifies why 18 of 101 pedal footprints are outside the SMD filter. Source checks only. No hierarchy or file delivery inferred.
