@@ -1027,9 +1027,8 @@ def _run(job, config, document, lane, worker_python, *, stock_cli):
                             decision['summary'] = signal_links.UNAVAILABLE
                         else:
                             baseline = sexpr.parse(saved_inputs()[document.name].decode())
-                            net = decision['parameters']['net']
-                            pages = signal_links.compare(index, tree, baseline, net,
-                                                         locate_pad=request['identity']['target'])
+                            pages = signal_links.pad_journey(index, tree, baseline, decision['parameters'],
+                                                             request['identity']['target'])
                             if older:
                                 hold, pins = '', []
                                 warning, assembly = 'Older design. Board-wide and assembly checks unavailable.', []

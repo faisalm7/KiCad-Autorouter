@@ -1893,7 +1893,7 @@ def _pad_paths(net, selected, pads, lines, vias, arcs=(), *, continuous=None, me
     for layer, a, b, _ in chain(lines, arcs):
         ends[layer].update((a, b))
     labels, offsets, hole_anchors, contacts = {}, {}, [], []
-    bends = set()
+    bends, interior = set(), set()
     source = None
     refs = {}
     for fp, pad, label in pads:
@@ -1925,6 +1925,10 @@ def _pad_paths(net, selected, pads, lines, vias, arcs=(), *, continuous=None, me
         # Prefer the exact anchor. Two real dead ends in one solid land are
         # reported separately and never added as an edge in the trace graph.
         inside = _ends_in_pad(pad, point, ends[side])
+        if (len(inside)==2 and point not in inside and not arcs
+                and all(ends[side][v]==2 for v in inside)
+                and any(layer==side and {a,b}==set(inside) for layer,a,b,_ in lines)):
+            interior.add(label)
         if (len(inside) == 2 and point in inside and not centers.intersection(inside)
                 and all(ends[side][p] == 1 for p in inside)):
             contacts.append((label, (side, inside[0]), (side, inside[1])))
@@ -1991,6 +1995,10 @@ def _pad_paths(net, selected, pads, lines, vias, arcs=(), *, continuous=None, me
             if drawn_ends is not None:
                 drawn_ends.update(offsets)
         length = _span_mm(found[0]) if found else _split_at_pad(edges, net, origin, target, contacts, measure)
+        if not found and length=='no measured chain' and (source in interior or name in interior):
+            touched = ', '.join(sorted({source,name} & interior))
+            length += (f' to pad centre. Two joined track ends lie inside {touched}. '
+                       'Check the pad contact in KiCad.')
         if not found and len(pads) == 2 and not (arcs or vias or contacts or offsets):
             cap = _endcap_path(pads, labels, lines, ends, edges, net, measure)
             if cap:
@@ -2590,9 +2598,7 @@ def _supply_pair(tree, pads, codes, selected_id, net):
     return rows
 
 
-def local_net_pad_findings(tree, reading, *, selected_id=None, sheet_context=None, highlights=None, compare_snapshot=None,
-                           pullups=None, supply_reply=None, project_fill=False):
-    """Display the captured pad labels locally, without adding fields to the shared geometry result."""
+def _reading_pads(tree, reading):
     codes = _net_codes(tree)
     labels = set()
     pads = []
@@ -2614,6 +2620,50 @@ def local_net_pad_findings(tree, reading, *, selected_id=None, sheet_context=Non
                 unnamed += 1
     if count != reading['pads']:
         raise REFUSE('The drawn pad count changed during local inspection. Select the net again.')
+    return codes, pads, labels, count, unnamed
+
+
+def linked_drawing(tree, reading, selected, owners, *, focus=None):
+    """Compare only the exact saved terminal witnesses. Drawn lengths never join two nets."""
+    if not 2 <= len(owners) <= 6 or any(len(ids)!=1 for _,ids in owners.values()):
+        return '', []
+    codes,pads,labels,count,unnamed = _reading_pads(tree,reading)
+    if unnamed or len(labels)!=count or labels!=set(owners):
+        return '', []
+    source = None
+    for fp,pad,label in pads:
+        owner, ids = owners[tuple(label.split('.'))]
+        if (pcb._value(fp,'uuid')!=owner or pcb._value(pad,'uuid')!=ids[0]
+                or sexpr.children(fp,'net_tie_pad_groups') or sexpr.children(fp,'variant')):
+            return '', []
+        if ids[0]==selected:
+            source = label
+    if not source:
+        return '', []
+    net = reading['net']
+    if not reading['segments'] and not reading['arcs']:
+        return f'{source} · no drawn tracks. Check fills and the ratsnest.', []
+    measured = {}
+    rows = _drawn_lengths(tree, reading, codes, selected, pads, measurements=measured)
+    details = [f'PCB paths from {source} · {net}', *rows]
+    if focus==source:
+        focus = None
+    if (focus and focus not in measured) or not measured:
+        return f'{source} · check pad contacts and track limits in Details.', details
+    targets = [focus] if focus else sorted(measured)
+    if len(targets)>3:
+        return f'{source} · see drawn paths in Details.', details
+    values = [f'{name} {_span_mm(measured[name][0])}' for name in targets]
+    offset = ' · to drawn ends' if any(measured[name][1] for name in targets) else ''
+    unmeasured = sorted({label for _,_,label in pads} - {source} - measured.keys())
+    caveat = ' · check '+', '.join(unmeasured) if unmeasured else ''
+    return source+' → '+', '.join(values)+offset+caveat, details
+
+
+def local_net_pad_findings(tree, reading, *, selected_id=None, sheet_context=None, highlights=None, compare_snapshot=None,
+                           pullups=None, supply_reply=None, project_fill=False):
+    """Display the captured pad labels locally, without adding fields to the shared geometry result."""
+    codes,pads,labels,count,unnamed = _reading_pads(tree,reading)
     findings = []
     located = False
     linked = count == len(labels) <= 64 and not unnamed

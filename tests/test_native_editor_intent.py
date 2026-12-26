@@ -2742,6 +2742,51 @@ class ControlledAssistantJob(unittest.TestCase):
         with self.assertRaisesRegex(ValueError,'fresh local'):
             self.step('prepare',native.BYPASS_REVIEW)
 
+    def test_sheet_question_keeps_confirmed_contacts_and_drawn_measurement_together(self):
+        from experiments.native_editor_v1 import signal_links, resources
+        from tests.test_native_pcb_route_worker import line, uid
+        self.select_test_net()
+        self.operation,self.target=native.NET_INFO,uid(1)
+        (self.root/'unused-engineering-lane').touch(mode=0o600)
+        with patch.object(resources,'measure',return_value=dict(passed=True)):
+            def pad(n):
+                return (f'(footprint "Land" (layer "F.Cu")(at {n} 1)(uuid "{uid(n+10)}")(path "/{uid(n+20)}")'
+                        f'(property "Reference" "J{n}")(sheetname "/")(sheetfile "Main.kicad_sch")'
+                        f'(pad "1" smd rect(at 0 0)(layers "F.Cu")(size 0.6 0.6)(uuid "{uid(n)}")(net "/signal")))')
+            straight=line(3,(1,1),(2,1))
+            self.board=('(kicad_pcb(version 20260206)(layers(0 "F.Cu" signal)(2 "B.Cu" signal)(25 "Edge.Cuts" user))'
+                        +pad(1)+pad(2)+straight+')').encode()
+            self.document.write_bytes(self.board)
+            self.hashes={k:assistant_job.digest(v) for k,v in installed_worker.source_files(self.document,net_reading=True).items()}
+            index=dict(files=self.hashes,evidence={},nets={'/signal':[['J1','1'],['J2','1']]},unresolved=[],
+                       components={f'J{n}':dict(footprint='Land',sheet='/',file='Main.kicad_sch',pins=['1'],
+                                                path='/'+uid(n+20)) for n in (1,2)},project_issues={},sheets=1)
+            proof=self.root/'signal-links.json'
+            proof.write_text(json.dumps(index))
+            self.config.update(net_reading_only=True,saved_sha256=self.hashes,signal_snapshot=assistant_job.digest(proof.read_bytes()))
+            def ask(snapshot):
+                _,answer=self.step('inspect',native.PIN_SHEETS,snapshot=snapshot)
+                self.assertEqual(answer['metrics']['request_count'],0)
+                decision=answer['decision']
+                self.assertFalse(decision['requires_editor_approval'])
+                self.assertIsNone(decision['command'])
+                return decision
+            answer=ask(self.board)
+            self.assertIn('J1.1 → J2.1 1.000 mm',answer['summary'])
+            self.assertIn('continuity unchecked',answer['summary'])
+            self.assertIn('no drawn tracks',ask(self.board.replace(straight.encode(),b''))['summary'])
+            changed=ask(self.board.replace(uid(2).encode(),uid(15).encode()))
+            self.assertIn('pads changed',changed['summary'])
+            self.assertNotIn('J1.1 →',json.dumps(changed,ensure_ascii=False))
+            original=signal_links.pad_journey
+            def edit(*args):
+                result=original(*args)
+                proof.write_bytes(proof.read_bytes()+b' ')
+                return result
+            with patch.object(signal_links,'pad_journey',side_effect=edit),self.assertRaises(ValueError):
+                ask(self.board)
+            self.assertFalse((self.jobs/f'{self.job_number:032x}'/'checked-result.json').exists())
+
     def test_local_net_details_name_only_pads_on_the_live_selection(self):
         from tests.test_native_pcb_route_worker import uid
         self.select_test_net()

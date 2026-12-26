@@ -641,6 +641,23 @@ class NativeRoutePolicy(unittest.TestCase):
         self.assertEqual(route._repeated_length(rows,component_review),
                          {'F.Cu':1025000000,'B.Cu':500000000})
 
+    def test_pad_question_distinguishes_interior_vertices_from_measured_centres(self):
+        def part(n,x):
+            return (f'(footprint "Demo" (layer "F.Cu")(at {x} 0)(property "Reference" "U{n}")'
+                    f'(uuid "{uid(n+5)}")(pad "1" smd roundrect (at 0 0)(size 0.6 0.6)(roundrect_rratio 0.2)'
+                    f'(layers "F.Cu")(uuid "{uid(n)}")(net "/signal")))')
+        items = part(1,0)+part(2,2)+part(3,4)
+        wires = line(10,(0,0),(1.9,0.1))+line(11,(1.9,0.1),(2.1,0.1))+line(12,(2.1,0.1),(4,0))
+        board = sexpr.parse('(kicad_pcb(version 20260206)(layers(0 "F.Cu" signal)(2 "B.Cu" signal)'
+                            '(25 "Edge.Cuts" user))'+items+wires+')')
+        reading = route.inspect_net(board,uid(1),'/signal')
+        owners = {(f'U{n}','1'):(uid(n+5),[uid(n)]) for n in (1,2,3)}
+        summary,rows = route.linked_drawing(board,reading,uid(1),owners,focus='U3.1')
+        self.assertIn('U1.1 → U3.1 4.005 mm · check U2.1',summary)
+        self.assertIn('no measured chain to pad centre. Two joined track ends lie inside U2.1',str(rows))
+        for owner in [(uid(6),[uid(1),uid(4)]),(uid(8),[uid(1)]),(uid(6),[uid(4)])]:
+            self.assertEqual(route.linked_drawing(board,reading,uid(1),{**owners,('U1','1'):owner}),('',[]))
+
     def test_three_contacts_show_drawn_side_arm_only_for_a_proven_tree(self):
         def line(a,b,layer='F.Cu'):
             return layer, a,b,150000

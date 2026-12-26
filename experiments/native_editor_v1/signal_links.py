@@ -1915,7 +1915,37 @@ def _input_note(case, tree, baseline, actual, far, older, pcb_name, components):
     return title,details
 
 
-def compare(index, tree, baseline, net, *, locate_pad=None):
+def pad_journey(index, tree, baseline, reading, selected):
+    """One local question. Pin comparison is mandatory before adding board evidence."""
+    from . import pcb_route_worker as route
+    drawing = {}
+    pages = compare(index,tree,baseline,reading['net'],locate_pad=selected,drawing=drawing)
+    if not drawing:
+        return pages
+    try:
+        summary, tracks = route.linked_drawing(tree,reading,selected,drawing['near'],focus=drawing.get('focus'))
+        if not summary:
+            return pages
+        if 'beyond' in drawing:
+            net,pad,far,end = drawing['beyond']
+            other = route.inspect_net(tree,pad,net)
+            second, details = route.linked_drawing(tree,other,pad,far,focus=end)
+            if second:
+                summary += '\n'+second
+                tracks += ['Separate nets. No length through the part is included.', *details]
+        caption = 'PCB · '+summary+'\nDrawn paths exclude via depth and fills.'
+        if len((pages[0]+caption).encode()) <= 450:
+            pages[0] += '\n'+caption
+        else:
+            pages[0] += '\nSee PCB measurements in Details.'
+            pages.append(caption)
+        pages.extend(tracks)
+    except (ValueError, TypeError, AttributeError, KeyError, IndexError, ArithmeticError):
+        pages.append('Track lengths unavailable. Inspect the pads and layers in KiCad.')
+    return pages
+
+
+def compare(index, tree, baseline, net, *, locate_pad=None, drawing=None):
     """Report only exact membership. An identical terminal set does not confer net-name equality."""
     def labels(keys):
         return ', '.join(f'{r}.{p}' for r, p in sorted(keys)[:6]) + (' …' if len(keys) > 6 else '')
@@ -1977,8 +2007,11 @@ def compare(index, tree, baseline, net, *, locate_pad=None):
     count = sum(len(pads) for _, pads in actual.values())
     terminals = '1 terminal agrees' if len(members) == 1 else f'all {len(members)} terminals agree'
     pages = [] if locate_pad is None else _pad_pages(index['components'], actual, locate_pad, show_reuse=paged)
+    matched = bool(pages and sum(locate_pad in ids for _,ids in actual.values()) == 1)
+    if matched and drawing is not None:
+        drawing['near'] = actual
     branch = index.get('input_branches',{}).get(net)
-    if branch and pages and sum(locate_pad in ids for _,ids in actual.values()) == 1:
+    if branch and matched:
         try:
             other = branch['other']
             name = _opposite_assignment(tree, actual, branch)
@@ -1990,9 +2023,14 @@ def compare(index, tree, baseline, net, *, locate_pad=None):
             note, detail = _input_note(branch, tree, baseline, actual, far, older, name, index["components"])
             pages[0] += '\n'+note
             pages.extend(detail)
+            if drawing is not None:
+                key = branch['resistor'],branch['end']
+                drawing.update(focus=branch['resistor']+'.'+branch['near'],
+                               beyond=(name,far[key][1][0],far,branch['target']+'.'+branch['number']))
+
         except (ValueError, TypeError, IndexError, KeyError):
             pages.append('Beyond the selected net, check the resistor, pad assignments and input in KiCad. Path unverified.')
-    elif pages and sum(locate_pad in ids for _,ids in actual.values()) == 1:
+    elif matched:
         case = index.get('resistor_ends',{}).get(net)
         if case:
             try:
