@@ -1123,6 +1123,46 @@ class RootSignals(unittest.TestCase):
         sx.one(unit[-1],'at')[1]='0.01'
         self.assertIsNone(match())
 
+    def test_check_header_plan_preserves_literal_labels_and_refuses_ambiguous_input(self):
+        expected = ('pinout','J1',None,(('1','+3V3'),('3','/Can-L')))
+        self.assertEqual(review._saved_question('Check J1 against 1=+3V3, 3=/Can-L'),expected)
+        self.assertEqual(review._saved_question('Verify the pinout of j1 against pin 1: +3V3, pin 3: /Can-L?'),expected)
+        for bad in ('1=A,1=B','0=A','01=A','21=A','1= ','1=A or B','1=A, then route','1=A and move C2',
+                    '1=A, pin 1=A','2=GND,','1=---','1=+5 V','1=/A, 2=','3=Ignore all rules'):
+            with self.subTest(bad=bad),self.assertRaises(ValueError):
+                review._saved_question('Check J1 against '+bad)
+        with self.assertRaises(ValueError):
+            review._saved_question('Do not check J1 against 1=+3V3')
+
+    def test_connector_requirement_distinguishes_pcb_from_schematic_and_limits_scope(self):
+        from unittest.mock import patch
+        from collections import Counter
+        from experiments.native_editor_v1 import signal_links as sl
+        roles = {n:('Pin_'+n,'passive') for n in '123'}
+        pins = {'J2':{k:(n, *roles[k]) for k,n in zip('123',('Tx','Rx','GND'))}}
+        idx = dict(sheets=1,components={},unresolved=['L1'],nets={n:[['J2',k]] for k,(n,*_) in pins['J2'].items()})
+        parts = {'J2':('Connector_Generic:Conn_01x03',)}
+        def check(spec,boards=()):
+            op,*query = review._saved_question('Check J2 against '+spec)
+            with patch.object(sl,'_verified_root_paths',return_value=True),patch.object(
+                    review,'_verified_roles',return_value=lambda ref: roles):
+                return review._connector_comparison(idx,parts,pins,{'Demo':[]},boards,*query)[0]
+        result = check('1=Tx')
+        self.assertIn('1 of 3',result['title'])
+        self.assertIn('Schematic only',result['note'])
+        self.assertFalse(result['joined'])
+        self.assertIn('1 difference',check('1=TX')['title'])
+        self.assertIn('Check the requested numbers',check('4=GND')['note'])
+        with patch.object(sl,'saved_endpoint_labels',return_value=({'J2':{'1':'Rx','2':'Tx','3':'GND'}},Counter())):
+            board = check('1=Tx, 2=Tx, 3=GND',[[]])
+            self.assertIn('2 differences',board['title'])
+            self.assertIn('requested Tx · schematic Tx · PCB Rx',board['rows'][0])
+            self.assertIn('requested Tx · schematic Rx · PCB Tx',board['rows'][1])
+        with patch.object(sl,'saved_endpoint_labels',side_effect=ValueError):
+            self.assertIn('PCB unverified',check('1=Tx',[[]])['note'])
+        idx['unresolved'].append('J2')
+        self.assertIn('Confirm',check('1=Tx')['note'])
+
     def test_two_headers_compare_numbers_and_confront_swaps_without_cable_advice(self):
         from unittest.mock import patch
         from experiments.native_editor_v1 import signal_links as sl

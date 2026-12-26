@@ -1445,6 +1445,21 @@ def _saved_question(text):
         ref = r'([A-Z]{1,6}[0-9]{1,6})'
         if found := re.fullmatch(rf'(?:CHECK STARTUP ON|CHECK RESET AND BOOT ON|EXPLAIN THE RESET CIRCUIT ON|REVIEW STARTUP FOR) {ref}', query):
             return ('startup',found[1])
+        # Preserve case, hierarchical separators and polarity in the user's
+        # net labels. Only the request words and reference are case-insensitive.
+        original = ' '.join(text.split()).removesuffix('?')
+        if found := re.fullmatch(rf'(?:CHECK|VERIFY|COMPARE) (?:THE )?(?:PINOUT (?:OF |FOR )?)?{ref} (?:AGAINST|FOR) (.+)',
+                                 original, re.I):
+            expected = {}
+            for entry in found[2].split(','):
+                assignment = re.fullmatch(r'(?:pin )?([1-9]|1[0-9]|20)\s*(?:=|:)\s*([a-z0-9_+./-]{1,64})',
+                                          entry.strip(), re.I)
+                if (not assignment or assignment[1] in expected
+                        or not re.search('[A-Za-z0-9]',assignment[2])):
+                    raise ValueError('List each pin once with its exact schematic net name. '
+                                     'For example, “Check J1 against 1=+5V, 2=GND”.')
+                expected[assignment[1]] = assignment[2]
+            return ('pinout',found[1].upper(),None,tuple(expected.items()))
         if found := re.fullmatch(rf'(?:COMPARE (?:THE )?PINOUTS (?:OF )?{ref} (?:AND|WITH|VS) {ref}|'
                                  rf'(?:DO {ref} AND {ref} HAVE THE SAME PINOUT|ARE {ref} AND {ref} WIRED (?:ALIKE|THE SAME)))',query):
             return ('pinout',*filter(None,found.groups()))
@@ -1780,17 +1795,60 @@ def _erc_groups(report, counts, display, closure, focus, locations, related, *, 
     return result
 
 
-def _connector_comparison(index, parts, pins, trees, boards, left, right):
+def _requested_pinout(index, boards, ref, verified, assignments, wanted):
+    """Compare literal labels separately. Never present a matched pin as a safe connection."""
+    from . import signal_links as sl
+    pads = None
+    extra = []
+    if len(boards) == 1:
+        try:
+            labels, other = sl.saved_endpoint_labels(index, boards[0], {ref: verified})
+            pads = labels[ref]
+            for label in sorted(set(pads.values())):
+                if label and other[label]:
+                    extra.append(f'{label} also has {other[label]} unnumbered through-hole pads.')
+        except (ValueError,LookupError,TypeError,AttributeError):
+            pads = None
+    count = 0
+    issues, matches = [], []
+    for pin, target in wanted:
+        name = assignments[pin]
+        mismatch = name != target or (pads is not None and pads[pin] != target)
+        row = f'{ref}.{pin} · requested {target} · schematic {name}'
+        if pads is not None:
+            row += f' · PCB {pads[pin] or "unassigned"}'
+        if mismatch:
+            count += 1
+            alternatives = [ref+'.'+n for n,label in assignments.items() if label == target]
+            if name != target and alternatives:
+                row += '. Schematic label found on ' + ', '.join(alternatives)
+            issues.append('Check '+row)
+        else:
+            matches.append(row)
+    detail = ('Schematic and saved PCB labels.' if pads is not None else
+              'PCB unverified. Check the saved board and its footprint links.' if boards else
+              'Schematic only. Include the saved PCB to check its pads.')
+    coverage = f'{len(wanted)} of {len(assignments)} pins requested'
+    title = (f'{count} differences' if count > 1 else '1 difference' if count else
+             'Requested labels match' if pads is not None else 'Requested schematic labels match')
+    return [dict(title=f'{ref} · {title} · {coverage}',note=detail,joined=False,
+                 rows=[*issues,*matches,*extra,*sl._other_symbols(index),
+                       'Compare exact labels only. Verify connector orientation, mating face, cable wiring, '
+                       'voltage and continuity before connecting.'])]
+
+
+def _connector_comparison(index, parts, pins, trees, boards, left, right, wanted=None):
     """Literal pin numbers on one saved root drawing. Never reorder a cable by appearance."""
     from . import signal_links as sl
-    refs = (left,right)
+    refs = (left,) if wanted else (left,right)
     def held(reason):
-        return [dict(title=f'Check {left} and {right}',note=reason,joined=False,
-                     rows=['Use two different generic single-row connectors with 2–20 numbered pins.',
+        return [dict(title='Check '+' and '.join(refs),note=reason,joined=False,
+                     rows=['Use a generic single-row connector with 2–20 numbered pins.' if wanted else
+                           'Use two different generic single-row connectors with 2–20 numbered pins.',
                            *sl._other_symbols(index)])]
     if (left==right or index['sheets']!=1 or len(trees)!=1
             or not sl._verified_root_paths(next(iter(trees.values())),next(iter(trees)),index['components'])):
-        return held('Choose two references on one saved root sheet.')
+        return held('Choose references on one saved root sheet.')
     roles = _verified_roles(index,parts,pins,trees)
     ends = {}
     for ref in refs:
@@ -1802,6 +1860,10 @@ def _connector_comparison(index, parts, pins, trees, boards, left, right):
                 or any([ref,n] not in index['nets'][pins[ref][n][0]] for n in numbers)):
             return held(f'Check missing, no-connect or ambiguous pins on {ref}.')
         ends[ref] = {n:pins[ref][n][0] for n in numbers}
+    if wanted:
+        if not all(n in ends[left] for n,_ in wanted):
+            return held(f'{left} has pins 1 to {len(ends[left])}. Check the requested numbers.')
+        return _requested_pinout(index, boards, left, roles(left), ends[left], wanted)
     if ends[left].keys()!=ends[right].keys():
         return held('The connectors have different pin counts. Compare individual contacts.')
     rows, changed = [], 0
