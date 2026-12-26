@@ -1,0 +1,84 @@
+{
+  "actions": [
+    "Choose a design\u2026",
+    "Open project",
+    "Inspect copper snapshot",
+    "View \u2192 Zoom to All Objects",
+    "Select Glasgow IO header",
+    "Select Glasgow IO header",
+    "Show More Choices...",
+    "PTH pad 1 [/IO_Banks/IO_Buffer_A/VSENSE] of J2",
+    "Enter request or refine setting",
+    "Send",
+    "Select Glasgow IO header",
+    "Select Glasgow IO header",
+    "Select Glasgow IO header",
+    "Select Glasgow IO header",
+    "Select Glasgow IO header",
+    "Enter request or refine setting",
+    "Send"
+  ],
+  "checks": "Independent 10.0.8 readback matched the original six pad IDs and complete paths to the engineering targets. Component paths and membership matched the independent netlist. Swapped or missing leaves, path collisions, drawing collisions and incorrect package or pad identity held by targeted controls.",
+  "commit": "8b7c6c17bc774a5667a2fb2d9a4d873ba0e0b586",
+  "development": "Follow-up on native-glasgow-contacts-001, same board.",
+  "edition": "556da4533d2643ab5368bf5f5a8616045b5295b5bd2b972b046110fb8fde4c0e",
+  "friction": "Dense view selected drawing and then wrong trace. Empty menu on two test-helper long presses. Selecting the edge of J3.1 succeeded. The initial script also failed to match PTH menu capitalization. Delays include automation, screen checks and tool corrections. 17 logged controls plus launch, path entry and two long presses. No board corrections. No human timing.",
+  "launch_to_both_answers_s": 119.894,
+  "limits": "Local supported phrasing only. No external AI or cost, physical proof, fill/DRC check, write or live schematic hierarchy. Other instance is identified in the drawing. Its PCB pad was inspected separately.",
+  "observations": [
+    {
+      "answer": "J2.1 is on /IO_Banks/IO_Buffer_A/. Same net \u00b7 D17.1, R60.2.\nSame drawing, other instance \u00b7 J3.1 on /IO_Banks/IO_Buffer_B/.\nOpening snapshot \u00b7 reopen to refresh. Copper continuity unchecked.\nOlder design. Board-wide and assembly checks unavailable.",
+      "image": "4cad444b8407e47e5278cfa0e1057426a1d2abbd99715213b2e70122d20cf5ff",
+      "question": "Which sheet is this pad on?",
+      "reply": "e9cdc15aa3c0dc675ce60f65aacce51da9a195af3bb7812e345cd1253de28732",
+      "seconds": 3.149,
+      "target": "J2.1"
+    },
+    {
+      "answer": "J3.1 is on /IO_Banks/IO_Buffer_B/. Same net \u00b7 D16.1, R59.2.\nSame drawing, other instance \u00b7 J2.1 on /IO_Banks/IO_Buffer_A/.\nOpening snapshot \u00b7 reopen to refresh. Copper continuity unchecked.\nOlder design. Board-wide and assembly checks unavailable.",
+      "image": "06a235b5c00389ff3f964128fc1ccdb58e303767e34c38e8008b13f8e5bf8dfe",
+      "question": "Where does the selected pin go on the schematic?",
+      "reply": "747b34774e4c09c65daf82b60a8aee9d0d9d97b91a227121469db28efdb44d41",
+      "seconds": 2.99,
+      "target": "J3.1"
+    }
+  ],
+  "original": "74ef350bc764a48f750a17e71df6bba7364e0d7fbb48d5555e94afa0b0d97c4d",
+  "scope": "Saved KiCad 7 project opened as copper snapshot. One drawing placed twice. Confirm name, project, unit, file, each UUID path step, leaf labels, footprint and pad sets. Do not use last path element alone.",
+  "stock": {
+    "board_read": "231ef1c915ac0f1b3d4dc5364f0dc639e91e9cf7eb7bc933c29af650684714c6",
+    "netlist": "ca61d4b4c796b8b7e7ff6227aa5f26b65c0cfba7ee57e7be40887a69b85cdfb5",
+    "physical": {
+      "D16.1": {
+        "land": "4c31faea-cb3d-4388-89cb-7f9499cadbfc",
+        "page": "/IO_Banks/IO_Buffer_B/",
+        "path": "/00000000-0000-0000-0000-00005c7b59b0/00000000-0000-0000-0000-00005c9e338e/00000000-0000-0000-0000-00005ef4b8df"
+      },
+      "D17.1": {
+        "land": "7d003281-5c05-4a59-a32c-0aa96446000f",
+        "page": "/IO_Banks/IO_Buffer_A/",
+        "path": "/00000000-0000-0000-0000-00005c7b59b0/00000000-0000-0000-0000-00005c9e337e/00000000-0000-0000-0000-00005ef4b8df"
+      },
+      "J2.1": {
+        "land": "2f9f7675-8e85-4115-a5c1-6b35a050f59d",
+        "page": "/IO_Banks/IO_Buffer_A/",
+        "path": "/00000000-0000-0000-0000-00005c7b59b0/00000000-0000-0000-0000-00005c9e337e/00000000-0000-0000-0000-00005afc7f21"
+      },
+      "J3.1": {
+        "land": "8dd56df4-4d9b-4917-9b65-bcd702904fdc",
+        "page": "/IO_Banks/IO_Buffer_B/",
+        "path": "/00000000-0000-0000-0000-00005c7b59b0/00000000-0000-0000-0000-00005c9e338e/00000000-0000-0000-0000-00005afc7f21"
+      },
+      "R59.2": {
+        "land": "21ab43e7-e874-4c10-b0ad-18f465a8aeb8",
+        "page": "/IO_Banks/IO_Buffer_B/",
+        "path": "/00000000-0000-0000-0000-00005c7b59b0/00000000-0000-0000-0000-00005c9e338e/00000000-0000-0000-0000-00005f789b92"
+      },
+      "R60.2": {
+        "land": "86cb0202-bc0c-4a81-8f5e-50065b406ce8",
+        "page": "/IO_Banks/IO_Buffer_A/",
+        "path": "/00000000-0000-0000-0000-00005c7b59b0/00000000-0000-0000-0000-00005c9e337e/00000000-0000-0000-0000-00005f789b92"
+      }
+    }
+  }
+}

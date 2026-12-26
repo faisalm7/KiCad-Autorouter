@@ -1,5 +1,7 @@
 # Copperpath from design brief to delivery
 
+[Repeated sheet instances](../evidence/native-repeated-board-pages-001.json) · Ask “Which sheet is this pad on?” in a saved copper snapshot. KiCad 7 connector pads J2.1 and J3.1 share a drawing and symbol ID. The pane distinguishes the two placement paths and the other contacts on each net. No live sheet edits.
+
 [Stored zone seams](../evidence/native-retraced-seam-001.json) · The D+ follow-up now identifies a 1.050 mm back segment outside stored In2.Cu fill. All 1,152 sampled points matched KiCad. Real contour boundaries remain held. Inspect after refill before drawing electrical conclusions.
 
 [Glasgow contact review](../evidence/native-glasgow-contacts-001.json) · Choose a design → Inspect copper snapshot → select one numbered pad → Net details. Repeated signed contacts on one component now show separate planar paths to a common pin with the same label. Other branches remain in Show findings. Lengths may share copper and exclude via depth. No polarity, matching or timing conclusion.

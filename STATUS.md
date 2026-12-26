@@ -1,5 +1,7 @@
 # Current state
 
+[Repeated sheet instances](evidence/native-repeated-board-pages-001.json) · Ask “Which sheet is this pad on?” in a saved copper snapshot. KiCad 7 connector pads J2.1 and J3.1 share a drawing and symbol ID. The pane distinguishes the two placement paths and the other contacts on each net. No live sheet edits.
+
 [Stored zone seams](evidence/native-retraced-seam-001.json) · The D+ follow-up now identifies a 1.050 mm back segment outside stored In2.Cu fill. All 1,152 sampled points matched KiCad. Real contour boundaries remain held. Inspect after refill before drawing electrical conclusions.
 
 [Glasgow contact review](evidence/native-glasgow-contacts-001.json) · The installed PCB Editor now shows individual paths to repeated contacts on a dense board. The read-only walkthrough checked both connector nets and all ten terminals in 51.9 seconds including automation pauses. D+ adjacent fill was unavailable, and one D− via remains ambiguous.
