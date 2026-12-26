@@ -2685,8 +2685,9 @@ class ControlledAssistantJob(unittest.TestCase):
         for request in (message+' then fix it',message.replace('1 mm','0.0001 mm'),message.replace(' mm',' mil')):
             self.assertFalse(native.local_net_question(request))
         original = route.named_length
-        def changed(*args):
-            result = original(*args)
+        def changed(*args, selected_id):
+            self.assertEqual(selected_id,self.target)
+            result = original(*args,selected_id=selected_id)
             (self.jobs/f'{self.job_number:032x}'/'cancel').touch()
             return result
         with patch.object(route,'named_length',side_effect=changed),self.assertRaisesRegex(ValueError,'changed'):

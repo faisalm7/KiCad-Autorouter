@@ -19,6 +19,14 @@ def footprint(n, net, shared=''):
 
 
 class SignalLinks(unittest.TestCase):
+    def test_ambiguous_part_and_population_notes_hold_setting(self):
+        source = sx.parse('(footprint "Package" (property "Value" "10k")(property "MPN" "Order"))')
+        for name in ('manufacturer_part_number','Mfr. Part #',' MPN','Manufacturer Part Number'):
+            self.assertIsNone(links._order_fields(source+[['property',name,'Other']],exported=False))
+        with self.assertRaises(ValueError):
+            links._linked_value(source+[['property','value','100']],False,passive=False)
+        self.assertTrue(links._uncertain_fit(source+[['property','JLC_DNF','yes']]))
+
     def test_older_single_root_table_needs_every_owner_and_native_terminal(self):
         sheet = Path('/owned/Desk.kicad_sch')
         tree = f'''(kicad_sch (version 20211123)(uuid "{uid(9)}")

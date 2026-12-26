@@ -85,6 +85,31 @@ def finding(n, kind='track_dangling', a=(1, 1)):
 
 
 class NativeRoutePolicy(unittest.TestCase):
+    def test_thermal_land_only_counts_distinct_same_net_bores_inside_rotated_rect(self):
+        fp = sexpr.parse('(footprint "Q" (layer "F.Cu")(at 10 10 90))')
+        pad = sexpr.parse('(pad "9" smd rect (at 1 0 90)(size 2 1)(property pad_prop_heatsink)'
+                          '(layers "F.Cu" "F.Mask")(net "0V"))')
+        via = f'(via(at 10 9.8)(size 0.5)(drill 0.25)(layers "F.Cu" "B.Cu")(net "0V")(uuid "{uid(4)}"))'
+        tree = sexpr.parse(f'(kicad_pcb {via} (via(at 0 0)))')
+        box, holes = route.exposed_drills(tree,fp,pad,'0V')
+        self.assertEqual(box,(10000000,9000000,1000000,2000000))
+        self.assertEqual(holes,{(10000000,9800000):(uid(4),250000)})
+        overlap = via.replace('9.8','9.799').replace(uid(4),uid(5))
+        repeated = via.replace('9.8','9.2')
+        for item in (via+via, via+overlap, via+repeated, via.replace('9.8','9.9'), via.replace('0V','other'), via.replace('B.Cu','In1.Cu')):
+            with self.assertRaises(ValueError):
+                route.exposed_drills(sexpr.parse(f'(kicad_pcb {item})'),fp,pad,'0V')
+        for extra in (['offset','1','0'],['padstack'],['drill','0.15']):
+            with self.assertRaises(ValueError):
+                route.exposed_drills(tree,fp,pad+[extra],'0V')
+
+    def test_drawn_track_range_counts_arcs_but_never_assumes_a_missing_width(self):
+        tree = sexpr.parse('(kicad_pcb (arc (net "A")(width 0.25))(segment (net "A")(width 0.5))'
+                           '(segment (net "B")(width 0.12)))')
+        self.assertEqual(route.drawn_widths(tree,{'A'}),{'A':{250000,500000}})
+        with self.assertRaises(ValueError):
+            route.drawn_widths(tree,{'A','C'})
+
     def test_shunt_track_needs_distinct_endpoints_without_shared_branches(self):
         start,end = (0,0,1000000,1000000), (0,2200000,1000000,4100000)
         def stroke(a,b,width=200000):

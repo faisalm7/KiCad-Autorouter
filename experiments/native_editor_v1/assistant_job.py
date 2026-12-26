@@ -1073,6 +1073,10 @@ def _run(job, config, document, lane, worker_python, *, stock_cli):
                             if cc:
                                 highlights.append(cc[0])
                                 details.extend(cc)
+                            drive = signal_links.matrix_review(index, tree, baseline, net, request['identity']['target'])
+                            if drive:
+                                highlights.append(drive[0])
+                                details.extend(drive)
                             stage = signal_links.regulator_review(index, tree, baseline, net, request['identity']['target'])
                             if stage:
                                 highlights.append(stage[0])

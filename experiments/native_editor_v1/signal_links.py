@@ -94,7 +94,12 @@ def _order_fields(item, *, exported):
             if re.fullmatch(r'BOM-[A-Za-z0-9_-]{1,32}', key, re.I | re.ASCII):
                 name = key.upper()
             else:
-                name = _ASSEMBLY_NAMES.get(key.casefold())
+                canonical = key.strip().casefold()
+                name = _ASSEMBLY_NAMES.get(canonical)
+                if canonical in ('manufacturer_part_number','mfr. part #'):
+                    name = 'MPN'
+                if name and key != key.strip():
+                    return None
             if not name:
                 continue
             if name in values or len(values) >= 32:
@@ -819,6 +824,30 @@ def _index(staged, raw, closure, *, drawing=False, setting=None, drawing_contact
             branches = {}  # Keep the independent pad census available.
         if branches:
             index['input_branches'] = branches
+    # Read only the captured sheet and its embedded pins. A project library
+    # outside this snapshot cannot establish part availability or edit authority.
+    if root_paths and snapshot:
+        from .component_review import matrix_setting
+        from .wire_review import _verified_roles
+        drivers = [r for r in trusted if values[r] == 'IS31FL3729-QFLS4']
+        if 0 < len(drivers) <= 8:
+            part_map = {r:(kinds[r], values[r], components[r]['path'].split('/')[-1]) for r in trusted}
+            roles = _verified_roles(index, part_map, terminals_by_part, trees)
+            for ref in drivers:
+                try:
+                    order = assembly[ref]['order_fields']
+                    if not order or order.get('MPN') != check.digest(b'IS31FL3729-QFLS4-TR'):
+                        continue
+                    case = matrix_setting(ref, trusted, assembly, terminals_by_part, nets, roles)
+                    if case:
+                        for key in case['refs']:
+                            symbol = crystal_parts[key][1]
+                            if (_linked_value(symbol,False,passive=False) != assembly[key]['value']
+                                    or _order_fields(symbol,exported=False) != assembly[key]['order_fields']):
+                                raise ValueError
+                        index.setdefault('current_settings', {})[ref] = case
+                except (ValueError, KeyError, TypeError, IndexError, AttributeError):
+                    continue
     if root_paths and oscillators:
         from .wire_review import _verified_roles
         from .component_review import crystal_load
@@ -1385,6 +1414,96 @@ def across_part(index, tree, baseline, net, selected):
         return opposite_pin(ref, near, ends, index['assembly'][ref]['value'], peers)
     except (ValueError, AttributeError, TypeError, KeyError, IndexError):
         return ['Other side unconfirmed. Check both pad assignments, sheet links and component fields in KiCad.']
+
+
+def _matrix_layout(index, tree, baseline, case):
+    """Only compare dimensions on identified lands and one-to-one output nets."""
+    from . import pcb_route_worker as route
+    ref = case['refs'][0]
+    boards = (tree,) if tree is baseline else (tree,baseline)
+    rows = []
+    try:
+        lands = []
+        for board in boards:
+            fp, = [fp for fp in sx.children(board,'footprint') if route._footprint_reference(fp) == ref]
+            ep, = [pad for pad in sx.children(fp,'pad') if sx.unquote(pad[1]) == '33']
+            lands.append(route.exposed_drills(board,fp,ep,case['nodes'][1]))
+        if lands[0] != lands[-1]:
+            raise ValueError
+        holes = lands[0][1]
+        bores = {v[1] for v in holes.values()}
+        size = f' ({route._mm(next(iter(bores)))} mm drill)' if len(bores) == 1 else ''
+        rows.append(f'{ref}.33 · {len(holes)} return vias centred inside the exposed pad{size}. '
+                    'Lumissil pp. 18–19 suggests 9 or 16 as typical. Verify the opposite ground area, '
+                    'heat dissipation and assembly process.')
+    except (ValueError, LookupError, TypeError, AttributeError):
+        rows.append('Check the exposed pad and its ground vias manually. Drill count unavailable.')
+    try:
+        groups = {kind:{p for p,role in case['functions'].items() if p != '14' and role.startswith(kind)}
+                  for kind in ('SW','CS')}
+        outputs = groups['SW'] | groups['CS']
+        pins = [(p,name) for name,terms in index['nets'].items() for r,p in terms if r == ref and p in outputs]
+        nets = dict(pins)
+        if (len(pins) != 23 or set(nets) != outputs or len(set(nets.values())) != 23
+                or set(nets.values()).intersection(case['nodes'])
+                or any(sum(r == ref for r,_ in index['nets'][name]) != 1 for name in nets.values())):
+            raise ValueError
+        _circuit_members(index,tree,baseline,dict(case,nodes=list(nets.values())))
+        widths = [route.drawn_widths(b,nets.values()) for b in boards]
+        if widths[0] != widths[-1]:
+            raise ValueError
+        def span(pads):
+            sizes = set().union(*(widths[0][nets[p]] for p in pads))
+            return '–'.join(route._mm(n) for n in sorted({min(sizes),max(sizes)}))
+        rows.append(f'Drawn tracks · SW1–8 nets {span(groups["SW"])} mm, CS1–15 nets {span(groups["CS"])} mm. '
+                    'Pin 14 excluded. Lumissil p. 19 recommends much wider switch traces. '
+                    'Review narrow sections under combined load. Pours and current capacity were not assessed.')
+    except (ValueError, LookupError, TypeError, AttributeError):
+        rows.append('Check switch and sink widths manually. Output assignments or track sizes could not be verified.')
+    return rows
+
+
+def matrix_review(index, tree, baseline, net, selected):
+    """Check each saved board witness again, including both ground pins and the exposed pad."""
+    from . import pcb_route_worker as route
+    cases = [c for c in index.get('current_settings', {}).values() if c['nodes'][0] == net]
+    if not cases:
+        return []
+    try:
+        case, = cases
+        ref, leg = case['refs']
+        members = _circuit_members(index, tree, baseline, case)
+        if not any(ids == [selected] for _, ids in members[net].values()):
+            return []
+        for board in (tree,) if tree is baseline else (tree, baseline):
+            for fp in sx.children(board, 'footprint'):
+                key = route._footprint_reference(fp)
+                if key not in (ref,leg):
+                    continue
+                actual = _assembly_fields(fp)
+                if (not actual or _uncertain_fit(fp) or actual['order_fields'] is None or actual['aliases']
+                        or _linked_value(fp,False,passive=key == leg) != actual['value']
+                        or actual['order_fields'] != index['assembly'][key]['order_fields']):
+                    raise ValueError
+                required = case['terminal_types'] if key == ref else {'1':'passive', '2':'passive'}
+                seen = set()
+                for pad in sx.children(fp,'pad'):
+                    number = sx.unquote(pad[1])
+                    if (not number and sx.one(pad,'layers') == ['layers','"F.Paste"']
+                            and not any(sx.children(pad,k) for k in ('net','pintype','pinfunction'))):
+                        continue
+                    if (pad[2] != 'smd' or sorted(sx.one(pad,'layers')[1:]) not in (
+                            ['"F.Cu"','"F.Mask"'], ['"F.Cu"','"F.Mask"','"F.Paste"'])
+                            or number in seen or number not in required or single(pad,'pintype') != required[number]
+                            or key == leg and sx.one(pad,'pinfunction') not in (None,['pinfunction','""'],['pinfunction','"~"'])):
+                        raise ValueError
+                    seen.add(number)
+                if seen != set(required):
+                    raise ValueError
+        return [*case['rows'], *_matrix_layout(index,tree,baseline,case),
+                'Opening snapshot · saved pin assignments only. Check routed continuity, library sources and ERC separately.']
+    except (ValueError, LookupError, TypeError, AttributeError):
+        return ['Current estimate held. Check the driver, ISET resistor and ground assignments on both designs.']
 
 
 def regulator_review(index, tree, baseline, net, selected):
@@ -2001,6 +2120,10 @@ def pad_journey(index, tree, baseline, reading, selected):
         pages.extend(tracks)
     except (ValueError, TypeError, AttributeError, KeyError, IndexError, ArithmeticError):
         pages.append('Track lengths unavailable. Inspect the pads and layers in KiCad.')
+    current = matrix_review(index, tree, baseline, reading['net'], selected)
+    if current:
+        pages[0] += '\n' + current[0] + ' See Details.'
+        pages.extend(current[1:])
     return pages
 
 

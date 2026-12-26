@@ -6,6 +6,22 @@ from experiments.native_editor_v1 import component_review as review
 
 
 class ComponentReview(unittest.TestCase):
+    def test_matrix_example_requires_a_known_setting_and_scan(self):
+        setting = dict(gcc=64, scaling=255, pwm=181, switches=9)
+        peak, average = review.matrix_currents('10k', **setting)
+        self.assertAlmostEqual(float(peak), 34.06640625)
+        self.assertAlmostEqual(float(average), 2.58436, places=3)
+        eight = review.matrix_currents('10000 Ω', **dict(setting, switches=8))
+        self.assertEqual(eight[0],peak)
+        self.assertGreater(eight[1],average)
+        self.assertEqual(review.matrix_currents('10K0', **dict(setting,pwm=0))[1],0)
+        for change in (dict(gcc=65), dict(scaling=256), dict(pwm=-1), dict(switches=7), dict(pwm=True)):
+            with self.assertRaises(ValueError):
+                review.matrix_currents('10k', **dict(setting, **change))
+        for resistor in ('10', 'DNP', '0', '5k1'):
+            with self.assertRaises(ValueError):
+                review.matrix_currents(resistor, **setting)
+
     def test_nominal_bridge_revision_and_unknown_load_boundaries(self):
         lib = sx.parse('(symbol "R" (symbol "R_1_1" (pin passive line (name "")(number "1"))'
                        ' (pin passive line (name "")(number "2"))))')

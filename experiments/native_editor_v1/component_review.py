@@ -1021,6 +1021,68 @@ def adjustment_review(ref, kinds, values, terminals, nets, *, target_v=None):
     return report(f'Conditional LM317 setting ≈ {float(setting):.6g} V relative to {base}. Verify source and load.')
 
 
+def matrix_currents(marking, *, gcc, scaling, pwm, switches):
+    """Lumissil IS31FL3729 rev E, p.12 eqs 1–3. Nominal mA per CS and LED."""
+    # Only evaluate the published 10 kΩ reference regime. Don't extrapolate
+    # limits from the equation or treat example duty and codes as live state.
+    if (_ohms(marking) != 10000 or any(type(v) is not int for v in (gcc, scaling, pwm, switches))
+            or not 0 <= gcc <= 64 or not 0 <= scaling <= 255 or not 0 <= pwm <= 255
+            or switches not in (8, 9)):
+        raise ValueError('Check RISET, the switch mode, global current, scaling and PWM codes.')
+    peak = Fraction(342000, 10000) * Fraction(gcc,64) * Fraction(scaling,256)
+    duty = Fraction(100, {8:829, 9:932}[switches])
+    return peak, peak * duty * Fraction(pwm,256)
+
+
+def matrix_setting(ref, kinds, assembly, terminals, nets, roles):
+    """Locate a populated current-setting branch by pin census, independent of net names."""
+    part = assembly[ref]
+    if (part['value'] != 'IS31FL3729-QFLS4'
+            or part['package'] != 'Package_DFN_QFN:VQFN-32-1EP_4x4mm_P0.4mm_EP2.8x2.8mm'):
+        return None
+    # QFN32 plus exposed pad. The mux role on 14 depends on firmware.
+    required = {str(n):('CS'+str(n-29 if n >= 30 else n+3 if n < 9 else n+2), 'open_collector')
+                for n in (*range(1,9),*range(10,14),30,31,32)}
+    required.update({str(n):('SW'+str(23-n),'power_out') for n in range(15,23)})
+    required.update({'9':('GND','power_in'), '24':('GND','power_in'), '23':('VCC','power_in'),
+                     '14':('SW9/CS16','power_out'), '25':('ISET','passive'), '26':('SDA','bidirectional'),
+                     '27':('SCL','input'), '28':('AD','input'), '29':('SDB','input'), '33':('EP','power_in')})
+    pins = terminals[ref]
+    if roles(ref) != required or set(pins) != set(required):
+        return None
+    node, common, supply = (pins[n][0] for n in ('25','24','23'))
+    if (len({node,common,supply}) != 3 or pins['9'][0] != common or pins['33'][0] != common
+            or len(nets[node]) != 2 or [ref,'25'] not in nets[node]):
+        return None
+    (leg, near), = [row for row in nets[node] if row != [ref,'25']]
+    if (kinds.get(leg) != 'Device:R' or not re.fullmatch(r'R[1-9][0-9]{0,6}',leg)
+            or set(roles(leg)) != {'1','2'} or any(name not in ('','~') or kind != 'passive'
+                                                   for name,kind in roles(leg).values())
+            or near not in ('1','2') or set(terminals[leg]) != {'1','2'}):
+        return None
+    far = '1' if near == '2' else '2'
+    marking = assembly[leg]['value']
+    if (terminals[leg][near][0] != node or terminals[leg][far][0] != common
+            or [leg,far] not in nets[common] or not _ohms(marking)):
+        return None
+    rows = [f'{ref}.25 ISET · {leg} ({marking}) sets the current scale.',
+            f'{leg}.{near} connects to ISET. {leg}.{far} shares the return with {ref}.9, .24 and the exposed pad.']
+    if _ohms(marking) == 10000:
+        peak, average = matrix_currents(marking, gcc=64, scaling=255, pwm=181, switches=9)
+        rows += [f'Example only · B2h = 0x01 (30 µs scan), GCC 64, scaling 255, PWM 181 and 9 switches give about {float(peak):.2f} mA '
+                 f'peak per sink and {float(average):.2f} mA average per LED.',
+                 'Lumissil IS31FL3729 rev E pp. 12, 17 · equations 1–3. The 35 mA figure on p. 6 is a typical '
+                 'test value. Neither figure establishes a safe LED rating.']
+    else:
+        rows.append('Outside the 10 kΩ example. Check the permitted current range before calculating drive.')
+    rows += ['For operating current, check the actual scan mode, GCC, scaling and PWM registers, supply headroom '
+             'and shutdown state. Pin 14 can change role. No firmware or measured current was read.',
+             'Keep the setting resistor close and check its ground route. The active switch carries the combined '
+             'sink current. Check trace capacity and thermal limits separately.']
+    return dict(nodes=[node,common,supply], refs=[ref,leg], functions={k:v[0] for k,v in required.items()},
+                terminal_types={k:v[1] for k,v in required.items()}, rows=rows)
+
+
 def power_stage(ref, kinds, assembly, terminals, nets):
     """Trace one simple linear regulator from exported pin roles. No inferred voltages."""
     if not kinds.get(ref, '').startswith('Regulator_Linear:'):

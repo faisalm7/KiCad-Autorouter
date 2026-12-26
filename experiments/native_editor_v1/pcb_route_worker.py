@@ -487,6 +487,57 @@ def _measured_via(node):
     return _via_measurements(node)[0]
 
 
+def exposed_drills(tree, fp, pad, net):
+    """Read full-span bores inside a rectangular thermal land. No fill or plating claim."""
+    size = sexpr.one(pad, 'size')
+    if (not net or pad[2:4] != ['smd','rect'] or not size or len(size) != 3
+            or sexpr.one(pad, 'property') != ['property','pad_prop_heatsink']
+            or sexpr.one(pad, 'layers') != ['layers','"F.Cu"','"F.Mask"']
+            or any(sexpr.children(pad,k) for k in ('drill','rect_delta','primitives'))):
+        raise REFUSE('Select a rectangular front thermal pad with a ground assignment.')
+    cx, cy = _pad_position(fp, pad)
+    at = sexpr.one(pad, 'at')
+    angle = _nm(at[3]) % 180_000_000 if len(at) == 4 else 0
+    width, height = _xy(size)
+    codes = _net_codes(tree)
+    if (angle not in (0,90_000_000) or min(width,height) <= 0 or _net_assignment(pad,codes)[0] != net):
+        raise REFUSE('Check the thermal land dimensions and return net in KiCad.')
+    if angle:
+        width, height = height, width
+    result = {}
+    for via in sexpr.children(tree,'via'):
+        x, y = _xy(sexpr.one(via, 'at'))
+        dx, dy = width - 2*abs(x-cx), height - 2*abs(y-cy)
+        if min(dx,dy) < 0:
+            continue  # Count only centres on the land.
+        center, _, drill = _measured_via(via)
+        if len(result) >= 128:
+            raise REFUSE('Review this large thermal via array in KiCad.')
+        ident = uuid.UUID(pcb._value(via,'uuid'))
+        if (not ident.int or min(dx,dy) < drill or _net_assignment(via,codes)[0] != net
+                or any(str(ident) == other or 4*((x-u)**2 + (y-v)**2) <= (drill+diameter)**2
+                       for (u,v),(other,diameter) in result.items())):
+            raise REFUSE('Check repeated, overlapping, off-net or edge drills on the thermal pad.')
+        result[center] = (str(ident),drill)
+    return (cx,cy,width,height), result
+
+
+def drawn_widths(tree, nets):
+    """Widths on entire named nets, never a proxy for total copper area or current capacity."""
+    found = {name:set() for name in nets}
+    codes = _net_codes(tree)
+    for track in chain(sexpr.children(tree,'segment'),sexpr.children(tree,'arc')):
+        name = _net_assignment(track,codes)[0]
+        if name in found:
+            width = _nm(pcb._value(track,'width'))
+            if width <= 0:
+                raise REFUSE('Check the drawn track widths.')
+            found[name].add(width)
+    if not all(found.values()):
+        raise REFUSE('Some of these nets have no drawn tracks.')
+    return found
+
+
 def _trace_graph(lines, *, net, terminals, centers, arcs=()):
     from . import component_review as measure
     points = defaultdict(set)
