@@ -292,6 +292,36 @@ class LabelReports(unittest.TestCase):
                                 normalized=check._normalized(report,'Board.kicad_pcb'))
         return read, board, after, result
 
+    def test_clearance_guidance_names_the_actual_copper_and_keeps_the_refusal(self):
+        parts = [dict(description=s) for s in ('Track [/LINE] on F.Cu, length 7.4875 mm','Pad 2 [/RETURN] of R1 on F.Cu')]
+        row = dict(type='clearance', severity='error', items=parts,
+                   description='Clearance violation ( clearance 0.2000 mm; actual 0.0750 mm)')
+        report = dict(blocking=1, violations=[row], exclusions=[])
+        for _ in range(2):
+            with self.assertRaises(native_action.SelectionRefusal) as held:
+                check._check_policy(report,{})
+            message = installed_worker.refusal_message(held.exception)
+            for word in ('0.0750 mm','/LINE','R1 pad 2','0.2000 mm','Design Rules Checker'):
+                self.assertIn(word,message)
+            parts.reverse()
+        for value in ('Track [A] on B.Cu, length 7.4875 mm', 'Track [A\nhelp] on F.Cu, length 7.4875 mm'):
+            self.assertIsNone(check._track_pad_clearance(dict(row,items=[parts[1],dict(description=value)])))
+
+    def test_new_chip_body_value_requires_both_native_library_comparisons(self):
+        read, board, after, result = self.value_contact_case()
+        read['pcb']['footprint'] = 'Resistor_SMD:R_0805_2012Metric'
+        files = dict(self.project, **{'Board.kicad_pcb':board})
+        for phase in ('source','candidate'):
+            for kind in ('lib_footprint_issues','lib_footprint_mismatch'):
+                for field in ('ignored_checks','violations'):
+                    bad = copy.deepcopy(result)
+                    row = dict(key=kind) if field=='ignored_checks' else dict(warning(),type=kind)
+                    bad[phase]['normalized'][field].append(row)
+                    with patch.object(check,'observe_pcb_reports',return_value=bad), self.assertRaisesRegex(
+                            native_action.SelectionRefusal, 'footprint library checks'):
+                        check.checked_passive_value(self.job(), files, self.root/'Board.kicad_pcb', board,
+                                                    read, self.cli, lambda:True, {})
+
     def test_value_contact_shows_both_reports_and_requires_native_partition_for_replacements(self):
         read, board, after, result = self.value_contact_case()
         files = dict(self.project, **{'Board.kicad_pcb':board})

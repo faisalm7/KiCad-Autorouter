@@ -636,7 +636,7 @@ class SavedResistorValue(unittest.TestCase):
         self.native = {'R1':dict(sheet=self.sheet.name,path=path,library=self.assignment,value='4K7',fields={},
                         pads={'1':dict(net='VDD',type='passive',function=''),'2':dict(net='/SIG',type='passive',function='')})}
 
-    def read(self, *, selected='1', original=None, live=None, sheet=None, native=None, extra=None):
+    def read(self, *, selected='1', original=None, live=None, sheet=None, native=None, extra=None, errors=2):
         observations = self.native if native is None else native
         board = sexpr.parse(self.body if live is None else live)
         source_name = self.sheet.with_suffix('.kicad_pcb').name
@@ -644,7 +644,7 @@ class SavedResistorValue(unittest.TestCase):
                   self.sheet.name: self.raw_sheet if sheet is None else sheet, **(extra or {})}
         pad, net = (self.first,'VDD') if selected == '1' else (self.second,'/SIG')
         result = transfer.compare_selected_pad(board, observations, pad, net)
-        result.update(schema='copperpath.pad-schematic/1', errors=2, warnings=0, exclusions=0,
+        result.update(schema='copperpath.pad-schematic/1', errors=errors, warnings=0, exclusions=0,
                       disabled_erc=['simulation_model_issue'], erc_details='Observed stock findings')
         ordinary = deepcopy(result)
         transfer.qualify_passive_value(result, board, observations, source, source_name)
@@ -682,6 +682,22 @@ class SavedResistorValue(unittest.TestCase):
         candidate = passive_value_candidate(raw.encode(), reading)
         self.assertEqual(candidate, raw.replace('(property "Value" "5K1"', '(property "Value" "4K7"').encode())
         self.assertEqual(candidate.count(b'\n'), raw.count('\n'))
+
+    def test_passive_value_requires_a_consistent_package_and_clean_sheet_for_added_sizes(self):
+        for body, supported in [('0402_1005Metric',True), ('0805_2012Metric',True), ('1206_3216Metric',True),
+                                ('0805_1608Metric',False), ('0402_1005Metric_Pad0.72x0.64mm_HandSolder',False)]:
+            package = 'Resistor_SMD:R_' + body
+            pcb = self.body.replace(self.assignment, package)
+            sheet = self.raw_sheet.replace(self.assignment.encode(), package.encode())
+            native = {'R1':dict(self.native['R1'], library=package)}
+            def compare(errors, raw=sheet):
+                return self.read(original=pcb, live=pcb, sheet=raw, native=native, errors=errors)
+            with self.subTest(body=body):
+                self.assertEqual('value_correction' in compare(0)[1], supported)
+                self.assertEqual(*compare(1))
+                self.assertEqual(*compare(0, self.raw_sheet))
+                issued = self.specified.replace(self.assignment.encode(), package.encode())
+                self.assertEqual(*compare(0, issued))
 
     def test_both_selected_pads_identify_one_visible_field_and_keep_the_original_reading(self):
         expected = dict(library_id='Device:R', field_id=self.field,

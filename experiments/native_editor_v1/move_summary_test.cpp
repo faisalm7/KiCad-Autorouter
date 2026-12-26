@@ -429,6 +429,19 @@ static void CheckPadComparison()
                                                { "net", "/RETURN" } } } ) } };
         const auto comparison = CheckedPadComparison( selection, capacitor );
         assert( comparison.valueChange && comparison.valueChange->newValue == "47nF" );
+        for( const std::string body : { "0402_1005Metric", "0805_2012Metric", "1206_3216Metric",
+                                        "0805_1608Metric", "0805_2012Metric_Pad1.15x1.40mm_HandSolder" } )
+        {
+            auto revised = selection;
+            auto value = capacitor;
+            const auto name = "Capacitor_SMD:C_" + body;
+            revised.selectedPad->footprint = name;
+            value["pcb"]["footprint"] = value["schematic"]["footprint"] = name;
+            const bool supported = body != "0805_1608Metric" && !body.ends_with( "HandSolder" );
+            assert( rejected( revised, value ) == !supported );
+            value["warnings"] = 1;
+            assert( rejected( revised, value ) );
+        }
         for( const auto& [key, replacement] : std::vector<std::pair<std::string, json>>{
                 { "/warnings", 1 }, { "/value_correction/library_id", "Device:R" },
                 { "/value_correction/pads/1/id", padId }, { "/schematic/value", "104" },

@@ -477,6 +477,25 @@ def _font_diagnostics(log):
     return sorted(diagnostics, key=_canonical)
 
 
+def _track_pad_clearance(row):
+    """Render only the pinned format, never arbitrary report or project text."""
+    if row.get('type') != 'clearance' or row.get('severity') != 'error' or row.get('excluded'):
+        return None
+    amounts = re.fullmatch(r'Clearance violation \( clearance ([0-9]{1,3}\.[0-9]{4}) mm; actual ([0-9]{1,3}\.[0-9]{4}) mm\)',
+                           row.get('description',''))
+    items = row.get('items', [])
+    if not amounts or len(items) != 2:
+        return None
+    pad, track = sorted(item.get('description', '') for item in items)
+    net = r'\[([A-Za-z0-9_+./-]{1,24})\]'
+    line = re.fullmatch(r'Track ' + net + r' on ((?:F|B|In[0-9]{1,2})\.Cu), length [0-9.]+ mm', track)
+    land = re.fullmatch(r'Pad ([A-Za-z0-9]{1,6}) ' + net + r' of ([A-Za-z]{1,7}[0-9]{1,6}) on ([FB]\.Cu)', pad)
+    if not line or not land or line[2] != land[4]:
+        return None
+    return (f'KiCad found {amounts[2]} mm between the {line[1]} track and {land[3]} pad {land[1]} '
+            f'on {line[2]}. The rule requires {amounts[1]} mm. Inspect the gap in Design Rules Checker.')
+
+
 def _check_policy(result, project):
     if result['exclusions']:
         raise native_action.SelectionRefusal(
@@ -487,6 +506,10 @@ def _check_policy(result, project):
             raise native_action.SelectionRefusal(
                 "KiCad found a missing or malformed board outline. Check that Edge.Cuts forms a closed boundary, "
                 "then run the PCB Editor's Design Rules Checker.")
+        for row in result['violations']:
+            reason = _track_pad_clearance(row)
+            if reason and len(reason) <= 180:
+                raise native_action.SelectionRefusal(reason)
         raise native_action.SelectionRefusal(
             "KiCad found a board error or a mismatch with the schematic. Open the PCB Editor's Design Rules "
             "Checker to review the findings.")
@@ -1063,6 +1086,16 @@ def checked_passive_value(job, files, document, captured, reading, cli, current,
     native = observe_pcb_reports(review, {k:v for k,v in files.items() if k != document.name},
                                  document.name, captured, candidate, cli=cli, current=current,
                                  original_project=document.parent)
+    if reading['pcb'].get('footprint') not in ('Resistor_SMD:R_0603_1608Metric','Capacitor_SMD:C_0603_1608Metric'):
+        from .fabrication import check_project_footprint_findings
+        for role in report_roles(native):
+            for phase in ('source','candidate'):
+                try:
+                    check_project_footprint_findings(role[phase]['normalized'])
+                except ValueError as exc:
+                    raise native_action.SelectionRefusal(
+                        'Value review needs both KiCad footprint library checks enabled and matching footprints. '
+                        'Compare the board with its libraries in Design Rules Checker.') from exc
     changes = _check_passive_value_reports(native, reading, _json(files[document.with_suffix('.kicad_pro').name]),
                                             captured, candidate)
     findings = review_findings(native)

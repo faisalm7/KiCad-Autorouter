@@ -685,9 +685,12 @@ inline PAD_COMPARISON_TEXT CheckedPadComparison( const PCB_CAPTURE& captured, co
         static const std::regex marking( R"([0-9]{1,8}([RrKkM][0-9]{0,5}|\.[0-9]{1,5}[RrKkM]?)?)" );
         static const std::regex capacitance( R"([0-9]{1,8}(\.[0-9]{1,5})?[pnu]F?)" );
         static const std::regex resistorRef( R"(R[1-9][0-9]{0,5})" ), capacitorRef( R"(C[1-9][0-9]{0,5})" );
+        const std::string prefix = capacitor ? "Capacitor_SMD:C_" : "Resistor_SMD:R_";
+        static const std::set<std::string> bodies{ "0402_1005Metric", "0603_1608Metric",
+                                                   "0805_2012Metric", "1206_3216Metric" };
         check( std::regex_match( pad.reference, capacitor ? capacitorRef : resistorRef )
-               && pad.footprint == ( capacitor ? "Capacitor_SMD:C_0603_1608Metric" : "Resistor_SMD:R_0603_1608Metric" ) );
-        if( capacitor )
+               && pad.footprint.starts_with( prefix ) && bodies.contains( pad.footprint.substr( prefix.size() ) ) );
+        if( capacitor || pad.footprint != "Resistor_SMD:R_0603_1608Metric" )
             check( result.at( "errors" ) == 0 && result.at( "warnings" ) == 0 && result.at( "exclusions" ) == 0 );
         const auto literal = [&]( const nlohmann::json& v ){
             const auto s = text( v, 32 ).ToStdString( wxConvUTF8 );
@@ -720,7 +723,7 @@ inline PAD_COMPARISON_TEXT CheckedPadComparison( const PCB_CAPTURE& captured, co
         out.details += wxS( "\n\nReview PCB value checks only the Value field against the saved symbol and current board. Verify the actual part and its ratings before use." );
     }
     else if( out.onlyValueDiffers && pad.footprint.starts_with( "Capacitor_SMD:" ) )
-        out.body += wxS( "\nRead only. Check the sheet limits, findings and part fields. Value review needs an unpolarized 0603 with explicit units and a marking no longer than the original." );
+        out.body += wxS( "\nRead only. Check the sheet limits, findings and part fields. Value review needs a standard unpolarized chip (0402, 0603, 0805 or 1206) with explicit units and a marking no longer than the original." );
     else if( out.onlyValueDiffers && pad.footprint.starts_with( "Resistor_SMD:" ) )
     {
         out.body += wxS( "\nRead only. Check the resistor’s order code, ratings and assembly notes on both sides before changing its value." );

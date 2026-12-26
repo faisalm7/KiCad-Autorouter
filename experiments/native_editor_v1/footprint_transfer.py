@@ -418,6 +418,13 @@ def _within_sheet_limits(reading, observations, models, placed, definitions, sym
     return True
 
 
+# Only standard unpolarized chip bodies. Library comparison is mandatory
+# before previewing an additional package. No footprint is ever substituted.
+CHIP_BODIES = ('0402_1005Metric', '0603_1608Metric', '0805_2012Metric', '1206_3216Metric')
+CAPACITOR_BODIES = frozenset('Capacitor_SMD:C_' + name for name in CHIP_BODIES)
+RESISTOR_BODIES = frozenset('Resistor_SMD:R_' + name for name in CHIP_BODIES)
+
+
 def qualify_passive_value(reading, board, observations, source, board_name, *, sheet_model=None):
     """Extend only a stock comparison with complete evidence. Uncertainty leaves its original reading."""
     old, new = reading['pcb'], reading['schematic']
@@ -425,11 +432,17 @@ def qualify_passive_value(reading, board, observations, source, board_name, *, s
             or len(new['value']) > len(old['value'])
             or {k:v for k,v in old.items() if k != 'value'} != {k:v for k,v in new.items() if k != 'value'}):
         return
-    if new['footprint'] == 'Capacitor_SMD:C_0603_1608Metric':
+    footprint = new['footprint']
+    if not isinstance(footprint, str):
+        return
+    if (footprint != 'Resistor_SMD:R_0603_1608Metric'
+            and any(reading.get(key) != 0 for key in ('errors','warnings','exclusions'))):
+        return
+    if footprint in CAPACITOR_BODIES:
         library = 'Device:C'
         if not capacitor_markings(old['value'], new['value']):
             return
-    elif new['footprint'] == 'Resistor_SMD:R_0603_1608Metric':
+    elif footprint in RESISTOR_BODIES:
         library = 'Device:R'
         mark = r'[0-9]{1,8}(?:[RrKkM][0-9]{0,5}|\.[0-9]{1,5}[RrKkM]?)?'
         if not all(re.fullmatch(mark, value) for value in (old['value'],new['value'])):
