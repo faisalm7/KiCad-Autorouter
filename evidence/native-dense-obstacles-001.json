@@ -1,0 +1,39 @@
+{
+  "design": "Same retained package and two capacitor placements as native-package-corners-001.json. Controlled outline and contacts. Original pedal unchanged.",
+  "limits": "AABB lower bounds to all non-target pads. Two sub-micron segments warrant review. Search and serialization only. No native DRC, netlist agreement, editor test, real board delivery or electrical qualification.",
+  "outcome": {
+    "independent_serialized_read": {
+      "candidate": "f0cd3791907bef5016358c39cd0b690650148716c33392287f0655273ce2490a",
+      "comparisons": 404,
+      "lengths_nm": [
+        500002.0,
+        1.4142135623730951,
+        2.0,
+        1935004.0
+      ],
+      "lower_bound_nm": 224998.0,
+      "original_tree_unchanged": true,
+      "terminals": 3,
+      "unrelated": 101
+    },
+    "obstacles": 104,
+    "searches": 2,
+    "seconds_local": 0.029588374993181787,
+    "visits": 25
+  },
+  "policy": "Front only. Up to 128 inventory items, including isolated pads. Up to 64 active. Retain every obstacle and partition. Verify physical contacts before application. Unchanged grid, search and deadline limits.",
+  "prior": [
+    "Auto-route supports retained straight tracks, ordinary through vias and centered pads within its routing limit.",
+    "The bounded search could not complete the requested task or connect two missing pairs. All copper is preserved."
+  ],
+  "proof": {
+    "final.log": "203279b28a0f105d9cd43070532881761238e67d94958266eb2d846e8fd9951f",
+    "first-turns.json": "218fdfaf7795c50e670b1302f86d1c13220ca863c1df58f527fc7f208e5eb933",
+    "pre.py": "2309cc6b68da56cd828db164c36024dd2338225f401ad0e0c3a218cd8e8c9476",
+    "scope.txt": "2eab268ce1a961073d588619fc0a97b58645672f4f43a22336767dca89863ea3",
+    "verify.py": "006ccecb93c3c02d59493f2d92b21f43cf8aad4e8071e1482e200c3e8854ede3"
+  },
+  "reason": "Extra terminal inventory admitted, then near-identical pad axes exhausted the turn grid. Keep bounds, endpoints and outer lanes only in close clusters on oversized grids. May miss a solution.",
+  "scope": "Retained controller 342, controlled 104-pad placement geometry from the first solution. Route the three +3V3_A terminals only on F.Cu with width 0.25 mm, clearance 0.2 mm and outline clearance 0.3 mm. Keep all obstacles, other nets and rule data. Compare current refusal and corrected local search. No claims about revision of the full pedal, class admission, current handling, fabrication, parity, live routing or waiver of original rules. Single hypothesis: carrying extra pads with no other net member can be cheap enough within unchanged active copper, search, memory and time bounds. Use a bounded interval search with the same obstacle predicates if needed. Unit controls for changed net counts, omitted identities, collisions, inactive contacts, selected scope, cancellation and cap. Native partition and DRC separately gated.",
+  "source": "ff6ca4196468fe553d418feec77bfd15da9636c5"
+}
