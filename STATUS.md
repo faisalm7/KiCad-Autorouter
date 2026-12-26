@@ -1,5 +1,7 @@
 # Current state
 
+[Via guidance](evidence/native-via-exclusions-001.json) · Independent clipping confirmed five crossing spans on ProbeLab. Unsaved rule changes tested with a controlled worker. Native verification held.
+
 [Via-only areas](evidence/native-via-only-001.json) · Two offline searches found paths with through lands outside prohibited areas. Native validation pending. The complete ProbeLab board has additional unsupported features.
 
 [Trial vs operating range](evidence/native-operating-window-001.json) · Source replay found a nominal 1066.977 Hz result that exceeds 1200 Hz at a corner. An independent sweep confirmed 52–60 nF under these assumptions. Reversed ports now hold that comparison.

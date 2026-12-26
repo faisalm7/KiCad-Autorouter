@@ -1,0 +1,52 @@
+{
+  "board": "ProbeLab, intake 211, unchanged",
+  "board_sha256": "681f82e9cc13718da961987ab3c10319524e56dee62be57f5590716daab334bc",
+  "cases": {
+    "J3_IN5": {
+      "elapsed": 0.12075779199949466,
+      "net": "J3_IN5",
+      "rows": [
+        "Via exclusions \u00b7 4 measured spans. Coordinates rounded to 1 nm.",
+        "Area 1 \u201cpin_labels_D10_D15\u201d [F.Cu, B.Cu, In1.Cu, In2.Cu] \u00b7 F.Cu from (109.9946, 146.3504) to (107, 146.3504) mm",
+        "Area 1 \u201cpin_labels_D10_D15\u201d [F.Cu, B.Cu, In1.Cu, In2.Cu] \u00b7 F.Cu from (109.9946, 146.3504) to (109.9946, 148.9821) mm",
+        "Area 1 \u201cpin_labels_D10_D15\u201d [F.Cu, B.Cu, In1.Cu, In2.Cu] \u00b7 F.Cu from (109.9946, 148.9821) to (110, 148.9875) mm",
+        "Area 1 \u201cpin_labels_D10_D15\u201d [F.Cu, B.Cu, In1.Cu, In2.Cu] \u00b7 F.Cu from (110, 146.345) to (109.9946, 146.3504) mm",
+        "Through vias span every copper layer. This checks straight track centre lines against board rule areas only. Check full land clearance, footprint areas, copper and project rules in KiCad before drilling."
+      ],
+      "segments": 5,
+      "summary": "Through vias blocked \u00b7 Area 1 \u201cpin_labels_D10_D15\u201d [F.Cu, B.Cu, In1.Cu, In2.Cu] \u00b7 F.Cu from (109.9946, 146.3504) to (107, 146.3504) mm. More spans in Details."
+    },
+    "J3_IN8": {
+      "elapsed": 0.062336832997971214,
+      "net": "J3_IN8",
+      "rows": [
+        "Via exclusions \u00b7 1 measured span. Coordinates rounded to 1 nm.",
+        "Area 1 \u201cpin_labels_D10_D15\u201d [F.Cu, B.Cu, In1.Cu, In2.Cu] \u00b7 In1.Cu from (110, 153.38) to (107, 153.38) mm",
+        "Through vias span every copper layer. This checks straight track centre lines against board rule areas only. Check full land clearance, footprint areas, copper and project rules in KiCad before drilling."
+      ],
+      "segments": 7,
+      "summary": "Through vias blocked \u00b7 Area 1 \u201cpin_labels_D10_D15\u201d [F.Cu, B.Cu, In1.Cu, In2.Cu] \u00b7 In1.Cu from (110, 153.38) to (107, 153.38) mm."
+    },
+    "USB_DP": {
+      "elapsed": 0.06234512499941047,
+      "net": "USB_DP",
+      "rows": [
+        "Through vias span every copper layer. This checks straight track centre lines against board rule areas only. Check full land clearance, footprint areas, copper and project rules in KiCad before drilling."
+      ],
+      "segments": 17,
+      "summary": "No straight centre line crosses a board via exclusion."
+    }
+  },
+  "controls": "Independent decimal line clipping agreed to 1 nm for all five spans. Controlled unsaved changes followed policy and geometry. Boundary ambiguity is refused. No drill or apply authority.",
+  "limits": "Straight centre lines and explicit board rules only. Also check land clearance, footprint restrictions and project rules. A missing crossing never establishes a legal drill. Reader admission, C++ and installed checks pending.",
+  "proof": {
+    "check.py": "3532404138c457158c14b49f9b4ac1eac137cdc96a57b72b7b02def53a7ae663",
+    "checked.json": "6a1d50ea98132a48c2d02bfe50a0bed01eb3a6a27a408027f1a51ee7899abc80",
+    "final.log": "f17a36550709167f2b82163c302def35a040d2bdef17d3099c1cf041bcfab099",
+    "real.py": "075d40a318163fb918a94ea0cbc6db2292ca04c00881653b166b3f41b7146a37",
+    "scope.txt": "c7f3b65f7e561bf76caa8a36214a11378d96fb6ccf204f758ff6ed29e468cff7"
+  },
+  "source": "108fa1b2cce6704098cc9e1c68863a583b6b2321",
+  "stage": "Source, local measurement only. No installed, model or native CAD run.",
+  "timing": "Seconds for inspect_net + via_exclusions after parsing. Excludes UI and worker overhead."
+}
