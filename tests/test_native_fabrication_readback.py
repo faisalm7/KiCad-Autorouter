@@ -363,6 +363,39 @@ def power_sheet_report(name, markings=('GND', 'VDD')):
 
 
 class ElectricalRuleRefusals(unittest.TestCase):
+    def test_mixed_supply_anchors_preserve_device_value_and_net_identity(self):
+        from autorouter import sexpr
+        sheet, report, _ = power_sheet_report(self.name, ('GND','VDD'))
+        sheet = (sheet.replace(b'#PWR02', b'U4').replace(b'power:VDD', b'Regulator:Linear')
+                 .replace(b'"VDD"', b'"Part123"')
+                 .replace(b'(kicad_sch', b'''(kicad_sch (lib_symbols (symbol "power:GND" (power)
+                      (symbol "GND_1_1" (pin power_in line (at 0 0 270) (name "GND") (number "1")))))'''))
+        row = report['sheets'][0]['violations'][1]['items'][0]
+        row['description'] = 'Symbol U4 Pin 1 [VI, Power input, Line]'
+        counts, _ = fabrication.schematic.describe_erc(report)
+        parts = {'U4':dict(pads={'1':dict(net='/rect', type='power_in')}),
+                 'D2':dict(pads={'2':dict(net='GND',type='passive'), '1':dict(net='/rect',type='passive')})}
+        kinds = {'U4':'Regulator:Linear','D2':'Device:D'}
+        def result(raw=sheet):
+            targets = fabrication._power_pin_targets(report,counts,self.name,raw,read_only_sheet=True)
+            return fabrication.schematic._supply_findings(Path(self.name),sexpr.parse(raw.decode()),targets,parts,kinds)
+        self.assertIn('GND · reported at #PWR01.1 · exported pins D2.2',result())
+        self.assertIn('/rect · reported at U4.1 · exported pins D2.1, U4.1',result())
+        self.assertNotIn('Part123',result())
+        self.assertFalse(result(sheet.replace(b'(power)',b'(power local)')))
+        self.assertFalse(result(sheet.replace(b'(name "GND")',b'(name "VEE")')))
+        self.assertFalse(result(sheet.replace(b'(at 0 0 270)',b'(at 0 1 270)')))
+        self.assertFalse(result(sheet.replace(b'Regulator:Linear',b'Other:Alias')))
+        for bad in ('power_out','power_in+no_connect'):
+            parts['D2']['pads']['1']['type']=bad
+            self.assertFalse(result())
+        parts['D2']['pads']['1']['type']='passive'
+        parts['U4']['pads']['1']['type']='input'
+        self.assertFalse(result())
+        parts['U4']['pads']['1']['type']='power_in'
+        row['uuid']=str(UUID(int=11))
+        self.assertFalse(result())
+
     def test_hidden_power_symbol_only_for_diagnosis_with_matching_pin(self):
         sheet, report, _ = power_sheet_report(self.name)
         item = report['sheets'][0]['violations'][0]['items'][0]

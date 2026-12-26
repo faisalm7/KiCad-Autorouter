@@ -326,6 +326,8 @@ class WorkerTests(unittest.TestCase):
         self.assertNotIn('J4', regulated)
         with patch.dict(parts['J4']['pads']['1'], type='output'), self.assertRaises(ValueError):
             worker._supply_paths(parts, physical, libraries, check_peers=True)
+        with patch.dict(parts['J4']['pads']['1'], function='reversed'), self.assertRaises(ValueError):
+            worker._supply_paths(parts, physical, libraries, check_peers=True)
         for mutation in (dict(function='VIN'), dict(type='passive'), dict(net='IN\nOUT')):
             with self.subTest(mutation=mutation), patch.dict(parts['U7']['pads']['1'], mutation), self.assertRaises(ValueError):
                 read()

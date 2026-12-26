@@ -673,6 +673,72 @@ def _driver_summary(groups, *, partial=False):
     return brief
 
 
+def _supply_findings(sheet, root, targets, parts, kinds):
+    """Relate the actual ERC anchors to the exported pins, for diagnosis only.
+
+    KiCad may report one virtual power symbol instead of a load pin. Never use
+    a device's value as its net, or present a passive path as an electrical source.
+    """
+    from . import component_review, fabrication, wire_review
+    if not targets or not 1 <= len(parts) <= 256 or set(parts) != set(kinds):
+        return ''
+    fields = field.schematic_classes
+    try:
+        path = '/' + fields._single(root, 'uuid')
+        symbols = sexpr.children(root, 'symbol')
+        definitions = sexpr.children(sexpr.one(root, 'lib_symbols'), 'symbol')
+        rails = {}
+        for target in targets:
+            ref, number = target['reference'], target['number']
+            symbol, = [s for s in symbols if fields._single(s,'uuid') == target['symbol_uuid']]
+            key = fields._single(symbol, 'lib_id')
+            if key != target['lib_id'] or sexpr.one(symbol,'lib_name'):
+                return ''
+            if ref.startswith('#PWR'):
+                lib, = [s for s in definitions if sexpr.unquote(s[1]) == key]
+                marker = wire_review._power_mark(symbol, lib, sheet.stem, path, flat_sheet=True)
+                net = target['value']
+                if (number != '1' or not marker or marker[1] != net or not net or key != 'power:'+net
+                        or sexpr.one(lib,'power') not in (['power'], ['power','global'])):
+                    return ''
+                pin, = [p for unit in sexpr.children(lib,'symbol') for p in sexpr.children(unit,'pin')]
+                if sexpr.unquote(sexpr.one(pin,'name')[1]) not in ('','~',net):
+                    return ''
+            else:
+                contact = parts[ref]['pads'][number]
+                if (not key or kinds[ref] != key or contact['type'] != 'power_in'
+                        or parts[ref].get('read_units')):
+                    return ''
+                net = contact['net']
+            if not net.isprintable() or not 0 < len(net) <= 64 or net in rails:
+                return ''
+            rails[net] = ref+'.'+number
+
+        lines = []
+        for net, anchor in rails.items():
+            members = []
+            for ref, part in sorted(parts.items()):
+                for number, item in sorted(part['pads'].items()):
+                    if item['net'] != net:
+                        continue
+                    if item.get('marked_open') or item['type'] not in fabrication._CONNECTED_PIN_TYPES:
+                        return ''
+                    members.append(f'{ref}.{number}')
+            if not 1 <= len(members) <= 16:
+                return ''
+            lines.append(f'{net} · reported at {anchor} · exported pins ' + ', '.join(members))
+            for note, checks in component_review.supply_branches(net, parts, kinds):
+                lines.append(note)
+                if checks[-1] not in lines:
+                    lines.append(checks[-1])
+        if any(not line.isprintable() or len(line) > 300 for line in lines):
+            return ''
+        return ('KiCad reports undriven power inputs · check the source and return together\n' + '\n'.join(lines)
+                + '\nConfirm the source and wiring. A power flag declares drive to KiCad but cannot supply power.')
+    except (ValueError, IndexError, KeyError, TypeError, AttributeError):
+        return ''
+
+
 def _supply_answer(focus, parts, kinds, targets, *, drawing=False, terminals=None):
     """Use the same terminal and drive checks as a single-pin question."""
     from .component_review import supply_branches
@@ -1011,7 +1077,9 @@ def _sheet_connections(sheet, captured, netlist, erc, counts, board_bytes, focus
     from . import component_review, fabrication, footprint_transfer, schematic_indicator as indicator
     unsupported = 'Physical supply pins could not be matched independently.'
     supplies = bool(focus and focus[1] == 'supplies')
-    targets = fabrication._power_pin_targets(erc, counts, sheet.name, captured, read_only_sheet=True) if supplies else None
+    overview_read = not (focus or pair or load or drivers)
+    targets = (fabrication._power_pin_targets(erc, counts, sheet.name, captured, read_only_sheet=True)
+               if supplies or overview_read else None)
     drawing = None
     try:
         # Before the first save in KiCad, our own new sheets still carry
@@ -1055,7 +1123,7 @@ def _sheet_connections(sheet, captured, netlist, erc, counts, board_bytes, focus
                         terminals.extend(dict.fromkeys([pair[0], *path, pair[1]]))
             except (ValueError, IndexError, TypeError, KeyError, AttributeError, RecursionError):
                 pass
-        if focus and not pair and not load and not fabrication.ambiguous_power_names(erc):
+        if (focus or (overview_read and targets)) and not pair and not load and not fabrication.ambiguous_power_names(erc):
             # A drawing-only pin list cannot stand in for a physical match.
             # Leave the inventory and saved PCB refusal unchanged.
             from . import signal_links
@@ -1064,9 +1132,15 @@ def _sheet_connections(sheet, captured, netlist, erc, counts, board_bytes, focus
                 instances = signal_links.hierarchy._instance_index({sheet.name: tree}, sheet.name)
                 contacts = {}
                 signal_links._index(sheet, netlist, instances, drawing=True, drawing_contacts=contacts)
+                kinds = {r:c['library'] for r,c in contacts.items()}
+                if targets and section_notes is not None:
+                    links = _supply_findings(sheet, tree, targets, contacts, kinds)
+                    if links:
+                        section_notes.append('Drawing only · footprint mapping and PCB connections unchecked.\n' + links)
+                if not focus:
+                    return '', unsupported, _saved_pad_review(board_bytes, {})[:2], answer
                 if supplies:
-                    brief, detail = _supply_answer(focus, contacts, {r:c['library'] for r,c in contacts.items()},
-                                                   targets, drawing=True, terminals=terminals)
+                    brief, detail = _supply_answer(focus, contacts, kinds, targets, drawing=True, terminals=terminals)
                 else:
                     brief, detail = _pin_answer(focus, contacts, False, drivers=drivers, drawing=True, terminals=terminals)
                 answer = (brief + '\nDrawing only · footprint mapping and PCB connections unchecked.', detail)
@@ -1157,9 +1231,15 @@ def _sheet_connections(sheet, captured, netlist, erc, counts, board_bytes, focus
     if ambiguous:
         return '', 'Supply interpretation withheld because net names may conflict.', board, answer
     try:
-        paths = _supply_paths(parts, physical, libraries, check_peers=supplies)
+        # The overview can describe bridge polarity too. Check every passive
+        # terminal against the embedded symbol before tracing past a device.
+        paths = _supply_paths(parts, physical, libraries, check_peers=supplies or bool(targets))
+        kinds = {r:p['lib_id'] for r,p in physical.items() if not p['alias']}
+        if targets and section_notes is not None and not markers:
+            links = _supply_findings(sheet, closure[0][sheet.name], targets, parts, kinds)
+            if links:
+                section_notes.append(links)
         if supplies:
-            kinds = {r:p['lib_id'] for r,p in physical.items() if not p['alias']}
             answer = _supply_answer(focus, parts, kinds, targets, terminals=terminals)
         if targets is None:
             targets = fabrication._power_pin_targets(erc, counts, sheet.name, captured, read_only_sheet=True)
