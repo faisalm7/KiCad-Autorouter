@@ -1,0 +1,112 @@
+{
+  "administration": "Initial Python fixture runner omitted its import location. Initial linked test setup lacked its entry file. Both stopped before test execution. A legacy test omitted its package name. Updated the fixture. Compiler warnings retained. Phase times are separate worker observations, not user time.",
+  "assembly": {
+    "back": 2,
+    "bom": 2,
+    "drills": 2,
+    "files": 19,
+    "front": 7,
+    "live_snapshot": "458e7fd6f3814b25f8b57c912bd7df9cba6e7c6306d408ecad4ebfd2d9a64c2d",
+    "project": "458e7fd6f3814b25f8b57c912bd7df9cba6e7c6306d408ecad4ebfd2d9a64c2d",
+    "sha": "5954f1dc1f879a6d99328f40b022e72f0e5b030b4c5e83ce6c3eeef775588a81",
+    "summary": "11 Gerber layers \u00b7 2 drill hits \u00b7 2 BOM parts. 0 PCB findings, 2 PCB checks disabled. Schematic: 0 errors \u00b7 0 warnings \u00b7 0 exclusions \u00b7 4 ERC checks disabled in project.\nCheck sourcing for 2 BOM parts before ordering.",
+    "traces": {
+      "B.Cu": 2,
+      "F.Cu": 7,
+      "In1.Cu": 0,
+      "In2.Cu": 0
+    },
+    "via_lands": 8
+  },
+  "baseline": {
+    "pin": "888b03294e90bcca804b806e9795ccf3855016ab09ddbb489fa56b64ba52c278",
+    "seconds": 2.363471249991562
+  },
+  "blocked_input": {
+    "Breakout.kicad_pcb": "2d239038833f207b6b64a0ae825d54c1f7c85987862f8c187058dfa63a2c0b67",
+    "Breakout.kicad_pro": "51881811f8675ba8f5edddd3db8002fdc4007f948bf7c2a8b2b9365cdb762233",
+    "Breakout.kicad_sch": "fae9fa111ff0c02030faba56fcf85050a21305d0ca2ddf7805795d9f0bea71ea"
+  },
+  "cad_readback": "Independently parsed every layer trace endpoint and net, eight via lands, holes and populated BOM against the checked board. R1 2k2 0805. R2 1k 0603. No manufacturing or part qualification.",
+  "changed_field_refusal": "The PCB value changed. Compare the selected pad again.",
+  "correction": "Preserved first refusal. On a new incomplete copy before revising the sheet, omitted the conflicting five front tracks from the development fixture. Kept the through vias and all other copper. Restored the missing connection with ordinary Finish board worker and unchanged clearance rules. No automatic rip-up.",
+  "current_check": {
+    "pin": "eb5b74557a6c7ec976f8060b423e72117a2d45ca1f5be6164a08f9004ce47614",
+    "seconds": 7.07481158299197
+  },
+  "diagnosis_on_saved_report": "KiCad found 0.0750 mm between the /LINE track and R1 pad 2 on F.Cu. The rule requires 0.2000 mm. Inspect the gap in Design Rules Checker.",
+  "disabled_erc": [
+    "footprint_filter",
+    "four_way_junction",
+    "single_global_label",
+    "simulation_model_issue"
+  ],
+  "export_worker_seconds": 6.3006505420053145,
+  "findings": {
+    "details": "KiCad reported no active DRC or schematic parity findings.\nChecks ignored by the project\n  track_not_centered_on_via \u00b7 Track endpoint not centered on via\n  tuning_profile_track_geometries \u00b7 Tuning profile track geometries",
+    "opens": 0,
+    "warnings": 0
+  },
+  "first_stop": {
+    "reason": "KiCad found a board error or a mismatch with the schematic. Open the PCB Editor's Design Rules Checker to review the findings.",
+    "seconds": 6.879014666003059
+  },
+  "held": "Edition 246 remains open with a draft. 0402, 1206 and capacitor support for the added packages not demonstrated end to end. Assembly identity checks cover explicit Manufacturer and MPN fields, not alternate supplier fields. Stock library warnings remain visible. No paid inference.",
+  "modules": {
+    "eeschema": "35c17b4550337c4ee51ee0f30c5adf752d3c0100ab8a468f9b7243ae88d7c71a",
+    "pcbnew": "79b9d740a4fcb3d06b938dd07c790a6612714ad62d70884c8a631a81848e8ce4"
+  },
+  "preview": {
+    "candidate_drc_sha256": "42f59ae70e2fe63210d550f1473ce6c81f688c12a483dae5f421ff37107565ac",
+    "candidate_sha256": "458e7fd6f3814b25f8b57c912bd7df9cba6e7c6306d408ecad4ebfd2d9a64c2d",
+    "library_files_sha256": {
+      "footprints/Resistor_SMD.pretty/R_0805_2012Metric.kicad_mod": "f050b6a50cc7e6f86291fb7aa8f87b0d02255e21cfbddf291cdccc87e5889794",
+      "symbols/Device.kicad_sym": "d8cd2847723eef0397104b8647872c80147795358312230604a502750f87023d",
+      "template/fp-lib-table": "4042e1c92709d4f872d4cdeaddfa7ec0f6bd49be240e0d9668b76e89888b1e77",
+      "template/sym-lib-table": "70d7bba56bcfd2f59d98e2354a8979661f2c49f3686d13e989b20202514654c3"
+    },
+    "protected_artwork": null,
+    "schema": "copperpath.pcb-value-preview/3",
+    "source_drc_sha256": "54874c48208d8c0bb88c2a77c91cfbfa91f29bf3b6d4712b972d7b8b0ef830ca",
+    "source_sha256": "c7a7ebe4036bc4b99da440dfaaa44e1c1b4a2220e89812ec532b48a8d913d578",
+    "verify_physical_partition": false
+  },
+  "previous_check": {
+    "pin": "a1a7d9f2aa68b7a2a8e712530dd1addcb788178eba24a147d28c16367a7424d2",
+    "seconds": 6.6688835410022875
+  },
+  "repair": {
+    "details": "Requested routing: all missing connections\nChanged nets: /LINE\nNo new vias. Existing copper, footprint positions and design rules are preserved.\n\nBoard check\nKiCad reported no active DRC or schematic parity findings.\nChecks ignored by the project\n  track_not_centered_on_via \u00b7 Track endpoint not centered on via\n  tuning_profile_track_geometries \u00b7 Tuning profile track geometries\nResolved single-layer via warnings in this preview\n/LINE \u00b7 37.175, 25 mm \u00b7 add on F.Cu\n\nElectrical checks on the saved schematic\nSheet / (/a9f27e9c-6666-4994-99bc-7c12b9c64c81)\nNo ERC findings.\n\nProject-ignored ERC checks\nfootprint_filter \u00b7 Assigned footprint doesn't match footprint filters\nfour_way_junction \u00b7 Four connection points are joined together\nsingle_global_label \u00b7 Global label only appears once in the schematic\nsimulation_model_issue \u00b7 SPICE model issue",
+    "opens": 0,
+    "summary": "This preview would close every requested gap. The board would go from 1 open connection to 0. The route would add 5 track segments on /LINE and preserve 4 existing tracks and 2 through vias. 0 inherited PCB warnings. Saved schematic: 0 errors \u00b7 0 warnings \u00b7 0 exclusions \u00b7 4 ERC checks disabled in project.\nOrange \u00b7 front: /LINE\nFinish at existing through vias \u00b7 /LINE. No new holes.",
+    "warnings": 0
+  },
+  "repair_seconds": 6.301436249996186,
+  "revision": "R1 schematic value 4k7 to 2k2 was a controlled test input. Only its F.Fab Value changes in the PCB proposal. All other records identical including nine segments, two through vias and an unrelated unsaved title.",
+  "scope": "Owned exercise derived from the exposed Breakout circuit, with a fresh stock 0805 on the front. Controlled editor capture. The value correction changes the fabrication field only. Never changes the package. No live editor apply, billed request, production order or electrical recommendation.",
+  "sources": [
+    "a74302cbf3cfa89fc27a149da6617bfd975a9ce4",
+    "03cdd9b870ac026e202ef892ae312044099555f5",
+    "1247df171e7c7da492a69d1d04aae8f9bf5bfe62"
+  ],
+  "stock": {
+    "groups": {
+      "/LINE": [
+        [
+          "R1.1",
+          "R2.1"
+        ]
+      ],
+      "/RETURN": [
+        [
+          "R1.2",
+          "R2.2"
+        ]
+      ]
+    },
+    "independent": "Pinned KiCad 10.0.8 Python bindings loaded both snapshots, rebuilt connectivity without net labels and serialized every original and new board record. Confirmed all 15 contacts, both nets and no differences except the proposed value.",
+    "opens": 0,
+    "seconds": 0.8391357499931473
+  },
+  "verification": "Production review worker with installed Python, stock KiCad 10.0.8. Normalized DRC and full candidate matched the independent readback after adding four library pins. Native control uses simulated digest changes. PCB linked transaction regressions cover ownership and Undo, not this new application in a window."
+}

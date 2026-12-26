@@ -1,5 +1,7 @@
 # Copperpath from design brief to delivery
 
+[Review a chip value and its BOM](../evidence/native-chip-handoff-001.json) · The new workers can propose one visible front Value for standard 0402, 0603, 0805 and 1206 resistors and unpolarized capacitors. No part substitution. A reported order code, ambiguous marking or unverified chip comparison can keep it read-only. Stock readback covered one 0805 resistor. Outputs flags missing paired Manufacturer and MPN fields separately from geometric checks. Installed verification pending.
+
 [Resume a route at a via](../evidence/native-bent-escape-001.json) · Checked native preview and independent file readback. A run of retained tracks can lead from one outer pad to one through via. Finish on the other face without redrilling. The two-pad scope excludes branches. Installed controls pending.
 
 [Check connector assignments](../evidence/native-pin-exchange-001.json) · Diagnostic worker verification. A reciprocal two-pin mismatch now shows both schematic and board assignments before synchronization. It cannot decide which drawing is correct. No automatic rewiring.

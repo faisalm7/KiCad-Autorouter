@@ -1,5 +1,7 @@
 # Current state
 
+[Chip value through assembly review](evidence/native-chip-handoff-001.json) · KiCad held an 0805 example with a 0.075 mm gap. A separate repaired layout met the 0.2 mm rule. The worker preview changed only R1, preserved an unsaved title and matched all 15 contacts. Outputs yielded 19 reviewed files with both sourcing questions visible. Both native builds passed. Installation waits for the existing 246 draft.
+
 [Bent routes](evidence/native-bent-escape-001.json) · Finish board can reuse a retained via after several bends in the worker. One open connection closed, eight previous tracks and two vias preserved. Stock KiCad independently confirmed every connection. Installed check pending.
 
 [Reversed assignments](evidence/native-pin-exchange-001.json) · Both workers now name the same two pins and show the conflicting net names. KiCad independently flagged J2.1 and J2.2 on a detached fault copy. Delivery remains blocked. Both editor builds and native controls passed. The update waits for the previous draft to be safe.
