@@ -1,0 +1,70 @@
+{
+  "after": {
+    "request": "Gain J1.1 to J2.1 return J1.2 compare C1 with 51 nF at 1 kHz source 50 ohm load 300 kohm",
+    "summary": [
+      "Trial C1 51nF over the written ranges only \u00b7 misses pole frequency.",
+      "Pole 954.948\u20131205.396 Hz (required 800\u20131200) \u00b7 gain 45.982\u201347.575% DC \u00b7 draw \u2264 285.53 \u00b5A.",
+      "C1 range with these resistors \u00b7 52\u201360 nF nominal, whole nF only.",
+      "Drawing \u00b7 C1 56n",
+      "1000 Hz   \u00b7   0.3261 V/V   \u00b7   -9.73 dB   \u00b7   -45.8\u00b0",
+      "What if C1 were 51nF? No edit.",
+      "1000 Hz   \u00b7   0.3414 V/V   \u00b7   -9.33 dB   \u00b7   -43.1\u00b0",
+      "Low-pass \u00b7 drawing corner 971.711 Hz \u2192 1066.977 Hz nominal.",
+      "Drive J1.1 through 50 \u03a9   \u00b7   Load J2.1 with 300000 \u03a9",
+      "Both use J1.2 as return. Gain is relative to the unloaded source voltage."
+    ]
+  },
+  "before": [
+    "What-if only. The two resistances fall inside the notes. DC gain and pole limits are separate checks.",
+    "Drawing \u00b7 C1 56n",
+    "1000 Hz   \u00b7   0.3261 V/V   \u00b7   -9.73 dB   \u00b7   -45.8\u00b0",
+    "What if C1 were 51nF? No edit.",
+    "1000 Hz   \u00b7   0.3414 V/V   \u00b7   -9.33 dB   \u00b7   -43.1\u00b0",
+    "Low-pass \u00b7 drawing corner 971.711 Hz \u2192 1066.977 Hz nominal.",
+    "Drive J1.1 through 50 \u03a9   \u00b7   Load J2.1 with 300000 \u03a9",
+    "Both use J1.2 as return. Gain is relative to the unloaded source voltage."
+  ],
+  "inputs": {
+    "erc": "7372c76cdc7b202a82be4c015b9331b1ec56dc114e81dbc87574a5f5882ded93",
+    "source": "8332206918cecc5b9aabb9396a3947deaa15789be1869e9c899079fa6f0ebdbd",
+    "xml": "cfcf9591174bbf7ca25c993bdffe23e4fd503c36bde5b1048bb8c54ed2999bc6"
+  },
+  "issues": [
+    "Initial test used the hierarchy reader without its generated-sheet option. Corrected fixture.",
+    "Reversing ports initially compared the reverse response to forward limits. Suppress that comparison until direction and pin mapping agree."
+  ],
+  "method": "Offline replay in saved-sheet and open-capture code with the same stored KiCad 10.0.8 reports. Independent admittance sweep, 1\u2013200 nF by 1 nF, 32 corners per point. No new native run or model inference.",
+  "other_examples": {
+    "base": "Drawing over the written ranges only \u00b7 meets DC gain, pole and draw limits.",
+    "dc": "Trial R1 9100\u03a9 over the written ranges only \u00b7 misses DC gain, pole frequency.",
+    "fit": "Trial C1 0.054uF over the written ranges only \u00b7 meets DC gain, pole and draw limits.",
+    "fractional": "Written limits unchecked. Compare whole ohms or whole nF.",
+    "outside": "What-if outside the written ranges \u00b7 source 25\u201375 \u03a9.",
+    "reversed": "Written limits unchecked. Use the indicated input, output and return in that order.",
+    "size": "Ideal target only. Check the actual part before editing. C1 range with these resistors \u00b7 52\u201360 nF nominal, whole nF only."
+  },
+  "pending": "No numerical claim outside this ideal topology, stated tolerances and source/load ranges. Four ignored ERC checks remain visible. Installed verification awaits host headroom and closure of the previous editor.",
+  "proof": {
+    "compare.py": "0d22ab15a3d31291aefe84351a21c093caa20ae9472cb60f3643e6143663120d",
+    "final.log": "f6dd4eff24167d44b6b4d6e246962581342a70e28744e79b09e738f693c7d81f",
+    "focused.log": "ba99aaa81a477dfcc28352930e74f9d21dad864ad7a7419bbccecf14656a023d",
+    "initial.json": "b853db6efdd807b09dcb4a1a9b801b4062fd75dfb3ca53903fd169cbfb859bc2",
+    "proof.json": "d31d3dc7ff70dcb07ffc7c5a7a55095592fb24f71263a31ac85a3b1eb4f6d8b7",
+    "scope.txt": "11b8908f6ba91b6aaa30d5900f6f19f2d843d83b7e743d47cf91403d3447fb99",
+    "unit.log": "dcda3418ed79e4f665d16ced6476ea4b6f454dd6b5391041ce7cf9215a3d5d31",
+    "verify.py": "04a2f2174c195e4dab1a94203fbf11f1fdcee6b26661cf5e8460a8219c893b45"
+  },
+  "seconds_for_offline_replay_and_sweep": 0.16981283300265204,
+  "source": "53d637920acba0e3674a423a183f11f87b473e27",
+  "valid_nf": [
+    52,
+    53,
+    54,
+    55,
+    56,
+    57,
+    58,
+    59,
+    60
+  ]
+}
