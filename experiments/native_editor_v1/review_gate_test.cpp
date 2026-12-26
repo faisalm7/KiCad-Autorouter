@@ -306,6 +306,12 @@ int main()
     assert( !ProjectSnapshotQuestion( "Set the output of IC3 to 5V" ) );
     assert( !ProjectSnapshotQuestion( "Show via keepouts" ) );
     assert( IsPcbSelectionInspection( PCB_SNAPSHOT_REVIEW ) && !IsPcbRouteRequest( PCB_SNAPSHOT_REVIEW ) );
+    assert( IsSheetCheck( "Check startup on U5" ) && SheetPinQuery( "Check startup on U5" ) == "U5.startup" );
+    assert( SnapshotQuestion( "Check startup on U5" ) == "Read saved U5.startup" );
+    assert( SnapshotQuestion( "Explain the reset circuit on this part?" ) == "Read saved selected.startup" );
+    assert( SnapshotQuestion( "Review startup for ic17" ) == "Read saved IC17.startup" );
+    assert( SnapshotQuestion( "Check startup on U5 then replace C1" ).empty() );
+    assert( SnapshotQuestion( "Do not check startup on U5" ).empty() );
     assert( SnapshotQuestion( "What powers U8?" ) == "Read saved U8.supplies" );
     assert( SnapshotQuestion( "How is the output of IC3 set?" ) == "Read saved IC3.setting" );
     assert( SnapshotQuestion( "What powers U8 and U9?" ).empty() );

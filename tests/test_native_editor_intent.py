@@ -1551,6 +1551,7 @@ class ControlledAssistantJob(unittest.TestCase):
                 ('selected.pins', dict(focus=('R1','pins'))),
                 ('selected.1', dict(focus=('R1','1'))),
                 ('selected.1 drivers', dict(focus=('R1','1'), drivers=True)),
+                ('selected.startup', dict(focus=('R1','startup'))),
                 ('selected.setting 5V', dict(focus=('R1','setting 5V'))),
             ):
                 answer = run(question)
@@ -1560,6 +1561,7 @@ class ControlledAssistantJob(unittest.TestCase):
             local.reset_mock()
             for opts in (dict(target=root), dict(target=root+'@'+native._digest([signature,signature])),
                          dict(question='selected.1 vs R1.2'), dict(question='selected.pins change R1'),
+                         dict(question='selected.startup and repair it'),
                          dict(snapshot=self.board.replace(b'(reference "R1")', b'(reference "R8")')),
                          dict(snapshot=self.board.replace(b'"Reference" "R1"', b'"Reference" "J1"')),
                          dict(previous={'job':'old'})):
@@ -3198,6 +3200,14 @@ class ControlledAssistantJob(unittest.TestCase):
         with patch.object(assistant_job.resources,'measure',return_value={'passed':True}):
             good=ask()
             self.assertIn('From pad U1.1',good['summary'])
+            _,startup=self.step('inspect','Read saved selected.startup')
+            self.assertEqual(startup['metrics']['request_count'],0)
+            self.assertIsNone(startup['decision']['command'])
+            self.assertFalse(startup['decision']['requires_editor_approval'])
+            self.assertIn('No estimate verified',startup['decision']['summary'])
+            self.assertIn('ESP32-S3-WROOM',str(startup['decision']['facts']))
+            self.assertTrue(native.project_snapshot_question('Read saved IC3.startup'))
+            self.assertFalse(native.project_snapshot_question('Read saved IC3.startup and edit'))
             self.assertIn('declared output U2.1',good['summary'])
             self.assertIn('U2.1',str(good['facts']))
             self.assertIn('linked pad',ask(target=uid(3))['summary'])

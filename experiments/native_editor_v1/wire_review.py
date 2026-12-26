@@ -1439,6 +1439,8 @@ def _saved_question(text):
         if query in ('CHECK PARTS BEFORE ORDERING', 'CHECK ORDER FIELDS', 'COMPARE BOM FIELDS'):
             return 'orders'
         ref = r'([A-Z]{1,6}[0-9]{1,6})'
+        if found := re.fullmatch(rf'(?:CHECK STARTUP ON|CHECK RESET AND BOOT ON|EXPLAIN THE RESET CIRCUIT ON|REVIEW STARTUP FOR) {ref}', query):
+            return ('startup',found[1])
         if found := re.fullmatch(rf'(?:COMPARE (?:THE )?PINOUTS (?:OF )?{ref} (?:AND|WITH|VS) {ref}|'
                                  rf'(?:DO {ref} AND {ref} HAVE THE SAME PINOUT|ARE {ref} AND {ref} WIRED (?:ALIKE|THE SAME)))',query):
             return ('pinout',*filter(None,found.groups()))
@@ -2089,7 +2091,7 @@ def _saved_feed(index, parts, pins, roles, net):
     return notes, rows, checks
 
 
-def _verified_roles(index, parts, pins, trees, *, supply_ref=None):
+def _verified_roles(index, parts, pins, trees, *, supply_ref=None, verify_fit=False):
     """Compare placed, embedded and exported pin declarations once per requested part."""
     from autorouter import schematic_hierarchy as hierarchy
     instances, libraries = defaultdict(list), defaultdict(list)
@@ -2110,6 +2112,14 @@ def _verified_roles(index, parts, pins, trees, *, supply_ref=None):
             lib, = libraries[part['file'],library]
             declared = index['assembly'][key]
             contact = pins[key]
+            if verify_fit:
+                from . import signal_links
+                fields_on_sheet = signal_links._order_fields(symbol,exported=False)
+                if (not declared or fields_on_sheet is None or fields_on_sheet!=declared['order_fields']
+                        or not part['footprint'] or fields._properties(symbol)['Footprint']!=part['footprint']
+                        or part['footprint']!=declared['package'] or sx.one(symbol,'convert')
+                        or key in index['unresolved'] or key in index.get('project_issues',{})):
+                    raise ValueError
             placed = sx.children(symbol,'pin')
             alternates = {fields._atom(p[1],'pin'):fields._single(p,'alternate') for p in placed
                           if sx.one(p,'alternate') is not None}
@@ -2149,6 +2159,13 @@ def _verified_roles(index, parts, pins, trees, *, supply_ref=None):
         return verified[key]
 
     return roles
+
+
+def _saved_startup(index, parts, pins, trees, ref):
+    if ref not in index['components'] or ref in index['unresolved']:
+        raise ValueError(f'Check the fitted schematic reference for {ref}.')
+    roles = _verified_roles(index, parts, pins, trees, verify_fit=True)
+    return components.startup_review(ref, parts, pins, index['nets'], roles, index.get('assembly', {}))
 
 
 def _saved_power(index, parts, pins, trees, ref, focus=None, *, boards=(), traces=None):
@@ -3208,6 +3225,8 @@ def check_hierarchy(project, result, request, job, cli, *, part=False, board_evi
             if compare:
                 _terminal_sections(closure,units,pins,question[1:])
                 return _compare_paths(index,parts,pins,closure[0],*question[1:])
+            if question[0]=='startup':
+                return _saved_startup(index,parts,pins,closure[0],question[1])
             if power:
                 return _saved_power(index,parts,pins,closure[0],*question[1:],boards=boards)
 
@@ -3291,7 +3310,7 @@ def check_hierarchy(project, result, request, job, cli, *, part=False, board_evi
             result['library_review'] = True
         elif question == 'orders':
             result['order_review'] = True
-        elif question[0] == 'supply':
+        elif question[0] in ('supply','startup'):
             result['supply_review'] = True
         return
     count = sum(g['estimated'] for g in groups)

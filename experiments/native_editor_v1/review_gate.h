@@ -288,6 +288,15 @@ inline std::string SheetPinQuery( const std::string& request )
 {
     if( request.size() > 128 ) return {};
     const std::string words = LocalRequestPhrase( request );
+    for( std::string_view start : { "check startup on ", "check reset and boot on ",
+                                     "explain the reset circuit on ", "review startup for " } )
+    {
+        if( !words.starts_with( start ) ) continue;
+        const auto name = std::string_view( words ).substr( start.size() );
+        if( SelectedSheetSubject( name ) ) return "selected.startup";
+        const auto part = SheetTerminal( name, true, true );
+        return part.empty() ? std::string() : part.substr( 0, part.size() - 5 ) + ".startup";
+    }
     for( std::string_view prefix : { "what powers ", "what supplies ", "which supply feeds ",
                                      "show power inputs for ", "where does " } )
     {
@@ -467,6 +476,8 @@ inline std::string SheetQuestionReference( const std::string& checked )
     const auto dot = target.find( '.' );
     if( dot == std::string::npos ) return {};
     const auto ref = target.substr( 0, dot );
+    if( target.ends_with( ".startup" ) )
+        return target == "selected.startup" || SheetPinQuery( "check startup on " + ref ) == target ? ref : std::string();
     if( target.ends_with( ".supplies" ) )
         return target == "selected.supplies" || SheetPinQuery( "what powers " + ref ) == target ? ref : std::string();
     if( ref == "selected" )
@@ -739,7 +750,7 @@ inline std::string SnapshotQuestion( const std::string& request )
     if( request.size() > 128 ) return {};
     const auto phrase = LocalRequestPhrase( request );
     auto subject = SheetPinQuery( request );
-    if( subject.ends_with( ".supplies" ) || subject.ends_with( ".setting" ) )
+    if( subject.ends_with( ".supplies" ) || subject.ends_with( ".setting" ) || subject.ends_with( ".startup" ) )
         return "Read saved " + subject;
     if( phrase == "review saved design" || phrase == "review this saved project"
         || phrase == "where should i start on this board" || phrase == "what should i check first on this board"

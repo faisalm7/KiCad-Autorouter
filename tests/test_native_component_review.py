@@ -928,6 +928,62 @@ class ComponentReview(unittest.TestCase):
         sx.one(sx.children(board['U72'],'pad')[0],'net')[1] = '"other"'
         self.assertNotIn(' mm',report())
 
+    def test_reset_review_requires_a_verified_bias_network_and_exact_load(self):
+        from copy import deepcopy
+        from experiments.native_editor_v1 import wire_review
+        package='RF_Module:ESP32-S3-WROOM-1'
+        self.assertEqual(wire_review._saved_question('Review startup for ic12?'),('startup','IC12'))
+        self.assertEqual(wire_review._saved_question('Explain the reset circuit on IC12'),('startup','IC12'))
+        parts={'IC12':(package,'ESP32-S3-WROOM-1-N16R8'),
+               'R20':('Device:R','4k7'),'C7':('Device:C','100nF'),
+               'R1':('Device:R','10k'),'K8':('Switch:SW_Push','test')}
+        aux={key:dict(flags=[],value=val,order_fields={},package=kind) for key,(kind,val) in parts.items()}
+        io={str(n):(f'L{n}',f'S{n}','bidirectional') for n in range(1,42)}
+        io.update({'1':('common','GND','power_in'),'2':('rail','3V3','power_in'),
+                   '3':('alpha','EN','input'),'16':('lone','IO46','bidirectional+no_connect'),
+                   '27':('beta','IO0','bidirectional'),'40':('common','GND','passive'),
+                   '41':('common','GND','passive')})
+        for n in range(28,31):
+            io[str(n)]=(f'N{n}',f'IO{n+7}','bidirectional')
+        def pair(a,b):
+            return {'1':(a,'~','passive'),'2':(b,'~','passive')}
+        pins={'IC12':io,'C7':pair('common','alpha'),'R20':pair('alpha','rail'),
+              'R1':pair('rail','beta'),'K8':pair('common','beta')}
+        def read(updates=None, fit=None):
+            actual=deepcopy(pins)
+            for k,v in (updates or {}).items():
+                actual.setdefault(k,{}).update(v)
+            nets={}
+            for k,group in actual.items():
+                for n,(node,_,_) in group.items():
+                    nets.setdefault(node,[]).append([k,n])
+            def roles(key):
+                return {n:v[1:] for n,v in actual[key].items()}
+            group,=review.startup_review('IC12',parts,actual,nets,roles,{**aux,**(fit or {})})
+            return '\n'.join([group['note'],*group['rows']])
+        answer=read()
+        self.assertIn('nominal RC 0.47 ms',answer)
+        self.assertIn('Differs from',answer)
+        self.assertIn('75% at 0.6516 ms',answer)
+        self.assertIn('K8 pulls low',answer)
+        self.assertIn('No direct push button',answer)
+        self.assertNotIn('nominal RC',read(fit={'C7':dict(aux['C7'],flags=['dnp'])}))
+        self.assertNotIn('nominal RC',read({'J2':{'1':('alpha','X','output')}}))
+        self.assertNotIn('nominal RC',read({'R20':pair('alpha','common')}))
+        self.assertNotIn('nominal RC',read({'C7':pair('common','elsewhere')}))
+        self.assertNotIn('K8 pulls low',read({'R1':pair('common','beta')}))
+        connected=read({'IC12':{'16':('peer','IO46','bidirectional')},'U3':{'5':('peer','X','output')}})
+        self.assertIn('also reaches U3.5',connected)
+        marked=read({'U3':{'5':('lone','X','output')}})
+        self.assertIn('marked no-connect but grouped with U3.5',marked)
+        self.assertNotIn('default weak pull-down',marked)
+        for changed in ({'3':('alpha','GPIO','input')},{'1':('rail','GND','power_in')},
+                        {'16':('lone','IO46','input')},{'4':('other','en','input')}):
+            with self.assertRaisesRegex(ValueError,'Check'):
+                read({'IC12':changed})
+        with self.assertRaisesRegex(ValueError,'package'):
+            read(fit={'IC12':dict(aux['IC12'],package='Other')})
+
     def test_documented_load_uses_physical_contacts_and_unrounded_extremes(self):
         from fractions import Fraction as F
         name = 'ESP32-S3-WROOM-1-N16R8'

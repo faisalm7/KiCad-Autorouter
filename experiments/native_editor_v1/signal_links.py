@@ -718,7 +718,8 @@ def snapshot_supply(sheets, staged, raw, baseline, tree, net, target, subject, o
                     raise ValueError
             subject_note = f'From pad {ref}.{number} · schematic wiring only.'
         except (ValueError, LookupError, TypeError, AttributeError):
-            return ('Select a linked pad or name the schematic part directly, for example “What powers U5?”',
+            example = 'Check startup on U5' if operation=='startup' else 'What powers U5?'
+            return (f'Select a linked pad or name the schematic part directly, for example “{example}”',
                     [origin,'No part inferred. Ask “Check schematic links” to inspect the project.'])
     else:
         ref = subject
@@ -727,7 +728,9 @@ def snapshot_supply(sheets, staged, raw, baseline, tree, net, target, subject, o
         return f'No unique fitted {ref} in the saved schematic. Check its reference and project.', [origin]
     traces = {}
     try:
-        if operation=='supplies':
+        if operation=='startup':
+            groups = wire._saved_startup(index, parts, pins, trees, ref)
+        elif operation=='supplies':
             groups = wire._saved_power(index, parts, pins, trees, ref, traces=traces)
         elif operation=='setting':
             groups = wire._saved_component(index, pins, ('divider',ref), divider_source=(parts,trees))
@@ -735,14 +738,19 @@ def snapshot_supply(sheets, staged, raw, baseline, tree, net, target, subject, o
             raise ValueError
     except (ValueError, LookupError, TypeError, AttributeError, ArithmeticError) as error:
         detail = str(error) if isinstance(error,ValueError) and str(error).isprintable() and len(str(error))<250 else ''
-        return (f'Check {ref} on the saved schematic. No estimate verified.', [origin, subject_note, detail or unavailable])
+        summary = f'Check {ref} on the saved schematic. No estimate verified.'
+        if operation=='startup' and detail:
+            summary += '\n'+detail
+        return (summary, [origin, subject_note, detail or unavailable])
     rows = [origin, subject_note]
     for group in groups:
         rows.extend([group['title'], *group['note'].splitlines(), *group['rows']])
     if sum(len(v.encode()) for v in rows)>24000:
         return f'Open the saved schematic to inspect all of {ref}. Too many contacts for one answer.', [origin]
     summary = f'{ref} · saved schematic at opening. '+subject_note
-    if operation=='setting':
+    if operation=='startup':
+        summary += '\n'+groups[0]['note']+'\nSee Details for timing limits. Boot behavior unverified.'
+    elif operation=='setting':
         summary += '\n'+'\n'.join(groups[0]['note'].splitlines()[1:])
     else:
         summary += '\n'+' · '.join(g['title'] for g in groups[:4])

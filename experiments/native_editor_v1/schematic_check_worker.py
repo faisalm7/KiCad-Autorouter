@@ -1329,11 +1329,12 @@ def _application_reviews(sheet, root, netlist, erc, focus, board_bytes):
     """Read one export for all supported parts. Never treat a snapshot as live PCB state."""
     from . import component_review, fabrication, signal_links
     setting = _setting_query(focus)
+    startup = focus and focus[1]=='startup'
     try:
         def supported(symbol):
             key = signal_links.single(symbol, 'lib_id')
             return (key in component_review.TYPE_C_RECEPTACLES or key.startswith('Regulator_Linear:')
-                    or setting and key.startswith('Regulator_Switching:'))
+                    or startup or setting and key.startswith('Regulator_Switching:'))
 
         if (fabrication.ambiguous_power_names(erc) or sexpr.children(root, 'variant')
                 or not any(supported(row) for row in sexpr.children(root, 'symbol'))):
@@ -1341,7 +1342,22 @@ def _application_reviews(sheet, root, netlist, erc, focus, board_bytes):
         closure = signal_links.hierarchy._instance_index({sheet.name:root}, sheet.name)
         parts, functions = {}, {}
         index = signal_links._index(sheet, netlist, closure, drawing=True, setting=setting,
-                                    export_parts=parts if setting else None, export_pins=functions if setting else None)
+                                    export_parts=parts if setting or startup else None,
+                                    export_pins=functions if setting or startup else None)
+        if startup:
+            from . import wire_review
+            if any(v['severity']=='error' or v.get('excluded') or v['severity']=='exclusion'
+                   for group in erc['sheets'] for v in group['violations']):
+                return [('Reset and boot', ['Review ERC errors and exclusions before estimating startup.'])]
+            pins = {}
+            for net, ends in index['nets'].items():
+                for ref, number in ends:
+                    pins.setdefault(ref, {})[number] = (net, *functions[ref,number])
+            try:
+                group, = wire_review._saved_startup(index, parts, pins, closure[0], focus[0])
+            except ValueError as error:
+                return [('Reset and boot', [str(error)])]
+            return [('Reset and boot', [group['note'], *group['rows']])]
         if setting:
             switches = [r for r,row in parts.items() if r.upper()==setting[0] and row[0].startswith('Regulator_Switching:')]
             if len(switches)==1:
@@ -1441,9 +1457,11 @@ def sheet_diagnosis(sheet, captured, netlist, raw_erc, board_bytes=None, *, focu
         return dict(summary=summary+'\n'+finding['summary'],details=details)
     assignment_notes, sections = [], []
     setting = _setting_query(focus)
-    terminals = [] if locate and not (setting or load) else None
+    startup = focus and focus[1]=='startup'
+    application = setting or startup
+    terminals = [] if locate and not (application or load) else None
     advice, inventory, (board, comparison), (pin, peers) = _sheet_connections(
-        sheet, captured, netlist, erc, counts, board_bytes, None if setting else focus, assignment_notes, sections, pair, load, drivers, terminals)
+        sheet, captured, netlist, erc, counts, board_bytes, None if application else focus, assignment_notes, sections, pair, load, drivers, terminals)
     if board_bytes is None and not (focus or pair or load or drivers):
         board = 'No saved PCB in this check. Pad assignments were not compared.'
     if not advice:
@@ -1492,6 +1510,8 @@ def sheet_diagnosis(sheet, captured, netlist, raw_erc, board_bytes=None, *, focu
                     if terminals is not None and not terminals:
                         terminals.extend(target for target,_ in alerts)
                 advice += f'\nCopperpath · {first} Check the symbol and intended wiring.'
+    if startup and (not reviews or len(details.encode()) > 24000):
+        pin = f'No verified startup estimate for {focus[0]}. Review sheet findings, fitted module and pin assignments.'
     if setting and (not reviews or len(details.encode()) > 24000):
         pin = (f'No verified adjustment network for {focus[0]}. Check the part, feedback connections '
                'and sheet findings. No voltage inferred.')

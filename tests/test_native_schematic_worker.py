@@ -72,29 +72,24 @@ def export_erc():
 
 
 class WorkerTests(unittest.TestCase):
-    def test_open_switch_setting_tracks_each_capture_without_edit_or_cached_estimate(self):
+    def application_sheet(self, parts):
         from uuid import UUID
         sheet = self.source / worker.SHEET
         root = field.SHEET_UUID
         libraries, symbols, nets = {}, [], {}
-        def place(ref, kind, value, contacts):
+        def place(ref, kind, value, contacts, fp):
             uid = str(UUID(int=30+len(symbols)))
             definition = pins = ''
             for number,(node,label,role) in enumerate(contacts,1):
                 definition += f'(pin {role} line(name "{label}")(number "{number}"))'
-                pins += f'(pin "{number}"(uuid "{UUID(int=1000+10*len(symbols)+number)}"))'
+                pins += f'(pin "{number}"(uuid "{UUID(int=1000+100*len(symbols)+number)}"))'
                 nets.setdefault(node,[]).append(f'(node(ref "{ref}")(pin "{number}")(pinfunction "{label}")(pintype "{role}"))')
             libraries[kind] = f'(symbol "{kind}"(symbol "{kind.split(":")[1]}_1_1"{definition}))'
-            fp = 'Package_TO_SOT_SMD:SOT-23-5' if ref=='IC4' else 'Demo:Passive'
             symbols.append(f'(symbol(lib_id "{kind}")(uuid "{uid}")(unit 1)(in_bom yes)(on_board yes)(dnp no)'
                            f'(property "Reference" "{ref}")(property "Value" "{value}")(property "Footprint" "{fp}")'
                            f'{pins}(instances(project "{sheet.stem}"(path "/{root}"(reference "{ref}")(unit 1)))))')
-        place('IC4','Regulator_Switching:TLV62569DBV','TLV62569DBVR',[
-            ('in','EN','input'),('g','GND','power_in'),('pulse','SW','power_out'),
-            ('in','VIN','power_in'),('tap','FB','input')])
-        for key,kind,mark,a,b in [('J1','Connector:Port','Feed','g','in'),('L7','Device:L','1uH','pulse','rail'),
-                                   ('R8','Device:R','20k','rail','tap'),('R9','Device:R','10k','g','tap')]:
-            place(key,kind,mark,[(a,'~','passive'),(b,'~','passive')])
+        for args in parts:
+            place(*args)
         captured = (f'(kicad_sch(version 20260306)(generator "eeschema")(uuid "{root}")(lib_symbols'
                     +''.join(libraries.values())+')'+''.join(symbols)+')').encode()
         sheet.write_bytes(captured)
@@ -104,6 +99,48 @@ class WorkerTests(unittest.TestCase):
             part.append(['value',value])
         sexpr.one(export,'nets')[1:] = [sexpr.parse(f'(net(name "{n}")'+''.join(entries)+')') for n,entries in nets.items()]
         graph = sexpr.dump(export).encode()
+        return sheet, captured, graph
+
+    def test_startup_in_open_sheet_binds_current_values_and_keeps_erc_visible(self):
+        model = 'RF_Module:ESP32-S3-WROOM-1'
+        contacts = [(f'line{i}',f'IOX{i}','bidirectional') for i in range(1,42)]
+        for n,item in {1:('lo','GND','power_in'), 2:('hi','3V3','power_in'), 3:('en','EN','input'),
+                       16:('strap','IO46','bidirectional'), 27:('boot','IO0','bidirectional'),
+                       40:('lo','GND','passive'), 41:('lo','GND','passive')}.items():
+            contacts[n-1]=item
+        for n in range(28,31):
+            contacts[n-1]=(f'spare{n}',f'IO{n+7}','bidirectional')
+        def branch(ref, kind, value, rail):
+            return (ref,kind,value,[('en','~','passive'),(rail,'~','passive')],'Demo:Passive')
+        sheet, captured, graph = self.application_sheet([
+            ('U7',model,'ESP32-S3-WROOM-1-N16R8',contacts,model),
+            branch('R3','Device:R','10k','hi'), branch('C24','Device:C','1uF','lo')])
+        report=export_erc()
+        def ask(raw=captured,data=graph):
+            return worker.sheet_diagnosis(sheet,raw,data,json.dumps(report).encode(),focus=('U7','startup'))
+        first=ask()
+        self.assertIn('nominal RC 10 ms',first['summary'])
+        self.assertIn('Example inherited finding',first['details'])
+        self.assertIn('Project-ignored ERC checks',first['details'])
+        changed=captured.replace(b'1uF',b'220nF')
+        self.assertNotIn('nominal RC',ask(changed)['details'])
+        self.assertIn('nominal RC 2.2 ms',ask(changed,graph.replace(b'1uF',b'220nF'))['summary'])
+        for raw in [captured.replace(b'"Footprint" "RF_Module:',b'"Footprint" "Other:'),
+                    captured.replace(b'(property "Reference" "U7")',b'(property "Reference" "U7")(property "MPN" "different")')]:
+            self.assertNotIn('nominal RC',ask(raw)['details'])
+        report['sheets'][0]['violations'][0]['severity']='error'
+        self.assertNotIn('nominal RC',ask()['details'])
+        self.assertIn('Review ERC errors',ask()['summary'])
+        self.assertEqual(sheet.read_bytes(),captured)
+
+    def test_open_switch_setting_tracks_each_capture_without_edit_or_cached_estimate(self):
+        parts=[('IC4','Regulator_Switching:TLV62569DBV','TLV62569DBVR',[
+            ('in','EN','input'),('g','GND','power_in'),('pulse','SW','power_out'),
+            ('in','VIN','power_in'),('tap','FB','input')],'Package_TO_SOT_SMD:SOT-23-5')]
+        for key,kind,mark,a,b in [('J1','Connector:Port','Feed','g','in'),('L7','Device:L','1uH','pulse','rail'),
+                                   ('R8','Device:R','20k','rail','tap'),('R9','Device:R','10k','g','tap')]:
+            parts.append((key,kind,mark,[(a,'~','passive'),(b,'~','passive')],'Demo:Passive'))
+        sheet, captured, graph = self.application_sheet(parts)
         report = export_erc()
         def read(raw=captured, data=graph, command='setting'):
             return worker.sheet_diagnosis(sheet,raw,data,json.dumps(report).encode(),focus=('IC4',command),locate=True)

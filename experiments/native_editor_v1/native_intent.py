@@ -2316,7 +2316,7 @@ def dc_target(message):
 
 
 def snapshot_supply_task(message):
-    return re.fullmatch(r'Read saved (selected|[A-Z]{1,6}[0-9]{1,6})[.](supplies|setting)', message)
+    return re.fullmatch(r'Read saved (selected|[A-Z]{1,6}[0-9]{1,6})[.](supplies|setting|startup)', message)
 
 
 def project_snapshot_question(message):

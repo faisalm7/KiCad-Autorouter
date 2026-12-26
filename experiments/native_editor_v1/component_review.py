@@ -1831,23 +1831,14 @@ SUPPLY_REQUIREMENTS = {
 }
 
 
-def load_requirements(ref, parts, pins, nets, roles, assembly, *, output, ground=None, limits=None, conditions=None):
-    """Review one documented load on this exact schematic node. No assembly or drive verdict."""
+def _load_identity(ref, part, spec, contacts, kinds, assembly):
     import hashlib
-    part = parts.get(ref)
-    spec = part and SUPPLY_REQUIREMENTS.get(tuple(part[:2]))
-    if not spec:
-        return []
     pin, label = spec.supply
-    contacts = pins.get(ref, {})
-    if pin not in contacts or contacts[pin][0] != output:
-        return []
     source = assembly.get(ref) or {}
     codes = source.get('order_fields')
-    kinds = roles(ref)
     known = {pin:label, **{n:fn for n,fn,_ in spec.returns}, **dict(spec.reserved)}
     labels = {name.casefold() for name in known.values()}
-    if (source.get('package') != spec.package or source.get('value') != part[1]
+    return not (source.get('package') != spec.package or source.get('value') != part[1]
             or source.get('fit_review') or source.get('flags') != [] or not isinstance(codes, dict)
             or ('MPN' in codes and codes['MPN'] != hashlib.sha256(part[1].encode()).hexdigest())
             or set(kinds) != {str(n) for n in range(1, spec.pins+1)}
@@ -1857,7 +1848,136 @@ def load_requirements(ref, parts, pins, nets, roles, assembly, *, output, ground
             or kinds.get(pin) != (label,'power_in')
             or any(kinds[n] != (name,role) for n,name,role in spec.returns)
             or any(kinds[n][0] != name or kinds[n][1] not in ('bidirectional','bidirectional+no_connect')
-                   for n,name in spec.reserved)):
+                   for n,name in spec.reserved))
+
+
+def _release_network(terminal, supply, common, parts, pins, nets, roles, assembly):
+    """Identify the complete direct bias network of an input, independent of net spelling."""
+    key, number = terminal
+    node = pins[key][number][0]
+    contacts = [tuple(p) for p in nets[node]]
+    if (node in (supply, common) or contacts.count(terminal) != 1 or len(contacts) > 4
+            or len(set(contacts)) != len(contacts)):
+        raise ValueError('Check the input for a rail tie or additional loads.')
+    branches = {}
+    for component, pad in contacts:
+        if (component, pad) == terminal:
+            continue
+        observed = parts.get(component)
+        fit = assembly.get(component) or {}
+        kind = observed and observed[0]
+        peer = {'1':'2', '2':'1'}.get(pad)
+        checked = roles(component)
+        if (kind not in ('Device:R','Device:C','Switch:SW_Push') or kind in branches
+                or not peer or set(checked) != {'1','2'} or set(pins[component]) != {'1','2'}
+                or any(role != 'passive' for _,role in checked.values())
+                or fit.get('flags') != [] or fit.get('fit_review') or fit.get('value') != observed[1]
+                or pins[component][pad][0] != node):
+            raise ValueError(f'Check {component} fit, type and other connections.')
+        expected = supply if kind == 'Device:R' else common
+        if pins[component][peer][0] != expected or not any(
+                tuple(end)==(component,peer) for end in nets[expected]):
+            raise ValueError(f'Check {component}.{peer} against the module supply and return.')
+        branches[kind] = component, observed[1]
+    return branches
+
+
+def startup_review(ref, parts, pins, nets, roles, assembly):
+    """Check one documented module interface. No ramp, transient or boot verdict."""
+    part = parts.get(ref)
+    key = ('RF_Module:ESP32-S3-WROOM-1', 'ESP32-S3-WROOM-1-N16R8')
+    if not part or tuple(part[:2]) != key:
+        raise ValueError('Startup checks currently require a verified ESP32-S3-WROOM-1-N16R8.')
+    spec = SUPPLY_REQUIREMENTS[key]
+    contact = pins[ref]
+    kinds = roles(ref)
+    if not _load_identity(ref, part, spec, contact, kinds, assembly):
+        raise ValueError('Check the marked module, package and fitted pin map.')
+    power = contact['2'][0]
+    common = contact['1'][0]
+    required = {'3':('EN','input'), '27':('IO0','bidirectional'), '16':('IO46','bidirectional')}
+    if (power == common or any(contact[n][0] != common for n,_,_ in spec.returns)
+            or any(kinds[n][0] != name or kinds[n][1].removesuffix('+no_connect') != typ
+                   for n,(name,typ) in required.items())
+            or any(sum(role[0].casefold()==name.casefold() for role in kinds.values())!=1
+                   for name,_ in required.values())):
+        raise ValueError('Check the EN, IO0, IO46 and return pins in the module symbol.')
+    notes, rows = [], [f'{ref} · {part[1]} as drawn. Supply {ref}.2 on {power}. Return {ref}.1 on {common}.']
+
+    def network(n):
+        if kinds[n][1].endswith('+no_connect'):
+            raise ValueError('Marked no-connect. Verify the intended wiring.')
+        return _release_network((ref,n), power, common, parts, pins, nets, roles, assembly)
+
+    try:
+        reset = network('3')
+        if 'Device:R' not in reset or 'Device:C' not in reset:
+            raise ValueError('No verified direct pull-up and shunt capacitor pair. Check the enable bias and supply ramp.')
+        r, rv = reset['Device:R']
+        c, cv = reset['Device:C']
+        try:
+            ohms, _ = _marked_resistance(rv)
+            pf = picofarads(cv)
+            if not pf or not 1 <= pf <= 1_000_000_000:
+                raise ValueError
+        except ValueError:
+            raise ValueError(f'Check the resistance and capacitance on {r} and {c}. Use explicit units.') from None
+        from math import log
+        ms = float(ohms * pf / 10**9)
+        notes.append(f'{ref}.3 EN · {r} {rv} and {c} {cv} · nominal RC {ms:.4g} ms.')
+        rows += [f'{r} pulls EN to {power}. {c} goes to {common}. ' +
+                 (f"{reset['Switch:SW_Push'][0]} pulls EN low when pressed."
+                  if 'Switch:SW_Push' in reset else 'No direct push button identified.'),
+                 ('Matches' if (ohms,pf)==(10000,1000000) else 'Differs from') +
+                 ' the usual 10 kΩ and 1 µF example. Choose for the actual ramp and reset sequence.',
+                 f'Ideal release from 0 V into a fixed supply · reaches 25% at {-ms*log(.75):.4g} ms and '
+                 f'75% at {ms*log(4):.4g} ms. These are input limits, not an exact switching time.',
+                 'Nominal only. Excludes leakage, tolerance, capacitor bias, bounce and supply ramp.']
+    except ValueError as error:
+        notes.append(f'{ref}.3 EN · {error}')
+    rows.append('Measure VDD and EN. Allow at least 50 µs for supply stabilization before enabling '
+                'and at least 50 µs below the reset-low limit for reset.')
+    try:
+        boot = network('27')
+        if 'Device:C' in boot or 'Device:R' not in boot or 'Switch:SW_Push' not in boot:
+            raise ValueError('Check the strap and other drive paths. No simple pull-up and button pair verified.')
+        pull, value = boot['Device:R']
+        try:
+            _marked_resistance(value)
+        except ValueError:
+            raise ValueError(f'Check the value on {pull}.') from None
+        button = boot['Switch:SW_Push'][0]
+        notes.append(f'{ref}.27 IO0 · {pull} {value} to {power}. {button} pulls low when pressed.')
+    except ValueError as error:
+        notes.append(f'{ref}.27 IO0 · {error}')
+    others = sorted((r,n) for r,n in nets[contact['16'][0]] if (r,n)!=(ref,'16'))
+    marked = kinds['16'][1].endswith('+no_connect')
+    if others and marked:
+        notes.append(f'Check {ref}.16 IO46 · marked no-connect but grouped with {others[0][0]}.{others[0][1]}.')
+    elif others:
+        notes.append(f'Check {ref}.16 IO46 · also reaches {others[0][0]}.{others[0][1]}. Check drive at reset.')
+    else:
+        label = 'marked no-connect' if marked else 'no other exported pin'
+        rows.append(f'{ref}.16 IO46 · {label}. Verify the default weak pull-down on the real board.')
+    rows += [
+             'At reset release, IO0 high selects SPI boot. IO0 and IO46 both low select joint download. '
+             'Hold straps for at least 3 ms after EN goes high. Check eFuses and actual logic levels.',
+             'Espressif ESP32-S3-WROOM-1 / 1U v1.8 · tables 3-1, 4-1 to 4-3, 4-6, 6-3 and chapter 9. '
+             'No hardware timing or boot result verified.']
+    return [dict(title=f'{ref} · reset and boot', note='\n'.join(notes), rows=rows, joined=False)]
+
+
+def load_requirements(ref, parts, pins, nets, roles, assembly, *, output, ground=None, limits=None, conditions=None):
+    """Review one documented load on this exact schematic node. No assembly or drive verdict."""
+    part = parts.get(ref)
+    spec = part and SUPPLY_REQUIREMENTS.get(tuple(part[:2]))
+    if not spec:
+        return []
+    pin, _ = spec.supply
+    contacts = pins.get(ref, {})
+    if pin not in contacts or contacts[pin][0] != output:
+        return []
+    if not _load_identity(ref, part, spec, contacts, roles(ref), assembly):
         return [f'Check {ref} package, fitted option and pin map. No load comparison.']
     low, high = spec.recommended_mv
     rows = []
