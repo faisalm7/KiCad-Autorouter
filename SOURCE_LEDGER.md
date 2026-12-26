@@ -1,5 +1,7 @@
 # Source and provenance ledger
 
+[STMicroelectronics STM32H7B0xB, DS13196 Rev 7](https://www.st.com/resource/en/datasheet/stm32h7b0vb.pdf#page=69) · Figure 5 identifies LQFP100 VCAP and VSS pads. Section 6.3.2 and Table 23 distinguish the LDO-on capacitance and ESR requirements from the common connection required with the LDO off. Pin labels and nominal markings only. Power mode and fitted behavior need independent verification. No vendor document redistributed.
+
 [Texas Instruments OPA161x, SBOS450C, p. 3](https://www.ti.com/lit/ds/symlink/opa1612.pdf#page=3) · Compared both channels of the OPA1612 D pin table to the ML-HPA4 drawing for the direct feedback control. No vendor library, simulation model or data sheet redistributed. No system-level operating claim.
 
 [Georgia Tech, Resistivity and Sheet Resistance, p. 13](https://alan.ece.gatech.edu/ECE4813/Lectures/Lecture2ResistivityAndSheetResistance.pdf#page=13) and [Berkeley EE105, IC resistors, p. 8](https://rfic.eecs.berkeley.edu/courses/ee105/pdf/module2-2_ICtech_ann.pdf#page=8) · Checked the uniform rectangular conductor relation for a DC strip. Analytic reference only. No teaching materials copied. This does not supply a PCB material property or a current rating.

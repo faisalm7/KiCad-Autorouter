@@ -2384,6 +2384,8 @@ def _pad_paths(net, selected, pads, lines, vias, arcs=(), *, continuous=None, me
                 length, details = cap
                 result.extend([f'{name} · {length} along the track only', *details])
                 continue
+        if length == 'no measured chain':
+            length += ' between the reported anchors'
         if total is not None and found:
             other, = labels.keys() - {source, name}
             extra = total - found[0]
@@ -2890,7 +2892,56 @@ def _fill_chord(tree, codes, net, a, b):
     return 'Front fill unverified. Refill and inspect the board in KiCad.'
 
 
-def _supply_pair(tree, pads, codes, selected_id, net):
+def _supply_stroke(edges, net, ends, count):
+    """Tip-to-tip measurement only. Never snap a point or add a path through a pad."""
+    from . import component_review as measure
+    if len(edges) != count+1 or any(len(row)>2 for row in edges.values()):
+        return ''
+    tips = [p for (name,p),row in edges.items() if name==net and len(row)==1]
+    if len(tips)!=2:
+        return ''
+    pair = []
+    for pad,center in ends:
+        inside = _ends_in_pad(pad,center,tips)
+        if len(inside)!=1 or sexpr.one(pad,'rect_delta'):
+            return ''
+        pair.append(inside[0])
+    chain = measure._chain(edges,net,*pair)
+    if not chain or chain[1]!=count:
+        return ''
+    return (f'{_span_mm(chain[0])} from tip to tip on the front. Track ends lie inside the pads. '
+            'Offsets excluded, contact unverified')
+
+
+def _vcap_notes(props, package, codes, value):
+    """Conditional component guidance. No mode is inferred from the circuit or labels."""
+    from .component_review import picofarads
+    if (props['value'] != 'STM32H7B0VBTx' or props['package'] != 'Package_QFP:LQFP-100_14x14mm_P0.5mm'
+            or len(package) != 100 or props.get('aliases')):
+        return []
+    numbered = {sexpr.unquote(p[1]):p for p in package}
+    if set(numbered) != {str(i) for i in range(1,101)}:
+        return []
+    labels = ('48', '73')
+    if ({n for n,p in numbered.items() if sexpr.one(p,'pinfunction') == ['pinfunction','"VCAP"']} != set(labels)
+            or {n for n,p in numbered.items() if sexpr.one(p,'pinfunction') == ['pinfunction','"VSS"']}
+                != {'10','26','49','74','99'}
+            or any(pcb._value(numbered[n],'pintype') != 'power_out' for n in labels)):
+        return []
+    nets = [_net_assignment(numbered[n],codes)[0] for n in labels]
+    if not all(nets):
+        return []
+    marking = ('matches the typical value' if picofarads(value) == 2_200_000
+               else 'differs from the typical value')
+    same = 'the same net label' if nets[0] == nets[1] else 'different net labels'
+    return ['Confirm the fitted MCU and power mode. STM32H7B0 LQFP100 · ST DS13196 Rev 7, §6.3.2, Table 23.',
+            f'LDO on · check both capacitors. Each calls for 2.2 µF ±20% and ESR below 100 mΩ. '
+            f'The selected branch marking {marking}. Effective capacitance and ESR are unknown.',
+            f'LDO off · ST requires the VCAP pins joined. Pads 48 and 73 have {same}. '
+            'Inspect the actual connection and filtering in KiCad before deciding on any change.']
+
+
+def _supply_pair(tree, pads, codes, selected_id, net, *, explain=False):
     """Locate a local two-pad capacitor candidate from the actual board, even without a sheet."""
     from . import component_review as measure, pcb_multi_route as multi, signal_links
     selected = [(fp,pad) for fp,pad,_ in pads if pcb._value(pad,'uuid') == selected_id]
@@ -2900,7 +2951,8 @@ def _supply_pair(tree, pads, codes, selected_id, net):
     def pin_name(p):
         return pcb._value(p, 'pinfunction') if sexpr.one(p,'pinfunction') else ''
 
-    if (pin_name(supply) not in ('VDD','VCC') or pcb._value(supply,'pintype') != 'power_in'
+    role = pin_name(supply)
+    if ((role, pcb._value(supply,'pintype')) not in (('VDD','power_in'),('VCC','power_in'),('VCAP','power_out'))
             or not re.fullmatch(r'(?:U|IC)[0-9]{1,8}', _footprint_reference(ic) or '')):
         return []
     if sexpr.children(tree,'variant') or sexpr.one(ic,'net_tie_pad_groups'):
@@ -2909,15 +2961,14 @@ def _supply_pair(tree, pads, codes, selected_id, net):
     feet = sexpr.children(tree,'footprint')
     refs = Counter((_footprint_reference(fp) or '').casefold() for fp in feet)
     props = signal_links._assembly_fields(ic)
-    ground = [p for p in sexpr.children(ic,'pad') if pin_name(p) in ('GND','VSS')]
-    if not props or props['flags'] or len(ground) != 1:
+    package = sexpr.children(ic,'pad')
+    if not props or props['flags'] or len(package) > 512:
         return []
-    ground, = ground
-    other = _net_assignment(ground, codes)[0]
-    ground_type = pcb._value(ground, 'pintype')
-    if (not other or other == net or not other.isprintable() or len(other)>64
-            or ground_type not in ('power_in','power_out')):
+    returns = [p for p in package if pin_name(p) in ('GND','VSS')]
+    if not 1 <= len(returns) <= 32:
         return []
+    other = _net_assignment(returns[0], codes)[0]
+    types = {pcb._value(p,'pintype') for p in returns}
     identities = signal_links._identities(tree)
 
     def anchor(fp, pad):
@@ -2935,7 +2986,27 @@ def _supply_pair(tree, pads, codes, selected_id, net):
         return f'{ref}.{number}', _pad_position(fp, pad)
 
     src, a = anchor(ic,supply)
-    ret, b = anchor(ic,ground)
+    anchors = [(*anchor(ic,p),pin_name(p)) for p in returns]
+    if explain:
+        marked = [pin for (pin,_,_),p in zip(anchors,returns) if pcb._value(p,'pintype').endswith('+no_connect')]
+        if marked:
+            return [f'No bypass estimate for {src}. Return pads marked no-connect on the PCB · '
+                    + ', '.join(marked[:8]) + (' and others' if len(marked)>8 else '')
+                    + '. Check these pins against the schematic and device pinout first.']
+        if any(_net_assignment(p,codes)[0] != other for p in returns):
+            return [f'No bypass estimate for {src}. Its GND or VSS pads have different net assignments. '
+                    'Check which return belongs to this supply before choosing a capacitor.']
+    # Repeated lands elsewhere cannot invalidate a pin-specific warning.
+    # They still preclude any capacitor selection and distance claim.
+    if len({label for _,_,label in pads}) != len(pads):
+        return ['No bypass estimate. A pad label repeats on the supply net. Review individual lands in KiCad.'] if explain else []
+    # A passive member is common on stacked symbol pins. Require at least one
+    # declared input on that same node. Never join split returns by their names.
+    if (not other or other == net or not other.isprintable() or len(other)>64
+            or any(_net_assignment(p,codes)[0] != other for p in returns)
+            or not (types <= {'power_in','passive'} and 'power_in' in types
+                    or len(returns)==1 and types=={'power_out'})):
+        return []
     caps = []
     for fp, leg, _ in pads:
         ref = _footprint_reference(fp)
@@ -2959,25 +3030,34 @@ def _supply_pair(tree, pads, codes, selected_id, net):
     if not caps:
         return []
     spacing,start,c,end,d,value = min(caps)
-    edges = measure._front_edges([s for s in sexpr.children(tree,'segment')
-                                  if _net_assignment(s,codes)[0] == net], codes=codes)
+    ret,b,label = min(anchors,key=lambda pad:(measure.length_pm(pad[1],d),pad[0]))
+    segments = [s for s in sexpr.children(tree,'segment') if _net_assignment(s,codes)[0] == net]
+    edges = measure._front_edges(segments, codes=codes)
     chain = measure._chain(edges, net, a,c)
     feed = 'front track chain unverified'
     if chain:
         feed = f'{_span_mm(chain[0])} along {chain[1]} front segment' + ('s' if chain[1] != 1 else '')
+    elif (len(pads)==2 and edges and not any(_net_assignment(item,codes)[0] == net
+            for kind in ('arc','via') for item in sexpr.children(tree,kind))):
+        leg, = [p for _,p,_ in pads if p is not supply]
+        feed = _supply_stroke(edges,net,[(supply,a),(leg,c)],len(segments)) or feed
     rows = [f'PCB only · {src} {pin_name(supply)} to {start} ({value}) · {_span_mm(spacing)} between centres, {feed}.',
-            f'{ret} {pin_name(ground)} to {end} on {other} · {_span_mm(measure.length_pm(b,d))} between centres.',
+            f'{ret} {label} to {end} on {other} · {_span_mm(measure.length_pm(b,d))} between centres.',
             _fill_chord(tree,codes,other,b,d),
             'One front capacitor candidate across these nets. Check population and the return connection. '
             'Gaps in this line do not establish an open circuit.']
-    if (props['value'] == 'MCP4725' and props['package'].split(':')[-1] in ('SOT23-6','SOT-23-6')
+    if (len(anchors) == 1 and props['value'] == 'MCP4725' and props['package'].split(':')[-1] in ('SOT23-6','SOT-23-6')
             and sexpr.unquote(supply[1]) == '3' and pin_name(supply) == 'VDD'
-            and sexpr.unquote(ground[1]) == '2' and pin_name(ground) == 'VSS'
+            and sexpr.unquote(returns[0][1]) == '2' and label == 'VSS'
             and len(sexpr.children(ic,'pad')) == 6):
         rows.append('For an MCP4725, compare with Microchip DS22039D pp. 13, 34. Check for about 100 nF '
                     'ceramic close to VDD and an additional 10 µF. The 4 mm guidance is for placement. '
                     'Centre spacing alone cannot verify bypass performance.')
-    if ground_type == 'power_out':
+    if len(anchors)>1:
+        rows.insert(1, f'Nearest of {len(anchors)} GND or VSS pads on {other} to {end}, by centre distance only.')
+    if role == 'VCAP':
+        rows.extend(_vcap_notes(props,package,codes,value))
+    if types == {'power_out'}:
         rows.append(f'{ret} is marked power output. Check the device pin table.')
     return rows
 
@@ -3150,9 +3230,9 @@ def local_net_pad_findings(tree, reading, *, selected_id=None, sheet_context=Non
                         highlights.insert(0, alert)
                 except (ValueError, KeyError, TypeError, AttributeError, IndexError, ArithmeticError):
                     findings.append('Hole spacing unchecked. Run the full design rule check in KiCad.')
-        if count == len(labels) and count <= 256 and not unnamed:
+        if count <= 256 and not unnamed and (count == len(labels) or supply_reply is not None):
             try:
-                bypass = _supply_pair(tree, pads, codes, selected_id, reading['net'])
+                bypass = _supply_pair(tree, pads, codes, selected_id, reading['net'], explain=supply_reply is not None)
                 if supply_reply is not None:
                     supply_reply.extend(bypass)
                 elif bypass and highlights is not None:

@@ -1189,10 +1189,12 @@ def _run(job, config, document, lane, worker_python, *, stock_cli):
                     # put the specific question first in the conversation.
                     decision['facts'].insert(0, decision['summary'])
                     if supply_reply:
-                        decision['summary'] = supply_reply[0] + ' See Details for the return geometry and limits.'
+                        decision['summary'] = supply_reply[0]
+                        if len(supply_reply)>1:
+                            decision['summary'] += ' See Details for the return geometry and limits.'
                     else:
-                        decision['summary'] = ('No bypass distance verified. Select a front VDD or VCC pad on the IC. '
-                                               'Check for a single VSS or GND pin and a front two-pad capacitor across both nets.')
+                        decision['summary'] = ('No bypass distance verified. Select a front VDD or VCC pad, or a VCAP output. '
+                                               'Check that the VSS or GND pads share a net and a front capacitor spans both nets.')
                     if highlights:
                         decision['summary'] += '\n' + ' '.join(highlights)
                 elif highlights:

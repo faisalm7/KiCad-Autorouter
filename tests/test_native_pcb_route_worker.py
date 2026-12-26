@@ -177,6 +177,68 @@ class NativeRoutePolicy(unittest.TestCase):
         for k,v in [('VCC','SIGNAL'),('GND','CONTROL'),('power_in','input')]:
             self.assertNotIn('PCB only',inspect(raw.replace(k,v)))
 
+        # A second return on the same verified node, only 1 mm from the capacitor.
+        second = (f'(pad "3" smd rect(size 1 1)(at 3 2)(layers "F.Cu")(net "R")'
+                  f'(pinfunction "GND")(pintype "passive")(uuid "{uid(10)}"))')
+        expanded = raw.replace(ic,ic[:-1]+second+')')
+        self.assertIn('Nearest of 2',inspect(expanded))
+        self.assertIn('IC14.3 GND to C20.2 on R · 1.000 mm',inspect(expanded))
+        for conflict in (second.replace('"R"','"Other"'),second.replace('passive','passive+no_connect'),
+                         second.replace(uid(10),uid(9)),second.replace('"3"','"2"')):
+            self.assertNotIn('PCB only',inspect(expanded.replace(second,conflict)))
+        for name,why in [('passive+no_connect','IC14.3'),('passive','different net assignments')]:
+            changed = sexpr.parse(expanded.replace(second,second.replace('"R"','"Other"').replace('passive',name)))
+            reply = []
+            route.local_net_pad_findings(changed,route.inspect_net(changed,uid(8),'/signal'),
+                                         selected_id=uid(8),supply_reply=reply)
+            self.assertEqual(len(reply),1)
+            self.assertIn(why,reply[0])
+            self.assertNotIn('between centres',reply[0])
+        duplicate = cap.replace(uid(30),uid(60)).replace(uid(31),uid(61)).replace(uid(32),uid(62))
+        for other,why in [('passive+no_connect','IC14.3'),('passive','pad label repeats')]:
+            changed = sexpr.parse(expanded.replace(second,second.replace('passive',other)).replace(cap,cap+duplicate))
+            reply = []
+            route.local_net_pad_findings(changed,route.inspect_net(changed,uid(8),'/signal'),
+                                         selected_id=uid(8),supply_reply=reply)
+            self.assertIn(why,reply[0])
+            self.assertNotIn('between centres',str(reply))
+        # A VCAP output can have a dedicated line. A bend inside the capacitor
+        # does not move the measured endpoint or imply a junction with other copper.
+        vcap = expanded.replace('VCC','VCAP').replace('power_in','power_out',1)
+        self.assertIn('IC14.1 VCAP to C20.1',inspect(vcap))
+        self.assertNotIn('DS13196',inspect(vcap))
+        self.assertNotIn('PCB only',inspect(expanded.replace('VCC','VCAP')))
+        branch = line(50,(0.2,0),(3.7,0))+line(51,(3.7,0),(3.9,0.2))
+        routed = vcap.replace(line(50,(0,0),(4,0)),branch)
+        self.assertIn('3.783 mm from tip to tip',inspect(routed))
+        for changed in (branch+line(52,(3.7,0),(3.7,1)),branch+line(52,(5,0),(6,0)),
+                        branch.replace('3.9 0.2','3.4 0.2'),branch.replace('3.7 0','3.6 0',1)):
+            self.assertNotIn('tip to tip',inspect(routed.replace(branch,changed)))
+
+    def test_vcap_reference_needs_exact_package_and_separate_mode_review(self):
+        props = dict(package='Package_QFP:LQFP-100_14x14mm_P0.5mm',value='STM32H7B0VBTx')
+        def pin(n):
+            vcap = n in (48,73)
+            label = 'VCAP' if vcap else 'VSS' if n in (10,26,49,74,99) else 'P'
+            kind = 'power_out' if vcap else 'power_in'
+            return sexpr.parse(f'(pad "{n}" smd rect(net "N{n}")(pintype "{kind}")(pinfunction "{label}"))')
+        pads = [pin(n) for n in range(1,101)]
+        def notes(fields=props,mark='2u2'):
+            return str(route._vcap_notes(fields,pads,{},mark))
+        self.assertIn('different net labels',notes())
+        self.assertIn('matches the typical value',notes())
+        self.assertIn('differs from the typical value',notes(mark='100n'))
+        self.assertIn('Effective capacitance and ESR are unknown',notes())
+        for update in (dict(value='STM32H7'),dict(package='Other'),dict(aliases=['unknown'])):
+            self.assertEqual('[]',notes(dict(props,**update)))
+        sexpr.one(pads[72],'net')[1] = '"N48"'
+        self.assertIn('same net label',notes())
+        sexpr.one(pads[72],'pintype')[1] = '"power_out+no_connect"'
+        self.assertEqual('[]',notes())
+        pads[72]=pin(73)
+        pads[25]=pin(27)
+        self.assertEqual('[]',notes())
+
     def test_adjacent_fill_handles_voids_islands_and_reversed_diagonals(self):
         from fractions import Fraction
         from autorouter.thermal_geometry import Guard

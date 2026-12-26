@@ -3336,9 +3336,9 @@ private:
         if( !IsSchematic() && BypassQuestion( request ) )
         {
             if( m_projectFootprints )
-                ShowEntryNotice( wxS( "Choose Inspect copper snapshot in Copperpath, then select a front VDD or VCC pad." ) );
+                ShowEntryNotice( wxS( "Choose Inspect copper snapshot in Copperpath, then select a front VDD, VCC or VCAP pad." ) );
             else if( !m_hasRouteSelection )
-                ShowEntryNotice( wxS( "Select one front VDD or VCC pad on the IC and send your question again." ) );
+                ShowEntryNotice( wxS( "Select one front VDD, VCC or VCAP pad on the IC and send your question again." ) );
             else if( m_planVisible )
                 ShowEntryNotice( wxS( "Finish or cancel the current review first." ) );
             else
