@@ -800,11 +800,12 @@ def freeze(session, board, files, cli, child_pins):
         return None
     if single(closure[0][sheet.name],'version')=='20230121':
         root_links = {r:c for r,c in result['components'].items() if c['sheet']=='/'}
-        if not root_links or not _unique_root_links(closure[0][sheet.name],sheet.name,root_links):
+        complete = _unique_page_links(closure[0], closure[1], result['components'])
+        if not complete and (not root_links or not _unique_root_links(closure[0][sheet.name],sheet.name,root_links)):
             return None
         # Do not offer assembly, setting, edit or paired-board evidence.
         result = {k:result[k] for k in ('nets','components','unresolved','project_issues','sheets')}
-        result['older_root_only'] = True
+        result['older_contact_paths' if complete else 'older_root_only'] = True
     result.update(files={k:check.digest(v) for k,v in files.items()},
                   evidence={**artifacts, **{'source/' + k:check.digest(v) for k,v in inputs.items()}})
     raw = check._json(result)
@@ -946,6 +947,33 @@ def _unique_root_links(root, filename, components):
     return len({e['path'].casefold() for e in components.values()}) == len(components)
 
 
+def _unique_page_links(trees, instances, components):
+    """Augment the netlist's project and unit checks with per-drawing UUID ownership."""
+    if not components:
+        return False
+    counts = {file:_identities(tree) for file,tree in trees.items()}
+    def unique(file, uid):
+        return counts[file][uid.casefold()] == 1 and bool(uuid.UUID(uid).int)
+
+    pages = {row['ids']:row for row in instances}
+    if len(pages) != len(instances) or () not in pages:
+        return False
+    for path, row in pages.items():
+        # A shared page has one drawing but several physical placements.
+        if path and not unique(pages[path[:-1]]['file'], path[-1]):
+            return False
+        if not unique(row['file'], single(trees[row['file']], 'uuid')):
+            return False
+    for part in components.values():
+        path = part['path'].split('/')
+        row = pages.get(tuple(path[1:-1]))
+        if (path[0] or not row or part['file'] != row['file']
+                or part['sheet'] != '/' + ''.join(name+'/' for name in row['names'])
+                or not unique(row['file'],path[-1])):
+            return False
+    return len({c['path'].casefold() for c in components.values()}) == len(components)
+
+
 def _root_comparison(index, tree, baseline):
     # No missing-label exception for a partial export or a single stripped footprint.
     if not index.get('root_paths') or index['sheets'] != 1 or index['unresolved']:
@@ -959,7 +987,11 @@ def _root_comparison(index, tree, baseline):
 
 
 def _root_package(fp, component):
-    return (component['sheet'] == '/' and 'board_only' not in sx.one(fp, 'attr', [])
+    return component['sheet'] == '/' and _pin_package(fp, component)
+
+
+def _pin_package(fp, component):
+    return ('board_only' not in sx.one(fp, 'attr', [])
             and not sx.children(fp, 'variant') and not sx.children(fp, 'net_tie_pad_groups')
             and {sx.unquote(p[1]) for p in sx.children(fp,'pad') if sx.unquote(p[1])}
             == set(component['pins']))
@@ -1467,7 +1499,7 @@ def feedback_review(index, tree, baseline, net, *, requested=False):
         return ['Check the output and feedback pad assignments against the saved snapshot first.'] if requested else []
 
 
-def _pad_pages(components, actual, selected):
+def _pad_pages(components, actual, selected, *, show_reuse=False):
     """Use only verified membership. An instance path, not a filename, identifies the page."""
     picks = [key for key, (_, pads) in actual.items() if selected in pads]
     if len(picks) != 1:
@@ -1492,12 +1524,13 @@ def _pad_pages(components, actual, selected):
     if not peers:
         summary += ' No other terminal on this saved net.'
     else:
-        summary += f' {peers} other terminal{"s" if peers > 1 else ""}'
-        if len(pages) == 1:
-            summary += ' on the same sheet.'
+        if len(pages) == 1 and peers <= 3 and sum(map(len,pages[source])) < 90:
+            summary += ' Same net · ' + ', '.join(n for n in pages[source] if n != f'{ref}.{pin}') + '.'
+        elif len(pages) == 1:
+            summary += f' {peers} other terminals on the same sheet.'
         else:
             others = ', '.join(title(page) for page in sorted(pages) if page != source)
-            summary += f' on this net across {len(pages)} sheets.'
+            summary += f' {peers} other terminal{"s" if peers > 1 else ""} on this net across {len(pages)} sheets.'
             if len(others) <= 90:
                 summary += f' Also check {others}.'
     rows = []
@@ -1510,10 +1543,40 @@ def _pad_pages(components, actual, selected):
         if len(rows) >= 12 or len(row.encode()) > 512 or sum(len(r.encode()) for r in rows) + len(row.encode()) > 2400:
             return [summary, f'Open {files[source]} in KiCad. The full list is too long to display here.']
         rows.append(row)
+    if show_reuse and source != '/':
+        # The same symbol on another placement of the drawing is not a
+        # connection. Do not imply a match to that other physical footprint.
+        stamp = components[ref]['path'].split('/')[-1]
+        others = [(r,p['sheet']) for r,p in components.items() if p['file']==files[source]
+                  and p['sheet'] != source and p['path'].split('/')[-1] == stamp and pin in p['pins']]
+        if len(others) == 1:
+            other, page = others[0]
+            if (len(page) <= 80 and re.fullmatch(r'/(?:[\w .+()#-]{1,60}/)+', page)
+                    and re.fullmatch(r'[\w-]{1,24}',other)):
+                summary += f'\nSame drawing, other instance · {other}.{pin} on {page}.'
+                rows.append('The other reference identifies a schematic instance only. Inspect its own PCB pad separately.')
     return [summary, *rows]
 
 
-def _older_root_members(board, components, net, *, original):
+def _older_sheet_labels(fp, part, original):
+    # The older PCB stores the leaf, not the whole breadcrumb. It is
+    # corroboration only. The complete, unique UUID path is mandatory.
+    child = part['sheet'] != '/'
+    leaf = part['sheet'].rstrip('/').split('/')[-1]
+    for key, expected in (('sheetname',leaf), ('sheetfile',part['file'])):
+        props = [p for p in sx.children(fp,'property') if sx.unquote(p[1]).casefold()==key]
+        fields = sx.children(fp,key)
+        if (props and fields) or len(props)+len(fields)>1 or child and not (props or fields):
+            return False
+        if props:
+            if not original or len(props[0]) != 3 or sx.unquote(props[0][2]) != expected:
+                return False
+        if fields and single(fp,key) != ('/' if not child and key=='sheetname' else expected):
+            return False
+    return True
+
+
+def _older_root_members(board, components, net, *, original, pages=False):
     """KiCad 7 source versus 10 snapshot. Pure pad census, no rewrites or PCB authority."""
     from . import pcb_route_worker as route
     version, key, other = (('20221018','tstamp','uuid') if original else ('20260206','uuid','tstamp'))
@@ -1550,10 +1613,10 @@ def _older_root_members(board, components, net, *, original):
             continue
         part = components[ref]
         link = single(fp,'path')
-        if (not _root_package(fp,part) or link!=part['path'] or paths[link.casefold()]!=1
-                or link.count('/')!=1 or not link.startswith('/') or sx.unquote(fp[1])!=part['footprint']
-                or (sx.one(fp,'sheetname') and single(fp,'sheetname')!='/')
-                or (sx.one(fp,'sheetfile') and single(fp,'sheetfile')!=part['file'])):
+        if (not _pin_package(fp,part) or link!=part['path'] or paths[link.casefold()]!=1
+                or (not pages and (part['sheet']!='/' or link.count('/')!=1))
+                or not link.startswith('/') or sx.unquote(fp[1])!=part['footprint']
+                or not _older_sheet_labels(fp, part, original)):
             raise ValueError(UNAVAILABLE)
         owner = identity(fp)
         for pin,group in lands.items():
@@ -1595,11 +1658,12 @@ def compare(index, tree, baseline, net, *, locate_pad=None):
         rows.append('Saved KiCad netlist only · ' + show(saved) + '. No PCB pin match confirmed.')
         return rows
     try:
-        older = index.get('older_root_only')
+        paged = index.get('older_contact_paths') is True
+        older = paged or index.get('older_root_only')
         root_paths = not older and _root_comparison(index, tree, baseline)
         def members_of(board, original):
             if older:
-                return _older_root_members(board,index['components'],net,original=original)
+                return _older_root_members(board,index['components'],net,original=original,pages=paged)
             return _member_sets(board,{net},index['components'],root_paths=root_paths)[net]
         actual = members_of(tree,False)
         if actual != members_of(baseline,True):
@@ -1625,9 +1689,10 @@ def compare(index, tree, baseline, net, *, locate_pad=None):
         return rows
     count = sum(len(pads) for _, pads in actual.values())
     terminals = '1 terminal agrees' if len(members) == 1 else f'all {len(members)} terminals agree'
-    pages = [] if locate_pad is None else _pad_pages(index['components'], actual, locate_pad)
+    pages = [] if locate_pad is None else _pad_pages(index['components'], actual, locate_pad, show_reuse=paged)
     if older:
-        return [*pages, f'Root sheet · {terminals} across {count} assigned pad{"s" if count!=1 else ""}.',
+        title = 'Sheet paths' if any(index['components'][ref]['sheet'] != '/' for ref,_ in members) else 'Root sheet'
+        return [*pages, f'{title} · {terminals} across {count} assigned pad{"s" if count!=1 else ""}.',
                 'Compared symbol paths and original pad IDs. Project libraries and continuity unchecked.']
     if root_paths:
         pages.append('Root sheet matched by symbol IDs and footprints. PCB sheet labels are absent.')

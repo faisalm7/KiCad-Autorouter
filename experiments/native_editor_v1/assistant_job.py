@@ -1010,9 +1010,9 @@ def _run(job, config, document, lane, worker_python, *, stock_cli):
                                 raise native_action.SelectionRefusal(signal_links.UNAVAILABLE)
                             evidence_pins[session/'signals'/name] = (MAX_REVIEW, pin)
                         current()
-                    older = index and index.get('older_root_only')
+                    older = index and (index.get('older_root_only') or index.get('older_contact_paths'))
                     if older and request['message'] not in (native_intent.PIN_SHEETS,native_intent.NET_LINKS,'Inspect the selected net'):
-                        index = None  # Only the root contact comparison supports these files.
+                        index = None  # Only the contact comparison supports these files.
                     if request['message'] == native_intent.ASSEMBLY_REVIEW:
                         # Keep the selection and its capture binding. The question concerns
                         # every part, so do not bury the answer under selected track lengths.

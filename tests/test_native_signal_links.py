@@ -45,6 +45,46 @@ class SignalLinks(unittest.TestCase):
         index.pop('older_root_only')
         self.assertNotIn('terminal agrees',check())
 
+    def test_older_shared_drawing_requires_each_sheet_owner_and_both_pcb_encodings(self):
+        root = sx.parse(f'(kicad_sch (uuid "{uid(91)}")(sheet (uuid "{uid(11)}"))(sheet (uuid "{uid(12)}")))')
+        cell = sx.parse(f'(kicad_sch (uuid "{uid(92)}")(symbol (uuid "{uid(21)}")))')
+        pages = [dict(file='A.kicad_sch',ids=(),names=())]
+        parts,nets = {},{}
+        live,old = '(kicad_pcb(version 20260206)', '(kicad_pcb(version 20221018)'
+        for i,side in enumerate(('Left','Right'),1):
+            pages.append(dict(file='B.kicad_sch',ids=(uid(10+i),),names=(side,)))
+            path = '/'+uid(10+i)+'/'+uid(21)
+            parts['U'+str(i)] = dict(sheet='/'+side+'/',path=path,file='B.kicad_sch',pins=['1'],footprint='Demo:Land')
+            nets[side] = [['U'+str(i),'1']]
+            piece = (footprint(i,side).replace('/'+uid(i),path).replace('sheetname "/"',f'sheetname "{side}"')
+                     .replace('A.kicad_sch','B.kicad_sch'))
+            live += piece
+            old += (piece.replace('(uuid','(tstamp').replace('property "Reference"','fp_text reference')
+                    .replace('(sheetname','(property "Sheetname"').replace('(sheetfile','(property "Sheetfile"'))
+        old+=')'
+        live+=')'
+        def valid(a=root,b=cell):
+            return links._unique_page_links({'A.kicad_sch':a,'B.kicad_sch':b},pages,parts)
+        self.assertTrue(valid())
+        self.assertFalse(valid(a=root+[sx.parse(f'(wire(uuid "{uid(12)}"))')]))
+        self.assertFalse(valid(b=cell+[sx.parse(f'(wire(uuid "{uid(21)}"))')]))
+        self.assertFalse(valid(b=cell+[sx.parse(f'(junction(uuid "{uid(92)}"))')]))
+        index=dict(older_contact_paths=True,nets=nets,components=parts,unresolved=[])
+        def answer(before=old,after=live):
+            return links.compare(index,sx.parse(after),sx.parse(before),'Left',locate_pad=uid(201))[0]
+        self.assertIn('U1.1 is on /Left/',answer())
+        self.assertIn('U2.1 on /Right/',answer())
+        for bad in (old.replace('Sheetname" "Left','Sheetname" "Right'),old.replace(uid(11),uid(12)),
+                    old.replace('Sheetfile" "B','Sheetfile" "A'),old.replace('U1','U2'),
+                    old.replace('(property "Sheetname" "Left")',''),old.replace(uid(201),uid(44))):
+            self.assertNotIn('is on /Left/',answer(before=bad))
+        for bad in (live.replace('sheetname "Left','sheetname "Right'),live.replace(uid(11),uid(12)),
+                    live.replace(uid(201),uid(202)),live.replace('B.kicad_sch','A.kicad_sch')):
+            self.assertNotIn('is on /Left/',answer(after=bad))
+        index.pop('older_contact_paths')
+        index['older_root_only']=True
+        self.assertNotIn('is on /Left/',answer())
+
     def test_fit_annotation_is_a_hold_not_a_kicad_exclusion(self):
         for name in ('JLC_DNF',' DnP ','not fitted'):
             self.assertTrue(links._uncertain_fit(sx.parse(f'(symbol(property "{name}" "yes"))')))
