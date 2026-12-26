@@ -63,12 +63,17 @@ def series_board():
             + line(5,(3,0),(6,0),'"C"') + line(6,(3.1,4),(6,4),'"D"', width="0.2") + ')')
 
 
+def usb_board():
+    raw = series_board()
+    for n,fn in [(11,'USB_DM'), (12,'USB_DP'), (21,'D+'), (22,'D-')]:
+        tag = f'(uuid "{uid(n)}")'
+        raw = raw.replace(tag, f'(pinfunction "{fn}")'+tag)
+    return raw
+
+
 class SeriesMeasurementTest(unittest.TestCase):
     def test_usb_polarity_is_independent_of_length_and_net_names(self):
-        raw = series_board()
-        for n,fn in [(11,'USB_DM'), (12,'USB_DP'), (21,'D+'), (22,'D-')]:
-            tag = f'(uuid "{uid(n)}")'
-            raw = raw.replace(tag, f'(pinfunction "{fn}")'+tag)
+        raw = usb_board()
         def check(text):
             return route.named_length(sexpr.parse(text), '/signal', ('R3','R4'), 200000)
         summary,details = check(raw)
@@ -76,6 +81,27 @@ class SeriesMeasurementTest(unittest.TestCase):
         self.assertIn('Within limit',summary)
         self.assertIn('U1.1 USB_DM → R3 → J2.1 D+', details)
         self.assertNotIn('USB pin labels', str(check(raw.replace('USB_DM','other'))))
+
+    def test_discover_from_either_end_and_do_not_invent_a_limit(self):
+        raw = usb_board()
+        def read(text, selected):
+            return route.named_length(sexpr.parse(text), selected, (), None)
+        duplicate = raw.replace('(property "Reference" "J2")',
+                                '(property "Reference" "J2")(pad "3" smd rect(pinfunction "D+"))')
+        branch = raw.replace('(property "Reference" "U1")',
+                             '(property "Reference" "U1")(pad "3" smd rect(net "B"))')
+        for net in ['/signal', 'B', 'C', 'D']:
+            msg,notes = read(raw, net)
+            self.assertIn('Check crossed USB',msg)
+            self.assertIn('no limit supplied',msg)
+            self.assertIn('U1.1 USB_DM → R3 → J2.1 D+',notes)
+            for invalid in (duplicate,branch,raw.replace('D+','other'),
+                            raw.replace('USB_DM','USB_DP'),raw.replace('"R3"','"X3"'),
+                            raw.replace('"R3")','"R3")(attr dnp)'),raw.replace(uid(31),uid(32))):
+                with self.subTest(net=net),self.assertRaises(route.REFUSE):
+                    read(invalid,net)
+        with self.assertRaises(route.REFUSE):
+            read(raw, 'unknown')
 
     def test_both_sections_and_distinct_component_ids(self):
         raw = series_board()

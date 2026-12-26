@@ -985,6 +985,9 @@ inline std::string TrackQuestion( const std::string& request )
     if( DcStripTopic( request ) ) return DcStripQuestion( request );
     if( request.size() > 128 ) return {};
     const auto prompt = LocalRequestPhrase( request );
+    if( prompt == "check usb data paths" || prompt == "compare usb data paths"
+        || prompt == "trace both usb data lines" || prompt == "are the usb data lines crossed" )
+        return "Compare USB data paths";
     if( auto width = MinimumWidthQuestion( prompt ); !width.empty() ) return width;
     if( prompt.starts_with( "compare " ) || prompt.starts_with( "check " ) )
     {
@@ -1181,9 +1184,9 @@ inline constexpr std::array<const char*, 5> SAVED_BOARD_QUESTIONS{
     "Where should I start on this board?", "Check power connections", "Check schematic links",
     "Check parts before ordering", "Check pick and place"
 };
-inline constexpr std::array<const char*, 4> SAVED_PAD_QUESTIONS{
+inline constexpr std::array<const char*, 5> SAVED_PAD_QUESTIONS{
     "Which sheet is this pad on?", "Compare this net with the schematic",
-    "What powers this part?", "Check startup on this part"
+    "What powers this part?", "Check startup on this part", "Check USB data paths"
 };
 
 inline bool IsPcbNetInspectionRequest( const std::string& request )

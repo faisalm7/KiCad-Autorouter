@@ -101,8 +101,8 @@ int main()
     const std::array<std::string,5> boardReads = {
         PCB_FIRST_REVIEW, PCB_POWER_REVIEW, PCB_SHEET_LINKS, PCB_ASSEMBLY_REVIEW, PCB_POSITION_SCOPE
     };
-    const std::array<std::string,4> padReads = {
-        PCB_PIN_SHEETS, PCB_NET_LINKS, "Read saved selected.supplies", "Read saved selected.startup"
+    const std::array<std::string,5> padReads = {
+        PCB_PIN_SHEETS, PCB_NET_LINKS, "Read saved selected.supplies", "Read saved selected.startup", "Compare USB data paths"
     };
     for( size_t i = 0; i < SAVED_BOARD_QUESTIONS.size(); ++i )
     {
@@ -112,7 +112,9 @@ int main()
     for( size_t i = 0; i < SAVED_PAD_QUESTIONS.size(); ++i )
     {
         const auto text = SAVED_PAD_QUESTIONS[i];
-        assert( SnapshotQuestion( text ) == padReads.at( i ) && !ProjectSnapshotQuestion( text ) );
+        const auto track = TrackQuestion( text );
+        assert( ( track.empty() ? SnapshotQuestion( text ) : track ) == padReads.at( i ) );
+        assert( IsPcbNetInspectionRequest( text ) && !ProjectSnapshotQuestion( text ) );
     }
     assert( SnapshotQuestion( "Check schematic links and update the PCB" ).empty() );
     assert( SnapshotQuestion( "Do not check saved project links" ).empty() );
@@ -169,6 +171,10 @@ int main()
         assert( !IsPcbNetInspectionRequest( text ) );
     assert( TrackQuestion( "How much runs parallel within 0.35 mm of /Eth/TX-?" )
             == "Measure parallel runs within 0.35 mm of /Eth/TX-" );
+    assert( TrackQuestion( "Are the USB data lines crossed?" ) == "Compare USB data paths" );
+    assert( TrackQuestion( "Trace both USB data lines" ) == "Compare USB data paths" );
+    assert( TrackQuestion( "Don't check USB data paths" ).empty() );
+    assert( TrackQuestion( "Check USB data paths and route" ).empty() );
     assert( TrackQuestion( "Check lengths through R2 and R3 within 0.25mm?" )
             == "Compare paths through R2 and R3 within 0.25 mm" );
     assert( TrackQuestion( "Compare paths through R2 and R3 within 1 mm and fix them" ).empty() );

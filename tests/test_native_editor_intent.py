@@ -3072,6 +3072,22 @@ class ControlledAssistantJob(unittest.TestCase):
             self.step('inspect',message,snapshot=capture(6))
         self.assertFalse((self.jobs/f'{self.job_number:032x}'/'checked-result.json').exists())
 
+    def test_usb_question_uses_selected_section_without_guessing_a_pair_or_tolerance(self):
+        from tests.test_native_pcb_route_worker import usb_board
+        self.select_test_net()
+        self.operation = native.NET_INFO
+        msg = 'Compare USB data paths'
+        raw = usb_board().encode()
+        _, job = self.step('inspect', msg, snapshot=raw)
+        self.assertIn('Check crossed USB', job['decision']['summary'])
+        self.assertIn('no limit supplied', job['decision']['summary'])
+        self.assertIsNone(job['decision']['command'])
+        self.assertEqual(job['metrics']['request_count'], 0)
+        with self.assertRaisesRegex(ValueError, 'fresh local'):
+            self.step('prepare', msg, snapshot=raw)
+        for bad in [msg+' then tune', 'do not '+msg, msg+' within 1 mm']:
+            self.assertFalse(native.local_net_question(bad))
+
     def test_two_section_length_is_a_local_question_only(self):
         from tests.test_native_pcb_route_worker import series_board
         self.select_test_net()

@@ -2310,6 +2310,9 @@ def length_target(message):
     """Canonical local length tolerance. Preserve the exact net spelling."""
     if isinstance(message,str):
         mm = r'((?:0|[1-9][0-9]{0,2})(?:\.[0-9]{1,3})?) mm'
+        if message == 'Compare USB data paths':
+            # Empty tuple requests discovery. No part names or compliance limit supplied.
+            return (), None
         pair = re.fullmatch(r'Compare paths through (R[0-9]{1,8}) and (R[0-9]{1,8}) within '+mm, message)
         if pair:
             return (pair[1], pair[2]), sexpr.coordinate_units(pair[3], 1_000_000)

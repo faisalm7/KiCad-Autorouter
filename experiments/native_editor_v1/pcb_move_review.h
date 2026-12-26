@@ -3393,7 +3393,7 @@ private:
         if( !self || id == wxID_NONE || it == questions.end() || !m_enabled || !IsEnabled()
             || HasPendingWork() || m_turn != turn ) return;
         const bool project = ProjectSnapshotQuestion( it->second );
-        if( SnapshotQuestion( it->second ).empty() || !m_netReader
+        if( ( SnapshotQuestion( it->second ).empty() && TrackQuestion( it->second ).empty() ) || !m_netReader
             || !wxGetEnv( wxS( "COPPERPATH_NATIVE_COPPER_SNAPSHOT" ), nullptr )
             || ( !project && ( !m_hasRouteSelection || !CanonicalPcbId( pad ) || pad != m_snapshotPad ) ) )
         {
@@ -6303,6 +6303,7 @@ private:
                                  : dispatched.at( "message" ).get_ref<const std::string&>().starts_with( "Check direct paths within " ) ? wxS( "Direct path lengths" )
                                  : dispatched.at( "message" ).get_ref<const std::string&>().starts_with( "Check length within " ) ? wxS( "Planar length check" )
                                  : comparingWidth ? wxS( "Drawn widths · your minimum" )
+                                 : message == "Compare USB data paths" ? wxS( "USB data · PCB labels and lengths" )
                                  : message.starts_with( "Compare paths through " ) ? wxS( "Planar lengths · both sections" )
                                  : message.starts_with( "Find nearest vias on " ) ? wxS( "Layer changes · via distances" )
                                  : message.starts_with( "Measure parallel runs within " ) ? wxS( "Parallel runs" )

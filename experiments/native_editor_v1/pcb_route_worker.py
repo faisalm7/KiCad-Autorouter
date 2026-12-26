@@ -1526,6 +1526,35 @@ def _loaded_tree(net, pads, lines, identities, tracks, selected, loads, sheet):
     return summary,details
 
 
+def _usb_pair(by_net, codes, selected):
+    """Find both series parts from a function-labelled pad on the selected section."""
+    opposite = {'D+':'D-', 'D-':'D+', 'USB_DP':'USB_DM', 'USB_DM':'USB_DP'}
+    def function(pad):
+        field = sexpr.one(pad, 'pinfunction', [])
+        return sexpr.unquote(field[1]) if len(field) == 2 else ''
+    refusal = ('Select a USB data pad or track with one series resistor per line. '
+               'Each section needs two pads and unambiguous D+/D− or USB_DP/USB_DM pin labels.')
+    ends = by_net.get(selected, ())
+    contacts = [(f, function(p)) for f,p in ends if function(p) in opposite]
+    if len(ends) != 2 or len(contacts) != 1:
+        raise REFUSE(refusal)
+    fp, role = contacts[0]
+    pair = []
+    for fn in (role, opposite[role]):
+        matches = [p for p in sexpr.children(fp, 'pad') if function(p) == fn]
+        if len(matches) != 1:
+            raise REFUSE(refusal)
+        name = _net_assignment(matches[0], codes)[0]
+        terminal = by_net.get(name, ())
+        others = [_footprint_reference(f) for f,_ in terminal if f is not fp]
+        if len(terminal) != 2 or len(others) != 1 or not re.fullmatch(r'R[0-9]{1,8}', others[0] or ''):
+            raise REFUSE(refusal)
+        pair.append(others[0])
+    if pair[0] == pair[1]:
+        raise REFUSE(refusal)
+    return tuple(sorted(pair))
+
+
 def _series_sections(feet, codes, by_net, pair, selected):
     """Two explicit two-terminal packages connecting the same two end packages."""
     groups = []
@@ -1568,10 +1597,14 @@ def _series_difference(pair, groups, readings, transitions, limit_nm, drawn, by_
         rows.extend(readings[leg][2] for leg in legs)
     (a, b), (c, d) = totals
     low, high = max(0, a-d, c-b), max(b-c, d-a)
-    limit = limit_nm * 1000
-    verdict = 'Within limit' if high <= limit else 'Over limit' if low > limit else 'Too close to resolve'
-    difference = f'{abs(a-c)/1e9:.9f} mm' if low <= limit + 500000 and high >= limit - 500000 else _span_mm(abs(a-c))
-    summary = (f'{verdict} · planar difference ≈ {difference} · limit {_mm(limit_nm)} mm\n'
+    if limit_nm is None:
+        comparison = f'Planar difference ≈ {_span_mm(abs(a-c))} · no limit supplied'
+    else:
+        limit = limit_nm * 1000
+        verdict = 'Within limit' if high <= limit else 'Over limit' if low > limit else 'Too close to resolve'
+        difference = f'{abs(a-c)/1e9:.9f} mm' if low <= limit + 500000 and high >= limit - 500000 else _span_mm(abs(a-c))
+        comparison = f'{verdict} · planar difference ≈ {difference} · limit {_mm(limit_nm)} mm'
+    summary = (f'{comparison}\n'
                f'{pair[0]} · {_span_mm(a)}     {pair[1]} · {_span_mm(c)}\n'
                'Drawn tracks only. Excludes component interiors and vertical travel. Timing unverified.')
     if drawn:
@@ -1580,14 +1613,19 @@ def _series_difference(pair, groups, readings, transitions, limit_nm, drawn, by_
     for ref, group in zip(pair, groups):
         ends = []
         for key in (left, right):
-            pad, = [p for f,p in by_net[group[key]] if _footprint_reference(f) == key]
+            (end, pad), = [(f,p) for f,p in by_net[group[key]] if _footprint_reference(f) == key]
             fn = sexpr.one(pad, 'pinfunction', [])
+            if limit_nm is None and len(fn) == 2 and sum(
+                    sexpr.one(p, 'pinfunction', []) == fn for p in sexpr.children(end, 'pad')) != 1:
+                raise REFUSE(f'Check {key}. More than one pad has this USB function. Name the two series parts instead.')
             ends.append((key+'.'+sexpr.unquote(pad[1]), sexpr.unquote(fn[1]) if len(fn)==2 else ''))
         labels.append((ref, *ends))
     compared = usb_labels(labels)
+    if limit_nm is None and not compared:
+        raise REFUSE('Verify the USB pin labels on both end parts. Use the two resistor references for a geometry-only check.')
     if compared:
         crossed, notes = compared
-        if crossed:
+        if crossed or limit_nm is None:
             summary = 'PCB · ' + notes[0] + '\n' + summary
         rows.extend(['PCB · ' + notes[0], *notes[1:], 'Pad labels only. Schematic and connector orientation unchecked.'])
     rows.append('Parts identified by board reference. Check assembly, pair identity and timing separately.')
@@ -1597,6 +1635,8 @@ def _series_difference(pair, groups, readings, transitions, limit_nm, drawn, by_
 def named_length(tree, selected, peer, limit_nm, *, selected_id=None, dc=None):
     """Verify a direct chain for a strip estimate or compare two or more named paths."""
     if isinstance(peer, tuple):
+        if not peer and limit_nm is None and dc is None:
+            return _path_review(tree, selected, None, None, selected_id, None, series=())
         if len(peer) != 2 or peer[0] == peer[1] or dc is not None:
             raise REFUSE('Name two different parts to compare planar lengths.')
         return _path_review(tree, selected, None, limit_nm, selected_id, None, series=peer)
@@ -1606,7 +1646,8 @@ def named_length(tree, selected, peer, limit_nm, *, selected_id=None, dc=None):
 def _path_review(tree, selected, peer, limit_nm, selected_id, dc, *, parallel=False, series=None):
     """Share pin, topology and identity checks across comparisons."""
     from . import component_review as measure, pcb_multi_route as multi
-    if selected == peer or type(limit_nm) is not int or not 0 <= limit_nm < 1000_000_000:
+    discovery = series == () and limit_nm is None and peer is None and dc is None
+    if selected == peer or not discovery and (type(limit_nm) is not int or not 0 <= limit_nm < 1000_000_000):
         raise REFUSE('Name a different net and a maximum length difference in mm.')
     layers = multi._verified_stack(tree, {'20241229', '20250513', '20260206'})
     codes = _net_codes(tree)
@@ -1622,6 +1663,8 @@ def _path_review(tree, selected, peer, limit_nm, selected_id, dc, *, parallel=Fa
     def packages(name):
         return frozenset(_footprint_reference(fp) for fp, _ in by_net.get(name, ()))
 
+    if discovery:
+        series = _usb_pair(by_net, codes, selected)
     if series:
         groups = _series_sections(feet, codes, by_net, series, selected)
     endpoints = packages(selected)
