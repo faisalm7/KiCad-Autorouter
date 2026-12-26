@@ -44,6 +44,8 @@
 
 [RP2350 GPIO](evidence/native-transition-distance-001.json) · Both GPIO0 via distances matched an independent reading. The closer reference vias have manual assignments. Whole-board capture and installed editor pending.
 
+[USB sections](evidence/native-series-lengths-001.json) · Drawn difference across both sides of the series parts was 1.393 mm on the same card, versus 0.973 mm at the connector alone. Planar exercise only.
+
 [Analog supply](evidence/native-ferrite-path-001.json) · Motor controller VDDA reaches FB1.1. FB1.2 shares a rail with U2.2. The two nets and all three marked-open return pins remain distinct. Retained export only.
 
 [Non-plated holes](evidence/native-locator-clearance-001.json) · In an owned slot exercise, one bend instead of four shortened the proposed track from 18.73 to 16.10 mm. Native checks pending.

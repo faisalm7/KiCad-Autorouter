@@ -1,0 +1,116 @@
+{
+  "before": "Connector-side sections alone differ by 0.973 mm. MCU-side comparison refused the off-centre rounded pad. R3.2 has one trace tip 0.158 mm off centre, with its entire cap inside a central strip. Applied the existing conservative cap check to drawn lengths only.",
+  "bounds": {
+    "bounds_um": [
+      1392,
+      1393
+    ],
+    "reversed": true,
+    "same_from_U1": true,
+    "stale": "Select a pad or track on one of the four sections to compare."
+  },
+  "controls": "First synthetic cap touched the boundary of both central strips. Kept refusal. Positive control uses a narrower stroke with strict clearance. Covered tangency, ambiguous identities, missing and branched nets, unselected parts, DNP, DC refusal and controlled request. Fixed both new reply headings after static review.",
+  "design": "Same CC BY 4.0 hardware by Tan Siret Ak\u0131nc\u0131. See native-transition-distance-001.json for pins and SOURCE_LEDGER for attribution.",
+  "limits": "Checkout arithmetic with independent Decimal on unchanged board. Installed interpreter regression on source. No claim about USB compliance, pin functions, assembly, timing or finished installation. Editor build remains held by memory warning.",
+  "observed": {
+    "delta": "1.39264121252994903271129802",
+    "values": {
+      "R2": {
+        "length": "21.09077346374592859884022348",
+        "parts": {
+          "/USB_D+": {
+            "count": 8,
+            "length": "16.92405990137283355003853476",
+            "pads": [
+              [
+                "P1",
+                "A6"
+              ],
+              [
+                "R2",
+                "1"
+              ]
+            ],
+            "vias": 0
+          },
+          "Net-(U1-USB_DP)": {
+            "count": 4,
+            "length": "4.166713562373095048801688724",
+            "pads": [
+              [
+                "R2",
+                "2"
+              ],
+              [
+                "U1",
+                "52"
+              ]
+            ],
+            "vias": 0
+          }
+        }
+      },
+      "R3": {
+        "length": "19.69813225121597956612892546",
+        "parts": {
+          "/USB_D-": {
+            "count": 9,
+            "length": "15.95065750438539629904833441",
+            "pads": [
+              [
+                "P1",
+                "A7"
+              ],
+              [
+                "R3",
+                "1"
+              ]
+            ],
+            "vias": 0
+          },
+          "Net-(U1-USB_DM)": {
+            "count": 3,
+            "length": "3.747474746830583267080591054",
+            "pads": [
+              [
+                "R3",
+                "2"
+              ],
+              [
+                "U1",
+                "51"
+              ]
+            ],
+            "vias": 0
+          }
+        }
+      }
+    }
+  },
+  "proof": {
+    "final.json": "3bfb4bcf43ebaacdcd063d8bacdd5a5903381aefda169632947eccef32d21e2e",
+    "final.py": "fb7b43f9f67ac0772a3d2a5e794539f00d378f42fb9067e6ac46c222fb421be8",
+    "first.log": "04820a8c4191ff31563667e21b8fd9e5e2a6d9c250b10cf35917ec0c7104bb7c",
+    "observe.py": "37620ac882b01b976e980dd54d4a207dc3db49da2d04281810da7c4d7c6744d8",
+    "observed.json": "ed5ccc3eb76cbc609d7daa08043cac1c1462b9b49e35b4ea0f1f4f531906264f",
+    "read.json": "a95f0d6a75cb2db9f562d2fa920558dee60a77058b7724eda297d6f2c908d8eb",
+    "read.py": "bdc56ce3efd1514ec95fd6509d73b3dbb6f419cf26121b0ca36a4eccc7425172",
+    "scope.txt": "fddc7b9a9ab659125aa2c4ad44e3a6c50ff88b6a0dd4f3f92ea87b1db630377f",
+    "unit.log": "6a34fe56ea89452e3b5c5c9cba3e66defc8968cb3889ccce2ca347d7b261758c"
+  },
+  "scope": "One paired planar path comparison on the unmodified previously admitted RP2350 card. Use R2 and R3, from P1 to U1 via their two pad nets. No direction or role inferred. Compare sum of the two straight copper sections on each side independently in Decimal and run the worker on an exact selected net. Include section-level differences, endpoint offsets and via counts. Use a 0.25 mm exercise bound solely to test reporting, no SI verdict or real board requirement. No rerouting. Refuse unsupported ambiguity, DNP, taps, unknown geometry, identity conflicts, incomplete spans and stale selections. Keep existing one-section mode.",
+  "source": "1a9a2fe8e334a2d911af2006b1290153414a8e1d",
+  "worker": {
+    "elapsed": 0.1294197919924045,
+    "rows": [
+      "P1 \u2192 R2 \u2192 U1 \u00b7 21.091 mm planar \u00b7 0 vias",
+      "/USB_D+ \u00b7 P1.A6 \u2192 R2.1 \u00b7 16.924 mm \u00b7 0 vias",
+      "Net-(U1-USB_DP) \u00b7 R2.2 \u2192 U1.52 \u00b7 4.167 mm \u00b7 0 vias",
+      "P1 \u2192 R3 \u2192 U1 \u00b7 19.698 mm planar \u00b7 0 vias",
+      "/USB_D- \u00b7 P1.A7 \u2192 R3.1 \u00b7 15.951 mm \u00b7 0 vias",
+      "Net-(U1-USB_DM) \u00b7 R3.2 \u2192 U1.51 \u00b7 3.747 mm \u00b7 0 vias \u00b7 R3.2 ends 0.158 mm off centre",
+      "Parts identified by board reference. Check assembly, pair identity and timing separately."
+    ],
+    "summary": "Over limit \u00b7 planar difference \u2248 1.393 mm \u00b7 limit 0.25 mm\nR2 \u00b7 21.091 mm     R3 \u00b7 19.698 mm\nDrawn tracks only. Excludes component interiors and vertical travel. Timing unverified. Off-centre ends in Details."
+  }
+}

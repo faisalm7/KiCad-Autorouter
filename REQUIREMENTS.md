@@ -44,6 +44,8 @@
 
 [Via proximity](evidence/native-transition-distance-001.json) · Require an explicit comparison net, report free vias, ties and unqualified junctions. No automatic return-path verdict.
 
+[Split length](evidence/native-series-lengths-001.json) · Compare two explicit parts and all four unbranched sections, with exact selection and conservative endpoint checks. Keep centre offsets, excluded lengths and timing limitations visible.
+
 [Filtered supplies](evidence/native-ferrite-path-001.json) · Distinguish far-side connector pins from declared outputs. Preserve no-connect and unknown-pin warnings. No implicit short or supply assumption.
 
 [Mechanical clearances](evidence/native-locator-clearance-001.json) · A selected gap can avoid centered round holes and slots on either face. No screw-head assumption, added holes or whole-board eligibility change.
