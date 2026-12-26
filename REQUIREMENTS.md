@@ -1,5 +1,7 @@
 # Requirements and release gates
 
+[Start without selecting copper](evidence/native-selection-free-reviews-001.json) · Whole-project reads and named schematic lookups use a revision-bound snapshot. Net requests still need a selection.
+
 [Supply limits](evidence/native-downstream-voltage-001.json) · Compare unrounded extremes only with known tolerances, verified parts, common returns and a supported load. Keep test conditions visible. Report reserved-pin conflicts without declaring other pins free.
 
 [PCB to saved schematic](evidence/native-pcb-supply-001.json) · A selected-pad answer requires matching terminal membership, owner and assignment. Named questions cannot establish a board link or authorize changes.
