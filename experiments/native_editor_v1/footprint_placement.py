@@ -549,7 +549,7 @@ def _distance_failure(a, b, maximum, squared):
     return f'{_distance_label(a, b, maximum)} requested, {comparison} {route._mm(floor)} mm apart'
 
 
-def _limit_options(ref, options, baseline, distances, projections=()):
+def _limit_options(ref, options, baseline, distances, projections=(), *, enriched=None):
     """Filter static-to-moving and intra-part pairs before joint search.
 
     Only measure poses that fit the original envelope and protected geometry.
@@ -562,9 +562,10 @@ def _limit_options(ref, options, baseline, distances, projections=()):
         return options
     valid = []
     nearest = [None] * len(relevant)
-    # Keep every successful grid result unchanged. Only evaluate the second
-    # (lazy) batch when this part has no eligible ordinary pose.
+    # Retain the ordinary domain independently so exact search can fall
+    # back to it if even one expanded prefix might exceed the work cap.
     for batch in (options, projections):
+        batch_valid = []
         for choice in batch:
             placed = {**baseline, ref: choice}
             fits = True
@@ -575,9 +576,15 @@ def _limit_options(ref, options, baseline, distances, projections=()):
                 if squared > maximum:
                     fits = False
             if fits:
-                valid.append(choice)
-        if valid:
+                batch_valid.append(choice)
+        if not valid:
+            valid = batch_valid
+        if valid and enriched is None:
             return valid
+        if enriched is not None:
+            enriched.extend(batch_valid)
+    if valid:
+        return valid
     if nearest[0] is None:
         return []
     conflicts = [_distance_failure(a, b, maximum, best)
@@ -685,6 +692,22 @@ def _hpwl(placed, nets):
 SEARCH_BUDGET = 4_000_000
 SEARCH_HELD = ('This placement needs more search than the bounded grid permits. '
                'Narrow the movement region, fix another part or choose fewer orientations.')
+
+
+def _fits_exact_budget(options, distances, nets):
+    """Upper bound for _joint_choices, including all unpruned prefixes."""
+    pins = sum(map(len, nets))
+    cost = 1 + len(distances) + pins
+    sizes = sorted(map(len, options))
+    leaves = 1
+    # Each varying terminal contributes either a reach interval or an
+    # anchored net cost. Count every terminal against every domain.
+    work = (1 + pins) * sum(sizes) if len(sizes)>2 else 0
+    for depth,size in enumerate(sizes):
+        leaves *= size
+        if len(sizes)>2:
+            work += leaves * (cost + depth)
+    return (work if len(sizes)>2 else leaves*cost) <= SEARCH_BUDGET
 
 
 def _joint_choices(moving, options, baseline, distances, gap, nets, limit, *, sampled=False):
@@ -906,7 +929,8 @@ def solve_placement(footprints, mechanics, *, board, limit=3):
         raise ValueError('The requested fixed placement cannot fit. ' + '. '.join(failures) + '.')
 
     moving = sorted(mechanics['movable'])
-    options = []
+    sampled = len(footprints) > MAX_MOVABLE and len(moving) > 2
+    options, expanded = [], []
 
     def fits(choice):
         return (_on_material(material, choice.box, gap)
@@ -919,10 +943,12 @@ def solve_placement(footprints, mechanics, *, board, limit=3):
         args = shapes[ref], mechanics['movable'][ref], region, outline, gap
         grid = [choice for choice in _proposals(*args) if fits(choice)]
         seeds = _fixed_pad_proposals(ref, baseline, distances, *args)
-        valid = _limit_options(ref, grid, baseline, distances, filter(fits, seeds))
+        extra = [] if not sampled and distances else None
+        valid = _limit_options(ref, grid, baseline, distances, filter(fits, seeds), enriched=extra)
         _require(valid, f'No sampled {ref} pose fits the region, board edges, cutouts, keepouts and protected clearances. '
                  'Check the footprint size, region and allowed orientations.')
         options.append(valid)
+        expanded.append(list({item.pose:item for item in extra}.values()) if extra else valid)
 
     # Only nets touching a movable pad can contribute a varying cost. Keep the
     # same fixed-net contribution in the reported full HPWL for every alternative.
@@ -931,7 +957,9 @@ def solve_placement(footprints, mechanics, *, board, limit=3):
         if len(members) >= 2:
             (active_nets if any(ref in moving for ref, _ in members) else fixed_nets).append(members)
     constant = _hpwl(baseline, fixed_nets)
-    sampled = len(footprints) > MAX_MOVABLE and len(moving) > 2
+    if (any(len(new)>len(old) for old,new in zip(options,expanded))
+            and _fits_exact_budget(expanded,distances,active_nets)):
+        options = expanded
     best = _joint_choices(moving, options, baseline, distances, gap, active_nets, limit, sampled=sampled)
     if not best:
         detail = ('\nReview the movement region, orientations and these pad-centre limits:\n'

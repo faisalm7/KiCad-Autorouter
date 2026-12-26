@@ -103,6 +103,25 @@ class FootprintPlacementTests(unittest.TestCase):
         with self.assertRaisesRegex(ValueError,'pad-distance'):
             self.solve()
 
+    def test_grid_success_can_still_improve_without_consuming_an_oversized_domain(self):
+        from unittest.mock import patch
+        del self.parts['C1']
+        self.request.update(fixed={'J1':dict(pad='1',at_nm=[3000000,5350000],rotation_deg=0)},
+                            movable={'R1':[0]}, region_nm=mm(4,3,11,10),
+                            distances=[dict(a=['R1','1'],b=['J1','2'],max_nm=1600000)])
+        result = self.solve()
+        self.assertEqual(result[0]['poses']['R1']['at_nm'],[5750000,5350000])
+        with patch.object(placement,'_fixed_pad_proposals',return_value=[]):
+            original = self.solve()
+        self.assertGreater(original[0]['wirelength_nm'],result[0]['wirelength_nm'])
+        # One fixed-to-movable pair, two two-pin nets. Exhaust the entire
+        # ordinary allowance. Expanding would now lose a complete layout.
+        with patch.object(placement,'SEARCH_BUDGET',6*len(original)):
+            self.assertEqual(self.solve(),original)
+        with patch.object(placement,'SEARCH_BUDGET',6*len(original)-1):
+            with self.assertRaisesRegex(ValueError,'Narrow'):
+                self.solve()
+
     def test_fixed_pad_limit_off_lattice_and_all_obstacles_still_apply(self):
         del self.parts['C1']
         pair = dict(a=['R1','1'], b=['J1','2'], max_nm=1250000)
