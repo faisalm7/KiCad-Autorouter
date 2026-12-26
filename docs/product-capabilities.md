@@ -22,6 +22,8 @@
 
 [Placing parts near via restrictions](../evidence/native-via-area-layout-001.json) · Development. A rule that blocks only vias can overlap parts. A separate footprint keepout still blocks them. The rule stays in the board for routing. Use explicit mechanical constraints for areas that must also stay free of component holes.
 
+[Follow one component](../evidence/native-reference-continuity-001.json) · In development. Ask “What powers U5?” then “How does its reset work?” in the saved snapshot. A named component stays on that part even if the answer mentions a regulator. A pad question requires the same pad. This reads the opening schematic. It cannot change it.
+
 [Follow a ferrite bead](../evidence/native-ferrite-path-001.json) · In development. Ask “What powers U3?” with your device reference. A verified ferrite can reveal a possible source on a different net. Details keep the connectors and unknown contacts. Confirm the fitted part, voltage drop and actual drive.
 
 [Route around a hole](../evidence/native-locator-clearance-001.json) · Development. Select a pad with one open connection and use Finish gaps on the intended outer layer. The planner can test a short alternate path around a non-plated locating hole or slot. Check the space needed by mounting hardware separately.

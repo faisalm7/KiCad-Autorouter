@@ -1,0 +1,76 @@
+{
+  "basis": "Controlled five-sheet projection of Agentpad pad labels and schematic pin functions. Local readers only. The UI grammar and installation await native checks.",
+  "limits": "No model, editor session, native export or live conversation measured. No forwarding of edit permission. Explicit U5 lookup remains independent of PCB selection. Pad questions still require a matched package and net.",
+  "observed": {
+    "board": "e3ae9e9926899f0bac4e2b62cb2e5ee31333f216656958cc94cfbd798481efe9",
+    "questions": [
+      {
+        "confirmed": [
+          "U5"
+        ],
+        "headline": "U5 \u00b7 saved schematic at opening. By schematic reference only. No PCB match assumed.",
+        "operation": "supplies",
+        "seconds": 0.29600537499936763,
+        "subject": "U5"
+      },
+      {
+        "confirmed": [
+          "U5"
+        ],
+        "headline": "U5 \u00b7 saved schematic at opening. By schematic reference only. No PCB match assumed.",
+        "operation": "startup",
+        "seconds": 0.18402591699850745,
+        "subject": "U5"
+      },
+      {
+        "confirmed": [
+          "U5"
+        ],
+        "headline": "U5 \u00b7 saved schematic at opening. By schematic reference only. No PCB match assumed.",
+        "operation": "supplies",
+        "seconds": 0.17546841700095683,
+        "subject": "U5"
+      },
+      {
+        "confirmed": [
+          "U3"
+        ],
+        "headline": "U3 \u00b7 saved schematic at opening. By schematic reference only. No PCB match assumed.",
+        "operation": "setting",
+        "seconds": 0.19299416699504945,
+        "subject": "U3"
+      },
+      {
+        "confirmed": [],
+        "headline": "Check U5 on the saved schematic. No estimate verified.",
+        "operation": "setting",
+        "seconds": 0.15121429100690875,
+        "subject": "U5"
+      },
+      {
+        "confirmed": [],
+        "headline": "Select a linked pad or name the schematic part directly, for example \u201cCheck startup on U5\u201d",
+        "operation": "startup",
+        "seconds": 0.23496516699378844,
+        "subject": "selected"
+      },
+      {
+        "confirmed": [],
+        "headline": "No unique fitted U500 in the saved schematic. Check its reference and project.",
+        "operation": "supplies",
+        "seconds": 0.19438200000149664,
+        "subject": "U500"
+      }
+    ]
+  },
+  "proof": {
+    "output.json": "ac321611d9f3a909952267e430d098082bd88e0a370aac804fbce91194b89ee5",
+    "recheck.log": "5faf227877bef3601b656ca42516eb379a86ae538bdb62764387bb78a3d1e589",
+    "scope.txt": "f3196380331e81f99ee173e3d77f06c1aa63031c8b41416bdbca331f5437b147",
+    "unit.log": "9bf8c1c0bb84c62422c393af28f8bdbb51afade234a71c7e0d642f69b2520901",
+    "verify.py": "63cd4c91c6c2d0726161c2dc5f03ad1b56cdcddd49994e1657c76b5c84c62a84"
+  },
+  "question": "One uninterrupted conversation. After asking what powers a selected device or named schematic reference, ask about its reset circuit without re-entering the reference or reading a report outside the editor. Also from a reset question back to supply. Bind the previous explicit lookup to the current editor and checked selection/project. Never infer the controller from the device it supplies. No new prompt, provider, edit authority, price, remote credentials, restored or unrelated conversation context. Clear on selection/revision, cancellation, superseding task, empty/incomplete answer or unsupported subject. Keep previous local DC revisions. Verify ordinary and controlled dispatch, refusals, stale snapshot and single-sheet checks. Native compilation and real editor followups require admission.",
+  "source": "67a08dfcc8d374160b01c751bed4ee7f20aaf505",
+  "tests": "261 other targeted checks passed. New binding assertion incorrectly expected a subject after a changed package. Updated that negative control and the affected whole-job case passed including stale data and cancellation."
+}

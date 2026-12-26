@@ -22,6 +22,8 @@
 
 [Placement rule scope](evidence/native-via-area-layout-001.json) · A via-only area must survive placement, remain a through-via obstacle and confer no authority to ignore any other rule. Check the saved contour and enabled copper layers first.
 
+[Question context](evidence/native-reference-continuity-001.json) · Bind a power or reset follow-up to its last verified subject and document. Never infer a new target from answer text. Keep pad questions tied to their selection.
+
 [Filtered supplies](evidence/native-ferrite-path-001.json) · Distinguish far-side connector pins from declared outputs. Preserve no-connect and unknown-pin warnings. No implicit short or supply assumption.
 
 [Mechanical clearances](evidence/native-locator-clearance-001.json) · A selected gap can avoid centered round holes and slots on either face. No screw-head assumption, added holes or whole-board eligibility change.
