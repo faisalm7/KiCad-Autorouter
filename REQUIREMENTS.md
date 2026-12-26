@@ -1,6 +1,6 @@
 # Requirements and release gates
 
-[Layer-change review](evidence/native-via-projection-001.json) · Inspect copper snapshot → select a track → Net details. At a centred transition between front and back tracks the installed app reported different adjacent zone nets, verified independently in KiCad. Two inner changes were unchecked. Stored fill can be stale. The result establishes neither a return path nor controlled impedance.
+[Layer-change review](evidence/native-via-projection-001.json) · Inspect copper snapshot → select a track → Net details. At a centred transition between front and back tracks the installed app reported different adjacent zone nets, verified independently in KiCad. [Both inner transitions](evidence/native-inner-transition-001.json) now show each neighboring layer separately. The first reply locates the outer change. Ambiguous junctions stay unchecked. Stored fill can be stale. The result establishes neither a return path nor controlled impedance.
 
 [Compare a part before editing](evidence/native-ac-alternative-001.json) · Installed native conversation. Two loads, same proposed capacitor, unchanged drawing. All 12 nominal samples agreed with independent ngspice at display precision. Four disabled checks retained.
 

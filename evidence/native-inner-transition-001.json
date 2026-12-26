@@ -1,0 +1,111 @@
+{
+  "action": "Open app, choose project, Inspect copper snapshot, click track, choose exact segment, Net details. The first summary showed both differing zone names and via coordinates without scrolling. Show findings and scroll twice for all three vias. Automated operator, no manual correction.",
+  "board": "681f82e9cc13718da961987ab3c10319524e56dee62be57f5590716daab334bc",
+  "edition": "dbf866b2c84bed2e6be2d1ecf8a44903f07635bf7d92c30e2262a91ebe25183a",
+  "elapsed_s": {
+    "launch_to_answer": 33.313,
+    "launch_to_close": 50.334,
+    "worker_and_view": 2.454
+  },
+  "independent": [
+    {
+      "centre": [
+        132648900,
+        126895000
+      ],
+      "difference_nm": 499.0,
+      "display_mm": "0.551",
+      "distance_nm": 550501,
+      "label": "GND",
+      "leg": 1,
+      "near": "In2.Cu",
+      "track": "B.Cu"
+    },
+    {
+      "centre": [
+        132648900,
+        126895000
+      ],
+      "difference_nm": 500.0,
+      "display_mm": "0.551",
+      "distance_nm": 550500,
+      "label": "GND",
+      "leg": 1,
+      "near": "F.Cu",
+      "track": "In1.Cu"
+    },
+    {
+      "centre": [
+        132648900,
+        126895000
+      ],
+      "difference_nm": 500.0,
+      "display_mm": "0.551",
+      "distance_nm": 550500,
+      "label": "GND",
+      "leg": 1,
+      "near": "In2.Cu",
+      "track": "In1.Cu"
+    },
+    {
+      "centre": [
+        136275000,
+        125686900
+      ],
+      "label": null,
+      "leg": 2,
+      "near": "In1.Cu",
+      "reason": "branch/end",
+      "track": "F.Cu",
+      "until_nm": 1017694.1546018393
+    },
+    {
+      "centre": [
+        136275000,
+        125686900
+      ],
+      "difference_nm": -50.405,
+      "display_mm": "1.811",
+      "distance_nm": 1811050.4047029363,
+      "label": "GND",
+      "leg": 2,
+      "near": "F.Cu",
+      "track": "In1.Cu"
+    },
+    {
+      "centre": [
+        136275000,
+        125686900
+      ],
+      "difference_nm": -501.0,
+      "display_mm": "0.550",
+      "distance_nm": 550501,
+      "label": "GND",
+      "leg": 1,
+      "near": "In2.Cu",
+      "track": "In1.Cu"
+    }
+  ],
+  "limits": "Saved fill along centred straight tracks only. Independent sampling could miss narrower features. No refill, DRC approval, impedance or return continuity. Existing findings and one legacy 3D reference retained.",
+  "method": "Stock KiCad 10.0.8 on original. Walked both track directions from each inner junction. Sampled adjacent HitTestFilledArea every micrometre then bisected on integer coordinates. Five distances within one displayed increment. One miss through the end of the trace.",
+  "negative": "Controlled snapshot channel on USB_DM kept the three-track via unchecked and the below-minimum drill spacing visible. A first unit run caught a stray variable in the separate pair inspector. Corrected before installation.",
+  "observations": [
+    "Via (132.5652, 131.4637) mm \u00b7 In1.Cu \u00b7 3V3 after 0.560 mm / In2.Cu \u00b7 GND after 0.582 mm",
+    "Via (132.6489, 126.895) mm \u00b7 In1.Cu \u2194 B.Cu",
+    "In1.Cu \u2192 F.Cu \u00b7 GND after 0.551 mm / In2.Cu \u00b7 GND after 0.551 mm",
+    "B.Cu \u2192 In2.Cu \u00b7 GND after 0.551 mm",
+    "Via (136.275, 125.6869) mm \u00b7 F.Cu \u2194 In1.Cu",
+    "F.Cu \u2192 In1.Cu \u00b7 no fill before branch or end",
+    "In1.Cu \u2192 F.Cu \u00b7 GND after 1.811 mm / In2.Cu \u00b7 GND after 0.550 mm"
+  ],
+  "project": "enkhbold470/probelab",
+  "resolution": "At (136.275,125.6869) the exact clip on the diagonal to In2.Cu starts at 64877/201350 or 550499.599 nm. Native point membership first observed at 550501 nm. Across the half-micrometre boundary the rounded readings differ by 0.001 mm.",
+  "revision": "535cac645eb81ab726189648d1dc41728df02992",
+  "screenshots": {
+    "answer": "f076e4253326421b459111095af40dac4f22502fb9ce89ed1d24a8578812651d",
+    "located": "c50d5baeec12f6f0e319f7c73b8166f859ac752b7f7118873fde2120f010f440"
+  },
+  "source": "dc6d2f75cc03db3644220331701717fb1edefa77",
+  "summary": "Check In1.Cu. Part of the track projects outside stored zone fill. Different zone nets near via (132.5652, 131.4637) mm \u00b7 3V3 and GND. Check return connections. U1_DP_MCU has 2 pads, 8 straight segments, 0 arcs and 3 vias. See findings for all 3 layer and width combinations.",
+  "task": "Development follow-up on two previously unchecked inner arrivals. Same ProbeLab project, 1160 \u00d7 720. Read-only, no PCB edits or AI."
+}
