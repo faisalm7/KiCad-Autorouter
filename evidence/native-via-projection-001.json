@@ -1,0 +1,45 @@
+{
+  "action": "Open app, choose project, Inspect copper snapshot, select trace in the overlapping-item menu, Net details, Show findings and scroll two pages. First targeted the pad location. KiCad offered the trace on the intended net. No manual board correction.",
+  "board": "681f82e9cc13718da961987ab3c10319524e56dee62be57f5590716daab334bc",
+  "edition": "7a90ce60bf2a30933e7f5c2c20a118782687b540b6fd2e84287329c6d24ce927",
+  "elapsed_s": {
+    "launch_to_answer": 58.546,
+    "launch_to_close": 142.108,
+    "worker_and_view": 2.591
+  },
+  "friction": "Automated operator. Includes menu and scrolling investigation. AX scroll value did not move the transcript. Visible scrollbar worked.",
+  "independent": {
+    "centre": [
+      132565200,
+      131463700
+    ],
+    "observed": {
+      "In1.Cu": {
+        "distance_nm": 559939,
+        "label": "3V3",
+        "leg": 1
+      },
+      "In2.Cu": {
+        "distance_nm": 582162.6751706281,
+        "label": "GND",
+        "leg": 2
+      }
+    }
+  },
+  "limits": "Captured centreline projection only, no physical or electrical return-path conclusion. Two inner transitions held. Original project findings and off-centre drills remain. No DRC approval.",
+  "method": "KiCad 10.0.8 loaded the original, read the PCB_TRACK and PCB_VIA endpoints, stepped 1 micrometre then bisected the first observed HitTestFilledArea transition. One turn on the back face. Compared at displayed precision.",
+  "observations": [
+    "Via (132.5652, 131.4637) mm \u00b7 In1.Cu \u00b7 3V3 after 0.560 mm / In2.Cu \u00b7 GND after 0.582 mm",
+    "Via (132.6489, 126.895) mm \u00b7 unchecked. Need one centred front and one back track.",
+    "Via (136.275, 125.6869) mm \u00b7 unchecked. Need one centred front and one back track."
+  ],
+  "project": "enkhbold470/probelab",
+  "revision": "535cac645eb81ab726189648d1dc41728df02992",
+  "screenshots": {
+    "answer": "68882e2397ed9cd6e6ab0caedacdfce871fb04c050604d1dbddfc74b86573f9c",
+    "located": "001fdc75134ab2844cba5f6171c5b3e82b18f9b0e2916fe2a4e43e37ffc381fd"
+  },
+  "source": "0b3178438f55ca57728985eca5098c3be18664e8",
+  "summary": "Check In1.Cu. Part of the track projects outside stored zone fill. Different zone nets near a via. Check the transition and nearby return connections. U1_DP_MCU has 2 pads, 8 straight segments, 0 arcs and 3 vias. See findings for all 3 layer and width combinations.",
+  "task": "Development follow-up on U1_DP_MCU. Same ProbeLab project, 1160 \u00d7 720. Read-only, no PCB edits or AI."
+}

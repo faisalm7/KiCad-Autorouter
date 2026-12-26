@@ -1,5 +1,7 @@
 # Requirements and release gates
 
+[Layer-change review](evidence/native-via-projection-001.json) · Inspect copper snapshot → select a track → Net details. At a centred transition between front and back tracks the installed app reported different adjacent zone nets, verified independently in KiCad. Two inner changes were unchecked. Stored fill can be stale. The result establishes neither a return path nor controlled impedance.
+
 [Compare a part before editing](evidence/native-ac-alternative-001.json) · Installed native conversation. Two loads, same proposed capacitor, unchanged drawing. All 12 nominal samples agreed with independent ngspice at display precision. Four disabled checks retained.
 
 [Native passive branches](evidence/native-live-branches-001.json) · Ask “Trace from J7 pin 1 to J8 pin 1” in a supported open single sheet. Show a pin reaches both series and branch locations. An unrelated edit invalidated locations. Native Undo restored the original capture. Connector pairs are explicit. No inferred source, return or loaded response.

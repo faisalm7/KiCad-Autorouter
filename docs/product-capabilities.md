@@ -1,5 +1,7 @@
 # Copperpath from design brief to delivery
 
+[Layer-change review](../evidence/native-via-projection-001.json) · Inspect copper snapshot → select a track → Net details. At a centred transition between front and back tracks the installed app reported different adjacent zone nets, verified independently in KiCad. Two inner changes were unchecked. Stored fill can be stale. The result establishes neither a return path nor controlled impedance.
+
 [Compare a part before editing](../evidence/native-ac-alternative-001.json) · Installed native conversation. Two loads, same proposed capacitor, unchanged drawing. All 12 nominal samples agreed with independent ngspice at display precision. Four disabled checks retained. Try “Gain J7.1 to J8.1 return J7.2 compare C38 with 82 nF at 15.915 kHz source 8 ohm load 10 kohm” then “What if the load is 100 ohms?” on a supported drawing. Put one comparison before the frequency. Use ohm or kOhm, nF or uF, or uH. The complete passive circuit must already pass the local checks. Review losses, tolerance and ratings separately. Saved comparisons use Look up again, with the complete question.
 
 [Native passive branches](../evidence/native-live-branches-001.json) · Ask “Trace from J7 pin 1 to J8 pin 1” in a supported open single sheet. Show a pin reaches both series and branch locations. An unrelated edit invalidated locations. Native Undo restored the original capture. Connector pairs are explicit. No inferred source, return or loaded response.
