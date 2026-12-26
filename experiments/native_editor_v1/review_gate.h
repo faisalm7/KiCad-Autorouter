@@ -826,6 +826,30 @@ inline std::string DcStripQuestion( const std::string& request )
     return "Estimate DC drop at " + amps + " A and " + sheet + " mOhm/sq";
 }
 
+// Interpret just one new input. The unit is case-sensitive and the original
+// request is validated again before carrying the other input into a fresh read.
+inline std::string RevisedDcStrip( const std::string& previous, const std::string& request )
+{
+    if( request.size() > 96 ) return {};
+    auto value = request;
+    if( value.ends_with( '?' ) || value.ends_with( '.' ) ) value.pop_back();
+    if( value.ends_with( " instead" ) ) value.resize( value.size() - 8 );
+    const auto number = value.find_first_of( "0123456789" );
+    if( !number || number == value.npos || value[number-1] != ' ' ) return {};
+    const auto lead = LocalRequestPhrase( value.substr( 0, number ) );
+    if( lead != "what about" && lead != "what if i use" && lead != "use" && lead != "try" && lead != "and at" )
+        return {};
+    value.erase( 0, number );
+    const auto amps = LengthLimit( value, "", "A" );
+    const auto sheet = LengthLimit( value, "", "mOhm/sq" );
+    if( amps.empty() && sheet.empty() ) return {};
+    const auto prior = DcStripQuestion( previous );
+    const auto join = prior.find( " A and " );
+    if( join == prior.npos ) return {};
+    return DcStripQuestion( amps.empty() ? prior.substr( 0, join + 7 ) + sheet + " mOhm/sq"
+                                         : "Estimate DC drop at " + amps + prior.substr( join ) );
+}
+
 inline std::string TrackQuestion( const std::string& request )
 {
     if( DcStripTopic( request ) ) return DcStripQuestion( request );

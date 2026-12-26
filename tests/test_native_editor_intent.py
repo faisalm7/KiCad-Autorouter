@@ -2829,6 +2829,12 @@ class ControlledAssistantJob(unittest.TestCase):
         self.assertIsNone(answer['command'])
         self.assertFalse(answer['requires_editor_approval'])
         self.assertIn('2 mV drop, 10 mΩ and 0.4 mW',answer['summary'])
+        for revised,expected in (('0.3 A and 0.5 mOhm/sq','3 mV drop, 10 mΩ and 0.9 mW'),
+                                 ('0.3 A and 0.6 mOhm/sq','3.6 mV drop, 12 mΩ and 1.08 mW')):
+            _,again = self.step('inspect','Estimate DC drop at '+revised,snapshot=snapshot)
+            self.assertIn(expected,again['decision']['summary'])
+            self.assertEqual(again['metrics'],result['metrics'])
+            self.assertIsNone(again['decision']['command'])
         self.assertIn('20 squares',str(answer['facts']))
         self.assertIn('return',str(answer['facts']))
         self.assertIn('J1.1',str(answer['facts']))

@@ -101,6 +101,18 @@ int main()
                                 "Could you measure the gap to Tx-?" } )
         assert( IsPcbNetInspectionRequest( prompt ) && TrackQuestion( prompt ) == "Measure spacing to Tx-" );
     assert( TrackQuestion( "Measure spacing to /USB/Lane[1]+" ) == "Measure spacing to /USB/Lane[1]+" );
+    {
+        const std::string first = "Estimate DC drop at 0.2 A and 0.5 mOhm/sq";
+        const auto second = RevisedDcStrip( first, "What about 0.3 A?" );
+        assert( second == "Estimate DC drop at 0.3 A and 0.5 mOhm/sq" );
+        assert( RevisedDcStrip( second, "Use 0.6 mOhm/sq instead." ) == "Estimate DC drop at 0.3 A and 0.6 mOhm/sq" );
+        assert( RevisedDcStrip( second, "What if I use 0.2A?" ) == first );
+        assert( RevisedDcStrip( "Inspect the selected net", "Try 2 A" ).empty() );
+        for( const auto* text : { "Use 0.6 MOhm/sq", "Use 3 mA", "Use -1 A", "Not 2 A", "Do not use 2 A",
+                                  "Use 0.000 A", "Try 2 A then apply", "Try 3 A and 4 mOhm/sq", "Use 5A on VCC",
+                                  "Try 0.0012 A", "Use 1.5", "Try 1.2 a", "Use .1 A", "Try 0.8 A unless 2 A" } )
+            assert( RevisedDcStrip( first, text ).empty() );
+    }
     for( const auto* text : { "Estimate DC drop at 0.2 A and 0.5 mOhm/sq",
                               "What is the voltage drop on this net at 0.2 A and 0.5 mOhm/sq?",
                               "Please estimate voltage drop at 0.2 A and 0.5 mOhm/sq." } )

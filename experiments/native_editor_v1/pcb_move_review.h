@@ -1926,6 +1926,9 @@ public:
         m_changedDocument = true;
         m_previous = nullptr;
         m_previousNet.clear();
+        m_dcTurn = 0;
+        m_dcSelection = nullptr;
+        m_dcMessage.clear();
         m_netReadTurn = 0;
         m_turnNetRead = nullptr;
         ForgetKey( m_privateKey );
@@ -3264,6 +3267,18 @@ private:
             else
                 StartAssistant( true, nullptr, text );
             return;
+        }
+        if( !IsSchematic() && m_dcTurn && m_turn == m_dcTurn && m_thread->IsLatest( m_dcTurn ) )
+        {
+            const auto revised = RevisedDcStrip( m_dcMessage, request );
+            if( !revised.empty() )
+            {
+                if( m_planVisible || !m_hasRouteSelection || !m_dcSelection.is_object() )
+                    ShowEntryNotice( wxS( "Finish any open review, select the same pad or track and ask with both inputs." ) );
+                else
+                    StartAssistant( true, m_dcSelection, text );
+                return;
+            }
         }
         if( !IsSchematic() && DcStripTopic( request ) )
         {
@@ -5172,6 +5187,10 @@ private:
             if( m_currentQuestionTurn && m_turn == m_currentQuestionTurn )
                 m_previous["reply_to_question"] = true;
         }
+        const auto revisedDc = localRead && !IsSchematic() && m_dcTurn && m_dcTurn == m_turn
+                && m_thread->IsLatest( m_dcTurn ) && m_dcSelection.is_object() && m_dcSelection == expectedSelection
+                ? RevisedDcStrip( m_dcMessage, text.ToStdString( wxConvUTF8 ) ) : std::string{};
+        m_dcTurn = 0;
         // Only the immediately preceding visible answer can supply "the width you just showed".
         // A local Net details read is independent of the paid conversation's turn count.
         m_turnNetRead = !localRead && m_netReadTurn && m_turn == m_netReadTurn ? m_netRead : nlohmann::json( nullptr );
@@ -5192,7 +5211,7 @@ private:
             m_peerReceipts.clear();
         }
         m_requiredCopper = nlohmann::json::object();
-        m_displayRequest = text;
+        m_displayRequest = revisedDc.empty() ? text : wxString::FromUTF8( revisedDc );
         m_turn = m_thread->Append( text.Left( 2048 ), m_context );
         m_expectedValue = std::move( valueReview );
         m_valueReviewTurn = m_expectedValue ? m_turn : 0;
@@ -5257,7 +5276,9 @@ private:
             }
             if( !expectedSelection.is_null() && expectedSelection != identity )
             {
-                RefuseTurn( sheetCheck && SheetGainRevision( submitted.ToStdString( wxConvUTF8 ) )
+                RefuseTurn( !revisedDc.empty()
+                                        ? wxS( "The board or selection changed. Ask again with both current and sheet resistance." )
+                                        : sheetCheck && SheetGainRevision( submitted.ToStdString( wxConvUTF8 ) )
                                         ? wxS( "The sheet changed. Repeat the complete gain question with the pins and load." )
                                         : sheetCheck ? wxS( "The drawing or selection changed. Ask again about the selected part or name the reference and pin." )
                                         : wxS( "The selection changed before inspection. Choose Net details for the current pad or track." ) );
@@ -5836,8 +5857,21 @@ private:
                 m_thread->Reply( m_turn, wxS( "Why the route stopped" ), m_understood, m_intentDetails );
             else
             {
-                m_netRead = link;
-                m_netReadTurn = m_turn;
+                const auto& message = dispatched.at( "message" ).get_ref<const std::string&>();
+                if( !localRead || message == PCB_NET_INSPECTION )
+                {
+                    m_netRead = link;
+                    m_netReadTurn = m_turn;
+                }
+                else if( m_command == PCB_NET_INSPECTION && !DcStripQuestion( message ).empty()
+                         && AssistantIdentity( fresh.revision, "pcb.net.inspect", fresh.reference ) == dispatched.at( "identity" ) )
+                {
+                    m_dcSelection = dispatched.at( "identity" );
+                    m_dcMessage = message;
+                    m_dcTurn = m_turn;
+                    m_intentDetails += wxS( "\nKeep this selection and change one input, for example “What about 0.3 A?” "
+                                             "or “Use 0.6 mOhm/sq instead”. The other value stays the same." );
+                }
                 if( localRead && m_command == PCB_NET_INSPECTION && dispatched.at( "message" ) == PCB_NET_INSPECTION )
                 {
                     const auto rules = TrackClassSummary( fresh, decision.at( "parameters" ) );
@@ -6126,6 +6160,9 @@ private:
     CONVERSATION_VIEW::ID m_indicatorTurn = 0, m_currentQuestionTurn = 0;
     CONVERSATION_VIEW::ID m_controlTurn = 0;
     CONVERSATION_VIEW::ID m_partialTurn = 0, m_afterPlacement = 0;
+    CONVERSATION_VIEW::ID m_dcTurn = 0;
+    nlohmann::json      m_dcSelection = nullptr;
+    std::string         m_dcMessage;
     CONVERSATION_VIEW::ID m_netReadTurn = 0;
     struct PAD_READING
     {
