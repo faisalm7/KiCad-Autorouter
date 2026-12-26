@@ -133,6 +133,8 @@ class ComponentReview(unittest.TestCase):
             self.assertIn(expected(1000,10e-9), main[1])
             self.assertIn('No edit',main[2])
             self.assertIn(expected(r,c), main[3])
+            corner = (1/(50+r)+1/10000)/(2*pi*c)
+            self.assertIn(f'→ {corner:.7g} Hz nominal', main[4])
             self.assertEqual(parts,baseline)
         for trial in [('R2','1000','OHMS'),('R2','22','NF'),('C21','0','UF'),('C21','1','UH'),
                       ('C21','-1','NF'),('C2','2','NF'),('C21','0.01','UF')]:
@@ -165,6 +167,9 @@ class ComponentReview(unittest.TestCase):
                 trial,marking,rows = size(edges)
                 seen = 10050 if series else 1050*10000/11050
                 self.assertAlmostEqual(trial[-1][-1],(seen if kind=='L' else 1/seen)/(4000*pi),delta=1e-11)
+                direction,hz = review._trial_corner(trial,'input','output','common',50,10000)
+                self.assertEqual(direction,target)
+                self.assertAlmostEqual(hz,2000,delta=0.01)
                 self.assertIn(target.capitalize(),rows[0])
                 self.assertEqual(device,edges[-1])
                 with self.assertRaisesRegex(ValueError,'cannot make'):

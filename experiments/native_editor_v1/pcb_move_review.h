@@ -142,6 +142,20 @@ inline std::string RouteScopeNetName( const std::string& name )
     return label.ToStdString( wxConvUTF8 );
 }
 
+// The shortcut opens the ordinary settings dialog. It cannot start a
+// preview by itself, carry forward model authority or choose a scope.
+inline bool OfferRoutingDialog( const nlohmann::json& step, const nlohmann::json& identity )
+{
+    if( !identity.contains( "board_work" ) || step.value( "status", "" ) != "answered"
+        || !step.contains( "command" ) || !step.at( "command" ).is_null()
+        || !step.contains( "parameters" ) || step.at( "parameters" ) != nlohmann::json::object()
+        || !step.contains( "route_options" ) || step.at( "route_options" ) != true ) return false;
+    const auto& work = identity.at( "board_work" );
+    return work.is_object() && work.value( "footprint_mode", "" ) == "available"
+           && work.contains( "open_pad_connections" ) && work.at( "open_pad_connections" ).is_number_integer()
+           && work.at( "open_pad_connections" ) > 0;
+}
+
 inline bool HasRoutingChoice( const std::string& request, const PCB_CAPTURE* choice )
 {
     if( request != PCB_AUTO_ROUTE_BACK && !IsOuterRouteRequest( request ) )
@@ -1691,6 +1705,11 @@ public:
     void Invalidate( const wxString& reason = wxS( "The selection or view changed. Check the selection before previewing again." ),
                      bool restoreDraft = true )
     {
+        if( !m_routeAdvice.is_null() )
+        {
+            m_routeAdvice = nullptr;
+            m_thread->RemoveAction( m_turn, CONVERSATION_VIEW::ROUTE_OPTIONS );
+        }
         if( m_routeScopeNotice )
         {
             m_routeScopeNotice = false;
@@ -2158,7 +2177,32 @@ private:
         }
         else if( id == m_turn && !m_pid && IsEnabled() && m_enabled )
         {
-            if( action == CONVERSATION_VIEW::READ_NET && !m_inspectSelection.is_null() )
+            if( action == CONVERSATION_VIEW::ROUTE_OPTIONS && m_finish && m_finish->IsEnabled()
+                && !m_planVisible && m_phase.empty() && m_previous.is_null() && m_thread->IsLatest( id ) )
+            {
+                if( !m_request->IsEmpty() )
+                {
+                    ShowEntryNotice( wxS( "Send or clear your draft before choosing routing settings." ) );
+                    return;
+                }
+                bool current = false;
+                try
+                {
+                    const auto now = m_capture( m_command );
+                    current = now && now->refusal.empty() && !m_routeAdvice.is_null()
+                              && AssistantRecord( *now ).at( "identity" ) == m_routeAdvice;
+                }
+                catch( const std::exception& ) {}
+                if( !current )
+                {
+                    m_routeAdvice = nullptr;
+                    m_thread->RemoveAction( id, CONVERSATION_VIEW::ROUTE_OPTIONS );
+                    ShowEntryNotice( wxS( "The board or selection changed. Ask “What’s next?” again." ) );
+                    return;
+                }
+                ChooseRouteScope();
+            }
+            else if( action == CONVERSATION_VIEW::READ_NET && !m_inspectSelection.is_null() )
                 StartAssistant( true, m_inspectSelection );
             else if( action == CONVERSATION_VIEW::COMPARE_PAD && m_padReading && m_padReading->turn == id
                      && m_padReading->text.heading.empty() && !m_projectFootprints && !m_planVisible )
@@ -4925,13 +4969,14 @@ private:
             const auto question = submitted.ToStdString( wxConvUTF8 );
             const auto gain = SheetGainQuery( question );
             sheetTarget = gain.empty() ? SheetPinQuery( question ) : gain;
-            const auto revisedLoad = SheetLoadRevision( question );
-            if( !revisedLoad.empty() )
+            if( const auto revision = SheetGainRevision( question ) )
             {
                 if( !m_thread->IsLatest( m_electricalTurn ) || m_turn != m_electricalTurn
-                    || m_lastSheet.is_null() || ( sheetTarget = RevisedGain( m_sheetQuestion, revisedLoad ) ).empty() )
+                    || m_lastSheet.is_null() || ( sheetTarget = RevisedGain( m_sheetQuestion, *revision ) ).empty() )
                 {
-                    ShowEntryNotice( wxS( "Start with the pins, frequency and source. Try “Gain J1.1 to J2.1 return J1.2 at 1500 Hz source 50 ohm load 100000 ohm”." ) );
+                    ShowEntryNotice( revision->field == GAIN_FIELD::CUTOFF || revision->field == GAIN_FIELD::PART
+                        ? wxS( "First size the same part. Try “Gain J1.1 to J2.1 return J1.2 size C1 for cutoff at 1.5 kHz source 50 ohm load 100 kohm”." )
+                        : wxS( "Start with the pins, frequency and source. Try “Gain J1.1 to J2.1 return J1.2 at 1500 Hz source 50 ohm load 100000 ohm”." ) );
                     return;
                 }
                 expectedSelection = m_lastSheet;
@@ -5103,7 +5148,7 @@ private:
             }
             if( !expectedSelection.is_null() && expectedSelection != identity )
             {
-                RefuseTurn( sheetCheck && !SheetLoadRevision( submitted.ToStdString( wxConvUTF8 ) ).empty()
+                RefuseTurn( sheetCheck && SheetGainRevision( submitted.ToStdString( wxConvUTF8 ) )
                                         ? wxS( "The sheet changed. Repeat the complete gain question with the pins and load." )
                                         : sheetCheck ? wxS( "The drawing or selection changed. Ask again about the selected part or name the reference and pin." )
                                         : wxS( "The selection changed before inspection. Choose Net details for the current pad or track." ) );
@@ -5227,7 +5272,8 @@ private:
         return result.Trim();
     }
 
-    void RunBoardStep( const nlohmann::json& step, const PCB_CAPTURE& fresh )
+    void RunBoardStep( const nlohmann::json& step, const PCB_CAPTURE& fresh,
+                       const nlohmann::json* localIdentity = nullptr )
     {
         const auto status = step.at( "status" ).get<std::string>();
         const auto& params = step.at( "parameters" );
@@ -5237,9 +5283,17 @@ private:
             if( !step.at( "command" ).is_null() ||
                 ( status != "answered" && status != "unsupported" && status != "clarification" ) )
                 throw std::runtime_error( "unverified PCB decision" );
+            CONVERSATION_VIEW::ACTION_MASK actions = CONVERSATION_VIEW::REVISE;
+            m_routeAdvice = nullptr;
+            if( localIdentity && m_finish && m_previous.is_null() && !m_projectFootprints
+                && OfferRoutingDialog( step, *localIdentity ) )
+            {
+                m_routeAdvice = *localIdentity;
+                actions |= CONVERSATION_VIEW::ROUTE_OPTIONS;
+            }
             m_thread->Reply( m_turn, status == "answered" ? wxS( "Current PCB" ) : status == "unsupported"
                     ? wxS( "Outside current support" ) : wxS( "One detail needed" ), message, m_intentDetails,
-                    CONVERSATION_VIEW::REVISE );
+                    actions );
             UpdateComposer();
             return;
         }
@@ -5345,7 +5399,10 @@ private:
                 m_peerReceipts.emplace_back( std::filesystem::path( m_job.ToStdString( wxConvUTF8 ) ), hash );
                 actions = m_peerLocations.size() == 1 ? CONVERSATION_VIEW::LOCATE_PIN : CONVERSATION_VIEW::CHOOSE_PIN;
             }
-            const auto title = gain ? wxS( "Loaded gain · open sheet" )
+            const bool sizing = gain && ( m_sheetQuestion.find( " size " ) != std::string::npos
+                                          || m_sheetQuestion.find( " estimate " ) != std::string::npos );
+            const auto title = sizing ? wxS( "Cutoff estimate · open sheet" )
+                    : gain ? wxS( "Loaded gain · open sheet" )
                     : m_sheetQuestion.ends_with( ".supplies" ) ? wxS( "Power inputs · open sheet" )
                     : actions && overview ? wxS( "Check these pins · open sheet" )
                     : actions ? wxS( "Pin connections · open sheet" ) : wxS( "Electrical check · open sheet" );
@@ -5461,7 +5518,7 @@ private:
                     throw std::runtime_error( "the PCB task has no current capture" );
                 ReleaseProposal();
                 m_phase.clear();
-                RunBoardStep( value.at( "board_step" ), fresh );
+                RunBoardStep( value.at( "board_step" ), fresh, &dispatched.at( "identity" ) );
                 return;
             }
             if( value.contains( "local_current" ) || value.contains( "local_supply" ) )
@@ -6004,7 +6061,7 @@ private:
     CONVERSATION_VIEW::ID m_turn = 0, m_jobTurn = 0, m_appliedTurn = 0;
     std::function<void()> m_save;
     std::string         m_command, m_sheetQuestion, m_lastPart, m_lastLoad;
-    nlohmann::json      m_lastSheet = nullptr;
+    nlohmann::json      m_lastSheet = nullptr, m_routeAdvice = nullptr;
     wxString            m_context, m_displayRequest, m_target, m_progress, m_details;
     wxString            m_appliedDetails, m_appliedMessage, m_retireTitle, m_retireMessage;
     std::filesystem::path m_savedProject;

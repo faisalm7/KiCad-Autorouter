@@ -1420,7 +1420,7 @@ def _saved_question(text):
             # The live pane folds case. Kilo is unambiguous here, but "m"
             # cannot safely distinguish milli from mega after that handoff.
             num = r'([0-9]{1,10}(?:\.[0-9]{1,4})?) ?(K?)'
-            # Keep the load last. The editor revises just that suffix for
+            # Preserve the named fields. The editor revises just one for
             # a follow-up on the same captured drawing.
             change = rf'(?:COMPARE {ref} (?:WITH )?([0-9]{{1,9}}(?:\.[0-9]{{1,6}})?) ?(K?OHMS?|K?Ω|NF|UF|UH) )?'
             size = rf'(?:SIZE|ESTIMATE) {ref} FOR (?:A )?(?:(LOW[- ]PASS|HIGH[- ]PASS) )?(?:CORNER|CUTOFF) '
@@ -1518,12 +1518,10 @@ def passive_groups(staged, report, closure, erc, question):
         for ref,pin in ends:
             pins[ref][pin] = (net,*functions[ref,pin])
     from .filtered_sheet import scenario_note
-    answer = components.passive_response(index,parts,pins,_verified_roles(index,parts,pins,closure[0]),
-                                         *question[1:])
-    target = question[4] if isinstance(question[-1],components.Cutoff) else None
-    if note := scenario_note(closure[0][staged.name], *question[5:7], target_hz=target):
-        answer[0]['rows'].insert(0,note)
-    return answer
+    def scenario(**frequencies):
+        return scenario_note(closure[0][staged.name], *question[5:7], **frequencies)
+    return components.passive_response(index,parts,pins,_verified_roles(index,parts,pins,closure[0]),
+                                       *question[1:],scenario=scenario)
 
 
 def _erc_contacts(closure, index, focus):

@@ -16,6 +16,23 @@ static nlohmann::json Proposal( int ceiling )
 
 static void CheckSelectedRouteText()
 {
+    const nlohmann::json step{ { "status", "answered" }, { "parameters", nlohmann::json::object() },
+                               { "command", nullptr }, { "route_options", true } };
+    nlohmann::json identity{ { "board_work", { { "footprint_mode", "available" }, { "open_pad_connections", 2 } } } };
+    assert( OfferRoutingDialog( step, identity ) );
+    for( const auto* field : { "route_options", "command", "parameters", "status" } )
+    {
+        auto invalid = step;
+        invalid[field] = "route";
+        assert( !OfferRoutingDialog( invalid, identity ) );
+    }
+    identity["board_work"]["open_pad_connections"] = 0;
+    assert( !OfferRoutingDialog( step, identity ) );
+    identity["board_work"]["open_pad_connections"] = nullptr;
+    assert( !OfferRoutingDialog( step, identity ) );
+    identity["board_work"]["open_pad_connections"] = 1;
+    identity["board_work"]["footprint_mode"] = "repair";
+    assert( !OfferRoutingDialog( step, identity ) );
     ROUTE route{};
     route.combined = true;
     route.affectedNets = { "/SIG" };

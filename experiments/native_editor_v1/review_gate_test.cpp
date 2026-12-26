@@ -14,10 +14,28 @@ int main()
     assert( IsSheetCheck( gainQuestion ) && SheetGainQuery( gainQuestion ) == response );
     assert( SheetQuestionReference( "Check sheet " + response ).empty() );
     const std::string revision = "What if I use a load of 4700 ohms?";
-    assert( IsSheetCheck( revision ) && SheetLoadRevision( revision ) == "4700 ohms" );
-    assert( RevisedGain( "Check sheet " + response, SheetLoadRevision( revision ) )
+    const auto revise = []( const std::string& old, const std::string& message ) {
+        assert( IsSheetCheck( message ) );
+        return RevisedGain( "Check sheet " + old, SheetGainRevision( message ).value() );
+    };
+    assert( revise( response, revision )
             == "gain from j7.1 to j8.1 return j7.2 at 1500 hz source 220 ohms load 4700 ohms" );
-    assert( RevisedGain( "Check sheet J7.1 vs J7.2 load 4.7kΩ", "4700 ohms" ).empty() );
+    assert( revise( "J7.1 vs J7.2 load 4.7kΩ", revision ).empty() );
+    assert( revise( response, "What if the cutoff is 2 kHz?" ).empty() );
+    assert( revise( response, "What if the frequency is 2 kHz?" )
+            == "gain from j7.1 to j8.1 return j7.2 at 2 khz source 220 ohms load 8200 ohms" );
+    const std::string sizing = "gain j1.1 to j2.1 return j1.2 size c1 for low-pass cutoff at 2 khz source 50 ohm load 100 kohm";
+    const auto inside = revise( sizing, "What if the cutoff is 1.5 kHz?" );
+    assert( inside == "gain j1.1 to j2.1 return j1.2 size c1 for low-pass cutoff at 1.5 khz source 50 ohm load 100 kohm" );
+    const auto drive = revise( inside, "What if the source resistance is 200 ohm?" );
+    assert( drive == "gain j1.1 to j2.1 return j1.2 size c1 for low-pass cutoff at 1.5 khz source 200 ohm load 100 kohm" );
+    assert( revise( drive, "What if C1 were 39 nF?" )
+            == "gain j1.1 to j2.1 return j1.2 compare c1 with 39 nf at 1.5 khz source 200 ohm load 100 kohm" );
+    assert( revise( drive, "What if C10 were 39 nF?" ).empty() );
+    assert( revise( drive, "What if the frequency is 800 Hz?" ).empty() );
+    assert( revise( drive, "What if the source is 20 ohm load 20 ohm?" ).empty() );
+    assert( revise( drive, "What if the cutoff is 2 kHz and apply?" ).empty() );
+    assert( !SheetGainRevision( "Don't change the cutoff to 2 kHz" ) );
     assert( SheetLoad( revision ).resistance.empty() && !IsSheetCheck( "Don't check gain on J7.1" ) );
 
     for( const auto* request : { "How wide are the tracks on this net?", "Which layers does the selected net use?",

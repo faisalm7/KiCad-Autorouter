@@ -561,28 +561,81 @@ inline std::string SheetGainQuery( const std::string& request )
     return text.starts_with( "gain " ) ? text : std::string();
 }
 
-inline std::string SheetLoadRevision( const std::string& request )
+enum class GAIN_FIELD { LOAD, SOURCE, CUTOFF, FREQUENCY, PART };
+struct GAIN_REVISION
+{
+    GAIN_FIELD field;
+    std::string value;
+    std::string reference;
+};
+
+inline std::optional<GAIN_REVISION> SheetGainRevision( const std::string& request )
 {
     if( request.size() > 128 ) return {};
     const auto text = LocalRequestPhrase( request );
-    for( const std::string_view lead : { "what if the load is ", "what if i use a load of " } )
-        if( text.starts_with( lead ) ) return text.substr( lead.size() );
+    using LEAD = std::pair<std::string_view, GAIN_FIELD>;
+    for( const auto& [lead, field] : {
+            LEAD{ "what if the load is ", GAIN_FIELD::LOAD },
+            LEAD{ "what if i use a load of ", GAIN_FIELD::LOAD },
+            LEAD{ "what if the source is ", GAIN_FIELD::SOURCE },
+            LEAD{ "what if the source resistance is ", GAIN_FIELD::SOURCE },
+            LEAD{ "what if the cutoff is ", GAIN_FIELD::CUTOFF },
+            LEAD{ "what if the frequency is ", GAIN_FIELD::FREQUENCY } } )
+        if( text.starts_with( lead ) ) return GAIN_REVISION{ field, text.substr( lead.size() ), {} };
+
+    // Compare a specific part only when the last question actually sized it.
+    if( text.starts_with( "what if " ) && ( text[8] == 'c' || text[8] == 'l' ) )
+    {
+        const auto end = text.find_first_not_of( "0123456789", 9 );
+        if( end > 9 && end <= 15 && text.compare( end, 6, " were " ) == 0 )
+            return GAIN_REVISION{ GAIN_FIELD::PART, text.substr( end + 6 ), text.substr( 8, end - 8 ) };
+    }
     return {};
 }
 
-inline std::string RevisedGain( const std::string& checked, const std::string& load )
+inline std::string RevisedGain( const std::string& checked, const GAIN_REVISION& revision )
 {
-    const auto split = checked.rfind( " load " );
-    if( !checked.starts_with( "Check sheet gain " ) || split == std::string::npos || load.empty() )
-        return {};
-    auto question = checked.substr( std::string( SHEET_CHECK ).size() + 1, split + 6 - std::string( SHEET_CHECK ).size() - 1 ) + load;
+    if( !checked.starts_with( "Check sheet gain " ) || revision.value.empty() ) return {};
+    auto question = checked.substr( std::string( SHEET_CHECK ).size() + 1 );
+    const auto load = question.rfind( " load " );
+    const auto source = question.rfind( " source " );
+    const auto at = question.rfind( " at " );
+    if( !( at < source && source < load && load < question.size() ) ) return {};
+
+    // Replace one quantity only. The worker must still parse the complete
+    // question, check the units and recompute on the same document.
+    const auto& value = revision.value;
+    const auto unit = value.find_first_not_of( "0123456789." );
+    if( !unit || unit == value.npos || value.find( ' ', unit + 1 ) != value.npos ) return {};
+    const auto size = question.find( " size " );
+    const auto estimate = question.find( " estimate " );
+    const bool sizing = std::min( size, estimate ) < at;
+    switch( revision.field )
+    {
+    case GAIN_FIELD::LOAD: question.replace( load + 6, question.npos, value ); break;
+    case GAIN_FIELD::SOURCE: question.replace( source + 8, load - source - 8, value ); break;
+    case GAIN_FIELD::CUTOFF:
+    case GAIN_FIELD::FREQUENCY:
+        if( sizing != ( revision.field == GAIN_FIELD::CUTOFF ) ) return {};
+        question.replace( at + 4, source - at - 4, value );
+        break;
+    case GAIN_FIELD::PART:
+    {
+        if( !sizing || revision.reference.empty() ) return {};
+        const auto start = std::min( size, estimate );
+        const auto ref = start + ( start == size ? 6 : 10 );
+        if( !question.substr( ref ).starts_with( revision.reference + " for " ) ) return {};
+        question.replace( start, at - start, " compare " + revision.reference + " with " + value );
+        break;
+    }
+    }
     return question.size() <= 128 ? question : std::string();
 }
 
 inline bool IsSheetCheck( const std::string& request )
 {
     if( request.size() > 128 ) return false;
-    if( !SheetGainQuery( request ).empty() || !SheetLoadRevision( request ).empty() ) return true;
+    if( !SheetGainQuery( request ).empty() || SheetGainRevision( request ) ) return true;
     if( !SettingFollowup( request ).empty() || !SheetDriverQuery( request ).empty() ) return true;
     if( !SheetSubjectFollowup( request ).empty() ) return true;
     if( !SheetLoad( request ).resistance.empty() ) return true;

@@ -31,6 +31,8 @@ class FilterSelection(unittest.TestCase):
         for source,load in [(10,100000),(50,1000000)]:
             self.assertIn('separate checks',sheet.scenario_note(root,source,load))
         self.assertIn('source 10–50 Ω, load 100000–1000000 Ω',sheet.scenario_note(root,220,4700))
+        self.assertIn('proposed corner 1288 Hz versus pole',sheet.scenario_note(root,50,100000,trial_hz=1288))
+        self.assertNotIn('proposed corner',sheet.scenario_note(root,50,100000,trial_hz=BRIEF.pole_min_hz))
         self.assertIn('target 2000 Hz versus pole',sheet.scenario_note(root,50,100000,target_hz=2000))
         self.assertNotIn('target',sheet.scenario_note(root,50,100000,target_hz=BRIEF.pole_max_hz))
         self.assertNotIn('source',sheet.scenario_note(root,50,99999))

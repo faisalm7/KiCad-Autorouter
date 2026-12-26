@@ -2097,7 +2097,7 @@ def board_guidance(facts, suggestion):
             return observation + ' Choose Auto-place to check the new parts and their distances to existing pads before routing.'
         return observation + ' Next, choose Auto-place to identify fixed anchors and a movement region for the reviewed footprints.'
     if suggestion['operation'] == AUTO_ROUTE:
-        return observation + ' Next, choose Auto-route to review front-layer additions. Every existing track and footprint is protected.'
+        return observation + ' Next, choose Auto-route to check available layers and routing scope. Existing tracks and footprints stay in place.'
     if suggestion['operation'] == FABRICATION_REVIEW:
         return observation + ' Choose Review fabrication files to check the Gerbers, drill files and bill of materials locally.'
     if facts['board_work']['open_pad_connections'] is None:

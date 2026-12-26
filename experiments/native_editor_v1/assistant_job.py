@@ -870,6 +870,7 @@ def _run(job, config, document, lane, worker_python, *, stock_cli):
         if 'allow_interpretation' in request:
             message = request['message']
             task = native_action.board_task(message)
+            readiness = task == {'operation':native_intent.BOARD_WORK}
             if task is None and not request['allow_interpretation']:
                 goal = native_intent.next_board_task(message, context)
                 if goal and goal['operation'] == native_intent.FABRICATION_REVIEW:
@@ -898,6 +899,7 @@ def _run(job, config, document, lane, worker_python, *, stock_cli):
             elif (advice := native_intent.local_board_advice(
                     message, context, continuing=request['previous'] is not None)) is not None:
                 step = advice
+                readiness = True
             elif native_intent.PCB_MOVE in context['offered']:
                 try:
                     native_action.local_intent(message, selected['name'])
@@ -945,6 +947,11 @@ def _run(job, config, document, lane, worker_python, *, stock_cli):
                         step = dict(status='clarification',summary=warning,parameters={},command=None)
                     elif warning:
                         step['summary'] = warning
+                    elif (inspect and readiness and request['previous'] is None
+                          and context['board_work']['open_pad_connections']):
+                        # Navigation only. No command, layer, width or approval
+                        # can be supplied by a status answer.
+                        step['route_options'] = True
                 return publish(dict(result, provider='local', board_step=step,
                                     metrics=dict(request_count=0,cost_nano_usd=0,transport='local')))
         hold = None if phase == 'inspect' else native_intent.requested_reference_hold(

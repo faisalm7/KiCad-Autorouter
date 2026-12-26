@@ -251,12 +251,12 @@ def _trial_value(change, kind):
     raise ValueError(f'The units do not match {ref}. Use ohm or kOhm for R, nF or uF for C, and uH for L.')
 
 
-def passive_response(index, parts, pins, roles, drive, output, common, hz, source, load, change=None):
+def passive_response(index, parts, pins, roles, drive, output, common, hz, source, load, change=None, *, scenario=None):
     """Closed, fully accounted sheet only. Never interpret arbitrary SPICE models or labels."""
     if (not index['complete_drawing']
             or not 1 <= len(parts) <= 32 or set(parts) != set(index['components']) or set(parts) != set(pins)):
         raise ValueError('Use one fully resolved sheet with up to 32 parts, including connectors.')
-    return _nominal_response(index['nets'],parts,pins,roles,drive,output,common,hz,source,load,change)
+    return _nominal_response(index['nets'],parts,pins,roles,drive,output,common,hz,source,load,change,scenario=scenario)
 
 
 @dataclass(frozen=True)
@@ -265,8 +265,8 @@ class Cutoff:
     response: str
 
 
-def _loaded_corner(edges, position, drive, output, common, source, load, hz, task):
-    """Size a single reactive element only where the zero is structural.
+def _corner_network(edges, position, drive, output, common, source, load):
+    """Identify a first-order response only where the zero is structural.
 
     A series element must cut every non-return path when open. A shunt
     must cut every such path when shorted. A shelf also has a pole but
@@ -289,16 +289,36 @@ def _loaded_corner(edges, position, drive, output, common, source, load, hz, tas
     if output in reached:
         raise ValueError('A parallel signal path remains. A single pole may not be the cutoff. Check the frequency response in KiCad.')
     direction = 'low-pass' if (kind=='C') == shunt else 'high-pass'
-    if task.response and task.response!=direction:
-        raise ValueError(f'This connection is {direction}. Changing only the value cannot make it {task.response}.')
-
     # Kill the ideal voltage source, keep its impedance and the load.
     resistors.extend([(drive,common,Fraction(str(source))), (output,common,Fraction(str(load)))])
     try:
         _,seen = _resistive_port(resistors,a,{b})
     except ValueError as error:
         raise ValueError('Cannot verify resistance across this part. Use a connected network with at most ten resistors.') from error
-    r = float(seen)
+    return direction, float(seen)
+
+
+def _confirm_corner(trial, drive, output, common, source, load, direction, checked):
+    def ratio(f):
+        return _ac_ratio(trial,drive,output,common,source,load,f)
+    middle = ratio(checked)
+    # A one-pole response must follow the same complex law on both
+    # sides. Compare against the independent loaded nodal calculation.
+    low = direction == 'low-pass'
+    gain = 2*middle.real
+    for multiple in (0.1,1,10):
+        expected = gain*(1 if low else 1j*multiple)/(1+1j*multiple)
+        if gain<=0 or abs(ratio(checked*multiple)-expected) > abs(expected)*1e-7:
+            raise ValueError('The full path did not confirm this corner. Review the circuit in the simulator.')
+    return gain
+
+
+def _loaded_corner(edges, position, drive, output, common, source, load, hz, task):
+    a,b,kind,value = edges[position]
+    direction,r = _corner_network(edges,position,drive,output,common,source,load)
+    if task.response and task.response!=direction:
+        raise ValueError(f'This connection is {direction}. Changing only the value cannot make it {task.response}.')
+
     factor = 1/r if kind=='C' else r
     target = factor/(2*pi*hz)
     pole = factor/(2*pi*value)
@@ -313,17 +333,7 @@ def _loaded_corner(edges, position, drive, output, common, source, load, hz, tas
         raise ValueError('The suggested marking is too coarse for this target. Check the component scale.')
     trial = edges.copy()
     trial[position] = (a,b,kind,actual)
-    def ratio(f):
-        return _ac_ratio(trial,drive,output,common,source,load,f)
-    middle = ratio(checked)
-    # A one-pole response must follow the same complex law on both
-    # sides. Compare against the independent loaded nodal calculation.
-    low = direction == 'low-pass'
-    gain = 2*middle.real
-    for multiple in (0.1,1,10):
-        expected = gain*(1 if low else 1j*multiple)/(1+1j*multiple)
-        if gain<=0 or abs(ratio(checked*multiple)-expected) > abs(expected)*1e-7:
-            raise ValueError('The full path did not confirm this corner. Review the circuit in the simulator.')
+    gain = _confirm_corner(trial,drive,output,common,source,load,direction,checked)
     return trial, f'{marking} {unit}', [
         f'{direction.capitalize()} · drawing corner {pole:.6g} Hz → {checked:.7g} Hz nominal.',
         f'With source and load attached, {task.reference} sees {r:.6g} Ω. '
@@ -332,7 +342,19 @@ def _loaded_corner(edges, position, drive, output, common, source, load, hz, tas
         'Ideal target only. Check a real part’s tolerance, losses, rating and availability before editing.']
 
 
-def _nominal_response(nets, parts, pins, roles, drive, output, common, hz, source, load, change=None):
+def _trial_corner(circuit, drive, output, common, source, load):
+    storage = [i for i,edge in enumerate(circuit) if edge[2] != 'R']
+    if len(storage) != 1:
+        raise ValueError('Not a single storage element.')
+    i, = storage
+    direction,r = _corner_network(circuit,i,drive,output,common,source,load)
+    _,_,kind,value = circuit[i]
+    hz = (1/r if kind == 'C' else r)/(2*pi*value)
+    _confirm_corner(circuit,drive,output,common,source,load,direction,hz)
+    return direction,hz
+
+
+def _nominal_response(nets, parts, pins, roles, drive, output, common, hz, source, load, change=None, *, scenario=None):
     """Caller verifies either a complete drawing or an explicitly isolated two-port."""
     import cmath
     import math
@@ -397,6 +419,7 @@ def _nominal_response(nets, parts, pins, roles, drive, output, common, hz, sourc
                 f'   ·   {math.degrees(cmath.phase(ratio)):+.1f}°')
     caution = (['Ideal inductors. Resonance can raise voltage without power gain. Check losses and ratings.']
                if any(kind == 'L' for _,_,kind,_ in edges) else [])
+    trial_hz = None
     results = [sample(hz)]
     sides = [sample(hz/10),sample(hz*10)]
     if change:
@@ -412,8 +435,19 @@ def _nominal_response(nets, parts, pins, roles, drive, output, common, hz, sourc
             proposed = edges.copy()
             proposed[position] = replacement
             label = f'What if {part} were {after}? No edit.'
+            # Distinguish the frequency being sampled from the corner that
+            # would actually result from the suggested component.
+            try:
+                _,original = _trial_corner(edges,start,stop,zero,source,load)
+                direction,trial_hz = _trial_corner(proposed,start,stop,zero,source,load)
+            except ValueError:
+                notes.append('Gain samples only. A single cutoff was not verified.')
+            else:
+                notes.append(f'{direction.capitalize()} · drawing corner {original:.6g} Hz → {trial_hz:.7g} Hz nominal.')
         results = [f'Drawing · {before}', results[0], label, sample(hz,proposed), *notes]
         sides = [before,*sides,f'{part} {after}',sample(hz/10,proposed),sample(hz*10,proposed)]
+    if scenario and (note := scenario(target_hz=hz if size else None, trial_hz=trial_hz)):
+        results.insert(0,note)
     return [group(f"Loaded gain at {hz:.10g} Hz", 'Nominal AC',
                   [*results, f"Drive {'.'.join(drive)} through {source:.10g} Ω   ·   Load {'.'.join(output)} with {load:.10g} Ω",
                    f"Both use {'.'.join(common)} as return. Gain is relative to the unloaded source voltage.", *caution]),
