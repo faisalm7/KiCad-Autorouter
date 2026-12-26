@@ -12,6 +12,7 @@ from collections import Counter, defaultdict
 from dataclasses import dataclass, replace
 from heapq import heappop, heappush
 from itertools import combinations, islice, permutations, product
+from math import isqrt
 from pathlib import Path
 import os
 import re
@@ -442,14 +443,66 @@ def _straight_outline(rows, gap):
 @dataclass(frozen=True)
 class ViaEnd:
     via: str
-    track: str
+    tracks: tuple[str, ...]  # ordered from the attached pad to the via
     attached: str
     target: str
     layer: str
 
 
+def _escape_chain(pad, via, tracks):
+    """Prove an unbranched retained run, regardless of file order or track direction."""
+    start, tip = pad.points[0], via.points[0]
+    links = defaultdict(list)
+    for uid, track in tracks.items():
+        if track.layers != pad.layers:
+            return ()
+        a, b = track.points
+        links[a].append((uid, b))
+        links[b].append((uid, a))
+    path, seen, point = [], {start}, start
+    while point != tip:
+        choices = [(uid, q) for uid, q in links[point] if not path or uid != path[-1]]
+        if len(choices) != 1:
+            return ()
+        uid, point = choices[0]
+        if point in seen:
+            return ()
+        seen.add(point)
+        path.append(uid)
+    if len(path) != len(tracks):
+        return ()  # branch at the via, loop or island
+    # A graph walk alone misses crossings in the middle of segments. Require
+    # physical separation except at adjacent joints. Refuse folding back.
+    ordered = [tracks[uid] for uid in path]
+    for i, track in enumerate(ordered):
+        for j, other in enumerate(ordered[:i]):
+            if j == i-1:
+                joint, = set(track.points) & set(other.points)
+                a, = set(track.points) - {joint}
+                b, = set(other.points) - {joint}
+                if sum((x-z)*(y-z) for x,y,z in zip(a,b,joint)) > 0:
+                    return ()
+            elif _too_close(*track.points, *other.points, (track.width+other.width+1)//2, inclusive=True):
+                return ()
+    if len(path) > 1:
+        if sum((a-b)**2 for a,b in zip(start,tip)) <= (pad.pad_radius+via.pad_radius)**2:
+            return ()  # A second contact directly between the land and barrel is ambiguous.
+        # Distance to the centre alone cannot exclude re-entry into a long
+        # rectangular pad. Near either land, require outward motion on BOTH
+        # axes. Later segments must clear the entire enclosing circle.
+        for end, chain in ((pad, ordered), (via, ordered[::-1])):
+            origin, = end.points
+            joint, = set(chain[0].points) & set(chain[1].points)
+            p, = set(chain[1].points) - {joint}
+            for i, track in enumerate(chain[1:], 1):
+                if route._within_track_radius(origin, track, end.pad_radius+(track.width+1)//2):
+                    if i > 1 or any((x-z)*(y-x) < 0 for x,y,z in zip(joint,p,origin)):
+                        return ()
+    return tuple(path)
+
+
 def _via_ends(groups, objects):
-    """A single retained pad-to-via track can expose one pad on the opposite face."""
+    """A retained pad-to-via run can expose one pad on the opposite face."""
     result = {}
     for net, parts in groups.items():
         if len(parts) != 2 or any(len(g) != 1 for g in parts):
@@ -457,18 +510,21 @@ def _via_ends(groups, objects):
         ends = {g[0]: objects[g[0]] for g in parts}
         if {p.layers for p in ends.values()} != {frozenset({'F.Cu'}),frozenset({'B.Cu'})}:
             continue
-        copper = {o.kind:uid for uid,o in objects.items() if o.net == net and o.kind != 'pad'}
-        if (copper.keys() != {'track','via'} or sum(o.net == net for o in objects.values()) != 4):
+        copper = {uid:o for uid,o in objects.items() if o.net == net}
+        vias = [uid for uid,o in copper.items() if o.kind == 'via']
+        tracks = {uid:o for uid,o in copper.items() if o.kind == 'track'}
+        if len(vias) != 1 or not tracks or len(copper) != len(tracks)+3:
             continue
-        via, track = objects[copper['via']], objects[copper['track']]
-        tip = via.points[0]
-        if not {'F.Cu','B.Cu'} <= via.layers or len({tip, *(p.points[0] for p in ends.values())}) != 3:
+        vid, = vias
+        via = copper[vid]
+        if not {'F.Cu','B.Cu'} <= via.layers or len({via.points[0], *(p.points[0] for p in ends.values())}) != 3:
             continue
         for attached, pad in ends.items():
-            if track.layers == pad.layers and set(track.points) == {tip, pad.points[0]}:
+            path = _escape_chain(pad, via, tracks)
+            if path:
                 target, = ends.keys() - {attached}
                 layer, = ends[target].layers
-                result[net] = ViaEnd(copper['via'], copper['track'], attached, target, layer)
+                result[net] = ViaEnd(vid, path, attached, target, layer)
     return result
 
 
@@ -480,9 +536,10 @@ def _verified_via_warnings(report, exits, objects):
         warnings = [r for r in report['violations'] if r['type'] == 'via_dangling'
                     and any(i['uuid'] == end.via for i in r['items'])]
         gaps = [r for r in report['unconnected_items'] if any(i['uuid'] == end.target for i in r['items'])]
+        contacts = {end.attached, end.via, *end.tracks}
         if (len(warnings) != 1 or len(gaps) != 1 or len(warnings[0]['items']) != 1
-                or {i['uuid'] for i in gaps[0]['items']} - {end.target} not in
-                    ({end.attached}, {end.track}, {end.via})):
+                or len(gaps[0]['items']) != 2
+                or len(contacts.intersection(i['uuid'] for i in gaps[0]['items'])) != 1):
             raise REFUSE(f'KiCad must identify one open connection and one single-layer via warning on {net}.')
         warning = warnings[0]
         item, = warning['items']
@@ -513,6 +570,10 @@ def _routing_faces(groups, objects):
             # Surface terminals on both faces may share one existing plated pin.
             # No hidden group joins or old track/via may stand in for this pin.
             lands = [frozenset(objects[g[0]].layers & {'F.Cu','B.Cu'}) for g in parts if len(g) == 1]
+            if any(obj.net == net and obj.kind == 'via' for obj in objects.values()):
+                raise REFUSE(f'{net} needs a layer change. To finish at an existing via, check for one unbranched '
+                             'run from a pad centre to a single through via and a free opposite pad. '
+                             'Review the remaining copper in KiCad. No holes were added.')
             if (len(lands) != len(parts) or not all(lands) or {'F.Cu','B.Cu'} not in lands
                     or any(o.net == net and o.kind != 'pad' for o in objects.values())):
                 raise REFUSE(f'{net} needs a layer change. Joining both faces requires at least one plated pin and '
@@ -588,14 +649,16 @@ def _geometry(board, project, ctx, *, outline=None, outer=False):
                 if '*.Cu' not in pad_layers or len(drill) != 2 or route._nm(drill[1]) <= 0:
                     raise REFUSE('Routing needs ordinary plated holes with copper lands on both sides.')
                 lands = layers
-            objects[uid] = replace(objects[uid], points=(center,), layers=lands)
+            w, h = route._xy(sx.one(pad, 'size'))
+            objects[uid] = replace(objects[uid], points=(center,), layers=lands,
+                                   pad_radius=(isqrt(w*w+h*h)+2)//2)
             if side in lands:
                 obstacles.append(Obstacle(box, uid, objects[uid].net))
     for via in vias:
         uid = route.pcb._value(via, 'uuid')
         center, diameter, drill = _through_via(via)
         radius = half + max((diameter + 1) // 2 + gap, (drill + 1) // 2 + hole)
-        objects[uid] = replace(objects[uid], points=(center,), layers=layers)
+        objects[uid] = replace(objects[uid], points=(center,), layers=layers, pad_radius=(diameter+1)//2)
         # Only the verified endpoint of a retained pad escape can bypass this wall.
         obstacles.append(Obstacle(route._box(center, center, radius), uid, objects[uid].net))
     for track in tracks:
@@ -1542,18 +1605,22 @@ def _same_escape_contact(old, new, source, after, before, groups, objects):
     # _verify_reports already checked every position, net, warning and partition count.
     net = objects[a['uuid']].net
     end = _via_ends(groups, objects).get(net)
-    if end is None or {a['uuid'], b['uuid']} != {end.attached, end.track}:
+    # The pad/track reporting alias was verified for one retained segment only.
+    if end is None or len(end.tracks) != 1:
+        return False
+    uid, = end.tracks
+    if {a['uuid'], b['uuid']} != {end.attached, uid}:
         return False
     if not any(i['uuid'] == end.target for i in old['items']):
         return False
     for report in (source, after):
         _verified_via_warnings(report, {net:end}, objects)
-    layer, = objects[end.track].layers
+    layer, = objects[uid].layers
     aliases = route._retained_airwire_aliases(before, layer, [old, new], objects, both_faces=True)
-    if end.track not in aliases:
+    if uid not in aliases:
         return False
-    start, description, pad = aliases[end.track]
-    track = a if a['uuid'] == end.track else b
+    start, description, pad = aliases[uid]
+    track = a if a['uuid'] == uid else b
     return (pad['uuid'] == end.attached and start == objects[end.attached].points[0]
             and track['description'] == description and route._reported_position(track) == start)
 
@@ -2125,6 +2192,8 @@ def check_route(job, project_files, board_name, captured, saved_pcb, request, *,
             for net, end in sorted(exits.items()):
                 x, y = objects[end.via].points[0]
                 findings['details'] += f'\n{net} · {route._mm(x)}, {route._mm(y)} mm · add on {end.layer}'
+                if len(end.tracks) > 1:
+                    findings['details'] += f' · keep all {len(end.tracks)} segments to this via'
         if shared:
             labels = [_bridge_label(board, segments, objects, net) for net in shared]
             findings['summary'] += '\nFront and back would meet through existing pins · ' + ', '.join(labels) + '. No new holes.'

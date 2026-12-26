@@ -2,6 +2,7 @@
 from __future__ import annotations
 
 from copy import deepcopy
+from dataclasses import replace
 from pathlib import Path
 import unittest
 from unittest.mock import patch
@@ -561,6 +562,55 @@ class CombinedRouteTest(unittest.TestCase):
                 self.assertIn([x*1000000,4000000], [s[k] for s in tracks if s['net']=='A' for k in ('start','end')])
                 with self.assertRaisesRegex(batch.REFUSE,'cancelled'):
                     exercise.solve_outer(lambda:False)
+
+    def test_continue_a_bent_escape_in_file_independent_order(self):
+        for side, other, x, target in [('F.Cu', 'B.Cu', 2, 2), ('B.Cu', 'F.Cu', 9, 1)]:
+            with self.subTest(side=side):
+                case = CombinedRouteTest()
+                case.setUp()
+                case.via_escape(side)
+                old = case.board.pop()
+                sexpr.one(old, 'end')[1:] = [str(x+1), '3']
+                case.board.extend([old, sexpr.parse(
+                    f'(segment (start {x} 2) (end {x+1} 3) (width 0.2) (layer "{side}") (net "A") (uuid "{uid(22)}"))')])
+                before = deepcopy(case.board)
+                geom, (tracks, links, groups, copper, _) = case.solve_outer()
+                self.assertEqual(case.board, before)
+                self.assertEqual(groups['A'], [[uid(1),uid(2)]])
+                self.assertEqual({s['layer'] for s in tracks if s['net']=='A'}, {other})
+                self.assertTrue(all(copper[k] == v for k, v in geom[0].items()))
+                exits = batch._via_ends(geom[2],geom[0])
+                self.assertEqual(exits['A'].tracks, (uid(22),uid(21)))
+                for endpoint in (21,22):
+                    witness = finding(endpoint, target, {**case.positions,21:(x,4),22:(x,2)})
+                    source = dict(case.source, unconnected_items=[witness, case.b])
+                    batch._report(source, geom[2], geom[0])
+                    self.assertEqual(batch._verified_via_warnings(source, exits, geom[0]), source['violations'])
+                with self.assertRaisesRegex(batch.REFUSE, 'cancelled'):
+                    case.solve_outer(lambda: False)
+
+    def test_via_run_needs_unique_physical_connections(self):
+        self.via_escape()
+        geom, _ = self.solve_outer()
+        pad, via, track = (geom[0][uid(i)] for i in (1,20,21))
+        def chain(points, radius=0.5, extra=()):
+            def nm(p):
+                return tuple(round(x*1e6) for x in p)
+            spans = list(zip(points, points[1:])) + list(extra)
+            lines = {str(i): replace(track, points=(nm(a), nm(b))) for i,(a,b) in enumerate(spans)}
+            return batch._escape_chain(replace(pad, points=(nm(points[0]),), pad_radius=round(radius*1e6)),
+                                       replace(via, points=(nm(points[-1]),)), lines)
+        valid = [(0,0),(0,2),(2,2),(2,4)]
+        self.assertEqual(chain(valid), ('0','1','2'))
+        for extra in [((0,2),(-2,2)), ((2,4),(3,4)), ((3,4),(3,5)), ((2,2),(0,2))]:
+            self.assertFalse(chain(valid, extra=[extra]))
+        for run in [[(0,0),(0,2),(0,1)], [(0,0),(0,2),(2,2),(2,1),(-1,1)],
+                    [(0,0),(0,2),(2,2),(2,1),(0.15,1)], [*valid,(0,2)]]:
+            self.assertFalse(chain(run))
+        # A radial test alone misses re-entry on a rectangular pad and a
+        # direct overlap of the via land with the pad.
+        self.assertFalse(chain([(0,0),(1,1),(3,-1)], radius=2.062))
+        self.assertFalse(chain([(0,0),(1,0.8),(1.9,0.8)], radius=2.062))
 
     def test_joint_shortcut_needs_positive_review_with_current_state(self):
         self.via_escape('F.Cu')
