@@ -196,11 +196,14 @@ def assembly_review(index, tree, baseline):
         return 'Check the assembly variant and footprint fields in KiCad.', []
 
     conflicts, fields, partial, positions, symbol_only, values = [], [], [], [], [], []
+    unlinked = []
     ordering = defaultdict(list)
     for ref in sorted(exported):
         source = exported[ref]
         _, board = actual.get(ref, (None, None))
         if not source or not board or any(source[k] != board[k] for k in ('path','package')):
+            if source and board and source['path'] and not board['path']:
+                unlinked.append(ref)
             partial.append(ref)
             continue
         left, right = source.get('order_fields'), board.get('order_fields')
@@ -265,6 +268,13 @@ def assembly_review(index, tree, baseline):
                   for item in anonymous.values())
     if unnamed:
         rows.append(f'{unnamed} unnamed footprints may produce blank references in the placement file. Check the CSV.')
+    if unlinked:
+        issue = (f'{len(unlinked)} footprints have no schematic path' if len(unlinked)>1
+                 else f'{unlinked[0]} has no schematic path')
+        prompt = issue+'. Ask “Check schematic links”.'
+        rows.append(prompt)
+        if not headline:
+            headline = prompt
     if partial:
         noun = 'reference' if len(partial) == 1 else 'references'
         rows.append(f'Assembly comparison incomplete for {len(partial)} {noun}. Check ' + ', '.join(partial[:4]) + '.')
@@ -308,7 +318,67 @@ def position_review(index, tree, baseline):
     return heading, rows
 
 
-def sheet_review(sources, root_name, tree, baseline):
+def _unlinked_labels(index, trees, pages, tree, baseline, missing):
+    """Inspection leads only. Do not create, repair or return a footprint identity."""
+    from . import pcb_route_worker as route
+    if (not index or index.get('unresolved') or not index.get('assembly')
+            or index.get('sheets') != len(pages) or not _unique_page_links(trees,pages,index['components'])):
+        raise ValueError
+    actual, _, assigned, ambiguous, _ = _checked_inventory(tree,baseline)
+    if actual is None or ambiguous:
+        raise ValueError
+
+    def footprints(board):
+        if sx.children(board,'variant') or sx.children(board,'variants'):
+            raise ValueError
+        return {route._footprint_reference(fp):fp for fp in sx.children(board,'footprint')}
+
+    current, saved = footprints(tree), footprints(baseline)
+    expected, live = _assignments(index, assigned)
+    # A moved terminal disqualifies both groups, including their unchanged peers.
+    suspect = set()
+    for pin in expected.keys() | live.keys():
+        if live.get(pin) != {expected.get(pin)}:
+            suspect.add(expected.get(pin))
+            suspect.update(live.get(pin, ()))
+    groups = defaultdict(list)
+    agreed = 0
+    for ref in missing:
+        fp = current[ref]
+        part = index['components'].get(ref)
+        declared = index['assembly'].get(ref)
+        fields = _assembly_fields(fp)
+        if (not fields or fields!=_assembly_fields(saved[ref])
+                or _uncertain_fit(fp)!=_uncertain_fit(saved[ref])):
+            raise ValueError
+        if not part or not declared or declared.get('fit_review') or _uncertain_fit(fp):
+            reason = 'Check reference and assembly variant'
+        elif fields['flags'] or declared['flags']:
+            reason = 'Check population or output exclusions'
+        elif (not fields['value']
+              or fields['value']!=declared['value'] or fields['package']!=declared['package']
+              or fields['package']!=part['footprint']):
+            reason = 'Check package or value'
+        elif (not part['pins'] or not _pin_package(fp,part) or not _pin_package(saved[ref],part)
+              or any(not expected.get((ref,pin)) or expected[ref,pin] in suspect for pin in part['pins'])):
+            reason = 'Check numbered pads and net assignments'
+        elif any(sx.one(fp,k) and single(fp,k)!=part[key] for k,key in (('sheetfile','file'),('sheetname','sheet'))):
+            reason = 'Check the saved page name and file'
+        else:
+            reason = 'Compare by hand on '+part['sheet']
+            agreed += 1
+        groups[reason].append(ref)
+    rows = [f'{agreed} of {len(missing)} share reference, value, package, numbered pads and named pin groups. '
+            'No schematic identity verified.']
+    for reason,refs in sorted(groups.items())[:12]:
+        more = f' and {len(refs)-6} more' if len(refs)>6 else ''
+        rows.append(f'{reason} · {len(refs)} · '+', '.join(sorted(refs)[:6])+more)
+    if len(groups)>12:
+        rows.append('More groups omitted. Inspect all sheets in KiCad.')
+    return rows
+
+
+def sheet_review(sources, root_name, tree, baseline, *, index=None):
     """Diagnose literal project tags and page names. No link repair or connectivity authority."""
     from . import pcb_route_worker as route
 
@@ -385,7 +455,8 @@ def sheet_review(sources, root_name, tree, baseline):
                     groups['page',title,target].add(ref)
             except (ValueError, LookupError, TypeError, AttributeError):
                 skipped.append(ref)
-        if not _unique_page_links(trees,pages,members):
+        missing = [ref for ref,(_,path,_,_) in original.items() if not path]
+        if not _unique_page_links(trees,pages,members) and (members or not missing):
             raise ValueError
     except (ValueError, LookupError, TypeError, AttributeError, RecursionError):
         return ('Sheet comparison unavailable. Check the saved footprint and symbol links in KiCad.',
@@ -393,7 +464,7 @@ def sheet_review(sources, root_name, tree, baseline):
 
     affected = set().union(*groups.values())
     details = [f'{len(members)} of {len(original)} footprint paths compared across {len(pages)} saved sheet instances.',
-               'Opening snapshot only. Reopen after changes. One linked symbol per footprint. Other units, pin assignments and wiring unchecked.']
+               'Opening snapshot only. Reopen after changes. Only unique symbol links qualify. Wiring and electrical behavior unchecked.']
     for (kind,observed,expected), refs in sorted(groups.items())[:10]:
         if kind=='page':
             issue = f'PCB “{literal(observed)}” · sheet “{literal(expected)}”'
@@ -403,8 +474,16 @@ def sheet_review(sources, root_name, tree, baseline):
         details.append(f'{issue} · {len(refs)} · {describe(refs)}')
     if len(groups)>10:
         details.append(f'Check {len(groups)-10} further groups in KiCad.')
-    if skipped:
-        details.append('Path or reference unresolved · '+describe(skipped))
+    if missing:
+        try:
+            details.extend(_unlinked_labels(index, trees, pages, tree, baseline, missing))
+        except (ValueError, LookupError, TypeError, AttributeError, RecursionError):
+            details.append('Label comparison unavailable. Reopen the complete saved project and check pad assignments.')
+        details.append('Before synchronizing, save a copy. Compare parts and their pins in both editors. '
+                       'Review KiCad’s proposed replacements on the copy before applying any changes.')
+    unresolved = set(skipped).difference(missing)
+    if unresolved:
+        details.append('Path or reference unresolved · '+describe(unresolved))
     if affected:
         counts = []
         for kind,topic in (('project','project tag'),('page','page name')):
@@ -416,8 +495,14 @@ def sheet_review(sources, root_name, tree, baseline):
         details.append('A part can have both issues. Check the original project and renamed sheets before updating the PCB.')
     else:
         headline = 'No different project tag or page name found on the compared footprint links.'
-    if skipped:
-        headline += f' {len(skipped)} ' + ('link' if len(skipped)==1 else 'links') + ' unchecked.'
+    if missing:
+        count = len(missing)
+        issue = (f'{count} footprints have no schematic path' if count>1 else f'{missing[0]} has no schematic path')
+        details.insert(0, issue+(' · '+describe(missing) if count>1 else '.'))
+        headline = issue+'. Check links before updating the PCB.' + (' '+headline if members else '')
+    if unresolved:
+        count = len(unresolved)
+        headline += f' {count} ' + ('link' if count==1 else 'links') + ' unchecked.'
     return headline, details
 
 

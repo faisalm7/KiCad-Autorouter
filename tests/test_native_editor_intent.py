@@ -2702,8 +2702,8 @@ class ControlledAssistantJob(unittest.TestCase):
             self.assertNotIn('Else',str(result))
             self.assertIn('PCB links changed',ask(self.board.replace(b'/Prior/',b'/'))['summary'])
             original = links.sheet_review
-            def changed(*args):
-                answer = original(*args)
+            def changed(*args,**kwargs):
+                answer = original(*args,**kwargs)
                 staged.write_text(sheet+' ')
                 return answer
             with patch.object(links,'sheet_review',side_effect=changed),self.assertRaises(ValueError):

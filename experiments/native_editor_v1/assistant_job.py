@@ -1070,7 +1070,7 @@ def _run(job, config, document, lane, worker_python, *, stock_cli):
                                     sheets[name.removeprefix('source/')] = data
                             baseline = sexpr.parse(saved_inputs()[document.name].decode())
                             decision['summary'], decision['facts'] = signal_links.sheet_review(
-                                sheets,document.with_suffix('.kicad_sch').name,tree,baseline)
+                                sheets,document.with_suffix('.kicad_sch').name,tree,baseline,index=index)
                         return publish(dict(result, provider='local', decision=decision,
                                             metrics=dict(request_count=0, cost_nano_usd=0, transport='local')))
                     if request['message'] in (native_intent.ASSEMBLY_REVIEW, native_intent.POSITION_SCOPE):

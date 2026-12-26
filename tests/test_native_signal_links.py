@@ -468,6 +468,39 @@ class SignalLinks(unittest.TestCase):
     def read(self, board, saved=None):
         return '\n'.join(links.compare(self.index, sx.parse(board), sx.parse(saved or board), 'BUS'))
 
+    def test_missing_instance_paths_only_offer_label_comparison_and_never_join(self):
+        import copy
+        name = 'A.kicad_sch'
+        sheets = {name: ('(kicad_sch(uuid "'+uid(77)+'")'+
+                         ''.join(f'(symbol(uuid "{uid(i)}"))' for i in range(1,4))+')').encode()}
+        index = copy.deepcopy(self.index)
+        index.update(sheets=1,assembly={r:dict(path=part['path'],flags=[],value='Demo',package='Demo:Land')
+                                      for r,part in index['components'].items()})
+        index['nets']['OTHER'] = [['U3','1']]
+        raw = self.board
+        for i in range(1,4):
+            raw = raw.replace(f'(path "/{uid(i)}")','(property "Value" "Demo")')
+        tree = sx.parse(raw)
+        def read(text=raw, baseline=None):
+            board = sx.parse(text)
+            return links.sheet_review(sheets,name,board,baseline or board,index=index)
+        summary, rows = read()
+        self.assertIn('3 footprints have no schematic path',summary)
+        self.assertIn('3 of 3 share reference',str(rows))
+        self.assertIn('No schematic identity verified',str(rows))
+        self.assertIn('Check schematic links',links.assembly_review(index,tree,tree)[0])
+        self.assertIn('No pin match confirmed',links.compare(index,tree,tree,'BUS')[0])
+        self.assertIn('1 of 3 share reference',str(read(raw.replace('net "BUS"','net "new"',1))))
+        self.assertIn('Check package or value',str(read(raw.replace('"Demo"','"other"',1))))
+        self.assertIn('2 of 3 share reference',str(read(raw.replace('(pad','(attr dnp)(pad',1))))
+        for changed in (raw.replace('"Demo"','"other"',1),raw.replace('net "BUS"','net "N"',1),
+                        raw.replace('(pad','(net_tie_pad_groups "1,2")(pad',1),
+                        raw.replace('kicad_pcb','kicad_pcb(variant "Test")'),
+                        raw.replace(uid(202),uid(201)),raw.replace(uid(102),uid(101))):
+            self.assertNotIn('3 of 3 share reference',str(read(changed,tree)))
+        index['unresolved'] = ['U1']
+        self.assertIn('Label comparison unavailable',str(read()))
+
     def test_flat_root_links_do_not_authorize_missing_partial_or_mixed_ownership(self):
         root = sx.parse('(kicad_sch' + ''.join(f'(symbol(uuid "{uid(i)}"))' for i in range(1,4)) + ')')
         parts = self.index['components']
