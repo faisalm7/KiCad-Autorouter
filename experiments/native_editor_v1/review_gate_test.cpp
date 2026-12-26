@@ -124,6 +124,14 @@ int main()
                               "Show tracks on this net below 250μm", "Please check minimum width 250 um" } )
         assert( IsPcbNetInspectionRequest( text ) && TrackQuestion( text ) == "Check minimum width 250 um" );
     assert( TrackQuestion( "Are any traces on this net narrower than 0.30 mm?" ) == "Check minimum width 0.30 mm" );
+    assert( TrackQuestion( "Flag any neck-downs under 0.35 mm on this net" ) == "Check minimum width 0.35 mm" );
+    assert( TrackQuestion( "Any segments under 0.301 mm here?" ) == "Check minimum width 0.301 mm" );
+    assert( TrackQuestion( "Do all the traces on the selected net meet a 290 um minimum?" ) == "Check minimum width 290 um" );
+    assert( TrackQuestion( "Would tracks here satisfy the 0.3 mm minimum width?" ) == "Check minimum width 0.3 mm" );
+    for( const auto* text : { "Any tracks under 200 um here on B.Cu?", "Do not flag traces below 200 µm here.",
+                              "Show traces under 290 um on /OTHER", "Show tracks under 0.2 mm here then reroute them.",
+                              "Show traces under 0.2 mm or 0.4 mm here", "Any traces below 3 A here?" } )
+        assert( !IsPcbNetInspectionRequest( text ) );
     for( const auto* text : { "Check minimum width 0 mm", "Check minimum width -1 mm",
                               "Don't check minimum width 0.2 mm", "Check minimum width 20 mil",
                               "Check minimum width 0.3 mm on SDA", "Check minimum width 0.3 mm then route" } )

@@ -7,6 +7,7 @@
 #include <cstdint>
 #include <cstdlib>
 #include <map>
+#include <regex>
 #include <optional>
 #include <set>
 #include <string>
@@ -917,23 +918,48 @@ inline std::string RevisedDcStrip( const std::string& previous, const std::strin
                                          : "Estimate DC drop at " + amps + prior.substr( join ) );
 }
 
+inline std::string MinimumWidthQuestion( const std::string& prompt )
+{
+    auto comparison = []( std::string_view tail ) -> std::string {
+        for( std::string_view unit : { "mm", "um", "µm", "μm" } )
+        {
+            if( !tail.ends_with( unit ) ) continue;
+            const auto limit = LengthLimit( std::string( tail ), "", unit );
+            if( limit.find_first_of( "123456789" ) != limit.npos )
+                return "Check minimum width " + limit + ( unit == "mm" ? " mm" : " um" );
+        }
+        return {};
+    };
+    for( std::string_view prefix : { "check minimum width ", "check minimum track width ",
+                                     "do any traces on this net fall below ", "show tracks on this net below " } )
+        if( prompt.starts_with( prefix ) )
+            return comparison( std::string_view( prompt ).substr( prefix.size() ) );
+
+    if( prompt.find_first_of( "0123456789" ) == prompt.npos ) return {};
+    // Match complete read-only questions, including in the saved snapshot.
+    // The ordinary local worker still parses the canonical value and unit.
+    static const std::string traces = "(?:traces|tracks|segments|neck[- ]?downs)";
+    static const std::string target = "(?:on (?:this|the selected) net|here)";
+    static const std::string below = "(?:under|below|narrower than)";
+    static const std::string value = "([0-9.]+ ?(?:mm|um|µm|μm))";
+    static const std::array<std::regex, 3> questions = {
+        std::regex( "(?:(?:flag|find|show)(?: me)? )?(?:any |all )?" + traces + " " + below + " " + value + " " + target ),
+        std::regex( "(?:do|would) (?:all )?(?:the )?" + traces + " " + target
+                    + " (?:meet|satisfy) (?:a |the )?" + value + " minimum(?: width)?" ),
+        std::regex( "are (?:there )?any " + traces + " " + target + " " + below + " " + value )
+    };
+    std::smatch match;
+    for( const auto& question : questions )
+        if( std::regex_match( prompt, match, question ) ) return comparison( match[1].str() );
+    return {};
+}
+
 inline std::string TrackQuestion( const std::string& request )
 {
     if( DcStripTopic( request ) ) return DcStripQuestion( request );
     if( request.size() > 128 ) return {};
     const auto prompt = LocalRequestPhrase( request );
-    for( std::string_view prefix : { "check minimum width ", "check minimum track width ",
-                                     "are any traces on this net narrower than ",
-                                     "do any traces on this net fall below ",
-                                     "show tracks on this net below " } )
-    {
-        for( std::string_view unit : { "mm", "um", "µm", "μm" } )
-        {
-            const auto limit = LengthLimit( prompt, prefix, unit );
-            if( limit.find_first_of( "123456789" ) != limit.npos )
-                return "Check minimum width " + limit + ( unit == "mm" ? " mm" : " um" );
-        }
-    }
+    if( auto width = MinimumWidthQuestion( prompt ); !width.empty() ) return width;
     for( std::string_view prefix : { "check direct paths within ", "compare direct paths within ",
                                      "are the other direct paths within " } )
     {

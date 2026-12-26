@@ -91,6 +91,40 @@ class SharedPcbScope(unittest.TestCase):
         for text in (area + ' and place R12 near U1', pair + ' and ' + area.replace('12.05','-8')):
             self.assertEqual(set(native_action.board_task(text + route)), {'question'})
 
+    def test_contextual_questions_keep_indicator_requirements_out_of_board_work(self):
+        def reasons(contract):
+            tool, = [t['function'] for t in contract['tools'] if t['function']['name']=='clarify_native_request']
+            return tool['parameters']['properties']['reason']['enum']
+        offered = self.ctx['offered']
+        self.assertIn('current_limit', reasons(native.contract(offered, version=9)))
+        current = native.contract(offered, version=native.EDITOR_CONTRACT_VERSION)
+        self.assertNotIn('indicator', str(current).lower())
+        self.assertEqual(reasons(current),['conflicting_requirements','selection','intent'])
+        for reason in ('current_limit','supply_range','move'):
+            with self.assertRaises(native.UnavailableOption):
+                native.receive(self.ctx,'How wide?', 'clarify_native_request', dict(reason=reason))
+        for op in (native.INDICATOR,native.RESISTOR_INFO):
+            self.assertEqual(native.contract([op], version=9), native.contract([op], version=10))
+
+    def test_inspection_compares_only_one_explicit_minimum_on_the_selected_net(self):
+        for text, found in (('Do all the traces on the selected net meet a 290 um minimum?', '0 of 2'),
+                            ('Any segments under 0.301 mm here?', '2 of 2')):
+            answer = self.decide(native.NET_INFO,text,lambda:self.measurement)
+            self.assertEqual(answer['status'],'answered')
+            self.assertIn(found,answer['summary'])
+            self.assertEqual(answer['requirements'],{})
+            self.assertIsNone(answer['command'])
+            self.assertFalse(answer['requires_editor_approval'])
+            wrong = self.decide(native.GAP,text,lambda:self.measurement)
+            self.assertIsNone(wrong['command'])
+        for text in ('Any tracks under 200 um here on B.Cu?', 'Do not flag traces below 200 µm here.',
+                     'Show traces under 290 um on /OTHER','Show tracks under 0.2 mm here then reroute them.',
+                     'Show traces under 0.2 mm or 0.4 mm here','Any traces below 3 A here?',
+                     'Are any tracks on this net under 0 mm?', 'Any segments under 0.301 here?'):
+            result = self.decide(native.NET_INFO,text,lambda:self.fail('No scope to compare'))
+            self.assertEqual(result['status'],'clarification')
+            self.assertIsNone(result['command'])
+
     def test_fabrication_tool_is_versioned_and_has_no_delivery_parameters(self):
         old = [op for op in self.ctx['offered'] if op != native.FABRICATION_REVIEW]
         name = native.TOOLS[native.FABRICATION_REVIEW]

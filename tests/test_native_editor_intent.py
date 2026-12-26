@@ -3335,6 +3335,48 @@ class ControlledAssistantJob(unittest.TestCase):
         self.assertEqual(bounded['parameters']['pads'], 11)
         self.assertEqual(self.document.read_bytes(), self.board)
 
+    def test_interpreted_width_floor_cannot_supply_a_followup_routing_width(self):
+        self.select_test_net()
+        self.operation = native.NET_INFO
+        local = self.step('inspect', 'Check minimum width 350 um')[1]
+        self.operation = native.GAP
+        work = dict(board_work=dict(open_pad_connections=1, footprint_mode='available'),allow_interpretation=True)
+        (self.root/'controlled-replies.json').write_text(json.dumps([
+            dict(tool='inspect_selected_net',arguments={'net':self.reference}),
+            dict(tool='check_selected_gap',arguments={'net':self.reference})]))
+        for profile in (assistant_job.hosted_profiles.HAIKU, assistant_job.hosted_profiles.SOL):
+            question = 'Flag any neck-downs under 0.35 mm on this net'
+            for ai in (True,False):
+                _, immediate = self.step('prepare',question,**dict(work, model=profile,allow_interpretation=ai))
+                self.assertEqual(len(immediate),7)
+                self.assertEqual(immediate['metrics']['request_count'],0)
+                self.assertEqual(immediate['board_step']['summary'],local['decision']['summary'])
+                self.assertIsNone(immediate['board_step']['command'])
+            # The general interpreter entry also handles this intent with the same checked tool.
+            options = dict(board_work=work['board_work'], model=profile)
+            consent, screen = self.step('prepare',question,**options)
+            self.assertNotIn(self.target,screen['disclosure'])
+            self.assertIn(profile,screen['profile_disclosure'])
+            receipt, result = self.step('send',question,prep=consent,**options)
+            self.assertEqual(result['provider'],'controlled')
+            self.assertEqual(result['comparison_minimum_nm'],350000)
+            self.assertEqual(result['decision']['summary'],local['decision']['summary'])
+            self.assertIsNone(result['decision']['command'])
+            _, local_follow = self.step('prepare','Repair this gap using that width.',
+                                        previous=receipt,observation=receipt,allow_interpretation=True,**options)
+            self.assertEqual(local_follow['metrics']['request_count'],0)
+            self.assertNotIn('disclosure',local_follow)
+            self.assertEqual(local_follow['board_step']['status'],'clarification')
+            self.assertIsNone(local_follow['board_step']['command'])
+            follow = 'Finish the selected gap at the width you just measured on F.Cu.'
+            consent, view = self.step('prepare',follow,previous=receipt,observation=receipt,**options)
+            facts = json.loads(view['disclosure'])['editor_facts']
+            self.assertEqual(facts['reviewed_net_observation'],{'status':'stale'})
+            self.assertNotIn('starts at X',view['disclosure'])
+            _, answer = self.step('send',follow,previous=receipt,observation=receipt,prep=consent,**options)
+            self.assertIsNone(answer['decision']['command'])
+            self.assertEqual(answer['decision']['status'],'clarification')
+
     def test_operator_width_floor_is_local_and_distinct_from_a_routing_width(self):
         from tests.test_native_pcb_route_worker import uid, line
         self.select_test_net()

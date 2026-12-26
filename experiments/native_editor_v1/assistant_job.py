@@ -64,14 +64,16 @@ def pinned_bytes(path, limit, expected, pins, refusal):
     return data
 
 
-def _net_evidence(tree, measured, target, saved, document):
+def _net_evidence(tree, measured, target, saved, document, *, minimum=None):
     """Local-only evidence for a general net question, also replayed on a width follow-up."""
     from .pcb_route_worker import local_net_pad_findings
-    summary, widths = native_intent._net_observations(measured)
+    summary, widths = native_intent._net_observations(measured, minimum)
     highlights = []
     rows = local_net_pad_findings(tree, measured, selected_id=target, highlights=highlights, project_fill=True,
                                   sheet_context=lambda: (saved, document.with_suffix('.kicad_sch').name))
-    return ' '.join([*highlights, summary]), widths, rows
+    if minimum is None:
+        return ' '.join([*highlights, summary]), widths, rows
+    return ' '.join([summary, *highlights]), widths, rows
 
 
 def reviewed_net_width(session, link, identity, previous, pins, saved, document):
@@ -99,6 +101,9 @@ def reviewed_net_width(session, link, identity, previous, pins, saved, document)
         measured = inspect_net(tree, earlier['target'], earlier['reference'])
         if native_intent._digest(measured) != native_intent._digest(decision['parameters']):
             raise ValueError(refusal)
+        if native_intent.requested_width_floor(original['message']) is not None:
+            # A comparison names at least two quantities. "That width" is not unambiguous.
+            return {'status':'stale'}
         # The pane adds readiness only on conversational prepare/send. The reading
         # binds to the document, revision, instance, saved files, net AND object.
         # The new readiness is still part of the current consent and preview.
@@ -553,6 +558,8 @@ def _run(job, config, document, lane, worker_python, *, stock_cli):
     minimum = native_intent.width_minimum(request['message'])
     if minimum is not None and (config['editor'] != 'pcbnew' or not local_net_request(request)):
         raise native_action.SelectionRefusal('Select a pad or track for a fresh local width comparison.')
+    if phase in ('prepare', 'send') and config['editor'] == 'pcbnew':
+        minimum = native_intent.requested_width_floor(request['message'])
     if dc is not None and (config['editor'] != 'pcbnew' or not local_net_request(request)):
         raise native_action.SelectionRefusal('Use a fresh local inspection to estimate DC drop.')
     if length is not None and (config['editor'] != 'pcbnew' or not local_net_request(request)):
@@ -808,6 +815,12 @@ def _run(job, config, document, lane, worker_python, *, stock_cli):
                     return IndicatorFormRefusal(message, digest(raw), limits, suggested_mv)
             return native_action.SelectionRefusal(message)
 
+        def add_locator(answer):
+            if narrowest and narrowest[0][0] < minimum:
+                position = "One narrowest section · " + narrowest[0][1]
+                answer['summary'] += '\n' + position
+                answer['facts'].insert(0, position)
+
         def publish(result):
             for kind, name in (('netlist', 'source-netlist.net'), ('erc', 'source-erc.json')):
                 report = job/'native'/name
@@ -819,8 +832,13 @@ def _run(job, config, document, lane, worker_python, *, stock_cli):
                 # Add local details after interpretation. Only the width observation
                 # may enter a later consent preview, never these findings or pad labels.
                 decision['summary'], _, rows = _net_evidence(
-                    tree, decision['parameters'], request['identity']['target'], saved_inputs(), document)
+                    tree, decision['parameters'], request['identity']['target'], saved_inputs(), document,
+                    minimum=minimum)
                 decision['facts'].extend(rows)
+            if (minimum is not None and decision.get('operation') == native_intent.NET_INFO
+                    and decision.get('status') == 'answered'):
+                result['comparison_minimum_nm'] = minimum
+                add_locator(decision)
             if decision.get('operation') == native_intent.RESISTOR_INFO and decision.get('status') == 'answered':
                 if prior_reading is not None:
                     result['reviewed_resistor'] = request['resistor_observation']
@@ -898,6 +916,21 @@ def _run(job, config, document, lane, worker_python, *, stock_cli):
                         metrics=dict(request_count=0, cost_nano_usd=0, transport='local')))
         if 'allow_interpretation' in request:
             message = request['message']
+            if minimum is not None:
+                if phase != 'prepare':
+                    raise native_action.SelectionRefusal('A local width comparison cannot use a model allowance.')
+                if native_intent.NET_INFO not in context['offered']:
+                    step = dict(status='clarification', summary='Select a pad or track on the net you want to measure.',
+                                parameters={}, command=None)
+                else:
+                    # Exact read-only intent. No new model turn, editing authority or implicit follow-up width.
+                    step = native_intent.receive(context, message, native_intent.TOOLS[native_intent.NET_INFO],
+                                                 {'net':selected['name']}, inspect_net=inspect_net)
+                    if step['status'] == 'answered':
+                        add_locator(step)
+                    step = {key:step[key] for key in ('status','summary','parameters','command')}
+                return publish(dict(result, provider='local', board_step=step,
+                                    metrics=dict(request_count=0,cost_nano_usd=0,transport='local')))
             task = native_action.board_task(message)
             readiness = task == {'operation':native_intent.BOARD_WORK}
             if task is None and not request['allow_interpretation']:
@@ -1219,10 +1252,6 @@ def _run(job, config, document, lane, worker_python, *, stock_cli):
                     pullups=pullup_budget(request['message']), supply_reply=supply_reply,
                     fill_reply=fill_reply, project_fill=fill or request['message'] in ('Inspect the selected net', native_intent.NET_LINKS)))
                 if minimum is not None:
-                    if narrowest and narrowest[0][0] < minimum:
-                        position = "One narrowest section · " + narrowest[0][1]
-                        decision['summary'] += '\n' + position
-                        decision['facts'].insert(0, position)
                     if highlights:
                         decision['summary'] += '\n' + ' '.join(highlights)
                 elif via_areas:

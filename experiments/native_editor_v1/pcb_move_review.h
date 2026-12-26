@@ -6142,7 +6142,8 @@ private:
             else
             {
                 const auto& message = dispatched.at( "message" ).get_ref<const std::string&>();
-                if( !localRead || message == PCB_NET_INSPECTION )
+                const bool comparingWidth = value.contains( "comparison_minimum_nm" );
+                if( !comparingWidth && ( !localRead || message == PCB_NET_INSPECTION ) )
                 {
                     m_netRead = link;
                     m_netReadTurn = m_turn;
@@ -6178,7 +6179,7 @@ private:
                     if( fresh.trackClass && !fresh.trackClass->defaultOnly )
                         m_intentDetails += wxS( "\nSelect one pad or straight track to check a gap. One extra class needs exact net names and explicit dimensions. Board-wide routing needs unassigned Default." );
                 }
-                if( !m_netReader && m_routeApply && fresh.trackClass && fresh.trackClass->defaultOnly
+                if( !comparingWidth && !m_netReader && m_routeApply && fresh.trackClass && fresh.trackClass->defaultOnly
                     && ( !localRead || dispatched.at( "message" ) == PCB_NET_INSPECTION )
                     && decision.at( "parameters" ).at( "widths" ).size() == 1 )
                     m_intentDetails += wxS( "\n\nIf a gap remains, keep this selection and ask "
@@ -6200,7 +6201,7 @@ private:
                                  : dispatched.at( "message" ).get_ref<const std::string&>().starts_with( "Estimate DC drop " ) ? wxS( "Trace drop · ideal DC estimate" )
                                  : dispatched.at( "message" ).get_ref<const std::string&>().starts_with( "Check direct paths within " ) ? wxS( "Direct path lengths" )
                                  : dispatched.at( "message" ).get_ref<const std::string&>().starts_with( "Check length within " ) ? wxS( "Planar length check" )
-                                 : message.starts_with( "Check minimum width " ) ? wxS( "Drawn widths · your minimum" )
+                                 : comparingWidth ? wxS( "Drawn widths · your minimum" )
                                  : message.starts_with( "Measure parallel runs within " ) ? wxS( "Parallel runs" )
                                  : !TrackQuestion( dispatched.at( "message" ).get_ref<const std::string&>() ).empty() ? wxS( "Track spacing" )
                                  : dispatched.at( "message" ) == PCB_FILL_REVIEW ? wxS( "Adjacent fill · selected net" )
