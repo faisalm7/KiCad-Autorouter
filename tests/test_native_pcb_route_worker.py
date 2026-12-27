@@ -325,6 +325,10 @@ class NativeRoutePolicy(unittest.TestCase):
             return '\n'.join(route.local_net_pad_findings(tree,subject,selected_id=uid(selected)))
         result = inspect()
         self.assertIn('IC14.1 VCC to C20.1 (100nF)',result)
+        for component in (ic,cap):
+            held = raw.replace(component,component[:-1]+'(property "JLC_DNF" "review"))')
+            self.assertNotIn('IC14.1 VCC to C20.1',inspect(held))
+            self.assertIn('IC14.1 VCC to C20.1',inspect(held.replace('"review"','""')))
         self.assertIn('4.000 mm along 1 front segment',result)
         self.assertIn('3.000 mm of 4.000 mm',result)
         self.assertNotIn('See return',inspect(selected=31))

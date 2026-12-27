@@ -2706,6 +2706,8 @@ def capacitor_bank(index, tree, baseline, net, selected):
                 fp = live[ref]
                 fields = _assembly_fields(fp)
                 schematic = index['assembly'][ref]
+                if schematic and (schematic.get('fit_review') or _uncertain_fit(fp) or _uncertain_fit(saved[ref])):
+                    return [f'Capacitor comparison unavailable. Check the population fields for {ref} in the PCB and schematic.']
                 if (not fields or not schematic or fields != _assembly_fields(saved[ref])
                         or any(fields[k] != schematic[k] for k in ('path', 'package', 'value', 'flags'))
                         or set(fields['flags']) - {'exclude_from_pos_files'}

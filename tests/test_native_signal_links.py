@@ -758,6 +758,14 @@ class SignalLinks(unittest.TestCase):
         def show(board, selected=uid(11)):
             return '\n'.join(links.capacitor_bank(index, board, tree, 'BUS', selected))
         self.assertIn('4.8 µF nominal if fitted', show(tree))
+        index['assembly']['C2']['fit_review'] = True
+        self.assertIn('unavailable',show(tree))
+        del index['assembly']['C2']['fit_review']
+        for key in ('JLC_DNF','DNF','Do not populate'):
+            disputed = sx.clone(tree)
+            disputed[2].append(['property','"'+key+'"','"review"'])
+            self.assertIn('unavailable', ' '.join(links.capacitor_bank(index,disputed,disputed,'BUS',uid(11))))
+            self.assertIn('unavailable', ' '.join(links.capacitor_bank(index,tree,disputed,'BUS',uid(11))))
         self.assertIn('C2.1 2.000 mm, C3.2 5.000 mm', show(tree))
         self.assertNotIn('C4', show(tree))
         self.assertNotIn('nominal', show(tree, uid(999)))

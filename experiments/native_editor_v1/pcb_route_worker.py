@@ -3623,6 +3623,11 @@ def _supply_pair(tree, pads, codes, selected_id, net, *, explain=False, assignme
     refs = Counter((_footprint_reference(fp) or '').casefold() for fp in feet)
     props = signal_links._assembly_fields(ic)
     package = sexpr.children(ic,'pad')
+    if signal_links._uncertain_fit(ic):
+        message = f'Check the population fields for {_footprint_reference(ic)} before comparing capacitor distances.'
+        if assignment:
+            raise ValueError(message)
+        return [message] if explain else []
     if not props or props['flags'] or len(package) > 512:
         return []
     returns = [p for p in package if pin_name(p) in ('GND','VSS')]
@@ -3668,7 +3673,7 @@ def _supply_pair(tree, pads, codes, selected_id, net, *, explain=False, assignme
             or not (types <= {'power_in','passive'} and 'power_in' in types
                     or len(returns)==1 and types=={'power_out'})):
         return []
-    caps = []
+    caps, disputed = [], []
     for fp, leg, _ in pads:
         ref = _footprint_reference(fp)
         if not re.fullmatch(r'C[0-9]{1,8}',ref or '') or sexpr.one(fp,'net_tie_pad_groups'):
@@ -3685,16 +3690,24 @@ def _supply_pair(tree, pads, codes, selected_id, net, *, explain=False, assignme
             continue
         if pcb._value(fp,'layer') != 'F.Cu' or any(p[2] != 'smd' for p in ends):
             continue
+        if signal_links._uncertain_fit(fp):
+            disputed.append(ref)
+            continue
         start,c = anchor(fp,leg)
         end,d = anchor(fp,peer)
         caps.append((measure.length_pm(a,c), start, c, end, d, cap['value']))
+    notice = []
+    if disputed:
+        parts = ', '.join(sorted(disputed)[:8]) + (' and others' if len(disputed)>8 else '')
+        notice.append('Excluded from this check · review population fields on ' + parts + '.')
     if assignment:
         supplies, ref, role, mark, limit = assignment
         if types == {'power_out'}:
             raise ValueError('Check the return pin declared as a power output before comparing capacitors.')
-        return _bank_rows([anchor(ic,p) for p in supplies], caps, ref, role, mark, limit, net, other)
+        title, rows = _bank_rows([anchor(ic,p) for p in supplies], caps, ref, role, mark, limit, net, other)
+        return title, notice + rows
     if not caps:
-        return []
+        return notice if explain else []
     spacing,start,c,end,d,value = min(caps)
     ret,b,label = min(anchors,key=lambda pad:(measure.length_pm(pad[1],d),pad[0]))
     segments = [s for s in sexpr.children(tree,'segment') if _net_assignment(s,codes)[0] == net]
@@ -3725,7 +3738,7 @@ def _supply_pair(tree, pads, codes, selected_id, net, *, explain=False, assignme
         rows.extend(_vcap_notes(props,package,codes,value))
     if types == {'power_out'}:
         rows.append(f'{ret} is marked power output. Check the device pin table.')
-    return rows
+    return rows + notice
 
 
 def _inspection_references(fp):

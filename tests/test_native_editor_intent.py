@@ -3221,7 +3221,13 @@ class ControlledAssistantJob(unittest.TestCase):
         self.assertIn('1 of 2',ask(board=raw.replace('(at -2 0)','(at -2.000001 0)'))['summary'])
         self.assertIn('0 of 2',ask(board=raw.replace('(net "R")(pinfunction "")','(net "Else")(pinfunction "")'))['summary'])
         self.assertIn('0 of 2',ask(board=raw.replace('(attr smd)(property "Reference" "C','(attr smd dnp)(property "Reference" "C'))['summary'])
-        for bad in (raw.replace(uid(21),uid(11)),raw.replace('(net "P")','(net "X")',1),
+        disputed = raw.replace('(property "Reference" "C1")','(property "Reference" "C1")(property "DNF" "yes")')
+        answer = ask(board=disputed)
+        self.assertIn('1 of 2',answer['summary'])
+        self.assertIn('C1',str(answer['facts']))
+        self.assertIn('population',str(answer['facts']))
+        for bad in (raw.replace('(property "Reference" "U2")','(property "Reference" "U2")(property "DNP" "1")'),
+                    raw.replace(uid(21),uid(11)),raw.replace('(net "P")','(net "X")',1),
                     raw.replace('power_in','passive',1),raw.replace('"VSS"','"RF"')):
             with self.assertRaises(ValueError):
                 ask(board=bad)
