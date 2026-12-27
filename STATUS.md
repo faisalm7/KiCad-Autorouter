@@ -1,6 +1,6 @@
 # Current state
 
-[From supply pin to PCB](evidence/native-supply-context-001.json) · The local worker followed the motor controller’s U3.9 through FB1 to the declared output and compared C12 with the opening schematic. The [two drawn approaches to return vias](evidence/native-analog-return-001.json) stop at the drills. Three digital returns marked no-connect remain visible. Replayed data only. The earlier edition remains installed.
+[From supply pin to PCB](evidence/native-supply-context-001.json) · The local worker followed the motor controller’s U3.9 through FB1 to the declared output and compared C12 with the opening schematic. The [two drawn approaches to return vias](evidence/native-analog-return-001.json) stop at the drills. Three digital returns marked no-connect remain visible. Replayed data only. The [C12.2 target](evidence/native-capacitor-focus-001.json) was verified in replay. Native compilation, the button and selection on the canvas remain pending. The earlier edition remains installed.
 
 [Power declarations](evidence/native-power-declarations-001.json) · Checked the saved motor controller and replayed two filter questions. Copperpath can point to the wire with a power flag and distinguish a declared output on the far side of a ferrite bead. Physical supplies remain unverified.
 
