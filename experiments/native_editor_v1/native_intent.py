@@ -2372,13 +2372,23 @@ def placement_observation(message):
 def bypass_assignment(message):
     if not isinstance(message,str) or not message.isascii() or len(message)>128:
         return None
-    # Never case-fold an SI prefix or infer the role from a net name.
-    found = re.fullmatch(r'(?i:(?:please )?check one) ([0-9]{1,8}(?:[.][0-9]{1,5})?) ?([pnu]F) '
-                         r'(?i:per (VDD|VCC) pin on ((?:U|IC)[1-9][0-9]{0,7}) within) '
-                         r'([0-9]{1,3}(?:[.][0-9]{1,6})?) ?mm[.?]?', ' '.join(message.split()))
-    if not found or not Fraction(found[1]) or not Fraction(found[5]):
+    # Exact printing and nominal SI capacitance are different questions.
+    # A V- pad may be a negative supply. Only compare it when named.
+    device = r'(?:U|IC)[1-9][0-9]{0,7}'
+    found = re.fullmatch(
+        rf'(?i:(?:please )?check one) (?:(?i:marked) ([0-9]{{1,9}}(?:[.][0-9]{{1,5}})?[pPnNuU][fF]?)'
+        rf'|([0-9]{{1,8}}(?:[.][0-9]{{1,5}})?) ?([pnu]F)) '
+        rf'(?i:per (VDD|VCC|V[+]) pin on ({device}(?:(?:, | and ){device}){{0,3}})( to V-)? within) '
+        r'([0-9]{1,3}(?:[.][0-9]{1,6})?) ?mm[.?]?', ' '.join(message.split()))
+    if not found:
         return None
-    return found[4].upper(),found[3].upper(),found[1]+' '+found[2],int(Fraction(found[5])*1_000_000)
+    literal, number, unit, role, group, opposite, distance = found.groups()
+    refs = tuple(re.split(', | AND ',group.upper()))
+    if (len(set(refs)) != len(refs) or (role.upper()=='V+') != bool(opposite)
+            or not Fraction(distance) or not literal and not Fraction(number)):
+        return None
+    return (refs[0] if len(refs)==1 else refs, role.upper(), 'marked '+literal if literal else number+' '+unit,
+            int(Fraction(distance)*1_000_000))
 
 
 def placement_check(message):

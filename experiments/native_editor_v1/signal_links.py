@@ -2709,7 +2709,7 @@ def type_c_review(index, tree, baseline, net, selected):
         return ['USB-C comparison held. Verify both CC pins, return connections and assembly fields in KiCad.']
 
 
-def compare_bypass(index, tree, baseline, device, supply, common, requested, terminals):
+def compare_bypass(index, tree, baseline, devices, supply, common, requested, terminals):
     """Cross-check the eligible markings, never infer which pin a capacitor serves."""
     from . import pcb_route_worker as route
     from .component_review import picofarads
@@ -2722,14 +2722,16 @@ def compare_bypass(index, tree, baseline, device, supply, common, requested, ter
             return 'Check the saved sheet links and capacitor assignments in KiCad.'
         # A changed value, connection or side can remove a part from the PCB
         # candidate set. Check for omissions in the other direction too.
+        def matches(value):
+            return value==requested if isinstance(requested,str) else picofarads(value)==requested
         missing = sorted(ref for ref, pins in index['capacitors'].items()
                          if ref not in terminals and set(pins)=={supply,common}
-                         and picofarads(index['assembly'][ref]['value'])==requested)
+                         and matches(index['assembly'][ref]['value']))
         if missing:
             part = hierarchy._ref(missing[0])
             return (f'{part} appears on both nets in the saved schematic but is outside this count. '
                     'Check its side, marking, population and connections.')
-        refs = {device, *terminals}
+        refs = {*devices, *terminals}
         for board in (tree, baseline):
             if sx.children(board, 'variants'):
                 raise ValueError
@@ -2752,7 +2754,7 @@ def compare_bypass(index, tree, baseline, device, supply, common, requested, ter
                 return f'Check the capacitor symbol and both pin connections on {ref}.'
         _verified_branch_pads(tree,index,{supply,common},refs,baseline=baseline)
     except (ValueError, LookupError, TypeError, AttributeError):
-        return f'Check the supply and return net members, linked footprints and part fields for {device} and its candidates.'
+        return f'Check the supply and return net members, linked footprints and part fields for {" and ".join(devices)} and the candidates.'
     return None
 
 

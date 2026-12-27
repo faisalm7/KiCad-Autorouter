@@ -3348,6 +3348,45 @@ class ControlledAssistantJob(unittest.TestCase):
             with self.assertRaises(ValueError):
                 ask(board=bad)
 
+        op = part('U3',30,3,'Another',pad(31,1,0,0,'P','power_in','VDD')+pad(32,2,0,2,'R','power_in','VSS'))
+        pair = msg.replace('U2','U2 and U3')
+        grouped = raw[:-1]+op+')'
+        self.assertIn('2 of 3',ask(pair,grouped)['summary'])
+        self.assertIn('compete',ask(pair,grouped)['summary'])
+        self.assertIn('3 of 3',ask(pair,grouped[:-1]+cap('C3',50,4)+')')['summary'])
+        self.assertIn('2 of 3',ask(pair.replace('U2 and U3','U3, U2'),grouped)['summary'])
+        explicit = 'Check one marked 100NF per V+ pin on U2 and U3 to V- within 2 mm'
+        rails = grouped.replace('VDD','V+').replace('VSS','V-').replace('100n','100NF')
+        self.assertIn('No capacitance inferred',str(ask(explicit,rails)['facts']))
+        self.assertIn('0 of 3',ask(explicit.replace('marked 100NF','100 nF'),rails)['summary'])
+        self.assertIn('1 of 3',ask(explicit,rails.replace('100NF','100nF',1))['summary'])
+        for text in (explicit.replace(' to V-',''),explicit.replace('marked ',''),explicit.replace('V+','VDD'),
+                     pair.replace('U3','U2'),pair+' and route',pair.replace('U3','U3 and U4 and U5 and U6')):
+            self.assertFalse(native.project_snapshot_question(text))
+        for changed in (op.replace('"R"','"other"'),op.replace('"P"','"other"'),op.replace('VSS','SW'),
+                        op.replace('attr smd','attr smd dnp'),op.replace('VSS")(pintype "power_in','VSS")(pintype "power_in+no_connect'),
+                        op.replace(uid(32),uid(4)),op.replace('F.Cu','B.Cu'),op.replace('U3','U1')):
+            with self.assertRaises(ValueError):
+                ask(pair,raw[:-1]+changed+')')
+        # Signal outputs with no name are not power endpoints. Unnamed
+        # additional power pins must still block the grouping.
+        for kind in ('output','power_in'):
+            unknown = pad(99,3,1,0,'other',kind,'').replace('(pinfunction "")','')
+            fixture=grouped[:-2]+unknown+'))'
+            if kind=='output':
+                self.assertIn('2 of 3',ask(pair,fixture)['summary'])
+            else:
+                with self.assertRaises(ValueError):
+                    ask(pair,fixture)
+
+        # Multiple regulator lands may occur only on background devices.
+        # Every selected component is protected, regardless of list order.
+        dual = pad(61,9,0,3,'P','power_out','TAB')+pad(62,9,1,3,'P','power_out','TAB')
+        changed = grouped[:-2]+dual+'))'
+        for order in (pair,pair.replace('U2 and U3','U3 and U2')):
+            with self.assertRaisesRegex(ValueError,'repeated pad'):
+                ask(order,changed)
+
         # A separate regulator has two lands for one output. Neither
         # participates in the matching or supplies a distance endpoint.
         output = part('U4',40,7,'Regulator',pad(41,2,0,0,'P','power_out','VO')

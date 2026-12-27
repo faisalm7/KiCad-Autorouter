@@ -3716,31 +3716,55 @@ def _bank_rows(sources, targets, ref, role, mark, limit, net, other):
 
 
 def distinct_bypass(tree, ref, role, mark, limit, *, schematic=None):
-    """Read a literal per-pin requirement from the PCB, without assigning a circuit role."""
-    if tree[:1] != ['kicad_pcb'] or role not in ('VDD','VCC'):
-        raise ValueError('Name the VDD or VCC pins of one device.')
-    parts = [fp for fp in sexpr.children(tree,'footprint') if _footprint_reference(fp)==ref]
-    if len(parts)!=1 or sexpr.children(tree,'variants'):
-        raise ValueError(f'Check {ref} on a single board without assembly variants.')
-    supplies = [p for p in sexpr.children(parts[0],'pad') if pcb._value(p,'pinfunction')==role]
-    if not 1<=len(supplies)<=32:
-        raise ValueError(f'Check the declared {role} function on {ref}. Choose one to 32 pins.')
+    """Match across the entire named group once. All supply and return nodes must agree."""
+    if tree[:1] != ['kicad_pcb'] or role not in ('VDD','VCC','V+'):
+        raise ValueError('Name the supply pin function to check.')
+    devices = (ref,) if isinstance(ref,str) else ref
+    if (not isinstance(devices,tuple) or not 1<=len(devices)<=4 or len(set(devices))!=len(devices)
+            or sexpr.children(tree,'variants')):
+        raise ValueError('Name up to four different devices without assembly variants.')
+    supplies = []
+    feet = sexpr.children(tree,'footprint')
+    for name in devices:
+        matches = [fp for fp in feet if _footprint_reference(fp)==name]
+        if len(matches)!=1 or not re.fullmatch(r'(?:U|IC)[1-9][0-9]{0,7}',name):
+            raise ValueError(f'Check the unique device reference for {name}.')
+        fp, = matches
+        contacts = []
+        for p in sexpr.children(fp,'pad'):
+            # KiCad may omit the name of a signal output. Its explicit
+            # electrical type excludes it from either requested power role.
+            if not sexpr.children(p,'pinfunction') and sexpr.children(p,'pintype')==[['pintype','"output"']]:
+                continue
+            if pcb._value(p,'pinfunction')==role:
+                contacts.append(p)
+        if not contacts:
+            raise ValueError(f'Check the declared {role} function on {name}.')
+        supplies.append((fp,contacts))
+    if sum(len(row) for _,row in supplies)>32:
+        raise ValueError('Check up to 32 supply pins in total.')
     codes = _net_codes(tree)
-    net = _net_assignment(supplies[0],codes)[0]
-    if (not net or not net.isprintable() or len(net)>64 or
-            any(_net_assignment(p,codes)[0]!=net or pcb._value(p,'pintype')!='power_in' for p in supplies)):
-        raise ValueError(f'Check all {ref} {role} pins. They must be power inputs on one shared net.')
+    net = _net_assignment(supplies[0][1][0],codes)[0]
+    for name,(_,row) in zip(devices,supplies):
+        rail = _net_assignment(row[0],codes)[0]
+        if (net and rail and net!=rail and all(v.isprintable() and len(v)<=64 for v in (net,rail))
+                and all(_net_assignment(p,codes)[0]==rail for p in row)):
+            raise ValueError(f'{devices[0]} uses {net} and {name} uses {rail} for {role}. Check each supply separately.')
+        if (not net or not net.isprintable() or len(net)>64 or
+                any(_net_assignment(p,codes)[0]!=net or pcb._value(p,'pintype')!='power_in' for p in row)):
+            raise ValueError(f'Check all {name} {role} pins. They must be power inputs on one shared net.')
     pads = [(fp,p,_footprint_reference(fp)+'.'+sexpr.unquote(p[1]))
-            for fp in sexpr.children(tree,'footprint') for p in sexpr.children(fp,'pad')
+            for fp in feet for p in sexpr.children(fp,'pad')
             if _net_assignment(p,codes)[0]==net and _footprint_reference(fp)]
-    answer = _supply_pair(tree,pads,codes,pcb._value(supplies[0],'uuid'),net,
-                          assignment=(supplies, ref, role, mark, limit), schematic=schematic)
+    answer = _supply_pair(tree,pads,codes,pcb._value(supplies[0][1][0],'uuid'),net,
+                          assignment=(supplies, devices, role, mark, limit), schematic=schematic)
     if not answer:
-        raise ValueError(f'Check {ref} and its GND or VSS pins. Use one shared return and unique front SMD pads.')
+        opposite = 'V-' if role=='V+' else 'GND or VSS'
+        raise ValueError(f'Check {", ".join(devices)} and the {opposite} pins. Use one shared return and unique front SMD pads.')
     return answer
 
 
-def _check_background_outputs(feet, ic, codes, net, refs, check_id):
+def _check_background_outputs(feet, devices, codes, net, refs, check_id):
     """A regulator tab may share a pin number. It never supplies a distance endpoint."""
     for fp in feet:
         by_number = {}
@@ -3750,7 +3774,7 @@ def _check_background_outputs(feet, ic, codes, net, refs, check_id):
             if len(group)<2 or not any(_net_assignment(p,codes)[0]==net for p in group):
                 continue
             name = _footprint_reference(fp) or ''
-            if (fp is ic or pcb._value(fp,'layer')!='F.Cu' or not re.fullmatch(r'(?:U|IC)[0-9]{1,8}',name)
+            if (name in devices or pcb._value(fp,'layer')!='F.Cu' or not re.fullmatch(r'(?:U|IC)[0-9]{1,8}',name)
                     or refs[name.casefold()]!=1 or not re.fullmatch('[A-Za-z0-9]{1,8}',number)
                     or sexpr.children(fp,'variant') or sexpr.children(fp,'net_tie_pad_groups')):
                 raise ValueError('Check repeated pad numbers on the supply net before measuring.')
@@ -3778,28 +3802,15 @@ def _supply_pair(tree, pads, codes, selected_id, net, *, explain=False, assignme
         return pcb._value(p, 'pinfunction') if sexpr.one(p,'pinfunction') else ''
 
     role = pin_name(supply)
-    if ((role, pcb._value(supply,'pintype')) not in (('VDD','power_in'),('VCC','power_in'),('VCAP','power_out'))
+    allowed = {('VDD','power_in'),('VCC','power_in'),('VCAP','power_out')}
+    if assignment:
+        allowed.add(('V+','power_in'))
+    if ((role, pcb._value(supply,'pintype')) not in allowed or sexpr.children(tree,'variant')
             or not re.fullmatch(r'(?:U|IC)[0-9]{1,8}', _footprint_reference(ic) or '')):
-        return []
-    if sexpr.children(tree,'variant') or sexpr.one(ic,'net_tie_pad_groups'):
         return []
     multi._verified_stack(tree, {'20241229','20260206'})
     feet = sexpr.children(tree,'footprint')
     refs = Counter((_footprint_reference(fp) or '').casefold() for fp in feet)
-    props = signal_links._assembly_fields(ic)
-    package = sexpr.children(ic,'pad')
-    if signal_links._uncertain_fit(ic):
-        message = f'Check the population fields for {_footprint_reference(ic)} before comparing capacitor distances.'
-        if assignment:
-            raise ValueError(message)
-        return [message] if explain else []
-    if not props or props['flags'] or len(package) > 512:
-        return []
-    returns = [p for p in package if pin_name(p) in ('GND','VSS')]
-    if not 1 <= len(returns) <= 32:
-        return []
-    other = _net_assignment(returns[0], codes)[0]
-    types = {pcb._value(p,'pintype') for p in returns}
     identities = signal_links._identities(tree)
 
     def check_id(item):
@@ -3819,34 +3830,66 @@ def _supply_pair(tree, pads, codes, selected_id, net, *, explain=False, assignme
         check_id(pad)
         return f'{ref}.{number}', _pad_position(fp, pad)
 
-    src, a = anchor(ic,supply)
-    anchors = [(*anchor(ic,p),pin_name(p)) for p in returns]
-    if explain or assignment:
-        marked = [pin for (pin,_,_),p in zip(anchors,returns) if pcb._value(p,'pintype').endswith('+no_connect')]
-        problem = ''
-        if marked:
-            problem = ('Return pads marked no-connect on the PCB · '
-                       + ', '.join(marked[:8]) + (' and others' if len(marked)>8 else '')
-                       + '. Check these pins against the schematic and device pinout first.')
-        elif any(_net_assignment(p,codes)[0] != other for p in returns):
-            problem = ('Its GND or VSS pads have different net assignments. '
-                       'Check which return belongs to this supply before choosing a capacitor.')
-        if problem:
-            message = f'No bypass estimate for {src}. ' + problem
+    sources, common = [], None
+    return_names = ('V-',) if role=='V+' else ('GND','VSS')
+    devices = assignment[0] if assignment else [(ic,[supply])]
+    for ic, terminals in devices:
+        if sexpr.one(ic,'net_tie_pad_groups'):
+            return []
+        supply = terminals[0]
+        props = signal_links._assembly_fields(ic)
+        package = sexpr.children(ic,'pad')
+        if signal_links._uncertain_fit(ic):
+            message = f'Check the population fields for {_footprint_reference(ic)} before comparing capacitor distances.'
             if assignment:
                 raise ValueError(message)
-            return [message]
+            return [message] if explain else []
+        if not props or props['flags'] or len(package) > 512:
+            return []
+        returns = [p for p in package if pin_name(p) in return_names]
+        if not 1 <= len(returns) <= 32:
+            return []
+        other = _net_assignment(returns[0], codes)[0]
+        types = {pcb._value(p,'pintype') for p in returns}
+        src, a = anchor(ic,supply)
+        anchors = [(*anchor(ic,p),pin_name(p)) for p in returns]
+        if explain or assignment:
+            marked = [pin for (pin,_,_),p in zip(anchors,returns) if pcb._value(p,'pintype').endswith('+no_connect')]
+            problem = ''
+            if marked:
+                problem = ('Return pads marked no-connect on the PCB · '
+                           + ', '.join(marked[:8]) + (' and others' if len(marked)>8 else '')
+                           + '. Check these pins against the schematic and device pinout first.')
+            elif any(_net_assignment(p,codes)[0] != other for p in returns):
+                problem = (f'Its {" or ".join(return_names)} pads have different net assignments. '
+                           'Check which return belongs to this supply before choosing a capacitor.')
+            if problem:
+                message = f'No bypass estimate for {src}. ' + problem
+                if assignment:
+                    raise ValueError(message)
+                return [message]
+        # A passive member is common on stacked symbol pins. Require at least one
+        # declared input on that same node. Never join split returns by their names.
+        if (not other or other == net or not other.isprintable() or len(other)>64
+                or any(_net_assignment(p,codes)[0] != other for p in returns)
+                or not (types <= {'power_in','passive'} and 'power_in' in types
+                        or len(returns)==1 and types=={'power_out'})):
+            return []
+        if assignment:
+            if types == {'power_out'}:
+                raise ValueError('Check the return pin declared as a power output before comparing capacitors.')
+            if common is not None and common!=other:
+                raise ValueError('The devices use different return nets. Check each rail separately.')
+            common = other
+            sources.extend(anchor(ic,p) for p in terminals)
+    literal = None
     if assignment:
-        _check_background_outputs(feet,ic,codes,net,refs,check_id)
+        _, names, role, mark, limit = assignment
+        if mark.startswith('marked '):
+            literal = mark.removeprefix('marked ')
+        _check_background_outputs(feet,names,codes,net,refs,check_id)
     elif len({label for _,_,label in pads}) != len(pads):
         return ['No bypass estimate. A pad label repeats on the supply net. Review individual lands in KiCad.'] if explain else []
-    # A passive member is common on stacked symbol pins. Require at least one
-    # declared input on that same node. Never join split returns by their names.
-    if (not other or other == net or not other.isprintable() or len(other)>64
-            or any(_net_assignment(p,codes)[0] != other for p in returns)
-            or not (types <= {'power_in','passive'} and 'power_in' in types
-                    or len(returns)==1 and types=={'power_out'})):
-        return []
     caps, disputed = [], []
     for fp, leg, _ in pads:
         ref = _footprint_reference(fp)
@@ -3860,7 +3903,7 @@ def _supply_pair(tree, pads, codes, selected_id, net, *, explain=False, assignme
         if _net_assignment(peer,codes)[0] != other:
             continue
         cap = signal_links._assembly_fields(fp)
-        if not cap or cap['flags'] or not measure.picofarads(cap['value']):
+        if not cap or cap['flags'] or (cap['value']!=literal if literal else not measure.picofarads(cap['value'])):
             continue
         if pcb._value(fp,'layer') != 'F.Cu' or any(p[2] != 'smd' for p in ends):
             continue
@@ -3875,18 +3918,19 @@ def _supply_pair(tree, pads, codes, selected_id, net, *, explain=False, assignme
         parts = ', '.join(sorted(disputed)[:8]) + (' and others' if len(disputed)>8 else '')
         notice.append('Excluded from this check · review population fields on ' + parts + '.')
     if assignment:
-        supplies, ref, role, mark, limit = assignment
-        if types == {'power_out'}:
-            raise ValueError('Check the return pin declared as a power output before comparing capacitors.')
-        requested = measure.picofarads(mark)
+        requested = literal or measure.picofarads(mark)
         if not requested or not isinstance(limit,int) or limit <= 0:
             raise ValueError('Give a positive capacitor value and distance limit.')
-        targets = {start:point for _,start,point,_,_,value in caps if measure.picofarads(value)==requested}
-        title, rows = _bank_rows([anchor(ic,p) for p in supplies], targets, ref, role, mark, limit, net, other)
+        targets = {start:point for _,start,point,_,_,value in caps if literal or measure.picofarads(value)==requested}
+        title, rows = _bank_rows(sources, targets, ', '.join(names), role, mark, limit, net, other)
+        if literal:
+            notice.append(f'Exact PCB text “{literal}” only. No capacitance inferred from this marking.')
+        if role=='V+':
+            notice.append('V+ to V- as requested. V- need not be ground. Verify the intended rails and pin roles.')
         if schematic is not None:
             index, baseline = schematic
             eligible = dict(start.split('.') for start in targets)
-            issue = signal_links.compare_bypass(index,tree,baseline,ref,net,other,requested,eligible)
+            issue = signal_links.compare_bypass(index,tree,baseline,names,net,other,requested,eligible)
             if issue:
                 title = 'PCB only · ' + title
                 notice.insert(0,issue)
