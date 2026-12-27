@@ -6,6 +6,21 @@ from experiments.native_editor_v1 import component_review as review
 
 
 class ComponentReview(unittest.TestCase):
+    def test_single_branch_loss_uses_drop_and_tolerance_before_rounding(self):
+        from fractions import Fraction as F
+        def read(mark,drop,limit):
+            return ' '.join(review.resistor_loss('R7',mark,'A','B',drop,limit)[0]['rows'])
+        self.assertIn('4 mW',read('1k',2,5))
+        self.assertIn('Below your',read('1k',2,5))
+        self.assertIn('Above your',read('1k',3,5))
+        self.assertIn('Reaches or crosses',read('1k',2,4))
+        self.assertIn('Reaches or crosses',read('1k ±5%',2,F(401,100)))
+        self.assertNotIn('your',read('1k',2,None))
+        self.assertEqual(review._feed_loss_mw('1k ±5%',2,0,0),(F(80,21),F(80,19),F(1,20)))
+        for value in ('102','0R','100k DNP','10k ±50%'):
+            with self.assertRaises(ValueError):
+                read(value,2,5)
+
     def test_gate_comparison_follows_pin_numbers_across_swapped_section_letters(self):
         roles = {n:('', 'input' if n in '24' else 'passive') for n in '12345678'}
         record = dict(value='FDS4935A', footprint=review.FET_PACKAGE, roles=roles)

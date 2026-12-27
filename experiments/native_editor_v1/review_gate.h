@@ -642,6 +642,15 @@ inline std::string RevisedDcPower( const std::string& checked, const std::string
 {
     if( !checked.starts_with( "Check sheet dc power " ) ) return {};
     const auto voltage = SettingFollowup( request, true );
+    if( checked.starts_with( "Check sheet dc power in " ) )
+    {
+        if( voltage.empty() || !checked.ends_with( " drop" ) ) return {};
+        static const std::regex drop( "( at | with (?:a )?)[0-9]{1,4}(?:[.][0-9]{1,6})? ?[Vv] drop$" );
+        std::smatch match;
+        if( !std::regex_search( checked, match, drop ) ) return {};
+        const auto begin = std::string( SHEET_CHECK ).size() + 1;
+        return checked.substr( begin, match.position() - begin ) + match.str( 1 ) + voltage + " drop";
+    }
     const auto at = checked.rfind( " at " );
     if( voltage.empty() || at == std::string::npos ) return {};
     const auto start = std::string( SHEET_CHECK ).size() + 1;

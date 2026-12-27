@@ -378,6 +378,22 @@ class RootSignals(unittest.TestCase):
         parallel['two_pin']['R9']=['a','c']
         self.assertIsNone(link(parallel))
 
+    def test_component_loss_needs_drop_and_unambiguous_limit_units(self):
+        from fractions import Fraction
+        ask=review._saved_question
+        expected=('dc_loss','R71',Fraction(7,4),Fraction(125))
+        self.assertEqual(ask('DC power in R71 limit 125 milliwatts at 1.75 V drop'),expected)
+        self.assertEqual(ask('Calculate DC power in R71 limit 0.125 W with a 1.750V drop?'),expected)
+        self.assertEqual(ask('DC power in R71 at 2 V drop'),('dc_loss','R71',2,None))
+        for task in ('limit 1 mW at 1 V drop','limit 1 MW at 1 V drop','at 2 V','at 5 V input',
+                     'at 3 mV drop','at 0 V drop','at -2 V drop','at 2 V drop then apply',
+                     'limit 0 W at 2 V drop','at 2 V drop unless disabled','at 1 V or 2 V drop'):
+            with self.subTest(task=task), self.assertRaises(ValueError):
+                ask('DC power in R71 '+task)
+        for prefix in ('Do not ', 'Apply ', 'Change R71 to 1k then '):
+            with self.assertRaises(ValueError):
+                ask(prefix+'DC power in R71 at 1 V drop')
+
     def test_dc_power_needs_explicit_pins_and_volts(self):
         from fractions import Fraction
         text = 'DC power from R12.1 to J2.2 at 3.3 V'

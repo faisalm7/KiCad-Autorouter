@@ -1432,7 +1432,7 @@ def _read_export(project, source, root, job, cli, capture, link, *, lookup=None,
 
 
 # Both the saved-map export and its downstream reader need the very same ERC bytes.
-_ELECTRICAL_LOOKUPS = frozenset(('handoff','erc','gain','dc_power','isolated','led','termination','pinout','feedback'))
+_ELECTRICAL_LOOKUPS = frozenset(('handoff','erc','gain','dc_power','dc_loss','isolated','led','termination','pinout','feedback'))
 
 
 def contact_requirement(text, *, pcb=False):
@@ -1519,6 +1519,17 @@ def _saved_question(text):
         num = r'([0-9]{1,10}(?:\.[0-9]{1,4})?) ?(K?)'
         if re.match(r'(?:(?:ESTIMATE|CALCULATE) )?DC POWER\b',query):
             from fractions import Fraction
+            if re.match(r'(?:(?:ESTIMATE|CALCULATE) )?DC POWER IN ',query):
+                match = re.fullmatch(r'(?:(?:ESTIMATE|CALCULATE) )?DC POWER IN (R[0-9]{1,6})'
+                                     r'(?: LIMIT ([0-9]{1,6}(?:\.[0-9]{1,6})?) ?(MILLIWATTS?|WATTS?|W))?'
+                                     r' (?:AT |WITH (?:A )?)([0-9]{1,4}(?:\.[0-9]{1,6})?) ?V DROP',query)
+                if not match:
+                    raise ValueError('Give the DC drop across one resistor, for example “DC power in R1 '
+                                     'limit 5 milliwatts at 2 V drop”. Spell out milliwatts to avoid ambiguous units.')
+                limit = Fraction(match[2]) * (1 if match[3].startswith('MILLI') else 1000) if match[2] else None
+                if not Fraction(match[4]) or limit is not None and not 0 < limit <= 10**6:
+                    raise ValueError('Use a positive voltage drop and a positive working limit up to 1000 W.')
+                return ('dc_loss', match[1], Fraction(match[4]), limit)
             resistance = num + r'(?:OHMS?|Ω)'
             if found := re.fullmatch(rf'(?:(?:ESTIMATE|CALCULATE) )?DC POWER (?:FROM {terminal} TO {terminal}|'
                                      rf'BETWEEN {terminal} AND {terminal})'
@@ -1646,21 +1657,56 @@ def _passive_values(symbols, parts):
         seen.add(ref)
 
 
+def _one_resistor(tree, index, parts, pins, roles, ref, drop, limit):
+    """Check just the named branch under a stipulated drop. No network reduction."""
+    try:
+        key,mark,uid = parts[ref]
+        symbol, = [s for s in sx.children(tree,'symbol')
+                   if fields._properties(s)['Reference'].casefold()==ref.casefold()]
+        if (key not in ('Device:R','Device:R_US','Device:R_Small','Device:R_Small_US')
+                or fields._single(symbol,'uuid')!=uid or sx.children(tree,'variant')
+                or sx.children(symbol,'convert') or sx.children(symbol,'lib_name')):
+            raise ValueError
+        _passive_values([symbol],{ref:parts[ref]})
+        contacts = roles(ref)
+        if (set(contacts)!={'1','2'} or any(kind!='passive' or name not in ('~','')
+                for name,kind in contacts.values())):
+            raise ValueError
+        a,b = (pins[ref][p][0] for p in ('1','2'))
+        if (a==b or any(not n or len(n)>80 or not n.isprintable() or len(index['nets'][n])<2 for n in (a,b))):
+            raise ValueError
+        return components.resistor_loss(ref,mark,a,b,drop,limit)
+    except (ValueError, KeyError, TypeError, IndexError, AttributeError) as e:
+        raise ValueError(f'Check {ref} on the sheet. Use a populated Device resistor with a footprint, '
+                         'a clear resistance such as 1k, two distinct connections and no simulation overrides.') from e
+
+
 def passive_groups(staged, report, closure, erc, question):
     """Same read-only model on a saved sheet and the live captured revision."""
     from . import signal_links as sl
     counts, _ = check.describe_erc(erc)
     if any(counts.values()):
         raise ValueError('Review the electrical errors, warnings and exclusions before this estimate.')
-    if len(closure[1]) != 1 or question[0] not in ('gain','dc_power'):
+    if len(closure[1]) != 1 or question[0] not in ('gain','dc_power','dc_loss'):
         raise ValueError('Use a single sheet for this estimate.')
     parts, functions = {}, {}
-    index = sl._index(staged,report,closure,export_parts=parts,export_pins=functions,passive_only=True)
-    _passive_sources(closure[0][staged.name],parts)
+    branch = question[0]=='dc_loss'
+    index = sl._index(staged,report,closure,export_parts=parts,export_pins=functions,passive_only=not branch)
+    if not branch:
+        try:
+            _passive_sources(closure[0][staged.name],parts)
+        except ValueError as error:
+            if question[0]!='dc_power':
+                raise
+            raise ValueError('Cannot verify the whole passive network. Check models and exported symbols. '
+                             'For one resistor with a known drop, try “DC power in R1 at 2 V drop”.') from error
     pins = defaultdict(dict)
     for net,ends in index['nets'].items():
         for ref,pin in ends:
             pins[ref][pin] = (net,*functions[ref,pin])
+    if branch:
+        roles = _verified_roles(index,parts,pins,closure[0],verify_fit=True)
+        return _one_resistor(closure[0][staged.name],index,parts,pins,roles,*question[1:])
     if question[0] == 'dc_power':
         from .filtered_sheet import scenario_note
         answer = components.dc_power(index,parts,pins,_verified_roles(index,parts,pins,closure[0]),*question[1:])
@@ -4264,7 +4310,7 @@ def check_hierarchy(project, result, request, job, cli, *, part=False, board_evi
                                        source=raw,netlist=report,index=linked,
                                        declarations=(export_parts,pinmap) if focused_erc and linked and export_pins else None,
                                        number=question[2] if focused_erc and len(question)==3 else None)
-        if part and question[0] in ('gain','dc_power'):
+        if part and question[0] in ('gain','dc_power','dc_loss'):
             erc = _sheet_report(staged,read_erc(),closure)
             answer = passive_groups(staged,report,closure,erc,question)
             _,display = check.describe_erc(erc)

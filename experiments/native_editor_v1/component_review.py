@@ -1819,6 +1819,30 @@ def _feed_loss_mw(marking, source, rail_min, rail_max):
     return loss(rail_max,resistance+delta), loss(rail_min,resistance-delta), tolerance
 
 
+def resistor_loss(ref, marking, a, b, drop, limit_mw):
+    """Use the same explicit terminal-potential calculation as the conditional feed check."""
+    if not 0 < drop < 10000 or (limit_mw is not None and not 0 < limit_mw <= 10**6):
+        raise ValueError
+    low,high,tol = _feed_loss_mw(marking,drop,0,0)
+    ohms,_ = _marked_resistance(marking)
+    unit = lambda x: format(float(x),'.12g')
+    rows = [f'{ref} · {unit(drop**2*1000/ohms)} mW at {unit(drop)} V across {marking} · nominal']
+    if tol:
+        rows.append(f'Marked ±{unit(tol*100)}% · approximately {unit(low)}–{unit(high)} mW.')
+    else:
+        rows.append('No tolerance included. Check the fitted value.')
+    if limit_mw is not None:
+        verdict = ('Above' if low>limit_mw else 'Reaches or crosses' if high>=limit_mw else 'Below')
+        rows.append(f'{verdict} your {unit(limit_mw)} mW working limit for the stated assumptions.')
+    rows.append('Assumed DC drop only. Verify the actual drop and thermal derating.')
+    return [dict(title='One resistor',rows=rows,note='No circuit operating point inferred.',joined=False),
+            dict(title='Check these assumptions',note='Schematic only',joined=False,rows=[
+                f'{ref}.1 · {a}    {ref}.2 · {b}',
+                f'I = |ΔV|/R ≈ {unit(drop*1000/ohms)} mA nominal. P = ΔV²/R.',
+                'The voltage is across this resistor, not the supply. Other parts are outside this calculation.',
+                'The working limit is not a verified rating. Check transients, temperature, package and board cooling.'])]
+
+
 def ch224k_level_review(device, ordered, supply):
     """WCH CH224DS1 v1F §§5.2.2 and 7.5, only after checking the K variant's numbered pins."""
     links = ', '.join(link for link,_ in ordered)

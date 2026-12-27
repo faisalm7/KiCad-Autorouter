@@ -5694,7 +5694,9 @@ private:
                 if( !m_thread->IsLatest( m_electricalTurn ) || m_turn != m_electricalTurn
                     || m_lastSheet.is_null() || ( sheetTarget = RevisedDcPower( m_sheetQuestion, question ) ).empty() )
                 {
-                    ShowEntryNotice( wxS( "Name both pins again. Try “DC power from J1.1 to J1.2 at 5 V”." ) );
+                    ShowEntryNotice( m_sheetQuestion.starts_with( "Check sheet dc power in " )
+                            ? wxS( "Name the resistor and drop again. Try “DC power in R1 at 2 V drop”." )
+                            : wxS( "Name both pins again. Try “DC power from J1.1 to J1.2 at 5 V”." ) );
                     return;
                 }
                 expectedSelection = m_lastSheet;

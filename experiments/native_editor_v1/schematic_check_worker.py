@@ -1722,10 +1722,13 @@ def sheet_diagnosis(sheet, captured, netlist, raw_erc, board_bytes=None, *, focu
             groups = wire_review.passive_groups(sheet,netlist,closure,erc,gain)
         except ValueError as error:
             # No estimate is preferable to hiding the ERC that prevented one.
-            summary = ('No DC estimate. ' if gain[0] == 'dc_power' else 'No gain estimate. ') + str(error)
+            summary = ('No DC estimate. ' if gain[0] in ('dc_power','dc_loss') else 'No gain estimate. ') + str(error)
             details = ''
         else:
-            summary = '\n'.join([*groups[0]['rows'], 'Ideal parts only. Other ports open. See findings for assumptions.'])
+            rows = list(groups[0]['rows'])
+            if gain[0]!='dc_loss':
+                rows.append('Ideal parts only. Other ports open. See findings for assumptions.')
+            summary = '\n'.join(rows)
             details = '\n\n'.join('\n'.join([group['title'],*group['rows']]) for group in groups)
         details = '\n\n'.join(filter(None,(details, finding['details'],
                   'Open schematic only. Confirm operating limits, fitted parts and the PCB separately.')))
