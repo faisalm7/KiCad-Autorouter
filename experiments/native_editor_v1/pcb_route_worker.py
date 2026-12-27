@@ -4507,6 +4507,14 @@ def local_net_pad_findings(tree, reading, *, selected_id=None, sheet_context=Non
             highlights.insert(0, message)
         findings[:0] = [message, *details]
     if selected_id is not None:
+        if linked and len(pads)==2 and any(sexpr.unquote(fp[1]).startswith('Jumper:SolderJumper-3_')
+                                            for fp,_,_ in pads):
+            from .signal_links import selector_notes
+            links = selector_notes(tree,codes,[reading['net']],selected=selected_id)
+            if links:
+                findings[:0] = links
+                if highlights is not None:
+                    highlights.append(links[0]+' Check the fitted links.')
         project = saved.get(Path(root_name).with_suffix('.kicad_pro').name) if sheet_context else None
         if project and (reading.get('vias') or reading['net'].endswith(('+', '-'))):
             compared = {reading['net']}

@@ -3313,6 +3313,96 @@ def check_pad_distances(board, limits):
     return summary, [*missed, *met, 'Pad centres in plan view only. No routed length, clearance or electrical check. Nothing moved.']
 
 
+def _contact_caption(fp, refs, identity):
+    """An unlinked text-only placeholder cannot own any numbered pad."""
+    if (refs != ['REF**'] or any(not isinstance(row,list) or not row or row[0] not in
+            ('layer','at','version','generator','generator_version','attr','tstamp','uuid',
+             'embedded_fonts','property','fp_text') for row in fp[2:])):
+        return False
+    text = sx.children(fp,'fp_text') + sx.children(fp,'property')
+    if not text or any(single(row,'layer') not in ('F.SilkS','B.SilkS','F.Fab','B.Fab') for row in text):
+        return False
+    identity(fp)
+    for row in text:
+        identity(row)
+    return True
+
+
+def _selector_rows(board, codes, identity, wanted, *, selected=None):
+    """Describe PCB assignments at three-pad solder links, never a populated switch state."""
+    from . import pcb_route_worker as route
+    old = single(board,'version') in ('20211014','20221018')
+    if (not old and single(board,'version')!='20260206' or sx.children(board,'variant')
+            or sx.children(board,'variants') or not wanted):
+        return {}
+    names = Counter()
+    nodes = defaultdict(list)
+    for fp in sx.children(board,'footprint'):
+        texts = [sx.unquote(r[2]) for r in sx.children(fp,'fp_text') if r[1]=='reference']
+        props = [sx.unquote(r[2]) for r in sx.children(fp,'property') if sx.unquote(r[1]).casefold()=='reference']
+        names.update(name.casefold() for name in texts+props)
+        ref = (texts if old else props)
+        label = ref[0] if len(texts+props)==1 and ref else ''
+        for p in sx.children(fp,'pad'):
+            net = route._net_assignment(p,codes)[0]
+            if net in wanted:
+                nodes[net].append((label,fp,p))
+    rows = {}
+    for net, ends in nodes.items():
+        if len(ends)!=2 or not re.fullmatch(r'[A-Za-z0-9_+./-]{1,64}',net):
+            continue
+        if any(not re.fullmatch(r'[A-Z]{1,6}[0-9]{1,6}',ref) or names[ref.casefold()]!=1
+               or sx.children(fp,'net_tie_pad_groups') or _uncertain_fit(fp)
+               or sx.children(fp,'dnp') or sx.children(fp,'variant') or sx.children(fp,'variants')
+               or 'dnp' in sx.one(fp,'attr',[]) for ref,fp,p in ends):
+            continue
+        (link, fp, centre),(device, chip, pin) = sorted(ends,key=lambda e:e[0].startswith('JP'),reverse=True)
+        if (device.startswith('JP') or not re.fullmatch('JP[0-9]+',link)
+                or not sx.unquote(fp[1]).startswith('Jumper:SolderJumper-3_')
+                or sx.unquote(centre[1])!='2' or len(sx.children(fp,'pad'))!=3):
+            continue
+        side = single(fp,'layer')
+        pads = {sx.unquote(p[1]):p for p in sx.children(fp,'pad')}
+        if side not in ('F.Cu','B.Cu') or set(pads)!={'1','2','3'}:
+            continue
+        if any(p[2]!='smd' or single(p,'pintype')!='passive'
+               or single(p,'pinfunction')!=name or sx.children(p,'drill')
+               or sx.one(p,'layers')[1:] not in ([f'"{side}"'],[f'"{side}"',f'"{side[0]}.Mask"'])
+               for p,name in zip((pads['1'],centre,pads['3']),('A','C','B'))):
+            continue
+        a,b,c = [route._xy(sx.one(p,'at')) for p in (pads['1'],centre,pads['3'])]
+        if a==c or any(x+z!=2*y for x,y,z in zip(a,b,c)):
+            continue
+        left,right = [route._net_assignment(pads[i],codes)[0] for i in ('1','3')]
+        if (len({left,net,right})!=3 or any(not re.fullmatch(r'[A-Za-z0-9_+./-]{1,64}',v) for v in (left,right))):
+            continue
+        number, label = sx.unquote(pin[1]), single(pin,'pinfunction')
+        if (single(pin,'pintype')!='input' or not re.fullmatch(r'[A-Za-z0-9]{1,8}',number)
+                or not re.fullmatch(r'[A-Za-z0-9_+-]{1,24}',label)
+                or sum(sx.unquote(p[1])==number for p in sx.children(chip,'pad'))!=1):
+            continue
+        for row in [fp,chip,pin,*pads.values()]:
+            identity(row)
+        if selected is not None and selected not in (identity(centre),identity(pin)):
+            continue
+        rows[net] = (f'{device}.{number} ({label}) and {link}.2 share {net}. '
+                     f'{link} on the {"back" if side=="B.Cu" else "front"} · pad 1 {left}, pad 3 {right}.')
+    return rows
+
+
+def selector_notes(board, codes, wanted, *, selected=None):
+    try:
+        key,other = ('uuid','tstamp') if single(board,'version')=='20260206' else ('tstamp','uuid')
+        rows = _selector_rows(board,codes,_contact_identity(board,key,other),wanted,selected=selected)
+    except (ValueError,TypeError,IndexError,KeyError,AttributeError):
+        return []
+    if not rows:
+        return []
+    return [rows[n] for n in dict.fromkeys(wanted) if n in rows] + [
+        'PCB assignments only. Check the fitted solder links and controller documentation. '
+        'Continuity, input state and output voltage are unknown.']
+
+
 def check_pcb_contacts(board, selected_id, net, ref, requested, *, display_targets=None):
     """Compare literal assignments in a single board revision, never authorize edits or schematic claims."""
     from . import pcb_route_worker as route
@@ -3326,6 +3416,7 @@ def check_pcb_contacts(board, selected_id, net, ref, requested, *, display_targe
     identity = _contact_identity(board, key, other_key)
     codes = route._net_codes(board)
     footprints, peers, selected = {}, {}, False
+    captions = 0
     for fp in sx.children(board,'footprint'):
         pads = sx.children(fp,'pad')
         refs = [sx.unquote(r[2]) for r in sx.children(fp,'fp_text') if r[1]=='reference']
@@ -3335,6 +3426,14 @@ def check_pcb_contacts(board, selected_id, net, ref, requested, *, display_targe
         if len(refs if old else props)!=1 or (props if old else refs):
             raise ValueError('Check the footprint references in the PCB before comparing pads.')
         name = (refs if old else props)[0].upper()
+        if name=='REF**':
+            if not pads and _contact_caption(fp,refs if old else props,identity):
+                if name in footprints:
+                    raise ValueError('Check the unannotated component before comparing pads.')
+                captions += 1
+                continue
+            if captions:
+                raise ValueError('Check the unannotated component before comparing pads.')
         if not name or name in footprints:
             raise ValueError('Resolve repeated or missing PCB references before comparing pads.')
         lands = footprints[name] = defaultdict(list)
@@ -3362,7 +3461,7 @@ def check_pcb_contacts(board, selected_id, net, ref, requested, *, display_targe
         raise ValueError(f'Select a single numbered pad on {ref} and ask again.')
     if ref not in footprints:
         raise ValueError(f'No component {ref} in this PCB snapshot. Check its reference.')
-    issues, matches, targets = [], [], []
+    issues, matches, targets, signals = [], [], [], []
     for pin,target in requested:
         group = footprints[ref].get(pin,[])
         if len(group)!=1:
@@ -3370,6 +3469,8 @@ def check_pcb_contacts(board, selected_id, net, ref, requested, *, display_targe
         actual = route._net_assignment(group[0],codes)[0]
         if actual and (not actual.isprintable() or not actual.isascii() or len(actual)>96):
             raise ValueError(f'Inspect the full net label on {ref}.{pin} in KiCad.')
+        if actual:
+            signals.append(actual)
         line = f'{ref}.{pin} · requested {target} · PCB {actual or "(unassigned)"}'
         if actual in peers:
             (_,other,number),fp,pad = peers[actual]
@@ -3387,8 +3488,11 @@ def check_pcb_contacts(board, selected_id, net, ref, requested, *, display_targe
              f'{ref}.{requested[0][0]} matches {requested[0][1]}.')
     if len(issues)>1:
         title += '\nSee Details for the complete list.'
+    notes = selector_notes(board,codes,signals)
+    if notes and not issues:
+        title += '\n'+notes[0]+(' See all links in Details.' if len(notes)>2 else '')
     return (title+'\nPCB only. Check routing, schematic, mating face and voltages separately.',
-            issues+matches+['Shared net names do not prove routed connections or electrical compatibility.'])
+            issues+matches+notes+['Shared net names do not prove routed connections or electrical compatibility.'])
 
 
 def _older_root_members(board, components, net, *, original, pages=False, flat_table=False):

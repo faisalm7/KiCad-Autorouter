@@ -19,6 +19,78 @@ def footprint(n, net, shared=''):
 
 
 class SignalLinks(unittest.TestCase):
+
+    @staticmethod
+    def _selector(old=False):
+        key = 'tstamp' if old else 'uuid'
+        version = '20221018' if old else '20260206'
+        def label(name, i):
+            tag = 'fp_text reference' if old else 'property "Reference"'
+            return f'({tag} "{name}" (layer "F.SilkS") ({key} "{uid(i)}"))'
+        def contact(pin, x, net, role):
+            return (f'(pad "{pin}" smd rect (at {x} 0) (layers "F.Cu" "F.Mask") (net "{net}")'
+                    f'(pinfunction "{role}") (pintype "passive") ({key} "{uid(pin)}"))')
+        return sx.parse(f'''(kicad_pcb (version {version})
+          (footprint "Test:Chip" ({key} "{uid(4)}") {label('IC7',5)} (layer "F.Cu")
+            (pad "5" smd rect (net "/Mode") (pintype "input") (pinfunction "MODE0") ({key} "{uid(6)}")))
+          (footprint "Jumper:SolderJumper-3_P1.3mm_Open" (layer "F.Cu") ({key} "{uid(7)}") {label('JP8',8)}
+            {contact(1,-1,'A','A')}{contact(2,0,'/Mode','C')}{contact(3,1,'B','B')})
+          (footprint "Test:Text" ({key} "{uid(9)}") {label('REF**',10)})
+          (footprint "Test:Text" ({key} "{uid(11)}") {label('REF**',12)}))''')
+
+    def test_three_lands_bind_to_the_actual_signal_not_the_order_or_net_name(self):
+        from experiments.native_editor_v1 import pcb_route_worker as route
+        for old in (False,True):
+            board = self._selector(old)
+            title, rows = links.check_pcb_contacts(board,uid(6),'/Mode','IC7',[('5','/Mode')])
+            self.assertIn('IC7.5 (MODE0) and JP8.2 share /Mode',title)
+            self.assertIn('pad 1 A, pad 3 B',title)
+            self.assertIn('input state and output voltage are unknown',' '.join(rows))
+            self.assertIn('differ',links.check_pcb_contacts(board,uid(6),'/Mode','IC7',[('5','A')])[0])
+            self.assertFalse(links.selector_notes(board,{},['/Mode'],selected=uid(1)))
+            if not old:
+                highlight = []
+                detail = route.local_net_pad_findings(board,route.inspect_net(board,uid(2),'/Mode'),
+                                                       selected_id=uid(2),highlights=highlight)
+                self.assertIn('JP8.2',highlight[0])
+                self.assertIn('Check the fitted solder links',' '.join(detail))
+
+    def test_missing_or_ambiguous_selector_evidence_withholds_the_extra_explanation(self):
+        for error in ('alias','role','offcentre','duplicate','tied','inner','variant','missing'):
+            board = self._selector()
+            chip,fp,*_ = sx.children(board,'footprint')
+            left,middle,right = sx.children(fp,'pad')
+            if error=='alias':
+                sx.one(right,'net')[1]='"A"'
+            elif error=='role':
+                sx.one(sx.one(chip,'pad'),'pintype')[1]='"output"'
+            elif error=='offcentre':
+                sx.one(middle,'at')[1]='0.001'
+            elif error=='duplicate':
+                sx.one(left,'uuid')[1]=sx.one(right,'uuid')[1]
+            elif error=='tied':
+                fp.append(['net_tie_pad_groups','"1,2"'])
+            elif error=='inner':
+                sx.one(middle,'layers').append('"In1.Cu"')
+            elif error=='variant':
+                fp.append(['variant','"optional"'])
+            else:
+                fp.remove(left)
+            self.assertFalse(links.selector_notes(board,{},['/Mode']),error)
+
+    def test_only_unlinked_padless_placeholder_text_can_repeat_in_pad_check(self):
+        for extra in ('(path "/unknown")','(pad "1" smd rect)','(net_tie_pad_groups "1,2")',
+                      '(fp_line (layer "B.Cu"))','(variant "test")'):
+            board = self._selector()
+            sx.children(board,'footprint')[-1].append(sx.parse(extra))
+            with self.assertRaises(ValueError):
+                links.check_pcb_contacts(board,uid(6),'/Mode','IC7',[('5','/Mode')])
+        for name in ('IC7','JP8'):
+            board = self._selector()
+            sx.one(sx.children(board,'footprint')[-1],'property')[2] = f'"{name}"'
+            with self.assertRaises(ValueError):
+                links.check_pcb_contacts(board,uid(6),'/Mode','IC7',[('5','/Mode')])
+
     def test_supply_follow_up_cannot_borrow_another_rails_calculation(self):
         from unittest.mock import patch
         from experiments.native_editor_v1 import wire_review
