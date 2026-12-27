@@ -991,6 +991,26 @@ class RootSignals(unittest.TestCase):
                           f'(instances(project "Test"(path "/{uid(1)}"(reference "J{n}")(unit 1)))))'
                           for n,pos in enumerate(['0 1','4 1','2 0','2 4'],1)) + ')')
 
+    def test_focused_label_reads_this_board_and_does_not_confirm_continuity(self):
+        from unittest.mock import patch
+        from experiments.native_editor_v1 import signal_links as links
+        pins = {'J5':{'3':('VOUT','Pin_3','passive')}}
+        def read(board,roles=None):
+            def lookup(_,b,asked):
+                self.assertEqual(asked,{'J5':roles})
+                return {'J5':{'3':b}}, {}
+            if roles is None:
+                roles={'3':('Pin_3','passive')}
+            with patch.object(review,'_linked_board',return_value=[board]), \
+                    patch.object(links,'saved_endpoint_labels',side_effect=lookup):
+                return review._focused_pad_label(board,{}, {},pins,{},'J5','3',roles)
+        self.assertIn('Continuity unchecked',read('VOUT'))
+        self.assertIn('sheet “VOUT” · saved PCB “VIN”',read('VIN'))
+        for value in [None,'unsafe\nname','A'*65]:
+            self.assertFalse(read(value))
+        for kind in ['no_connect','passive+no_connect','free','unspecified']:
+            self.assertFalse(read('VOUT',{'3':('Pin_3',kind)}))
+
     def test_reported_power_headers_need_independent_pin_and_saved_assignment_evidence(self):
         from unittest.mock import patch
         from experiments.native_editor_v1 import signal_links as links

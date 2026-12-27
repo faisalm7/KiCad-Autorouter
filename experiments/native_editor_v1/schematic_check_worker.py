@@ -1335,7 +1335,7 @@ def _sheet_connections(sheet, captured, netlist, erc, counts, board_bytes, focus
             from . import native_intent, wire_review
             try:
                 rails, points, note, driver = wire_review.named_rail_diagnosis(
-                    sheet, captured, netlist, targets, erc, driver=focus if drivers else None)
+                    sheet, captured, netlist, targets, erc, driver=focus if drivers else None, saved_board=board_bytes)
                 if driver:
                     answer = driver
                 section_notes.append('Schematic only · drawn wires and exported pins agree on these nets.\n'+note)

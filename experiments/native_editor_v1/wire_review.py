@@ -3520,7 +3520,7 @@ def _drawing_assignments(sheet, closure, netlist, *, snapshot=False):
     return index, functions, stamps, parts, pins
 
 
-def named_rail_diagnosis(sheet, raw, netlist, targets, erc, *, driver=None):
+def named_rail_diagnosis(sheet, raw, netlist, targets, erc, *, driver=None, saved_board=None):
     """Corroborate global marker names using the drawing AND the native pin census.
 
     A GND library symbol can be used for several different returns. Do not
@@ -3604,7 +3604,9 @@ def named_rail_diagnosis(sheet, raw, netlist, targets, erc, *, driver=None):
         for r, n in affected:
             _, function, kind = pins[r][n]
             members[r]['pads'][n] = dict(net=net,function=function,type=kind)
-        answer = check._driver_answer(f'{ref}.{number} · {net}',net,members,drawing=True)
+        title, evidence = check._driver_answer(f'{ref}.{number} · {net}',net,members,drawing=True)
+        label = _focused_pad_label(saved_board,index,parts,pins,closure[0],ref,number,verify(ref))
+        answer = (title+'\n'+label if label else title, evidence)
         locate = [(ref,number)]+[(r,n) for r,n in affected if (r,n)!=(ref,number) and pins[r][n][2]=='output']
     return links, locate, '\n'.join(lines), answer
 
@@ -3635,6 +3637,30 @@ def _linked_board(raw, index, parts, pins, trees, roles):
         return [board]
     except (ValueError, LookupError, TypeError, AttributeError, RecursionError):
         return []
+
+
+def _focused_pad_label(raw, index, parts, pins, trees, ref, pin, roles):
+    """Optional match to a single active terminal. Never borrow the overview or prior answer."""
+    from . import signal_links as sl
+    if not raw or not roles or pin not in roles or not re.fullmatch(r'[A-Za-z0-9_]{1,8}',pin):
+        return ''
+    try:
+        _, kind = roles[pin]
+        if kind.endswith('no_connect') or kind in ('free','unspecified') or not check._literal_pin(roles,pin):
+            return ''
+        board, = _linked_board(raw,index,parts,pins,trees,{ref:roles})
+        labels = sl.saved_endpoint_labels(index,board,{ref:roles})[0][ref]
+        value = labels[pin]
+        net = pins[ref][pin][0]
+        if (not net or set(labels)!=set(roles)
+                or not all(text.isprintable() and len(text)<=64 for text in (net,value,ref))):
+            return ''
+        if net == value:
+            return f'Saved PCB · {ref}.{pin} label matches. Continuity unchecked.'
+        saved = f'“{value}”' if value else 'unassigned'
+        return f'Check {ref}.{pin} · sheet “{net}” · saved PCB {saved}. Review before updating.'
+    except (ValueError, LookupError, TypeError, AttributeError, RecursionError):
+        return ''
 
 
 def _package_labels(index, board, ref, assignments, contacts):
@@ -3850,8 +3876,10 @@ def focused_drawing(sheet, closure, netlist, focus, drivers, *, drawing=None, tr
             targets = [(ref, pin) for pin in sorted(selected)]
         caution = identity['checks'][0] if identity['checks'] else identity['rows'][0]
         trace_choices()
-        return (title + '\n' + caution +
-                '\nOpen schematic only · renamed power labels. PCB unchecked. Choose Show findings.',
+        label = _focused_pad_label(saved_board,index,parts,pins,trees,ref,item,selected)
+        scope = ('Renamed power labels. ' + label if label else
+                 'Open schematic only · renamed power labels. PCB unchecked.')
+        return (title + '\n' + caution + '\n' + scope + ' Choose Show findings.',
                 '\n\n'.join(details)), targets
     trace_choices()
     if pad_notes:
