@@ -1,0 +1,12 @@
+{
+  "after": "Eight pins across sections A, B and C including A pins 1 and 2 shared with B pin 5. Matches all eight independently read PCB labels and section membership in native-package-inspection-001. The single pin and resistor questions still returned results.",
+  "before": "No unique single-unit entry for U2. Check the reference, project and units in KiCad.",
+  "controls": "363 offline checks. Retain inconsistent unit IDs, pins, missing siblings, no-connect markings and unverified assembly as limits. No model, edit or PCB authorization.",
+  "method": "Timed the saved hierarchy question with a hash-checked prior real netlist and input files. Controlled tool identity and no KiCad launch. The time excludes export and UI. A missing runner argument was corrected before the retained readback.",
+  "netlist": "86438a696ce4c421f3ccc031bf2d2f8ed404b77028d5cd1324e1a0e81ba63b0a",
+  "other": "The original USB PD Exporter schematic plus a controlled package record resolved Q1.4 to section A and Q1.2 to B, both gate contacts. Actual schematic export and native display pending.",
+  "request": "Show pins on U2",
+  "scope": "Saved map \u00b7 MIT analog filter, previously studied. The first Sallen-Key drawing had no split package. Used the original three-unit MCP6002 export from the documented inspection instead.",
+  "seconds": 0.029549124999903142,
+  "source": "79f290d6e9211385e321fc18899cb00d45478807"
+}

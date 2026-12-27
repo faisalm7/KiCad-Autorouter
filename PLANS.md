@@ -14,6 +14,8 @@ The checked indicator repair and full preview framing passed. The first sensor s
 
 ### Queued verification
 
+Check [whole-package questions](evidence/native-section-lookup-001.json) through the normal saved schematic map on U2 of the analog filter and Q1 on USB PD Exporter. Check sibling sections, shared nets and no-connects. Require a fresh export and keep board assignment separate.
+
 Confirm the [dual gate review](evidence/native-paired-gates-001.json) on a live Q1 gate and at the corresponding schematic units. Require actual contact identity and retain the distinction between a PCB assignment, schematic connectivity and operating conditions.
 
 Confirm the [three selector assignments](evidence/native-selector-labels-001.json) in the editor on USB PD Exporter. Check JP3 against U1.2 and inspect the visible pad labels. Preserve old-format and unresolved findings and avoid any assumption about solder bridges.

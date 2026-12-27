@@ -1,5 +1,7 @@
 # Current state
 
+[Complete split packages](evidence/native-section-lookup-001.json) · “Show pins on U2” now returns all eight analog filter pins by section. All eight agree with the previous independent PCB reading. This used a retained netlist. The USB switch schematic result used a controlled export.
+
 [Power switch review](evidence/native-paired-gates-001.json) · The USB PD board and drawing agree on 22 terminals. The source is a separate node from VBUS. The worker gives a conditional DC ratio and requires a defined control contact. Fitted parts and actual voltages remain unknown.
 
 [From a connection question to review](evidence/native-connections-handoff-001.json) · The worker now keeps the endpoint answer beside the ordinary routing or output review action when the checks agree. Controlled replies and retained KiCad reports passed. Native launch remains held by memory pressure and load.

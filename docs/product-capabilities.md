@@ -1,5 +1,7 @@
 # Copperpath from design brief to delivery
 
+[See every section of one component](../evidence/native-section-lookup-001.json) · In development for the saved schematic map. Ask “Show pins on U2”. A complete split package can show each section, shared connections and the physical pin numbers from the symbol. Inspect a single pin for all other endpoints. Missing or inconsistent units prevent the grouped answer. A schematic assignment does not establish the routed state.
+
 [Where should I measure gate voltage?](../evidence/native-paired-gates-001.json) · Development worker. Inspect a pad of a marked FDS4935A with two shared gates and sources or compare the drain assignments. Check the source assignment first. A nominal calculation needs one resistor back to the source and a second to an identifiable switch or connector contact. An optional series RC path to a drain is treated as open at DC. A floating control, actual switching behavior, tolerance extremes and device stress require separate evaluation. See [onsemi page 1](https://www.onsemi.com/download/data-sheet/pdf/fds4935a-d.pdf#page=1).
 
 [Which jumper goes with this input?](../evidence/native-selector-labels-001.json) · In development. Select the input pad or middle solder pad, then choose Net details. On a supported three-pad footprint, check the side and each pad assignment. Inspect the actual bridges and controller instructions before using the circuit.
