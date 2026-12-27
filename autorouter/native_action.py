@@ -59,6 +59,31 @@ _MAXIMUM = re.compile(r'(set|change|revise) (?:the )?(?:maximum|max) (?:pad )?di
                       + _PAD + r' (?:to|and) ' + _PAD + r' to ' + _MM + r' *mm', re.ASCII)
 
 
+# Whole local clauses only. A list means one maximum per named pad,
+# never a limit on a group centre, a movable selection or an inferred net.
+_PLACE_ITEM = r'[a-z]{1,12}[0-9]{1,9}(?:[.][0-9]{1,9})?'
+_PLACE_LIST = (r'(?P<group>both |each of )?(?:pads? )?(?P<members>' + _PLACE_ITEM
+               + r'(?:, *' + _PLACE_ITEM + r'){0,14},? and ' + _PLACE_ITEM + r')')
+_PLACE_COMMON = r'(?:pad )?(?P<common>' + _PLACE_ITEM + r')'
+_PLACE_RULE = r'(?:within (?P<distance>' + _MM + r') *mm of|near|close to) '
+_SHARED_LIMITS = (
+    re.compile(r'(?:keep|place|position) '+_PLACE_LIST+r' (?:each )?'+_PLACE_RULE+_PLACE_COMMON, re.ASCII),
+    re.compile(r'(?:keep|place|position) '+_PLACE_COMMON+r' '+_PLACE_RULE+_PLACE_LIST, re.ASCII),
+)
+
+
+def _shared_limits(match):
+    pads = re.split(r',? and |, *', match['members'])
+    if match['group']=='both ' and len(pads)!=2:
+        return [{'question':'You said both but listed more than two parts. Which pads should share this limit?'}]
+    if any('.' not in p for p in [*pads,match['common']]):
+        return [{'question':'Which numbered pads should I measure? Use a reference and pad number for each end, '
+                            'for example “Keep R1.1 and R2.1 within 2 mm of U1.4”.'}]
+    if not match['distance']:
+        return [{'question':'What maximum pad-centre distance in millimetres should apply to each pair?'}]
+    return [_proximity(f"keep {pad} within {match['distance']} mm of {match['common']}") for pad in pads]
+
+
 def _proximity(words):
     """Only a complete, explicit maximum. The editor must resolve both pads."""
     if match := _NEAR.fullmatch(words):
@@ -96,7 +121,8 @@ def _placement_limits(words):
     limits = {}
     while words:
         area = _REGION.match(words)
-        distance = _NEAR.match(words) or _MAXIMUM.match(words)
+        group = _SHARED_LIMITS[0].match(words) or _SHARED_LIMITS[1].match(words)
+        distance = group or _NEAR.match(words) or _MAXIMUM.match(words)
         if area:
             if 'region_nm' in task:
                 return None
@@ -106,16 +132,17 @@ def _placement_limits(words):
             task['region_nm'] = region
             end = area.end()
         elif distance:
-            limit = _proximity(distance[0])
-            if 'question' in limit:
-                return limit
-            pair = limit['pad_limit']
-            key = frozenset((tuple(pair['a']), tuple(pair['b'])))
-            if key in limits:
-                return {'question': 'That pad pair occurs twice. Give one maximum distance for each pair.'}
-            if len(limits) == 16:
-                return {'question': 'Auto-place can review up to 16 pad distances together. Check the full list before proceeding.'}
-            limits[key] = dict(pad_limit=pair, revise_limit=limit['revise_limit'])
+            rows = _shared_limits(group) if group else [_proximity(distance[0])]
+            for limit in rows:
+                if 'question' in limit:
+                    return limit
+                pair = limit['pad_limit']
+                key = frozenset((tuple(pair['a']), tuple(pair['b'])))
+                if key in limits:
+                    return {'question': 'That pad pair occurs twice. Give one maximum distance for each pair.'}
+                if len(limits) == 16:
+                    return {'question': 'Auto-place can review up to 16 pad distances together. Check the full list before proceeding.'}
+                limits[key] = dict(pad_limit=pair, revise_limit=limit['revise_limit'])
             end = distance.end()
         else:
             sep = _JOIN.search(words)

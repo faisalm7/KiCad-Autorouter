@@ -118,6 +118,36 @@ class SharedPcbScope(unittest.TestCase):
                 self.assertIsNone(receive(base + extra)['command'])
         self.assertEqual(receive(base.replace('within 3 mm of', 'near'))['status'], 'clarification')
 
+    def test_shared_limit_on_a_group_resolves_only_complete_lists(self):
+        self.ctx['board_work']['footprint_mode'] = 'prepare'
+        def ask(text):
+            return native.receive(self.ctx, text, native.TOOLS[native.PLACEMENT], {})
+        rule = 'Keep R3.1 and R4.1 each within 1.22 mm of C2.1'
+        task = native_action.board_task(rule)
+        rows = [dict(a=[ref,'1'],b=['C2','1'],max_nm=1220000) for ref in ('R3','R4')]
+        self.assertEqual(task,dict(operation=native.PLACEMENT,
+                                  pad_limits=[dict(pad_limit=r,revise_limit=False) for r in rows]))
+        for equivalent in ('Position both pads R3.1 and R4.1 within 1.22mm of pad C2.1',
+                           'Keep C2.1 within 1.22 mm of both R3.1 and R4.1',
+                           'Place each of R3.1 and R4.1 within 1.22 mm of C2.1'):
+            self.assertEqual(native_action.board_task(equivalent),task)
+            self.assertEqual(native.placement_check('Check placement: '+equivalent),rows)
+        three = 'Place C21.2, C22.2, and C23.2 within 1.700001 mm of IC4.18'
+        step = ask(three + ' then route all open connections')
+        self.assertEqual(len(step['parameters']['pad_limits']),3)
+        self.assertEqual(step['parameters']['after_scope'],'all_missing')
+        self.assertIn('C23.2 to IC4.18 ≤ 1.700001 mm',step['summary'])
+        self.assertTrue(step['requires_editor_approval'])
+        for ambiguous in ('Keep R3 and R4 within 1.22 mm of C2.1', 'Keep R3.1 and R4.1 near C2.1',
+                          rule.replace('R3.1','C2.1'), rule.replace('R3.1','R4.1'),
+                          rule+' and keep C2.1 within 2 mm of R4.1',three.replace('Place','Place both')):
+            self.assertIn('question',native_action.board_task(ambiguous))
+        for bad in ('Do not '+rule, rule+' unless it changes power', rule+' then route this net',
+                    rule+' and remove copper',rule.replace('and','or'),rule.replace('mm','mil'),
+                    rule.replace('R3.1','R3.1 or C3.1'),rule.replace('1.22','1.2200001')):
+            self.assertIsNone(native_action.board_task(bad),bad)
+        self.assertIsNone(native.placement_check('Check placement: '+rule+' then route the board'))
+
     def test_multiple_pad_limits_preserve_endpoint_order_and_revision_intent(self):
         self.ctx['board_work']['footprint_mode'] = 'extend'
         def ask(text):

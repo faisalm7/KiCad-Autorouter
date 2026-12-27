@@ -2397,6 +2397,28 @@ class ControlledAssistantJob(unittest.TestCase):
                                          allow_interpretation=allow)
                     self.assertIsNone(stale['board_step']['command'])
 
+    def test_group_placement_limit_stays_local_and_shared_with_pad_measurements(self):
+        self.select_test_net()
+        self.operation, self.reference, self.target = native.BOARD_WORK, '', ''
+        rule='Keep R3.1 and R4.1 each within 1.22 mm of C2.1'
+        brief='Use placement region 6,3 to 9,9 mm and '+rule+' then route all remaining connections'
+        with patch.object(native, 'prepare', side_effect=self.fail):
+            for allow in (True,False):
+                def local(text,mode='prepare'):
+                    _, result = self.step('prepare',text,allow_interpretation=allow,
+                                          board_work=dict(open_pad_connections=0,footprint_mode=mode))
+                    self.assertEqual(result['metrics'],dict(request_count=0,cost_nano_usd=0,transport='local'))
+                    return result['board_step']
+                result=local(brief)
+                self.assertEqual(result['command'],'Review footprints')
+                self.assertEqual(result['parameters']['after_scope'],'all_missing')
+                self.assertEqual(result['parameters']['region_nm'],[6000000,3000000,9000000,9000000])
+                self.assertEqual([p['pad_limit'] for p in result['parameters']['pad_limits']],
+                                 native.placement_check('Check placement: '+rule))
+                self.assertEqual(result['summary'].count('1.22 mm between pad centres'),2)
+                self.assertIsNone(local(brief,'available')['command'])
+                self.assertEqual(local('Keep R3.1 and R4.1 near C2.1')['status'],'clarification')
+
     def test_pad_limit_uses_the_local_placement_review_even_when_interpretation_is_enabled(self):
         self.select_test_net()
         self.operation, self.reference, self.target = native.BOARD_WORK, '', ''
@@ -3383,6 +3405,10 @@ class ControlledAssistantJob(unittest.TestCase):
         self.assertIn('1 of 2',read['summary'])
         self.assertIn('J2.1 to R3.2',read['facts'][0])
         self.assertIn('2.000 mm',read['facts'][1])
+        group=ask('Check placement: keep U1.1 and J2.1 each within 2 mm of R3.1')
+        self.assertIn('1 of 2',group['summary'])
+        self.assertIn('J2.1 to R3.1',group['facts'][0])
+        self.assertIn('U1.1 to R3.1',group['facts'][1])
         one='Is U1.1 within 2 mm of R3.1?'
         self.assertIn('Within limit',ask(one)['summary'])
         # One nanometre off axis is already too far. Do not round it to a pass.
