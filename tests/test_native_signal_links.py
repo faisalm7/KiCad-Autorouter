@@ -72,6 +72,74 @@ class SignalLinks(unittest.TestCase):
             self.assertNotIn('VGS',str(links.gate_notes(board,{},'Q8')),reason)
 
     @staticmethod
+    def _bank():
+        # Unrelated references and arbitrary signal names. Second link's rails are reversed.
+        ident = iter(uid(n) for n in range(1,160))
+        board = ['kicad_pcb',['version','20260206']]
+        def add(ref, package, value, pins):
+            pads = []
+            for number,(net,role,kind) in pins.items():
+                label = f'(pinfunction "{role}")' if role else ''
+                pads.append(f'(pad "{number}" smd rect (at {int(number)-2} 0) (layers "F.Cu") '
+                            f'(net "{net}") {label}(pintype "{kind}") (uuid "{next(ident)}"))')
+            item = sx.parse(f'(footprint "{package}" (uuid "{next(ident)}") (attr smd) (layer "F.Cu") '
+                            f'(property "Reference" "{ref}") (property "Value" "{value}") {" ".join(pads)})')
+            board.append(item)
+            return item
+        pins = {i:(f'signal{i}',f'p{i}','bidirectional') for i in (4,5,6,7,10)}
+        pins.update({0:('return','GND','power_in'),1:('rail','VDD','power_in'),8:('tap','VBUS','input')})
+        for i,(number,name) in enumerate(((9,'JP11'),(2,'JP7'),(3,'JP22')),1):
+            a,b = ('rail','return') if i!=2 else ('return','rail')
+            line = f'mode{i}'
+            pins[number]=(line,f'CFG{i}','input')
+            add(name,'Jumper:SolderJumper-3_P1.3mm_Open','Open',
+                {1:(a,'A','passive'),2:(line,'C','passive'),3:(b,'B','passive')})
+        add('IC9','Library:ESSOP-10_Standard','CH224K',pins)
+        for ref,net in [('R19','rail'),('R7','tap')]:
+            add(ref,'Library:R_0805','2k', {1:('input','','passive'),2:(net,'','passive')})
+        add('J5','Library:Port','Port',{1:('input','VBUS','power_out'),2:('return','GND','power_out')})
+        return board
+
+    def test_link_bank_uses_terminal_roles_and_the_actual_feed_not_reference_order(self):
+        from experiments.native_editor_v1 import pcb_route_worker as route
+        board = self._bank()
+        link = sx.children(board,'footprint')[1]
+        selected = sx.one(sx.children(link,'pad')[1],'uuid')[1].strip('"')
+        header = []
+        rows = route.local_net_pad_findings(board,route.inspect_net(board,selected,'mode2'),
+                                             selected_id=selected,highlights=header)
+        self.assertIn('JP11, JP7, JP22',str(header))
+        self.assertIn('JP7 pad 3 = VDD, 1 = GND',str(rows))
+        self.assertIn('R19 dissipates 138.4–140.5 mW',str(rows))
+        self.assertIn('output voltage are unknown',str(rows))
+        self.assertIn('3.7 V',str(rows))
+        self.assertNotIn('20 V',str(links.check_pcb_contacts(board,selected,'mode2','JP7',[('2','other')])))
+
+    def test_unverified_links_drop_the_model_and_unverified_feeds_drop_only_the_loss(self):
+        for fault in ('variant','duplicate','sibling','role','same','sense','mark','input','ground','extra','fit','alias','other_cfg'):
+            board = self._bank()
+            link,second,third,chip,feed,sense,port = sx.children(board,'footprint')
+            def pad(fp,i):
+                return next(p for p in sx.children(fp,'pad') if sx.unquote(p[1])==str(i))
+            if fault=='variant': sx.children(chip,'property')[1][2]='"CH224A"'
+            if fault=='duplicate': sx.one(pad(third,1),'uuid')[1]=sx.one(pad(link,1),'uuid')[1]
+            if fault=='sibling': third.append(['dnp','yes'])
+            if fault=='role': sx.one(pad(chip,3),'pinfunction')[1]='"CFG2"'
+            if fault=='same': sx.one(pad(chip,8),'net')[1]='"rail"'
+            if fault=='other_cfg': sx.one(pad(chip,5),'pinfunction')[1]='"CFG3"'
+            if fault=='alias': port.append(sx.parse(f'(pad "1" smd rect (net "bad") (uuid "{uid(909)}"))'))
+            if fault=='sense': sx.one(pad(sense,1),'net')[1]='"separate"'
+            if fault=='mark': sx.children(feed,'property')[1][2]='"202"'
+            if fault=='input': sx.one(pad(port,1),'pintype')[1]='"passive"'
+            if fault=='ground': sx.one(pad(port,2),'net')[1]='"other"'
+            if fault=='extra': sx.one(pad(chip,4),'net')[1]='"tap"'
+            if fault=='fit': feed.append(['property','"DNP"','"yes"'])
+            rows = ' '.join(links.selector_notes(board,{},['mode2']))
+            self.assertIn('JP7.2',rows,fault)
+            self.assertNotIn('dissipates',rows,fault)
+            self.assertEqual('Level mode' in rows,fault in ('sense','mark','input','ground','fit','alias'),fault)
+
+    @staticmethod
     def _selector(old=False):
         key = 'tstamp' if old else 'uuid'
         version = '20221018' if old else '20260206'

@@ -3328,7 +3328,142 @@ def _contact_caption(fp, refs, identity):
     return True
 
 
-def _selector_rows(board, codes, identity, wanted, *, selected=None):
+def _board_field(fp, key, old):
+    texts = [sx.unquote(t[2]) for t in sx.children(fp,'fp_text') if t[1]==key]
+    props = [sx.unquote(t[2]) for t in sx.children(fp,'property') if sx.unquote(t[1]).casefold()==key]
+    if len(texts+props)!=1 or not (texts if old else props):
+        raise ValueError
+    return (texts or props)[0]
+
+
+def _supply_element(board, codes, identity, old, pad_nets):
+    """Resolve a separate passive feed and sense resistor to one connector's declared bus."""
+    from . import pcb_route_worker as route, component_review
+    feed, sense, common = pad_nets['1'], pad_nets['8'], pad_nets['0']
+    components = defaultdict(list)
+    terminals = defaultdict(list)
+    for fp in sx.children(board, 'footprint'):
+        if not sx.children(fp,'pad'):
+            continue
+        name = _board_field(fp, 'reference', old)
+        components[name.upper()].append(fp)
+        for pin in sx.children(fp,'pad'):
+            terminals[route._net_assignment(pin,codes)[0]].append((name,fp,pin))
+
+    def eligible(name, fp):
+        if (len(components[name.upper()])!=1 or _uncertain_fit(fp)
+                or any(sx.children(fp,k) for k in ('dnp','variant','variants','net_tie_pad_groups','zone'))
+                or sx.children(fp,'attr') not in ([['attr','smd']],[['attr','through_hole']])):
+            raise ValueError
+        identity(fp)
+
+    def branch(net):
+        (name,fp,_), = [c for c in terminals[net] if c[0].upper().startswith('R')]
+        if not re.fullmatch(r'R[0-9]{1,6}',name):
+            raise ValueError
+        eligible(name,fp)
+        marking = _linked_value(fp, old, passive=True)
+        if marking!=_board_field(fp,'value',old):
+            raise ValueError
+        pads = sx.children(fp,'pad')
+        if {sx.unquote(p[1]) for p in pads}!={'1','2'} or any(p[2] not in ('smd','thru_hole') for p in pads):
+            raise ValueError
+        for p in pads:
+            identity(p)
+        far, = {route._net_assignment(p,codes)[0] for p in pads} - {net}
+        return name,marking,far
+
+    resistor,marking,bus = branch(feed)
+    other,sense_mark,second = branch(sense)
+    component_review._marked_resistance(sense_mark)
+    if (not bus or second!=bus or bus in pad_nets.values() or resistor==other
+            or len(terminals[sense])!=2):
+        raise ValueError
+    owners = set()
+    for name,fp,pin in terminals[bus]:
+        if re.fullmatch(r'J[0-9]{1,6}',name) and sx.one(pin,'pinfunction') and single(pin,'pinfunction')=='VBUS':
+            eligible(name,fp)
+            identity(pin)
+            if (single(pin,'pintype')!='power_out' or not sx.unquote(pin[1])
+                    or not any(ref==name and sx.one(p,'pinfunction') and single(p,'pinfunction')=='GND'
+                               and identity(p) for ref,_,p in terminals[common])):
+                raise ValueError
+            owners.add(name)
+    connector, = owners
+    # Repeated lands for one Type-C contact must agree on both assignment and role.
+    port, = components[connector]
+    rails = {'VBUS':bus, 'GND':common}
+    numbers = defaultdict(set)
+    for pad in sx.children(port,'pad'):
+        number = sx.unquote(pad[1])
+        role = single(pad,'pinfunction') if sx.one(pad,'pinfunction') else ''
+        node = route._net_assignment(pad,codes)[0]
+        if role in rails:
+            identity(pad)
+            if not number or node!=rails[role] or single(pad,'pintype')!='power_out':
+                raise ValueError
+        if number:
+            numbers[number].add((node,role))
+    if any(len(items)!=1 for items in numbers.values()):
+        raise ValueError
+    return resistor,marking,connector,other
+
+
+def _controller_levels(board, codes, identity, old, facts, device):
+    """Tie controller input order to individual selector contacts, independent of reference order."""
+    from . import pcb_route_worker as route, component_review as components
+    chip = facts[device][0][0]
+    if (_board_field(chip,'value',old)!='CH224K' or single(chip,'attr')!='smd'
+            or not sx.unquote(chip[1]).split(':')[-1].startswith('ESSOP-10_')):
+        return []
+    if any(route._net_assignment(p,codes)[0] for p in sx.children(chip,'pad') if not sx.unquote(p[1])):
+        return []
+    pads = [p for p in sx.children(chip,'pad') if sx.unquote(p[1])]
+    pins = {sx.unquote(p[1]):p for p in pads}
+    if len(pads)!=11 or set(pins)!={str(i) for i in range(11)}:
+        return []
+    nets = {}
+    for key,pin in pins.items():
+        identity(pin)
+        if pin[2]!='smd':
+            return []
+        nets[key] = route._net_assignment(pin,codes)[0]
+    if any(single(pins[key],'pinfunction')!=role or single(pins[key],'pintype')!=kind
+           for key,role,kind in (('0','GND','power_in'),('1','VDD','power_in'),('8','VBUS','input'))):
+        return []
+    # WCH CH224DS1 v2.1 CH224K pinout. Do not pair the two grouped columns
+    # in older editions by position, or use the A/Q variant's setting table.
+    roles = ('9','2','3')
+    expected = {key:'CFG'+str(i) for i,key in enumerate(roles,1)}
+    if {n:single(p,'pinfunction') for n,p in pins.items()
+            if sx.one(p,'pinfunction') and single(p,'pinfunction').startswith('CFG')}!=expected:
+        return []
+    uses = [nets[i] for i in (*roles,'0','1','8')]
+    if any(not n or list(nets.values()).count(n)!=1 for n in uses):
+        return []
+    by_number = {n:(label,link,left,right) for _,n,label,link,left,right in facts[device]}
+    if set(roles) - by_number.keys():
+        # Complete the bank only for this verified device. An uncertain
+        # neighbor cannot suppress the original selected-contact reading.
+        complete = defaultdict(list)
+        _selector_rows(board,codes,identity,[nets[i] for i in roles],bank=complete)
+        by_number = {n:(label,link,left,right) for _,n,label,link,left,right in complete[device]}
+    ordered = []
+    for key in roles:
+        label,link,left,right = by_number[key]
+        if label!=expected[key] or {left,right}!={nets['0'],nets['1']}:
+            return []
+        ordered.append((link,'1' if left==nets['1'] else '3'))
+    if len({link for link,_ in ordered})!=3:
+        return []
+    try:
+        supply = _supply_element(board,codes,identity,old,nets)
+    except (ValueError,KeyError,IndexError,TypeError,AttributeError):
+        supply = None
+    return components.ch224k_level_review(device,ordered,supply)
+
+
+def _selector_rows(board, codes, identity, wanted, *, selected=None, bank=None):
     """Describe PCB assignments at three-pad solder links, never a populated switch state."""
     from . import pcb_route_worker as route
     old = single(board,'version') in ('20211014','20221018')
@@ -3385,6 +3520,8 @@ def _selector_rows(board, codes, identity, wanted, *, selected=None):
             identity(row)
         if selected is not None and selected not in (identity(centre),identity(pin)):
             continue
+        if bank is not None and label in ('CFG1','CFG2','CFG3'):
+            bank[device].append((chip,number,label,link,left,right))
         rows[net] = (f'{device}.{number} ({label}) and {link}.2 share {net}. '
                      f'{link} on the {"back" if side=="B.Cu" else "front"} · pad 1 {left}, pad 3 {right}.')
     return rows
@@ -3393,12 +3530,20 @@ def _selector_rows(board, codes, identity, wanted, *, selected=None):
 def selector_notes(board, codes, wanted, *, selected=None):
     try:
         key,other = ('uuid','tstamp') if single(board,'version')=='20260206' else ('tstamp','uuid')
-        rows = _selector_rows(board,codes,_contact_identity(board,key,other),wanted,selected=selected)
+        identity = _contact_identity(board,key,other)
+        bank = defaultdict(list)
+        rows = _selector_rows(board,codes,identity,wanted,selected=selected,bank=bank)
     except (ValueError,TypeError,IndexError,KeyError,AttributeError):
         return []
     if not rows:
         return []
-    return [rows[n] for n in dict.fromkeys(wanted) if n in rows] + [
+    extra = []
+    try:
+        if len(bank)==1 and len(next(iter(bank.values())))==len(rows):
+            extra = _controller_levels(board,codes,identity,key=='tstamp',bank,next(iter(bank)))
+    except (KeyError, IndexError, ValueError, TypeError, AttributeError):
+        pass  # A missing package or another topology still permits the direct pad facts.
+    return extra + [rows[n] for n in dict.fromkeys(wanted) if n in rows] + [
         'PCB assignments only. Check the fitted solder links and controller documentation. '
         'Continuity, input state and output voltage are unknown.']
 
@@ -3415,18 +3560,11 @@ def _gate_network(board, codes, ref, selected):
     identity = _contact_identity(board,key,other_key)
     names, nodes = defaultdict(list), defaultdict(list)
 
-    def field(fp, key):
-        texts = [sx.unquote(t[2]) for t in sx.children(fp,'fp_text') if t[1]==key]
-        props = [sx.unquote(t[2]) for t in sx.children(fp,'property') if sx.unquote(t[1]).casefold()==key]
-        if len(texts+props)!=1 or not (texts if old else props):
-            raise ValueError
-        return (texts or props)[0]
-
     for fp in sx.children(board,'footprint'):
         pads = sx.children(fp,'pad')
         if not pads:
             continue
-        name = field(fp,'reference').upper()
+        name = _board_field(fp,'reference',old).upper()
         names[name].append(fp)
         for p in pads:
             nodes[route._net_assignment(p,codes)[0]].append(name)
@@ -3459,7 +3597,7 @@ def _gate_network(board, codes, ref, selected):
                     or not re.fullmatch(r'[A-Za-z0-9_./+()~{}-]{1,64}',label)):
                 raise ValueError
             result.append(label)
-        return part,field(part,'value'),result
+        return part,_board_field(part,'value',old),result
 
     # onsemi FDS4935A/D, Rev 2, page 1, Electrical Connection. Use
     # terminal numbers, independent of the two schematic unit names.
@@ -3622,7 +3760,7 @@ def check_pcb_contacts(board, selected_id, net, ref, requested, *, display_targe
              f'{ref}.{requested[0][0]} matches {requested[0][1]}.')
     if len(issues)>1:
         title += '\nSee Details for the complete list.'
-    notes = selector_notes(board,codes,signals)
+    notes = selector_notes(board,codes,signals) if not issues else []
     if not issues and not notes and ref.startswith('Q'):
         notes = gate_notes(board,codes,ref,selected_id)
     if notes and not issues:

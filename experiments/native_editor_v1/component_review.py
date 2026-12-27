@@ -1808,6 +1808,44 @@ def _dc_dissipation(branches, drive, common, voltage, *, potentials=None, series
     return resistance, current, powers
 
 
+def _feed_loss_mw(marking, source, rail_min, rail_max):
+    """Conditional static loss with known end potentials, independent of upstream regulation."""
+    resistance, tolerance = _marked_resistance(marking)
+    if not source > rail_max >= rail_min >= 0:
+        raise ValueError
+    def loss(rail, ohms):
+        return _dc_dissipation({'feed': ('bus','rail',ohms)}, 'bus','rail', source-rail)[2]['feed'] * 1000
+    delta = resistance * (tolerance or 0)
+    return loss(rail_max,resistance+delta), loss(rail_min,resistance-delta), tolerance
+
+
+def ch224k_level_review(device, ordered, supply):
+    """WCH CH224DS1 v1F §§5.2.2 and 7.5, only after checking the K variant's numbered pins."""
+    links = ', '.join(link for link,_ in ordered)
+    summary = f'{device} · Read CFG1, CFG2, CFG3 in this order: {links}.'
+    rows = ['CH224K pins 9, 2, 3 · ' + ' · '.join(
+            f'{link} pad {high} = VDD, {4-int(high)} = GND' for link,high in ordered),
+            'Each center pad (2) goes to its input. Verify which side is bridged. VDD is 1 and GND is 0 in level mode.',
+            'WCH CH224DS1 v1F §5.2.2 · Level mode only. CFG1 high requests 5 V. With CFG1 low, '
+            'CFG2/3 = 00 requests 9 V, 01 requests 12 V, 11 requests 15 V and 10 requests 20 V.',
+            'An open link is not a logic zero. A floating CFG1 can request 20 V. Verify the fitted part, '
+            'startup states and input limits (CFG2/3 at most 3.7 V) before connecting a load.']
+    if supply:
+        resistor,marking,connector,sense = supply
+        try:
+            low,high,tol = _feed_loss_mw(marking,20,Fraction(324,100),Fraction(336,100))
+        except ValueError:
+            return [summary,*rows]
+        summary += f' Check {resistor} heating if VBUS reaches 20 V.'
+        assumption = 'including marked tolerance' if tol else 'nominal resistance only'
+        rows.extend([f'{connector} VBUS → {resistor} ({marking}) → {device}.1 VDD. {sense} leads to the separate sense input {device}.8.',
+                     f'If VBUS = 20 V and VDD regulates at 3.24–3.36 V (WCH §7.5, 25 °C), '
+                     f'{resistor} dissipates {floor(low*10)/10:g}–{ceil(high*10)/10:g} mW ({assumption}).',
+                     'P = (VBUS − VDD)²/R. Check actual voltage range, resistor rating and thermal derating. '
+                     'No startup, transient or temperature-rise check.'])
+    return [summary,*rows]
+
+
 def _capacitor_bias(capacitors, potentials):
     """Steady DC only. An ideal capacitor cannot establish its own terminal voltages."""
     bias = {}
