@@ -1,0 +1,65 @@
+{
+  "extension": {
+    "after": {
+      "new_copper_pm": [
+        26592914136,
+        25307112907
+      ],
+      "search_paths": 5,
+      "visited": 376
+    },
+    "before": {
+      "search_paths": 3,
+      "visited": 376
+    },
+    "incumbent": "bad9f24bcd879b6773437b72484e5fe4e320fca9b3a417c1478a0c5b37b4f076",
+    "result": "Geometry only. The earlier 14-segment preview has independent KiCad validation. The new 11-segment proposal still requires it.",
+    "scope": "Only new /RETURN strokes. Identical /MID and /LINE. Same joins and pad groups. Tested rejected alternative, wall conflict, cancellation, projected centreline overlap and retained track. No delay, coupling or quality judgement.",
+    "segments": [
+      14,
+      11
+    ]
+  },
+  "layers": {
+    "design": "Unmodified Agentpad S3. Four two-terminal sections per comparison.",
+    "limits": "CM5 R401 and R402 held. Agentpad USB R3/R4 initially held at a 1 nm stroke overrun inside each land. Retained exact drawn ends and offsets. No fictional pad segments. Missing explicit stack or ambiguous landings withhold vertical totals. No connectivity, delay or impedance approval.",
+    "method": "Independent decimal lengths, layer-endpoint graph walk and explicit through stack. 0.1 mm planar exercise limit only. Not an electrical requirement.",
+    "observations": "The initial arithmetic cross-check compared a missing zero-degree count entry against explicit zero on a single segment. Fixed the comparison. A test cap on its conservative bound was correctly held and retained as a negative.",
+    "outcomes": {
+      "R3": "Over limit \u00b7 planar difference \u2248 1.146 mm \u00b7 limit 0.1 mm\nR3 \u00b7 33.165 mm     R4 \u00b7 32.018 mm\nDrawn tracks only. Excludes component interiors and vertical travel. Timing unverified. Off-centre ends in Details.\nDifference including layer travel \u2248 1.146 mm. Planar check unchanged.\nLargest difference on the U5 side \u00b7 1.749 mm. Opposing differences partially or fully cancel in the totals.",
+      "R30": "Over limit \u00b7 planar difference \u2248 2.363 mm \u00b7 limit 0.1 mm\nR30 \u00b7 66.717 mm     R31 \u00b7 69.080 mm\nDrawn tracks only. Excludes component interiors and vertical travel. Timing unverified.\nDifference including layer travel \u2248 5.535 mm. Planar check unchanged.\nLargest difference on the TP1 side \u00b7 2.515 mm. Opposing differences partially or fully cancel in the totals.",
+      "R401": "Net-(J1-K_YELLOW) needs one continuous route between J1.13 and R402.2. 4 track tips lack a shared endpoint. Check for extra branches and contacts inside pads in KiCad. This alone does not prove a gap."
+    },
+    "reference": {
+      "mm": {
+        "R3": [
+          "33.16467169420079019885384507",
+          "3.1724"
+        ],
+        "R30": [
+          "66.71737286203434258856319696",
+          "1.5862"
+        ],
+        "R31": [
+          "69.08028425384630784028479425",
+          "4.7586"
+        ],
+        "R4": [
+          "32.01840876711797913478090718",
+          "3.1724"
+        ]
+      },
+      "source": "e3ae9e9926899f0bac4e2b62cb2e5ee31333f216656958cc94cfbd798481efe9",
+      "vertical_mm": "1.5862"
+    }
+  },
+  "method": "Local source geometry on previously studied development designs. Controlled assistant question on test input. No provider calls or editor interaction. No new board coverage.",
+  "scope_pins": [
+    "e2a21c930824ba8e09252e5c182ba6b3b197852428eb05ba9e8d5a67e20fc607",
+    "b62f51c822a5ff5cede74bf4d63e0160b6e9bc8c3de20396df9011ae6e34cbc5"
+  ],
+  "source": [
+    "491a5de16b68f271e08bda002455c29bdb3cee6a",
+    "2b8249219657c44854c37e5c55d20a09371d289f"
+  ]
+}

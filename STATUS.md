@@ -1,5 +1,7 @@
 # Current state
 
+[Compare signal paths](evidence/native-extension-and-layer-travel-001.json) · The Agentpad comparison measured 2.363 mm planar difference and 5.535 mm with via travel. The USB length comparison now includes the full track tips. The CM5 result remains held. A new route for the four-layer exercise reduced 14 proposed strokes to 11 offline. The 14-stroke KiCad result stands separately. Native checks and app update pending.
+
 [Pin destinations](evidence/native-compact-pin-list-001.json) · The controller pin list now names both CAN connector paths in replay. The saved pad check caught both swapped labels in a test copy and withheld comparison after a broken link. All 305 ERC item occurrences remained readable. Fresh exports and installation pending.
 
 [From sheet to board](evidence/native-board-and-sheet-readback-001.json) · Fresh worker checks trace U5 to J2 with all findings. The new U3 supply comparison showed three distinct saved pad labels in replay. AgentPad confirmed both 0.800 mm openings. The owned four-layer addition went from three gaps to none in preview while retaining the title, 12 tracks and three vias. Editor installation, interaction and Undo are outstanding.

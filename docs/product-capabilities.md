@@ -1,5 +1,7 @@
 # Copperpath from design brief to delivery
 
+[Paths through series parts](../evidence/native-extension-and-layer-travel-001.json) · Development. Select a pad or track on a relevant section and ask “Compare lengths through R30 and R31 within 0.1 mm”. Substitute your own two resistor references and planar limit. Check both sides in Details. The summary separates planar difference from the estimate including travel through vias. A smaller planar difference can still hide unequal vertical distances. These are drawn lengths, with no delay or impedance model.
+
 [From sheet to board](../evidence/native-board-and-sheet-readback-001.json) · In development. Ask “What powers U3?” in the schematic. For supported no-connect groups, compare the saved label for each numbered pad in Show findings. Confirm the intended wiring separately. A pad label cannot establish continuity. On the four-layer practice board, preview checks covered transfer, placement and routing. Editor application remains unverified.
 
 [Dense sheet reports](../evidence/native-dense-erc-001.json) · In development. Show findings groups repeated rules on crowded sheets. Read each numbered finding, locate the item in millimetres and use the short ID to distinguish it in this report. The full KiCad check stays attached.
