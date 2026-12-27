@@ -68,6 +68,8 @@ struct TRACK_CLASS_READING
     bool defaultOnly;
 };
 
+struct CHECKED_PCB;
+
 struct PCB_CAPTURE
 {
     REVISION revision;
@@ -97,6 +99,8 @@ struct PCB_CAPTURE
     std::optional<TRACK_CLASS_READING> trackClass{};
     std::string resistorMarking{};
     bool offerSelectedBridge = false;
+    std::function<bool( const wxString&, const ROUTE&, const CHECKED_PCB&,
+                        const std::function<bool()>& )> saveSurface{};
 };
 
 struct SELECTED_GAP_WITNESS
@@ -114,6 +118,7 @@ struct CHECKED_PCB
     std::string request{};
     std::optional<SELECTED_GAP_WITNESS> retainedContacts{};
     bool verifyValuePartition = false;
+    std::string surfaceReceipt{};
 };
 
 struct SCHEMATIC_PEER_PIN
@@ -372,7 +377,7 @@ inline CONVERSATION_VIEW::ACTION_MASK RouteReviewActions( const ROUTE& route )
     if( route.preview == ROUTE_VIEW::FRONT ) return UI::ROUTE_BOTH | UI::ROUTE_BACK | UI::DISCARD;
     if( route.preview == ROUTE_VIEW::BACK ) return UI::ROUTE_BOTH | UI::ROUTE_FRONT | UI::DISCARD;
     if( route.planePreview )
-        return UI::DISCARD | ( route.HasBothFaces() ? UI::ROUTE_FRONT | UI::ROUTE_BACK : 0 );
+        return UI::DISCARD | ( route.checkedCopy ? UI::SAVE_ROUTE_COPY : 0 ) | ( route.HasBothFaces() ? UI::ROUTE_FRONT | UI::ROUTE_BACK : 0 );
     return UI::APPLY | UI::DISCARD | UI::REVISE | ( route.HasBothFaces() ? UI::ROUTE_FRONT | UI::ROUTE_BACK : 0 );
 }
 
@@ -381,6 +386,7 @@ inline ROUTE_RESULT_TEXT CombinedRouteText( const ROUTE& route, const std::strin
     if( route.planePreview )
         return { route.preview == ROUTE_VIEW::FRONT ? wxS( "Preview only · front copper" )
                  : route.preview == ROUTE_VIEW::BACK ? wxS( "Preview only · back copper" )
+                 : route.checkedCopy ? wxS( "Reviewed route · new project only" )
                  : wxS( "Preview only · pours protected" ), {}, {} };
     if( route.preview != ROUTE_VIEW::BOTH )
         return { route.preview == ROUTE_VIEW::FRONT ? wxS( "Front proposal only · show both to apply" )
@@ -1238,6 +1244,80 @@ public:
         }
     }
 
+    static void VerifySurfaceEvidence( const std::filesystem::path& job, const std::filesystem::path& runtime,
+                                       const PCB_CAPTURE& capture,
+                                       const CHECKED_PCB& checked )
+    {
+        using namespace PROJECT_COPY;
+        const auto result = nlohmann::json::parse( ValueFile( job / "checked-result.json", checked.surfaceReceipt, 2 * 1024 * 1024 ) );
+        const auto& ctx = result.at( "request" ).at( "context" );
+        const auto& plan = result.at( "plan" );
+        const auto& proof = plan.at( "surface_copy" );
+        const auto& native = result.at( "native" );
+        const auto name = fs::path( ctx.at( "document" ).get<std::string>() ).filename();
+        auto saved = ctx.at( "saved_sha256" );
+        Require( capture.planePreview && capture.revision.request == PCB_AUTO_ROUTE_OUTER
+                 && result.at( "request" ).dump() == checked.request && result.at( "before" ) == checked.before
+                 && result.at( "candidate" ) == checked.after && !checked.after.empty() && checked.after.size() <= LIMIT
+                 && ctx.at( "instance" ) == capture.revision.document && saved.dump() == capture.revision.saved
+                 && name.extension() == ".kicad_pcb" && saved.erase( name.string() ) == 1
+                 && native.at( "project_files_sha256" ) == saved && !native.contains( "protected_artwork" )
+                 && proof.at( "schema" ) == "copperpath.surface-copy/1" && !proof.contains( "hold" )
+                 && plan.at( "complete" ) == true && plan.at( "remaining_opens" ) == 0 && plan.at( "schematic_erc" ).at( "error" ) == 0,
+                 "The routed copy no longer matches the checked project." );
+        const auto contents = runtime.parent_path().parent_path();
+        Require( runtime == contents / "Resources/Copperpath" && fs::canonical( runtime ) == runtime,
+                 "Review the route in the current installed PCB Editor." );
+        const auto stock = contents / "Resources/Validation/KiCad.app/Contents/SharedSupport";
+        const auto& tables = native.at( "shipped_tables_sha256" );
+        const auto& libraries = native.at( "shipped_libraries_sha256" );
+        Require( tables.size() == 2 && libraries.is_object() && !libraries.empty() && libraries.size() <= 256,
+                 "The checked KiCad libraries changed." );
+        for( const auto* table : { "fp-lib-table", "sym-lib-table" } )
+            ValueFile( stock / "template" / table, tables.at( table ), 128 * 1024 );
+        size_t remaining = 96 * 1024 * 1024;
+        for( const auto& [file, pin] : libraries.items() )
+        {
+            Require( ( file.starts_with( "symbols/" ) || file.starts_with( "footprints/" ) )
+                     && file.find( ".." ) == file.npos, "Unsupported stock library location." );
+            remaining -= ValueFile( stock / file, pin, std::min( remaining, STOCK_LIBRARY_BYTES ),
+                                    HASH_INPUT::STOCK_LIBRARY ).size();
+        }
+        ValueFile( job / "request.json", Sha256Hex( checked.request ), 32 * 1024 );
+        ValueFile( job / "snapshot.kicad_pcb", Sha256Hex( capture.revision.live ), LIMIT );
+        ValueFile( job / "schematic/source-erc.json", proof.at( "erc" ), 2 * 1024 * 1024 );
+        ValueFile( job / "schematic/source-netlist.net", proof.at( "netlist" ), 2 * 1024 * 1024 );
+        for( bool candidate : { false, true } )
+        {
+            const auto phase = candidate ? "candidate" : "source";
+            const auto folder = job / "native" / phase;
+            const auto& role = native.at( phase );
+            const auto& refill = role.at( "refill" );
+            const auto& findings = role.at( "normalized" );
+            Require( role.at( "board_sha256" ) == Sha256Hex( candidate ? checked.after : checked.before )
+                     && findings.at( "schematic_parity" ) == nlohmann::json::array()
+                     && findings.at( "blocking" ) == 0 && ( !candidate || ( findings.at( "opens" ) == 0
+                              && findings.at( "unconnected_items" ) == nlohmann::json::array() ) ),
+                     "Review the remaining KiCad findings before copying." );
+            ValueFile( folder / "inputs" / name, role.at( "board_sha256" ), LIMIT );
+            for( const auto& [file, pin] : saved.items() )
+            {
+                Require( fs::path( file ).filename() == file && file != "." && file != "..",
+                         "An unexpected project dependency prevents copying." );
+                ValueFile( folder / "inputs" / file, pin, LIMIT );
+                ValueFile( folder / "refill" / file, pin, LIMIT );
+            }
+            ValueFile( folder / "drc.log", role.at( "log_sha256" ), 2 * 1024 * 1024 );
+            ValueFile( folder / "drc-process.json", role.at( "process_sha256" ), 2 * 1024 * 1024 );
+            ValueFile( folder / "drc.json", role.at( "report_sha256" ), 2 * 1024 * 1024 );
+            ValueFile( folder / "refill/check.log", refill.at( "log_sha256" ), 2 * 1024 * 1024 );
+            ValueFile( folder / "refill/check.json", refill.at( "report_sha256" ), 2 * 1024 * 1024 );
+            ValueFile( folder / "refill" / name, refill.at( "board_sha256" ), 2 * 1024 * 1024 );
+        }
+        Require( fs::symlink_status( job / "cancel" ).type() == fs::file_type::not_found,
+                 "This route was cancelled." );
+    }
+
     static std::optional<size_t> CheckedGapStart( const FABRICATION_LOCATION& location, const FIND_GAP_START& find,
                                                    std::optional<size_t> requested )
     {
@@ -1800,7 +1880,7 @@ public:
             else if( viaChoice ) description += "\n\nKeep existing copper. Check the new drill against your fabrication limits.";
             else if( combined ) description += "\n\nKeep existing copper. No new vias.";
             description += before->planePreview
-                    ? "\nPreview only. Route manually in KiCad to change this board."
+                    ? "\nReview the path here. A complete checked route can be saved as a separate project."
                     : "\nReview the proposed copper before applying it.";
             wxSingleChoiceDialog dialog( this, wxString::FromUTF8( description ),
                                          wxS( "Auto-route" ), names );
@@ -2471,6 +2551,8 @@ private:
         if( action == CONVERSATION_VIEW::CHECK_CURRENT_PCB && id == m_turn && m_phase.empty()
             && m_command == PCB_FABRICATION )
             ReviewFabrication();
+        else if( action == CONVERSATION_VIEW::SAVE_ROUTE_COPY && id == m_turn && m_planVisible && !m_pid )
+            SaveSurfaceCopy( id );
         else if( action == CONVERSATION_VIEW::SAVE_OUTPUTS && id == m_turn && m_planVisible && !m_pid )
             SaveFabrication( id );
         else if( action == CONVERSATION_VIEW::OPEN_GERBVIEW && id == m_savedFabricationTurn && id == m_turn
@@ -3298,6 +3380,66 @@ private:
             m_thread->Reply( turn, wxS( "Review the current board" ), wxString::FromUTF8( error.what() ), m_details );
         }
         UpdateComposer();
+    }
+
+    void SaveSurfaceCopy( CONVERSATION_VIEW::ID turn )
+    {
+        namespace fs = std::filesystem;
+        wxWeakRef<PCB_MOVE_REVIEW> alive( this );
+        const auto ticket = m_ticket;
+        const auto job = fs::path( m_job.ToStdString( wxConvUTF8 ) );
+        const auto current = [&]() -> std::optional<PCB_CAPTURE>{
+            if( !alive || IsBeingDeleted() || m_pid || !m_planVisible || !m_checked || turn != m_turn
+                || ticket != m_ticket || m_command != PCB_AUTO_ROUTE_OUTER
+                || !m_thread->HasAction( turn, CONVERSATION_VIEW::SAVE_ROUTE_COPY ) ) return {};
+            const auto now = m_capture( m_command );
+            if( !now || !now->refusal.empty() || !now->saveSurface || RequestRecord( *now ) != m_checked->request
+                || !m_gate.SurfaceForCopy( ticket, now->revision ) ) return {};
+            if( fs::symlink_status( job / "cancel" ).type() != fs::file_type::not_found ) return {};
+            return now;
+        };
+        try
+        {
+            if( !current() ) throw std::runtime_error( "expired" );
+            const fs::path source = nlohmann::json::parse( m_checked->request ).at( "context" ).at( "document" ).get<std::string>();
+            wxDirDialog choose( this, wxString::FromUTF8( "Save routed project in a new " + source.stem().string() + " folder inside…" ),
+                                wxEmptyString, wxDD_DEFAULT_STYLE | wxDD_DIR_MUST_EXIST );
+            const int decision = choose.ShowModal();
+            const auto now = current();
+            if( !now ) throw std::runtime_error( "expired" );
+            if( decision != wxID_OK ) return;
+            const auto route = m_gate.SurfaceForCopy( ticket, now->revision );
+            const auto parent = fs::path( choose.GetPath().ToStdString( wxConvUTF8 ) );
+            const auto path = wxString::FromUTF8( ( parent / source.filename() ).string() );
+            if( !route ) throw std::runtime_error( "expired" );
+            // Own these bytes across the modal saved-project dialog.
+            const auto checked = *m_checked;
+            const bool saved = now->saveSurface( path, *route, checked, [&]{
+                const auto fresh = current();
+                if( !fresh ) return false;
+                VerifySurfaceEvidence( job, m_runtime.ToStdString( wxConvUTF8 ), *fresh, checked );
+                return true;
+            } );
+            if( !alive || IsBeingDeleted() || turn != m_turn || ticket != m_ticket ) return;
+            if( !saved )
+            {
+                const auto fresh = current();
+                if( !fresh ) throw std::runtime_error( "expired" );
+                VerifySurfaceEvidence( job, m_runtime.ToStdString( wxConvUTF8 ), *fresh, checked );
+                return; // Existing destination or other explained save error. Keep the current preview.
+            }
+            ReleaseProposal();
+            m_thread->Reply( turn, wxS( "Routed copy saved" ),
+                    wxS( "The reviewed tracks are in " ) + wxString::FromUTF8( ( parent / source.stem() ).string() )
+                    + wxS( ". This board is unchanged." ), m_details );
+            UpdateComposer();
+        }
+        catch( const std::exception& )
+        {
+            if( alive && !IsBeingDeleted() && turn == m_turn && ticket == m_ticket )
+                Retire( wxS( "Route needs a fresh check" ),
+                        wxS( "The board, request or checks changed. Inspect the design and run Auto-route again." ), true );
+        }
     }
 
     void SaveFabrication( CONVERSATION_VIEW::ID turn )
@@ -4453,6 +4595,8 @@ private:
             }
             if( !sheet && IsPcbRouteRequest( m_command ) )
             {
+                if( fresh->planePreview )
+                    checked.surfaceReceipt = worker.substr( 8 );
                 ShowCheckedRoute( *fresh, value, std::move( checked ), details );
                 return;
             }
@@ -4972,13 +5116,13 @@ private:
     {
         using namespace PROJECT_COPY;
         const auto parent = path.parent_path();
-        Require( std::filesystem::canonical( path ) == path, "The checked value files moved." );
+        Require( std::filesystem::canonical( path ) == path, "The checked design files moved." );
         FD directory( open( parent.c_str(), O_RDONLY | O_DIRECTORY | O_NOFOLLOW | O_CLOEXEC ) );
         const auto bytes = Read( directory.fd, path.filename().string(), limit );
         struct stat opened{}, named{};
         Require( fstat( directory.fd, &opened ) == 0 && lstat( parent.c_str(), &named ) == 0
                  && SameEntry( opened, named ) && std::filesystem::canonical( path ) == path
-                 && hash.size() == 64 && BoundedSha256( bytes, input ) == hash, "The checked value files changed." );
+                 && hash.size() == 64 && BoundedSha256( bytes, input ) == hash, "The checked design files changed." );
         return bytes;
     }
 
@@ -6833,6 +6977,17 @@ private:
                 throw std::runtime_error( "the selected pad witness changed" );
             aChecked.retainedContacts = std::move( witness );
         }
+        if( route.planePreview )
+        {
+            const auto& proof = plan.at( "surface_copy" );
+            if( proof.contains( "hold" ) )
+                summary += wxS( "\n" ) + wxString::FromUTF8( proof.at( "hold" ).get<std::string>() );
+            else if( aFresh.saveSurface && proof.at( "schema" ) == "copperpath.surface-copy/1" )
+            {
+                VerifySurfaceEvidence( m_job.ToStdString( wxConvUTF8 ), m_runtime.ToStdString( wxConvUTF8 ), aFresh, aChecked );
+                route.checkedCopy = true;
+            }
+        }
         if( summary.empty() || !m_gate.Receive( m_ticket, aFresh.revision, route )
             || !m_routePreview( route, combined || checkContacts ? &aChecked : nullptr ) )
             throw std::runtime_error( "route preview no longer matches this canvas" );
@@ -6848,7 +7003,9 @@ private:
         const auto text = combined ? CombinedRouteText( route, m_command )
                                    : ROUTE_RESULT_TEXT{ wxString::Format( wxS( "Preview copper on %s" ), m_target ), wxS( "Apply copper" ), {} };
         if( route.planePreview )
-            summary += wxS( "\nNo copper applied. Review the path, then dismiss it to route manually in KiCad." );
+            summary += route.checkedCopy
+                    ? wxS( "\nSave the highlighted tracks in a new project. This board and its Undo history stay unchanged." )
+                    : wxS( "\nNo copper applied. Review the path, then dismiss it to route manually in KiCad." );
         else
             m_thread->SetApplyLabel( m_turn, text.apply );
         m_thread->Reply( m_turn, text.heading,

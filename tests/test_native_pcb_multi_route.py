@@ -5,6 +5,7 @@ from copy import deepcopy
 from dataclasses import replace
 from pathlib import Path
 import unittest
+import tempfile
 from unittest.mock import patch
 
 from autorouter import sexpr
@@ -561,6 +562,46 @@ class CombinedRouteTest(unittest.TestCase):
                 self.assertNotEqual(self.transition()[-1]['via']['at'], [5500000,2000000])
         with self.assertRaisesRegex(batch.REFUSE,'cancelled'):
             self.transition(lambda:False)
+
+    def test_surface_copy_requires_complete_clean_candidate_and_preserves_input_evidence(self):
+        candidate = b'checked candidate'
+        result = dict(blocking=0, opens=0, unconnected_items=[], schematic_parity=[], warnings=1)
+        native = dict(source=dict(refill={'board_sha256':'source'}),
+                      candidate=dict(normalized=result, board_sha256=batch.validation._digest(candidate),
+                                     refill={'board_sha256':'refill'}))
+        with tempfile.TemporaryDirectory() as directory:
+            job = Path(directory).resolve()
+            (job/'schematic').mkdir()
+            pins = {}
+            for name in ('source-netlist.net', 'source-erc.json', 'stock.lib'):
+                path = job/'schematic'/name
+                path.write_bytes(name.encode())
+                pins[path] = 128, batch.validation._digest(path.read_bytes())
+            def review(errors=0, raw=candidate):
+                return batch._surface_copy(job, native, pins, {'error':errors}, raw)
+            original = deepcopy(native)
+            proof = review()
+            self.assertEqual(proof['schema'], 'copperpath.surface-copy/1')
+            self.assertEqual(proof['netlist'], pins[job/'schematic/source-netlist.net'][1])
+            self.assertEqual(proof['erc'], pins[job/'schematic/source-erc.json'][1])
+            self.assertEqual(native, original)
+            self.assertIn('hold', review(1))
+            self.assertIn('hold', review(raw=b'x' * (512 * 1024 + 1)))
+            with patch.dict(native, protected_artwork={}):
+                self.assertIn('hold', review())
+            for key in ('blocking', 'opens', 'schematic_parity', 'unconnected_items'):
+                with patch.dict(result, {key:1}):
+                    self.assertIn('hold', review())
+            for phase in ('source','candidate'):
+                with patch.dict(native[phase], refill=None), self.assertRaisesRegex(batch.REFUSE, 'refill'):
+                    review()
+            with self.assertRaisesRegex(batch.REFUSE, 'changed'):
+                review(raw=candidate+b' ')
+            for path in pins:
+                path.write_bytes(b'other')
+                with self.assertRaisesRegex(batch.REFUSE, 'changed'):
+                    review()
+                path.write_bytes(path.name.encode())
 
     def test_outer_plane_preservation_is_not_blanket_zone_admission(self):
         self.four_layer_transition()

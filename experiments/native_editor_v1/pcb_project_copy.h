@@ -769,7 +769,16 @@ inline void ShowSavedPcbCopy( PCB_EDIT_FRAME& frame, const SAVED_PROJECT& copy, 
 
 namespace COPPERPATH_NATIVE
 {
-inline bool SavePcbReferenceProjectCopy( PCB_EDIT_FRAME& aFrame, const wxString& aChosenFile, bool aHeadless )
+// A routed copy uses the exact stock-checked file. The callback repeats
+// editor identity, complete route replay and evidence checks before publish.
+struct SURFACE_OUTPUT
+{
+    const std::string& bytes;
+    std::function<bool()> current;
+};
+
+inline bool SavePcbReferenceProjectCopy( PCB_EDIT_FRAME& aFrame, const wxString& aChosenFile, bool aHeadless,
+                                         const SURFACE_OUTPUT* aRoute = nullptr )
 {
     using namespace PROJECT_COPY;
     try
@@ -811,6 +820,12 @@ inline bool SavePcbReferenceProjectCopy( PCB_EDIT_FRAME& aFrame, const wxString&
         const auto name = source.filename().string();
         CheckModels( *board, aFrame.Prj(), app, originals.at( name ) );
         files.at( name ) = BoardFile( *board );
+        if( aRoute )
+        {
+            Require( !aHeadless && aRoute->current && !aRoute->bytes.empty() && aRoute->bytes.size() <= LIMIT
+                     && aRoute->current(), "The routed preview changed. Review the surface route again." );
+            files.at( name ) = aRoute->bytes;
+        }
         SAVED_PROJECT copy;
         Publish( destination, files, [&]( int staged ){
             const auto onDisk = Read( staged, name );
@@ -818,7 +833,8 @@ inline bool SavePcbReferenceProjectCopy( PCB_EDIT_FRAME& aFrame, const wxString&
             std::unique_ptr<BOARD_ITEM> item( reader.Parse( wxString::FromUTF8( onDisk ) ) );
             auto* reread = dynamic_cast<BOARD*>( item.get() );
             Require( reread && ModelReferences( *reread ) == ModelReferences( *board )
-                     && SameDetachedPcb( SerializePcb( *reread ), live ),
+                     && ( aRoute ? onDisk == aRoute->bytes && aRoute->current()
+                                 : SameDetachedPcb( SerializePcb( *reread ), live ) ),
                      "KiCad could not reproduce the complete live PCB and its model references from the staged copy." );
             Require( aFrame.GetBoard() == board && SerializePcb( *board ) == live && LivePcbPolicyMatches( aFrame )
                      && ProjectCopyRulesMatch( aFrame )

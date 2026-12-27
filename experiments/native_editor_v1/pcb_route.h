@@ -2,6 +2,7 @@
 #pragma once
 
 #include "copperpath_pcb_capture.h"
+#include "copperpath_pcb_project_copy.h"
 
 #include <connectivity/connectivity_data.h>
 #include <drc/drc_engine.h>
@@ -1317,6 +1318,8 @@ inline std::optional<VIA_ROUTE_PADS> ThroughViaEnds( const BOARD& board, const P
     return ends;
 }
 
+inline bool VerifyRouteContacts( const CHECKED_PCB&, const ROUTE&, PCB_EDIT_FRAME* );
+
 // A staged snapshot is needed between insertion and BOARD_COMMIT::Push, when KiCad has
 // not published its ratsnest yet. Apply separately compares the live partition after Push.
 inline PCB_CAPTURE CaptureAutoRoute( PCB_EDIT_FRAME& frame, BOARD& board, PCB_SELECTION_TOOL& selector,
@@ -1599,6 +1602,17 @@ inline PCB_CAPTURE CaptureAutoRoute( PCB_EDIT_FRAME& frame, BOARD& board, PCB_SE
     if( planePreview )
     {
         capture.planePreview = true;
+        if( outer && !stagedGroups )
+            capture.saveSurface = [&frame]( const wxString& path, const ROUTE& route, const CHECKED_PCB& checked,
+                                            const std::function<bool()>& current ){
+                if( !route.planePreview || !route.checkedCopy || route.preview != ROUTE_VIEW::BOTH
+                    || !route.outerFaces || route.via || route.returnVia || route.remainingOpens
+                    || !route.IsCombinedCopper() || !current ) return false;
+                const SURFACE_OUTPUT output{ checked.after, [&]{
+                    return current() && VerifyRouteContacts( checked, route, &frame );
+                } };
+                return SavePcbReferenceProjectCopy( frame, path, false, &output );
+            };
         capture.singleGapLayer.clear();
         capture.offerBridge = capture.offerVia = capture.offerSelectedVia = capture.offerSelectedBridge = false;
         if( board.GetCopperLayerCount() == 2 )

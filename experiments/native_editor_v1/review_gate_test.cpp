@@ -822,16 +822,31 @@ int main()
         preview.planePreview = true;
         ticket = review.Begin( both );
         assert( review.Receive( ticket, both, preview ) );
+        assert( !review.SurfaceForCopy( ticket, both ) );
+        preview.checkedCopy = true;
+        ticket = review.Begin( both );
+        assert( review.Receive( ticket, both, preview ) );
+        assert( review.SurfaceForCopy( ticket, both ) );
+        assert( !review.SurfaceForCopy( ticket + 1, both ) );
+        for( auto field : { &REVISION::selection, &REVISION::document, &REVISION::request, &REVISION::live, &REVISION::saved } )
+        {
+            auto changed = both;
+            ( changed.*field ) += "x";
+            assert( !review.SurfaceForCopy( ticket, changed ) );
+        }
         assert( !review.ApproveEdit( both ) );
+        assert( !review.SurfaceForCopy( ticket, both ) );
         ticket = review.Begin( both );
         assert( review.Receive( ticket, both, preview ) );
         const auto face = review.InspectFace( ticket, both, ROUTE_VIEW::BACK );
-        assert( face && face->planePreview );
+        assert( face && face->planePreview && !review.SurfaceForCopy( ticket, both ) );
         const auto restoredPreview = review.InspectFace( ticket, both, ROUTE_VIEW::BOTH );
-        assert( restoredPreview && restoredPreview->planePreview && !review.ApproveEdit( both ) );
+        assert( restoredPreview && restoredPreview->planePreview && review.SurfaceForCopy( ticket, both ) );
+        assert( !review.ApproveEdit( both ) );
     }
     ticket = review.Begin( both );
     assert( review.Receive( ticket, both, linked ) );
+    assert( !review.SurfaceForCopy( ticket, both ) );
     const auto frontOnly = review.InspectFace( ticket, both, ROUTE_VIEW::FRONT );
     assert( frontOnly && frontOnly->segments.size() == 2 && frontOnly->IsCombinedCopper() );
     assert( !frontOnly->Shows( linked.segments.front() ) && frontOnly->Shows( linked.segments.back() ) );

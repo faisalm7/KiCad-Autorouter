@@ -2692,6 +2692,27 @@ def _copper_summary(start, remaining, added, nets, tracks, vias, layer='F.Cu'):
             f"and preserve {retained}.")
 
 
+def _surface_copy(job, native, pins, counts, candidate):
+    """Bind the existing electrical and physical evidence, without granting a live edit."""
+    if counts['error']:
+        return {'hold': 'Resolve schematic errors before saving a routed project.'}
+    if len(candidate) > 512 * 1024 or 'protected_artwork' in native:
+        return {'hold': 'A large board or cached lettering needs a separate copy review in KiCad.'}
+    if (native['candidate']['board_sha256'] != validation._digest(candidate)
+            or not all(native[phase].get('refill') for phase in ('source', 'candidate'))):
+        raise REFUSE('The board or refill evidence changed. Check the route again.')
+    checked = native['candidate']['normalized']
+    if checked['blocking'] or checked['opens'] or checked['unconnected_items'] or checked['schematic_parity']:
+        return {'hold': 'Resolve remaining PCB errors and open connections before saving a routed copy.'}
+    from autorouter import provenance
+    for path, (limit, pin) in pins.items():
+        if provenance.file_digest(path, limit)[0] != pin:
+            raise REFUSE('The schematic checks or stock libraries changed. Check the route again.')
+    report = {k: pins[job/'schematic'/name][1] for k,name in
+              (('erc','source-erc.json'), ('netlist','source-netlist.net'))}
+    return dict(schema='copperpath.surface-copy/1', **report)
+
+
 def check_route(job, project_files, board_name, captured, saved_pcb, request, *, cli, current):
     from experiments.native_editor_v1 import footprint_transfer as transfer, schematic_check_worker as sch
     started = time.monotonic()
@@ -2738,7 +2759,9 @@ def check_route(job, project_files, board_name, captured, saved_pcb, request, *,
     # The input schematic is invariant across the single PCB edit. Check it once
     # and retain all ERC findings, including its project-ignored checks.
     erc = {}
-    parts = transfer.read_parts(job/'schematic', project_files, board_name, cli, fresh, source_erc=erc)
+    pins = {}
+    parts = transfer.read_parts(job/'schematic', project_files, board_name, cli, fresh, source_erc=erc,
+                                **({'evidence_pins': pins} if planes else {}))
     locators = {uid for uid, item in objects.items() if item.kind == 'locator'}
     rows, _ = transfer.census(board, parts, routing_locators=locators)
     if any(rows[k] for k in transfer.CATEGORIES):
@@ -2954,6 +2977,8 @@ def check_route(job, project_files, board_name, captured, saved_pcb, request, *,
                 remaining_connections=proposal['remaining_connections'],
                 joined_pads=[dict(net=n, from_pad=a, to_pad=b) for n, a, b in joins],
                 schematic_erc=counts, **proposal['stats'])
+    if planes:
+        plan['surface_copy'] = _surface_copy(job, native, pins, counts, proposal['candidate'])
     action = dict(schema=SCHEMA, **ctx, state='proposed', status='proposed', segments=segments, requires_editor_approval=True)
     if drill:
         action['via'] = via

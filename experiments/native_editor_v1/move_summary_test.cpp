@@ -248,6 +248,12 @@ static void CheckSelectedRouteText()
         const auto actions = RouteReviewActions( plane );
         assert( ( actions & UI::DISCARD ) && !( actions & ( UI::APPLY | UI::REVISE ) ) );
     }
+    plane.checkedCopy = true;
+    assert( RouteReviewActions( plane ) & UI::SAVE_ROUTE_COPY );
+    assert( !( RouteReviewActions( plane ) & UI::APPLY ) );
+    plane.preview = ROUTE_VIEW::BACK;
+    assert( !( RouteReviewActions( plane ) & UI::SAVE_ROUTE_COPY ) );
+    assert( !( RouteReviewActions( outerRoute ) & UI::SAVE_ROUTE_COPY ) );
     for( const auto& change : { nlohmann::json{ { "scope_complete", false } },
                                 nlohmann::json{ { "remaining_net_opens", { { "/SIG", 1 } } } },
                                 nlohmann::json{ { "source_net_opens", { { "/SIG", 2 } } } } } )
@@ -1078,6 +1084,41 @@ int main( int argc, char** argv )
     assert( MoveSummary( "D1", MOVE{ "field", { 0, 0 }, { 1000000, -2000000 } } )
             .Contains( "right by 1 mm and up by 2 mm" ) );
 
+    // Recheck the installed libraries and a captured surface job without editor or copy authority.
+    if( argc == 5 && std::string_view( argv[1] ) == "surface" )
+    {
+        const std::filesystem::path runtime( argv[2] ), job( argv[3] );
+        const auto read = [&]( const char* file ){
+            return ReadResult( wxString::FromUTF8( ( job / file ).string() ), 2 * 1024 * 1024 );
+        };
+        const auto result = nlohmann::json::parse( read( "checked-result.json" ) );
+        const auto& context = result.at( "request" ).at( "context" );
+        PCB_CAPTURE capture;
+        capture.planePreview = true;
+        capture.revision = { context.at( "instance" ), context.at( "selection" ).dump(), read( "snapshot.kicad_pcb" ),
+                             context.at( "saved_sha256" ).dump(), PCB_AUTO_ROUTE_OUTER };
+        CHECKED_PCB checked{ result.at( "before" ), result.at( "candidate" ), read( "request.json" ) };
+        checked.surfaceReceipt = argv[4];
+        PCB_MOVE_REVIEW::VerifySurfaceEvidence( job, runtime, capture, checked );
+        auto refused = [&]( const PCB_CAPTURE& state, const CHECKED_PCB& files ){
+            try { PCB_MOVE_REVIEW::VerifySurfaceEvidence( job, runtime, state, files ); }
+            catch( const std::exception& ) { return true; }
+            return false;
+        };
+        for( auto field : { &CHECKED_PCB::after, &CHECKED_PCB::before, &CHECKED_PCB::request, &CHECKED_PCB::surfaceReceipt } )
+        {
+            auto bad = checked;
+            ( bad.*field ) += " ";
+            assert( refused( capture, bad ) );
+        }
+        for( auto field : { &REVISION::live, &REVISION::document, &REVISION::saved, &REVISION::request } )
+        {
+            auto bad = capture;
+            ( bad.revision.*field ) += " ";
+            assert( refused( bad, checked ) );
+        }
+        return 0;
+    }
     // Verify a captured hold against its actual earlier send without launching a window.
     if( argc == 4 )
     {

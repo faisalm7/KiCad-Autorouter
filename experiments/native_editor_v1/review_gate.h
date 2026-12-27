@@ -1445,6 +1445,7 @@ struct ROUTE
 
     bool selectedVia = false;
     bool planePreview = false;  // Set by the editor capture, never by the worker or a model.
+    bool checkedCopy = false;   // Requires the pinned source + candidate refill evidence.
 
     bool MatchesViaRequest( const std::string& command ) const
     {
@@ -2026,6 +2027,18 @@ public:
             return {};
         }
         route->preview = view;
+        return *route;
+    }
+
+    // The separate output may only use the complete route visible on this
+    // editor revision. This does not supply an EDIT to the live transaction.
+    std::optional<ROUTE> SurfaceForCopy( TICKET ticket, const REVISION& now ) const
+    {
+        const auto* route = m_checked ? std::get_if<ROUTE>( &*m_checked ) : nullptr;
+        if( !IsCurrent( ticket, now ) || now.request != PCB_AUTO_ROUTE_OUTER || !route
+            || !route->planePreview || !route->checkedCopy || !route->outerFaces || route->via || route->returnVia
+            || route->remainingOpens || route->preview != ROUTE_VIEW::BOTH || !route->IsCombinedCopper() )
+            return {};
         return *route;
     }
 

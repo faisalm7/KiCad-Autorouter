@@ -42,7 +42,8 @@ public:
                              ROUTE_BACK = ACTION_MASK{ 1 } << 36, ROUTE_OPTIONS = ACTION_MASK{ 1 } << 37,
                              PLACE_OPTIONS = ACTION_MASK{ 1 } << 38, REVIEW_LINKS = ACTION_MASK{ 1 } << 39,
                              REVIEW_OUTPUTS = ACTION_MASK{ 1 } << 40, ADJUST_PULLUPS = ACTION_MASK{ 1 } << 41,
-                             SELECT_POWER_PAD = ACTION_MASK{ 1 } << 42, TRACE_PIN = ACTION_MASK{ 1 } << 43 };
+                             SELECT_POWER_PAD = ACTION_MASK{ 1 } << 42, TRACE_PIN = ACTION_MASK{ 1 } << 43,
+                             SAVE_ROUTE_COPY = ACTION_MASK{ 1 } << 44 };
     using HANDLER = std::function<void( ID, ACTION )>;
 
     CONVERSATION_VIEW( wxWindow* aParent, HANDLER aHandler ) :
@@ -450,10 +451,10 @@ private:
         int      m_width = -1;
     };
 
-    inline static constexpr std::array<ACTION, 44> ACTIONS{
-        APPLY, ROUTE_BOTH, ROUTE_FRONT, ROUTE_BACK, RETRY_CIRCUIT, REVIEW_LIMITS, ROUTE_OPTIONS, PLACE_OPTIONS, REVIEW_LINKS, REVIEW_OUTPUTS, ADJUST_PULLUPS, REVISE, WORKING_COPY, DISCARD, SHOW_COPY, SAVE, VERIFY, CONSENT, REVEAL, READ_NET, RECHECK_INDICATOR, LOCATE_PIN, CHOOSE_PIN, CONTINUE_PCB, NEXT_LAYOUT, ROUTE_PLACED, SAVE_OUTPUTS, LOCATE_FINDING, SELECT_FINDING_REFERENCE, SELECT_GAP_PAD, OPEN_GERBVIEW, COMPARE_PAD, OPEN_PAD_SHEET, PAD_PROPERTIES, OPEN_POWER_SYMBOL, CHECK_CURRENT_PCB, OPEN_PROJECT_SHEET, SHOW_PCB_VALUE, REVIEW_PCB_VALUE, APPLY_PCB_VALUE, CANCEL_PCB_VALUE, PREVIEW_MARKING, SELECT_POWER_PAD, TRACE_PIN };
+    inline static constexpr std::array<ACTION, 45> ACTIONS{
+        APPLY, SAVE_ROUTE_COPY, ROUTE_BOTH, ROUTE_FRONT, ROUTE_BACK, RETRY_CIRCUIT, REVIEW_LIMITS, ROUTE_OPTIONS, PLACE_OPTIONS, REVIEW_LINKS, REVIEW_OUTPUTS, ADJUST_PULLUPS, REVISE, WORKING_COPY, DISCARD, SHOW_COPY, SAVE, VERIFY, CONSENT, REVEAL, READ_NET, RECHECK_INDICATOR, LOCATE_PIN, CHOOSE_PIN, CONTINUE_PCB, NEXT_LAYOUT, ROUTE_PLACED, SAVE_OUTPUTS, LOCATE_FINDING, SELECT_FINDING_REFERENCE, SELECT_GAP_PAD, OPEN_GERBVIEW, COMPARE_PAD, OPEN_PAD_SHEET, PAD_PROPERTIES, OPEN_POWER_SYMBOL, CHECK_CURRENT_PCB, OPEN_PROJECT_SHEET, SHOW_PCB_VALUE, REVIEW_PCB_VALUE, APPLY_PCB_VALUE, CANCEL_PCB_VALUE, PREVIEW_MARKING, SELECT_POWER_PAD, TRACE_PIN };
     inline static constexpr std::array<const char*, ACTIONS.size()> LABELS{
-        "Apply move", "Show both", "Inspect front", "Inspect back", "Check circuit locally", "Review my limits…", "Auto-route…", "Auto-place…", "Review footprints", "Review outputs", "Adjust inputs…", "Edit request", "Save working copy…", "Discard", "Show in Finder", "Save project copy…",
+        "Apply move", "Save routed copy…", "Show both", "Inspect front", "Inspect back", "Check circuit locally", "Review my limits…", "Auto-route…", "Auto-place…", "Review footprints", "Review outputs", "Adjust inputs…", "Edit request", "Save working copy…", "Discard", "Show in Finder", "Save project copy…",
         "Verify after Undo or Redo", "Review request…", "Show working folder", "Inspect selected net", "Preview circuit again",
         "Show on schematic", "Show a pin…", "Continue to PCB", "Next layout", "Preview remaining routes", "Save reviewed files…", "Show finding on board", "Select reference text", "Select start pad on F.Cu", "View Gerbers and drills", "Compare with schematic", "Show on saved schematic", "Footprint Properties…", "Show power symbol…", "Check current PCB", "Open saved schematic", "Show value on board", "Review PCB value…", "Apply PCB value…", "Cancel value change", "Preview marking position", "Select supply pad", "Trace a pin…" };
 
@@ -533,7 +534,7 @@ private:
                 auto* button = new wxButton( aTurn.box, wxID_ANY, label,
                                              wxDefaultPosition, wxDefaultSize, wxBU_EXACTFIT );
                 aTurn.buttons[i] = button;
-                if( action == APPLY )
+                if( action == APPLY || action == SAVE_ROUTE_COPY )
                     button->SetFont( GetFont().Bold() );
                 button->Bind( wxEVT_BUTTON, [this, id, action]( wxCommandEvent& ){
                     if( HasAction( id, action ) )
