@@ -1,0 +1,46 @@
+{
+  "card": [
+    "U1 \u00b7 Read CFG1, CFG2, CFG3 in this order: JP1, JP3, JP2. Check R1 heating if VBUS reaches 20 V.",
+    "CH224K pins 9, 2, 3 \u00b7 JP1 pad 1 = VDD, 3 = GND \u00b7 JP3 pad 1 = VDD, 3 = GND \u00b7 JP2 pad 1 = VDD, 3 = GND",
+    "Each center pad (2) goes to its input. Verify which side is bridged. VDD is 1 and GND is 0 in level mode.",
+    "WCH CH224DS1 v1F \u00a75.2.2 \u00b7 Level mode only. CFG1 high requests 5 V. With CFG1 low, CFG2/3 = 00 requests 9 V, 01 requests 12 V, 11 requests 15 V and 10 requests 20 V.",
+    "An open link is not a logic zero. A floating CFG1 can request 20 V. Verify the fitted part, startup states and input limits (CFG2/3 at most 3.7 V) before connecting a load.",
+    "J1 VBUS \u2192 R1 (1k) \u2192 U1.1 VDD. R2 leads to the separate sense input U1.8.",
+    "If VBUS = 20 V and VDD regulates at 3.24\u20133.36 V (WCH \u00a77.5, 25 \u00b0C), R1 dissipates 276.8\u2013280.9 mW (nominal resistance only).",
+    "P = (VBUS \u2212 VDD)\u00b2/R. Check actual voltage range, resistor rating and thermal derating. No startup, transient or temperature-rise check.",
+    "U1.9 (CFG1) and JP1.2 share /CFG1. JP1 on the back \u00b7 pad 1 VDD, pad 3 GND.",
+    "PCB assignments only. Check the fitted solder links and controller documentation. Continuity, input state and output voltage are unknown."
+  ],
+  "case": "MIT USB PD Exporter, previously studied case. See native-selector-labels-001 for pins and license.",
+  "checks": "The five pairs of back-layer text rows agree with the conditional level table. Compared printed text order only, without claiming registration, visibility or assembly state. Separate Decimal arithmetic for 1 k\u03a9. Initial verification script expected the table at a fixed line index. Matched the named section instead. No product change to satisfy that check.",
+  "controlled": "234 bundled offline controls. Synthetic IC9 with JP11, JP7, JP22, a reversed contact, unrelated signal names and a 2 k\u03a9 feed. Withheld derived conclusions on altered assignments, variant and duplicate identities.",
+  "prior": [
+    "U1.9 (CFG1) and JP1.2 share /CFG1. JP1 on the back \u00b7 pad 1 VDD, pad 3 GND.",
+    "PCB assignments only. Check the fitted solder links and controller documentation. Continuity, input state and output voltage are unknown."
+  ],
+  "scope": "PCB file and selected-contact logic only. Reused separately checked drawing assignments. No new KiCad run, human walkthrough or AI request. No design or rating approval.",
+  "scope_sha256": "07fdc6da8636f802473e09b845e9dc7892b6ca2fcb1759f8aa66304aa497e32f",
+  "seconds_for_both_local_functions": 0.03220904202316888,
+  "source": "38229ab093c4655651a123184f58950c7bbf3243",
+  "task": "Inspect U1 pad 9, then compare U1 pads 9, 2 and 3 against /CFG1, /CFG2 and /CFG3.",
+  "verification": {
+    "back_text": {
+      "000": 9,
+      "001": 12,
+      "010": 20,
+      "011": 15,
+      "100": 5
+    },
+    "exact_conditional_mw": [
+      "276.8896",
+      "280.8976"
+    ],
+    "input": "821ecf2e5453fe060049f9505255849fe078f1beaabb2d6ef0072d5f051b13c4",
+    "schematic_jumper_order": [
+      "JP1",
+      "JP3",
+      "JP2"
+    ],
+    "wire_check": "adec9b9a18eb573b39c7c10a13f99c95217239ecf7708995c24f4126e1d8ea31"
+  }
+}

@@ -1,5 +1,9 @@
 # Copperpath from design brief to delivery
 
+**Start with the [installed capability map](#installed-evidence).** The engineering notes below include work that has yet to reach the normal app. The installed two-turn AI example, controlled conversations, local calculations and physical testing have different evidence requirements.
+
+[Check a controller’s configuration](../evidence/native-selector-power-001.json) · Development. On an identified CH224K with three verified solder links, select a configuration pad. Read the links in controller order, compare the requested profile with the assembled circuit, and check the supply resistor against its actual rating. The desk calculation assumes exact bus voltage and regulated operation. It cannot tell which links are fitted or what the charger will supply.
+
 [Ask about the pad you just followed](../evidence/native-pad-conversation-handoff-001.json) · Development. After opening a matching saved symbol from the PCB, ask “What drives it?” The proposed interaction carries the pin identity only. A new local sheet check supplies the answer. A declared output does not prove that a circuit is powered.
 
 [Find a schematic section from a pad](../evidence/native-stock-section-focus-001.json) · Development. Compare a pad with its saved schematic, then open the symbol that owns the pin. The PCB can link to a different section of the same physical component. This checks flat packages without editing them. The canvas interaction still needs installed verification.

@@ -1,5 +1,7 @@
 # Current state
 
+[Controller configuration and resistor loading](evidence/native-selector-power-001.json) · On the unchanged USB PD Exporter the rear legend agrees with CFG1–3 in JP1, JP3, JP2 order. At 20 V input and the specified regulated VDD range, nominal R1 dissipation would be about 0.28 W. No fitted rating or thermal margin established. File and worker checks only.
+
 [Paired inspection](evidence/native-parent-pin-001.json) · Fixed a source-level conflict between the PCB’s required locks and schematic inspection. Verified the launcher in controls. The new C++ lock and stale-report checks still need compilation and a real switch between editors.
 
 [Opening a matching pin](evidence/native-symbol-lookup-001.json) · Controlled pad comparison and focus took 0.55–0.62 s instead of 1.35–1.38 s on the saved filter. Same comparison and pin identity. Fresh KiCad and installed timing are outstanding.
