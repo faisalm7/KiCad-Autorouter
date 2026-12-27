@@ -362,6 +362,12 @@ int main()
                        "Show power inputs for U5 then rewire it", "Do not show power inputs for U4" } )
         assert( SheetPinQuery( bad ).empty() && SheetSubjectFollowup( bad ).empty() );
     assert( IsSheetCheck( "What drives it?" ) );
+    assert( SheetReadingFollowup( "Check sheet J1.3 drivers", "What drives it?" ) == "J1.3 drivers" );
+    assert( SheetReadingFollowup( "Check sheet selected.pins", "And pin b05?" ) == "selected.B05" );
+    assert( SheetReadingFollowup( "Check sheet U4.supplies", "Who drives that net?" ) == "" );
+    assert( SheetReadingFollowup( "Check sheet", "What powers it?" ) == "" );
+    assert( !SheetReadingFollowup( "Check sheet R4.1", "What drives J1.3?" ) );
+    assert( !SheetReadingFollowup( "Check sheet R4.1", "Set its resistance to 1 kohm" ) );
     assert( LastSheetPin( "Check sheet R1.04" ) == "R1.04" );
     assert( LastSheetPin( "Check sheet J1.A5 drivers" ) == "J1.A5" );
     assert( SheetQuestionReference( "Check sheet J1.A5 drivers" ) == "J1" );

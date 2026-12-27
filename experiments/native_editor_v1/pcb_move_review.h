@@ -724,6 +724,20 @@ inline std::vector<SCHEMATIC_PEER_PIN> SheetPinLocations( const nlohmann::json& 
     return result;
 }
 
+// Only a successful, explicit canvas location can change the subject.
+// Keep the original check and the actual KiCad selection independent.
+inline std::string ShownPinContext( const nlohmann::json& review,
+                                    const std::vector<SCHEMATIC_PEER_PIN>& offered,
+                                    const SCHEMATIC_PEER_PIN& shown )
+{
+    if( SheetPinLocations( review ) != offered
+        || std::find( offered.begin(), offered.end(), shown ) == offered.end() )
+        throw std::runtime_error( "the displayed pin changed" );
+    const auto terminal = shown.reference + "." + shown.number;
+    if( SheetDriverQuery( "What drives " + terminal + "?" ) != terminal ) return {};
+    return std::string( SHEET_CHECK ) + " " + terminal;
+}
+
 struct POWER_SYMBOL_CHOICE
 {
     std::string pinId;
@@ -4481,6 +4495,7 @@ private:
 
     void RetireResistorReading()
     {
+        m_shownSheetPin.reset();
         if( m_electricalTurn )
         {
             m_thread->MarkEarlierReading( m_electricalTurn, wxS( "Earlier electrical check" ) );
@@ -4655,9 +4670,16 @@ private:
                     || receipts != m_peerReceipts || id != m_turn || id != m_electricalTurn
                     || !m_thread->HasAction( id, action ) || !m_focusPin( pin ) )
                     throw std::runtime_error( "sheet pin unavailable" );
-                if( id != m_turn || id != m_electricalTurn || m_peerLocations != offered ) return;
+                if( id != m_turn || id != m_electricalTurn || m_peerLocations != offered
+                    || m_peerReceipts != receipts ) return;
+                m_shownSheetPin = pin;
+                const auto hint = ShownPinContext( review, offered, pin ).empty()
+                        ? wxString( wxS( "Location only. Select a part for a new question." ) )
+                        : wxS( "Ask “What drives it?” to check " ) + wxString::FromUTF8( pin.reference + "." + pin.number )
+                          + wxS( ". Selection unchanged." );
                 m_thread->Reply( id, wxS( "Showing " ) + wxString::FromUTF8( pin.reference ) + wxS( " pin " )
-                                + wxString::FromUTF8( pin.number ), wxString::FromUTF8( review.at( "summary" ).get<std::string>() ),
+                                + wxString::FromUTF8( pin.number ), hint + wxS( "\n\nEarlier check · " )
+                                + wxString::FromUTF8( review.at( "summary" ).get<std::string>() ),
                                 wxString::FromUTF8( review.at( "details" ).get<std::string>() ),
                                 action | ( review.contains( "pin_choices" ) ? CONVERSATION_VIEW::TRACE_PIN : 0ULL ) );
             }
@@ -5538,7 +5560,17 @@ private:
             const auto question = submitted.ToStdString( wxConvUTF8 );
             const auto network = SheetNetworkQuery( question );
             sheetTarget = network.empty() ? SheetPinQuery( question ) : network;
-            if( const auto revision = SheetGainRevision( question ) )
+            const auto volts = SettingFollowup( question, true );
+            const auto revision = SheetGainRevision( question );
+            auto load = SheetLoad( question );
+            // A canvas location never transfers a calculation to a new part.
+            if( m_shownSheetPin && ( revision || !volts.empty()
+                    || ( !load.resistance.empty() && load.terminals.empty() ) ) )
+            {
+                ShowEntryNotice( wxS( "After showing a pin, repeat the calculation with the part or both endpoints." ) );
+                return;
+            }
+            if( revision )
             {
                 if( !m_thread->IsLatest( m_electricalTurn ) || m_turn != m_electricalTurn
                     || m_lastSheet.is_null() || ( sheetTarget = RevisedGain( m_sheetQuestion, *revision ) ).empty() )
@@ -5557,7 +5589,6 @@ private:
                 }
                 expectedSelection = m_lastSheet;
             }
-            const auto volts = SettingFollowup( question, true );
             if( !volts.empty() && m_sheetQuestion.starts_with( "Check sheet dc power " ) )
             {
                 if( !m_thread->IsLatest( m_electricalTurn ) || m_turn != m_electricalTurn
@@ -5585,20 +5616,44 @@ private:
                 expectedSelection = m_lastSheet;
                 sheetTarget = m_lastPart + ".setting " + volts;
             }
-            auto driver = SheetDriverQuery( question );
-            if( driver == "previous" )
+            if( auto followup = SheetReadingFollowup( m_sheetQuestion, question ) )
             {
-                driver = LastSheetPin( m_sheetQuestion );
-                if( driver.empty() || !m_thread->IsLatest( m_electricalTurn ) || m_turn != m_electricalTurn
-                    || m_lastPart.empty() || m_lastSheet.is_null() )
+                if( !m_thread->IsLatest( m_electricalTurn ) || m_turn != m_electricalTurn || m_lastSheet.is_null() )
                 {
-                    ShowEntryNotice( wxS( "Which net? Name a pin, for example “What drives U1 pin 3?”" ) );
+                    ShowEntryNotice( wxS( "Name the part and pin again, for example “What drives U1 pin 3?”" ) );
+                    return;
+                }
+                if( m_shownSheetPin )
+                {
+                    try
+                    {
+                        const auto action = m_peerLocations.size() == 1 ? CONVERSATION_VIEW::LOCATE_PIN
+                                                                       : CONVERSATION_VIEW::CHOOSE_PIN;
+                        if( m_peerReceipts.size() != 1 || !m_thread->HasAction( m_turn, action ) || m_planVisible )
+                            throw std::runtime_error( "missing location" );
+                        const auto& [job, digest] = m_peerReceipts.front();
+                        const auto result = PinnedPadReceipt( job, digest, 2 * 1024 * 1024 );
+                        VerifyPadReports( job / "native", result );
+                        const auto shown = ShownPinContext( result.at( "sheet_review" ), m_peerLocations, *m_shownSheetPin );
+                        followup = SheetReadingFollowup( shown, question );
+                    }
+                    catch( const std::exception& )
+                    {
+                        RetireResistorReading();
+                        ShowEntryNotice( wxS( "The pin or earlier report changed. Ask about the part again by name." ) );
+                        return;
+                    }
+                }
+                if( !followup || followup->empty() )
+                {
+                    ShowEntryNotice( wxS( "Which part or net? Name a pin, for example “What drives U1 pin 3?”" ) );
                     return;
                 }
                 expectedSelection = m_lastSheet;
+                sheetTarget = *followup;
             }
-            if( !driver.empty() ) sheetTarget = driver + " drivers";
-            auto load = SheetLoad( question );
+            else if( const auto driver = SheetDriverQuery( question ); !driver.empty() )
+                sheetTarget = driver + " drivers";
             if( !load.resistance.empty() )
             {
                 if( load.terminals.empty() )
@@ -5614,21 +5669,6 @@ private:
                     expectedSelection = m_lastSheet;
                 }
                 sheetTarget = load.terminals + " load " + load.resistance;
-            }
-            const auto pin = SheetPinFollowup( question );
-            const auto subject = SheetSubjectFollowup( question );
-            if( !pin.empty() || !subject.empty() )
-            {
-                if( !m_thread->IsLatest( m_electricalTurn ) || m_turn != m_electricalTurn
-                    || m_lastPart.empty() || m_lastSheet.is_null() )
-                {
-                    ShowEntryNotice( pin.empty() ? wxS( "Which part? Select its body and ask “What connects to this part?”" )
-                                     : wxS( "Which part? Include its reference, for example “What connects to U1 pin " )
-                                     + wxString::FromUTF8( pin ) + wxS( "?”" ) );
-                    return;
-                }
-                sheetTarget = m_lastPart + "." + ( pin.empty() ? subject : pin );
-                expectedSelection = m_lastSheet;
             }
         }
         const bool sameRead = localRead && !IsSchematic() && m_localReadTurn && m_localReadTurn == m_turn
@@ -6018,6 +6058,7 @@ private:
             VerifyPadReports( std::filesystem::path( m_job.ToStdString( wxConvUTF8 ) ) / "native", value );
             m_phase.clear();
             m_gate.Invalidate();
+            m_shownSheetPin.reset();
             m_electricalTurn = m_turn;
             m_lastSheet = nullptr;
             // Retain only the subject named by the user. No text in the reply
@@ -6785,6 +6826,7 @@ private:
         std::string reference, sheet;
     };
     std::optional<RESISTOR_READING> m_resistorReading;
+    std::optional<SCHEMATIC_PEER_PIN> m_shownSheetPin;
     std::vector<SCHEMATIC_PEER_PIN> m_peerLocations;
     std::vector<std::pair<std::filesystem::path, std::string>> m_peerReceipts;
     CONVERSATION_VIEW::ID m_checkedIndicatorTurn = 0;

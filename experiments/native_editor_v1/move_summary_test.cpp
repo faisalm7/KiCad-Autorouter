@@ -507,10 +507,31 @@ static void CheckPowerSymbolChoices()
     terminal["reference"] = "U8";
     json sheet{ { "locations", json::array( { terminal } ) } };
     const auto focused = SheetPinLocations( sheet );
+    const auto context = ShownPinContext( sheet, focused, focused.front() );
+    assert( SheetReadingFollowup( context, "What drives it?" ) == "U8.1 drivers" );
+    assert( SheetReadingFollowup( context, "What about pin 2?" ) == "U8.2" );
+    assert( SheetReadingFollowup( context, "What powers it?" ) == "U8.supplies" );
+    for( const auto& label : { "5_6", "7+", "a5" } )
+    {
+        auto group = sheet;
+        group["locations"][0]["number"] = label;
+        const auto locations = SheetPinLocations( group );
+        assert( ShownPinContext( group, locations, locations.front() ).empty() );
+    }
     assert( focused.size() == 1 && focused[0].sheetReading && focused[0].sourceReference.empty() );
     terminal["pin_uuid"] = "b0000000-0000-4000-8000-000000000033";
     terminal["number"] = "2";
     sheet["locations"].push_back( terminal );
+    auto changedPin = focused.front();
+    changedPin.pinUuid = terminal.at( "pin_uuid" ).get<std::string>();
+    const auto replaced = SheetPinLocations( sheet );
+    for( bool changedOffer : { false, true } )
+    {
+        bool refused = false;
+        try { ShownPinContext( sheet, changedOffer ? focused : replaced, changedOffer ? focused.front() : changedPin ); }
+        catch( const std::runtime_error& ) { refused = true; }
+        assert( refused );
+    }
     assert( SheetPinLocations( sheet ).size() == 2 );
     for( const auto& [key, bad] : std::vector<std::pair<std::string, json>>{
             { "number", "1" }, { "number", "2\n" }, { "reference", "U2" }, { "reference", "&U8" },

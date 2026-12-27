@@ -527,6 +527,22 @@ inline std::string SheetPinFollowup( const std::string& request )
     return {};
 }
 
+// No match means a standalone question. A matched but unresolved follow-up
+// must ask for the missing subject instead of dispatching a general check.
+inline std::optional<std::string> SheetReadingFollowup( const std::string& checked, const std::string& request )
+{
+    if( SheetDriverQuery( request ) == "previous" )
+    {
+        const auto pin = LastSheetPin( checked );
+        return pin.empty() ? std::string{} : pin + " drivers";
+    }
+    const auto number = SheetPinFollowup( request );
+    const auto subject = SheetSubjectFollowup( request );
+    if( number.empty() && subject.empty() ) return std::nullopt;
+    const auto ref = SheetQuestionReference( checked );
+    return ref.empty() ? std::string{} : ref + "." + ( number.empty() ? subject : number );
+}
+
 // Unit text is lowercased by LocalRequestPhrase. Never accept m/M here.
 struct SHEET_LOAD
 {
