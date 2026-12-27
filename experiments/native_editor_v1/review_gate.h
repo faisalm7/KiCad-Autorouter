@@ -572,13 +572,17 @@ inline SHEET_LOAD SheetLoad( const std::string& request )
 
 // Route explicit pin assignments to the local checker in either editor.
 // The worker validates the complete list before answering.
-inline bool ContactQuestion( const std::string& request )
+inline bool ContactQuestion( const std::string& request, std::string* target = nullptr, std::string* list = nullptr )
 {
     if( request.size() > 128 ) return false;
     static const std::regex assignment(
-            "(?:check|verify|compare) (?:the )?(?:pinout (?:of |for )?)?[a-z]{1,6}[0-9]{1,6} "
-            "(?:against|for) (?:pin )?[0-9]+ *[=:].+", std::regex::icase );
-    return std::regex_match( request, assignment );
+            "(?:check|verify|compare) (?:the )?(?:pinout (?:of |for )?)?([a-z]{1,6}[0-9]{1,6}) "
+            "(?:against|for) ((?:pin )?[0-9]+ *[=:].+)", std::regex::icase );
+    std::smatch match;
+    if( !std::regex_match( request, match, assignment ) ) return false;
+    if( target ) *target = match[1].str();
+    if( list ) *list = match[2].str();
+    return true;
 }
 
 inline std::string SheetNetworkQuery( const std::string& request )
@@ -781,6 +785,7 @@ inline constexpr char PCB_ASSEMBLY_REVIEW[] = "Compare saved assembly fields";
 inline std::string SnapshotQuestion( const std::string& request )
 {
     if( request.size() > 128 ) return {};
+    if( ContactQuestion( request ) ) return request;
     const auto phrase = LocalRequestPhrase( request );
     auto subject = SheetPinQuery( request );
     if( subject.ends_with( ".supplies" ) || subject.ends_with( ".setting" ) || subject.ends_with( ".startup" ) )
@@ -1224,7 +1229,7 @@ inline std::string SnapshotFollowup( const std::string& message, const std::stri
 inline bool ProjectSnapshotQuestion( const std::string& request )
 {
     const auto question = SnapshotQuestion( request );
-    return question == PCB_FIRST_REVIEW || question == PCB_POWER_REVIEW || question == PCB_SHEET_LINKS
+    return ContactQuestion( question ) || question == PCB_FIRST_REVIEW || question == PCB_POWER_REVIEW || question == PCB_SHEET_LINKS
            || question == PCB_POSITION_SCOPE || question == PCB_ASSEMBLY_REVIEW
            || ( question.starts_with( "Read saved " ) && !question.starts_with( "Read saved selected." ) );
 }

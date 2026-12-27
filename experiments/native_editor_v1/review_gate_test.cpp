@@ -11,6 +11,7 @@ int main()
     assert( SheetNetworkQuery( "Check the schematic against the PCB" ).empty() );
     assert( IsSheetCheck( cable ) && SheetNetworkQuery( cable ) == "connector " + cable );
     assert( TrackQuestion( cable ) == cable );
+    assert( ProjectSnapshotQuestion( cable ) && SnapshotQuestion( cable ) == cable );
     assert( TrackQuestion( "Compare pinouts of J1 and J2" ).empty() );
     assert( TrackQuestion( "Do not check J1 against 2=VCC" ).empty() );
     assert( IsSheetCheck( "Compare pinouts of J1 and J2" ) );

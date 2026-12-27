@@ -622,16 +622,37 @@ struct SUPPLY_PAD
 
 inline std::vector<SUPPLY_PAD> SupplyPads( const nlohmann::json& result )
 {
-    if( !result.contains( "power_pads" ) ) return {};
-    const auto& rows = result.at( "power_pads" );
+    const bool contacts = result.contains( "contact_pads" );
+    if( !contacts && !result.contains( "power_pads" ) ) return {};
+    const auto& rows = result.at( contacts ? "contact_pads" : "power_pads" );
     const auto& decision = result.at( "decision" );
     const auto& question = decision.at( "parameters" ).at( "question" );
     if( !rows.is_array() || rows.empty() || rows.size() > 8
         || result.at( "phase" ) != "inspect" || result.at( "provider" ) != "local"
         || decision.at( "operation" ) != "pcb.snapshot.inspect" || decision.at( "status" ) != "answered"
         || !decision.at( "command" ).is_null() || decision.at( "requires_editor_approval" ) != false
-        || ( question != PCB_FIRST_REVIEW && question != PCB_POWER_REVIEW ) )
-        throw std::runtime_error( "unexpected supply pad list" );
+        || ( !contacts && question != PCB_FIRST_REVIEW && question != PCB_POWER_REVIEW ) )
+        throw std::runtime_error( "unexpected pad list" );
+    std::string requested, list;
+    std::set<std::string> allowed;
+    if( contacts )
+    {
+        if( result.contains( "power_pads" ) || !ContactQuestion( question.get<std::string>(), &requested, &list ) )
+            throw std::runtime_error( "unexpected contact list" );
+        if( list.ends_with( "?" ) ) list.pop_back();
+        const std::regex item( " *(?:pin )?([1-9][0-9]{0,3}) *[=:] *[a-z0-9_+./-]{1,64} *", std::regex::icase );
+        size_t start = 0;
+        for( ;; )
+        {
+            auto end = list.find( ',', start );
+            const auto part = list.substr( start, end-start );
+            std::smatch match;
+            if( !std::regex_match( part, match, item ) || !allowed.insert( match[1].str() ).second )
+                throw std::runtime_error( "ambiguous requested pad" );
+            if( end == std::string::npos ) break;
+            start = end+1;
+        }
+    }
     std::set<std::string> numbers, ids;
     std::vector<SUPPLY_PAD> pads;
     for( const auto& row : rows )
@@ -641,6 +662,8 @@ inline std::vector<SUPPLY_PAD> SupplyPads( const nlohmann::json& result )
         if( row.size() != 3 || !CanonicalPcbId( pad.uuid )
             || !std::regex_match( pad.reference, std::regex( "[A-Z]{1,6}[0-9]{1,6}" ) )
             || !std::regex_match( pad.number, std::regex( "[1-9][0-9]{0,4}" ) )
+            || ( contacts && ( !allowed.contains( pad.number ) ||
+                                wxString::FromUTF8( requested ).CmpNoCase( wxString::FromUTF8( pad.reference ) ) ) )
             || ( !pads.empty() && pad.reference != pads.front().reference )
             || !numbers.insert( pad.number ).second || !ids.insert( pad.uuid ).second )
             throw std::runtime_error( "ambiguous supply pad" );
@@ -3517,7 +3540,7 @@ private:
         }
         if( !IsSchematic() && ContactQuestion( request ) && !m_netReader )
         {
-            ShowEntryNotice( wxS( "Open Inspect copper snapshot and select one numbered pad of the part to check." ) );
+            ShowEntryNotice( wxS( "Open Inspect copper snapshot and send this list again. No pad selection needed." ) );
             return;
         }
         if( !IsSchematic() && m_projectFootprints && !TrackQuestion( request ).empty() )
@@ -4645,7 +4668,7 @@ private:
             if( id != m_turn ) return;
             m_supplyReading.reset();
             m_thread->RemoveAction( id, action );
-            ShowEntryNotice( wxS( "I can’t verify this pad now. Reopen the snapshot and check power connections again." ) );
+            ShowEntryNotice( wxS( "The pad or review changed. Reopen the PCB snapshot and repeat the check." ) );
         }
     }
 

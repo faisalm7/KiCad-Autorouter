@@ -1132,6 +1132,16 @@ def _run(job, config, document, lane, worker_python, *, stock_cli):
                             return publish(dict(result,provider='local',decision=decision,
                                                 metrics=dict(request_count=0,cost_nano_usd=0,transport='local')))
                         index = None  # No authority for electrical, export or whole-net comparisons.
+                    if contacts and decision['operation']==native_intent.SNAPSHOT_REVIEW:
+                        # The reference and pin list name the scope. No ambient
+                        # selection is used and no sheet authority is inferred.
+                        targets = []
+                        decision['summary'],decision['facts'] = signal_links.check_pcb_contacts(
+                            tree,None,None,contacts[1],contacts[3],display_targets=targets)
+                        if targets:
+                            result['contact_pads'] = targets
+                        return publish(dict(result,provider='local',decision=decision,
+                                            metrics=dict(request_count=0,cost_nano_usd=0,transport='local')))
                     older = index and (index.get('older_root_only') or index.get('older_contact_paths'))
                     if older and request['message'] not in (native_intent.PIN_SHEETS,native_intent.NET_LINKS,'Inspect the selected net'):
                         index = None  # Only the contact comparison supports these files.

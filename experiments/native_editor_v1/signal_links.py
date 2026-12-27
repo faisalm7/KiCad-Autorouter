@@ -3101,13 +3101,14 @@ def _contact_identity(board, key, other):
     return identity
 
 
-def check_pcb_contacts(board, selected_id, net, ref, requested):
+def check_pcb_contacts(board, selected_id, net, ref, requested, *, display_targets=None):
     """Compare literal assignments in a single board revision, never authorize edits or schematic claims."""
     from . import pcb_route_worker as route
     version = single(board,'version')
     old = version in ('20211014','20221018')
+    by_name = selected_id is None and net is None and display_targets is not None and not old
     if (board[:1]!=['kicad_pcb'] or not (old or version=='20260206') or sx.children(board,'variant')
-            or sx.children(board,'variants') or not requested or not net or len(dict(requested)) != len(requested)):
+            or sx.children(board,'variants') or not requested or (not by_name and not net) or len(dict(requested)) != len(requested)):
         raise ValueError('Use one PCB without variants and list each required pad once.')
     key, other_key = ('tstamp','uuid') if old else ('uuid','tstamp')
     identity = _contact_identity(board, key, other_key)
@@ -3145,9 +3146,11 @@ def check_pcb_contacts(board, selected_id, net, ref, requested):
                     rank = (-len(pads),name,int(number))
                     if assigned and (assigned not in peers or rank<peers[assigned][0]):
                         peers[assigned] = rank, fp, group[0]
-    if not selected:
+    if not selected and not by_name:
         raise ValueError(f'Select a single numbered pad on {ref} and ask again.')
-    issues, matches = [], []
+    if ref not in footprints:
+        raise ValueError(f'No component {ref} in this PCB snapshot. Check its reference.')
+    issues, matches, targets = [], [], []
     for pin,target in requested:
         group = footprints[ref].get(pin,[])
         if len(group)!=1:
@@ -3162,10 +3165,17 @@ def check_pcb_contacts(board, selected_id, net, ref, requested):
             identity(pad)
             line += f' · also on {other}.{number}'
         (matches if actual==target else issues).append(line)
+        if by_name and actual!=target and actual:
+            targets.append(dict(reference=ref,number=pin,uuid=identity(group[0])))
     count = len(issues)
+    if by_name and count==len(targets) and count<=8:
+        display_targets.extend(targets)
     title = (f'{count} of {len(requested)} differ. {issues[0]}' if issues else
-             f'All {len(matches)} requested pad labels match on {ref}.')
-    return (title+' PCB only. Check routing, schematic, mating face and voltages separately.',
+             f'All {len(matches)} requested pad labels match on {ref}.' if len(matches)>1 else
+             f'{ref}.{requested[0][0]} matches {requested[0][1]}.')
+    if len(issues)>1:
+        title += '\nSee Details for the complete list.'
+    return (title+'\nPCB only. Check routing, schematic, mating face and voltages separately.',
             issues+matches+['Shared net names do not prove routed connections or electrical compatibility.'])
 
 

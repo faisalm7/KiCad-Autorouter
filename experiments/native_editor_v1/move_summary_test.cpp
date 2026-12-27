@@ -867,6 +867,21 @@ int main( int argc, char** argv )
             changed["power_pads"][1]["reference"] = ref;
             assert( held( changed ) );
         }
+        auto wiring = receipt;
+        wiring["contact_pads"] = wiring["power_pads"];
+        wiring.erase( "power_pads" );
+        auto& query = wiring["decision"]["parameters"]["question"];
+        query = "Check u7 against 29=+5V, pin 31:GND?";
+        assert( SupplyPads( wiring ).size() == 2 );
+        for( auto bad : { "Check U8 against 29=+5V, 31=GND", "Check U7 against 29=+5V",
+                          "Check U7 against 29=+5V, 31=GND, 29=A", "Check U7 against 29=+5V, 31=GND and move" } )
+        {
+            query = bad;
+            assert( held( wiring ) );
+        }
+        query = "Check U7 against 29=+5V, 31=GND";
+        wiring["power_pads"] = receipt["power_pads"];
+        assert( held( wiring ) );
         receipt["provider"] = "controlled";
         assert( held( receipt ) );
         receipt["provider"] = "local";

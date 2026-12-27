@@ -3148,6 +3148,37 @@ class ControlledAssistantJob(unittest.TestCase):
             self.step('inspect',message,snapshot=capture(6))
         self.assertFalse((self.jobs/f'{self.job_number:032x}'/'checked-result.json').exists())
 
+    def test_addressed_pin_plan_needs_no_selection_and_offers_only_changed_pads(self):
+        from tests.test_native_pcb_route_worker import series_board,uid
+        self.select_test_net()
+        self.operation,self.target,self.reference=native.SNAPSHOT_REVIEW,'',''
+        self.config.update(net_reading_only=True,signal_snapshot=None)
+        (self.root/'unused-engineering-lane').touch(mode=0o600)
+        raw=series_board()
+        question='Verify the pinout of u1 against pin 2=/signal, 1=B?'
+        def ask(text=question, pcb=raw):
+            with patch.object(assistant_job.resources,'measure',return_value=dict(passed=True)):
+                _,out=self.step('inspect',text,snapshot=pcb.encode())
+            self.assertEqual(out['decision']['parameters'],{'question':text})
+            self.assertIsNone(out['decision']['command'])
+            self.assertFalse(out['decision']['requires_editor_approval'])
+            self.assertEqual(out['metrics']['request_count'],0)
+            return out
+        targets=[dict(reference='U1',number=str(i),uuid=uid(10+i)) for i in (2,1)]
+        self.assertEqual(ask()['contact_pads'],targets)
+        self.assertEqual(ask('Check U1 for 1=/signal, 2=b')['contact_pads'],targets[:1])
+        self.assertNotIn('contact_pads',ask('Check U1 for 1=/signal, 2=B'))
+        self.assertNotIn('contact_pads',ask(pcb=raw.replace('(net "B")','',1)))
+        for bad in (question+' and route',question.replace('u1','R42'),question.replace('1=B','2=B'),
+                    'Do not '+question, 'Check U1 for 42=B'):
+            with self.subTest(text=bad), self.assertRaises(ValueError):
+                ask(bad)
+        with self.assertRaises(ValueError):
+            ask(pcb=raw.replace('U1','R4'))
+        self.target=uid(11)
+        with self.assertRaises(ValueError):
+            ask()
+
     def test_compare_pad_labels_on_this_component_in_the_current_board_only(self):
         from tests.test_native_pcb_route_worker import series_board, uid
         self.select_test_net()
@@ -3165,7 +3196,7 @@ class ControlledAssistantJob(unittest.TestCase):
         self.assertIn('also on R3.1', a['facts'][0])
         self.assertIn('1 of 2 differ',answer(question=msg.replace('signal','Signal'))['summary'])
         self.assertIn('PCB X',answer(raw.replace(b'(net "B")',b'(net "X")',1))['summary'])
-        self.assertIn('labels match',answer(raw.replace(b'(pad "2"',b'(pad "40"',1),
+        self.assertIn('U1.40 matches B.',answer(raw.replace(b'(pad "2"',b'(pad "40"',1),
                                               'Verify U1 for pin 40:B')['summary'])
         with self.assertRaisesRegex(ValueError, 'fresh local'):
             self.step('prepare',msg,snapshot=raw)

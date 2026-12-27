@@ -2356,7 +2356,8 @@ def snapshot_supply_task(message):
 
 def project_snapshot_question(message):
     match = snapshot_supply_task(message)
-    return message in (SHEET_LINKS, ASSEMBLY_REVIEW, POSITION_SCOPE, POWER_REVIEW, FIRST_REVIEW) or bool(match and match[1] != 'selected')
+    return (message in (SHEET_LINKS, ASSEMBLY_REVIEW, POSITION_SCOPE, POWER_REVIEW, FIRST_REVIEW)
+            or bool(match and match[1] != 'selected') or contact_target(message) is not None)
 
 
 def contact_target(message):
