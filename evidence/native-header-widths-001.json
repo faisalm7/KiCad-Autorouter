@@ -1,0 +1,62 @@
+{
+  "controls": "R7 or J4 assignments exchanged in memory. J2.3 reassigned to the CANL net. Detached or revalued R7. No board passed for sheet-only reading. Interactive focus on differences takes precedence. Only the displayed branch pads are checked. Verified path ordering under the eight-pin navigation cap.",
+  "evidence": {
+    "board": "486bb0f76e77c3dc194c8f430d244ea55befdbfe30299626ac48b54bf610b3cd",
+    "erc": "a77f367a3937156a31da4b241131495d9737739d0620ab677b323b209fe19113",
+    "report": "73ba808042d8abd953f7452528240b6544852ce4d622eee259466d89de46df9c",
+    "results": {
+      "J2": {
+        "details_bytes": 21835,
+        "locations": 1,
+        "seconds": 0.30332787497900426,
+        "summary": "J2 (3 pins) and J4 (2 pins) \u00b7 different pin counts. Shared nets: 1.\nJ2.2 to J4.2 via R7 (120). Separate nets.\nPCB differences \u00b7 1. First difference: J2.3 \u00b7 PCB /CANL, schematic GND. Review both editors.\n0 errors \u00b7 286 warnings \u00b7 0 exclusions \u00b7 4 ERC checks disabled in project"
+      },
+      "J4": {
+        "details_bytes": 21835,
+        "locations": 2,
+        "seconds": 0.3023786249978002,
+        "summary": "J2 (3 pins) and J4 (2 pins) \u00b7 different pin counts. Shared nets: 1.\nJ2.2 to J4.2 via R7 (120). Separate nets.\nPCB differences \u00b7 2. First difference: J4.1 \u00b7 PCB Net-(J4-Pin_2), schematic /CANL. Review both editors.\n0 errors \u00b7 286 warnings \u00b7 0 exclusions \u00b7 4 ERC checks disabled in project"
+      },
+      "R7": {
+        "details_bytes": 21964,
+        "locations": 2,
+        "seconds": 0.25823499998659827,
+        "summary": "J2 (3 pins) and J4 (2 pins) \u00b7 different pin counts. Shared nets: 1.\nJ2.2 to J4.2 via R7 (120). Separate nets.\nLinked pad differences \u00b7 2. R7.1 \u00b7 PCB /CANH, schematic Net-(J4-Pin_2). Headers match. Review both editors. 0 linked pads match. Shown links only. Continuity unchecked. GND also has 4 unnumbered through-hole pads.\n0 errors \u00b7 286 warnings \u00b7 0 exclusions \u00b7 4 ERC checks disabled in project"
+      },
+      "identity": {
+        "details_bytes": 21901,
+        "locations": 5,
+        "seconds": 0.3850869580055587,
+        "summary": "J2 (3 pins) and J4 (2 pins) \u00b7 different pin counts. Shared nets: 1.\nJ2.2 to J4.2 via R7 (120). Separate nets.\nSaved PCB \u00b7 each header matches its own schematic pin labels. 0 linked pads match. Unverified: R7. Shown links only. Continuity unchecked. GND also has 4 unnumbered through-hole pads.\nCheck footprint links, pin numbers, values and population for R7.\n0 errors \u00b7 286 warnings \u00b7 0 exclusions \u00b7 4 ERC checks disabled in project"
+      },
+      "original": {
+        "details_bytes": 21835,
+        "locations": 5,
+        "seconds": 0.32838550000451505,
+        "summary": "J2 (3 pins) and J4 (2 pins) \u00b7 different pin counts. Shared nets: 1.\nJ2.2 to J4.2 via R7 (120). Separate nets.\nSaved PCB \u00b7 each header matches its own schematic pin labels. 2 linked pads match. Shown links only. Continuity unchecked. GND also has 4 unnumbered through-hole pads.\n0 errors \u00b7 286 warnings \u00b7 0 exclusions \u00b7 4 ERC checks disabled in project"
+      },
+      "reverse": {
+        "details_bytes": 21835,
+        "locations": 5,
+        "seconds": 0.28879991700523533,
+        "summary": "J4 (2 pins) and J2 (3 pins) \u00b7 different pin counts. Shared nets: 1.\nJ4.2 to J2.2 via R7 (120). Separate nets.\nSaved PCB \u00b7 each header matches its own schematic pin labels. 2 linked pads match. Shown links only. Continuity unchecked. GND also has 4 unnumbered through-hole pads.\n0 errors \u00b7 286 warnings \u00b7 0 exclusions \u00b7 4 ERC checks disabled in project"
+      },
+      "sheet": {
+        "details_bytes": 21802,
+        "locations": 5,
+        "seconds": 0.09724791700136848,
+        "summary": "J2 (3 pins) and J4 (2 pins) \u00b7 different pin counts. Shared nets: 1.\nJ2.2 to J4.2 via R7 (120). Separate nets.\nSchematic only. Reopen with the saved PCB to compare pads.\n0 errors \u00b7 286 warnings \u00b7 0 exclusions \u00b7 4 ERC checks disabled in project"
+      },
+      "value": {
+        "details_bytes": 21901,
+        "locations": 5,
+        "seconds": 0.32305204099975526,
+        "summary": "J2 (3 pins) and J4 (2 pins) \u00b7 different pin counts. Shared nets: 1.\nJ2.2 to J4.2 via R7 (120). Separate nets.\nSaved PCB \u00b7 each header matches its own schematic pin labels. 0 linked pads match. Unverified: R7. Shown links only. Continuity unchecked. GND also has 4 unnumbered through-hole pads.\nCheck footprint links, pin numbers, values and population for R7.\n0 errors \u00b7 286 warnings \u00b7 0 exclusions \u00b7 4 ERC checks disabled in project"
+      }
+    }
+  },
+  "expected": "J2.1 and J4.1 share CANL. From J2.2 on CANH to J4.2 the drawing shows R7.2 followed by R7.1. J2.3 is GND. R7 marked 120. All 305 items, 286 warnings and 4 disabled checks retained. L1 unresolved.",
+  "issue": "Compare pinouts of J2 and J4 previously stopped at the different contact counts.",
+  "scope": "Bundled Python. Preserved KiCad 10.0.8 netlist and ERC on the motor controller. Replayed worker. No installed claim, inference or continuity assertion.",
+  "source": "65540cb2be5a698a7af087b7ae859b078d1a6739"
+}

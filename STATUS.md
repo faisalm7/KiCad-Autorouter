@@ -1,5 +1,7 @@
 # Current state
 
+[Different connector sizes](evidence/native-header-widths-001.json) · The motor-controller replay showed the direct CANL net and the separate nets across R7. An altered pad became the navigation target. Full ERC retained. Native pane verification pending.
+
 [One limit for several pads](evidence/native-group-intent-001.json) · A local request carried two explicit distances into the close-group placement exercise. The read-only form measured the unchanged easyISO layout instead. No installed, routed or model result.
 
 [Find a reversal](evidence/native-first-exchange-001.json) · First review identified both affected pads in a controlled motor-controller exchange. Opening and latest snapshots must agree. The unchanged drawing still leads with its supply findings. Verify the buttons after updating.
