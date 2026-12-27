@@ -2017,7 +2017,7 @@ def _requested_pinout(index, boards, ref, verified, assignments, wanted, targets
                        'voltage and continuity before connecting.'])]
 
 
-def _port_context(index, parts, pins, trees, ends):
+def _port_context(index, parts, pins, trees, ends, *, branches=None):
     """Trace two disjoint pin maps by exported net. No signal-flow or isolation inference."""
     left, right = ends
     side = {net:(ref,number) for ref,group in ends.items() for number,net in group.items()}
@@ -2061,14 +2061,14 @@ def _port_context(index, parts, pins, trees, ends):
             for port in (left,right):
                 links = [f'{port}.{n} ↔ {ref}.{pin}' for n,pin in sorted(by_port[port])]
                 rows.append(' · '.join(links))
-            bridges.append(rows)
+            bridges.append((ref,rows))
         elif library in ('Device:R','Device:R_US','Device:R_Small','Device:R_Small_US'):
             port, = by_port
             if (set(contacts)=={'1','2'} and len(by_port[port])==2
                     and all(kind=='passive' for _,kind in verified.values())):
                 first, second = (side[contacts[n][0]][1] for n in ('1','2'))
                 if first!=second:
-                    local.append(f'{port}.{first} ↔ {ref}.1 · {value} · {ref}.2 ↔ {port}.{second}')
+                    local.append((ref,True,f'{port}.{first} ↔ {ref}.1 · {value} · {ref}.2 ↔ {port}.{second}'))
         elif (len(live)==len(ends[left]) and all(p.isdigit() and role == ('Pin_'+p,'passive')
                                                   for p,role in live.items())):
             port, = by_port
@@ -2076,20 +2076,23 @@ def _port_context(index, parts, pins, trees, ends):
                 mapping = ' · '.join(f'{port}.{n} ↔ {ref}.{pin}' for n,pin in sorted(by_port[port]))
                 if inactive:
                     mapping += f' · {len(inactive)} separate NC pins excluded'
-                local.append(mapping)
+                local.append((ref,False,mapping))
     if not bridges:
         return []
     rows = ['Parts on both sets of nets · schematic only · ↔ means the same exported net']
-    for branch in bridges[:4]:
+    for _,branch in bridges[:4]:
         rows.extend(branch)
     if local:
-        rows.extend(['On the individual sides · check nominal markings and wiring', *local[:8]])
+        rows.extend(['On the individual sides · check nominal markings and wiring', *(line for _,_,line in local[:8])])
     if other or len(bridges)>4 or len(local)>8:
         rows.append('Partial list. Check other components and population in KiCad.')
     rows.append('Confirm part values against the intended devices and datasheets. '
                 'Different nets do not prove isolation or signal transfer.')
     if any(len(line)>240 or not line.isprintable() for line in rows) or len('\n'.join(rows).encode())>1800:
         return []
+    if branches is not None:
+        branches.update({ref:(roles(ref),False) for ref,_ in bridges[:4]})
+        branches.update({ref:(roles(ref),resistor) for ref,resistor,_ in local[:8]})
     return rows
 
 
@@ -2136,17 +2139,23 @@ def _connector_comparison(index, parts, pins, trees, boards, left, right, wanted
             rows.append(f'{left}.{n} · {a} ≠ {right}.{n} · {b}. {a} → {note}.')
     title = (f'{left} and {right} · {changed} of {len(numbers)} pin assignments differ' if changed
              else f'{left} and {right} · same nets on all {len(numbers)} numbered pins')
-    board = 'Schematic only. Reopen with the saved PCB to compare pads.'
-    if len(boards)==1:
-        try:
-            board = sl.connector_endpoints(index,boards[0],ends)
-        except (ValueError,LookupError,TypeError,AttributeError):
-            board = 'PCB comparison held. Verify the linked footprints, pads and population fields.'
+    branches = {}
     if changed == len(numbers):
-        extra = _port_context(index,parts,pins,trees,ends)
+        extra = _port_context(index,parts,pins,trees,ends,branches=branches)
         if extra:
             title += '. No shared net. Choose Show findings for parts on both sides.'
             rows.extend(extra)
+    board = 'Schematic only. Reopen with the saved PCB to compare pads.'
+    if len(boards)==1:
+        try:
+            board, findings, focus = sl.connector_endpoints(index,boards[0],ends,branches,pins)
+        except (ValueError,LookupError,TypeError,AttributeError):
+            board = 'PCB comparison held. Verify the linked footprints, pads and population fields.'
+        else:
+            rows[:0] = findings
+            if focus and targets is not None:
+                from .native_intent import RESISTOR_PEER_CHOICE_LIMIT
+                targets[:] = focus[:RESISTOR_PEER_CHOICE_LIMIT]
     rows += [*sl._other_symbols(index),
              'Numbers on the drawing only. Check connector orientation, mating face and cable pinout before connecting.']
     return [dict(title=title,note=board,rows=rows,joined=False)]

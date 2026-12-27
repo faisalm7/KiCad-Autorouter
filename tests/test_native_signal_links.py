@@ -206,6 +206,57 @@ class SignalLinks(unittest.TestCase):
                 self.assertIn('held',links.termination_review(index,t,changed,'a','id')[0])
                 self.assertIn('held',wire_review._can_review(index,[changed],'U2')[0]['note'])
 
+    def test_connector_followup_checks_shown_pads_and_unexpected_connections_separately(self):
+        from unittest.mock import patch
+        roles = {'R1':({'1':('','passive'),'2':('','passive')},True),
+                 'U3':({'1':('A','input'),'2':('B','output'),'3':('EN','input')},False)}
+        ends = {'J1':{'1':'a','2':'b'},'J2':{'1':'c','2':'d'}}
+        pins = {'R1':{'1':('a',),'2':('b',)},'U3':{'1':('b',),'2':('d',),'3':('enable',)}}
+        groups = {'J1':('a','b'),'J2':('c','d'),'R1':('a','b'),'U3':('b','d','enable')}
+        index = dict(components={},assembly={},sheets=1)
+        board = ['kicad_pcb']
+        for i,(ref,nets) in enumerate(groups.items(),1):
+            fp = sx.parse(footprint(i,'a').replace('U'+str(i),ref))
+            fp.pop()
+            fp.append(['property','"Value"','"10k"' if ref=='R1' else '"Part_1"'])
+            for j,name in enumerate(nets,1):
+                n = str(j)
+                label,kind = roles[ref][0][n] if ref in roles else ('Pin_'+n,'passive')
+                pad = ['pad',n,['net','"'+name+'"'],['uuid',uid(i*1000+j)],['pintype',kind]]
+                if label:
+                    pad.append(['pinfunction',label])
+                fp.append(pad)
+            index['components'][ref]=dict(footprint='Demo:Land',sheet='/',file='A.kicad_sch',
+                                          pins=[str(j+1) for j in range(len(nets))],path='/'+uid(i))
+            index['assembly'][ref]=links._assembly_fields(fp)
+            board.append(fp)
+
+        def check():
+            return links.connector_endpoints(index,board,ends,roles,pins)
+        with patch.object(links,'_pad_inventory',wraps=links._pad_inventory) as inventory:
+            self.assertIn('4 linked pads match',check()[0])
+            self.assertEqual(inventory.call_count,1)
+        with self.assertRaises(ValueError):
+            links.saved_endpoint_labels(index,board,{'R1':roles['R1'][0]})
+        resistor,device = board[-2:]
+        sx.one(device[-1],'net')[1]='"c"'
+        note,rows,focus=check()
+        self.assertEqual(focus,[('U3','3')])
+        self.assertIn('PCB c, schematic enable',note)
+        sx.one(resistor[-1],'net')[1]='"d"'
+        self.assertIn('Linked pad differences · 2',check()[0])
+        device.append(['dnp','yes'])
+        self.assertIn('Unverified: U3',check()[0])
+        self.assertEqual(check()[2],[('R1','2')])
+        resistor[-1].append(['pinfunction','wrong'])
+        self.assertIn('Unverified: R1, U3',check()[0])
+        sx.one(board[1][-1],'net')[1]='"c"'
+        self.assertNotIn('linked pads match',check()[0])
+        self.assertIn('PCB differences',check()[0])
+        sx.one(board[1],'path')[1]='/other'
+        with self.assertRaises(ValueError):
+            check()
+
     def test_header_label_can_include_underscore_only_in_literal_endpoint_comparison(self):
         fp = sx.parse('(footprint "A:Header"(property "Value" "Conn_01x04"))')
         index = {'assembly':{'J2':links._assembly_fields(fp)}}

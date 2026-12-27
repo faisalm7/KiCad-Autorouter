@@ -4132,6 +4132,16 @@ def _pad_inventory(tree, *, numbered_only=False, export_marks=False, unnumbered=
 
 def saved_endpoint_labels(index, tree, roles):
     """Read selected numbered pads only. No continuity or complete-net verdict."""
+    read, other = _endpoint_reader(index, tree)
+    return {ref:read(ref, assignments) for ref,assignments in roles.items()}, other
+
+
+class _DifferentPadSet(ValueError):
+    """Linked package with different pin numbers. Never count it as matched."""
+
+
+def _endpoint_reader(index, tree):
+    """Freeze one pad inventory. Individual package failures stay local to that package."""
     from . import pcb_route_worker as route
     if index['sheets']!=1 or sx.children(tree,'variant'):
         raise ValueError(UNAVAILABLE)
@@ -4141,26 +4151,39 @@ def saved_endpoint_labels(index, tree, roles):
         raise ValueError(UNAVAILABLE)
     paths = Counter(single(fp,'path').casefold() for fp in sx.children(tree,'footprint') if sx.one(fp,'path'))
     by_ref = {route._footprint_reference(fp):fp for fp in sx.children(tree,'footprint')}
-    labels = {}
-    for ref,assignments in roles.items():
+
+    def read(ref, assignments, *, resistor=False):
         fp = by_ref[ref]
         source = index['components'][ref]
         path = single(fp,'path')
-        if (path!=source['path'] or paths[path.casefold()]!=1 or not _root_package(fp,source)
+        if (path!=source['path'] or paths[path.casefold()]!=1 or source['sheet']!='/'
                 or inventory[ref][2] or single(fp,'sheetfile')!=source['file'] or single(fp,'sheetname')!=source['sheet']
-                or sx.unquote(fp[1])!=source['footprint'] or len(sx.children(fp,'pad'))!=len(assignments)
-                or inventory[ref][1]!=assignments.keys() or _assembly_fields(fp)['flags']!=index['assembly'][ref]['flags']):
+                or sx.unquote(fp[1])!=source['footprint'] or _assembly_fields(fp)['flags']!=index['assembly'][ref]['flags']):
             raise ValueError(UNAVAILABLE)
-        _checked_branch_fields(index,fp,ref,None,endpoint=True)
-        labels[ref] = {}
+        _checked_branch_fields(index,fp,ref,ref if resistor else None,endpoint=True)
+        numbers = inventory[ref][1]
+        if numbers!=assignments.keys():
+            missing = sorted(assignments.keys()-numbers)
+            extra = sorted(numbers-assignments.keys())
+            if (set(source['pins'])==assignments.keys() and missing and extra and len(missing)+len(extra)<=6
+                    and all(re.fullmatch('[a-zA-Z0-9_+-]{1,16}',p) for p in missing+extra)):
+                raise _DifferentPadSet(f'{ref} · schematic only: {", ".join(missing)}. PCB only: {", ".join(extra)}.')
+            raise ValueError(UNAVAILABLE)
+        if not _root_package(fp,source) or len(sx.children(fp,'pad'))!=len(assignments):
+            raise ValueError(UNAVAILABLE)
+        labels = {}
         for pad in sx.children(fp,'pad'):
             n = sx.unquote(pad[1])
             name,kind = assignments[n]
-            if single(pad,'pinfunction') not in (name,name+'_'+n) or single(pad,'pintype')!=kind:
+            # Only the already checked two-pad passive branch can lack a
+            # function. Named contacts always require the literal PCB field.
+            blank = resistor and not name and not sx.children(pad,'pinfunction')
+            if (not blank and single(pad,'pinfunction') not in (name,name+'_'+n)) or single(pad,'pintype')!=kind:
                 raise ValueError(UNAVAILABLE)
             (_,_,net), = pads[ref,n]
-            labels[ref][n] = net
-    return labels, other
+            labels[n] = net
+        return labels
+    return read, other
 
 
 def marked_pad_review(index, tree, baseline, net, selected):
@@ -4202,21 +4225,58 @@ def marked_pad_review(index, tree, baseline, net, selected):
         return []
 
 
-def connector_endpoints(index, tree, ends):
-    roles = {ref:{n:('Pin_'+n,'passive') for n in assignments} for ref,assignments in ends.items()}
-    labels,other = saved_endpoint_labels(index,tree,roles)
+def connector_endpoints(index, tree, ends, branches, pins):
+    """Compare headers first. Only follow the displayed schematic links on matched headers."""
+    read, other = _endpoint_reader(index, tree)
     changes = []
     for ref,assignments in ends.items():
-        for n,net in labels[ref].items():
+        labels = read(ref,{n:('Pin_'+n,'passive') for n in assignments})
+        for n,net in labels.items():
             if net!=assignments[n]:
                 changes.append(f'{ref}.{n} · PCB {net or "unassigned"}, schematic {assignments[n]}')
     if changes:
-        return 'PCB differences · '+str(len(changes))+'. First difference: '+changes[0]+'. Review both editors.'
-    note = 'Saved PCB · each header matches its own schematic pin labels. Continuity and other parts unchecked.'
+        return 'PCB differences · '+str(len(changes))+'. First difference: '+changes[0]+'. Review both editors.', [], []
+    note = 'Saved PCB · each header matches its own schematic pin labels.'
+    findings, focus = [], []
+    if branches:
+        ports = {name for row in ends.values() for name in row.values()}
+        held, reasons, matched = [], [], 0
+        for ref,(roles,resistor) in branches.items():
+            try:
+                labels = read(ref,roles,resistor=resistor)
+            except _DifferentPadSet as exc:
+                reasons.append(str(exc))
+                held.append(ref)
+                continue
+            except (ValueError,LookupError,TypeError,AttributeError):
+                held.append(ref)
+                continue
+            for n,net in labels.items():
+                expected = pins[ref][n][0]
+                if expected not in ports and net not in ports:
+                    continue
+                if net==expected:
+                    matched += 1
+                else:
+                    focus.append((ref,n))
+                    findings.append(f'{ref}.{n} · PCB {net or "unassigned"}, schematic {expected}.')
+        if focus:
+            note = 'Linked pad differences · '+str(len(focus))+'. '+findings[0]+' Headers match. Review both editors.'
+            findings = ['Saved PCB · different pad assignments',*findings[:6]]
+            if len(focus)>6:
+                findings.append(f'Plus {len(focus)-6} more. Compare the full netlist in KiCad.')
+        note += f' {matched} linked pads match.'
+        if held:
+            note += ' Unverified: '+', '.join(held)+'.'
+            findings.extend(reasons)
+            findings.append('Check footprint links, pin numbers, values and population for '+', '.join(held)+'.')
+        note += ' Shown links only. Continuity unchecked.'
+    else:
+        note += ' Continuity and other parts unchecked.'
     for name in sorted(set().union(*(row.values() for row in ends.values()))):
         if other[name]:
             note += f' {name} also has {other[name]} unnumbered through-hole pads.'
-    return note
+    return note, findings, focus
 
 
 def _checked_inventory(tree, baseline):
