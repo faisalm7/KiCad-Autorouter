@@ -525,6 +525,28 @@ inline std::string ReadResult( const wxString& aName, wxFileOffset aLimit )
     return data;
 }
 
+// A stopped local inspection may restore the original typed question only.
+// The expanded worker command, selection and past result are never editable drafts.
+struct INSPECTION_DRAFT
+{
+    CONVERSATION_VIEW::ID turn = 0;
+    wxString text;
+
+    void Remember( const wxString& typed )
+    {
+        text.clear();
+        if( turn && !typed.empty() && typed.utf8_str().length() <= 2048 && !WithheldMessageDraft( typed ) )
+            text = typed;
+    }
+
+    bool Matches( CONVERSATION_VIEW::ID id ) const { return id && id == turn && !text.empty(); }
+
+    bool CanRestore( CONVERSATION_VIEW::ID id, const wxString& draft ) const
+    {
+        return Matches( id ) && ( draft.empty() || draft == text );
+    }
+};
+
 inline bool HasResourceHold( int code, const std::string& record )
 {
     return code == REVIEW_HELD_EXIT && record.starts_with( "held " )
@@ -2312,6 +2334,7 @@ public:
         m_refusalTurn = 0;
         m_turnRefusal = nullptr;
         m_changedDocument = true;
+        m_inspectionDraft = {};
         m_previous = nullptr;
         m_previousNet.clear();
         m_localReadTurn = 0;
@@ -2472,10 +2495,17 @@ private:
         Layout();
     }
 
+    CONVERSATION_VIEW::ACTION_MASK EditRequestAction() const
+    {
+        // Inspect buttons and menu items supply generated text, not user messages.
+        return ( m_turn != m_inspectionDraft.turn || m_inspectionDraft.Matches( m_turn ) )
+                ? CONVERSATION_VIEW::REVISE : 0;
+    }
+
     void RestoreDraft()
     {
         // A preview from ordinary controls has its own settings. The composer belongs to the user.
-        if( m_phase != "inspect" && m_request->IsEmpty()
+        if( m_phase != "inspect" && m_turn != m_inspectionDraft.turn && m_request->IsEmpty()
             && !( m_turn && ( m_turn == m_indicatorTurn || m_turn == m_controlTurn ) ) )
         {
             m_request->ChangeValue( m_displayRequest );
@@ -2757,6 +2787,22 @@ private:
             }
             else if( action == CONVERSATION_VIEW::REVISE )
             {
+                if( m_inspectionDraft.Matches( id ) )
+                {
+                    if( !m_thread->HasAction( id, action ) || m_changedDocument ) return;
+                    if( !m_inspectionDraft.CanRestore( id, m_request->GetValue() ) )
+                    {
+                        ShowEntryNotice( wxS( "Your new draft is still here. Send or clear it before editing this question." ) );
+                        FocusComposer();
+                        return;
+                    }
+                    m_request->ChangeValue( m_inspectionDraft.text );
+                    m_request->SetInsertionPointEnd();
+                    ShowEntryNotice( wxS( "Review the selection and question, then send for a fresh check." ) );
+                    UpdateComposer();
+                    FocusComposer();
+                    return;
+                }
                 if( IsFootprintTransferRequest( m_command ) && m_transferApply )
                 {
                     if( id == m_afterPlacement && m_checked && m_planVisible )
@@ -3686,7 +3732,11 @@ private:
             if( alive && m_pid && m_turn != initialTurn )
             {
                 m_pullups = PULLUP_INPUTS{ m_turn, identity, references, values };
-                if( !adjust && m_request->GetValue() == draft ) m_request->ChangeValue( {} );
+                if( !adjust && m_request->GetValue() == draft )
+                {
+                    m_inspectionDraft.Remember( draft );
+                    m_request->ChangeValue( {} );
+                }
             }
             return;
         }
@@ -4096,7 +4146,7 @@ private:
         RetireResistorReading();
         m_recheckSheet.clear();
         m_gate.Invalidate();
-        m_thread->Reply( m_turn, wxS( "Check this request" ), why, {}, CONVERSATION_VIEW::REVISE );
+        m_thread->Reply( m_turn, wxS( "Check this request" ), why, {}, EditRequestAction() );
         UpdateComposer();
     }
 
@@ -4379,7 +4429,7 @@ private:
         if( m_retired )
         {
             m_thread->Reply( m_jobTurn, m_retireTitle, m_retireMessage, m_details,
-                             m_enabled && !m_changedDocument ? CONVERSATION_VIEW::REVISE : 0 );
+                             m_enabled && !m_changedDocument ? EditRequestAction() : 0 );
             return;
         }
         const int code = aEvent.GetExitCode();
@@ -4508,7 +4558,7 @@ private:
                     : IsPassiveChange( m_command ) ? wxS( "Value check stopped" )
                     : IsIndicatorRequest( m_command ) ? wxS( "Circuit check stopped" ) : wxS( "Move refused" ),
                     heldCircuit ? WithIntent( status ) : status, details,
-                    CONVERSATION_VIEW::REVISE | ( offerCopy ? CONVERSATION_VIEW::WORKING_COPY : 0 )
+                    EditRequestAction() | ( offerCopy ? CONVERSATION_VIEW::WORKING_COPY : 0 )
                                               | ( m_formLimits ? CONVERSATION_VIEW::REVIEW_LIMITS : 0 )
                                               | ( heldCircuit ? CONVERSATION_VIEW::RETRY_CIRCUIT : 0 ) );
             return;
@@ -4743,8 +4793,8 @@ private:
             }
             RestoreDraft();
             m_thread->Reply( m_turn, wxS( "Needs a fresh check" ),
-                    wxS( "The result could not be verified against this selection and design. Use Edit request for a fresh check." ),
-                    {}, CONVERSATION_VIEW::REVISE );
+                    wxS( "The result could not be verified. Check the current design and selection, then ask again." ),
+                    {}, EditRequestAction() );
             UpdateComposer();
         }
     }
@@ -6015,6 +6065,7 @@ private:
                            : !revisedLength.empty() ? wxString::FromUTF8( revisedLength )
                            : revisedDc.empty() ? text : wxString::FromUTF8( revisedDc );
         m_turn = m_thread->Append( text.Left( 2048 ), m_context );
+        m_inspectionDraft = { localRead ? m_turn : 0, {} };
         m_expectedValue = std::move( valueReview );
         m_valueReviewTurn = m_expectedValue ? m_turn : 0;
         m_resistorFollowupTurn = followResistor ? m_turn : 0;
@@ -6115,7 +6166,10 @@ private:
             }
             Dispatch( *captured, record.dump() );
             if( m_pid && !preserveDraft && !submitted.empty() && m_request->GetValue() == submitted )
+            {
+                if( localRead ) m_inspectionDraft.Remember( submitted );
                 m_request->ChangeValue( {} );
+            }
         }
         catch( const CAPTURE_REFUSAL& e ) { RefuseTurn( wxString::FromUTF8( e.what() ) ); }
         catch( const std::exception& ) { RefuseTurn( wxS( "The current editor facts could not be captured. Check the design and try again." ) ); }
@@ -7093,6 +7147,7 @@ private:
     std::string         m_assistantSheet;
     std::string         m_recheckSheet;
     CONVERSATION_VIEW::ID m_indicatorTurn = 0, m_currentQuestionTurn = 0;
+    INSPECTION_DRAFT      m_inspectionDraft;
     CONVERSATION_VIEW::ID m_controlTurn = 0;
     CONVERSATION_VIEW::ID m_partialTurn = 0, m_afterPlacement = 0;
     std::optional<PULLUP_INPUTS> m_pullups;

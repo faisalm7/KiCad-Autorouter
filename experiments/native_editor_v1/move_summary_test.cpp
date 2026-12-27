@@ -386,6 +386,22 @@ static void CheckBridgeReview()
 static void CheckHeldCircuit()
 {
     namespace fs = std::filesystem;
+    {
+        INSPECTION_DRAFT draft;
+        const wxString question = wxS( "And pin 8?" );
+        assert( !draft.Matches( 0 ) );
+        draft.Remember( question );
+        assert( draft.text.empty() );
+        draft.turn = 8;
+        draft.Remember( question );
+        assert( draft.CanRestore( 8, {} ) && draft.text == question );
+        assert( !draft.CanRestore( 9, {} ) && !draft.CanRestore( 8, wxS( "Another question" ) ) );
+        assert( draft.CanRestore( 8, question ) );
+        draft.Remember( wxS( "mask-defined" ) );
+        assert( !draft.Matches( 8 ) && !draft.Matches( 9 ) && draft.text.empty() );
+        draft.Remember( wxString( 'a', 2049 ) );
+        assert( !draft.Matches( 8 ) );
+    }
     assert( HasResourceHold( 75, "held Another engineering check is running." ) );
     assert( !HasResourceHold( 75, "" ) && !HasResourceHold( 75, "held  " ) );
     assert( !HasResourceHold( 65, "held Memory" ) && !HasResourceHold( 75, "refused Memory" ) );
