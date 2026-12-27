@@ -1,5 +1,7 @@
 # Copperpath from design brief to delivery
 
+[What drives this pin?](../evidence/native-resistor-neighbors-001.json) · In development. On a small net with one verified resistor branch, check the other terminal in Show findings. A power output on that second net does not establish the logic level at the selected pin.
+
 [Place a pair between traces](../evidence/native-paired-clearance-001.json) · In development. For two movable packages with a pad distance limit, the search can shift both together when fixing one on the grid leaves too little room. Review the measured separation, routing space and assembly access before approval.
 
 [Which pads still need connecting?](../evidence/native-open-endpoints-001.json) · In development for editable boards. Ask in the PCB pane for up to three examples from a local KiCad check. It shows when the editor count differs or endpoint identities cannot be verified. Each pair identifies a connectivity gap. You choose how to route it.

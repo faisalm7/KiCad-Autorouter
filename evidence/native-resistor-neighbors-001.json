@@ -1,0 +1,63 @@
+{
+  "comparison": "J1.3 and J1.4 show separate resistor connections to the net with U2.5. J1.7 reaches the net marked GND across R5. J1.5 and J1.1 unchanged. Each preserves all native affected UUIDs, three errors, one warning and four disabled checks. Existing split supply mismatch remains. No actual voltage, bias, drive, fit, continuity or editing permission inferred.",
+  "pending": "Memory pressure level 2. Corrected test preflight uses ordinary schematic mode for the 99,429-byte PCB. Fresh worker, installation, conversation and navigation pending.",
+  "result": {
+    "1": {
+      "locations": [
+        "J1.1"
+      ],
+      "seconds": 0.10032904197578318,
+      "separate": []
+    },
+    "3": {
+      "locations": [
+        "J1.3",
+        "R4.2",
+        "U1.23",
+        "R4.1"
+      ],
+      "seconds": 0.11756966600660235,
+      "separate": [
+        "R4.2 \u00b7 2K2 \u00b7 other pin R4.1 on +3.3V",
+        "Examples on +3.3V \u00b7 U2.5 (power out), U1.13 (power in), U1.8 (power in). Separate net beyond the resistor. Verify the fitted part and bias. Voltage and drive are unconfirmed."
+      ]
+    },
+    "4": {
+      "locations": [
+        "J1.4",
+        "R3.2",
+        "U1.24",
+        "R3.1"
+      ],
+      "seconds": 0.10019787499913946,
+      "separate": [
+        "R3.2 \u00b7 2K2 \u00b7 other pin R3.1 on +3.3V",
+        "Examples on +3.3V \u00b7 U2.5 (power out), U1.13 (power in), U1.8 (power in). Separate net beyond the resistor. Verify the fitted part and bias. Voltage and drive are unconfirmed."
+      ]
+    },
+    "5": {
+      "locations": [
+        "J1.5",
+        "U1.6"
+      ],
+      "seconds": 0.1018902910000179,
+      "separate": []
+    },
+    "7": {
+      "locations": [
+        "J1.7",
+        "R5.1",
+        "U1.9",
+        "R5.2"
+      ],
+      "seconds": 0.10066599998390302,
+      "separate": [
+        "R5.1 \u00b7 4K7 \u00b7 other pin R5.2 on GND",
+        "Examples on GND \u00b7 U1.18 (power in), U2.2 (power in). Separate net beyond the resistor. Verify the fitted part and bias. Voltage and drive are unconfirmed."
+      ]
+    }
+  },
+  "scope": "Prior IMU sheet. Same four input hashes as native-connector-and-jumper-traces-001.json. Retained KiCad 10.0.8 export and ERC, interpreted by development code with bundled Python. Open sheet and saved map answer functions only. Times cover one local diagnostic per pin. No new inference.",
+  "source": "95d0e96cf940dbca8b86a1d3cc7dbed291874e9e",
+  "verification": "194 relevant controls. Changed value, DNP or disabled name-conflict check withheld the additional explanation. Controlled checks include a second branch, open terminal, unverified peer, same net and incorrect pin role."
+}

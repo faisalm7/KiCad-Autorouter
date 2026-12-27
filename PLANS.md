@@ -8,6 +8,8 @@ The checked indicator repair and full preview framing passed. The first sensor s
 
 ## Active engineering priorities
 
+Confirm [resistor neighbors](evidence/native-resistor-neighbors-001.json) on the IMU with a fresh export. Ask what drives J1.3 and inspect R4.1. Preserve the original ERC, mismatch and distinction between direct drivers and the other net.
+
 Confirm [two additions between existing traces](evidence/native-paired-clearance-001.json) with stock transforms and native checks. Keep all tracks and vias, verify the two new footprints, examine remaining connections and measure the routed result separately.
 
 Verify [open connection questions](evidence/native-open-endpoints-001.json) with a fresh KiCad check on the populated cable exercise. Require both open lane names before routing and one afterwards. Changing the project or cancelling must retire the answer.
