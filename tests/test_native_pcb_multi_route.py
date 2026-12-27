@@ -1823,13 +1823,16 @@ class CombinedRouteTest(unittest.TestCase):
         raw = doc.read_bytes()
         files = {p.name:p.read_bytes() for p in (base.with_suffix('.kicad_sch'),base.with_suffix('.kicad_pro'))}
         for change, reason in [('value','J1 has different values'),('link','Check symbol links for J1'),
-                               ('locator','mechanical hole or its footprint changed')]:
+                               ('locator','mechanical hole or its footprint changed'),
+                               ('dnp','Only the PCB marks it do not populate')]:
             capture = sexpr.parse(raw.decode())
             parts = sexpr.children(capture,'footprint')
             for fp in parts:
                 fp[2:2] = [sexpr.one(capture,k) for k in ('version','generator','generator_version')]
             if change=='value':
                 next(p for p in sexpr.children(parts[0],'property') if sexpr.unquote(p[1])=='Value')[2] = '"Changed"'
+            elif change=='dnp':
+                sexpr.one(parts[0],'attr').append('dnp')
             elif change=='locator':
                 parts[0].append(sexpr.parse(f'(pad "" np_thru_hole circle (at 0 4)(size 1 1)'
                                             f'(drill 1)(layers "*.Cu" "*.Mask")(uuid "{uid(71)}"))'))

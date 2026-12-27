@@ -50,6 +50,15 @@ def sheet_parts(raw, document):
     return instances, parts, set()
 
 
+def value_conflict(ref, actual, expected):
+    """Show a short literal marking only. Never expand expressions or arbitrary annotations."""
+    detail = ''
+    if all(isinstance(v,str) and re.fullmatch(r'[\w.+%/µΩ-]{1,24}',v) for v in (actual,expected)):
+        detail = f' (PCB “{actual}”, schematic “{expected}”)'
+    return (f'{ref} has different values{detail}. Check the symbol and footprint before routing. '
+            'No values have changed.')
+
+
 def link_advice(board, sheet, raw, *, confirmed_only=False):
     """Compare live package identities before suggesting routing. Never qualify an edit here."""
     unknown = ('I cannot match this layout to the saved schematic. Check the symbol links in KiCad '
@@ -60,8 +69,9 @@ def link_advice(board, sheet, raw, *, confirmed_only=False):
         unknown = ''
     try:
         _, parts, _ = sheet_parts(raw, sheet)
+        schematic = sx.parse(raw.decode())
         values = {single(sym, 'uuid'): fields._properties(sym)['Value']
-                  for sym in sx.children(sx.parse(raw.decode()), 'symbol')}
+                  for sym in sx.children(schematic, 'symbol')}
         packages = {}
         for fp in sx.children(board, 'footprint'):
             props = fields._properties(fp)
@@ -85,17 +95,15 @@ def link_advice(board, sheet, raw, *, confirmed_only=False):
             for unit in part['units'].values():
                 actual, expected = props['Value'], values[unit['uuid']]
                 if actual != expected:
-                    detail = (f' (PCB “{actual}”, schematic “{expected}”)'
-                              if all(re.fullmatch(r'[\w.+%/µΩ-]{1,24}', v) for v in (actual, expected)) else '')
-                    return (f'{ref} has different values{detail}. Check which value is intended before routing. '
-                            'No values have changed.')
+                    return value_conflict(ref,actual,expected)
         if links:
             names = ', '.join(links[:4]) + (f' and {len(links)-4} more' if len(links) > 4 else '')
             return (f'Check symbol links for {names}. The open board does not point to the matching saved symbols. '
                     'Ask “Review footprints” to check whether a link-only repair is possible before routing.')
+        from .fabrication_readback import assembly_conflict
+        return assembly_conflict(board, schematic)
     except (KeyError, TypeError, IndexError, ValueError, RecursionError, AttributeError):
         return unknown
-    return ''
 
 
 def routing_conflict(board, board_name, files):

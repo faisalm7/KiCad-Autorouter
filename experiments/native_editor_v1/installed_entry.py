@@ -366,9 +366,12 @@ def pcb_handoff(sheet, source, work):
         for fp in indicator.sexpr.children(tree, 'footprint'):
             props = indicator.fields._properties(fp)
             symbol = symbols[props['Reference']]
-            if (indicator.sexpr.unquote(fp[1]) != symbol['footprint'] or not props.get('Value')
-                    or any(values[unit['uuid']] != props['Value'] for unit in symbol['units'].values())):
-                return f"Review {props['Reference']} in KiCad. Its footprint or value differs between the sheet and PCB."
+            if indicator.sexpr.unquote(fp[1]) != symbol['footprint']:
+                return f"Review {props['Reference']} in KiCad. The PCB footprint differs from the schematic assignment."
+            for unit in symbol['units'].values():
+                expected = values[unit['uuid']]
+                if not props.get('Value') or expected != props['Value']:
+                    return transfer.value_conflict(props['Reference'],props.get('Value'),expected)
     except (ValueError, KeyError, TypeError, IndexError):
         try:
             cli=CONTENTS/'Resources/Validation/KiCad.app/Contents/MacOS/kicad-cli'
@@ -391,6 +394,9 @@ def pcb_handoff(sheet, source, work):
                 return 'A symbol belongs to a different sheet instance. Check its reference and root sheet in KiCad.'
             return 'Inspect the footprint differences before switching. '+str(error)[:2500]
         return 'Inspect the footprint assignments in Update PCB from Schematic.'
+    from experiments.native_editor_v1.fabrication_readback import assembly_conflict
+    if issue := assembly_conflict(tree, sheet_tree):
+        return 'PCB handoff paused. ' + issue
     try:
         sheet_nets, sheet_pins = _saved_pad_nets(sheet, source, work, instances, symbols, power)
     except (ValueError, OSError, KeyError, TypeError, IndexError, subprocess.SubprocessError) as error:

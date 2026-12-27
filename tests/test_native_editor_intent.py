@@ -2493,6 +2493,20 @@ class ControlledAssistantJob(unittest.TestCase):
 
         tree = sexpr.parse(self.board.decode())
         first, second = sexpr.children(tree, 'footprint')[:2]
+        # The saved project was eligible. A live assembly change must
+        # prevent both readiness and a direct route from skipping the hold.
+        attrs = sexpr.one(first,'attr')
+        attrs.append('exclude_from_bom')
+        changed = sexpr.dump(tree).encode()
+        self.assertIn('Only the PCB excludes it from the bill of materials',answer(changed))
+        _, blocked = self.step('prepare','Connect the remaining gaps and preserve existing tracks',
+                               snapshot=changed,board_work=dict(footprint_mode='available',open_pad_connections=3),
+                               allow_interpretation=True)
+        self.assertIsNone(blocked['board_step']['command'])
+        self.assertIn('assembly flags differ for J1',blocked['board_step']['summary'])
+        self.assertEqual(blocked['metrics']['request_count'],0)
+        attrs.pop()
+        self.assertEqual(completion(sexpr.dump(tree).encode(),0)['next_review'],'outputs')
         path = sexpr.one(first, 'path')
         original = path[1]
         path[1] = sexpr.one(second, 'path')[1]

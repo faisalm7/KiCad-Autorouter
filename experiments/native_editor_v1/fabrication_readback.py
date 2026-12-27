@@ -963,6 +963,21 @@ def _assembly_fields(item, ref):
     return values
 
 
+class _AssemblyConflict(ValueError):
+    """A confirmed contradiction, distinct from an unsupported BOM comparison."""
+
+
+def assembly_conflict(board, schematic):
+    """Give an early reason to pause, never grant routing or output authority."""
+    try:
+        _part_data(board, schematic)
+    except _AssemblyConflict as error:
+        return str(error)
+    except (ValueError, TypeError, KeyError, AttributeError, IndexError):
+        pass  # No conclusion. The full check is still mandatory at delivery.
+    return ''
+
+
 def _part_data(board, schematic):
     _require(not sx.children(schematic, "sheet"), "BOM verification currently requires a single root schematic sheet.")
     _require(not sx.children(schematic, "rule_area"), "Schematic rule-area assembly overrides require separate BOM verification.")
@@ -1014,10 +1029,17 @@ def _part_data(board, schematic):
         value, library, in_bom, on_board, dnp, _, in_positions = parts[ref]
         _require(on_board and value == props.get("Value") and library == _atom(fp, 1),
                  f"PCB footprint, value or on-board status differs for {ref}.")
-        _require(in_bom == ("exclude_from_bom" not in flags) and dnp == ("dnp" in flags),
-                 f"PCB and schematic assembly flags differ for {ref}.")
-        _require(in_positions or "exclude_from_pos_files" in flags,
-                 f"{ref} is excluded from positions in the schematic only. Review its PCB position flag.")
+        if in_bom != ("exclude_from_bom" not in flags) or dnp != ("dnp" in flags):
+            side = "schematic" if dnp else "PCB"
+            if dnp != ("dnp" in flags):
+                detail = f"Only the {side} marks it do not populate."
+            else:
+                side = "PCB" if in_bom else "schematic"
+                detail = f"Only the {side} excludes it from the bill of materials."
+            raise _AssemblyConflict(f"PCB and schematic assembly flags differ for {ref}. {detail} "
+                                    "Review the symbol and footprint before saving outputs.")
+        if not in_positions and "exclude_from_pos_files" not in flags:
+            raise _AssemblyConflict(f"{ref} is excluded from positions in the schematic only. Review its PCB position flag.")
         if ref in declarations:
             footprint_fields[ref] = _assembly_fields(fp, ref)
         linked.add(ref)
@@ -1030,8 +1052,9 @@ def _part_data(board, schematic):
         footprint = footprint_fields.get(ref, {})
         for key in sorted(symbol.keys() | footprint.keys()):
             both = key in symbol and key in footprint
-            _require(not both or symbol[key] == footprint[key],
-                     f"{ref} has different {key} values on the PCB and schematic. Resolve them before saving outputs.")
+            if both and symbol[key] != footprint[key]:
+                raise _AssemblyConflict(f"{ref} has different {key} values on the PCB and schematic. "
+                                        "Resolve them before saving outputs.")
             origin = "both" if both else "schematic only" if key in symbol else "PCB only"
             declarations_by_ref.setdefault(ref, {})[key] = dict(source=origin, value=symbol.get(key, footprint.get(key)))
     if declarations_by_ref:

@@ -56,13 +56,39 @@ class NativeExampleEntry(unittest.TestCase):
         read_nets.assert_called_once()
         tree = sexpr.parse(files[board].decode())
         fp = sexpr.children(tree, 'footprint')[0]
+        # Early comparison reuses the final output policy. A valid PCB-only
+        # position exclusion does not require altering the schematic.
+        attrs = sexpr.one(fp,'attr')
+        for flag,issue in [('dnp','Only the PCB marks it do not populate'),
+                           ('exclude_from_bom','Only the PCB excludes it from the bill of materials')]:
+            attrs.append(flag)
+            msg = entry.pcb_handoff(sheet,{**files,board:sexpr.dump(tree).encode()},work)
+            self.assertIn('assembly flags differ for J1',msg)
+            self.assertIn(issue,msg)
+            attrs.pop()
+        drawing = sexpr.parse(files[sheet.name].decode())
+        symbol = next(part for part in sexpr.children(drawing,'symbol')
+                      if sexpr.one(part,'uuid')[1].strip('"') == sexpr.one(fp,'path')[1].strip('"').split('/')[-1])
+        fp.append(['property','"Manufacturer part number"','"BOARD-CODE"'])
+        symbol.append(['property','"MPN"','"SYMBOL-CODE"'])
+        msg = entry.pcb_handoff(sheet,{**files,board:sexpr.dump(tree).encode(),
+                                      sheet.name:sexpr.dump(drawing).encode()},work)
+        self.assertIn('J1 has different MPN',msg)
+        self.assertNotIn('CODE',msg)
+        read_nets.assert_called_once()
+        attrs.append('exclude_from_pos_files')
+        self.assertEqual(entry.pcb_handoff(sheet,{**files,board:sexpr.dump(tree).encode()},work),'available')
+        attrs.pop()
+        fp.pop()
+        read_nets.reset_mock()
+        read_nets.return_value = native_nets, terminals
         locator = ('(pad "" np_thru_hole oval (at 3 0)(size 0.5 0.8)(drill oval 0.5 0.8)'
                    '(layers "*.Cu" "*.Mask")(uuid "78003000-1234-4123-8123-400000000001"))')
         fp.append(sexpr.parse(locator))
         def handoff():
             return entry.pcb_handoff(sheet, {**files,board:sexpr.dump(tree).encode()}, work)
         self.assertEqual(handoff(),'available')
-        self.assertEqual(read_nets.call_count,2)
+        read_nets.assert_called_once()
         read_nets.reset_mock()
         for old,new in [('(size','(net "KEEP")(size'),('0.5 0.8','0.6 0.8'),('""','"2"'),
                         ('np_thru_hole','thru_hole'),('(size','(pintype "passive")(size')]:
@@ -102,7 +128,12 @@ class NativeExampleEntry(unittest.TestCase):
                 else:
                     sexpr.children(fp, 'pad')[0][1] = '"999"'
                 changed = dict(files, **{board: sexpr.dump(tree).encode()})
-                self.assertNotIn(entry.pcb_handoff(sheet, changed, work), (None, 'available'))
+                result = entry.pcb_handoff(sheet, changed, work)
+                self.assertNotIn(result, (None, 'available'))
+                if mismatch == 'value':
+                    self.assertIn('J1 has different values (PCB “wrong”, schematic “owned_placement_dual”)',result)
+                    self.assertNotIn('SECRET',entry.pcb_handoff(sheet,{**changed,board:changed[board].replace(
+                        b'"wrong"',b'"${SECRET}"')},work))
         read_nets.assert_not_called()
         tree = sexpr.parse(files[board].decode())
         connector = next(fp for fp in sexpr.children(tree, 'footprint')
