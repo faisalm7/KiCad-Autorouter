@@ -1,0 +1,34 @@
+{
+  "after_seconds": 0.023063540982548147,
+  "before": "Resolve repeated or missing PCB references before comparing pads.",
+  "before_seconds": 0.009801999985938892,
+  "controls": "329 offline controls in bundled Python. Corrected a test missing its measured pad count by using the real inventory function. Controlled KiCad 10 tree and original KiCad 7 file are distinct.",
+  "independent": "A separate check of 18 pin assignments compared placed symbol paths and packages to pad fields and followed explicit wires to local labels and power symbols. R1 is marked 1k between VBUS and VDD. R2 is marked 10k from VBUS to the net on U1.8. Neither has a pad on the three CFG nets. This is a source comparison only.",
+  "input": {
+    "commit": "c62dd2572a5b9e07e92379e21b824b1d4ef98d97",
+    "files": {
+      "LICENSE": "c1f892d5f721ecb867851df461729ec19eb69d4bb7636e19a90cacc794d28ae2",
+      "usb_pd_exporter.kicad_pcb": "821ecf2e5453fe060049f9505255849fe078f1beaabb2d6ef0072d5f051b13c4",
+      "usb_pd_exporter.kicad_pro": "3c67f412ea4976d5fca8098f1e9c4530f0816f9c730e5223b4eb9734e25913bf",
+      "usb_pd_exporter.kicad_sch": "5d22837c8263c2b5849e7a9bb8641a5e2739196ad703ff14de57ad7ad350fa6e"
+    },
+    "repository": "74th/usb-pd-exporter",
+    "scope": "b6d3757ff11e53ffe3e855d2750491cc2fe3c792c27ebc9153b8941717fac000"
+  },
+  "labels": [
+    "U1.9 \u00b7 requested /CFG1 \u00b7 PCB /CFG1 \u00b7 also on JP1.2",
+    "U1.2 \u00b7 requested /CFG2 \u00b7 PCB /CFG2 \u00b7 also on JP3.2",
+    "U1.3 \u00b7 requested /CFG3 \u00b7 PCB /CFG3 \u00b7 also on JP2.2",
+    "U1.9 (CFG1) and JP1.2 share /CFG1. JP1 on the back \u00b7 pad 1 VDD, pad 3 GND.",
+    "U1.2 (CFG2) and JP3.2 share /CFG2. JP3 on the back \u00b7 pad 1 VDD, pad 3 GND.",
+    "U1.3 (CFG3) and JP2.2 share /CFG3. JP2 on the back \u00b7 pad 1 VDD, pad 3 GND.",
+    "PCB assignments only. Check the fitted solder links and controller documentation. Continuity, input state and output voltage are unknown.",
+    "Shared net names do not prove routed connections or electrical compatibility."
+  ],
+  "pending": "Original visual inspection probe asked for a mapping method on a tuple after capture. A second helper assumed optional pin functions were present. Both corrected locally. No installed session or fresh native netlist, no ERC/DRC result or transfer claim. No model or physical measurement.",
+  "provenance": "MIT. Copyright 2023 Atsushi Morimoto (@74th). Source files and license retained locally. New development family by ledger, indexed paths and history check. Search excerpt exposed part and footprint. No confirmation claim.",
+  "question": "Identify the three configuration terminals, related jumpers and any resistors before relying on an output setting. No edits or power tests.",
+  "request": "Check U1 against 9=/CFG1, 2=/CFG2, 3=/CFG3",
+  "scope": "Original KiCad 7 PCB. Timings cover pin comparison after parsing. Three expected net names taken from inspection. Separate wire readback. No installed user timing.",
+  "source": "36e960f509b4370b648ceae66f288d9673b6fe91"
+}

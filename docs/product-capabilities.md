@@ -1,5 +1,7 @@
 # Copperpath from design brief to delivery
 
+[Which jumper goes with this input?](../evidence/native-selector-labels-001.json) · In development. Select the input pad or middle solder pad, then choose Net details. On a supported three-pad footprint, check the side and each pad assignment. Inspect the actual bridges and controller instructions before using the circuit.
+
 [Following a signal](../evidence/native-four-layer-branch-001.json) · Source change awaiting installation. Choose **Show a pin** on a schematic reading. “What drives it?” should follow the location just shown while leaving the selection intact. Changing the document, selection or report requires a fresh question. A declared output does not prove the part is driving the line.
 
 [What drives this pin?](../evidence/native-resistor-neighbors-001.json) · In development. On a small net with one verified resistor branch, check the other terminal in Show findings. A power output on that second net does not establish the logic level at the selected pin.

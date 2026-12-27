@@ -1,5 +1,7 @@
 # Current state
 
+[USB PD Exporter](evidence/native-selector-labels-001.json) · The unchanged PCB now identifies CFG2 on JP3 and CFG3 on JP2. Independent wire tracing matched the assignments. Two text-only placeholders previously blocked the comparison. Native editor, current netlist and fitted link state are unverified.
+
 [Pair extension and pin follow-up](evidence/native-four-layer-branch-001.json) · Search on two previously studied placements reduced the first alternate by 7.02 mm overall and left the second unchanged. An alternate still requires KiCad proof. The schematic now has source changes to distinguish a shown pin from the previous question. Compilation and normal installation remain pending.
 
 [Resistor neighbors](evidence/native-resistor-neighbors-001.json) · On the retained IMU export, three of five pin questions gained a separate far-side explanation. The other two stayed unchanged. No fresh editor run.

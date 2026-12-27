@@ -14,6 +14,8 @@ The checked indicator repair and full preview framing passed. The first sensor s
 
 ### Queued verification
 
+Confirm the [three selector assignments](evidence/native-selector-labels-001.json) in the editor on USB PD Exporter. Check JP3 against U1.2 and inspect the visible pad labels. Preserve old-format and unresolved findings and avoid any assumption about solder bridges.
+
 Confirm [resistor neighbors](evidence/native-resistor-neighbors-001.json) on the IMU with a fresh export. Ask what drives J1.3 and inspect R4.1. Preserve the original ERC, mismatch and distinction between direct drivers and the other net.
 
 Confirm [two additions between existing traces](evidence/native-paired-clearance-001.json) with stock transforms and native checks. Keep all tracks and vias, verify the two new footprints, examine remaining connections and measure the routed result separately.
