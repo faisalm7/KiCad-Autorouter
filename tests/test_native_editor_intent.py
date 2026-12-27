@@ -2505,6 +2505,20 @@ class ControlledAssistantJob(unittest.TestCase):
         self.assertIsNone(blocked['board_step']['command'])
         self.assertIn('assembly flags differ for J1',blocked['board_step']['summary'])
         self.assertEqual(blocked['metrics']['request_count'],0)
+        self.operation, self.reference = native.GAP, 'ROUTE_A'
+        self.target = sexpr.unquote(sexpr.one(sexpr.children(first, 'pad')[0], 'uuid')[1])
+        for snapshot, held in ((changed, True), (self.board, False)):
+            _, selected = self.step('prepare', 'Finish gaps', snapshot=snapshot,
+                                    board_work=dict(footprint_mode='available', open_pad_connections=3),
+                                    allow_interpretation=True)
+            step = selected['board_step']
+            self.assertEqual(selected['metrics']['request_count'], 0)
+            if held:
+                self.assertIsNone(step['command'])
+                self.assertIn('assembly flags differ for J1', step['summary'])
+            else:
+                self.assertEqual(step['command'], 'Finish gaps on the selected net')
+        self.operation, self.reference, self.target = native.BOARD_WORK, '', ''
         attrs.pop()
         self.assertEqual(completion(sexpr.dump(tree).encode(),0)['next_review'],'outputs')
         path = sexpr.one(first, 'path')

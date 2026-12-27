@@ -1048,7 +1048,8 @@ def _run(job, config, document, lane, worker_python, *, stock_cli):
                 # broad goals. Check the same capture before offering either.
                 link_check = (context['board_work']['footprint_mode'] == 'available'
                               and context['object_counts']['footprints'])
-                route = step['command'] in native_action.AUTO_ROUTE_COMMANDS.values()
+                route = (step['command'] is not None and native_action.pcb_request_kind(step['command'])
+                         in (native_action.PCB_AUTO_ROUTE, native_action.PCB_FINISH_GAPS))
                 inspect = step['status']=='answered' and (task is None or task.get('operation') in
                                                          (native_intent.BOARD_WORK, native_intent.AUTO_ROUTE))
                 work = context['board_work']

@@ -1726,6 +1726,14 @@ class NativeRoutePolicy(unittest.TestCase):
                             netclass='Default', width_iu=200000, min_width_iu=0, clearance_iu=200000,
                             min_clearance_iu=0, inherit_connected_width=True)
 
+    def test_direct_gap_checks_captured_links_before_dispatch(self):
+        from experiments.native_editor_v1 import footprint_transfer
+        with patch.object(footprint_transfer, 'routing_conflict', return_value='Check J1') as compare:
+            with self.assertRaisesRegex(route.REFUSE, 'Check J1'):
+                self.run_check()
+        self.assertIsNone(self.derived)
+        compare.assert_called_once_with(route._standard_board(self.capture), 'Test.kicad_pcb', self.files)
+
     def run_check(self, command='Finish gaps'):
         def reports(job, files, name, before, build, *, cli, current):
             self.derived = build(self.source)

@@ -5050,12 +5050,16 @@ def _via_registration(raw, objects, ids, ctx):
 
 
 def _route_inputs(project_files, board_name, captured, saved_pcb, request, *, applied_anchor=None):
+    from . import footprint_transfer
+
     ctx = _context(project_files, board_name, captured, saved_pcb, request)
     layer = ctx.get('required_copper', {}).get('layer')
     if layer is not None and layer != ctx['layer']:
         raise REFUSE(f"{ctx['layer']} is active. This request needs {layer}. "
                      "Make the requested layer active and select a pad or track on it.")
     live = _standard_board(captured)
+    if warning := footprint_transfer.routing_conflict(live, board_name, project_files):
+        raise REFUSE(warning)
     before = (sexpr.dump(live) + '\n').encode()
     project = validation._json(project_files[Path(board_name).with_suffix('.kicad_pro').name])
     _rules(project, ctx)
