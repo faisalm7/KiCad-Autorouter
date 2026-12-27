@@ -1,5 +1,7 @@
 # Current state
 
+[Capacitor effects](evidence/native-capacitor-impact-001.json) · The source worker distinguishes a shared ground from a shared capacitor pair. A controlled plain-sheet review shows the nominal change for the listed group. Existing IMU findings remain.
+
 [Routing choices](evidence/native-routing-guidance-001.json) · The local assistant now explains when a pour blocks inspection, including when KiCad cannot count open connections. Checked with controlled captures. No new installation.
 
 [Mixed electrical findings](evidence/native-erc-tracing-001.json) · Three controlled report variations retained all seven supply explanations and the other errors. The sensor still needs a verified power source and return. No installed claim.

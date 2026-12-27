@@ -1,5 +1,7 @@
 # Copperpath from design brief to delivery
 
+[Changing a capacitor](../evidence/native-capacitor-impact-001.json) · In development. Review the effect on the named parts across the same two nets. A shared ground alone does not connect parts in parallel. This is a sum of markings. Check population, operating voltage, tolerance and bias separately. The PCB value still needs its own review.
+
 [Series paths](../evidence/native-pair-contributions-001.json) · For two paths through series parts, Details separates the difference near each end, the closest straight tracks and any supported stored zone coverage. Opposing differences can cancel. A matching total says nothing about delay or impedance.
 
 [Compare a wiring list](../evidence/native-cm4-header-001.json) · Development only. In **Inspect copper snapshot**, ask “Check U1 against 1=/signal, 2=B” directly. The [named comparison](../evidence/native-connector-locate-001.json) needs no prior selection. Use the pad button for each discrepancy when available. Details show other pads with the same label. Check the schematic, routing, orientation and ratings separately. For [older imported sheets](../evidence/native-imported-units-001.json), try “Check schematic links” then “Where does U1.2 go?” to see the unit, drawn pin name and unmatched numbers where available. These opening records cannot establish connectivity.

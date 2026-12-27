@@ -18,6 +18,8 @@ The checked indicator repair and full preview framing passed. The first sensor s
    Include a [mixed electrical report](evidence/native-erc-tracing-001.json). Verify the pane keeps every finding, focuses the intended pin and returns to the same draft after navigation.
 3. **Carry a change to the board.** Review an explicit schematic change, identify [a mismatched assembly setting](evidence/native-early-assembly-001.json), check pending transfer, constrain the physical proposal, confirm or cancel it, then measure the delivered copper and review independent output. Require stale-context refusal, Undo, Redo and unchanged unrelated work. Installation, human review, Windows and electrical qualification remain separate.
 
+   Check [parallel capacitor effects](evidence/native-capacitor-impact-001.json) on a plain sheet in the installed editor. Verify the group, saved-board warning and unchanged second component after Undo.
+
    Include [the selected-gap case](evidence/native-selected-assembly-001.json) in that editor check. An unsaved assembly conflict must block a route, and resolving it must restore the ordinary preview path.
 
 <details><summary>Staged editor and engineering acceptance cases</summary>

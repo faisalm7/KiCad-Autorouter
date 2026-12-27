@@ -1,0 +1,16 @@
+{
+  "after": {
+    "actual": "+3.3V \u2194 GND \u00b7 4 capacitors, 20.11 \u00b5F nominal if fitted.\nC2 (10uF) + C3 (100nF) + C4 (10nF) + C5 (10uF)\nListed parts only. Actual capacitance depends on bias, temperature and tolerance. No impedance or bypass check.",
+    "change": "+3.3V \u2194 GND \u00b7 20.11 \u2192 14.81 \u00b5F nominal (-26.36%) if fitted.\nOnly these parallel parts \u00b7 C2, C3, C4, C5. No operating limits verified. Check tolerance, dielectric, DC bias and voltage rating.",
+    "held": "No group total. Check capacitor values, pins and population for C3.",
+    "sheet": "e8a1c8fb8179a7b13c9f78ca494049c767aa6c1ccba4b7652750842a952b70f4",
+    "stock": "e29f881bbb7496a2bb71c5e42417d60d707d9f1852d25d9b75782de15a295540",
+    "unknown": "No group total. Check capacitor values, pins and population for C3. No operating limits verified. Check tolerance, dielectric, DC bias and voltage rating.",
+    "unrelated": ""
+  },
+  "before": "Both C1 on the other rail and a controlled JLC_DNF field on C3 still returned the same nominal group as C2.",
+  "inputs": "Existing IMU drawing and recorded KiCad netlist. Advisory calculation from the contact table only. No CAD rerun, no inference and no design changes. Its electrical errors remain.",
+  "review": "Controlled plain-sheet observations through selected value proposal and review. 100 nF plus 220 nF becomes 33 nF plus 220 nF. A saved DNP suppresses that estimate. Changing a second value refuses the proposal. Existing filter limits and PCB assignment controls pass. No editor or electrical qualification.",
+  "source": "330b7bc112226642d731d4e793e7ab7bd17a7736",
+  "variation": "C2 from 10uF to 4u7 is a calculation probe only. Exact sum in nF before 10000+100+10+10000, after 4700+100+10+10000. C1 shares only GND. Assembly hold is a controlled field in memory."
+}
