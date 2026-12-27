@@ -1,5 +1,7 @@
 # Current state
 
+[Power declarations](evidence/native-power-declarations-001.json) · Checked the saved motor controller and replayed two filter questions. Copperpath can point to the wire with a power flag and distinguish a declared output on the far side of a ferrite bead. Physical supplies remain unverified.
+
 [Save a route over protected pours](evidence/native-surface-copy-001.json) · In development. The copy decision matched 24 retained artifacts from a four-layer trial with five proposed segments, seven retained tracks and three retained vias. The native action and saved project still need fresh qualification. No live edit permission.
 
 [DC load on one resistor](evidence/native-resistor-drop-001.json) · Controlled checks on an active analog filter. At the stated 2 and 3 V drops, a 1 kΩ resistor would dissipate 4 and 9 mW. A separate 10 kΩ example reached its exact working limit. The actual circuit drop is unknown. Native revision and display pending.

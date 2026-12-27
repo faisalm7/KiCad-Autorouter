@@ -2,6 +2,8 @@
 
 **Start with the [installed capability map](#installed-evidence).** The engineering notes below include work that has yet to reach the normal app. The installed two-turn AI example, controlled conversations, local calculations and physical testing have different evidence requirements.
 
+[What powers this pin?](../evidence/native-power-declarations-001.json) · In development. A power flag tells KiCad to treat the net as driven for electrical checks. Copperpath names a contact on the flag’s wire when it can verify the drawing and pin list. The actual supply, voltage and return still need confirmation.
+
 [Keep a route over protected pours](../evidence/native-surface-copy-001.json) · In development. Review the entire surface route and use **Save routed copy…** to choose a parent folder. The proposed tracks belong to the new project. The open board stays unchanged. The separate copy needs a flat project, complete connections, verified unchanged fills and no electrical errors. Boards with arbitrary pours and live application over planes remain outside this scope.
 
 [Estimate heat in one resistor](../evidence/native-resistor-drop-001.json) · Development. On an active sheet, try “DC power in R1 limit 5 mW at 2 V drop”. Use a measured or explicitly assumed drop between the two ends. Omit the limit when unknown. The intended follow-up “What about 3 V?” keeps the same branch and limit. Check tolerance, transients, rating and cooling separately. Whole-network estimates still need a supported passive circuit.

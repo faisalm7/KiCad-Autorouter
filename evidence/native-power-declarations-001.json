@@ -1,0 +1,21 @@
+{
+  "controls": "353 passed after restoring the pin count in the shared wire reader and correcting an invalid test expectation. The conflicting renamed power sheet still refuses full pin review. Tested conflicting types, duplicate identity, crossed, disconnected and no-connect contacts.",
+  "evidence": "Development. Installed WorkerPython running checkout code with retained exports from motor controller 271 and analog filter 068. Controlled editor turn on the latter, no fresh native check or inference.",
+  "filter": {
+    "4": "U2.4 \u00b7 unit C \u00b7 GND on the open sheet\nNo explicit output pin in this physical pin list. Check the wiring and external sources.\nPower declaration \u00b7 #FLG02 on the wire to U1.2. Verify the physical source.\nSymbol declarations only. Actual drive and power are unverified.\n0 errors \u00b7 0 warnings \u00b7 0 exclusions \u00b7 4 ERC checks disabled in project\nKiCad found no active electrical issues under the current checks.\nSaved PCB \u00b7 38 pad assignments match.",
+    "8": "U2.8 \u00b7 unit C \u00b7 3V3_OUT on the open sheet\nDeclared outputs \u00b7 U1.5 (power out)\nSymbol declarations only. Actual drive and power are unverified.\n0 errors \u00b7 0 warnings \u00b7 0 exclusions \u00b7 4 ERC checks disabled in project\nKiCad found no active electrical issues under the current checks.\nSaved PCB \u00b7 38 pad assignments match."
+  },
+  "limits": "A PWR_FLAG tells ERC to treat a net as driven. It proves neither voltage nor source. Missing text cannot be used to infer absence of flags. Verify the physical power and return connections with the designer. Two previous sensor errors remain.",
+  "motor": {
+    "export": "d035de0ba25c0583a58e7dc49e5adfd77340079002b8181b4416a92ff54f576c",
+    "pins": {
+      "U1.1": "U1.1\nNo explicit output among the pins traced here. Follow series parts, other labels and external connections in KiCad.\nSome pins lack a definite electrical role.\nPower declaration \u00b7 #FLG04 on the wire to U1.1. Verify the physical source.",
+      "U1.3": "U1.3\n4 contacts unconfirmed or marked open \u00b7 H1.1, H2.1, J3.4, U3.8\nNo explicit output among the pins traced here. Follow series parts, other labels and external connections in KiCad.\nSome pins lack a definite electrical role.\nPower declaration \u00b7 #FLG01 on the wire to U1.3. Verify the physical source.",
+      "U2.3": "U2.3\n1 contact unconfirmed or marked open \u00b7 L1.2\nNo explicit output among the pins traced here. Follow series parts, other labels and external connections in KiCad.\nPower declaration \u00b7 #FLG02 on the wire to U2.3. Verify the physical source.",
+      "U3.9": "U3.9\nU3.9 VDDA \u00b7 FB1.1 \u2194 FB1.2 on +3V3 with U2.2 (power output)\nAlso check +3V3 \u00b7 J6.1 (connector), TP1.1 (connector)\nSeparate nets. Check ferrite fit, rating and voltage drop. No direction assumed.\nAcross FB1 \u00b7 1 unconfirmed or open on +3V3.\nNo directly connected output identified. Check the supply under load.\nPower declaration \u00b7 #FLG03 on the wire to U3.9. Verify the physical source."
+    },
+    "sheet": "bab53db3fd016b8e6b455b669d0c77e8c18478be6bc41c4bbeee31355e0a72c0"
+  },
+  "scope": "Single sheet. Verify flag occurrence, marker role and unambiguous wiring to physical pins. Corroborate their types and net with the export. No label jump. No edits or relaxation of ERC.",
+  "source": "b3c4daa5ef4eea7a355edc46acb4b6aa2aca0191"
+}
