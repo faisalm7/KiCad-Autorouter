@@ -1,0 +1,22 @@
+{
+  "checks": "338 Python controls, including a one-nanometre overhang, changed drill and offset hole.",
+  "geometry_mm": {
+    "centers_each_axis": [
+      -0.5,
+      0.5
+    ],
+    "circle": 0.61,
+    "drill": 0.3,
+    "least_inset": 0.425,
+    "rectangle": [
+      3.55,
+      2.46
+    ]
+  },
+  "limits": "Numbered pins only. No continuity, thermal or fabrication assessment. No editor run. Pressure level 2 and load 17.45 over limit 8 held native checks.",
+  "method": "Bundled Python running checkout code against a retained opening export. Opening review and selected analog supply details both name U4.17. A separate footprint-local calculation confirmed the full circle margin. Moving one hole past the edge in memory withdrew that explanation.",
+  "opening": "76514d2501f271d9ea92bd3040d9b73982a378ea373f46d25bd1f99658bca02a",
+  "scope": "MIT motor controller 271, unchanged. Locate the four unnumbered through-hole pads without assigning them to a schematic terminal.",
+  "source": "f5c591c6b5c34cef985c71c96e76aef243116b72",
+  "source_board": "486bb0f76e77c3dc194c8f430d244ea55befdbfe30299626ac48b54bf610b3cd"
+}
