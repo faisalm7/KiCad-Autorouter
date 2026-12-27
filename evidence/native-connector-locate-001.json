@@ -1,0 +1,32 @@
+{
+  "controls": "Controlled whole assistant job. No prior selection, changed snapshot, case-sensitive labels, wrong ref and wrong selection tests. Singular response wording failed a plural string test, corrected to require the exact displayed pad and requested label.",
+  "design": "PicoBerry worker replay from native-imported-units-001. Same saved sources, controlled conversion to current record shapes. No new installation, inference or native UI claim.",
+  "limits": "Mismatches only, up to eight, all need named nets and unique numbered pads. Otherwise keep Details. Native menu, stale navigation and click-through held.",
+  "proof": {
+    "confirm.py": "4c51f9810ddf093f818b0e2f697419034b0996e295e45ba00af6da65af2b3242",
+    "final.json": "149f076d244be75ca81b0819794450858e229f9483e69dea8fa56abbe70e12cb",
+    "first.log": "3670c97a3c840748f7c375572d25bdb71675a2c7131f39520948e35137e21181",
+    "messages.log": "53aa5ffa78456f12d8cf39bf0dfa8c802c66a52716eb432d50b249d155e4a12d",
+    "scope.txt": "2e1d073d32d72715765dda4015edddd9c3795ccde41a92dfd749f2210a4fcb65"
+  },
+  "result": {
+    "conflict": {
+      "summary": "2 of 4 differ. J100.1 \u00b7 requested +5V \u00b7 PCB +3V3 \u00b7 also on MOD100.78\nSee Details for the complete list.\nPCB only. Check routing, schematic, mating face and voltages separately.",
+      "targets": [
+        "1",
+        "2"
+      ]
+    },
+    "match": {
+      "summary": "All 4 requested pad labels match on J100.\nPCB only. Check routing, schematic, mating face and voltages separately.",
+      "targets": []
+    },
+    "nine": {
+      "summary": "9 of 9 differ. J100.1 \u00b7 requested OTHER \u00b7 PCB +3V3 \u00b7 also on MOD100.78\nSee Details for the complete list.\nPCB only. Check routing, schematic, mating face and voltages separately.",
+      "targets": []
+    },
+    "original_unchanged": true
+  },
+  "scope": "Remove unnecessary manual pad selection for explicit PCB wiring lists. A fully named local question can use a current whole-board capture. Only mismatched numbered pins can be offered for voluntary navigation, without any electrical or edit authority. Preserve active pad scope for queries bound to a selection. If there are too many discrepancies for one local action, keep the list. Require a fresh receipt before navigation. Controlled checks on ambiguous references, wrong pads, edited evidence, nonlocal commands and no-selection operation. No inferred requests.",
+  "source": "1e06f6f6da8af08e5e33643b2a6b56efafe6cb6b"
+}
