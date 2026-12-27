@@ -1,5 +1,7 @@
 # Current state
 
+[PCB to Outputs](evidence/native-section-to-outputs-001.json) · In a controlled replay the analog filter could reach output review without an editable footprint handoff. The retained refill report showed zero opens and five disabled checks. The editor count stays unknown. New C++ controls and installation remain pending.
+
 [Pours without tracks](evidence/native-pour-land-review-001.json) · Stored /VOUT copper covered samples on 17 front and 20 rear pad or via faces in the USB PD design. The saved geometry and controlled current format checks agree with the expected hole behavior. Connectivity still needs refill and DRC.
 
 [Complete split packages](evidence/native-section-lookup-001.json) · “Show pins on U2” now returns all eight analog filter pins by section. All eight agree with the previous independent PCB reading. This used a retained netlist. The USB switch schematic result used a controlled export.

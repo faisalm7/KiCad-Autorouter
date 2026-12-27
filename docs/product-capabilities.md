@@ -1,5 +1,7 @@
 # Copperpath from design brief to delivery
 
+[Split symbols and outputs](../evidence/native-section-to-outputs-001.json) · In development. “Which pads are open?” requests a local KiCad refill check on the captured PCB. A matching split package can lead to Review outputs even without automatic placement. All original delivery checks and the separate save decision still apply.
+
 [No tracks on a power net?](../evidence/native-pour-land-review-001.json) · In development. Select a pad on a two-layer board and inspect its net. When it has pours but no tracks, the reader looks at stored fill around drilled holes and at the center of surface pads. Check unsampled locations visually. A thermal spoke can lie between samples. Refill and run DRC even if every location has a match.
 
 [See every section of one component](../evidence/native-section-lookup-001.json) · In development for the saved schematic map. Ask “Show pins on U2”. A complete split package can show each section, shared connections and the physical pin numbers from the symbol. Inspect a single pin for all other endpoints. Missing or inconsistent units prevent the grouped answer. A schematic assignment does not establish the routed state.

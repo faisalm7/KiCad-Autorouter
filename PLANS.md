@@ -14,6 +14,8 @@ The checked indicator repair and full preview framing passed. The first sensor s
 
 ### Queued verification
 
+Ask [which pads are open](evidence/native-section-to-outputs-001.json) on the multi-unit filter. Keep the unavailable editor count explicit. Check fresh refill, unchanged project identity on click, review only, cancellation and a changed sheet. Then trace pads from different sections to their own symbols.
+
 Inspect [stored fill without tracks](evidence/native-pour-land-review-001.json) on Q1.7 and a free via after the USB PD board opens. Check actual editor serialization, separate layer counts, parameter changes and independent refill. No inference of current capacity.
 
 Check [whole-package questions](evidence/native-section-lookup-001.json) through the normal saved schematic map on U2 of the analog filter and Q1 on USB PD Exporter. Check sibling sections, shared nets and no-connects. Require a fresh export and keep board assignment separate.

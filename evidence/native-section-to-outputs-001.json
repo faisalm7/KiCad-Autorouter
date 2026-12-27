@@ -1,0 +1,50 @@
+{
+  "boundary": "Only local navigation to the existing Outputs review. When the editor count is unknown, require a bound zero-open refill report with project rule policy, parity and fonts checked before offering review. Neither a missing count nor a mismatched count is a pass. No route, edits, saved files, native compiler result or observed user time claimed.",
+  "controls": {
+    "empty_count": {
+      "command": null,
+      "next_review": "package_outputs",
+      "parameters": {},
+      "seconds": 0.0327,
+      "status": "answered",
+      "summary": "KiCad sees no open pad connections in this capture.\nThe 3 schematic sections of U2 share one footprint. The section pin numbers match the PCB. Review outputs to check rules and files before saving."
+    },
+    "holds": {
+      "duplicate": "Compare U2 pad numbers with its schematic pins in KiCad.",
+      "flags": "PCB and schematic assembly flags differ for U2. Only the PCB marks it do not populate. Review the symbol and footprint before saving outputs.",
+      "missing": "Compare U2 pad numbers with its schematic pins in KiCad.",
+      "path": "Check the symbol link and footprint assignment for U2 in KiCad.",
+      "pins": "Check which pins belong to each section of U2 in KiCad.",
+      "request": "Auto-route with copper pours can inspect 64 items. This board has 85 (38 pads, 43 tracks, 4 vias). A smaller selection still needs the whole board as obstacles. Route in KiCad or check eligibility with the saved-project router.",
+      "sheet": "Check the saved schematic sheet named by U2 in KiCad.",
+      "value": "U2 has different values (PCB \u201cA7\u201d, schematic \u201cMCP6002-xSN\u201d). Check the symbol and footprint before routing. No values have changed."
+    },
+    "stale_sheet_refused": true
+  },
+  "design": "MIT analog filter from the earlier multi-unit output check. No new benchmark or new native execution.",
+  "finding": "Static review found that the front pour can block a routing count. Zero in the editor was only a control. A conflicting sheet pointer could also survive a matching path. The package hint and full package check now inspect both sheet fields.",
+  "prior": "Opening uses the editable package reader, which refused this three-unit style. The fallback answered with general DRC guidance. The first local harness used ambiguous Auto-route wording, corrected to Route all missing connections before the baseline. No inference.",
+  "question": "Can a user check files for a placed split package even if placement cannot create it?",
+  "replay": {
+    "first": {
+      "command": null,
+      "parameters": {},
+      "seconds": 0.047,
+      "status": "answered",
+      "summary": "The editor can\u2019t count open connections. Ask \u201cWhich pads are open?\u201d for a refill check.\nAuto-route with copper pours can inspect 64 items. This board has 85 (38 pads, 43 tracks, 4 vias). A smaller selection still needs the whole board as obstacles. Route in KiCad or check eligibility with the saved-project router."
+    },
+    "mode": "Retained 083 post-refill report, controlled report delivery, null editor count and no placement form. No CAD or inference.",
+    "report": "4ab2098092d167dbb9878ffe7a55fbedeec8c94a67ab95bb8cdba900a054eac4",
+    "review": {
+      "command": null,
+      "next_review": "refill_outputs",
+      "parameters": {},
+      "seconds": 0.0614,
+      "status": "answered",
+      "summary": "KiCad reported 0 missing connections after zone refill.\nThe editor pad count is unavailable.\nOther errors 0 \u00b7 Warnings 0 \u00b7 Exclusions 0 \u00b7 Disabled checks 5\nThe 3 schematic sections of U2 share one footprint. The section pin numbers match the PCB. Review outputs to check rules and files before saving."
+    },
+    "source": "7995c7ec68f5f2e6297292634aa7ca9f3c1a6d55ff2ee0bdce4fa70237052303"
+  },
+  "source": "2650fd9119ad13bce874bc97646589a6ac37d73f",
+  "verification": "279 bundled controls. Real project bytes and prior DRC delivered via controlled transport, plus simulated editor counts. Durations exclude native time and interaction. C++ assertions, compiler and installed walkthrough held on resource limits."
+}
