@@ -1,0 +1,56 @@
+{
+  "cases": {
+    "imu": {
+      "counts": {
+        "error": 4,
+        "exclusion": 0,
+        "warning": 1
+      },
+      "disabled": 4,
+      "navigation": 2,
+      "related_net_count": 3
+    },
+    "regulator": {
+      "counts": {
+        "error": 3,
+        "exclusion": 0,
+        "warning": 5
+      },
+      "disabled": 4,
+      "navigation": 1,
+      "related_net_count": 2
+    },
+    "sensor": {
+      "counts": {
+        "error": 3,
+        "exclusion": 0,
+        "warning": 0
+      },
+      "disabled": 4,
+      "navigation": 2,
+      "related_net_count": 2
+    }
+  },
+  "holds": "Withheld for disabled label checks, duplicate power findings, excluded error or changed pin identity. No manufacturing or handoff targets from any mixed report. A 21-contact synthetic return retained all memberships while abbreviating display. An invalid role outside the excerpt withheld the group.",
+  "inputs": {
+    "imu": {
+      "erc": "0893ec02f304e6394635d2959bcffe1edde72e3a3a27aa120b021b1798efa02d",
+      "netlist": "e29f881bbb7496a2bb71c5e42417d60d707d9f1852d25d9b75782de15a295540",
+      "source": "e8a1c8fb8179a7b13c9f78ca494049c767aa6c1ccba4b7652750842a952b70f4"
+    },
+    "regulator": {
+      "erc": "28cdb43cdcde7ff4fbf874274e977942fde182616b1356ab9316ad33f78ad5a7",
+      "netlist": "c2b8571c42452da9f709d18742e06fee837c4f76e5c0f1a8a03b48fcb8194633",
+      "source": "d7c5fc0489d54f648e5c95ffc8e5118b6011df19c6288b19a0b99fcbbaa5a2b0"
+    },
+    "sensor": {
+      "erc": "070cb1cf1406e9205bb5ec41b0cadc6788aea52a9238a29f5ede5567f8202dc4",
+      "netlist": "d36e87ddbd95224f103c6b1c48fe44cfb4bc6043869f94b880d35c8fc30c8ec8",
+      "source": "f846b9dfdebd175031214cb40169ae4c3f7f8c70b1b9158b172cad1bca87ea2a"
+    }
+  },
+  "limits": "Single root. A power input or virtual symbol is not proof of drive. Confirm external power, return, pinout and operating limits. Both original sensor errors remain. No inserted flags. Installed navigation pending.",
+  "result": "Zero related rail lists before, seven after. Counts and full findings preserved. Independent comparison to every exported net member. Checked every navigation UUID and pin. Sensor and regulator now point to physical inputs. IMU kept its existing assignment conflict first.",
+  "scope": "Bundled interpreter with source modules, three retained flat schematic and stock netlist captures. Controlled reports add one unrelated connection error each. No new KiCad runs, installation, model requests or design changes.",
+  "source": "701932ed503b47152fcbdd006d3115e46d17fd7e"
+}

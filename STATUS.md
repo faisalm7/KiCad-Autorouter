@@ -1,5 +1,7 @@
 # Current state
 
+[Mixed electrical findings](evidence/native-erc-tracing-001.json) · Three controlled report variations retained all seven supply explanations and the other errors. The sensor still needs a verified power source and return. No installed claim.
+
 [Selected gaps](evidence/native-selected-assembly-001.json) · A confirmed J1 assembly disagreement now stops the local conversation and the direct worker. The unchanged zone limitation stands. Source controls only.
 
 [Assembly before handoff](evidence/native-early-assembly-001.json) · Five conflicts previously surfaced only at file checks. The worker now holds them before preparing automatic routing. All three compatible cases remained eligible. Bundled interpreter, controlled connection check. Edition 246 is unchanged.
