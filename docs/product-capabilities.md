@@ -894,9 +894,9 @@ On the routed practice indicator, KiCad Properties moved one printed marking. Th
 
 In the installed first-board workflow, entering the board outline can fill an empty movement region with one explicit action. The operator narrowed it, fixed J1 pad 1, placed D1 and R1, approved seven segments and saved both the editable project and reviewed manufacturing files. Three lettering warnings remain. [Installed walkthrough and readback](../evidence/native-first-board-region-delivery-001.json)
 
-A saved sheet with no board can create a private first PCB. Save it separately and open it directly in Copperpath. The new board reads the footprint assignments and asks for mechanical inputs before running placement. [Installed first-board handoff](../evidence/native-first-board-open-001.json)
+A saved sheet with no board can create a private first PCB. The new board reads the footprint assignments and asks for mechanical inputs before running placement. [Installed first-board handoff](../evidence/native-first-board-open-001.json)
 
-An ordinary PCB session can open its separately saved editable copy directly from the save confirmation. Each window has its own conversation and Undo history. [Installed handoff](../evidence/native-saved-pcb-editor-001.json)
+The [earlier direct opening from the save confirmation](../evidence/native-saved-pcb-editor-001.json) succeeded under normal conditions. An interrupted launch can close the new PCB editor and lose unsaved edits. Use [the design chooser](native-editor-installation.md#open-a-design) until the [recovery fix](../evidence/native-saved-window-recovery-001.json) is verified in the installed app. The [PCB to saved symbol transfer](../evidence/native-sheet-launch-check-001.json) has separate launch checks in development.
 
 The primary workspace is the right pane in Copperpath’s native KiCad schematic and PCB editors. The working edition on this Apple silicon Mac uses KiCad 10.0.8. The separate-project workflow remains available. This map distinguishes what an operator has done in an installed editor from engineering work that still needs qualification.
 

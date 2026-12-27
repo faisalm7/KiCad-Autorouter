@@ -4,7 +4,11 @@ To connect the remaining pads of one net, select a pad on that net and choose **
 
 ## Open a design
 
-After **File → Save a Copy…**, choose **Open saved PCB in Copperpath** to work in the saved project. Your original window and draft stay open. The copy starts with its own conversation and Undo history. If anything in the saved folder has changed, save a fresh copy from the original before trying again. [Installed walkthrough](../evidence/native-saved-pcb-editor-001.json)
+**Reopen a saved PCB safely.** In the current Mac installation, avoid **Open saved PCB in Copperpath**. If the handoff fails while the new editor starts, it can close with unsaved changes. [What was observed](../evidence/native-unconfirmed-open-001.json)
+
+1. In the PCB Editor, choose **File → Save a Copy…** and a new folder. Choose **Show saved project in Finder**. Confirm that you can see the copy’s `.kicad_pcb`.
+2. Save any further work and keep any unsent message separately before closing the original editor normally. A new window starts with its own conversation and Undo history.
+3. Open **Copperpath.app → Choose a design…** and select the copy’s `.kicad_pcb`. Check the design and review changes again before applying them.
 
 On the prepared Apple silicon Mac, open **Copperpath.app** in your home **Applications** folder. Choose **New schematic** or **Choose a design…**. You can also drop a closed, saved project onto the app. The reserved **Copperpath Editors** app and **Copperpath Preview** alias open earlier study editions. The current app includes its own KiCad 10.0.8 editors, stock validator, Python and libraries. Each launch uses a private session under `~/Library/Application Support/Copperpath Editors/sessions`. [Normal installed walkthrough](../evidence/native-normal-mac-conversation-001.json)
 
@@ -20,7 +24,7 @@ A routed PCB can also recover a missing symbol link. For a stock-library footpri
 
 ## Make a first PCB from the reviewed indicator
 
-You can pause before placement. Choose **File → Save a Copy…**, save to a separate folder, then choose **Open saved PCB in Copperpath**. In the new window, **Auto-place…** lists the footprints from the saved sheet. Supply the board dimensions and anchors before previewing placement. If opening is held for resources, open the saved PCB later with **Copperpath → Choose a design…**. [Installed first-board handoff](../evidence/native-first-board-open-001.json)
+You can pause before placement. [Save the PCB separately and reopen it through the design chooser](#open-a-design). In the new window, **Auto-place…** lists the footprints from the saved sheet. Supply the board dimensions and anchors before previewing placement.
 
 In **Auto-place…**, enter the board origin, width and height in millimetres. If the whole outline is a suitable starting region, choose **Use board outline for movement region**. You can narrow any of its four edges before previewing. A partially entered or restored region stays yours. Board clearance, the fixed pad and allowed orientations still need your input.
 

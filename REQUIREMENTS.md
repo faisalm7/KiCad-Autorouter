@@ -1,5 +1,9 @@
 # Requirements and release gates
 
+[Open a separate PCB](evidence/native-unconfirmed-open-001.json) or [inspect a saved symbol](evidence/native-sheet-launch-check-001.json) · Confirm the receiving editor, current source and request before serving it. Preserve the open editor through a failed transfer. Require [visible recovery](evidence/native-saved-window-recovery-001.json), no stale approval, and actual exit before recording closure. Installed verification pending.
+
+[One selected surface net](evidence/native-back-scope-001.json) · Require every new segment on the approved face and net, existing copper unchanged and identical outstanding endpoints elsewhere. Verify native application, Undo, Redo and separate readback.
+
 [Cross-editor power review](evidence/native-supply-context-001.json) · Keep reported outputs and flags distinct. Show a linked capacitor only on corroborated assignments and assembly fields. Recompute distances from current geometry. Retain unconnected returns and unnumbered holes. No edit or output permission follows from an inspection.
 
 [Poured boards](evidence/native-surface-copy-001.json) · Offer complete, checked surface routes only as separate copies. Recheck source, rules, selection, exact proposal, evidence and refill through publication. Preserve every existing track, hole, zone and unrelated edit. Qualify the saved output independently before claiming delivery.

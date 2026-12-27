@@ -2,6 +2,8 @@
 
 On the prepared Apple silicon Mac, open **Copperpath.app** from your Applications folder. Its KiCad 10.0.8 editors put the conversation beside the drawing. The ordinary controls work offline. [Installation and first use](docs/native-editor-installation.md)
 
+**Reopening a PCB copy.** In the current Mac installation, skip **Open saved PCB in Copperpath**. An interrupted launch could close the new window and lose unsaved edits. Use [Finder and Choose a design…](docs/native-editor-installation.md#open-a-design) to reopen the copy.
+
 ## Start a design
 
 1. Choose **New schematic**. On the blank sheet, choose **Indicator…** and enter the DC supply range and the current ceiling for the practice circuit. **Preview circuit** shows the calculation and proposed drawing. Approve it with **Add indicator**.

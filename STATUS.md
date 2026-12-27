@@ -1,5 +1,7 @@
 # Current state
 
+**Installed Mac app** · Reopen PCB copies through [Choose a design…](docs/native-editor-installation.md#open-a-design). An interrupted direct open can close the new window. No actual user data loss was observed. The [saved symbol launcher](evidence/native-sheet-launch-check-001.json) now rechecks the pin comparison and complete private inputs after startup in controlled tests. The fixes await a native build, a safe exit from the current session and installed verification.
+
 [Selected-net routing on the back](evidence/native-back-scope-001.json) · A four-layer control closed only A and left B open. The corrected worker refused extra copper and an unrelated changed endpoint even with unchanged gap counts. Controlled reports only. Placement and native readback remain held by memory pressure and load.
 
 [Opening a separate PCB](evidence/native-unconfirmed-open-001.json) · A failed launch check used to request termination of an editor that might already contain edits. The corrected supervisor refuses service and waits for that editor to close. Controlled checks passed. The [recovery message in the new window](evidence/native-saved-window-recovery-001.json) awaits a native build. A real sandbox child could read the parent reply and could not write it. The installed app still uses the earlier launcher.

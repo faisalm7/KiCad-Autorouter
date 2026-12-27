@@ -1,0 +1,34 @@
+{
+  "admission": {
+    "available_memory_bytes": 3064561664,
+    "load": 20.63330078125,
+    "load_limit": 8,
+    "memory_pressure": "2",
+    "passed": false,
+    "space": {
+      "available_bytes": 14055124992,
+      "guarantee": "forecast, not filesystem reservation",
+      "operation": "In-editor KiCad review",
+      "peak_temporary_bytes": 1073741824,
+      "required_free_bytes": 4294967296,
+      "reserve_bytes": 3221225472
+    }
+  },
+  "changes": "Check all staged inputs after launch, with only two optional regular KiCad lock files. Recheck the target, comparison and sender. Refuse service after a failed launch and supervise the child until exit without termination or promotion of its layout. Do not retry a failed notification over an existing reply.",
+  "command": "python -m unittest tests.test_native_example_entry tests.test_native_project_gate_handoff tests.test_native_project_footprints tests.test_native_project_pad_comparison tests.test_native_saved_pcb_handoff tests.test_native_conversation_layout",
+  "failures": "Five simulated changes during startup reached the service path. A sixth failed during parent notification. An intermediate correction caught a replaced library member but missed a new one. No user design was used.",
+  "installed": {
+    "corrections_installed": false,
+    "edition": "2bfb9512a75d7703d7a41b5073e00bbae372f3caf90b34962a1069ae624ea768",
+    "launcher": "6c67e82515845f6ca723b17c8056d1364b6e9276ffd25d70af9aed939f0a2cf1"
+  },
+  "question": "Does opening a compared symbol still refer to the same component, library, parent session and reading when the Schematic Editor process returns?",
+  "receipts": {
+    "before": "19608b872e4971ef71e2c9eb4cfe2e68dd98162cb1a36471b1fb2203bf3c5f3d",
+    "extra": "3280d023d3cb76a00687dbd4d78ef1c7e510283bd63f11b790984e8748ce2035",
+    "integration": "69c68f6719d51c96645eb9d6a267087c9c675a208f7e01a90b4acefca73b6aaf"
+  },
+  "remaining": "Use disposable designs to check normal and interrupted cross-editor transfers, symbol focus, closure and preserved edits. Keep the chooser workaround for the separate PCB launch defect until installed qualification.",
+  "source": "7ba230f1bbcb40533735881a54949eed19cfadba",
+  "verification": "91 targeted tests using the bundled interpreter on checkout sources, private fixtures and controlled launches. No live startup, focus, lock timing, display or edit recovery claim."
+}
