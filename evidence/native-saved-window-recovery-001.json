@@ -1,0 +1,20 @@
+{
+  "behavior": "A saved PCB checks the original supervisor reply against both session names and the one request. Keep checks unavailable while waiting. Show how to save work and reopen on refusal, missing channel, expiry or changed reply. Never grant an approval or transfer history.",
+  "controls": {
+    "before.log": "0e3d92590014015a73fc96ed59c000b5a8ad90b4793e5a6c4e30ef2e05df5cd5",
+    "launcher.log": "904645a581404a11da4af4fe5d30d9c0fb6057fe98d6ff9a6097a6fab91790a3",
+    "sandbox.log": "21504e82d36a18f9bfb6e877c3e27e4fc530c985cb07c1b8839544c91cc53b51"
+  },
+  "held": {
+    "available_bytes": 3123544064,
+    "free_disk_bytes": 14320082944,
+    "launched": false,
+    "limit": 8,
+    "load": 36.64697265625,
+    "memory_pressure": 2
+  },
+  "purpose": "Recover when the original PCB window has closed and its launch warning is no longer visible.",
+  "source": "947630da50864cc6df3fb7028f3e11c239a05484",
+  "ui": "Uncompiled. Tests for waiting, success, no service, wrong session, wrong request, invalid or linked results and extra fields await native admission. No claim of an installed UI change.",
+  "verified": "The old Boolean marker failed the correlation test. All 18 launcher controls passed with installed WorkerPython on the checkout. A separate child under the actual macOS sandbox could read the disposable parent reply but could not write it, the PCB or either source project. It could manage the two permitted locks."
+}
