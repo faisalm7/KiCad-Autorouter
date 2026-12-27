@@ -1,5 +1,7 @@
 # Copperpath from design brief to delivery
 
+[Compare two connectors](../evidence/native-port-domains-001.json) · In development. Ask “Compare the pinouts of J2 and J5” and open Show findings. When the headers share no nets, look for devices with terminals on both sides, then inspect local resistors and alternate sockets. Check symbol and value together. Wiring alone cannot verify isolation, device function or cable orientation.
+
 [Paths through series parts](../evidence/native-extension-and-layer-travel-001.json) · Development. Select a pad or track on a relevant section and ask “Compare lengths through R30 and R31 within 0.1 mm”. Substitute your own two resistor references and planar limit. Check both sides in Details. The summary separates planar difference from the estimate including travel through vias. A smaller planar difference can still hide unequal vertical distances. These are drawn lengths, with no delay or impedance model.
 
 [From sheet to board](../evidence/native-board-and-sheet-readback-001.json) · In development. Ask “What powers U3?” in the schematic. For supported no-connect groups, compare the saved label for each numbered pad in Show findings. Confirm the intended wiring separately. A pad label cannot establish continuity. On the four-layer practice board, preview checks covered transfer, placement and routing. Editor application remains unverified.

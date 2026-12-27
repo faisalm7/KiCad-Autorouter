@@ -1,5 +1,7 @@
 # Current state
 
+[Compare two ports](evidence/native-port-domains-001.json) · On easyISO the drawing replay distinguishes four local branches from PS1 and U2 spanning the two sets of nets. All 31 displayed contact pairs agreed with the saved PCB in a separate check. Fresh KiCad export and installation remain open.
+
 [Compare signal paths](evidence/native-extension-and-layer-travel-001.json) · The Agentpad comparison measured 2.363 mm planar difference and 5.535 mm with via travel. The USB length comparison now includes the full track tips. The CM5 result remains held. A new route for the four-layer exercise reduced 14 proposed strokes to 11 offline. The 14-stroke KiCad result stands separately. Native checks and app update pending.
 
 [Pin destinations](evidence/native-compact-pin-list-001.json) · The controller pin list now names both CAN connector paths in replay. The saved pad check caught both swapped labels in a test copy and withheld comparison after a broken link. All 305 ERC item occurrences remained readable. Fresh exports and installation pending.

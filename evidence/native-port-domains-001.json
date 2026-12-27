@@ -1,0 +1,30 @@
+{
+  "controls": [
+    "J2 and J5 \u00b7 4 of 4 pin assignments differ. No shared net. Choose Show findings for parts on both sides.\nPCB differences \u00b7 2. First difference: J5.1 \u00b7 PCB SDA_OUT, schematic SCL_OUT. Review both editors.",
+    "J2 and J5 \u00b7 4 of 4 pin assignments differ. No shared net. Choose Show findings for parts on both sides.\nPCB comparison held. Verify the linked footprints, pads and population fields."
+  ],
+  "findings": [
+    "All four assignments differ. PS1 and U2 each have terminals on both sides.",
+    "J3 and J4 have reversed contact order and two NC pins each.",
+    "Four 10k branches. Review U2 value ISO1640 against symbol ISO1540."
+  ],
+  "local_proof_sha256": "aa468722b36f434f18990223c9c0ca583621cafc7defd58be4bf534a6b2d7154",
+  "matches": 31,
+  "regression_count": 185,
+  "reproduction": "Load the three pinned files. Compare generic 4-pin ports. The worker checks the two headers against the PCB. Separately compare each displayed contact pair against both pads in the saved PCB.",
+  "request": "Compare the pinouts of J2 and J5",
+  "revision": "9e6d85c8a740cd136ac807a10c89e458b6fda8a2",
+  "scope": "First line hashed before intake. J2 and J5 chosen after reading the drawing. New development family, excluded from confirmation.",
+  "source": {
+    "commit": "4b3fa114c8cbecdc08d2eb3f471d80c56ecd3459",
+    "files": {
+      "LICENSE": "6e471d647db50527d0c75ee5f1a55a74012ab177c73282bef0bdc7f6562b7ded",
+      "easyISO.kicad_pcb": "29ae7b74eed6098892e7f787bf967ce8d1dc0a848ec1caa59ce4eb0f0dde3b21",
+      "easyISO.kicad_pro": "b71aec52d088c33bdb00c76de9f93bd492b8bf6066b0945a97170a88de8493ff",
+      "easyISO.kicad_sch": "8695957a1d68913be227002d9739d2a38de4edf11bdd5cce0abb26d75dc471e2"
+    },
+    "repository": "Protocentral/protocentral_easyiso_hardware",
+    "scope": "c177c677d217fa92769f539b03d893ed1d27ff4f71f1b08107c4cba2ed64f58f"
+  },
+  "status": "Development, controlled export from the drawing. No installed or KiCad export claim."
+}

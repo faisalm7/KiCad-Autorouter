@@ -1,5 +1,7 @@
 # Source and provenance ledger
 
+[ProtoCentral easyISO hardware](https://github.com/Protocentral/protocentral_easyiso_hardware/tree/4b3fa114c8cbecdc08d2eb3f471d80c56ecd3459/hardware) · CERN-OHL-P-2.0 per the hardware LICENSE. Local development only. [Input hashes](evidence/native-port-domains-001.json). For U2 compare TI [ISO1640](https://www.ti.com/lit/ds/symlink/iso1640.pdf#page=6) and [ISO1540](https://www.ti.com/lit/ds/symlink/iso1541.pdf#page=4), table 5-1 in each. The eight-pin D assignments agree. This does not establish interchangeable components.
+
 [PicoBerry](https://github.com/mfolejewski/PicoBerry/tree/7f8d14e0c0da93227eda796af35f44f27c0b0bfa) · mfolejewski, [CERN OHL v1.2](https://github.com/mfolejewski/PicoBerry/blob/7f8d14e0c0da93227eda796af35f44f27c0b0bfa/readme.md#license). Pinned original KiCad project and licence retained locally. Read-only development case. No CAD or library redistribution.
 
 [Raspberry Pi · Hardware design with RP2350, RP-008280-DS-2](https://pip-assets.raspberrypi.com/categories/1214-rp2350/documents/RP-008280-DS-2-hardware-design-with-rp2350.pdf#page=16) · §5.1 and Fig. 11. Use 27 Ω nominal series parts near the processor as the documented RP2350 example. Do not copy reference-board widths or infer compliance on another stack.
