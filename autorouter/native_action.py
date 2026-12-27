@@ -114,6 +114,29 @@ _JOIN = re.compile(r'(?: ?[,;] *(?:(?:and|while) )?| (?:and|while) )')
 _PRESERVE = {'keeping': 'keep', 'preserving': 'preserve', 'retaining': 'retain', 'leaving': 'leave'}
 
 
+# Existing geometry is protected as a whole, including the original vias.
+# Consume only explicit lists of objects already covered by that invariant.
+_FIXED_ITEM = r'(?:copper|routing|tracks|traces|vias|footprints|placements|parts|components)'
+_KEEP_LIST = re.compile(r'(?<!\w)(?:keep|preserve|retain|leave|keeping|preserving|retaining|leaving) '
+                        r'(?:all )?(?:the )?(?:existing|original) '
+                        + _FIXED_ITEM + r'(?:, *' + _FIXED_ITEM + r'){0,7},? and ' + _FIXED_ITEM
+                        + r'(?: unchanged| intact| fixed| in place| alone)?(?=$|[,;]| and | while )')
+_KEEP_TAIL = re.compile(r',? without (?:(?:moving|changing) (?:the )?(?:existing|original) '
+                        + _FIXED_ITEM + r'(?: or ' + _FIXED_ITEM + r')*'
+                        + r'(?P<also> or adding (?:any )?(?:new )?vias)?|(?P<only>adding (?:any )?(?:new )?vias))$')
+
+
+def _preserved_clauses(words):
+    # No exception, number, component reference or extra instruction may disappear.
+    # The ordinary parser still has to account for the entire remaining request.
+    if tail := _KEEP_TAIL.search(words):
+        fixed = [] if tail['only'] else ['preserve existing copper']
+        if tail['also'] or tail['only']:
+            fixed.append('no new vias')
+        words = ', '.join([words[:tail.start()], *fixed])
+    return _KEEP_LIST.sub('preserve existing copper', words)
+
+
 def _placement_limits(words):
     """Consume whole clauses. A coordinate comma and 'between A and B' belong to one limit."""
     task = dict(operation=FOOTPRINT_TRANSFER)
@@ -229,6 +252,7 @@ def board_task(text):
                  'place the schematic footprints', 'transfer the footprints from the schematic',
                  'review the footprint assignments'):
         return {'operation': FOOTPRINT_TRANSFER}
+    words = _preserved_clauses(words)
     if text.isascii() and (limit := _placement_limits(words)):
         return limit
     parts = re.split(r'\s*(?:[,;]|\s+and\s+|\s+while\s+)\s*', words)

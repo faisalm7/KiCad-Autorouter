@@ -55,6 +55,28 @@ class NativeIntent(unittest.TestCase):
         closed = dict(facts, board_work=dict(facts['board_work'], open_pad_connections=0))
         self.assertIsNone(native.board_step(closed, native_action.board_task(before))['command'])
 
+    def test_protection_lists_cannot_widen_a_route_or_erase_a_condition(self):
+        board = editor('pcb', native.AUTO_ROUTE, dict(kind='net', name='/OUT'))
+        board.update(offered=[native.BOARD_WORK,native.AUTO_ROUTE,native.PLACEMENT],
+                     board_work=dict(open_pad_connections=2, footprint_mode='available'))
+        for scope, wording in (
+                ('selected_net','Route the selected net without changing existing tracks or adding vias.'),
+                ('all_missing','Route the remaining connections, preserve existing tracks and vias'),
+                ('all_missing','Please connect the missing nets without moving existing copper.')):
+            with self.subTest(wording=wording):
+                def choose(s):
+                    return native.receive(board, wording, native.TOOLS[native.AUTO_ROUTE], {'scope':s})
+                checked = choose(scope)
+                self.assertEqual(checked['parameters'],native.route_requirements(scope))
+                self.assertTrue(checked['requires_editor_approval'])
+                self.assertEqual(checked['command'],native_action.AUTO_ROUTE_COMMANDS[scope])
+                self.assertIsNone(choose('selected_net' if scope=='all_missing' else 'all_missing')['command'])
+        for clause in ('without changing existing tracks except R1', 'without changing existing tracks and adding vias',
+                       'without moving existing copper unless blocked', 'and keep existing tracks or vias',
+                       'while keeping existing tracks and vias within 0.5 mm', 'and keep new tracks fixed',
+                       'and keep existing components and tracks locked', 'without changing existing tracks or rules'):
+            self.assertIsNone(native_action.board_task('Route the board '+clause),clause)
+
     def test_planner_offers_a_step_from_current_facts_and_carries_a_region_to_the_form(self):
         from autorouter import native_action
         board = dict(editor='pcb', document='/example/Owned.kicad_pcb', instance='test-board',
@@ -2426,6 +2448,30 @@ class ControlledAssistantJob(unittest.TestCase):
                 self.assertEqual(result['summary'].count('1.22 mm between pad centres'),2)
                 self.assertIsNone(local(brief,'available')['command'])
                 self.assertEqual(local('Keep R3.1 and R4.1 near C2.1')['status'],'clarification')
+
+    def test_protect_parts_and_copper_in_one_placement_request(self):
+        self.select_test_net()
+        self.operation, self.reference, self.target = native.BOARD_WORK, '', ''
+        base = ('Add the missing parts, use placement region 6,3 to 9,9 mm and '
+                'keep R3.1 and R4.1 within 1.22 mm of C2.1')
+        wording = (base + ', keeping existing footprints, tracks and vias unchanged, '
+                   'then finish open nets without adding any vias')
+        with patch.object(native, 'prepare', side_effect=self.fail):
+            for allow in (False,True):
+                def ask(text, mode='extend'):
+                    _, result = self.step('prepare', text, allow_interpretation=allow,
+                                          board_work=dict(open_pad_connections=2,footprint_mode=mode))
+                    self.assertEqual(result['metrics']['request_count'],0)
+                    return result['board_step']
+                proposed = ask(wording)
+                self.assertEqual(proposed,ask(base+' then route all remaining nets'))
+                self.assertEqual(proposed['command'],'Review footprints')
+                self.assertEqual(len(proposed['parameters']['pad_limits']),2)
+                self.assertEqual(proposed['parameters']['after_scope'],'all_missing')
+                self.assertIsNone(ask(wording,'prepare')['command'])
+                self.assertIn('separate approval',proposed['summary'])
+        for extra in ('except for the connector','unless blocked','without changing anything else'):
+            self.assertIsNone(native_action.board_task(wording+' '+extra))
 
     def test_pad_limit_uses_the_local_placement_review_even_when_interpretation_is_enabled(self):
         self.select_test_net()
