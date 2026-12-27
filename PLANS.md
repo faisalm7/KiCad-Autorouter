@@ -15,6 +15,8 @@ The checked indicator repair and full preview framing passed. The first sensor s
    Verify [zone guidance](evidence/native-routing-guidance-001.json) with an unknown pad count, a filled rear zone, and a selected-net request. Require explicit scope and preview-only behavior.
 2. **Understand a real circuit.** In an unchanged project open a power question, locate an unresolved or open connection, compare the PCB assignment and revise the question. Separate observations from inferred function. Confirm the same selection and project after a sheet switch.
 
+   Check [Trace a pin](evidence/native-pin-followup-001.json) on a current part. Cancel and preserve the draft. Change selection while the picker is open and require refusal. Select one pin in an unchanged session and confirm its circuit and warnings.
+
    Verify [Header to device](evidence/native-terminal-assignments-001.json) in the native pane. Show both ends of a reversed request, keep ERC visible and require a fresh check after edits.
 
    Verify [From handoff to a pin](evidence/native-handoff-trace-001.json) in the chooser and editor. Compare the two actual diode nets with the regulator groups reporting the warning. Cancel a repeated lookup and confirm the older answer is marked stale.

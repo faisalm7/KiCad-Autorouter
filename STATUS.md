@@ -1,5 +1,7 @@
 # Current state
 
+[Trace a pin](evidence/native-pin-followup-001.json) · The local sheet handler returned a checked pin list, connections and driver caveats. Native picker pending compilation and installed use. Edition 246 unchanged.
+
 [Header to device](evidence/native-terminal-assignments-001.json) · Source checks traced all three sensor contacts and flagged both wrong contacts on a reversed request. Two power errors remain. On the motor board a pad swap was visible even with unchanged schematic wiring. Native build held.
 
 [Diagonal channels](evidence/native-diagonal-channel-001.json) · The earlier search missed a clear diagonal between two protected tracks. The source worker connected it with one segment. One exposed reference projection was unchanged. No native result yet.
