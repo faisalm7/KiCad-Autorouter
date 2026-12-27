@@ -321,6 +321,59 @@ class NativeRoutePolicy(unittest.TestCase):
         with self.assertRaises(ValueError):
             check({1:records[1],2:stroke((500000,3500000),(4000000,3500000),200000)})
 
+    def test_inspect_pad_follows_drawn_copper_without_merging_net_identities(self):
+        def bar(i,x):
+            pts = ' '.join(f'(xy {u+x} {v})' for u,v in [(0.25,-0.2),(0.75,-0.2),(0.75,0.2),(0.25,0.2)])
+            return (f'(fp_poly (pts {pts}) (stroke(width 0)(type solid))(fill yes)'
+                    f'(layer "B.Cu")(uuid "{uid(i)}"))')
+        pads = ''.join(f'(pad "{n}" smd rect(at {n-1} 0 90)(size 0.6 1.5)(layers "B.Cu" "B.Mask")'
+                       f'(net "{name}")(uuid "{uid(n)}"))' for n,name in enumerate(('A','B','C'),1))
+        raw = ('(kicad_pcb(version 20260206)(layers(0 "F.Cu" signal)(2 "B.Cu" signal)(25 "Edge.Cuts" user))'
+               f'(footprint "Test"(property "Reference" "LK7")(uuid "{uid(6)}")(layer "B.Cu")(at 7 9 90)'
+               '(net_tie_pad_groups "1,2,3")'+pads+bar(4,0)+bar(5,1)+'))')
+        def select(text, i=1):
+            tree = sexpr.parse(text)
+            name = 'ABC'[i-1]
+            info = route.inspect_net(tree,uid(i),name)
+            highlights=[]
+            facts=route.local_net_pad_findings(tree,info,selected_id=uid(i),highlights=highlights)
+            self.assertEqual((info['net'],info['pads']),(name,1))
+            self.assertEqual(facts[0],highlights[0])
+            return facts
+        rows=select(raw)
+        self.assertIn('LK7.1 · joined by drawn copper on B.Cu to LK7.2 (B) and LK7.3 (C)',rows[0])
+        self.assertEqual(rows[1:3],['LK7.1 · A ↔ LK7.2 · B','LK7.2 · B ↔ LK7.3 · C'])
+        self.assertIn('actual assembly',rows[3])
+        self.assertIn('LK7.3 · joined',select(raw,3)[0])
+        self.assertIn('on F.Cu', select(raw.replace('B.Cu','F.Cu').replace('B.Mask','F.Mask')
+                      .replace('(2 "F.Cu" signal)','(2 "B.Cu" signal)'))[0])
+        def passive(ref,i,near,mark,extra=''):
+            return (f'(footprint "Other"(layer "F.Cu")(uuid "{uid(i)}")(property "Reference" "{ref}")'
+                    f'(property "Value" "{mark}"){extra}(pad "1" smd rect(net "{near}")(pintype "passive")'
+                    f'(uuid "{uid(i+1)}"))(pad "2" smd rect(net "D")(pintype "passive")(uuid "{uid(i+2)}")))')
+        for extra in ('','(attr smd dnp)'):
+            connected=raw[:-1]+passive('R7',10,'B','200')+passive('R8',14,'C','33k',extra)+')'
+            rows=select(connected)
+            self.assertIn('B · R7.1 · marked “200” · R7.2 on D',rows)
+            self.assertEqual('other pads share D' in str(rows), not extra)
+            self.assertEqual('33k' in str(rows), not extra)
+            self.assertIn('No conduction through parts inferred.', ' '.join(rows))
+        busy=raw[:-1]+''.join(passive('R'+str(n),n*10,'B','200') for n in range(2,7))+')'
+        self.assertNotIn('marked',str(select(busy)))
+        from experiments.native_editor_v1 import pcb_multi_route
+        self.assertIn('declares a net tie', pcb_multi_route.routing_capacity_hold(sexpr.parse(raw),'Auto-route selected net'))
+        for bad in (raw.replace('1,2,3','1,2'),raw.replace('1,2,3','1,2,2'),
+                    raw.replace(bar(4,0),''),raw.replace('(fill yes)','(fill no)'),
+                    raw.replace('xy 0.25','xy 0.3'),raw.replace('xy 0.25','xy 0.299999'),
+                    raw.replace('(width 0)','(width 0.1)'),raw.replace(uid(4),uid(2)),
+                    raw.replace('smd rect','smd oval'),raw.replace('7 9 90','7 9 45'),
+                    raw.replace('7 9 90)','7 9 90)(private_layers "B.Cu")'),
+                    raw.replace('(fill yes)(layer "B.Cu")','(fill yes)(layer "F.Cu")'),
+                    raw.replace('xy 0.75 0.2','xy 0.5 0.2'),
+                    raw.replace('1 0 90','1 0 0')):
+            with self.subTest(change=bad[-110:]):
+                self.assertIn('does not prove a bridge',select(bad)[0])
+
     def test_dc_refuses_series_model_when_via_lands_bypass_a_detour(self):
         land = lambda i,x: (f'(footprint "L" (layer "F.Cu")(at {x} 0)(property "Reference" "J{i}")'
                             f'(uuid "{uid(i)}")(pad "1" smd rect(size 0.4 0.4)(at 0 0)(layers "F.Cu")'

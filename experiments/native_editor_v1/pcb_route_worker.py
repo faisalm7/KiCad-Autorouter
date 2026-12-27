@@ -1976,6 +1976,8 @@ def _path_review(tree, selected, peer, limit_nm, selected_id, dc, *, parallel=Fa
             raise REFUSE('Use Net details. This check needs straight tracks and ordinary through vias.')
         lines = [multi._straight_track(t,layers) for t in tracks]
         if dc is not None:
+            if any(sexpr.children(fp,'net_tie_pad_groups') for fp,_,_ in pads):
+                raise REFUSE('This path reaches a net tie. Inspect the tie pad and check connected loads before estimating drop.')
             if vias:
                 if distribution:
                     raise REFUSE('For several loads, choose a tree on one layer without vias.')
@@ -4140,6 +4142,183 @@ def linked_drawing(tree, reading, selected, owners, *, focus=None):
     return source+' → '+', '.join(values)+offset+caveat, details
 
 
+def _tie_neighbors(tree, fp, nets, codes):
+    """Show local terminal assignments beside a drawn jumper, without tracing through a device."""
+    from autorouter.schematic_classes import _properties
+    feet = sexpr.children(tree,'footprint')
+    census = Counter(name.casefold() for owner in feet for name in _inspection_references(owner))
+    selected = {name:pin for pin,name in nets.items()}
+    # High fanout rails would put unrelated supply capacitors ahead
+    # of the signal pins a user is trying to follow.
+    population = Counter()
+    rows, by_remote = [], defaultdict(list)
+    for owner in feet:
+        if owner is fp:
+            continue
+        pads = sexpr.children(owner,'pad')
+        affected = [(p,net) for p in pads if (net := _net_assignment(p,codes)[0]) in selected]
+        population.update(net for _,net in affected)
+        if not affected or sexpr.children(owner,'net_tie_pad_groups'):
+            continue
+        ref = _footprint_reference(owner)
+        if (not ref or not re.fullmatch(r'[A-Za-z]{1,6}[0-9]{1,6}',ref) or census[ref.casefold()]!=1
+                or any(sexpr.children(owner,key) for key in ('variant','dnp'))
+                or 'dnp' in sexpr.one(owner,'attr',[])):
+            continue
+        numbers = [sexpr.unquote(p[1]) for p in pads]
+        if len(set(n.casefold() for n in numbers))!=len(pads):
+            continue
+        if (len(pads)==2 and len(affected)==1 and set(numbers)=={'1','2'}
+                and all(sexpr.one(p,'pintype')==['pintype','"passive"'] for p in pads)):
+            pad,near = affected[0]
+            other = pads[1] if pad is pads[0] else pads[0]
+            far = _net_assignment(other,codes)[0]
+            mark = _properties(owner).get('Value','')
+            if (not far or not far.isprintable() or len(far)>50 or not mark or not mark.isprintable()
+                    or len(mark)>32 or '${' in mark):
+                continue
+            by_remote[far].append((near,ref))
+            text = (f'{near} · {ref}.{sexpr.unquote(pad[1])} · marked “{mark}” · '
+                    f'{ref}.{sexpr.unquote(other[1])} on {far}')
+            rows.append((near,text))
+        else:
+            for pad,near in affected:
+                number = sexpr.unquote(pad[1])
+                kind = sexpr.one(pad,'pintype')
+                if (not re.fullmatch(r'[A-Za-z0-9]{1,8}',number) or not kind
+                        or pcb._value(pad,'pintype') not in ('input','output','bidirectional','power_in','power_out')):
+                    continue
+                label = pcb._value(pad,'pinfunction') if sexpr.one(pad,'pinfunction') else ''
+                if label and label.isprintable() and len(label)<=40:
+                    rows.append((near,f'{near} · {ref}.{number} ({label})'))
+    nearby = [text for near,text in sorted(rows,key=lambda r:(population[r[0]],selected[r[0]],r[1]))
+              if population[near]<=4]
+    if not nearby:
+        return []
+    common = []
+    for far,legs in sorted(by_remote.items()):
+        if len(legs)==2:
+            (u,a),(v,b) = sorted(legs)
+            if u!=v and max(population[u],population[v])<=4:
+                common.append(f'Check {a} and {b}. Their other pads share {far}.')
+    return ['Nearby PCB assignments · selected examples from nets with up to four other pads.',
+            *common[:2], *nearby[:10],
+            'Pin labels and markings only. Verify fitted parts and wiring. No conduction through parts inferred.']
+
+
+
+def _tie_bridges(tree, fp, selected, codes):
+    """Positive witnesses only. A KiCad tie group alone never proves contact.
+
+    Work in footprint coordinates, as in fixed_net_tie. Pad angles on
+    the board are absolute. Subtract the parent angle once. Both the pad
+    positions and fp_poly points already include the flip of a rear part.
+    """
+    from . import pcb_multi_route as multi
+    multi._verified_stack(tree, {'20241229','20250513','20260206'})
+    ref, = _inspection_references(fp)
+    face = pcb._value(fp,'layer')
+    group = sexpr.one(fp,'net_tie_pad_groups')
+    pads = sexpr.children(fp,'pad')
+    if (face not in ('F.Cu','B.Cu') or len(group)!=2 or not 2<=len(pads)<=3
+            or not re.fullmatch(r'[A-Za-z]{1,6}[0-9]{1,6}',ref)
+            or sum(name.casefold()==ref.casefold() for f in sexpr.children(tree,'footprint')
+                   for name in _inspection_references(f))!=1
+            # KiCad omits graphics on a footprint's private layers from plots.
+            or any(sexpr.children(fp,k) for k in ('zone','variant','private_layers','dnp'))
+            or 'dnp' in sexpr.one(fp,'attr',[])
+            or sexpr.children(tree,'variants') or sexpr.children(tree,'variant')):
+        raise ValueError
+    numbers = sexpr.unquote(group[1]).split(',')
+    if (len(numbers)!=len(pads) or len(set(numbers))!=len(numbers)
+            or not all(re.fullmatch(r'[1-9][0-9]{0,3}',n) for n in numbers)):
+        raise ValueError
+
+    def rotation(node):
+        at = sexpr.one(node,'at')
+        if len(at) not in (3,4):
+            raise ValueError
+        angle = _nm(at[3]) if len(at)==4 else 0
+        if angle % 90_000_000:
+            raise ValueError
+        return angle % 180_000_000
+
+    # Doubled integer coordinates retain half-unit edges. Keep a margin
+    # for KiCad's rounding of dimensions to internal units.
+    def overlaps(a,b):
+        return all(min(a[k+2],b[k+2])-max(a[k],b[k]) > 4 for k in (0,1))
+
+    focus = None
+    boxes, nets, owners = {}, {}, [fp,*pads]
+    for pad in pads:
+        if (pad[2:4]!=['smd','rect'] or sexpr.one(pad,'layers')!=['layers',f'"{face}"',f'"{face[0]}.Mask"']
+                or any(not isinstance(f,list) or not f or f[0] not in {
+                    'at','size','layers','net','pinfunction','pintype','uuid','thermal_bridge_angle'} for f in pad[4:])):
+            raise ValueError
+        n = sexpr.unquote(pad[1])
+        net = _net_assignment(pad,codes)[0]
+        if (n not in numbers or n in boxes or not net or not net.isprintable() or len(net)>64
+                or net in nets.values() or len(sexpr.one(pad,'size'))!=3):
+            raise ValueError
+        nets[n] = net
+        if pcb._value(pad,'uuid')==selected:
+            focus = n
+        x,y = _xy(sexpr.one(pad,'at'))
+        w,h = _xy(sexpr.one(pad,'size'))
+        if min(w,h)<=0:
+            raise ValueError
+        if rotation(pad)!=rotation(fp):
+            w,h = h,w
+        box = (2*x-w,2*y-h,2*x+w,2*y+h)
+        if any(all(min(box[i+2],b[i+2]) >= max(box[i],b[i]) for i in (0,1)) for b in boxes.values()):
+            raise ValueError
+        boxes[n] = box
+
+    from autorouter.thermal_geometry import edges
+    pairs = []
+    for row in fp[2:]:
+        if not isinstance(row,list) or row[0] in ('pad','layer') or not sexpr.one(row,'layer'):
+            continue
+        if not pcb._value(row,'layer').endswith('.Cu'):
+            continue
+        if (row[0]!='fp_poly' or pcb._value(row,'layer')!=face or sexpr.one(row,'fill')!=['fill','yes']
+                or sexpr.one(row,'stroke')!=['stroke',['width','0'],['type','solid']]
+                or any(not isinstance(k,list) or k[0] not in ('pts','stroke','fill','layer','uuid') for k in row[1:])):
+            raise ValueError
+        pts = sexpr.one(row,'pts')[1:]
+        if len(pts)!=4 or any(p[0]!='xy' or len(p)!=3 for p in pts):
+            raise ValueError
+        vertices = [_xy(p) for p in pts]
+        xs,ys = zip(*vertices)
+        if (len(set(vertices))!=4 or len(set(xs))!=2 or len(set(ys))!=2
+                or any(a!=x and b!=y for (a,b),(x,y) in edges(vertices))):
+            raise ValueError
+        bridge = (2*min(xs),2*min(ys),2*max(xs),2*max(ys))
+        left,right = sorted(n for n,b in boxes.items() if overlaps(bridge,b))
+        if len(pairs)>=len(numbers)-1:
+            raise ValueError
+        owners.append(row)
+        pairs.append((left,right))
+    if (not focus or len(set(pairs))!=len(numbers)-1 or len(pairs)!=len(set(pairs))
+            or set(chain.from_iterable(pairs))!=set(numbers)):
+        raise ValueError
+    counts = Counter(sexpr.unquote(row[1]).casefold() for row in _walk(tree)
+                     if len(row)==2 and row[0]=='uuid' and isinstance(row[1],str))
+    for item in owners:
+        uid = pcb._value(item,'uuid')
+        if not validation.UUID.fullmatch(uid) or not uuid.UUID(uid).int or counts[uid.casefold()]!=1:
+            raise ValueError
+    peers = [f'{ref}.{n} ({nets[n]})' for n in numbers if n!=focus]
+    title = f'{ref}.{focus} · joined by drawn copper on {face} to ' + ' and '.join(peers) + '.'
+    try:
+        neighbors = _tie_neighbors(tree, fp, nets, codes)
+    except (ValueError, LookupError, TypeError, AttributeError, RecursionError):
+        neighbors = ['Check nearby pad assignments in KiCad.']
+    return [title, *[f'{ref}.{a} · {nets[a]} ↔ {ref}.{b} · {nets[b]}' for a,b in pairs],
+            'Filled copper overlaps both pad interiors in each pair. Net measurements stay separate. '
+            'Check for cut links and solder changes on the actual assembly.', *neighbors]
+
+
 def local_net_pad_findings(tree, reading, *, selected_id=None, sheet_context=None, highlights=None, compare_snapshot=None,
                            pullups=None, supply_reply=None, project_fill=False, fill_reply=None):
     """Display the captured pad labels locally, without adding fields to the shared geometry result."""
@@ -4293,6 +4472,16 @@ def local_net_pad_findings(tree, reading, *, selected_id=None, sheet_context=Non
                     highlights.append(pair[-2] + ' between oppositely labelled paths. See endpoint details.')
             except (ValueError, TypeError, AttributeError, KeyError, IndexError):
                 findings.append('Check both pin labels and copper paths in KiCad before comparing lengths.')
+        for fp,pad,_ in pads:
+            if sexpr.children(fp,'net_tie_pad_groups') and pcb._value(pad,'uuid')==selected_id:
+                try:
+                    tie = _tie_bridges(tree,fp,selected_id,codes)
+                except (ValueError, IndexError, KeyError, AttributeError, TypeError):
+                    tie = ['Net tie selected. Check the copper in KiCad. A pad group alone does not prove a bridge.']
+                findings[:0] = tie
+                if highlights is not None:
+                    highlights.insert(0,tie[0])
+                break
     return findings
 
 

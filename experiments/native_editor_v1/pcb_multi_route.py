@@ -450,7 +450,7 @@ def routing_capacity_hold(board, command, *, custom_rules=False, open_count=None
     if arcs:
         return 'Auto-route cannot yet protect curved tracks. Keep them in place and review the route in KiCad.'
     if any(sx.children(fp,'net_tie_pad_groups') for fp in footprints):
-        return 'A footprint joins nets intentionally. Auto-route cannot protect that bridge here. Check the net tie in KiCad.'
+        return 'A footprint declares a net tie. Auto-route cannot protect its copper here. Select a tie pad and inspect the net in KiCad.'
     try:
         codes = route._net_codes(board)
         names = [route._net_assignment(p,codes)[0] for p in pads]
