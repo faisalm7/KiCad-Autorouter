@@ -1,0 +1,52 @@
+{
+  "admission": {
+    "False": "Saved schematic comparison unavailable. Check the sheets in KiCad.",
+    "True": "Saved schematic comparison unavailable. Check the sheets in KiCad.",
+    "header": "J100"
+  },
+  "board_sha256": "ddff0765d22649fdeee8e3e1b830d6e88b705dda1f31f4a63026e788d337f42d",
+  "controls": "Controlled current-format assistant job retained case and checked changed pad labels. Wrong component, wrong object, ambiguous numbers, repeated identity, variants, net ties and nonlocal commands refused. No model use.",
+  "design": "PicoBerry. See SOURCE_LEDGER.md. Unmodified KiCad 6 original. Offline pad census and independent net table read. No loaded editor capture of this design.",
+  "limits": "No schematic agreement, physical continuity, current rating, polarity or hookup approval. No new installed verification.",
+  "observations": {
+    "answer": [
+      "All 4 requested pad labels match on J100. PCB only. Check routing, schematic, mating face and voltages separately.",
+      [
+        "J100.1 \u00b7 requested +3V3 \u00b7 PCB +3V3 \u00b7 also on MOD100.78",
+        "J100.2 \u00b7 requested +5V \u00b7 PCB +5V \u00b7 also on MOD100.77",
+        "J100.4 \u00b7 requested +5V \u00b7 PCB +5V \u00b7 also on MOD100.77",
+        "J100.6 \u00b7 requested GND \u00b7 PCB GND \u00b7 also on MOD100.1",
+        "Shared net names do not prove routed connections or electrical compatibility."
+      ]
+    ],
+    "control": [
+      "2 of 4 differ. J100.1 \u00b7 requested +5V \u00b7 PCB +3V3 \u00b7 also on MOD100.78 PCB only. Check routing, schematic, mating face and voltages separately.",
+      [
+        "J100.1 \u00b7 requested +5V \u00b7 PCB +3V3 \u00b7 also on MOD100.78",
+        "J100.2 \u00b7 requested +3V3 \u00b7 PCB +5V \u00b7 also on MOD100.77",
+        "J100.4 \u00b7 requested +5V \u00b7 PCB +5V \u00b7 also on MOD100.77",
+        "J100.6 \u00b7 requested GND \u00b7 PCB GND \u00b7 also on MOD100.1",
+        "Shared net names do not prove routed connections or electrical compatibility."
+      ]
+    ],
+    "seconds_with_independent_lookup": 0.021972750007989816,
+    "unchanged": true
+  },
+  "proof": {
+    "final.log": "5036c3e29c0895d0e70677c086d1e68923a178804ad88af8c980b954c770b32e",
+    "format.log": "5658f6a0a3416aae6a06a588669908aea4c6a8a8a5126e4a3e033a4fe1965c98",
+    "original.json": "1b7f0c6102a5ba206b80e7885caaf2ec0d88c950e4026c817dcefd02fd1ce7aa",
+    "scope.txt": "e6fa6febfcb862e2fa9bf57541705f78fd0bcddda5e4448f005c9de532176af5",
+    "source.json": "9dd6ba725eb06316092963944fddcbd6079a7ef108a03128d7f730a576ba373f",
+    "verify.json": "8e82a2e3c54d5e8e77c37970e91174eaafec0aa6f64740b70206b714ca396d9a",
+    "verify.py": "ce6cf9a161a6a4edde7d1ea9a756f4aa9f853eaa67b4a32161f8c8eccda6373d"
+  },
+  "reason": "The older table reader requires a single sheet. This import has three child sheets and a three-unit CM4. The normal selected-item reader also requires a current KiCad UUID rather than legacy timestamps.",
+  "scope": "One previously unstudied development design by mfolejewski: PicoBerry V1.0 Git 7f8d14e0c0da93227eda796af35f44f27c0b0bfa. Local read-only use under author-declared CERN OHL v1.2. No modification, publication or production. No other design if refused. Can the saved-project reader trace the header supply contacts across the imported source and PCB? Exercise scope: compare physical header pins 1, 2, 4 and 6 with the source assignments and one peer on the carrier, preserve actual spelling. No polarity inference or safe hookup claim. Determine admission and distinguish a confirmed link from a pad label. If the importer prevents this, identify the first structural cause and solve a reusable limitation where bounded. No component insertion or inference. Preserve original files. No CAD execution until preflight.",
+  "separate_failure": {
+    "cause": "macOS swprintf failed with errno 92 on the non-ASCII width string in C locale and succeeded under UTF-8. Moved Unicode outside formatting or used plain text. Native retest pending.",
+    "log_sha256": "e3c110793035de0166c2c5240628960b1c65d931b7b7cd9ac97a1f057a201837",
+    "test": "move_summary_test.cpp line 802. Original multi-condition width message assertion failed. Preserved, now separated for diagnosis."
+  },
+  "source": "28a57799601e3b83f306212bc0f7703aeba700b0"
+}

@@ -1,5 +1,7 @@
 # Source and provenance ledger
 
+[PicoBerry](https://github.com/mfolejewski/PicoBerry/tree/7f8d14e0c0da93227eda796af35f44f27c0b0bfa) · mfolejewski, [CERN OHL v1.2](https://github.com/mfolejewski/PicoBerry/blob/7f8d14e0c0da93227eda796af35f44f27c0b0bfa/readme.md#license). Pinned original KiCad project and licence retained locally. Read-only development case. No CAD or library redistribution.
+
 [Raspberry Pi · Hardware design with RP2350, RP-008280-DS-2](https://pip-assets.raspberrypi.com/categories/1214-rp2350/documents/RP-008280-DS-2-hardware-design-with-rp2350.pdf#page=16) · §5.1 and Fig. 11. Use 27 Ω nominal series parts near the processor as the documented RP2350 example. Do not copy reference-board widths or infer compliance on another stack.
 
 [RP2350 GPIO expansion card](https://github.com/semitov/rp2350-gpio-card/tree/a733cbcb5b924b33fcc6adf22600dcbf5ec35a88/pcba_regular) · Tan Siret Akıncı. [OSHW IT000024](https://certification.oshwa.org/it000024.html), [CC BY 4.0](https://creativecommons.org/licenses/by/4.0/). Pinned original project for local measurements only. [TI SLLA414A](https://www.ti.com/lit/an/slla414a/slla414a.pdf#page=8) discusses reference transitions. No design-specific distance inferred.

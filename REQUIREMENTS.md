@@ -1,5 +1,7 @@
 # Requirements and release gates
 
+[PCB pin comparison](evidence/native-cm4-header-001.json) · Bind numbered contacts to the selected package and current PCB revision. Preserve exact label case. Never treat shared labels as proof of physical continuity or schematic agreement.
+
 [Open-sheet connector checks](evidence/native-live-connector-001.json) · Separate unsaved schematic changes from last-saved PCB labels. Hold on ambiguous ownership, unreadable boards or conflicting names. Include the current ERC report.
 
 [Power review](evidence/native-power-overview-001.json) · Start without a selection. Keep no-connect, shared return and output warnings, unresolved packages and unspecified roles distinct. A changed linked pad invalidates board guidance without erasing the schematic finding. [Project intake](evidence/native-project-first-001.json) · Keep incomplete coverage explicit, including unnumbered through-hole pads and no-connect groups. Do not treat empty assignments as a shared net. [Manufacturer fields](evidence/native-assembly-columns-001.json) · Distinguish blank and conflicting aliases. Never select a part from these labels. Stop contradictory MPN declarations across schematic and PCB in readback.
