@@ -525,6 +525,37 @@ inline std::string ReadResult( const wxString& aName, wxFileOffset aLimit )
     return data;
 }
 
+// The original window can close during startup. Only the supervisor confirms
+// the handoff. A matching status reveals the ordinary controls, never an approval.
+inline std::optional<bool> SavedCopyReady( const std::filesystem::path& session, const std::string& ids )
+{
+    namespace fs = std::filesystem;
+    const auto child = session.filename().string();
+    if( ids.size() != 64 || child.size() != 32 || ids.substr( 0, 32 ) == child
+        || ids.find_first_not_of( "0123456789abcdef" ) != std::string::npos
+        || child.find_first_not_of( "0123456789abcdef" ) != std::string::npos )
+        return false;
+    try
+    {
+        const auto parent = session.parent_path() / ids.substr( 0, 32 );
+        PROJECT_COPY::FD dir( open( parent.c_str(), O_RDONLY | O_DIRECTORY | O_NOFOLLOW | O_CLOEXEC ) );
+        struct stat info{};
+        if( dir.fd < 0 || fstat( dir.fd, &info ) || info.st_uid != getuid() || ( info.st_mode & 077 )
+            || fs::symlink_status( session / "validation-channel" ).type() != fs::file_type::regular )
+            return false;
+        const char* name = "open-saved-copy-status.json";
+        if( fstatat( dir.fd, name, &info, AT_SYMLINK_NOFOLLOW ) )
+        {
+            if( errno == ENOENT ) return std::nullopt;
+            return false;
+        }
+        const auto reply = nlohmann::json::parse( PROJECT_COPY::Read( dir.fd, name, 2048 ) );
+        return reply.size() == 3 && reply.at( "id" ) == ids.substr( 32 )
+               && reply.at( "status" ) == "opened" && reply.at( "session" ) == child;
+    }
+    catch( const std::exception& ) { return false; }
+}
+
 // A stopped local inspection may restore the original typed question only.
 // The expanded worker command, selection and past result are never editable drafts.
 struct INSPECTION_DRAFT
@@ -1654,9 +1685,19 @@ public:
                     guidance = wxS( "Reopen the saved project to read its schematic footprint assignments." );
                 }
             }
-            const bool savedCopy = wxGetEnv( wxS( "COPPERPATH_NATIVE_VIEWING_SAVED_COPY" ), nullptr );
-            m_thread->SetIntroduction( savedCopy ? wxS( "Continue in your saved copy" ) : wxS( "Work on the open board" ),
-                    savedCopy ? wxS( "Your original window keeps its conversation and Undo history. " ) + guidance : guidance );
+            wxString ids;
+            if( wxGetEnv( wxS( "COPPERPATH_NATIVE_VIEWING_SAVED_COPY" ), &ids ) )
+            {
+                m_openingCopy = ids.ToStdString( wxConvUTF8 );
+                m_openingGuidance = guidance;
+                m_enabled = false;
+                m_savedCopyDeadline = std::chrono::steady_clock::now() + std::chrono::seconds( 48 );
+                m_thread->SetIntroduction( wxS( "Checking this saved PCB…" ),
+                        wxS( "Copperpath is matching the saved files to this editor. Your original design stays separate." ) );
+                CheckSavedCopy();
+            }
+            else
+                m_thread->SetIntroduction( wxS( "Work on the open board" ), guidance );
         }
         if( !m_pcbLabel && !IsSchematic() && m_enabled )
             m_thread->SetIntroduction( wxS( "Move a selected component" ), SelectionGuidance() );
@@ -1958,9 +1999,11 @@ public:
         catch( const std::exception& ) { ShowEntryNotice( wxS( "KiCad could not read this board. Finish the active editor command and try again." ) ); }
     }
 
+    bool CanCheckBoard() const { return m_enabled && IsEnabled() && !m_pid && !IsSchematic(); }
+
     void ReviewFabrication()
     {
-        if( m_enabled && IsEnabled() && !m_pid && !IsSchematic() )
+        if( CanCheckBoard() )
             Begin( wxString::FromUTF8( PCB_FABRICATION ) );
     }
 
@@ -2239,8 +2282,28 @@ public:
                 : wxS( "The check ran out of time. Use Edit request for a fresh check." );
     }
 
+    void CheckSavedCopy()
+    {
+        const auto now = std::chrono::steady_clock::now();
+        if( !m_openingCopy || now < m_nextSavedCopyCheck ) return;
+        m_nextSavedCopyCheck = now + std::chrono::seconds( 1 );
+        const auto ready = SavedCopyReady( m_session.ToStdString( wxConvUTF8 ), *m_openingCopy );
+        if( !ready.has_value() && now < m_savedCopyDeadline ) return;
+        m_openingCopy.reset();
+        m_enabled = now < m_savedCopyDeadline && ready.value_or( false );
+        if( m_enabled )
+            m_thread->SetIntroduction( wxS( "Continue in your saved copy" ),
+                    wxS( "This PCB has its own Undo history. " ) + m_openingGuidance );
+        else
+            m_thread->SetIntroduction( wxS( "This copy couldn’t be verified" ),
+                    wxS( "Copperpath checks are off in this window. Save any changes separately before closing it. "
+                         "Then choose the saved PCB in Copperpath to check it again." ) );
+        UpdateComposer();
+    }
+
     void CheckDeadline()
     {
+        if( m_openingCopy ) CheckSavedCopy();
         if( m_padReading && !m_pid && !m_inPadProperties && !m_padReading->text.heading.empty() && IsShownOnScreen()
             && std::chrono::steady_clock::now() >= m_nextPadCheck )
         {
@@ -2352,6 +2415,7 @@ public:
 
     void RulesChanged()
     {
+        m_openingCopy.reset();
         RetireResistorReading();
         m_checkedIndicatorTurn = 0;
         m_refusalTurn = 0;
@@ -7174,6 +7238,8 @@ private:
     std::chrono::steady_clock::time_point m_nextPadCheck{};
     std::unique_ptr<PROJECT_COPY::FD> m_padHandoffJob;
     CONVERSATION_VIEW::ID m_padHandoffTurn = 0;
+    std::optional<std::string> m_openingCopy;
+    wxString m_openingGuidance;
     std::chrono::steady_clock::time_point m_savedCopyDeadline{}, m_nextSavedCopyCheck{};
     std::chrono::steady_clock::time_point m_padHandoffDeadline{};
     CONVERSATION_VIEW::ID m_refusalTurn = 0;

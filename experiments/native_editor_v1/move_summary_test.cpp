@@ -962,6 +962,44 @@ static void CheckNominalRevision()
     }
 }
 
+static void CheckSavedCopyStatus()
+{
+    namespace fs = std::filesystem;
+    const auto root = fs::canonical( fs::temp_directory_path() )
+                    / ( "copperpath-saved-" + std::to_string( std::chrono::steady_clock::now().time_since_epoch().count() ) );
+    const std::string original( 32, 'a' ), request( 32, 'b' ), child( 32, 'c' );
+    const auto session = root / child, parent = root / original;
+    assert( fs::create_directory( root ) && mkdir( parent.c_str(), 0700 ) == 0 && mkdir( session.c_str(), 0700 ) == 0 );
+    const auto status = parent / "open-saved-copy-status.json", service = session / "validation-channel";
+    const auto read = [&](){ return SavedCopyReady( session, original + request ); };
+    assert( read() == false );
+    std::ofstream( service ) << "private";
+    assert( !read().has_value() );
+    const nlohmann::json valid = { { "id", request }, { "status", "opened" }, { "session", child } };
+    std::ofstream( status ) << valid;
+    assert( read() == true );
+    assert( SavedCopyReady( session, original + child ) == false );
+    assert( SavedCopyReady( session, child + request ) == false );
+    assert( SavedCopyReady( session, "../" + request ) == false );
+    for( auto field : { "id", "status", "session", "approval" } )
+    {
+        auto changed = valid;
+        changed[field] = "refused";
+        std::ofstream( status ) << changed;
+        assert( read() == false );
+    }
+    std::ofstream( status ) << "{";
+    assert( read() == false );
+    fs::remove( status );
+    fs::create_symlink( service, status );
+    assert( read() == false );
+    fs::remove( status );
+    fs::remove( service );
+    fs::remove( session );
+    fs::remove( parent );
+    fs::remove( root );
+}
+
 int main( int argc, char** argv )
 {
     {
@@ -1172,6 +1210,7 @@ int main( int argc, char** argv )
                        nlohmann::json::parse( request ).at( "request" ).get<std::string>(), request ) ? 0 : 1;
     }
     assert( argc == 1 );
+    CheckSavedCopyStatus();
     CheckProposedPlacementLimit();
     CheckSelectedRouteText();
     CheckBridgeReview();

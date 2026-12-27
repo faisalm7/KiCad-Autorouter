@@ -239,6 +239,8 @@ class SavedPcbHandoff(unittest.TestCase):
                 proc.pid = 7654
                 proc.poll.return_value = None
                 def starting(*args, **kwargs):
+                    self.assertEqual(kwargs['env']['COPPERPATH_NATIVE_VIEWING_SAVED_COPY'],
+                                     self.session.name+self.ticket['id'])
                     for ext in ('.kicad_pcb','.kicad_pro'):
                         (target.parent/('~'+target.with_suffix(ext).name+'.lck')).write_text('child')
                     return proc
@@ -331,8 +333,9 @@ class SavedPcbHandoff(unittest.TestCase):
 
     @unittest.skipUnless(sys.platform == 'darwin', 'Requires the native macOS sandbox')
     def test_child_policy_denies_writes_to_parent_and_both_projects(self):
-        receipt = self.session/'parent-receipt.json'
-        receipt.write_text('preserved')
+        receipt = self.session/'open-saved-copy-status.json'
+        reply = dict(id=self.ticket['id'],status='opened',session='b'*32)
+        entry.write_record(receipt, reply)
         original_sheet, _ = self.origin()
         blocked = [self.board,self.target,self.target.with_suffix('.kicad_pro'),receipt,self.board.parent/'unexpected',
                    original_sheet,original_sheet.with_suffix('.kicad_pro'),original_sheet.parent/'new-file']
@@ -343,6 +346,9 @@ class SavedPcbHandoff(unittest.TestCase):
 import errno,json,sys
 from pathlib import Path
 denied, permitted = json.loads(sys.argv[1])
+path = Path(denied[3])
+assert path.name == 'open-saved-copy-status.json'
+assert json.loads(path.read_bytes()) == dict(id='a'*32,status='opened',session='b'*32)
 for p in map(Path, denied):
     try:
         p.write_bytes(b'changed')

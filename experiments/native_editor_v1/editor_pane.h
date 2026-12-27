@@ -298,6 +298,9 @@ public:
             auto* footprints = new wxButton( this, wxID_ANY, wxS( "Auto-place…" ), wxDefaultPosition, wxDefaultSize, wxBU_EXACTFIT );
             footprints->SetToolTip( wxS( "Place new schematic parts, keep existing parts fixed or check their symbol links" ) );
             header->Add( footprints, 0, wxALIGN_CENTER_VERTICAL | wxLEFT, FromDIP( 6 ) );
+            footprints->Bind( wxEVT_UPDATE_UI, [this]( wxUpdateUIEvent& event ){
+                event.Enable( m_move && m_move->CanCheckBoard() );
+            } );
             footprints->Bind( wxEVT_BUTTON, [this]( wxCommandEvent& ){ if( m_move ) m_move->ReviewFootprints(); } );
         }
         if( !sheet && !netReader && aCapture )
@@ -306,6 +309,9 @@ public:
             outputs->SetName( wxS( "Outputs…" ) );
             outputs->SetToolTip( wxS( "Review fabrication drawings, drill files and the assembly BOM from this board and its saved schematic" ) );
             header->Add( outputs, 0, wxALIGN_CENTER_VERTICAL | wxLEFT, FromDIP( 4 ) );
+            outputs->Bind( wxEVT_UPDATE_UI, [this]( wxUpdateUIEvent& event ){
+                event.Enable( m_move && m_move->CanCheckBoard() );
+            } );
             outputs->Bind( wxEVT_BUTTON, [this]( wxCommandEvent& ){ if( m_move ) m_move->ReviewFabrication(); } );
         }
         if( sheet && !projectView && aCapture )

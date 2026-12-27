@@ -787,6 +787,7 @@ class _SavedPcb(NamedTuple):
     recheck: Callable[[bool], None]
     opened: Callable[[str], None]
     interrupted: Callable[[], None]
+    request_id: str
     original_sheet_folder: Optional[Path] = None
 
 
@@ -981,7 +982,8 @@ def _pcb_sheet_listener(session, board, source, proc, link, opening, *, saved_co
 
             target, expected = current_copy(False)
             start(target, expected_source=expected, _saved_pcb=_SavedPcb(
-                session, board.parent, current_copy, started, interrupted, original_sheet.parent if first_board else None))
+                session, board.parent, current_copy, started, interrupted, request_id,
+                original_sheet.parent if first_board else None))
         except (OSError, ValueError, LookupError, TypeError, RuntimeError, subprocess.SubprocessError) as error:
             if not answered:
                 reason = str(error) if isinstance(error, ValueError) else 'The protected saved copy could not be opened.'
@@ -1219,7 +1221,9 @@ def start(selection=None, *, snapshot=False, blank=False, controlled_replies=Non
         if saved_copy_enabled:
             env['COPPERPATH_NATIVE_SAVED_COPY_HANDOFF'] = '1'
         elif _saved_pcb is not None:
-            env['COPPERPATH_NATIVE_VIEWING_SAVED_COPY'] = '1'
+            # The child can read its parent's protected status. This is only
+            # a display correlation, never a job, credential or approval.
+            env['COPPERPATH_NATIVE_VIEWING_SAVED_COPY'] = _saved_pcb.parent_session.name + _saved_pcb.request_id
         env.update(COPPERPATH_NATIVE_OPEN_BOARD=str(document),COPPERPATH_NATIVE_INSPECT_SOURCE=str(document),
                    COPPERPATH_NATIVE_OPERATION='pcb.reference.translate')
     else:
