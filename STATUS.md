@@ -1,5 +1,7 @@
 # Current state
 
+[Paired inspection](evidence/native-parent-pin-001.json) · Fixed a source-level conflict between the PCB’s required locks and schematic inspection. Verified the launcher in controls. The new C++ lock and stale-report checks still need compilation and a real switch between editors.
+
 [Opening a matching pin](evidence/native-symbol-lookup-001.json) · Controlled pad comparison and focus took 0.55–0.62 s instead of 1.35–1.38 s on the saved filter. Same comparison and pin identity. Fresh KiCad and installed timing are outstanding.
 
 [Carry a pin across editors](evidence/native-pad-conversation-handoff-001.json) · Controlled local inspection of the saved filter linked U2.8 to the declared regulator output and U2.6 to U2.7. No output was identified on GND. The new native editor modules still need compilation and an installed walkthrough.
