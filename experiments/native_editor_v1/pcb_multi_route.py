@@ -976,7 +976,43 @@ def _compact_turns(axis, fixed, width):
     return sorted(turns)
 
 
-def _grid_path(source, target, obstacles, bounds, net, endpoints, width, budget, *, interior=None, avoid=()):
+def _diagonal_channel(source, target, walls, width, budget):
+    """Recover a missed gap without moving either centre or approximating a wall.
+
+    Two parallel sloped tracks can leave room for a diagonal but no axial
+    path on the search grid. Try the two ordinary end escapes and one
+    centred transition. No same-net wall exemption, even at an exit.
+    """
+    dx, dy = target[0] - source[0], target[1] - source[1]
+    run = min(abs(dx), abs(dy))
+    if run < width:
+        return None
+    direct = route._direct_path(source, target)
+    candidates = [direct]
+    spare = abs(abs(dx) - abs(dy))
+    if spare:
+        if spare < width:
+            return None  # Do not create a short stub to absorb rounding.
+        candidates.append(route._direct_path(target, source)[::-1])
+        if spare >= 2 * width:
+            axis = int(abs(dy) > abs(dx))
+            step = 1 if target[axis] > source[axis] else -1
+            first, last = list(source), list(target)
+            first[axis] += step * (spare // 2)
+            last[axis] -= step * (spare - spare // 2)
+            candidates.append([source, tuple(first), tuple(last), target])
+    for path in candidates:
+        if budget.paths >= MAX_PATHS or budget.visits + len(path) - 1 > MAX_VISITS:
+            break
+        budget.check()
+        budget.paths += 1
+        budget.visits += len(path) - 1
+        if not any(ob.blocks(p, q) for p, q in zip(path, path[1:]) for ob, _ in walls):
+            return path
+    return None
+
+
+def _grid_path(source, target, obstacles, bounds, net, endpoints, width, budget, *, interior=None, avoid=(), channel=False):
     """A* on neighboring free horizontal/vertical obstacle coordinates, with a bend cost."""
     if source == target:
         return None
@@ -1081,6 +1117,8 @@ def _grid_path(source, target, obstacles, bounds, net, endpoints, width, budget,
                 prev[neighbor] = state
                 dist[neighbor] = next_cost
                 heappush(queue, (next_cost + distance(nx, ny), next_cost, neighbor))
+    if channel and not queue:
+        return _diagonal_channel(source, target, walls, width, budget)
     return None
 
 
@@ -1569,7 +1607,13 @@ def _solve(geometry, ctx, current, *, check_alternative=None, budget=None, eligi
             first = not joins
             interior = [] if record_first and first else None
             avoid = first_corridor.get((net, a, b), ()) if first else ()
-            path = _grid_path(start, end, walls, bounds, net, {a, b}, width, budget, interior=interior, avoid=avoid)
+            # Only after an actual grid miss on one isolated pad pair. This
+            # never changes an existing route or competes with other joins.
+            channel = (total == 1 and not ctx.get('allow_vias') and len(original[net]) == 2
+                       and all(len(g) == 1 for g in original[net])
+                       and objects[a].kind == objects[b].kind == 'pad')
+            path = _grid_path(start, end, walls, bounds, net, {a, b}, width, budget,
+                              interior=interior, avoid=avoid, channel=channel)
             if not path or len(tracks) + len(path) - 1 > MAX_SEGMENTS:
                 failed.add((net, a, b))
                 continue

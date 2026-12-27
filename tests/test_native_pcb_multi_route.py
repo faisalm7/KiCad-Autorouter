@@ -1603,6 +1603,65 @@ class CombinedRouteTest(unittest.TestCase):
             self.assertTrue(wall.blocks((-4, -3), (-8, -6)))
             self.assertFalse(wall.blocks((-4, -4), (-8, -6)))
 
+    def test_diagonal_lane_between_protected_traces_after_failed_grid(self):
+        coords = [(2,2),(8,8),(0.8,2.2),(7.8,9.2),(2.2,0.8),(9.2,7.8)]
+        for fp,(x,y) in zip(sexpr.children(self.board,'footprint'),coords):
+            sexpr.one(fp,'at')[1:] = [str(x), str(y)]
+        self.board.remove(sexpr.one(self.board,'segment'))
+        for i,net in enumerate(('B','Keep')):
+            (x,y),(u,v) = coords[2+i*2:4+i*2]
+            self.board.append(sexpr.parse(f'(segment(start {x} {y})(end {u} {v})(net "{net}")'
+                                          f'(width 0.2)(layer "F.Cu")(uuid "{uid(7+i)}"))'))
+        self.ctx['pad_groups']['B'] = [[uid(3),uid(4)]]
+        self.ctx.update(scope='selected_net', nets=['A'], selection=[uid(1)])
+        geom = self.geometry()
+        start, end = [(x*1000000, y*1000000) for x,y in coords[:2]]
+        args = (start,end,geom[3],geom[4],'A',{uid(1),uid(2)},geom[5])
+        self.assertIsNone(batch._grid_path(*args,batch.SearchBudget(lambda:True)))
+        segments, joins, groups, _, stats = batch._solve(geom,self.ctx,lambda:True)
+        self.assertEqual(len(segments),1)
+        self.assertEqual(stats['search_paths'],2)
+        self.assertEqual(joins,[('A',uid(1),uid(2))])
+        self.assertEqual(groups,self.ctx['pad_groups'] | {'A':[[uid(1),uid(2)]]})
+        proposed = batch._candidate(sexpr.dump(self.board).encode(),geom[0],segments)
+        self.assertEqual(batch.route.pcb._tree(proposed)[:-1],self.board)
+        self.assertEqual((segments[0]['start'],segments[0]['end']),(list(start),list(end)))
+        # A retained track across this lane must stop the shortcut, even on A.
+        for name in ('A','Keep'):
+            crossing = batch._track_wall((0,10000000),(10000000,0),400000,uid(9),name)
+            self.assertIsNone(batch._grid_path(start,end,[*geom[3],crossing],*args[3:],
+                              batch.SearchBudget(lambda:True),channel=True))
+        ring = ((4800000,4500000),(5100000,4700000),(5350000,5500000),(4700000,5200000))
+        area = batch.Obstacle((4600000,4400000,5450000,5600000),'rule','',area=(ring,100000))
+        self.assertIsNone(batch._diagonal_channel(start,end,[(area,[])],200000,
+                                                   batch.SearchBudget(lambda:True)))
+        budget = batch.SearchBudget(lambda:False)
+        with self.assertRaisesRegex(batch.REFUSE,'cancelled'):
+            batch._grid_path(*args,budget,channel=True)
+        budget = batch.SearchBudget(lambda:True)
+        budget.paths = batch.MAX_PATHS - 1
+        self.assertIsNone(batch._grid_path(*args,budget,channel=True))
+        self.assertEqual(budget.paths,batch.MAX_PATHS)
+
+    def test_offset_channel_requires_every_leg_and_charges_each_path(self):
+        def obstacle(x,y):
+            return (batch.Obstacle((x-5,y-5,x+5,y+5),'keep','Other'), [])
+        for sx,sy in ((1,1),(-1,1),(1,-1),(-1,-1)):
+            for swapped in [False,True]:
+                def pt(x,y):
+                    return (y*sy,x*sx) if swapped else (x*sx,y*sy)
+                a,b = pt(0,0),pt(121,60)
+                walls = [obstacle(*pt(25,25)),obstacle(*pt(95,34))]
+                budget = batch.SearchBudget(lambda:True)
+                self.assertEqual(batch._diagonal_channel(a,b,walls,10,budget),
+                                 [a,pt(30,0),pt(90,60),b])
+                self.assertEqual((budget.paths,budget.visits),(3,7))
+                walls.append(obstacle(*pt(60,30)))
+                self.assertIsNone(batch._diagonal_channel(a,b,walls,10,budget))
+                self.assertIsNone(batch._diagonal_channel(a,pt(61,60),[],10,budget))
+                budget.visits = batch.MAX_VISITS - 1
+                self.assertIsNone(batch._diagonal_channel(a,b,[],10,budget))
+
     def test_grid_can_reach_free_triangle_but_cannot_cross_or_retrace_a_diagonal(self):
         wall = batch._track_wall((0, 0), (100, 100), 5, uid(7), 'Keep')
         def path(a, b, net='A'):
