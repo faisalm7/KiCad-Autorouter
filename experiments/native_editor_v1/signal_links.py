@@ -517,19 +517,26 @@ def _supply_questions(nets, pins, parts, roles, trees):
                  'Run ERC and verify actual wiring before declaring drive.']
 
 
+def _unbound_contacts(index, parts, pins, trees, pages, filename, *, roles=None):
+    """Only one complete drawing with uniformly blank ownership, never a PCB link."""
+    if (not parts or len(trees)!=1 or len(pages)!=1 or not set(parts)==set(pins)==set(index['unresolved'])
+            or index['project_issues']!={r:'' for r in parts}):
+        return False
+    members = {r:dict(path='/'+row[2],file=filename,sheet='/') for r,row in parts.items()}
+    if not _unique_page_links(trees,pages,members):
+        return False
+    try:
+        _drawing_contacts(trees[filename],{r:v[0] for r,v in parts.items()},parts,pins,roles=roles)
+    except (ValueError, LookupError, TypeError, AttributeError, RecursionError):
+        return False
+    return True
+
+
 def _unbound_power(index, parts, pins, trees, pages, filename, origin):
     """Blank ownership across one complete drawing. Never infer a matching PCB from its references."""
     warning = 'Check schematic links before comparing the PCB. Saved project names are missing or different.'
     result = warning,[origin,'Open the original project in KiCad. Check symbol ownership, then run ERC.']
-    if (not parts or len(trees)!=1 or len(pages)!=1 or not set(parts)==set(pins)==set(index['unresolved'])
-            or index['project_issues']!={r:'' for r in parts}):
-        return result
-    members = {r:dict(path='/'+row[2],file=filename,sheet='/') for r,row in parts.items()}
-    if not _unique_page_links(trees,pages,members):
-        return result
-    try:
-        _drawing_contacts(trees[filename],{r:v[0] for r,v in parts.items()},parts,pins)
-    except (ValueError, LookupError, TypeError, AttributeError, RecursionError):
+    if not _unbound_contacts(index,parts,pins,trees,pages,filename):
         return result
     contacts = {r:{n:(label,kind) for n,(_,label,kind) in entry.items()} for r,entry in pins.items()}
     questions = _supply_questions(index['nets'],pins,parts,contacts.__getitem__,trees)
@@ -1800,7 +1807,7 @@ def _input_branches(index, parts, pins, trees):
     return {name:case for name,case in result.items() if case}
 
 
-def _drawing_contacts(tree, kinds, observations, terminals):
+def _drawing_contacts(tree, kinds, observations, terminals, *, roles=None):
     """Require a full agreement of embedded, placed and exported single-unit contacts."""
     if any(sx.children(tree, key) for key in ('variant', 'sheet', 'no_connect')):
         raise ValueError(UNAVAILABLE)
@@ -1820,6 +1827,8 @@ def _drawing_contacts(tree, kinds, observations, terminals):
                 or sx.one(symbol, 'body_style') not in (None,['body_style','1'])
                 or any(sx.one(pin, 'alternate') for pin in sx.children(symbol,'pin'))):
             raise ValueError(UNAVAILABLE)
+        if roles is not None and (sx.children(symbol,'variant') or sx.children(symbol,'convert')):
+            raise ValueError(UNAVAILABLE)
         units = hierarchy._definition(embedded[key], drawing_only=True)['units']
         contacts = terminals[ref]
         placed = [sx.unquote(row[1]) for row in sx.children(symbol, 'pin')]
@@ -1830,6 +1839,10 @@ def _drawing_contacts(tree, kinds, observations, terminals):
                 number = sx.unquote(sx.one(pin, 'number')[1])
                 name = sx.unquote(sx.one(pin, 'name')[1])
                 _, function, kind = contacts[number]
+                if roles is not None:
+                    if not name.isprintable() or len(name)>64 or number in roles.setdefault(ref,{}):
+                        raise ValueError(UNAVAILABLE)
+                    roles[ref][number] = name,kind
                 if pin[1] != kind or function not in (name, name + '_' + number) and not (
                         name in ('', '~') and not function):
                     raise ValueError(UNAVAILABLE)

@@ -598,7 +598,11 @@ inline std::string SheetNetworkQuery( const std::string& request )
         static const std::regex cable(
                 "compare (?:the )?pinouts (?:of )?"
                 "[a-z]{1,6}[0-9]{1,6} (?:and|with|vs) [a-z]{1,6}[0-9]{1,6}[?]?", std::regex::icase );
-        if( ContactQuestion( request ) || std::regex_match( request, cable ) ) return "connector " + request;
+        static const std::regex terminals(
+                "(?:check|verify|compare) (?:the )?(?:pinout (?:of |for )?)?[a-z]{1,6}[0-9]{1,6} "
+                "(?:against|for) (?:pin )?[0-9]+(?: +to +| *->).+", std::regex::icase );
+        if( ContactQuestion( request ) || std::regex_match( request, cable )
+            || std::regex_match( request, terminals ) ) return "connector " + request;
     }
     if( text.starts_with( "what is the gain " ) ) text.erase( 0, 12 );
     for( std::string_view prefix : { "estimate ", "calculate " } )

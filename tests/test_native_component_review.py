@@ -720,6 +720,7 @@ class ComponentReview(unittest.TestCase):
         title, details = review_map(ordinary)
         self.assertIn('Verify cable.', title)
         self.assertIn('X8.2 → A5.3 (VDD) · A', details)
+        self.assertIn('Check X8 against 2 to A5.3, 1 to A5.1',details)
         self.assertIn('R7 (4K7) between X8.2 and X8.3', details)
         self.assertNotIn('DS18B20', details)
         specific = interface(True)

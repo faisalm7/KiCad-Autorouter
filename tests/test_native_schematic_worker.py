@@ -211,6 +211,72 @@ class WorkerTests(unittest.TestCase):
         self.assertIn('x' * available,full['details'])
         self.assertIn('Project-ignored ERC checks',full['details'])
 
+    def test_header_to_part_assignments_never_resolve_power_drive_or_board_ownership(self):
+        from experiments.native_editor_v1 import wire_review
+        contacts = [('Tx','Pin_1','passive'), ('Rx','Pin_2','passive')]
+        sheet, raw, data = self.application_sheet([
+            ('J7','Connector:Conn_01x02_Pin','Port',contacts,'Demo:Port'),
+            ('U4','Interface:Link','Link',[('Rx','IN','input'),('Tx','OUT','output')],'Demo:Link')])
+        report = export_erc()
+        spec = 'Verify J7 against pin 1 to U4.2, 2 to U4.1'
+
+        def ask(query=spec, captured=raw, links=data):
+            return worker.sheet_diagnosis(sheet,captured,links,json.dumps(report).encode(),
+                                          connector=wire_review._saved_question(query),locate=True)
+
+        answer = ask()
+        self.assertIn('assignments agree (2)',answer['summary'])
+        self.assertIn('J7.1 to U4.2 (OUT · output)',answer['details'])
+        self.assertIn('Example inherited finding',answer['details'])
+        self.assertIn('Project-ignored ERC checks',answer['details'])
+        self.assertNotIn('locations',answer)
+        swap = ask('Check J7 against 1 -> U4.1, 2 -> U4.2')
+        self.assertIn('Review 2 of 2',swap['summary'])
+        self.assertIn('destination net on J7.2',swap['summary'])
+        self.assertEqual({(x['reference'],x['number']) for x in swap['locations']},
+                         {(r,n) for r in ('J7','U4') for n in '12'})
+        for bad in ('1 to U4.3','1 to U5.1','3 to U4.2'):
+            self.assertIn('held',ask('Check J7 against '+bad)['summary'])
+        from experiments.native_editor_v1 import signal_links
+        # Both PCB ends agree with each other, but they are on the wrong nets.
+        labels = {'J7':{'1':'Rx','2':'Tx'}, 'U4':{'1':'Tx','2':'Rx'}}
+        with patch.object(signal_links,'saved_endpoint_labels',return_value=(labels,{})):
+            drift = worker.sheet_diagnosis(sheet,raw,data,json.dumps(report).encode(),b'(kicad_pcb)',
+                                           connector=wire_review._saved_question(spec),locate=True)
+        self.assertIn('Review 2 of 2',drift['summary'])
+        self.assertIn('saved PCB Rx and Rx',drift['details'])
+        self.assertEqual(len(drift['locations']),4)
+        self.assertIn('held',ask(captured=raw.replace(b'"IN"',b'"VDD"'))['summary'])
+        self.assertIn('held',ask(links=data.replace(b'"input"',b'"input+no_connect"'))['summary'])
+        blank = raw.replace(b'(project "'+sheet.stem.encode()+b'"',b'(project ""')
+        self.assertNotEqual(blank,raw)
+        self.assertIn('Drawing only',ask(captured=blank)['summary'])
+        for base in (raw,blank):
+            for field in (b'(variant "alt")',b'(convert 2)',b'(property "DNP" "yes")',
+                          b'(pin "1"(uuid "711c0e78-ff71-43dc-953f-fd757a9f1110"))'):
+                symbol = b'(lib_id "Interface:Link")'
+                altered = base.replace(symbol,symbol+field)
+                with self.subTest(field=field,unbound=base==blank):
+                    self.assertIn('held',ask(captured=altered)['summary'])
+        report['ignored_checks'].append(dict(key='multiple_net_names',description='Label conflicts'))
+        self.assertIn('disabled',ask()['summary'])
+        self.assertNotIn('assignments agree',ask()['summary'])
+        report['ignored_checks'].pop()
+        self.assertIn('held',ask(captured=blank.replace(b'(project ""',b'(project "Foreign"',1))['summary'])
+        report['sheets'][0]['violations'][0]['type'] = 'multiple_net_names'
+        self.assertIn('held',ask()['summary'])
+
+    def test_common_rail_does_not_prove_distinct_harness_contacts(self):
+        from experiments.native_editor_v1 import wire_review
+        sheet, raw, data = self.application_sheet([
+            ('J3','Connector:Conn_01x02_Socket','Port',
+             [('N','Pin_1','passive'),('N','Pin_2','passive')],'Demo:Port'),
+            ('U2','Interface:Link','Link',[('N','VCC','power_in'),('N','GND','power_in')],'Demo:Link')])
+        answer = worker.sheet_diagnosis(sheet, raw, data, json.dumps(export_erc()).encode(),
+                 connector=wire_review._saved_question('Check J3 against 1 to U2.1, 2 to U2.2'))
+        self.assertIn('Review 2 of 2',answer['summary'])
+        self.assertIn('shared destination net',answer['details'])
+
     def test_live_connector_intent_keeps_erc_and_separates_saved_pcb(self):
         from experiments.native_editor_v1 import wire_review
         contacts = [('Tx','Pin_1','passive'), ('Rx','Pin_2','passive')]

@@ -3178,6 +3178,12 @@ def connector_wiring(root, parts, physical, rails, question):
                              'in Figure 7. Verify total pull-up, cable loading and timing separately.')
             else:
                 lines.append('Check how DQ is pulled high. Figure 7 shows a 4.7 kΩ example.')
+        if (re.fullmatch(r'(?:Connector_Generic:Conn_01x0[3-8]|Connector:Conn_01x0[3-8]_(?:Pin|Socket))', kinds[plug])
+                and set(p for p,_,_ in external.values())=={str(i+1) for i in range(len(device))}
+                and all(re.fullmatch(r'[A-Z]{1,6}[0-9]{1,6}',r) for r in (plug,peer))):
+            pairs = ', '.join(f'{external[net][0]} to {peer}.{device[net][0]}' for net in sorted(rails))
+            lines.append(f'To check your wiring plan, edit these pairs to match your specification and ask '
+                         f'“Check {plug} against {pairs}”. This example follows the drawing.')
         lines.append('Sheet connections only. Verify the connector orientation and actual cable before declaring a power source.')
         return title, '\n'.join(lines)
     except (ValueError, KeyError, TypeError, IndexError, AttributeError, ArithmeticError):

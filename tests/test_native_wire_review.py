@@ -1147,6 +1147,18 @@ class RootSignals(unittest.TestCase):
         with self.assertRaises(ValueError):
             review._saved_question('Do not check J1 against 1=+3V3')
 
+    def test_pin_pairs_are_never_parsed_as_net_names_or_editor_actions(self):
+        expected = ('pinout','J7','terminals',(('1',('U3','2')),('2',('R4','1'))))
+        self.assertEqual(review._saved_question('Check J7 against 1 to U3.2, 2 to R4.1'),expected)
+        self.assertEqual(review._saved_question('Verify j7 for pin 1->u3.2, 2 -> R4.1?'),expected)
+        self.assertEqual(review._saved_question('Check J7 against 1=U3.2')[3],(('1','U3.2'),))
+        for bad in ('1 to U4.1, 1 to R1.2','1 to U4.1, 2 to U4.1','1 to U4.1, 2=GND',
+                    '1 to J7.2','0 to U4.1','1 to U4.1 then rewire','1 to U4.1 or U4.2'):
+            with self.subTest(bad=bad),self.assertRaises(ValueError):
+                review._saved_question('Check J7 against '+bad)
+        with self.assertRaises(ValueError):
+            review.contact_requirement('Check J7 against 1 to U3.2',pcb=True)
+
     def test_connector_requirement_distinguishes_pcb_from_schematic_and_limits_scope(self):
         from unittest.mock import patch
         from collections import Counter

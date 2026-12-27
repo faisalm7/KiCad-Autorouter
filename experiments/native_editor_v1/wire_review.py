@@ -1443,6 +1443,15 @@ def contact_requirement(text, *, pcb=False):
     if found := re.fullmatch(rf'(?:CHECK|VERIFY|COMPARE) (?:THE )?(?:PINOUT (?:OF |FOR )?)?{ref} (?:AGAINST|FOR) (.+)',
                              original, re.I):
         expected = {}
+        if not pcb and re.match(r'(?:pin )?[0-9]+(?: +to +| *->)',found[2],re.I):
+            for entry in found[2].split(','):
+                pair = re.fullmatch(rf'(?:pin )?({number})(?: +to +| *-> *){ref}[.]([A-Z0-9]{{1,8}})',
+                                    entry.strip(),re.I)
+                if (not pair or pair[1] in expected or pair[2].upper()==found[1].upper()
+                        or (pair[2].upper(),pair[3]) in expected.values()):
+                    raise ValueError('List unique contacts, for example “Check J1 against 1 to U1.3, 3 to U1.1”.')
+                expected[pair[1]] = pair[2].upper(),pair[3]
+            return ('pinout',found[1].upper(),'terminals',tuple(expected.items()))
         for entry in found[2].split(','):
             assignment = re.fullmatch(rf'(?:pin )?({number})\s*(?:=|:)\s*([a-z0-9_+./-]{{1,64}})',
                                       entry.strip(), re.I)
@@ -1840,11 +1849,127 @@ def _erc_groups(report, counts, display, closure, focus, locations, related, *, 
     return result
 
 
-def connector_groups(index, parts, pins, trees, boards, question, erc, *, targets=None):
+def _contact_links(index, parts, pins, trees, boards, plug, pairs, pages, targets):
+    """Compare declared terminal pairs. A matching label alone never establishes a path."""
+    from . import signal_links as sl
+
+    def held(reason):
+        return [dict(title='Connection check held', note=reason, joined=False,
+                     rows=['Use a numbered single-row header and fitted single-unit parts. '
+                           'Check pin numbers and sheet assignments.'])]
+
+    if len(trees)!=1 or index['sheets']!=1:
+        return held('Choose components on one root sheet.')
+    filename, tree = next(iter(trees.items()))
+    unbound = not index['components']
+    if unbound:
+        local = {}
+        if not pages or not sl._unbound_contacts(index,parts,pins,trees,pages,filename,roles=local):
+            return held('Open the original project and verify its schematic links.')
+        roles = local.get
+    else:
+        if not sl._verified_root_paths(tree,filename,index['components']):
+            return held('Check symbol identities on the root sheet.')
+        roles = _verified_roles(index,parts,pins,trees,verify_fit=True)
+
+    # Compare the placed pin multiset before indexing by number. Duplicate
+    # records or a reused pin UUID cannot identify a unique canvas target.
+    identities = sl._identities(tree)
+    symbols = {fields._single(s,'uuid'):s for s in sx.children(tree,'symbol')}
+    for ref in {plug,*(r for _,(r,_) in pairs)}:
+        declared = index['assembly'].get(ref)
+        if not declared or declared.get('fit_review') or ref not in parts:
+            return held(f'Check the symbol and population fields for {ref}.')
+        try:
+            placed = sx.children(symbols[parts[ref][2]],'pin')
+            ids = [fields._uuid(fields._single(pin,'uuid')).lower() for pin in placed]
+            if (sorted(sx.unquote(p[1]) for p in placed)!=sorted(pins[ref])
+                    or any(identities[uid]!=1 or uid=='00000000-0000-0000-0000-000000000000' for uid in ids)):
+                raise ValueError
+        except (ValueError,LookupError,TypeError,AttributeError):
+            return held(f'Check missing or repeated pins on {ref}.')
+
+    count = r'(0[2-9]|1[0-9]|20)'
+    library = parts.get(plug,('',))[0]
+    match = (re.fullmatch('Connector_Generic:Conn_01x'+count,library)
+             or re.fullmatch('Connector:Conn_01x'+count+'_(?:Pin|Socket)',library))
+    if not match:
+        return held(f'Check {plug}. Use a generic header with 2–20 numbered pins.')
+    numbers = [str(n+1) for n in range(int(match[1]))]
+    checked = {plug:roles(plug)}
+    if checked[plug]!={n:('Pin_'+n,'passive') for n in numbers}:
+        return held(f'Check the pin types and unused contacts on {plug}.')
+    for a,(part,b) in pairs:
+        if part not in checked:
+            checked[part] = roles(part)
+        if (a not in checked[plug] or part==plug or not checked[part] or not check._literal_pin(checked[part],b)
+                or checked[part][b][1] in ('no_connect','free','unspecified')
+                or checked[part][b][1].endswith('+no_connect')):
+            return held(f'Cannot verify {plug}.{a} to {part}.{b}. Check both symbols and no-connect marks.')
+        for ref,n in ((plug,a),(part,b)):
+            if [ref,n] not in index['nets'][pins[ref][n][0]]:
+                return held(f'Check the exported pin assignment of {ref}.{n}.')
+
+    labels = None
+    scope = 'Schematic only. No saved PCB supplied.'
+    if unbound:
+        scope = 'Drawing only. Project names are blank. PCB links unverified.'
+    elif boards:
+        scope = 'Schematic only. Verify saved PCB links, packages and pad numbers.'
+        if len(boards)==1:
+            try:
+                labels,_ = sl.saved_endpoint_labels(index,boards[0],checked)
+                scope = 'Schematic and saved PCB pad assignments.'
+            except (ValueError,LookupError,TypeError,AttributeError):
+                pass
+
+    issues, matches = [], []
+    destinations = [pins[r][n][0] for _,(r,n) in pairs]
+    for a,(part,b) in pairs:
+        start, end = pins[plug][a][0], pins[part][b][0]
+        name, kind = checked[part][b]
+        label = name+' · ' if name not in ('','~') else ''
+        if subscript := re.fullmatch(r'([A-Za-z]+)_\{([A-Za-z0-9]+)\}',name):
+            label = subscript[1]+subscript[2]+' · '
+        row = f'{plug}.{a} to {part}.{b} ({label}{kind.replace("_"," ")}) · {start}'
+        concern = start!=end
+        if concern:
+            row += f' vs {end}'
+            alternatives = [plug+'.'+n for n in numbers if pins[plug][n][0]==end]
+            if alternatives:
+                row += ' · destination net on '+', '.join(alternatives)
+        if labels is not None:
+            src, dst = labels[plug][a], labels[part][b]
+            if (src,dst)!=(start,end):
+                row += f' · saved PCB {src or "unassigned"} and {dst or "unassigned"}'
+                concern = True
+        if destinations.count(end)>1:
+            row += ' · shared destination net, verify intended common connection'
+            concern = True
+        if concern:
+            issues.append('Check '+row)
+            if targets is not None:
+                targets.extend(((plug,a),(part,b)))
+        else:
+            matches.append(row)
+    view = 'pin' if labels is not None else 'schematic pin'
+    title = (f'Review {len(issues)} of {len(pairs)} pin pairs' if issues else
+             f'{plug} · requested {view} assignments agree ({len(matches)})')
+    return [dict(title=title,note=scope,joined=False,rows=[*issues,*matches,
+                 'Net assignments only. Verify physical continuity, connector orientation, external drive '
+                 'and voltage separately. A passive header cannot establish a power source.'])]
+
+
+def connector_groups(index, parts, pins, trees, boards, question, erc, *, targets=None, pages=None):
     """A winning export label cannot resolve a label conflict on the schematic."""
     if any(v['type'] == 'multiple_net_names' for page in erc['sheets'] for v in page['violations']):
         return [dict(title='Pin comparison held', note='Resolve conflicting net names before comparing connector labels.',
                      joined=False, rows=['See the electrical findings. No change was made.'])]
+    if any(r['key']=='multiple_net_names' for r in erc.get('ignored_checks',())):
+        return [dict(title='Pin comparison held',note='KiCad’s conflicting net names check is disabled.',
+                     joined=False,rows=['Review net names in KiCad before comparing connector pins.'])]
+    if question[2]=='terminals':
+        return _contact_links(index,parts,pins,trees,boards,question[1],question[3],pages,targets)
     return _connector_comparison(index,parts,pins,trees,boards,*question[1:],targets=targets)
 
 
@@ -3405,8 +3530,10 @@ def check_hierarchy(project, result, request, job, cli, *, part=False, board_evi
             linked = None
             try:
                 export_parts, export_pins = {}, {}
+                terminals = pinout and question[2]=='terminals'
                 linked = sl._index(staged, report, closure, snapshot=led or bus,
-                                   role_sources=export_parts if pinout or feedback else None,
+                                   export_parts=export_parts if terminals else None,
+                                   role_sources=export_parts if feedback or (pinout and not terminals) else None,
                                    export_pins=export_pins if pinout or feedback else None)
             except (KeyError, TypeError, IndexError, ValueError, AttributeError):
                 # A multi-unit or unassigned symbol can prevent component linking.
@@ -3438,7 +3565,7 @@ def check_hierarchy(project, result, request, job, cli, *, part=False, board_evi
                                                   _sheet_report(staged,raw_erc,closure),*question[1:])
                     else:
                         groups = connector_groups(linked,export_parts,pinmap,closure[0],boards,question,
-                                                   _sheet_report(staged,raw_erc,closure))
+                                                   _sheet_report(staged,raw_erc,closure),pages=closure[1])
                 if bus:
                     groups = _can_review(linked, boards, question[1])
                 if led:

@@ -8,6 +8,11 @@ using namespace COPPERPATH_NATIVE;
 int main()
 {
     const std::string cable = "Check J2 against 1=/CanH, 2=/CanL, 3=GND";
+    const std::string endpoints = "Verify J7 against 1 to U3.2, 3 to R4.1";
+    assert( IsSheetCheck( endpoints ) && SheetNetworkQuery( endpoints ) == "connector " + endpoints );
+    assert( TrackQuestion( endpoints ).empty() );
+    assert( SheetNetworkQuery( "Check J7 against 1->U4.3" ) == "connector Check J7 against 1->U4.3" );
+    assert( !IsSheetCheck( "Do not check J7 against 1 to U3.2" ) );
     assert( SheetNetworkQuery( "Check the schematic against the PCB" ).empty() );
     assert( IsSheetCheck( cable ) && SheetNetworkQuery( cable ) == "connector " + cable );
     assert( TrackQuestion( cable ) == cable );

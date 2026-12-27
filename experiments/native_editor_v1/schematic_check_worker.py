@@ -1527,7 +1527,9 @@ def _connector_check(sheet, root, report, erc, board_bytes, question, targets):
     closure = links.hierarchy._instance_index({sheet.name:root},sheet.name)
     parts, functions = {}, {}
     try:
-        index = links._index(sheet,report,closure,role_sources=parts,export_pins=functions)
+        terminals = question[2]=='terminals'
+        index = links._index(sheet,report,closure,role_sources=None if terminals else parts,
+                             export_parts=parts if terminals else None,export_pins=functions)
     except (KeyError, TypeError, IndexError, ValueError, AttributeError):
         links._export_sheets(sheet,report,closure[1])
         return ('Pin comparison held. Check connector identities in KiCad.',
@@ -1543,7 +1545,7 @@ def _connector_check(sheet, root, report, erc, board_bytes, question, targets):
         except ValueError:
             return ('Pin comparison held. The saved PCB could not be read.',
                     'Verify the saved project and board before checking the connector again.')
-    group, = wire_review.connector_groups(index,parts,contacts,closure[0],boards,question,erc,targets=targets)
+    group, = wire_review.connector_groups(index,parts,contacts,closure[0],boards,question,erc,targets=targets,pages=closure[1])
     headline = group['title']+'\n'+group['note']
     if group['rows'] and group['rows'][0].startswith('Check '):
         headline += '\n'+group['rows'][0]
@@ -1566,6 +1568,8 @@ def sheet_diagnosis(sheet, captured, netlist, raw_erc, board_bytes=None, *, focu
         title, rows = _connector_check(sheet,root,netlist,erc,board_bytes,connector,targets)
         scope = ('Open schematic and last saved PCB only. Unsaved PCB edits are outside this comparison.'
                  if board_bytes is not None else 'Open schematic only. No saved PCB in this comparison.')
+        if connector[2]=='terminals':
+            scope = 'Open schematic. Any board comparison uses saved pad assignments only.'
         details = '\n\n'.join([scope,rows,finding['details']])
         if len(details.encode()) > 24000:
             raise ValueError('Open the Electrical Rules Checker for the full report. Too many findings for the pane.')
