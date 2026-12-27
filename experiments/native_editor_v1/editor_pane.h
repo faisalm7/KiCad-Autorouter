@@ -447,8 +447,8 @@ public:
             PCB_MOVE_REVIEW::FOCUS_PAD focusPad;
             if( aFindPad )
                 focusPad = [this, find = std::move( aFindPad )]( const wxString& ref, const wxString& number,
-                                                                   std::string& selectedId ){
-                    auto message = find( ref, number );
+                                                                   const std::string& expected, std::string& selectedId ){
+                    auto message = find( ref, number, expected );
                     if( !message.empty() ) return message;
                     ReadSelection();
                     auto* view = m_view();

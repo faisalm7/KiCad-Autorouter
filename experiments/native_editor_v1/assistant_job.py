@@ -1305,6 +1305,9 @@ def _run(job, config, document, lane, worker_python, *, stock_cli):
                                     result['read_subject'] = confirmed[0]
                                 if locations and overview:
                                     result['power_pads'] = locations
+                                elif (locations and confirmed == ['selected']
+                                      and request['message']=='Read saved selected.supplies'):
+                                    result['bypass_pad'], = locations
                             else:
                                 answer = signal_links.sheet_review(sheets,root,tree,baseline,index=index)
                             decision['summary'], decision['facts'] = answer

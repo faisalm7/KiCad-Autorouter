@@ -59,9 +59,9 @@
 +    if( COPPERPATH_NATIVE::IsPcbReferenceTask() && !preparedBoard.IsEmpty() )
 +    {
 +        if( wxGetEnv( wxS( "COPPERPATH_NATIVE_COPPER_SNAPSHOT" ), nullptr ) )
-+            findPad = [this, preparedBoard]( const wxString& reference, const wxString& number ){
++            findPad = [this, preparedBoard]( const wxString& reference, const wxString& number, const std::string& expected ){
 +                if( m_boardSetupDlg ) return wxString( wxS( "Close Board Setup first." ) );
-+                return COPPERPATH_NATIVE::FindSnapshotPad( *this, preparedBoard, reference, number );
++                return COPPERPATH_NATIVE::FindSnapshotPad( *this, preparedBoard, reference, number, expected );
 +            };
 +        if( applyCopperpathRoute )
 +            findGapStart = [this, preparedBoard]( const COPPERPATH_NATIVE::REPORTED_PAD_PAIR& pair,

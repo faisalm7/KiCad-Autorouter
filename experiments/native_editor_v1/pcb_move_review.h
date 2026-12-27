@@ -656,6 +656,24 @@ struct SUPPLY_PAD
 inline std::vector<SUPPLY_PAD> SupplyPads( const nlohmann::json& result )
 {
     const bool contacts = result.contains( "contact_pads" );
+    if( result.contains( "bypass_pad" ) )
+    {
+        const auto& row = result.at( "bypass_pad" );
+        const auto& decision = result.at( "decision" );
+        const auto metrics = nlohmann::json{ { "request_count", 0 }, { "cost_nano_usd", 0 }, { "transport", "local" } };
+        if( contacts || result.contains( "power_pads" ) || result.at( "phase" ) != "inspect"
+            || result.at( "provider" ) != "local" || result.at( "metrics" ) != metrics
+            || result.at( "read_subject" ) != "selected" || decision.at( "operation" ) != "pcb.net.inspect"
+            || decision.at( "status" ) != "answered" || !decision.at( "command" ).is_null()
+            || decision.at( "requires_editor_approval" ) != false || !row.is_object() || row.size() != 3 )
+            throw std::runtime_error( "unexpected bypass pad" );
+        SUPPLY_PAD pad{ row.at( "reference" ).get<std::string>(), row.at( "number" ).get<std::string>(),
+                        row.at( "uuid" ).get<std::string>() };
+        if( !CanonicalPcbId( pad.uuid ) || !std::regex_match( pad.reference, std::regex( "C[0-9]{1,6}" ) )
+            || ( pad.number != "1" && pad.number != "2" ) )
+            throw std::runtime_error( "ambiguous bypass pad" );
+        return { pad };
+    }
     if( !contacts && !result.contains( "power_pads" ) ) return {};
     const auto& rows = result.at( contacts ? "contact_pads" : "power_pads" );
     const auto& decision = result.at( "decision" );
@@ -1184,8 +1202,8 @@ public:
     using SCHEMATIC_PCB_GUIDANCE = std::function<wxString( bool requested )>;
     using FIND_GAP_START = std::function<std::optional<size_t>( const REPORTED_PAD_PAIR&, std::optional<size_t> )>;
     using PAD_PROPERTIES = std::function<bool( const std::string& padId, const std::string& footprintId, bool open )>;
-    using FIND_PAD = std::function<wxString( const wxString&, const wxString& )>;
-    using FOCUS_PAD = std::function<wxString( const wxString&, const wxString&, std::string& )>;
+    using FIND_PAD = std::function<wxString( const wxString&, const wxString&, const std::string& )>;
+    using FOCUS_PAD = std::function<wxString( const wxString&, const wxString&, const std::string&, std::string& )>;
     using SHOW_PAD_VALUE = std::function<bool( const PCB_VALUE_CHANGE&, bool reveal, const std::function<bool()>& current )>;
     using PAD_VALUE = std::function<APPLY_RESULT( const PCB_VALUE_CHANGE&, const CHECKED_PCB*, bool, const std::function<bool()>& )>;
 
@@ -3744,7 +3762,7 @@ private:
                 else if( m_planVisible )
                     ShowEntryNotice( wxS( "Finish or cancel the current review first." ) );
                 else if( const auto error = m_findPad( wxString::FromUTF8( address->substr( 0, dot ) ),
-                                                       wxString::FromUTF8( address->substr( dot + 1 ) ), selectedId ); !error.empty() )
+                                                       wxString::FromUTF8( address->substr( dot + 1 ) ), {}, selectedId ); !error.empty() )
                     ShowEntryNotice( error );
                 else if( !question.empty() )
                 {
@@ -4997,23 +5015,37 @@ private:
         {
             const auto reading = *m_supplyReading;
             const auto receipt = PinnedPadReceipt( reading.job, reading.digest, 64 * 1024 );
-            const auto current = m_capture( PCB_SNAPSHOT_REVIEW );
+            const bool bypass = receipt.contains( "bypass_pad" );
+            const auto current = m_capture( bypass ? PCB_NET_INSPECTION : PCB_SNAPSHOT_REVIEW );
             if( !current || !current->refusal.empty()
-                || AssistantIdentity( current->revision, "pcb.snapshot.inspect", "" ) != reading.identity
+                || ( bypass && ( !current->selectedPad || id != m_localReadTurn || !m_thread->IsLatest( id ) ) )
+                || AssistantIdentity( current->revision, bypass ? "pcb.net.inspect" : "pcb.snapshot.inspect",
+                                      bypass ? current->reference : "" ) != reading.identity
                 || SupplyPads( receipt ) != reading.pads
                 || id != m_turn || !m_thread->HasAction( id, action ) )
                 throw std::runtime_error( "supply review expired" );
             const auto& pad = reading.pads.at( reading.next );
             std::string selected;
-            auto error = m_findPad( wxString::FromUTF8( pad.reference ), wxString::FromUTF8( pad.number ), selected );
+            auto error = m_findPad( wxString::FromUTF8( pad.reference ), wxString::FromUTF8( pad.number ), pad.uuid, selected );
             if( !m_supplyReading || id != m_turn || !m_thread->HasAction( id, action ) ) return;
             if( !error.empty() )
             {
-                ShowEntryNotice( error + wxS( " If the editor is idle, press Esc on the board, then try the pad button again." ) );
+                ShowEntryNotice( error );
                 return;
             }
             if( selected != pad.uuid ) throw std::runtime_error( "different supply pad" );
             m_notice->Hide();
+            if( bypass )
+            {
+                // The original power question belongs to the device, not this newly selected capacitor.
+                m_localReadTurn = 0;
+                m_supplyReading.reset();
+                m_thread->Reply( id, wxS( "Selected " ) + pad.Label() + wxS( " · capacitor on the PCB" ),
+                                 wxString::FromUTF8( receipt.at( "decision" ).at( "summary" ).get<std::string>() ),
+                                 IntentDetails( receipt.at( "decision" ) ), 0 );
+                UpdateComposer();
+                return;
+            }
             const auto next = ( reading.next + 1 ) % reading.pads.size();
             m_supplyReading->next = next;
             m_thread->Reply( id, wxS( "Selected " ) + pad.Label() + wxS( " · PCB snapshot" ),
@@ -5027,7 +5059,7 @@ private:
             if( id != m_turn ) return;
             m_supplyReading.reset();
             m_thread->RemoveAction( id, action );
-            ShowEntryNotice( wxS( "The pad or review changed. Reopen the PCB snapshot and repeat the check." ) );
+            ShowEntryNotice( wxS( "The pad or review changed. Select the original pad and ask again. Reopen the snapshot if saved files changed." ) );
         }
     }
 
@@ -6538,6 +6570,11 @@ private:
         const bool liveDistances = m_command == PCB_LIVE_DISTANCES;
         const bool snapshotReview = m_command == PCB_SNAPSHOT_REVIEW || liveDistances;
         const auto pads = SupplyPads( value );
+        const bool bypassPad = value.contains( "bypass_pad" );
+        if( bypassPad && ( !fresh.selectedPad || dispatched.at( "message" ) != "Read saved selected.supplies"
+                          || fresh.revision.selection == pads.front().uuid
+                          || decision.at( "parameters" ).at( "net" ) != fresh.reference ) )
+            throw std::runtime_error( "bypass selection changed" );
         if( snapshotReview || opName == "pcb.snapshot.inspect" || opName == "pcb.placement.measure" )
         {
             const auto& params = decision.at( "parameters" );
@@ -6755,7 +6792,7 @@ private:
                         && AssistantIdentity( fresh.revision, "pcb.net.inspect", fresh.reference ) == m_pullups->selection
                         && message == PullupRequest( m_pullups->references, m_pullups->fields );
                 if( compare ) m_padReading = PAD_READING{ m_turn, dispatched.at( "identity" ), {} };
-                const bool navigate = snapshotReview && localRead && m_findPad && !pads.empty();
+                const bool navigate = ( snapshotReview || bypassPad ) && localRead && m_findPad && !pads.empty();
                 if( navigate )
                     m_supplyReading = SUPPLY_READING{ m_turn, dispatched.at( "identity" ),
                                 std::filesystem::path( m_job.ToStdString( wxConvUTF8 ) ), hash, pads };
@@ -6783,6 +6820,7 @@ private:
                                  : message == PCB_POWER_REVIEW ? wxS( "Power checks · saved schematic" )
                                  : message.starts_with( "Read saved " ) && message.ends_with( ".startup" )
                                    ? wxS( "Startup · saved schematic" )
+                                 : bypassPad ? wxS( "Supply · saved sheet and PCB" )
                                  : message.starts_with( "Read saved " ) ? wxS( "Power · saved schematic" )
                                  : dispatched.at( "message" ) == PCB_SHEET_LINKS ? wxS( "Project links · saved sheets" )
                                  : dispatched.at( "message" ) == PCB_POSITION_SCOPE ? wxS( "SMD positions · saved PCB" )

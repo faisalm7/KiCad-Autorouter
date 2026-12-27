@@ -1074,7 +1074,7 @@ inline APPLY_RESULT CheckedResistorValue( PCB_EDIT_FRAME& frame, const wxString&
 }
 
 inline wxString FindSnapshotPad( PCB_EDIT_FRAME& frame, const wxString& document,
-                                 const wxString& reference, const wxString& number )
+                                 const wxString& reference, const wxString& number, const std::string& expected )
 {
     const wxString unavailable = wxS( "Finish the current tool and return to the original copper snapshot." );
     if( !wxIsMainThread() || frame.IsBeingDeleted() || document.empty() || !IsPcbReferenceTask()
@@ -1096,7 +1096,7 @@ inline wxString FindSnapshotPad( PCB_EDIT_FRAME& frame, const wxString& document
     if( selected.IsHover() || selected.Size() > 1 )
         return wxS( "Clear the current selection before finding one pad." );
     wxString error;
-    PAD* pad = SnapshotPad( *board, reference, number, error );
+    PAD* pad = SnapshotPad( *board, reference, number, error, expected );
     if( !pad ) return error;
     auto* owner = pad->GetParentFootprint();
     if( !owner || owner->GetParentGroup() || pad->GetParentGroup() || owner->GetEditFlags() || pad->GetEditFlags() )

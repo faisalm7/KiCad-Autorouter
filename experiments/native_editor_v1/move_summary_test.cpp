@@ -1038,6 +1038,34 @@ int main( int argc, char** argv )
             try { SupplyPads( reply ); } catch( const std::exception& ) { return true; }
             return false;
         };
+        auto bypass = receipt;
+        bypass.erase( "power_pads" );
+        bypass["read_subject"] = "selected";
+        bypass["metrics"] = { { "transport", "local" }, { "request_count", 0 }, { "cost_nano_usd", 0 } };
+        bypass["decision"]["operation"] = "pcb.net.inspect";
+        bypass["decision"]["parameters"] = { { "net", "RAIL" } };
+        bypass["bypass_pad"] = { { "reference", "C12" }, { "number", "2" }, { "uuid", pad.at( "uuid" ) } };
+        assert( SupplyPads( bypass ).at( 0 ).Label() == "C12.2" );
+        for( const auto* key : { "power_pads", "contact_pads" } )
+        {
+            auto changed = bypass;
+            changed[key] = json::array( { pad } );
+            assert( held( changed ) );
+        }
+        for( const auto* field : { "reference", "uuid", "number" } )
+        {
+            auto changed = bypass;
+            changed["bypass_pad"][field] = "unrelated";
+            assert( held( changed ) );
+        }
+        for( const auto* field : { "read_subject", "provider", "phase" } )
+        {
+            auto changed = bypass;
+            changed[field] = "other";
+            assert( held( changed ) );
+        }
+        bypass["decision"]["command"] = "approve";
+        assert( held( bypass ) );
         receipt["decision"]["parameters"]["question"] = PCB_POWER_REVIEW;
         receipt["power_pads"].push_back( pad );
         assert( held( receipt ) );

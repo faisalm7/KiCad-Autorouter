@@ -119,6 +119,9 @@ BOOST_AUTO_TEST_CASE( AddressLookupRequiresUniqueFootprintAndPhysicalPad )
     pad.SetNumber( wxS( "A06" ) );
     BOOST_CHECK( SnapshotPad( board, "j8", "a06", error ) == &pad && error.empty() );
     BOOST_CHECK( fp->IsLocked() );
+    BOOST_CHECK( SnapshotPad( board, "J8", "A06", error, pad.m_Uuid.AsStdString() ) == &pad && error.empty() );
+    BOOST_CHECK( !SnapshotPad( board, "J8", "A06", error, pad.GetParentFootprint()->m_Uuid.AsStdString() )
+                 && error.Contains( "identity changed" ) );
     BOOST_CHECK( !SnapshotPad( board, "J8", "A6", error ) && error.Contains( "No such pad" ) );
     BOOST_CHECK( !SnapshotPad( board, "J9", "A06", error ) && error.Contains( "component" ) );
     auto stacked = std::make_unique<PAD>( fp );

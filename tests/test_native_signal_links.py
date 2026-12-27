@@ -1064,22 +1064,70 @@ class SignalLinks(unittest.TestCase):
         nets = ''.join(f'(net(name "{k}"){v})' for k,v in nodes.items())
         export = (f'(export(version "E")(design(source "{sheet}")(tool "Eeschema 10.0.8")(sheet(name "/")(tstamps "/")))'
                   f'(variants)(components{comps})(nets{nets}))').encode()
+        targets=[]
         def ask(live=board, saved=board, named=False):
+            targets.clear()
             return links.snapshot_supply({sheet.name:source},sheet,export,sx.parse(saved),sx.parse(live),
                                          '' if named else 'Rail','' if named else uid(11),
-                                         'U1' if named else 'selected','supplies')
+                                         'U1' if named else 'selected','supplies',locations=targets)
         summary, facts = ask()
+        expected=dict(reference='C2',number='1',uuid=uid(21))
+        self.assertEqual(targets,[expected])
         self.assertIn('Current PCB · C2',summary)
         self.assertIn('four pad assignments match',str(facts))
         self.assertIn('1.000 mm between centres',str(facts))
         self.assertIn('2.000 mm between centres',str(ask(board.replace('(at 0 2)','(at 0 3)'))[1]))
         self.assertNotIn('four pad assignments',str(ask(named=True)))
+        self.assertFalse(targets)
         for before,after in [('100nF','10nF'),(uid(22),uid(87)),('AVSS','VSS'),('AVDD','VDD'),
                              ('"Return"','"Wrong"'),(uid(52),uid(60)),('attr smd','attr smd dnp')]:
             bad=board.replace(before,after)
-            for result in (ask(bad),ask(saved=bad)):
+            for kwargs in ({'live':bad},{'saved':bad}):
+                result=ask(**kwargs)
+                self.assertFalse(targets)
                 self.assertNotIn('four pad assignments',str(result))
                 self.assertNotIn('between centres',str(result))
+
+        # Exercise the application boundary with a small controlled opening export.
+        import json
+        from unittest.mock import patch
+        from tests.test_native_editor_intent import ControlledAssistantJob, assistant_job, installed_worker, native
+        task=ControlledAssistantJob('runTest')
+        task.setUp()
+        self.addCleanup(task.doCleanups)
+        task.document=task.document.with_name('Demo.kicad_pcb')
+        task.board=board.encode()
+        task.document.write_bytes(task.board)
+        task.document.with_suffix('.kicad_sch').write_bytes(source)
+        task.document.with_suffix('.kicad_pro').write_text('{}')
+        task.hashes=installed_worker.source_pins(installed_worker.source_files(task.document,net_reading=True))
+        folder=task.root/'signals'
+        (folder/'source').mkdir(parents=True)
+        staged=folder/'source'/sheet
+        staged.write_bytes(source)
+        report=folder/'source-netlist.net'
+        report.write_bytes(export.replace(b'(source "Demo.kicad_sch")',f'(source "{staged}")'.encode()))
+        evidence={str(p.relative_to(folder)):assistant_job.digest(p.read_bytes()) for p in (report,staged)}
+        proof=json.dumps(dict(files=task.hashes,evidence=evidence)).encode()
+        (task.root/'signal-links.json').write_bytes(proof)
+        (task.root/'unused-engineering-lane').touch(mode=0o600)
+        task.config=dict(editor='pcbnew',net_reading_only=True,saved_sha256=task.hashes,signal_snapshot=assistant_job.digest(proof))
+        task.operation,task.reference,task.target=native.NET_INFO,'Rail',uid(11)
+        with patch.object(assistant_job.resources,'measure',return_value={'passed':True}):
+            message='Read saved selected.supplies'
+            _,answer=task.step('inspect',message)
+            self.assertEqual(answer.get('bypass_pad'),expected)
+            self.assertEqual(answer['read_subject'],'selected')
+            self.assertEqual(answer['decision']['parameters']['net'],'Rail')
+            self.assertEqual(answer['provider'],'local')
+            self.assertEqual(answer['metrics']['request_count'],0)
+            self.assertIsNone(answer['decision']['command'])
+            self.assertFalse(answer['decision']['requires_editor_approval'])
+            for data in (task.board.replace(b'100nF',b'10nF'),task.board.replace(uid(21).encode(),uid(88).encode())):
+                self.assertNotIn('bypass_pad',task.step('inspect',message,snapshot=data)[1])
+            report.write_bytes(export+b' ')
+            with self.assertRaises(ValueError):
+                task.step('inspect',message)
 
     def test_bank_needs_both_assignments_and_current_fields(self):
         index = dict(components={}, unresolved=[], nets={}, assembly={}, capacitors={})

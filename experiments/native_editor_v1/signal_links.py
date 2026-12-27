@@ -732,7 +732,7 @@ def _first_review(index, tree, baseline, power, attention, functions, *, navigat
     return '\n'.join(headline), notes
 
 
-def _selected_bypass(index, parts, pins, trees, tree, baseline, ref, number, net, target):
+def _selected_bypass(index, parts, pins, trees, tree, baseline, ref, number, net, target, locations):
     """After the source trace, compare just the proposed pair on the live board and saved sheet."""
     from . import pcb_route_worker as route, wire_review as wire
     try:
@@ -782,6 +782,8 @@ def _selected_bypass(index, parts, pins, trees, tree, baseline, ref, number, net
         scope = f'{ref}.{number}, {ref}.{ret} and {cap} · four pad assignments match the saved sheet.'
         if holes[other]:
             scope += f' {holes[other]} unnumbered holes on {other} outside this comparison.'
+        if locations is not None and re.fullmatch(r'C[0-9]{1,6}',cap):
+            locations.append(dict(reference=cap,number=leg,uuid=keys[cap][1][leg]))
         return (f'Current PCB · {cap} has matching supply and return labels. See Details for return geometry.',
                 [scope, 'Current PCB geometry only. Other parts and connections unchecked.', *details])
     except (ValueError, LookupError, TypeError, AttributeError, ArithmeticError, RecursionError):
@@ -916,13 +918,16 @@ def snapshot_supply(sheets, staged, raw, baseline, tree, net, target, subject, o
             if len(warnings)>1:
                 summary += f' (+{len(warnings)-1} in Details)'
         if subject=='selected':
-            next_line,geometry = _selected_bypass(index, parts, pins, trees, tree, baseline, ref, number, net, target)
+            focus = []
+            next_line,geometry = _selected_bypass(index, parts, pins, trees, tree, baseline, ref, number, net, target, focus)
             extra = [line for row in geometry for line in row.splitlines()]
             if (all(line.isprintable() and len(line)<=700 for line in extra)
                     and sum(len(row.encode()) for row in rows+extra)<=24000):
                 rows.extend(extra)
                 if next_line:
                     summary += '\n'+next_line
+                    if locations is not None:
+                        locations.extend(focus)
         summary += '\nSee Details for pins and checks. Actual drive unverified.'
     if confirmed is not None:
         # Bind only the question's subject, never another part mentioned in the answer.
