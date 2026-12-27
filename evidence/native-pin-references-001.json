@@ -1,0 +1,55 @@
+{
+  "checkout": "217700f2dbcc029be6e1e991b6ce90a1cf284a3a",
+  "earlier": "native-named-rail-diagnosis-001.json",
+  "negatives": "Changed exported library, value, pin function, grouped ID and disabled label check all withhold the affected comparison. Unrelated supply errors unchanged.",
+  "observations": {
+    "isolator": {
+      "pins": [
+        "U2.1",
+        "U2.2",
+        "U2.3",
+        "U2.4",
+        "U2.5",
+        "U2.6",
+        "U2.7",
+        "U2.8"
+      ],
+      "seconds": 0.18364841700531542,
+      "summary": "U2 \u00b7 8 pins\nSymbol Isolator:ISO1540 \u00b7 value ISO1640\nOpen schematic only \u00b7 renamed power labels. PCB unchecked. Choose Show findings.\n4 errors \u00b7 5 warnings \u00b7 0 exclusions \u00b7 4 ERC checks disabled in project\nInput Power pin not driven by any Output Power pins \u2014 Symbol #PWR02 Pin 1 [Power input, Line] Verify the power source and wiring before declaring a driver.\nCheck package and symbol \u00b7 U2\nFull saved PCB comparison unavailable."
+    },
+    "module": {
+      "pins": [
+        "PS1.1",
+        "PS1.11_12",
+        "PS1.2",
+        "PS1.3_4",
+        "PS1.5_6",
+        "PS1.7",
+        "PS1.8",
+        "PS1.9_10"
+      ],
+      "seconds": 0.18835050001507625,
+      "summary": "PS1 \u00b7 8 pins\nSymbol Protocentral:MIE1W0505BGLVH-3R-Z \u00b7 value MIE1W0505BGLVH-3R-Z\nOpen schematic only \u00b7 renamed power labels. PCB unchecked. Choose Show findings.\n4 errors \u00b7 5 warnings \u00b7 0 exclusions \u00b7 4 ERC checks disabled in project\nInput Power pin not driven by any Output Power pins \u2014 Symbol #PWR02 Pin 1 [Power input, Line] Verify the power source and wiring before declaring a driver.\nCheck package and symbol \u00b7 PS1\nFull saved PCB comparison unavailable."
+    },
+    "overview": {
+      "pins": [
+        "PS1.1",
+        "PS1.5_6",
+        "PS1.2",
+        "U2.1"
+      ],
+      "seconds": 0.25841308300732635,
+      "summary": "4 errors \u00b7 5 warnings \u00b7 0 exclusions \u00b7 4 ERC checks disabled in project\nKiCad reports missing power drive on GNDIN, VOUT, GNDOUT, VIN. Check the intended sources and return wiring.\nCheck package and symbol \u00b7 PS1, U2\nShow findings for the affected pins and package references.\nFull saved PCB comparison unavailable."
+    },
+    "why": {
+      "pins": [
+        "U2.8",
+        "PS1.5_6"
+      ],
+      "seconds": 0.23725862501305528,
+      "summary": "U2.8 \u00b7 VOUT\nDeclared outputs \u00b7 PS1.5_6 (output)\nSymbol declarations only. Actual drive and power are unverified.\n4 errors \u00b7 5 warnings \u00b7 0 exclusions \u00b7 4 ERC checks disabled in project\nKiCad reports missing power drive on GNDIN, VOUT, GNDOUT, VIN. Check the intended sources and return wiring.\nCheck package and symbol \u00b7 U2\nShow findings for the affected pins and package references.\nFull saved PCB comparison unavailable."
+    }
+  },
+  "output": "PS1 uses grouped identifiers including 5_6. The manufacturer describes a power output on pins 5 and 6. The symbol says output. Grouping and physical contacts require confirmation. U2 value ISO1640 uses an ISO1540 symbol. All eight pin names match the possible BD variant. That does not establish an exact order code, compatibility or isolation.",
+  "scope": "Replay of the same easyISO schematic, export, saved PCB and full ERC. Checked local workers, no GUI, production approval, new board coverage or inference. Times exclude original export and operator actions. The new checks supersede the unrun stock UI summaries from the previous worker only."
+}

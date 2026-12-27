@@ -1,5 +1,7 @@
 # Current state
 
+[Symbol and package differences](evidence/native-pin-references-001.json) · On EasyISO, an eight-pin option shares the names of U2’s pins, but the family marking and library part differ. PS1 combines several terminal numbers. The assistant identifies the output type to check, retains all errors and offers a single findings prompt. Replay only.
+
 [Named supply diagnosis](evidence/native-named-rail-diagnosis-001.json) · The EasyISO export and schematic agree on 36 contacts across four affected nets. PS1.5_6 is declared an ordinary output. Four errors and five warnings remain. A separate corrected placement fixture passed the stock reader at 1.180 mm on both legs.
 
 [Routing and circuit checks](evidence/native-route-and-rail-checks-001.json) · KiCad independently traced the two-hole bridge on the separate copy. The series extension also closed its three opens. EasyISO retains four power errors and two unverified connectors. Shared-rail geometry now checks distinct parts across devices. Source workers only.
