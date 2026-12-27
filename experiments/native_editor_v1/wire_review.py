@@ -771,13 +771,16 @@ def _flat_contacts(graph, positions, junctions, names, pins, flags):
     return ordered
 
 
-def _flat_signals(root, raw, project, path, identify, drawing=None, flagged_power=None):
-    """Map only explicit drawing contacts. No library, simulation or board lookup."""
+def _flat_graph(root, project, path, identify, *, declared=False):
+    """Resolve exact geometry. A no-connect can only block a declaration trace."""
     if (len(sx.children(root, 'wire')) > 2048 or len(sx.children(root, 'symbol')) > 256
             or any(sx.children(root, key) for key in ('bus', 'bus_entry', 'hierarchical_label',
-                                                      'no_connect', 'sheet', 'variant'))):
+                                                      'sheet', 'variant'))):
         raise ValueError('Check buses, ports or no-connect markers in KiCad.')
-    for kind in ('wire', 'label', 'global_label', 'junction', 'symbol'):
+    crosses = sx.children(root, 'no_connect')
+    if (crosses and not declared) or len(crosses) > 512:
+        raise ValueError('Check buses, ports or no-connect markers in KiCad.')
+    for kind in ('no_connect', 'wire', 'label', 'global_label', 'junction', 'symbol'):
         for item in sx.children(root, kind):
             identify(item)
             if kind == 'symbol':
@@ -813,10 +816,79 @@ def _flat_signals(root, raw, project, path, identify, drawing=None, flagged_powe
             pins[pin.point].append(pin)
     # Label namespaces stay separate. A name on two wires is a link only
     # within the same namespace, and a flag is never a name.
-    positions = set(graph) | set(names) | flags | set(pins)
+    blocked = {_position(c) for c in crosses}
+    positions = set(graph) | set(names) | flags | set(pins) | blocked
     if not junctions <= set(graph) or len(positions) > 4096:
         raise ValueError('Check junctions and drawing size in KiCad.')
-    ordered = _flat_contacts(graph, positions, junctions, names, pins, flags)
+    ordered = _flat_contacts(graph, positions, junctions, names, pins, flags | blocked)
+    return ordered, graph, junctions, names, pins, flags, blocked
+
+
+def flag_contacts(trees, exported):
+    """Locate power declarations on literal wire branches, never on the basis of a label alone.
+
+    A flag is omitted from KiCad's physical netlist. Bind it to a net only via
+    corroborated endpoints. Never infer operating voltage or add a driver.
+    """
+    try:
+        (file, root), = trees.items()
+        if (not any(fields._single(s,'lib_id') == 'power:PWR_FLAG' for s in sx.children(root,'symbol'))
+                or fields._single(root, 'version') not in ('20250114','20250610','20260306')):
+            return {}
+        seen = set()
+        def identify(item):
+            key = fields._uuid(fields._single(item,'uuid')).lower()
+            if key in seen or not int(key.replace('-',''),16):
+                raise ValueError
+            seen.add(key)
+            return key
+        project, path = Path(file).stem, '/' + identify(root)
+        _, graph, junctions, names, pins, flags, blocked = _flat_graph(
+            root, project, path, identify, declared=True)
+        lib, = [s for s in sx.children(sx.one(root, 'lib_symbols'), 'symbol')
+                if sx.unquote(s[1]) == 'power:PWR_FLAG']
+        if sx.one(lib, 'extends') or sx.children(lib, 'pin'):
+            return {}
+        by_point = {}
+        for symbol in sx.children(root,'symbol'):
+            if fields._single(symbol, 'lib_id') != 'power:PWR_FLAG':
+                continue
+            row, _ = _drawing_instance(symbol,project,path)
+            ref, point = row['reference'], _position(symbol)
+            if (not _power_mark(symbol, lib, project, path, flat_sheet=True)
+                    or sx.one(symbol, 'exclude_from_sim') not in (None, ['exclude_from_sim', 'no'])
+                    or point in by_point or ref in by_point.values() or not re.fullmatch(r'#FLG[0-9]{1,6}',ref)
+                    or fields._properties(symbol)['Reference'] != ref):
+                return {}
+            by_point[point] = ref
+        if set(by_point) != flags or len(flags)>32:
+            return {}
+        matches = defaultdict(list)
+        for point, marker in sorted(by_point.items()):
+            chain = _wire_chain(graph, junctions, [point], annotation=True)
+            labels = {entry for p in chain for entry in names[p]}
+            if (len(labels)>1 or chain & blocked
+                    or any(len(graph[p])+len(pins[p])>2 and p not in junctions for p in chain)):
+                continue
+            contacts = sorted((c for p in chain for c in pins[p]), key=lambda c:(c.ref,c.pin))
+            if not contacts or any(c.dnp for c in contacts):
+                continue
+            links = [exported(c.ref,c.pin) for c in contacts]
+            net = links[0][0]
+            if (not net or any(link != (net,c.kind) for c,link in zip(contacts,links))
+                    or any(net != ('/' if kind=='Label' else '')+name for kind,name in labels)):
+                continue
+            sample = next((c for c in contacts if c.kind=='power_in'),contacts[0])
+            matches[net].append(f'{marker} on the wire to {sample.ref}.{sample.pin}')
+        return {net: 'Power declaration · ' + ', '.join(rows) + '. Verify the physical source.'
+                for net,rows in matches.items() if len(rows)<=3 and len(', '.join(rows))<=100}
+    except (ValueError, LookupError, TypeError, AttributeError, RecursionError):
+        return {}
+
+
+def _flat_signals(root, raw, project, path, identify, drawing=None, flagged_power=None):
+    """Map only explicit drawing contacts. No library, simulation or board lookup."""
+    ordered, graph, junctions, names, pins, flags, _ = _flat_graph(root, project, path, identify)
     visited, groups, marked = set(), defaultdict(list), set()
     for seed in ordered:
         if seed in visited:
@@ -870,7 +942,7 @@ def _flat_signals(root, raw, project, path, identify, drawing=None, flagged_powe
         drawing.update(root=root, groups=by_title, project=project, labels=labels)
     if flagged_power is not None:
         flagged_power.update(name for kind,name in marked if kind=='Power')
-    return dict(sheets=1, ports=len(counted), source=check.digest(raw), flat=True,
+    return dict(sheets=1, ports=sum(map(len, pins.values())), source=check.digest(raw), flat=True,
                 groups=sorted(rows,key=lambda row:row['title'].casefold()))
 
 
@@ -2894,6 +2966,11 @@ def _saved_power(index, parts, pins, trees, ref, focus=None, *, boards=(), trace
                      rows=[f'Try “What drives {ref}.{next(iter(selected))}?” for a specific connection.'], joined=False)]
     if len(rails)>12:
         raise ValueError(f'Ask about one pin at a time, for example “What drives {ref}.{next(iter(selected))}?”')
+    def electrical(ref, pin):
+        net, _, role = pins.get(ref, {})[pin]
+        return net, role
+
+    declarations = flag_contacts(trees, electrical)
     reports = []
     branches = {}
     open_pads = None
@@ -3009,6 +3086,8 @@ def _saved_power(index, parts, pins, trees, ref, focus=None, *, boards=(), trace
                 else:
                     direct += ' Inspect nearby diodes and fuses in KiCad.'
         note = [', '.join(ref+'.'+n for n in targets), *feed, *warnings, direct]
+        if net in declarations:
+            note.append(declarations[net])
         if focus and len(details)<=22:
             branch = resistor_neighbor(index,parts,pins,trees,ref,focus)
             if branch:

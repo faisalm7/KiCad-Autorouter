@@ -1212,6 +1212,31 @@ class RootSignals(unittest.TestCase):
                         f'(instances(project "Test"(path "/{uid(1)}"(reference "#FLG1")(unit 1)))))'))
             return sx.dump(tree).encode()
         self.assertIn('reported at #PWR1',examine(sheet=flagged(2,4))['details'])
+        def read_flags(data, contacts=lambda r, n: ('Other','passive')):
+            return review.flag_contacts({staged.name:sx.parse(data.decode())},contacts)
+        safe=flagged(2,4)
+        self.assertIn('#FLG1 on the wire to J3.1', read_flags(safe)['Other'])
+        shown=examine(sheet=safe,focus=('J3','1'),drivers=True)
+        # The inconsistent #PWR1 sheet still lacks full inspection authority.
+        self.assertIn('could not be verified',shown['summary'])
+        self.assertNotIn('command',shown)
+        contacts={ref:dict(pads={'1':dict(net='Other',type='passive')}) for ref in ('J3','J4')}
+        proof=review.check._sheet_declarations({staged.name:sx.parse(safe.decode())},contacts)
+        title,rows=review.check._driver_answer('J3.1', 'Other', contacts, declarations=proof)
+        self.assertIn('Power declaration · #FLG1', title)
+        self.assertIn('No explicit output', title)
+        self.assertNotIn('#FLG1',rows)
+        self.assertNotIn('#FLG1',examine(sheet=safe,focus=('J1','1'),drivers=True)['summary'])
+        for mismatch in [('wrong','passive'),('Other','input')]:
+            self.assertFalse(read_flags(safe,lambda r,n: mismatch if r=='J4' else ('Other','passive')))
+        cross=lambda x,y:safe[:-1]+f'(no_connect(at {x} {y})(uuid "{uid(45)}")))'.encode()
+        self.assertEqual(read_flags(safe),read_flags(cross(10,10)))
+        for blocked in (cross(2,0), flagged(2,1), flagged(6,7), flagged(0,1),
+                        safe.replace(b'power_out',b'power_in'),safe.replace(b'power:PWR_FLAG',b'Other:PWR_FLAG'),
+                        safe.replace(uid(40).encode(),uid(41).encode()),
+                        safe.replace(b'(lib_id "power:PWR_FLAG")',b'(lib_id "power:PWR_FLAG")(dnp yes)')):
+            self.assertNotEqual(safe,blocked)
+            self.assertFalse(read_flags(blocked))
         moved=deepcopy(report)
         moved['sheets'][0]['violations'][0]['items'][0]['pos']['x']=10
         disabled=deepcopy(report)

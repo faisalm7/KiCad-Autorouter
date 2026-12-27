@@ -683,7 +683,17 @@ CONDITIONAL_PINS = ('open_collector', 'open_emitter', 'tri_state', 'bidirectiona
 DRIVER_TYPES = DECLARED_OUTPUTS + CONDITIONAL_PINS + ('power_in', 'input', 'passive', 'unspecified', 'free')
 
 
-def _driver_answer(title, net, parts, *, drawing=False):
+def _sheet_declarations(trees, parts):
+    from .wire_review import flag_contacts
+
+    def contact(ref, pin):
+        node = parts.get(ref, {})['pads'][pin]
+        return node['net'], node['type']
+
+    return flag_contacts(trees, contact)
+
+
+def _driver_answer(title, net, parts, *, drawing=False, declarations=None):
     """Report physical pin declarations. Never infer a driven state, voltage or permission to tie outputs."""
     from .component_review import shared_power_pins
     groups = {k: [] for k in DRIVER_TYPES}
@@ -705,6 +715,8 @@ def _driver_answer(title, net, parts, *, drawing=False):
             rows.append(f'{label} · {kind.replace("_", " ")}{suffix}')
 
     brief = _driver_summary(groups, partial=drawing)
+    if declarations and net in declarations:
+        brief += '\n' + declarations[net]
     paired = list(shared_power_pins(contacts).values())
     if paired:
         brief = (paired[0] if len(paired) == 1 else f'Check shared supply pins on {len(paired)} parts. Choose Show findings.') + '\n' + brief
@@ -853,7 +865,7 @@ def _power_notes(sheet, root, targets, parts, kinds, counts, sections, links, lo
     sections.append(note)
 
 
-def _supply_answer(focus, parts, kinds, targets, *, drawing=False, terminals=None):
+def _supply_answer(focus, parts, kinds, targets, *, drawing=False, terminals=None, declarations=None):
     """Use the same terminal and drive checks as a single-pin question."""
     from .component_review import supply_branches, shared_power_on_sheet
     name = focus[0]
@@ -871,7 +883,8 @@ def _supply_answer(focus, parts, kinds, targets, *, drawing=False, terminals=Non
     flagged = {(row['reference'],row['number']) for row in targets}
     for pin in inputs:
         net = pads[pin]['net']
-        brief, detail = _pin_answer((name,pin), parts, False, drivers=True, drawing=drawing)
+        brief, detail = _pin_answer((name,pin), parts, False, drivers=True, drawing=drawing,
+                                   declarations=declarations)
         if not detail:
             return f'Cannot check every supply pin of {ref}. ' + brief, ''
         if net not in rails:
@@ -916,6 +929,8 @@ def _supply_answer(focus, parts, kinds, targets, *, drawing=False, terminals=Non
                              lib.split(':')[0] in ('Connector','Connector_Generic')))):
                         choices.append((peer,p))
         notes.append(title)
+        if declarations and net in declarations:
+            notes.append(declarations[net])
         if len(direct) == 1 and 0 < len(upstream) <= 4:
             note = 'Check that part’s other supply pins · ' + ', '.join(upstream)
             if len(note) <= 170 and note.isprintable():
@@ -940,7 +955,8 @@ def _supply_answer(focus, parts, kinds, targets, *, drawing=False, terminals=Non
             '\n\n'.join(details))
 
 
-def _pin_answer(focus, parts, ambiguous, *, drivers=False, drawing=False, terminals=None, choices=None, driver_notes=None):
+def _pin_answer(focus, parts, ambiguous, *, drivers=False, drawing=False, terminals=None, choices=None,
+                driver_notes=None, declarations=None):
     """Read membership from the verified export. Neither a pin nor a net name implies a driver."""
     if not focus:
         return '', ''
@@ -982,7 +998,7 @@ def _pin_answer(focus, parts, ambiguous, *, drivers=False, drawing=False, termin
         return f'{ref}.{pin}{section} · marked no-connect on the open sheet. No other physical pin shares this net.', ''
     title = f'{ref}.{pin}{section} · {net} on the open sheet'
     if drivers or driver_notes is not None:
-        result = _driver_answer(title, net, parts, drawing=drawing)
+        result = _driver_answer(title, net, parts, drawing=drawing, declarations=declarations)
         if drivers and not result[1]:
             return result
         if not drivers and result[1]:
@@ -1306,11 +1322,14 @@ def _sheet_connections(sheet, captured, netlist, erc, counts, board_bytes, focus
                                  terminals if overview_read else None, drawing=True)
                 if not focus:
                     return '', unsupported, _saved_pad_review(board_bytes, {})[:2], answer
+                declarations = (_sheet_declarations(instances[0], contacts)
+                                if supplies or drivers or driver_notes is not None else None)
                 if supplies:
-                    brief, detail = _supply_answer(focus, contacts, kinds, targets, drawing=True, terminals=terminals)
+                    brief, detail = _supply_answer(focus, contacts, kinds, targets, drawing=True, terminals=terminals,
+                                                  declarations=declarations)
                 else:
                     brief, detail = _pin_answer(focus, contacts, False, drivers=drivers, drawing=True, terminals=terminals, choices=choices,
-                                                 driver_notes=driver_notes)
+                                                 driver_notes=driver_notes, declarations=declarations)
                 answer = (brief + '\nDrawing only · footprint mapping and PCB connections unchecked.', detail)
             except (ValueError, IndexError, TypeError, KeyError, AttributeError, RecursionError):
                 # Keep the whole-board hold. A marked pin can still have
@@ -1352,8 +1371,10 @@ def _sheet_connections(sheet, captured, netlist, erc, counts, board_bytes, focus
             answer = ('Load estimate unavailable. ' + answer[0], '')
         return rail_advice, unsupported, _saved_pad_review(board_bytes, {})[:2], answer
     ambiguous = fabrication.ambiguous_power_names(erc)
+    declarations = (_sheet_declarations(closure[0], parts)
+                    if not ambiguous and (supplies or drivers or driver_notes is not None) else None)
     answer = _pin_answer(focus, parts, ambiguous, drivers=drivers, terminals=terminals, choices=choices,
-                                                 driver_notes=driver_notes)
+                                                 driver_notes=driver_notes, declarations=declarations)
     if (not ambiguous and focus and not (pair or load or markers) and
             ((drivers and answer[1]) or driver_notes)):
         # Reuse this turn's verified native export. Never merge a far-side
@@ -1472,7 +1493,7 @@ def _sheet_connections(sheet, captured, netlist, erc, counts, board_bytes, focus
             _power_notes(sheet, closure[0][sheet.name], targets, parts, kinds, counts, section_notes,
                          supply_links, terminals if overview_read else None)
         if supplies:
-            answer = _supply_answer(focus, parts, kinds, targets, terminals=terminals)
+            answer = _supply_answer(focus, parts, kinds, targets, terminals=terminals, declarations=declarations)
         if targets and len(targets) != counts['error']:
             # A mixed report cannot authorize connector-specific repair advice.
             return brief_note, paths, board, answer
