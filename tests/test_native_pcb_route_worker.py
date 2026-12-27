@@ -606,6 +606,58 @@ class NativeRoutePolicy(unittest.TestCase):
         pads[25]=pin(27)
         self.assertEqual('[]',notes())
 
+    def test_no_tracks_shows_same_net_fill_on_actual_land_metal_without_connectivity_claim(self):
+        # Front polygons cover the via only inside its bore, and the
+        # terminal only in an east spoke. A center test gets both wrong.
+        def piece(side,x,y,u,v):
+            return (f'(filled_polygon(layer "{side}.Cu")(pts'
+                    f'(xy {x} {y})(xy {u} {y})(xy {u} {v})(xy {x} {v})))')
+        raw=f'''(kicad_pcb(version 20260206)
+          (layers(0 "F.Cu" signal)(2 "B.Cu" signal)(25 "Edge.Cuts" user))
+          (footprint "Example:P" (at 1 2)(layer "F.Cu")(property "Reference" "J9")
+            (pad "2" thru_hole rect (size 2 2)(at 0 0)(drill 1)
+             (layers "*.Cu")(net "A")(uuid "{uid(1)}")))
+          (via(at 6 2)(size 1)(drill 0.6)(layers "F.Cu" "B.Cu")(free yes)(net "A")(uuid "{uid(2)}"))
+          (zone(net "A")(layers "F&B.Cu")(fill yes)
+             {piece('F',1.7,1.8,2.2,2.2)}{piece('F',5.8,1.8,6.2,2.2)}{piece('B',0,0,7,4)})
+          (zone(net "B")(layer "F.Cu")(fill yes){piece('F',5,1,7,3)}))'''
+        def ask(text=raw):
+            board=sexpr.parse(text)
+            highlights=[]
+            measured=route.inspect_net(board,uid(1),'A')
+            result=route.local_net_pad_findings(board,measured,selected_id=uid(1),
+                                               project_fill=True,highlights=highlights)
+            self.assertEqual(measured['segments'],0)
+            return ' '.join(highlights+result)
+        details=ask()
+        self.assertIn('F.Cu · 1 of 2',details)
+        self.assertIn('B.Cu · 2 of 2',details)
+        self.assertIn('via at',details)
+        self.assertIn('Refill and run DRC',details)
+        for bad in (raw.replace('F&B.Cu','F.Cu'),raw.replace('(drill 1)','(drill 1 (offset 0.1 0))'),
+                    raw.replace('(free yes)','(remove_unused_layers yes)'),
+                    raw.replace('(layers "F&B.Cu")','(layers "F&B.Cu" "B.Cu")')):
+            self.assertIn('pour samples unavailable',ask(bad))
+        self.assertIn('F.Cu · 0 of 2',ask(raw.replace('(xy 1.7','(xy 1.8')))
+        board = sexpr.parse(raw)
+        reading = route.inspect_net(board,uid(1),'A')
+        codes, pads, *_ = route._reading_pads(board,reading)
+        with self.assertRaises(ValueError):
+            route._pour_terminals(board,codes,reading,pads,uid(40))
+        reply = []
+        route.local_net_pad_findings(board,reading,selected_id=uid(1),project_fill=True,fill_reply=reply)
+        self.assertIn('3 of 4', ' '.join(reply))
+        self.assertNotIn('No straight segments', ' '.join(reply))
+
+    def test_diagonal_witness_and_rotated_slot_clear_the_drill(self):
+        points=route._annular_samples((0,0),1524000,1524000,1000000,1000000,round_land=True)
+        self.assertEqual(len(points),8)
+        self.assertTrue(all(500000**2<x*x+y*y<762000**2 for x,y in points))
+        fp=sexpr.parse('(footprint "Example" (at 0 0 90)(layer "F.Cu"))')
+        pad=sexpr.parse('(pad "2" thru_hole rect(at 0 0 90)(size 4.6 2)(drill oval 3.6 1)(layers "*.Cu"))')
+        _,samples=route._pour_samples(fp,pad,['F.Cu','B.Cu'])
+        self.assertEqual(set(samples),{(750000,0),(-750000,0),(0,2050000),(0,-2050000)})
+
     def test_adjacent_fill_handles_voids_islands_and_reversed_diagonals(self):
         from fractions import Fraction
         from autorouter.thermal_geometry import Guard

@@ -1132,7 +1132,13 @@ def _stored_fills(tree, codes, wanted, guard, *, vertex_limit=60000):
         if sexpr.one(zone,'keepout'):
             continue
         on = sexpr.one(zone,'layers') or sexpr.one(zone,'layer')
-        subjects = {sexpr.unquote(v) for v in on[1:]} & contours.keys()
+        declared = {sexpr.unquote(v) for v in on[1:]}
+        if 'F&B.Cu' in declared:
+            # KiCad's two-face mask never includes any internal copper.
+            if len(on)!=2 or on[0]!='layers' or len(sexpr.children(zone,'layers'))!=1 or sexpr.children(zone,'layer'):
+                raise ValueError('Conflicting zone layers.')
+            declared = {'F.Cu','B.Cu'}
+        subjects = declared & contours.keys()
         for poly in sexpr.children(zone,'filled_polygon'):
             near = pcb._value(poly,'layer')
             if near not in contours:
@@ -1153,6 +1159,139 @@ def _stored_fills(tree, codes, wanted, guard, *, vertex_limit=60000):
                 raise ValueError('Unsupported saved fill.')
             contours[near].append((name, [(coordinate(p[1]), coordinate(p[2])) for p in points[1:]]))
     return contours
+
+
+def _annular_samples(center, width, height, dx, dy, *, round_land):
+    """Cardinal samples strictly inside a round or rectangular drilled land, beyond the hole."""
+    if not (0 < dx < width <= 100_000_000 and 0 < dy < height <= 100_000_000):
+        raise ValueError
+    x,y = center
+    a,b = (width+dx)//4, (height+dy)//4
+    if not dx < 2*a < width or not dy < 2*b < height:
+        raise ValueError
+    points = [(x+a,y),(x-a,y),(x,y+b),(x,y-b)]
+    if round_land:
+        # Some reliefs run at 45 degrees. Keep each witness strictly
+        # between the two circles even with integer rounding.
+        from math import isqrt
+        if width!=height or dx!=dy:
+            raise ValueError
+        t = isqrt(a*a//2)
+        if dx*dx < 8*t*t < width*width:
+            points.extend((x+i*t,y+j*t) for i in (-1,1) for j in (-1,1))
+    return points
+
+
+def _pour_samples(fp, pad, layers):
+    from .fabrication_readback import _pad_copper_layers
+    center = _pad_position(fp,pad,both_faces=True)
+    faces = _pad_copper_layers(pad,layers)
+    size = sexpr.one(pad,'size',[])
+    if (len(size)!=3 or any(sexpr.children(pad,k) for k in
+            ('chamfer','chamfer_ratio','zone_layer_connections'))
+            or sexpr.one(pad,'remove_unused_layers') not in (None,['remove_unused_layers','no'])):
+        raise ValueError
+    w,h = _xy(size)
+    drill = sexpr.one(pad,'drill')
+    if pad[2]=='smd':
+        if drill or len(faces)!=1 or min(w,h)<=0 or max(w,h)>100_000_000:
+            raise ValueError
+        return faces,[center]
+    if faces!=set(layers) or pad[3] not in ('circle','rect') or not drill:
+        raise ValueError
+    if len(drill)==2:
+        dx = dy = _nm(drill[1])
+    elif len(drill)==4 and drill[1]=='oval':
+        dx,dy = map(_nm,drill[2:])
+    else:
+        raise ValueError
+    at = sexpr.one(pad,'at')
+    angle = _nm(at[3])%180_000_000 if len(at)==4 else 0
+    if angle==90_000_000:
+        w,h,dx,dy = h,w,dy,dx
+    elif angle:
+        raise ValueError
+    return faces,_annular_samples(center,w,h,dx,dy,round_land=pad[3]=='circle')
+
+
+def _pour_terminals(tree, codes, reading, pads, selected_id):
+    """Positive samples only on a two-layer net with no tracks. Never a continuity test."""
+    from autorouter.thermal_geometry import Guard, inside
+    from . import fabrication_readback, signal_links
+    net = reading['net']
+    if reading['segments'] or reading['arcs'] or not net:
+        raise ValueError
+    if not any(not sexpr.one(z,'keepout') and _net_assignment(z,codes)[0]==net for z in sexpr.children(tree,'zone')):
+        return []
+    guard = Guard(seconds=1, operations=360000)
+    layers,_ = fabrication_readback._layers(tree)
+    old = pcb._value(tree,'version') in ('20211014','20221018')
+    if (len(layers)!=2 or not old and pcb._value(tree,'version') not in ('20241229','20250513','20260206')
+            or len(pads)!=reading['pads'] or not 0<len(pads)+reading['vias']<=64
+            or sexpr.children(tree,'variant') or sexpr.children(tree,'variants')):
+        raise ValueError
+    key,other = ('tstamp','uuid') if old else ('uuid','tstamp')
+    identity = signal_links._contact_identity(tree,key,other)
+    contours = _stored_fills(tree,codes,layers,guard)
+    found = {face:[] for face in layers}
+    for face,rows in contours.items():
+        for label,points in rows:
+            if label==net:
+                guard.charge(len(points))
+                xs,ys = zip(*points)
+                found[face].append((min(xs),max(xs),min(ys),max(ys),points))
+
+    def observed(face, samples):
+        for x,y in samples:
+            guard.charge(len(found[face]))
+            for left,right,top,bottom,polygon in found[face]:
+                if left<x<right and top<y<bottom:
+                    guard.charge(len(polygon))
+                    if inside((x,y),polygon):
+                        return True
+        return False
+
+    def record(label, uid, faces, samples):
+        if uid in identities:
+            raise ValueError
+        identities.add(uid)
+        for face in sorted(faces):
+            results[face].append((label,observed(face,samples)))
+
+    identities,results = set(), {layer:[] for layer in layers}
+    for fp,pad,label in pads:
+        if sexpr.children(fp,'net_tie_pad_groups') or _net_assignment(pad,codes)[0]!=net:
+            raise ValueError
+        record(label,identity(pad),*_pour_samples(fp,pad,layers))
+    vias = [v for v in sexpr.children(tree,'via') if _net_assignment(v,codes)[0]==net]
+    if len(vias)!=reading['vias']:
+        raise ValueError
+    for via in vias:
+        uid = identity(via)
+        # A free via's declared net is useful for sampling only.
+        free = sexpr.one(via,'free')
+        if free==['free'] and not old:
+            raise ValueError
+        fields = [v for v in via if v not in (['free'],['free','yes']) and
+                  not (old and isinstance(v,list) and v[0]=='tstamp')]
+        center,size,bore = _measured_via(fields)
+        samples = _annular_samples(center,size,size,bore,bore,round_land=True)
+        record('via at '+', '.join(_mm(n) for n in center),uid,layers,samples)
+    if selected_id not in identities:
+        raise ValueError
+    if not any(found.values()):
+        return ['No stored fill polygons for this net. Refill and check connectivity in KiCad.']
+    notes = []
+    for face,items in results.items():
+        missing = [label for label,hit in items if not hit]
+        notes.append(f'{face} · {len(items)-len(missing)} of {len(items)} pad and via locations sampled inside same-net fill.')
+        if missing:
+            notes.append('No sample inside at '+', '.join(missing[:5])+(' and others.' if len(missing)>5 else '.'))
+    total = sum(len(items) for items in results.values())
+    hits = sum(hit for items in results.values() for _,hit in items)
+    return [f'Stored fill sampled on {hits} of {total} pad and via faces. Check connectivity in KiCad.', *notes,
+            'Sampled surface pad centers and points around drilled holes. Free vias use their assigned nets. '
+            'A sample can miss a spoke. Refill and run DRC for connectivity. Current capacity is unknown.']
 
 
 def _via_fill_rows(vias, lines, stack, clip):
@@ -4568,6 +4707,18 @@ def local_net_pad_findings(tree, reading, *, selected_id=None, sheet_context=Non
                 findings.extend(bypass)
             except (ValueError, KeyError, IndexError, TypeError, AttributeError, ArithmeticError):
                 findings.append('Supply pad comparison unavailable. Inspect the pad labels and layers in KiCad.')
+        if (project_fill and linked and not reading.get('segments') and not reading.get('arcs')
+                and sexpr.children(tree,'zone')):
+            try:
+                samples = _pour_terminals(tree,codes,reading,pads,selected_id)
+            except (ValueError, TypeError, AttributeError, KeyError, IndexError, ArithmeticError):
+                samples = ['Stored pour samples unavailable. Inspect the pad layers and filled zones in KiCad.']
+            if samples:
+                findings[:0] = samples
+                if fill_reply is not None:
+                    fill_reply.append(samples[0])
+                elif highlights is not None:
+                    highlights.append(samples[0])
         strokes, via_nodes = [], []
         paths = [] if reading['net'].endswith(('_P','_N')) else None
         try:
@@ -4580,7 +4731,7 @@ def local_net_pad_findings(tree, reading, *, selected_id=None, sheet_context=Non
                 findings.extend(overlap)
                 if highlights is not None:
                     highlights.append(overlap[0])
-            if fill_reply is not None and not reading['segments']:
+            if fill_reply is not None and not reading['segments'] and not fill_reply:
                 fill_reply.append('No straight segments to project. Select a net with outer tracks.')
             elif fill_reply is not None and not sexpr.children(tree, 'zone'):
                 fill_reply.append('This PCB snapshot contains no zones. Check the board and layer selection in KiCad.')
