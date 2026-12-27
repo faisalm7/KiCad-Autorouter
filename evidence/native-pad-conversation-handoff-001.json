@@ -1,0 +1,29 @@
+{
+  "boundary": "The local schematic worker handled explicit checked driver questions derived from the terminal fields. This excludes launch, new KiCad execution and human timing. Prior pinned netlist and ERC with a controlled path for staged source. No model calls. 170 bundled integration controls passed.",
+  "controlled": {
+    "cases": {
+      "4": {
+        "local": "Check sheet U2.4 drivers",
+        "seconds": 0.1288,
+        "summary": "U2.4 \u00b7 unit C \u00b7 GND on the open sheet\nNo explicit output pin in this physical pin list. Check the wiring and external sources.\nSymbol declarations only. Actual drive and power are unverified.\n0 errors \u00b7 0 warnings \u00b7 0 exclusions \u00b7 4 ERC checks disabled in project\nKiCad found no active electrical issues under the current checks.\nSaved PCB \u00b7 38 pad assignments match."
+      },
+      "6": {
+        "local": "Check sheet U2.6 drivers",
+        "seconds": 0.1329,
+        "summary": "U2.6 \u00b7 unit B \u00b7 /OUT on the open sheet\nDeclared outputs \u00b7 U2.7 (output)\nSymbol declarations only. Actual drive and power are unverified.\n0 errors \u00b7 0 warnings \u00b7 0 exclusions \u00b7 4 ERC checks disabled in project\nKiCad found no active electrical issues under the current checks.\nSaved PCB \u00b7 38 pad assignments match."
+      },
+      "8": {
+        "local": "Check sheet U2.8 drivers",
+        "seconds": 0.1776,
+        "summary": "U2.8 \u00b7 unit C \u00b7 3V3_OUT on the open sheet\nDeclared outputs \u00b7 U1.5 (power out)\nSymbol declarations only. Actual drive and power are unverified.\n0 errors \u00b7 0 warnings \u00b7 0 exclusions \u00b7 4 ERC checks disabled in project\nKiCad found no active electrical issues under the current checks.\nSaved PCB \u00b7 38 pad assignments match."
+      }
+    },
+    "mode": "Dispatch already resolved. Prior checked focus as input to controlled electrical inspection. C++ dispatch and GUI are not executed.",
+    "source": "135efa227653a6021653d312c6b44f0fb38adb4e1ec82fbb4df276443b4e41ca"
+  },
+  "initial_case": "Analog filter, previously studied MIT design. Controlled supervisor resolved U1 pad 5 from the matching single-unit symbol. Reused the complete multi-unit focus records for U2.",
+  "pending": "The new C++ ask and reply path, message resolution, current drawing capture, invalidation on edits and selection, fresh ERC, installed focus and human experience have not been demonstrated.",
+  "purpose": "Avoid asking users to type the same part and pin after opening its saved schematic from a verified PCB comparison.",
+  "scope": "Ordinary matching pad or flat stock split package. A differing comparison can still open a symbol for manual review without supplying a pin. No hosted prompt, allowance, design command or editing token crosses the editor boundary.",
+  "source": "6718f56e353f64022f91b45754642d145235b556"
+}

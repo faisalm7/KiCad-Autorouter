@@ -1,5 +1,7 @@
 # Copperpath from design brief to delivery
 
+[Ask about the pad you just followed](../evidence/native-pad-conversation-handoff-001.json) · Development. After opening a matching saved symbol from the PCB, ask “What drives it?” The proposed interaction carries the pin identity only. A new local sheet check supplies the answer. A declared output does not prove that a circuit is powered.
+
 [Find a schematic section from a pad](../evidence/native-stock-section-focus-001.json) · Development. Compare a pad with its saved schematic, then open the symbol that owns the pin. The PCB can link to a different section of the same physical component. This checks flat packages without editing them. The canvas interaction still needs installed verification.
 
 [Split symbols and outputs](../evidence/native-section-to-outputs-001.json) · In development. “Which pads are open?” requests a local KiCad refill check on the captured PCB. A matching split package can lead to Review outputs even without automatic placement. All original delivery checks and the separate save decision still apply.

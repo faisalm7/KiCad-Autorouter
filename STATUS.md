@@ -1,5 +1,7 @@
 # Current state
 
+[Carry a pin across editors](evidence/native-pad-conversation-handoff-001.json) · Controlled local inspection of the saved filter linked U2.8 to the declared regulator output and U2.6 to U2.7. No output was identified on GND. The new native editor modules still need compilation and an installed walkthrough.
+
 [PCB pad to schematic section](evidence/native-stock-section-focus-001.json) · Controlled worker and supervisor replay resolved all eight U2 pads, including GND on section C. A changed sheet, capture, report, reassigned section or cancelled job stopped opening. Edition 246 is unchanged. The new canvas path has not been run.
 
 [PCB to Outputs](evidence/native-section-to-outputs-001.json) · In a controlled replay the analog filter could reach output review without an editable footprint handoff. The retained refill report showed zero opens and five disabled checks. The editor count stays unknown. New C++ controls and installation remain pending.

@@ -9,8 +9,10 @@ The checked indicator repair and full preview framing passed. The first sensor s
 ## Active engineering priorities
 
 1. **Route the reviewed extension.** Use the first fixed [four-layer placement](evidence/native-four-layer-branch-001.json). Require separate placement and routing checks with the 12 tracks and three vias unchanged, three closed gaps and independent readback. Retain the initial path if the shorter connection does not verify.
-2. **Check continuity at the canvas.** Recompile both editor modules after the shown-pin correction. After the existing session closes, update the normal app. Show R4.1 from J1.3, check the driver and other terminal, then verify a changed report or selection cannot supply the answer.
-3. **Extend practical coverage.** Use the installed conversation and ordinary controls on unfamiliar circuitry and preserve the full route, manufacturing and saved-output checks below. Use explicit evidence for each additional engineering assumption.
+2. **Finish one cross-editor task.** Build both editors and check the shared controls. Once the running session closes safely, update the normal app. On the filter, compare U2 pad 8, open section C, then ask [what drives it](evidence/native-pad-conversation-handoff-001.json). Require U1.5 with current ERC. Changing the selection, report or document must retire the shortcut. Verify “Which pads are open?” through fresh refill and output review on the same job. Keep the first empty-fill refusal.
+3. **Qualify unrelated circuitry.** Start with the USB PD Exporter input. Verify the selector contacts, gate network and output copper against the unchanged schematic and board. Keep physical power and negotiation unknown without the relevant design requirements. Use these findings to prioritize the first unsupported step in a real change through both editors.
+
+Keep the original full brief-to-manufacturing objective active across checkpoints. The checks below are retained acceptance cases grouped for the next applicable build. Run them where behavior or risk changed. The hosted pilots are historical and confer no new spending permission.
 
 ### Queued verification
 
