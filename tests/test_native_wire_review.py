@@ -189,6 +189,20 @@ class RootSignals(unittest.TestCase):
             return review._saved_component(ix,contacts,(which,),sections=sections)
         self.assertIn('section B',answer(('U4','2'))[0]['title'])
         self.assertIn('section B',str(answer(('J2','3'))))
+        ix['nets']['other'] = [['U4','1']]
+        complete = answer(('U4',None))
+        self.assertEqual([g['title'] for g in complete], ['U4 · section A','U4 · section B'])
+        self.assertTrue(all('schematic only' in g['note'] and not g['joined'] for g in complete))
+        self.assertIn('U4.1 A → other',complete[0]['rows'][0])
+        with self.assertRaisesRegex(ValueError, 'Cannot verify every section'):
+            answer(('U4',None),package.replace('num "2"','num "1"'))
+        contacts['U4']['1'] = ('N','A','output')
+        with self.assertRaisesRegex(ValueError, 'Cannot verify every section'):
+            answer(('U4',None))
+        contacts['U4']['1'] = ('N','A','input')
+        ix['nets'].pop('other')
+        ix['nets']['N'].append(['U4','1'])
+        self.assertIn('also U4.2 (B)',answer(('U4',None))[0]['rows'][0])
         incomplete = package.replace(' "'+uid(2)+'"','')
         with self.assertRaises(ValueError):
             answer(('U4','2'),incomplete)

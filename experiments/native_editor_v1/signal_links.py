@@ -3403,9 +3403,6 @@ def selector_notes(board, codes, wanted, *, selected=None):
         'Continuity, input state and output voltage are unknown.']
 
 
-FET_PACKAGE = 'Package_SO:SOIC-8_3.9x4.9mm_P1.27mm'
-
-
 def _gate_network(board, codes, ref, selected):
     """Conditional DC model from assigned pads, never fitted parts, copper continuity or measured voltages."""
     from . import pcb_route_worker as route, component_review as components
@@ -3454,7 +3451,7 @@ def _gate_network(board, codes, ref, selected):
             identity(pin)
             label = route._net_assignment(pin,codes)[0]
             if count==8 and sx.children(pin,'pinfunction'):
-                expected = 'SGSGDDDD'[i-1]
+                expected = components.GATE_PINS[i-1]
                 if single(pin,'pinfunction') not in ('',expected):
                     raise ValueError
             if (pin[2]!='smd' or sx.children(pin,'drill') or single(pin,'pintype')!=(
@@ -3467,7 +3464,7 @@ def _gate_network(board, codes, ref, selected):
     # onsemi FDS4935A/D, Rev 2, page 1, Electrical Connection. Use
     # terminal numbers, independent of the two schematic unit names.
     chip,value,terminals = package(ref,8)
-    if (value!='FDS4935A' or sx.unquote(chip[1])!=FET_PACKAGE
+    if (value!='FDS4935A' or sx.unquote(chip[1])!=components.FET_PACKAGE
             or selected is not None and selected not in {identity(p) for p in sx.children(chip,'pad')}):
         return []
     source,gate,_,_,left,_,right,_ = terminals
@@ -3477,7 +3474,7 @@ def _gate_network(board, codes, ref, selected):
     header = (f'{ref} · The PCB assigns both FDS4935A sources (1 and 3) to {source}. '
               'Use that node as the reference for gate voltage.')
     card = [header, f'Gates 2 and 4 · {gate}. Drains 5 and 6 · {left}, 7 and 8 · {right}.',
-            'onsemi FDS4935A/D Rev 2 p. 1 · absolute gate-to-source limit ±20 V at 25 °C. '
+            f'{components.GATE_SOURCE} · absolute gate-to-source limit ±20 V at 25 °C. '
             'Confirm the part and pinout. Check actual voltages including transients and leave design margin.']
     # An optional series RC branch to a drain is open in this ideal DC model.
     # Do not drop a third path merely because it looks like another passive.

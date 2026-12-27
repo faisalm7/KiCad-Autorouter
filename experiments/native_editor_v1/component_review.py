@@ -2265,6 +2265,31 @@ def _marked_resistance(value):
     return ohms, tolerance
 
 
+FET_PACKAGE = 'Package_SO:SOIC-8_3.9x4.9mm_P1.27mm'
+GATE_SOURCE = 'onsemi FDS4935A/D Rev 2 p. 1'
+GATE_PINS = 'SGSGDDDD'
+
+
+def gate_identification(package, units):
+    # Electrical Connection, page 1. Component value and pin numbers
+    # identify a comparison only. Section letters vary across libraries.
+    if not (package.get('value')=='FDS4935A' and package.get('footprint')==FET_PACKAGE):
+        return {}
+    names = {'S':'source','G':'gate','D':'drain'}
+    assigned = {str(i):role for i,role in enumerate(GATE_PINS,1)}
+    roles = package.get('roles',{})
+    if roles.keys()!=assigned.keys() or units.keys()!=assigned.keys():
+        return {}
+    groups = {frozenset(n for n in units if units[n]==letter) for letter in set(units.values())}
+    if groups!={frozenset('1278'),frozenset('3456')}:
+        return {}
+    for number,role in assigned.items():
+        name,kind = roles[number]
+        if name not in ('', '~',role) or kind!=('input' if role=='G' else 'passive'):
+            return {}
+    return {n:names[role] for n,role in assigned.items()}
+
+
 def gate_bias_ratio(pull, series):
     """Nominal VGS per volt of (control − source), assuming two fixed nodes and no gate current."""
     source, control = (_marked_resistance(v)[0] for v in (pull, series))

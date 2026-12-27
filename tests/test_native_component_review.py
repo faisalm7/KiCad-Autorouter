@@ -6,6 +6,18 @@ from experiments.native_editor_v1 import component_review as review
 
 
 class ComponentReview(unittest.TestCase):
+    def test_gate_comparison_follows_pin_numbers_across_swapped_section_letters(self):
+        roles = {n:('', 'input' if n in '24' else 'passive') for n in '12345678'}
+        record = dict(value='FDS4935A', footprint=review.FET_PACKAGE, roles=roles)
+        units = {n:'A' if n in '3456' else 'B' for n in roles}
+        expected = dict(zip('12345678', ('source','gate','source','gate','drain','drain','drain','drain')))
+        for label in (units, {k:'B' if v=='A' else 'A' for k,v in units.items()}):
+            self.assertEqual(review.gate_identification(record,label),expected)
+        self.assertFalse(review.gate_identification(record,{**units,'7':'A'}))
+        for changed in (dict(value='FDS4935'),dict(footprint='Other'),dict(roles={**roles,'1':('D','passive')}),
+                        dict(roles={**roles,'2':('','passive')})):
+            self.assertFalse(review.gate_identification({**record,**changed},units))
+
     def test_pin_table_is_a_comparison_and_never_resolves_the_order_or_grouping(self):
         roles = {str(i):(name,kind) for i,(name,kind) in enumerate((
             ('VCC1','power_in'),('SDA1','bidirectional'),('SCL1','bidirectional'),('GND1','power_in'),

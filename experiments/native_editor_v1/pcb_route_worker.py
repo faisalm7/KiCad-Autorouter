@@ -4511,7 +4511,8 @@ def local_net_pad_findings(tree, reading, *, selected_id=None, sheet_context=Non
             for fp, pad, label in pads:
                 if label.startswith('Q') and sexpr.one(pad,'uuid') in (
                         ['uuid',selected_id], ['uuid',f'"{selected_id}"']):
-                    from .signal_links import gate_notes, FET_PACKAGE
+                    from .signal_links import gate_notes
+                    from .component_review import FET_PACKAGE
                     if sexpr.unquote(fp[1])!=FET_PACKAGE:
                         break
                     device = gate_notes(tree,codes,label.split('.')[0],selected_id)

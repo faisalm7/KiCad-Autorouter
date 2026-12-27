@@ -3488,8 +3488,13 @@ def _terminal_sections(closure, units, pins, question, *, peers=()):
         if comp is None:
             continue
         try:
-            package = _pin_sections(closure,comp,name,pins[name])
+            # A whole-package answer also uses symbol functions. Require
+            # their independent match to the exported pins, section by section.
+            details = {} if question==((name,None),) else None
+            package = _pin_sections(closure,comp,name,pins[name],physical=details)
             if package is not None:
+                if details:
+                    package['symbol'] = details
                 sections[name] = package
         except (ValueError, KeyError, TypeError, IndexError, AttributeError):
             if name in requested:
@@ -3633,6 +3638,52 @@ def _saved_component(index, pins, question, *, sections=None, divider_source=Non
                   for page,items in sorted(by_page.items()))]
     if not owner['pins'] or len(owner['pins'])>96 or set(owner['pins']) != set(pins[ref]):
         raise ValueError(f'Enter a single pin on {ref} to inspect it, for example {ref}.1.')
+    if ref in sections:
+        # One package can use several symbols. Keep the unit letters and
+        # name shared pins before listing external peers on large nets.
+        grouped = defaultdict(list)
+        common = defaultdict(list)
+        for k,unit in owner['pins'].items():
+            locate(ref,k)
+            grouped[unit].append(k)
+            if not marked(ref,k):
+                common[pins[ref][k][0]].append(k)
+        details = owner.get('symbol',{})
+        roles = details.get('roles',{})
+        paired = components.gate_identification(details,owner['pins'])
+        groups = []
+        for unit,numbers in sorted(grouped.items()):
+            rows = []
+            for k in sorted(numbers,key=lambda n:(int(n) if n.isdigit() else -1,n)):
+                terminal = f'{ref}.{k}'
+                if marked(ref,k):
+                    rows.append(terminal+' · no-connect in KiCad')
+                    continue
+                net = pins[ref][k][0]
+                related = sorted(n for n in common[net] if n!=k)
+                others = [(r,n) for r,n in index['nets'][net] if r!=ref]
+                function = roles.get(k,('',))[0]
+                if paired:
+                    terminal += ' ' + paired[k]
+                elif function and re.fullmatch(r'[A-Za-z0-9_+./-]{1,32}',function):
+                    terminal += ' ' + function
+                line = f'{terminal} → {net}'
+                if related:
+                    line += ' · also ' + ', '.join(f"{ref}.{n} ({owner['pins'][n]})" for n in related[:3])
+                    if len(related)>3:
+                        line += f' + {len(related)-3} more'
+                if others:
+                    line += ' · ' + (', '.join(r+'.'+n for r,n in others)
+                            if len(others)<=3 and all(concise_peer(*peer) for peer in others)
+                            else check._count(len(others),'other exported pin'))
+                elif not related:
+                    line += ' · no other exported pin'
+                rows.append(line)
+            note = place(ref)+' · schematic only'
+            if paired:
+                note += '\n' + components.GATE_SOURCE + ' · check the fitted device and pad numbering.'
+            groups.append(dict(title=f'{ref} · section {unit}', note=note, rows=rows, joined=False))
+        return groups
     entries = []
     for k in sorted(owner['pins'],key=lambda x:(int(x) if x.isdigit() else -1,x)):
         locate(ref,k)
@@ -4232,7 +4283,7 @@ def check_hierarchy(project, result, request, job, cli, *, part=False, board_evi
         if part and len(question)==2 and isinstance(question[0],tuple):
             return pin_pair_review(staged, report, closure, question)[0]
         terminal = question[0] if part and len(question)==1 and question[0][1] else None
-        units = {terminal[0]:None} if terminal else None
+        units = {question[0][0]:None} if terminal or component else None
         compare = part and question[0]=='compare'
         isolated = part and question[0]=='isolated'
         if compare or isolated:
@@ -4272,8 +4323,10 @@ def check_hierarchy(project, result, request, job, cli, *, part=False, board_evi
             if crystal:
                 return load(*question[1:])
             sections = None
-            if terminal:
-                ref,number = terminal
+            if component and index.get('drawing_only'):
+                raise ValueError('Check a single schematic pin while footprint assignments remain incomplete.')
+            if terminal or component:
+                ref,number = question[0]
                 pin = pins.get(ref,{}).get(number)
                 peers = index['nets'][pin[0]] if pin else ()
                 sections = _terminal_sections(closure,units,pins,question,peers=peers)
