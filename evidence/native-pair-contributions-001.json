@@ -1,0 +1,60 @@
+{
+  "controls": "Missing, repeated, conflicting and unsupported layers and unfilled zone refused. A test fixture terminating at both roundrect bounds failed and remains a negative control. Opposing 0.1 mm differences cancel with centred ends. No new model or editor execution.",
+  "design": "Same RP2350 development board and four sections as native-series-lengths-001. Prior two-layer reader rejected a shared zone with distinct explicit fills on each face.",
+  "limits": "Stored zone polygons only, no refill. Same-layer straight edge measurements exclude vias, pads and intervening copper. No impedance, timing, coupling, physical return-current or production qualification.",
+  "method": "Local worker, parsed original file. Independent segment length sum and stroke-end to segment distances. Subdivide at outline crossings, then test every midpoint via horizontal rays. Compared with the worker\u2019s rational centreline clipping. Times are reader times with tree already loaded.",
+  "observations": {
+    "independent_mm": {
+      "gaps": [
+        0.24999992711998242,
+        0.1975999999999943
+      ],
+      "length_and_void": {
+        "/USB_D+": [
+          16.92405990137284,
+          1.4308213390593365
+        ],
+        "/USB_D-": [
+          15.950657504385415,
+          1.4308213390593365
+        ],
+        "Net-(U1-USB_DM)": [
+          3.7474747468305925,
+          0.7080225755681875
+        ],
+        "Net-(U1-USB_DP)": [
+          4.166713562373089,
+          0
+        ]
+      }
+    },
+    "report": "PCB \u00b7 USB pin labels agree in polarity.\nPlanar difference \u2248 1.393 mm \u00b7 no limit supplied\nR2 \u00b7 21.091 mm     R3 \u00b7 19.698 mm\nDrawn tracks only. Excludes component interiors and vertical travel. Timing unverified. Off-centre ends in Details.\nLargest difference on the P1 side \u00b7 0.973 mm.",
+    "seconds": {
+      "/USB_D+": 0.10163799999281764,
+      "/USB_D-": 0.06014812500507105,
+      "Net-(U1-USB_DM)": 0.060679041998810135,
+      "Net-(U1-USB_DP)": 0.06028495798818767
+    },
+    "terms": [
+      "P1 side \u00b7 /USB_D+ vs /USB_D- \u00b7 /USB_D+ longer by 0.973 mm",
+      "F.Cu \u00b7 0.250 mm \u00b7 longest parallel run at this displayed gap 3.814 mm",
+      "U1 side \u00b7 Net-(U1-USB_DP) vs Net-(U1-USB_DM) \u00b7 Net-(U1-USB_DP) longer by 0.419 mm",
+      "F.Cu \u00b7 0.198 mm \u00b7 longest parallel run at this displayed gap 2.140 mm",
+      "/USB_D+ \u00b7 F.Cu \u2192 B.Cu \u00b7 no zone fill 1.431 mm / GND 15.493 mm",
+      "/USB_D- \u00b7 F.Cu \u2192 B.Cu \u00b7 GND 14.520 mm / no zone fill 1.431 mm",
+      "Net-(U1-USB_DP) \u00b7 F.Cu \u2192 B.Cu \u00b7 GND 4.167 mm",
+      "Net-(U1-USB_DM) \u00b7 F.Cu \u2192 B.Cu \u00b7 no zone fill 0.708 mm / GND 3.039 mm"
+    ]
+  },
+  "proof": {
+    "checked.json": "3710625b085f9780832f10b5e5a9079d74ee436f48602c9ff26ab2ea51cf5b79",
+    "final.log": "7c020e811a52468f34b128f4f88543a7260870381c36a7291108027af5e742e2",
+    "independent.py": "d260aeb4d9854d2671653537c1fe23bdbd86109cc05b9b6fdb9c1d2a47897ea0",
+    "initial.log": "6fed71f959ff9b6a36e0874ca5bf9f25a3a6c573b5a8a7cf169d4f4cf7ad1665",
+    "inspect_paths.py": "b81b3708a27323b2f5bd9f00736cdf6bf637c4b5a1dd2bc2687d118f35a3c378",
+    "scope.txt": "3a409cca59c1584ff975ad73f189a3612f97a468e64a3f5f246544f062c39276",
+    "verify.py": "55e7098b7c513e9e1264eee43e34a62c4e210f5d8b3a0e45ea47ee1938cdf32d"
+  },
+  "scope": "Can the pair review explain which end contributes to a measured mismatch and where to inspect the separation? One retained RP2350 build and opposite-signed control. Compare both sides of series links, retain net order and lower/upper path bounds, never use the length tolerance as a space or timing constraint. Report widths, smallest same-layer gaps and adjacent stored zone evidence when measurable. Withhold any clearance assurance. Independently remeasure all four straight sections. No new design or model test.",
+  "source": "1b3ef108bc584b44dcc0dbdac7688ac440099645"
+}
