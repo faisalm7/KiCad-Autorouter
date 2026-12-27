@@ -781,7 +781,12 @@ def _selected_bypass(index, parts, pins, trees, tree, baseline, ref, number, net
             previous = keys,holes[other]
         scope = f'{ref}.{number}, {ref}.{ret} and {cap} · four pad assignments match the saved sheet.'
         if holes[other]:
-            scope += f' {holes[other]} unnumbered holes on {other} outside this comparison.'
+            scope += f' {holes[other]} unnumbered hole{"s" if holes[other]!=1 else ""} on {other} outside this comparison.'
+            owners = {route._footprint_reference(f) for f in sx.children(tree,'footprint')
+                      for pad in sx.children(f,'pad') if not sx.unquote(pad[1])
+                      and route._net_assignment(pad,codes)[0]==other}
+            if len(owners)==1:
+                scope += _hole_location(tree,baseline,next(iter(owners)),other,holes[other])
         if locations is not None and re.fullmatch(r'C[0-9]{1,6}',cap):
             locations.append(dict(reference=cap,number=leg,uuid=keys[cap][1][leg]))
         return (f'Current PCB · {cap} has matching supply and return labels. See Details for return geometry.',
@@ -4819,6 +4824,23 @@ def _checked_inventory(tree, baseline):
     return values
 
 
+def _hole_location(tree, baseline, ref, label, count):
+    """Optional geometry beside a held pin comparison. Never turn holes into pins."""
+    from . import pcb_route_worker as route
+    try:
+        geometry = route.enclosed_hole_group(tree,ref,label,count)
+        if tree is not baseline and geometry!=route.enclosed_hole_group(baseline,ref,label,count):
+            return ''
+        pin,_,_,circles = geometry
+        drills = {drill for _,_,_,drill,_ in circles}
+        size = f' ({route._mm(next(iter(drills)))} mm drill)' if len(drills)==1 else ''
+        fit = f'pads{size} fit' if count!=1 else f'pad{size} fits'
+        return (f' On the front, the circular {fit} inside {ref}.{pin}. '
+                'Check the footprint and drill drawing. No pin or continuity inferred.')
+    except (ValueError,LookupError,AttributeError,TypeError,ArithmeticError):
+        return ''
+
+
 def _unnumbered_finding(tree):
     """Show a concrete example on this capture without relaxing the complete inventory."""
     from . import pcb_route_worker as route
@@ -4939,11 +4961,12 @@ def project_pins(index, tree, baseline, *, focus=None, attention=None, marked=()
         details.extend(marked_rows[:6])
     if omitted:
         attention.add('incomplete')
-        counts.append(f'{len(omitted)} unnumbered pads unchecked')
+        counts.append(f'{len(omitted)} unnumbered pad{"s" if len(omitted)!=1 else ""} unchecked')
         counts_by_part = Counter((r, net) for _, r, net in omitted.values())
         for (ref, label), n in sorted(counts_by_part.items())[:5]:
-            details.append(f'{ref} · {n} unnumbered through-hole pad{"s" if n!=1 else ""} on {label}. '
-                           'No schematic match assumed. Review this net in KiCad.')
+            location = '' if ambiguous else _hole_location(tree,baseline,ref,label,n)
+            details.append(f'{ref} · {n} unnumbered through-hole pad{"s" if n!=1 else ""} on {label}.'
+                           + (location or ' No schematic match assumed. Review this net in KiCad.'))
         if len(counts_by_part)>5:
             details.append('More unnumbered through-hole pads need review in KiCad.')
         details.append('Numbered pads only. Full pin comparison held.')

@@ -533,6 +533,52 @@ def _measured_via(node):
     return _via_measurements(node)[0]
 
 
+def enclosed_hole_group(tree, ref, net, count):
+    """Locate one footprint's full circular lands, without assigning pin numbers or checking fill."""
+    fp, = [f for f in sexpr.children(tree,'footprint') if _footprint_reference(f)==ref]
+    if not 1<=count<=64 or sexpr.children(fp,'net_tie_pad_groups'):
+        raise ValueError
+    codes = _net_codes(tree)
+    pads = sexpr.children(fp,'pad')
+    holes, rects = [], []
+    for pad in pads:
+        if _net_assignment(pad,codes)[0]!=net:
+            continue
+        if not sexpr.unquote(pad[1]):
+            holes.append(pad)
+        elif pad[2:4]==['smd','rect']:
+            rects.append(pad)
+    if len(holes)!=count:
+        raise ValueError
+    land, = rects
+    pin = sexpr.unquote(land[1])
+    if (not re.fullmatch('[A-Za-z0-9]{1,12}',pin) or sum(sexpr.unquote(p[1])==pin for p in pads)!=1
+            or sexpr.one(land,'layers',[])[1:2]!=['"F.Cu"']
+            or any(sexpr.children(land,k) for k in ('drill','rect_delta','primitives'))):
+        raise ValueError
+    cx,cy = _pad_position(fp,land)
+    _,w,h = sexpr.one(land,'size')
+    at = sexpr.one(land,'at')
+    angle = _nm(at[3])%180_000_000 if len(at)==4 else 0
+    if angle not in (0,90_000_000):
+        raise ValueError
+    width,height = (_nm(h),_nm(w)) if angle else (_nm(w),_nm(h))
+    circles = []
+    for p in holes:
+        _,w,h = sexpr.one(p,'size')
+        _,bore = sexpr.one(p,'drill')
+        diameter,drill = _nm(w),_nm(bore)
+        x,y = _pad_position(fp,p)
+        if (p[2:4]!=['thru_hole','circle'] or sexpr.one(p,'layers',[])[1:2]!=['"*.Cu"']
+                or sexpr.one(p,'remove_unused_layers',['','no'])[1:]!=['no']
+                or not 0<drill<diameter or diameter!=_nm(h)
+                or min(width-2*abs(x-cx),height-2*abs(y-cy))<diameter
+                or any(4*((x-a)**2+(y-b)**2)<=(diameter+size)**2 for a,b,size,_,_ in circles)):
+            raise ValueError
+        circles.append((x,y,diameter,drill,pcb._value(p,'uuid')))
+    return pin,(pcb._value(fp,'uuid'),pcb._value(land,'uuid')),(cx,cy,width,height),sorted(circles)
+
+
 def exposed_drills(tree, fp, pad, net):
     """Read full-span bores inside a rectangular thermal land. No fill or plating claim."""
     size = sexpr.one(pad, 'size')

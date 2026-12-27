@@ -285,6 +285,34 @@ class SignalLinks(unittest.TestCase):
         self.assertNotIn('package_sections',foreign)
         self.assertEqual(foreign['project_issues']['U4'],'other')
 
+    def test_holes_inside_one_front_land_remain_outside_pin_parity(self):
+        idx = {'nets':{'BUS':[('U1','1'),('U2','1')]},'components':{'U1':{},'U2':{}},'unresolved':[]}
+        hole = ('(pad "" thru_hole circle (at 0.7 0 90)(size 0.6 0.6)(drill 0.3)'
+                f'(layers "*.Cu")(net "BUS")(uuid "{uid(451)}"))')
+        pad = '(pad "1" smd rect(at 0 0 90)(size 2 1)(layers "F.Cu")'
+        part = footprint(1,'BUS').replace('(pad "1"',f'(layer "F.Cu")(at 10 5 90){hole}{pad}')
+        text = '(kicad_pcb'+part+footprint(2,'BUS')+')'
+        tree = sx.parse(text)
+        attention = set()
+        title,rows = links.project_pins(idx,tree,tree,attention=attention)
+        self.assertEqual(attention,{'incomplete'})
+        self.assertIn('1 unnumbered pad unchecked',title)
+        self.assertIn('0.3 mm drill) fits inside U1.1',str(rows))
+        self.assertIn('Full pin comparison held',str(rows))
+        self.assertIn('held',links.project_pins(idx,tree,tree)[0])
+        for before,after in [('0.7','0.700001'),('2 1','1 2'),('0.6 0.6','0.6 0.7'),
+                             ('0.3)','0.6)'),('0.3)','0.3 (offset 0.01 0))'),('0 0 90','0 0 60'),
+                             ('(size 2','(padstack)(size 2'),('(layers "*.Cu")','(layers "*.Cu")(remove_unused_layers yes)'),
+                             ('(layer "F.Cu")','(layer "B.Cu")'),(hole,hole+hole.replace(uid(451),uid(452)))]:
+            with self.subTest(after=after):
+                bad = sx.parse(text.replace(before,after))
+                notes = str(links.project_pins(idx,bad,bad,attention=set())[1])
+                self.assertNotIn('fit inside',notes)
+                self.assertIn('Full pin comparison held',notes)
+        for before,after in [('0.7','0.6'),('0.3)','0.2)'),('10 5','9 5')]:
+            new = sx.parse(text.replace(before,after))
+            self.assertNotIn('fit inside',str(links.project_pins(idx,new,tree,attention=set())))
+
     def test_project_start_does_not_group_unassigned_pads_or_silently_include_unnumbered_ones(self):
         index={'nets':{'BUS':[('U1','1'),('U2','1')]},'components':{'U1':{},'U2':{}},'unresolved':[]}
         base = '(kicad_pcb'+footprint(1,'X')+footprint(2,'X')+')'
