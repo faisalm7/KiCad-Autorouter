@@ -1,6 +1,6 @@
 # Copperpath from design brief to delivery
 
-[Compare a wiring list](../evidence/native-cm4-header-001.json) · Development only. In **Inspect copper snapshot**, select a numbered pad and ask “Check U1 against 1=/signal, 2=B”. Details show other pads with the same label. Check the schematic, routing, orientation and ratings separately.
+[Compare a wiring list](../evidence/native-cm4-header-001.json) · Development only. In **Inspect copper snapshot**, select a numbered pad and ask “Check U1 against 1=/signal, 2=B”. Details show other pads with the same label. Check the schematic, routing, orientation and ratings separately. For [older imported sheets](../evidence/native-imported-units-001.json), try “Check schematic links” then “Where does U1.2 go?” to see the unit, drawn pin name and unmatched numbers where available. These opening records cannot establish connectivity.
 
 [Check a wiring plan in the Schematic Editor](../evidence/native-live-connector-001.json) · In development. Ask “Check J2 against 1=/CANL, 2=/CANH, 3=GND” using the actual labels. Review discrepancies on the open drawing and the last saved board. The worker [locates mismatched pins](../evidence/native-connector-target-001.json) when every target is visible and unambiguous. Check the cable and mating face separately.
 

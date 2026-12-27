@@ -1,6 +1,6 @@
 # Current state
 
-[CM4 carrier](evidence/native-cm4-header-001.json) · Four PCB header assignments verified offline. The imported hierarchy is unconfirmed. Edition 246 remains installed. The native width summary failed its first check and needs a retest after a formatting correction.
+[CM4 carrier](evidence/native-cm4-header-001.json) · Four PCB header assignments verified offline. A [controlled import comparison](evidence/native-imported-units-001.json) identified two reserved symbol contacts without pads. Netlist links and actual editor results are unconfirmed. Edition 246 remains installed. The native width summary failed its first check and needs a retest after a formatting correction.
 
 [Current delivery boundary](evidence/native-live-connector-001.json) · The installed edition still predates the new inspections. The connector worker detected both swapped PCB labels on a controlled variant and retained electrical findings. Native build held for memory pressure. Preserve the unsent editor draft.
 

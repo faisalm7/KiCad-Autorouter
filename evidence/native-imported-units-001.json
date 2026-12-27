@@ -1,0 +1,36 @@
+{
+  "controls": "Current-revision and source checks. Rejected duplicate unit owners, noncanonical and missing paths, shifted IDs, changed labels, unsafe display names and changed proof. Electrical questions cannot use this evidence. No authorization or inference.",
+  "design": "Same PicoBerry development case and pin list as native-cm4-header-001. No release or unseen coverage. 68 root instance records and three child sheets. 30 package candidates, 25 linked in the controlled comparison. The native netlist refusal remains.",
+  "limits": "Read-only inventory for one level of imported sheets. Missing numbered pads are review items. No conclusion about required lands, actual wires or serviceability. Native netlist and editor checks pending.",
+  "method": "Original records and PCB, plus an in-memory projection of saved identities into the current PCB format for worker testing. Independent direct unit membership lookup for seven contacts. Test script adapted to new helper return value after a tuple unpacking failure.",
+  "observations": {
+    "rows": [
+      "KiCad 6 \u00b7 25 linked packages only. Other references are outside this comparison.",
+      "Package link or pad identity unconfirmed \u00b7 J200, MECH952, MECH953, MH950, MH953",
+      "MOD100 on /CM4/ \u00b7 2 symbol pins without numbered pads \u00b7 104 (Reserved), 106 (Reserved)",
+      "Check the symbol and package drawing before changing pad numbers. A reserved contact may have no land.",
+      "Opening records only. Reopen to refresh. Connectivity, ERC and package suitability unverified."
+    ],
+    "seconds_replay_and_crosscheck": 0.536874874989735,
+    "targets": {
+      "J100.1": "J100.1 \u00b7 /CM4/ unit 1 \u00b7 PCB +3V3. Opening records only. Reopen to refresh. Connectivity, ERC and package suitability unverified.",
+      "J100.2": "J100.2 \u00b7 /CM4/ unit 1 \u00b7 PCB +5V. Opening records only. Reopen to refresh. Connectivity, ERC and package suitability unverified.",
+      "J100.4": "J100.4 \u00b7 /CM4/ unit 1 \u00b7 PCB +5V. Opening records only. Reopen to refresh. Connectivity, ERC and package suitability unverified.",
+      "J100.6": "J100.6 \u00b7 /CM4/ unit 1 \u00b7 PCB GND. Opening records only. Reopen to refresh. Connectivity, ERC and package suitability unverified.",
+      "MOD100.1": "MOD100.1 (GND) \u00b7 /CM4/ unit 3 \u00b7 PCB GND. Check 2 symbol pins without numbered pads \u00b7 104 (Reserved), 106 (Reserved). Opening records only. Reopen to refresh. Connectivity, ERC and package suitability unverified.",
+      "MOD100.77": "MOD100.77 (+5V(Input)) \u00b7 /CM4/ unit 3 \u00b7 PCB +5V. Check 2 symbol pins without numbered pads \u00b7 104 (Reserved), 106 (Reserved). Opening records only. Reopen to refresh. Connectivity, ERC and package suitability unverified.",
+      "MOD100.78": "MOD100.78 (GPIO_VREF) \u00b7 /CM4/ unit 3 \u00b7 PCB +3V3. Check 2 symbol pins without numbered pads \u00b7 104 (Reserved), 106 (Reserved). Opening records only. Reopen to refresh. Connectivity, ERC and package suitability unverified."
+    },
+    "title": "MOD100 on /CM4/ \u00b7 2 symbol pins without numbered pads \u00b7 104 (Reserved), 106 (Reserved). Opening records only. Reopen to refresh. Connectivity, ERC and package suitability unverified.",
+    "unchanged": true
+  },
+  "proof": {
+    "final.log": "1bbcd5cc357136b5f46b28537b45bf326073795e347eb9809f8df2e8734b8997",
+    "observed.json": "3c6fd96c648ff0162218054664b2f8db5e266158f46c42139745c2dcb8ec7dcb",
+    "replay.py": "eeb17f0b4534dc3bce2f1004beb8eccd5dc4b38736db7f8d1002c84fb973f019",
+    "scope.txt": "09f4815df4bb5fce230d8455df4858a3d0f8222bd02d063de2d1421d8591ab8a",
+    "verify.py": "23a89ba66414bcedb8a63473b5ce0214ad02684622edda0306d01f163cb06d9e"
+  },
+  "scope": "Can the imported sheet instance table and physical component links assign PicoBerry header and CM4 contacts to their actual symbols despite multiple units? One unchanged case, check all occurrences of the relevant packages, no edits or assumption of connectivity. Cross-check with a native netlist only if admitted. Stop before inferring any missing links. Preserve prior refusal. No further source search.",
+  "source": "938f4da8d69aad0f1f19572fb13cc7fa42bc7c64"
+}
