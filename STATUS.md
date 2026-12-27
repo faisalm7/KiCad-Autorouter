@@ -1,5 +1,7 @@
 # Current state
 
+[Find a reversal](evidence/native-first-exchange-001.json) · First review identified both affected pads in a controlled motor-controller exchange. Opening and latest snapshots must agree. The unchanged drawing still leads with its supply findings. Verify the buttons after updating.
+
 [Close placement groups](evidence/native-coupled-placement-001.json) · A three-part exercise using easyISO packages went from no grid layout to three alternatives. The two distances were 1.18 mm against a 1.22 mm exercise maximum. The installed library templates reproduced the geometry. Stock KiCad readback and live use pending.
 
 [From a connector to its parts](evidence/native-linked-ports-001.json) · In replay 23 device and resistor pads agreed. J3 and J4 remain unverified because their pin numbers differ from their footprints. Three simulated swaps each located both affected pins on the drawing. Native checks pending.

@@ -1,0 +1,43 @@
+{
+  "controls": {
+    "detached": {
+      "seconds": 0.2690719579986762,
+      "targets": []
+    },
+    "duplicate": {
+      "seconds": 0.2235395830066409,
+      "targets": []
+    },
+    "exchanged": {
+      "seconds": 0.42585941700963303,
+      "targets": [
+        "U5.6",
+        "U5.7"
+      ]
+    },
+    "intervening-edit": {
+      "seconds": 0.22479537499020807,
+      "targets": []
+    },
+    "original": {
+      "seconds": 0.27894991598441266,
+      "targets": [
+        "U3.23",
+        "U3.35",
+        "U3.47"
+      ]
+    },
+    "third": {
+      "seconds": 0.1673044579802081,
+      "targets": []
+    }
+  },
+  "export": "73ba808042d8abd953f7452528240b6544852ce4d622eee259466d89de46df9c",
+  "inputs": "Existing motor_controller development files and prior stock schematic export. Exchange the assigned nets of U5.6 and U5.7 in two matching in-memory board captures. No saved edits.",
+  "limits": "Bundled Python replay only. Identical complete peer sets and owners in both captures, two linked pads on one part, anchored peers and verified labels required. No automatic repair. Supply findings and four unnumbered ground pads remain visible. Native navigation pending. No model calls.",
+  "old": "Start with the pin assignments\nSchematic /CANL splits on the PCB \u00b7 D4.1 (/CANL) and U5.6 (/CANH).\nCompare the pins in KiCad before updating the PCB.\nAlso check the supply wiring.\nUnnumbered pads remain unchecked.\nSaved snapshot \u00b7 see Details for pin, power and parts coverage.",
+  "question": "Can an opening board review identify a reciprocal assignment before the user selects a net?",
+  "result": "U5.6 and U5.7 have reversed assignments.\nSchematic \u00b7 U5.6 on /CANL, U5.7 on /CANH.\nPCB \u00b7 U5.6 on /CANH, U5.7 on /CANL.\nCompare the pins in KiCad before updating the PCB.\nAlso check the supply wiring.\nUnnumbered pads remain unchecked.\nSaved snapshot \u00b7 see Details for pin, power and parts coverage.",
+  "scope": "aff4edf5bf605454d0aefcf8f9a357421554d3f2bc5645c15eddb2980a88cd75",
+  "source": "4890c873aee9d6e1ba6bad5134ffcbeb2b910805"
+}
