@@ -247,6 +247,10 @@ class UnresolvedStockFootprint(native_action.SelectionRefusal):
         visible = identifier if re.fullmatch(r'[A-Za-z0-9_.+:-]{1,72}', identifier) else 'the assigned footprint'
         part = ', '.join(refs[:2]) + (' and others' if len(refs) > 2 else '')
         location = f' on {part}' if part else ''
+        if ':' not in identifier:
+            super().__init__(f'{visible}{location} has no footprint library name. In KiCad, check the assignment '
+                             'against the original library before retrying. The embedded shape alone cannot verify it.')
+            return
         super().__init__(f'Cannot verify {visible}{location} with the shipped libraries. Review the assigned footprint with its source library in KiCad.')
 
 
@@ -301,6 +305,8 @@ def shipped_library_resolver(support, table, *, symbol_pins=None):
     def resolve(key):
         nonlocal remaining_symbol_bytes
         identifier = sexpr.unquote(key)
+        if directory == 'footprints' and re.fullmatch(r'[A-Za-z0-9_.+-]{1,72}', identifier) and identifier not in ('.', '..'):
+            raise UnresolvedStockFootprint(identifier)
         parts = identifier.split(':')
         if (len(parts) != 2 or any(not p or p in ('.', '..') or '/' in p or '\\' in p
                                   or not p.isprintable() for p in parts)):

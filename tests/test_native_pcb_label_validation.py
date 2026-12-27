@@ -163,6 +163,13 @@ class LabelReports(unittest.TestCase):
         return self.root / 'owned-artwork-cli', {name: '9' * 64 for name in check.tool_identity(self.cli)}
 
     def test_missing_footprint_identifies_the_assigned_part_and_still_refuses(self):
+        board = (b'(kicad_pcb (footprint "Header" (property "Reference" "J3"))'
+                 b'(footprint "Header" (property "Reference" "J4")))')
+        with self.assertRaisesRegex(check.UnresolvedStockFootprint, 'Header on J3, J4 has no footprint library name'):
+            check._resource_files(self.support, board, self.project['Board.kicad_sch'], 'Board')
+        with self.assertRaisesRegex(ValueError, 'identifiable shipped'):
+            check._resource_files(self.support, board.replace(b'Header', b'../Header'),
+                                  self.project['Board.kicad_sch'], 'Board')
         for fields, ref in ((b'(property "Reference" "J1")', ' on J1'),
                             (b'(fp_text reference "J1")', ' on J1'),
                             (b'(property "Reference" "J1") (fp_text reference "R4")', '')):

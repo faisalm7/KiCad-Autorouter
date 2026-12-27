@@ -275,7 +275,7 @@ def _count(number, noun):
     return f'{number} {noun}' + ('' if number == 1 else 's')
 
 
-def describe_erc(erc):
+def describe_erc(erc, *, pane=False):
     """Display a verified ERC report, including exclusions and repeated findings."""
     def text(value):
         # Native descriptions can contain project text. Keep control characters visible on one line.
@@ -299,6 +299,10 @@ def describe_erc(erc):
             if finding.get('comment'):
                 lines.append(f'  Comment · {text(finding["comment"])}')
 
+    if pane and sum(len(s.encode())+1 for s in lines) > 24000:
+        # Only the display changes. Decisions and navigation use the complete
+        # KiCad report, whose digest the pane checks before showing a reading.
+        lines = _grouped_erc(erc, text)
     if erc['ignored_checks']:
         lines.extend(('', 'Project-ignored ERC checks'))
         lines.extend(f'{text(row["key"])} · {text(row["description"])}' for row in erc['ignored_checks'])
@@ -308,6 +312,40 @@ def describe_erc(erc):
     if erc['ignored_checks']:
         summary += ' · ' + _count(len(erc['ignored_checks']), 'ERC check') + ' disabled in project'
     return counts, dict(summary=summary, details='\n'.join(lines))
+
+
+def _grouped_erc(erc, text):
+    """Factor repeated KiCad headings. A numbered row is one finding, even for identical items."""
+    ids = {item['uuid'] for sheet in erc['sheets'] for row in sheet['violations'] for item in row['items']}
+    width = next(n for n in (8, 13, 18, 23, 36) if len({u[:n] for u in ids}) == len(ids))
+    lines = ['KiCad findings by rule · one number per finding · positions in mm',
+             'Item IDs are unique prefixes in this report. Full IDs retained with the check.']
+    for sheet in erc['sheets']:
+        lines.append(f'Sheet {text(sheet["path"])} ({text(sheet["uuid_path"])})')
+        groups = {}
+        for row in sheet['violations']:
+            key = row['severity'], row.get('excluded', False), row['type'], row['description']
+            groups.setdefault(key, []).append(row)
+        if not groups:
+            lines.append('No ERC findings.')
+        def priority(key):
+            severity, excluded, *_ = key
+            return (excluded or severity == 'exclusion', severity != 'error', len(groups[key]))
+        number = 0
+        for key in sorted(groups, key=priority):
+            severity, excluded, rule, description = key
+            label = f'Excluded {severity}' if excluded and severity != 'exclusion' else severity.title()
+            lines.append(f'\n{label} ×{len(groups[key])} · {text(rule)} · {text(description)}')
+            for row in groups[key]:
+                number += 1
+                items = []
+                for item in row['items']:
+                    pos = item['pos']
+                    items.append(f'{text(item["description"])} ({pos["x"]},{pos["y"]}) #{item["uuid"][:width]}')
+                lines.append(f'{number}. ' + ('\n  '.join(items) or 'No item listed'))
+                if row.get('comment'):
+                    lines.append(f'  Comment · {text(row["comment"])}')
+    return lines
 
 
 def _supply_paths(parts, physical, libraries, *, check_peers=False):
@@ -1580,7 +1618,7 @@ def sheet_diagnosis(sheet, captured, netlist, raw_erc, board_bytes=None, *, focu
         raise ValueError('This check requires one root sheet.')
     erc = field.read_erc(sheet, raw_erc, '/' + sheet_id)
     _complete_erc(erc)
-    counts, finding = describe_erc(erc)
+    counts, finding = describe_erc(erc, pane=True)
     if connector:
         if focus or pair or load or drivers or gain or connector[0] != 'pinout':
             raise ValueError('Check one connector question at a time.')

@@ -3391,7 +3391,8 @@ def focused_drawing(sheet, closure, netlist, focus, drivers, *, drawing=None, tr
             targets = [(ref,item)]
         if ref in index.get('can_links',{}) and item in ('pins','6','7'):
             branch, = _can_review(index,[],ref)
-            title = branch['title']
+            # Keep the component the user selected visible above the related branch.
+            title += '\n' + branch['title']
             groups.insert(0,branch)
             targets = [(ref,'7'),(ref,'6')]
     issues = ', '.join(unknown[:4])+(' …' if len(unknown)>4 else '')

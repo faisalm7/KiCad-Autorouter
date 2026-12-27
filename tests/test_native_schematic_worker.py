@@ -72,6 +72,37 @@ def export_erc():
 
 
 class WorkerTests(unittest.TestCase):
+    def test_dense_sheet_keeps_every_term_comment_and_exclusion_or_refuses(self):
+        sheet, raw, graph = self.application_sheet([
+            ('J7','Connector:Conn_01x02_Pin','Port',[('Tx','Pin_1','passive'),('Rx','Pin_2','passive')],'Demo:Port'),
+            ('U4','Interface:Link','Link',[('Rx','IN','input'),('Tx','OUT','output')],'Demo:Link')])
+        report = export_erc()
+        violations = report['sheets'][0]['violations']
+        row = violations[0]
+        item = row['items'][0]
+        other = dict(item, uuid='aaaaaaaa-0002-0000-0000-000000000000', description='U4\nPin')
+        item.update(uuid='aaaaaaaa-0001-0000-0000-000000000000')
+        violations[:] = [row] * 240 + [dict(row,severity='error',items=[item,other]),
+            dict(row,excluded=True,comment='Reason\nhere'),dict(row,items=[],severity='exclusion')]
+        def read():
+            return worker.sheet_diagnosis(sheet,raw,graph,json.dumps(report).encode(),focus=('U4','pins'),locate=True)
+        result = read()
+        details = result['details']
+        self.assertIn('1 error · 240 warnings · 2 exclusions',result['summary'])
+        self.assertLessEqual(len(details.encode()),24000)
+        self.assertIn('Warning ×240',details)
+        self.assertIn('Excluded warning ×1',details)
+        self.assertIn('Exclusion ×1',details)
+        self.assertIn('No item listed',details)
+        self.assertIn(r'Comment · Reason\nhere',details)
+        self.assertIn(r'U4\nPin (40.64,40.64) #aaaaaaaa-0002',details)
+        self.assertEqual(details.count('J1 (40.64,40.64) #aaaaaaaa-0001'),242)
+        self.assertIn('single_global_label',details)
+        self.assertIn(item['uuid'],worker.describe_erc(report)[1]['details'])
+        violations.extend([row]*500)
+        with self.assertRaisesRegex(ValueError,'too many findings'):
+            read()
+
     def application_sheet(self, parts):
         from uuid import UUID
         sheet = self.source / worker.SHEET
