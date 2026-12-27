@@ -4270,6 +4270,64 @@ class ControlledAssistantJob(unittest.TestCase):
         self.assertFalse((self.jobs/f'{self.job_number:032x}'/'checked-result.json').exists())
         self.assertFalse((self.root/'assistant-ledgers').exists())
 
+    def test_revoked_review_or_prior_turn_stops_dispatch_and_result_publication(self):
+        def stop(link):
+            (self.jobs/link['job']/'cancel').touch()
+
+        def no_result():
+            self.assertFalse((self.jobs/f'{self.job_number:032x}'/'checked-result.json').exists())
+
+        abandoned, _ = self.step('prepare',self.first)
+        stop(abandoned)
+        with patch.object(native, 'receive', side_effect=self.fail), self.assertRaisesRegex(ValueError,'review was cancelled'):
+            self.step('send',self.first,prep=abandoned)
+        no_result()
+        # A cancelled draft must not poison a new review of the same words.
+        review, _ = self.step('prepare',self.first)
+        prior, _ = self.step('send',self.first,prep=review)
+        revision, _ = self.step('prepare',self.revised,previous=prior)
+        receive = native.receive
+        def interrupted(*args,**kw):
+            answer = receive(*args,**kw)
+            stop(prior)
+            return answer
+        with patch.object(native, 'receive', side_effect=interrupted), self.assertRaisesRegex(ValueError,'preceding turn was cancelled'):
+            self.step('send',self.revised,previous=prior,prep=revision)
+        no_result()
+        with self.assertRaisesRegex(ValueError,'preceding turn was cancelled'):
+            self.step('prepare',self.revised,previous=prior)
+        no_result()
+        self.assertFalse((self.root/'assistant-ledgers').exists())
+        self.assertEqual(assistant_job.digest(self.document.read_bytes()),self.hashes[self.document.name])
+
+    def test_cancelling_review_reaches_inflight_poll_without_reopening_a_slot(self):
+        # A controlled provider boundary, no HTTP and no credential material.
+        (self.root/'controlled-replies.json').unlink()
+        (self.root/'unused-engineering-lane').touch(mode=0o600)
+        ledgers = self.root/'assistant-ledgers'
+        ledgers.mkdir(mode=0o700)
+        prep,offer = self.step('prepare',self.first)
+        self.assertEqual(offer['provider'],'hosted')
+        marker = self.jobs/prep['job']/'cancel'
+        def observe(*args, cancel_event, **kw):
+            self.assertFalse(cancel_event.is_set())
+            marker.touch()
+            self.assertTrue(cancel_event.is_set())
+            marker.unlink()
+            self.assertTrue(cancel_event.is_set())
+            kw['read_context']()
+            self.fail('Cancelled review cannot be reused')
+        with patch.object(assistant_job.resources,'measure',return_value=dict(passed=True)), \
+                patch.object(assistant_job.sys,'stdin') as stub, \
+                patch('experiments.native_editor_v1.native_job_channel.private_key',return_value=b''), \
+                patch.object(native,'ask',side_effect=observe) as send, \
+                self.assertRaisesRegex(ValueError,'review was cancelled'):
+            stub.buffer.read.return_value = b''
+            self.step('send',self.first,prep=prep)
+        send.assert_called_once()
+        self.assertEqual(list(ledgers.iterdir()),[])
+        self.assertFalse((self.jobs/f'{self.job_number:032x}'/'checked-result.json').exists())
+
     def test_real_prepare_send_followup_and_refusals_on_changed_context(self):
         prep, offered = self.step('prepare',self.first)
         self.assertEqual(offered['provider'],'controlled')

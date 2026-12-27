@@ -761,10 +761,47 @@ def _run(job, config, document, lane, worker_python, *, stock_cli):
             raise native_action.SelectionRefusal('The document changed or the turn stopped. Inspect the current design again.')
         return inputs
 
+    # Every linked job used by this turn remains revocable, even after
+    # writing a checked result. Share the check with the transport poll.
+    approval = linked_file(session,request['preparation']) if phase == 'send' else None
+    preceding = None
+    if previous_link is not None:
+        if type(previous_link) is not dict:
+            raise native_action.SelectionRefusal('The previous turn is no longer available.')
+        preceding = linked_file(session,{k:previous_link.get(k) for k in ('job','sha256')}).parent
+
+    stop_markers = {job/'cancel':'The document changed or the turn stopped. Inspect the current design again.'}
+    if refused_job:
+        for name in ('cancel','checked-result.json'):
+            stop_markers[refused_job/name] = 'The earlier routing check has changed. Inspect the current net again.'
+    for parent, reason in (
+            (review_job, 'The indicator check was cancelled. Review a fresh preview.'),
+            (question_job, 'The preceding indicator question was cancelled. Review fresh settings in Indicator.'),
+            (net_job, 'That net reading was cancelled. Inspect the selected net again.'),
+            (resistor_job, RESISTOR_MISMATCH),
+            (preceding, 'The preceding turn was cancelled. Start a fresh request from the current design.'),
+            (approval.parent if approval else None, 'Request review was cancelled. Review the draft again before sending.')):
+        if parent:
+            stop_markers.setdefault(parent/'cancel',reason)
+
     class Cancel:
         stopped = False
+        reason = None
+
         def is_set(self):
-            return self.stopped or os.path.lexists(job/'cancel')
+            if self.stopped:
+                return True
+            for marker, reason in stop_markers.items():
+                try:
+                    marker.lstat()
+                except FileNotFoundError:
+                    continue
+                except OSError:
+                    reason = 'Could not verify the request status. Start a fresh review.'
+                self.reason = reason
+                self.stopped = True
+                return True
+            return False
     cancel = Cancel()
     def stopping(*_):
         cancel.stopped = True
@@ -772,19 +809,11 @@ def _run(job, config, document, lane, worker_python, *, stock_cli):
     try:
         def current():
             saved_inputs()
-            if (cancel.is_set() or provenance.read_bytes(path, capture_limit)!=captured
+            if cancel.is_set():
+                raise native_action.SelectionRefusal(cancel.reason or stop_markers[job/'cancel'])
+            if (provenance.read_bytes(path, capture_limit)!=captured
                     or provenance.read_bytes(job/'request.json',MAX_JOB)!=raw):
-                raise native_action.SelectionRefusal('The document changed or the turn stopped. Inspect the current design again.')
-            if refused_job and any(os.path.lexists(refused_job/name) for name in ('cancel','checked-result.json')):
-                raise native_action.SelectionRefusal('The earlier routing check has changed. Inspect the current net again.')
-            if review_job and os.path.lexists(review_job/'cancel'):
-                raise native_action.SelectionRefusal('The indicator check was cancelled. Review a fresh preview.')
-            if question_job and os.path.lexists(question_job/'cancel'):
-                raise native_action.SelectionRefusal('The preceding indicator question was cancelled. Review fresh settings in Indicator.')
-            if net_job and os.path.lexists(net_job/'cancel'):
-                raise native_action.SelectionRefusal('That net reading was cancelled. Inspect the selected net again.')
-            if resistor_job and os.path.lexists(resistor_job/'cancel'):
-                raise native_action.SelectionRefusal(RESISTOR_MISMATCH)
+                raise native_action.SelectionRefusal(stop_markers[job/'cancel'])
             for evidence_path, (limit, expected) in evidence_pins.items():
                 try:
                     unchanged = provenance.file_digest(evidence_path,limit)[0] == expected
@@ -1418,7 +1447,7 @@ def _run(job, config, document, lane, worker_python, *, stock_cli):
             authorization = linked_result(session,request['preparation'],'prepare')
             if authorization.get('provider') == 'local':
                 raise native_action.SelectionRefusal('A local answer cannot authorize sharing or editing. Review the new request first.')
-            evidence_pins[linked_file(session,request['preparation'])] = (64*1024,request['preparation']['sha256'])
+            evidence_pins[approval] = (64*1024,request['preparation']['sha256'])
             if any(authorization[k]!=result[k] for k in ('snapshot_sha256','body_sha256','context_sha256','provider')):
                 raise native_action.SelectionRefusal('The reviewed data or design changed. Review the new request before sending.')
             start = runner.elapsed_time()
