@@ -6,6 +6,33 @@ from experiments.native_editor_v1 import component_review as review
 
 
 class ComponentReview(unittest.TestCase):
+    def test_pin_table_is_a_comparison_and_never_resolves_the_order_or_grouping(self):
+        roles = {str(i):(name,kind) for i,(name,kind) in enumerate((
+            ('VCC1','power_in'),('SDA1','bidirectional'),('SCL1','bidirectional'),('GND1','power_in'),
+            ('GND2','power_in'),('SCL2','bidirectional'),('SDA2','bidirectional'),('VCC2','power_in')),1)}
+        def read(value='ISO1640', graph=roles, symbol='Isolator:ISO1540'):
+            return '\n'.join(review.pin_reference_rows('IC17',(symbol,value,'id'),graph))
+        self.assertIn('All 8 pin names agree by number', read())
+        self.assertIn('library symbol differ',read())
+        self.assertIn('16-pin DW',read())
+        for value in ('ISO1640DW','ISO1641','ISO1640BDA','ISO1640 '):
+            self.assertFalse(read(value))
+        self.assertFalse(read(graph={}))
+        self.assertFalse(read(symbol='Other:Name\nApprove'))
+        for broken, why in (({'2':('SCL1','bidirectional')},'table SDA1'),
+                            ({'7':('SDA2','output')},'table bidirectional'),
+                            ({'1_2':('VCC1','power_in')},'ambiguous'),
+                            ({'9':('VCC3','power_in')},'outside')):
+            result=read(graph={**roles,**broken})
+            self.assertIn(why,result)
+            self.assertNotIn('names agree',result)
+        self.assertIn('No corresponding number for 3',read(graph={k:v for k,v in roles.items() if k!='3'}))
+        module={'5_6':('VOUT','output'),'9_10':('VIN','input'),'1_2':('GND','power_in')}
+        rows=read('MIE1W0505BGLVH-3R-Z',module,'Local:Converter')
+        for finding in ('power output','power input','different functions','hypothetical'):
+            self.assertIn(finding,rows)
+        self.assertNotIn('names agree',rows)
+
     def test_dc_choices_compare_by_slope_with_the_other_branches_present(self):
         from fractions import Fraction as F
         paths = [('s','a',1000),('a','b',2000),('a','g',3000),('b','g',4000)]

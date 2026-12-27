@@ -40,6 +40,87 @@ def shared_power_on_sheet(parts):
                              if not pin.get('marked_open'))
 
 
+@dataclass(frozen=True)
+class PinReference:
+    """Review a possible package against a symbol. Never infer a fitted part or a pad map."""
+    device: str
+    source: str
+    names: tuple[str, ...]
+    directions: tuple[str, ...]
+
+
+# Checked page references in SOURCE_LEDGER. Literal value lookup selects
+# a comparison, never a part substitution, net name or editing target.
+_MIE = PinReference(
+    'MIE1W0505BGLVH-3R · LGA-12', 'MPS MIE1W0505BGLVH Rev 1.0, pp. 2–3',
+    ('GND1','GND2','GND2','GND2','VOUT','VOUT','VSEL','EN','VIN','VIN','GND1','GND1'),
+    ('return','return','return','return','power_out','power_out','strap','input',
+     'power_in','power_in','return','return'))
+_ISO = PinReference(
+    'ISO1640BD · SOIC-8', 'TI SLLSFC2D, pp. 1, 3, 6',
+    ('VCC1','SDA1','SCL1','GND1','GND2','SCL2','SDA2','VCC2'),
+    ('power_in','bidirectional','bidirectional','return','return','bidirectional','bidirectional','power_in'))
+PIN_REFERENCES = {'MIE1W0505BGLVH-3R':_MIE, 'MIE1W0505BGLVH-3R-Z':_MIE,
+                  'ISO1640':_ISO, 'ISO1640BD':_ISO, 'ISO1640BDR':_ISO}
+
+
+def pin_reference_rows(ref, source, roles):
+    """Keep data-sheet numbering and the actual terminal strings side by side."""
+    library, value, _ = source
+    card = PIN_REFERENCES.get(value)
+    if (not card or not roles or len(roles)>32 or not re.fullmatch(r'[A-Za-z0-9_.+-]{1,24}', ref)
+            or not re.fullmatch(r'[A-Za-z0-9_.+-]{1,48}:[A-Za-z0-9_.+-]{1,64}',library)):
+        return []
+    symbol = library.split(':')[1]
+    notes = [f'{ref} · value {value} · symbol {symbol}', f'Compare with {card.device} · {card.source}']
+    if symbol != value:
+        notes.append('The value and library symbol differ. Confirm the ordering code and datasheet before substituting.')
+    if value=='ISO1640':
+        notes.append('The family name leaves the package open. The 16-pin DW version uses different pin numbers.')
+    # A terminal named 5_6 is a single logical pin. Even when its numbers
+    # correspond to a common function, the individual lands are unproven.
+    grouped, mismatches, seen = [], [], set()
+    for number,(function,kind) in roles.items():
+        if (not re.fullmatch(r'[A-Za-z0-9_+-]{1,16}', number)
+                or not re.fullmatch(r'[A-Za-z0-9_+.-]{1,32}',function)
+                or not re.fullmatch('[a-z_+]{1,32}',kind)):
+            return []
+        if not re.fullmatch(r'[1-9][0-9]?(?:_[1-9][0-9]?)*',number):
+            mismatches.append(f'{number} · no direct pin number')
+            continue
+        pins = [int(n) for n in number.split('_')]
+        if len(set(pins))!=len(pins) or seen.intersection(pins) or max(pins)>len(card.names):
+            mismatches.append(f'{number} · ambiguous or outside this package')
+            continue
+        seen.update(pins)
+        if len(pins)>1:
+            grouped.append(number)
+        expected = {(card.names[n-1],card.directions[n-1]) for n in pins}
+        if len(expected)!=1:
+            mismatches.append(f'{number} · these numbers have different functions in the table')
+            continue
+        (name,direction), = expected
+        if function!=name:
+            mismatches.append(f'{number} · symbol {function}, table {name}')
+        if direction not in ('return','strap') and direction!=kind:
+            label = dict(power_in='power input',power_out='power output')
+            mismatches.append(f'{number} {name} · symbol {label.get(kind,kind)}, '
+                              f'table {label.get(direction,direction)}. Review the electrical type.')
+    absent = sorted(set(range(1,len(card.names)+1))-seen)
+    if absent:
+        mismatches.append('No corresponding number for '+', '.join(map(str,absent)))
+    if grouped:
+        notes.append('Grouped terminal IDs · '+', '.join(grouped)+
+                     '. Number grouping is hypothetical. Check every physical pin and land separately.')
+    if mismatches:
+        notes.extend(mismatches)
+    elif not grouped:
+        notes.append(f'All {len(roles)} pin names agree by number. Supply and signal directions checked. '
+                     'Return and strap types were not compared.')
+    notes.append('Symbol comparison only. Confirm package, pad mapping and ratings independently.')
+    return notes
+
+
 def supply_requirements(part, component, roles):
     """Attach a specific manufacturer requirement only to the reviewed package and pin map."""
     library, value, _ = part

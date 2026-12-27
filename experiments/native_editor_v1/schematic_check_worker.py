@@ -1501,6 +1501,12 @@ def _application_reviews(sheet, root, netlist, erc, focus, board_bytes):
     setting = _setting_query(focus)
     startup = focus and focus[1]=='startup'
     try:
+        # Only literal values select a possible reference. No field URL is opened.
+        tables = not (startup or setting) and any(
+            sexpr.unquote(row[2]) in component_review.PIN_REFERENCES
+            for sym in sexpr.children(root,'symbol') for row in sexpr.children(sym,'property')
+            if len(row)>=3 and row[1]=='"Value"' and isinstance(row[2],str))
+
         def supported(symbol):
             key = signal_links.single(symbol, 'lib_id')
             return (key in component_review.TYPE_C_RECEPTACLES or key.startswith('Regulator_Linear:')
@@ -1508,13 +1514,14 @@ def _application_reviews(sheet, root, netlist, erc, focus, board_bytes):
                     or startup or setting and key.startswith('Regulator_Switching:'))
 
         if (fabrication.ambiguous_power_names(erc) or sexpr.children(root, 'variant')
-                or not any(supported(row) for row in sexpr.children(root, 'symbol'))):
+                or not tables and not any(supported(row) for row in sexpr.children(root, 'symbol'))):
             return []
         closure = signal_links.hierarchy._instance_index({sheet.name:root}, sheet.name)
         parts, functions = {}, {}
         index = signal_links._index(sheet, netlist, closure, drawing=True, setting=setting,
                                     export_parts=parts if setting or startup else None,
-                                    export_pins=functions if setting or startup else None)
+                                    export_pins=functions if setting or startup or tables else None,
+                                    role_sources=parts if tables else None)
         if startup:
             from . import wire_review
             if any(v['severity']=='error' or v.get('excluded') or v['severity']=='exclusion'
@@ -1551,6 +1558,28 @@ def _application_reviews(sheet, root, netlist, erc, focus, board_bytes):
                 return [('Switching regulator', [group['note'], *group['rows'],
                         'From the open schematic only. PCB connections and fitted hardware unchecked.'])]
         answers = []
+        if tables:
+            from . import wire_review
+            pins = {}
+            for net, ends in index['nets'].items():
+                for ref, number in ends:
+                    pins.setdefault(ref, {})[number] = (net, *functions[ref,number])
+            roles = wire_review._verified_roles(index,parts,pins,closure[0],verify_fit=True)
+            checks = []
+            for ref, source in sorted(parts.items()):
+                if source[1] not in component_review.PIN_REFERENCES or focus and focus[0]!=ref.upper():
+                    continue
+                rows = component_review.pin_reference_rows(ref,source,roles(ref))
+                if rows:
+                    checks.append((ref,rows))
+                if len(checks)==4:
+                    break
+            if checks:
+                names = ', '.join(ref for ref,_ in checks[:3])
+                title = 'Check package and symbol · '+names
+                if len(checks)>3:
+                    title += '. First three shown. Ask about other parts by reference.'
+                answers.append(('Pin tables',[title]+['\n'.join(rows) for _,rows in checks[:3]]))
         board = None
         if board_bytes:
             try:
@@ -1748,18 +1777,24 @@ def sheet_diagnosis(sheet, captured, netlist, raw_erc, board_bytes=None, *, focu
     if setting and (not reviews or len(details.encode()) > 24000):
         pin = (f'No verified adjustment network for {focus[0]}. Check the part, feedback connections '
                'and sheet findings. No voltage inferred.')
+    show_tables = 'Pin tables' in summaries and len(details.encode()) <= 24000
     if reviews and len(details.encode()) <= 24000:
-        advice += '\n' + '\n'.join(summaries.values()) + ' Choose Show findings for the open sheet.'
-        if not setting and board_bytes and board == _FULL_COMPARISON_HELD:
+        advice += '\n' + '\n'.join(summaries.values())
+        if show_tables:
+            if 'Show findings' not in pin:
+                advice += '\nShow findings for the affected pins and package references.'
+        else:
+            advice += ' Choose Show findings for the open sheet.'
+        if not setting and not show_tables and board_bytes and board == _FULL_COMPARISON_HELD:
             board = 'Full PCB comparison unavailable. Choose Show findings for pin checks.'
     if len(details.encode()) <= 24000 and any(row.startswith('Unloaded DC estimate') for row in sections if row):
         pin += '\nChoose Show findings for an unloaded DC estimate and its assumptions.'
-    if supply_links and len(supply_links)==counts['error'] and (not focus or drivers) and not (pair or conflict or load):
+    if supply_links and len(supply_links)==counts['error'] and (not focus or drivers) and not (pair or conflict or load or show_tables):
         if len(details.encode()) <= 24000:
             advice += '\nShow findings to trace the affected pins.'
         else:
             terminals = None
-    if 0 < len(supply_links) < counts['error'] and not (application or conflict):
+    if 0 < len(supply_links) < counts['error'] and not (application or conflict or show_tables):
         if len(details.encode()) <= 24000:
             advice += '\nShow findings to trace ' + _count(len(supply_links), 'undriven power input') + ' to the affected nets.'
         elif not (pin or focus):
