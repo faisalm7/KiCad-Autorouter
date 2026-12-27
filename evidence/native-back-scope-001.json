@@ -13,7 +13,40 @@
   },
   "outcome": "All three refused. The valid proposal reduced two fixture gaps to one, retained the entire original board, required approval and reported completion on A only. No actual KiCad invocation, approval or delivery.",
   "pending": "Select an eligible back-layer pad on a disposable board in the updated editor. Compare inherited open endpoints and preserved copper with fresh KiCad reports before and after. The all-missing four-layer extension remains independently gated.",
+  "recheck": "Rebuilt the capture and proposal identities from saved stages, checked the unchanged source prefix, added objects, matching rules and job hashes, re-normalized both retained KiCad reports with their logs, and required both unrelated endpoint pairs to remain unchanged. Four ERC checks disabled in the original project. No new native run or physical assurance.",
   "rerun": "python -m unittest tests.test_native_pcb_multi_route -k back_preview",
+  "separate_retained_case": {
+    "candidate": "557056b7781c5bc00ce04f14d07dbe65a88f2a3aff7ab910977283532e729071",
+    "disabled": [
+      {
+        "description": "Track endpoint not centered on via",
+        "key": "track_not_centered_on_via"
+      },
+      {
+        "description": "Tuning profile track geometries",
+        "key": "tuning_profile_track_geometries"
+      }
+    ],
+    "input": "b935458fe7054168f945ceddf690585418b883221128e5ff19b42d02ea628f34",
+    "opens_after": 2,
+    "opens_before": 3,
+    "remaining": [
+      "/A_IN",
+      "/A_OUT"
+    ],
+    "retained": 1,
+    "retained_sha": "30f38131502abfb3a1d738b65fb75e3fc2a0d7ad46b2c77fc8e9808c9216fe55",
+    "role": "Offline readback of earlier KiCad 10.0.8 Crossover stage 2. Owned regression. No reroute or new native/editor trial.",
+    "segments": 3,
+    "selected": "/B_OUT",
+    "sheet": {
+      "error": 0,
+      "exclusion": 0,
+      "warning": 0
+    },
+    "source": "e639ef333af6eeab7ed2ccd854405d04670ef4a8",
+    "warnings": 0
+  },
   "source": "e639ef333af6eeab7ed2ccd854405d04670ef4a8",
   "task": "Selected A on B.Cu. Four-layer test board with B unfinished, two retained vias, a joined pair on B, a Keep track and an unrelated drawing edit.",
   "verification": "92 offline routing tests passed under the installed Python on checkout sources. The shared preflight now checks selected copper, joins, layer and unrelated groups on either side and compares other open endpoints in both report roles."
