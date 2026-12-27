@@ -1,5 +1,7 @@
 # Current state
 
+[Power switch review](evidence/native-paired-gates-001.json) · The USB PD board and drawing agree on 22 terminals. The source is a separate node from VBUS. The worker gives a conditional DC ratio and requires a defined control contact. Fitted parts and actual voltages remain unknown.
+
 [From a connection question to review](evidence/native-connections-handoff-001.json) · The worker now keeps the endpoint answer beside the ordinary routing or output review action when the checks agree. Controlled replies and retained KiCad reports passed. Native launch remains held by memory pressure and load.
 
 [USB PD Exporter](evidence/native-selector-labels-001.json) · The unchanged PCB now identifies CFG2 on JP3 and CFG3 on JP2. Independent wire tracing matched the assignments. Two text-only placeholders previously blocked the comparison. Native editor, current netlist and fitted link state are unverified.

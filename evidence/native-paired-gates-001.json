@@ -1,0 +1,27 @@
+{
+  "case": {
+    "elapsed": 0.026813042000867426,
+    "request": "Check Q1 against 5=VBUS, 8=/VOUT",
+    "response": [
+      "All 2 requested pad labels match on Q1.\nQ1 \u00b7 The PCB assigns both FDS4935A sources (1 and 3) to Net-(Q1-Pad1). Use that node as the reference for gate voltage. See Details.\nPCB only. Check routing, schematic, mating face and voltages separately.",
+      [
+        "Q1.5 \u00b7 requested VBUS \u00b7 PCB VBUS \u00b7 also on SW1.3",
+        "Q1.8 \u00b7 requested /VOUT \u00b7 PCB /VOUT \u00b7 also on CH4.1",
+        "Q1 \u00b7 The PCB assigns both FDS4935A sources (1 and 3) to Net-(Q1-Pad1). Use that node as the reference for gate voltage.",
+        "Gates 2 and 4 \u00b7 Net-(Q1-Pad2). Drains 5 and 6 \u00b7 VBUS, 7 and 8 \u00b7 /VOUT.",
+        "onsemi FDS4935A/D Rev 2 p. 1 \u00b7 absolute gate-to-source limit \u00b120 V at 25 \u00b0C. Confirm the part and pinout. Check actual voltages including transients and leave design margin.",
+        "Ideal DC only \u00b7 VGS = 10/11 \u00d7 (voltage at SW1.1 \u2212 source voltage).",
+        "Assumes R3 (100k) to source and R5 (10k) to SW1.1 on /~{Enable} are fitted as marked, both voltages are held and gate current is zero.",
+        "R4 and C2 to /VOUT are open at steady DC in this model.",
+        "Check contact state, tolerances and actual wiring. PCB labels alone do not establish bias.",
+        "Shared net names do not prove routed connections or electrical compatibility."
+      ]
+    ]
+  },
+  "input": "74th/usb-pd-exporter@c62dd2572a5b9e07e92379e21b824b1d4ef98d97, MIT, same development design as selector review",
+  "limits": "Conditional, nominal DC only. No assertion of drive, switch state, delivered voltage, correct assembly, actual copper continuity, transient behavior or safety. No paid call, native run or installation.",
+  "manufacturer": "https://www.onsemi.com/download/data-sheet/pdf/fds4935a-d.pdf#page=1",
+  "method": "Replayed one contact request on the unchanged 20221018 PCB. Independently resolved all 22 schematic terminals on Q1, R3, R4, R5, C2 and SW1 by both units, explicit wire junctions and visible labels. All pairwise net memberships agreed. Timing covers the PCB helper only.",
+  "review": "A dangling resistor could masquerade as the control node and contradictory pin labels were unchecked. Both fixed before inclusion. Legacy verification helper switched from uuid to tstamp after a missing-field refusal. 229 offline controls. A second, controlled PCB had unrelated reference numbers, reversed drain names, 22k and 4K7, giving 220/267. Matched 22k gave 1/2.",
+  "source": "b19d2959e5dd65c8e215df85299fa02df6c46dec"
+}
