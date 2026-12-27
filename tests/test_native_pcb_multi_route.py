@@ -347,7 +347,7 @@ class CombinedRouteTest(unittest.TestCase):
         with self.assertRaisesRegex(batch.REFUSE,'cancel'):
             batch._solve(geo,ctx,lambda:False)
         lines,joins,groups,_,_ = batch._solve(geo,ctx,lambda:True)
-        batch._check_front_scope('A',geo[2],groups,lines,joins)
+        batch._check_surface_scope('A','F.Cu',geo[2],groups,lines,joins)
         self.assertEqual(set(groups),set(ctx['pad_groups']))
         for line in lines:
             self.assertEqual(line['net'],'A')
@@ -355,12 +355,89 @@ class CombinedRouteTest(unittest.TestCase):
             self.assertFalse(wall.blocks(tuple(line['start']),tuple(line['end'])))
         for delta in (dict(layer='B.Cu'),dict(net='B')):
             with self.assertRaisesRegex(batch.REFUSE,'beyond'):
-                batch._check_front_scope('A',geo[2],groups,[dict(lines[0],**delta)],joins)
+                batch._check_surface_scope('A','F.Cu',geo[2],groups,[dict(lines[0],**delta)],joins)
         with self.assertRaisesRegex(batch.REFUSE,'beyond'):
-            batch._check_front_scope('A',geo[2],dict(groups,B=[[uid(3),uid(4)]]),lines,joins)
+            batch._check_surface_scope('A','F.Cu',geo[2],dict(groups,B=[[uid(3),uid(4)]]),lines,joins)
         self.ctx['pad_groups']['S9'] = [[uid(1)]]
         with self.assertRaisesRegex(batch.REFUSE,'pad groups'):
             self.geometry(ctx)
+
+    def back_preview(self, fault=None):
+        """Real planner on a saved board + clipboard capture. Controlled ERC and PCB reports."""
+        import json
+        from experiments.native_editor_v1 import footprint_transfer as transfer, schematic_check_worker as sch
+        self.source['font_diagnostics'] = []
+        self.add_through_vias(track_layer='F.Cu')
+        for fp in sexpr.children(self.board,'footprint'):
+            item = sexpr.one(fp,'pad')
+            if sexpr.one(item,'net')[1] == '"A"':
+                item[2] = 'thru_hole'
+                item.append(['drill','0.3'])
+                sexpr.one(item,'layers')[1] = '"*.Cu"'
+        # B has two isolated pads and a third terminal joined to the first.
+        # Use another valid endpoint without changing the connection count.
+        self.board.append(sexpr.parse(pad(10, 'B', 2, 8)))
+        self.board.append(sexpr.parse(f'(segment (start 2 6) (end 2 8) (width 0.2) (net "B") (layer "F.Cu") (uuid "{uid(11)}"))'))
+        self.ctx['pad_groups']['B'][0].append(uid(10))
+        saved = sexpr.dump(self.board).encode()
+        clip = deepcopy(self.board)
+        for fp in sexpr.children(clip,'footprint'):
+            fp[2:2] = clip[1:4]
+        capture = sexpr.dump(clip).encode()
+        files = {'Board.kicad_pro':json.dumps(self.project).encode()}
+        pins = {k:batch.validation._digest(v) for k,v in {**files,'Board.kicad_pcb':saved}.items()}
+        ctx = dict(self.ctx,scope='selected_net',selection=[uid(1)],nets=['A'],layer='B.Cu',
+                   revision_sha256=batch.validation._digest(capture),saved_sha256=pins)
+        request = dict(schema='copperpath.editor-request/1',context=ctx,request=batch.native_action.AUTO_ROUTE_BACK)
+        planner = batch._solve
+        def solve(*args, **kwargs):
+            result = planner(*args, **kwargs)
+            if fault in ('trial','copper'):
+                extra = dict(result[0][0],uuid=uid(60),net='Keep',start=[5000000,4000000],end=[6000000,4000000])
+                if fault == 'trial':
+                    kwargs['check_alternative'](([*result[0],extra], *result[1:4]))
+                else:
+                    result[0].append(extra)
+            return result
+        def observe(job, files, name, original, candidate, **kwargs):
+            if callable(candidate):
+                candidate(self.source)
+            after = dict(self.source, opens=1, unconnected_items=[self.b])
+            reports = dict(source=dict(normalized=self.source),candidate=dict(normalized=after))
+            protected = deepcopy(reports)
+            if fault == 'endpoint':
+                protected['candidate']['normalized']['unconnected_items'] = [finding(10,4,{**self.positions,10:(2,8)})]
+            return dict(reports,protected_artwork=protected)
+        with (patch.object(transfer,'read_parts'),patch.object(transfer,'routing_conflict',return_value=None),
+              patch.object(transfer,'census',return_value=({k:[] for k in transfer.CATEGORIES},{})),
+              patch.object(batch,'_solve',side_effect=solve),
+              patch.object(batch.validation,'observe_pcb_reports',side_effect=observe),
+              patch.object(batch.validation,'review_findings',return_value=dict(warnings=0,details='fixture')),
+              patch.object(sch,'describe_erc',return_value=({},dict(summary='fixture',details='fixture'))),
+              tempfile.TemporaryDirectory() as folder):
+            return batch.check_route(Path(folder),files,'Board.kicad_pcb',capture,saved,request,cli=None,current=lambda:True)
+
+    def test_back_preview_leaves_the_other_gap_and_protected_board_intact(self):
+        checked = self.back_preview()
+        plan = checked['plan']
+        self.assertEqual(plan['nets'],['A'])
+        self.assertEqual((plan['source_opens'],plan['remaining_opens']),(2,1))
+        self.assertTrue(plan['scope_complete'] and not plan['complete'])
+        self.assertEqual(plan['remaining_connections'],[dict(net='B',items=self.b['items'])])
+        self.assertEqual(batch.route.pcb._tree(checked['candidate'])[:-len(plan['segments'])],self.board)
+        self.assertTrue(checked['action']['requires_editor_approval'])
+
+    def test_back_preview_refuses_reassigned_other_endpoint_even_if_counts_match(self):
+        with self.assertRaisesRegex(batch.REFUSE,'Another open connection'):
+            self.back_preview('endpoint')
+
+    def test_back_preview_refuses_extra_copper_from_planner(self):
+        with self.assertRaisesRegex(batch.REFUSE,'beyond'):
+            self.back_preview('copper')
+
+    def test_back_preview_refuses_extra_copper_on_a_shorter_trial_too(self):
+        with self.assertRaisesRegex(batch.REFUSE,'beyond'):
+            self.back_preview('trial')
 
     def test_back_net_requires_explicit_command_selected_pad_and_matching_result_layer(self):
         back = batch.native_action.AUTO_ROUTE_BACK

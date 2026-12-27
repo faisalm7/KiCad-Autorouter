@@ -2632,13 +2632,13 @@ def _verify_reports(source, after, project, original, groups, objects, including
     return remaining
 
 
-def _check_front_scope(net, original, groups, segments, joins):
-    """Validate a selected front edit before serializing it, including every retained partition."""
-    if (net not in original or not joins or not segments
-            or any(t['net']!=net or t.get('layer')!='F.Cu' for t in segments)
+def _check_surface_scope(net, layer, original, groups, segments, joins):
+    """Validate a selected single-layer edit before serializing it, including every retained partition."""
+    if (layer not in ('F.Cu','B.Cu') or net not in original or not joins or not segments
+            or any(t['net']!=net or t.get('layer')!=layer for t in segments)
             or any(n!=net for n,_,_ in joins) or groups.keys()!=original.keys()
             or any(groups[n]!=parts for n,parts in original.items() if n!=net)):
-        raise REFUSE('The proposed edit goes beyond the selected front net. No copper was applied.')
+        raise REFUSE('The proposed edit goes beyond the selected net or layer. No copper was applied.')
 
 
 def _check_other_gaps(net, source, after, objects, including_new):
@@ -2741,7 +2741,7 @@ def check_route(job, project_files, board_name, captured, saved_pcb, request, *,
     for layer, net in planes.items():
         if len(original.get(net, ())) != 1:
             raise REFUSE(f'{layer} carries {net}. Finish the plane connections before routing other signals.')
-    selected_front = not outer and ctx['layer']=='F.Cu' and ctx['scope']=='selected_net'
+    selected_surface = not outer and ctx['scope']=='selected_net'
     selected_via = drill and ctx['scope'] == 'selected_net'
     # Only the explicit existing-via operation can resolve its dangling warnings.
     exits = _via_ends(original, objects) if outer and not drill else {}
@@ -2803,8 +2803,8 @@ def check_route(job, project_files, board_name, captured, saved_pcb, request, *,
             if time.monotonic() - started > 12:
                 return False
             tracks, trial_joins, groups, including_new = result
-            if selected_front:
-                _check_front_scope(ctx['nets'][0],original,groups,tracks,trial_joins)
+            if selected_surface:
+                _check_surface_scope(ctx['nets'][0],ctx['layer'],original,groups,tracks,trial_joins)
             trial = job / 'alternate-path'
             trial.mkdir(mode=0o700)
             try:
@@ -2835,7 +2835,7 @@ def check_route(job, project_files, board_name, captured, saved_pcb, request, *,
                     rejected = True
                 else:
                     _verify_reports(left, right, project, original, groups, objects, including_new, exits=exits)
-                    if selected_front:
+                    if selected_surface:
                         _check_other_gaps(ctx['nets'][0],left,right,objects,including_new)
             if rejected:
                 alternative_note = 'KiCad found a copper violation on another path. The displayed route was checked separately.'
@@ -2849,8 +2849,8 @@ def check_route(job, project_files, board_name, captured, saved_pcb, request, *,
                 back_pour='B.Cu' in planes)
         else:
             segments, joins, groups, including_new, stats = _solve(geometry, ctx, fresh, check_alternative=check_alternative, eligible=via_taps)
-        if selected_front:
-            _check_front_scope(ctx['nets'][0],original,groups,segments,joins)
+        if selected_surface:
+            _check_surface_scope(ctx['nets'][0],ctx['layer'],original,groups,segments,joins)
         candidate = materialize(segments)
         if drill:
             candidate = _with_via(candidate, objects, stats['via'])
@@ -2864,7 +2864,7 @@ def check_route(job, project_files, board_name, captured, saved_pcb, request, *,
     for role in validation.report_roles(native):
         source, after = (role[stage]['normalized'] for stage in ('source', 'candidate'))
         remaining_pairs = _verify_reports(source, after, project, original, proposal['groups'], objects, proposal['objects'], exits=exits)
-        if selected_front:
+        if selected_surface:
             _check_other_gaps(ctx['nets'][0],source,after,objects,proposal['objects'])
         if selected_via:
             net, endpoints = _drill_target(original, objects, ctx)
