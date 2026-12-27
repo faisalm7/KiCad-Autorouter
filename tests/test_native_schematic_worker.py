@@ -101,6 +101,51 @@ class WorkerTests(unittest.TestCase):
         graph = sexpr.dump(export).encode()
         return sheet, captured, graph
 
+    def test_package_decisions_require_matching_export_and_current_symbol(self):
+        sheet,raw,data = self.application_sheet([
+            ('D5','Device:D','Diode',[('negative','K','passive'),('positive','A','passive')],''),
+            ('R3','Device:R','1k',[('positive','~','passive'),('negative','~','passive')],'Demo:Chip'),
+            ('V1','Simulation_SPICE:VSIN','AC',[('positive','+','passive'),('negative','-','passive')],'')])
+        report = export_erc()
+        graph = data.replace(b'(footprint "")',b'')
+        def ask(focus=None, captured=raw, net=graph):
+            return worker.sheet_diagnosis(sheet,captured,net,json.dumps(report).encode(),focus=focus)
+        first = ask()
+        self.assertIn('2 confirmed empty footprint fields',first['summary'])
+        self.assertIn('D5 · Device:D · 2 pins',first['details'])
+        self.assertIn('review simulation role',first['details'])
+        self.assertIn('Assign Footprints',first['details'])
+        self.assertNotIn('R3 · Device:R',first['details'])
+        report['sheets'][0]['violations'].clear()
+        self.assertIn('2 confirmed empty',ask()['summary'])
+        report['sheets'][0]['violations'] = export_erc()['sheets'][0]['violations']
+        focused = ask(('D5','pins'))
+        self.assertIn('1 confirmed empty footprint field',focused['summary'])
+        self.assertTrue(focused['details'].startswith('Before PCB transfer'))
+        self.assertIn('D5.1 → negative',focused['details'])
+        self.assertIn('D5.2 → positive',focused['details'])
+        self.assertNotIn('review simulation role',focused['details'])
+        self.assertIn('Drawing only',focused['summary'])
+        self.assertNotIn('Assign Footprints',ask(('R3','pins'))['details'])
+        for opts in [dict(captured=raw.replace(b'"Footprint" ""',b'"Footprint" "Demo:Chip"')),
+                     dict(net=graph.replace(b'(pinfunction "K")',b'(pinfunction "A")')),
+                     dict(net=data.replace(b'(footprint "")',b'(footprint "Demo:Chip")')),
+                     dict(captured=raw.replace(b'(dnp no)',b'(dnp yes)'))]:
+            held = ask(('D5','pins'), **opts)
+            self.assertNotIn('Assign Footprints',held['details'])
+            self.assertIn('Example inherited finding',held['details'])
+            self.assertIn('Project-ignored ERC checks',held['details'])
+
+        # Optional planning must yield to an otherwise displayable full ERC.
+        unchecked = report['sheets'][0]['violations'][0]
+        available = 24000 - len(first['details'].encode()) + 24
+        report['sheets'][0]['violations'].append(dict(unchecked,items=[],description='x' * available))
+        full = ask()
+        self.assertNotIn('empty footprint',full['summary'])
+        self.assertNotIn('Assign Footprints',full['details'])
+        self.assertIn('x' * available,full['details'])
+        self.assertIn('Project-ignored ERC checks',full['details'])
+
     def test_live_connector_intent_keeps_erc_and_separates_saved_pcb(self):
         from experiments.native_editor_v1 import wire_review
         contacts = [('Tx','Pin_1','passive'), ('Rx','Pin_2','passive')]

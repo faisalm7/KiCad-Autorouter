@@ -1138,8 +1138,45 @@ def _compare_pins(pair, parts, ambiguous, physical, saved, has_board, *, trace=N
                    'continuity or unsaved PCB edits.')
 
 
+def _footprint_choices(contacts, index, focus):
+    """Drawing-only planning. A blank field cannot identify the product package."""
+    missing = sorted(r for r,row in contacts.items() if row.get('empty_footprint'))
+    if focus:
+        missing = [r for r in missing if r.upper() == focus[0]]
+    if not missing:
+        return ''
+    groups = {}
+    for ref in missing:
+        part = contacts[ref]
+        key = part['library']
+        if not re.fullmatch(r'[A-Za-z0-9_.+-]{1,48}:[A-Za-z0-9_.+-]{1,64}', key):
+            key = 'Check symbol in KiCad'
+        reason = []
+        if ref in index['project_issues']:
+            reason.append('verify project link')
+        if key.startswith('Simulation_SPICE:'):
+            reason.append('review simulation role before including on a PCB')
+        groups.setdefault((key, len(part['pads']), ', '.join(reason)), []).append(ref)
+    heading = 'Before PCB transfer · ' + _count(len(missing), 'confirmed empty footprint field')
+    rows = [heading]
+    for (key, pins, note), names in groups.items():
+        rows.append(', '.join(names) + ' · ' + key + ' · ' + _count(pins, 'pin')
+                    + (' · ' + note if note else ''))
+    if focus:
+        selected, = missing
+        pads = contacts[selected]['pads']
+        if 0 < len(pads) <= 16 and all(number.isprintable() and len(number) <= 16
+                                      and pad['net'].isprintable() and len(pad['net']) <= 64
+                                      for number,pad in pads.items()):
+            rows.append('Compare the datasheet pinout with the open sheet')
+            rows.extend(f"{selected}.{number} → {pads[number]['net']}" for number in sorted(pads))
+    rows.append('Decide which symbols belong on the board. Use Assign Footprints in KiCad for physical '
+                'parts. Match package dimensions and pin numbers to the actual part, then check the sheet again.')
+    return '\n'.join(rows)
+
+
 def _sheet_connections(sheet, captured, netlist, erc, counts, board_bytes, focus, assignment_notes=None,
-                       section_notes=None, pair=None, load=None, drivers=False, terminals=None, *, supply_links=None):
+                       section_notes=None, pair=None, load=None, drivers=False, terminals=None, *, supply_links=None, footprint_notes=None):
     """Require a complete, unambiguous census before offering any pin interpretation."""
     from . import component_review, fabrication, footprint_transfer, schematic_indicator as indicator
     unsupported = 'Physical supply pins could not be matched independently.'
@@ -1190,7 +1227,8 @@ def _sheet_connections(sheet, captured, netlist, erc, counts, board_bytes, focus
                         terminals.extend(dict.fromkeys([pair[0], *path, pair[1]]))
             except (ValueError, IndexError, TypeError, KeyError, AttributeError, RecursionError):
                 pass
-        if (focus or (overview_read and targets)) and not pair and not load and not fabrication.ambiguous_power_names(erc):
+        if ((focus or overview_read and (targets or footprint_notes is not None)) and not pair
+                and not load and not fabrication.ambiguous_power_names(erc)):
             # A drawing-only pin list cannot stand in for a physical match.
             # Leave the inventory and saved PCB refusal unchanged.
             from . import signal_links
@@ -1198,7 +1236,11 @@ def _sheet_connections(sheet, captured, netlist, erc, counts, board_bytes, focus
                 tree = sexpr.parse(captured.decode())
                 instances = signal_links.hierarchy._instance_index({sheet.name: tree}, sheet.name)
                 contacts = {}
-                signal_links._index(sheet, netlist, instances, drawing=True, drawing_contacts=contacts)
+                drawing_index = signal_links._index(sheet, netlist, instances, drawing=True, drawing_contacts=contacts)
+                if footprint_notes is not None:
+                    note = _footprint_choices(contacts, drawing_index, focus)
+                    if note:
+                        footprint_notes.append(note)
                 kinds = {r:c['library'] for r,c in contacts.items()}
                 if targets and section_notes is not None:
                     _power_notes(sheet, tree, targets, contacts, kinds, counts, section_notes, supply_links,
@@ -1552,14 +1594,15 @@ def sheet_diagnosis(sheet, captured, netlist, raw_erc, board_bytes=None, *, focu
         if len(details.encode()) > 24000:
             raise ValueError('Open the Electrical Rules Checker for the full report. Too many findings for the pane.')
         return dict(summary=summary+'\n'+finding['summary'],details=details)
-    assignment_notes, sections, supply_links = [], [], {}
+    assignment_notes, sections, supply_links, footprint_notes = [], [], {}, []
     setting = _setting_query(focus)
     startup = focus and focus[1]=='startup'
     application = setting or startup
     terminals = [] if locate and not (application or load) else None
     advice, inventory, (board, comparison), (pin, peers) = _sheet_connections(
         sheet, captured, netlist, erc, counts, board_bytes, None if application else focus, assignment_notes,
-        sections, pair, load, drivers, terminals, supply_links=supply_links)
+        sections, pair, load, drivers, terminals, supply_links=supply_links,
+        footprint_notes=None if application or drivers else footprint_notes)
     if board_bytes is None and not (focus or pair or load or drivers):
         board = 'No saved PCB in this check. Pad assignments were not compared.'
     if not advice:
@@ -1630,6 +1673,12 @@ def sheet_diagnosis(sheet, captured, netlist, raw_erc, board_bytes=None, *, focu
         details = explain(())  # Never displace the actual findings with optional guidance.
     if len(details.encode()) > 24000:
         raise ValueError('This sheet has too many findings for the pane. Open KiCad’s Electrical Rules Checker for the full report.')
+    if footprint_notes and not conflict:
+        # Keep every ERC finding and location ahead of optional transfer help.
+        note, = footprint_notes
+        if len((details+'\n\n'+note).encode()) <= 24000:
+            advice += '\n' + note.splitlines()[0] + ('.' if 'Show findings' in advice else '. Choose Show findings for the parts.')
+            details = note + '\n\n' + details if focus else details + '\n\n' + note
     result = dict(summary='\n'.join(filter(None, (pin, finding['summary'], advice, board))), details=details)
     if terminals and not conflict:
         from .schematic_indicator import reading_locations

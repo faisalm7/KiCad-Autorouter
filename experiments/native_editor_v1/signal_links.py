@@ -1344,7 +1344,7 @@ def _index(staged, raw, closure, *, drawing=False, setting=None, drawing_contact
             definitions[key] = symbol
 
     components, folded, owners, unresolved = {}, set(), set(), []
-    drawing_pins = {}
+    drawing_pins, missing_footprints = {}, set()
     packages, package_pins = {}, defaultdict(dict)
     two_pin_symbols = set()
     assembly, cap_symbols, kinds = {}, set(), {}
@@ -1405,6 +1405,12 @@ def _index(staged, raw, closure, *, drawing=False, setting=None, drawing_contact
                 order_records[ref] = _verified_order(comp, symbol)
             if snapshot:
                 crystal_parts[ref] = comp, symbol
+            # Record absence only on an exact root symbol/export match. This
+            # also covers a blank project association for drawing advice,
+            # without adding such an item to the physical components.
+            if (drawing_contacts is not None and not sx.children(comp, 'footprint')
+                    and hierarchy.flat._properties(symbol).get('Footprint') == ''):
+                missing_footprints.add(ref)
             observations[ref] = observed
             kinds[ref] = single(symbol, 'lib_id')
             if snapshot and kinds[ref] == 'Device:Crystal_GND24':
@@ -1587,6 +1593,8 @@ def _index(staged, raw, closure, *, drawing=False, setting=None, drawing_contact
             if len(trees) != 1 or set(observations) != set(assembly) or not unresolved:
                 raise ValueError(UNAVAILABLE)
             drawing_contacts.update(_drawing_contacts(trees[staged.name], kinds, observations, terminals_by_part))
+            for ref in missing_footprints:
+                drawing_contacts[ref]['empty_footprint'] = True
         for ref, kind in assigned.items():
             if kind.startswith('Regulator_Linear:') and ref not in regulators:
                 target_v = setting[1] if setting and ref.upper() == setting[0] else None
