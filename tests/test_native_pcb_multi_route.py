@@ -730,7 +730,7 @@ class CombinedRouteTest(unittest.TestCase):
         with self.assertRaisesRegex(batch.REFUSE, 'exactly one'):
             self.transition()
 
-    def test_bridge_refuses_opposite_faces_and_blocked_return_land(self):
+    def test_bridge_refuses_opposite_faces_and_clears_a_local_return_exclusion(self):
         self.single_transition()
         self.ctx['via_count'] = 2
         with self.assertRaisesRegex(batch.REFUSE, 'front surface pads'):
@@ -740,13 +740,53 @@ class CombinedRouteTest(unittest.TestCase):
         sexpr.one(fp,'layer')[1] = '"F.Cu"'
         sexpr.one(sexpr.one(fp,'pad'),'layers')[1] = '"F.Cu"'
         for face in ('F.Cu','B.Cu'):
-            # Leaves the pad centre clear but masks all return land choices.
+            # Leaves the pad centre clear but masks all default return sites.
             self.board.append(sexpr.parse(f'''(zone (layer "{face}") (uuid "{uid(841)}")
                 (keepout (tracks not_allowed)(vias not_allowed)(pads allowed)(copperpour allowed)(footprints allowed))
                 (polygon (pts (xy 6 1)(xy 8.3 1)(xy 8.3 3)(xy 6 3))))'''))
+            initial = deepcopy(self.board)
+            with patch.object(batch,'_drill_projections',return_value=[]), self.assertRaisesRegex(
+                    batch.REFUSE, 'two-via bridge'):
+                self.transition()
+            tracks,joins,groups,copper,stats = self.transition()
+            self.assertEqual(self.board,initial)
+            self.assertEqual(joins,[('A',uid(1),uid(2))])
+            self.assertEqual(groups['A'],[[uid(1),uid(2)]])
+            self.assertEqual(copper[uid(7)].net,'Keep')
+            self.assertEqual({s['net'] for s in tracks},{'A'})
+            self.assertEqual([t['layer'] for t in (tracks[0],tracks[-1])],['F.Cu']*2)
+            self.assertIn('B.Cu',[t['layer'] for t in tracks])
+            for key in ('via','return_via'):
+                x,y=stats[key]['at']
+                # Squared distance to the physical exclusion, independently
+                # of the search's own polygon proximity predicates.
+                self.assertGreater(max(6000000-x,0,x-8300000)**2+max(1000000-y,0,y-3000000)**2,300000**2)
+            for side in ('F.Cu','B.Cu'):
+                outline=batch._routing_outline(self.board,self.project['board']['design_settings']['rules'],side)
+                outline.verify([t for t in tracks if t['layer']==side])
+            self.board.pop()
+
+    def test_unseparated_bridge_preserves_first_pair_and_bounds_supplemental_sites(self):
+        self.bridge_context()
+        with patch.object(batch,'_drill_projections',side_effect=AssertionError):
+            _,_,_,_,stats=self.transition()
+            self.assertEqual(stats['via']['at'],[3750000,2000000])
+            self.assertEqual(stats['return_via']['at'],[7250000,2000000])
+        self.board.append(sexpr.parse(f'''(zone (layer "F.Cu") (uuid "{uid(841)}")
+            (keepout (tracks allowed)(vias not_allowed)(pads allowed)(copperpour allowed)(footprints allowed))
+            (polygon (pts (xy 6 1)(xy 8.3 1)(xy 8.3 3)(xy 6 3))))'''))
+        with patch.object(batch,'_grid_path',return_value=None) as paths:
             with self.assertRaisesRegex(batch.REFUSE, 'two-via bridge'):
                 self.transition()
-            self.board.pop()
+            self.assertGreater(paths.call_count,0)
+            self.assertLessEqual(paths.call_count,25)
+        with patch.object(batch,'_drill_projections',wraps=batch._drill_projections) as projects:
+            with self.assertRaisesRegex(batch.REFUSE,'cancelled'):
+                self.transition(lambda:not projects.called)
+        # A full via prohibition remains binding even with free track space.
+        sexpr.one(self.board[-1],'polygon')[1]=sexpr.parse('(pts (xy 0 0)(xy 12 0)(xy 12 10)(xy 0 10))')
+        with self.assertRaisesRegex(batch.REFUSE,'two-via bridge'):
+            self.transition()
 
     def test_via_land_clears_each_faces_keepout_even_when_its_center_is_outside(self):
         self.single_transition()

@@ -2162,8 +2162,36 @@ def _solve_via(board, project, ctx, front, outline, current):
                 yield from available(_drill_projections(a,b,midpoint,walls,inner,restricted,radius,width,usual))
             yield from islice((p for p in candidates() if geo.orient(*cut, p) * direction > 0), 5)
 
-        sites = ((p,q) for p,q in product(escapes(a,left), escapes(b,right))
-                 if not _too_close(p,p,q,q,spacing,inclusive=True))
+        def pairs():
+            original_sites = list(escapes(a,left)), list(escapes(b,right))
+            def separated(p, q):
+                return not _too_close(p,p,q,q,spacing,inclusive=True)
+            for p,q in product(*original_sites):
+                if separated(p,q):
+                    yield p,q
+            if cut is not None or all(len(side)==5 for side in original_sites):
+                return
+            # No certified cut. A local keepout, pad or track can still
+            # consume every default landing. Fill only vacant slots after
+            # trying the original pairs. The bisector orders search, not rules.
+            def extra(pad, far, quarter, usual):
+                if len(usual)==5:
+                    return []
+                budget.check()
+                guesses = _drill_projections(pad,quarter,midpoint,walls,inner,restricted,radius,width,offsets(quarter))
+                def distance(point, anchor):
+                    return sum((u-v)**2 for u,v in zip(point,anchor))
+                near = (point for point in guesses if distance(point,pad)<distance(point,far))
+                return list(islice(available(near),5-len(usual)))
+            old_a,old_b = original_sites
+            new_a = extra(a,b,left,old_a)
+            new_b = extra(b,a,right,old_b)
+            for first,second in ((old_a,new_b),(new_a,old_b),(new_a,new_b)):
+                for p,q in product(first,second):
+                    if separated(p,q):
+                        yield p,q
+
+        sites = pairs()
     else:
         choices = [midpoint, left, right, *offsets(midpoint)[1:], (a[0],b[1]), (b[0],a[1])]
 
