@@ -1,0 +1,46 @@
+{
+  "after": {
+    "late": {
+      "published": false,
+      "received": 1,
+      "refusal": "Request review was cancelled. Review the draft again before sending."
+    },
+    "preparation": {
+      "published": false,
+      "received": 0,
+      "refusal": "Request review was cancelled. Review the draft again before sending."
+    },
+    "previous": {
+      "published": false,
+      "received": 0,
+      "refusal": "The preceding turn was cancelled. Start a fresh request from the current design."
+    }
+  },
+  "before": {
+    "late": {
+      "published": true,
+      "received": 1
+    },
+    "preparation": {
+      "published": true,
+      "received": 1
+    },
+    "previous": {
+      "published": true,
+      "received": 0
+    }
+  },
+  "change": "Carry revocation of linked approvals, previews, earlier turns and measurements through the same local and in-flight cancellation check. Stop on unreadable status and retain a witnessed cancellation.",
+  "checks": "A fresh review of unchanged words succeeded after cancellation. Previous turn stopped during a reply and on the next attempt. Controlled transport boundary saw cancellation persist. The first mocked boundary test omitted the required private ledger directory and failed before reaching the stub. Corrected the fixture, retained that failure. Additional follow-ups used the checked ordinary preview, width, supply and resistor paths.",
+  "limits": "Bundled interpreter and development source. No provider calls, credentials, real ledger writes or CAD changes. Cancellation cannot retract data already sent or refund a charge. The installed edition still needs replacement and an editor walkthrough.",
+  "proof": {
+    "after.json": "d798155b67a233d64b6bc9991d13a28bb119b9fc64554a08507c45866ca33cf1",
+    "before.json": "27f475945ddd0c3930288a3be19de7746e95afc3c95fab4d98ddae74be3f5b7e",
+    "demo.py": "217c8220d8484de11bff73710b10461a5b0eaf4bb68e302e35ce193b240bb7b1",
+    "regression.log": "769796643d1b65760b73f26aa707b7a7051abe3d748d83dac81f8e3948ff44cc",
+    "run.log": "c4732a82461d8040913aa0cbb22bd703c7cd063a9bf7fe0e6d3acf56009c4bde"
+  },
+  "question": "One bounded offline review of authority after cancellation. Can a cancelled preparation, a cancelled general previous turn, or a cancellation made during interpretation publish an answer or supply the next request? Use only the owned controlled worker path. Keep actual draft intact and previous approvals and ledgers unchanged. Retain existing special refusal guidance. Confirm a fresh local draft is still available, no request is emitted and active cancellation reaches the common in-flight guard without invalidating unrelated evidence.",
+  "source": "6f0ba1d37ad8dd9b8abded0280e1dbfc3bd79f9b",
+  "units": "received counts invocations of the controlled response parser only. Published means a local checked result, never an applied change."
+}

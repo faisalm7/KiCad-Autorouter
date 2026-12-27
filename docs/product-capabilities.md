@@ -16,6 +16,8 @@
 
 [Check drawn widths](../evidence/native-trace-floor-001.json) · Worker verified. With a pad or track selected, ask “Do any traces on this net fall below 300 µm?” The answer includes layers, counts and a narrowest starting point when below the requested limit. Check current capacity, actual rules and fabrication data separately. Editor verification pending.
 
+[Resume after cancelling](../evidence/native-conversation-cancellation-001.json) · Development. Review a fresh draft before sending. A stopped review or preceding answer cannot authorize the next turn. If a request already left the device, cancelling does not reverse the transfer or charge.
+
 [Find changes in adjacent fill](../evidence/native-adjacent-crossing-001.json) · Development. Inspect adjacent zone fill reports different zone names, where one stops and another begins, and any intervening stretch without stored fill. Follow bends only along an unambiguous straight-segment chain. Check the actual return path separately. Controlled cases passed. Full AgentPad reads reached the limit.
 
 [Bridge selected front pads](../evidence/native-selected-bridge-001.json) · In development. Select one of two isolated surface pads on a net without copper. Review both through holes and the rear path before applying. Other connections can stay open. A failed front route never permits drilling. Offline geometry passed, native validation pending.

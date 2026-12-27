@@ -1,5 +1,7 @@
 # Current state
 
+[Conversation cancellation](evidence/native-conversation-cancellation-001.json) · Reproduced three cases where a stopped review or turn still returned a result. All three withheld after the fix. A separately reviewed draft worked. Controlled worker only, zero requests. Native installation held.
+
 [Adjacent fills](evidence/native-adjacent-crossing-001.json) · The separate AgentPad geometry check found two 0.800 mm transitions. The complete net reads were unavailable. Only controlled inputs passed the changed assistant path. No new installation.
 
 [Supply checks across editors](evidence/native-bank-compare-001.json) · Worker only. The unchanged controller identifies U3’s three no-connect returns. U5 to C18 measured 2.254046 mm with an independent readback. L1 remains unresolved. The positive schematic match used controlled data.
