@@ -502,6 +502,17 @@ inline std::string SheetQuestionReference( const std::string& checked )
     return SheetPinQuery( query ) == target ? ref : std::string();
 }
 
+// Retrying a stopped check must still make sense when the earlier
+// answer is no longer current. Only emit a complete read-only question.
+inline std::string PinTraceQuestion( const std::string& checked, const std::string& number )
+{
+    const auto part = SheetQuestionReference( checked );
+    if( part.empty() || !checked.ends_with( ".pins" ) || number.empty() || number.size() > 6 ) return {};
+    const auto question = part == "selected" ? "What connects to pin " + number + " on the selected part?"
+                                              : "What connects to " + part + "." + number + "?";
+    return SheetPinQuery( question ) == part + "." + number ? question : std::string();
+}
+
 // A follow-up names only a pin. Its subject must come from a current, verified
 // read in the same editor. It cannot inherit the result or any edit approval.
 inline std::string SheetPinFollowup( const std::string& request )

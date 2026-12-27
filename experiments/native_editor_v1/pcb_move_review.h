@@ -687,7 +687,7 @@ inline std::vector<std::pair<std::string,std::string>> SheetTraceChoices(
         if( !row.is_array() || row.size() != 2 ) throw std::runtime_error( "bad pin row" );
         const auto number = row.at( 0 ).get<std::string>();
         const auto net = row.at( 1 ).get<std::string>();
-        if( number.empty() || number.size() > 6 || SheetPinFollowup( "What about pin " + number + "?" ) != number
+        if( PinTraceQuestion( question, number ).empty()
             || !seen.insert( number ).second || net.empty() || net.size() > 320
             || net.find_first_of( "\r\n\t" ) != net.npos || net.find( '\0' ) != net.npos )
             throw std::runtime_error( "ambiguous pin list" );
@@ -4595,7 +4595,7 @@ private:
             if( dialog.ShowModal() != wxID_OK || !alive || IsBeingDeleted() ) return;
             // Only a canonical pin number contributes to the new local
             // question. Neither the popup label nor an unsent draft does.
-            const auto request = wxString::FromUTF8( "What about pin " + rows.at( dialog.GetSelection() ).first + "?" );
+            const auto request = wxString::FromUTF8( PinTraceQuestion( question, rows.at( dialog.GetSelection() ).first ) );
             if( id != m_turn || id != m_electricalTurn || !m_thread->HasAction( id, CONVERSATION_VIEW::TRACE_PIN )
                 || m_peerReceipts != receipts || m_lastSheet != identity || m_sheetQuestion != question
                 || m_pid || !m_phase.empty() || m_planVisible ) return;

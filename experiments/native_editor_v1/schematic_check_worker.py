@@ -26,7 +26,7 @@ from autorouter import provenance, runner, sexpr
 from experiments.native_editor_v1 import prepare_pcb_probe as host
 from experiments.native_editor_v1 import resources
 from experiments.native_editor_v1 import schematic_field_review as field
-from experiments.native_editor_v1.resources import BUSY_CPU, LOW_MEMORY, MEMORY_PRESSURE, UNKNOWN_CAPACITY, ReviewHeld
+from experiments.native_editor_v1.resources import BUSY_CPU, LOW_MEMORY, LOW_SPACE, MEMORY_PRESSURE, UNKNOWN_CAPACITY, ReviewHeld
 from experiments.native_editor_v1.validation_sandbox import with_read_denials
 
 
@@ -53,7 +53,7 @@ SANDBOX = ('(version 1)(allow default)(deny network*)(deny file-write*)'
 # Only these fixed diagnostics may be copied from an exception to the editor. Other
 # exceptions can include project text, file paths or complete subprocess arguments.
 HELD_REASONS = frozenset({
-    UNKNOWN_CAPACITY, BUSY_CPU, LOW_MEMORY, MEMORY_PRESSURE,
+    UNKNOWN_CAPACITY, BUSY_CPU, LOW_MEMORY, LOW_SPACE, MEMORY_PRESSURE,
     'Could not verify the shared engineering lane.',
     'Another engineering check is running.',
     'This check needs normal memory pressure, 3 GiB available RAM and ordinary CPU load.',

@@ -443,6 +443,12 @@ int main()
     assert( SheetQuestionReference( "Check sheet selected.setting 5V change" ).empty() );
     assert( LastSheetPin( "Check sheet selected.AA13" ) == "selected.AA13" );
     assert( LastSheetPin( "Check sheet selected.pins" ).empty() );
+    assert( PinTraceQuestion( "Check sheet U12.pins", "04" ) == "What connects to U12.04?" );
+    assert( PinTraceQuestion( "Check sheet selected.pins", "AA13" )
+            == "What connects to pin AA13 on the selected part?" );
+    for( auto bad : { "", "a1", "4?", "6 vs 7", "A10000" } )
+        assert( PinTraceQuestion( "Check sheet U12.pins", bad ).empty() );
+    assert( PinTraceQuestion( "Check sheet U12.3", "04" ).empty() );
     assert( SheetSubjectFollowup( "What sets its output voltage?" ) == "setting" );
     assert( IsSheetCheck( "Show its pins" ) );
     for( const auto* bad : { "What connects to this part and change R1?", "Trace selected.3",

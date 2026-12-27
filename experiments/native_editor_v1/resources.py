@@ -20,7 +20,13 @@ class ReviewHeld(ValueError):
     """The native check cannot start within the configured limits."""
 
 
-SPACE_RESERVE = 3 * 1024 ** 3
+SPACE_RESERVE = 3 * GIB
+LOW_SPACE = (f'This check needs {(GIB + SPACE_RESERVE) // GIB} GiB of free disk space. '
+             'Keep this design open and try again after freeing space.')
+
+
+class _InsufficientSpace(ValueError):
+    """Known shortage, distinct from an unreadable or invalid capacity sample."""
 
 
 def headroom(root, peak_bytes, operation, *, reserve=SPACE_RESERVE):
@@ -33,7 +39,7 @@ def headroom(root, peak_bytes, operation, *, reserve=SPACE_RESERVE):
             'peak_temporary_bytes': peak_bytes, 'reserve_bytes': reserve,
             'required_free_bytes': required, 'guarantee': 'forecast, not filesystem reservation'}
     if free < required:
-        raise ValueError('Insufficient headroom for ' + operation + ': ' + json.dumps(plan, sort_keys=True))
+        raise _InsufficientSpace('Insufficient headroom for ' + operation + ': ' + json.dumps(plan, sort_keys=True))
     return plan
 
 
@@ -47,6 +53,9 @@ def measure(volume):
                                            text=True, timeout=3).strip()
         load, cores = os.getloadavg()[0], os.cpu_count()
         space = headroom(volume, GIB, 'In-editor KiCad review')
+    except _InsufficientSpace as error:
+        # Never echo job details or the forecast object into the editor.
+        raise ReviewHeld(LOW_SPACE) from error
     except (AttributeError, OSError, subprocess.SubprocessError, ValueError) as error:
         raise ReviewHeld(UNKNOWN_CAPACITY) from error
     return dict(passed=pressure == '1' and available >= 3*GIB and cores is not None and load <= cores,

@@ -1125,6 +1125,30 @@ class WorkerTests(unittest.TestCase):
         native.assert_not_called()
         self.assertFalse((self.job / 'checked-result.json').exists())
 
+    def test_low_disk_space_has_a_distinct_private_retry_reason(self):
+        from experiments.native_editor_v1 import resources
+        samples = ('page size of 4096 bytes\nPages free: 1048576.\nPages inactive: 0.\n','1')
+        with (patch.object(resources.subprocess,'check_output',side_effect=samples*3),
+              patch.object(resources.os,'getloadavg',return_value=(0,0,0)),
+              patch.object(resources.os,'cpu_count',return_value=8),
+              patch.object(resources.shutil,'disk_usage') as disk):
+            disk.return_value.free = 4*resources.GIB
+            self.assertTrue(resources.measure(self.root)['passed'])
+            disk.return_value.free -= 1
+            with self.assertRaises(resources.ReviewHeld) as shortage:
+                resources.measure(self.root)
+            self.assertEqual(str(shortage.exception),resources.LOW_SPACE)
+            disk.side_effect = OSError('private project name')
+            with self.assertRaises(resources.ReviewHeld) as unknown:
+                resources.measure(self.root)
+            self.assertEqual(str(unknown.exception),resources.UNKNOWN_CAPACITY)
+        with patch.object(worker,'check',side_effect=shortage.exception):
+            code, record = self.cli_output(lambda:worker.main(['--job',str(self.job)]))
+        self.assertEqual(code,os.EX_TEMPFAIL)
+        self.assertEqual(record,('held '+resources.LOW_SPACE+'\n').encode())
+        self.assertIn(b'4 GiB',record)
+        self.assertFalse((self.job/'checked-result.json').exists())
+
     def test_paused_check_identifies_the_measured_limit_without_starting(self):
         from experiments.native_editor_v1 import resources
         lock = self.root / 'test-admission.lock'
