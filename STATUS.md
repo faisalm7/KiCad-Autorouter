@@ -1,5 +1,7 @@
 # Current state
 
+[Adding two parts in a tight space](evidence/native-paired-clearance-001.json) · Found two alternatives after the original placement miss. First pad spacing 1.66 mm. Stock placement and routing on this request are pending.
+
 [Open connections](evidence/native-open-endpoints-001.json) · Source replay matched all three gaps on two prior boards. Editing, approval and routing stay separate. Fresh KiCad and installation remain pending.
 
 [Saved schematic pin review](evidence/native-pin-erc-review-001.json) · Matched 394 of 398 pin compatibility warnings to unspecified declarations in a 14-sheet replay. The focused EN question found two direct reports. All 540 warnings and four disabled checks remain. Native execution held by resources.

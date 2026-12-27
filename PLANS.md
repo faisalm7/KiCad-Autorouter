@@ -8,6 +8,8 @@ The checked indicator repair and full preview framing passed. The first sensor s
 
 ## Active engineering priorities
 
+Confirm [two additions between existing traces](evidence/native-paired-clearance-001.json) with stock transforms and native checks. Keep all tracks and vias, verify the two new footprints, examine remaining connections and measure the routed result separately.
+
 Verify [open connection questions](evidence/native-open-endpoints-001.json) with a fresh KiCad check on the populated cable exercise. Require both open lane names before routing and one afterwards. Changing the project or cancelling must retire the answer.
 
 Validate the [pin-level ERC guide](evidence/native-pin-erc-review-001.json) on a fresh BenchPod export and in the saved sheet chooser. Require both enable pin findings and navigation back to the full check. Keep ambiguous net names out of inferred paths.

@@ -1,5 +1,7 @@
 # Copperpath from design brief to delivery
 
+[Place a pair between traces](../evidence/native-paired-clearance-001.json) · In development. For two movable packages with a pad distance limit, the search can shift both together when fixing one on the grid leaves too little room. Review the measured separation, routing space and assembly access before approval.
+
 [Which pads still need connecting?](../evidence/native-open-endpoints-001.json) · In development for editable boards. Ask in the PCB pane for up to three examples from a local KiCad check. It shows when the editor count differs or endpoint identities cannot be verified. Each pair identifies a connectivity gap. You choose how to route it.
 
 [Which findings mention this pin?](../evidence/native-pin-erc-review-001.json) · In development. In Map sheet signals, run Check ERC. Use a suggested reference and number, such as “Check ERC U52.3”. Look for the sheet, pin type and other items in the same finding. Verify electrical types against the part data sheet before editing a library. Other findings for that symbol remain below.

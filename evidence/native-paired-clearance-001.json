@@ -1,0 +1,87 @@
+{
+  "after": {
+    "correction": "The scope memo mislabeled the package 0805. The frozen originals and both solutions use the retained KiCad R_0603_1608Metric library file.",
+    "first": {
+      "R3": {
+        "at_nm": [
+          37345000,
+          27995000
+        ],
+        "rotation_deg": 0
+      },
+      "R4": {
+        "at_nm": [
+          40655000,
+          27995000
+        ],
+        "rotation_deg": 0
+      }
+    },
+    "library": "7190ac4a00125b807e54129ef0d87d87f2a658eeb74d025a7028203419b09f23",
+    "measured": [
+      {
+        "between_mm": 0.3,
+        "hpwl_mm": 39.65,
+        "mid_mm": 1.66,
+        "minimum_copper_mm": 0.4899316369738255
+      },
+      {
+        "between_mm": 0.3,
+        "hpwl_mm": 42.95,
+        "mid_mm": 4.96,
+        "minimum_copper_mm": 0.4899316369738255
+      }
+    ],
+    "seconds": 0.014660957996966317,
+    "solver": "c258581c7c4834820621035a7e8e1d2d6148e03e9bece265700cefeccc0f8480"
+  },
+  "before": {
+    "seconds": 0.016795750008895993,
+    "solver": "7ab314f3ce22a48acce46a198d711f539b64e03ac0a6b9c51483a70617391147",
+    "status": "No joint placement on the sampled grid meets every clearance and pad distance.\nReview the movement region, orientations and these pad-centre limits:\nR3.2 to R4.1 \u2264 5 mm"
+  },
+  "decision": "Try sharing the required separation between the two parts only after a grid miss and failed single-anchor projections on a constrained pair. Use only spare budget and check all obstacles and pad limits again. Rank within a finite sample. If none fit, no proof of infeasibility.",
+  "design": "Prior owned Breakout four-layer revision in native-series-extension-348. Two additional resistors, 12 protected tracks, three vias and both original parts. Tapered space between diagonals. Exercise inputs, not new design coverage.",
+  "pending": "Native admission held at memory pressure 2 and load 24.21. No new imported placement, DRC, route quality, installed interaction, electrical or manufacturing qualification claimed.",
+  "request": {
+    "clearance_nm": 300000,
+    "distances": [
+      {
+        "a": [
+          "R3",
+          "2"
+        ],
+        "b": [
+          "R4",
+          "1"
+        ],
+        "max_nm": 5000000
+      }
+    ],
+    "fixed": {},
+    "movable": {
+      "R3": [
+        0
+      ],
+      "R4": [
+        0
+      ]
+    },
+    "outline_nm": [
+      20000000,
+      20000000,
+      56000000,
+      40000000
+    ],
+    "region_nm": [
+      32000000,
+      24000000,
+      46000000,
+      28750000
+    ]
+  },
+  "review": "Skeptical code review prompted asymmetric offsets, geometry cost bounds and import envelope verification for all added packages. Negative controls retain a 1 nm distance failure, 1 nm courtyard change, a blocking via and a depleted search budget. First fixture included valid outside lanes, corrected the test window before asserting its budget. Exercise request unchanged.",
+  "scope_sha256": "aa69b577d8388c24253ce56f0e30917be03b27f936eb62ee30f9935562fee184",
+  "source": "5449a291cacb8f82aec17af8a7781283cae14e7f",
+  "verification": "Second calculation checked integer segment clipping, rational squared distances to copper, fixed parts, pads, HPWL and spacing for each unchanged alternative. Solver timings only. 72 placement and transfer controls passed. No manual placement or model calls. Earlier KiCad 10.0.8 R3/R4 import confirmed original envelopes only."
+}
