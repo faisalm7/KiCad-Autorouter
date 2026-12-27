@@ -1,0 +1,21 @@
+{
+  "controls": "Four focused checks in the bundled interpreter. Unmodified 101-footprint pedal produced the same result and details. C30 changed in memory only, original digest checked afterward. No editor launch, board change or model call.",
+  "correction": "Withhold disputed nominal totals, refuse an ambiguous target IC, name and exclude uncertain capacitor candidates from the geometry calculation.",
+  "failure": "Two reproduced false positives. The selected-net answer reported 4.8 \u00b5F despite disputed fitting data. A per-pin comparison used C1 despite its DNF field.",
+  "limits": "The PCB-only count cannot certify the intended assembly, actual component population or schematic correspondence.",
+  "proof": {
+    "actual.log": "4f5cba8bda120d53e68036a64e2d0f92e466095590f2d7723950d453ad5a9b50",
+    "after.log": "3add5dfe8e25dbd8b30b8f572ff5f83a8e49714ada1ed9a342409cea1c933134",
+    "before.log": "7881e0e6c6e66737635ea966cde458988ea99a861785adc904464b9b0c884c08",
+    "current.py": "5383f32696229a2643ea298394179d47bed903cddd4126af455b545a8859f26e",
+    "fixed.zsh": "5a620f28920bea04e5fe72575de6cb492af2951e28833fff1925bc2ac1bfc1ee"
+  },
+  "saved": {
+    "controlled": "U9 \u00b7 3 of 5 VDD pins can pair with distinct 100 nF parts within 2.4 mm. 2 pins are out of range.",
+    "exclusion": "Excluded from this check \u00b7 review population fields on C30.",
+    "original": "f58deed5cb9b02ec5e05e1aa9f59656678986ab5a9a2ae1c3069ab1b77a0aaa6",
+    "original_title": "U9 \u00b7 4 of 5 VDD pins can pair with distinct 100 nF parts within 2.4 mm. U9.75 \u00b7 nearest C7.1 is 2.623482 mm away.",
+    "unchanged": true
+  },
+  "source": "d0a09332be3f930d474887e6b2e0cb58b7283b39"
+}
