@@ -629,19 +629,20 @@ inline std::optional<PCB_CAPTURE> CaptureSchematicIndicator( SCH_EDIT_FRAME& fra
     {
         auto root=Root(frame);
         const bool nominal = IsPassiveChange( request );
-        const bool capacitor = IsCapacitorChange( request );
-        const bool resistorRequest = request == INSPECT_RESISTOR;
+        const bool capacitorRead = request == INSPECT_CAPACITOR;
+        const bool capacitor = capacitorRead || IsCapacitorChange( request );
+        const bool passiveRead = capacitorRead || request == INSPECT_RESISTOR;
         const bool electrical = request == SHEET_CHECK;
-        const bool inspecting = nominal || resistorRequest || electrical || request == INSPECT;
+        const bool inspecting = nominal || passiveRead || electrical || request == INSPECT;
         auto* tool = frame.GetToolManager()->GetTool<SCH_SELECTION_TOOL>();
         const auto resistor = inspecting && !electrical && tool ? SelectedPassive( *tool, capacitor ) : wxString();
-        Require( !( nominal || resistorRequest ) || !resistor.empty(), capacitor ? "Select one Device:C capacitor body on the current sheet." : "Select one resistor body on the current sheet." );
+        Require( !( nominal || passiveRead ) || !resistor.empty(), capacitor ? "Select one Device:C capacitor body on the current sheet." : "Select one resistor body on the current sheet." );
         bool inspectionOnly = electrical;
         bool largeCompanion = false;
-        auto saved = Saved( root, frame, resistorRequest || electrical ? &inspectionOnly : nullptr,
+        auto saved = Saved( root, frame, passiveRead || electrical ? &inspectionOnly : nullptr,
                             electrical ? &largeCompanion : nullptr );
         auto live = inspectionOnly ? std::optional<std::string>{} : SheetBytes( frame.Schematic(), root );
-        if( ( resistorRequest || electrical ) && !live )
+        if( ( passiveRead || electrical ) && !live )
         {
             SCHEMATIC_CAPTURE_DETAIL::SHEET_OUTPUT output;
             Require( SCH_IO_KICAD_SEXPR::WriteInspectionSheetSnapshot( output, *root.sheet, frame.Schematic() )
@@ -658,7 +659,7 @@ inline std::optional<PCB_CAPTURE> CaptureSchematicIndicator( SCH_EDIT_FRAME& fra
         PCB_CAPTURE captured{ {root.Identity(),selection,std::move(*live),saved.dump(),request},
                               "Schematic sheet", {0,0} };
         captured.selectedResistor = resistor.ToStdString( wxConvUTF8 );
-        if( resistorRequest && !resistor.empty() )
+        if( passiveRead && !resistor.empty() )
         {
             auto* symbol = dynamic_cast<const SCH_SYMBOL*>( tool->GetSelection().Front() );
             const auto* value = symbol ? symbol->GetField( FIELD_T::VALUE ) : nullptr;
@@ -672,7 +673,7 @@ inline std::optional<PCB_CAPTURE> CaptureSchematicIndicator( SCH_EDIT_FRAME& fra
             const auto original = SCHEMATIC_PROJECT_COPY::ExternalSheet( working );
             captured.sourceNotices = SCHEMATIC_PROJECT_COPY::NoticeIdentity(
                     SCHEMATIC_PROJECT_COPY::OriginalNotices( original, saved,
-                            resistorRequest || electrical ? &inspectionOnly : nullptr, largeCompanion ) );
+                            passiveRead || electrical ? &inspectionOnly : nullptr, largeCompanion ) );
             if( !inspecting )
             {
                 SCHEMATIC_PROJECT_COPY::FD files( open( working.parent_path().c_str(),
@@ -686,6 +687,9 @@ inline std::optional<PCB_CAPTURE> CaptureSchematicIndicator( SCH_EDIT_FRAME& fra
             throw CAPTURE_REFUSAL( error.what() );
         }
         captured.schematicInspectionOnly = inspectionOnly;
+        // Internal binding only. Never construct a worker command, proposal
+        // or apply token until Begin recaptures the complete explicit change.
+        if( capacitorRead ) return captured;
         json context{
             {"operation",capacitor ? "schematic.capacitor.value" : nominal ? "schematic.resistor.value" : electrical ? "schematic.electrical.inspect" : inspectionOnly ? "schematic.resistor.inspect" : "schematic.indicator.insert"},{"document",root.document.ToStdString(wxConvUTF8)},
             {"instance",root.Identity()},{"sheet_uuid",sheet},{"project",frame.Schematic().Project().GetProjectName().ToStdString(wxConvUTF8)},

@@ -3580,7 +3580,8 @@ private:
             ShowEntryNotice( SelectionGuidance() );
             return;
         }
-        if( IsSchematic() && ShortResistorTopic( request ) )
+        const bool shortCap = IsSchematic() && ShortCapacitorTopic( request );
+        if( IsSchematic() && ( shortCap || ShortResistorTopic( request ) ) )
         {
             if( m_planVisible )
             {
@@ -3589,23 +3590,28 @@ private:
             }
             try
             {
-                const auto part = m_capture( "Inspect selected resistor context" );
+                const auto part = m_capture( shortCap ? INSPECT_CAPACITOR : "Inspect selected resistor context" );
                 if( !part || !part->refusal.empty() || part->schematicInspectionOnly || part->selectedResistor.empty() )
                 {
-                    ShowEntryNotice( wxS( "Select one stock resistor body on an editable sheet and try again." ) );
+                    ShowEntryNotice( shortCap ? wxS( "Select one unpolarized Device:C capacitor on an editable sheet and try again." )
+                                              : wxS( "Select one stock resistor body on an editable sheet and try again." ) );
                     return;
                 }
-                const auto change = BindResistorDraft( request, part->selectedResistor, part->resistorMarking );
+                const auto change = shortCap ? BindCapacitorDraft( request, part->selectedResistor, part->resistorMarking )
+                                             : BindResistorDraft( request, part->selectedResistor, part->resistorMarking );
                 if( change.empty() )
                 {
-                    ShowEntryNotice( wxS( "Match the selected resistor and use a different value with units that fits its label. "
+                    ShowEntryNotice( shortCap
+                            ? wxS( "Check the selected capacitor and use a different value that fits its label. "
+                                   "Try “Set this capacitor to 33 nF” with pF, nF or uF." )
+                            : wxS( "Match the selected resistor and use a different value with units that fits its label. "
                                           "For example, “Set this resistor to 2.2 kΩ”." ) );
                     return;
                 }
                 Begin( {}, nullptr, IndicatorSourceHash( *part ), change );
             }
             catch( const CAPTURE_REFUSAL& err ) { ShowEntryNotice( wxString::FromUTF8( err.what() ) ); }
-            catch( const std::exception& ) { ShowEntryNotice( wxS( "Check the resistor selection and current sheet." ) ); }
+            catch( const std::exception& ) { ShowEntryNotice( wxS( "Check the selected part and current sheet." ) ); }
             return;
         }
         if( IsSchematic() && IsPassiveChange( request ) )

@@ -776,7 +776,22 @@ static void CheckNominalRevision()
     assert( CapacitorUnits( "99999999.99999uF" ) == 9999999999999000000ULL );
     for( auto mark : { "33", "33N", ".1uF", "1.n", "1.2.3n", "u", "0n", "100000000p", "1.000000p" } )
         assert( !CapacitorUnits( mark ) );
-    state.request = "Change C1 from 100nF to 33n";
+    assert( IsResistorChange( INSPECT_CAPACITOR ) && !IsPassiveChange( INSPECT_CAPACITOR ) );
+    for( const std::string request : { "Set this capacitor to 33 nF", "Please change C1 to 33nF.",
+                                       "Change the selected capacitor to 33 nF" } )
+    {
+        assert( BindCapacitorDraft( request, "C1", "56n" ) == "Change C1 from 56n to 33n" );
+        assert( BindCapacitorDraft( request, "C1", "56nF" ) == "Change C1 from 56nF to 33nF" );
+        assert( BindCapacitorDraft( request, "C1", "33n" ).empty() );
+        assert( BindCapacitorDraft( request, "R1", "56n" ).empty() );
+    }
+    for( auto request : { "Set C01 to 2n", "Change C2 to 33n", "Change C1 from 47n to 33n",
+                           "Set C1 to 0.1uF", "Set C1 to 0 pF", "Set C1 to 33", "Set C1 to 33NF",
+                           "Set C1 to 3 3nF", "Set C1 to 33n and apply", "Never change C1 to 33 nF" } )
+        assert( BindCapacitorDraft( request, "C1", "100nF" ).empty() );
+    assert( BindCapacitorDraft( "Set C1 to 120 nF", "C1", "56n" ).empty() );
+    state.request = BindCapacitorDraft( "Set C1 to 33n", "C1", "100nF" );
+    assert( state.request == "Change C1 from 100nF to 33n" );
     assert( IsResistorChange( state.request ) && IsCapacitorChange( state.request ) );
     assert( !change.Matches( state ) );
     change.reference = "C1";

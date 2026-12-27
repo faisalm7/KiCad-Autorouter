@@ -1692,7 +1692,11 @@ inline bool IsPassiveChange( const std::string& text )
 
 // The staged 10.0.8 host calls this name to choose the capture path.
 // All selection and edit checks below use the actual part family.
-inline bool IsResistorChange( const std::string& text ) { return IsPassiveChange( text ); }
+inline constexpr char INSPECT_CAPACITOR[] = "Inspect selected capacitor context";
+inline bool IsResistorChange( const std::string& text )
+{
+    return text == INSPECT_CAPACITOR || IsPassiveChange( text );
+}
 
 // Exact 10^-5 pF units. Eight integer digits at most, scale <= 10^11.
 inline std::uint64_t CapacitorUnits( std::string_view value )
@@ -1717,6 +1721,64 @@ inline std::uint64_t CapacitorUnits( std::string_view value )
     return amount * ( unit == 'u' ? 1000000 : unit == 'n' ? 1000 : 1 );
 }
 
+// Recognize the subject before considering a hosted request. Only the
+// explicit local grammar below can turn it into a reviewable draft.
+inline bool ShortPassiveTopic( const std::string& text, const std::string& family, char prefix )
+{
+    if( text.size() > 128 || text.find( " from " ) != text.npos ) return false;
+    const auto phrase = LocalRequestPhrase( text );
+    for( std::string_view verb : { "set ", "change " } )
+    {
+        if( !phrase.starts_with( verb ) ) continue;
+        const auto rest = phrase.substr( verb.size() );
+        return rest.starts_with( "this " + family + " " ) || rest.starts_with( "the selected " + family + " " )
+               || ( rest.size() >= 2 && rest[0] == prefix && rest[1] >= '0' && rest[1] <= '9' );
+    }
+    return false;
+}
+
+inline bool ShortCapacitorTopic( const std::string& text ) { return ShortPassiveTopic( text, "capacitor", 'c' ); }
+inline bool ShortResistorTopic( const std::string& text ) { return ShortPassiveTopic( text, "resistor", 'r' ); }
+
+inline std::string PassiveDraftMark( const std::string& text, const std::string& reference,
+                                     const std::string& family )
+{
+    const auto split = text.find( " to " );
+    if( split == text.npos ) return {};
+    const auto lead = text.substr( 0, split );
+    for( const std::string verb : { "Set ", "set ", "Change ", "change ", "Please set ", "Please change ",
+                                    "please set ", "please change " } )
+    {
+        if( lead != verb + reference && lead != verb + "this " + family && lead != verb + "the selected " + family )
+            continue;
+        auto value = text.substr( split + 4 );
+        if( value.ends_with( '.' ) ) value.pop_back();
+        return value;
+    }
+    return {};
+}
+
+inline std::string BindCapacitorDraft( const std::string& text, const std::string& reference,
+                                       const std::string& previous )
+{
+    if( !ShortCapacitorTopic( text ) || reference.size() < 2 || reference.size() > 7
+        || reference.front() != 'C' || reference[1] == '0'
+        || reference.find_first_not_of( "0123456789", 1 ) != reference.npos
+        || !CapacitorUnits( previous ) ) return {};
+    auto value = PassiveDraftMark( text, reference, "capacitor" );
+    if( value.empty() ) return {};
+    const auto unit = value.find_first_not_of( "0123456789." );
+    if( unit == value.npos || !unit ) return {};
+    if( value[unit] == ' ' && value.find_first_of( "pnu", unit + 1 ) == unit + 1 )
+        value.erase( unit, 1 );
+    const auto amount = CapacitorUnits( value );
+    if( !amount || amount == CapacitorUnits( previous ) ) return {};
+    // Keep the exact SI prefix. Omit only the optional F to fit the field.
+    if( value.size() > previous.size() && value.ends_with( 'F' ) ) value.pop_back();
+    if( value.size() > previous.size() ) return {};
+    return "Change " + reference + " from " + previous + " to " + value;
+}
+
 inline bool ResistorMarking( const std::string& value )
 {
     const auto unit = value.find_first_of( "RkKM" );
@@ -1739,39 +1801,14 @@ inline bool WholeOhmSource( const std::string& text )
 
 // Bind a concise local draft only to the currently selected stock part.
 // The long form still checks the literal "from" value the user supplied.
-inline bool ShortResistorTopic( const std::string& text )
-{
-    if( text.size() > 128 || text.find( " from " ) != text.npos ) return false;
-    const auto phrase = LocalRequestPhrase( text );
-    for( std::string_view verb : { "set ", "change " } )
-    {
-        if( !phrase.starts_with( verb ) ) continue;
-        const auto rest = phrase.substr( verb.size() );
-        if( rest.starts_with( "this resistor " ) || rest.starts_with( "the selected resistor " )
-            || ( rest.size() >= 2 && rest[0]=='r' && rest[1]>='0' && rest[1]<='9' ) )
-            return true;
-    }
-    return false;
-}
-
 inline std::string BindResistorDraft( const std::string& text, const std::string& reference,
                                       const std::string& previous )
 {
     if( !ShortResistorTopic( text ) || reference.size()<2 || reference.size()>7 || reference.front()!='R'
         || reference[1]=='0' || reference.find_first_not_of( "0123456789", 1 ) != reference.npos
         || !( ResistorMarking( previous ) || WholeOhmSource( previous ) ) ) return {};
-    const auto split = text.find( " to " );
-    if( split == text.npos ) return {};
-    const auto lead = text.substr( 0, split );
-    bool matched = false;
-    for( const std::string verb : { "Set ", "set ", "Change ", "change ", "Please set ", "Please change ",
-                                    "please set ", "please change " } )
-        if( lead == verb + reference || lead == verb + "this resistor" || lead == verb + "the selected resistor" )
-            matched = true;
-    if( !matched ) return {};
-
-    auto value = text.substr( split + 4 );
-    if( value.ends_with( '.' ) ) value.pop_back();
+    auto value = PassiveDraftMark( text, reference, "resistor" );
+    if( value.empty() ) return {};
     // Preserve the prefix exactly. No lowercasing, rounding or bare values.
     if( !ResistorMarking( value ) )
     {
