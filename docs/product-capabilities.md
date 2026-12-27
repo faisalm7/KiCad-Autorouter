@@ -16,6 +16,8 @@
 
 [Check drawn widths](../evidence/native-trace-floor-001.json) · Worker verified. With a pad or track selected, ask “Do any traces on this net fall below 300 µm?” The answer includes layers, counts and a narrowest starting point when below the requested limit. Check current capacity, actual rules and fabrication data separately. Editor verification pending.
 
+[Find changes in adjacent fill](../evidence/native-adjacent-crossing-001.json) · Development. Inspect adjacent zone fill reports different zone names, where one stops and another begins, and any intervening stretch without stored fill. Follow bends only along an unambiguous straight-segment chain. Check the actual return path separately. Controlled cases passed. Full AgentPad reads reached the limit.
+
 [Bridge selected front pads](../evidence/native-selected-bridge-001.json) · In development. Select one of two isolated surface pads on a net without copper. Review both through holes and the rear path before applying. Other connections can stay open. A failed front route never permits drilling. Offline geometry passed, native validation pending.
 
 [Ask about a width](../evidence/native-pcb-intent-context-001.json) · Worker checked. “Any segments under 0.301 mm here?” compares the selected net locally. To repair a gap, specify an exact width or inspect a single drawn width again. This comparison does not set a board rule.

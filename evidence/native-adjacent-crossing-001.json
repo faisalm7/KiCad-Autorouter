@@ -1,0 +1,128 @@
+{
+  "after": {
+    "/02_MCU_ESP32S3/BOOT0": {
+      "cpu": 0.24345799999999995,
+      "details": [
+        "Adjacent fill unavailable. Check the layer stack and filled zones in KiCad."
+      ],
+      "net": "/02_MCU_ESP32S3/BOOT0",
+      "reply": [],
+      "seconds": 3.354234665996046,
+      "summary": ""
+    },
+    "Net-(LED2-DOUT)": {
+      "cpu": 0.11751500000000004,
+      "details": [
+        "Adjacent fill unavailable. Check the layer stack and filled zones in KiCad."
+      ],
+      "net": "Net-(LED2-DOUT)",
+      "reply": [],
+      "seconds": 1.1390229590033414,
+      "summary": ""
+    },
+    "Net-(Q4-G)": {
+      "cpu": 0.05683899999999986,
+      "details": [
+        "Adjacent fill unavailable. Check the layer stack and filled zones in KiCad."
+      ],
+      "net": "Net-(Q4-G)",
+      "reply": [],
+      "seconds": 1.1159384159982437,
+      "summary": ""
+    }
+  },
+  "implementation": "Compare adjacent fill intervals. Join only on one verified simple planar path without arcs or vias. Retain isolated segment changes, existing openings and via findings. Reuse repeated coordinates. Prune only edge groups strictly on one side of the infinite line. Same one-second and 360000-operation limits.",
+  "method": "Independent line intersections and midpoint parity over 1,041 back segments. Initial classifier excluded automatic labels. Preserve the original BOOT0 control. Both observed crossings are exposed development cases. Coordinates and distances in mm. Stored zones only.",
+  "original": [
+    {
+      "details": [
+        "Adjacent fill unavailable. Check the layer stack and filled zones in KiCad."
+      ],
+      "net": "/02_MCU_ESP32S3/BOOT0",
+      "reply": [],
+      "seconds": 1.8914574999944307,
+      "summary": ""
+    },
+    {
+      "details": [
+        "Adjacent fill unavailable. Check the layer stack and filled zones in KiCad."
+      ],
+      "net": "Net-(LED2-DOUT)",
+      "reply": [],
+      "seconds": 1.2262948749994393,
+      "summary": ""
+    },
+    {
+      "details": [
+        "Adjacent fill unavailable. Check the layer stack and filled zones in KiCad."
+      ],
+      "net": "Net-(Q4-G)",
+      "reply": [],
+      "seconds": 1.187099249989842,
+      "summary": ""
+    }
+  ],
+  "proof": {
+    "answer.log": "14bcca47b6e19c715e338b5acc2e6f26803bf0d9886cbbec2cc4c591b22556a3",
+    "bounds.log": "54169bee0a14c829e83532cb28399c8947223adead5344f0a9ab07701cf49adb",
+    "oracle.py": "8241eafc3e58b95b57d0635e634a119c61a4fa3478418b78568d8e77a1340732",
+    "path.log": "2409ecee95e517d8bd8481d6b4bb3b157dc7d0e312309d34a31341735a6f84be",
+    "readback.py": "78fc99db0693f8c6397dfaf22b6dd4449b456d98de20dc4f5004f1860a775ca0",
+    "registered.py": "06c5639434849b99a94fd42c5dc366364286e891ff7ebecfb960483be98e4185",
+    "regression.log": "5dfbb3d6c6cf7559b752833a5ed37282b2452232cb78d36ecaec3567907dc617",
+    "scope.txt": "8664188e1333acbf4bf34ceef7ed0e94a9b9a98a9b937a104379ae0b162423d1",
+    "stock.py": "3e944a39aed7f9676e87e044f4ebcb136912191cc80a8a5ad5d7ba33b9bac4ec"
+  },
+  "repository": "HiggsQi/agentpad-s3-hardware",
+  "result": "Controlled worker answered without edit or hosted authority. Crossing and clipping checks passed. All three original and revised full-board worker projections unavailable. Initial coordinate processing hit the deadline with 57973 operations charged. The working session reached load 179 on eight cores. A later diagnostic change names a time or work limit, tested in isolation only. No new full-board pass, native edit, return current conclusion or performance claim.",
+  "revision": "bb12d2ffde96bf4639a8a60984505115c283aa07",
+  "separate_geometry": {
+    "changes": {
+      "Net-(LED2-DOUT)": [
+        [
+          "0470e4e5-8567-4ca6-95b8-7478ada9c8be",
+          [
+            "/V_LED",
+            "+3V3",
+            [
+              161.75,
+              122.9
+            ],
+            [
+              161.75,
+              122.1
+            ],
+            0.8000000000000113
+          ]
+        ]
+      ],
+      "Net-(Q4-G)": [
+        [
+          "97cad314-84ca-45f6-8245-0c8e6cee7ffd",
+          [
+            "/V_LED",
+            "+3V3",
+            [
+              195.5,
+              122.9
+            ],
+            [
+              195.5,
+              122.1
+            ],
+            0.8000000000000115
+          ]
+        ]
+      ]
+    },
+    "segments": 1041,
+    "selected": "/02_MCU_ESP32S3/BOOT0",
+    "source": "e3ae9e9926899f0bac4e2b62cb2e5ee31333f216656958cc94cfbd798481efe9"
+  },
+  "source": "2e02fef54c65d4f0b1bb94f03f8462686351af7f",
+  "task": [
+    "Can a person locate a change of adjacent fill under the selected net, including a narrow change that the largest unrelated void obscures? Existing Inspect adjacent zone fill entry, no new commands. Name both nets and report the exact planar crossing coordinates, length of any intervening no-fill span on that line. Include a bend only when the shared path is a checked simple same-face chain. Never imply a ground, usable return path or electrical defect. Exclude arcs, branch joins, unknown or overlapping fill. Preserve total/gap/via reports. No CAD, changes or inference.",
+    "Before development inspect original licensed AgentPad S3 revision from 313. Test all its B.Cu straight segments against the two In2.Cu fills by separately derived boundaries. Select the first sorted non-power net with an observed split (else report none, retain first non-power net as a control). Freeze that task before worker verification. Check a different fill on either side of a void, same net islands, bends, reversed directions, multiple transitions, branching and ambiguous/touch controls on small illustrations.",
+    "The independent check found two crossings on automatically assigned KiCad labels. The initial classifier excluded all automatic labels from signal selection. Keep its original BOOT0 control. Include both observed crossings as distinct exposed development cases (LED2 data output and Q4 gate) before applying any patch. Do not claim blind comparison. Profile the ordinary projection worker on each complete net with the existing 1s / 360000 operation guard intact."
+  ]
+}

@@ -1,5 +1,7 @@
 # Current state
 
+[Adjacent fills](evidence/native-adjacent-crossing-001.json) · The separate AgentPad geometry check found two 0.800 mm transitions. The complete net reads were unavailable. Only controlled inputs passed the changed assistant path. No new installation.
+
 [Supply checks across editors](evidence/native-bank-compare-001.json) · Worker only. The unchanged controller identifies U3’s three no-connect returns. U5 to C18 measured 2.254046 mm with an independent readback. L1 remains unresolved. The positive schematic match used controlled data.
 
 [Disputed population](evidence/native-bank-population-001.json) · Fixed two false positives in the schematic nominal total and PCB count. The pedal result stayed at four matches. Flagging C30 in memory reduced the count to three. Native compilation remains held by pressure level 2 and load 38.82 against 8.
