@@ -1520,12 +1520,16 @@ def _saved_question(text):
         if re.match(r'(?:(?:ESTIMATE|CALCULATE) )?DC POWER\b',query):
             from fractions import Fraction
             if re.match(r'(?:(?:ESTIMATE|CALCULATE) )?DC POWER IN ',query):
+                # Case matters for mW. Restore the original unit before
+                # parsing the one allowed limit, never silently treat MW as mW.
+                literal = ' '.join(text.split()).removesuffix('?')
+                normalized = re.sub(r'(?<=[0-9]) ?mW ', ' milliwatts ', literal).upper()
                 match = re.fullmatch(r'(?:(?:ESTIMATE|CALCULATE) )?DC POWER IN (R[0-9]{1,6})'
                                      r'(?: LIMIT ([0-9]{1,6}(?:\.[0-9]{1,6})?) ?(MILLIWATTS?|WATTS?|W))?'
-                                     r' (?:AT |WITH (?:A )?)([0-9]{1,4}(?:\.[0-9]{1,6})?) ?V DROP',query)
+                                     r' (?:AT |WITH (?:A )?)([0-9]{1,4}(?:\.[0-9]{1,6})?) ?V DROP',normalized)
                 if not match:
                     raise ValueError('Give the DC drop across one resistor, for example “DC power in R1 '
-                                     'limit 5 milliwatts at 2 V drop”. Spell out milliwatts to avoid ambiguous units.')
+                                     'limit 5 milliwatts at 2 V drop”. Use mW, milliwatts or W. Check the letter case.')
                 limit = Fraction(match[2]) * (1 if match[3].startswith('MILLI') else 1000) if match[2] else None
                 if not Fraction(match[4]) or limit is not None and not 0 < limit <= 10**6:
                     raise ValueError('Use a positive voltage drop and a positive working limit up to 1000 W.')

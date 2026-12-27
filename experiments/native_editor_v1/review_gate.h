@@ -634,7 +634,14 @@ inline std::string SheetNetworkQuery( const std::string& request )
     if( text.starts_with( "what is the gain " ) ) text.erase( 0, 12 );
     for( std::string_view prefix : { "estimate ", "calculate " } )
         if( text.starts_with( prefix ) && text.substr( prefix.size() ).starts_with( "dc power " ) )
-            return text.substr( prefix.size() );
+            text.erase( 0, prefix.size() );
+    // Retain the literal SI prefix in the one limit field. All other forms
+    // of "mw" remain ambiguous and are refused by the shared parser.
+    if( text.starts_with( "dc power in " ) && request.find( "mW" ) != std::string::npos )
+    {
+        const auto unit = text.find( "mw " );
+        if( unit != std::string::npos ) text[unit + 1] = 'W';
+    }
     return text.starts_with( "gain " ) || text.starts_with( "dc power " ) ? text : std::string();
 }
 

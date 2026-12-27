@@ -40,6 +40,12 @@ int main()
     assert( RevisedDcPower( "Check sheet dc power in r4 with a 1.5V drop", "What about 2 V?" )
             == "dc power in r4 with a 2V drop" );
     assert( RevisedDcPower( "Check sheet " + one, "What about 3 V and change the resistor?" ).empty() );
+    const auto shortLimit = SheetNetworkQuery( "Could you estimate DC power in R1 limit 5 mW at 2 V drop?" );
+    assert( shortLimit == "dc power in r1 limit 5 mW at 2 v drop" );
+    assert( RevisedDcPower( "Check sheet " + shortLimit, "What about 3 V?" )
+            == "dc power in r1 limit 5 mW at 3V drop" );
+    assert( SheetNetworkQuery( "DC power in R1 limit 5 MW at 2 V drop" ) != shortLimit );
+    assert( SheetNetworkQuery( "DC power in R1 limit 5 mw at 2 V drop" ) != shortLimit );
     const auto loadCase = SheetNetworkQuery( "DC power from J1.1 to J1.2 source 50 ohm load 300 kohm on J2.1 at 3.3 V" );
     assert( RevisedDcPower( "Check sheet " + loadCase, "What about 1.65 V?" )
             == "dc power from j1.1 to j1.2 source 50 ohm load 300 kohm on j2.1 at 1.65V" );

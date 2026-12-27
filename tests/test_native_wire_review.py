@@ -385,7 +385,10 @@ class RootSignals(unittest.TestCase):
         self.assertEqual(ask('DC power in R71 limit 125 milliwatts at 1.75 V drop'),expected)
         self.assertEqual(ask('Calculate DC power in R71 limit 0.125 W with a 1.750V drop?'),expected)
         self.assertEqual(ask('DC power in R71 at 2 V drop'),('dc_loss','R71',2,None))
-        for task in ('limit 1 mW at 1 V drop','limit 1 MW at 1 V drop','at 2 V','at 5 V input',
+        self.assertEqual(ask('DC power in R71 limit 125 mW at 1.75 V drop'),expected)
+        self.assertEqual(ask('DC power in R71 limit 125mW at 1.75V drop'),expected)
+        for task in ('limit 1 mw at 1 V drop','limit 1 MW at 1 V drop','limit 1 Mw at 1 V drop',
+                     'limit 1 MW at 1 V drop or 5 mW','at 2 V','at 5 V input',
                      'at 3 mV drop','at 0 V drop','at -2 V drop','at 2 V drop then apply',
                      'limit 0 W at 2 V drop','at 2 V drop unless disabled','at 1 V or 2 V drop'):
             with self.subTest(task=task), self.assertRaises(ValueError):
