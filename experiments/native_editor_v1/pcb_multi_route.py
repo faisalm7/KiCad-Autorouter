@@ -1168,7 +1168,51 @@ def _stacked_length(legs, retained):
     return tuple(sum(common(a, b, *t.points) for a, b in legs) for t in retained)
 
 
-def _straighten_branches(geometry, ctx, solution, branches, budget, stop):
+def _extension_paths(branch, width):
+    """Keep a long, clear channel. Approach it diagonally from either pad or its first exit.
+
+    The possible walks advance strictly along the channel axis. This
+    excludes reversals, internal crossings, acute turns and dangling legs.
+    The shared branch checker still checks both ends and every obstacle.
+    """
+    from .component_review import length_pm
+    points = [tuple(branch[0]['start']), *(tuple(t['end']) for t in branch)]
+    spans = [(p, q) for p, q in zip(points, points[1:]) if p[0] == q[0] or p[1] == q[1]]
+    if not spans:
+        return []
+    a, b = max(spans, key=lambda pair: length_pm(*pair))
+    axis = int(a[0] == b[0])
+    cross = 1 - axis
+    sign = 1 if b[axis] > a[axis] else -1
+
+    def approaches(start, turn, step):
+        rise = abs(a[cross] - start[cross])
+        if rise < width:
+            return
+        runs = [0]
+        distance = step * (turn[axis] - start[axis])
+        if turn[cross] == start[cross] and distance >= width:
+            # If the full lead would cut across the next pad, a shorter
+            # exit can still clear the track at the starting pad.
+            if distance >= 2 * width:
+                runs.append(distance // 2)
+            runs.append(distance)
+        for run in runs:
+            point = list(start)
+            point[axis] += step * run
+            lead = [start, tuple(point)] if run else [start]
+            point[cross] = a[cross]
+            point[axis] += step * rise
+            yield lead + [tuple(point)]
+
+    paths = []
+    for lo, hi in product(approaches(*points[:2], sign), approaches(points[-1], points[-2], -sign)):
+        if sign * (hi[-1][axis] - lo[-1][axis]) >= width:
+            paths.append(lo + hi[::-1])
+    return sorted(paths, key=lambda path: (sum(length_pm(p, q) for p, q in zip(path, path[1:])), len(path)))
+
+
+def _straighten_branches(geometry, ctx, solution, branches, budget, stop, *, extensions=False):
     """Try each end's direct 45-degree escape on one net, retaining the exact pad-to-pad tree."""
     from .component_review import length_pm
     objects, ids, _, obstacles, _, width, gap = geometry
@@ -1178,6 +1222,14 @@ def _straighten_branches(geometry, ctx, solution, branches, budget, stop):
         survivors = dict(existing)
         for a, b, branch in runs:
             u, v = (objects[pin].points[0] for pin in (a, b))
+            if extensions:
+                candidates = _extension_paths(branch, width)
+                if not candidates:
+                    continue
+            else:
+                direct = route._direct_path(u, v)
+                reverse = route._direct_path(v, u)[::-1]
+                candidates = [direct] if direct == reverse else [direct, reverse]
             remove = {s['uuid'] for s in branch}
             walls = [ob for ob in obstacles if ob.uid not in (a, b)]
             for s in trial:
@@ -1185,11 +1237,8 @@ def _straighten_branches(geometry, ctx, solution, branches, budget, stop):
                     ends = tuple(map(tuple, (s['start'], s['end'])))
                     walls.append(_track_wall(*ends, width + gap, s['uuid'], s['net']))
             kept = {uid:item for uid,item in survivors.items() if uid not in remove}
-            direct = route._direct_path(u, v)
-            reverse = route._direct_path(v, u)[::-1]
-            candidates = [direct] if direct == reverse else [direct, reverse]
             retained = [t for t in objects.values() if t.kind == 'track' and ctx['layer'] not in t.layers
-                        and t.net != net] if len(pads) == 2 else []
+                        and (extensions or t.net != net)] if len(pads) == 2 else []
             old_stack = _stacked_length([(tuple(s['start']), tuple(s['end'])) for s in branch], retained)
             best_exit = None
             for path in candidates:
@@ -1467,6 +1516,7 @@ def _shorten_tree(geometry, ctx, solution, budget, *, eligible=()):
     choices = []
     measurements = {}
     branches = {}
+    extensions = {}
     # A join in the initial search is an ordered pad-to-pad polyline.
     first = 0
     for net, a, b in joins:
@@ -1481,6 +1531,15 @@ def _shorten_tree(geometry, ctx, solution, budget, *, eligible=()):
             return None
         branch = tracks[first:last]
         first = last
+        # A two-island extension has only one new link. Its exact two
+        # terminals stay fixed even when either island spans several pads.
+        if (len(original[net]) == 2 and any(len(g) > 1 for g in original[net])
+                and len(branch) >= 4 and start != end):
+            ends = {start:a, end:b}
+            measure = _tree_measurements(net, tracks, ends)
+            if measure:
+                extensions[net] = ends, measure, [(a, b, branch)]
+            continue
         if (len(branch) < 2 or not 2 <= len(original[net]) <= 8
                 or any(len(g) != 1 for g in original[net])
                 or any(o.kind != 'pad' and o.net == net for o in objects.values())):
@@ -1550,9 +1609,11 @@ def _shorten_tree(geometry, ctx, solution, budget, *, eligible=()):
         return remaining+extra, joins, groups, survivors
     result = (_straighten_branches(geometry, ctx, solution, branches, budget, stop)
               or _shorten_bridge(geometry, ctx, solution, budget, stop))
-    if result or not eligible:
+    if not result and eligible:
+        result = _via_branch(geometry, ctx, solution, budget, stop, eligible)
+    if result or not extensions or budget.paths >= stop or budget.visits >= MAX_VISITS:
         return result
-    return _via_branch(geometry, ctx, solution, budget, stop, eligible)
+    return _straighten_branches(geometry, ctx, solution, extensions, budget, stop, extensions=True)
 
 
 def _solve(geometry, ctx, current, *, check_alternative=None, budget=None, eligible=()):

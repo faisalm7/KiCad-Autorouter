@@ -1399,6 +1399,46 @@ class CombinedRouteTest(unittest.TestCase):
         objects['last'] = batch.replace(track,points=(pt(9,1),v))
         self.assertFalse(trial(path))
 
+    def test_two_island_extension_requires_clear_channel_and_keeps_original_terminals(self):
+        def pt(x, y):
+            return x * 1_000_000, y * 1_000_000
+        a, b, c = pt(1,1), pt(1,8), pt(12,1)
+        front, rear = frozenset({'F.Cu'}), frozenset({'B.Cu'})
+        pad = batch.route.Contact('pad','A',None,front,(a,),None,'"A"',0)
+        prior = replace(pad,kind='track',points=(a,b),width=200000)
+        objects = {'a':pad,'b':replace(pad,points=(b,)),'c':replace(pad,points=(c,)),'ab':prior}
+        walls = [batch._track_wall(a,b,400000,'ab','A')]
+        groups = {'A':[['a','b'],['c']]}
+        geo = objects,set(objects),groups,walls,(0,0,*pt(14,10)),200000,200000
+        # The first turn must clear ab. A diagonal from a would head back
+        # into the retained track. The full initial run would clip the pad.
+        path = [a,pt(3,1),pt(3,2),pt(4,3),pt(11,3),pt(12,2),c]
+        walls.append(batch.Obstacle((3900000,1800000,4100000,2200000),'blocked','Keep'))
+        old = batch.route._segments(path,geo[5],objects,set(objects),dict(self.ctx,net='A'))
+        copper = dict(objects)
+        for t in old:
+            t['net'] = 'A'
+            copper[t['uuid']] = replace(prior, points=tuple(map(tuple,(t['start'],t['end']))))
+        witness = old, [('A','a','c')], {'A':[['a','b','c']]}, copper
+        def trial(run=lambda:True):
+            saved = deepcopy(witness)
+            result = batch._shorten_tree(geo,self.ctx,witness,batch.SearchBudget(run))
+            self.assertEqual(saved,witness)
+            return result
+        new = trial()
+        self.assertEqual(new[1:3],witness[1:3])
+        self.assertEqual(new[3]['ab'],prior)
+        self.assertEqual(set(new[3]),set(objects)|{s['uuid'] for s in new[0]})
+        self.assertEqual([tuple(new[0][0]['start'])]+[tuple(t['end']) for t in new[0]],
+                         [a,pt(2,1),pt(4,3),pt(10,3),c])
+        with self.assertRaisesRegex(batch.REFUSE,'cancelled'):
+            trial(lambda:False)
+        objects['rear'] = replace(prior,layers=rear,points=(pt(10,3),pt(11,2)))
+        self.assertIsNone(trial())
+        del objects['rear']
+        walls.append(batch.Obstacle((2400000,1400000,2600000,1600000),'keepout:area',''))
+        self.assertIsNone(trial())
+
     def test_three_arm_bridge_must_save_every_path_and_respect_protected_objects(self):
         pt = lambda x, y: (x * 1_000_000, y * 1_000_000)
         a, b, tap, back = pt(1, 1), pt(15, 1), pt(7, 4), pt(1, 5)
