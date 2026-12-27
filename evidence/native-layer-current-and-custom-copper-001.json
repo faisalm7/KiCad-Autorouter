@@ -1,0 +1,100 @@
+{
+  "changes": [
+    "Use dimensionless ratios without rounding to nm. Check one outward continuation and full end-cap containment for a via strip. The first broad change failed a single-layer refusal and was narrowed.",
+    "Adversarial check exposed bypass by overlapping via lands. Refuse overlap, unconnected returns to the land, crossing strips and same-net zones. An initial guard also refused legitimate first bends at vias. Require direct shared vertex, width and outward projection for those bends.",
+    "Real trace recalculations are development follow-ups. LED_G remains held for an extra tip on R26.1."
+  ],
+  "controls": "345 related tests passed after corrections. Pending deployment.",
+  "exercise": {
+    "board": "cc0b1e476fc38b0d6b7e11df9b5c371428d304206e83c96587f4e16cc3b5cf06",
+    "estimate": "End-to-end drop unknown \u00b7 missing via resistance (2 vias).\nTraces only at 0.2 A DC with 0.5 m\u03a9/sq on each layer \u00b7 6.832 mV, 34.16 m\u03a9 and 1.366 mW. No current rating or thermal check.",
+    "independent": "Reused stock KiCad path length and count plus separate sum by width and layer.",
+    "stock": {
+      "mm": 20.497056274847715,
+      "pads": [
+        "R1.1",
+        "R2.1"
+      ],
+      "tracks": 11,
+      "via": 2
+    },
+    "stock_readback": "f2b5192ec38f429aeb7e68dbdbdfeb8230765e5308865ceeb825225891fd5f63"
+  },
+  "geometry": {
+    "after_review": {
+      "checks": {
+        "PS1.1": {
+          "envelope_radius_nm": 454354,
+          "vertices": 5
+        },
+        "PS1.11_12": {
+          "envelope_radius_nm": 596769,
+          "vertices": 8
+        },
+        "PS1.3_4": {
+          "envelope_radius_nm": 596769,
+          "vertices": 8
+        },
+        "PS1.5_6": {
+          "envelope_radius_nm": 596769,
+          "vertices": 8
+        },
+        "PS1.9_10": {
+          "envelope_radius_nm": 596769,
+          "vertices": 8
+        }
+      },
+      "saved": "29ae7b74eed6098892e7f787bf967ce8d1dc0a848ec1caa59ce4eb0f0dde3b21"
+    },
+    "first_supported": 1,
+    "original": "Auto-route needs centered pads with known dimensions, right-angle rotations and clearance.",
+    "source": "2839de4a4d40bd7be38e551414753466c0d73373",
+    "support": "One simple filled polygon with internal anchor on each retained front SMD. Reserve its envelope, including notches. Unrelated front selected net without new holes or pours only. Five PS1 land bounds checked on easyISO, no attempt to route the whole board. Owned /LINE search only. Native DRC, deliberate short and independent stock readback pending."
+  },
+  "limits": "Hypothetical controls, not operating currents. Equal sheet resistance on each used layer. Series strips following full drawn track centres. No barrel, pads, contacts, alternate paths, return, temperature or rating conclusion. End-to-end drop unknown.",
+  "pedal": {
+    "population": 16,
+    "results": [
+      {
+        "final": "LED_G \u00b7 check R26.1. Track continues at the pad centre and a tip lies inside this land. Review the extra copper in KiCad before estimating drop.",
+        "first": "inexact or out-of-range native coordinate",
+        "net": "LED_G",
+        "seconds": 0.08417454201844521,
+        "segments": 13,
+        "vias": 2
+      },
+      {
+        "final": "End-to-end drop unknown \u00b7 missing via resistance (2 vias).\nTraces only at 0.2 A DC with 0.5 m\u03a9/sq on each layer \u00b7 20.88 mV, 104.4 m\u03a9 and 4.176 mW. No current rating or thermal check.",
+        "first": "End-to-end drop unknown \u00b7 missing via resistance (2 vias).\nTraces only at 0.2 A DC with 0.5 m\u03a9/sq on each layer \u00b7 20.88 mV, 104.4 m\u03a9 and 4.176 mW. No current rating or thermal check.",
+        "net": "ENABLE_AUDIO_MUTE",
+        "seconds": 0.027104000007966533,
+        "segments": 13,
+        "squares": {
+          "B.Cu": 194.0170706323477,
+          "F.Cu": 14.802696850312358
+        },
+        "trace_mV": 20.881976748266005,
+        "vias": 2
+      },
+      {
+        "final": "End-to-end drop unknown \u00b7 missing via resistance (2 vias).\nTraces only at 0.2 A DC with 0.5 m\u03a9/sq on each layer \u00b7 13.68 mV, 68.41 m\u03a9 and 2.736 mW. No current rating or thermal check.",
+        "first": "/CODEC_RST needs one continuous route. Check branches, pad contacts and gaps in KiCad.",
+        "net": "/CODEC_RST",
+        "seconds": 0.027378041995689273,
+        "segments": 15,
+        "squares": {
+          "B.Cu": 65.9688383542068,
+          "F.Cu": 70.85073500058543
+        },
+        "trace_mV": 13.681957335479224,
+        "vias": 2
+      }
+    ],
+    "sample": "First three by descending drawn length then net on unchanged STM32H7 GuitarPedal, two SMD pins on distinct components and vias. Timings for named_length alone, exclude parsing and the interface.",
+    "source": "f58deed5cb9b02ec5e05e1aa9f59656678986ab5a9a2ae1c3069ab1b77a0aaa6",
+    "task": "c9d5ea099efdd11b4616c866d892bc152be62785aad311696c789e3e084a8daf"
+  },
+  "question": "Estimate DC drop at 0.2 A and 0.5 mOhm/sq",
+  "scope": "Read-only development checks using existing boards, zero model calls. No new coverage, editor use, native validation, or user timings. The application job stopped at macOS resource admission before interpretation.",
+  "source": "8790ff5717b806912954e2bd3595a7822d08d63f"
+}

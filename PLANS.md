@@ -40,6 +40,8 @@ The checked indicator repair and full preview framing passed. The first sensor s
    Include a [mixed electrical report](evidence/native-erc-tracing-001.json). Verify the pane keeps every finding, focuses the intended pin and returns to the same draft after navigation.
 3. **Carry a change to the board.** Review an explicit schematic change, identify [a mismatched assembly setting](evidence/native-early-assembly-001.json), check pending transfer, constrain the physical proposal, confirm or cancel it, then measure the delivered copper and review independent output. Require stale-context refusal, Undo, Redo and unchanged unrelated work. Installation, human review, Windows and electrical qualification remain separate.
 
+   Verify [layer estimates and custom lands](evidence/native-layer-current-and-custom-copper-001.json) with the ordinary editor. Require a clear partial answer and a refusal on the pedal. Before application, complete native preview, independent readback and the deliberate short on the separate polygon exercise. Keep original designs unchanged.
+
    Use the independently read [drill windows](evidence/native-local-drill-window-001.json) in the PCB editor. Preserve all four tracks and both existing vias, then check approval, cancellation and native Undo.
 
    Test [one shared distance](evidence/native-group-intent-001.json) in the installed placement and measurement panes. Require the same two numeric limits, review before adoption and no edit from measurement.

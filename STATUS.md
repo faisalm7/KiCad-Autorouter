@@ -1,5 +1,7 @@
 # Current state
 
+[Copper around lands and vias](evidence/native-layer-current-and-custom-copper-001.json) · With hypothetical inputs two pedal paths produced trace-only estimates. A third points to extra copper at R26.1. Overlapping vias can bypass the apparent path and now block this check. Five custom lands on EasyISO passed envelope inspection only. Application and native controls held for resources.
+
 [Symbol and package differences](evidence/native-pin-references-001.json) · On EasyISO, an eight-pin option shares the names of U2’s pins, but the family marking and library part differ. PS1 combines several terminal numbers. The assistant identifies the output type to check, retains all errors and offers a single findings prompt. Replay only.
 
 [Named supply diagnosis](evidence/native-named-rail-diagnosis-001.json) · The EasyISO export and schematic agree on 36 contacts across four affected nets. PS1.5_6 is declared an ordinary output. Four errors and five warnings remain. A separate corrected placement fixture passed the stock reader at 1.180 mm on both legs.

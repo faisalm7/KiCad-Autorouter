@@ -1,5 +1,7 @@
 # Copperpath from design brief to delivery
 
+[Voltage drop across layers](../evidence/native-layer-current-and-custom-copper-001.json) · In development. Select a track or pad on a two-pad net. Ask “Estimate DC drop at 0.2 A and 0.5 mOhm/sq” with your own current and sheet resistance. For a supported path through vias, compare each layer in the findings. The result excludes the vias. You still need the barrel resistances and return path. Unrelated front custom polygon pads can also be reserved as obstacles during selected-net search. Native verification is pending.
+
 [Review a possible pinout](../evidence/native-pin-references-001.json) · Check sheet compares literal values with a small set of reviewed manufacturer records. Initial scope covers MIE1W0505BGLVH-3R and an ISO1640 eight-pin option. Read the package caveats before using the result. A group like 5_6 stays one terminal. Verify physical lands and the order code independently. No project link is opened. Pending deployment.
 
 [Which parts are affected by this power error?](../evidence/native-named-rail-diagnosis-001.json) · In development. Check sheet can trace differently named global power symbols on a flat page when the wires and exported pins agree. Try “What drives U2.8?” to distinguish output types. Open the findings to verify the actual source and returns. PCB connectivity, component ratings and drive are separate questions.
