@@ -1121,6 +1121,17 @@ def _run(job, config, document, lane, worker_python, *, stock_cli):
                                 raise native_action.SelectionRefusal(signal_links.UNAVAILABLE)
                             evidence_pins[session/'signals'/name] = (MAX_REVIEW, pin)
                         current()
+                    if index and 'imported_packages' in index:
+                        if request['message'] in (native_intent.SHEET_LINKS, native_intent.PIN_SHEETS):
+                            baseline = sexpr.parse(saved_inputs()[document.name].decode())
+                            selected = request['message']==native_intent.PIN_SHEETS
+                            decision['summary'],decision['facts'] = signal_links.imported_contacts(
+                                index['imported_packages'],tree,baseline,
+                                selected=request['identity']['target'] if selected else None,
+                                net=decision['parameters'].get('net') if selected else None)
+                            return publish(dict(result,provider='local',decision=decision,
+                                                metrics=dict(request_count=0,cost_nano_usd=0,transport='local')))
+                        index = None  # No authority for electrical, export or whole-net comparisons.
                     older = index and (index.get('older_root_only') or index.get('older_contact_paths'))
                     if older and request['message'] not in (native_intent.PIN_SHEETS,native_intent.NET_LINKS,'Inspect the selected net'):
                         index = None  # Only the contact comparison supports these files.

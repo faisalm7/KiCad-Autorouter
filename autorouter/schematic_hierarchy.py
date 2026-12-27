@@ -117,8 +117,11 @@ def _read_symbol_paths(item, project, path):
     return matches[0]
 
 
-def _definition(node, *, inspected_global_power=None, electrical_read=False, drawing_only=False):
+def _definition(node, *, inspected_global_power=None, electrical_read=False, drawing_only=False,
+                imported_common_style=False):
     """Prove pin membership from embedded common/unit/style definitions."""
+    if imported_common_style and not drawing_only:
+        _fail("imported unit census requires a drawing-only read")
     if drawing_only and (electrical_read or inspected_global_power is not None):
         _fail('drawing evidence cannot authorize an electrical check')
     if len(node) < 2:
@@ -175,7 +178,9 @@ def _definition(node, *, inspected_global_power=None, electrical_read=False, dra
     if drawing_only:
         # A lone common body has no style-specific block. Only inspection
         # may project its explicit pins onto the single placed default unit.
-        if set(blocks) == {(0, 0)}:
+        if set(blocks) == {(0, 0)} or (imported_common_style and blocks and all(style == 0 for _,style in blocks)):
+            # Some older imported multi-unit symbols use exactly one default
+            # body per unit. Membership and shared-pin checks still apply.
             styles = {1}
         if len(units) > 32 or units != set(range(1, len(units)+1)) or styles != {1}:
             _fail('expected consecutive drawing units with one default style')

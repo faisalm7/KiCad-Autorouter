@@ -2778,6 +2778,72 @@ class ControlledAssistantJob(unittest.TestCase):
                           sheet.replace(uid(501),uid(905),1),sheet.replace(uid(31),root)):
             self.assertIn('unavailable',review(uncertain)[0])
 
+    def test_imported_hierarchy_shows_package_difference_without_connectivity_authority(self):
+        from experiments.native_editor_v1 import signal_links as links
+        from tests.test_native_signal_links import uid
+        self.select_test_net()
+        child = '[02] power.kicad_sch'
+        root = f'''(kicad_sch(version 20211123)(uuid "{uid(1)}")
+            (sheet (uuid "{uid(2)}")(property "Sheet name" "Power")(property "Sheet file" "{child}"))
+            (sheet_instances(path "/"(page "1"))(path "/{uid(2)}"(page "2")))
+            (symbol_instances(path "/{uid(2)}/{uid(3)}"(reference "U1")(unit 1)(footprint "X:L"))
+                             (path "/{uid(2)}/{uid(4)}"(reference "U1")(unit 2)(footprint "X:L"))))'''
+        parts = ''.join(f'''(symbol(lib_id "X:Part")(unit {n})(on_board yes)(uuid "{uid(2+n)}")
+              (property "Reference" "U1")(pin "1"(uuid "{uid(10*n)}"))(pin "2"(uuid "{uid(10*n+1)}")))'''
+                      for n in (1,2))
+        body = f'''(kicad_sch(version 20211123)(uuid "{uid(5)}")
+            (lib_symbols(symbol "X:Part"(symbol "Part_1_0"(pin passive line(number "1")))
+                                        (symbol "Part_2_0"(pin passive line(number "2"))))){parts})'''
+        pcb = f'''(kicad_pcb(version 20211014)(footprint "X:L"(tstamp "{uid(6)}")
+            (fp_text reference "U1")(property "Sheetname" "Power")(property "Sheetfile" "{child}")
+            (path "/{uid(2)}/{uid(3)}")(pad "2"(net "/signal")(tstamp "{uid(7)}"))))'''
+        snapshot = pcb.replace('20211014','20260206').replace('tstamp','uuid').replace(
+            'fp_text reference','property "Reference"').replace('property "Sheetname"','sheetname').replace(
+            'property "Sheetfile"','sheetfile')
+        page = self.document.parent/child
+        page.write_text(body)
+        self.document.write_text(pcb)
+        sheet = self.document.with_suffix('.kicad_sch')
+        sheet.write_text(root)
+        files = installed_worker.source_files(self.document,net_reading=True)
+        self.hashes = installed_worker.source_pins(files)
+        pins = {}
+        with patch.object(links.check,'_native',side_effect=AssertionError):
+            proof = links.freeze(self.root,self.document,files,None,pins)
+        self.assertEqual(pins,{page:assistant_job.digest(body.encode())})
+        self.assertIsNotNone(proof)
+        self.config.update(net_reading_only=True,saved_sha256=self.hashes,signal_snapshot=proof)
+        (self.root/'unused-engineering-lane').touch(mode=0o600)
+        def ask(message, board=snapshot):
+            with patch.object(assistant_job.resources,'measure',return_value=dict(passed=True)):
+                _,answer=self.step('inspect',message,snapshot=board.encode())
+            self.assertEqual(answer['metrics']['request_count'],0)
+            self.assertFalse(answer['decision']['requires_editor_approval'])
+            self.assertIsNone(answer['decision']['command'])
+            return answer['decision']['summary']
+        self.operation,self.reference,self.target=native.SNAPSHOT_REVIEW,'',''
+        self.assertIn('without a numbered pad',ask(native.SHEET_LINKS))
+        self.assertEqual(ask(native.POWER_REVIEW),links.UNAVAILABLE)
+        self.operation,self.reference,self.target=native.NET_INFO,'/signal',uid(7)
+        self.assertIn('unit 2',ask(native.PIN_SHEETS))
+        for stale in (snapshot.replace(uid(3),uid(12)),snapshot.replace('X:L','X:M'),
+                      snapshot.replace('Power','Other'),snapshot.replace(uid(6),uid(13)),
+                      snapshot[:-1]+f'(footprint "Alt"(path "/{uid(2)}/{uid(4)}")))',
+                      snapshot[:-2]+f'(pad "BAD name"(uuid "{uid(24)}"))))'):
+            self.assertIn('unverified',ask(native.PIN_SHEETS,stale))
+        (self.root/'signal-links.json').write_text('{}')
+        with self.assertRaises(ValueError):
+            ask(native.PIN_SHEETS)
+        for bad in (body.replace('number "2"','number "1"'),body.replace('unit 2','unit 1'),
+                    body.replace(uid(4),uid(3)),body.replace('20211123','20230121')):
+            page.write_text(bad)
+            with self.assertRaises(ValueError):
+                links._import_table(sheet,root.encode())
+        page.write_text(body)
+        for outside in ('../'+child,'/tmp/'+child,'~'+child,'other/'+child):
+            with patch.object(links.provenance,'read_bytes',side_effect=AssertionError), self.assertRaises(ValueError):
+                links._import_table(sheet,root.replace(child,outside).encode())
+
     def test_project_question_needs_no_net_and_never_binds_an_edit(self):
         from experiments.native_editor_v1 import signal_links as links
         self.document = self.document.with_suffix('.kicad_pcb')

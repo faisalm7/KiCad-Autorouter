@@ -1828,6 +1828,200 @@ def _drawing_contacts(tree, kinds, observations, terminals):
     return parts
 
 
+def _import_table(sheet, raw):
+    """Read only one level of KiCad 6 sheet records. Never pass these paths to a CAD tool."""
+    if len(raw)>LIMIT or '/' in str(check_member(sheet.name)):
+        raise ValueError(UNAVAILABLE)
+    root = sx.parse(raw.decode())
+    pages = sx.children(root,'sheet')
+    if (root[:1]!=['kicad_sch'] or single(root,'version')!='20211123' or sx.children(root,'symbol')
+            or sx.children(root,'variant') or not 0<len(pages)<hierarchy.MAX_FILES):
+        raise ValueError(UNAVAILABLE)
+    def identifier(item):
+        value = hierarchy.flat._uuid(single(item,'uuid'))
+        if uuid.UUID(value).int==0:
+            raise ValueError(UNAVAILABLE)
+        return value
+    used = {sheet.name.casefold()}
+    paths, symbols, pins = {}, {}, {}
+    remaining = LIMIT-len(raw)
+    ids = _identities(root)
+    for page in pages:
+        fields = hierarchy.flat._properties(page)
+        name, filename = fields['Sheet name'], fields['Sheet file']
+        if (not re.fullmatch(r'[A-Za-z0-9_][A-Za-z0-9_. -]{0,62}',name)
+                or not re.fullmatch(r'(?:\[[0-9]{1,4}\] )?[A-Za-z0-9_][A-Za-z0-9_. -]{0,89}\.kicad_sch', filename)
+                or filename.casefold() in used or name.casefold() in used or sx.children(page,'instances')
+                or any(k.replace(' ','').lower() in ('sheetname','sheetfile')
+                       and k not in ('Sheet name','Sheet file') for k in fields)):
+            raise ValueError(UNAVAILABLE)
+        used.update((name.casefold(),filename.casefold()))
+        target = sheet.parent/hierarchy._relative(filename)
+        if remaining<=0 or os.path.lexists(target.with_name('~'+target.name+'.lck')):
+            raise ValueError(UNAVAILABLE)
+        body = provenance.read_bytes(target,min(remaining,check.SHEET_LIMIT))
+        remaining -= len(body)
+        pins[target] = check.digest(body)
+        tree = sx.parse(body.decode())
+        if (tree[:1]!=['kicad_sch'] or single(tree,'version')!='20211123'
+                or sx.children(tree,'sheet') or sx.children(tree,'variant')):
+            raise ValueError(UNAVAILABLE)
+        ids.update(_identities(tree))
+        prefix = '/'+identifier(page)
+        paths[prefix] = name
+        for item in sx.children(tree,'symbol'):
+            symbols[prefix+'/'+identifier(item)] = (name,filename,tree,item)
+    pages = sx.children(sx.one(root,'sheet_instances'),'path')
+    if (any(v!=1 for v in ids.values()) or len(pages)!=len(paths)+1
+            or {sx.unquote(row[1]) for row in pages} != {'/',*paths}):
+        raise ValueError(UNAVAILABLE)
+    # Only the root instance table defines project paths. Child files may also
+    # contain stale standalone annotations. Never merge their relative entries.
+    groups = defaultdict(list)
+    for row in sx.children(sx.one(root,'symbol_instances'),'path'):
+        path = sx.unquote(row[1])
+        ref = single(row,'reference')
+        groups[ref.upper()].append((path,row,*symbols.pop(path)))
+    if symbols:
+        raise ValueError(UNAVAILABLE)
+    packages = {}
+    for ref,items in groups.items():
+        if re.fullmatch(r'[A-Z]{1,6}[0-9]{1,6}',ref):
+            try:
+                packages[ref] = _import_package(ref,items)
+            except (LookupError,ValueError,TypeError,AttributeError):
+                continue  # Omit uncertain mappings, never claim a complete census.
+    if not packages:
+        raise ValueError(UNAVAILABLE)
+    return packages,pins
+
+
+def _import_package(ref, items):
+    (_,_,name,filename,tree,first) = items[0]
+    key = single(first,'lib_id')
+    symbol, = [s for s in sx.children(sx.one(tree,'lib_symbols'),'symbol') if sx.unquote(s[1])==key]
+    definition = hierarchy._definition(symbol,drawing_only=True,imported_common_style=True)
+    pinset, units = definition['pins'], definition['units']
+    if definition['power'] or len(pinset)>512 or len(items)!=len(units):
+        raise ValueError(UNAVAILABLE)
+    paths = {}
+    package = single(items[0][1],'footprint')
+    if not package:
+        raise ValueError(UNAVAILABLE)
+    for path,row,_,_,page,item in items:
+        fields = hierarchy.flat._properties(item)
+        unit = single(item,'unit')
+        numbers = [sx.unquote(pin[1]) for pin in sx.children(item,'pin')]
+        if (page is not tree or single(row,'unit')!=unit or unit in paths or str(int(unit))!=unit
+                or int(unit) not in units or fields['Reference'].upper()!=ref or single(row,'reference')!=fields['Reference']
+                or single(item,'lib_id')!=key or any(sx.children(item,k) for k in
+                    ('convert','lib_name','variant','body_style','instances')) or single(item,'on_board')!='yes'
+                or single(row,'footprint')!=package or fields.get('Footprint','') not in ('',package)
+                or len(numbers)!=len(pinset) or set(numbers)!=pinset):
+            raise ValueError(UNAVAILABLE)
+        paths[unit] = path
+    labels = defaultdict(list)
+    for section in sx.children(symbol,'symbol'):
+        for contact in sx.children(section,'pin'):
+            row = sx.one(contact,'name')
+            if row:
+                labels[sx.unquote(sx.one(contact,'number')[1])].append(sx.unquote(row[1]))
+    # A drawn name is a hint for the operator, never a wire or electrical rating.
+    drawn = {k:v[0] for k,v in labels.items() if len(v)==1 and v[0]!=k
+             and re.fullmatch(r'[A-Za-z0-9_+./ ()~-]{1,48}',v[0])}
+    return dict(sheet='/'+name+'/',file=filename,footprint=package,paths=paths,labels=drawn,
+                pins={number:str(unit) for unit,members in units.items() for number in members})
+
+
+def _import_landmarks(board, *, original):
+    """Independent package and pad identities. Do not use a net label as an identity."""
+    from . import pcb_route_worker as route
+    version,key,other = ('20211014','tstamp','uuid') if original else ('20260206','uuid','tstamp')
+    if (board[:1]!=['kicad_pcb'] or single(board,'version')!=version
+            or sx.children(board,'variant') or sx.children(board,'variants')):
+        raise ValueError(UNAVAILABLE)
+    identity = _contact_identity(board,key,other)
+    parts = {}
+    codes = route._net_codes(board)
+    paths = Counter(single(fp,'path') for fp in sx.children(board,'footprint') if sx.one(fp,'path'))
+    for fp in sx.children(board,'footprint'):
+        pads = sx.children(fp,'pad')
+        labels = [sx.unquote(row[2]) for row in sx.children(fp,'fp_text') if row[1]=='reference']
+        names = route._inspection_references(fp)
+        if not pads and not labels and not names:
+            continue
+        if (names if original else labels):
+            raise ValueError(UNAVAILABLE)
+        ref, = labels if original else names
+        if ref.upper() in parts:
+            raise ValueError(UNAVAILABLE)
+        parts[ref.upper()] = None
+        if (not pads or not sx.one(fp,'path') or sx.children(fp,'net_tie_pad_groups')
+                or paths[single(fp,'path')]!=1 or sx.children(fp,'variant') or sx.children(fp,'variants')):
+            continue
+        lands = {sx.unquote(p[1]): (identity(p),route._net_assignment(p,codes)[0]) for p in pads}
+        if len(lands)==len(pads) and all(re.fullmatch(r'[A-Za-z0-9_+\-]{1,32}',n) for n in lands):
+            parts[ref.upper()] = (fp,identity(fp),single(fp,'path'),sx.unquote(fp[1]),lands)
+    return parts, paths
+
+
+def imported_contacts(packages, board, baseline, *, selected=None, net=None):
+    """Report the record difference, even if a contact is called Reserved. This is not a netlist."""
+    limits = 'Opening records only. Reopen to refresh. Connectivity, ERC and package suitability unverified.'
+    try:
+        then, before_paths = _import_landmarks(baseline,original=True)
+        now, after_paths = _import_landmarks(board,original=False)
+        if selected and not (net and net.isascii() and net.isprintable() and len(net)<=96):
+            raise ValueError(UNAVAILABLE)
+        linked, findings, located, held = 0, [], None, []
+        for ref,part in packages.items():
+            a,b = then.get(ref),now.get(ref)
+            # More than one footprint may claim different units of one part.
+            # Count all paths, including artwork and otherwise ineligible owners.
+            paths = part['paths'].values()
+            if (not a or not b or a[1:4]!=b[1:4] or a[2] not in paths
+                    or any(sum(c[path] for path in paths)!=1 for c in (before_paths,after_paths))
+                    or a[3]!=part['footprint'] or not _older_sheet_labels(a[0],part,True)
+                    or not _older_sheet_labels(b[0],part,False)
+                    or {k:v[0] for k,v in a[4].items()}!={k:v[0] for k,v in b[4].items()}):
+                held.append(ref)
+                continue
+            linked += 1
+            pins, pads = part['pins'], b[4]
+            prefix = ref+' on '+part['sheet']
+            missing = sorted(pins.keys()-pads.keys())
+            extra = sorted(pads.keys()-pins.keys())
+            gap = []
+            def drawn(pin):
+                name = part['labels'].get(pin)
+                return f'{pin} ({name})' if name else pin
+            if missing:
+                label = 'symbol pin without a numbered pad' if len(missing)==1 else 'symbol pins without numbered pads'
+                gap.append(f'{len(missing)} {label} · '+', '.join(map(drawn,missing[:6]))+(' …' if len(missing)>6 else ''))
+            if extra:
+                label = 'pad without a symbol pin' if len(extra)==1 else 'pads without symbol pins'
+                gap.append(f'{len(extra)} {label} · '+', '.join(extra[:6])+(' …' if len(extra)>6 else ''))
+            detail = ' · '.join(gap)
+            if detail:
+                findings.append(f'{prefix} · {detail}')
+            if selected:
+                for number,(uid,actual) in pads.items():
+                    if uid==selected and net and a[4][number][1]==actual==net and number in pins:
+                        located = f'{ref}.{drawn(number)} · {part["sheet"]} unit {pins[number]} · PCB {net}.'
+                        if detail:
+                            located += ' Check '+detail+'.'
+        if not linked or selected and not located:
+            raise ValueError(UNAVAILABLE)
+        headline = located or (findings[0] if findings else f'Compared numbered contacts on {linked} linked packages. No discrepancy found in this subset.')
+        rows = [f'KiCad 6 · {linked} linked packages only. Other references are outside this comparison.',
+                *findings, 'Check the symbol and package drawing before changing pad numbers. A reserved contact may have no land.',limits]
+        if held:
+            rows.insert(1,'Package link or pad identity unconfirmed · '+', '.join(held[:10])+(' …' if len(held)>10 else ''))
+        return headline.rstrip('.')+'. '+limits,rows
+    except (ValueError,LookupError,TypeError,AttributeError,RecursionError):
+        return 'Package link unverified. Reopen the snapshot and check sheet paths and pad identities.',[limits]
+
+
 def freeze(session, board, files, cli, child_pins):
     """One detached export, optional only in explicit measurement mode."""
     sheet = board.with_suffix('.kicad_sch')
@@ -1835,7 +2029,22 @@ def freeze(session, board, files, cli, child_pins):
     try:
         source, closure = _capture(sheet, files[sheet.name], copper_snapshot=True)
     except (ValueError, LookupError, TypeError, OSError, RecursionError):
-        return None
+        # An older hierarchy can still expose missing package contacts. This
+        # tagged inventory is never supplied as a KiCad signal observation.
+        try:
+            packages,pins = _import_table(sheet,files[sheet.name])
+            if any(provenance.file_digest(path,check.SHEET_LIMIT)[0]!=pin
+                   or os.path.lexists(path.with_name('~'+path.name+'.lck')) for path,pin in pins.items()):
+                return None
+            raw = check._json(dict(imported_packages=packages,files={k:check.digest(v) for k,v in files.items()},
+                                   child_sheets={path.name:pin for path,pin in pins.items()},evidence={}))
+            if len(raw)>check.OUTPUT_LIMIT:
+                return None
+        except (ValueError,LookupError,TypeError,OSError,AttributeError,RecursionError):
+            return None
+        child_pins.update(pins)
+        check._write_new(session/'signal-links.json',raw)
+        return check.digest(raw)
 
     def current():
         for name, raw in inputs.items():
