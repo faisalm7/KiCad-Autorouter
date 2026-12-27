@@ -2440,7 +2440,7 @@ def _saved_startup(index, parts, pins, trees, ref):
     return components.startup_review(ref, parts, pins, index['nets'], roles, index.get('assembly', {}))
 
 
-def _saved_power(index, parts, pins, trees, ref, focus=None, *, boards=(), traces=None):
+def _saved_power(index, parts, pins, trees, ref, focus=None, *, boards=(), traces=None, pad_notes=None):
     """Cross-sheet observations of declared pin roles, without inferring actual drive."""
     roles = _verified_roles(index, parts, pins, trees, supply_ref=ref)
     selected = roles(ref)
@@ -2492,6 +2492,8 @@ def _saved_power(index, parts, pins, trees, ref, focus=None, *, boards=(), trace
                     note += ' · PCB label '+(open_pads[n] or 'unassigned')
                 rows.append(note)
             details = 'PCB pad labels only. Continuity unchecked.' if open_pads else 'PCB assignments unverified.'
+            if open_pads and pad_notes is not None:
+                pad_notes.append(_pad_note(ref, opened, open_pads))
             power = any(selected[n][1]=='power_in+no_connect' for n in opened)
             caution = ('Power input marked unconnected. Check the required supply and return pins before use.'
                        if power else 'Contact marked unconnected. Verify the intended pin function.')
@@ -3269,14 +3271,65 @@ def _drawing_assignments(sheet, closure, netlist, *, snapshot=False):
     return index, functions, stamps, parts, pins
 
 
-def marked_input_review(sheet, root, netlist):
+def _marked_board(raw, index, parts, pins, trees, roles):
+    """Only compare a marked pin against a separately identified package on the saved board."""
+    if not raw or not roles:
+        return []
+    from . import signal_links as sl
+    try:
+        board = fields._tree(raw, 'saved board', 'kicad_pcb')
+        root, = trees.values()
+        if sx.children(board, 'variants') or sx.children(root, 'variants'):
+            return []
+        owners = sl._identities(root)
+        placed = {fields._single(s, 'uuid'):s for s in sx.children(root, 'symbol')}
+        for ref, expected in roles.items():
+            verify = _verified_roles(index, parts, pins, trees, supply_ref=ref, verify_fit=True)
+            symbol = placed[parts[ref][2]]
+            records = sx.children(symbol, 'pin')
+            if (not expected or verify(ref) != expected
+                    or sorted(sx.unquote(p[1]) for p in records) != sorted(expected)
+                    or not any(kind.endswith('+no_connect') for _, kind in expected.values())):
+                return []
+            for pin in records:
+                stamp = fields._uuid(fields._single(pin, 'uuid')).lower()
+                if owners[stamp] != 1 or stamp == '00000000-0000-0000-0000-000000000000':
+                    return []
+        return [board]
+    except (ValueError, LookupError, TypeError, AttributeError, RecursionError):
+        return []
+
+
+def _pad_note(ref, numbers, labels):
+    count = len({labels[n] for n in numbers if labels[n]})
+    if len(numbers) > 1 and count > 1:
+        return f'{ref} · one no-connect mark, {count} different saved PCB net labels.'
+    return f'{ref} · check the saved PCB pad labels in Show findings.'
+
+
+def marked_input_review(sheet, root, netlist, *, saved_board=None):
     """Independent local hints. A no-connect marker can be intentional and need not cause ERC."""
     from . import signal_links as sl
     if not sx.children(root,'no_connect') or b'power_in+no_connect' not in netlist:
         return []
     closure = sl.hierarchy._instance_index({sheet.name:root},sheet.name)
     index, _, _, parts, pins = _drawing_assignments(sheet,closure,netlist)
-    return _marked_groups(sheet,closure,index,parts,pins)
+    report = {}
+    alerts = _marked_groups(sheet,closure,index,parts,pins,report=report)
+    roles = {r:part['roles'] for r,part in report.items()}
+    boards = _marked_board(saved_board, index, parts, pins, closure[0], roles)
+    if boards:
+        try:
+            labels,_ = sl.saved_endpoint_labels(index, boards[0], roles)
+        except (ValueError, LookupError, TypeError, AttributeError, RecursionError):
+            return alerts
+        for ref,part in report.items():
+            for group in part['groups']:
+                notes = group['notes']
+                notes[0] += ' ' + _pad_note(ref, group['pins'], labels[ref])
+                notes.extend(f'{ref}.{n} · saved PCB label ' + (labels[ref][n] or 'unassigned')
+                             for n in group['pins'])
+    return alerts
 
 
 def _marked_groups(sheet, closure, index, parts, pins, *, report=None):
@@ -3340,7 +3393,7 @@ def _part_context(index, parts, ref):
                 checks=checks, joined=False)
 
 
-def focused_drawing(sheet, closure, netlist, focus, drivers, *, drawing=None, trace=None):
+def focused_drawing(sheet, closure, netlist, focus, drivers, *, drawing=None, trace=None, saved_board=None):
     """Read one verified symbol without accepting the whole sheet for physical operations."""
     requested, item = focus
     trees = closure[0]
@@ -3373,8 +3426,11 @@ def focused_drawing(sheet, closure, netlist, focus, drivers, *, drawing=None, tr
                 raise ValueError
             opened.add(name)
     targets = []
+    pad_notes = []
     if item=='supplies' or drivers:
-        groups = _saved_power(index,parts,pins,trees,ref,None if item=='supplies' else item)
+        boards = (_marked_board(saved_board,index,parts,pins,trees,{ref:selected}) if opened else [])
+        groups = _saved_power(index,parts,pins,trees,ref,None if item=='supplies' else item,
+                              boards=boards,pad_notes=pad_notes)
         head = groups[0]
         if item=='supplies':
             targets = [(ref,n) for n,(name,role) in selected.items() if role=='power_in+no_connect']
@@ -3420,6 +3476,9 @@ def focused_drawing(sheet, closure, netlist, focus, drivers, *, drawing=None, tr
                 '\nOpen schematic only · renamed power labels. PCB unchecked. Choose Show findings.',
                 '\n\n'.join(details)), targets
     trace_choices()
+    if pad_notes:
+        return (title + '\n' + pad_notes[0] + '\nOpen sheet and saved pad labels only · check the missing '
+                'project name on ' + issues + '. Unsaved PCB edits excluded.', '\n\n'.join(details)), targets
     return (title+'\nOpen sheet only · check the missing project name on '+issues+'. Choose Show findings.',
             '\n\n'.join(details)), targets
 

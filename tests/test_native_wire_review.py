@@ -991,6 +991,32 @@ class RootSignals(unittest.TestCase):
                           f'(instances(project "Test"(path "/{uid(1)}"(reference "J{n}")(unit 1)))))'
                           for n,pos in enumerate(['0 1','4 1','2 0','2 4'],1)) + ')')
 
+    def test_open_sheet_marked_pad_comparison_requires_exact_placed_pins(self):
+        from unittest.mock import patch
+        sheet = 'Amplifier.kicad_sch'
+        tree = sx.parse(f'(kicad_sch(symbol(uuid "{uid(2)}")(pin "3"(uuid "{uid(3)}"))))')
+        pin = sx.one(sx.one(tree,'symbol'),'pin')
+        role = {'3':('RETURN','power_in+no_connect')}
+        def read(board=b'(kicad_pcb)', supplied=role):
+            with patch.object(review,'_verified_roles',return_value=lambda ref: supplied) as check:
+                labels = review._marked_board(board,{}, {'Q1':('Demo:Part','Value',uid(2))},
+                                              {},{sheet:tree},{'Q1':role})
+                if labels:
+                    self.assertTrue(check.call_args.kwargs['verify_fit'])
+                return labels
+        self.assertEqual(read(), [['kicad_pcb']])
+        self.assertFalse(read(None))
+        self.assertFalse(read(b'(kicad_pcb(variants))'))
+        self.assertFalse(read(b'(kicad_sch)'))
+        self.assertFalse(read(supplied={'3':('RETURN','power_in')}))
+        pin[1]='"4"'
+        self.assertFalse(read())
+        pin[1]='"3"'
+        tree.append(['wire',['uuid',json.dumps(uid(3))]])
+        self.assertFalse(read())
+        self.assertIn('2 different',review._pad_note('Q1',['1','2','3'],{'1':'A','2':'B','3':''}))
+        self.assertNotIn('different',review._pad_note('Q1',['1','2'],{'1':'A','2':'A'}))
+
     def test_overview_reports_only_marked_inputs_with_verified_drawing_and_export(self):
         from unittest.mock import patch
         text = self.flat().replace('passive line','power_in line').replace('name "~"','name "VREF"')

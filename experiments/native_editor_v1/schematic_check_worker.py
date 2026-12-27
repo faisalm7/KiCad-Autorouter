@@ -501,14 +501,17 @@ def _assignment_impact(parts, existing, saved=None):
     return '\n'.join(lines)
 
 
+_FULL_COMPARISON_HELD = 'Full saved PCB comparison unavailable.'
+
+
 def _saved_pad_review(board_bytes, parts, *, footprint_index=None, segments=None, assignment_notes=None,
                       saved_values=None, saved_nets=None):
     """Compare the working copy's saved assignments. This does not establish routed continuity."""
     from . import footprint_transfer
     if board_bytes is None:
         return '', '', False
-    unavailable = ('Saved PCB comparison unavailable.',
-                   'The saved board’s pad assignments could not be verified against this sheet. '
+    unavailable = (_FULL_COMPARISON_HELD,
+                   'The complete set of saved pad assignments could not be verified against this sheet. '
                    'Inspect the footprint links and pad numbers in KiCad.', False)
     try:
         board = field.schematic_classes._tree(board_bytes, 'saved board', 'kicad_pcb')
@@ -1310,15 +1313,15 @@ def _sheet_connections(sheet, captured, netlist, erc, counts, board_bytes, focus
                                                  driver_notes=driver_notes)
                 answer = (brief + '\nDrawing only · footprint mapping and PCB connections unchecked.', detail)
             except (ValueError, IndexError, TypeError, KeyError, AttributeError, RecursionError):
-                # A different part with a blank project association cannot
-                # authorize board comparison. Keep any focused reading in the
-                # text-only branch, with the original refusal and complete ERC.
+                # Keep the whole-board hold. A marked pin can still have
+                # independently verified saved pad labels on this part.
                 if drawing and focus:
                     from . import wire_review
                     try:
                         if not wire_review.label_conflict(closure[0][sheet.name],erc):
                             answer, choices = wire_review.focused_drawing(
-                                sheet, closure, netlist, focus, drivers, drawing=drawing, trace=choices)
+                                sheet, closure, netlist, focus, drivers, drawing=drawing, trace=choices,
+                                saved_board=board_bytes)
                             if terminals is not None:
                                 terminals.extend(choices)
                     except (ValueError, LookupError, TypeError, AttributeError, RecursionError):
@@ -1354,7 +1357,7 @@ def _sheet_connections(sheet, captured, netlist, erc, counts, board_bytes, focus
         terminals.extend(contacts)
         answer = (prompt, '')
     if pair:
-        if not ambiguous and not load and not saved_nets and headline == 'Saved PCB comparison unavailable.':
+        if not ambiguous and not load and not saved_nets and headline == _FULL_COMPARISON_HELD:
             saved_nets = _connector_pin_scope(board_bytes, parts, pair)
             if saved_nets:
                 headline = ('Saved comparison covers only these two pads. Unnumbered mounting holes or repeated '
@@ -1701,7 +1704,7 @@ def sheet_diagnosis(sheet, captured, netlist, raw_erc, board_bytes=None, *, focu
         from . import fabrication
         if not fabrication.ambiguous_power_names(erc):
             try:
-                alerts = wire_review.marked_input_review(sheet,root,netlist)
+                alerts = wire_review.marked_input_review(sheet,root,netlist,saved_board=board_bytes)
             except (ValueError, TypeError, LookupError, AttributeError, RecursionError):
                 alerts = []
             if alerts:
@@ -1715,6 +1718,8 @@ def sheet_diagnosis(sheet, captured, netlist, raw_erc, board_bytes=None, *, focu
                     details = explain(assignment_notes, sections)
                     if terminals is not None and not terminals:
                         terminals.extend(target for target,_ in alerts)
+                else:
+                    first = f'{alerts[0][0][0]}.{alerts[0][0][1]} · power input marked unconnected.'
                 advice += f'\nCopperpath · {first} Check the symbol and intended wiring.'
     if startup and (not reviews or len(details.encode()) > 24000):
         pin = f'No verified startup estimate for {focus[0]}. Review sheet findings, fitted module and pin assignments.'
@@ -1723,7 +1728,7 @@ def sheet_diagnosis(sheet, captured, netlist, raw_erc, board_bytes=None, *, focu
                'and sheet findings. No voltage inferred.')
     if reviews and len(details.encode()) <= 24000:
         advice += '\n' + '\n'.join(summaries.values()) + ' Choose Show findings for the open sheet.'
-        if not setting and board_bytes and board == 'Saved PCB comparison unavailable.':
+        if not setting and board_bytes and board == _FULL_COMPARISON_HELD:
             board = 'Full PCB comparison unavailable. Choose Show findings for pin checks.'
     if len(details.encode()) <= 24000 and any(row.startswith('Unloaded DC estimate') for row in sections if row):
         pin += '\nChoose Show findings for an unloaded DC estimate and its assumptions.'
