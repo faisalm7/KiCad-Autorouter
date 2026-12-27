@@ -88,15 +88,19 @@ def _context(files, name, captured, saved, request):
     return ctx
 
 
-def _population_hold(population):
+def _population_hold(population, *, single_front=False):
     shared = sum(size > 1 for size in population.values())
-    if shared > MAX_NETS:
-        return (f'Auto-route supports up to {MAX_NETS} nets with multiple copper items. '
-                f'This layout has {shared}. Use the saved-project workflow for a larger board.')
+    # The solver enumerates only the requested front net. Keep the
+    # physical graph, inventory and obstacle budgets independent of that choice.
+    planned = min(shared, 1) if single_front else shared
+    if planned > MAX_NETS:
+        return (f'This routing mode supports up to {MAX_NETS} nets with multiple copper items. '
+                f'This layout has {shared}. Without pours, select one net on F.Cu in Auto-route. '
+                'Otherwise check the saved-project workflow.')
     return ''
 
 
-def _inventory_hold(population, pad_nets, total):
+def _inventory_hold(population, pad_nets, total, *, single_front=False):
     if total > MAX_INVENTORY:
         return (f'Auto-route can inspect {MAX_INVENTORY} pads, tracks and vias. '
                 f'This layout has {total}. Use the saved-project workflow for a larger board.')
@@ -107,7 +111,7 @@ def _inventory_hold(population, pad_nets, total):
     if active > MAX_OBJECTS:
         return (f'Auto-route supports {MAX_OBJECTS} items after setting aside single-pad nets. '
                 f'This layout has {active} active items out of {total}. Review the layout in KiCad.')
-    return _population_hold(population)
+    return _population_hold(population, single_front=single_front)
 
 
 def placement_route_hold(pad_nets, tracks_and_vias):
@@ -117,12 +121,14 @@ def placement_route_hold(pad_nets, tracks_and_vias):
     return _inventory_hold(population, pad_nets, sum(population.values()))
 
 
-def _groups(value, objects):
+def _groups(value, objects, *, front_net=None):
     pads = {uid: o.net for uid, o in objects.items() if o.kind == 'pad' and o.net}
     if not isinstance(value, dict) or not pads or set(value) != set(pads.values()):
         raise REFUSE('The captured net list and named pads differ. Inspect the board again.')
     population = Counter(o.net for o in objects.values() if o.kind != 'locator')
-    if hold := _inventory_hold(population, set(pads.values()), len(objects)):
+    if front_net is not None and front_net not in value:
+        raise REFUSE('Select one net with named pads on the front.')
+    if hold := _inventory_hold(population, set(pads.values()), len(objects), single_front=front_net is not None):
         raise REFUSE(hold)
     for net, partitions in value.items():
         if (not isinstance(partitions, list) or not partitions or len(partitions) > MAX_PADS
@@ -458,7 +464,8 @@ def routing_capacity_hold(board, command, *, custom_rules=False, open_count=None
         population.update(route._net_assignment(o,codes)[0] for o in tracks+vias)
     except (REFUSE,ValueError,TypeError,IndexError):
         return 'Check pad and track net assignments in KiCad before routing. The net list here is ambiguous.'
-    if hold := _inventory_hold(population,set(names),count):
+    if hold := _inventory_hold(population,set(names),count,
+                               single_front=command==COMMANDS['selected_net'] and not pours):
         return hold
     custom = [(fp,pad) for fp in footprints for pad in sx.children(fp,'pad') if pad[3:4]==['custom']]
     if custom and (pours or command!=COMMANDS['selected_net']):
@@ -1009,7 +1016,11 @@ def _geometry(board, project, ctx, *, outline=None, outer=False):
         raise REFUSE('Select pads or tracks on one net before requesting a selected-net route.')
     if selected_back and objects[ctx['selection'][0]].kind != 'pad':
         raise REFUSE('Select a pad on the net to connect on B.Cu.')
-    groups = _groups(ctx['pad_groups'], objects)
+    front_net = None
+    if (not outer and side=='F.Cu' and ctx['scope']=='selected_net' and not ctx.get('allow_vias')
+            and len(ctx['nets'])==len(ctx['selection'])==1):
+        front_net = ctx['nets'][0]
+    groups = _groups(ctx['pad_groups'], objects, front_net=front_net)
     if (any(obj.net not in groups for obj in objects.values() if obj.kind != 'locator')
             or any(net not in groups for net in ctx['nets'])):
         raise REFUSE('Every retained net needs a captured pad group. Inspect disconnected copper before routing.')
@@ -2552,6 +2563,24 @@ def _verify_reports(source, after, project, original, groups, objects, including
     return remaining
 
 
+def _check_front_scope(net, original, groups, segments, joins):
+    """Validate a selected front edit before serializing it, including every retained partition."""
+    if (net not in original or not joins or not segments
+            or any(t['net']!=net or t.get('layer')!='F.Cu' for t in segments)
+            or any(n!=net for n,_,_ in joins) or groups.keys()!=original.keys()
+            or any(groups[n]!=parts for n,parts in original.items() if n!=net)):
+        raise REFUSE('The proposed edit goes beyond the selected front net. No copper was applied.')
+
+
+def _check_other_gaps(net, source, after, objects, including_new):
+    # _report already verified both endpoint assignments and positions.
+    # Even when counts match, a different pair on another net is not in scope.
+    def kept(report, inventory):
+        return [row for row in report['unconnected_items'] if inventory[row['items'][0]['uuid']].net!=net]
+    if kept(source,objects)!=kept(after,including_new):
+        raise REFUSE('Another open connection changed. Check the selected net again in KiCad.')
+
+
 def _alternate_copper_loss(source, after, added):
     """True only for new, authenticated copper findings on an alternate segment."""
     unchanged = ('schematic_parity', 'exclusions', 'ignored_checks', 'included_severities', 'font_diagnostics')
@@ -2622,6 +2651,7 @@ def check_route(job, project_files, board_name, captured, saved_pcb, request, *,
     for layer, net in planes.items():
         if len(original.get(net, ())) != 1:
             raise REFUSE(f'{layer} carries {net}. Finish the plane connections before routing other signals.')
+    selected_front = not outer and ctx['layer']=='F.Cu' and ctx['scope']=='selected_net'
     selected_via = drill and ctx['scope'] == 'selected_net'
     # Only the explicit existing-via operation can resolve its dangling warnings.
     exits = _via_ends(original, objects) if outer and not drill else {}
@@ -2679,7 +2709,9 @@ def check_route(job, project_files, board_name, captured, saved_pcb, request, *,
             # only early in the job, and reserve time for the final canonical check.
             if time.monotonic() - started > 12:
                 return False
-            tracks, _, groups, including_new = result
+            tracks, trial_joins, groups, including_new = result
+            if selected_front:
+                _check_front_scope(ctx['nets'][0],original,groups,tracks,trial_joins)
             trial = job / 'alternate-path'
             trial.mkdir(mode=0o700)
             try:
@@ -2710,6 +2742,8 @@ def check_route(job, project_files, board_name, captured, saved_pcb, request, *,
                     rejected = True
                 else:
                     _verify_reports(left, right, project, original, groups, objects, including_new, exits=exits)
+                    if selected_front:
+                        _check_other_gaps(ctx['nets'][0],left,right,objects,including_new)
             if rejected:
                 alternative_note = 'KiCad found a copper violation on another path. The displayed route was checked separately.'
             return not rejected
@@ -2722,6 +2756,8 @@ def check_route(job, project_files, board_name, captured, saved_pcb, request, *,
                 back_pour='B.Cu' in planes)
         else:
             segments, joins, groups, including_new, stats = _solve(geometry, ctx, fresh, check_alternative=check_alternative, eligible=via_taps)
+        if selected_front:
+            _check_front_scope(ctx['nets'][0],original,groups,segments,joins)
         candidate = materialize(segments)
         if drill:
             candidate = _with_via(candidate, objects, stats['via'])
@@ -2735,6 +2771,8 @@ def check_route(job, project_files, board_name, captured, saved_pcb, request, *,
     for role in validation.report_roles(native):
         source, after = (role[stage]['normalized'] for stage in ('source', 'candidate'))
         remaining_pairs = _verify_reports(source, after, project, original, proposal['groups'], objects, proposal['objects'], exits=exits)
+        if selected_front:
+            _check_other_gaps(ctx['nets'][0],source,after,objects,proposal['objects'])
         if selected_via:
             net, endpoints = _drill_target(original, objects, ctx)
             if (proposal['joins'] != [(net,*endpoints)] or proposal['groups'] != (original | {net:[sorted(endpoints)]})

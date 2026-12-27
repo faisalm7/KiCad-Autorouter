@@ -326,6 +326,41 @@ class CombinedRouteTest(unittest.TestCase):
         with self.assertRaisesRegex(batch.REFUSE,'16 nets'):
             batch._groups(groups,objects)
 
+    def test_busy_front_selection_budget_counts_all_obstacles_and_keeps_all_groups(self):
+        # Fourteen additional unfinished nets. The whole-board plan remains out of scope.
+        sexpr.one(sexpr.one(self.board,'gr_rect'),'end')[2] = '30'
+        for k in range(14):
+            net = f'S{k}'
+            for n,x in enumerate((2,9)):
+                self.board.append(sexpr.parse(pad(10+2*k+n,net,x,12+k)))
+            self.ctx['pad_groups'][net] = [[uid(10+2*k+n)] for n in range(2)]
+        with self.assertRaisesRegex(batch.REFUSE,'16 nets'):
+            self.geometry()
+        hold = batch.routing_capacity_hold
+        self.assertIn('one net on F.Cu',hold(self.board,None))
+        self.assertIn('16 nets',hold(self.board,batch.native_action.AUTO_ROUTE_BACK))
+        self.assertFalse(hold(self.board,batch.COMMANDS['selected_net']))
+        ctx = dict(self.ctx,scope='selected_net',nets=['A'],selection=[uid(1)])
+        geo = self.geometry(ctx)
+        self.assertEqual(len(geo[0]),35)
+        with self.assertRaisesRegex(batch.REFUSE,'cancel'):
+            batch._solve(geo,ctx,lambda:False)
+        lines,joins,groups,_,_ = batch._solve(geo,ctx,lambda:True)
+        batch._check_front_scope('A',geo[2],groups,lines,joins)
+        self.assertEqual(set(groups),set(ctx['pad_groups']))
+        for line in lines:
+            self.assertEqual(line['net'],'A')
+            wall, = [obj for obj in geo[3] if obj.uid==uid(7)]
+            self.assertFalse(wall.blocks(tuple(line['start']),tuple(line['end'])))
+        for delta in (dict(layer='B.Cu'),dict(net='B')):
+            with self.assertRaisesRegex(batch.REFUSE,'beyond'):
+                batch._check_front_scope('A',geo[2],groups,[dict(lines[0],**delta)],joins)
+        with self.assertRaisesRegex(batch.REFUSE,'beyond'):
+            batch._check_front_scope('A',geo[2],dict(groups,B=[[uid(3),uid(4)]]),lines,joins)
+        self.ctx['pad_groups']['S9'] = [[uid(1)]]
+        with self.assertRaisesRegex(batch.REFUSE,'pad groups'):
+            self.geometry(ctx)
+
     def test_back_net_requires_explicit_command_selected_pad_and_matching_result_layer(self):
         back = batch.native_action.AUTO_ROUTE_BACK
         ctx = dict(self.ctx, scope='selected_net', layer='B.Cu', nets=['A'], selection=[uid(1)])
@@ -2197,6 +2232,10 @@ class CombinedRouteTest(unittest.TestCase):
         after = dict(self.source, opens=1, unconnected_items=[self.b])
         remaining = batch._verify_reports(self.source, after, self.project, original, final, objects, after_objects)
         self.assertEqual(remaining, [dict(net='B', items=self.b['items'])])
+        batch._check_other_gaps('A',self.source,after,objects,after_objects)
+        different = dict(after,unconnected_items=[dict(self.b,description='Moved end')])
+        with self.assertRaisesRegex(batch.REFUSE,'Another open connection'):
+            batch._check_other_gaps('A',self.source,different,objects,after_objects)
         wrong_net = dict(ctx, nets=['B'])
         with self.assertRaisesRegex(batch.REFUSE, 'Select pads or tracks'):
             self.geometry(wrong_net)
