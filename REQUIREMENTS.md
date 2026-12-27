@@ -58,6 +58,8 @@
 
 [One selected gap](evidence/native-selected-assembly-001.json) · Check the live footprint against bound schematic inputs before offering the local command or invoking CAD. Retain independent validation.
 
+[Routing choices](evidence/native-routing-guidance-001.json) · Do not offer a blocked command when a verified zone restriction already rules it out. Missing pad counts confer no routing or delivery authority.
+
 [Zone transitions](evidence/native-adjacent-crossing-001.json) · Separate different net names from same-net openings. Keep the operation and elapsed-time limits. Confirm against the unchanged board when admitted.
 
 [Via proximity](evidence/native-transition-distance-001.json) · Require an explicit comparison net, report free vias, ties and unqualified junctions. No automatic return-path verdict.

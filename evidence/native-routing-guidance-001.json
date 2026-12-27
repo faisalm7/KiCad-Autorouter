@@ -1,0 +1,41 @@
+{
+  "after": "With the same count the interim fix returned refill guidance. Native review found an unknown count was also necessary. Bundled interpreter, final source and count unavailable below.",
+  "before": "With three open connections supplied, one board and one selected-net command reached the preview boundary. A question about eligibility reached interpretation setup. That setup was intercepted.",
+  "current": {
+    "records": {
+      "Finish gaps": {
+        "command": null,
+        "parameters": {},
+        "status": "unsupported",
+        "summary": "A copper zone has no visible fill in this capture. Review its settings, refill zones in KiCad, then save and check the board again. Keep the copper zones in place."
+      },
+      "Route the board": {
+        "command": null,
+        "parameters": {},
+        "status": "unsupported",
+        "summary": "A copper zone has no visible fill in this capture. Review its settings, refill zones in KiCad, then save and check the board again. Keep the copper zones in place."
+      },
+      "Where do we start with this PCB?": {
+        "command": null,
+        "parameters": {},
+        "status": "answered",
+        "summary": "Board-wide pad connectivity is unavailable for this design. The populated PCB keeps its current footprint positions. A copper zone has no visible fill in this capture. Review its settings, refill zones in KiCad, then save and check the board again. Keep the copper zones in place."
+      },
+      "Why can\u2019t I auto-route this board?": {
+        "command": null,
+        "parameters": {},
+        "status": "answered",
+        "summary": "Board-wide pad connectivity is unavailable for this design. The populated PCB keeps its current footprint positions. A copper zone has no visible fill in this capture. Review its settings, refill zones in KiCad, then save and check the board again. Keep the copper zones in place."
+      }
+    },
+    "source": {
+      "owned-placement-ordinary.kicad_pcb": "3b70e68cd1ebdc81e5e747efad5a2b2f95c5946aa150f1c98922fc2abb325068",
+      "owned-placement-ordinary.kicad_pro": "12b6713ee09ebd4345efa3fc2841c4879af6c3085b1a7c0cd3153aefdb0e9989",
+      "owned-placement-ordinary.kicad_sch": "79ed76c28d7969535966d52c89d22ab9786a2be5f97418b9f7aefda6a1e64c9c"
+    }
+  },
+  "holds": "Unknown count, footprint-local zone, unfilled zone, changed zone, incompatible scope and assembly discrepancies. The native editor must still check visibility, group connectivity, freshness, actual refill and geometry. No edited board or end-to-end claim.",
+  "positives": "Controlled filled pours. Back pour allows navigation to a front-only preview check. Inner pours allow navigation from general readiness. No widening an F.Cu-only or selected-net request. Protected pours cannot be applied.",
+  "scope": "Local PCB conversation on the owned ordinary example with its original unfilled back zone. Source modules, controlled current-editor identities, no live UI or CAD dispatch. No model calls.",
+  "source": "3b8dc1e7dcfb25799eedc966aa131f64f24b6b5d"
+}

@@ -1,5 +1,7 @@
 # Current state
 
+[Routing choices](evidence/native-routing-guidance-001.json) · The local assistant now explains when a pour blocks inspection, including when KiCad cannot count open connections. Checked with controlled captures. No new installation.
+
 [Mixed electrical findings](evidence/native-erc-tracing-001.json) · Three controlled report variations retained all seven supply explanations and the other errors. The sensor still needs a verified power source and return. No installed claim.
 
 [Selected gaps](evidence/native-selected-assembly-001.json) · A confirmed J1 assembly disagreement now stops the local conversation and the direct worker. The unchanged zone limitation stands. Source controls only.

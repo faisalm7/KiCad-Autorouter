@@ -11,6 +11,8 @@ The checked indicator repair and full preview framing passed. The first sensor s
 **Now** · Keep the original goal active. Preserve edition 246 and the unsent Glasgow draft. Keep the full brief, circuit understanding, component selection, connectivity, placement, routing, review and manufacturing journey in scope. Keep moving through unblocked work after checkpoints. No new inference.
 
 1. **Close the native gap.** Once admission passes, compare the AgentPad cases below under unchanged limits, run the deferred UI controls, build both modules sequentially and run the linked tests. Install only after the old session closes. Verify [cancelled review and revision](evidence/native-conversation-cancellation-001.json) in the pane. Confirm local recovery without sending or losing the draft.
+
+   Verify [zone guidance](evidence/native-routing-guidance-001.json) with an unknown pad count, a filled rear zone, and a selected-net request. Require explicit scope and preview-only behavior.
 2. **Understand a real circuit.** In an unchanged project open a power question, locate an unresolved or open connection, compare the PCB assignment and revise the question. Separate observations from inferred function. Confirm the same selection and project after a sheet switch.
 
    Include a [mixed electrical report](evidence/native-erc-tracing-001.json). Verify the pane keeps every finding, focuses the intended pin and returns to the same draft after navigation.
