@@ -1,0 +1,66 @@
+{
+  "checkout": "3fa25c58fc5e822ec040c4e2b0b05e6d6edce538",
+  "easyISO": {
+    "contacts": {
+      "GNDIN": 8,
+      "GNDOUT": 9,
+      "VIN": 10,
+      "VOUT": 9
+    },
+    "erc": "b2077c17613fc59a32b9243ed7b33050d535a5ae925bbef71f73f14b4ec1c996",
+    "netlist": "7cdec6e99d9bbd1718359267be6f86789911194703e2795aa074b2b6763bcaf8",
+    "overview": {
+      "answer": "4 errors \u00b7 5 warnings \u00b7 0 exclusions \u00b7 4 ERC checks disabled in project\nKiCad reports missing power drive on GNDIN, VOUT, GNDOUT, VIN. Check the intended sources and return wiring.\nShow findings to trace the affected pins.\nFull saved PCB comparison unavailable.",
+      "length": 3256,
+      "pins": [
+        "PS1.1",
+        "PS1.5_6",
+        "PS1.2",
+        "U2.1"
+      ],
+      "seconds": 0.17106579200481065
+    },
+    "questions": {
+      "1": {
+        "answer": "U2.1 \u00b7 VIN\nNo explicit output among the pins traced here. Follow series parts, other labels and external connections in KiCad.\nSymbol declarations only. Actual drive and power are unverified.\n4 errors \u00b7 5 warnings \u00b7 0 exclusions \u00b7 4 ERC checks disabled in project\nKiCad reports missing power drive on GNDIN, VOUT, GNDOUT, VIN. Check the intended sources and return wiring.\nShow findings to trace the affected pins.\nFull saved PCB comparison unavailable.",
+        "length": 3496,
+        "pins": [
+          "U2.1"
+        ],
+        "seconds": 0.17496804197435267
+      },
+      "2": {
+        "answer": "U2.2 could not be verified. Check the sheet and symbol links.\n4 errors \u00b7 5 warnings \u00b7 0 exclusions \u00b7 4 ERC checks disabled in project\nInput Power pin not driven by any Output Power pins \u2014 Symbol #PWR02 Pin 1 [Power input, Line] Verify the power source and wiring before declaring a driver.\nFull saved PCB comparison unavailable.",
+        "length": 2434,
+        "pins": [],
+        "seconds": 0.17372391698881984
+      },
+      "8": {
+        "answer": "U2.8 \u00b7 VOUT\nDeclared outputs \u00b7 PS1.5_6 (output)\nSymbol declarations only. Actual drive and power are unverified.\n4 errors \u00b7 5 warnings \u00b7 0 exclusions \u00b7 4 ERC checks disabled in project\nKiCad reports missing power drive on GNDIN, VOUT, GNDOUT, VIN. Check the intended sources and return wiring.\nShow findings to trace the affected pins.\nFull saved PCB comparison unavailable.",
+        "length": 3480,
+        "pins": [
+          "U2.8",
+          "PS1.5_6"
+        ],
+        "seconds": 0.17138404099387117
+      }
+    },
+    "sheet": "8695957a1d68913be227002d9739d2a38de4edf11bdd5cce0abb26d75dc471e2"
+  },
+  "first": "The generic sheet answer highlighted only #PWR02, with physical attribution held.",
+  "negatives": "Changed origin, active pin type, wire membership, label, position, UUID, disabled name check and contradictory power flag all withhold interpretation. Unrelated flags still allowed. Test found an extra keyword broke drawing pad review. Kept flag evidence separate and confirmed the ordinary saved pad comparison.",
+  "sensor": {
+    "answer": "2 errors \u00b7 0 warnings \u00b7 0 exclusions \u00b7 4 ERC checks disabled in project\nKiCad found no declared power output for GND, VDD. Does the cable supply J1.1 (VDD) and return through J1.3 (GND)? J1.2 connects to DQ. Check the pin map in Details.\nShow findings to trace the affected pins.\nSaved PCB \u00b7 10 pad assignments match.",
+    "sha": "f846b9dfdebd175031214cb40169ae4c3f7f8c70b1b9158b172cad1bca87ea2a"
+  },
+  "separate_stock_reader": {
+    "notes": [
+      "C2.1 to R3.1 \u00b7 1.180 mm apart (limit 1.22 mm)",
+      "C2.1 to R4.1 \u00b7 1.180 mm apart (limit 1.22 mm)"
+    ],
+    "reader": "09d0bfbfa3d6b6479308951ee3caf5712cfafbd43048ff608b20b8ee11fa7d98",
+    "scope": "Controlled four-part placement exercise, same poses and limits. First attempt held when fixture omitted fields. Bound real export to root drawing, matched references, all expected pin numbers, types and nets including native numbered J5 pin labels. Supplied exported Description and Datasheet fields. Verified stock templates and read all resulting pad coordinates in KiCad 10.0.8. No project transfer, design change or inference.",
+    "seconds": 0.8811799169925507
+  },
+  "verification": "Existing native EasyISO export and ERC fed to the source worker. Controlled view inputs. Zero inference or applied changes. Times exclude KiCad execution and operator actions. Earlier whole-board holds and all findings retained."
+}

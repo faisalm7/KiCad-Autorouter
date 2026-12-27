@@ -17,6 +17,8 @@ The checked indicator repair and full preview framing passed. The first sensor s
    Verify [zone guidance](evidence/native-routing-guidance-001.json) with an unknown pad count, a filled rear zone, and a selected-net request. Require explicit scope and preview-only behavior.
 2. **Understand a real circuit.** In an unchanged project open a power question, locate an unresolved or open connection, compare the PCB assignment and revise the question. Separate observations from inferred function. Confirm the same selection and project after a sheet switch.
 
+   Confirm [renamed power markers](evidence/native-named-rail-diagnosis-001.json) beside the canvas. Navigate one pin on each distinct net and follow a driver question. Contradictory evidence must retain ERC and withhold explanation.
+
    Verify [one-to-one group assignment](evidence/native-route-and-rail-checks-001.json) in the PCB pane with shared and distinct rails. Require the distinction between printed text and capacitance.
 
    Confirm [unlike headers](evidence/native-header-widths-001.json) in Check sheet. J2 and J4 must show CANL and R7, retain the warnings and focus a changed pad before other navigation.

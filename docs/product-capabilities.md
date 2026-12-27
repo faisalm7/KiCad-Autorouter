@@ -1,5 +1,7 @@
 # Copperpath from design brief to delivery
 
+[Which parts are affected by this power error?](../evidence/native-named-rail-diagnosis-001.json) · In development. Check sheet can trace differently named global power symbols on a flat page when the wires and exported pins agree. Try “What drives U2.8?” to distinguish output types. Open the findings to verify the actual source and returns. PCB connectivity, component ratings and drive are separate questions.
+
 [Check several devices together](../evidence/native-route-and-rail-checks-001.json) · On the PCB, “Check one 100 nF per VDD pin on U2 and U3 within 2 mm” compares one-to-one capacitor assignments on shared supply and return nets. “Check one marked 100NF per V+ pin on U2 and U3 to V- within 4 mm” compares exact markings. These are front pad distances, with no claim about fitted values, bypass function or electrical performance. Pending deployment.
 
 [Why can’t I auto-route this board?](../evidence/native-board-capacity-001.json) · Worker checks now explain confirmed size and custom-rule limits before offering a preview. All existing obstacles count even for selected nets. The single-gap operation checks its own geometry. A smaller project still needs its ordinary eligibility and KiCad checks.
