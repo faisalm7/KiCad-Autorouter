@@ -1,0 +1,29 @@
+{
+  "checked_parameters": {
+    "after_scope": "all_missing",
+    "pad_limit": {
+      "a": [
+        "R3",
+        "2"
+      ],
+      "b": [
+        "R4",
+        "1"
+      ],
+      "max_nm": 5000000
+    },
+    "region_nm": [
+      32000000,
+      24000000,
+      46000000,
+      28750000
+    ],
+    "revise_limit": false
+  },
+  "controls": "Six development phrasings previously unresolved now agree with the explicit versions. None of 16 negative controls initiated a board operation. A new fixture missing the board tool was rejected, then corrected. 161 worker and intent checks passed, including local handling with interpretation on or off, conflicting scope and a changed board mode.",
+  "limits": "No model, editor or solver dispatch. No ranking. Verify board boundaries, the 0.30 mm clearance and both 0 degree orientations in the ordinary form. Placement admission held at pressure 2, load 43.57 against 8. Require separate routing approval and retained copper verification.",
+  "method": "Local interpretation in the bundled interpreter with checkout code. Explicit preservation lists and no-new-via clauses use the existing geometry protections. The composed four-layer exercise has the same region and pad distance as the frozen 0603 task and still requires an extension. Only the placement review is proposed.",
+  "scope": "aa69b577d8388c24253ce56f0e30917be03b27f936eb62ee30f9935562fee184",
+  "source": "bbd6e77990c6262af8e99f42f5bb6196b4340837",
+  "task": "Add the missing parts, keep existing footprints, tracks and vias fixed, use placement region 32,24 to 46,28.75 mm and keep R3.2 within 5 mm of R4.1 then connect all remaining nets without adding any vias"
+}

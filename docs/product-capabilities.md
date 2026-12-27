@@ -138,7 +138,7 @@
 
 [One placement request](../evidence/native-extension-distances-001.json) · Development. Try “Add missing parts, keep C14.1 within 2.4 mm of U9.20 and keep C30.1 within 2.4 mm of U9.50 then route open nets”. Review the movement area and pad distances in Auto-place. Routing still needs a separate review after placement.
 
-[Ask for additional parts](../evidence/native-extension-intent-001.json) · Development. “Bring in the missing components while retaining existing copper then finish open connections” opens placement review only for the matching handoff. Check the proposed parts before routing.
+[Ask for additional parts](../evidence/native-extension-intent-001.json) · Development. “Bring in the missing components while retaining existing copper then finish open connections” opens placement review only for the matching handoff. For example, [protect several items together](../evidence/native-protected-language-001.json) with “Place the new parts and keep existing footprints and tracks fixed, then route the remaining connections”. Review the proposed parts first. Routing requires a separate decision.
 
 [Add a connected group](../evidence/native-series-extension-001.json) · Development. Review new connections by part and pad. Movable parts may use all four quarter turns with a coarser position grid. Native checks pending.
 
