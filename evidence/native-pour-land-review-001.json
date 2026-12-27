@@ -1,0 +1,26 @@
+{
+  "change": "KiCad 10.0.8 pcb_io_kicad_sexpr_parser.cpp maps F&B.Cu to just the two outer layers. Each saved polygon still needs its exact layer. Test surface pad centers and interior metal around bores. No extra route or approval permissions.",
+  "controls": "316 offline controls in bundled Python. An owned current-format pad plus via test covers inside drill only, spoke away from hole center, another net, missing layer, offset drill, stale selection and rotated slot. Timing excludes parsing, launch and user time.",
+  "first": "Stored-fill reader refused the F&B.Cu shorthand. Probing drilled centers alone missed all four connectors on both faces. A local study helper also had a module name collision and was renamed.",
+  "limits": "No refill, connectivity, heat, voltage or current claim. A missing sample does not mean a disconnected pad. Fresh editor and DRC remain pending.",
+  "question": "Where is output copper when there are no tracks? Same USB PD Exporter, MIT, unchanged 20221018 file. Fixed /VOUT.",
+  "readback": "Verified the selected points are inside nominal pad or via metal, rotated slots included. Independent signed winding test at those same positions found 125 positive points on front, 129 on back. The rear surface pads only count on B.Cu. This is not a second fit or connectivity calculation.",
+  "result": {
+    "notes": [
+      "Stored fill sampled on 37 of 37 pad and via faces. Check connectivity in KiCad.",
+      "F.Cu \u00b7 17 of 17 pad and via locations sampled inside same-net fill.",
+      "B.Cu \u00b7 20 of 20 pad and via locations sampled inside same-net fill.",
+      "Sampled surface pad centers and points around drilled holes. Free vias use their assigned nets. A sample can miss a spoke. Refill and run DRC for connectivity. Current capacity is unknown."
+    ],
+    "observation": {
+      "arcs": 0,
+      "net": "/VOUT",
+      "pads": 7,
+      "segments": 0,
+      "vias": 13,
+      "widths": []
+    },
+    "seconds": 0.05812429200159386
+  },
+  "source": "522536a2296781d02fd288dd141831fc6d1f445d"
+}
