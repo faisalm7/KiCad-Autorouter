@@ -258,6 +258,59 @@ class FootprintPlacementTests(unittest.TestCase):
             with self.assertRaisesRegex(ValueError,'Narrow'):
                 self.solve()
 
+    def test_imported_courtyard_must_match_even_without_a_dense_neighbor(self):
+        planned = {'R1':[3975000,4375000,6025000,5625000]}
+        part = fp('R1',origin='5 5')
+        self.assertEqual(placement.stock_corner_review({},{'R1':part},planned,200000),[])
+        sexpr.one(sexpr.one(part,'fp_rect'),'end')[1] = '1.000001'
+        with self.assertRaisesRegex(ValueError,'preview envelope'):
+            placement.stock_corner_review({},{'R1':part},planned,200000)
+        with self.assertRaisesRegex(ValueError,'imported packages'):
+            placement.stock_corner_review({},{},planned,200000)
+
+    def test_pair_in_a_narrow_copper_channel_must_share_the_displacement(self):
+        from unittest.mock import patch
+        del self.parts['J1']
+        link = dict(a=['C1','2'], b=['R1','1'], max_nm=1250000)
+        self.request.update(fixed={}, movable={'C1':[0], 'R1':[0]}, distances=[link],
+                            region_nm=[4000000,3000000,10000000,4250000])
+        # Grid centres 6, 7 and 8 fit individually. Neither 5.75 nor 8.25
+        # clears the protected track on its side. Clearance needs 2.25 mm.
+        for x,layer in (('4.435','F.Cu'),('9.565','B.Cu')):
+            self.board.append(sexpr.parse(f'(segment (start {x} 2) (end {x} 6) (width .2) '
+                                          f'(layer "{layer}") (net "guard") (locked yes))'))
+        before = deepcopy(self.board)
+        with patch.object(placement, '_spread_pair', return_value=()), self.assertRaisesRegex(ValueError,'No joint'):
+            self.solve()
+        with patch.object(placement, 'SEARCH_BUDGET', 3*3*6), self.assertRaisesRegex(ValueError,'No joint'):
+            self.solve()
+        result = self.solve()
+        self.assertEqual(len(result),1)
+        choice, = result
+        self.assertTrue(choice['group_search'])
+        self.assertEqual([choice['poses'][ref]['at_nm'] for ref in ('C1','R1')],
+                         [[5875000,3625000],[8125000,3625000]])
+        self.assertEqual(choice['distances_squared_nm2'],[1250000**2])
+        self.assertEqual(self.board,before)
+        self.board[1:] = reversed(self.board[1:])
+        self.assertEqual(self.solve(),result)
+        link['max_nm'] -= 1
+        with self.assertRaisesRegex(ValueError,'No joint'):
+            self.solve()
+        link['max_nm'] += 1
+        self.board.append(sexpr.parse('(via (at 7 3.625) (size .6) (drill .3) (layers "F.Cu" "B.Cu") (net "hold"))'))
+        with self.assertRaisesRegex(ValueError,'No joint|protected clearances'):
+            self.solve()
+        self.board = before
+        for line,x in zip(self.board[1:],('4.575','9.525')):
+            for key in ('start','end'):
+                sexpr.one(line,key)[1]=x
+        for row in self.solve():
+            # A symmetric split at 5.875 would cross the left guard.
+            c,r = [row['poses'][ref]['at_nm'][0] for ref in ('C1','R1')]
+            self.assertTrue(5900000 < c < r < 8200000)
+            self.assertEqual(r-c,2250000)
+
     def test_two_free_parts_can_align_between_grid_points_without_waiving_clearances(self):
         from unittest.mock import patch
         del self.parts['J1']

@@ -711,7 +711,12 @@ def _clears_contour(box, shape, fixed_box, gap):
 
 
 def stock_corner_review(existing, additions, envelopes, gap):
-    """Remeasure any corner fit on the actual imported KiCad geometry."""
+    """Confirm every imported envelope, then remeasure any corner fit against the retained contour."""
+    _require(additions.keys() == envelopes.keys(), 'The imported packages differ from the placement preview.')
+    for ref, part in additions.items():
+        actual = _read_shape(part, anchor=True)
+        _require(actual.source_pose and _box_at(actual.box, actual.source_pose) == tuple(envelopes[ref]),
+                 f'Check {ref}. The imported package differs from its preview envelope. Review edge and corner clearance.')
     notes = []
     for partner, fp in existing.items():
         if len(sexpr.children(fp, 'pad')) <= MAX_SAMPLED_PADS:
@@ -721,10 +726,7 @@ def stock_corner_review(existing, additions, envelopes, gap):
         for ref, planned in envelopes.items():
             if _separated(planned, fixed_box, gap):
                 continue
-            actual = _read_shape(additions[ref])
-            _require(actual.source_pose and body.retained_contour
-                     and _box_at(actual.box, actual.source_pose) == tuple(planned)
-                     and _clears_contour(planned, body, fixed_box, gap),
+            _require(body.retained_contour and _clears_contour(planned, body, fixed_box, gap),
                      f'Check {ref} beside {partner}. The imported footprint does not confirm corner clearance.')
             notes.append(f'{ref} fits beside a corner of {partner}. Checked the full courtyard stroke and '
                          f'all {len(body.pads)} pads. Check body height and assembly access separately.')
@@ -792,6 +794,33 @@ def _proposals(shape, rotations, region, outline, gap):
         for x, y in product(*axes):
             if abs(x) <= COORD_LIMIT and abs(y) <= COORD_LIMIT:
                 yield _placed(shape, (x, y, rotation))
+
+
+def _spread_pair(pair, shapes, region, outline, gap, *, asymmetric=False):
+    """Share a clearance deficit between two poses. These are seeds, never a fit proof."""
+    for axis in (0, 1):
+        low = max(region[axis], outline[axis]+gap)
+        high = min(region[axis+2], outline[axis+2]-gap)
+        for left in (0, 1):
+            a, b = pair[left].box, pair[1-left].box
+            deficit = a[axis+2]+gap-b[axis]
+            # Shift the first envelope toward low and the second toward high.
+            # Keep their orthogonal positions, pad offsets and rotations intact.
+            least = max(0, deficit-(high-b[axis+2]))
+            most = min(deficit, a[axis]-low)
+            if deficit <= 0 or least > most:
+                continue
+            shifts = ((least+(most-least)//4, most-(most-least)//4) if asymmetric
+                      else (max(least, min(most, deficit//2)),))
+            for shift in shifts:
+                delta = [-shift, deficit-shift]
+                if left:
+                    delta.reverse()
+                poses = [list(p.pose) for p in pair]
+                for pose, change in zip(poses, delta):
+                    pose[axis] += change
+                if all(abs(p[axis]) <= COORD_LIMIT for p in poses):
+                    yield tuple(_placed(shape, tuple(pose)) for shape, pose in zip(shapes, poses))
 
 
 def _hpwl(placed, nets):
@@ -1172,6 +1201,7 @@ def solve_placement(footprints, mechanics, *, board, limit=3):
             and _fits_exact_budget(expanded,distances,active_nets)):
         options = expanded
     def recover_pair(budget):
+        nonlocal group_search
         # Neither package is fixed. Anchor each in turn at an eligible pose
         # and project the other onto its clear sides. Test just these pairs,
         # including every original fixed, intra-package and joint limit.
@@ -1188,11 +1218,47 @@ def solve_placement(footprints, mechanics, *, board, limit=3):
                         yield i, (anchor, trial) if i else (trial, anchor)
 
         known = [{p.pose for p in domain} for domain in options]
-        for i, pair in islice(project(), budget):
+        obstacles = len(baseline) + len(copper) + sum(len(ring) for _,ring in keepouts)
+        if material is not None:
+            obstacles += len(material.edges)
+        pair_shapes = [shapes[ref] for ref in moving]
+        # The caller already reserved one full cost (all distances and
+        # terminals) per trial. Reserve extra for geometry and repeat checks.
+        units = 2 + 2*obstacles + sum(len(shape.pads) for shape in pair_shapes)
+        found = False
+        for i, pair in islice(project(), budget//units):
+            budget -= units
             if pair[i].pose in known[i]:
                 continue
-            if _distance_ok(dict(zip(moving, pair)), coupled) and fits(pair[i]):
+            if (_distance_ok({**baseline, **dict(zip(moving, pair))}, distances)
+                    and fits(pair[i]) and _separated(pair[0].box, pair[1].box, gap)):
+                found = True
                 yield pair
+        if found:
+            return
+
+        # A tapered channel can require both parts to move off the lattice.
+        # Only spend spare trials after the grid and single-anchor projections
+        # failed. Bound the second pass, including rejected seeds and obstacles.
+        seen = set()
+        for asymmetric in (False, True):
+            # Two axes and both orders, one balanced split or two offset splits.
+            per_pair = units * (8 if asymmetric else 4)
+            for old in islice(product(*options), min(512, budget//per_pair)):
+                budget -= per_pair
+                if _separated(old[0].box, old[1].box, gap):
+                    continue
+                for pair in _spread_pair(old, pair_shapes, region, outline, gap, asymmetric=asymmetric):
+                    key = tuple(p.pose for p in pair)
+                    if key in seen:
+                        continue
+                    seen.add(key)
+                    if (_distance_ok({**baseline, **dict(zip(moving, pair))}, distances)
+                            and all(fits(p) for p in pair)):
+                        group_search = True
+                        yield pair
+            if group_search:
+                return
 
     group_search = False
     def recover_group(domains, remaining, cost):
