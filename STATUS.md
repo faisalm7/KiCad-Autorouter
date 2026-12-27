@@ -1,5 +1,7 @@
 # Current state
 
+[One limit for several pads](evidence/native-group-intent-001.json) · A local request carried two explicit distances into the close-group placement exercise. The read-only form measured the unchanged easyISO layout instead. No installed, routed or model result.
+
 [Find a reversal](evidence/native-first-exchange-001.json) · First review identified both affected pads in a controlled motor-controller exchange. Opening and latest snapshots must agree. The unchanged drawing still leads with its supply findings. Verify the buttons after updating.
 
 [Close placement groups](evidence/native-coupled-placement-001.json) · A three-part exercise using easyISO packages went from no grid layout to three alternatives. The two distances were 1.18 mm against a 1.22 mm exercise maximum. The installed library templates reproduced the geometry. Stock KiCad readback and live use pending.

@@ -1,5 +1,7 @@
 # Copperpath from design brief to delivery
 
+[Use one distance for several pads](../evidence/native-group-intent-001.json) · In development. Try “Keep R3.1 and R4.1 each within 1.22 mm of C2.1” during placement. Check both rows in Auto-place. For an existing board, ask “Check placement: keep R3.1 and R4.1 each within 1.22 mm of C2.1”. The latter only measures. Substitute your own numbered pads and limit.
+
 [Start with the affected pins](../evidence/native-first-exchange-001.json) · In development. When a saved PCB review finds one verified reciprocal pair, check the schematic and PCB assignments side by side, then step through both pads. Confirm the intended wiring before changing either editor.
 
 [Keep a group close](../evidence/native-coupled-placement-001.json) · In development. Enter maximum pad distances and the allowed movement region. If the regular grid cannot satisfy a group, Auto-place can try positions between grid lines within its remaining search budget. Review the measured distances, assembly access and routing room before approving any layout.

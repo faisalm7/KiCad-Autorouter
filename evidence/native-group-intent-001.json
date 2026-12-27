@@ -1,0 +1,65 @@
+{
+  "checks": "Controlled editor steps with interpretation off and enabled. No provider calls. A populated layout cannot use this to reposition existing parts. Ambiguous pads and missing limits prompt clarification.",
+  "comparison": "The numbered-pad inspection of the original saved layout changed nothing. The placement test used the four separate package shapes and reproduced all three alternatives. Route intent held for a separate review. No edit or route requested from the PCB.",
+  "exercise": "See native-coupled-placement-001.json. Use the same fixed J5, orientations and spacing. The movement box is a separate exercise. The 1.22 mm target does not apply to the actual design.",
+  "observations": {
+    "authored_layout": [
+      "Over limit \u00b7 R3.1 to C2.1 \u2264 1.22 mm requested, more than 6.633015 mm apart \u00b7 F.Cu to F.Cu",
+      "Over limit \u00b7 R4.1 to C2.1 \u2264 1.22 mm requested, more than 9.224559 mm apart \u00b7 F.Cu to F.Cu",
+      "Pad centres in plan view only. No routed length, clearance or electrical check. Nothing moved."
+    ],
+    "brief": "Use placement region 6,3 to 9,9 mm and Keep R3.1 and R4.1 each within 1.22 mm of C2.1 then route all remaining connections",
+    "exercise": [
+      "R3.1 to C2.1 \u00b7 1.180 mm apart (limit 1.22 mm)",
+      "R4.1 to C2.1 \u00b7 1.180 mm apart (limit 1.22 mm)"
+    ],
+    "inspection": "Check placement: Keep R3.1 and R4.1 each within 1.22 mm of C2.1",
+    "prior": "fd2c47cffb7a65d2cf8054de1abff50eeb6b4a67bd553b7726475a184c2fa8d9",
+    "review": {
+      "command": "Review footprints",
+      "parameters": {
+        "after_scope": "all_missing",
+        "pad_limits": [
+          {
+            "pad_limit": {
+              "a": [
+                "R3",
+                "1"
+              ],
+              "b": [
+                "C2",
+                "1"
+              ],
+              "max_nm": 1220000
+            },
+            "revise_limit": false
+          },
+          {
+            "pad_limit": {
+              "a": [
+                "R4",
+                "1"
+              ],
+              "b": [
+                "C2",
+                "1"
+              ],
+              "max_nm": 1220000
+            },
+            "revise_limit": false
+          }
+        ],
+        "region_nm": [
+          6000000,
+          3000000,
+          9000000,
+          9000000
+        ]
+      },
+      "status": "proposed",
+      "summary": "Review the footprint targets and mechanical requirements before checking alternatives. Movement region (6, 3) to (9, 9) mm. Check R3.1 to C2.1 \u2264 1.22 mm between pad centres. Check R4.1 to C2.1 \u2264 1.22 mm between pad centres. After placement, check whether all remaining connections can be previewed for separate approval. Front copper only, no vias added. Keep existing copper."
+    }
+  },
+  "scope": "Local deterministic intent and real geometry using bundled Python. No installed UI or model result. Both forms unrecognized before correction.",
+  "source": "8714383744201e90fd51606092a06a6ed5276be3"
+}

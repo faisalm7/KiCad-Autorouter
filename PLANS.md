@@ -30,6 +30,8 @@ The checked indicator repair and full preview framing passed. The first sensor s
    Include a [mixed electrical report](evidence/native-erc-tracing-001.json). Verify the pane keeps every finding, focuses the intended pin and returns to the same draft after navigation.
 3. **Carry a change to the board.** Review an explicit schematic change, identify [a mismatched assembly setting](evidence/native-early-assembly-001.json), check pending transfer, constrain the physical proposal, confirm or cancel it, then measure the delivered copper and review independent output. Require stale-context refusal, Undo, Redo and unchanged unrelated work. Installation, human review, Windows and electrical qualification remain separate.
 
+   Test [one shared distance](evidence/native-group-intent-001.json) in the installed placement and measurement panes. Require the same two numeric limits, review before adoption and no edit from measurement.
+
    Check [close placement groups](evidence/native-coupled-placement-001.json) with stock KiCad pad readback. Confirm the limited-search explanation in the native preview. These are exercise limits, separate from the author’s board.
 
    Check one [diagonal channel](evidence/native-diagonal-channel-001.json) with KiCad, keeping the simpler geometry result separate from the eight-terminal alternate and unrelated unsaved text.
