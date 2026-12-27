@@ -206,6 +206,17 @@ class SignalLinks(unittest.TestCase):
                 self.assertIn('held',links.termination_review(index,t,changed,'a','id')[0])
                 self.assertIn('held',wire_review._can_review(index,[changed],'U2')[0]['note'])
 
+    def test_header_label_can_include_underscore_only_in_literal_endpoint_comparison(self):
+        fp = sx.parse('(footprint "A:Header"(property "Value" "Conn_01x04"))')
+        index = {'assembly':{'J2':links._assembly_fields(fp)}}
+        links._checked_branch_fields(index,fp,'J2',None,endpoint=True)
+        with self.assertRaises(ValueError):
+            links._checked_branch_fields(index,fp,'J2',None)
+        for bad in [fp+[['property','Value','Conn_01x04']], fp+[['property','DNF','yes']],
+                    sx.parse('(footprint "A:Header"(property "Value" "Conn_01x03"))')]:
+            with self.assertRaises(ValueError):
+                links._checked_branch_fields(index,bad,'J2',None,endpoint=True)
+
     def test_ambiguous_part_and_population_notes_hold_setting(self):
         source = sx.parse('(footprint "Package" (property "Value" "10k")(property "MPN" "Order"))')
         for name in ('manufacturer_part_number','Mfr. Part #',' MPN','Manufacturer Part Number'):

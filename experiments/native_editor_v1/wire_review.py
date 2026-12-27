@@ -2017,6 +2017,82 @@ def _requested_pinout(index, boards, ref, verified, assignments, wanted, targets
                        'voltage and continuity before connecting.'])]
 
 
+def _port_context(index, parts, pins, trees, ends):
+    """Trace two disjoint pin maps by exported net. No signal-flow or isolation inference."""
+    left, right = ends
+    side = {net:(ref,number) for ref,group in ends.items() for number,net in group.items()}
+    if (len(side) != sum(map(len, ends.values())) or len(side) > 32
+            or any(not n or len(n)>64 or not n.isprintable() for n in side)):
+        return []
+    peers = {r for net in side for r,_ in index['nets'][net] if r not in ends}
+    if not 1 <= len(peers) <= 96:
+        return []
+    roles = _verified_roles(index, parts, pins, trees, verify_fit=True)
+    bridges, local, other = [], [], []
+    for ref in sorted(peers):
+        contacts = pins.get(ref,{})
+        verified = roles(ref)
+        # Separate NC contacts do not participate in the pin map.
+        # Exclude only declared NC pins on their own singleton net. A
+        # no-connect marker on a signal is not a spare mechanical pin.
+        inactive = {p for p,(_,kind) in verified.items() if kind == 'no_connect'
+                    and contacts[p][0] not in side
+                    and index['nets'].get(contacts[p][0]) == [[ref,p]]}
+        live = {pin:role for pin,role in verified.items() if pin not in inactive}
+        if (not re.fullmatch(r'[A-Za-z]{1,8}[0-9]{1,8}',ref) or not live
+                or any(kind.endswith('no_connect') or not re.fullmatch(r'[A-Za-z0-9_+-]{1,16}',pin)
+                       for pin,(_,kind) in live.items())):
+            other.append(ref)
+            continue
+        by_port = defaultdict(list)
+        for pin, (net, *_) in contacts.items():
+            if net in side:
+                port, number = side[net]
+                by_port[port].append((int(number), pin))
+        if not by_port:
+            continue
+        library, value, _ = parts[ref]
+        if not value or not all(s.isprintable() and len(s)<=64 for s in (library,value)):
+            other.append(ref)
+            continue
+        if len(by_port)==2:
+            # A part with terminals on both sides need not join them.
+            rows = [f'{ref} · value {value} · symbol {library}']
+            for port in (left,right):
+                links = [f'{port}.{n} ↔ {ref}.{pin}' for n,pin in sorted(by_port[port])]
+                rows.append(' · '.join(links))
+            bridges.append(rows)
+        elif library in ('Device:R','Device:R_US','Device:R_Small','Device:R_Small_US'):
+            port, = by_port
+            if (set(contacts)=={'1','2'} and len(by_port[port])==2
+                    and all(kind=='passive' for _,kind in verified.values())):
+                first, second = (side[contacts[n][0]][1] for n in ('1','2'))
+                if first!=second:
+                    local.append(f'{port}.{first} ↔ {ref}.1 · {value} · {ref}.2 ↔ {port}.{second}')
+        elif (len(live)==len(ends[left]) and all(p.isdigit() and role == ('Pin_'+p,'passive')
+                                                  for p,role in live.items())):
+            port, = by_port
+            if len({n for n,_ in by_port[port]}) == len(live):
+                mapping = ' · '.join(f'{port}.{n} ↔ {ref}.{pin}' for n,pin in sorted(by_port[port]))
+                if inactive:
+                    mapping += f' · {len(inactive)} separate NC pins excluded'
+                local.append(mapping)
+    if not bridges:
+        return []
+    rows = ['Parts on both sets of nets · schematic only · ↔ means the same exported net']
+    for branch in bridges[:4]:
+        rows.extend(branch)
+    if local:
+        rows.extend(['On the individual sides · check nominal markings and wiring', *local[:8]])
+    if other or len(bridges)>4 or len(local)>8:
+        rows.append('Partial list. Check other components and population in KiCad.')
+    rows.append('Confirm part values against the intended devices and datasheets. '
+                'Different nets do not prove isolation or signal transfer.')
+    if any(len(line)>240 or not line.isprintable() for line in rows) or len('\n'.join(rows).encode())>1800:
+        return []
+    return rows
+
+
 def _connector_comparison(index, parts, pins, trees, boards, left, right, wanted=None, *, targets=None):
     """Literal pin numbers on one saved root drawing. Never reorder a cable by appearance."""
     from . import signal_links as sl
@@ -2066,6 +2142,11 @@ def _connector_comparison(index, parts, pins, trees, boards, left, right, wanted
             board = sl.connector_endpoints(index,boards[0],ends)
         except (ValueError,LookupError,TypeError,AttributeError):
             board = 'PCB comparison held. Verify the linked footprints, pads and population fields.'
+    if changed == len(numbers):
+        extra = _port_context(index,parts,pins,trees,ends)
+        if extra:
+            title += '. No shared net. Choose Show findings for parts on both sides.'
+            rows.extend(extra)
     rows += [*sl._other_symbols(index),
              'Numbers on the drawing only. Check connector orientation, mating face and cable pinout before connecting.']
     return [dict(title=title,note=board,rows=rows,joined=False)]

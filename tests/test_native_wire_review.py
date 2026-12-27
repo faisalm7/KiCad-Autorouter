@@ -1251,6 +1251,39 @@ class RootSignals(unittest.TestCase):
         idx['unresolved'].append('J2')
         self.assertIn('Confirm',check('1=Tx')['note'])
 
+    def test_connector_context_explains_component_links_without_joining_two_sides(self):
+        from unittest.mock import patch
+        ends = {'J1':{'1':'data','2':'v1'},'J2':{'1':'out','2':'v2'}}
+        parts = {'U3':('Demo:A','B','stamp'),'R2':('Device:R_US','10k','stamp2'),
+                 'J4':('Vendor:Link','Header','stamp3')}
+        pins = {'U3':{'1':('data','A','input'),'2':('out','B','output')},
+                'R2':{'1':('data','','passive'),'2':('v1','','passive')},
+                'J4':{'1':('v2','Pin_1','passive'),'2':('out','Pin_2','passive'),
+                      '3':('x','NC','no_connect')}}
+        idx = {'nets':{n:[] for n in ('data','v1','out','v2','x')}}
+        for ref,values in pins.items():
+            for num,(net,*_) in values.items():
+                idx['nets'][net].append([ref,num])
+        def context():
+            def roles(ref):
+                return {n:row[1:] for n,row in pins[ref].items()}
+            with patch.object(review,'_verified_roles',return_value=roles):
+                return '\n'.join(review._port_context(idx,parts,pins,{},ends))
+        rows=context()
+        self.assertIn('U3 · value B · symbol Demo:A',rows)
+        self.assertIn('J2.1 ↔ J4.2',rows)
+        self.assertIn('R2.1 · 10k',rows)
+        self.assertIn('do not prove isolation',rows)
+        idx['nets']['x'].append(['J6','7'])
+        self.assertNotIn('J4.2',context())
+        idx['nets']['x'].pop()
+        pins['J4']['3']=('x','NC','passive+no_connect')
+        self.assertNotIn('J4.2',context())
+        pins['R2']['2']=('v1','','output')
+        self.assertNotIn('10k',context())
+        ends['J1']['2']='v2'
+        self.assertFalse(context())
+
     def test_two_headers_compare_numbers_and_confront_swaps_without_cable_advice(self):
         from unittest.mock import patch
         from experiments.native_editor_v1 import signal_links as sl

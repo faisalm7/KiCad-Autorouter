@@ -2557,10 +2557,10 @@ def _matrix_layout(index, tree, baseline, case):
     return rows
 
 
-def _checked_branch_fields(index, fp, key, leg):
+def _checked_branch_fields(index, fp, key, leg, *, endpoint=False):
     actual = _assembly_fields(fp)
     if (not actual or _uncertain_fit(fp) or actual['order_fields'] is None or actual['aliases']
-            or _linked_value(fp,False,passive=key == leg) != actual['value']
+            or _linked_value(fp,False,passive=key == leg,endpoint=endpoint) != actual['value']
             or actual['value'] != index['assembly'][key]['value']
             or actual['order_fields'] != index['assembly'][key]['order_fields']):
         raise ValueError
@@ -3370,7 +3370,7 @@ def _opposite_assignment(tree, actual, case):
     return name
 
 
-def _linked_value(fp, original, *, passive):
+def _linked_value(fp, original, *, passive, endpoint=False):
     if passive:
         lands = sx.children(fp,'pad')
         if (len(lands)!=2 or any(single(pin_row,'pintype')!='passive' for pin_row in lands)
@@ -3381,7 +3381,10 @@ def _linked_value(fp, original, *, passive):
         value, = [sx.unquote(row[2]) for row in sx.children(fp,'fp_text') if row[1]=='value']
     else:
         value, = [sx.unquote(row[2]) for row in sx.children(fp,'property') if sx.unquote(row[1]).casefold()=='value']
-    if not re.fullmatch(r'[a-zA-Z0-9 .+µΩ/-]{1,32}',value) or value.strip()!=value:
+    # Generic KiCad connector values (e.g. Conn_01x04) are literal
+    # identities here. Do not expand passive or electrical mark parsing.
+    pattern = r'[a-zA-Z0-9_ .+µΩ/-]{1,32}' if endpoint and not passive else r'[a-zA-Z0-9 .+µΩ/-]{1,32}'
+    if not re.fullmatch(pattern,value) or value.strip()!=value:
         raise ValueError(UNAVAILABLE)
     return value
 
@@ -4148,7 +4151,7 @@ def saved_endpoint_labels(index, tree, roles):
                 or sx.unquote(fp[1])!=source['footprint'] or len(sx.children(fp,'pad'))!=len(assignments)
                 or inventory[ref][1]!=assignments.keys() or _assembly_fields(fp)['flags']!=index['assembly'][ref]['flags']):
             raise ValueError(UNAVAILABLE)
-        _checked_branch_fields(index,fp,ref,None)
+        _checked_branch_fields(index,fp,ref,None,endpoint=True)
         labels[ref] = {}
         for pad in sx.children(fp,'pad'):
             n = sx.unquote(pad[1])
@@ -4209,7 +4212,7 @@ def connector_endpoints(index, tree, ends):
                 changes.append(f'{ref}.{n} · PCB {net or "unassigned"}, schematic {assignments[n]}')
     if changes:
         return 'PCB differences · '+str(len(changes))+'. First difference: '+changes[0]+'. Review both editors.'
-    note = 'Saved PCB · these numbered pads agree. Trace continuity and the rest of each net are unchecked.'
+    note = 'Saved PCB · each header matches its own schematic pin labels. Continuity and other parts unchecked.'
     for name in sorted(set().union(*(row.values() for row in ends.values()))):
         if other[name]:
             note += f' {name} also has {other[name]} unnumbered through-hole pads.'
