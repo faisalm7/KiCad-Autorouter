@@ -367,17 +367,17 @@ inline ROUTE_RESULT_TEXT CombinedRouteText( const ROUTE& route, const std::strin
         const wxString name = wxString::FromUTF8( RouteScopeNetName( net ) );
         const auto remaining = static_cast<int>( route.padGroups.at( net ).size() ) - 1;
         if( request == PCB_AUTO_ROUTE_SELECTED_BRIDGE )
-            return { wxString::Format( wxS( "Preview · two new drilled vias on %s" ), name ),
+            return { wxS( "Preview · two new drilled vias on " ) + name,
                      wxS( "Apply tracks and 2 vias" ),
                      wxString::Format( wxS( "Bridged %s on the back. " ), name ) + boardOpens
                      + wxS( " Undo once to remove the tracks and both vias." ) };
         if( request == PCB_AUTO_ROUTE_SELECTED_VIA )
-            return { wxString::Format( wxS( "Preview · one new drilled via on %s" ), name ),
+            return { wxS( "Preview · one new drilled via on " ) + name,
                      wxS( "Apply tracks and via" ),
                      wxString::Format( wxS( "Connected %s with one through via. " ), name ) + boardOpens
                      + wxS( " Undo once to remove this route." ) };
         if( remaining == 0 )
-            return { wxString::Format( wxS( "Preview · connect %s" ), name ), wxS( "Apply copper" ),
+            return { wxS( "Preview · connect " ) + name, wxS( "Apply copper" ),
                      wxString::Format( wxS( "Connected %s. " ), name ) + boardOpens };
         return { wxS( "Partial routing preview" ), wxS( "Apply partial routing" ),
                  wxString::Format( remaining == 1 ? wxS( "Applied a partial route on %s. %d connection remains open on this net. " )
@@ -436,7 +436,7 @@ inline wxString TrackClassSummary( const PCB_CAPTURE& fresh, const nlohmann::jso
     if( below )
         text += wxString::Format( wxS( " Below the board minimum: %d. Check these in DRC." ), below );
     if( different )
-        text += wxString::Format( wxS( " %d of %d strokes differ from the target. A difference alone isn’t a violation." ),
+        text += wxString::Format( wxS( " %d of %d strokes differ from the target. A difference alone does not violate a rule." ),
                                   different, total );
     else if( total )
         text += wxS( " All drawn widths match that target." );
@@ -922,7 +922,7 @@ inline PAD_COMPARISON_TEXT CheckedPadComparison( const PCB_CAPTURE& captured, co
                && relative == relative.filename() && relative.extension() == ".kicad_sym"
                && saved.contains( "sym-lib-table" ) && saved.at( name ) == pin
                && pin.size() == 64 && pin.find_first_not_of( "0123456789abcdef" ) == pin.npos );
-        out.heading = ref + wxS( " pad " ) + number + wxString::Format( wxS( " · schematic unit %d" ), unit.get<int>() );
+        out.heading = ref + wxS( " pad " ) + number + wxS( " · schematic unit " ) + wxString::Format( wxS( "%d" ), unit.get<int>() );
         if( sibling )
         {
             const auto& gate = result.at( "gate_path" ).get_ref<const std::string&>();
@@ -956,7 +956,7 @@ inline PAD_COMPARISON_TEXT CheckedPadComparison( const PCB_CAPTURE& captured, co
         if( !names.empty() ) names += wxS( ", " );
         names += name;
     }
-    out.details += wxString::Format( wxS( "\n\nSaved schematic ERC\nErrors %d · Warnings %d · Exclusions %d" ),
+    out.details += wxString::Format( wxS( "\n\nSaved schematic ERC\nErrors %d, Warnings %d, Exclusions %d" ),
                                 count( "errors" ), count( "warnings" ), count( "exclusions" ) )
             + wxS( "\nDisabled checks · " ) + ( names.empty() ? wxString( wxS( "none" ) ) : names )
             + wxS( "\n" ) + text( result.at( "erc_details" ), 64 * 1024, false, true );
@@ -1475,7 +1475,7 @@ public:
                 {
                     const auto inputs = CheckedIndicatorInputs( limits );
                     if( !notice.empty() ) notice += '\n';
-                    notice += wxString::Format( wxS( "The saved indicator uses %s–%s V and a %s mA ceiling." ),
+                    notice += wxString::Format( wxS( "The saved indicator uses %s to %s V and a %s mA ceiling." ),
                             INDICATOR_INPUTS::Decimal( inputs.minimumMv ), INDICATOR_INPUTS::Decimal( inputs.maximumMv ),
                             INDICATOR_INPUTS::Decimal( inputs.maximumUa ) );
                 }
@@ -3258,7 +3258,7 @@ private:
             m_viewerTurn = turn;
             m_viewerProcess = process.release();
             m_thread->Reply( turn, wxS( "Opening saved fabrication files" ),
-                    wxString::Format( wxS( "KiCad’s Gerber Viewer is opening %zu layers and both drill files from your saved package. Later board edits need a fresh Outputs review." ),
+                    wxString::Format( wxS( "KiCad Gerber Viewer is opening %zu layers and both drill files from your saved package. Later board edits need a fresh Outputs review." ),
                                       count - 2 ), m_details );
         }
         catch( const std::exception& error )
@@ -3513,6 +3513,11 @@ private:
                                                        || ViaAreaQuestion( request ) ) )
         {
             ShowEntryNotice( wxS( "Choose Inspect copper snapshot in Copperpath, select one track or pad and ask again." ) );
+            return;
+        }
+        if( !IsSchematic() && ContactQuestion( request ) && !m_netReader )
+        {
+            ShowEntryNotice( wxS( "Open Inspect copper snapshot and select one numbered pad of the part to check." ) );
             return;
         }
         if( !IsSchematic() && m_projectFootprints && !TrackQuestion( request ).empty() )
@@ -3993,7 +3998,7 @@ private:
                 || ( suggested[0] == limits.minimumMv && suggested[1] == limits.maximumMv ) )
                 throw std::runtime_error( "invalid voltage disagreement" );
             m_formLimits = FORM_LIMITS{ limits, m_assistantSheet };
-            return wxString::Format( wxS( "Your supply is %s–%s V. The assistant suggested %s–%s V. "
+            return wxString::Format( wxS( "Your supply is %s to %s V. The assistant suggested %s to %s V. "
                                            "Review your stated limits to check the circuit locally." ),
                     INDICATOR_INPUTS::Decimal( limits.minimumMv ), INDICATOR_INPUTS::Decimal( limits.maximumMv ),
                     INDICATOR_INPUTS::Decimal( suggested[0].get<int>() ), INDICATOR_INPUTS::Decimal( suggested[1].get<int>() ) );
@@ -4352,7 +4357,7 @@ private:
                         || action.at( "iu_per_mm" ) != 1000000 || Position( action.at( "to_iu" ) ) != move.to )
                         throw std::runtime_error( "label proposal is unavailable" );
                 }
-                summary = wxString::Format( wxS( "No new findings. Existing open connections %d · Warnings %d" ),
+                summary = wxString::Format( wxS( "No new findings. Existing open connections %d, Warnings %d" ),
                                             findings.at( "opens" ).get<int>(), findings.at( "warnings" ).get<int>() );
             }
 
@@ -5740,7 +5745,7 @@ private:
             result += wxString::FromUTF8( fact.get<std::string>() ) + wxS( "\n" );
         const auto& req = decision.at( "requirements" );
         if( req.contains( "min_mv" ) && req.contains( "max_mv" ) )
-            result += wxString::Format( wxS( "Requested supply %s–%s V DC\n" ),
+            result += wxString::Format( wxS( "Requested supply %s to %s V DC\n" ),
                                         INDICATOR_INPUTS::Decimal( req.at( "min_mv" ).get<int>() ),
                                         INDICATOR_INPUTS::Decimal( req.at( "max_mv" ).get<int>() ) );
         if( req.contains( "max_ua" ) )
@@ -5964,7 +5969,7 @@ private:
                     auto& text = m_padReading->text;
                     text.heading = wxString::FromUTF8( m_expectedValue->reference + " PCB value change" );
                     text.body = ValueChangeText( *m_expectedValue )
-                            + wxString::Format( wxS( "\nPCB checks · %d open connections, %d warnings. Saved schematic ERC · %d errors, %d warnings." ),
+                            + wxString::Format( wxS( "\nPCB checks found %d open connections, %d warnings. Saved schematic ERC found %d errors, %d warnings." ),
                                     count( "opens" ), count( "warnings" ), comparison.at( "errors" ).get<int>(),
                                     comparison.at( "warnings" ).get<int>() );
                     text.body += wxString::Format( wxS( " %d ERC checks disabled. See Details for the full check list." ),
@@ -6042,7 +6047,7 @@ private:
                 m_indicatorTurn = m_turn;
                 m_command = inputs.Command().ToStdString();
                 m_understood = supply
-                    ? wxString::Format( wxS( "Using your %s–%s V supply and the earlier %s mA limit." ),
+                    ? wxString::Format( wxS( "Using your %s to %s V supply and the earlier %s mA limit." ),
                                         INDICATOR_INPUTS::Decimal( inputs.minimumMv ), INDICATOR_INPUTS::Decimal( inputs.maximumMv ),
                                         INDICATOR_INPUTS::Decimal( inputs.maximumUa ) )
                     : wxString::Format( wxS( "Using your %s mA limit and the supply from the preceding question." ),
@@ -6312,6 +6317,7 @@ private:
                                  : dispatched.at( "message" ).get_ref<const std::string&>().starts_with( "Check direct paths within " ) ? wxS( "Direct path lengths" )
                                  : dispatched.at( "message" ).get_ref<const std::string&>().starts_with( "Check length within " ) ? wxS( "Planar length check" )
                                  : comparingWidth ? wxS( "Drawn widths · your minimum" )
+                                 : ContactQuestion( message ) ? wxS( "Pad assignments · PCB only" )
                                  : message.starts_with( "Compare USB data paths" ) ? wxS( "USB data · PCB labels and lengths" )
                                  : message.starts_with( "Compare paths through " ) ? wxS( "Planar lengths · both sections" )
                                  : message.starts_with( "Find nearest vias on " ) ? wxS( "Layer changes · via distances" )

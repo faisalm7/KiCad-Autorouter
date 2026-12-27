@@ -1433,6 +1433,29 @@ def _read_export(project, source, root, job, cli, capture, link, *, lookup=None,
 _ELECTRICAL_LOOKUPS = frozenset(('erc','gain','dc_power','isolated','led','termination','pinout','feedback'))
 
 
+def contact_requirement(text, *, pcb=False):
+    """Keep net labels literal. The drawing checker has a narrower component scope."""
+    if type(text) is not str or not 0 < len(text) <= (128 if pcb else 140) or not text.isascii() or not text.isprintable():
+        return None
+    ref = r'([A-Z]{1,6}[0-9]{1,6})'
+    number = r'[1-9][0-9]{0,3}' if pcb else r'[1-9]|1[0-9]|20'
+    original = ' '.join(text.split()).removesuffix('?')
+    if found := re.fullmatch(rf'(?:CHECK|VERIFY|COMPARE) (?:THE )?(?:PINOUT (?:OF |FOR )?)?{ref} (?:AGAINST|FOR) (.+)',
+                             original, re.I):
+        expected = {}
+        for entry in found[2].split(','):
+            assignment = re.fullmatch(rf'(?:pin )?({number})\s*(?:=|:)\s*([a-z0-9_+./-]{{1,64}})',
+                                      entry.strip(), re.I)
+            if (not assignment or assignment[1] in expected
+                    or not re.search('[A-Za-z0-9]',assignment[2])):
+                if pcb:
+                    raise ValueError('List each numbered pad once with its literal PCB net, e.g. “Check J1 against 1=+5V, 2=GND”.')
+                raise ValueError('List each pin once with its exact schematic net name. '
+                                 'For example, “Check J1 against 1=+5V, 2=GND”.')
+            expected[assignment[1]] = assignment[2]
+        return ('pinout',found[1].upper(),None,tuple(expected.items()))
+
+
 def _saved_question(text):
     """One local lookup, no edit verb or fuzzy choice between two package pins."""
     if type(text) is str and 0 < len(text) <= 140 and text.replace('Ω','').isascii() and text.isprintable():
@@ -1447,19 +1470,8 @@ def _saved_question(text):
             return ('startup',found[1])
         # Preserve case, hierarchical separators and polarity in the user's
         # net labels. Only the request words and reference are case-insensitive.
-        original = ' '.join(text.split()).removesuffix('?')
-        if found := re.fullmatch(rf'(?:CHECK|VERIFY|COMPARE) (?:THE )?(?:PINOUT (?:OF |FOR )?)?{ref} (?:AGAINST|FOR) (.+)',
-                                 original, re.I):
-            expected = {}
-            for entry in found[2].split(','):
-                assignment = re.fullmatch(r'(?:pin )?([1-9]|1[0-9]|20)\s*(?:=|:)\s*([a-z0-9_+./-]{1,64})',
-                                          entry.strip(), re.I)
-                if (not assignment or assignment[1] in expected
-                        or not re.search('[A-Za-z0-9]',assignment[2])):
-                    raise ValueError('List each pin once with its exact schematic net name. '
-                                     'For example, “Check J1 against 1=+5V, 2=GND”.')
-                expected[assignment[1]] = assignment[2]
-            return ('pinout',found[1].upper(),None,tuple(expected.items()))
+        if requirement := contact_requirement(text):
+            return requirement
         if found := re.fullmatch(rf'(?:COMPARE (?:THE )?PINOUTS (?:OF )?{ref} (?:AND|WITH|VS) {ref}|'
                                  rf'(?:DO {ref} AND {ref} HAVE THE SAME PINOUT|ARE {ref} AND {ref} WIRED (?:ALIKE|THE SAME)))',query):
             return ('pinout',*filter(None,found.groups()))

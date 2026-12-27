@@ -10,6 +10,9 @@ int main()
     const std::string cable = "Check J2 against 1=/CanH, 2=/CanL, 3=GND";
     assert( SheetNetworkQuery( "Check the schematic against the PCB" ).empty() );
     assert( IsSheetCheck( cable ) && SheetNetworkQuery( cable ) == "connector " + cable );
+    assert( TrackQuestion( cable ) == cable );
+    assert( TrackQuestion( "Compare pinouts of J1 and J2" ).empty() );
+    assert( TrackQuestion( "Do not check J1 against 2=VCC" ).empty() );
     assert( IsSheetCheck( "Compare pinouts of J1 and J2" ) );
     assert( !IsSheetCheck( "Don't check J2 against 1=+5V" ) );
     assert( !IsSheetCheck( "Rewire J2 against 1=+5V" ) );

@@ -798,8 +798,10 @@ int main( int argc, char** argv )
         assert( TrackClassSummary( sample, data ).Contains( wxS( "Net Inspector" ) ) );
         sample.trackClass = TRACK_CLASS_READING{ "Output\nF", 250000, 200000, 150000, false };
         const auto result = TrackClassSummary( sample, data );
-        assert( result.Contains( wxS( "1 of 3" ) ) && result.Contains( wxS( "minimum: 1" ) )
-                && !result.Contains( wxS( "\n" ) ) && result.Contains( wxS( "Output\\u000AF" ) ) );
+        assert( result.Contains( wxS( "1 of 3" ) ) );
+        assert( result.Contains( wxS( "minimum: 1" ) ) );
+        assert( !result.Contains( wxS( "\n" ) ) );
+        assert( result.Contains( wxS( "Output\\u000AF" ) ) );
         data["widths"][1]["width_nm"] = 250000;
         assert( TrackClassSummary( sample, data ).Contains( wxS( "All drawn widths" ) ) );
         data["widths"] = nlohmann::json::array();

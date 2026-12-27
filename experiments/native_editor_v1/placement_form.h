@@ -244,8 +244,8 @@ struct PART
         {
             for( const auto& [a,b] : MOVE_ANGLES )
             {
-                auto label = wxString::Format( wxS( "%d°" ), a );
-                if( a != b ) label += wxString::Format( wxS( " or %d°" ), b );
+                auto label = wxString::Format( wxS( "%d" ), a ) + wxS( "°" );
+                if( a != b ) label += wxString::Format( wxS( " or %d" ), b ) + wxS( "°" );
                 orientation->Append( label );
             }
             orientation->Append( wxS( "Any quarter turn" ) );

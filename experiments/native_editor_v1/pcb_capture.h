@@ -271,7 +271,7 @@ inline std::optional<SELECTION_FACTS> ReadPcbSelection( PCB_EDIT_FRAME& aFrame,
         {
             const auto& pads = footprint->Pads();
             constexpr size_t limit = 12;
-            assignments = wxString::Format( wxS( "Assigned nets · %zu pads" ), pads.size() );
+            assignments = wxS( "Assigned nets · " ) + wxString::Format( wxS( "%zu pads" ), pads.size() );
             for( size_t i = 0; i < std::min( limit, pads.size() ); ++i )
                 assignments += wxS( "\n" ) + PcbPadAssignment( *board, *pads[i] );
             if( pads.size() > limit )
@@ -295,9 +295,9 @@ inline std::optional<SELECTION_FACTS> ReadPcbSelection( PCB_EDIT_FRAME& aFrame,
             copperGeometry = BOARD::GetStandardLayerName( via->TopLayer() ) + wxS( " → " )
                              + BOARD::GetStandardLayerName( via->BottomLayer() );
             if( OrdinaryThroughVia( *via ) )
-                copperGeometry += wxString::Format( wxS( "  ·  %s mm land  ·  %s mm drill" ),
-                        Millimetres( via->GetFrontWidth(), pcbIUScale.IU_PER_MM ),
-                        Millimetres( via->GetDrillValue(), pcbIUScale.IU_PER_MM ) );
+                copperGeometry += wxS( "  ·  " ) + Millimetres( via->GetFrontWidth(), pcbIUScale.IU_PER_MM )
+                        + wxS( " mm land  ·  " ) + Millimetres( via->GetDrillValue(), pcbIUScale.IU_PER_MM )
+                        + wxS( " mm drill" );
             else
                 copperGeometry += wxS( "  ·  See padstack in KiCad Properties" );
         }

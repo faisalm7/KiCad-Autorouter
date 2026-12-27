@@ -570,8 +570,17 @@ inline SHEET_LOAD SheetLoad( const std::string& request )
     return { first + " vs " + second, amount };
 }
 
-// Reserve AC questions for the local schematic checker. It parses the
-// complete request and rejects extra actions, invalid units and missing pins.
+// Route explicit pin assignments to the local checker in either editor.
+// The worker validates the complete list before answering.
+inline bool ContactQuestion( const std::string& request )
+{
+    if( request.size() > 128 ) return false;
+    static const std::regex assignment(
+            "(?:check|verify|compare) (?:the )?(?:pinout (?:of |for )?)?[a-z]{1,6}[0-9]{1,6} "
+            "(?:against|for) (?:pin )?[0-9]+ *[=:].+", std::regex::icase );
+    return std::regex_match( request, assignment );
+}
+
 inline std::string SheetNetworkQuery( const std::string& request )
 {
     if( request.size() > 128 ) return {};
@@ -581,10 +590,9 @@ inline std::string SheetNetworkQuery( const std::string& request )
     if( text.starts_with( "check " ) || text.starts_with( "verify " ) || text.starts_with( "compare " ) )
     {
         static const std::regex cable(
-                "(?:(?:check|verify|compare) (?:the )?(?:pinout (?:of |for )?)?[a-z]{1,6}[0-9]{1,6} "
-                "(?:against|for) (?:pin )?[0-9]+ *[=:].+|compare (?:the )?pinouts (?:of )?"
-                "[a-z]{1,6}[0-9]{1,6} (?:and|with|vs) [a-z]{1,6}[0-9]{1,6}[?]?)", std::regex::icase );
-        if( std::regex_match( request, cable ) ) return "connector " + request;
+                "compare (?:the )?pinouts (?:of )?"
+                "[a-z]{1,6}[0-9]{1,6} (?:and|with|vs) [a-z]{1,6}[0-9]{1,6}[?]?", std::regex::icase );
+        if( ContactQuestion( request ) || std::regex_match( request, cable ) ) return "connector " + request;
     }
     if( text.starts_with( "what is the gain " ) ) text.erase( 0, 12 );
     for( std::string_view prefix : { "estimate ", "calculate " } )
@@ -992,6 +1000,7 @@ inline std::string MinimumWidthQuestion( const std::string& prompt )
 
 inline std::string TrackQuestion( const std::string& request )
 {
+    if( ContactQuestion( request ) ) return request;
     if( DcStripTopic( request ) ) return DcStripQuestion( request );
     if( request.size() > 128 ) return {};
     const auto prompt = LocalRequestPhrase( request );

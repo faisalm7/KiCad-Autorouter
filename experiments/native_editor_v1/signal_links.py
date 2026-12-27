@@ -2880,6 +2880,86 @@ def _older_sheet_labels(fp, part, original):
     return True
 
 
+def _contact_identity(board, key, other):
+    from . import pcb_route_worker as route
+    ids = Counter(sx.unquote(row[1]).lower() for row in route._walk(board)
+                  if len(row)==2 and row[0] in (key,other) and isinstance(row[1],str))
+    def identity(node):
+        uid = hierarchy.flat._uuid(single(node,key))
+        if sx.children(node,other) or not uuid.UUID(uid).int or ids[uid.lower()]!=1:
+            raise ValueError(UNAVAILABLE)
+        return uid
+    return identity
+
+
+def check_pcb_contacts(board, selected_id, net, ref, requested):
+    """Compare literal assignments in a single board revision, never authorize edits or schematic claims."""
+    from . import pcb_route_worker as route
+    version = single(board,'version')
+    old = version in ('20211014','20221018')
+    if (board[:1]!=['kicad_pcb'] or not (old or version=='20260206') or sx.children(board,'variant')
+            or sx.children(board,'variants') or not requested or not net or len(dict(requested)) != len(requested)):
+        raise ValueError('Use one PCB without variants and list each required pad once.')
+    key, other_key = ('tstamp','uuid') if old else ('uuid','tstamp')
+    identity = _contact_identity(board, key, other_key)
+    codes = route._net_codes(board)
+    footprints, peers, selected = {}, {}, False
+    for fp in sx.children(board,'footprint'):
+        pads = sx.children(fp,'pad')
+        refs = [sx.unquote(r[2]) for r in sx.children(fp,'fp_text') if r[1]=='reference']
+        props = [sx.unquote(r[2]) for r in sx.children(fp,'property') if sx.unquote(r[1]).casefold()=='reference']
+        if not pads and not refs and not props:
+            continue
+        if len(refs if old else props)!=1 or (props if old else refs):
+            raise ValueError('Check the footprint references in the PCB before comparing pads.')
+        name = (refs if old else props)[0].upper()
+        if not name or name in footprints:
+            raise ValueError('Resolve repeated or missing PCB references before comparing pads.')
+        lands = footprints[name] = defaultdict(list)
+        for pad in pads:
+            lands[sx.unquote(pad[1])].append(pad)
+        if sx.children(fp,'variant') or sx.children(fp,'variants'):
+            raise ValueError('Check the selected assembly variant in KiCad.')
+        if name == ref:
+            identity(fp)
+            if sx.children(fp,'net_tie_pad_groups'):
+                raise ValueError('Inspect net ties and variants directly in KiCad.')
+            for number,group in lands.items():
+                if number and len(group)==1 and identity(group[0])==selected_id:
+                    selected = route._net_assignment(group[0],codes)[0]==net
+        elif re.fullmatch(r'[A-Z]{1,6}[0-9]{1,6}',name) and not sx.children(fp,'net_tie_pad_groups'):
+            # One example of a distinct label owner. Prefer the largest package,
+            # then the lowest numbered pad. This does not identify a power source.
+            for number,group in lands.items():
+                if len(group)==1 and re.fullmatch('[1-9][0-9]{0,3}',number):
+                    assigned = route._net_assignment(group[0],codes)[0]
+                    rank = (-len(pads),name,int(number))
+                    if assigned and (assigned not in peers or rank<peers[assigned][0]):
+                        peers[assigned] = rank, fp, group[0]
+    if not selected:
+        raise ValueError(f'Select a single numbered pad on {ref} and ask again.')
+    issues, matches = [], []
+    for pin,target in requested:
+        group = footprints[ref].get(pin,[])
+        if len(group)!=1:
+            raise ValueError(f'{ref}.{pin} needs one identifiable pad. Check the pad numbers in KiCad.')
+        actual = route._net_assignment(group[0],codes)[0]
+        if actual and (not actual.isprintable() or not actual.isascii() or len(actual)>96):
+            raise ValueError(f'Inspect the full net label on {ref}.{pin} in KiCad.')
+        line = f'{ref}.{pin} · requested {target} · PCB {actual or "(unassigned)"}'
+        if actual in peers:
+            (_,other,number),fp,pad = peers[actual]
+            identity(fp)
+            identity(pad)
+            line += f' · also on {other}.{number}'
+        (matches if actual==target else issues).append(line)
+    count = len(issues)
+    title = (f'{count} of {len(requested)} differ. {issues[0]}' if issues else
+             f'All {len(matches)} requested pad labels match on {ref}.')
+    return (title+' PCB only. Check routing, schematic, mating face and voltages separately.',
+            issues+matches+['Shared net names do not prove routed connections or electrical compatibility.'])
+
+
 def _older_root_members(board, components, net, *, original, pages=False, flat_table=False):
     """KiCad 6 or 7 source versus 10 snapshot. Pure pad census, no rewrites or PCB authority."""
     from . import pcb_route_worker as route
@@ -2888,14 +2968,7 @@ def _older_root_members(board, components, net, *, original, pages=False, flat_t
     if board[:1]!=['kicad_pcb'] or single(board,'version')!=version or sx.children(board,'variant'):
         raise ValueError(UNAVAILABLE)
     codes = route._net_codes(board)
-    ids = Counter(sx.unquote(row[1]).lower() for row in route._walk(board)
-                  if len(row)==2 and row[0] in (key,other) and isinstance(row[1],str))
-    def identity(node):
-        uid = hierarchy.flat._uuid(single(node,key))
-        if sx.children(node,other) or not uuid.UUID(uid).int or ids[uid.lower()]!=1:
-            raise ValueError(UNAVAILABLE)
-        return uid
-
+    identity = _contact_identity(board, key, other)
     fps = sx.children(board,'footprint')
     paths = Counter(single(fp,'path').casefold() for fp in fps if sx.one(fp,'path'))
     seen, result = set(), {}

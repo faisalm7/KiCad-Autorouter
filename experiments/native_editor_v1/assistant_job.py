@@ -556,6 +556,9 @@ def _run(job, config, document, lane, worker_python, *, stock_cli):
         raise native_action.SelectionRefusal('Use a fresh local inspection to measure via distances.')
     parallel = native_intent.parallel_target(request['message'])
     spacing = parallel[0] if parallel else native_intent.spacing_target(request['message'])
+    contacts = native_intent.contact_target(request['message']) if config['editor']=='pcbnew' else None
+    if contacts is not None and not local_net_request(request):
+        raise ValueError('Check pad assignments in a fresh local inspection only.')
     length = native_intent.length_target(request['message'])
     dc = native_intent.dc_target(request['message'])
     minimum = native_intent.width_minimum(request['message'])
@@ -1246,10 +1249,13 @@ def _run(job, config, document, lane, worker_python, *, stock_cli):
                 else:
                     compare_snapshot = None
                 highlights = []
-                if via_peer is not None or spacing is not None or length is not None or dc is not None:
+                if contacts or via_peer is not None or spacing is not None or length is not None or dc is not None:
                     from .pcb_route_worker import named_spacing, named_length
                     net = decision['parameters']['net']
-                    if via_peer is not None:
+                    if contacts:
+                        from .signal_links import check_pcb_contacts
+                        summary, rows = check_pcb_contacts(tree, request['identity']['target'], net, contacts[1], contacts[3])
+                    elif via_peer is not None:
                         from .pcb_route_worker import named_via_distances
                         summary, rows = named_via_distances(tree, net, via_peer)
                     elif spacing is not None:
@@ -1301,7 +1307,7 @@ def _run(job, config, document, lane, worker_python, *, stock_cli):
                         decision['summary'] += '\n' + ' '.join(highlights)
                 elif highlights:
                     notes = ' '.join(highlights)
-                    if via_peer is not None or spacing is not None or length is not None or dc is not None:
+                    if contacts or via_peer is not None or spacing is not None or length is not None or dc is not None:
                         decision['summary'] += '\n' + notes
                     else:
                         decision['summary'] = notes + ' ' + decision['summary']

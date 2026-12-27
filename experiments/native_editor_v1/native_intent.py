@@ -2359,6 +2359,13 @@ def project_snapshot_question(message):
     return message in (SHEET_LINKS, ASSEMBLY_REVIEW, POSITION_SCOPE, POWER_REVIEW, FIRST_REVIEW) or bool(match and match[1] != 'selected')
 
 
+def contact_target(message):
+    if (isinstance(message, str) and message.lower().startswith(('check ', 'compare ', 'verify '))
+            and re.search(r'[0-9] *[=:]',message)):
+        from .wire_review import contact_requirement
+        return contact_requirement(message, pcb=True)
+
+
 def local_net_question(message):
     from .component_review import pullup_budget
     return (message in ('Inspect the selected net', BYPASS_REVIEW, FILL_REVIEW, VIA_EXCLUSIONS, *SNAPSHOT_QUESTIONS)
@@ -2366,7 +2373,7 @@ def local_net_question(message):
             or width_minimum(message) is not None or via_distance_target(message) is not None
             or spacing_target(message) is not None or parallel_target(message) is not None
             or length_target(message) is not None or dc_target(message) is not None
-            or pullup_budget(message) is not None)
+            or contact_target(message) is not None or pullup_budget(message) is not None)
 
 
 def receive(context, text, name, args, previous=None, *, inspect_net=None, local_net_read=False,

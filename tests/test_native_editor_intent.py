@@ -3082,6 +3082,39 @@ class ControlledAssistantJob(unittest.TestCase):
             self.step('inspect',message,snapshot=capture(6))
         self.assertFalse((self.jobs/f'{self.job_number:032x}'/'checked-result.json').exists())
 
+    def test_compare_pad_labels_on_this_component_in_the_current_board_only(self):
+        from tests.test_native_pcb_route_worker import series_board, uid
+        self.select_test_net()
+        self.operation, self.target = native.NET_INFO, uid(11)
+        msg = 'Check U1 against 1=/signal, 2=B'
+        raw = series_board().encode()
+        def answer(snapshot=raw, question=msg, target=None):
+            _, result = self.step('inspect', question, snapshot=snapshot,target=target)
+            self.assertEqual(result['metrics']['request_count'],0)
+            self.assertIsNone(result['decision']['command'])
+            self.assertFalse(result['decision']['requires_editor_approval'])
+            return result['decision']
+        a = answer()
+        self.assertIn('All 2 requested pad labels match',a['summary'])
+        self.assertIn('also on R3.1', a['facts'][0])
+        self.assertIn('1 of 2 differ',answer(question=msg.replace('signal','Signal'))['summary'])
+        self.assertIn('PCB X',answer(raw.replace(b'(net "B")',b'(net "X")',1))['summary'])
+        self.assertIn('labels match',answer(raw.replace(b'(pad "2"',b'(pad "40"',1),
+                                              'Verify U1 for pin 40:B')['summary'])
+        with self.assertRaisesRegex(ValueError, 'fresh local'):
+            self.step('prepare',msg,snapshot=raw)
+        for query in ('Check R3 against 1=/signal', msg+', 2=B', msg+' and move', msg+', 3=C'):
+            with self.subTest(query=query), self.assertRaises(ValueError):
+                answer(question=query)
+        for before,after in ((b'(version 20260206)',b'(version 20260206)(variants)'),
+                             (b'(pad "2"',b'(pad "1"'),(b'"U1"',b'"R3"'),
+                             (uid(12).encode(),uid(11).encode()),(b'(at 0 0)',b'(net_tie_pad_groups "1,2")')):
+            with self.subTest(change=before), self.assertRaises(ValueError):
+                answer(raw.replace(before,after,1))
+        for target in (uid(3),uid(31)):
+            with self.assertRaisesRegex(ValueError,'numbered pad'):
+                answer(target=target)
+
     def test_usb_question_uses_selected_section_without_guessing_a_pair_or_tolerance(self):
         from tests.test_native_pcb_route_worker import usb_board
         self.select_test_net()
