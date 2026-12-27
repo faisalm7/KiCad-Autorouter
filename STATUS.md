@@ -1,5 +1,7 @@
 # Current state
 
+[Pin destinations](evidence/native-compact-pin-list-001.json) · The controller pin list now names both CAN connector paths in replay. The saved pad check caught both swapped labels in a test copy and withheld comparison after a broken link. All 305 ERC item occurrences remained readable. Fresh exports and installation pending.
+
 [From sheet to board](evidence/native-board-and-sheet-readback-001.json) · Fresh worker checks trace U5 to J2 with all findings. The new U3 supply comparison showed three distinct saved pad labels in replay. AgentPad confirmed both 0.800 mm openings. The owned four-layer addition went from three gaps to none in preview while retaining the title, 12 tracks and three vias. Editor installation, interaction and Undo are outstanding.
 
 [Dense sheet reports](evidence/native-dense-erc-001.json) · The 286-warning controller sheet now fits. Pin tracing and a two-pair CAN check retained all 305 affected items in replay. A ground-pin warning on U3 is visible ahead of repeated off-grid findings. Fresh worker readings passed. Installation pending.

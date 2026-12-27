@@ -1,0 +1,27 @@
+{
+  "source": "da016cbc323cc3bd27321b986eac98cd0250ef9d",
+  "scope": "Replay of KiCad motor-controller netlist, sheet, saved PCB and ERC in the shared worker. No installation, model call, editor interaction or electrical conclusion.",
+  "pin_list": {
+    "CANL": "D4.1 J2.1 J4.1 J5.1",
+    "CANH": "D4.2 J2.2 J5.2 R7.2"
+  },
+  "authority": "Only explicit assigned peers. Caution on ambiguous, unpopulated and marked peers. Saved package labels only, no continuity claim. L1 missing project name still limits full comparison.",
+  "verified": {
+    "ERC_items": 305,
+    "warnings": 286,
+    "disabled": 4,
+    "details_bytes_before": 22522,
+    "details_bytes_after": 22493,
+    "observations": [
+      "U5 \u00b7 saved PCB labels match on 7 pads. Skipped 1 no-connect pin. Continuity unchecked.",
+      "Check U5.6, U5.7 \u00b7 saved PCB label differences on 2 of 7 pads. Skipped 1 no-connect pin. Continuity unchecked.",
+      "Open sheet only \u00b7 check the missing project name on L1. Choose Show findings."
+    ]
+  },
+  "controls": [
+    "Original saved board",
+    "Swap U5.6 and U5.7 labels in memory",
+    "Break package link in memory"
+  ],
+  "limitations": "Unverified in the pane. No unsaved PCB changes used."
+}
