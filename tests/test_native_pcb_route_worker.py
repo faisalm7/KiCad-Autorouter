@@ -321,6 +321,54 @@ class NativeRoutePolicy(unittest.TestCase):
         with self.assertRaises(ValueError):
             check({1:records[1],2:stroke((500000,3500000),(4000000,3500000),200000)})
 
+    def test_address_uses_both_bridge_shapes_and_real_domain_pins(self):
+        # The labels deliberately conflict with supply and strap names.
+        pins = ['west','east','out','clock','data','GND','VS','V','m','p']
+        names = ['A1','A0','~{ALERT}','SDA','SCL','VS','GND','VBUS','IN-','IN+']
+        kinds = ['input','input','output','bidirectional','input','power_in','power_in']+['input']*3
+        body = ''.join(f'(pad "{n}" smd rect(net "{net}")(pinfunction "{name}")(pintype "{kind}")'
+                       f'(uuid "{uid(n+10)}"))' for n,(net,name,kind) in enumerate(zip(pins,names,kinds),1))
+        start = ('(kicad_pcb(version 20260206)(layers(0 "F.Cu" signal)(2 "B.Cu" signal)(25 "Edge.Cuts" user))'
+                 f'(footprint "Chip"(uuid "{uid(10)}")(attr smd)(property "Reference" "IC31")'
+                 '(property "Manufacturer_Name" "Texas Instruments")(property "Manufacturer_Part_Number" "INA228AIDGSR")'
+                 '(property "Value" "INA228")'+body+')')
+
+        def link(i,near,far):
+            pads = ''.join(f'(pad "{n}" smd rect(at {n} 0)(size 0.6 1.5)(layers "F.Cu" "F.Mask")'
+                           f'(net "{net}")(pintype "passive")(uuid "{uid(i+n)}"))'
+                           for n,net in enumerate((near,far),1))
+            return (f'(footprint "Test"(property "Reference" "LK{i}")(uuid "{uid(i)}")(layer "F.Cu")(at {i} 9)'
+                    f'(net_tie_pad_groups "1,2"){pads}(fp_poly(pts(xy 1.2 -0.2)(xy 1.8 -0.2)(xy 1.8 0.2)(xy 1.2 0.2))'
+                    f'(stroke(width 0)(type solid))(fill yes)(layer "F.Cu")(uuid "{uid(i+3)}")))')
+        def select(text):
+            tree = sexpr.parse(text+')')
+            info = route.inspect_net(tree,uid(31),'west')
+            before = copy.deepcopy(tree)
+            highlights = []
+            facts = route.local_net_pad_findings(tree,info,selected_id=uid(31),highlights=highlights)
+            self.assertEqual(tree,before)
+            self.assertEqual(info['net'],'west')
+            self.assertEqual(highlights[:1],facts[:1])
+            self.assertEqual(highlights[1:], [x for x in facts if 'I²C address' in x])
+            return ' '.join(facts)
+        domains = ('VS','GND','clock','data')
+        for i,high in enumerate(domains):
+            for j,low in enumerate(domains):
+                text = select(start+link(30,'west',high)+link(40,'east',low))
+                self.assertIn(f'7-bit I²C address 0x4{"0123456789ABCDEF"[4*i+j]}',text)
+                self.assertEqual('100 ns' in text, 2 in (i,j))
+                self.assertIn('No continuity or bus check',text)
+        one = start+link(30,'west','VS')
+        second = link(40,'east','clock')
+        both = one+second
+        for broken in (one,one+second.replace('(fill yes)','(fill no)'),one+second.replace('1.8','1.6'),
+                       one+second.replace('clock','other'),both.replace('INA228AIDGSR','INA238AIDGSR'),
+                       both.replace('smd)','smd dnp)'),both.replace('pinfunction "A0"','pinfunction "A1"'),
+                       both.replace(uid(17),uid(18)),both.replace('net "data"','net "clock"'),
+                       both.replace('LK40','LK30'),both+link(50,'east','VS'),both+link(50,'VS','GND'),
+                       both+f'(footprint "Other"(uuid "{uid(55)}")(pad "1" smd rect(net "west")(uuid "{uid(56)}")(pintype "output")))'):
+            self.assertNotIn('I²C address',select(broken))
+
     def test_inspect_pad_follows_drawn_copper_without_merging_net_identities(self):
         def bar(i,x):
             pts = ' '.join(f'(xy {u+x} {v})' for u,v in [(0.25,-0.2),(0.75,-0.2),(0.75,0.2),(0.25,0.2)])

@@ -812,7 +812,7 @@ def _sense_limits(amps, mark, ina226, estimates, alerts):
 
 
 def _monitor_address(pins):
-    """INA226 and INA238, DGS. Both Table 6-2 definitions use this exact order."""
+    """INA226/238 DGS Table 6-2 and INA228 DGS Table 7-2 share this pin order."""
     choices = ('GND','VS','SDA','SCL')
     domains = [pins[k][0] for k in ('7','6','4','5')]
     straps = [pins[k][0] for k in ('1','2')]

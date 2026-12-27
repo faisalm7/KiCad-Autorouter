@@ -4207,7 +4207,7 @@ def _tie_neighbors(tree, fp, nets, codes):
 
 
 
-def _tie_bridges(tree, fp, selected, codes):
+def _tie_geometry(tree, fp, selected, codes):
     """Positive witnesses only. A KiCad tie group alone never proves contact.
 
     Work in footprint coordinates, as in fixed_net_tie. Pad angles on
@@ -4308,13 +4308,128 @@ def _tie_bridges(tree, fp, selected, codes):
         uid = pcb._value(item,'uuid')
         if not validation.UUID.fullmatch(uid) or not uuid.UUID(uid).int or counts[uid.casefold()]!=1:
             raise ValueError
+    return ref, face, focus, numbers, nets, pairs, counts
+
+
+def _address_links(tree, selected, nets, codes, counts):
+    """Interpret one pair of two-pad straps, never union nets in the PCB measurement."""
+    from .component_review import _monitor_address, _ohms
+    from autorouter.schematic_classes import _properties
+    if len(nets)!=2:
+        return []
+    feet = sexpr.children(tree,'footprint')
+    # Look for an identified part whose address pin actually touches the selected link.
+    matches = []
+    for fp in feet:
+        if not any(len(row)>=3 and row[2]=='"INA228AIDGSR"' for row in sexpr.children(fp,'property')):
+            continue
+        pads = sexpr.children(fp,'pad')
+        if any(sexpr.unquote(p[1]) in ('1','2') and _net_assignment(p,codes)[0] in nets.values() for p in pads):
+            matches.append((fp,pads))
+    if len(matches)!=1:
+        return []
+    chip,pads = matches[0]
+    identity = _properties(chip)
+    if (identity.get('Manufacturer_Part_Number')!='INA228AIDGSR'
+            or identity.get('Manufacturer_Name')!='Texas Instruments' or identity.get('Value')!='INA228'
+            or sexpr.one(chip,'attr')!=['attr','smd'] or sexpr.children(chip,'net_tie_pad_groups')
+            or len(pads)!=10):
+        return []
+    census = Counter(name.casefold() for f in feet for name in _inspection_references(f))
+
+    def checked_ref(fp):
+        ref, = _inspection_references(fp)
+        if (not re.fullmatch(r'[A-Za-z]{1,6}[0-9]{1,6}',ref) or census[ref.casefold()]!=1
+                or any(sexpr.children(fp,k) for k in ('dnp','variant'))):
+            raise ValueError
+        for obj in [fp,*sexpr.children(fp,'pad')]:
+            uid = pcb._value(obj,'uuid')
+            if not validation.UUID.fullmatch(uid) or not uuid.UUID(uid).int or counts[uid.casefold()]!=1:
+                raise ValueError
+        return ref
+
+    ref = checked_ref(chip)
+    functions = ('A1','A0','~{ALERT}','SDA','SCL','VS','GND','VBUS','IN-','IN+')
+    kinds = ('input','input','output','bidirectional','input','power_in','power_in','input','input','input')
+    pins = {sexpr.unquote(p[1]):p for p in pads}
+    assigned = {}
+    for i,(func,kind) in enumerate(zip(functions,kinds),1):
+        p = pins[str(i)]
+        if p[2]!='smd' or pcb._value(p,'pinfunction')!=func or pcb._value(p,'pintype')!=kind:
+            return []
+        assigned[str(i)] = _net_assignment(p,codes)[0]
+    domains = {assigned[n] for n in ('7','6','4','5')}
+    straps = {assigned['1'],assigned['2']}
+    if (len(domains|straps)!=6 or '' in domains|straps
+            or any(assigned[n] in straps for n in ('3','8','9','10'))):
+        return []
+    branches = defaultdict(list)
+    for fp in feet:
+        if fp is chip:
+            continue
+        terminals = sexpr.children(fp,'pad')
+        links = [_net_assignment(p,codes)[0] for p in terminals]
+        if sexpr.children(fp,'net_tie_pad_groups') and len(domains.intersection(links))>1:
+            return []
+        for p,name in zip(terminals,links):
+            if name in straps:
+                branches[name].append((fp,p,links))
+
+    # A strap may have a weak bias marking. Never predict its state after a cut.
+    mapping, labels, involved = {}, [], False
+    for number in ('1','2'):
+        near = assigned[number]
+        if not 1<=len(branches[near])<=2:
+            return []
+        for fp,p,links in branches[near]:
+            if (len(links)!=2 or len(domains.intersection(links))!=1
+                    or any(pcb._value(t,'pintype')!='passive' for t in sexpr.children(fp,'pad'))):
+                return []
+            far, = domains.intersection(links)
+            if not sexpr.children(fp,'net_tie_pad_groups'):
+                side = checked_ref(fp)
+                leg, = _resistor_branches([(fp,p,side+'.'+sexpr.unquote(p[1]))],codes,near)
+                if (far not in (assigned['7'],assigned['6']) or not leg[1] or (_ohms(leg[1]) or 0)<10000):
+                    return []
+                continue
+            if number in mapping:
+                return []
+            if fp is selected:
+                link, = _inspection_references(selected)
+                involved = True
+            else:
+                link = _tie_geometry(tree,fp,pcb._value(p,'uuid'),codes)[0]
+            mapping[number] = far
+            labels.append(link)
+    if not involved or len(mapping)!=2:
+        return []
+    decoded = _monitor_address({n:(name,) for n,name in (assigned|mapping).items()})
+    if not decoded:
+        return []
+    (_,_,address),(hi,lo) = decoded
+    condition = f'A1 → {hi} via {labels[0]}, A0 → {lo} via {labels[1]}'
+    rows = [f'{ref} · if {condition}, expect 7-bit I²C address 0x{address:02X}.',
+            'TI INA228 · Table 7-2. Verify fitted part, wiring and both uncut links. No continuity or bus check.']
+    if 'SDA' in (hi,lo):
+        rows.append('SDA strap · check the additional 100 ns hold time on the address MSB in the TI data sheet.')
+    return rows
+
+
+def _tie_bridges(tree, fp, selected, codes, highlights=None):
+    ref, face, focus, numbers, nets, pairs, counts = _tie_geometry(tree,fp,selected,codes)
+    try:
+        address = _address_links(tree,fp,nets,codes,counts)
+    except (ValueError, LookupError, TypeError, AttributeError, RecursionError):
+        address = []
     peers = [f'{ref}.{n} ({nets[n]})' for n in numbers if n!=focus]
     title = f'{ref}.{focus} · joined by drawn copper on {face} to ' + ' and '.join(peers) + '.'
     try:
         neighbors = _tie_neighbors(tree, fp, nets, codes)
     except (ValueError, LookupError, TypeError, AttributeError, RecursionError):
         neighbors = ['Check nearby pad assignments in KiCad.']
-    return [title, *[f'{ref}.{a} · {nets[a]} ↔ {ref}.{b} · {nets[b]}' for a,b in pairs],
+    if highlights is not None and address:
+        highlights.insert(0,address[0])
+    return [title, *address, *[f'{ref}.{a} · {nets[a]} ↔ {ref}.{b} · {nets[b]}' for a,b in pairs],
             'Filled copper overlaps both pad interiors in each pair. Net measurements stay separate. '
             'Check for cut links and solder changes on the actual assembly.', *neighbors]
 
@@ -4475,7 +4590,7 @@ def local_net_pad_findings(tree, reading, *, selected_id=None, sheet_context=Non
         for fp,pad,_ in pads:
             if sexpr.children(fp,'net_tie_pad_groups') and pcb._value(pad,'uuid')==selected_id:
                 try:
-                    tie = _tie_bridges(tree,fp,selected_id,codes)
+                    tie = _tie_bridges(tree,fp,selected_id,codes,highlights)
                 except (ValueError, IndexError, KeyError, AttributeError, TypeError):
                     tie = ['Net tie selected. Check the copper in KiCad. A pad group alone does not prove a bridge.']
                 findings[:0] = tie
