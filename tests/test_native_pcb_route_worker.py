@@ -126,6 +126,51 @@ class SeriesMeasurementTest(unittest.TestCase):
         self.assertEqual(review('D'),(summary,rows))
         self.assertEqual(sum('Narrowest gap' in row for row in rows),2)
 
+    def test_series_uses_both_legs_and_never_reinterprets_planar_limit(self):
+        stack = ('(setup(stackup(layer "F.Cu"(type "copper")(thickness 0.035))'
+                 '(layer "dielectric 1"(type "core")(thickness 1.5))'
+                 '(layer "B.Cu"(type "copper")(thickness 0.035))))')
+        def switch(n, x, y, net):
+            return f'(via(at {x} {y})(size 0.4)(drill 0.2)(layers "F.Cu" "B.Cu")(net "{net}")(uuid "{uid(n)}"))'
+        raw = series_board().replace(line(3,(0,0),(2,0)), (
+            line(3,(0,0),(0.5,0)) + line(7,(0.5,0),(1.5,0)).replace('F.Cu','B.Cu') +
+            line(8,(1.5,0),(2,0)) + switch(9,0.5,0,'/signal') + switch(51,1.5,0,'/signal')))
+        def check(text, ref=('R3','R4')):
+            summary, details = route.named_length(sexpr.parse(text), 'D', ref, 100000)
+            self.assertIn('Within limit · planar difference ≈ 0.100000000 mm', summary)
+            return summary, ' '.join(details)
+        for ref in (('R3','R4'), ('R4','R3')):
+            summary, details = check(raw[:-1]+stack+')', ref)
+            self.assertIn('Difference including layer travel ≈ 3.240 mm',summary)
+            self.assertIn('R3 · add 3.140 mm layer travel · ≈ 8.140 mm',details)
+            self.assertIn('R4 · add 0.000 mm layer travel · ≈ 4.900 mm',details)
+        for spec in ('', stack.replace('(thickness 1.5)',''), stack.replace('1.5','0')):
+            summary, details = check(raw[:-1]+spec+')')
+            self.assertIn('Layer travel unavailable', details)
+            self.assertNotIn('including layer travel', summary)
+        extra = raw.replace(line(5,(3,0),(6,0),'"C"'), (
+            line(5,(3,0),(4,0),'"C"') + line(52,(4,0),(5,0),'"C"').replace('F.Cu','B.Cu') +
+            line(53,(5,0),(6,0),'"C"') + switch(54,4,0,'C') + switch(55,5,0,'C')))
+        self.assertIn('Difference including layer travel ≈ 6.380 mm',check(extra[:-1]+stack+')')[0])
+
+    def test_terminal_stroke_crossing_center_counts_its_whole_copper_or_holds(self):
+        def read(x, extra=''):
+            raw = series_board().replace('(end 2 0)', f'(end {x} 0)')
+            return route.named_length(sexpr.parse(raw[:-1]+extra+')'), 'D', ('R3','R4'), 100000)
+        summary, details = read('2.000001')
+        self.assertIn('R3.1 ends under 0.001 mm off centre',str(details))
+        self.assertIn('Over limit · planar difference ≈ 0.100001000 mm',summary)
+        self.assertIn('0.180 mm', read(2.08)[0])
+        for tip, extra in [(2.1,''), (2.25,''), (2.4,''), (2.08,line(80,(2,0),(2,2))),
+                           (2.08,line(81,(2.08,0),(2.2,0))), (2.08,line(82,(1,1),(3,1)))]:
+            with self.subTest(tip=tip, extra=extra), self.assertRaises(route.REFUSE):
+                read(tip, extra)
+
+    def test_extra_tips_name_pads_without_claiming_a_disconnect(self):
+        raw = series_board()[:-1] + line(80,(1,0),(1,2)) + ')'
+        with self.assertRaisesRegex(route.REFUSE, r'R3\.1 and U1\.1.*4 track tips.*does not prove a gap'):
+            route.named_length(sexpr.parse(raw),'D',('R3','R4'),100000)
+
     def test_both_sections_and_distinct_component_ids(self):
         raw = series_board()
         def read(text, selected='D', pair=('R3','R4'), limit=100000):

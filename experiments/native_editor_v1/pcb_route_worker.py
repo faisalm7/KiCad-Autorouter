@@ -1729,6 +1729,22 @@ def _series_difference(pair, groups, readings, transitions, limit_nm, drawn, by_
                'Drawn tracks only. Excludes component interiors and vertical travel. Timing unverified.')
     if drawn:
         summary += ' Off-centre ends in Details.'
+    if any(count for count, _ in transitions.values()):
+        # Two separate chains per part. Include only verified layer changes
+        # on these four chains. The user's planar limit is never repurposed.
+        if all(height is not None for _, height in transitions.values()):
+            travelled = []
+            for ref, group, (planar, _) in zip(pair, groups, totals):
+                rise = sum(transitions[leg][1] for leg in group.values())
+                travelled.append(planar + rise)
+                rows.append(f'{ref} · add {_span_mm(rise)} layer travel · ≈ {_span_mm(planar + rise)} with vias')
+            delta = _span_mm(abs(travelled[0] - travelled[1]))
+            summary += f'\nDifference including layer travel ≈ {delta}. Planar check unchanged.'
+            rows.append('From the captured stack dimensions at the used layers. Excludes unused barrel, '
+                        'component interiors and pad travel. No delay or impedance model.')
+        else:
+            rows.append('Layer travel unavailable. Check the explicit stack dimensions, SMD endpoints '
+                        'and two landings per via. No board thickness assumed.')
     labels = []
     for ref, group in zip(pair, groups):
         ends = []
@@ -1872,7 +1888,7 @@ def _path_review(tree, selected, peer, limit_nm, selected_id, dc, *, parallel=Fa
             raise REFUSE(f'Check {peer}. Compare two unbranched, two-pad nets sharing at least one component.')
         split = next(iter(shared)), next(iter(endpoints-other)), next(iter(other-endpoints))
     drawn, transitions, strokes, layer_totals = set(), {}, {}, {}
-    spans = _layer_spans(tree, layers) if peer is not None else None
+    spans = _layer_spans(tree, layers) if peer is not None or series else None
     span = spans['F.Cu','B.Cu'] if spans else None
     def path(name):
         if not series and not distribution and not repeated and ((not split and packages(name) != endpoints) or len(by_net[name]) != 2):
@@ -1912,6 +1928,15 @@ def _path_review(tree, selected, peer, limit_nm, selected_id, dc, *, parallel=Fa
         _pad_paths(name, pcb._value(pads[0][1], 'uuid'), pads, lines, vias,
                    continuous=chain_reading, drawn_ends=offsets, rounded_ends=dc is None)
         if not chain_reading or _repeated_length(lines, measure):
+            if series and not vias:
+                # Count exact end coordinates only. Two ends can meet through
+                # a pad or a crossing without defining a single length.
+                ends = Counter((layer, point) for layer,p,q,_ in lines for point in (p,q))
+                tips = sum(n == 1 for n in ends.values())
+                if tips > 2:
+                    raise REFUSE(f'{name} needs one continuous route between {pads[0][2]} and {pads[1][2]}. '
+                                 f'{tips} track tips lack a shared endpoint. Check for extra branches and '
+                                 'contacts inside pads in KiCad. This alone does not prove a gap.')
             raise REFUSE(f'{name} needs one continuous route. Check branches, pad contacts and gaps in KiCad.')
         a,b,length,count = chain_reading[0]
         # Use bounds on the actual segment sum, not the rounded display.
@@ -2902,18 +2927,24 @@ def _pad_paths(net, selected, pads, lines, vias, arcs=(), *, continuous=None, me
         if (len(inside) == 2 and point in inside and not centers.intersection(inside)
                 and all(ends[side][p] == 1 for p in inside)):
             contacts.append((label, (side, inside[0]), (side, inside[1])))
-        if (len(inside) == 1 and point not in centers
-                and point not in ends[side] and not any(layer == side and _on_line(point, a, b)
-                                                        for layer, a, b, _ in lines)):
+        if len(inside) == 1 and point not in centers and point not in ends[side]:
             vertex = inside[0]
-            bend = (ends[side][vertex] == 2
-                    and _land_bend(pad, point, side, vertex, lines, arcs, centers))
-            if bend:
-                bends.add(label)
-            if bend or ends[side][vertex] == 1:
-                delta = measure.length_pm(point, vertex)
-                offsets[label] = _span_mm(delta) if delta >= 1_000_000 else 'under 0.001 mm'
-                point = vertex
+            # A stroke may run through the centre and end just past it.
+            # For a two-terminal drawn-length comparison use the real tip,
+            # never a snapped vertex or a jump through a land. Only one
+            # straight end with its whole cap inside the land is eligible.
+            passes = [(a,b) for layer,a,b,_ in lines if layer == side and _on_line(point,a,b)]
+            if not passes or (rounded_ends and drawn_ends is not None and len(pads) == 2 and not arcs
+                              and len(passes) == 1 and vertex in passes[0] and ends[side][vertex] == 1
+                              and _offset_terminal(pad,point,side,vertex,lines,centers,rounded=True)):
+                bend = (ends[side][vertex] == 2
+                        and _land_bend(pad, point, side, vertex, lines, arcs, centers))
+                if bend:
+                    bends.add(label)
+                if bend or ends[side][vertex] == 1:
+                    delta = measure.length_pm(point, vertex)
+                    offsets[label] = _span_mm(delta) if delta >= 1_000_000 else 'under 0.001 mm'
+                    point = vertex
         labels[label] = side, point
         if pcb._value(pad, 'uuid') == selected:
             source = label
