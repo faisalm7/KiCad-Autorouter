@@ -460,6 +460,17 @@ def routing_capacity_hold(board, command, *, custom_rules=False, open_count=None
         return 'Check pad and track net assignments in KiCad before routing. The net list here is ambiguous.'
     if hold := _inventory_hold(population,set(names),count):
         return hold
+    custom = [(fp,pad) for fp in footprints for pad in sx.children(fp,'pad') if pad[3:4]==['custom']]
+    if custom and (pours or command!=COMMANDS['selected_net']):
+        fp,pad = custom[0]
+        ref = route._footprint_reference(fp) or ''
+        pin = sx.unquote(pad[1])
+        example = (f'{ref}.{pin}' if re.fullmatch('[A-Za-z0-9_.+-]{1,20}',ref)
+                   and re.fullmatch('[A-Za-z0-9_+-]{1,16}',pin) else 'A footprint')
+        if pours:
+            return f'{example} has a custom pad. Auto-route cannot protect custom pads and copper pours together. Review in KiCad.'
+        return (f'{example} has a custom pad. To check a different net, select a pad on it and choose '
+                'Auto-route > Selected net on the front (F.Cu). Custom lands must remain obstacles.')
     if command==COMMANDS['all_missing'] and open_count is not None and open_count>MAX_GAPS:
         return (f'KiCad sees {open_count} missing pad connections. Auto-route can plan up to {MAX_GAPS} at once. '
                 'Select a pad and review just that net in Auto-route.')
@@ -823,6 +834,70 @@ def _locator_records(board):
     return result
 
 
+def _custom_records(board):
+    """Keep the entire protected shape, its owner and pose bound to the saved board."""
+    result = {}
+    for fp in sx.children(board, 'footprint'):
+        for pad in sx.children(fp, 'pad'):
+            if pad[3]!='custom' and not sx.children(pad,'primitives'):
+                continue
+            uid = route.pcb._value(pad,'uuid')
+            if uid in result or pad[3]!='custom':
+                raise REFUSE('Check repeated or ambiguous custom pads in KiCad.')
+            result[uid] = (route.pcb._value(fp,'uuid'),sx.one(fp,'layer'),sx.one(fp,'at'),sx.one(fp,'clearance'),pad)
+    return result
+
+
+def _custom_wall(fp, pad, half, gap):
+    """Enclose an unrelated polygonal copper primitive and its anchor at any pad rotation."""
+    try:
+        def fields(node, start, allowed):
+            keys = [v[0] for v in node[start:] if isinstance(v,list) and v]
+            if len(keys)!=len(node)-start or len(set(keys))!=len(keys) or not set(keys)<=allowed:
+                raise ValueError
+        fields(pad,4,{'at','size','layers','net','pinfunction','pintype','clearance','options','primitives','uuid'})
+        center = route._anchor_position(fp,pad)
+        at = sx.one(pad,'at')
+        if len(at)==4:
+            route._nm(at[3])
+        size = sx.one(pad,'size')
+        w,h = route._xy(size)
+        if (pad[2:4]!=['smd','custom'] or route.pcb._value(fp,'layer')!='F.Cu'
+                or len(size)!=3 or min(w,h)<=0 or sx.one(pad,'options') not in (
+                    ['options',['clearance','outline'],['anchor','rect']],
+                    ['options',['clearance','outline'],['anchor','circle']])):
+            raise ValueError
+        if sx.one(pad,'options')[2][1]=='circle' and w!=h:
+            raise ValueError
+        _, polygon = sx.one(pad,'primitives')
+        fields(polygon,1,{'pts','width','fill'})
+        stroke = route._nm(route.pcb._value(polygon,'width'))
+        points = sx.one(polygon,'pts')[1:]
+        if (polygon[0]!='gr_poly' or sx.one(polygon,'fill')!=['fill','yes'] or stroke<0
+                or not 3<=len(points)<=32 or not all(p[0]=='xy' and len(p)==3 for p in points)):
+            raise ValueError
+        ring = tuple(map(route._xy,points))
+        # A single ring may be notched. Reuse the courtyard intersection
+        # checks and enclose even the empty part of a notch as an obstacle.
+        from . import footprint_placement
+        footprint_placement._simple_contour(list(geo.edges(ring)))
+        if not geo.inside((0,0),ring):
+            raise ValueError
+        # The rounded-up diagonal bounds the anchor. A full stroke plus
+        # 1 µm also covers integer rotation and stroke rounding at vertices.
+        radius = max((isqrt(w*w+h*h)+2)//2, max(isqrt(x*x+y*y)+1 for x,y in ring)+stroke)+1000
+        for node in (fp,pad):
+            if sx.children(node,'clearance'):
+                gap = max(gap,route._nm(route.pcb._value(node,'clearance')))
+        extent = radius+gap+half
+        if max(map(abs,center))+extent>2_000_000_000:
+            raise ValueError
+        return center,radius,route._box(center,center,extent)
+    except (ValueError,IndexError,TypeError,AttributeError) as error:
+        raise REFUSE('The retained custom pad needs one simple filled polygon around its front anchor. '
+                     'Check its primitives and clearance in KiCad.') from error
+
+
 def _geometry(board, project, ctx, *, outline=None, outer=False):
     from . import footprint_placement as place
     side = ctx['layer']
@@ -883,10 +958,18 @@ def _geometry(board, project, ctx, *, outline=None, outer=False):
                 obstacles.append(Obstacle(box, uid, ''))
                 continue
             pad_layers = {sx.unquote(x) for x in sx.one(pad, 'layers', [])[1:]}
-            box = route._pad_obstacle(fp, pad, half, gap, hole, both_faces=True)
-            if box is None:
-                raise REFUSE('Auto-route needs centered pads with known dimensions, right-angle rotations and clearance.')
-            center = route._pad_position(fp, pad, both_faces=True)
+            if pad[3]=='custom':
+                if (outer or back or ctx.get('allow_vias') or ctx['scope']!='selected_net'
+                        or len(ctx['nets'])!=1 or not objects[uid].net or objects[uid].net in ctx['nets']):
+                    raise REFUSE('Keep custom pads on other nets. Select one ordinary net for front routing without vias.')
+                center,radius,box = _custom_wall(fp,pad,half,gap)
+            else:
+                box = route._pad_obstacle(fp, pad, half, gap, hole, both_faces=True)
+                if box is None or sx.children(pad,'primitives'):
+                    raise REFUSE('Auto-route needs centered pads with known dimensions, right-angle rotations and clearance.')
+                center = route._pad_position(fp, pad, both_faces=True)
+                w,h = route._xy(sx.one(pad, 'size'))
+                radius = (isqrt(w*w+h*h)+2)//2
             face = route.pcb._value(fp, 'layer')
             if pad[2] == 'smd':
                 allowed = {face, face[0] + '.Mask', face[0] + '.Paste'}
@@ -901,9 +984,7 @@ def _geometry(board, project, ctx, *, outline=None, outer=False):
                 if '*.Cu' not in pad_layers or len(drill) != 2 or route._nm(drill[1]) <= 0:
                     raise REFUSE('Routing needs ordinary plated holes with copper lands on both sides.')
                 lands = layers
-            w, h = route._xy(sx.one(pad, 'size'))
-            objects[uid] = replace(objects[uid], points=(center,), layers=lands,
-                                   pad_radius=(isqrt(w*w+h*h)+2)//2)
+            objects[uid] = replace(objects[uid], points=(center,), layers=lands, pad_radius=radius)
             if side in lands:
                 obstacles.append(Obstacle(box, uid, objects[uid].net))
     for via in vias:
@@ -2098,6 +2179,8 @@ def _front_barrier(board, project, ctx, outline, groups, objects):
              ' at Y=' + route._mm(u[1]) + ' mm' if u[1] == v[1] else '')
     label = net if re.fullmatch(r'/?[A-Za-z0-9_.+~-]{1,24}', net) else 'the open net'
     why = f'An F.Cu keepout{where} separates the pad centres on {label}.'
+    if _custom_records(board):
+        return why + ' Automatic layer changes cannot protect these custom pads. Review other layers in KiCad.'
     try:
         cls = project['net_settings']['classes'][0]
         mm = netclass._millimetres_to_nm
@@ -2521,6 +2604,8 @@ def check_route(job, project_files, board_name, captured, saved_pcb, request, *,
     if warning := transfer.routing_conflict(board, board_name, project_files):
         raise REFUSE(warning)
     _keep_original_areas(saved_board, board)
+    if _custom_records(saved_board)!=_custom_records(board):
+        raise REFUSE('A custom land or its footprint changed. Save and review it before routing.')
     if _locator_records(saved_board) != _locator_records(board):
         raise REFUSE('A mechanical hole or its footprint changed. Save and review the new placement before routing.')
     before = (sx.dump(board)+'\n').encode()

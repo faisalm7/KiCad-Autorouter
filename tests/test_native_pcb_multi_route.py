@@ -150,6 +150,72 @@ class CombinedRouteTest(unittest.TestCase):
     def geometry(self, ctx=None):
         return batch._geometry(self.board, self.project, self.ctx if ctx is None else ctx)
 
+    @staticmethod
+    def custom_land(shape):
+        shape[3]='custom'
+        shape.extend([sexpr.parse('(options (clearance outline) (anchor rect))'),
+                      sexpr.parse('(primitives (gr_poly (pts (xy -0.4 -0.4) (xy 0.4 -0.4)'
+                                  '(xy 0.4 2.2) (xy -0.4 2.2)) (width 0.01) (fill yes)))')])
+
+    def test_selected_front_never_uses_a_custom_land_as_a_terminal(self):
+        # The anchor and existing segment both miss B. The polygon itself
+        # extends across B, so using only the pad size would give a short.
+        self.board.append(sexpr.parse('(layers (0 "F.Cu" signal) (2 "B.Cu" signal) (25 "Edge.Cuts" user))'))
+        fp=sexpr.children(self.board,'footprint')[5]
+        shape=sexpr.one(fp,'pad')
+        self.custom_land(shape)
+        selected=dict(self.ctx, scope='selected_net', nets=['B'],selection=[uid(3)])
+        fp.append(['property','"Reference"','"J9"'])
+        original=deepcopy(self.board)
+        hold=batch.routing_capacity_hold
+        self.assertIn('J9.1 has a custom pad',hold(self.board,batch.COMMANDS['all_missing']))
+        self.assertIn('Selected net on the front',hold(self.board,None))
+        self.assertFalse(hold(self.board,batch.COMMANDS['selected_net']))
+        self.assertIn('copper pours',hold(self.board+[['zone']],batch.COMMANDS['selected_net']))
+        data=self.geometry(selected)
+        wall,=[w for w in data[3] if w.uid==uid(6)]
+        self.assertTrue(wall.blocks((2_000_000,6_000_000),(9_000_000,6_000_000)))
+        self.assertGreaterEqual(wall.box[3],6_510_000)
+        path, *_=batch._solve(data,selected,lambda:True)
+        self.assertGreater(len(path),1)
+        for line in path:
+            self.assertEqual(line['net'],'B')
+            self.assertFalse(wall.blocks(tuple(line['start']),tuple(line['end'])))
+        self.assertEqual(self.board,original)
+        for ctx in (self.ctx,dict(selected,nets=['Keep'],selection=[uid(5)]),
+                    dict(selected,allow_vias=True),dict(selected,layer='B.Cu')):
+            with self.assertRaisesRegex(batch.REFUSE,'custom pads'):
+                self.geometry(ctx)
+        with self.assertRaises(batch.REFUSE):
+            batch._solve(data,selected,lambda:False)
+        # One notched contour is still entirely inside the same wall.
+        test=deepcopy(shape)
+        pts=sexpr.one(sexpr.one(sexpr.one(test,'primitives'),'gr_poly'),'pts')
+        pts.extend([['xy','-0.4','1.5'],['xy','-0.2','1.5'],['xy','-0.2','1'],['xy','-0.4','1']])
+        self.assertEqual(batch._custom_wall(fp,test,100000,200000)[2],wall.box)
+        pts[1],pts[2] = pts[2],pts[1]
+        with self.assertRaises(batch.REFUSE):
+            batch._custom_wall(fp,test,100000,200000)
+        prior=batch._custom_records(deepcopy(self.board))
+        sexpr.one(shape,'at').append('73')
+        self.assertNotEqual(prior,batch._custom_records(self.board))
+        vertices = sexpr.one(sexpr.one(sexpr.one(shape,'primitives'),'gr_poly'),'pts')
+        vertices[1:] = reversed(vertices[1:])
+        self.assertEqual(batch._custom_wall(fp,shape,100000,200000)[2],wall.box)
+        fp.append(['clearance','0.8'])
+        self.assertEqual(batch._custom_wall(fp,shape,100000,200000)[2][3],wall.box[3]+600000)
+        shape.append(['clearance','0.9'])
+        self.assertEqual(batch._custom_wall(fp,shape,100000,200000)[2][3],wall.box[3]+700000)
+        text=sexpr.dump(shape)
+        for key,change in (('gr_poly','gr_arc'),('width 0.01','width -1'),('fill yes','fill no'),
+                           ('(xy -0.4 -0.4)','(xy 0.5 0.5)'),('(xy 0.4 2.2)','(xy 0.4 -0.4)'),
+                           ('(primitives','(primitives (gr_line)'),('pts','pts (arc)'),
+                           ('(layers','(offset 1 2)(layers'),('(layers','(drill 0.5)(layers'),
+                           ('(size','(padstack)(size'),('(uuid','(clearance 1)(uuid')):
+            self.assertIn(key,text)
+            with self.subTest(key=key), self.assertRaises(batch.REFUSE):
+                batch._custom_wall(fp,sexpr.parse(text.replace(key,change)),100000,200000)
+
     def test_unassigned_mechanical_slot_is_a_wall_and_never_a_terminal(self):
         fp=sexpr.children(self.board,'footprint')[0]
         original=deepcopy(self.board)
@@ -653,6 +719,13 @@ class CombinedRouteTest(unittest.TestCase):
 
         self.assertIn('Bridge selected front pads', notice(scope='selected_net',nets=['A'],selection=[uid(1)]))
         self.assertIsNone(notice(scope='selected_net',nets=['A'],selection=[uid(3)]))
+
+        self.custom_land(sexpr.one(sexpr.children(self.board,'footprint')[2],'pad'))
+        selected=dict(ctx,scope='selected_net',nets=['A'],selection=[uid(1)])
+        actual,_,capture,*_ = batch._geometry(self.board,self.project,selected,outline=outline)
+        hold = batch._front_barrier(self.board,self.project,selected,outline,capture,actual)
+        self.assertIn('custom pads',hold)
+        self.assertNotIn('Bridge',hold)
 
     def test_selected_bridge_leaves_other_airwires_and_enforces_two_distinct_holes(self):
         self.bridge_context()
