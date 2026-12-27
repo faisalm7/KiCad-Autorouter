@@ -1,0 +1,73 @@
+{
+  "case": "Earlier four-layer Breakout development design. Both proposals from native-paired-clearance-001. Retained stock geometry moved in memory, controlled pad groups, no design edits. The first layout remains the native target.",
+  "checks": "Two first-pass control errors preserved locally. Corrected the mistaken stackup edit and the overlap comparison on a prior stacked route. Independent review found a possible folded same-net arm, thickness changes and inner graphics. Use the physical arm checker and reject unsupported stacks, zones and graphics. 202 offline controls passed.",
+  "independent": "The first preview uses three new LINE pieces from the standing via to R3.1. Its retained front arm is 5.498528 mm, 10.406280 mm including the extension. The earlier pad-to-pad detour was 14.238528 mm. Check both remaining nets too. No speed, return-path or electrical claim.",
+  "measure": "Attempted paths before alternate proof. Check callback retained the original route. Seconds include controlled geometry and planner only. No delivery or acceptance.",
+  "pending": "macOS memory pressure 2 and load above eight. No new module build, native routing or GUI claim. Existing editor session and draft preserved. Independent KiCad reports and application tests required.",
+  "protocol": [
+    "c5894a8b0a96c6f14a15c8927be6dacd32f55b5555481e4fca8bd53a78b4c3e2",
+    "217adbd3860f28e24760b4211a319b976c9335e18aa1aded3d2f34248b923562"
+  ],
+  "question": "Can a verified existing via shorten the first proposed extension without another hole or a longer terminal path?",
+  "results": [
+    {
+      "after": {
+        "added_mm": 21.540544366138004,
+        "line_mm": 4.907752160002216,
+        "opens": 0,
+        "search": {
+          "search_paths": 5,
+          "visited": 561
+        },
+        "seconds": 0.09342758401180618,
+        "segments": 11
+      },
+      "before": {
+        "added_mm": 28.560392847121506,
+        "line_mm": 14.238528137423858,
+        "opens": 0,
+        "search": {
+          "search_paths": 6,
+          "visited": 561
+        },
+        "seconds": 0.10255583398975432,
+        "segments": 11
+      }
+    },
+    {
+      "after": {
+        "added_mm": 36.818920984545365,
+        "line_mm": 21.00852813742386,
+        "opens": 0,
+        "search": {
+          "search_paths": 10,
+          "visited": 1633
+        },
+        "seconds": 0.14684616698650643,
+        "segments": 14
+      },
+      "before": {
+        "added_mm": 36.818920984545365,
+        "line_mm": 21.00852813742386,
+        "opens": 0,
+        "search": {
+          "search_paths": 6,
+          "visited": 1633
+        },
+        "seconds": 0.09084474999690428,
+        "segments": 14
+      }
+    }
+  ],
+  "sheet": {
+    "inputs": "b8c3209f458f929903666d6890a25aacfd813888db320d3895d34d254ae01c07",
+    "result": "Replayed R4.1 drivers, R4.2 and both terminals on the earlier IMU export. Only R4.1 has declared U2.5 power output. Three inherited errors, one warning, four disabled checks. Static pane review only.",
+    "seconds": [
+      0.1198112079873681,
+      0.10470629102201201,
+      0.09273512501385994
+    ],
+    "source": "4dff57c4addfdb8be2756cefd34ffcb6c06c3410"
+  },
+  "source": "2dcbcf268c3ae67b5eeda27b8345113ed1269846"
+}

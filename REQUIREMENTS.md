@@ -1,5 +1,7 @@
 # Requirements and release gates
 
+[Retained barrel](evidence/native-four-layer-branch-001.json) · Require an unchanged full-span stack and drill, two unambiguous outer arms, no other copper on the inner layers of this net and no new holes. Reject unsupported shapes, planes, locked chains and ambiguous junctions. Keep the original checked route on optional geometry loss. Require fresh full-board validation for any delivered route.
+
 [From sheet to board](evidence/native-board-and-sheet-readback-001.json) · Check each marked contact against its own symbol, pin, footprint, pad and saved assignment. Keep whole-board holds. Retain every finding. For added parts, require the reviewed live baseline, checked pad ownership, explicit approval and native recovery.
 
 [Dense sheet reports](evidence/native-dense-erc-001.json) · Preserve each finding, item, position, comment, exclusion and disabled rule. Group only identical headings, distinguish IDs, retain the original report and refuse remaining overflow.

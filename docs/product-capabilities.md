@@ -1,5 +1,7 @@
 # Copperpath from design brief to delivery
 
+[Following a signal](../evidence/native-four-layer-branch-001.json) · Source change awaiting installation. Choose **Show a pin** on a schematic reading. “What drives it?” should follow the location just shown while leaving the selection intact. Changing the document, selection or report requires a fresh question. A declared output does not prove the part is driving the line.
+
 [What drives this pin?](../evidence/native-resistor-neighbors-001.json) · In development. On a small net with one verified resistor branch, check the other terminal in Show findings. A power output on that second net does not establish the logic level at the selected pin.
 
 [Place a pair between traces](../evidence/native-paired-clearance-001.json) · In development. For two movable packages with a pad distance limit, the search can shift both together when fixing one on the grid leaves too little room. Review the measured separation, routing space and assembly access before approval.

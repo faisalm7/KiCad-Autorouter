@@ -1,5 +1,7 @@
 # Current state
 
+[Pair extension and pin follow-up](evidence/native-four-layer-branch-001.json) · Search on two previously studied placements reduced the first alternate by 7.02 mm overall and left the second unchanged. An alternate still requires KiCad proof. The schematic now has source changes to distinguish a shown pin from the previous question. Compilation and normal installation remain pending.
+
 [Resistor neighbors](evidence/native-resistor-neighbors-001.json) · On the retained IMU export, three of five pin questions gained a separate far-side explanation. The other two stayed unchanged. No fresh editor run.
 
 [Adding two parts in a tight space](evidence/native-paired-clearance-001.json) · Found two alternatives after the original placement miss. First pad spacing 1.66 mm. Stock placement and routing on this request are pending.

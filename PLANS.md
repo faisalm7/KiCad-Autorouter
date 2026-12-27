@@ -8,6 +8,12 @@ The checked indicator repair and full preview framing passed. The first sensor s
 
 ## Active engineering priorities
 
+1. **Route the reviewed extension.** Use the first fixed [four-layer placement](evidence/native-four-layer-branch-001.json). Require separate placement and routing checks with the 12 tracks and three vias unchanged, three closed gaps and independent readback. Retain the initial path if the shorter connection does not verify.
+2. **Check continuity at the canvas.** Recompile both editor modules after the shown-pin correction. After the existing session closes, update the normal app. Show R4.1 from J1.3, check the driver and other terminal, then verify a changed report or selection cannot supply the answer.
+3. **Extend practical coverage.** Use the installed conversation and ordinary controls on unfamiliar circuitry and preserve the full route, manufacturing and saved-output checks below. Use explicit evidence for each additional engineering assumption.
+
+### Queued verification
+
 Confirm [resistor neighbors](evidence/native-resistor-neighbors-001.json) on the IMU with a fresh export. Ask what drives J1.3 and inspect R4.1. Preserve the original ERC, mismatch and distinction between direct drivers and the other net.
 
 Confirm [two additions between existing traces](evidence/native-paired-clearance-001.json) with stock transforms and native checks. Keep all tracks and vias, verify the two new footprints, examine remaining connections and measure the routed result separately.
@@ -22,7 +28,7 @@ Confirm the [conditional strap answer](evidence/native-monitor-straps-001.json) 
 
 **Now** · Keep the original goal active. Preserve edition 246 and the unsent Glasgow draft. Keep the full brief, circuit understanding, component selection, connectivity, placement, routing, review and manufacturing journey in scope. Keep moving through unblocked work after checkpoints. No new inference.
 
-1. **Close the native gap.** Both modules and linked tests passed. [Readback](evidence/native-board-and-sheet-readback-001.json) covers three fresh motor-controller questions, both AgentPad fill crossings and a four-layer addition through routed preview. Verify the marked supply comparison with fresh KiCad reports. Check [initial pin destinations](evidence/native-compact-pin-list-001.json) with fresh stock exports. Run the [shorter branch and multilayer questions](evidence/native-extension-and-layer-travel-001.json) under normal resource checks. Independently verify the returned saved preview and preserve either outcome. Keep the complete incumbent unless geometry and native checks pass. Install after the old session closes. Verify [cancelled review and revision](evidence/native-conversation-cancellation-001.json) in the pane. Confirm local recovery without sending or losing the draft.
+1. **Close the native gap.** Both modules and linked tests passed on an earlier source version. The shown-pin changes require updated binaries. [Readback](evidence/native-board-and-sheet-readback-001.json) covers three fresh motor-controller questions, both AgentPad fill crossings and a four-layer addition through routed preview. Verify the marked supply comparison with fresh KiCad reports. Check [initial pin destinations](evidence/native-compact-pin-list-001.json) with fresh stock exports. Run the [shorter branch and multilayer questions](evidence/native-extension-and-layer-travel-001.json) under normal resource checks. Independently verify the returned saved preview and preserve either outcome. Keep the complete incumbent unless geometry and native checks pass. Install after the old session closes. Verify [cancelled review and revision](evidence/native-conversation-cancellation-001.json) in the pane. Confirm local recovery without sending or losing the draft.
 
    Verify [routing capacity guidance](evidence/native-board-capacity-001.json) in the editor on a populated PCB. A capacity refusal must not offer a routing shortcut. Confirm the ordinary shortcut on a supported layout.
 
