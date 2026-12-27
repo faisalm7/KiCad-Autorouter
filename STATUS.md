@@ -1,5 +1,7 @@
 # Current state
 
+[Local package handoff](evidence/native-local-pad-records-001.json) · The worker matched 93 pad records on the previously studied power supply. It detected a missing shield pad and a changed drill in controlled copies. The installed update is pending.
+
 [Footprint decisions](evidence/native-blank-packages-001.json) · Check sheet now identifies confirmed blank package fields. The retained regulator drawing has eleven. The simulation source also needs project review. No physical assignment or installed claim.
 
 [Capacitor effects](evidence/native-capacitor-impact-001.json) · The source worker distinguishes a shared ground from a shared capacitor pair. A controlled plain-sheet review shows the nominal change for the listed group. Existing IMU findings remain.

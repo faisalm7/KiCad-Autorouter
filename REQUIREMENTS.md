@@ -1,5 +1,7 @@
 # Requirements and release gates
 
+[Local pad records](evidence/native-local-pad-records-001.json) · Count repeated and unnumbered pads in record comparisons. Only compare pin numbers across a unique project occurrence. Refuse stale project results.
+
 [Unassigned symbols](evidence/native-blank-packages-001.json) · A missing package hint requires agreement between the open drawing and its export. It cannot establish a package, board identity or a safe change.
 
 [Capacitor review](evidence/native-capacitor-impact-001.json) · Verify both contacts, markings, pin roles and population before comparing named parallel parts. Keep written limits and board approval separate.

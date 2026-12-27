@@ -1,0 +1,91 @@
+{
+  "baseline": "File and nickname presence only.",
+  "board": "deenqtt/usbc-pd-smart-psu",
+  "controls": "U4 drill change on one occurrence of 19 and removal of one J1 shield pad in memory. A separate duplicated symbol path held both J1 and J2. A changed board refused the controlled question. Source files rechecked.",
+  "independent": {
+    "correct": {
+      "J1": {
+        "numbers": 17,
+        "repeated": {
+          "S1": 4
+        }
+      },
+      "J2": {
+        "numbers": 4,
+        "repeated": {}
+      },
+      "U2": {
+        "numbers": 11,
+        "repeated": {
+          "11": 6
+        }
+      },
+      "U3": {
+        "numbers": 10,
+        "repeated": {}
+      },
+      "U4": {
+        "numbers": 19,
+        "repeated": {
+          "19": 7
+        }
+      }
+    },
+    "held": {
+      "joined": false,
+      "note": "Check differences before updating from a library. Compares front pad records including drills and repeated numbers. Formatting can differ. For matching footprints, compare linked symbol pin numbers once per number. UUID fields on pads, nets, functions and package suitability are unchecked.",
+      "rows": [
+        "Matching pad records \u00b7 93 across 8 placed footprints.",
+        "Matching numbers \u00b7 U2, U3, U4",
+        "Pin numbers unchecked \u00b7 J1, J2"
+      ],
+      "title": "Local pad comparison"
+    }
+  },
+  "library_review": {
+    "controls": {
+      "note": {
+        "joined": false,
+        "note": "Check differences before updating from a library. Compares front pad records including drills and repeated numbers. Formatting can differ. For matching footprints, compare linked symbol pin numbers once per number. UUID fields on pads, nets, functions and package suitability are unchecked.",
+        "rows": [
+          "J1 \u00b7 check pads S1 \u00b7 PCB 21, library 22 records",
+          "U4 \u00b7 check pads 19 \u00b7 PCB 34, library 34 records",
+          "Matching pad records \u00b7 37 across 6 placed footprints.",
+          "Matching numbers \u00b7 J2, U2, U3"
+        ],
+        "title": "Local pad differences \u00b7 2"
+      },
+      "wall_seconds": 0.3632
+    },
+    "files_sha256": {
+      ".kicad_pcb": "1bf8169f774860293794bb9384f890ce87de1ecb11ee63a6c7daa04cf184deb3",
+      ".kicad_sch": "e774856f22a346393d9ac4cce60a2473e6aa75698e1caad571e9a30c79571c63"
+    },
+    "placements": {
+      "FID1": 1,
+      "FID2": 1,
+      "FID3": 1,
+      "J1": 22,
+      "J2": 4,
+      "U2": 20,
+      "U3": 10,
+      "U4": 34
+    },
+    "stock": {
+      "note": {
+        "joined": false,
+        "note": "Check differences before updating from a library. Compares front pad records including drills and repeated numbers. Formatting can differ. For matching footprints, compare linked symbol pin numbers once per number. UUID fields on pads, nets, functions and package suitability are unchecked.",
+        "rows": [
+          "Matching pad records \u00b7 93 across 8 placed footprints.",
+          "Matching numbers \u00b7 J1, J2, U2, U3, U4"
+        ],
+        "title": "Local pad comparison"
+      },
+      "wall_seconds": 0.7401
+    }
+  },
+  "limits": "Compare cardinal front pad records, ignoring pad UUIDs and electrical bindings. Check distinct linked pin numbers once each for matching eligible packages. No geometry equivalence beyond records, pad functions, symbol compatibility, operation, fabrication, stock library or installed claims.",
+  "revision": "e84bf5858e8b63d67b22b91e788fdaebde074c61",
+  "scope": "Worker and controlled saved-map question. Previously studied USB-C Power Delivery supply. Read-only. No new model or native calls. Controlled tool identities for the dispatcher. Wall times are library_review only.",
+  "source": "47d5aca8d53eb21f35af84d277636a23110b3161"
+}

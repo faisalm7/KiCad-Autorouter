@@ -224,6 +224,8 @@ Development · Select a plain Device:C on an editable sheet and ask “Set this 
 
 **Before sharing a project** · Choose a design → Map sheet signals. Type “Check libraries” and choose Ask about this sheet. The [local check](../evidence/native-library-readiness-001.json) lists missing files beside affected parts and flags names without a project table entry. Rerun after changing files. It covers assigned footprint names and one local symbol library on a closed, single-sheet board. Include project tables and custom rules. Check global libraries, 3D models and pad geometry in KiCad separately.
 
+[Check local land patterns](../evidence/native-local-pad-records-001.json) · In development. Check libraries compares front-side pad records, including repeated thermal pads and drill changes. It also compares linked schematic pin numbers where possible. Examine differences in KiCad before updating from a library. A board-specific change may be intentional. Confirm electrical function, package dimensions and manufacturer documentation separately.
+
 [Drawing and hierarchy walkthrough](../evidence/native-drawing-installed-001.json) · The installed chooser can trace the schematic connection through individual passive parts, even before assigning packages. The open editor can highlight a particular endpoint. This answers a wiring question only. Fitting, circuit function and PCB routing need other checks.
 
 ## Where a wire goes · development
