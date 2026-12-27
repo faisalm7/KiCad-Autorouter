@@ -1,0 +1,43 @@
+{
+  "cases": {
+    "JP1": {
+      "address": [],
+      "pads": 2,
+      "seconds": 0.0811357920174487
+    },
+    "JP2": {
+      "address": [],
+      "pads": 2,
+      "seconds": 0.020556375005980954
+    },
+    "JP3": {
+      "address": [],
+      "pads": 2,
+      "seconds": 0.019971500005340204
+    },
+    "JP5": {
+      "address": [
+        "U2 \u00b7 if A1 \u2192 GND via JP6, A0 \u2192 GND via JP5, expect 7-bit I\u00b2C address 0x40."
+      ],
+      "pads": 8,
+      "seconds": 0.02976533301989548
+    },
+    "JP6": {
+      "address": [
+        "U2 \u00b7 if A1 \u2192 GND via JP6, A0 \u2192 GND via JP5, expect 7-bit I\u00b2C address 0x40."
+      ],
+      "pads": 8,
+      "seconds": 0.028605833009351045
+    }
+  },
+  "checks": "All five earlier contact and neighbor reports retained. Verified direct pad counts and file hash. Offline controls cover the 16 strap states, misleading labels, additional loads, damaged bridges, ambiguous labels and pin changes. The first extra-output fixture lacked required identities and was corrected.",
+  "commit": "c30220b6121de4f62711144e66834b07b4a5d8d1",
+  "limits": "Conditional on matching fitted device, intact wiring, bias and actual links. Does not measure bus behavior, physical continuity, part identity or other responders.",
+  "method": "Select the first pad of each tie with inspect_net and call local_net_pad_findings. Record elapsed seconds for those two calls. No electrical inference from the ground net name.",
+  "reference": "https://www.ti.com/lit/ds/symlink/ina228.pdf#page=19",
+  "scope": "c74bdcee45ffe83ce84df6a9e20b2f341b231708cbe3df7f26a94a972061f93b",
+  "source": "4bb75d03624b246d78c3fa6a56923357456bc25b7af910122d060379a078f394",
+  "stage": "Development source replay on the previously exposed SparkFun INA2XX. No new board, native editor, model or assembly qualification.",
+  "task": "Can Copperpath derive a conditional address from the actual two copper links on an exposed board? Check every existing jumper by selecting its lowest numbered pad on the pinned, unchanged INA2XX. Expect JP5 and JP6 only, 0x40 (7-bit) conditional on the mapped part and intact links. Require pin evidence, conditional phrasing, independent net counts, two geometric bridge witnesses, and no changes. Suppress inference on uncertain identity, domain aliases, open or ambiguous connections or extra loads. Verify changed labels and table order with synthetic controls. No assembly or bus scan claim. One source replay, one prepared native inspection per link under existing limits.",
+  "worker": "a2d957f0db0954bd930621ddaf4168b65f6977e5ebe2100ee7e080a0de046eaa"
+}

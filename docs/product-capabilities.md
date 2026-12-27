@@ -1,5 +1,7 @@
 # Copperpath from design brief to delivery
 
+[Check an address strap](../evidence/native-monitor-straps-001.json) · In development. Select a jumper pad and inspect the net. For a PCB marked with the reviewed TI INA228AIDGSR mapping, two intact two-pad bridges can explain the seven-bit address. Verify the part and links before using that address. Cutting a link requires a fresh electrical review.
+
 [Follow a connection](../evidence/native-connector-and-jumper-traces-001.json) · In development. Use **Check sheet** and **Show findings** for generic header contacts on nets with power errors. Ask about a pin and then “What drives it?” A saved label is checked again where supported. In the PCB, select a jumper pad and inspect the net. Look for the drawn copper pairs and nearby markings. Only simple rectangular two- and three-pad footprints qualify. Check physical links separately.
 
 [Voltage drop across layers](../evidence/native-layer-current-and-custom-copper-001.json) · In development. Select a track or pad on a two-pad net. Ask “Estimate DC drop at 0.2 A and 0.5 mOhm/sq” with your own current and sheet resistance. For a supported path through vias, compare each layer in the findings. The result excludes the vias. You still need the barrel resistances and return path. Unrelated front custom polygon pads can also be reserved as obstacles during selected-net search. Native verification is pending.

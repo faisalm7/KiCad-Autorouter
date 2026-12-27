@@ -8,6 +8,8 @@ The checked indicator repair and full preview framing passed. The first sensor s
 
 ## Active engineering priorities
 
+Confirm the [conditional strap answer](evidence/native-monitor-straps-001.json) in the native selected-net display after installation. Require both links, the condition and original net identity. Retain independent routing and editor checks below.
+
 **Now** · Keep the original goal active. Preserve edition 246 and the unsent Glasgow draft. Keep the full brief, circuit understanding, component selection, connectivity, placement, routing, review and manufacturing journey in scope. Keep moving through unblocked work after checkpoints. No new inference.
 
 1. **Close the native gap.** Both modules and linked tests passed. [Readback](evidence/native-board-and-sheet-readback-001.json) covers three fresh motor-controller questions, both AgentPad fill crossings and a four-layer addition through routed preview. Verify the marked supply comparison with fresh KiCad reports. Check [initial pin destinations](evidence/native-compact-pin-list-001.json) with fresh stock exports. Run the [shorter branch and multilayer questions](evidence/native-extension-and-layer-travel-001.json) under normal resource checks. Independently verify the returned saved preview and preserve either outcome. Keep the complete incumbent unless geometry and native checks pass. Install after the old session closes. Verify [cancelled review and revision](evidence/native-conversation-cancellation-001.json) in the pane. Confirm local recovery without sending or losing the draft.
