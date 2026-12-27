@@ -385,6 +385,7 @@ int main()
     for( const std::string text : { "Is C14.1 within 2 mm of U9.20?",
                                     "Check placement: keep C2.1 within 1 mm of U1.3 and keep C3.2 within 2 mm of U1.4" } )
         assert( IsPcbNetInspectionRequest( text ) && ProjectSnapshotQuestion( text ) && SnapshotQuestion( text ) == text );
+    assert( PlacementObservation( "Check one 100 nF per VDD pin on U9 within 2.4 mm" ) );
     assert( !PlacementObservation( "Keep C2.1 within 1 mm of U1.3" ) );
     assert( ProjectSnapshotQuestion( "Which parts are excluded from pick and place?" ) );
     assert( ProjectSnapshotQuestion( "What should I check before ordering parts?" ) );

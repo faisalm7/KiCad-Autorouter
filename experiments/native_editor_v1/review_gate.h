@@ -793,7 +793,8 @@ inline bool PlacementObservation( const std::string& request )
 {
     if( request.size() > 128 ) return false;
     const auto phrase = LocalRequestPhrase( request );
-    if( phrase.starts_with( "check placement: " ) ) return true;
+    if( phrase.starts_with( "check placement: " )
+        || ( phrase.starts_with( "check one " ) && phrase.find( " per " ) != phrase.npos ) ) return true;
     static const std::regex distance( "is (?:pad )?[a-z]{1,12}[0-9]{1,9}[.][0-9]{1,9} within .+" );
     return std::regex_match( phrase, distance );
 }

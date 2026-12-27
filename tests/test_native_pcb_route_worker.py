@@ -292,6 +292,21 @@ class NativeRoutePolicy(unittest.TestCase):
                 route._pad_interior(pad, (0, 0))
 
 
+    def test_distinct_capacitors_cannot_double_count_one_nearby_part(self):
+        # Greedy nearest-first would strand D. A complete pairing exists.
+        dist = {'A':{'x':1,'y':4},'B':{'x':3,'z':6},'D':{'x':1,'z':10}}
+        match,pins,caps = route._distinct_contacts(dist,9)
+        self.assertEqual((match,pins,caps),({'A':'y','B':'z','D':'x'},[],[]))
+        match,pins,caps = route._distinct_contacts(dist,4)
+        self.assertEqual(len(match),2)
+        self.assertEqual((pins,caps),(['B','D'],['x']))
+        # The first full matching is not necessarily the best worst span.
+        match,_,_ = route._distinct_contacts({'A':{'x':1,'y':2},'B':{'y':1,'x':3}},4)
+        self.assertEqual(match,{'A':'x','B':'y'})
+        for oversized in ({str(i):{} for i in range(33)}, {'A':{i:1 for i in range(65)}}):
+            with self.assertRaises(ValueError):
+                route._distinct_contacts(oversized,1)
+
     def test_bypass_advice_needs_two_actual_board_nodes_and_a_unique_selected_pin(self):
         header = '(kicad_pcb(version 20260206)(layers(0 "F.Cu" signal)(2 "B.Cu" signal)(25 "Edge.Cuts" user))'
         def part(ref,n,at,value,supply,ground):

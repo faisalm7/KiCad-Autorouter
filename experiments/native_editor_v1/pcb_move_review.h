@@ -6391,6 +6391,8 @@ private:
                                  : dispatched.at( "message" ).get_ref<const std::string&>().starts_with( "Check direct paths within " ) ? wxS( "Direct path lengths" )
                                  : dispatched.at( "message" ).get_ref<const std::string&>().starts_with( "Check length within " ) ? wxS( "Planar length check" )
                                  : comparingWidth ? wxS( "Drawn widths · your minimum" )
+                                 : PlacementObservation( message ) && LocalRequestPhrase( message ).starts_with( "check one " )
+                                 ? ( liveDistances ? wxS( "Capacitor spacing · open PCB" ) : wxS( "Capacitor spacing · saved PCB" ) )
                                  : liveDistances ? wxS( "Pad distances · open PCB" )
                                  : PlacementObservation( message ) ? wxS( "Pad distances · saved PCB" )
                                  : ContactQuestion( message ) ? wxS( "Pad assignments · PCB only" )

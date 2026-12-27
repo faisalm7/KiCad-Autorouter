@@ -3192,6 +3192,45 @@ class ControlledAssistantJob(unittest.TestCase):
             self.step('inspect',message,snapshot=capture(6))
         self.assertFalse((self.jobs/f'{self.job_number:032x}'/'checked-result.json').exists())
 
+    def test_distinct_front_capacitors_use_the_measured_board_without_edit_authority(self):
+        from tests.test_native_pcb_route_worker import uid
+        self.select_test_net()
+        self.operation,self.target,self.reference = native.LIVE_DISTANCES,'',''
+        def pad(n,p,x,y,net,kind,role):
+            return (f'(pad "{p}" smd rect(size 0.4 0.4)(at {x} {y})(layers "F.Cu")(net "{net}")'
+                    f'(pinfunction "{role}")(pintype "{kind}")(uuid "{uid(n)}"))')
+        def part(ref,n,x,mark,pads):
+            return (f'(footprint "Example:Test"(uuid "{uid(n)}")(layer "F.Cu")(at {x} 0)(attr smd)'
+                    f'(property "Reference" "{ref}")(property "Value" "{mark}"){pads})')
+        def cap(ref,n,x):
+            return part(ref,n,x,'100n',pad(n+1,1,0,0,'P','passive','')+pad(n+2,2,0,2,'R','passive',''))
+        raw = ('(kicad_pcb(version 20260206)(layers(0 "F.Cu" signal)(2 "B.Cu" signal)(25 "Edge.Cuts" user))'
+               +part('U2',1,0,'Example',pad(2,1,0,0,'P','power_in','VDD')+pad(3,2,2,0,'P','power_in','VDD')
+                     +pad(4,3,0,2,'R','power_in','VSS')) + cap('C1',10,1)+cap('C2',20,-2)+')')
+        (self.root/'unused-engineering-lane').touch(mode=0o600)
+        msg = 'Check one 100 nF per VDD pin on U2 within 2 mm'
+        def ask(text=msg,board=raw):
+            with patch.object(assistant_job.resources,'measure',return_value=dict(passed=True)):
+                _,r=self.step('inspect',text,snapshot=board.encode())
+            self.assertEqual(r['metrics']['request_count'],0)
+            self.assertIsNone(r['decision']['command'])
+            self.assertFalse(r['decision']['requires_editor_approval'])
+            return r['decision']
+        self.assertIn('2 of 2',ask()['summary'])
+        self.assertIn('compete',ask(msg.replace('2 mm','1 mm'))['summary'])
+        self.assertIn('1 of 2',ask(board=raw.replace('(at -2 0)','(at -2.000001 0)'))['summary'])
+        self.assertIn('0 of 2',ask(board=raw.replace('(net "R")(pinfunction "")','(net "Else")(pinfunction "")'))['summary'])
+        self.assertIn('0 of 2',ask(board=raw.replace('(attr smd)(property "Reference" "C','(attr smd dnp)(property "Reference" "C'))['summary'])
+        for bad in (raw.replace(uid(21),uid(11)),raw.replace('(net "P")','(net "X")',1),
+                    raw.replace('power_in','passive',1),raw.replace('"VSS"','"RF"')):
+            with self.assertRaises(ValueError):
+                ask(board=bad)
+        for question in (msg+' then apply','Do not '+msg,msg.replace('nF','mF'),msg.replace('2 mm','0 mm')):
+            self.assertFalse(native.project_snapshot_question(question))
+        self.operation=native.SNAPSHOT_REVIEW
+        self.config.update(signal_snapshot=None,net_reading_only=True)
+        self.assertIn('U2.1 to C2.1',str(ask()['facts']))
+
     def test_existing_layout_limits_measure_only_the_named_pads_in_this_capture(self):
         from tests.test_native_pcb_route_worker import series_board,uid
         self.select_test_net()

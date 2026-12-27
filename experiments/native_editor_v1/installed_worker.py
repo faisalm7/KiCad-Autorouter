@@ -48,6 +48,8 @@ def inspection_guidance(request, fallback):
     identity = request.get('identity') if isinstance(request, dict) else None
     if isinstance(identity, dict) and identity.get('operation') in (native_intent.LIVE_DISTANCES, native_intent.SNAPSHOT_REVIEW):
         text = request.get('message')
+        if isinstance(text, str) and 'check one ' in text.lower():
+            return 'Try “Check one 100 nF per VDD pin on U9 within 2 mm” using your own values. Specify pF, nF or uF.'
         if isinstance(text, str) and ('check placement' in text.lower() or ' within ' in text.lower()):
             return 'Ask “Is C2.1 within 2 mm of U1.3?” with your own pad numbers. Request moves separately.'
     return fallback
@@ -67,7 +69,7 @@ def local_net_request(request):
                   and native_intent.local_net_question(request['message']))
                  or (request['identity']['operation'] == native_intent.LIVE_DISTANCES
                      and request['identity']['target'] == request['identity']['reference'] == ''
-                     and native_intent.placement_check(request['message']) is not None)
+                     and native_intent.placement_observation(request['message']))
                  or (request['identity']['operation'] == native_intent.SNAPSHOT_REVIEW
                      and request['identity']['target'] == request['identity']['reference'] == ''
                      and native_intent.project_snapshot_question(request['message']))))

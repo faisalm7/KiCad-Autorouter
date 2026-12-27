@@ -3487,7 +3487,122 @@ def _vcap_notes(props, package, codes, value):
             'Inspect the actual connection and filtering in KiCad before deciding on any change.']
 
 
-def _supply_pair(tree, pads, codes, selected_id, net, *, explain=False):
+def _distinct_contacts(distances, maximum):
+    """Maximum distinct coverage, then smallest worst span. No total-length objective."""
+    if not 1 <= len(distances) <= 32 or len(set().union(*distances.values())) > 64:
+        raise ValueError('Check up to 32 power pins and 64 matching capacitors at a time.')
+    # A pin may displace an earlier choice only if that pin can be rematched.
+    links = {p:sorted((d,c) for c,d in row.items() if d<=maximum) for p,row in distances.items()}
+    def assign(bound):
+        owners = {}
+        def augment(pin, seen):
+            for d, cap in links[pin]:
+                if d > bound:
+                    break
+                if cap in seen:
+                    continue
+                seen.add(cap)
+                if cap not in owners or augment(owners[cap], seen):
+                    owners[cap] = pin
+                    return True
+            return False
+        for pin in sorted(links, key=lambda p:(len(links[p]),p)):
+            augment(pin,set())
+        return {p:c for c,p in owners.items()}
+    result = assign(maximum)
+    if result:
+        costs = sorted({d for row in links.values() for d,_ in row})
+        lo, hi = 0, len(costs)-1
+        while lo < hi:
+            mid = (lo+hi)//2
+            other = assign(costs[mid])
+            if len(other) == len(result):
+                result, hi = other, mid
+            else:
+                lo = mid+1
+        result = assign(costs[lo])
+    # Explain why assigning a different eligible part cannot close a deficit.
+    # Use the full requested radius here, not the smaller optimized radius.
+    deficient = set(links) - result.keys()
+    reachable = set()
+    while deficient:
+        reachable = {c for p in deficient for _,c in links[p]}
+        new = {p for p,c in result.items() if c in reachable} - deficient
+        if not new:
+            break
+        deficient.update(new)
+    return result, sorted(deficient), sorted(reachable)
+
+
+def _bank_rows(sources, caps, ref, role, mark, limit, net, other):
+    from .component_review import picofarads
+    requested = picofarads(mark)
+    if not requested or not isinstance(limit,int) or limit <= 0:
+        raise ValueError('Give a positive capacitor value and distance limit.')
+    targets = {start:point for _,start,point,_,_,value in caps if picofarads(value)==requested}
+    distances = {pin:{c:(x-u)**2+(y-v)**2 for c,(u,v) in targets.items()} for pin,(x,y) in sources}
+    match, held, choices = _distinct_contacts(distances,limit**2)
+    def mm(square):
+        return _mm((isqrt(4*square)+1)//2)
+    title = f'{ref} · {len(match)} of {len(sources)} {role} pins can pair with distinct {mark} parts within {_mm(limit)} mm.'
+    rows = [f'{net} to {other} · {len(targets)} eligible front capacitor markings. '
+            'Board geometry only. No assigned function, fitted value, routed path or electrical performance verified.']
+    if held:
+        if choices:
+            title += f' {len(held)} pins compete for {len(choices)} eligible parts.'
+        elif not targets:
+            title += ' No eligible front capacitor markings across these nets.'
+        else:
+            if len(held) > 1:
+                title += f' {len(held)} pins are out of range.'
+        if targets:
+            for pin in held:
+                d, cap = min((d,c) for c,d in distances[pin].items())
+                if d > limit**2:
+                    floor = isqrt(d)
+                    distance = 'more than ' + _mm(limit) if floor == limit else mm(d)
+                    text = f'{pin} · nearest {cap} is {distance} mm away.'
+                    if len(held) == 1:
+                        title += ' ' + text
+                    rows.append(text)
+        if choices:
+            rows.append('Check ' + ', '.join(held) + '. Eligible contacts in range · ' + ', '.join(choices) + '.')
+    if match:
+        worst = max(distances[p][c] for p,c in match.items())
+        rows.append(f'One possible pairing · smallest worst span for this coverage {mm(worst)} mm. '
+                    'Distances are between supply pad centres, rounded to the nearest nm.')
+        rows.extend(f'{p} to {c} · {mm(distances[p][c])} mm'
+                    for p,c in sorted(match.items(), key=lambda item:(-distances[item[0]][item[1]],item)))
+    rows.append('Check schematic grouping, return paths and the device requirements before moving parts. Nothing changed.')
+    return title,rows
+
+
+def distinct_bypass(tree, ref, role, mark, limit):
+    """Read a literal per-pin requirement from the PCB, without assigning a circuit role."""
+    if tree[:1] != ['kicad_pcb'] or role not in ('VDD','VCC'):
+        raise ValueError('Name the VDD or VCC pins of one device.')
+    parts = [fp for fp in sexpr.children(tree,'footprint') if _footprint_reference(fp)==ref]
+    if len(parts)!=1 or sexpr.children(tree,'variants'):
+        raise ValueError(f'Check {ref} on a single board without assembly variants.')
+    supplies = [p for p in sexpr.children(parts[0],'pad') if pcb._value(p,'pinfunction')==role]
+    if not 1<=len(supplies)<=32:
+        raise ValueError(f'Check the declared {role} function on {ref}. Choose one to 32 pins.')
+    codes = _net_codes(tree)
+    net = _net_assignment(supplies[0],codes)[0]
+    if (not net or not net.isprintable() or len(net)>64 or
+            any(_net_assignment(p,codes)[0]!=net or pcb._value(p,'pintype')!='power_in' for p in supplies)):
+        raise ValueError(f'Check all {ref} {role} pins. They must be power inputs on one shared net.')
+    pads = [(fp,p,_footprint_reference(fp)+'.'+sexpr.unquote(p[1]))
+            for fp in sexpr.children(tree,'footprint') for p in sexpr.children(fp,'pad')
+            if _net_assignment(p,codes)[0]==net and _footprint_reference(fp)]
+    answer = _supply_pair(tree,pads,codes,pcb._value(supplies[0],'uuid'),net,
+                          assignment=(supplies, ref, role, mark, limit))
+    if not answer:
+        raise ValueError(f'Check {ref} and its GND or VSS pins. Use one shared return and unique front SMD pads.')
+    return answer
+
+
+def _supply_pair(tree, pads, codes, selected_id, net, *, explain=False, assignment=None):
     """Locate a local two-pad capacitor candidate from the actual board, even without a sheet."""
     from . import component_review as measure, pcb_multi_route as multi, signal_links
     selected = [(fp,pad) for fp,pad,_ in pads if pcb._value(pad,'uuid') == selected_id]
@@ -3573,6 +3688,11 @@ def _supply_pair(tree, pads, codes, selected_id, net, *, explain=False):
         start,c = anchor(fp,leg)
         end,d = anchor(fp,peer)
         caps.append((measure.length_pm(a,c), start, c, end, d, cap['value']))
+    if assignment:
+        supplies, ref, role, mark, limit = assignment
+        if types == {'power_out'}:
+            raise ValueError('Check the return pin declared as a power output before comparing capacitors.')
+        return _bank_rows([anchor(ic,p) for p in supplies], caps, ref, role, mark, limit, net, other)
     if not caps:
         return []
     spacing,start,c,end,d,value = min(caps)

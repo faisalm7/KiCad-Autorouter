@@ -1105,6 +1105,11 @@ def _run(job, config, document, lane, worker_python, *, stock_cli):
                     decision = dict(schema=native_intent.SCHEMA, status='answered', operation=context['offered'][0],
                                     parameters={'question':request['message']},
                                     requirements={}, unknowns=[], command=None, requires_editor_approval=False)
+                    if bank := native_intent.bypass_assignment(request['message']):
+                        from .pcb_route_worker import distinct_bypass
+                        decision['summary'], decision['facts'] = distinct_bypass(tree, *bank)
+                        return publish(dict(result, provider='local', decision=decision,
+                                            metrics=dict(request_count=0,cost_nano_usd=0,transport='local')))
                     if limits := native_intent.placement_check(request['message']):
                         from .signal_links import check_pad_distances
                         decision['summary'], decision['facts'] = check_pad_distances(tree, limits)

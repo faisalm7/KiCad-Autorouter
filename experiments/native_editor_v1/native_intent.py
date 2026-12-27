@@ -2362,7 +2362,23 @@ def project_snapshot_question(message):
     match = snapshot_supply_task(message)
     return (message in (SHEET_LINKS, ASSEMBLY_REVIEW, POSITION_SCOPE, POWER_REVIEW, FIRST_REVIEW)
             or bool(match and match[1] != 'selected') or contact_target(message) is not None
-            or placement_check(message) is not None)
+            or placement_observation(message))
+
+
+def placement_observation(message):
+    return placement_check(message) is not None or bypass_assignment(message) is not None
+
+
+def bypass_assignment(message):
+    if not isinstance(message,str) or not message.isascii() or len(message)>128:
+        return None
+    # Never case-fold an SI prefix or infer the role from a net name.
+    found = re.fullmatch(r'(?i:(?:please )?check one) ([0-9]{1,8}(?:[.][0-9]{1,5})?) ?([pnu]F) '
+                         r'(?i:per (VDD|VCC) pin on ((?:U|IC)[1-9][0-9]{0,7}) within) '
+                         r'([0-9]{1,3}(?:[.][0-9]{1,6})?) ?mm[.?]?', ' '.join(message.split()))
+    if not found or not Fraction(found[1]) or not Fraction(found[5]):
+        return None
+    return found[4].upper(),found[3].upper(),found[1]+' '+found[2],int(Fraction(found[5])*1_000_000)
 
 
 def placement_check(message):
