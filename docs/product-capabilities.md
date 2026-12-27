@@ -2,6 +2,8 @@
 
 **Start with the [installed capability map](#installed-evidence).** The engineering notes below include work that has yet to reach the normal app. The installed two-turn AI example, controlled conversations, local calculations and physical testing have different evidence requirements.
 
+[Estimate heat in one resistor](../evidence/native-resistor-drop-001.json) · Development. On an active sheet, try “DC power in R1 limit 5 mW at 2 V drop”. Use a measured or explicitly assumed drop between the two ends. Omit the limit when unknown. The intended follow-up “What about 3 V?” keeps the same branch and limit. Check tolerance, transients, rating and cooling separately. Whole-network estimates still need a supported passive circuit.
+
 [Check a controller’s configuration](../evidence/native-selector-power-001.json) · Development. On an identified CH224K with three verified solder links, select a configuration pad. Read the links in controller order, compare the requested profile with the assembled circuit, and check the supply resistor against its actual rating. The desk calculation assumes exact bus voltage and regulated operation. It cannot tell which links are fitted or what the charger will supply.
 
 [Ask about the pad you just followed](../evidence/native-pad-conversation-handoff-001.json) · Development. After opening a matching saved symbol from the PCB, ask “What drives it?” The proposed interaction carries the pin identity only. A new local sheet check supplies the answer. A declared output does not prove that a circuit is powered.

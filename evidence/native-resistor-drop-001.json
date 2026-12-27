@@ -1,0 +1,60 @@
+{
+  "boundary": "WorkerPython in the existing application with current source. Saved-map logic and assistant jobs with retained evidence. Controlled transport, native execution and identity. Independent messages, no live conversational turn or latency claim.",
+  "controlled": {
+    "answers": [
+      {
+        "request": "dc power in r1 limit 5 milliwatts at 2 v drop",
+        "seconds": 0.0828197080118116,
+        "summary": "R1 \u00b7 4 mW at 2 V across 1K \u00b7 nominal\nNo tolerance included. Check the fitted value.\nBelow your 5 mW working limit for the stated assumptions.\nAssumed DC drop only. Verify the actual drop and thermal derating.\n0 errors \u00b7 0 warnings \u00b7 0 exclusions \u00b7 4 ERC checks disabled in project"
+      },
+      {
+        "request": "dc power in r1 limit 5 milliwatts at 3V drop",
+        "seconds": 0.08446291598374955,
+        "summary": "R1 \u00b7 9 mW at 3 V across 1K \u00b7 nominal\nNo tolerance included. Check the fitted value.\nAbove your 5 mW working limit for the stated assumptions.\nAssumed DC drop only. Verify the actual drop and thermal derating.\n0 errors \u00b7 0 warnings \u00b7 0 exclusions \u00b7 4 ERC checks disabled in project"
+      },
+      {
+        "request": "calculate dc power in R3 limit 0.0004 W with a 2 V drop",
+        "seconds": 0.0841268329822924,
+        "summary": "R3 \u00b7 0.4 mW at 2 V across 10K \u00b7 nominal\nNo tolerance included. Check the fitted value.\nReaches or crosses your 0.4 mW working limit for the stated assumptions.\nAssumed DC drop only. Verify the actual drop and thermal derating.\n0 errors \u00b7 0 warnings \u00b7 0 exclusions \u00b7 4 ERC checks disabled in project"
+      }
+    ],
+    "refused": {
+      "duplicate": "Saved schematic comparison unavailable. Check the sheets in KiCad.",
+      "fault": "Review the electrical errors, warnings and exclusions before this estimate.",
+      "network": "Cannot verify the whole passive network. Check models and exported symbols. For one resistor with a known drop, try \u201cDC power in R1 at 2 V drop\u201d.",
+      "same_node": "Check R1 on the sheet. Use a populated Device resistor with a footprint, a clear resistance such as 1k, two distinct connections and no simulation overrides.",
+      "shape": "Check R1 on the sheet. Use a populated Device resistor with a footprint, a clear resistance such as 1k, two distinct connections and no simulation overrides.",
+      "spice": "Check R1 on the sheet. Use a populated Device resistor with a footprint, a clear resistance such as 1k, two distinct connections and no simulation overrides.",
+      "unpopulated": "Check R1 on the sheet. Use a populated Device resistor with a footprint, a clear resistance such as 1k, two distinct connections and no simulation overrides.",
+      "value": "Check R1 on the sheet. Use a populated Device resistor with a footprint, a clear resistance such as 1k, two distinct connections and no simulation overrides.",
+      "voltage": "Check R1 on the sheet. Use a populated Device resistor with a footprint, a clear resistance such as 1k, two distinct connections and no simulation overrides.",
+      "wrong_part": "Check U1 on the sheet. Use a populated Device resistor with a footprint, a clear resistance such as 1k, two distinct connections and no simulation overrides."
+    }
+  },
+  "controls": "335 controls before final refinement. Three targeted checks of the network refusal guidance, then the parser check and all eight unit cases through both paths. Tests distinguish mW from MW, Mw and mw. Original passive-network rules retained.",
+  "final_units": {
+    "dc power in r1 limit 5 MW at 2V drop": "both refused",
+    "dc power in r1 limit 5 MW at 3V drop": "both refused",
+    "dc power in r1 limit 5 Mw at 2V drop": "both refused",
+    "dc power in r1 limit 5 Mw at 3V drop": "both refused",
+    "dc power in r1 limit 5 mW at 2V drop": {
+      "seconds": 0.08267770797829144,
+      "summary": "R1 \u00b7 4 mW at 2 V across 1K \u00b7 nominal\nNo tolerance included. Check the fitted value.\nBelow your 5 mW working limit for the stated assumptions.\nAssumed DC drop only. Verify the actual drop and thermal derating.\n0 errors \u00b7 0 warnings \u00b7 0 exclusions \u00b7 4 ERC checks disabled in project"
+    },
+    "dc power in r1 limit 5 mW at 3V drop": {
+      "seconds": 0.08051524998154491,
+      "summary": "R1 \u00b7 9 mW at 3 V across 1K \u00b7 nominal\nNo tolerance included. Check the fitted value.\nAbove your 5 mW working limit for the stated assumptions.\nAssumed DC drop only. Verify the actual drop and thermal derating.\n0 errors \u00b7 0 warnings \u00b7 0 exclusions \u00b7 4 ERC checks disabled in project"
+    },
+    "dc power in r1 limit 5 mw at 2V drop": "both refused",
+    "dc power in r1 limit 5 mw at 3V drop": "both refused"
+  },
+  "first": "310451f8ec5b8451fc80adc7825803ca35d74671",
+  "pending": "Compile current pane and controls, then check typed revisions, current-state refusal and layout on the actual filter.",
+  "prior": {
+    "DC power from R1.1 to R1.2 at 2 V": "The saved parts and netlist differ. Check every selected symbol.",
+    "DC power in R1 limit 5 mW at 2 V drop": "Give two pins and the voltage to test. Try \u201cDC power from J1.1 to J1.2 at 3.3 V\u201d."
+  },
+  "scope": "User question: How much DC power would one real resistor dissipate for a given drop? Require a unique, populated, single-section Device resistor on a flat schematic, verified assembly, ordinary two passive pins on separate named connections and a fresh ERC. No custom models, inferred end potentials, voltage division or manufactured rating. Explicit mW working limit optional. Revise only the drop. Do not turn a network request into a component estimate. Compare saved and controlled live paths on an existing active filter. Use assumed stress cases only, not actual operating points. Refuse missing drop, mislabeled part, altered value, faults, inappropriate units and compound edits. Independent arithmetic, tool-access boundary and no paid calls. Compile only under normal admission.\nUnit correction before implementation: the native capture folds case. Reject mW and MW equally to avoid a factor-of-a-billion error. Require spelling milliwatts or W. Test 5 milliwatts at 2 V, then revise to 3 V. The hypothetical example stays separate from actual voltages.",
+  "source": "1276c8283999972b5812539462c20f129d71e7cc",
+  "source_check": "Previously studied MIT analog filter. Original input, exported netlist and ERC matched pinned hashes. Separate assessment verified the stated drops squared divided by the schematic marking. Unchanged files. No model or hardware test."
+}

@@ -1,5 +1,7 @@
 # Current state
 
+[DC load on one resistor](evidence/native-resistor-drop-001.json) · Controlled checks on an active analog filter. At the stated 2 and 3 V drops, a 1 kΩ resistor would dissipate 4 and 9 mW. A separate 10 kΩ example reached its exact working limit. The actual circuit drop is unknown. Native revision and display pending.
+
 [Controller configuration and resistor loading](evidence/native-selector-power-001.json) · On the unchanged USB PD Exporter the rear legend agrees with CFG1–3 in JP1, JP3, JP2 order. At 20 V input and the specified regulated VDD range, nominal R1 dissipation would be about 0.28 W. No fitted rating or thermal margin established. File and worker checks only.
 
 [Paired inspection](evidence/native-parent-pin-001.json) · Fixed a source-level conflict between the PCB’s required locks and schematic inspection. Verified the launcher in controls. The new C++ lock and stale-report checks still need compilation and a real switch between editors.
