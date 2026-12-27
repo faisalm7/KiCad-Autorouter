@@ -1,5 +1,7 @@
 # Copperpath from design brief to delivery
 
+[Header to device](../evidence/native-terminal-assignments-001.json) · Development. Ask “Check J2 against 1 to U5.6, 2 to U5.7” with your intended device pins. See differences first, including whether each saved pad agrees when the board link is verified. This checks assignments only. Confirm cable orientation, continuity and external power independently.
+
 [Diagonal channels](../evidence/native-diagonal-channel-001.json) · Development. For two separate pads, the local router can look for a 45° passage between protected traces when the ordinary search misses. Every added section must clear the same obstacles. A failed search does not establish physical impossibility.
 
 [Before choosing footprints](../evidence/native-blank-packages-001.json) · In development. Choose **Check sheet** and **Show findings**. For eligible root sheets, see symbols whose footprint is blank in the drawing and absent from its export. Ask about a part’s pins to compare them with the package drawing. Decide which symbols belong on the PCB before using **Assign Footprints**. An empty list does not confirm package suitability.

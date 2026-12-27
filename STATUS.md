@@ -1,5 +1,7 @@
 # Current state
 
+[Header to device](evidence/native-terminal-assignments-001.json) · Source checks traced all three sensor contacts and flagged both wrong contacts on a reversed request. Two power errors remain. On the motor board a pad swap was visible even with unchanged schematic wiring. Native build held.
+
 [Diagonal channels](evidence/native-diagonal-channel-001.json) · The earlier search missed a clear diagonal between two protected tracks. The source worker connected it with one segment. One exposed reference projection was unchanged. No native result yet.
 
 [From handoff to a pin](evidence/native-handoff-trace-001.json) · The worker surfaces the SS34 and SS36 conflict despite matching assignments on all 50 nets. The schematic handler now traces both pins despite renamed supply labels. Retained KiCad inputs only. The updated launcher and installed navigation remain unverified.

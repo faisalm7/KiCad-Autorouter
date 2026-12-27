@@ -1,0 +1,58 @@
+{
+  "limits": "Times are local source-level diagnosis with retained exports only. A match proves neither routing nor external drive. Installed UI, build and fresh KiCad work held by host admission. No human or live model evaluation.",
+  "motor": {
+    "board": "486bb0f76e77c3dc194c8f430d244ea55befdbfe30299626ac48b54bf610b3cd",
+    "board_swapped": {
+      "contacts": 4,
+      "seconds": 0.84939612497692,
+      "status": "Review 2 of 2 pin pairs\nSchematic and saved PCB pad assignments.\nCheck J2.1 to U5.6 (CANL \u00b7 bidirectional) \u00b7 /CANL \u00b7 saved PCB /CANL and /CANH\n0 errors \u00b7 1 warning \u00b7 0 exclusions \u00b7 1 ERC check disabled in project"
+    },
+    "evidence": "Exposed motor controller from study 271. Real saved PCB and retained netlist. Controlled ERC warning and disabled check. In-memory PCB swap and broken footprint path.",
+    "example": {
+      "contacts": 0,
+      "seconds": 0.6359415420156438,
+      "status": "J2 \u00b7 requested pin assignments agree (2)\nSchematic and saved PCB pad assignments.\n0 errors \u00b7 1 warning \u00b7 0 exclusions \u00b7 1 ERC check disabled in project"
+    },
+    "net": "d035de0ba25c0583a58e7dc49e5adfd77340079002b8181b4416a92ff54f576c",
+    "request": "Verify J2 against 1 to U5.6, 2 to U5.7",
+    "unlinked": {
+      "contacts": 0,
+      "seconds": 0.6414525840082206,
+      "status": "J2 \u00b7 requested schematic pin assignments agree (2)\nSchematic only. Verify saved PCB links, packages and pad numbers.\n0 errors \u00b7 1 warning \u00b7 0 exclusions \u00b7 1 ERC check disabled in project"
+    }
+  },
+  "purpose": "Compare a declared header to component pin plan on one drawing. Show conflicting contacts. No inference or edits.",
+  "review": "Adversarial review found that variation, assembly uncertainty and duplicate pin records could yield agreement. Corrected. Ignore-disabled net-name corroboration is held too.",
+  "scope": "5c9738e742321efdfe8aeadd34fbfcccb83140a2428c6d36acacc93b0467f8c1",
+  "sensor": {
+    "correct": {
+      "contacts": 0,
+      "lines": [
+        "J1.1 to U1.3 (VDD \u00b7 power in) \u00b7 VDD",
+        "J1.3 to U1.1 (GND \u00b7 power in) \u00b7 GND",
+        "J1.2 to U1.2 (DQ \u00b7 bidirectional) \u00b7 /SIG"
+      ],
+      "seconds": 0.5989295000035781,
+      "status": "J1 \u00b7 requested schematic pin assignments agree (3)\nDrawing only. Project names are blank. PCB links unverified.\n2 errors \u00b7 0 warnings \u00b7 0 exclusions \u00b7 4 ERC checks disabled in project"
+    },
+    "evidence": "Retained KiCad netlist and ERC, study 155. Blank project names prevent PCB inference. No power declaration.",
+    "request": "Check J1 against 1 to U1.3, 3 to U1.1, 2 to U1.2",
+    "reverse_supply_request": {
+      "contacts": 4,
+      "lines": [
+        "Check J1.1 to U1.1 (GND \u00b7 power in) \u00b7 VDD vs GND \u00b7 destination net on J1.3",
+        "Check J1.3 to U1.3 (VDD \u00b7 power in) \u00b7 GND vs VDD \u00b7 destination net on J1.1",
+        "J1.2 to U1.2 (DQ \u00b7 bidirectional) \u00b7 /SIG"
+      ],
+      "seconds": 0.33773966701119207,
+      "status": "Review 2 of 3 pin pairs\nDrawing only. Project names are blank. PCB links unverified.\nCheck J1.1 to U1.1 (GND \u00b7 power in) \u00b7 VDD vs GND \u00b7 destination net on J1.3\n2 errors \u00b7 0 warnings \u00b7 0 exclusions \u00b7 4 ERC checks disabled in project"
+    },
+    "sha256_sheet_board_netlist_erc": [
+      "f846b9dfdebd175031214cb40169ae4c3f7f8c70b1b9158b172cad1bca87ea2a",
+      "26f8165f29b18dee24245feb651daff15ed84d46db83ef62e2637efc13551c55",
+      "d36e87ddbd95224f103c6b1c48fe44cfb4bc6043869f94b880d35c8fc30c8ec8",
+      "070cb1cf1406e9205bb5ec41b0cadc6788aea52a9238a29f5ede5567f8202dc4"
+    ]
+  },
+  "source": "a944ed7d00730bea251d03a5942cd5ed5a2d0034"
+}

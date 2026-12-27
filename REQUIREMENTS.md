@@ -1,5 +1,7 @@
 # Requirements and release gates
 
+[Header to device](evidence/native-terminal-assignments-001.json) · Compare exact numbered contacts in the schematic. Check both endpoints on a linked board. Refuse uncertain pin roles and mark unowned drawings as schematic only. Never declare external power from matching assignments.
+
 [Diagonal channels](evidence/native-diagonal-channel-001.json) · Only consider a single remaining pair after a grid miss. Charge every path and leg, keep all obstacles and keepouts, and require the same final native checks.
 
 [From handoff to a pin](evidence/native-handoff-trace-001.json) · Retain every finding and its signal context. When a power label differs, verify the selected symbol independently. Do not infer a supply, board match or editing permission.
