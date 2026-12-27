@@ -387,8 +387,9 @@ def _global_power_definitions(libraries, *, electrical_read=False):
     return approved
 
 
-def _flat_inspection_parts(closure, items, libraries, document, *, electrical_read=False):
-    root = closure[3]
+def _power_labels(items, libraries, document, *, electrical_read):
+    """Separate a display-name difference from physical part verification."""
+    renamed = set()
     power = _global_power_definitions(libraries, electrical_read=electrical_read)
     project_names = set()
     for symbol in (item for item in items.values() if item[0] == 'symbol'):
@@ -403,9 +404,21 @@ def _flat_inspection_parts(closure, items, libraries, document, *, electrical_re
                     and re.fullmatch((r'#FLG' if lib_id == 'power:PWR_FLAG' else r'#PWR') + r'[0-9]{1,6}',
                                      props.get('Reference',''))
                     and int(props['Reference'][4:]) > 0
-                    and props.get('Value') == lib_id.split(':')[1] and props.get('Footprint') == '', POWER_READ)
+                    and props.get('Footprint') == '', POWER_READ)
+            name = lib_id.split(':')[1]
+            if props.get('Value') != name:
+                require(electrical_read and name != 'PWR_FLAG'
+                        and re.fullmatch(r'[A-Za-z0-9+_.-]{1,48}', props.get('Value', '')), POWER_READ)
+                renamed.add((name, props['Value']))
     require(project_names in ({document.stem}, {''}),
             'The placed symbols must identify the same saved project and root sheet.')
+    return power, project_names, sorted(renamed)
+
+
+def _flat_inspection_parts(closure, items, libraries, document, *, electrical_read=False):
+    root = closure[3]
+    power, project_names, renamed = _power_labels(items, libraries, document, electrical_read=electrical_read)
+    require(not renamed, POWER_READ)
     # The native exporter indexes this root by UUID. A sole blank project name is
     # meaningful only with the exact root path, unit and placed reference on every symbol.
     parts, virtual = hierarchy._symbols(*closure[:4], project_names.pop(), inspected_global_power=power,

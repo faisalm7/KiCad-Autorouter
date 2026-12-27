@@ -1260,7 +1260,8 @@ def _sheet_connections(sheet, captured, netlist, erc, counts, board_bytes, focus
                     from . import wire_review
                     try:
                         if not wire_review.label_conflict(closure[0][sheet.name],erc):
-                            answer, choices = wire_review.focused_drawing(sheet,closure,netlist,focus,drivers)
+                            answer, choices = wire_review.focused_drawing(
+                                sheet, closure, netlist, focus, drivers, drawing=drawing)
                             if terminals is not None:
                                 terminals.extend(choices)
                     except (ValueError, LookupError, TypeError, AttributeError, RecursionError):

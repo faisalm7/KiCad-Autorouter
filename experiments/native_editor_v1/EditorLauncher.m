@@ -599,6 +599,7 @@ static BOOL IsRegularDesignFile(NSURL *url)
     NSString *amps = @"";
     NSString *ampDraft = @"";
     NSString *senseSource = @"";
+    BOOL refreshFailed = NO;
     NSMutableArray *gainDraft = [@[@"", @"", @"", @"", @"", @""] mutableCopy];
     NSMutableDictionary *limits = [NSMutableDictionary dictionary];
     while (YES) {
@@ -642,7 +643,9 @@ static BOOL IsRegularDesignFile(NSURL *url)
             [NSString stringWithFormat:
             @"%@ ports on %@ blocks. Filter root wires here, or ask about a part or pin to check all saved sheets locally. Reopen to refresh.",
             review[@"ports"],review[@"sheets"]];
-        if (lookup && ![query isEqual:detail[@"question"]])
+        if (refreshFailed && (!detail || lookup))
+            map.informativeText = @"Last check incomplete. Earlier saved results are shown. Reopen the map after changes.";
+        else if (lookup && ![query isEqual:detail[@"question"]])
             map.informativeText = [NSString stringWithFormat:@"Draft not checked. Showing “%@”.\n%@",
                                    detail[@"question"], map.informativeText];
         NSView *body = [[NSView alloc] initWithFrame:NSMakeRect(0,0,480,320)];
@@ -721,6 +724,7 @@ static BOOL IsRegularDesignFile(NSURL *url)
             if (!request) continue;
             NSDictionary *answer = [self readSheetMap:project trace:nil load:@{@"identity":root[@"snapshot"],
                 @"previous":senseSource, @"question":request}];
+            refreshFailed = !answer;
             if (answer) {
                 if (!detail) rootSearch = query;
                 query = request;
@@ -743,6 +747,7 @@ static BOOL IsRegularDesignFile(NSURL *url)
             if (askFlat && !query.length) query = @"Check ERC";
             NSDictionary *answer = [self readSheetMap:project trace:nil load:@{@"identity":root[@"snapshot"],
                 @"previous":senseSource, @"question":query}];
+            refreshFailed = !answer;
             if (answer) {
                 detail = answer;
                 if (answer[@"gain_inputs"]) [gainDraft setArray:answer[@"gain_inputs"]];

@@ -3195,21 +3195,49 @@ def _marked_groups(sheet, closure, index, parts, pins, *, report=None):
     return checks
 
 
-def focused_drawing(sheet, closure, netlist, focus, drivers):
-    """Answer from one verified symbol when an unrelated blank project blocks the full census."""
+def _part_context(index, parts, ref):
+    """Show literal symbol, value and footprint without selecting a real-world part."""
+    declared = index['assembly'].get(ref)
+    if (not declared or ref not in parts or declared.get('fit_review') or declared['flags']
+            or ref in index['unresolved'] or ref in index.get('project_issues', {})):
+        return
+    library, value, uid = parts[ref]
+    component = index['components'][ref]
+    package = component['footprint']
+    if (not all(x and len(x) <= 100 and x.isprintable() and '${' not in x for x in (library, value, package))
+            or declared['package'] != package or declared['value'] != value
+            or component['path'] != declared['path'] or component['path'].split('/')[-1] != uid):
+        return
+    checks = list(dict.fromkeys(message for stage in index.get('dividers', {}).values()
+                                if ref in stage.get('refs', ()) for message in stage['checks']))
+    return dict(title=f'{ref} · part identity', note='Check against the intended part before ordering.',
+                rows=[f'Symbol {library} · value {value}', 'Footprint · ' + package, *checks],
+                checks=checks, joined=False)
+
+
+def focused_drawing(sheet, closure, netlist, focus, drivers, *, drawing=None):
+    """Read one verified symbol without accepting the whole sheet for physical operations."""
     requested, item = focus
     trees = closure[0]
     root = trees[sheet.name]
     index, functions, stamps, parts, pins = _drawing_assignments(sheet,closure,netlist,snapshot=item=='pins')
     unknown = index['unresolved']
+    renamed = []
     if not unknown:
-        raise ValueError
+        # Some placed global symbols use a different Value from the library
+        # default. Never use that text to name a net, rail voltage or driver.
+        from . import schematic_indicator
+        if not drawing or item == 'supplies' or drivers or not index['root_paths']:
+            raise ValueError
+        _, projects, renamed = schematic_indicator._power_labels(*drawing, sheet, electrical_read=True)
+        if not renamed or projects != {sheet.stem}:
+            raise ValueError
     ref, = [key for key in index['components'] if key.upper()==requested]
     if ref not in parts or ref in unknown or not 1<=len(pins[ref])<=96:
         raise ValueError
     # Bind placed names, active functions and types to this export. A board
     # or previous message never provides a pin, label or selected function.
-    selected = _verified_roles(index,parts,pins,trees,supply_ref=ref)(ref)
+    selected = _verified_roles(index,parts,pins,trees,supply_ref=ref,verify_fit=bool(renamed))(ref)
     if not selected or item not in ('pins','supplies') and not check._literal_pin(selected,item):
         raise ValueError
     opened = set()
@@ -3244,6 +3272,21 @@ def focused_drawing(sheet, closure, netlist, focus, drivers):
     issues = ', '.join(unknown[:4])+(' …' if len(unknown)>4 else '')
     details = ['\n'.join((g['title'],g['note'],*g['rows'])) for g in groups]
     details.append('Only declared functions on this drawing. Verify firmware, fitted options and external wiring.')
+    if renamed:
+        identity = _part_context(index, parts, ref)
+        if not identity:
+            raise ValueError
+        details.insert(0, '\n'.join(identity['rows']))
+        details.append('Placed power labels differ from library defaults · ' +
+                       ', '.join(f'{name} → {value}' for name, value in renamed[:6]) +
+                       (f' and {len(renamed)-6} more' if len(renamed)>6 else '') +
+                       '. Use the exported net names. Verify supplies and returns independently.')
+        if item == 'pins' and not targets and len(selected) <= 8:
+            targets = [(ref, pin) for pin in sorted(selected)]
+        caution = identity['checks'][0] if identity['checks'] else identity['rows'][0]
+        return (title + '\n' + caution +
+                '\nOpen schematic only · renamed power labels. PCB unchecked. Choose Show findings.',
+                '\n\n'.join(details)), targets
     return (title+'\nOpen sheet only · check the missing project name on '+issues+'. Choose Show findings.',
             '\n\n'.join(details)), targets
 
@@ -3255,7 +3298,14 @@ def _handoff_review(project, sheet_bytes, board, mapping, staged, report, closur
         raise ValueError('Close the matching PCB and reopen the map. If it cannot be read, run Check ERC on the sheet alone.')
     erc = _sheet_report(staged,raw_erc,closure)
     counts, display = check.describe_erc(erc)
-    warnings = list(dict.fromkeys(line for group in mapping['groups'] for line in group.get('checks', ())))
+    affected = defaultdict(dict)
+    for group in mapping['groups']:
+        where = group['title']
+        if len(group['rows']) == 1:
+            where += ' · ' + group['rows'][0]
+        for line in group.get('checks', ()):
+            affected[line][where] = None
+    warnings = [line + ' Reported under · ' + ', '.join(labels) for line, labels in affected.items()]
     # Keep every original ERC entry. The chooser rejects the entire packet if it exceeds its limit.
     findings = dict(title='Electrical checks · saved schematic', note='KiCad with bundled libraries',
                     rows=display['details'].splitlines(), joined=False)
@@ -3289,7 +3339,8 @@ def _handoff_review(project, sheet_bytes, board, mapping, staged, report, closur
     else:
         action = 'Check the saved assignments, assembly choices and library files.'
     summary = dict(title='Saved design review', note=action, joined=False, checks=warnings,
-                   rows=[display['summary'],mapping['pcb'],*holds,
+                   rows=[display['summary'], mapping.get('netlist', 'Pin groups from the saved drawing.'),
+                         mapping['pcb'], *holds,
                          'Saved project only. No copper continuity, DRC, supplier or production approval.'])
     return [summary, findings, *libraries, *orders]
 
@@ -3470,6 +3521,10 @@ def check_hierarchy(project, result, request, job, cli, *, part=False, board_evi
                 groups[-1]['note'] += f' Compare paths from {ref}.{pin} and another matching pin.'
             if component:
                 ref = question[0][0]
+                if (not index.get('drawing_only') and ref in parts
+                        and _verified_roles(index,parts,pins,closure[0],supply_ref=ref,verify_fit=True)(ref)):
+                    if identity := _part_context(index, parts, ref):
+                        groups.append(identity)
                 if parts.get(ref, ('',))[0] == 'Device:Crystal_GND24':
                     try:
                         groups[:0] = load(ref)

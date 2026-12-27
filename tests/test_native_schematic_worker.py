@@ -101,18 +101,58 @@ class WorkerTests(unittest.TestCase):
         graph = sexpr.dump(export).encode()
         return sheet, captured, graph
 
+    def test_renamed_global_preserves_verified_pin_question_only(self):
+        from experiments.native_editor_v1 import schematic_indicator as indicator
+        from tests.test_native_schematic_indicator import owned_power_sheet, UID
+        sheet, raw, graph = self.application_sheet([
+            ('D7','Device:D','LED',[('SENSE','K','passive'),('CELL','A','passive')],'Demo:Two')])
+        raw = raw.replace(b'(generator "eeschema")', b'(generator "eeschema")(generator_version "10.0")')
+        tree = sexpr.parse(owned_power_sheet(raw).decode())
+        for symbol in sexpr.children(tree, 'symbol'):
+            project = sexpr.one(sexpr.one(symbol,'instances'),'project')
+            project[1] = json.dumps(sheet.stem)
+            if sexpr.one(symbol,'lib_id')[1] == '"power:VDD"':
+                value, = [p for p in sexpr.children(symbol,'property') if p[1]=='"Value"']
+                value[2] = '"CELL"'
+        current = sexpr.dump(tree).replace(UID,field.SHEET_UUID).encode()
+        report = export_erc()
+        def question(source=current, export=graph, pin='pins', drivers=False):
+            return worker.sheet_diagnosis(sheet,source,export,json.dumps(report).encode(),
+                                          focus=('D7',pin),locate=True,drivers=drivers)
+        first = question()
+        self.assertIn('PCB unchecked', first['summary'])
+        self.assertIn('D7.1  K → SENSE', first['details'])
+        self.assertIn('VDD → CELL', first['details'])
+        self.assertIn('Example inherited finding', first['details'])
+        self.assertIn('single_global_label', first['details'])
+        self.assertEqual([r['number'] for r in first['locations']], ['1','2'])
+        self.assertEqual([r['number'] for r in question(pin='2')['locations']], ['2'])
+        for held in (question(export=graph.replace(b'passive',b'output')),
+                     question(source=current.replace(b'Demo:Two',b'Demo:Other')),
+                     question(source=current.replace(b'"CELL"',b'"bad label"')),
+                     question(pin='supplies'), question(pin='2',drivers=True)):
+            self.assertNotIn('renamed power labels',held['summary'])
+            self.assertNotIn('locations',held)
+        closure = indicator.hierarchy._closure({sheet.name:current}, sheet.name, read_only_current_flat=True)
+        items, libraries, _ = indicator.members(closure[0][sheet.name], electrical_read=True, inspect_junctions=True)
+        with self.assertRaisesRegex(ValueError,'power-symbol'):
+            indicator._flat_inspection_parts(closure, items, libraries, sheet, electrical_read=True)
+
     def test_saved_handoff_keeps_findings_and_requires_current_report(self):
         from experiments.native_editor_v1 import wire_review, signal_links
         sheet, raw, graph = self.application_sheet([
             ('R7','Device:R','22k',[('A','~','passive'),('B','~','passive')],'Demo:Chip')])
         closure = signal_links.hierarchy._instance_index({sheet.name:sexpr.parse(raw.decode())}, sheet.name)
-        mapping = dict(flat=True, pcb='R7.1 disagrees', groups=[dict(checks=['Check R7'])]*2)
+        mapping = dict(flat=True, pcb='R7.1 disagrees', netlist='Missing project names',
+                       groups=[dict(title=net, rows=[pin], checks=['No other pin']) for net,pin in
+                               [('A','R7.1'), ('B','R7.2'), ('B','R7.2')]])
         report = export_erc()
         def ask(board=b'(kicad_pcb)', net=graph):
             return wire_review._handoff_review(sheet.with_suffix('.kicad_pro'), raw, board, mapping,
                                                sheet, net, closure, json.dumps(report).encode())
         groups = ask()
-        self.assertEqual(groups[0]['checks'], ['Check R7'])
+        self.assertEqual(groups[0]['checks'], ['No other pin Reported under · A · R7.1, B · R7.2'])
+        self.assertIn('Missing project names', groups[0]['rows'])
         self.assertIn('R7.1 disagrees', groups[0]['rows'])
         self.assertIn('Example inherited finding', str(groups[1]))
         self.assertIn('single_global_label', str(groups[1]))
