@@ -1,5 +1,7 @@
 # Current state
 
+[Save a route over protected pours](evidence/native-surface-copy-001.json) · In development. The copy decision matched 24 retained artifacts from a four-layer trial with five proposed segments, seven retained tracks and three retained vias. The native action and saved project still need fresh qualification. No live edit permission.
+
 [DC load on one resistor](evidence/native-resistor-drop-001.json) · Controlled checks on an active analog filter. At the stated 2 and 3 V drops, a 1 kΩ resistor would dissipate 4 and 9 mW. A separate 10 kΩ example reached its exact working limit. The actual circuit drop is unknown. Native revision and display pending.
 
 [Controller configuration and resistor loading](evidence/native-selector-power-001.json) · On the unchanged USB PD Exporter the rear legend agrees with CFG1–3 in JP1, JP3, JP2 order. At 20 V input and the specified regulated VDD range, nominal R1 dissipation would be about 0.28 W. No fitted rating or thermal margin established. File and worker checks only.

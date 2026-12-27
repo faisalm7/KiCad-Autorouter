@@ -16,6 +16,8 @@ Keep the original full brief-to-manufacturing objective active across checkpoint
 
 ### Queued verification
 
+[Keep a checked surface preview](evidence/native-surface-copy-001.json) · Start with the four-layer inner return plane. Require safe refusal after a changed report or selection, folder cancellation, no overwrite and an independently checked new project. Verify all original copper, plot settings, title block, schematic, native Undo history and visible findings. Do not apply to the source.
+
 On the [split filter](evidence/native-stock-section-focus-001.json), select U2 pad 4, compare and open the saved symbol. Verify section C, visible V− pin, four disabled ERC checks and unchanged files. A relinked result or changed capture must stop opening. Keep this separate from the project library gate view.
 
 Ask [which pads are open](evidence/native-section-to-outputs-001.json) on the multi-unit filter. Keep the unavailable editor count explicit. Check fresh refill, unchanged project identity on click, review only, cancellation and a changed sheet. Then trace pads from different sections to their own symbols.

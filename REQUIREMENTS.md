@@ -1,5 +1,7 @@
 # Requirements and release gates
 
+[Poured boards](evidence/native-surface-copy-001.json) · Offer complete, checked surface routes only as separate copies. Recheck source, rules, selection, exact proposal, evidence and refill through publication. Preserve every existing track, hole, zone and unrelated edit. Qualify the saved output independently before claiming delivery.
+
 [Component dissipation](evidence/native-resistor-drop-001.json) · Require an explicit terminal drop, matched value, two passive contacts on distinct nets, a populated part and electrical checks. Reject ambiguous units, model overrides and implicit circuit solutions. A working limit is a user input. The program must not certify the fitted part.
 
 [Cross-editor questions](evidence/native-pad-conversation-handoff-001.json) · Verify the footprint link and the symbol section that owns the selected pin independently. Require matching pad evidence, a current saved root and a fresh capture. A changed selection or newer turn must end the implicit reference. Never import an answer or a prior approval.

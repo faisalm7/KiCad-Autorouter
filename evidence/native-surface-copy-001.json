@@ -1,0 +1,93 @@
+{
+  "acceptance": "Compile the native proof controls, compare after fresh KiCad checks, verify permissions, changed files and intervening edits during folder choice, cancel, separate output and independent saved readback including title block, 3D paths, plot settings, disabled checks, fill and retained vias. Original document and Undo stack untouched.",
+  "coverage": "88 offline combined-route controls and 118 route and source-level checks. New copy decision refuses altered schematic evidence, errors, opens, stale refill, cached lettering or oversized output. Skeptical review prompted stock and report rechecks including stored inputs.",
+  "decision": "Five exposed development layouts. All contain pours. Raw KiCad item counts without geometric admission. The 85-item four-layer analog filter has a dual outer pour. No claim that higher inventory limits would admit these layouts. Preserve the restrictions and address delivery of already checked surface previews first.",
+  "evidence": "Reuse native-inner-planes-001. Controlled formatting and new evidence envelope on the retained source and checked board. Both DRC and refill reports, their logs, saved inputs, schematic observations and installed libraries match. Measured time covers local replay only. Bound to an earlier tool result, no new KiCad, project publication, model call or UI test.",
+  "limits": "A first replay preparation used the wrong action identifier before a job existed. The retained job used the declared outer operation. Native admission held at pressure level 2 and load 16.25. C++ and save dialog untested. Earlier editor holds, pilot costs and unsuccessful native trials unchanged.",
+  "profiles": {
+    "analog-filter-demo-001": {
+      "active": 84,
+      "arcs": 0,
+      "custom": 0,
+      "isolated": 1,
+      "layers": 4,
+      "pads": 38,
+      "parts": 14,
+      "pours": 1,
+      "source": "8867dc5ff9d80ba3789f40832454a6cb6085c4dcb0856e97008bfc43eeb03f34",
+      "tracks": 43,
+      "vias": 4
+    },
+    "ethernet-pmod-253": {
+      "active": 391,
+      "arcs": 0,
+      "custom": 0,
+      "isolated": 5,
+      "layers": 2,
+      "pads": 114,
+      "parts": 26,
+      "pours": 1,
+      "source": "efc90b979e0c5572d768cc4f1f3b4960b98970a15965cded8890d556a35b596e",
+      "tracks": 264,
+      "vias": 18
+    },
+    "guitar-pedal-282": {
+      "active": 1485,
+      "arcs": 0,
+      "custom": 0,
+      "isolated": 58,
+      "layers": 4,
+      "pads": 393,
+      "parts": 101,
+      "pours": 4,
+      "source": "f58deed5cb9b02ec5e05e1aa9f59656678986ab5a9a2ae1c3069ab1b77a0aaa6",
+      "tracks": 986,
+      "vias": 164
+    },
+    "motor-controller-271": {
+      "active": 658,
+      "arcs": 4,
+      "custom": 0,
+      "isolated": 28,
+      "layers": 4,
+      "pads": 212,
+      "parts": 55,
+      "pours": 23,
+      "source": "486bb0f76e77c3dc194c8f430d244ea55befdbfe30299626ac48b54bf610b3cd",
+      "tracks": 392,
+      "vias": 82
+    },
+    "usb-pd-415": {
+      "active": 363,
+      "arcs": 121,
+      "custom": 6,
+      "isolated": 1,
+      "layers": 2,
+      "pads": 79,
+      "parts": 26,
+      "pours": 83,
+      "source": "821ecf2e5453fe060049f9505255849fe078f1beaabb2d6ef0072d5f051b13c4",
+      "tracks": 217,
+      "vias": 68
+    }
+  },
+  "protocol": "Only a complete whole-board surface route with all proposed faces visible. No new drills or live changes. Non-overwrite flat project copy, exact candidate bytes, original project and schematic. Validate editor state, ticket, applied rules, current request and evidence through the destination dialog and again before publication.",
+  "replay": {
+    "candidate": "d63608b61445406dc4dd3718810a07a7cdfa8d6f273d6b73e1dd789efc5491c6",
+    "checks": 24,
+    "duration": 0.3328917500039097,
+    "enabled": true,
+    "findings": "This preview would close every requested gap. The board would go from 1 open connection to 0. The route would add 5 track segments on /LINE and preserve 7 existing tracks and 3 through vias. 0 inherited PCB warnings. Saved schematic: 0 errors \u00b7 0 warnings \u00b7 0 exclusions \u00b7 4 ERC checks disabled in project.\nOrange \u00b7 front: /LINE\nFinish at existing through vias \u00b7 /LINE. No new holes.\nInner copper unchanged after KiCad refill \u00b7 In2.Cu (/RETURN).",
+    "fresh": false,
+    "plan": {
+      "erc": "1d62a5b2289042b497633d44f87ceaa00714706c7e1becd1aadf086f1123f1be",
+      "netlist": "cec8ce5ac7c250987e7e4abf60306ad23762e1baa04e4283f354d97229e4870f",
+      "schema": "copperpath.surface-copy/1"
+    },
+    "planner": "34dc558e71dc91d2e05fa29c4e9532a5d7fc325327bb2b40fe9b1a3f08a0b3df",
+    "sha": "c250348f5de8dce7b60cfcbeebe177aa16871f6e23e21d638e4fa6948903900e",
+    "source": "9c28ccb24279b932fefda35cb065214e879e4c058f7877d841ba5a6aff30fe0e",
+    "stock": 2
+  },
+  "source": "b475735333a806d7c8ef72912ad8c1899b35d71f"
+}
