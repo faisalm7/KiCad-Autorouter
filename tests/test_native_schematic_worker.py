@@ -101,6 +101,31 @@ class WorkerTests(unittest.TestCase):
         graph = sexpr.dump(export).encode()
         return sheet, captured, graph
 
+    def test_saved_handoff_keeps_findings_and_requires_current_report(self):
+        from experiments.native_editor_v1 import wire_review, signal_links
+        sheet, raw, graph = self.application_sheet([
+            ('R7','Device:R','22k',[('A','~','passive'),('B','~','passive')],'Demo:Chip')])
+        closure = signal_links.hierarchy._instance_index({sheet.name:sexpr.parse(raw.decode())}, sheet.name)
+        mapping = dict(flat=True, pcb='R7.1 disagrees', groups=[dict(checks=['Check R7'])]*2)
+        report = export_erc()
+        def ask(board=b'(kicad_pcb)', net=graph):
+            return wire_review._handoff_review(sheet.with_suffix('.kicad_pro'), raw, board, mapping,
+                                               sheet, net, closure, json.dumps(report).encode())
+        groups = ask()
+        self.assertEqual(groups[0]['checks'], ['Check R7'])
+        self.assertIn('R7.1 disagrees', groups[0]['rows'])
+        self.assertIn('Example inherited finding', str(groups[1]))
+        self.assertIn('single_global_label', str(groups[1]))
+        report['sheets'][0]['violations'][0]['severity'] = 'error'
+        self.assertIn('electrical errors', ask()[0]['note'])
+        with self.assertRaisesRegex(ValueError, 'matching PCB'):
+            ask(None)
+        with self.assertRaises(ValueError):
+            ask(net=graph.replace(b'Eeschema 10.0.8', b'Eeschema 10.0.7'))
+        report['source'] = 'other.kicad_sch'
+        with self.assertRaises(ValueError):
+            ask()
+
     def test_package_decisions_require_matching_export_and_current_symbol(self):
         sheet,raw,data = self.application_sheet([
             ('D5','Device:D','Diode',[('negative','K','passive'),('positive','A','passive')],''),

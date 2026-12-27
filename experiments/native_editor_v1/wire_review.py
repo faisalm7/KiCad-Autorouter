@@ -1288,13 +1288,13 @@ def _stacked_mark(root, project, pins, contacts, stamps):
     return None
 
 
-def _export_map(staged, report, root, raw, link=None):
+def _export_map(staged, report, root, raw, link=None, *, order_records=None):
     """Read-only KiCad nets. No guess at wiring from ambiguous drawn contacts."""
     from . import signal_links
     closure = signal_links.hierarchy._instance_index({staged.name:root}, staged.name)
     contacts, stamps, observed = {}, {}, {}
     index = signal_links._index(staged, report, closure, drawing=True, export_pins=contacts,
-                                export_stamps=stamps, export_parts=observed)
+                                export_stamps=stamps, export_parts=observed, order_records=order_records)
     conflicts = _unit_checks(root, staged.stem, contacts, stamps)
     if not contacts or len(contacts) > 2048 or index['sheets'] != 1:
         raise ValueError('Check the exported pins in KiCad.')
@@ -1400,7 +1400,7 @@ def _export_map(staged, report, root, raw, link=None):
     return result
 
 
-def _read_export(project, source, root, job, cli, capture, link, *, lookup=None, electrical=False):
+def _read_export(project, source, root, job, cli, capture, link, *, lookup=None, electrical=False, order_records=None):
     """Use the same isolated stock exporter as Copper snapshot, on closed flat sheets only."""
     from . import signal_links
     sheet = project.with_suffix('.kicad_sch')
@@ -1412,7 +1412,7 @@ def _read_export(project, source, root, job, cli, capture, link, *, lookup=None,
             raise ValueError('The saved project changed. Open the map again.')
 
     def read(staged, report, read_erc=None):
-        result = _export_map(staged, report, root, source[1], link)
+        result = _export_map(staged, report, root, source[1], link, order_records=order_records)
         if lookup is not None:
             # Local to one synchronous request. Neither the launcher nor a
             # previous answer can supply this stock export or the ERC bytes.
@@ -1430,7 +1430,7 @@ def _read_export(project, source, root, job, cli, capture, link, *, lookup=None,
 
 
 # Both the saved-map export and its downstream reader need the very same ERC bytes.
-_ELECTRICAL_LOOKUPS = frozenset(('erc','gain','dc_power','isolated','led','termination','pinout','feedback'))
+_ELECTRICAL_LOOKUPS = frozenset(('handoff','erc','gain','dc_power','isolated','led','termination','pinout','feedback'))
 
 
 def contact_requirement(text, *, pcb=False):
@@ -1460,6 +1460,11 @@ def _saved_question(text):
     """One local lookup, no edit verb or fuzzy choice between two package pins."""
     if type(text) is str and 0 < len(text) <= 140 and text.replace('Ω','').isascii() and text.isprintable():
         query = ' '.join(text.upper().split()).removesuffix('?')
+        design = r'(?:THE |THIS |MY )?(?:PROJECT|DESIGN|BOARD)'
+        if (re.fullmatch(r'(?:WHAT (?:SHOULD|DO) I (?:CHECK|REVIEW) BEFORE (?:SHARING|SENDING)|'
+                         r'(?:CHECK|REVIEW) (?:THE )?HANDOFF FOR) ' + design, query)
+                or re.fullmatch('IS ' + design + ' READY TO SHARE', query)):
+            return ('handoff',)
         if query in ('CHECK LIBRARIES', 'CHECK PROJECT LIBRARIES', 'WHICH LOCAL LIBRARY FILES ARE MISSING',
                      'ARE ANY PROJECT LIBRARIES MISSING'):
             return 'libraries'
@@ -3243,7 +3248,53 @@ def focused_drawing(sheet, closure, netlist, focus, drivers):
             '\n\n'.join(details)), targets
 
 
-def check_hierarchy(project, result, request, job, cli, *, part=False, board_evidence=None, exported=(), boards=()):
+def _handoff_review(project, sheet_bytes, board, mapping, staged, report, closure, raw_erc, *, indexed=None, boards=()):
+    """One explicit local question. Reuse the map's own netlist and ERC, never a prior answer."""
+    from . import project_footprints, signal_links as sl
+    if not mapping.get('flat') or board is None or not mapping.get('pcb'):
+        raise ValueError('Close the matching PCB and reopen the map. If it cannot be read, run Check ERC on the sheet alone.')
+    erc = _sheet_report(staged,raw_erc,closure)
+    counts, display = check.describe_erc(erc)
+    warnings = list(dict.fromkeys(line for group in mapping['groups'] for line in group.get('checks', ())))
+    # Keep every original ERC entry. The chooser rejects the entire packet if it exceeds its limit.
+    findings = dict(title='Electrical checks · saved schematic', note='KiCad with bundled libraries',
+                    rows=display['details'].splitlines(), joined=False)
+    # No library presence, count or clean ERC establishes a safe physical design.
+    if indexed is None:
+        # A map based on drawn wires has no board-side export index.
+        records = {}
+        index = sl._index(staged, report, closure, order_records=records)
+    else:
+        index, records = indexed
+    pcb = boards[0] if len(boards) == 1 else sx.parse(board.decode())
+    headline, rows = sl.order_review(index, pcb, pcb)
+    orders = [dict(title='Schematic and saved board', note=headline, rows=rows, joined=False)]
+    holds = []
+    try:
+        fields = sl.parts_review(index, records)
+    except ValueError:
+        holds.append('Order comparison incomplete. Compare the full BOM in KiCad before ordering.')
+    else:
+        issues = sum(bool(row.get('checks')) for row in fields)
+        if issues:
+            holds.append(check._count(issues, 'shared order code') + ' with differing fields. Check intended variants.')
+        orders.extend(fields)
+    libraries = project_footprints.library_review(project.parent, board, sheet_bytes, project=project.stem)
+    if counts['error']:
+        action = 'Review the electrical errors first.'
+    elif warnings:
+        action = 'Check the highlighted parts and connections first.'
+    elif counts['warning'] or counts['exclusion'] or erc['ignored_checks']:
+        action = 'Review the electrical findings and disabled checks first.'
+    else:
+        action = 'Check the saved assignments, assembly choices and library files.'
+    summary = dict(title='Saved design review', note=action, joined=False, checks=warnings,
+                   rows=[display['summary'],mapping['pcb'],*holds,
+                         'Saved project only. No copper continuity, DRC, supplier or production approval.'])
+    return [summary, findings, *libraries, *orders]
+
+
+def check_hierarchy(project, result, request, job, cli, *, part=False, board_evidence=None, exported=(), boards=(), handoff_index=None):
     """Explicit closed-hierarchy trace. The root map never reads children for this automatically."""
     import os
     from . import signal_links as sl
@@ -3290,6 +3341,9 @@ def check_hierarchy(project, result, request, job, cli, *, part=False, board_evi
     electrical = part and question[0] in _ELECTRICAL_LOOKUPS
 
     def read(staged, report, read_erc=None):
+        if part and question == ('handoff',):
+            return _handoff_review(project, raw, board_evidence, result, staged, report, closure,
+                                   read_erc(), indexed=handoff_index, boards=boards)
         if electrical and question[0] in ('erc','led','termination','pinout','feedback'):
             raw_erc = read_erc()
             led = question[0]=='led'
@@ -3435,6 +3489,8 @@ def check_hierarchy(project, result, request, job, cli, *, part=False, board_evi
                                           tap_review=taps if result.get('flat') else None)
 
     current()
+    if part and question == ('handoff',) and not result.get('flat'):
+        raise ValueError('Check one saved schematic and its matching PCB. Close the design in KiCad and reopen the map.')
     if part and question == 'libraries':
         from . import project_footprints
         if not result.get('flat') or board_evidence is None:
@@ -3459,8 +3515,10 @@ def check_hierarchy(project, result, request, job, cli, *, part=False, board_evi
         result.pop(key, None)
     if part:
         result.update(groups=groups, lookup=fingerprint, question=request['question'])
-        if electrical and question[0] in ('erc','led','termination','pinout','feedback'):
+        if electrical and question[0] in ('handoff','erc','led','termination','pinout','feedback'):
             result['erc_review'] = True
+            if question == ('handoff',):
+                result['handoff_review'] = True
         elif question[0] == 'gain' and len(question)==7:
             result['gain_inputs'] = ['.'.join(key) for key in question[1:4]] + [f'{n:.4f}'.rstrip('0').rstrip('.') for n in question[4:]]
         elif question == 'libraries':
@@ -3494,20 +3552,25 @@ def saved_port_map(project, trace=None, *, native=None, question=None, sensing=N
     if meta['filename'] != project.name:
         raise ValueError('Confirm the saved project name in KiCad.')
     paths, drawing, exported = {}, {}, {}
-    lookup, electrical = None, False
+    lookup, electrical, records = None, False, None
     request = question if sensing is None else sensing
     if request is not None:
         if (not native or trace is not None or type(request) is not dict
                 or question is not None and sensing is not None):
             raise ValueError('Open a saved map before asking a question.')
         lookup = []
-        electrical = question is not None and _saved_question(question.get('question'))[0] in _ELECTRICAL_LOOKUPS
+        if question is not None:
+            operation = _saved_question(question.get('question'))[0]
+            electrical = operation in _ELECTRICAL_LOOKUPS
+            if operation == 'handoff':
+                records = {}
 
     def export_flat(root):
         job, cli = native
         if lookup is None:
             return _read_export(project, source, root, job, cli, capture, exported)
-        return _read_export(project, source, root, job, cli, capture, exported, lookup=lookup, electrical=electrical)
+        return _read_export(project, source, root, job, cli, capture, exported, lookup=lookup,
+                            electrical=electrical, order_records=records)
 
     result = root_ports(source[1], project.stem, paths=paths, project_bytes=len(source[0]), drawing=drawing,
                         export_flat=export_flat if native and trace is None else None)
@@ -3554,7 +3617,8 @@ def saved_port_map(project, trace=None, *, native=None, question=None, sensing=N
         _detail(project, result, paths, int(idx))
     if request is not None:
         check_hierarchy(project, result, request, *native, part=question is not None,
-                        board_evidence=board_evidence, exported=lookup, boards=boards)
+                        board_evidence=board_evidence, exported=lookup, boards=boards,
+                        handoff_index=(exported['index'], records) if exported and records is not None else None)
     if capture() != source or (board_evidence is not None and
                               (os.path.lexists(lock) or provenance.read_bytes(board, board_limit) != board_evidence)):
         raise ValueError('The saved project changed. Open the map again.')

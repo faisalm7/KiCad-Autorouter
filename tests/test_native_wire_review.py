@@ -496,6 +496,13 @@ class RootSignals(unittest.TestCase):
 
     def test_cross_sheet_question_is_one_exact_read_only_request(self):
         ask = review._saved_question
+        for text in ('What should I check before sharing this project?', 'Review the handoff for my design',
+                     'Is the board ready to share?', 'What do I review before sending my project?'):
+            self.assertEqual(ask(text), ('handoff',))
+        for text in ('Do not check handoff for this design', 'Is my project ready to share and ship?',
+                     'Send my board', 'Is the project ready to manufacture?', 'Check handoff for my board and edit D5'):
+            with self.assertRaises(ValueError):
+                ask(text)
         for text in ('Check libraries', 'Which local library files are missing?', 'Are any project libraries missing?'):
             self.assertEqual(ask(text), 'libraries')
         for text in ('Check parts before ordering', 'Compare BOM fields', 'check order fields'):
