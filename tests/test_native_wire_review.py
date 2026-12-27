@@ -991,6 +991,71 @@ class RootSignals(unittest.TestCase):
                           f'(instances(project "Test"(path "/{uid(1)}"(reference "J{n}")(unit 1)))))'
                           for n,pos in enumerate(['0 1','4 1','2 0','2 4'],1)) + ')')
 
+    def test_renamed_power_marker_needs_both_wire_and_exported_pin_map(self):
+        staged=Path('/case/Test.kicad_sch')
+        base=self.flat().replace('(label "SIG"(at 0 1 0)(uuid "'+uid(4)+'"))','')
+        data=(base.replace('(lib_symbols', '(lib_symbols(symbol "power:VDD"(power)'
+                    '(symbol "VDD_1_1"(pin power_in line(at 0 0 0)(name "VDD")(number "1"))))')
+              .replace('(unit 1)(uuid','(in_bom yes)(on_board yes)(dnp no)(unit 1)(uuid')
+              .replace('(property "Value" "Link")','(property "Value" "Link")(property "Footprint" "Test:Pad")'))
+        power=(f'(symbol(lib_id "power:VDD")(at 0 1 0)(unit 1)(uuid "{uid(32)}")'
+               f'(property "Reference" "#PWR1")(property "Value" "LOCAL")(pin "1"(uuid "{uid(33)}"))'
+               f'(instances(project "Test"(path "/{uid(1)}"(reference "#PWR1")(unit 1)))))')
+        raw=(data[:-1]+power+')').encode()
+        parts=''.join(f'(comp(ref "J{i}")(value "Link")(footprint "Test:Pad")(libsource(lib "Test")(part "Pin"))'
+                      f'(sheetpath(names "/")(tstamps "/"))(tstamps "{uid(10+i)}"))' for i in range(1,5))
+        nets=''.join(f'(net(name "{name}")'+''.join(f'(node(ref "J{i}")(pin "1")(pintype "passive"))'
+                    for i in ids)+')' for name,ids in [('LOCAL',[1,2]),('Other',[3,4])])
+        net=(f'(export(version "E")(design(source "{staged}")(tool "Eeschema 10.0.8")'
+             f'(sheet(name "/")(tstamps "/")))(variants)(components{parts})(nets{nets}))').encode()
+        report=export_erc()
+        report.update(source=staged.name)
+        report['sheets'][0].update(uuid_path='/'+uid(1),violations=[dict(
+            severity='error',type='power_pin_not_driven',description='Undriven power input',items=[dict(
+            description='Symbol #PWR1 Pin 1 [Power input, Line]',pos=dict(x=0,y=1),uuid=uid(33))])])
+
+        def examine(sheet=raw, graph=net, erc=report, **kwargs):
+            return review.check.sheet_diagnosis(staged,sheet,graph,json.dumps(erc).encode(),locate=True,**kwargs)
+
+        correct = examine()
+        self.assertIn('missing power drive on LOCAL', correct['summary'])
+        self.assertIn('LOCAL · reported at #PWR1 · J1.1, J2.1', correct['details'])
+        self.assertIn('1 error', correct['summary'])
+        self.assertNotIn('VDD ·', correct['details'])
+        self.assertNotIn('command', correct)
+
+        driver = examine(focus=('J1','1'),drivers=True)
+        self.assertIn('No explicit output',driver['summary'])
+        self.assertEqual([p['reference'] for p in driver['locations']],['J1'])
+        self.assertNotIn('No explicit output',examine(focus=('J4','1'),drivers=True)['summary'])
+        def flagged(x,y):
+            tree=sx.parse(raw.decode())
+            sx.one(tree,'lib_symbols').append(sx.parse(
+                '(symbol "power:PWR_FLAG"(power global)(symbol "PWR_FLAG_1_1"'
+                '(pin power_out line(at 0 0 0)(name "~")(number "1"))))'))
+            tree.append(sx.parse(f'(symbol(lib_id "power:PWR_FLAG")(at {x} {y} 0)(unit 1)(uuid "{uid(40)}")'
+                        f'(property "Reference" "#FLG1")(property "Value" "PWR_FLAG")(pin "1"(uuid "{uid(41)}"))'
+                        f'(instances(project "Test"(path "/{uid(1)}"(reference "#FLG1")(unit 1)))))'))
+            return sx.dump(tree).encode()
+        self.assertIn('reported at #PWR1',examine(sheet=flagged(2,4))['details'])
+        moved=deepcopy(report)
+        moved['sheets'][0]['violations'][0]['items'][0]['pos']['x']=10
+        disabled=deepcopy(report)
+        disabled['ignored_checks'][0]['key']='multiple_net_names'
+        changed=deepcopy(report)
+        changed['sheets'][0]['violations'][0]['items'][0]['uuid']=uid(23)
+        for result in (examine(graph=net.replace(b'"LOCAL"',b'"VDD"')),
+                       examine(graph=net.replace(b'"J2"',b'"hold"',1)),
+                       examine(graph=net.replace(b'"passive"',b'"power_out"',1)),
+                       examine(sheet=raw.replace(b'"LOCAL"',b'"Other"')),
+                       examine(sheet=raw.replace(b'(at 0 1 0)',b'(at 2 4 0)')),
+                       examine(sheet=raw.replace(b'(power)',b'(power local)')),
+                       examine(erc=disabled), examine(erc=changed), examine(erc=moved), examine(sheet=flagged(4,1))):
+            self.assertNotIn('reported at #PWR1', result['details'])
+            self.assertNotIn('missing power drive on', result['summary'])
+            self.assertIn('Undriven power input',result['details'])
+            self.assertIn('1 error',result['summary'])
+
     def test_short_membership_list_yields_to_uncertain_peer_assignments(self):
         names = ['C1','D2','J3','R4','U5']
         pins = {r:{'1':('S','P','passive')} for r in names}

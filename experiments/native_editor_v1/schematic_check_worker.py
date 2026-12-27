@@ -1326,9 +1326,31 @@ def _sheet_connections(sheet, captured, netlist, erc, counts, board_bytes, focus
                                 terminals.extend(choices)
                     except (ValueError, LookupError, TypeError, AttributeError, RecursionError):
                         pass
+        # A missing full physical match need not leave the user with
+        # just a virtual #PWR reference. Keep this read-only and optional.
+        rail_advice = ''
+        if drivers and focus and not answer[1]:
+            targets = fabrication.diagnostic_power_pins(erc, counts, sheet.name, captured)
+        if (overview_read or drivers and focus and not answer[1]) and targets and section_notes is not None and not supply_links:
+            from . import native_intent, wire_review
+            try:
+                rails, points, note, driver = wire_review.named_rail_diagnosis(
+                    sheet, captured, netlist, targets, erc, driver=focus if drivers else None)
+                if driver:
+                    answer = driver
+                section_notes.append('Schematic only · drawn wires and exported pins agree on these nets.\n'+note)
+                if supply_links is not None:
+                    supply_links.update({uid:(name,ends) for name,(uid,ends) in rails.items()})
+                if terminals is not None and not terminals and len(points)<=native_intent.RESISTOR_PEER_CHOICE_LIMIT:
+                    terminals.extend(points)
+                if len(rails)==counts['error']:
+                    rail_advice = ('KiCad reports missing power drive on '+', '.join(rails)
+                                   +'. Check the intended sources and return wiring.')
+            except (ValueError, LookupError, TypeError, AttributeError, RecursionError):
+                pass
         if load:
             answer = ('Load estimate unavailable. ' + answer[0], '')
-        return '', unsupported, _saved_pad_review(board_bytes, {})[:2], answer
+        return rail_advice, unsupported, _saved_pad_review(board_bytes, {})[:2], answer
     ambiguous = fabrication.ambiguous_power_names(erc)
     answer = _pin_answer(focus, parts, ambiguous, drivers=drivers, terminals=terminals, choices=choices,
                                                  driver_notes=driver_notes)
@@ -1732,6 +1754,11 @@ def sheet_diagnosis(sheet, captured, netlist, raw_erc, board_bytes=None, *, focu
             board = 'Full PCB comparison unavailable. Choose Show findings for pin checks.'
     if len(details.encode()) <= 24000 and any(row.startswith('Unloaded DC estimate') for row in sections if row):
         pin += '\nChoose Show findings for an unloaded DC estimate and its assumptions.'
+    if supply_links and len(supply_links)==counts['error'] and (not focus or drivers) and not (pair or conflict or load):
+        if len(details.encode()) <= 24000:
+            advice += '\nShow findings to trace the affected pins.'
+        else:
+            terminals = None
     if 0 < len(supply_links) < counts['error'] and not (application or conflict):
         if len(details.encode()) <= 24000:
             advice += '\nShow findings to trace ' + _count(len(supply_links), 'undriven power input') + ' to the affected nets.'

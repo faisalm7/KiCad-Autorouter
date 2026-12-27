@@ -161,7 +161,7 @@ def _root_buses(root, nodes, wires, identify, power):
         yield ends, members, path
 
 
-def root_ports(raw, project, *, paths=None, project_bytes=0, drawing=None, export_flat=None):
+def root_ports(raw, project, *, paths=None, project_bytes=0, drawing=None, export_flat=None, flagged_power=None):
     """Trace explicit root wires and individual members of matching named buses."""
     from autorouter import schematic_hierarchy as hierarchy
     # Saved map only. Share the same two 512 KiB input allowances. Live
@@ -200,7 +200,7 @@ def root_ports(raw, project, *, paths=None, project_bytes=0, drawing=None, expor
                        for lib in sx.children(sx.one(root, 'lib_symbols', []), 'symbol')
                        for unit in sx.children(lib, 'symbol') for pin in sx.children(unit, 'pin'))):
             return export_flat(root)
-        return _flat_signals(root, raw, project, '/' + root_id, identify, drawing)
+        return _flat_signals(root, raw, project, '/' + root_id, identify, drawing, flagged_power)
     if not 1 <= len(sheets) <= 64 or len(wires) > 2048:
         raise ValueError('Use a hierarchical root with at most 64 sheet blocks and 2048 wires.')
     nodes, disputed, names = {}, set(), set()
@@ -771,7 +771,7 @@ def _flat_contacts(graph, positions, junctions, names, pins, flags):
     return ordered
 
 
-def _flat_signals(root, raw, project, path, identify, drawing=None):
+def _flat_signals(root, raw, project, path, identify, drawing=None, flagged_power=None):
     """Map only explicit drawing contacts. No library, simulation or board lookup."""
     if (len(sx.children(root, 'wire')) > 2048 or len(sx.children(root, 'symbol')) > 256
             or any(sx.children(root, key) for key in ('bus', 'bus_entry', 'hierarchical_label',
@@ -868,6 +868,8 @@ def _flat_signals(root, raw, project, path, identify, drawing=None):
             row['note'] += '\n' + notes[title]
     if drawing is not None:
         drawing.update(root=root, groups=by_title, project=project, labels=labels)
+    if flagged_power is not None:
+        flagged_power.update(name for kind,name in marked if kind=='Power')
     return dict(sheets=1, ports=len(counted), source=check.digest(raw), flat=True,
                 groups=sorted(rows,key=lambda row:row['title'].casefold()))
 
@@ -3449,6 +3451,95 @@ def _drawing_assignments(sheet, closure, netlist, *, snapshot=False):
         for key,n in ends:
             pins[key][n] = (name,*functions[key,n])
     return index, functions, stamps, parts, pins
+
+
+def named_rail_diagnosis(sheet, raw, netlist, targets, erc, *, driver=None):
+    """Corroborate global marker names using the drawing AND the native pin census.
+
+    A GND library symbol can be used for several different returns. Do not
+    merge them by library ID or grant edit authority from displayed text.
+    """
+    from . import signal_links
+    drawing = {}
+    flagged = set()
+    root_ports(raw, sheet.stem, drawing=drawing, flagged_power=flagged)
+    tree = drawing['root']
+    closure = signal_links.hierarchy._instance_index({sheet.name:tree}, sheet.name)
+    index, _, _, parts, pins = _drawing_assignments(sheet, closure, netlist)
+    if index['unresolved'] or set(pins) != set(parts):
+        raise ValueError
+    verify = _verified_roles(index, parts, pins, closure[0])
+    if any(not verify(ref) for ref in pins):
+        raise ValueError
+    # Targets were bound to exact report occurrences by diagnostic_power_pins.
+    # Check the symbol form here too. The name alone cannot identify a contact.
+    positions = {i['uuid']:i['pos'] for row in erc['sheets'][0]['violations']
+                 if row['type']=='power_pin_not_driven' and row['severity']=='error' and not row.get('excluded')
+                 for i in row['items']}
+    if not targets or len(positions)!=len(targets) or erc['coordinate_units']!='mm':
+        raise ValueError
+    lines, links, locate, outputs = [], {}, [], []
+    for target in targets:
+        name = target['value']
+        key = target['lib_id']
+        if (not name or not key.startswith('power:') or target['number']!='1'
+                or not target['reference'].startswith('#PWR') or name in links):
+            raise ValueError
+        sym, = [s for s in sx.children(tree,'symbol') if fields._single(s,'uuid') == target['symbol_uuid']]
+        lib, = [s for s in sx.children(sx.one(tree,'lib_symbols'),'symbol') if sx.unquote(s[1])==key]
+        point, marker = _power_mark(sym, lib, sheet.stem, '/'+fields._single(tree,'uuid'), flat_sheet=True)
+        if positions[target['pin_uuid']] != dict(zip(('x','y'),(n/indicator.UNIT for n in point))):
+            raise ValueError
+        if marker != name or fields._single(sym,'lib_id') != key:
+            raise ValueError
+        if name in flagged:
+            raise ValueError  # A flag would contradict the undriven marker.
+        contacts = drawing['groups']['Power '+name]
+        ends = [(c.ref,c.pin) for c in contacts]
+        if sorted(ends) != sorted(map(tuple,index['nets'][name])):
+            raise ValueError
+        active, other, anchors = [], [], []
+        for c in contacts:
+            if (c.dnp or pins[c.ref][c.pin][2] != c.kind
+                    or c.kind not in ('power_in','input','output','passive','bidirectional')):
+                raise ValueError
+            pin = c.ref+'.'+c.pin
+            if c.kind == 'passive':
+                other.append(pin)
+            else:
+                active.append(pin+' ('+c.kind.replace('_',' ')+')')
+                if c.kind == 'output':
+                    outputs.append(pin)
+                if c.kind in ('power_in','output'):
+                    anchors.append((c.kind!='output', c.ref, c.pin))
+        # One representative per rail keeps larger packages navigable.
+        if anchors:
+            locate.append(min(anchors)[1:])
+        rows = active + other
+        if not rows or len(rows)>32:
+            raise ValueError
+        links[name] = (target['pin_uuid'], ends)
+        lines.append(f"{name} · reported at {target['reference']} · " + ', '.join(rows))
+    if outputs:
+        lines.append('KiCad distinguishes ordinary outputs from power outputs. Check the symbol pin type '
+                     'against the component pin table for '+', '.join(outputs)+'.')
+    lines.append('Check the source and return for each net against the circuit and external wiring. '
+                 'A power flag cannot supply power. No PCB connection or electrical behavior verified.')
+    answer = None
+    if driver:
+        key, number = driver
+        ref, = [r for r in pins if r.isascii() and r.upper()==key]
+        if not check._literal_pin(pins[ref],number):
+            raise ValueError
+        net = pins[ref][number][0]
+        _, affected = links[net]
+        members = defaultdict(lambda: dict(pads={}))
+        for r, n in affected:
+            _, function, kind = pins[r][n]
+            members[r]['pads'][n] = dict(net=net,function=function,type=kind)
+        answer = check._driver_answer(f'{ref}.{number} · {net}',net,members,drawing=True)
+        locate = [(ref,number)]+[(r,n) for r,n in affected if (r,n)!=(ref,number) and pins[r][n][2]=='output']
+    return links, locate, '\n'.join(lines), answer
 
 
 def _linked_board(raw, index, parts, pins, trees, roles):
