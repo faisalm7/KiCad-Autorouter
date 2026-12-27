@@ -1057,6 +1057,23 @@ def _run(job, config, document, lane, worker_python, *, stock_cli):
                 # KiCad cannot return the pad groups if a zone already
                 # blocked capture. An unknown count is never a finished board.
                 count = work['open_pad_connections']
+                if (inspect and readiness and not project_outputs and not net_reader
+                        and work['footprint_mode'] in ('available','unavailable')
+                        and context['object_counts']['footprints'] and native_action.remaining_connections_question(message)):
+                    from . import fabrication, footprint_transfer
+                    if stock_cli is None:
+                        raise native_action.SelectionRefusal('Open the Design Rules Checker in KiCad to inspect missing connections.')
+                    with resources.review_lane(job, lane, lambda: resources.measure(job)):
+                        inputs = saved_inputs()
+                        note = fabrication.inspect_connections(job, inputs, document.name, captured, stock_cli,
+                                                              current, evidence_pins, count)
+                        warning = footprint_transfer.link_advice(
+                            tree, document.with_suffix('.kicad_sch'), inputs.get(document.stem+'.kicad_sch', b''),
+                            confirmed_only=False) if link_check else ''
+                    step = dict(status='answered', summary=note + ('\n' + warning if warning else ''),
+                                parameters={}, command=None)
+                    return publish(dict(result, provider='local', board_step=step,
+                                        metrics=dict(request_count=0,cost_nano_usd=0,transport='local')))
                 unavailable = (count is None and work['footprint_mode'] in ('available','unavailable')
                                and (guide or (step['status'] == 'unsupported' and task is not None
                                               and task.get('operation') in (native_intent.AUTO_ROUTE, native_intent.GAP))))

@@ -2497,6 +2497,65 @@ class ControlledAssistantJob(unittest.TestCase):
         self.config = dict(editor='pcbnew',saved_sha256=self.hashes)
         self.operation, self.reference, self.target = native.BOARD_WORK, '', ''
 
+    def test_endpoint_questions_are_local_and_require_a_fresh_captured_source_report(self):
+        from experiments.native_editor_v1 import fabrication
+        self.setup_readiness_board(with_zone=False)
+        work = dict(footprint_mode='available', open_pad_connections=3)
+        def ask(text, **kwargs):
+            return self.step('prepare', text, stock_cli=Path('controlled'), board_work=work,
+                             allow_interpretation=True, **kwargs)[1]
+
+        def observe(job, support, name, before, after, **args):
+            self.assertEqual(name, self.document.name)
+            self.assertNotIn(name, support)
+            self.assertEqual(before, after)
+            self.assertTrue(args['source_only'] and args['current']())
+            raw = json.dumps(dict(source=name, coordinate_units='mm', date='2026-01-10T09:00:00',
+                kicad_version=fabrication.pcb.VERSION, included_severities=['error','warning','exclusion'],
+                ignored_checks=[], schematic_parity=[], violations=[], unconnected_items=[],
+                **{'$schema':'https://schemas.kicad.org/drc.v1.json'})).encode()
+            report = job / 'native/source/drc.json'
+            report.parent.mkdir(parents=True)
+            report.write_bytes(raw)
+            return dict(source=dict(normalized=fabrication.pcb._normalized(raw,name),
+                                    report_sha256=assistant_job.digest(raw),board_sha256=assistant_job.digest(before)))
+
+        with patch.object(assistant_job.resources,'review_lane',return_value=contextlib.nullcontext()), \
+             patch.object(native,'prepare',side_effect=self.fail), \
+             patch.object(fabrication.pcb,'observe_pcb_reports',side_effect=observe) as check:
+            ask('What’s next?')
+            check.assert_not_called()
+            for text in ('Show remaining connections','Which nets are still open?', 'What’s left to route?',
+                         'Could you please list the missing connections?', 'Which pads still need connecting?'):
+                answer = ask(text)
+                step = answer['board_step']
+                self.assertEqual((answer['provider'], answer['metrics']['request_count']), ('local',0))
+                self.assertIn('editor counted 3',step['summary'])
+                self.assertIsNone(step['command'])
+                self.assertNotIn('route_options',step)
+                self.assertNotIn('next_review',step)
+            self.assertEqual(check.call_count,5)
+            def changed(*args,**kwargs):
+                result = observe(*args,**kwargs)
+                result['source']['board_sha256'] = '0'*64
+                return result
+            check.side_effect = changed
+            with self.assertRaisesRegex(ValueError,'PCB changed'):
+                ask('What still needs routing?')
+            summarize = fabrication.connection_summary
+            check.side_effect = observe
+            for fault in ('cancel','native/source/drc.json','snapshot.kicad_pcb'):
+                job = self.jobs/f'{self.job_number+1:032x}'
+                def interrupt(*args):
+                    (job/fault).write_bytes(b'changed')
+                    return summarize(*args)
+                with patch.object(fabrication,'connection_summary',side_effect=interrupt), self.assertRaises(native_action.SelectionRefusal):
+                    ask('Which pads are open?')
+                self.assertFalse((job/'checked-result.json').exists())
+        for text in ('Do not show remaining connections', 'Which pads are open if I remove R1?',
+                     'Show remaining connections and route them'):
+            self.assertFalse(native_action.remaining_connections_question(text))
+
     def test_readiness_suppresses_unreachable_auto_route_when_the_capture_exceeds_capacity(self):
         from autorouter import sexpr
         self.setup_readiness_board(with_zone=False)

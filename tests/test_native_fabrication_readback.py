@@ -218,6 +218,19 @@ class OpenConnectionLocations(unittest.TestCase):
                                    track_gap=dict(net='VDD', pad=dict(uuid=self.r,reference='R1',number='1'),
                                                   track=dict(uuid=self.track,layer='F.Cu')))
 
+    def test_connection_answer_keeps_unresolved_and_excluded_rows_visible(self):
+        excluded = dict(self.trow, excluded=True)
+        unresolved = deepcopy(self.row)
+        unresolved['items'][1]['uuid'] = str(UUID(int=24))
+        raw = json.dumps(dict(unconnected_items=[self.row,excluded,unresolved])).encode()
+        summary = fabrication.connection_summary(self.board, raw, dict(blocking=1,warnings=4,exclusions=1,
+                                                  ignored_checks=[{},{}]), None)
+        self.assertIn(self.location['label'], summary)
+        self.assertNotIn('F.Cu track',summary)
+        self.assertIn('pad count is unavailable',summary)
+        self.assertIn('2 could not be matched',summary)
+        self.assertIn('Other errors 1 · Warnings 4 · Exclusions 1 · Disabled checks 2',summary)
+
     def test_whole_track_and_pad_frame_without_selecting_a_pad_at_the_reported_track_start(self):
         self.assertEqual(fabrication.open_connection_locations(self.board, [self.trow, self.row]),
                          [self.track_location, self.location])

@@ -175,12 +175,27 @@ def _placement_limits(words):
     return task if len(task) > 1 else None
 
 
+def _board_words(text):
+    if type(text) is not str or not 0 < len(text.encode()) <= 1024:
+        return ''
+    words = ' '.join(text.casefold().split()).rstrip('.!?')
+    return re.sub(r'^(?:(?:can|could|would) you )?(?:please )?', '', words)
+
+
+def remaining_connections_question(text):
+    """Only an explicit request for endpoints warrants a fresh local PCB check."""
+    return bool(re.fullmatch(
+        r"(?:what still needs routing|what(?:'s|’s| is) left to route"
+        r"|(?:show|list)(?: me)?(?: the)? (?:remaining|missing|open|unrouted) (?:connections|nets)"
+        r"|which (?:pads|nets|connections) (?:are (?:still )?(?:open|unconnected|unrouted)"
+        r"|(?:still )?need (?:routing|connecting|to be connected)))", _board_words(text)))
+
+
 def board_task(text):
     """Resolve complete local requests. A partial match can never dispatch engineering."""
-    if type(text) is not str or not 0 < len(text.encode()) <= 1024:
+    words = _board_words(text)
+    if not words:
         return None
-    words = ' '.join(text.casefold().split()).rstrip('.!?')
-    words = re.sub(r'^(?:(?:can|could|would) you )?(?:please )?', '', words)
     if _FABRICATION_REVIEW.fullmatch(words):
         return {'operation': PCB_FABRICATION_REVIEW}
     if _FABRICATION_TOPIC.search(words):
@@ -203,8 +218,7 @@ def board_task(text):
             if 'question' in place and _placement_limits(first) == place:
                 return place
         return None
-    if words in ('inspect the board', 'check board readiness', 'what work remains on this board',
-                 'what still needs routing', 'show remaining connections'):
+    if words in ('inspect the board', 'check board readiness', 'what work remains on this board') or remaining_connections_question(text):
         return {'operation': BOARD_INSPECT}
     if re.fullmatch(r"(?:what(?:'s|’s| is) (?:blocking|preventing) (?:auto[ -]?)?routing"
                     r"|why (?:can(?:not|'t|’t) (?:i|we|you)|won't copperpath) (?:auto[ -]?)?route"

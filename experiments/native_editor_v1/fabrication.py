@@ -785,6 +785,66 @@ def _via_note(captured):
     return '\nReview via-in-pad assembly requirements before ordering.', '\n'.join(text), rows
 
 
+def _source_report(report, board_name, captured, source):
+    result = source['normalized']
+    drc = provenance.read_bytes(report, pcb.REPORT_LIMIT if result['unconnected_items'] else MEMBER_LIMIT)
+    if pcb._digest(drc) != source['report_sha256'] or pcb._digest(captured) != source['board_sha256']:
+        raise ValueError('The design-rule report or its PCB changed before file review.')
+    if any(result[key] != value for key, value in pcb._normalized(drc, board_name).items()):
+        raise ValueError('The design-rule findings differ from the stock report. Review the current PCB again.')
+    return drc
+
+
+def connection_summary(captured, drc, result, count):
+    """Describe DRC observations. Never equate a ratsnest example with a required trace path."""
+    rows = json.loads(drc, parse_float=Decimal)['unconnected_items']
+    locations = open_connection_locations(captured, rows) if rows else []
+    examples = {}
+    for item in locations:
+        net = (item.get('pad_pair') or item['track_gap'])['net']
+        examples.setdefault(net, item['label'])
+    lines = [f"KiCad reported {len(rows)} missing connection{'s' if len(rows) != 1 else ''} after zone refill."]
+    if count is None:
+        lines.append('The editor pad count is unavailable.')
+    elif count != len(rows):
+        lines.append(f'The editor counted {count} between pad groups. Review the difference in KiCad before routing.')
+    # Prefer different nets, then fill any remaining room with branches of the same net.
+    shown = list(examples.values())[:3]
+    for item in locations:
+        if len(shown) == 3:
+            break
+        if item['label'] not in shown:
+            shown.append(item['label'])
+    lines.extend(shown)
+    if len(rows) > len(shown):
+        lines.append(f'Open the Design Rules Checker for all {len(rows)} findings on missing connections.')
+    if len(locations) < len(rows):
+        lines.append(f'{len(rows) - len(locations)} could not be matched to unique, supported endpoints or were excluded.')
+    lines.append(f"Other errors {result['blocking']} · Warnings {result['warnings']} · Exclusions {result['exclusions']} · "
+                 f"Disabled checks {len(result['ignored_checks'])}")
+    return '\n'.join(lines)
+
+
+def inspect_connections(job, inputs, board_name, captured, cli, current, evidence_pins, count):
+    """Run only the captured source half of the normal PCB check, with no plot or candidate."""
+    pcb.check_captured_artwork(inputs[board_name], captured)
+    support = {k:v for k,v in inputs.items() if k != board_name}
+    try:
+        native = pcb.observe_pcb_reports(job, support, board_name, captured, captured, cli=cli,
+                                         current=lambda: bool(current()), source_only=True, wall_seconds=30)
+    except native_action.SelectionRefusal:
+        raise
+    except (ValueError, OSError) as error:
+        current()
+        raise native_action.SelectionRefusal(
+            'I could not verify the open connections. Check the rules and run the Design Rules Checker in KiCad.') from error
+    report = job / 'native/source/drc.json'
+    source = native['source']
+    drc = _source_report(report, board_name, captured, source)
+    evidence_pins[report] = (pcb.REPORT_LIMIT, source['report_sha256'])
+    return connection_summary(captured, drc, source['normalized'], count)
+
+
 def review(job, support, board_name, captured, raw, request, cli, current):
     context = request['context']
     if (request['request'] != native_action.FABRICATION_REVIEW_COMMAND or
@@ -817,11 +877,7 @@ def review(job, support, board_name, captured, raw, request, cli, current):
         result = native['source']['normalized']
         project = pcb._json(support[Path(board_name).with_suffix('.kicad_pro').name])
         report = job / 'native/source/drc.json'
-        drc = provenance.read_bytes(report, pcb.REPORT_LIMIT if result['unconnected_items'] else MEMBER_LIMIT)
-        if pcb._digest(drc) != native['source']['report_sha256'] or pcb._digest(captured) != native['source']['board_sha256']:
-            raise ValueError('The design-rule report or its PCB changed before file review.')
-        if any(result[key] != value for key, value in pcb._normalized(drc, board_name).items()):
-            raise ValueError('The design-rule findings differ from the stock report. Review the current PCB again.')
+        drc = _source_report(report, board_name, captured, native['source'])
         observations.append('PCB design rules and schematic parity\n' + pcb._details(result))
         via_summary, via_detail, centered = _via_note(captured)
         if via_detail:
