@@ -1,0 +1,14 @@
+{
+  "command": "python -m unittest tests.test_native_saved_pcb_handoff tests.test_native_project_gate_handoff tests.test_native_example_entry tests.test_native_conversation_layout",
+  "correction": "Stop validation, send refusal to the parent if present and supervise the launched process until its own exit. Do not inherit layout on a failed handoff. Recheck folder, manifest and opening record before confirming service or recording closure. Preserve a changed session for review.",
+  "next": "Confirm the visible recovery path in both editors after deployment. The closed parent cannot show the refusal message. Confirm that the remaining editor explains how to preserve work.",
+  "question": "What if a separate saved board opens but its parent closes or its launch proof changes before KiCad confirms both locks?",
+  "receipts": {
+    "after": "f692331da64971e15b2dcd5ca61c72cc378f7660a703c75da67d8c024d7a2e08",
+    "before": "02305a91eee4267d45441bc4631f1447fb82a9eb39ce005af5e8639321dcf6b3",
+    "review": "0edd5f21c9121ca1706f38e8bcca6b561f1efbffea3b9f956bfdeda2a590e234"
+  },
+  "reproduced": "The previous launcher called terminate on the child. A first correction also accepted replacement of the child manifest with identical bytes before service or closure. Both failures reproduced with controlled launches.",
+  "scope": "47 checks of the checkout using the installed WorkerPython. Launcher, saved-project reader and temporary file checks exercised with controlled editor, resource and channel boundaries. One test uses a real pipe reader to check that the child can exit voluntarily. No live KiCad result.",
+  "source": "4daea5dabce6beb1f680bf665f484c6c37d022c8"
+}
