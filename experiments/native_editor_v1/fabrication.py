@@ -826,8 +826,13 @@ def connection_summary(captured, drc, result, count):
     return '\n'.join(lines), matched
 
 
-def inspect_connections(job, inputs, board_name, captured, cli, current, evidence_pins, count):
-    """Run only the captured source half of the normal PCB check, with no plot or candidate."""
+def inspect_connections(job, inputs, board_name, captured, cli, current, evidence_pins, count,
+                        *, output_only=False):
+    """Return findings and eligibility for the requested navigation, never for execution.
+
+    A routing capture may be unavailable for a valid pour. Only an explicit
+    read-only review may use zero refill opens without an editor count.
+    """
     pcb.check_captured_artwork(inputs[board_name], captured)
     support = {k:v for k,v in inputs.items() if k != board_name}
     try:
@@ -857,6 +862,8 @@ def inspect_connections(job, inputs, board_name, captured, cli, current, evidenc
         return note + '\nCheck the differences between the PCB and schematic in KiCad.', False
     if result.get('font_diagnostics'):
         return note + '\nReview the PCB font warnings in KiCad before continuing.', False
+    if output_only:
+        return note, count is None and result['opens'] == 0 and not result['unconnected_items']
     return note, matched
 
 

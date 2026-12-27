@@ -350,7 +350,7 @@ class Transfer(unittest.TestCase):
             transfer._measured_limits(limits, planned, pads)
 
     def test_inspection_links_siblings_only_with_confirmed_pin_ownership(self):
-        part = dict(PART, read_units={'A': dict(path='/aa', pins={'1'}),
+        part = dict(PART, sheet='Pair.kicad_sch', read_units={'A': dict(path='/aa', pins={'1'}),
                                       'B': dict(path='/bb', pins={'2'})})
         board = BOARD.replace('(uuid "11")', '''(uuid "11") (path "/bb")
             (units (unit (name "A") (pins "1")) (unit (name "B") (pins "2")))''').replace(
@@ -359,6 +359,10 @@ class Transfer(unittest.TestCase):
             return schematic._saved_pad_review(raw.encode(), {'R1': part})[0]
         self.assertIn('2 pad assignments match', check(board))
         transfer._check_output_packages(sexpr.parse(board), {'R1': part})
+        for extra in ('(sheetfile "Other.kicad_sch")', '(sheetname "/Other/")'):
+            with self.subTest(extra=extra), self.assertRaisesRegex(ValueError,'sheet linked to R1'):
+                changed = board.replace('(path "/bb")', '(path "/bb")' + extra)
+                transfer._check_output_packages(sexpr.parse(changed), {'R1':part})
         for before, after in [('"/bb"', '"/cc"'), ('(net "SIG")', '(net "GND")'),
                               ('(pins "2")', '(pins "1")'), ('10k', '1k'),
                               ('(pintype "passive")', '(pintype "input")'),
@@ -408,6 +412,34 @@ class Transfer(unittest.TestCase):
                          ('(name "C")','(name "B")'), ('(pin "8")', '(pin "1")')]:
             with self.subTest(new=new), self.assertRaises(ValueError):
                 read(rows.replace(old,new))
+
+    def test_split_output_hint_checks_live_pads_sibling_value_and_flags(self):
+        from unittest.mock import patch
+        part = dict(alias=False, ids=[], footprint='Demo:Pack',
+                    definition=dict(pins={'1','2'}, units={1:{'1'}, 2:{'2'}}),
+                    units={1:dict(uuid='aa'), 2:dict(uuid='bb')})
+        symbols = ''.join(f'''(symbol (lib_id "Demo:Pair")(unit {i})(uuid "{uid}")
+              (property "Reference" "U7")(property "Value" "Pair")(property "Footprint" "Demo:Pack")
+              (in_bom yes)(on_board yes)(dnp no)
+              (instances(project "Pair"(path "/root"(reference "U7")(unit {i})))))'''
+                          for i,uid in enumerate(('aa','bb'),1))
+        sheet = f'(kicad_sch(uuid "root"){symbols})'.encode()
+        board = '''(kicad_pcb (footprint "Demo:Pack"(path "/bb")(property "Reference" "U7")
+                 (property "Value" "Pair")(attr smd)(pad "1" smd rect)(pad "2" smd rect)
+                 (units(unit(name "A")(pins "1"))(unit(name "B")(pins "2")))))'''
+        def hint(raw):
+            return transfer.package_review_hint(sexpr.parse(raw), Path('Pair.kicad_sch'), sheet)
+        with patch.object(transfer,'_output_packages',return_value=([],{'U7':part},set())):
+            self.assertTrue(hint(board)[0],hint(board))
+            self.assertTrue(hint(board.replace('/bb','/aa'))[0])
+            for old,new in [('/bb','/cc'), ('(pins "1")','(pins "2")'), ('"Pair"','"A"'),
+                            ('(attr smd)','(sheetfile "Other.kicad_sch")'), ('(attr smd)','(sheetname "/Other/")'),
+                            ('(attr smd)','(attr smd dnp)'), ('pad "2"','pad "1"'),
+                            ('(pad "2" smd rect)',''), ('Demo:Pack','Demo:Other')]:
+                with self.subTest(new=new):
+                    self.assertFalse(hint(board.replace(old,new))[0])
+            part['alias'] = True
+            self.assertFalse(hint(board)[0])
 
     def test_electrical_view_keeps_multiunit_and_power_flags_out_of_transfer(self):
         from autorouter import schematic_hierarchy as hierarchy

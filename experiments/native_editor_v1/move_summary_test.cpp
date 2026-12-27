@@ -138,6 +138,39 @@ static void CheckSelectedRouteText()
     assert( !ReviewShortcut( navigation, status ) );
     work["footprint_mode"] = "available";
     assert( ReviewShortcut( navigation, status ) == CONVERSATION_VIEW::REVIEW_OUTPUTS );
+    assert( !HasReviewSource( CONVERSATION_VIEW::REVIEW_OUTPUTS, status, "" ) );
+    assert( HasReviewSource( CONVERSATION_VIEW::REVIEW_OUTPUTS, status, "handoff" ) );
+    {
+        auto readonly = status;
+        readonly["board_work"]["footprint_mode"] = "unavailable";
+        assert( !ReviewShortcut( navigation, readonly ) );
+        auto read = navigation;
+        read["next_review"] = "package_outputs";
+        assert( !ReviewShortcut( read, status ) );
+        auto option = ReviewShortcut( read, readonly );
+        assert( option == CONVERSATION_VIEW::REVIEW_OUTPUTS );
+        assert( !HasReviewSource( *option, readonly, "" ) );
+        const std::string digest( 64, 'd' );
+        readonly["document"] = "/test/Board.kicad_pcb";
+        readonly["revision_sha256"] = digest;
+        for( const auto* ext : { ".kicad_pro", ".kicad_sch", ".kicad_pcb" } )
+        {
+            assert( !HasReviewSource( *option, readonly, "" ) );
+            readonly["saved_sha256"][std::string( "Board" ) + ext] = digest;
+        }
+        assert( HasReviewSource( *option, readonly, "" ) );
+        assert( !HasReviewSource( *option, readonly, "handoff" ) );
+        assert( !HasReviewSource( CONVERSATION_VIEW::PLACE_OPTIONS, readonly, "" ) );
+        assert( !HasReviewSource( CONVERSATION_VIEW::ROUTE_OPTIONS, readonly, "" ) );
+        readonly["board_work"]["open_pad_connections"] = 1;
+        assert( !ReviewShortcut( read, readonly ) );
+        readonly["board_work"]["open_pad_connections"] = nullptr;
+        assert( !ReviewShortcut( read, readonly ) );
+        read["next_review"] = "refill_outputs";
+        assert( ReviewShortcut( read, readonly ) == CONVERSATION_VIEW::REVIEW_OUTPUTS );
+        readonly["board_work"]["open_pad_connections"] = 2;
+        assert( !ReviewShortcut( read, readonly ) );
+    }
     assert( !ReviewShortcut( navigation, identity ) );
     for( const auto* key : { "status", "command", "parameters", "next_review", "route_options" } )
     {

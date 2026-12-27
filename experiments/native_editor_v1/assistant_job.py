@@ -1058,9 +1058,18 @@ def _run(job, config, document, lane, worker_python, *, stock_cli):
                 # blocked capture. An unknown count is never a finished board.
                 count = work['open_pad_connections']
                 connection_note = None
+                package = None
+                package_inputs = None
+                if (guide and not project_outputs and not net_reader and context['object_counts']['footprints']
+                        and work['footprint_mode'] == 'unavailable' and count in (None, 0)):
+                    from . import footprint_transfer
+                    sheet = document.with_suffix('.kicad_sch')
+                    package_inputs = saved_inputs()
+                    package = footprint_transfer.package_review_hint(tree, sheet, package_inputs.get(sheet.name, b''))
+
                 def project_advice():
                     from . import footprint_transfer
-                    inputs = saved_inputs()
+                    inputs = package_inputs if package_inputs is not None else saved_inputs()
                     sheet = document.with_suffix('.kicad_sch')
                     warning = (footprint_transfer.link_advice(tree, sheet, inputs.get(sheet.name, b''),
                                                              confirmed_only=route) if link_check else '')
@@ -1074,12 +1083,13 @@ def _run(job, config, document, lane, worker_python, *, stock_cli):
                         raise native_action.SelectionRefusal('Open the Design Rules Checker in KiCad to inspect missing connections.')
                     with resources.review_lane(job, lane, lambda: resources.measure(job)):
                         inputs, warning = project_advice()
-                        note, matched = fabrication.inspect_connections(
-                            job, inputs, document.name, captured, stock_cli, current, evidence_pins, count)
+                        note, eligible = fabrication.inspect_connections(
+                            job, inputs, document.name, captured, stock_cli, current, evidence_pins, count,
+                            output_only=bool(count is None and package and package[0]))
                     # Follow the same local navigation checks as a board status
                     # question, without deriving any command from display text.
                     step = dict(status='answered', summary=note, parameters={}, command=None)
-                    guide = guide and matched
+                    guide = guide and eligible
                     connection_note = note
                 unavailable = (count is None and work['footprint_mode'] in ('available','unavailable')
                                and (guide or (step['status'] == 'unsupported' and task is not None
@@ -1088,12 +1098,22 @@ def _run(job, config, document, lane, worker_python, *, stock_cli):
                     # Navigation only. The regular placement/relink controls
                     # own the request, constraints, preview and approval.
                     step['next_review'] = work['footprint_mode']
-                if route or unavailable or (link_check and inspect):
+                # A split package can be reviewed even without an editable
+                # footprint handoff. Keep unknown connectivity distinct from zero.
+                if package and guide and (count == 0 or connection_note is not None):
+                    consistent, detail = package
+                    if not consistent:
+                        step['summary'] = (connection_note + '\n' if connection_note else '') + detail
+                    else:
+                        step['next_review'] = 'package_outputs' if count == 0 else 'refill_outputs'
+                        step['summary'] = ((connection_note or 'KiCad sees no open pad connections in this capture.')
+                                           + '\n' + detail + ' Review outputs to check rules and files before saving.')
+                elif route or unavailable or (link_check and inspect):
                     from . import pcb_multi_route
                     if connection_note is None:
                         inputs, warning = project_advice()
                     prefix = ''
-                    if guide:
+                    if guide and not package:
                         prefix = (connection_note + '\n' if connection_note else native_intent.board_step(
                             context, {'operation':native_intent.BOARD_WORK})['summary'] + ' ')
                     if warning and route:
@@ -1123,6 +1143,10 @@ def _run(job, config, document, lane, worker_python, *, stock_cli):
                         step['summary'] = (prefix
                                            + 'Review outputs to check rules and manufacturing files locally. '
                                            'Saving files is a separate decision.')
+                if package and count is None and connection_note is None:
+                    lead = ('The editor can’t count open connections. Ask “Which pads are open?” for a refill check.'
+                            if package[0] else package[1])
+                    step['summary'] = lead + '\n' + step['summary']
                 return publish(dict(result, provider='local', board_step=step,
                                     metrics=dict(request_count=0,cost_nano_usd=0,transport='local')))
         hold = None if phase == 'inspect' else native_intent.requested_reference_hold(

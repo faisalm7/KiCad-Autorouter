@@ -2497,6 +2497,35 @@ class ControlledAssistantJob(unittest.TestCase):
         self.config = dict(editor='pcbnew',saved_sha256=self.hashes)
         self.operation, self.reference, self.target = native.BOARD_WORK, '', ''
 
+    def test_read_only_package_advice_never_opens_an_edit_or_assumes_zero(self):
+        from experiments.native_editor_v1 import footprint_transfer
+        self.setup_readiness_board()
+        def ask(count):
+            work = dict(footprint_mode='unavailable', open_pad_connections=count)
+            _, result = self.step('prepare', 'What’s next?', board_work=work, allow_interpretation=True)
+            self.assertEqual(result['metrics']['request_count'], 0)
+            step = result['board_step']
+            self.assertIsNone(step['command'])
+            self.assertNotIn('route_options',step)
+            return step
+        with patch.object(footprint_transfer,'package_review_hint',return_value=(True,'U7 has two sections.')) as read:
+            self.assertNotIn('next_review',ask(2))
+            read.assert_not_called()
+            unknown = ask(None)
+            self.assertNotIn('next_review',unknown)
+            self.assertIn('Which pads are open?',unknown['summary'])
+            step = ask(0)
+            self.assertEqual(step['next_review'], 'package_outputs')
+            self.assertIn('U7',step['summary'])
+            self.assertEqual(read.call_args.args[2], self.document.with_suffix('.kicad_sch').read_bytes())
+            read.return_value = False,'Compare U7 pads.'
+            refusal = ask(0)
+            self.assertNotIn('next_review',refusal)
+            self.assertIn('Compare U7 pads.',refusal['summary'])
+            self.document.with_suffix('.kicad_sch').write_bytes(b'new')
+            with self.assertRaisesRegex(native_action.SelectionRefusal,'changed'):
+                ask(0)
+
     def test_endpoint_questions_are_local_and_require_a_fresh_captured_source_report(self):
         from experiments.native_editor_v1 import fabrication
         self.setup_readiness_board(with_zone=False)
@@ -2562,6 +2591,18 @@ class ControlledAssistantJob(unittest.TestCase):
             self.assertEqual(complete.get('next_review'), 'outputs', complete)
             self.assertIsNone(complete['command'])
             self.assertIn('Disabled checks 2',complete['summary'])
+            work.update(open_pad_connections=None,footprint_mode='unavailable')
+            with patch('experiments.native_editor_v1.footprint_transfer.package_review_hint',
+                       return_value=(True,'U7 has two sections.')):
+                read = ask('Which pads are open?')['board_step']
+                self.assertEqual(read['next_review'],'refill_outputs')
+                self.assertIn('editor pad count is unavailable',read['summary'])
+                self.assertNotIn('route_options', read)
+                self.assertIsNone(read['command'])
+                disabled.append(dict(key='silk_overlap',description='Silk'))
+                self.assertNotIn('next_review',ask('Which pads are open?')['board_step'])
+                disabled.pop()
+            work['footprint_mode'] = 'available'
             work['open_pad_connections'] = 1
             from autorouter import sexpr
             pads = {fabrication.flat._properties(fp)['Reference']: sexpr.children(fp,'pad')[0]
@@ -2572,6 +2613,13 @@ class ControlledAssistantJob(unittest.TestCase):
                                     for ref,x in [('J5',12),('J6',26)]]))
             remaining = ask('Which pads are open?')['board_step']
             self.assertTrue(remaining.get('route_options'),remaining)
+            work.update(open_pad_connections=None,footprint_mode='unavailable')
+            with patch('experiments.native_editor_v1.footprint_transfer.package_review_hint',
+                       return_value=(True,'U7 has two sections.')):
+                held = ask('Which pads are open?')['board_step']
+                self.assertNotIn('next_review',held)
+                self.assertNotIn('route_options',held)
+            work.update(open_pad_connections=1,footprint_mode='available')
             self.assertIsNone(remaining['command'])
             self.assertIn('J5 pad 1',remaining['summary'])
             with patch('experiments.native_editor_v1.footprint_transfer.link_advice',return_value='Fix links first.'):

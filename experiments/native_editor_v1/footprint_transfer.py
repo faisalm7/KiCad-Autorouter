@@ -114,6 +114,13 @@ def routing_conflict(board, board_name, files):
     return link_advice(board, sheet, files[sheet.name], confirmed_only=True)
 
 
+def _section_identities(part):
+    if part['alias'] or part['ids']:
+        raise ValueError('Inspect multi-unit library aliases and hierarchical links in KiCad.')
+    return {chr(64 + i): dict(path='/'+m['uuid'], pins=part['definition']['units'][i])
+            for i, m in part['units'].items()}
+
+
 def observations(netlist, staged_sheet, parts, instances, *, project_symbol_table=None, electrical_read=False):
     """Use the shared stock-source, UUID, unit, pin census and net membership checks first."""
     from autorouter import schematic_hierarchy as hierarchy
@@ -141,11 +148,7 @@ def observations(netlist, staged_sheet, parts, instances, *, project_symbol_tabl
                            path='/'+hierarchy._atoms(row, 'tstamps')[-1], fields=props, pads={},
                            filters=properties.get('ki_fp_filters', ''), sheet=staged_sheet.name)
         if multiple:
-            if parts[ref]['alias']:
-                raise ValueError('Inspect multi-unit library aliases in KiCad.')
-            result[ref]['read_units'] = {
-                chr(64 + i): dict(path='/'+m['uuid'], pins=parts[ref]['definition']['units'][i])
-                for i, m in parts[ref]['units'].items()}
+            result[ref]['read_units'] = _section_identities(parts[ref])
     for net in sx.children(sx.one(tree, 'nets'), 'net'):
         name = single(net, 'name')
         for node in sx.children(net, 'node'):
@@ -159,7 +162,7 @@ def observations(netlist, staged_sheet, parts, instances, *, project_symbol_tabl
 
 
 def _output_packages(raw, sheet):
-    """Only Outputs may use the flat multi-unit reader. No transfer or placement."""
+    """Flat multi-unit reader for Outputs and its navigation hint. No transfer or placement."""
     from . import schematic_indicator as indicator
     tree = fields._tree(raw, 'saved schematic', 'kicad_sch')
     if not any(single(item, 'unit') in ('2', '3') for item in sx.children(tree, 'symbol')):
@@ -168,6 +171,61 @@ def _output_packages(raw, sheet):
     items, libraries, _ = indicator.members(closure[0][sheet.name], inspect_junctions=True, electrical_read=True)
     parts, power = indicator._flat_inspection_parts(closure, items, libraries, sheet, electrical_read=True)
     return closure[1], parts, power
+
+
+def _root_sheet_link(fp, sheet):
+    return single(fp, 'sheetfile') in ('', sheet) and single(fp, 'sheetname') in ('', '/')
+
+
+def package_review_hint(board, sheet, raw):
+    """Identify a read-only output review, never certify connections or offer an edit."""
+    from . import fabrication_readback as assembly, schematic_check_worker as sch
+    try:
+        reading = _output_packages(raw, sheet)
+    except (ValueError, KeyError, TypeError, IndexError, RecursionError, AttributeError):
+        return None
+    if not reading:
+        return None
+    _, parts, _ = reading
+    split = sorted(ref for ref, part in parts.items() if len(part['units']) > 1)
+    if not split or not all(re.fullmatch(r'[A-Za-z]{1,12}[0-9]{1,8}', ref) for ref in parts):
+        return None
+    try:
+        schematic = sx.parse(raw.decode())
+        objects, placed = _board_by_ref(board)
+        if len(objects) != len(placed) or placed.keys() != parts.keys():
+            return False, 'Compare the footprint list with the saved schematic in KiCad before reviewing outputs.'
+        values = {single(item, 'uuid'): fields._properties(item)['Value']
+                  for item in sx.children(schematic, 'symbol')}
+        for ref, part in parts.items():
+            fp = placed[ref]
+            units = part['units']
+            value = fields._properties(fp)['Value']
+            if not _root_sheet_link(fp, sheet.name):
+                return False, f'Check the saved schematic sheet named by {ref} in KiCad.'
+            if (single(fp, 'path') not in {'/'+u['uuid'] for u in units.values()}
+                    or sx.unquote(fp[1]) != part['footprint']):
+                return False, f'Check the symbol link and footprint assignment for {ref} in KiCad.'
+            for member in units.values():
+                expected = values[member['uuid']]
+                if value != expected:
+                    return False, value_conflict(ref, value, expected)
+            pads = [sx.unquote(pad[1]) for pad in sx.children(fp, 'pad')]
+            if len(set(pads)) != len(pads) or set(pads) != part['definition']['pins']:
+                return False, f'Compare {ref} pad numbers with its schematic pins in KiCad.'
+            if len(units) > 1:
+                expected = _section_identities(part)
+                rows = sx.one(fp, 'units')
+                if not rows or sch._board_unit_pins(rows) != {k: v['pins'] for k, v in expected.items()}:
+                    return False, f'Check which pins belong to each section of {ref} in KiCad.'
+        assembly._part_data(board, schematic)
+    except assembly._AssemblyConflict as error:
+        return False, str(error)
+    except (ValueError, KeyError, TypeError, IndexError, RecursionError, AttributeError):
+        return False, 'Check package sections and assembly fields against the saved schematic in KiCad.'
+    ref = split[0]
+    return True, (f'The {len(parts[ref]["units"])} schematic sections of {ref} share one footprint. '
+                  'The section pin numbers match the PCB.')
 
 
 def _check_output_packages(board, parts):
@@ -179,6 +237,8 @@ def _check_output_packages(board, parts):
         raise ValueError('The PCB and schematic package links, values, fields or pins differ. '
                          'Review Update PCB from Schematic in KiCad before creating files.')
     for ref, fp in footprints.items():
+        if not _root_sheet_link(fp, parts[ref]['sheet']):
+            raise ValueError(f'Check the schematic sheet linked to {ref} before creating files.')
         for pad in sx.children(fp, 'pad'):
             pin = sx.unquote(pad[1])
             if single(pad, 'pinfunction') != parts[ref]['pads'][pin]['function']:
@@ -266,7 +326,7 @@ def compare_selected_pad(board, parts, selected_id, net):
             or sum(fields._properties(fp).get('Reference', '').casefold() == reference.casefold()
                    for fp in footprints) != 1):
         raise ValueError('The PCB footprint and saved schematic symbol have no unique matching link. Review their association in KiCad.')
-    if single(owner, 'sheetfile') not in ('', symbol['sheet']) or single(owner, 'sheetname') not in ('', '/'):
+    if not _root_sheet_link(owner, symbol['sheet']):
         raise ValueError('The PCB footprint identifies a different schematic sheet. Review the component association in KiCad.')
     number = sx.unquote(pad[1])
     if (not number or sum(sx.unquote(p[1]) == number for p in sx.children(owner, 'pad')) != 1

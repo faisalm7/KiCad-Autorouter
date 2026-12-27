@@ -183,6 +183,29 @@ inline bool OfferRoutingDialog( const nlohmann::json& step, const nlohmann::json
            && work.at( "open_pad_connections" ) > 0;
 }
 
+// A split symbol can be checked for fabrication without a placement form.
+// Only the output review may rely on the captured project alone. The caller
+// must still compare the entire fresh editor identity and handoff on click.
+inline bool HasReviewSource( CONVERSATION_VIEW::ACTION action, const nlohmann::json& identity,
+                             const std::string& handoff )
+{
+    if( action != CONVERSATION_VIEW::REVIEW_OUTPUTS || !identity.contains( "board_work" )
+        || identity.at( "board_work" ).value( "footprint_mode", "" ) != "unavailable" )
+        return !handoff.empty();
+    if( !handoff.empty() || !identity.contains( "saved_sha256" ) ) return false;
+    const auto& saved = identity.at( "saved_sha256" );
+    auto file = std::filesystem::path( identity.value( "document", "" ) ).filename();
+    if( file.extension() != ".kicad_pcb" || identity.value( "revision_sha256", "" ).size() != 64 )
+        return false;
+    for( const auto* suffix : { ".kicad_pcb", ".kicad_sch", ".kicad_pro" } )
+    {
+        const auto name = file.replace_extension( suffix ).string();
+        if( !saved.contains( name ) || !saved.at( name ).is_string()
+            || saved.at( name ).get_ref<const std::string&>().size() != 64 ) return false;
+    }
+    return true;
+}
+
 // One navigation choice from a local, non-executing board status answer.
 // It grants no permission to apply a proposal or write an output package.
 inline std::optional<CONVERSATION_VIEW::ACTION> ReviewShortcut( const nlohmann::json& step,
@@ -201,6 +224,10 @@ inline std::optional<CONVERSATION_VIEW::ACTION> ReviewShortcut( const nlohmann::
     const auto& goal = step.at( "next_review" );
     const auto& count = work.at( "open_pad_connections" );
     if( goal == "outputs" && mode == "available" && count.is_number_integer() && count == 0 )
+        return CONVERSATION_VIEW::REVIEW_OUTPUTS;
+    if( goal == "package_outputs" && mode == "unavailable" && count.is_number_integer() && count == 0 )
+        return CONVERSATION_VIEW::REVIEW_OUTPUTS;
+    if( goal == "refill_outputs" && mode == "unavailable" && count.is_null() )
         return CONVERSATION_VIEW::REVIEW_OUTPUTS;
     if( goal == mode && ( mode == "prepare" || mode == "extend" ) )
         return CONVERSATION_VIEW::PLACE_OPTIONS;
@@ -2458,7 +2485,7 @@ private:
                     std::string handoff;
                     current = now && now->refusal.empty() && !m_boardAdvice.is_null()
                               && AssistantRecord( *now, &handoff ).at( "identity" ) == m_boardAdvice
-                              && !handoff.empty() && handoff == m_turnFootprintInput;
+                              && handoff == m_turnFootprintInput && HasReviewSource( action, m_boardAdvice, handoff );
                 }
                 catch( const std::exception& ) {}
                 if( !current )
@@ -5945,10 +5972,11 @@ private:
                 throw std::runtime_error( "unverified PCB decision" );
             CONVERSATION_VIEW::ACTION_MASK actions = CONVERSATION_VIEW::REVISE;
             ClearBoardAdvice();
-            if( localIdentity && m_previous.is_null() && !m_projectFootprints && !m_turnFootprintInput.empty() )
+            if( localIdentity && m_previous.is_null() && !m_projectFootprints )
             {
                 const auto option = ReviewShortcut( step, *localIdentity );
-                if( option && ( ( *option == CONVERSATION_VIEW::ROUTE_OPTIONS && m_finish )
+                if( option && HasReviewSource( *option, *localIdentity, m_turnFootprintInput )
+                    && ( ( *option == CONVERSATION_VIEW::ROUTE_OPTIONS && m_finish )
                        || ( *option == CONVERSATION_VIEW::REVIEW_OUTPUTS && m_pcbLabel )
                        || ( ( *option == CONVERSATION_VIEW::PLACE_OPTIONS || *option == CONVERSATION_VIEW::REVIEW_LINKS )
                             && m_transferApply && m_transferPreview ) ) )
