@@ -1,5 +1,7 @@
 # Copperpath from design brief to delivery
 
+[From sheet to board](../evidence/native-board-and-sheet-readback-001.json) · In development. Ask “What powers U3?” in the schematic. For supported no-connect groups, compare the saved label for each numbered pad in Show findings. Confirm the intended wiring separately. A pad label cannot establish continuity. On the four-layer practice board, preview checks covered transfer, placement and routing. Editor application remains unverified.
+
 [Dense sheet reports](../evidence/native-dense-erc-001.json) · In development. Show findings groups repeated rules on crowded sheets. Read each numbered finding, locate the item in millimetres and use the short ID to distinguish it in this report. The full KiCad check stays attached.
 
 [Trace a pin](../evidence/native-pin-followup-001.json) · In development. Ask “Show pins for U5” using the part reference. Choose Trace a pin to see its neighbors. A declared output may be inactive in the circuit. The installed walkthrough remains open.

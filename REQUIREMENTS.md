@@ -1,5 +1,7 @@
 # Requirements and release gates
 
+[From sheet to board](evidence/native-board-and-sheet-readback-001.json) · Check each marked contact against its own symbol, pin, footprint, pad and saved assignment. Keep whole-board holds. Retain every finding. For added parts, require the reviewed live baseline, checked pad ownership, explicit approval and native recovery.
+
 [Dense sheet reports](evidence/native-dense-erc-001.json) · Preserve each finding, item, position, comment, exclusion and disabled rule. Group only identical headings, distinguish IDs, retain the original report and refuse remaining overflow.
 
 [Trace a pin](evidence/native-pin-followup-001.json) · Offer only a current unambiguous pin number. The displayed net label cannot become a command. Recheck the editor, subject, receipt and electrical findings before following a connection.

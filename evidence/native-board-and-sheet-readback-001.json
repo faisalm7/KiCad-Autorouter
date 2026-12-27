@@ -1,0 +1,116 @@
+{
+  "agentpad": {
+    "evidence": "Original 1041-segment design. Two B.Cu to In2.Cu crossings verified against separately computed positions. BOOT0 retained as a control. Projections of captured polygons only. Earlier timeouts remain recorded.",
+    "readings": [
+      {
+        "net": "/02_MCU_ESP32S3/BOOT0",
+        "seconds": 0.13996804199996404,
+        "summary": "Check F.Cu near (136.25, 109) mm. 0.521 mm on one segment projects outside stored In1.Cu fill. Refill and inspect in KiCad. Different zone nets near via (135.5, 117.75) mm \u00b7 GND and +3V3. Check return connections."
+      },
+      {
+        "net": "Net-(LED2-DOUT)",
+        "seconds": 0.07390420898445882,
+        "summary": "Check the change in fill \u00b7 B.Cu over In2.Cu \u00b7 /V_LED \u2194 +3V3 \u00b7 0.800 mm without stored fill from (161.75, 122.9) to (161.75, 122.1) mm. Check B.Cu near (161.75, 122.9) mm. 0.800 mm on one segment projects outside stored In2.Cu fill. Refill and inspect in KiCad. Different zone nets near via (118, 144.75) mm \u00b7 GND and /V_LED. Check return connections."
+      },
+      {
+        "net": "Net-(Q4-G)",
+        "seconds": 0.06304629100486636,
+        "summary": "Check the change in fill \u00b7 B.Cu over In2.Cu \u00b7 /V_LED \u2194 +3V3 \u00b7 0.800 mm without stored fill from (195.5, 122.9) to (195.5, 122.1) mm. Check B.Cu near (195.5, 122.9) mm. 0.800 mm on one segment projects outside stored In2.Cu fill. Refill and inspect in KiCad. Different zone nets near via (198.5, 123.25) mm \u00b7 GND and /V_LED. Check return connections."
+      }
+    ],
+    "scope": "8664188e1333acbf4bf34ceef7ed0e94a9b9a98a9b937a104379ae0b162423d1",
+    "source": "e3ae9e9926899f0bac4e2b62cb2e5ee31333f216656958cc94cfbd798481efe9"
+  },
+  "breakout": {
+    "added_segments": 14,
+    "drc_disabled": [
+      "track_not_centered_on_via",
+      "tuning_profile_track_geometries"
+    ],
+    "envelopes_nm": {
+      "R3": [
+        36495000,
+        23000000,
+        39505000,
+        24510000
+      ],
+      "R4": [
+        39990000,
+        23000000,
+        43000000,
+        24510000
+      ]
+    },
+    "erc_disabled": [
+      "single_global_label",
+      "four_way_junction",
+      "simulation_model_issue",
+      "footprint_filter"
+    ],
+    "method": "Four-layer owned layout exercise, stock placement transfer and routing previews. The routing harness first collided with the earlier admission file before starting. New receipt directory, unchanged inputs. Separate process timings. Controlled editor capture. No user correction or end-to-end timing measurement.",
+    "new_pair_mm": 1.845,
+    "original": "6dfcc2ee5f9ab82a07c9945302402a7de60ed65e2727fd8cde0bcbfb7397e0ed",
+    "readback": "Placement output equals route input. Compared serialized original objects with only top-level object ordering, two rear graphic lines re-ordered and rear negative-zero positions normalized. The live baseline exactly matches the reloaded board plus an unrelated title. Candidate preserves the entire live prefix, 12 tracks and 3 vias. Adds R3 and R4 and 14 front tracks on LINE, MID, RETURN. No active violations or parity findings. Application and Undo pending.",
+    "routing": {
+      "drc": "8a3aa9ca35a6233a702c37e319d8757a03013938c54e518e42187c611cda9b80",
+      "erc": "d76c5305d8a530f881e0307f6bbe3d8cdb327ef1287dad35e1b5c044300051a2",
+      "opens": 0,
+      "seconds": 14.534626625012606,
+      "sha": "bad9f24bcd879b6773437b72484e5fe4e320fca9b3a417c1478a0c5b37b4f076"
+    },
+    "scope": "0aabcd77de0b8199aee6d41963315cc24e77267b52f38e8f9651f6df3fcbdb90",
+    "stock": {
+      "drc": "a4857cd7588375847900c058b00d72582191af7125d44258a825e74a5c257c82",
+      "erc": "9e91cecc6888e75130ec0a957b2bb0fa3ea991f3e56ccba1dc372fd5fea8f6c7",
+      "opens": 3,
+      "seconds": 14.923499625001568,
+      "sha": "25f656bed162e1b6d95f0309f8324f7b091f5c364bab886ff75ade8b4d08cd27"
+    }
+  },
+  "controller": {
+    "fresh_worker": [
+      {
+        "all_items": true,
+        "pin": "f3fa608c937aa80050df7ec2d181d79302ce599d8db906defdcfdbeb2d7dac11",
+        "seconds": 8.245771624991903,
+        "size": 22522,
+        "summary": "U5 \u00b7 8 pins\nR7 \u00b7 120 \u03a9 between CANH and CANL only if J4.2 and J4.1 are bridged.\nOpen sheet only \u00b7 check the missing project name on L1. Choose Show findings.\n0 errors \u00b7 286 warnings \u00b7 0 exclusions \u00b7 4 ERC checks disabled in project\nPin VSS not c"
+      },
+      {
+        "all_items": true,
+        "pin": "67eec02b7c79a2a36a3f83a35b73b5f88cc7c90046a05e6d71e534a8bf180d3b",
+        "seconds": 8.244627957988996,
+        "size": 21866,
+        "summary": "U5.6  CANL_6 \u00b7 /CANL\nOpen sheet only \u00b7 check the missing project name on L1. Choose Show findings.\n0 errors \u00b7 286 warnings \u00b7 0 exclusions \u00b7 4 ERC checks disabled in project\nPin VSS not connected to ground net \u2014 Symbol U3 Pin 23 [VSS, Power input"
+      },
+      {
+        "all_items": true,
+        "pin": "1ed22e0b350b0f16df8f6972f8e408e0780db8a1a0d946ca8722cfb5dfcdf1a0",
+        "seconds": 6.1156815419963095,
+        "size": 21602,
+        "summary": "J2 \u00b7 requested pin assignments agree (2)\nSchematic and saved PCB pad assignments.\n0 errors \u00b7 286 warnings \u00b7 0 exclusions \u00b7 4 ERC checks disabled in project"
+      }
+    ],
+    "marked": {
+      "held": [
+        "role",
+        "path",
+        "file",
+        "part",
+        "number",
+        "identity"
+      ],
+      "results": [
+        "0 errors \u00b7 286 warnings \u00b7 0 exclusions \u00b7 4 ERC checks disabled in project\nPin VSS not connected to ground net \u2014 Symbol U3 Pin 23 [VSS, Power input, Line]\nCopperpath \u00b7 U3.23 \u00b7 VSS \u00b7 power input marked unconnected. U3 \u00b7 one no-connect mark, 3 different saved PCB net labels. Check the symbol and intended wiring.\nFull saved PCB comparison unavailable.",
+        "U3 \u00b7 VSS \u00b7 no-connect. Power input marked unconnected. Check the required supply and return pins before use.\nU3 \u00b7 one no-connect mark, 3 different saved PCB net labels.\nOpen sheet and saved pad labels only \u00b7 check the missing project name on L1. Unsaved PCB edits excluded.\n0 errors \u00b7 286 warnings \u00b7 0 exclusions \u00b7 4 ERC checks disabled in project\nPin VSS not connected to ground net \u2014 Symbol U3 Pin 23 [VSS, Power input, Line]\nFull saved PCB comparison unavailable."
+      ]
+    },
+    "marked_evidence": "Latest marked pin feature replayed on the retained stock report. Six in-memory changes removed pad evidence without hiding the power warning. Three distinct saved labels under one no-connect mark require investigation, not an inferred repair.",
+    "method": "Controlled selection. Actual source inspection worker in bundled 3.11 with fresh stock KiCad 10.0.8 reports. Independent reconstruction of 305 affected items in 286 warnings, 4 disabled checks, on each answer. L1 still unresolved. The saved PCB comparison covers the two specified CAN pairs only.",
+    "pin_source": "3c950b0f121ba14fa891144ad05ebb523e461ee0",
+    "scope": "9e91c638cfeec8137f429e472242baa8eacfc68d64851a979c294acd9893cfe8",
+    "seconds": 22.60608112497721
+  },
+  "limits": "No installed UI, human cleanup, live AI, electrical or manufacturing sign-off. Previously exposed designs. Worker time excludes admission waits and user interaction. No model calls.",
+  "source": "5b043bd1f991059ba9bace0683356c5efd64b8a1"
+}
