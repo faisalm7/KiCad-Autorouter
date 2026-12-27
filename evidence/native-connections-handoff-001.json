@@ -1,0 +1,34 @@
+{
+  "corrections": "Replaced a mistyped fixture ID with the actual monitored pad identity. A disabled clearance check is rejected by the parser before the project policy. Kept both refusal paths under test.",
+  "method": "Retained stock DRC and PCB hash checks with recorded open counts used for the comparison. Checked endpoints, project policy, routing size and areas offline. Editor agreement is simulated.",
+  "observations": [
+    {
+      "answer": "KiCad reported 2 missing connections after zone refill.\n/BRANCH \u00b7 J1 pad 1 \u2194 J2 pad 1\n/BRANCH \u00b7 J2 pad 1 \u2194 J3 pad 1\nOther errors 0 \u00b7 Warnings 0 \u00b7 Exclusions 0 \u00b7 Disabled checks 2",
+      "board": "a72e616647a9939f3547fe51662272bed265572b42e9edb964a46384b9980fbc",
+      "checked": "bf0b388c6744dfa2ae82fc858ed5de251406a48cdfcfb9beb00865420e0aa459",
+      "report": "a2d4ff4904cab39025575c39593e857c18077e25503d528acb2962b6e003d254"
+    },
+    {
+      "answer": "KiCad reported 0 missing connections after zone refill.\nOther errors 0 \u00b7 Warnings 0 \u00b7 Exclusions 0 \u00b7 Disabled checks 2",
+      "board": "92613e99efba45104799a6f74289d4b46d09048a496565df72de785d040946a3",
+      "checked": "bf0b388c6744dfa2ae82fc858ed5de251406a48cdfcfb9beb00865420e0aa459",
+      "report": "d1ae69cf56df4d1f40968e3aeff3848038505496d50cd6d85156139b3d149b3e"
+    },
+    {
+      "answer": "KiCad reported 1 missing connection after zone refill.\n/LINE \u00b7 R1 pad 1 \u2194 R2 pad 1\nOther errors 0 \u00b7 Warnings 0 \u00b7 Exclusions 0 \u00b7 Disabled checks 2",
+      "board": "ede7976615d3b173fd457925dd1054287076fc9736419e4985c6dae980cbfaec",
+      "checked": "81f776f9f13766f21de2b9b7642413d7afaa0d76ad362933b662d01edf5cdf83",
+      "report": "26c0b97cdc24be670cf5f52c394e827d0c5b64f7f5fbcfce9c754ed4152d094c"
+    },
+    {
+      "answer": "KiCad reported 0 missing connections after zone refill.\nOther errors 0 \u00b7 Warnings 0 \u00b7 Exclusions 0 \u00b7 Disabled checks 2",
+      "board": "cc0b1e476fc38b0d6b7e11df9b5c371428d304206e83c96587f4e16cc3b5cf06",
+      "checked": "81f776f9f13766f21de2b9b7642413d7afaa0d76ad362933b662d01edf5cdf83",
+      "report": "db19fe0365e0edc9b9ad5f26133569bd8f3088a04ce73fc24f7734e5e69757f1"
+    }
+  ],
+  "pending": "Fresh DRC, installation and actual shortcut click remain unverified. Check the populated two-lane exercise, where a separate scope restriction can still prevent a whole-board offer.",
+  "scope": "Local question about missing connections. The navigation offer creates no selection, routing job, approval or file.",
+  "source": "b9f89dfa7cdc81e28d8706e4528e16b953e293aa",
+  "worker": "213 controls under the bundled interpreter including the real assistant job with controlled DRC. Offered the routing chooser with matching endpoints and output review with agreeing zero. Unmatched positions, disabled rules, link warnings, count conflicts, changed inputs and cancellation held."
+}

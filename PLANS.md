@@ -20,7 +20,7 @@ Confirm [resistor neighbors](evidence/native-resistor-neighbors-001.json) on the
 
 Confirm [two additions between existing traces](evidence/native-paired-clearance-001.json) with stock transforms and native checks. Keep all tracks and vias, verify the two new footprints, examine remaining connections and measure the routed result separately.
 
-Verify [open connection questions](evidence/native-open-endpoints-001.json) with a fresh KiCad check on the populated cable exercise. Require both open lane names before routing and one afterwards. Changing the project or cancelling must retire the answer.
+Verify [open connection questions](evidence/native-open-endpoints-001.json) with a fresh KiCad check on the populated cable exercise. Require both open lane names before routing and one afterwards. Changing the project or cancelling must retire the answer. Check [navigation](evidence/native-connections-handoff-001.json) on the smaller branch and routed copy. Verify that a changed selection makes the suggestion expire and that the larger cable layout still explains its whole-board limit.
 
 Validate the [pin-level ERC guide](evidence/native-pin-erc-review-001.json) on a fresh BenchPod export and in the saved sheet chooser. Require both enable pin findings and navigation back to the full check. Keep ambiguous net names out of inferred paths.
 

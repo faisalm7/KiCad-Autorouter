@@ -1,5 +1,7 @@
 # Current state
 
+[From a connection question to review](evidence/native-connections-handoff-001.json) · The worker now keeps the endpoint answer beside the ordinary routing or output review action when the checks agree. Controlled replies and retained KiCad reports passed. Native launch remains held by memory pressure and load.
+
 [USB PD Exporter](evidence/native-selector-labels-001.json) · The unchanged PCB now identifies CFG2 on JP3 and CFG3 on JP2. Independent wire tracing matched the assignments. Two text-only placeholders previously blocked the comparison. Native editor, current netlist and fitted link state are unverified.
 
 [Pair extension and pin follow-up](evidence/native-four-layer-branch-001.json) · Search on two previously studied placements reduced the first alternate by 7.02 mm overall and left the second unchanged. An alternate still requires KiCad proof. The schematic now has source changes to distinguish a shown pin from the previous question. Compilation and normal installation remain pending.
