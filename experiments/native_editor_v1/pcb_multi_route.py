@@ -1516,7 +1516,7 @@ def _shorten_bridge(geometry, ctx, solution, budget, stop):
     return best[1], joins, groups, survivors
 
 
-def _unchanged_vias(saved, board):
+def _unchanged_vias(saved, board, *, rules=None):
     """Only explicitly unlocked chains with the original drill and track records."""
     def records(tree):
         nets, locked, vias = defaultdict(Counter), set(), {}
@@ -1531,6 +1531,24 @@ def _unchanged_vias(saved, board):
         return nets, locked, vias
     if not sx.children(board,'via'):
         return set()
+    # A tap reuses an actual barrel. Do not infer its span from the
+    # endpoints alone when the editor and saved stack differ.
+    def stack(tree):
+        return (sx.one(tree, 'version'), sx.one(tree, 'layers'),
+                sx.one(sx.one(tree, 'setup', []), 'stackup'),
+                sx.one(sx.one(tree, 'general', []), 'thickness'))
+    if stack(saved) != stack(board):
+        return set()
+    if any(sx.unquote(row[1]) == 'In1.Cu' for row in sx.one(board, 'layers', [])[1:]):
+        # The normal search checks only its routing face. Reusing a barrel
+        # also needs the other faces free of unmodelled copper. Rule areas
+        # and plane fills stay outside this optional optimization.
+        if (rules is None or sx.children(board, 'zone')
+                or _verified_stack(board, {'20260206'}) != {'F.Cu','In1.Cu','In2.Cu','B.Cu'}
+                or not all(route._corridor_edges(board, layer, rules,
+                                                  retained_vias=sx.children(board,'via'), grouped=True)
+                           for layer in ('In1.Cu','In2.Cu','B.Cu'))):
+            return set()
     registered, _, _ = records(saved)
     live, locked, vias = records(board)
     return {uid for uid, net in vias.items() if net not in locked and registered[net] == live[net]}
@@ -1548,6 +1566,36 @@ def _explicit_junctions(tracks):
                        for p in {a,b}.symmetric_difference((c,d)))):
             return False
     return True
+
+
+def _tap_paths(start, end, width, via_radius, pad_radius):
+    """Octilinear front approaches with all turns outside both lands."""
+    if not via_radius or not pad_radius:
+        return
+    half = (width + 1) // 2
+    leave, enter = max(width, via_radius + half), max(width, pad_radius + half)
+    direct = route._direct_path(start, end)
+    for path in (direct, route._direct_path(end, start)[::-1]):
+        if len(path) == 2:
+            if sum((x-y)**2 for x,y in zip(start,end)) >= (leave+enter)**2:
+                yield path
+            return
+        if (sum((x-y)**2 for x,y in zip(start,path[1])) >= leave**2
+                and sum((x-y)**2 for x,y in zip(end,path[-2])) >= enter**2):
+            yield path
+    # Near a diagonal the short axial remainder can put the only
+    # corner inside a land. Share the offset between perpendicular
+    # exits with the longest possible 45-degree middle run.
+    delta = [abs(x-y) for x,y in zip(start,end)]
+    step = [1 if x < y else -1 for x,y in zip(start,end)]
+    for axis in (0, 1):
+        other = 1-axis
+        run = min(delta[axis]-leave, delta[other]-enter)
+        if run >= width:
+            a, b = list(start), list(end)
+            a[axis] += step[axis] * (delta[axis]-run)
+            b[other] -= step[other] * (delta[other]-run)
+            yield [start, tuple(a), tuple(b), end]
 
 
 def _via_branch(geometry, ctx, solution, budget, stop, eligible):
@@ -1568,10 +1616,21 @@ def _via_branch(geometry, ctx, solution, budget, stop, eligible):
         target = single[0]
         via_ids = [uid for uid,o in objects.items() if o.net == net and o.kind == 'via']
         if (len(via_ids) != 1 or via_ids[0] not in eligible or side not in objects[target].layers
-                or objects[via_ids[0]].layers != {'F.Cu','B.Cu'}
                 or {objects[p].layers for p in pair} != {frozenset({'F.Cu'}),frozenset({'B.Cu'})}):
             continue
         via = via_ids[0]
+        faces = {'F.Cu','B.Cu'}
+        four = objects[via].layers == faces | {'In1.Cu','In2.Cu'}
+        if four:
+            # The original simple two-arm proof has to account for ALL
+            # retained copper on this net. No inner stub, plane, hidden
+            # junction, second via or through-hole target is eligible.
+            if (side != 'F.Cu' or objects[target].layers != {side}
+                    or any(o.net == net and o.kind == 'track' and o.layers not in ({'F.Cu'}, {'B.Cu'})
+                           for o in objects.values())):
+                continue
+        elif objects[via].layers != faces:
+            continue
         start, end = objects[via].points[0], objects[target].points[0]
         if not (bounds[0] <= start[0] <= bounds[2] and bounds[1] <= start[1] <= bounds[3]):
             continue
@@ -1582,13 +1641,20 @@ def _via_branch(geometry, ctx, solution, budget, stop, eligible):
         budget.check()
         if len(old) < 3 or not _explicit_junctions(old):
             continue
-        existing_tracks = [o for o in objects.values() if o.kind == 'track' and o.net == net]
+        existing_tracks = {uid:o for uid,o in objects.items() if o.kind == 'track' and o.net == net}
         distances = {}
         for p in pair:
-            point = objects[p].points[0]
-            lines = [dict(net=net,start=o.points[0],end=o.points[1])
-                     for o in existing_tracks if o.layers == objects[p].layers]
+            pad = objects[p]
+            point = pad.points[0]
+            face = {uid:o for uid,o in existing_tracks.items() if o.layers == pad.layers}
             budget.check()
+            # Centreline topology alone misses a wide trace folding
+            # back into another leg. Check the physical arms too.
+            if four and (not pad.pad_radius or not objects[via].pad_radius
+                         or sum((x-y)**2 for x,y in zip(start,point)) <= (pad.pad_radius+objects[via].pad_radius)**2
+                         or not _escape_chain(pad, objects[via], face)):
+                break
+            lines = [dict(net=net,start=o.points[0],end=o.points[1]) for o in face.values()]
             if not _explicit_junctions(lines):
                 break
             chain = _tree_measurements(net, lines, {point, start})
@@ -1608,7 +1674,9 @@ def _via_branch(geometry, ctx, solution, budget, stop, eligible):
                              for t in kept]
         opposite = [o for o in objects.values() if o.kind == 'track' and side not in o.layers]
         before = _stacked_length([(tuple(t['start']),tuple(t['end'])) for t in old], opposite)
-        for path in (route._direct_path(start,end), route._direct_path(end,start)[::-1]):
+        paths = (_tap_paths(start, end, width, objects[via].pad_radius, objects[target].pad_radius) if four
+                 else (route._direct_path(start,end), route._direct_path(end,start)[::-1]))
+        for path in paths:
             if budget.paths >= stop:
                 return None
             budget.check()
@@ -1626,7 +1694,8 @@ def _via_branch(geometry, ctx, solution, budget, stop, eligible):
                         return False
                 return any(ob.blocks(a,b) for a,b in legs)
             length = sum(length_pm(a,b) for a,b in legs)
-            if (length + distances[attached] > prior[0] or length*10 > prior[0]*9
+            if ((four and len(legs) >= len(old))
+                    or length + distances[attached] > prior[0] or length*10 > prior[0]*9
                     or any(obstructs(ob) for ob in walls)
                     or any(a>b for a,b in zip(_stacked_length(legs,opposite),before))):
                 continue
@@ -2657,7 +2726,8 @@ def check_route(job, project_files, board_name, captured, saved_pcb, request, *,
     exits = _via_ends(original, objects) if outer and not drill else {}
     if any(uid not in ids for uid in ctx['selection']):
         raise REFUSE('A selected item is missing from the captured board. Select it again.')
-    via_taps = _unchanged_vias(saved_board, board) if not outer else set()
+    via_taps = (_unchanged_vias(saved_board, board, rules=project['board']['design_settings']['rules'])
+                if not outer else set())
     deadline = time.monotonic() + 90
 
     def fresh():

@@ -1508,6 +1508,46 @@ class CombinedRouteTest(unittest.TestCase):
         trial = tracks, old[1], old[2], existing
         self.assertIsNone(batch._shorten_tree(geo,ctx,trial,batch.SearchBudget(lambda:True)))
 
+    def test_near_diagonal_tap_turns_outside_the_barrel_and_target(self):
+        for dx, dy in [(3030, 3000), (-3030, -3000), (3000, -3030), (-3000, 3030)]:
+            paths = list(batch._tap_paths((0,0), (dx,dy), 300, 400, 600))
+            self.assertEqual(len(paths), 2)
+            for path in paths:
+                p, a, b, q = path
+                self.assertEqual((p,q), ((0,0),(dx,dy)))
+                self.assertGreaterEqual(a[0]**2+a[1]**2, 550**2)
+                self.assertGreaterEqual((b[0]-dx)**2+(b[1]-dy)**2, 750**2)
+                self.assertEqual(abs(a[0]-b[0]), abs(a[1]-b[1]))
+                self.assertGreaterEqual(abs(a[0]-b[0]), 300)
+        self.assertFalse(list(batch._tap_paths((0,0), (350,350), 300, 400, 600)))
+        self.assertFalse(list(batch._tap_paths((0,0), (3500,3500), 300, None, 600)))
+
+    def test_four_layer_tap_holds_for_copper_outside_the_route_inventory(self):
+        board = sexpr.parse('(kicad_pcb(version 20260206)(layers(0 "F.Cu" signal)(4 "In1.Cu" signal)'
+                            '(6 "In2.Cu" signal)(2 "B.Cu" signal)(25 "Edge.Cuts" user))'
+                            '(gr_rect(layer "Edge.Cuts"))(via(net "A")(uuid "v")(drill 0.4)))')
+        rules = {'min_copper_edge_clearance':0.3, 'min_hole_clearance':0.2}
+        eligible = lambda t:batch._unchanged_vias(board,t,rules=rules)
+        self.assertEqual(eligible(board),{'v'})
+        self.assertFalse(batch._unchanged_vias(board,board))
+        for graphic in ('(gr_line(layer "In1.Cu"))','(footprint "lib:x"(fp_line(layer "In2.Cu")))',
+                        '(gr_text "land"(layer "B.Cu"))','(zone(layer "In1.Cu"))'):
+            self.assertFalse(eligible(board + [sexpr.parse(graphic)]))
+
+    def test_retained_tap_binds_layer_map_and_stackup(self):
+        a = sexpr.parse('(kicad_pcb(layers(0 "F.Cu" signal))(setup(stackup(layer "F.Cu")))'
+                        '(via(net "A")(uuid "v")(drill 0.4)))')
+        self.assertEqual(batch._unchanged_vias(a,a), {'v'})
+        for group, field in (('layers', ['layer', '"In1.Cu"']), ('stackup', ['layer', '"In1.Cu"']),
+                             ('general', ['thickness', '2'])):
+            changed = deepcopy(a)
+            if group == 'general':
+                changed.append([group, field])
+            else:
+                target = sexpr.one(changed,'setup') if group == 'stackup' else changed
+                sexpr.one(target,group).append(field)
+            self.assertFalse(batch._unchanged_vias(a,changed))
+
     def test_via_branch_requires_identical_unlocked_copper_on_disk(self):
         board = sexpr.parse('(kicad_pcb(via(net "A")(uuid "v")(drill 0.4))'
                             '(segment(net "A")(start 1 2)(end 1 3)))')
@@ -1561,6 +1601,34 @@ class CombinedRouteTest(unittest.TestCase):
         self.assertFalse(trial(path,()))
         with self.assertRaisesRegex(ValueError,'cancelled'):
             trial(path,run=lambda:False)
+        # On four layers every retained arm must still be accounted for
+        # on the faces. A branch to an inner trace is a different task.
+        stack = f | r | {'In1.Cu','In2.Cu'}
+        for key in ('a','b'):
+            objects[key] = replace(objects[key], pad_radius=600000)
+        objects['v'] = replace(objects['v'], layers=stack, pad_radius=400000)
+        objects['c'] = replace(objects['c'], pad_radius=600000)
+        self.assertEqual(trial(path)[0], short[0])
+        objects['inner'] = replace(track, layers=frozenset({'In1.Cu'}), points=(v,pt(5,7)))
+        self.assertFalse(trial(path))
+        objects['inner'] = replace(objects['inner'],net='Other',points=(v,pt(5,2)))
+        self.assertFalse(trial(path))  # New centreline would coincide with protected copper.
+        del objects['inner']
+        # Non-intersecting centrelines can still create a hidden contact.
+        fold = [a,pt(3,1),(3000000,1100000),(2000000,1100000),pt(2,2),pt(4,2),pt(4,1),v]
+        folded = {str(i):replace(track,points=(p,q)) for i,(p,q) in enumerate(zip(fold,fold[1:]))}
+        del objects['top']
+        objects.update(folded)
+        self.assertFalse(trial(path))
+        for key in folded:
+            del objects[key]
+        objects['top'] = track
+        objects['c'] = replace(objects['c'],layers=stack)
+        self.assertFalse(trial(path))
+        objects['c'] = replace(objects['c'],layers=f)
+        objects['v'] = replace(objects['v'],layers=stack-{'In2.Cu'})
+        self.assertFalse(trial(path))
+        objects['v'] = replace(objects['v'],layers=f|r)
         walls.append(batch.Obstacle((4500000,1500000,5500000,2300000),'stop','Keep'))
         self.assertFalse(trial(path))
         walls.pop()
