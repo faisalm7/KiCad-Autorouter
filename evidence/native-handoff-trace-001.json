@@ -1,0 +1,39 @@
+{
+  "administration": "Readback compared complete electrical details, locations, previously checked pad records and stale previous identity. Message wording revised from Affected to Reported under, rechecked. New stale refresh label needs actual application exercise.",
+  "inputs": {
+    "erc": "877ed5a049d7062084605946849f0d1bb7479ff374f8540f6154b020ee713b27",
+    "net": "79704dc1bbe1a1491e6674fa15771f2fa5f78598f6678e746e7af7545097c834"
+  },
+  "limits": "The caution is reported under two regulator nets. These are not the diode pins. A differing order field can reflect intended variants. No fitted-part, production or PCB acceptance.",
+  "project": "deenqtt/usbc-pd-smart-psu",
+  "result": {
+    "checks": [
+      "Check D5 before ordering. Symbol Diode:SS34, value SS36 60V/3A. Verify the fitted part. Reported under \u00b7 /BUCK_FB, 3V3_LOGIC"
+    ],
+    "joined": false,
+    "note": "Check the highlighted parts and connections first.",
+    "rows": [
+      "0 errors \u00b7 7 warnings \u00b7 0 exclusions \u00b7 2 ERC checks disabled in project",
+      "KiCad netlist \u00b7 208 pins on 50 nets \u00b7 0 single-pin nets to review \u00b7 8 pins marked no-connect.",
+      "Saved PCB \u00b7 50/50 net assignments confirmed. Root symbol IDs used. PCB sheet labels absent.",
+      "10 shared order codes with differing fields. Check intended variants.",
+      "Saved project only. No copper continuity, DRC, supplier or production approval."
+    ],
+    "title": "Saved design review"
+  },
+  "revision": "e84bf5858e8b63d67b22b91e788fdaebde074c61",
+  "scope": "Previously studied power supply. Development worker only. Original local files rechecked. Retained native exports, controlled invocation and tool identities. No new CAD run, inference, approvals or edits.",
+  "seconds": {
+    "handoff_before_final_wording": 2.8417375419812743,
+    "open": 1.847554250009125,
+    "saved": 1.3174810000055004
+  },
+  "selected": {
+    "after": "D5.1 connects to /BUCK_SW and D5.2 to GND in the netlist. Retains the SS34 versus SS36 warning and two verified pin locations. Physical comparison remains unavailable.",
+    "before": "Physical inventory refused placed power values different from the stock names. The drawing-only fallback also refused a complete export without missing project names.",
+    "fixture": "D7 with different net names and a renamed global. Changed pin type, package, invalid label, driver and supply interpretations held. Full physical operation refused."
+  },
+  "source": "7bf811f9411b3aa1cfb1f8c6d4a8901966a88ea8",
+  "task": "Ask what to check before sharing the project, then show D5 using the same map. Compare the open-sheet handler on the same saved bytes.",
+  "timing": "Each measured worker phase includes replay overhead. Excludes native processes and user time."
+}

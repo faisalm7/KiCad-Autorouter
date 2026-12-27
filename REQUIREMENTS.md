@@ -1,5 +1,7 @@
 # Requirements and release gates
 
+[From handoff to a pin](evidence/native-handoff-trace-001.json) · Retain every finding and its signal context. When a power label differs, verify the selected symbol independently. Do not infer a supply, board match or editing permission.
+
 [Local pad records](evidence/native-local-pad-records-001.json) · Count repeated and unnumbered pads in record comparisons. Only compare pin numbers across a unique project occurrence. Refuse stale project results.
 
 [Unassigned symbols](evidence/native-blank-packages-001.json) · A missing package hint requires agreement between the open drawing and its export. It cannot establish a package, board identity or a safe change.
