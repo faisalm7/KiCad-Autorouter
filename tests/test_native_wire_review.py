@@ -17,6 +17,57 @@ def uid(n):
 
 
 class RootSignals(unittest.TestCase):
+    def test_direct_erc_pin_focus_binds_occurrence_and_keeps_the_whole_report(self):
+        for text in ('Check ERC U2.1','Which findings mention U2 pin 1?', 'Check electrical rules on U2.1'):
+            self.assertEqual(review._saved_question(text),('erc','U2','1'))
+        for text in ('Check ERC U2.1 then apply','Skip ERC U2.1','Check ERC U2.1 or U2.2'):
+            with self.assertRaises(ValueError):
+                review._saved_question(text)
+        doc=export_erc()
+        sheet,=doc['sheets']
+        root=sheet['uuid_path'][1:]
+        pages=[dict(file='Main',ids=(),names=())]
+        for i,page in enumerate(('Left','Right'),1):
+            pages.append(dict(file='Channel',ids=(uid(i),),names=(page,)))
+            doc['sheets'].append(dict(path='/'+page+'/',uuid_path='/'+root+'/'+uid(i),violations=[]))
+        row=dict(type='pin_to_pin',severity='warning',description='Pin types',
+                 items=[dict(uuid=uid(6),description='Symbol U2 Pin 1 [Pin, Unspecified, Line]',pos=dict(x=1,y=2)),
+                        dict(uuid=uid(8),description='Symbol R3 Pin 2 [Passive, Line]',pos=dict(x=3,y=4))])
+        sheet['violations']=[]
+        doc['sheets'][2]['violations']=[row]
+        trees=dict(Main=sx.parse(f'(sheet (uuid {root}) (sheet (uuid {uid(1)})) (sheet (uuid {uid(2)})))'),
+                   Channel=sx.parse(f'(sheet (uuid {uid(7)}) (symbol (uuid {uid(5)}) (pin "1" (uuid {uid(6)}))))'))
+        closure=(trees,pages,{},root,'test')
+        parts={'U'+str(i):dict(file='Channel',path='/'+uid(i)+'/'+uid(5),sheet='/'+page+'/',pins=['1'])
+               for i,page in enumerate(('Left','Right'),1)}
+        index=dict(components=parts,unresolved=['U9'])
+        def guide(kind='unspecified'):
+            return review._erc_pin_guide(doc,closure,index,lambda r:{'1':('EN',kind)},None,None)
+        def answer():
+            result=review._saved_erc(Path(doc['source']),json.dumps(doc).encode(),closure,'U2',{},index=index,number='1')
+            self.assertIn('Disabled checks',str(result))
+            self.assertIn('Symbol U2',str(result))
+            return str(result)
+        self.assertIn('U2.1 EN',str(guide()))
+        self.assertIsNone(guide('unspecified+no_connect'))
+        self.assertIsNone(guide('input'))
+        self.assertIn('also names R3.2',answer())
+        self.assertIn('/Right/ · Channel',answer())
+        row['excluded']=True
+        self.assertIn('Cannot isolate',answer())
+        self.assertIsNone(guide())
+        del row['excluded']
+        left,right=doc['sheets'][1:]
+        left['violations'],right['violations']=[row],[]
+        self.assertIn('Cannot isolate',answer())
+        self.assertIsNone(guide())
+        left['violations'],right['violations']=[],[row]
+        row['items'][0]['description']='Symbol U2 Hidden pin 1 [Input, Line]'
+        self.assertIn('also names R3.2',answer())
+        trees['Channel'].append(['wire',['uuid',uid(6)]])
+        self.assertIn('Cannot isolate',answer())
+        self.assertIsNone(guide())
+
     def test_shared_pin_erc_requires_the_reported_occurrence_and_pin(self):
         doc=export_erc()
         sheet,=doc['sheets']

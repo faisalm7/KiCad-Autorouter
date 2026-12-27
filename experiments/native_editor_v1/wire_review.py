@@ -1505,13 +1505,16 @@ def _saved_question(text):
                                  'Leave out edits and conditions.')
             codes = dict(zip(('gcc','scaling','pwm','switches'),map(int,terms.groups())))
             return ('led',found[1],codes)
+        terminal = ref + r'(?:[.:]| PIN #?)([0-9]{1,6}|[A-Z]{1,2}[0-9]{1,4})'
+        if found := re.fullmatch(rf'(?:CHECK ERC|CHECK ELECTRICAL RULES|WHICH FINDINGS MENTION|'
+                                 rf'WHY IS THERE A WARNING ON)(?: ON)? {terminal}',query):
+            return ('erc',*found.groups())
         if found := re.fullmatch(rf'(?:CHECK ERC|CHECK ELECTRICAL RULES)(?: (?:ON )?{ref})?', query):
             return ('erc', found[1])
         if found := re.fullmatch(rf'(?:CHECK (?:CRYSTAL )?{ref} WITH ([0-9]{{1,3}}(?:\.[0-9]{{1,4}})?) PF STRAY)', query):
             return ('crystal', found[1], found[2])
         if found := re.fullmatch(rf'(?:CHECK CRYSTAL|WHAT LOAD DOES) {ref}(?: SEE)?',query):
             return ('crystal', found[1], None)
-        terminal = ref + r'(?:[.:]| PIN #?)([0-9]{1,6}|[A-Z]{1,2}[0-9]{1,4})'
         # The live pane folds case. Never interpret m as either milli or mega.
         num = r'([0-9]{1,10}(?:\.[0-9]{1,4})?) ?(K?)'
         if re.match(r'(?:(?:ESTIMATE|CALCULATE) )?DC POWER\b',query):
@@ -1673,14 +1676,10 @@ def passive_groups(staged, report, closure, erc, question):
                                        *question[1:],scenario=scenario)
 
 
-def _erc_contacts(closure, index, focus):
-    """Match electrical pins by placed occurrence, symbol and pin UUID. No net-name joins."""
+def _occurrence_pin(closure, parts):
+    """Bind an ERC item to its drawing, sheet instance and exact terminal."""
     from . import signal_links as sl
-    trees, instances, _, root, _ = closure
-    parts = index['components']
-    if (focus not in parts or index['unresolved'] or index.get('project_issues')
-            or not sl._unique_page_links(trees, instances, parts)):
-        return {}
+    trees, _, _, root, _ = closure
     symbols = {(name,fields._single(s,'uuid')):s for name,t in trees.items() for s in sx.children(t,'symbol')}
     counts = {name:sl._identities(t) for name,t in trees.items()}
     cache = {}
@@ -1700,6 +1699,96 @@ def _erc_contacts(closure, index, focus):
             raise ValueError
         return '/'+root+path,uid,ref,number
 
+    return pin
+
+
+def _erc_pin_guide(report, closure, index, roles, focus, number):
+    """Only direct findings. Neither a shared label nor a similar symbol is evidence."""
+    from . import signal_links as sl
+    parts = index['components']
+    if not sl._unique_page_links(closure[0], closure[1], parts):
+        return None
+    resolve = _occurrence_pin(closure,parts)
+    frequency = defaultdict(set)
+    terminal = re.compile(r'Symbol ([A-Z]{1,6}[0-9]{1,6}) (?:Hidden pin|Pin) '
+                          r'([0-9]{1,6}|[A-Z]{1,2}[0-9]{1,4}) \[')
+    rows = []
+    wanted = None
+    if number:
+        if (not focus or focus not in parts or focus in index['unresolved'] or focus in index.get('project_issues',{})
+                or not check._literal_pin(parts[focus]['pins'],number)):
+            return None
+        wanted = resolve(focus,number)
+    for sheet in report['sheets']:
+        path = sheet['uuid_path']
+        for ordinal,row in enumerate(sheet['violations']):
+            if row.get('excluded') or row['severity'] not in ('warning','error'):
+                continue
+            for item in row['items']:
+                label = terminal.match(item['description'])
+                if not label:
+                    continue
+                ref,pin = label.groups()
+                if ((focus and ref!=focus) or (number and pin!=number) or ref not in parts
+                        or ref in index['unresolved'] or ref in index.get('project_issues',{})
+                        or not check._literal_pin(parts[ref]['pins'],pin)):
+                    continue
+                try:
+                    if (path,item['uuid'],ref,pin)!=resolve(ref,pin):
+                        continue
+                except (ValueError, LookupError, TypeError, AttributeError):
+                    continue
+                if wanted:
+                    # Name only what the report itself says. A co-reported item
+                    # can be on another page and is not a verified net peer.
+                    peers = ['.'.join(peer.groups()) for it in row['items'] if it is not item
+                             and (peer := terminal.match(it['description']))]
+                    also = ' · also names '+', '.join(peers[:3]) if peers else ''
+                    pos = item['pos']
+                    rows.append(f"{row['severity'].capitalize()} · {row['description']}{also} · ({pos['x']}, {pos['y']}) mm")
+                    break
+                if (row['type']=='pin_to_pin' and roles
+                        and roles(ref).get(pin,('',''))[1]=='unspecified'):
+                    frequency[ref,pin].add((path,ordinal))
+    if wanted:
+        if not rows:
+            return None
+        where = parts[focus]
+        title = f'{focus}.{number} · directly named in {len(rows)} active findings'
+        if len(rows)==1:
+            title = f'{focus}.{number} · directly named in one active finding'
+        note = f"{where['sheet']} · {where['file']}"
+        kind = roles(focus).get(number) if roles else None
+        if kind and kind[1]=='unspecified':
+            note += '\nPin type is Unspecified. Compare the symbol with the part data sheet before editing.'
+        if len(rows)>4:
+            rows = rows[:4]+[f'{len(rows)-4} more in the report below.']
+        return dict(title=title,note=note,rows=rows+['Component findings follow.'],joined=False)
+    if not frequency:
+        return None
+    affected = set().union(*frequency.values())
+    lines = []
+    for (ref,pin),events in sorted(frequency.items(),key=lambda x:(-len(x[1]),x[0]))[:4]:
+        label = roles(ref)[pin][0]
+        name = ' '+label if label and label not in ('~',pin) else ''
+        where = parts[ref]
+        lines.append(f"{ref}.{pin}{name} · {check._count(len(events),'finding')} · {where['sheet']}")
+    ref,pin = min(frequency,key=lambda k:(-len(frequency[k]),k))
+    lines.append(f'Try “Check ERC {ref}.{pin}”. Verify the electrical pin type against the data sheet before editing.')
+    return dict(title='Review unspecified pin types', note=(
+        f"{check._count(len(affected),'active pin compatibility finding')} linked to verified declarations. "
+        'A warning alone cannot establish a wiring fault.'),rows=lines,joined=False)
+
+
+def _erc_contacts(closure, index, focus):
+    """Match electrical pins by placed occurrence, symbol and pin UUID. No net-name joins."""
+    from . import signal_links as sl
+    trees, instances, _, root, _ = closure
+    parts = index['components']
+    if (focus not in parts or index['unresolved'] or index.get('project_issues')
+            or not sl._unique_page_links(trees, instances, parts)):
+        return {}
+    pin = _occurrence_pin(closure,parts)
     matches = {}
     for net,contacts in index['nets'].items():
         if any(ref == focus for ref,num in contacts):
@@ -1765,18 +1854,38 @@ def _erc_neighbors(staged, closure, focus, report, counts, source, netlist, inde
     return related
 
 
-def _saved_erc(staged, raw, closure, focus, locations, *, source=None, netlist=None, index=None):
+def _saved_erc(staged, raw, closure, focus, locations, *, source=None, netlist=None, index=None,
+               declarations=None, number=None):
     report = _sheet_report(staged,raw,closure)
     counts, display = check.describe_erc(report)
     related = _erc_neighbors(staged,closure,focus,report,counts,source,netlist,index)
     # Optional cross-references must never crowd out the direct findings or
     # disabled checks. Leave room for the rest of the 64 KiB chooser packet.
+    import json
+    def add_guide(groups):
+        guide = None
+        if index and (declarations or number):
+            try:
+                roles = None
+                if declarations:
+                    parts,pins = declarations
+                    roles = _verified_roles(index,parts,pins,closure[0])
+                guide = _erc_pin_guide(report,closure,index,roles,focus,number)
+            except (ValueError, LookupError, TypeError, AttributeError, RecursionError):
+                pass  # A pin shortcut must never replace the native report.
+        if guide:
+            expanded = [groups[0],guide,*groups[1:]]
+            if len(json.dumps(expanded,ensure_ascii=False).encode())<=60*1024:
+                return expanded
+        if number:
+            groups[0]['rows'].append(f'Cannot isolate active findings for {focus}.{number}. '
+                                     'Check the pin number, sheet and complete ERC report in KiCad.')
+        return groups
     if related and len(related) <= 16:
-        import json
         expanded = _erc_groups(report, counts, display, closure, focus, locations, related)
         if len(json.dumps(expanded,ensure_ascii=False).encode()) <= 60*1024:
-            return expanded
-    return _erc_groups(report, counts, display, closure, focus, locations, {}, omitted=len(related))
+            return add_guide(expanded)
+    return add_guide(_erc_groups(report, counts, display, closure, focus, locations, {}, omitted=len(related)))
 
 
 def _erc_groups(report, counts, display, closure, focus, locations, related, *, omitted=0):
@@ -3999,15 +4108,25 @@ def check_hierarchy(project, result, request, job, cli, *, part=False, board_evi
             bus = question[0]=='termination'
             pinout = question[0]=='pinout'
             feedback = question[0]=='feedback'
+            focused_erc = question[0]=='erc'
             groups = []
             linked = None
             try:
                 export_parts, export_pins = {}, {}
                 terminals = pinout and question[2]=='terminals'
-                linked = sl._index(staged, report, closure, snapshot=led or bus,
-                                   export_parts=export_parts if terminals else None,
-                                   role_sources=export_parts if feedback or (pinout and not terminals) else None,
-                                   export_pins=export_pins if pinout or feedback else None)
+                if focused_erc:
+                    try:
+                        linked = sl._index(staged,report,closure,role_sources=export_parts,export_pins=export_pins)
+                    except (KeyError,TypeError,IndexError,ValueError,AttributeError):
+                        # Optional pin declarations can be absent on older sheets.
+                        # Preserve all previously supported symbol and peer checks.
+                        linked = sl._index(staged,report,closure)
+                        export_parts, export_pins = {}, {}
+                else:
+                    linked = sl._index(staged, report, closure, snapshot=led or bus,
+                                       export_parts=export_parts if terminals else None,
+                                       role_sources=export_parts if feedback or (pinout and not terminals) else None,
+                                       export_pins=export_pins if pinout or feedback else None)
             except (KeyError, TypeError, IndexError, ValueError, AttributeError):
                 # A multi-unit or unassigned symbol can prevent component linking.
                 # Still require the same native export identity for a report-only view.
@@ -4028,7 +4147,7 @@ def check_hierarchy(project, result, request, job, cli, *, part=False, board_evi
                                        note='Cannot verify the schematic identities. Check the exported pins in KiCad.',
                                        rows=['Review the electrical findings below.']))
             else:
-                if pinout or feedback:
+                if pinout or feedback or (focused_erc and export_pins):
                     pinmap = defaultdict(dict)
                     for net,ends in linked['nets'].items():
                         for ref,n in ends:
@@ -4036,7 +4155,7 @@ def check_hierarchy(project, result, request, job, cli, *, part=False, board_evi
                     if feedback:
                         groups = _feedback_review(linked,export_parts,pinmap,closure[0],
                                                   _sheet_report(staged,raw_erc,closure),*question[1:])
-                    else:
+                    elif pinout:
                         groups = connector_groups(linked,export_parts,pinmap,closure[0],boards,question,
                                                    _sheet_report(staged,raw_erc,closure),pages=closure[1])
                 if bus:
@@ -4046,7 +4165,9 @@ def check_hierarchy(project, result, request, job, cli, *, part=False, board_evi
                 locations = {(r,c['path'].rsplit('/',1)[1]):c['sheet']
                              for r,c in linked['components'].items() if r not in linked['unresolved']}
             return groups + _saved_erc(staged,raw_erc,closure,None if led or bus or pinout or feedback else question[1],locations,
-                                       source=raw,netlist=report,index=linked)
+                                       source=raw,netlist=report,index=linked,
+                                       declarations=(export_parts,pinmap) if focused_erc and linked and export_pins else None,
+                                       number=question[2] if focused_erc and len(question)==3 else None)
         if part and question[0] in ('gain','dc_power'):
             erc = _sheet_report(staged,read_erc(),closure)
             answer = passive_groups(staged,report,closure,erc,question)
