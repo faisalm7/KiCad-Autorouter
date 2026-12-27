@@ -2497,6 +2497,32 @@ class ControlledAssistantJob(unittest.TestCase):
         self.config = dict(editor='pcbnew',saved_sha256=self.hashes)
         self.operation, self.reference, self.target = native.BOARD_WORK, '', ''
 
+    def test_readiness_suppresses_unreachable_auto_route_when_the_capture_exceeds_capacity(self):
+        from autorouter import sexpr
+        self.setup_readiness_board(with_zone=False)
+        tree = sexpr.parse(self.board.decode())
+        # Only extend the captured PCB. Saved counts cannot authorize a shortcut.
+        tree.extend([['segment',['net','"ROUTE_A"']] for _ in range(129)])
+        with patch.object(native,'prepare',side_effect=self.fail):
+            for count in (None,3):
+                for message in ('Why can’t I auto-route this board?', 'Route the board'):
+                    _,answer = self.step('prepare',message,snapshot=sexpr.dump(tree).encode(),
+                                        board_work=dict(footprint_mode='available',open_pad_connections=count),
+                                        allow_interpretation=True)
+                    step=answer['board_step']
+                    self.assertIn('128 items',step['summary'])
+                    self.assertIsNone(step['command'])
+                    self.assertNotIn('route_options',step)
+                    self.assertEqual(answer['metrics']['request_count'],0)
+            _,regular = self.step('prepare','What’s next?',
+                                   board_work=dict(footprint_mode='available',open_pad_connections=3),
+                                   allow_interpretation=True)
+            self.assertTrue(regular['board_step']['route_options'])
+            _,done = self.step('prepare','What’s next?',snapshot=sexpr.dump(tree).encode(),
+                               board_work=dict(footprint_mode='available',open_pad_connections=0),
+                               allow_interpretation=True)
+            self.assertEqual(done['board_step']['next_review'],'outputs')
+
     def test_unfilled_zones_stop_direct_commands_and_explain_the_local_limit(self):
         from autorouter import sexpr
         self.setup_readiness_board()

@@ -422,6 +422,50 @@ def _outer_search_board(saved, board, ctx):
     return [board[0], *(v for v in board[1:] if not any(v is z for z in pours))], planes
 
 
+def routing_capacity_hold(board, command, *, custom_rules=False, open_count=None):
+    """Explain certain editor refusals. Empty means ask KiCad, never permission to route."""
+    if custom_rules:
+        return ('This project has a custom rule file. Keep it in place. Route in KiCad or check '
+                'eligibility with the saved-project router.')
+    # Single-gap repair has a different proof for direct connections.
+    if command and native_action.pcb_request_kind(command) == native_action.PCB_FINISH_GAPS:
+        return ''
+    footprints = sx.children(board,'footprint')
+    if len(footprints)>64:  # PhysicalPartition counts footprints independently of copper items.
+        return f'Auto-route checks up to 64 footprints. This board has {len(footprints)}. Check routing in the saved-project workflow.'
+    pads = [p for fp in footprints for p in sx.children(fp,'pad')]
+    tracks = sx.children(board,'segment')
+    arcs = sx.children(board,'arc')
+    vias = sx.children(board,'via')
+    count = len(pads)+len(tracks)+len(arcs)+len(vias)
+    pours = any(not sx.children(z,'keepout') for z in sx.children(board,'zone'))
+    limit = MAX_OBJECTS if pours else MAX_INVENTORY
+    if count>limit:
+        operation = 'Auto-route with copper pours' if pours else 'Auto-route'
+        breakdown = ', '.join(f'{n} {noun}' + ('s' if n!=1 else '') for n,noun in (
+            (len(pads),'pad'),(len(tracks)+len(arcs),'track'),(len(vias),'via')))
+        return (f'{operation} can inspect {limit} items. This board has {count} ({breakdown}). '
+                'A smaller selection still needs the whole board as obstacles. '
+                'Route in KiCad or check eligibility with the saved-project router.')
+    if arcs:
+        return 'Auto-route cannot yet protect curved tracks. Keep them in place and review the route in KiCad.'
+    if any(sx.children(fp,'net_tie_pad_groups') for fp in footprints):
+        return 'A footprint joins nets intentionally. Auto-route cannot protect that bridge here. Check the net tie in KiCad.'
+    try:
+        codes = route._net_codes(board)
+        names = [route._net_assignment(p,codes)[0] for p in pads]
+        population = Counter(n for n in names if n)
+        population.update(route._net_assignment(o,codes)[0] for o in tracks+vias)
+    except (REFUSE,ValueError,TypeError,IndexError):
+        return 'Check pad and track net assignments in KiCad before routing. The net list here is ambiguous.'
+    if hold := _inventory_hold(population,set(names),count):
+        return hold
+    if command==COMMANDS['all_missing'] and open_count is not None and open_count>MAX_GAPS:
+        return (f'KiCad sees {open_count} missing pad connections. Auto-route can plan up to {MAX_GAPS} at once. '
+                'Select a pad and review just that net in Auto-route.')
+    return ''
+
+
 def routing_area_guidance(saved_raw, board, command):
     """Explain known area limits without expanding a request or authorizing a search.
 

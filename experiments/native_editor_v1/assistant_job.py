@@ -1077,7 +1077,11 @@ def _run(job, config, document, lane, worker_python, *, stock_cli):
                     elif warning:
                         step['summary'] = warning
                     elif route or unavailable or (guide and count):
-                        note, chooser = pcb_multi_route.routing_area_guidance(inputs[document.name], tree, step['command'])
+                        limit = pcb_multi_route.routing_capacity_hold(
+                            tree, step['command'], custom_rules=document.with_suffix('.kicad_dru').name in inputs,
+                            open_count=count)
+                        note, chooser = ((limit,False) if limit else
+                                         pcb_multi_route.routing_area_guidance(inputs[document.name], tree, step['command']))
                         if unavailable and chooser:
                             note = ('This board has copper pours. Show filled zones, all copper layers, tracks and vias, '
                                     'then check Auto-route for eligibility. The editor could not verify the open connections.')

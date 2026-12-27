@@ -68,6 +68,32 @@ class CombinedRouteTest(unittest.TestCase):
         self.assertFalse(hit((4, 6), (4, 12), bay, 1))
         self.assertTrue(hit((4, 6), (8, 12), bay, 1))
 
+    def test_capacity_guidance_keeps_front_inventory_separate_from_gap_and_pour_checks(self):
+        hold = batch.routing_capacity_hold
+        fp = ['footprint','"Test:Connector"']
+        board = ['kicad_pcb',fp]
+        for n in range(64):
+            fp.append(['pad',str(n),['net',f'"N{n}"']])
+        pour = ['zone',['layer','"B.Cu"']]
+        self.assertFalse(hold(board+[pour],None))
+        fp.append(['pad','64',['net','"N64"']])
+        self.assertIn('65 (65 pads',hold(board+[pour],None))
+        self.assertFalse(hold(board,None))  # 65 isolated terminals
+        for _ in range(63):
+            board.append(['segment',['net','"N0"']])
+        self.assertFalse(hold(board,None))  # 64 active out of 128
+        fp[-1][-1][-1]='"N0"'
+        self.assertIn('65 active',hold(board,batch.COMMANDS['selected_net']))
+        board.append(['via',['net','"N1"']])
+        self.assertIn('129 (65 pads, 63 tracks, 1 via)',hold(board,None))
+        self.assertFalse(hold(board,'Finish gaps on the selected net'))
+        self.assertIn('custom rule',hold(board,'Finish gaps on the selected net',custom_rules=True))
+        self.assertFalse(hold(self.board,batch.COMMANDS['selected_net'],open_count=25))
+        self.assertFalse(hold(self.board,batch.COMMANDS['all_missing'],open_count=24))
+        self.assertIn('25 missing',hold(self.board,batch.COMMANDS['all_missing'],open_count=25))
+        self.assertIn('net tie',hold(['kicad_pcb',['footprint','"Tie"',['net_tie_pad_groups','"1,2"']]],None))
+        self.assertIn('curved tracks',hold(self.board+[['arc']],None))
+
     def test_area_explanation_distinguishes_footprint_zones_from_board_areas(self):
         fp = sexpr.children(self.board, 'footprint')[0]
         label = ['property', '"Reference"', '"J17"']
