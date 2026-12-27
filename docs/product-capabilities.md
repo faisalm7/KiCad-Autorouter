@@ -48,6 +48,8 @@
 
 [Add a connected group](../evidence/native-series-extension-001.json) · Development. Review new connections by part and pad. Movable parts may use all four quarter turns with a coarser position grid. Native checks pending.
 
+[Check a bank of capacitors](../evidence/native-distinct-capacitors-001.json) · Development. “Check one 100 nF per VDD pin on U9 within 2.4 mm” uses your nominal value, device, pin role and limit. Matching uses each eligible front part at most once. Check the actual schematic, return path and fitted parts separately. The proposed pairings never move parts.
+
 [Measure existing placement](../evidence/native-placement-audit-001.json) · Development. Ask “Is C14.1 within 2 mm of U9.20?” in the PCB pane. For two limits, try “Check placement: keep C14.1 within 2 mm of U9.20 and keep C30.1 within 2 mm of U9.50”. Open PCB includes unsaved positions. A saved snapshot reports only its own copy. Measures projected centre distance on supported cardinal footprints. No parts move.
 
 [Choose one part](../evidence/native-gain-targets-001.json) · Development. On a single passive sheet, ask “Gain J1.1 to J2.1 return J1.2 choose C1 for min 0.44 at 100 Hz max 0.04 at 10 kHz source 50 ohm load 300 kohm”. Use your own pins, source, load and voltage ratios. The two frequencies can be in either order. The tool checks the drawn value first and can compare E24 alternatives for one resistor or capacitor. Treat both points as nominal. A full band, ratings and orderable parts need separate checks. No edit.
@@ -95,6 +97,8 @@
 [Track allowed, via forbidden](../evidence/native-via-only-001.json) · Development. On two or four verified copper layers, Auto-route can search across a simple via-only rule area while placing the entire via land outside. No new holes without an explicit choice. Inner track keepouts remain unsupported.
 
 [Will the change stay in range?](../evidence/native-operating-window-001.json) · In development. For a supported divider, a capacitor or resistor comparison now checks the stated source, load and component tolerances. Read the range alongside nominal gain. The calculation cannot confirm a fitted part’s real performance.
+
+Development · Select a plain Device:C on an editable sheet and ask “Set this capacitor to 33 nF”. The proposed change must still fit the label and pass the same review as an explicit change. Preview, approval and Undo for the new wording await the native build.
 
 [Review a capacitor value](../evidence/native-capacitor-revision-001.json) · In development. Select a plain chip capacitor and include the exact old marking, for example “Change C1 from 56n to 54n”. Review the pins and any supported operating limits. Confirm the actual part rating and bias performance separately. The PCB keeps its old marking until separately checked and approved. [Review a divider resistor](../evidence/native-divider-resistor-review-001.json) · Development. On a filter with recognized requirements, select the resistor and ask “Set this resistor to 6 kΩ” using your intended value. Review the gain, pole and current range before approval. Save the schematic, then compare the corresponding pad before updating its PCB value separately.
 

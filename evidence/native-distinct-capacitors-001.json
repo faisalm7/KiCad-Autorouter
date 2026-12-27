@@ -1,0 +1,102 @@
+{
+  "controls": "Worker with controlled editor inputs for both modes. Greedy trap, competing pins, changed geometry, wrong return, mixed supplies, repeated identities, DNP, invalid units and edit suffix. Initial text comparator assumed six decimal places. Rechecked every nearest distance within half a nanometre and exact pad labels.",
+  "draft": "0d2003026e8a1efc2abafc547a509789fd84907a",
+  "limits": "Existing KiCad 9 development geometry, no new design coverage. At most 32 power pins on one named front package and 64 eligible nominal front capacitor markings. No intended function, schematic group, population, routing, electrical or manufacturing conclusion. Exercise values only. No editor launch or model. Short capacitor draft is C++ source only and awaits native tests.",
+  "measurements": {
+    "answers": [
+      {
+        "details": [
+          "+3V3 to GND \u00b7 9 eligible front capacitor markings. Board geometry only. No assigned function, fitted value, routed path or electrical performance verified.",
+          "U9.75 \u00b7 nearest C7.1 is 2.623482 mm away.",
+          "One possible pairing \u00b7 smallest worst span for this coverage 2.182038 mm. Distances are between supply pad centres, rounded to the nearest nm.",
+          "U9.11 to C8.1 \u00b7 2.182038 mm",
+          "U9.100 to C48.1 \u00b7 1.88097 mm",
+          "U9.27 to C10.1 \u00b7 1.844096 mm",
+          "U9.50 to C30.1 \u00b7 1.346329 mm",
+          "Check schematic grouping, return paths and the device requirements before moving parts. Nothing changed."
+        ],
+        "initial_worker_seconds": 9.857342333009,
+        "question": "Check one 100 nF per VDD pin on U9 within 2.4 mm",
+        "summary": "U9 \u00b7 4 of 5 VDD pins can pair with distinct 100 nF parts within 2.4 mm. U9.75 \u00b7 nearest C7.1 is 2.623482 mm away."
+      },
+      {
+        "details": [
+          "+3V3 to GND \u00b7 9 eligible front capacitor markings. Board geometry only. No assigned function, fitted value, routed path or electrical performance verified.",
+          "U9.100 \u00b7 nearest C48.1 is 1.88097 mm away.",
+          "U9.11 \u00b7 nearest C8.1 is 2.182038 mm away.",
+          "U9.27 \u00b7 nearest C10.1 is 1.844096 mm away.",
+          "U9.50 \u00b7 nearest C30.1 is 1.346329 mm away.",
+          "U9.75 \u00b7 nearest C7.1 is 2.623482 mm away.",
+          "Check schematic grouping, return paths and the device requirements before moving parts. Nothing changed."
+        ],
+        "initial_worker_seconds": 4.887165167005151,
+        "question": "Check one 100 nF per VDD pin on U9 within 1 mm",
+        "summary": "U9 \u00b7 0 of 5 VDD pins can pair with distinct 100 nF parts within 1 mm. 5 pins are out of range."
+      }
+    ],
+    "independent": [
+      {
+        "limit_mm": "2.4",
+        "longest_mm": 2.1820380496418905,
+        "matched": {
+          "U9.100": "C48.1",
+          "U9.11": "C8.1",
+          "U9.27": "C10.1",
+          "U9.50": "C30.1"
+        },
+        "pairings_checked": 16,
+        "unmatched_nearest_mm": {
+          "U9.75": [
+            2.62348190810075,
+            "C7.1"
+          ]
+        }
+      },
+      {
+        "limit_mm": "1",
+        "longest_mm": 0,
+        "matched": {},
+        "pairings_checked": 1,
+        "unmatched_nearest_mm": {
+          "U9.100": [
+            1.8809700564796243,
+            "C48.1"
+          ],
+          "U9.11": [
+            2.1820380496418905,
+            "C8.1"
+          ],
+          "U9.27": [
+            1.8440958221741064,
+            "C10.1"
+          ],
+          "U9.50": [
+            1.3463286381519086,
+            "C30.1"
+          ],
+          "U9.75": [
+            2.62348190810075,
+            "C7.1"
+          ]
+        }
+      }
+    ]
+  },
+  "method": "Use explicit value, reference, VDD or VCC role and radius. Check power input and common return roles and actual nets, compare planar supply-pad centres by squared distance, find a maximum matching then minimize the largest distance. Explain a deficit using competing pins or nearest out-of-range contacts. Independent trigonometric positions and exhaustive enumeration on the unchanged original.",
+  "original": "f58deed5cb9b02ec5e05e1aa9f59656678986ab5a9a2ae1c3069ab1b77a0aaa6",
+  "proof": {
+    "check.log": "caa38e4aa6a66ac731c6a3af745990e6a43d33d09c7d0e19c1c4f1d23f80d012",
+    "compare.log": "4eb85085e7247fd7a82b5953d728e0069b42a5998d91d8f64b241b6c6596a33e",
+    "compare.py": "5dd20ed22c9bab33cd37f9fb96c0a20c12f682b7f5771895054839ea73ee5c28",
+    "final.log": "8eb38bcb31440901d222be67cff1d455b0362b1dc463cc5a46436986fc06efbc",
+    "independent.py": "75724dbe545317af108a3ae8d7b8af4cc57527b53373f77a8e7feb9f935fd3f0",
+    "inventory.py": "ad4529fa16583ef8de87947ba908cc01a969761b6502e38694a31a6a7945da62",
+    "scope.txt": "b9d50e0c0ab0e4dfe54481a011c083669622fe5e331d8709c05dec1126238428",
+    "verified.json": "3d4f38ae299722a5c3fda7f26179057275993005702a536170046ba0233112c4"
+  },
+  "source": "3e5fdc57fefde172e4ac7ccd6a5e806097b714b2",
+  "task": [
+    "What does the current per-pad nearest-candidate reply omit on a shared power rail? Check the original previously studied pedal U9 and identify same-role pins and candidate availability first. Support an explicit requirement of one distinct nominal capacitor per pin within a given projected distance on the source rail, never infer intent or electrical sufficiency. Use a complete assignment and a shortage witness rather than selecting the same nearby part twice. Cross-check with independent enumeration on small tasks. Keep existing board identity, mechanical edit and original design limits, source unchanged. If multiple domains cannot be distinguished, refuse. No paid requests.",
+    "Frozen condition after counting parts and before measuring distances. Check one 100 nF per VDD pin on U9 within 2.4 mm on the unchanged board, plus a tight control at 1 mm. Maximize the number of distinct covered pads, then minimize the largest used distance. Compare all partial assignments. Distances refer only to centre geometry, front population assumed per board markings. Keep findings even if no complete matching exists."
+  ]
+}

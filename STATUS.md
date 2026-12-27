@@ -1,5 +1,7 @@
 # Current state
 
+[Distinct capacitor coverage](evidence/native-distinct-capacitors-001.json) · The original pedal geometry allowed four of five unique matches within the exercise radius of 2.4 mm. U9.75 to C7.1 measured 2.623482 mm. Independent enumeration agreed. The shorter capacitor draft and native controls await compilation. Edition 246 remains unchanged.
+
 [Passive values](evidence/native-gain-targets-001.json) · The two-stage ladder calculation and an independent voltage divider both selected 150 nF. All 11 nominal matches on the recorded divider missed the written pole range. A different request retained 56 nF. Native editor check held.
 
 [Existing parts](evidence/native-placement-audit-001.json) · Two requests on the 101-footprint pedal board. Both dimensions met 2.4 mm. Only C14 missed 1.6 mm. Current and saved PCB requests passed controlled worker checks. Native check held.

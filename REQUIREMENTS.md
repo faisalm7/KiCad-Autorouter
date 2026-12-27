@@ -44,6 +44,8 @@
 
 [New nets on an existing PCB](evidence/native-series-extension-001.json) · At least two new components per new net. Reject changes to existing pad assignments or net identities. Verify insertion, recovery and Undo before enabling normal use.
 
+[Distinct coverage](evidence/native-distinct-capacitors-001.json) · Compare exact role, both net assignments, nominal value and requested radius. Report shared choices without double-counting. Geometry never supplies an electrical requirement or authorizes a move.
+
 [Pad measurements](evidence/native-placement-audit-001.json) · Distinguish the open board from saved snapshots. Recheck the exact board before display, expose layers, report misses first and compare unrounded centre distances. No editing authority.
 
 [Gain requirements](evidence/native-gain-targets-001.json) · Compare two explicit points under the same load. Withhold conflicting suggestions, guard ambiguous revisions and retain operating limits and all ERC findings. No edit authority.
