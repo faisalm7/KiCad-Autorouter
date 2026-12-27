@@ -1054,27 +1054,47 @@ def _run(job, config, document, lane, worker_python, *, stock_cli):
                                                          (native_intent.BOARD_WORK, native_intent.AUTO_ROUTE))
                 work = context['board_work']
                 guide = inspect and readiness and request['previous'] is None
+                # KiCad cannot return the pad groups if a zone already
+                # blocked capture. An unknown count is never a finished board.
+                count = work['open_pad_connections']
+                unavailable = (count is None and work['footprint_mode'] in ('available','unavailable')
+                               and (guide or (step['status'] == 'unsupported' and task is not None
+                                              and task.get('operation') in (native_intent.AUTO_ROUTE, native_intent.GAP))))
                 if guide and work['footprint_mode'] in ('prepare', 'extend', 'repair'):
                     # Navigation only. The regular placement/relink controls
                     # own the request, constraints, preview and approval.
                     step['next_review'] = work['footprint_mode']
-                if link_check and (inspect or route):
-                    from . import footprint_transfer
-                    sheet = document.with_suffix('.kicad_sch')
-                    warning = footprint_transfer.link_advice(tree,sheet,saved_inputs().get(sheet.name,b''),
-                                                               confirmed_only=route)
+                if route or unavailable or (link_check and inspect):
+                    from . import footprint_transfer, pcb_multi_route
+                    inputs = saved_inputs()
+                    warning = ''
+                    if link_check:
+                        sheet = document.with_suffix('.kicad_sch')
+                        warning = footprint_transfer.link_advice(tree, sheet, inputs.get(sheet.name, b''),
+                                                                 confirmed_only=route)
                     if warning and route:
                         step = dict(status='clarification',summary=warning,parameters={},command=None)
                     elif warning:
                         step['summary'] = warning
-                    elif guide and work['open_pad_connections'] is not None:
-                        if work['open_pad_connections']:
+                    elif route or unavailable or (guide and count):
+                        note, chooser = pcb_multi_route.routing_area_guidance(inputs[document.name], tree, step['command'])
+                        if unavailable and chooser:
+                            note = ('This board has copper pours. Show filled zones, all copper layers, tracks and vias, '
+                                    'then check Auto-route for eligibility. The editor could not verify the open connections.')
+                        if note:
+                            # An explanation never widens a selection or carries
+                            # the authority of a conversation into a new request.
+                            prefix = (native_intent.board_step(context, {'operation':native_intent.BOARD_WORK})['summary']
+                                      + ' ' if guide else '')
+                            step = dict(status='answered' if guide or (chooser and not unavailable) else 'unsupported',
+                                        summary=prefix+note, parameters={}, command=None)
+                        if count and link_check and request['previous'] is None and (chooser or (guide and not note)):
                             step['route_options'] = True
-                        else:
-                            step['next_review'] = 'outputs'
-                            step['summary'] = (native_intent.board_step(context, {'operation':native_intent.BOARD_WORK})['summary']
-                                               + ' Review outputs to check rules and manufacturing files locally. '
-                                               'Saving files is a separate decision.')
+                    elif guide and count == 0:
+                        step['next_review'] = 'outputs'
+                        step['summary'] = (native_intent.board_step(context, {'operation':native_intent.BOARD_WORK})['summary']
+                                           + ' Review outputs to check rules and manufacturing files locally. '
+                                           'Saving files is a separate decision.')
                 return publish(dict(result, provider='local', board_step=step,
                                     metrics=dict(request_count=0,cost_nano_usd=0,transport='local')))
         hold = None if phase == 'inspect' else native_intent.requested_reference_hold(

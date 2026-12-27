@@ -422,6 +422,50 @@ def _outer_search_board(saved, board, ctx):
     return [board[0], *(v for v in board[1:] if not any(v is z for z in pours))], planes
 
 
+def routing_area_guidance(saved_raw, board, command):
+    """Explain known area limits without expanding a request or authorizing a search.
+
+    The boolean only offers navigation to the ordinary whole-board chooser.
+    Its native visibility, physical groups and fill checks still run there.
+    """
+    try:
+        for fp in sx.children(board, 'footprint'):
+            if sx.children(fp, 'zone'):
+                refs = [sx.unquote(p[2]) for p in sx.children(fp, 'property')
+                        if len(p) >= 3 and p[1] == '"Reference"' and type(p[2]) is str]
+                owner = refs[0] if len(refs) == 1 and re.fullmatch('[A-Za-z]+[0-9]{1,8}', refs[0]) and len(refs[0]) <= 20 else 'A footprint'
+                return (f'{owner} contains a zone or rule area. Review it in KiCad and route manually. '
+                        'Auto-route cannot protect footprint zones yet.', False)
+        saved = route.pcb._tree(saved_raw)
+        _keep_original_areas(saved, board)
+        areas = sx.children(board, 'zone')
+        pours = [z for z in areas if not sx.children(z, 'keepout')]
+        if not pours:
+            _track_areas(board, None)
+            if areas and command and native_action.pcb_request_kind(command) == native_action.PCB_FINISH_GAPS:
+                return ('Finish gaps cannot check this rule area. In Auto-route, select the intended net '
+                        'to check all its gaps against the keepouts. No route was requested.', False)
+            return '', False
+        if any(not sx.children(z, 'filled_polygon') for z in pours):
+            return ('A copper zone has no visible fill in this capture. Review its settings, refill zones in KiCad, '
+                    'then save and check the board again. Keep the copper zones in place.', False)
+        search, planes = _outer_search_board(saved, board, dict(layer='outer', allow_vias=False, scope='all_missing'))
+        _track_areas(search, None)
+    except REFUSE as error:
+        return str(error), False
+    except (ValueError, KeyError, TypeError, IndexError, AttributeError, RecursionError):
+        return 'Check the saved and open zones in KiCad. Copperpath could not verify their layers or fills.', False
+    if command is not None and command != COMMANDS['all_missing']:
+        return ('Copper pours prevent a selected-net preview. Use KiCad for this connection. '
+                'The separate surface preview checks the whole board. Your scope has not changed.', False)
+    if command is not None and 'B.Cu' not in planes:
+        return ('This request limits new tracks to F.Cu. With inner pours the separate surface preview '
+                'can use both faces. Use KiCad for a front-only route. No preview started.', False)
+    faces = 'front tracks' if 'B.Cu' in planes else 'front and back tracks'
+    return (f'Copper pours stay protected. Open Auto-route to check eligibility for a whole-board preview of {faces} only. '
+            'Show filled zones, copper layers, tracks and vias. No new holes. Apply is unavailable for this preview.', True)
+
+
 def _registered_area(area):
     # KiCad 10.0.8 parseZONE initializes ALWAYS (0) and format always
     # writes it. Compare a copy only, never rewrite live or saved content.

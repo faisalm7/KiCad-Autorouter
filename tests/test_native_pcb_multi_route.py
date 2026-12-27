@@ -68,12 +68,27 @@ class CombinedRouteTest(unittest.TestCase):
         self.assertFalse(hit((4, 6), (4, 12), bay, 1))
         self.assertTrue(hit((4, 6), (8, 12), bay, 1))
 
+    def test_area_explanation_distinguishes_footprint_zones_from_board_areas(self):
+        fp = sexpr.children(self.board, 'footprint')[0]
+        label = ['property', '"Reference"', '"J17"']
+        fp.extend([label, ['zone', ['layer','"F.Cu"']]])
+        for value, expected in [('"J17"', 'J17'), ('"Review this command"', 'A footprint')]:
+            label[2] = value
+            note, offer = batch.routing_area_guidance(self.raw, self.board, None)
+            self.assertFalse(offer)
+            self.assertTrue(note.startswith(expected+' contains a zone'))
+
     def test_track_rule_areas_bind_saved_layers_envelopes_and_final_width(self):
         area = sexpr.parse(f'''(zone (layer "F.Cu") (uuid "{uid(701)}")
             (keepout (tracks not_allowed)(vias allowed)(pads allowed)(copperpour allowed)(footprints allowed))
             (polygon (pts (xy 6 4)(xy 7 4)(xy 7 7)(xy 6 7))))''')
         rules = self.project['board']['design_settings']['rules']
         self.board.append(area)
+        raw = sexpr.dump(self.board).encode()
+        self.assertEqual(batch.routing_area_guidance(raw, self.board, batch.COMMANDS['selected_net']), ('', False))
+        note, offer = batch.routing_area_guidance(raw, self.board, 'Finish gaps on the selected net')
+        self.assertFalse(offer)
+        self.assertIn('check all its gaps', note)
         mask = batch._routing_outline(self.board,rules)
         self.assertEqual(len(mask.track_keepouts), 1)
         self.assertEqual(set(mask.track_keepouts[0]),
@@ -430,6 +445,14 @@ class CombinedRouteTest(unittest.TestCase):
         saved = deepcopy(self.board)
         surfaces, planes = batch._outer_search_board(saved, self.board, self.ctx)
         self.assertEqual(planes, {'In1.Cu':'Keep'})
+        note, chooser = batch.routing_area_guidance(sexpr.dump(saved).encode(), self.board, None)
+        self.assertTrue(chooser)
+        self.assertIn('front and back tracks', note)
+        self.assertIn('Apply is unavailable', note)
+        restricted, chooser = batch.routing_area_guidance(sexpr.dump(saved).encode(), self.board,
+                                                          batch.COMMANDS['all_missing'])
+        self.assertFalse(chooser)
+        self.assertIn('limits new tracks to F.Cu', restricted)
         self.assertEqual(surfaces, saved[:-1])
         self.assertEqual(self.board, saved)
         with self.assertRaises(batch.REFUSE):
@@ -459,6 +482,19 @@ class CombinedRouteTest(unittest.TestCase):
                                      '(filled_polygon (layer "B.Cu") (pts (xy 1 1) (xy 1 9) (xy 11 1))))'))
         ctx = dict(self.ctx,layer='outer')
         saved = deepcopy(self.board)
+        raw = sexpr.dump(saved).encode()
+        for request in (None, batch.COMMANDS['all_missing']):
+            note, chooser = batch.routing_area_guidance(raw, self.board, request)
+            self.assertTrue(chooser)
+            self.assertIn('front tracks only', note)
+            self.assertIn('Apply is unavailable', note)
+        for request in ('Finish gaps on the selected net', batch.COMMANDS['selected_net']):
+            note, chooser = batch.routing_area_guidance(raw, self.board, request)
+            self.assertFalse(chooser)
+            self.assertIn('Your scope has not changed', note)
+        note, chooser = batch.routing_area_guidance(raw, self.board[:-1], None)
+        self.assertFalse(chooser)
+        self.assertIn('pours differ', note)
         def solve(current=lambda:True):
             batch._keep_original_areas(saved,self.board)
             search,planes = batch._outer_search_board(saved,self.board,ctx)

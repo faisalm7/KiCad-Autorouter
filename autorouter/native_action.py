@@ -179,6 +179,11 @@ def board_task(text):
     if words in ('inspect the board', 'check board readiness', 'what work remains on this board',
                  'what still needs routing', 'show remaining connections'):
         return {'operation': BOARD_INSPECT}
+    if re.fullmatch(r"(?:what(?:'s|’s| is) (?:blocking|preventing) (?:auto[ -]?)?routing"
+                    r"|why (?:can(?:not|'t|’t) (?:i|we|you)|won't copperpath) (?:auto[ -]?)?route"
+                    r"|can (?:i|we|copperpath) (?:auto[ -]?)?route)"
+                    r"(?: (?:on )?(?:this|the|my|our) (?:pcb|board|layout))?", words):
+        return {'operation': BOARD_INSPECT}
     if words in ('auto-place', 'auto place', 'review footprints', 'place the footprints',
                  'place the schematic footprints', 'transfer the footprints from the schematic',
                  'review the footprint assignments'):

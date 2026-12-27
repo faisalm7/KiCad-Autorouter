@@ -2457,7 +2457,7 @@ class ControlledAssistantJob(unittest.TestCase):
         self.assertIn('No parts or tracks will move', answer['board_step']['summary'])
         self.assertEqual(self.hashes, {n:assistant_job.digest(raw) for n,raw in installed_worker.source_files(self.document).items()})
 
-    def test_readiness_checks_live_symbol_links_and_values_even_when_handoff_said_available(self):
+    def setup_readiness_board(self, *, with_zone=True):
         from autorouter import sexpr
         fixture = Path(__file__).resolve().parents[1]/'examples/owned-placement-routing/source'
         self.document = self.document.with_name('owned-placement-ordinary.kicad_pcb')
@@ -2465,9 +2465,49 @@ class ControlledAssistantJob(unittest.TestCase):
             file = self.document.with_suffix(suffix)
             file.write_bytes((fixture/file.name).read_bytes())
         self.board = self.document.read_bytes()
+        if not with_zone:
+            # Separate zone-free unit control, never a board evaluation.
+            tree = sexpr.parse(self.board.decode())
+            tree.remove(sexpr.one(tree, 'zone'))
+            self.board = sexpr.dump(tree).encode()
+            self.document.write_bytes(self.board)
         self.hashes = installed_worker.source_pins(installed_worker.source_files(self.document))
         self.config = dict(editor='pcbnew',saved_sha256=self.hashes)
         self.operation, self.reference, self.target = native.BOARD_WORK, '', ''
+
+    def test_unfilled_zones_stop_direct_commands_and_explain_the_local_limit(self):
+        from autorouter import sexpr
+        self.setup_readiness_board()
+        work = dict(footprint_mode='available', open_pad_connections=3)
+        part = sexpr.children(sexpr.parse(self.board.decode()), 'footprint')[0]
+        with patch.object(native, 'prepare', side_effect=self.fail):
+            for mode in ('available', 'unavailable'):
+                for request in ('Route the board and use F.Cu only', 'What’s next?', 'Why can’t we route the PCB?'):
+                    _, result = self.step('prepare', request, board_work=dict(footprint_mode=mode, open_pad_connections=None),
+                                          allow_interpretation=True)
+                    answer = result['board_step']
+                    self.assertIn('refill zones', answer['summary'])
+                    self.assertIsNone(answer['command'])
+                    self.assertNotIn('route_options', answer)
+                    self.assertNotIn('next_review', answer)
+                    self.assertEqual(result['metrics']['request_count'], 0)
+            for request in ('What’s blocking routing?', 'Why can’t I auto-route this board?',
+                            'Check board readiness', 'Route the board', 'Finish gaps'):
+                if request == 'Finish gaps':
+                    self.operation, self.reference = native.GAP, 'ROUTE_A'
+                    self.target = sexpr.unquote(sexpr.one(sexpr.children(part, 'pad')[0], 'uuid')[1])
+                for allow in (True, False):
+                    _, result = self.step('prepare', request, board_work=work, allow_interpretation=allow)
+                    answer = result['board_step']
+                    self.assertIn('refill zones', answer['summary'])
+                    self.assertIsNone(answer['command'])
+                    self.assertNotIn('route_options', answer)
+                    self.assertEqual(result['metrics']['request_count'], 0)
+        self.assertEqual(self.hashes, installed_worker.source_pins(installed_worker.source_files(self.document)))
+
+    def test_readiness_checks_live_symbol_links_and_values_even_when_handoff_said_available(self):
+        from autorouter import sexpr
+        self.setup_readiness_board(with_zone=False)
 
         def answer(snapshot, *, options=False):
             _, result = self.step('prepare', 'What’s next?', snapshot=snapshot,
