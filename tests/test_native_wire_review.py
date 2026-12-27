@@ -1284,6 +1284,71 @@ class RootSignals(unittest.TestCase):
         ends['J1']['2']='v2'
         self.assertFalse(context())
 
+    def test_different_width_headers_map_net_groups_and_resistors_without_claiming_continuity(self):
+        from unittest.mock import patch
+        from experiments.native_editor_v1 import signal_links as sl
+        groups = dict(J1='abbc',J2='da',R1='ce',R2='de')
+        idx = dict(nets={},two_pin={'R1':'ce','R2':'de'},components={},sheets=1,unresolved=[],assembly={})
+        pins,parts,roles = {},{},{}
+        for r,group in groups.items():
+            header = r.startswith('J')
+            parts[r] = (f'Connector_Generic:Conn_01x0{len(group)}' if header else 'Device:R','10k','id')
+            pins[r],roles[r] = {},{}
+            idx['assembly'][r] = dict(value='10k')
+            for n,net in enumerate(group,1):
+                p = str(n)
+                roles[r][p] = ('Pin_'+p if header else '~','passive')
+                pins[r][p] = (net,'','passive')
+                idx['nets'].setdefault(net,[]).append([r,p])
+        def compare(version='20250114',held=None):
+            with patch.object(sl,'_verified_root_paths',return_value=True), patch.object(
+                    review,'_verified_roles',return_value=lambda ref:{} if ref==held else roles[ref]):
+                points = []
+                answer, = review._connector_comparison(idx,parts,pins,
+                    {'Demo':['kicad_sch',['version',version]]},[],'J1','J2',targets=points)
+                self.assertFalse(answer['joined'])
+                return answer,points
+        answer,points = compare()
+        self.assertIn('J1.4 to J2.1 via R1 (10k), R2 (10k)',answer['title'])
+        self.assertIn('J1.1 ↔ J2.2 · a',answer['rows'])
+        self.assertIn('J1.2 + J1.3 · b',answer['rows'])
+        self.assertEqual(points[:4],[('J1','4'),('R1','1'),('R2','2'),('J2','1')])
+        self.assertIn('Schematic only',answer['note'])
+        self.assertNotIn('via',compare(held='R2')[0]['title'])
+        self.assertNotIn('via',compare(version='20250318')[0]['title'])
+        roles['R1']['2'] = ('sense','passive')
+        self.assertNotIn('via',compare()[0]['title'])
+        roles['R1']['2'] = ('~','passive')
+        idx['nets']['e'].append(['U1','8'])
+        self.assertNotIn('via',compare()[0]['title'])
+        idx['nets']['e'].pop()
+        idx['assembly']['R1']['value']='100k'
+        self.assertNotIn('via',compare()[0]['title'])
+
+    def test_header_locations_start_with_the_displayed_path_even_when_not_all_pins_fit(self):
+        from unittest.mock import patch
+        groups = dict(J1='abcde',J2='fghi',R1='af',R2='bg',R3='ch',R4='di')
+        ends = {r:dict(zip('12345',groups[r])) for r in ('J1','J2')}
+        idx = dict(nets={},two_pin={},assembly={})
+        parts,pins = {},{}
+        for r,names in groups.items():
+            if r.startswith('R'):
+                idx['two_pin'][r]=names
+                idx['assembly'][r]=dict(value='120')
+                parts[r]=('Device:R','120','id')
+            pins[r] = {}
+            for n,net in enumerate(names,1):
+                idx['nets'].setdefault(net,[]).append([r,str(n)])
+                pins[r][str(n)] = (net,'','passive')
+        verified = dict.fromkeys('12',('','passive'))
+        targets,branches = [],{}
+        with patch.object(review,'_verified_roles',return_value=lambda r:verified):
+            title,_=review._unequal_headers(idx,parts,pins,{'Demo':['kicad_sch']},ends,branches,targets)
+        self.assertIn('J1.1 to J2.1 via R1',title)
+        self.assertEqual(targets[:3],[('J1','1'),('R1','1'),('J2','1')])
+        self.assertEqual(len(targets),8)
+        self.assertEqual(len(branches),4)
+
     def test_two_headers_compare_numbers_and_confront_swaps_without_cable_advice(self):
         from unittest.mock import patch
         from experiments.native_editor_v1 import signal_links as sl

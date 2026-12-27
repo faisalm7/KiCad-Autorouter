@@ -4298,14 +4298,15 @@ def marked_pad_review(index, tree, baseline, net, selected):
 def connector_endpoints(index, tree, ends, branches, pins):
     """Compare headers first. Only follow the displayed schematic links on matched headers."""
     read, other = _endpoint_reader(index, tree)
-    changes = []
+    changes, header_pins = [], []
     for ref,assignments in ends.items():
         labels = read(ref,{n:('Pin_'+n,'passive') for n in assignments})
         for n,net in labels.items():
             if net!=assignments[n]:
+                header_pins.append((ref,n))
                 changes.append(f'{ref}.{n} · PCB {net or "unassigned"}, schematic {assignments[n]}')
     if changes:
-        return 'PCB differences · '+str(len(changes))+'. First difference: '+changes[0]+'. Review both editors.', [], []
+        return 'PCB differences · '+str(len(changes))+'. First difference: '+changes[0]+'. Review both editors.', [], header_pins
     note = 'Saved PCB · each header matches its own schematic pin labels.'
     findings, focus = [], []
     if branches:
@@ -4323,7 +4324,9 @@ def connector_endpoints(index, tree, ends, branches, pins):
                 continue
             for n,net in labels.items():
                 expected = pins[ref][n][0]
-                if expected not in ports and net not in ports:
+                # A displayed series resistor also has an internal terminal.
+                # Check both pads, even between two intermediate nets.
+                if not resistor and expected not in ports and net not in ports:
                     continue
                 if net==expected:
                     matched += 1

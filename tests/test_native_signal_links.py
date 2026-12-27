@@ -239,6 +239,12 @@ class SignalLinks(unittest.TestCase):
         with self.assertRaises(ValueError):
             links.saved_endpoint_labels(index,board,{'R1':roles['R1'][0]})
         resistor,device = board[-2:]
+        # Even the internal side of a series resistor must agree.
+        pins['R1']['2']=('inner',)
+        sx.one(resistor[-1],'net')[1]='"other"'
+        self.assertEqual(check()[2],[('R1','2')])
+        pins['R1']['2']=('b',)
+        sx.one(resistor[-1],'net')[1]='"b"'
         sx.one(device[-1],'net')[1]='"c"'
         note,rows,focus=check()
         self.assertEqual(focus,[('U3','3')])
@@ -251,6 +257,7 @@ class SignalLinks(unittest.TestCase):
         resistor[-1].append(['pinfunction','wrong'])
         self.assertIn('Unverified: R1, U3',check()[0])
         sx.one(board[1][-1],'net')[1]='"c"'
+        self.assertEqual(check()[2],[('J1','2')])
         self.assertNotIn('linked pads match',check()[0])
         self.assertIn('PCB differences',check()[0])
         sx.one(board[1],'path')[1]='/other'

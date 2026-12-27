@@ -2096,6 +2096,76 @@ def _port_context(index, parts, pins, trees, ends, *, branches=None):
     return rows
 
 
+def _unequal_headers(index, parts, pins, trees, ends, branches, targets):
+    """Map unlike headers by their actual net names, never by ordinal position."""
+    left, right = ends
+    by_net = defaultdict(lambda: defaultdict(list))
+    for ref, contacts in ends.items():
+        for pin, net in contacts.items():
+            if not net or len(net)>80 or not net.isprintable():
+                raise ValueError('Check unnamed or unreadable connector nets.')
+            by_net[net][ref].append(pin)
+    shared, rows, locations = [], [], []
+    singles = {left:[],right:[]}
+    for net, contacts in by_net.items():
+        text = [' + '.join(f'{r}.{n}' for n in group) for r,group in contacts.items()]
+        if len(contacts)==2:
+            shared.append(' ↔ '.join(text)+' · '+net)
+            locations.extend((r,n) for r,group in contacts.items() for n in group)
+        else:
+            rows.append(text[0]+' · '+net)
+            ref, = contacts
+            if len(contacts[ref])==1:
+                singles[ref].append((ref,contacts[ref][0]))
+    lines = ['Same exported net', *shared] if shared else ['No shared net.']
+    if rows:
+        lines += ['Only on one header', *rows]
+    size = ' and '.join(f'{r} ({len(ends[r])} pins)' for r in ends)
+    title = f'{size} · different pin counts. Shared nets: {len(shared)}.'
+    # Inspect only distinct single contacts without a direct counterpart.
+    # Reuse the pair tracer so a tap or parallel path cannot look like a wire.
+    traces, through = [], []
+    a, b = singles.values()
+    if index.get('two_pin') and 0 < len(a)*len(b) <= 64:
+        verify = _verified_roles(index, parts, pins, trees, verify_fit=True)
+        legacy = sx.children(next(iter(trees.values())),'version') == [['version','20250114']]
+        for first in a:
+            for last in b:
+                stops = []
+                link = _series_link(index,parts,pins,trees,(first,last),waypoints=stops,role_reader=verify)
+                if not link or len(branches)+len(stops)>6:
+                    continue
+                checked, names = {}, []
+                for ref,_ in stops:
+                    library, value, _ = parts[ref]
+                    if (library!='Device:R' or not re.fullmatch(r'[0-9A-Za-z .+µΩ/-]{1,32}',value)
+                            or value!=index['assembly'][ref].get('value')):
+                        break
+                    # The 20250114 reader converts "~" to an unnamed pin.
+                    # Require the independent export to agree on both ends.
+                    roles = verify(ref)
+                    if not all(name=='' or legacy and name=='~' for name,_ in roles.values()) or any(
+                            pins[ref][p][1] for p in roles):
+                        break
+                    checked[ref] = ({p:('','passive') for p in roles}, True)
+                    names.append(f'{ref} ({value})')
+                else:
+                    caption = f'{left}.{first[1]} to {right}.{last[1]} via '+', '.join(names)
+                    traces.append((caption,link['rows']))
+                    branches.update(checked)
+                    through.extend((first,*stops,last))
+    if traces:
+        title += '\n'+traces[0][0]+'. Separate nets.'
+        lines.append('Drawn resistor paths · pin order only')
+        for caption, path in traces:
+            lines.extend([caption,*path])
+        lines.append('Check fitted parts. Other paths and continuity are unverified.')
+    if targets is not None:
+        from .native_intent import RESISTOR_PEER_CHOICE_LIMIT
+        targets.extend(list(dict.fromkeys(through+locations))[:RESISTOR_PEER_CHOICE_LIMIT])
+    return title, lines
+
+
 def _connector_comparison(index, parts, pins, trees, boards, left, right, wanted=None, *, targets=None):
     """Literal pin numbers on one saved root drawing. Never reorder a cable by appearance."""
     from . import signal_links as sl
@@ -2123,28 +2193,32 @@ def _connector_comparison(index, parts, pins, trees, boards, left, right, wanted
         if not all(n in ends[left] for n,_ in wanted):
             return held(f'{left} has pins 1 to {len(ends[left])}. Check the requested numbers.')
         return _requested_pinout(index, boards, left, roles(left), ends[left], wanted, targets)
-    if ends[left].keys()!=ends[right].keys():
-        return held('The connectors have different pin counts. Compare individual contacts.')
-    rows, changed = [], 0
-    for n in numbers:
-        a,b = ends[left][n], ends[right][n]
-        if a==b:
-            rows.append(f'{left}.{n} ↔ {right}.{n} · {a}')
-        else:
-            changed += 1
-            if targets is not None:
-                targets.extend(((left,n),(right,n)))
-            alternatives = [f'{right}.{k}' for k,val in ends[right].items() if val==a]
-            note = ', '.join(alternatives) if alternatives else f'no such net on {right}'
-            rows.append(f'{left}.{n} · {a} ≠ {right}.{n} · {b}. {a} → {note}.')
-    title = (f'{left} and {right} · {changed} of {len(numbers)} pin assignments differ' if changed
-             else f'{left} and {right} · same nets on all {len(numbers)} numbered pins')
     branches = {}
-    if changed == len(numbers):
-        extra = _port_context(index,parts,pins,trees,ends,branches=branches)
-        if extra:
-            title += '. No shared net. Choose Show findings for parts on both sides.'
-            rows.extend(extra)
+    if ends[left].keys()!=ends[right].keys():
+        try:
+            title,rows = _unequal_headers(index,parts,pins,trees,ends,branches,targets)
+        except (ValueError,KeyError,TypeError,IndexError,AttributeError):
+            return held('Check connector nets and resistor assignments in KiCad.')
+    else:
+        rows, changed = [], 0
+        for n in numbers:
+            a,b = ends[left][n], ends[right][n]
+            if a==b:
+                rows.append(f'{left}.{n} ↔ {right}.{n} · {a}')
+            else:
+                changed += 1
+                if targets is not None:
+                    targets.extend(((left,n),(right,n)))
+                alternatives = [f'{right}.{k}' for k,val in ends[right].items() if val==a]
+                note = ', '.join(alternatives) if alternatives else f'no such net on {right}'
+                rows.append(f'{left}.{n} · {a} ≠ {right}.{n} · {b}. {a} → {note}.')
+        title = (f'{left} and {right} · {changed} of {len(numbers)} pin assignments differ' if changed
+                 else f'{left} and {right} · same nets on all {len(numbers)} numbered pins')
+        if changed == len(numbers):
+            extra = _port_context(index,parts,pins,trees,ends,branches=branches)
+            if extra:
+                title += '. No shared net. Choose Show findings for parts on both sides.'
+                rows.extend(extra)
     board = 'Schematic only. Reopen with the saved PCB to compare pads.'
     if len(boards)==1:
         try:
@@ -3124,7 +3198,7 @@ def _isolated_gain(index, parts, pins, trees, erc, drive, output, common, *test)
     return answer
 
 
-def _series_link(index, parts, pins, trees, pair, *, waypoints=None):
+def _series_link(index, parts, pins, trees, pair, *, waypoints=None, role_reader=None):
     """Describe a drawn chain, never merge nets or treat a part as a wire."""
     contacts = index['nets']
     candidates = index.get('two_pin', {})
@@ -3160,7 +3234,7 @@ def _series_link(index, parts, pins, trees, pair, *, waypoints=None):
             net = other
     if not found:
         return None
-    roles = _verified_roles(index,parts,pins,trees)
+    roles = role_reader or _verified_roles(index,parts,pins,trees)
     steps, rows = [], []
     for ref,near,far,a,b in found:
         verified = roles(ref)
