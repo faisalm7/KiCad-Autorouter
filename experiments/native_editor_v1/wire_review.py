@@ -3189,6 +3189,14 @@ def _saved_component(index, pins, question, *, sections=None, divider_source=Non
     def marked(ref, pin):
         return pins[ref][pin][2].endswith('no_connect')
 
+    def concise_peer(part, number):
+        component = index['components'].get(part)
+        assembly = index['assembly'].get(part)
+        return (part not in sections and part not in index['unresolved'] and component and assembly
+                and not assembly.get('fit_review') and 'dnp' not in assembly['flags']
+                and not marked(part, number) and check._literal_pin(component['pins'], number)
+                and re.fullmatch(r'[A-Za-z]+[0-9]+', part) and re.fullmatch(r'[A-Za-z0-9]+', number))
+
     if question[0] == 'divider':
         ref = question[1]
         locate(ref, None)
@@ -3245,8 +3253,16 @@ def _saved_component(index, pins, question, *, sections=None, divider_source=Non
             entries.append(f'{display(ref,k)} · no-connect in KiCad')
             continue
         net = pins[ref][k][0]
-        others = [r+'.'+n for r,n in index['nets'][net] if (r,n)!=(ref,k)]
-        hint = (', '.join(others) if 0<len(others)<=3 else f'{len(others)} other exported pins')
+        others = [(r,n) for r,n in index['nets'][net] if (r,n)!=(ref,k)]
+        hint = check._count(len(others),'other exported pin')
+        if 0 < len(others) <= 5:
+            if all(concise_peer(*peer) for peer in others):
+                sep = ', ' if len(others)<=3 else ' '
+                compact = sep.join(r+'.'+n for r,n in others)
+                if len(others)<=3 or len(compact)<=len(hint):
+                    hint = compact
+            else:
+                hint += ' · check assignments'
         entries.append(f'{display(ref,k)} → {net}   ·   {hint}')
     return [dict(title=f'{ref} · {len(entries)} pins',note=place(ref),rows=entries,joined=False)]
 
@@ -3271,8 +3287,8 @@ def _drawing_assignments(sheet, closure, netlist, *, snapshot=False):
     return index, functions, stamps, parts, pins
 
 
-def _marked_board(raw, index, parts, pins, trees, roles):
-    """Only compare a marked pin against a separately identified package on the saved board."""
+def _linked_board(raw, index, parts, pins, trees, roles):
+    """Only compare contacts against a separately identified package on the saved board."""
     if not raw or not roles:
         return []
     from . import signal_links as sl
@@ -3288,8 +3304,7 @@ def _marked_board(raw, index, parts, pins, trees, roles):
             symbol = placed[parts[ref][2]]
             records = sx.children(symbol, 'pin')
             if (not expected or verify(ref) != expected
-                    or sorted(sx.unquote(p[1]) for p in records) != sorted(expected)
-                    or not any(kind.endswith('+no_connect') for _, kind in expected.values())):
+                    or sorted(sx.unquote(p[1]) for p in records) != sorted(expected)):
                 return []
             for pin in records:
                 stamp = fields._uuid(fields._single(pin, 'uuid')).lower()
@@ -3298,6 +3313,41 @@ def _marked_board(raw, index, parts, pins, trees, roles):
         return [board]
     except (ValueError, LookupError, TypeError, AttributeError, RecursionError):
         return []
+
+
+def _package_labels(index, board, ref, assignments, contacts):
+    """Compare names only on this placed component. Never treat matching names as continuity."""
+    from . import signal_links as sl
+    try:
+        pads = sl.saved_endpoint_labels(index, board, {ref:assignments})[0][ref]
+        active = [n for n,(_,kind) in assignments.items() if not kind.endswith('no_connect')]
+        if not active or set(pads) != set(assignments) or any(
+                not check._literal_pin(assignments,n) or not re.fullmatch(r'[A-Z0-9]{1,8}',n)
+                or not contacts[n][0] or not contacts[n][0].isprintable() for n in active):
+            return ''
+        changed = sorted((n for n in active if not pads[n] or pads[n] != contacts[n][0]),
+                         key=lambda n: (int(n) if n.isdigit() else -1, n))
+        omitted = len(assignments)-len(active)
+        if changed:
+            first = changed[0]
+            a, b = contacts[first][0], pads[first]
+            note = 'Check ' + ', '.join(f'{ref}.{n}' for n in changed[:4])
+            if len(changed)>4:
+                note += ' and others'
+            if len(changed)==1 and len(a)+len(b)<=82:
+                note += f' · sheet “{a}” · saved PCB ' + (f'“{b}”' if b else 'unassigned')
+            note += f' · saved PCB label differences on {len(changed)} of {len(active)} pads.'
+        else:
+            note = f'{ref} · saved PCB labels match on ' + check._count(len(active),'pad') + '.'
+        if omitted:
+            named = {pads[n] for n in active if pads[n]}
+            shared = [n for n in pads if n not in active and pads[n] in named]
+            note += ' Skipped ' + check._count(omitted,'no-connect pin') + '.'
+            if shared:
+                note += ' Check no-connect pads sharing a PCB label with another pin on this part.'
+        return note + ' Continuity unchecked.'
+    except (ValueError, LookupError, TypeError, AttributeError, RecursionError):
+        return ''
 
 
 def _pad_note(ref, numbers, labels):
@@ -3317,7 +3367,7 @@ def marked_input_review(sheet, root, netlist, *, saved_board=None):
     report = {}
     alerts = _marked_groups(sheet,closure,index,parts,pins,report=report)
     roles = {r:part['roles'] for r,part in report.items()}
-    boards = _marked_board(saved_board, index, parts, pins, closure[0], roles)
+    boards = _linked_board(saved_board, index, parts, pins, closure[0], roles)
     if boards:
         try:
             labels,_ = sl.saved_endpoint_labels(index, boards[0], roles)
@@ -3428,7 +3478,7 @@ def focused_drawing(sheet, closure, netlist, focus, drivers, *, drawing=None, tr
     targets = []
     pad_notes = []
     if item=='supplies' or drivers:
-        boards = (_marked_board(saved_board,index,parts,pins,trees,{ref:selected}) if opened else [])
+        boards = (_linked_board(saved_board,index,parts,pins,trees,{ref:selected}) if opened else [])
         groups = _saved_power(index,parts,pins,trees,ref,None if item=='supplies' else item,
                               boards=boards,pad_notes=pad_notes)
         head = groups[0]
@@ -3442,6 +3492,12 @@ def focused_drawing(sheet, closure, netlist, focus, drivers, *, drawing=None, tr
     else:
         groups = _saved_component(index,pins,((ref,None if item=='pins' else item),))
         title = groups[0]['title']
+        if item=='pins' and not renamed:
+            boards = _linked_board(saved_board, index, parts, pins, trees, {ref:selected})
+            if boards:
+                note = _package_labels(index, boards[0], ref, selected, pins[ref])
+                if note:
+                    pad_notes.append(note)
         if item!='pins':
             title += ' · '+('no-connect' if selected[item][1].endswith('no_connect') else pins[ref][item][0])
             targets = [(ref,item)]
@@ -3449,7 +3505,7 @@ def focused_drawing(sheet, closure, netlist, focus, drivers, *, drawing=None, tr
             branch, = _can_review(index,[],ref)
             # Keep the component the user selected visible above the related branch.
             title += '\n' + branch['title']
-            groups.insert(0,branch)
+            groups.append(branch)
             targets = [(ref,'7'),(ref,'6')]
     issues = ', '.join(unknown[:4])+(' …' if len(unknown)>4 else '')
     details = ['\n'.join((g['title'],g['note'],*g['rows'])) for g in groups]

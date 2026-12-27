@@ -991,6 +991,43 @@ class RootSignals(unittest.TestCase):
                           f'(instances(project "Test"(path "/{uid(1)}"(reference "J{n}")(unit 1)))))'
                           for n,pos in enumerate(['0 1','4 1','2 0','2 4'],1)) + ')')
 
+    def test_short_membership_list_yields_to_uncertain_peer_assignments(self):
+        names = ['C1','D2','J3','R4','U5']
+        pins = {r:{'1':('S','P','passive')} for r in names}
+        index = dict(components={r:dict(pins=['1'],sheet='/',file='Main') for r in names},
+                     assembly={r:dict(flags=[]) for r in names},unresolved=[],
+                     nets={'S':[[r,'1'] for r in names]})
+        def row():
+            return review._saved_component(index,pins,(('U5',None),))[0]['rows'][0]
+        self.assertIn('C1.1 D2.1 J3.1 R4.1',row())
+        index['unresolved']=['J3']
+        self.assertNotIn('J3.1',row())
+        self.assertIn('check assignments',row())
+        index['unresolved']=[]
+        index['nets']['S'].pop(0)
+        index['assembly']['D2']['flags']=['dnp']
+        self.assertNotIn('D2.1',row())
+        index['assembly']['D2']['flags']=[]
+        pins['D2']['1']=('S','P','passive+no_connect')
+        self.assertNotIn('D2.1',row())
+
+    def test_package_review_names_only_verified_pads_and_counts_opens_separately(self):
+        from experiments.native_editor_v1 import signal_links
+        from unittest.mock import patch
+        roles = {'1':('A','input'),'2':('B','output'),'3':('NC','passive+no_connect')}
+        contacts = {'1':('TX',),'2':('RX',),'3':('NC',)}
+        def read(labels):
+            with patch.object(signal_links, 'saved_endpoint_labels', return_value=({'U2':labels},{})):
+                return review._package_labels({}, [], 'U2', roles, contacts)
+        self.assertEqual(read({'1':'TX','2':'RX','3':''}),
+                         'U2 · saved PCB labels match on 2 pads. Skipped 1 no-connect pin. Continuity unchecked.')
+        self.assertIn('Check U2.1, U2.2',read({'1':'RX','2':'TX','3':'NC'}))
+        self.assertIn('saved PCB unassigned',read({'1':'TX','2':'','3':'NC'}))
+        self.assertIn('Check no-connect pads',read({'1':'TX','2':'RX','3':'RX'}))
+        self.assertFalse(read({'1':'TX','2':'RX'}))
+        contacts['1']=('',)
+        self.assertFalse(read({'1':'','2':'RX','3':'NC'}))
+
     def test_open_sheet_marked_pad_comparison_requires_exact_placed_pins(self):
         from unittest.mock import patch
         sheet = 'Amplifier.kicad_sch'
@@ -999,7 +1036,7 @@ class RootSignals(unittest.TestCase):
         role = {'3':('RETURN','power_in+no_connect')}
         def read(board=b'(kicad_pcb)', supplied=role):
             with patch.object(review,'_verified_roles',return_value=lambda ref: supplied) as check:
-                labels = review._marked_board(board,{}, {'Q1':('Demo:Part','Value',uid(2))},
+                labels = review._linked_board(board,{}, {'Q1':('Demo:Part','Value',uid(2))},
                                               {},{sheet:tree},{'Q1':role})
                 if labels:
                     self.assertTrue(check.call_args.kwargs['verify_fit'])

@@ -511,7 +511,7 @@ def _saved_pad_review(board_bytes, parts, *, footprint_index=None, segments=None
     if board_bytes is None:
         return '', '', False
     unavailable = (_FULL_COMPARISON_HELD,
-                   'The complete set of saved pad assignments could not be verified against this sheet. '
+                   'Could not verify every saved pad against this sheet. '
                    'Inspect the footprint links and pad numbers in KiCad.', False)
     try:
         board = field.schematic_classes._tree(board_bytes, 'saved board', 'kicad_pcb')
