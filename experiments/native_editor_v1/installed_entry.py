@@ -717,35 +717,49 @@ def _pad_sheet_focus(session, board, source, checked, *, integrity_only=False, e
         # The projection below was derived once for this exact in-memory authenticated job/hash.
         return
     sheet_raw = source[sheet.name]
-    instances, parts, _ = transfer.sheet_parts(sheet_raw, sheet)
-    observations = transfer.observations(netlist, staged/sheet.name, parts, instances)
+    packages = transfer._output_packages(sheet_raw, sheet)
+    instances, parts, _ = packages or transfer.sheet_parts(sheet_raw, sheet)
+    observations = transfer.observations(netlist, staged/sheet.name, parts, instances,
+                                         electrical_read=packages is not None)
     live_board = transfer.sx.parse(snapshot.decode())
-    comparison = transfer.compare_selected_pad(live_board, observations,
-                                               identity['target'], identity['reference'])
+    comparison = transfer.inspect_saved_pad(live_board, observations, identity['target'], identity['reference'],
+                                            source, board.name)
     sheet_tree = transfer.sx.parse(sheet_raw.decode())
     root = transfer.single(sheet_tree, 'uuid')
     erc = schematic.field.read_erc(staged/sheet.name, erc_raw, '/' + root)
     schematic._complete_erc(erc)
     counts, findings = schematic.describe_erc(erc)
-    comparison.update(schema='copperpath.pad-schematic/1', errors=counts['error'], warnings=counts['warning'],
+    section = comparison.get('section')
+    schema = 'copperpath.pad-schematic/3' if section is not None else 'copperpath.pad-schematic/1'
+    comparison.update(schema=schema, errors=counts['error'], warnings=counts['warning'],
                       exclusions=counts['exclusion'], disabled_erc=[r['key'] for r in erc['ignored_checks']],
                       erc_details=findings['details'])
-    if type(result['pad_comparison']) is dict and result['pad_comparison'].get('schema') == 'copperpath.pad-schematic/2':
+    if (packages is None and type(result['pad_comparison']) is dict
+            and result['pad_comparison'].get('schema') == 'copperpath.pad-schematic/2'):
         transfer.qualify_passive_value(comparison, live_board, observations, source, board.name, sheet_model=parts)
     ref = comparison['reference']
     part = parts[ref]
-    symbol = comparison['symbol_path'][1:]
+    symbol = comparison.get('section_path', comparison['symbol_path'])[1:]
     placed = [s for s in transfer.sx.children(sheet_tree, 'symbol') if transfer.single(s, 'uuid') == symbol]
     properties = transfer.fields._properties(placed[0]) if len(placed) == 1 else {}
     if (json.dumps(comparison, sort_keys=True) != json.dumps(result['pad_comparison'], sort_keys=True)
-            or part['units'][1]['uuid'] != symbol or len(part['units']) != 1 or part['ids']
+            or part['units'][section or 1]['uuid'] != symbol or part['ids']
+            or (section is None) != (len(part['units']) == 1)
             or properties.get('Reference') != ref or properties.get('Value') != comparison['schematic']['value']
             or transfer.single(placed[0], 'lib_id') != part['lib_id']
             or any(str(uuid.UUID(value)) != value or uuid.UUID(value).int == 0 for value in (root,symbol))
             or root == symbol or comparison['sheet'] != sheet.name):
         raise ValueError('The selected pad and saved schematic symbol no longer have the same checked identities.')
-    return dict(sheet=sheet.name, sheet_sha256=pins[sheet.name], root_uuid=root, symbol_uuid=symbol,
-                reference=ref, value=comparison['schematic']['value'], lib_id=part['lib_id'])
+    focus = dict(sheet=sheet.name, sheet_sha256=pins[sheet.name], root_uuid=root, symbol_uuid=symbol,
+                 reference=ref, value=comparison['schematic']['value'], lib_id=part['lib_id'])
+    if section is not None:
+        pin, = (item for item in transfer.sx.children(placed[0], 'pin')
+                if transfer.sx.unquote(item[1]) == comparison['number'])
+        pin_id = transfer.single(pin, 'uuid')
+        if not _canonical_id(pin_id) or pin_id in (root, symbol):
+            raise ValueError('The selected schematic pin needs a distinct saved identity.')
+        focus.update(section=section, sections=len(part['units']), pin=comparison['number'], pin_uuid=pin_id)
+    return focus
 
 
 class _SavedPcb(NamedTuple):

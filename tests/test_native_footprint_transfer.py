@@ -569,6 +569,36 @@ class Transfer(unittest.TestCase):
                 read(body.replace('(path ', tag + ' (path '))
         self.assertNotIn('command', result)
 
+    def test_saved_pad_resolves_its_section_without_relinking_or_value_authority(self):
+        from tests.test_native_pcb_route_worker import uid
+        a,b,first,second,owner = (uid(i) for i in range(21,26))
+        fields = '(property "Reference" "U7")(property "Value" "Pair")'
+        symbols = ''.join(f'''(symbol(lib_id "Demo:Pair")(unit {i})(uuid "{sid}")
+            {fields}(property "Footprint" "Demo:Pack")(on_board yes)(in_bom yes)(dnp no)
+            (instances(project "Pair"(path "/root"(reference "U7")(unit {i})))))'''
+            for i,sid in enumerate((a,b),1))
+        pcb = f'''(kicad_pcb(footprint "Demo:Pack"(uuid "{owner}")(path "/{b}"){fields}
+            (units(unit(name "A")(pins "1"))(unit(name "B")(pins "2")))
+            (pad "1" smd rect(uuid "{first}")(net "GND")(pintype "passive"))
+            (pad "2" smd rect(uuid "{second}")(net "SIG")(pintype "passive"))))'''
+        parts = dict(U7=dict(value='Pair',library='Demo:Pack',fields={},sheet='Pair.kicad_sch',path='/'+a,
+            pads={'1':dict(type='passive',function='',net='GND'), '2':dict(type='passive',function='',net='SIG')},
+            read_units={'A':dict(path='/'+a,pins={'1'}),'B':dict(path='/'+b,pins={'2'})}))
+        def read(live=pcb, saved=pcb, pad=first, net='GND'):
+            files={'Pair.kicad_sch': f'(kicad_sch(uuid "root"){symbols})'.encode(), 'Pair.kicad_pcb': saved.encode()}
+            return transfer.inspect_saved_pad(sexpr.parse(live),parts,pad,net,files,'Pair.kicad_pcb')
+        checked = read()
+        self.assertEqual((checked['section'],checked['section_path'],checked['symbol_path']), (1,'/'+a,'/'+b))
+        self.assertNotIn('value_correction',checked)
+        self.assertEqual(read(pad=second,net='SIG')['section'],2)
+        self.assertEqual(parts['U7']['path'],'/'+a)
+        self.assertEqual(read(pcb.replace('(kicad_pcb','(kicad_pcb(title_block(title "draft"))')),checked)
+        for old,new in [(b,a),(b,uid(29)),('GND','OTHER'),('SIG','OTHER'),('(pins "1")','(pins "2")'),
+                        (owner,uid(30)),(first,uid(31))]:
+            for side in ('live','saved'):
+                with self.subTest(new=new,side=side), self.assertRaises(ValueError):
+                    read(**{side:pcb.replace(old,new)})
+
     def test_inspection_rejects_an_embedded_symbol_missing_from_its_shipped_library(self):
         from unittest.mock import patch
         with tempfile.TemporaryDirectory() as tmp:

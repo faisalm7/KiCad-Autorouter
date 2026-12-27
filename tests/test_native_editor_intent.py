@@ -2938,7 +2938,8 @@ class ControlledAssistantJob(unittest.TestCase):
         (self.root/'unused-engineering-lane').touch(mode=0o600)
         changed_report = False
 
-        def source_read(folder, inputs, name, cli, current, *, source_erc, evidence_pins):
+        def source_read(folder, inputs, name, cli, current, *, source_erc, evidence_pins, inspect_pad):
+            self.assertTrue(inspect_pad)
             self.assertEqual(name, self.document.name)
             current()
             folder.mkdir()

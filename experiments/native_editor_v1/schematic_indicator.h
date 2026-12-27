@@ -804,14 +804,20 @@ inline wxString FocusSavedSchematicSymbol( SCH_EDIT_FRAME& frame )
     if( !DigestMatches( bytes, expected.ToStdString() ) ) return {};
     const auto target = json::parse( bytes );
     const fs::path sheet( root.document.ToStdString( wxConvUTF8 ) );
-    if( !target.is_object() || target.size() != ( project ? 8u : 7u ) || target.at( "sheet" ) != sheet.filename().string()
+    const bool split = !project && target.contains( "section" );
+    if( !target.is_object() || target.size() != ( project ? 8u : split ? 11u : 7u ) || target.at( "sheet" ) != sheet.filename().string()
         || target.at( "root_uuid" ) != root.sheet->m_Uuid.AsStdString()
         || !CanonicalPcbId( target.at( "symbol_uuid" ).get<std::string>() )
         || !DigestMatches( ReadResult( root.document, 512 * 1024 ), target.at( "sheet_sha256" ).get<std::string>() ) )
         return {};
     if( project && ( !target.at( "unit" ).is_number_integer() || target.at( "unit" ) < 1 || target.at( "unit" ) > 26 ) )
         return {};
-    const int unit = project ? target.at( "unit" ).get<int>() : 0;
+    if( split && ( !target.at( "sections" ).is_number_integer() || target.at( "sections" ) < 2
+                   || target.at( "sections" ) > 3 || !target.at( "section" ).is_number_integer()
+                   || target.at( "section" ) < 1 || target.at( "section" ) > target.at( "sections" )
+                   || !CanonicalPcbId( target.at( "pin_uuid" ).get<std::string>() ) ) ) return {};
+    const int unit = project ? target.at( "unit" ).get<int>() : split ? target.at( "section" ).get<int>() : 0;
+    std::set<int> sections;
     const auto& path = frame.GetCurrentSheet();
     const auto& ref = target.at( "reference" ).get_ref<const std::string&>();
     const auto& symbolId = target.at( "symbol_uuid" ).get_ref<const std::string&>();
@@ -824,7 +830,7 @@ inline wxString FocusSavedSchematicSymbol( SCH_EDIT_FRAME& frame )
         const bool sameRef = symbol->GetRef( &path, false ).ToStdString( wxConvUTF8 ) == ref;
         const bool sameId = symbol->m_Uuid.AsStdString() == symbolId;
         if( !sameRef && !sameId ) continue;
-        if( project )
+        if( project || split )
         {
             const auto& instances = symbol->GetInstances();
             if( !sameRef || symbol->GetParent() != root.screen || instances.size() != 1 ) return {};
@@ -833,6 +839,24 @@ inline wxString FocusSavedSchematicSymbol( SCH_EDIT_FRAME& frame )
                 || occurrence.m_Reference.ToStdString( wxConvUTF8 ) != ref || !occurrence.m_Variants.empty()
                 || occurrence.m_Unit < 1 || occurrence.m_Unit > symbol->GetUnitCount()
                 || occurrence.m_Unit != symbol->GetUnitSelection( &path ) ) return {};
+            if( split )
+            {
+                if( symbol->GetUnitCount() != target.at( "sections" ).get<int>()
+                    || !sections.insert( occurrence.m_Unit ).second
+                    || symbol->GetValue( false, &path, false ).ToStdString( wxConvUTF8 ) != value
+                    || symbol->GetLibId().Format().wx_str().ToStdString( wxConvUTF8 ) != library ) return {};
+                // Stored pin UUIDs can be repeated across units. GetPins
+                // filters by the displayed unit on the current sheet path.
+                bool matched = false;
+                for( const auto* pin : symbol->GetPins( &path ) )
+                {
+                    if( !pin || pin->GetNumber().ToStdString( wxConvUTF8 ) != target.at( "pin" ) ) continue;
+                    if( matched || occurrence.m_Unit != unit || pin->GetParentSymbol() != symbol
+                        || pin->m_Uuid.AsStdString() != target.at( "pin_uuid" ) || !pin->IsVisible() ) return {};
+                    matched = true;
+                }
+                if( matched != ( occurrence.m_Unit == unit ) ) return {};
+            }
             if( occurrence.m_Unit != unit )
             {
                 if( sameId ) return {};
@@ -844,9 +868,9 @@ inline wxString FocusSavedSchematicSymbol( SCH_EDIT_FRAME& frame )
             || symbol->GetLibId().Format().wx_str().ToStdString( wxConvUTF8 ) != library ) return {};
         found = symbol;
     }
-    if( !found ) return {};
-    frame.FocusOnItem( found, !project );
-    if( project )
+    if( !found || ( split && sections.size() != target.at( "sections" ).get<size_t>() ) ) return {};
+    frame.FocusOnItem( found, !project && !split );
+    if( project || split )
     {
         auto* view = frame.GetCanvas()->GetView();
         const BOX2I bounds = found->GetBodyAndPinsBoundingBox();
@@ -863,8 +887,10 @@ inline wxString FocusSavedSchematicSymbol( SCH_EDIT_FRAME& frame )
     frame.GetCanvas()->Refresh();
     if( !found->IsBrightened() || frame.GetCurrentSheet().LastScreen() != root.screen
         || frame.IsContentModified() || !Selection( frame ).empty()
-        || ( project && !ProjectSourceViewStillMatches( session, root.document ) ) ) return {};
-    auto reference = found->GetRef( &path, project );
+        || ( project && !ProjectSourceViewStillMatches( session, root.document ) )
+        || ( split && !SavedProjectStillMatches( session, root.document ) ) ) return {};
+    auto reference = found->GetRef( &path, project || split );
+    if( split ) reference += wxS( " · pin " ) + wxString::FromUTF8( target.at( "pin" ).get<std::string>() );
     if( project ) reference += wxString::Format( wxS( " (unit %d)" ), unit );
     return reference;
 }

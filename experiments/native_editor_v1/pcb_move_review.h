@@ -878,9 +878,11 @@ inline PAD_COMPARISON_TEXT CheckedPadComparison( const PCB_CAPTURE& captured, co
     const auto& schema = result.at( "schema" );
     const bool sibling = project && schema == "copperpath.project-pad-schematic/2";
     const bool fieldReview = !project && schema == "copperpath.pad-schematic/2";
+    const bool section = !project && schema == "copperpath.pad-schematic/3";
     check( project ? ( ( sibling && result.size() == 12 )
                        || ( schema == "copperpath.project-pad-schematic/1" && result.size() == 11 ) )
-                   : ( fieldReview && result.size() == 15 ) || ( schema == "copperpath.pad-schematic/1" && result.size() == 14 ) );
+                   : ( section && result.size() == 16 ) || ( fieldReview && result.size() == 15 )
+                     || ( schema == "copperpath.pad-schematic/1" && result.size() == 14 ) );
     const auto& pad = *captured.selectedPad;
     const auto& id = captured.revision.selection;
     const auto ref = text( result.at( "reference" ), 64 ), number = text( result.at( "number" ), 32 );
@@ -994,7 +996,20 @@ inline PAD_COMPARISON_TEXT CheckedPadComparison( const PCB_CAPTURE& captured, co
 
     out.details += wxS( "\n\nPad UUID · " ) + wxString::FromUTF8( id ) + wxS( "\nFootprint UUID · " )
             + wxString::FromUTF8( pad.footprintId )
-            + ( sibling ? wxS( "\nPCB footprint’s linked symbol · " ) : wxS( "\nSymbol path · " ) ) + wxString::FromUTF8( path );
+            + ( sibling || section ? wxS( "\nPCB footprint’s linked symbol · " ) : wxS( "\nSymbol path · " ) ) + wxString::FromUTF8( path );
+    if( section )
+    {
+        const auto& unit = result.at( "section" );
+        const auto& target = result.at( "section_path" ).get_ref<const std::string&>();
+        check( pcb == sch && unit.is_number_integer() && unit >= 1 && unit <= 3
+               && target.size() == 37 && target[0] == '/' && CanonicalPcbId( target.substr( 1 ) )
+               && target.substr( 1 ) != id && target.substr( 1 ) != pad.footprintId );
+        out.heading = ref + wxS( " pad " ) + number + wxS( " · schematic section " )
+                      + wxString::Format( wxS( "%c" ), 'A' + unit.get<int>() - 1 );
+        if( target != path )
+            out.body += wxS( "\nThe footprint links to another section. Open the schematic to see this pin." );
+        out.details += wxS( "\nSection that owns this pin · " ) + wxString::FromUTF8( target );
+    }
     if( project )
     {
         const auto& unit = result.at( "unit" );

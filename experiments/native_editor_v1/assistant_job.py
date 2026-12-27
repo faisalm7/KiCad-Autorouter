@@ -1182,15 +1182,18 @@ def _run(job, config, document, lane, worker_python, *, stock_cli):
                     erc = {}
                     sources = saved_inputs()
                     parts = transfer.read_parts(job/'native', sources, document.name, stock_cli, current,
-                                                source_erc=erc, evidence_pins=evidence_pins)
-                    comparison = transfer.compare_selected_pad(tree, parts, request['identity']['target'], selected['name'])
+                                                source_erc=erc, evidence_pins=evidence_pins, inspect_pad=not preview_value)
+                    comparison = transfer.inspect_saved_pad(tree, parts, request['identity']['target'], selected['name'],
+                                                            sources, document.name)
                     counts, findings = schematic.describe_erc(erc)
                     if len(findings['details'].encode()) > 24*1024:
                         raise native_action.SelectionRefusal('The full electrical findings for this schematic exceed the pane limit. Open the schematic in KiCad to review them.')
-                    comparison.update(schema='copperpath.pad-schematic/1', errors=counts['error'],
+                    schema = 'copperpath.pad-schematic/3' if 'section' in comparison else 'copperpath.pad-schematic/1'
+                    comparison.update(schema=schema, errors=counts['error'],
                                       warnings=counts['warning'], exclusions=counts['exclusion'],
                                       disabled_erc=[row['key'] for row in erc['ignored_checks']], erc_details=findings['details'])
-                    transfer.qualify_passive_value(comparison, tree, parts, sources, document.name)
+                    if not any('read_units' in part for part in parts.values()):
+                        transfer.qualify_passive_value(comparison, tree, parts, sources, document.name)
                     review = {}
                     if preview_value:
                         from .pcb_label_validation import checked_passive_value

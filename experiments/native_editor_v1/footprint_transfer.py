@@ -162,7 +162,7 @@ def observations(netlist, staged_sheet, parts, instances, *, project_symbol_tabl
 
 
 def _output_packages(raw, sheet):
-    """Flat multi-unit reader for Outputs and its navigation hint. No transfer or placement."""
+    """Flat multi-unit reader for Outputs and pad inspection. No transfer or placement."""
     from . import schematic_indicator as indicator
     tree = fields._tree(raw, 'saved schematic', 'kicad_sch')
     if not any(single(item, 'unit') in ('2', '3') for item in sx.children(tree, 'symbol')):
@@ -243,15 +243,20 @@ def _check_output_packages(board, parts):
             pin = sx.unquote(pad[1])
             if single(pad, 'pinfunction') != parts[ref]['pads'][pin]['function']:
                 raise ValueError(f'Check the pin label for {ref} pad {pin} before creating files.')
+    return linked
 
 
 def read_parts(folder, project_files, board_name, cli, current, *, source_erc=None, fabrication_footprints=None,
-               evidence_pins=None, output_board=None):
+               evidence_pins=None, output_board=None, inspect_pad=False):
     from experiments.native_editor_v1 import schematic_check_worker as sch, schematic_indicator as indicator
     sheet = Path(board_name).with_suffix('.kicad_sch')
     raw = project_files[sheet.name]
     package_read = None
-    if output_board is not None and fabrication_footprints is None:
+    if inspect_pad:
+        if source_erc is None or evidence_pins is None or output_board is not None or fabrication_footprints is not None:
+            raise ValueError('Compare pads with a fresh saved schematic, netlist and ERC.')
+        package_read = _output_packages(raw, sheet)
+    elif output_board is not None and fabrication_footprints is None:
         if source_erc is None:
             raise ValueError('Outputs requires a current electrical check.')
         package_read = _output_packages(raw, sheet)
@@ -280,7 +285,7 @@ def read_parts(folder, project_files, board_name, cli, current, *, source_erc=No
             erc = sch.field.read_erc(path, read_erc(), '/' + root_id)
             sch._complete_erc(erc)
             source_erc.update(erc)
-        if package_read is not None:
+        if package_read is not None and output_board is not None:
             _check_output_packages(fields._tree(output_board, 'output board', 'kicad_pcb'), result)
         return result
 
@@ -295,6 +300,37 @@ def read_parts(folder, project_files, board_name, cli, current, *, source_erc=No
             evidence_pins[folder/name] = (sch.OUTPUT_LIMIT, expected)
     check()
     return result['source']['observation']
+
+
+def inspect_saved_pad(board, parts, selected_id, net, source, board_name):
+    """Resolve physical link and pin owner separately. Never rewrite a PCB link."""
+    if not any('read_units' in part for part in parts.values()):
+        return compare_selected_pad(board, parts, selected_id, net)
+    from . import fabrication_readback
+    sheet = Path(board_name).with_suffix('.kicad_sch')
+    schematic = fields._tree(source[sheet.name], 'saved schematic', 'kicad_sch')
+    saved = fields._tree(source[board_name], 'saved PCB', 'kicad_pcb')
+    def verified(tree):
+        linked = _check_output_packages(tree, parts)
+        fabrication_readback._part_data(tree, schematic)
+        return compare_selected_pad(tree, linked, selected_id, net)
+    reading = verified(board)
+    if reading != verified(saved) or reading['pcb'] != reading['schematic']:
+        raise ValueError('The selected pad or package changed. Compare this pad again from the saved project.')
+    ref = reading['reference']
+    sections = parts[ref].get('read_units')
+    if sections:
+        owners = [name for name, member in sections.items() if reading['number'] in member['pins']]
+        if len(owners) != 1:
+            raise ValueError(f'Check which section of {ref} owns this pin in KiCad.')
+        name, = owners
+        member = sections[name]
+        symbol, = (s for s in sx.children(schematic, 'symbol') if '/' + single(s, 'uuid') == member['path'])
+        project = sx.one(sx.one(symbol, 'instances'), 'project')
+        if sx.unquote(project[1]) != sheet.stem or single(symbol,'unit') != str(ord(name)-64):
+            raise ValueError(f'Check the project and section of {ref} in the saved schematic.')
+        reading.update(section=ord(name)-64, section_path=member['path'])
+    return reading
 
 
 def compare_selected_pad(board, parts, selected_id, net):

@@ -634,6 +634,27 @@ static void CheckPadComparison()
         return false;
     };
     {
+        auto split = matching;
+        split.update( json{ { "schema", "copperpath.pad-schematic/3" }, { "section", 3 },
+                            { "section_path", "/ff3ce7b0-7317-4631-b269-aed651451ea7" } } );
+        auto view = CheckedPadComparison( live, split );
+        assert( view.heading.Contains( wxS( "section C" ) ) && !view.valueChange && !view.onlyValueDiffers );
+        assert( view.details.Contains( wxS( "another finding" ) ) && view.body.Contains( wxS( "another section" ) ) );
+        split["section_path"] = path;
+        assert( !CheckedPadComparison( live, split ).body.Contains( wxS( "another section" ) ) );
+        for( const auto& bad : { "/" + owner, "/" + padId, std::string( "/bad" ) } )
+        {
+            split["section_path"] = bad;
+            assert( rejected( live, split ) );
+        }
+        split["section_path"] = path;
+        split["section"] = 4;
+        assert( rejected( live, split ) );
+        split["section"] = 2;
+        split["schematic"]["net"] = "/OTHER";
+        assert( rejected( live, split ) );
+    }
+    {
         auto selection = live;
         const std::string package = "Capacitor_SMD:C_0603_1608Metric";
         selection.selectedPad = PCB_PAD_SOURCE{ owner, "C23", "1", path, "100nF", package, "passive", "" };
