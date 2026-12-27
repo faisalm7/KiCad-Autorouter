@@ -316,6 +316,40 @@ class SignalLinks(unittest.TestCase):
             with self.assertRaises(ValueError):
                 resolve(report=bad)
 
+    def test_opening_review_locates_only_verified_reciprocal_pad_pairs(self):
+        second=f'(pad "2" smd rect (net "L")(uuid "{uid(206)}"))'
+        first=footprint(1,'R').replace('(pad "1"','(pad "1" smd rect')[:-1]+second+')'
+        raw='(kicad_pcb'+first+footprint(2,'L')+footprint(3,'R')+')'
+        nets={'L':[['U1','1'],['U2','1']], 'R':[['U1','2'],['U3','1']]}
+        parts={'U'+str(i):dict(path='/'+uid(i),file='A.kicad_sch',sheet='/',footprint='Demo:Land',
+                               pins=['1','2'] if i==1 else ['1']) for i in (1,2,3)}
+        index=dict(nets=nets,components=parts,unresolved=[],project_issues=[],assembly={})
+        roles={(ref,n):('','passive') for group in nets.values() for ref,n in group}
+
+        def review(text, opening=None):
+            navigation=[]
+            title,details=links._first_review(index,sx.parse(text),sx.parse(opening or text),
+                                              ('Supply review',['Keep this finding']),set(),roles,
+                                              navigation=navigation)
+            self.assertIn('Keep this finding',details)
+            return title,navigation
+        title,targets=review(raw)
+        self.assertIn('U1.1 and U1.2 have reversed assignments',title)
+        self.assertEqual(targets,[dict(reference='U1',number='1',uuid=uid(201)),
+                                  dict(reference='U1',number='2',uuid=uid(206))])
+        for bad in (raw.replace('"/'+uid(2)+'"','"/'+uid(44)+'"'),
+                    raw.replace(uid(206),uid(201)),raw.replace(footprint(2,'L'),''),
+                    raw.replace('smd rect','np_thru_hole circle'),raw.replace('Demo:Land','Demo:Other'),
+                    raw.replace('net "L"','net "R"',1),
+                    raw.replace('net "R"','net "L"',1),raw.replace('net "L"','net "new"'),
+                    raw[:-1]+footprint(4,'R')+')'):
+            self.assertEqual(review(bad)[1],[])
+        self.assertEqual(review(raw,raw.replace(uid(206),uid(207)))[1],[])
+        roles['U1','1']=('','passive+no_connect')
+        self.assertEqual(review(raw)[1],[])
+        roles['U2','1']=('','passive+no_connect')
+        self.assertEqual(review(raw)[1],[])
+
     def test_reciprocal_assignments_need_two_independently_anchored_groups(self):
         a,b,c,d=('J1','1'),('J1','2'),('U3','5'),('U3','6')
         pins={a:'L',b:'R',c:'L',d:'R'}

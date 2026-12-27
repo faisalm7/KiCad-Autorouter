@@ -547,7 +547,8 @@ def _unbound_power(index, parts, pins, trees, pages, filename, origin):
             [origin,'No PCB match, assembly check or confirmed project ownership.',*questions])
 
 
-def _power_overview(index, parts, pins, trees, origin, *, tree=None, baseline=None, attention=None, targets=None):
+def _power_overview(index, parts, pins, trees, origin, *, tree=None, baseline=None, attention=None,
+                    targets=None, first_review=False):
     """First-pass review of saved pin declarations. No net name supplies an electrical role."""
     from . import component_review as components, wire_review as wire
     roles = wire._verified_roles(index,parts,pins,trees)
@@ -626,12 +627,12 @@ def _power_overview(index, parts, pins, trees, origin, *, tree=None, baseline=No
             attention.add('power')
         key,first,_ = findings[0]
         brief = f'{len(findings)} power {"finding" if len(findings)==1 else "findings"} · saved schematic\n{first}'
-        if targets:
+        if targets and not first_review:
             brief += '\nSelect the marked pad to inspect its PCB label.' if len(targets)==1 else (
                 f'\nStep through {len(targets)} pads at this drawing point. Check each PCB label.')
-        elif location:
+        elif location and not targets:
             brief += f'\nTry “Find pad {first_pad}”. See Details for the PCB labels.'
-        elif key and re.fullmatch(r'[A-Z]{1,6}[0-9]{1,6}',key):
+        elif not targets and key and re.fullmatch(r'[A-Z]{1,6}[0-9]{1,6}',key):
             brief += f'\nAsk “What powers {key}?” to inspect the connections.'
     elif sources:
         brief = 'Check the supply wiring · saved schematic\n' + sources[0]
@@ -656,20 +657,21 @@ def _power_overview(index, parts, pins, trees, origin, *, tree=None, baseline=No
     return brief,rows
 
 
-def _first_review(index, tree, baseline, power, attention, functions):
+def _first_review(index, tree, baseline, power, attention, functions, *, navigation=None, power_targets=None):
     """Choose one starting action. Keep independent findings and coverage in Details."""
     # KiCad can give several marked contacts one export label but give them
     # distinct pad labels. Keep the difference, never recommend joining them.
     marked = {net for net, terminals in index['nets'].items() if terminals and
               all(functions[r,n][1].endswith('+no_connect') for r,n in terminals)}
-    face = []
+    face, exchanges = [], []
     pins, pin_rows = project_pins(index, tree, baseline, attention=attention, marked=marked,
-                                  face_review=face)
+                                  face_review=face, exchanges=exchanges, functions=functions)
     order, parts = assembly_review(index, tree, baseline)
     unknown = sorted(set(index['unresolved']) | set(index['project_issues']))
     if not index.get('assembly'):
         order = 'No saved assembly information. Check the build variant in KiCad.'
     power_title, power_rows = power
+    first_pins = 'pins' in attention or (pins and not pin_rows)
     # Keep gaps in the comparison visible even when another finding takes
     # precedence. No positive finding grants authority for a different check.
     notes = ['Opening snapshot · reopen after changes. No live schematic, ERC, DRC or copper continuity check.']
@@ -687,17 +689,25 @@ def _first_review(index, tree, baseline, power, attention, functions):
     notes.append(order or ('See assembly details below.' if parts else 'No mismatch reported for compared assembly fields.'))
     notes.extend(parts)
     notes.append('Confirm footprint links, variants, ratings and actual sources before changing or ordering parts.')
-    first_pins = 'pins' in attention or (pins and not pin_rows)
     if first_pins:
         attention.add('pin_coverage_hold')
         headline = ['Start with the pin assignments', pins]
-        if pin_rows and pin_rows[0] != pins:
+        if exchanges:
+            report, pair = exchanges[0]
+            headline = report.splitlines()[:3]
+            notes[1:1] = report.splitlines()
+            if navigation is not None:
+                navigation.extend(pair)
+        elif pin_rows and pin_rows[0] != pins:
             headline.append(pin_rows[0])
         if face:
             headline.append(face[0])
         headline.append('Compare the pins in KiCad before updating the PCB.')
     elif attention.intersection({'power','trace_source'}):
         headline = ['Start with the supply pins', *power_title.splitlines()[:3]]
+        if power_targets and 'power_hidden' not in attention:
+            headline.append('Select the marked pad to inspect its PCB label.' if len(power_targets)==1 else
+                            f'Step through {len(power_targets)} pads at this drawing point. Check each PCB label.')
     elif order:
         headline = ['Start with the parts list', order]
     elif unknown or pins or parts:
@@ -753,10 +763,16 @@ def snapshot_supply(sheets, staged, raw, baseline, tree, net, target, subject, o
             attention = set()
             targets = [] if locations is not None else None
             power = _power_overview(index, parts, pins, trees, origin, tree=tree, baseline=baseline,
-                                    attention=attention, targets=targets)
-            answer = _first_review(index, tree, baseline, power, attention, functions) if operation=='first' else power
-            if locations is not None and targets and attention.isdisjoint({'power_hidden','pin_coverage_hold'}):
-                locations.extend(targets)
+                                    attention=attention, targets=targets, first_review=operation=='first')
+            navigation = []
+            answer = (_first_review(index, tree, baseline, power, attention, functions, navigation=navigation,
+                                    power_targets=targets)
+                      if operation=='first' else power)
+            if locations is not None and 'power_hidden' not in attention:
+                if navigation:
+                    locations.extend(navigation)
+                elif targets and 'pin_coverage_hold' not in attention:
+                    locations.extend(targets)
             return answer
     except (ValueError, LookupError, AttributeError, TypeError, RecursionError):
         return unavailable, [origin]
@@ -2934,6 +2950,60 @@ def _exchange_on_board(index, tree, baseline, net, actual, missing, extra, membe
         return ''
 
 
+def _review_exchange(index, tree, baseline, expected, live, excluded):
+    """Find one reciprocal pair before the user knows which net to select.
+
+    A label discrepancy is only a lead. Require the same two complete,
+    individually linked groups as a selected-net comparison on both captures.
+    """
+    candidates = defaultdict(list)
+    for key in expected.keys() & live.keys():
+        if len(live[key])==1 and expected[key] not in live[key]:
+            candidates[key[0]].append(key)
+    leads = []
+    for ref, keys in candidates.items():
+        if len(keys)!=2 or not re.fullmatch(r'[A-Z]{1,6}[0-9]{1,6}',ref):
+            continue
+        a,b = sorted(keys)
+        if (all(re.fullmatch('[1-9][0-9]{0,4}',p) for _,p in keys)
+                and expected[a] in live[b] and expected[b] in live[a]
+                and not {expected[a],expected[b]}.intersection(excluded)):
+            leads.append((a,b))
+    if len(leads)!=1:
+        return None
+    a,b = leads[0]
+    net, other = expected[a],expected[b]
+    try:
+        roots = _root_comparison(index,tree,baseline)
+        # Compare both nets together. Do not rescan the entire PCB per contact.
+        checked = _member_sets(tree,{net,other},index['components'],root_paths=roots)
+        if baseline is not tree and checked!=_member_sets(baseline,{net,other},index['components'],root_paths=roots):
+            return None
+        def members_of(board, original, name):
+            return checked[name]
+        actual = checked[net]
+        group = set(map(tuple,index['nets'][net]))
+        note = _exchange_on_board(index,tree,baseline,net,actual,group-actual.keys(),actual.keys()-group,members_of)
+        if not note:
+            return None
+        from . import pcb_route_worker as route
+        locations = []
+        for board in (tree,baseline):
+            fp, = [fp for fp in sx.children(board,'footprint') if route._footprint_reference(fp)==a[0]]
+            pair = []
+            for ref,number in (a,b):
+                pad, = [p for p in sx.children(fp,'pad') if sx.unquote(p[1])==number]
+                if pad[2] not in ('smd','thru_hole'):
+                    return None
+                pair.append(dict(reference=ref,number=number,uuid=single(pad,'uuid').lower()))
+            if locations and locations!=pair:
+                return None
+            locations = pair
+        return note,locations
+    except (ValueError,LookupError,TypeError,AttributeError):
+        return None
+
+
 def _assignments(index, actual):
     expected = {(ref, pin):label for label, terms in index['nets'].items() for ref, pin in terms}
     live = {pin:{label for _, _, label in items} for pin, items in actual.items()}
@@ -4307,7 +4377,8 @@ def _unnumbered_finding(tree):
     return None
 
 
-def project_pins(index, tree, baseline, *, focus=None, attention=None, marked=(), face_review=None):
+def project_pins(index, tree, baseline, *, focus=None, attention=None, marked=(), face_review=None,
+                 exchanges=None, functions=None):
     """A missing number may have no PCB object to select. Include the project view on any net.
 
     Inspect the export for PCB synchronization, not every symbol in XML (which can
@@ -4348,6 +4419,17 @@ def project_pins(index, tree, baseline, *, focus=None, attention=None, marked=()
     marked_rows, joined = [], []
     differences = [] if ambiguous else _partitions(expected, live, marked=marked, marked_rows=marked_rows,
                                                     joined=joined)
+    if exchanges is not None and functions is not None and joined and not ambiguous:
+        excluded = set(marked).union(label for _,_,label in omitted.values())
+        # Even one marked or untyped endpoint is enough to withhold the
+        # shortcut. Keep the original split/join findings for manual review.
+        for key,net in expected.items():
+            kind = functions.get(key,('',''))[1]
+            if not kind or kind.endswith('no_connect') or kind=='unspecified':
+                excluded.add(net)
+        pair = _review_exchange(index,tree,baseline,expected,live,excluded)
+        if pair:
+            exchanges.append(pair)
     if face_review is not None and joined and not omitted:
         from . import pcb_route_worker as route
         name, pin = joined[0]
