@@ -1,5 +1,7 @@
 # Copperpath from design brief to delivery
 
+[Keep a group close](../evidence/native-coupled-placement-001.json) · In development. Enter maximum pad distances and the allowed movement region. If the regular grid cannot satisfy a group, Auto-place can try positions between grid lines within its remaining search budget. Review the measured distances, assembly access and routing room before approving any layout.
+
 [Where the board differs](../evidence/native-linked-ports-001.json) · In development. When disjoint headers match the saved PCB, the assistant follows the displayed connections onto the surrounding devices. A pad disagreement names both nets and prioritizes those pins for navigation. Check any unverified packages separately.
 
 [Compare two connectors](../evidence/native-port-domains-001.json) · In development. Ask “Compare the pinouts of J2 and J5” and open Show findings. When the headers share no nets, look for devices with terminals on both sides, then inspect local resistors and alternate sockets. Check symbol and value together. Wiring alone cannot verify isolation, device function or cable orientation.

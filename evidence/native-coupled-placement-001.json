@@ -1,0 +1,111 @@
+{
+  "base": "No joint placement on the sampled grid meets every clearance and pad distance.\nReview the movement region, orientations and these pad-centre limits:\nC2.1 to R3.1 \u2264 1.22 mm\nC2.1 to R4.1 \u2264 1.22 mm",
+  "controls": "First barrier clipped the J5 clearance and was refused there. Keeping that result, start the barrier at x=6 mm to isolate the movable group. Move no parts on failure.",
+  "input": "See native-port-domains-001.json for source hashes. Four copied package shapes and original pin labels in memory. Separate exercise mechanics only. No changes to the reference design.",
+  "limit": "No stock transform, native DRC, routed output, installed performance or electrical inference claimed. The group ranking is a bounded sample after an empty completed grid. One timing observation per implementation, solver only.",
+  "observed": {
+    "before": 0.03246337498421781,
+    "controls": {
+      "anchor": "The requested fixed placement cannot fit. J5 would enter protected copper clearance.",
+      "copper": "No joint placement on the sampled grid meets every clearance and pad distance.",
+      "keepout": "No joint placement on the sampled grid meets every clearance and pad distance.",
+      "tighter": "No joint placement on the sampled grid meets every clearance and pad distance."
+    },
+    "observations": [
+      {
+        "clearance_nm": 200000,
+        "gaps_nm": [
+          1180000.0,
+          1180000.0
+        ],
+        "span_nm": 28160000
+      },
+      {
+        "clearance_nm": 200000,
+        "gaps_nm": [
+          1180000.0,
+          1180000.0
+        ],
+        "span_nm": 28160000
+      },
+      {
+        "clearance_nm": 200000,
+        "gaps_nm": [
+          1180000.0,
+          1180000.0
+        ],
+        "span_nm": 28260000
+      }
+    ],
+    "seconds": 0.03599970799405128
+  },
+  "reproduction": "Use the four source footprints keyed by reference with solve_placement, an empty kicad_pcb and these explicit mechanics. Compare exact results with named templates from the pinned libraries. Independently reconstruct pad centres and stroked boxes. Compare link distances, pair clearances and total net span.",
+  "scope_sha256": "0d94366cca6f4daa04025bca3a82a261049f8a4152d7718f6f5e89c3ef91be80",
+  "source": "64a794ad28498e322112e0b6bd233011e6dbad1e",
+  "task": {
+    "clearance_nm": 200000,
+    "distances": [
+      {
+        "a": [
+          "C2",
+          "1"
+        ],
+        "b": [
+          "R3",
+          "1"
+        ],
+        "max_nm": 1220000
+      },
+      {
+        "a": [
+          "C2",
+          "1"
+        ],
+        "b": [
+          "R4",
+          "1"
+        ],
+        "max_nm": 1220000
+      }
+    ],
+    "fixed": {
+      "J5": {
+        "at_nm": [
+          3000000,
+          3000000
+        ],
+        "pad": "1",
+        "rotation_deg": 0
+      }
+    },
+    "movable": {
+      "C2": [
+        0
+      ],
+      "R3": [
+        0
+      ],
+      "R4": [
+        0
+      ]
+    },
+    "outline_nm": [
+      0,
+      0,
+      20000000,
+      16000000
+    ],
+    "region_nm": [
+      6000000,
+      3000000,
+      9000000,
+      9000000
+    ]
+  },
+  "templates": {
+    "Capacitor_SMD:C_0402_1005Metric": "0403382fc4583ed510b461b1fa4a36dfaec6f4c0d9b1a67e6b0027837a54e1b5",
+    "Connector_PinHeader_2.54mm:PinHeader_1x04_P2.54mm_Vertical": "571d2d16b49795f8f9a91f96cc83fd2adf49890cd66c377189c44204ebd03c29",
+    "Resistor_SMD:R_0402_1005Metric": "e05c7605248c220836f642ed1f526133edf0374acdfd5bb2631e58b4e377acfb"
+  },
+  "tests": "Placement suite passed. An older handoff fixture asserted three obsolete strings after da016cbc3. The corrected negative control checks the held status and pad review guidance. It passed separately."
+}

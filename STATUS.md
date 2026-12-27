@@ -1,5 +1,7 @@
 # Current state
 
+[Close placement groups](evidence/native-coupled-placement-001.json) · A three-part exercise using easyISO packages went from no grid layout to three alternatives. The two distances were 1.18 mm against a 1.22 mm exercise maximum. The installed library templates reproduced the geometry. Stock KiCad readback and live use pending.
+
 [From a connector to its parts](evidence/native-linked-ports-001.json) · In replay 23 device and resistor pads agreed. J3 and J4 remain unverified because their pin numbers differ from their footprints. Three simulated swaps each located both affected pins on the drawing. Native checks pending.
 
 [Compare two ports](evidence/native-port-domains-001.json) · On easyISO the drawing replay distinguishes four local branches from PS1 and U2 spanning the two sets of nets. All 31 displayed contact pairs agreed with the saved PCB in a separate check. Fresh KiCad export and installation remain open.
