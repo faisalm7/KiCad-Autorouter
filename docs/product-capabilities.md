@@ -1,5 +1,7 @@
 # Copperpath from design brief to delivery
 
+[One front net on a populated board](../evidence/native-front-net-inventory-001.json) · Development. Select a pad and choose Auto-route → Selected net on the front. This limits the search to that net even when more than 16 nets have multiple copper items. All items still count toward the board limits. No new vias, pours or change to other nets.
+
 [Check an address strap](../evidence/native-monitor-straps-001.json) · In development. Select a jumper pad and inspect the net. For a PCB marked with the reviewed TI INA228AIDGSR mapping, two intact two-pad bridges can explain the seven-bit address. Verify the part and links before using that address. Cutting a link requires a fresh electrical review.
 
 [Follow a connection](../evidence/native-connector-and-jumper-traces-001.json) · In development. Use **Check sheet** and **Show findings** for generic header contacts on nets with power errors. Ask about a pin and then “What drives it?” A saved label is checked again where supported. In the PCB, select a jumper pad and inspect the net. Look for the drawn copper pairs and nearby markings. Only simple rectangular two- and three-pad footprints qualify. Check physical links separately.

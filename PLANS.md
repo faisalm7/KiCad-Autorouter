@@ -8,6 +8,8 @@ The checked indicator repair and full preview framing passed. The first sensor s
 
 ## Active engineering priorities
 
+Check [one front net among 18](evidence/native-front-net-inventory-001.json) against KiCad. Require 2 → 1 opens, unchanged /LANE16 and all locked lanes, then check explicit approval, Undo and cancellation in the updated editor.
+
 Confirm the [conditional strap answer](evidence/native-monitor-straps-001.json) in the native selected-net display after installation. Require both links, the condition and original net identity. Retain independent routing and editor checks below.
 
 **Now** · Keep the original goal active. Preserve edition 246 and the unsent Glasgow draft. Keep the full brief, circuit understanding, component selection, connectivity, placement, routing, review and manufacturing journey in scope. Keep moving through unblocked work after checkpoints. No new inference.

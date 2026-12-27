@@ -1,5 +1,7 @@
 # Current state
 
+[One net among 18](evidence/native-front-net-inventory-001.json) · The source planner offered one new 28 mm front track with 16 existing tracks locked and the unrelated opening left in place. Native checks held by host resources. Larger boards with pours still exceed the current scope.
+
 [Conditional address](evidence/native-monitor-straps-001.json) · Checking either of the two address links gives 0x40 if both are intact and the part and wiring match. No address was inferred on the three unrelated jumpers. Source replay only. The installed edition and its open draft remain unchanged.
 
 [Power faults and jumper contacts](evidence/native-connector-and-jumper-traces-001.json) · Replay found the IMU header mismatch and linked EasyISO J5.3 to PS1.5_6. On the previously exposed SparkFun INA2XX, local inspection found six rear bridges across five selected footprints. Only the drawings were inspected. Routing remains refused.

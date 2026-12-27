@@ -1,0 +1,67 @@
+{
+  "before": {
+    "reason": "Auto-route supports up to 16 nets with multiple copper items. This layout has 18. Use the saved-project workflow for a larger board.",
+    "source": "66a2a4a0d9bcd6e81dcc083e456844735cd96ad485f15bb8c623c4457849e0dd"
+  },
+  "controls": "Original result checker confused retained width with the new setting. Corrected to verify all old tracks at 0.25 mm and new one at project width 0.30 mm. Scope controls cover cancellation, forged groups, existing obstacle, foreign segments and changed unrelated finding.",
+  "limits": "Same 64 active objects, 128 total, 64 footprints, 24 requested gaps, effort, identity, source and full-board checks. Back, pours, via and whole-board modes unchanged.",
+  "planner": {
+    "capture": "1252e76b630777bddbb111717a2df49ef5449aeff12b200f9088f52871a8e33b",
+    "locked": 16,
+    "planner": "e7c612ce6bce9e11a318a9ea18b278d2b7d63041b8bf3defa17f618c078d5b62",
+    "seconds": 0.03271412500180304,
+    "segment": {
+      "end": [
+        52000000,
+        59000000
+      ],
+      "layer": "F.Cu",
+      "net": "/LANE09",
+      "start": [
+        24000000,
+        59000000
+      ],
+      "uuid": "bdacc15d-2698-5c15-ae1c-e8f9a24b4c5c",
+      "width": 300000
+    },
+    "solver": {
+      "search_paths": 1,
+      "visited": 4
+    },
+    "unrelated_gap": "/LANE16"
+  },
+  "sample": {
+    "motor-controller-271": {
+      "board": "486bb0f76e77c3dc194c8f430d244ea55befdbfe30299626ac48b54bf610b3cd",
+      "footprints": 55,
+      "hold": "Auto-route with copper pours can inspect 64 items. This board has 690 (212 pads, 396 tracks, 82 vias). A smaller selection still needs the whole board as obstacles. Route in KiCad or check eligibility with the saved-project router.",
+      "pads": 212,
+      "routes": 478,
+      "shared": 33,
+      "zones": 23
+    },
+    "rp2350-gpio-350": {
+      "board": "614f12504a28531f7c676ee8437bb61299b5ab6501bac56acc7e2d6dafbcaaa1",
+      "footprints": 39,
+      "hold": "Auto-route with copper pours can inspect 64 items. This board has 707 (200 pads, 412 tracks, 95 vias). A smaller selection still needs the whole board as obstacles. Route in KiCad or check eligibility with the saved-project router.",
+      "pads": 200,
+      "routes": 507,
+      "shared": 38,
+      "zones": 15
+    },
+    "universal-shift-interface-demo-001": {
+      "board": "4554afb88a6708b565cf2fe90a50a443d9b2ab0be80c306dff954af0e1dfa289",
+      "footprints": 77,
+      "hold": "Auto-route checks up to 64 footprints. This board has 77. Check routing in the saved-project workflow.",
+      "pads": 165,
+      "routes": 441,
+      "shared": 65,
+      "zones": 1
+    }
+  },
+  "sample_limits": "Five exposed folders. Universal Shift, Motor Controller and RP2350 remain outside size limits. AgentPad and EasyISO exceeded this sample\u2019s 2 MB per-file cutoff and were not scored. No new independent board.",
+  "scope": "c2e13c446de111dfbb4f47a587c0890346169333b13c131252499c1599d6b240",
+  "source": "52d3ee04edd8f708af698b880acc4b51653b9f68",
+  "stage": "Source planner using controlled editor partitions. Pending native DRC, editor and independent readback.",
+  "task": "New owned cable test fixture using the earlier two-terminal headers. 9 pairs, 18 named nets. Fixed positions at x=24/52, first pin y=27 through 91, 8 mm steps. Keep 16 existing locked horizontal tracks at 0.25 mm. Finish only /LANE09 on front. Keep /LANE16 open. No new holes or release of copper. Native rules and actual parity unchanged. Require one straight 28 mm connection on /LANE09 and no change to /LANE16 findings. No inferred signal standards or real mechanical constraints."
+}
