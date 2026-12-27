@@ -4507,6 +4507,19 @@ def local_net_pad_findings(tree, reading, *, selected_id=None, sheet_context=Non
             highlights.insert(0, message)
         findings[:0] = [message, *details]
     if selected_id is not None:
+        if linked:
+            for fp, pad, label in pads:
+                if label.startswith('Q') and sexpr.one(pad,'uuid') in (
+                        ['uuid',selected_id], ['uuid',f'"{selected_id}"']):
+                    from .signal_links import gate_notes, FET_PACKAGE
+                    if sexpr.unquote(fp[1])!=FET_PACKAGE:
+                        break
+                    device = gate_notes(tree,codes,label.split('.')[0],selected_id)
+                    if device:
+                        findings[:0] = device
+                        if highlights is not None:
+                            highlights.append(device[0]+' See Details.')
+                    break
         if linked and len(pads)==2 and any(sexpr.unquote(fp[1]).startswith('Jumper:SolderJumper-3_')
                                             for fp,_,_ in pads):
             from .signal_links import selector_notes

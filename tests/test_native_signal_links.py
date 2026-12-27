@@ -21,6 +21,57 @@ def footprint(n, net, shared=''):
 class SignalLinks(unittest.TestCase):
 
     @staticmethod
+    def _gate_board():
+        def part(n, ref, value, nets):
+            lib = 'Package_SO:SOIC-8_3.9x4.9mm_P1.27mm' if n==1 else 'Test:Passive'
+            pads = []
+            for i,net in enumerate(nets,1):
+                role = 'input' if n==1 and i in (2,4) else 'passive'
+                pads.append(f'(pad "{i}" smd rect (at {i} 0) (layers "F.Cu") (net "{net}") '
+                            f'(pintype "{role}") (uuid "{uid(n*10+i)}"))')
+            return (f'(footprint "{lib}" (attr smd) (uuid "{uid(n*10)}") (layer "F.Cu") '
+                    f'(property "Reference" "{ref}") (property "Value" "{value}") {" ".join(pads)})')
+        chip = part(1,'Q8','FDS4935A',['middle','G','middle','G','out','out','in','in'])
+        resistors = part(2,'R9','22k',['G','middle']) + part(3,'R6','4K7',['switch','G'])
+        return sx.parse('(kicad_pcb (version 20260206)' + chip + resistors + part(4,'J7','Jack',['switch','return']) + ')')
+
+    def test_gate_reference_and_conditional_ratio_follow_assignments(self):
+        from experiments.native_editor_v1 import pcb_route_worker as route
+        board = self._gate_board()
+        highlights = []
+        details = route.local_net_pad_findings(board,route.inspect_net(board,uid(12),'G'),
+                                               selected_id=uid(12), highlights=highlights)
+        self.assertIn('sources (1 and 3) to middle',highlights[0])
+        self.assertIn('220/267 × (voltage at J7.1 − source voltage)', ' '.join(details))
+        self.assertIn('Drains 5 and 6 · out', ' '.join(details))
+        self.assertIn('absolute gate-to-source limit', ' '.join(details))
+        self.assertFalse(links.gate_notes(board,{},'Q8',uid(21)))
+        self.assertNotIn('VGS',str(links.check_pcb_contacts(board,uid(14),'G','Q8',[('7','wrong')])))
+        self.assertIn('VGS',str(links.check_pcb_contacts(board,uid(14),'G','Q8',[('7','in')])))
+        # A changed nominal value changes the ratio, never the pin map.
+        sx.children(sx.children(board,'footprint')[2],'property')[1][2] = '"22k"'
+        self.assertIn('VGS = 1/2', ' '.join(links.gate_notes(board,{},'Q8')))
+
+    def test_unverified_gate_pins_or_control_contact_withhold_ratio(self):
+        for reason in ('dnp','extra','duplicate','variant','pin','type','part','floating','other','short','resistance','die'):
+            board = self._gate_board()
+            chip, pull, feed, jack = sx.children(board,'footprint')
+            pins = sx.children(chip,'pad')
+            if reason=='dnp': sx.one(feed,'attr').append('dnp')
+            if reason=='extra': sx.one(sx.children(jack,'pad')[1],'net')[1] = '"G"'
+            if reason=='duplicate': sx.one(jack,'uuid')[1] = sx.one(pins[0],'uuid')[1]
+            if reason=='variant': pull.append(['variants'])
+            if reason=='pin': pins[0].append(['pinfunction','"D"'])
+            if reason=='type': sx.one(pins[3],'pintype')[1] = '"passive"'
+            if reason=='part': sx.children(chip,'property')[1][2] = '"FDS4935"'
+            if reason=='floating': board.remove(jack)
+            if reason=='other': sx.children(jack,'property')[0][2] = '"R8"'
+            if reason=='short': sx.one(pins[4],'net')[1] = '"in"'
+            if reason=='resistance': sx.children(pull,'property')[1][2] = '"223"'
+            if reason=='die': sx.one(pins[2],'net')[1] = '"other"'
+            self.assertNotIn('VGS',str(links.gate_notes(board,{},'Q8')),reason)
+
+    @staticmethod
     def _selector(old=False):
         key = 'tstamp' if old else 'uuid'
         version = '20221018' if old else '20260206'

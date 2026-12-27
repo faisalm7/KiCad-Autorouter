@@ -2265,6 +2265,13 @@ def _marked_resistance(value):
     return ohms, tolerance
 
 
+def gate_bias_ratio(pull, series):
+    """Nominal VGS per volt of (control − source), assuming two fixed nodes and no gate current."""
+    source, control = (_marked_resistance(v)[0] for v in (pull, series))
+    weights, _ = _resistive_port([('G', 'S', source), ('G', 'IN', control)], 'G', {'IN', 'S'})
+    return weights['IN']
+
+
 def _fixed_divider(upper, lower, reference, minimum, maximum):
     """Independent endpoint limits only. Require both tolerance markings for a range."""
     top, a = _marked_resistance(upper)

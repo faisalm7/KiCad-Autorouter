@@ -3403,6 +3403,143 @@ def selector_notes(board, codes, wanted, *, selected=None):
         'Continuity, input state and output voltage are unknown.']
 
 
+FET_PACKAGE = 'Package_SO:SOIC-8_3.9x4.9mm_P1.27mm'
+
+
+def _gate_network(board, codes, ref, selected):
+    """Conditional DC model from assigned pads, never fitted parts, copper continuity or measured voltages."""
+    from . import pcb_route_worker as route, component_review as components
+    version = single(board,'version')
+    old = version in ('20211014','20221018')
+    if (not old and version!='20260206' or sx.children(board,'variant') or sx.children(board,'variants')
+            or not re.fullmatch(r'Q[0-9]{1,6}',ref)):
+        return []
+    key,other_key = ('tstamp','uuid') if old else ('uuid','tstamp')
+    identity = _contact_identity(board,key,other_key)
+    names, nodes = defaultdict(list), defaultdict(list)
+
+    def field(fp, key):
+        texts = [sx.unquote(t[2]) for t in sx.children(fp,'fp_text') if t[1]==key]
+        props = [sx.unquote(t[2]) for t in sx.children(fp,'property') if sx.unquote(t[1]).casefold()==key]
+        if len(texts+props)!=1 or not (texts if old else props):
+            raise ValueError
+        return (texts or props)[0]
+
+    for fp in sx.children(board,'footprint'):
+        pads = sx.children(fp,'pad')
+        if not pads:
+            continue
+        name = field(fp,'reference').upper()
+        names[name].append(fp)
+        for p in pads:
+            nodes[route._net_assignment(p,codes)[0]].append(name)
+
+    def component(name):
+        part, = names[name]
+        if (sx.children(part,'attr') not in ([['attr','smd']],[['attr','through_hole']])
+                or any(sx.children(part,k) for k in ('dnp','variant','variants','net_tie_pad_groups','zone'))):
+            raise ValueError
+        identity(part)
+        return part
+
+    def package(name, count):
+        part = component(name)
+        lands = sx.children(part,'pad')
+        if len(lands)!=count or single(part,'attr')!='smd':
+            raise ValueError
+        contacts = {sx.unquote(p[1]):p for p in lands}
+        result = []
+        for i in range(1,count+1):
+            pin = contacts[str(i)]
+            identity(pin)
+            label = route._net_assignment(pin,codes)[0]
+            if count==8 and sx.children(pin,'pinfunction'):
+                expected = 'SGSGDDDD'[i-1]
+                if single(pin,'pinfunction') not in ('',expected):
+                    raise ValueError
+            if (pin[2]!='smd' or sx.children(pin,'drill') or single(pin,'pintype')!=(
+                    'input' if count==8 and i in (2,4) else 'passive')
+                    or not re.fullmatch(r'[A-Za-z0-9_./+()~{}-]{1,64}',label)):
+                raise ValueError
+            result.append(label)
+        return part,field(part,'value'),result
+
+    # onsemi FDS4935A/D, Rev 2, page 1, Electrical Connection. Use
+    # terminal numbers, independent of the two schematic unit names.
+    chip,value,terminals = package(ref,8)
+    if (value!='FDS4935A' or sx.unquote(chip[1])!=FET_PACKAGE
+            or selected is not None and selected not in {identity(p) for p in sx.children(chip,'pad')}):
+        return []
+    source,gate,_,_,left,_,right,_ = terminals
+    pins = set(terminals)
+    if len(pins)!=4 or terminals!=[source,gate,source,gate,left,left,right,right]:
+        return []
+    header = (f'{ref} · The PCB assigns both FDS4935A sources (1 and 3) to {source}. '
+              'Use that node as the reference for gate voltage.')
+    card = [header, f'Gates 2 and 4 · {gate}. Drains 5 and 6 · {left}, 7 and 8 · {right}.',
+            'onsemi FDS4935A/D Rev 2 p. 1 · absolute gate-to-source limit ±20 V at 25 °C. '
+            'Confirm the part and pinout. Check actual voltages including transients and leave design margin.']
+    # An optional series RC branch to a drain is open in this ideal DC model.
+    # Do not drop a third path merely because it looks like another passive.
+    def other(name, start):
+        _, value, ends = package(name,2)
+        ends.remove(start)
+        if ends[0]==start:
+            raise ValueError
+        return value,ends[0]
+
+    pull, drive, branch = [], [], []
+    for name in nodes[gate]:
+        if name==ref:
+            continue
+        if not re.fullmatch(r'R[0-9]{1,6}',name):
+            return card
+        value,far = other(name,gate)
+        components._marked_resistance(value)
+        if far==source:
+            pull.append((name,value))
+            continue
+        if far in pins:
+            return card
+        peers = [k for k in nodes[far] if k!=name]
+        if len(peers)==1 and re.fullmatch(r'C[0-9]{1,6}',peers[0]):
+            capacitance, drain = other(peers[0],far)
+            if drain not in (left,right) or not components.picofarads(capacitance):
+                return card
+            branch.append(f'{name} and {peers[0]} to {drain} are open at steady DC in this model.')
+        else:
+            # A resistor end alone (or a second passive) cannot identify
+            # a control point. Require one explicit external contact.
+            if len(peers)!=1 or not re.fullmatch(r'(?:SW|J)[0-9]{1,6}',peers[0]):
+                return card
+            endpoint = component(peers[0])
+            contacts = sx.children(endpoint,'pad')
+            pin, = [p for p in contacts if route._net_assignment(p,codes)[0]==far]
+            identity(pin)
+            number = sx.unquote(pin[1])
+            if (not re.fullmatch(r'[1-9][0-9]{0,3}',number)
+                    or sum(sx.unquote(p[1])==number for p in contacts)!=1
+                    or pin[2] not in ('smd','thru_hole') or single(pin,'pintype')!='passive'):
+                return card
+            drive.append((name,value,far,peers[0]+'.'+number))
+    if len(pull)!=1 or len(drive)!=1 or len(branch)>1:
+        return card
+    link,a = pull[0]
+    feed,b,control,contact = drive[0]
+    factor = components.gate_bias_ratio(a,b)
+    return card + [f'Ideal DC only · VGS = {factor} × (voltage at {contact} − source voltage).',
+                   f'Assumes {link} ({a}) to source and {feed} ({b}) to {contact} on {control} are fitted as marked, '
+                   'both voltages are held and gate current is zero.', *branch,
+                   'Check contact state, tolerances and actual wiring. PCB labels alone do not establish bias.']
+
+
+def gate_notes(board, codes, ref, selected=None):
+    try:
+        return _gate_network(board,codes,ref,selected)
+    except (ValueError, TypeError, AttributeError, KeyError, IndexError, ArithmeticError):
+        return []
+
+
 def check_pcb_contacts(board, selected_id, net, ref, requested, *, display_targets=None):
     """Compare literal assignments in a single board revision, never authorize edits or schematic claims."""
     from . import pcb_route_worker as route
@@ -3489,8 +3626,10 @@ def check_pcb_contacts(board, selected_id, net, ref, requested, *, display_targe
     if len(issues)>1:
         title += '\nSee Details for the complete list.'
     notes = selector_notes(board,codes,signals)
+    if not issues and not notes and ref.startswith('Q'):
+        notes = gate_notes(board,codes,ref,selected_id)
     if notes and not issues:
-        title += '\n'+notes[0]+(' See all links in Details.' if len(notes)>2 else '')
+        title += '\n'+notes[0]+(' See Details.' if len(notes)>2 else '')
     return (title+'\nPCB only. Check routing, schematic, mating face and voltages separately.',
             issues+matches+notes+['Shared net names do not prove routed connections or electrical compatibility.'])
 
