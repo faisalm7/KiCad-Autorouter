@@ -1,0 +1,206 @@
+{
+  "limits": "J3 and J4 each declare NC1 and NC2 on the schematic. The footprint has two MP pads. Both held without substituting numbers. Header differences stop downstream checking.",
+  "method": "Drawing-derived controlled export and original saved PCB. Check both header pad sets then follow only displayed branches. Modified controls in memory. No Native, live navigation or continuity claim.",
+  "observation": {
+    "PS1": {
+      "elapsed": 0.07836787498672493,
+      "headline": "J2 and J5 \u00b7 4 of 4 pin assignments differ. No shared net. Choose Show findings for parts on both sides.\nLinked pad differences \u00b7 2. PS1.1 \u00b7 PCB GNDOUT, schematic GNDIN. Headers match. Review both editors. 21 linked pads match. Unverified: J3, J4. Shown links only. Continuity unchecked.",
+      "located": 2,
+      "locations": [
+        [
+          "PS1",
+          "1"
+        ],
+        [
+          "PS1",
+          "2"
+        ]
+      ]
+    },
+    "R3": {
+      "elapsed": 0.07899291699868627,
+      "headline": "J2 and J5 \u00b7 4 of 4 pin assignments differ. No shared net. Choose Show findings for parts on both sides.\nLinked pad differences \u00b7 2. R3.1 \u00b7 PCB SDA_OUT, schematic VOUT. Headers match. Review both editors. 21 linked pads match. Unverified: J3, J4. Shown links only. Continuity unchecked.",
+      "located": 2,
+      "locations": [
+        [
+          "R3",
+          "1"
+        ],
+        [
+          "R3",
+          "2"
+        ]
+      ]
+    },
+    "U2": {
+      "elapsed": 0.07453574999817647,
+      "headline": "J2 and J5 \u00b7 4 of 4 pin assignments differ. No shared net. Choose Show findings for parts on both sides.\nLinked pad differences \u00b7 2. U2.2 \u00b7 PCB SCL_IN, schematic SDA_IN. Headers match. Review both editors. 21 linked pads match. Unverified: J3, J4. Shown links only. Continuity unchecked.",
+      "located": 2,
+      "locations": [
+        [
+          "U2",
+          "2"
+        ],
+        [
+          "U2",
+          "3"
+        ]
+      ]
+    },
+    "altered value": {
+      "elapsed": 0.07243462500628084,
+      "headline": "J2 and J5 \u00b7 4 of 4 pin assignments differ. No shared net. Choose Show findings for parts on both sides.\nSaved PCB \u00b7 each header matches its own schematic pin labels. 21 linked pads match. Unverified: J3, J4, R3. Shown links only. Continuity unchecked.",
+      "locations": [
+        [
+          "J2",
+          "1"
+        ],
+        [
+          "J5",
+          "1"
+        ],
+        [
+          "J2",
+          "2"
+        ],
+        [
+          "J5",
+          "2"
+        ],
+        [
+          "J2",
+          "3"
+        ],
+        [
+          "J5",
+          "3"
+        ],
+        [
+          "J2",
+          "4"
+        ],
+        [
+          "J5",
+          "4"
+        ]
+      ]
+    },
+    "current": {
+      "elapsed": 0.07713170899660327,
+      "headline": "J2 and J5 \u00b7 4 of 4 pin assignments differ. No shared net. Choose Show findings for parts on both sides.\nSaved PCB \u00b7 each header matches its own schematic pin labels. 23 linked pads match. Unverified: J3, J4. Shown links only. Continuity unchecked.",
+      "locations": [
+        [
+          "J2",
+          "1"
+        ],
+        [
+          "J5",
+          "1"
+        ],
+        [
+          "J2",
+          "2"
+        ],
+        [
+          "J5",
+          "2"
+        ],
+        [
+          "J2",
+          "3"
+        ],
+        [
+          "J5",
+          "3"
+        ],
+        [
+          "J2",
+          "4"
+        ],
+        [
+          "J5",
+          "4"
+        ]
+      ]
+    },
+    "header": {
+      "elapsed": 0.07471074999193661,
+      "headline": "J2 and J5 \u00b7 4 of 4 pin assignments differ. No shared net. Choose Show findings for parts on both sides.\nPCB differences \u00b7 2. First difference: J2.1 \u00b7 PCB SDA_IN, schematic SCL_IN. Review both editors.",
+      "locations": [
+        [
+          "J2",
+          "1"
+        ],
+        [
+          "J5",
+          "1"
+        ],
+        [
+          "J2",
+          "2"
+        ],
+        [
+          "J5",
+          "2"
+        ],
+        [
+          "J2",
+          "3"
+        ],
+        [
+          "J5",
+          "3"
+        ],
+        [
+          "J2",
+          "4"
+        ],
+        [
+          "J5",
+          "4"
+        ]
+      ]
+    },
+    "link": {
+      "elapsed": 0.08221145800780505,
+      "headline": "J2 and J5 \u00b7 4 of 4 pin assignments differ. No shared net. Choose Show findings for parts on both sides.\nSaved PCB \u00b7 each header matches its own schematic pin labels. 15 linked pads match. Unverified: U2, J3, J4. Shown links only. Continuity unchecked.",
+      "locations": [
+        [
+          "J2",
+          "1"
+        ],
+        [
+          "J5",
+          "1"
+        ],
+        [
+          "J2",
+          "2"
+        ],
+        [
+          "J5",
+          "2"
+        ],
+        [
+          "J2",
+          "3"
+        ],
+        [
+          "J5",
+          "3"
+        ],
+        [
+          "J2",
+          "4"
+        ],
+        [
+          "J5",
+          "4"
+        ]
+      ]
+    }
+  },
+  "regression": "After adding unexpected inbound pad detection, the bundled interpreter passed 186 local controls including an extra EN contact on the selected nets.",
+  "revision": "65c8099c9f6d839265249b42a4c9cb5415e6788e",
+  "source": "native-port-domains-001.json"
+}

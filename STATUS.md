@@ -1,5 +1,7 @@
 # Current state
 
+[From a connector to its parts](evidence/native-linked-ports-001.json) · In replay 23 device and resistor pads agreed. J3 and J4 remain unverified because their pin numbers differ from their footprints. Three simulated swaps each located both affected pins on the drawing. Native checks pending.
+
 [Compare two ports](evidence/native-port-domains-001.json) · On easyISO the drawing replay distinguishes four local branches from PS1 and U2 spanning the two sets of nets. All 31 displayed contact pairs agreed with the saved PCB in a separate check. Fresh KiCad export and installation remain open.
 
 [Compare signal paths](evidence/native-extension-and-layer-travel-001.json) · The Agentpad comparison measured 2.363 mm planar difference and 5.535 mm with via travel. The USB length comparison now includes the full track tips. The CM5 result remains held. A new route for the four-layer exercise reduced 14 proposed strokes to 11 offline. The 14-stroke KiCad result stands separately. Native checks and app update pending.
