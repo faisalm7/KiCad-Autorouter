@@ -1255,10 +1255,18 @@ def _opposite_fill_faces(tree, layers):
     for zone in sexpr.children(tree, 'zone'):
         if sexpr.one(zone,'keepout'):
             continue
-        layer = pcb._value(zone,'layer')
-        fills = sexpr.children(zone, 'filled_polygon')
-        if (layer not in layers or sexpr.children(zone, 'layers') or not fills
-                or any(pcb._value(poly,'layer') != layer for poly in fills)):
+        both = sexpr.one(zone,'layers')
+        if both is None:
+            declared = {pcb._value(zone,'layer')}
+        elif (not sexpr.children(zone,'layer') and len(both)==3
+              and all(type(item) is str for item in both[1:]) and set(map(sexpr.unquote,both[1:]))==layers):
+            declared = layers
+        else:
+            raise ValueError('Check the declared zone layers.')
+        # A shared outline is not evidence of a shared fill. Require a
+        # separate explicit polygon set for every declared copper face.
+        present = {pcb._value(poly,'layer') for poly in sexpr.children(zone,'filled_polygon')}
+        if not declared <= layers or present != declared:
             raise ValueError('Check the zone layers and refill the board.')
     return {'F.Cu':'B.Cu', 'B.Cu':'F.Cu'}
 
@@ -1632,6 +1640,36 @@ def _series_difference(pair, groups, readings, transitions, limit_nm, drawn, by_
     return summary, rows
 
 
+def _pair_sections(groups, readings, strokes, layers, tree, codes):
+    """Compare corresponding legs, never infer electrical delay from layout."""
+    rows, contributions = [], []
+    for end in sorted(groups[0]):
+        one, two = (group[end] for group in groups)
+        a,b = readings[one][:2]
+        c,d = readings[two][:2]
+        if a > d or c > b:
+            longer = one if a > d else two
+            diff = abs(a-c)
+            shown = _fill_length(diff)
+            change = f'{longer} longer by {shown}'
+            contributions.append((diff, end, one==longer, shown, max(a-d,c-b),max(b-c,d-a)))
+        else:
+            change = 'equal within measurement resolution'
+        rows.append(f'{end} side · {one} vs {two} · {change}')
+        spacing = _straight_spacing(strokes[one],strokes[two],locate=True)
+        rows.extend(spacing or ['No shared track layer to compare on this side.'])
+    ordered = {group[end]:strokes[group[end]] for end in sorted(groups[0]) for group in groups}
+    rows.extend(_adjacent_fills(tree,ordered,layers,codes))
+    note = ''
+    if contributions:
+        _,end,_,shown,low,_ = max(contributions)
+        if len(contributions)==1 or low > min(item[5] for item in contributions):
+            note = f'Largest difference on the {end} side · {shown}.'
+        if len({item[2] for item in contributions})>1:
+            note = (note+' Opposing differences partially or fully cancel in the totals.').strip()
+    return note, rows
+
+
 def named_length(tree, selected, peer, limit_nm, *, selected_id=None, dc=None):
     """Verify a direct chain for a strip estimate or compare two or more named paths."""
     if isinstance(peer, tuple):
@@ -1782,7 +1820,7 @@ def _path_review(tree, selected, peer, limit_nm, selected_id, dc, *, parallel=Fa
         if offsets:
             row += ' · ' + ', '.join(f'{k} ends {delta} off centre' for k,delta in offsets.items())
             drawn.add(name)
-        if peer is not None:
+        if peer is not None or series:
             widths = sorted({stroke for _, _, _, stroke in lines})
             row += ' · ' + (_mm(widths[0]) if len(widths)==1 else
                             _mm(widths[0])+'–'+_mm(widths[-1])) + ' mm wide'
@@ -1796,7 +1834,11 @@ def _path_review(tree, selected, peer, limit_nm, selected_id, dc, *, parallel=Fa
 
     if series:
         readings = {name: path(name) for name in [selected, *peers]}
-        return _series_difference(series, groups, readings, transitions, limit_nm, drawn, by_net, require_usb=discovery)
+        summary,rows = _series_difference(series, groups, readings, transitions, limit_nm, drawn, by_net, require_usb=discovery)
+        note,layout = _pair_sections(groups, readings, strokes, layers, tree, codes)
+        if note:
+            summary += '\n'+note
+        return summary, rows+layout
     if dc is not None:
         return path(selected)
     if tapped:

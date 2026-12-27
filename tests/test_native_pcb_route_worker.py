@@ -109,6 +109,23 @@ class SeriesMeasurementTest(unittest.TestCase):
             with self.assertRaises(route.REFUSE):
                 route.named_length(sexpr.parse(invalid), 'C', (), 120000)
 
+    def test_opposing_length_differences_require_both_ends_in_review(self):
+        raw = series_board().replace('(end 2 0)', '(end 1.9 0)')
+        # An off-centre 0.3 mm end cap touches both conservative roundrect limits.
+        with self.assertRaisesRegex(route.REFUSE,'continuous route'):
+            route.named_length(sexpr.parse(raw),'C',('R3','R4'),0)
+        raw = raw.replace('(at 2 0)','(at 1.9 0)')
+        def review(name):
+            return route.named_length(sexpr.parse(raw),name,('R3','R4'),0)
+        summary,rows = review('C')
+        self.assertIn('Within limit',summary)
+        self.assertIn('Opposing differences',summary)
+        self.assertNotIn('Largest difference',summary)
+        self.assertIn('J2 side · C vs D · C longer by 0.100 mm',rows)
+        self.assertIn('U1 side · /signal vs B · B longer by 0.100 mm',rows)
+        self.assertEqual(review('D'),(summary,rows))
+        self.assertEqual(sum('Narrowest gap' in row for row in rows),2)
+
     def test_both_sections_and_distinct_component_ids(self):
         raw = series_board()
         def read(text, selected='D', pair=('R3','R4'), limit=100000):
@@ -573,6 +590,23 @@ class NativeRoutePolicy(unittest.TestCase):
             unknown = sexpr.parse(bad)
             self.assertIn('unavailable',str(route._project_fill(unknown,lines,{})[1]))
             self.assertIn('unavailable',str(route._adjacent_fills(unknown,{'data':lines},layers,{})))
+
+    def test_shared_zone_needs_independent_fills_on_exactly_the_declared_faces(self):
+        front = '(filled_polygon(layer "F.Cu")(pts(xy 0 0)(xy 4 0)(xy 4 2)(xy 0 2)))'
+        back = front.replace('F.Cu','B.Cu').replace('xy 4','xy 2')
+        raw = ('(kicad_pcb(version 20260206)(layers(0 "F.Cu" signal)(2 "B.Cu" signal)(25 "Edge.Cuts" user))'
+               '(zone(net "REF")(layers "B.Cu" "F.Cu")(fill yes)'+front+back+'))')
+        def check(text):
+            strokes = {side:[(side,(1000000,1000000),(3000000,1000000),200000)] for side in ('F.Cu','B.Cu')}
+            return route._adjacent_fills(sexpr.parse(text),strokes,set(strokes),{})
+        rows = check(raw)
+        self.assertIn('F.Cu · F.Cu → B.Cu · REF 1.000 mm / no zone fill 1.000 mm',rows)
+        self.assertIn('B.Cu · B.Cu → F.Cu · REF 2.000 mm',rows)
+        for bad in (raw.replace(back,''),raw.replace(front,''),raw.replace(front,back),
+                    raw.replace('layers "B.Cu"','layers "F.Cu"'),raw.replace('layers "B.Cu"','layers "*.Cu"'),
+                    raw.replace('(fill yes)','(layer "B.Cu")(fill yes)'),raw.replace('(fill yes)','(fill no)')):
+            with self.subTest(zone=bad):
+                self.assertIn('unavailable',str(check(bad)))
 
     def test_projection_only_describes_the_captured_adjacent_layer(self):
         tree = sexpr.parse('(kicad_pcb(zone(net "N")(layer "In2.Cu")(fill yes)'
