@@ -531,6 +531,7 @@ class _PadSheet(NamedTuple):
     recheck: Callable[[], None]
     started: Callable[[str], None]
     parent: Path
+    interrupted: Callable[[], None]
     pad_context: dict | None = None
 
 
@@ -608,6 +609,15 @@ def _canonical_id(value):
             and uuid.UUID(value).int != 0)
 
 
+def _check_pin_inputs(directory, design, library, *, opening=None):
+    from experiments.native_editor_v1 import project_footprints
+
+    with project_footprints._staged(directory) as fd:
+        project_footprints._check_tree(fd, library, set(design), opening_sheet=opening)
+        if any(project_footprints._read(fd, name, worker.MAX_INPUT) != raw for name, raw in design.items()):
+            raise ValueError('A saved design file used by the pin reading changed.')
+
+
 def _check_project_pin_stage(directory, source):
     """Return the registered library after checking the private tree against the launch bytes."""
     from experiments.native_editor_v1 import project_footprints, project_symbols
@@ -615,12 +625,7 @@ def _check_project_pin_stage(directory, source):
     design, library = project_footprints.split(source)
     if project_symbols.TABLE not in library or any(raw is None for raw in library.values()):
         raise ValueError('The checked pin needs the complete registered project library files.')
-    with project_footprints._staged(directory) as fd:
-        # split() validated the paths and budgets. Use the same descriptor-relative
-        # tree reader as the exporter without reinterpreting the symbol on each freshness check.
-        project_footprints._check_tree(fd, library, set(design))
-        if any(project_footprints._read(fd, name, worker.MAX_INPUT) != raw for name, raw in design.items()):
-            raise ValueError('A saved design file used by the project pin reading changed.')
+    _check_pin_inputs(directory, design, library)
     return library
 
 
@@ -890,6 +895,9 @@ def _pcb_sheet_listener(session, board, source, proc, link, opening, *, saved_co
 
     def status(value):
         # The parent has exactly one responder. Publish only a complete record.
+        worker.private_dir(session)
+        if not os.path.samestat(directory, session.stat()):
+            raise ValueError('The original PCB session changed before reply.')
         destination = session/'pad-sheet-handoff-status.json'
         if os.path.lexists(destination):
             raise ValueError('The opening request already has a reply.')
@@ -898,11 +906,22 @@ def _pcb_sheet_listener(session, board, source, proc, link, opening, *, saved_co
         os.replace(pending, destination)
 
     def receive():
-        opened = False
+        answered = False
+
+        def respond(**fields):
+            nonlocal answered
+            answered = True
+            status(fields)
+
         def started(recipient):
-            nonlocal opened
-            status(dict(status='started' if 'unit' in focus else 'opened', session=recipient))
-            opened = True
+            respond(status='started' if 'unit' in focus else 'opened', session=recipient)
+
+        def interrupted():
+            if not answered:
+                respond(status='refused', message=(
+                    'The schematic opening could not be verified. Keep any edits in a separate copy. '
+                    'Check the PCB pin again before using the saved schematic.'))
+
         try:
             if saved_first_board:
                 raise ValueError("Open this saved project's schematic from Choose a design… in Copperpath. "
@@ -912,13 +931,13 @@ def _pcb_sheet_listener(session, board, source, proc, link, opening, *, saved_co
             focus = current(checked, ticket)
             context = (_stock_pad_context(session, board, locks, checked)
                        if 'pin' in focus and 'unit' not in focus else None)
-            handoff = _PadSheet(focus, lambda: current(checked, ticket, integrity_only=True), started, session, context)
+            handoff = _PadSheet(focus, lambda: current(checked, ticket, integrity_only=True), started, session, interrupted, context)
             start(board.with_suffix('.kicad_sch'), expected_source=source, _pad_sheet=handoff)
         except (OSError, ValueError, LookupError, TypeError, RuntimeError, subprocess.SubprocessError) as error:
-            if not opened:
+            if not answered:
                 message = str(error) if isinstance(error, ValueError) else 'The private schematic or its checked files could not be opened.'
                 cause = ' '.join(message.split())[:258]
-                status(dict(status='refused', message=cause + ' Reopen the saved PCB and run the check again.'))
+                respond(status='refused', message=cause + ' Reopen the saved PCB and run the check again.')
 
     def receive_copy():
         request_id = ''
@@ -1095,7 +1114,8 @@ def start(selection=None, *, snapshot=False, blank=False, controlled_replies=Non
             document=session/'inspection'/'IndicatorPractice.kicad_sch'
             source=blank_project(document, source[Path(SHEET).with_suffix('.kicad_pro').name])
     session.mkdir(mode=0o700)
-    if _saved_pcb:
+    recipient = _saved_pcb or _pad_sheet
+    if recipient:
         child_directory = session.stat()
     handoff = None
     child_pins = {}
@@ -1174,7 +1194,7 @@ def start(selection=None, *, snapshot=False, blank=False, controlled_replies=Non
         if origin is not None:
             record['origin_sha256']=provenance.file_digest(session/'footprint-origin.json',8192)[0]
         write_record(session/'session.json',record)
-        if _saved_pcb:
+        if recipient:
             manifest_id = provenance._identity((session/'session.json').lstat())
         if footprint_package_sha256 and (session/'session.json').stat().st_size > 8192:
             raise ValueError('The project library identities exceed the editor session limit.')
@@ -1301,27 +1321,27 @@ def start(selection=None, *, snapshot=False, blank=False, controlled_replies=Non
                          development_roots_denied=[str(p) for p in denied])
             if trial_readback:
                 opening['explicit_trial_readback']=True
-            if _saved_pcb:
+            if recipient:
                 opening_id = None
 
                 def check_recipient():
                     worker.private_dir(session)
                     if not os.path.samestat(child_directory, session.stat()):
-                        raise ValueError('The saved PCB session directory changed.')
+                        raise ValueError('The receiving editor session directory changed.')
                     for name, expected, pin, limit in (('session.json', record, manifest_id, 8192),
                                                        ('opening.json', opening, opening_id, 4096)):
                         path = session/name
                         if (pin is None or _private_record(path, limit)[1] != expected
                                 or provenance._identity(path.lstat()) != pin):
-                            raise ValueError('The saved PCB session changed. Its records were kept for review.')
+                            raise ValueError('The receiving editor session changed. Its records were kept for review.')
 
                 def finish_unconfirmed():
                     try:
-                        _saved_pcb.interrupted()
+                        recipient.interrupted()
                     finally:
                         exit_code = proc.wait()
                         if type(exit_code) is not int:
-                            raise ValueError('The PCB editor exit could not be verified.')
+                            raise ValueError('The editor exit could not be verified.')
                         preserved = source_preserved()
                         check_recipient()
                         write_record(session/'closed.json', dict(editor_exit=exit_code, handoff_failed=True,
@@ -1329,11 +1349,12 @@ def start(selection=None, *, snapshot=False, blank=False, controlled_replies=Non
 
                 unconfirmed.callback(finish_unconfirmed)
             write_record(session/'opening.json',opening)
-            if _saved_pcb:
+            if recipient:
                 opening_id = provenance._identity((session/'opening.json').lstat())
                 child = channel.process_info(proc.pid)
                 if child[0] != os.getpid():
-                    raise ValueError('The protected PCB launcher lost its child.')
+                    raise ValueError('The launcher lost its editor child.')
+            if _saved_pcb:
                 deadline = time.monotonic() + 20
                 while proc.poll() is None and time.monotonic() < deadline:
                     try:
@@ -1350,7 +1371,17 @@ def start(selection=None, *, snapshot=False, blank=False, controlled_replies=Non
                 _saved_pcb.opened(session.name)
                 unconfirmed.pop_all()
             if _pad_sheet:
+                # Starting the process can race cancellation or a change to the
+                # saved project. KiCad may already have added its own lock files.
+                _check_pin_inputs(document.parent, design, library if gate_view else {}, opening=document)
+                if worker.digest(_owned_bytes(focus_file,2048)) != focus_sha:
+                    raise ValueError('The private schematic or its target changed during opening.')
+                _pad_sheet.recheck()
+                check_recipient()
+                if proc.poll() is not None or channel.process_info(proc.pid) != child:
+                    raise ValueError('The Schematic Editor stopped or changed while opening.')
                 _pad_sheet.started(session.name)
+                unconfirmed.pop_all()
             launched=False
             def saved_handoff():
                 nonlocal launched
@@ -1373,7 +1404,7 @@ def start(selection=None, *, snapshot=False, blank=False, controlled_replies=Non
                                            saved_first_board=bool(_saved_pcb and _saved_pcb.original_sheet_folder))
             status=proc.wait() if gate_view else link.serve(proc,on_idle=idle)
             preserved = source_preserved()
-            if _saved_pcb:
+            if recipient:
                 check_recipient()
             layout_saved = False
             if status == 0 and preserved is not False and not gate_view:

@@ -703,7 +703,7 @@ def _base_names(names):
     return result
 
 
-def _check_tree(fd, files, base):
+def _check_tree(fd, files, base, *, opening_sheet=None):
     children = defaultdict(dict)
     for path in files:
         parent = ''
@@ -714,8 +714,17 @@ def _check_tree(fd, files, base):
         children[parent][path.rsplit('/', 1)[-1]] = None
     if base.intersection(children['']):
         raise _Refusal('A project library input collides with a design file.')
-    _unique_spelling((*children[''], *base))
-    children[''].update(dict.fromkeys(base))
+    # A launching editor may create these locks during enumeration. Check
+    # them as ordinary single-link files when seen, never as library inputs.
+    locks = set()
+    if opening_sheet is not None:
+        if opening_sheet.name not in base or opening_sheet.suffix != '.kicad_sch':
+            raise _Refusal('The opening schematic must belong to the checked project.')
+        locks = {'~' + opening_sheet.with_suffix(s).name + '.lck' for s in ('.kicad_sch', '.kicad_pro')}
+        if locks.intersection(base) or locks.intersection(children['']):
+            raise _Refusal('An editor lock collides with a project input.')
+    _unique_spelling((*children[''], *base, *locks))
+    children[''].update(dict.fromkeys((*base, *locks)))
     for directory, entries in children.items():
         with _directory(fd, directory, private=True) as folder, os.scandir(folder) as actual:
             seen = set()
@@ -726,14 +735,17 @@ def _check_tree(fd, files, base):
                 seen.add(name)
                 if entries[name] is not None:
                     continue  # The directory itself is opened with O_NOFOLLOW on its own iteration.
-                if not directory and name in base:
+                if not directory and (name in base or name in locks):
                     info = item.stat(follow_symlinks=False)
-                    if not stat.S_ISREG(info.st_mode) or info.st_nlink != 1:
+                    if (not stat.S_ISREG(info.st_mode) or info.st_nlink != 1
+                            or (opening_sheet is not None and info.st_uid != os.getuid())):
                         raise _Refusal('The staged KiCad project requires ordinary unlinked design files.')
                     continue  # The caller binds these non-library design bytes.
                 path = f'{directory}/{name}' if directory else name
                 if _read(folder, name, TABLE_LIMIT if path in _TABLES else FILE_LIMIT) != files[path]:
                     raise _Refusal('A staged project library input changed.')
+            if not directory:
+                seen.update(locks)
             if seen != entries.keys():
                 raise _Refusal('A staged project library input is missing.')
 

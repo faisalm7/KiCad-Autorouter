@@ -724,7 +724,25 @@ class CheckedPadSheet(unittest.TestCase):
         with self.assertRaisesRegex(ValueError,'locks changed'):
             self.entry._stock_pad_context(self.session,self.board,locks,self.checked)
 
-    def _open_working_copy(self):
+    def test_stop_during_sheet_launch_refuses_service_and_waits_for_voluntary_exit(self):
+        self._open_working_copy('cancel')
+
+    def test_lost_pcb_during_sheet_launch_refuses_service_and_preserves_open_window(self):
+        self._open_working_copy('closed')
+
+    def test_departed_sheet_editor_is_not_announced_as_open(self):
+        self._open_working_copy('exited')
+
+    def test_changed_sheet_during_launch_keeps_a_failed_source_receipt(self):
+        self._open_working_copy('source')
+
+    def test_changed_symbol_target_after_spawn_cannot_receive_service(self):
+        self._open_working_copy('focus')
+
+    def test_failed_parent_notification_does_not_abandon_the_child_or_overwrite_a_reply(self):
+        self._open_working_copy('status')
+
+    def _open_working_copy(self, fault=None):
         entry = self.entry
         with (patch.object(entry,'state_root',return_value=self.state), patch.object(entry,'verify_startup'),
               patch.object(entry,'APP',self.root/'Bundle'), patch.object(entry.channel,'process_info',return_value=(os.getpid(),(1,2))),
@@ -739,7 +757,35 @@ class CheckedPadSheet(unittest.TestCase):
             link = channel.return_value.__enter__.return_value
             link.socket_path = self.root/'socket'
             link.serve.return_value = 0
-            popen.return_value.pid = 77
+            child = popen.return_value
+            child.pid = 77
+            child.poll.return_value = None
+            status = self.session/'pad-sheet-handoff-status.json'
+            def starting(*args, **kwargs):
+                recipient = Path(kwargs['env']['COPPERPATH_NATIVE_SESSION'])
+                if fault == 'cancel':
+                    (self.job/'cancel').touch()
+                elif fault == 'closed':
+                    self.parent.poll.return_value = 0
+                elif fault == 'exited':
+                    child.poll.return_value = 7
+                elif fault == 'source':
+                    self.sheet.write_bytes(b'new revision')
+                elif fault == 'focus':
+                    (recipient/'saved-symbol-focus.json').write_bytes(b'{}')
+                elif fault == 'status':
+                    status.write_bytes(b'previous reply')
+                return child
+            def wait():
+                self.assertTrue(channel.return_value.__exit__.called)
+                if fault == 'status':
+                    self.assertEqual(status.read_bytes(),b'previous reply')
+                else:
+                    self.assertEqual(json.loads(status.read_bytes())['status'],'refused')
+                self.assertFalse((Path(popen.call_args.kwargs['env']['COPPERPATH_NATIVE_SESSION'])/'closed.json').exists())
+                return 7 if fault == 'exited' else 0
+            popen.side_effect = starting
+            child.wait.side_effect = wait
             listener()
             listener()
             thread.assert_called_once()
@@ -748,6 +794,19 @@ class CheckedPadSheet(unittest.TestCase):
             self.assertEqual(popen.call_count,1)
             read_pins.assert_called_once()
             reverse.assert_not_called()
+            child.terminate.assert_not_called()
+            child.kill.assert_not_called()
+            if fault:
+                link.serve.assert_not_called()
+                child.wait.assert_called_once_with()
+                recipient = Path(popen.call_args.kwargs['env']['COPPERPATH_NATIVE_SESSION'])
+                self.assertEqual(json.loads((recipient/'closed.json').read_bytes()),
+                                 dict(editor_exit=7 if fault=='exited' else 0, handoff_failed=True,
+                                      source_files_preserved=fault!='source', layout_saved=False))
+                self.assertEqual(self.board.read_bytes(),self.source[self.board.name])
+                self.assertEqual(self.sheet.read_bytes(), b'new revision' if fault=='source' else self.source[self.sheet.name])
+                return
+            child.wait.assert_not_called()
             self.assertTrue(callable(link.serve.call_args.kwargs['on_idle']))  # A separately saved project may still continue.
             argv = popen.call_args.args[0]
             env = popen.call_args.kwargs['env']

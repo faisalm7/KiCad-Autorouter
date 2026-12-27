@@ -1,5 +1,6 @@
 """Private supervisor projection for a checked multi-unit pin. All files are test-owned."""
 import json
+import os
 from pathlib import Path
 import tempfile
 import unittest
@@ -103,27 +104,66 @@ class ProjectGateHandoff(unittest.TestCase):
             self.focus()
 
     def test_gate_opens_only_with_a_private_copy_and_without_an_engineering_or_hosted_channel(self):
+        self._launch_gate()
+
+    def test_gate_refuses_a_substituted_project_footprint_during_startup(self):
+        self._launch_gate('Header.kicad_mod')
+
+    def test_gate_refuses_an_extra_library_member_during_startup(self):
+        self._launch_gate('Extra.kicad_mod')
+
+    def test_gate_refuses_a_link_at_an_expected_lock_name(self):
+        self._launch_gate('linked lock')
+
+    def _launch_gate(self, changed=None):
         state = self.session.parent.parent
         (state/'engineering.lock').touch(mode=0o600)
         events = []
         def recheck():
             self.focus(integrity_only=True)
             events.append('rechecked')
-        handoff = entry._PadSheet(self.focus(), recheck, events.append, self.session)
+        handoff = entry._PadSheet(self.focus(), recheck, events.append, self.session, lambda: events.append('refused'))
         with (patch.object(entry, 'state_root', return_value=state), patch.object(entry, 'verify_startup'),
               patch.object(entry, 'profile', return_value=state/'support'),
               patch.object(entry.resources, 'measure', return_value={'passed': True}),
+              patch.object(entry.channel, 'process_info', return_value=(os.getpid(),(1,2))),
               patch.object(entry.subprocess, 'Popen') as editor,
               patch.object(entry.channel, 'NativeJobChannel') as engineering):
             editor.return_value.pid = 77
+            editor.return_value.poll.return_value = None
             editor.return_value.wait.return_value = 0
-            entry.start(self.sheet, expected_source=self.source, _pad_sheet=handoff)
+            def starting(*args, **kwargs):
+                working = Path(kwargs['env']['COPPERPATH_NATIVE_DOCUMENT'])
+                for suffix in ('.kicad_sch', '.kicad_pro'):
+                    lock = working.with_name('~' + working.with_suffix(suffix).name + '.lck')
+                    if changed == 'linked lock':
+                        lock.symlink_to(working)
+                    else:
+                        lock.touch()
+                if changed and changed != 'linked lock':
+                    (working.parent/'Parts.pretty'/changed).write_bytes(b'(footprint "Other")')
+                return editor.return_value
+            editor.side_effect = starting
+            if changed:
+                with self.assertRaisesRegex(ValueError, 'library input changed|unexpected file|ordinary unlinked'):
+                    entry.start(self.sheet, expected_source=self.source, _pad_sheet=handoff)
+            else:
+                entry.start(self.sheet, expected_source=self.source, _pad_sheet=handoff)
             engineering.assert_not_called()
         editor.assert_called_once()
         env = editor.call_args.kwargs['env']
         working = Path(env['COPPERPATH_NATIVE_DOCUMENT'])
         child = working.parent.parent
-        self.assertEqual(events, ['rechecked', child.name])
+        editor.return_value.wait.assert_called_once_with()
+        editor.return_value.terminate.assert_not_called()
+        editor.return_value.kill.assert_not_called()
+        if changed:
+            self.assertEqual(events, ['rechecked','refused'])
+            self.assertEqual(json.loads((child/'closed.json').read_bytes()),
+                             dict(editor_exit=0, handoff_failed=True, source_files_preserved=True, layout_saved=False))
+            self.assertEqual(entry.worker.source_files(self.board, for_outputs=True), self.source)
+            return
+        self.assertEqual(events, ['rechecked','rechecked',child.name])
         self.assertNotEqual(self.session, child)
         self.assertEqual(child.parent, self.session.parent)
         self.assertEqual(env['COPPERPATH_NATIVE_PROJECT_GATE_VIEW'], '1')
