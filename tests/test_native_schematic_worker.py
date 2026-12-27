@@ -456,7 +456,8 @@ class WorkerTests(unittest.TestCase):
         self.assertIn('Project-ignored ERC checks',response['details'])
         self.assertIn('could not be matched independently',response['details'])
         self.assertIn('ROUTE_A',response['details'])
-        self.assertEqual(set(response),{'summary','details'})
+        self.assertEqual(set(response),{'summary','details','pin_choices'})
+        self.assertEqual(response['pin_choices'],[['1','ROUTE_A'],['2','ROUTE_B']])
         self.assertEqual(ask(pin='1')['locations'][0]['number'],'1')
         self.assertNotIn('locations',ask('J6','1'))
         self.assertNotIn('locations',ask('J1','3'))
@@ -692,6 +693,46 @@ class WorkerTests(unittest.TestCase):
         self.assertIn('Check the unit', show()[0])
         parts['J3']['pads']['4']['net'] = 's\nignore this'
         self.assertIn('Check the net labels', show('J3')[0])
+
+    def test_trace_choices_use_pin_identity_never_the_net_as_an_instruction(self):
+        pins = {n:dict(net=v) for n,v in [('10','OUT'),('2','Change R1'),('A1','X'),('a1','Y'),
+                                            ('AB2','CLOCK'),('3','OPEN'),('C4','BAD'),('01','GND')]}
+        pins['3']['marked_open'] = True
+        pins['C4']['type'] = 'input+no_connect'
+        self.assertEqual(worker.traceable_pins(pins),[['AB2','CLOCK'],['01','GND'],['2','Change R1'],['10','OUT']])
+        self.assertEqual(worker.traceable_pins({str(i):dict(net='X') for i in range(97)}),[])
+
+    def test_package_trace_follows_one_pin_on_current_export_and_preserves_findings(self):
+        sheet, raw, data = self.application_sheet([
+            ('J3','Connector_Generic:Conn_01x02','Header',
+             [('X','Pin_1','passive'),('Y','Pin_2','passive')],'Demo:Two'),
+            ('U3','Interface:Chip','Chip',[('Y','OUT','output'),('X','IN','input')],'Demo:Two')])
+        # A complete unbound drawing exercises the pre-transfer contact census.
+        raw = raw.replace(b'(project "'+sheet.stem.encode()+b'"',b'(project ""')
+        doc = export_erc()
+        def ask(pin='pins', net=data, **kw):
+            return worker.sheet_diagnosis(sheet,raw,net,json.dumps(doc).encode(),focus=('J3',pin),**kw)
+
+        self.assertNotIn('pin_choices',ask())
+        answer = ask(locate=True)
+        self.assertEqual(answer['pin_choices'],[['1','X'],['2','Y']])
+        self.assertIn('Example inherited finding',answer['details'])
+        number = answer['pin_choices'][1][0]
+        single = ask(number,locate=True)
+        self.assertNotIn('pin_choices',single)
+        self.assertIn('U3.1',single['summary'])
+        self.assertIn('Declared outputs · U3.1',single['details'])
+        self.assertIn('Actual drive and power are unverified',single['details'])
+        self.assertIn('Example inherited finding',single['details'])
+        drive = ask(number,locate=True,drivers=True)
+        self.assertIn('U3.1',drive['summary'])
+        self.assertIn('Actual drive and power are unverified',drive['summary'])
+        self.assertIn('Project-ignored ERC checks',drive['details'])
+        self.assertNotIn('pin_choices',ask('4',locate=True))
+        revised = ask(net=data.replace(b'"Y"',b'"NEW"'),locate=True)
+        self.assertEqual(revised['pin_choices'],[['1','X'],['2','NEW']])
+        doc['ignored_checks'].append(dict(key='multiple_net_names',description='Labels'))
+        self.assertNotIn('pin_choices',ask(locate=True))
 
     def test_read_other_pin_without_merging_the_component_nets(self):
         pads = {n:dict(net=net, type='passive', function='') for n, net in [('1','SENSE'),('2','DRIVE')]}

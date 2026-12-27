@@ -3340,7 +3340,7 @@ def _part_context(index, parts, ref):
                 checks=checks, joined=False)
 
 
-def focused_drawing(sheet, closure, netlist, focus, drivers, *, drawing=None):
+def focused_drawing(sheet, closure, netlist, focus, drivers, *, drawing=None, trace=None):
     """Read one verified symbol without accepting the whole sheet for physical operations."""
     requested, item = focus
     trees = closure[0]
@@ -3397,6 +3397,11 @@ def focused_drawing(sheet, closure, netlist, focus, drivers, *, drawing=None):
     issues = ', '.join(unknown[:4])+(' …' if len(unknown)>4 else '')
     details = ['\n'.join((g['title'],g['note'],*g['rows'])) for g in groups]
     details.append('Only declared functions on this drawing. Verify firmware, fitted options and external wiring.')
+    def trace_choices():
+        if item=='pins' and trace is not None:
+            trace.extend(check.traceable_pins({n:dict(net=pins[ref][n][0],type=kind)
+                                               for n,(_,kind) in selected.items()}))
+
     if renamed:
         identity = _part_context(index, parts, ref)
         if not identity:
@@ -3409,9 +3414,11 @@ def focused_drawing(sheet, closure, netlist, focus, drivers, *, drawing=None):
         if item == 'pins' and not targets and len(selected) <= 8:
             targets = [(ref, pin) for pin in sorted(selected)]
         caution = identity['checks'][0] if identity['checks'] else identity['rows'][0]
+        trace_choices()
         return (title + '\n' + caution +
                 '\nOpen schematic only · renamed power labels. PCB unchecked. Choose Show findings.',
                 '\n\n'.join(details)), targets
+    trace_choices()
     return (title+'\nOpen sheet only · check the missing project name on '+issues+'. Choose Show findings.',
             '\n\n'.join(details)), targets
 

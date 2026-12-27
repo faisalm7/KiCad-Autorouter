@@ -572,7 +572,21 @@ def _literal_pin(pads, pin):
     return pin in pads and sum(k.upper() == pin for k in pads) == 1
 
 
-def _package_answer(ref, parts, *, drawing=False):
+def traceable_pins(pins, *, order=None):
+    """Only canonical SheetPinNumber inputs. Net names are display text, never submitted."""
+    if not 1 <= len(pins) <= 96:
+        return []
+    if order is None:
+        def order(pin):
+            return (int(pin) if pin.isascii() and pin.isdigit() else -1, pin)
+    return [[pin,pins[pin]['net']] for pin in sorted(pins,key=order)
+            if (re.fullmatch(r'(?:[0-9]{1,6}|[A-Z]{1,2}[0-9]{1,4})',pin)
+                and _literal_pin(pins,pin) and not pins[pin].get('marked_open')
+                and not pins[pin].get('type','').endswith('no_connect')
+                and 0 < len(pins[pin]['net']) <= 80 and pins[pin]['net'].isprintable())]
+
+
+def _package_answer(ref, parts, *, drawing=False, choices=None):
     """A focused pinout from this netlist, never from a label guess or the last saved PCB."""
     part = parts[ref]
     pins = part['pads']
@@ -612,6 +626,8 @@ def _package_answer(ref, parts, *, drawing=False):
         else:
             linked = ', '.join(sorted(others))
         rows.append(f'Pin {pin} · {net} · {linked}')
+    if choices is not None:
+        choices.extend(traceable_pins(pins, order=order))
     short = len(pins) <= 3 and not units and sum(len(line) for line in rows) <= 162
     detail = '\n'.join([title, *rows])
     if not all(line.isprintable() for line in rows) or len(detail.encode()) > 3600:
@@ -883,7 +899,7 @@ def _supply_answer(focus, parts, kinds, targets, *, drawing=False, terminals=Non
             '\n\n'.join(details))
 
 
-def _pin_answer(focus, parts, ambiguous, *, drivers=False, drawing=False, terminals=None):
+def _pin_answer(focus, parts, ambiguous, *, drivers=False, drawing=False, terminals=None, choices=None, driver_notes=None):
     """Read membership from the verified export. Neither a pin nor a net name implies a driver."""
     if not focus:
         return '', ''
@@ -899,7 +915,7 @@ def _pin_answer(focus, parts, ambiguous, *, drivers=False, drawing=False, termin
             return f'No unique {label} in the netlist. Check the component reference.', ''
         if ambiguous:
             return f'Check the net labels before tracing {label}.', ''
-        return _package_answer(refs[0], parts, drawing=drawing)
+        return _package_answer(refs[0], parts, drawing=drawing, choices=choices)
     if len(refs) != 1 or not _literal_pin(parts[refs[0]]['pads'], pin):
         return f'No unique {label} in the netlist. Check the reference and pin number.', ''
     ref, = refs
@@ -924,10 +940,12 @@ def _pin_answer(focus, parts, ambiguous, *, drivers=False, drawing=False, termin
     if parts[ref]['pads'][pin].get('marked_open'):
         return f'{ref}.{pin}{section} · marked no-connect on the open sheet. No other physical pin shares this net.', ''
     title = f'{ref}.{pin}{section} · {net} on the open sheet'
-    if drivers:
+    if drivers or driver_notes is not None:
         result = _driver_answer(title, net, parts, drawing=drawing)
-        if not result[1]:
+        if drivers and not result[1]:
             return result
+        if not drivers and result[1]:
+            driver_notes.append(result)
     if terminals is not None:
         terminals.append((ref,pin))
         terminals.extend((other, pad) for other, part in sorted(parts.items())
@@ -1176,7 +1194,7 @@ def _footprint_choices(contacts, index, focus):
 
 
 def _sheet_connections(sheet, captured, netlist, erc, counts, board_bytes, focus, assignment_notes=None,
-                       section_notes=None, pair=None, load=None, drivers=False, terminals=None, *, supply_links=None, footprint_notes=None):
+                       section_notes=None, pair=None, load=None, drivers=False, terminals=None, *, supply_links=None, footprint_notes=None, choices=None, driver_notes=None):
     """Require a complete, unambiguous census before offering any pin interpretation."""
     from . import component_review, fabrication, footprint_transfer, schematic_indicator as indicator
     unsupported = 'Physical supply pins could not be matched independently.'
@@ -1250,7 +1268,8 @@ def _sheet_connections(sheet, captured, netlist, erc, counts, board_bytes, focus
                 if supplies:
                     brief, detail = _supply_answer(focus, contacts, kinds, targets, drawing=True, terminals=terminals)
                 else:
-                    brief, detail = _pin_answer(focus, contacts, False, drivers=drivers, drawing=True, terminals=terminals)
+                    brief, detail = _pin_answer(focus, contacts, False, drivers=drivers, drawing=True, terminals=terminals, choices=choices,
+                                                 driver_notes=driver_notes)
                 answer = (brief + '\nDrawing only · footprint mapping and PCB connections unchecked.', detail)
             except (ValueError, IndexError, TypeError, KeyError, AttributeError, RecursionError):
                 # A different part with a blank project association cannot
@@ -1261,7 +1280,7 @@ def _sheet_connections(sheet, captured, netlist, erc, counts, board_bytes, focus
                     try:
                         if not wire_review.label_conflict(closure[0][sheet.name],erc):
                             answer, choices = wire_review.focused_drawing(
-                                sheet, closure, netlist, focus, drivers, drawing=drawing)
+                                sheet, closure, netlist, focus, drivers, drawing=drawing, trace=choices)
                             if terminals is not None:
                                 terminals.extend(choices)
                     except (ValueError, LookupError, TypeError, AttributeError, RecursionError):
@@ -1270,7 +1289,8 @@ def _sheet_connections(sheet, captured, netlist, erc, counts, board_bytes, focus
             answer = ('Load estimate unavailable. ' + answer[0], '')
         return '', unsupported, _saved_pad_review(board_bytes, {})[:2], answer
     ambiguous = fabrication.ambiguous_power_names(erc)
-    answer = _pin_answer(focus, parts, ambiguous, drivers=drivers, terminals=terminals)
+    answer = _pin_answer(focus, parts, ambiguous, drivers=drivers, terminals=terminals, choices=choices,
+                                                 driver_notes=driver_notes)
     if drivers and answer[1] and section_notes is not None:
         section_notes.append(answer[1])
         answer = answer[0], ''
@@ -1604,10 +1624,12 @@ def sheet_diagnosis(sheet, captured, netlist, raw_erc, board_bytes=None, *, focu
     startup = focus and focus[1]=='startup'
     application = setting or startup
     terminals = [] if locate and not (application or load) else None
+    choices = [] if locate and focus and focus[1]=='pins' and not (drivers or load or pair) else None
+    driver_notes = [] if locate and focus and not (drivers or load or pair or application) else None
     advice, inventory, (board, comparison), (pin, peers) = _sheet_connections(
         sheet, captured, netlist, erc, counts, board_bytes, None if application else focus, assignment_notes,
         sections, pair, load, drivers, terminals, supply_links=supply_links,
-        footprint_notes=None if application or drivers else footprint_notes)
+        footprint_notes=None if application or drivers else footprint_notes,choices=choices,driver_notes=driver_notes)
     if board_bytes is None and not (focus or pair or load or drivers):
         board = 'No saved PCB in this check. Pad assignments were not compared.'
     if not advice:
@@ -1684,7 +1706,17 @@ def sheet_diagnosis(sheet, captured, netlist, raw_erc, board_bytes=None, *, focu
         if len((details+'\n\n'+note).encode()) <= 24000:
             advice += '\n' + note.splitlines()[0] + ('.' if 'Show findings' in advice else '. Choose Show findings for the parts.')
             details = note + '\n\n' + details if focus else details + '\n\n' + note
+    # A single-pin trace can explain declared roles from the same export.
+    # Never displace findings, or promote a pin type to actual drive.
+    if driver_notes and not conflict:
+        heading, rows = driver_notes[0]
+        expanded = '\n\n'.join((heading,rows,details))
+        if len(expanded.encode()) <= 24000:
+            details = expanded
+            pin += '\nSee pin types and possible drivers in Show findings.'
     result = dict(summary='\n'.join(filter(None, (pin, finding['summary'], advice, board))), details=details)
+    if choices and not conflict:
+        result['pin_choices'] = choices
     if terminals and not conflict:
         from .schematic_indicator import reading_locations
         locations = reading_locations(root, sheet, terminals)

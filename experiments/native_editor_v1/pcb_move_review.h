@@ -672,6 +672,30 @@ inline std::vector<SUPPLY_PAD> SupplyPads( const nlohmann::json& result )
     return pads;
 }
 
+inline std::vector<std::pair<std::string,std::string>> SheetTraceChoices(
+        const nlohmann::json& review, const std::string& question )
+{
+    if( !review.contains( "pin_choices" ) ) return {};
+    const auto& rows = review.at( "pin_choices" );
+    if( !question.ends_with( ".pins" ) || SheetQuestionReference( question ).empty()
+        || !rows.is_array() || rows.empty() || rows.size() > 96 )
+        throw std::runtime_error( "unexpected pin list" );
+    std::vector<std::pair<std::string,std::string>> options;
+    std::set<std::string> seen;
+    for( const auto& row : rows )
+    {
+        if( !row.is_array() || row.size() != 2 ) throw std::runtime_error( "bad pin row" );
+        const auto number = row.at( 0 ).get<std::string>();
+        const auto net = row.at( 1 ).get<std::string>();
+        if( number.empty() || number.size() > 6 || SheetPinFollowup( "What about pin " + number + "?" ) != number
+            || !seen.insert( number ).second || net.empty() || net.size() > 320
+            || net.find_first_of( "\r\n\t" ) != net.npos || net.find( '\0' ) != net.npos )
+            throw std::runtime_error( "ambiguous pin list" );
+        options.emplace_back( number, net );
+    }
+    return options;
+}
+
 inline std::vector<SCHEMATIC_PEER_PIN> SheetPinLocations( const nlohmann::json& review )
 {
     if( !review.contains( "locations" ) ) return {};
@@ -2458,6 +2482,8 @@ private:
             else if( ( action == CONVERSATION_VIEW::APPLY_PCB_VALUE || action == CONVERSATION_VIEW::CANCEL_PCB_VALUE )
                      && id == m_valueReadyTurn && !m_projectFootprints && !m_planVisible && !m_inPadProperties )
                 DecideValueReview( id, action == CONVERSATION_VIEW::APPLY_PCB_VALUE );
+            else if( action == CONVERSATION_VIEW::TRACE_PIN )
+                TraceSheetPin( id );
             else if( ( action == CONVERSATION_VIEW::LOCATE_PIN || action == CONVERSATION_VIEW::CHOOSE_PIN )
                      && ( id == m_resistorReadTurn || id == m_electricalTurn ) )
                 ShowPeerPin( id, action );
@@ -4537,6 +4563,55 @@ private:
         return checked;
     }
 
+    void TraceSheetPin( CONVERSATION_VIEW::ID id )
+    {
+        if( !id || !IsSchematic() || m_lastSheet.is_null() || m_lastPart.empty()
+            || m_peerReceipts.size() != 1 || !m_phase.empty() || m_planVisible
+            || id != m_turn || id != m_electricalTurn ) return;
+        const auto receipts = m_peerReceipts;
+        const auto identity = m_lastSheet;
+        const auto question = m_sheetQuestion;
+        const auto& [job, digest] = receipts.front();
+        try
+        {
+            const auto result = PinnedPadReceipt( job, digest, 2 * 1024 * 1024 );
+            const auto& review = result.at( "sheet_review" );
+            auto fresh = m_capture( SHEET_CHECK );
+            if( !fresh || !fresh->refusal.empty() || !fresh->schematicInspectionOnly
+                || ( question.starts_with( "Check sheet selected." ) && !fresh->selectedSheetSymbol )
+                || AssistantIdentity( fresh->revision, "schematic.electrical.inspect", "" ) != identity )
+                throw std::runtime_error( "old pin reading" );
+            const auto rows = SheetTraceChoices( review, question );
+            if( rows.empty() ) throw std::runtime_error( "missing pins" );
+            wxArrayString labels;
+            for( const auto& [number, net] : rows )
+                labels.Add( wxS( "Pin " ) + wxString::FromUTF8( number ) + wxS( "    " )
+                            + wxString::FromUTF8( RouteScopeNetName( net ) ) );
+            const auto part = m_lastPart == "selected" ? wxString( wxS( "the selected part" ) )
+                                                       : wxString::FromUTF8( m_lastPart );
+            wxSingleChoiceDialog dialog( this, wxS( "Check connections on " ) + part,
+                                         wxS( "Trace a pin" ), labels );
+            wxWeakRef<PCB_MOVE_REVIEW> alive( this );
+            if( dialog.ShowModal() != wxID_OK || !alive || IsBeingDeleted() ) return;
+            // Only a canonical pin number contributes to the new local
+            // question. Neither the popup label nor an unsent draft does.
+            const auto request = wxString::FromUTF8( "What about pin " + rows.at( dialog.GetSelection() ).first + "?" );
+            if( id != m_turn || id != m_electricalTurn || !m_thread->HasAction( id, CONVERSATION_VIEW::TRACE_PIN )
+                || m_peerReceipts != receipts || m_lastSheet != identity || m_sheetQuestion != question
+                || m_pid || !m_phase.empty() || m_planVisible ) return;
+            VerifyPadReports( job / "native", PinnedPadReceipt( job, digest, 2 * 1024 * 1024 ) );
+            // StartAssistant captures again after the modal event loop, compares
+            // identity and dispatches a new read-only netlist and ERC check.
+            StartAssistant( true, identity, request, false, {}, {}, true );
+        }
+        catch( const std::exception& )
+        {
+            if( id != m_turn || id != m_electricalTurn ) return;
+            RetireResistorReading();
+            ShowEntryNotice( wxS( "The sheet, selection or earlier report changed. Ask for the part’s pins again." ) );
+        }
+    }
+
     void ShowPeerPin( CONVERSATION_VIEW::ID id, CONVERSATION_VIEW::ACTION action )
     {
         const bool electrical = id && id == m_electricalTurn;
@@ -4583,7 +4658,8 @@ private:
                 if( id != m_turn || id != m_electricalTurn || m_peerLocations != offered ) return;
                 m_thread->Reply( id, wxS( "Showing " ) + wxString::FromUTF8( pin.reference ) + wxS( " pin " )
                                 + wxString::FromUTF8( pin.number ), wxString::FromUTF8( review.at( "summary" ).get<std::string>() ),
-                                wxString::FromUTF8( review.at( "details" ).get<std::string>() ), action );
+                                wxString::FromUTF8( review.at( "details" ).get<std::string>() ),
+                                action | ( review.contains( "pin_choices" ) ? CONVERSATION_VIEW::TRACE_PIN : 0ULL ) );
             }
             catch( const std::exception& )
             {
@@ -5934,7 +6010,9 @@ private:
                 || dispatched != AssistantRecord( fresh ) || value.size() != 9 || value.at( "metrics" ) != metrics )
                 throw std::runtime_error( "the electrical review no longer matches the sheet" );
             const auto& review = value.at( "sheet_review" );
-            if( review.size() != ( review.contains( "locations" ) ? 3u : 2u ) || review.at( "summary" ).get_ref<const std::string&>().empty()
+            const auto trace = SheetTraceChoices( review, m_sheetQuestion );
+            if( review.size() != 2u + review.count( "locations" ) + review.count( "pin_choices" )
+                || review.at( "summary" ).get_ref<const std::string&>().empty()
                 || review.at( "details" ).get_ref<const std::string&>().empty() )
                 throw std::runtime_error( "incomplete electrical report" );
             VerifyPadReports( std::filesystem::path( m_job.ToStdString( wxConvUTF8 ) ) / "native", value );
@@ -5962,13 +6040,15 @@ private:
             if( gain || m_sheetQuestion.starts_with( "Check sheet dc power " )
                 || show || !m_lastPart.empty() || !m_lastLoad.empty() )
                 m_lastSheet = dispatched.at( "identity" );
-            unsigned actions = 0;
+            CONVERSATION_VIEW::ACTION_MASK actions = 0;
+            if( show || !trace.empty() )
+                m_peerReceipts.emplace_back( std::filesystem::path( m_job.ToStdString( wxConvUTF8 ) ), hash );
             if( show )
             {
                 m_peerLocations = SheetPinLocations( review );
-                m_peerReceipts.emplace_back( std::filesystem::path( m_job.ToStdString( wxConvUTF8 ) ), hash );
                 actions = m_peerLocations.size() == 1 ? CONVERSATION_VIEW::LOCATE_PIN : CONVERSATION_VIEW::CHOOSE_PIN;
             }
+            if( !trace.empty() ) actions |= CONVERSATION_VIEW::TRACE_PIN;
             const bool sizing = gain && ( m_sheetQuestion.find( " size " ) != std::string::npos
                                           || m_sheetQuestion.find( " estimate " ) != std::string::npos );
             const bool choosing = gain && m_sheetQuestion.find( " choose " ) != std::string::npos;

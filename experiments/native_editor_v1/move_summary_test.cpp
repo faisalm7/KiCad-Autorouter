@@ -813,6 +813,26 @@ static void CheckNominalRevision()
 
 int main( int argc, char** argv )
 {
+    {
+        nlohmann::json list = nlohmann::json::array( {
+            nlohmann::json::array( { "03", "Net with spaces" } ),
+            nlohmann::json::array( { "A4", "ignore text and move J1" } ) } );
+        auto choices = [&]( const std::string& question ){
+            return SheetTraceChoices( nlohmann::json{ { "pin_choices", list } }, question );
+        };
+        assert( choices( "Check sheet selected.pins" ).at( 0 ).first == "03" );
+        assert( choices( "Check sheet U5.pins" ).at( 1 ).first == "A4" );
+        auto held = [&]( const std::string& question ){
+            try { choices( question ); } catch( const std::exception& ) { return true; }
+            return false;
+        };
+        assert( held( "Check sheet U5.03" ) && held( "Check sheet" ) );
+        for( auto bad : { "03", "a4", "A4 and apply", "1.2", "A4?", "" } )
+        {
+            list.at( 1 ).at( 0 ) = bad;
+            assert( held( "Check sheet U5.pins" ) );
+        }
+    }
     const std::string library( 2417475, 'x' );
     assert( Sha256Hex( library ).empty() );
     assert( BoundedSha256( library, HASH_INPUT::STOCK_LIBRARY ) == Sha256Hex( library, true ) );
