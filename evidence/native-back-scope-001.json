@@ -1,0 +1,20 @@
+{
+  "evidence": "Real combined planner and proposal builder with controlled native and schematic reports. Faults injected after search or in the second report. The old checker returned proposals for all three. No observed bad KiCad commit or claim about the independent editor checks.",
+  "faults": [
+    "Additional segment on Keep in final proposal",
+    "Extra segment on Keep in optional path",
+    "Other B connection ends at a different pad in the same connected group, with unchanged open count"
+  ],
+  "frozen": {
+    "all.log": "ff0885dd1581a4a80b49fd3252b0d2490f2480ddde8275dd6c6c4366c5cc1479",
+    "carry.json": "f7230de07bff9da51d25a3a3dfb7d7d9881dd0808fc2e381ce321bd48493cea1",
+    "scope.txt": "ce87d2e1e52bffd30f368366489c8214e69f54d2ceb290241793cb308e040fab",
+    "trials.log": "0e55cfb34509dc49214ba9573df0417f6673caa3992153075c83e54ab2d7f2e3"
+  },
+  "outcome": "All three refused. The valid proposal reduced two fixture gaps to one, retained the entire original board, required approval and reported completion on A only. No actual KiCad invocation, approval or delivery.",
+  "pending": "Select an eligible back-layer pad on a disposable board in the updated editor. Compare inherited open endpoints and preserved copper with fresh KiCad reports before and after. The all-missing four-layer extension remains independently gated.",
+  "rerun": "python -m unittest tests.test_native_pcb_multi_route -k back_preview",
+  "source": "e639ef333af6eeab7ed2ccd854405d04670ef4a8",
+  "task": "Selected A on B.Cu. Four-layer test board with B unfinished, two retained vias, a joined pair on B, a Keep track and an unrelated drawing edit.",
+  "verification": "92 offline routing tests passed under the installed Python on checkout sources. The shared preflight now checks selected copper, joins, layer and unrelated groups on either side and compares other open endpoints in both report roles."
+}
