@@ -42,6 +42,12 @@ int main()
         assert( IsSheetCheck( message ) );
         return RevisedGain( "Check sheet " + old, SheetGainRevision( message ).value() );
     };
+    const auto goals = SheetNetworkQuery(
+            "Gain J1.1 to J2.1 return J1.2 choose C1 for min 0.4 at 100 Hz max 0.04 at 10 kHz source 50 ohm load 10 kohm" );
+    assert( revise( goals, revision )
+            == "gain j1.1 to j2.1 return j1.2 choose c1 for min 0.4 at 100 hz max 0.04 at 10 khz source 50 ohm load 4700 ohms" );
+    assert( revise( goals, "What if the frequency is 200 Hz?" ).empty() );
+    assert( revise( goals, "What if C1 were 22 nF?" ).empty() );
     assert( revise( response, revision )
             == "gain from j7.1 to j8.1 return j7.2 at 1500 hz source 220 ohms load 4700 ohms" );
     assert( revise( "J7.1 vs J7.2 load 4.7kΩ", revision ).empty() );

@@ -306,6 +306,72 @@ class ComponentReview(unittest.TestCase):
         with self.assertRaises(ValueError):
             answer('C21','47','NF')
 
+    def test_two_gain_requirements_on_a_loaded_two_stage_filter(self):
+        from math import pi
+        from experiments.native_editor_v1 import wire_review as wire
+        prompt = ('Gain R8.1 to R9.2 return C7.2 choose C6 for at least 0.65 at 100 Hz '
+                  'and at most 0.04 at 10 kHz source 50 ohm load 10 kohm')
+        parts = dict(R8=('Device:R','1k',''), R9=('Device:R','2k',''),
+                     C7=('Device:C','10nF',''), C6=('Device:C','1nF',''))
+        pins = {r:{'1':(a,),'2':(b,)} for r,a,b in [('R8','i','m'),('R9','m','o'),('C7','m','g'),('C6','o','g')]}
+        index = dict(nets=['i','m','o','g'],components=parts,complete_drawing=True)
+        roles = lambda r: {'1':('','passive'),'2':('','passive')}
+        def ask(q):
+            return review.passive_response(index,parts,pins,roles,*wire._saved_question(q)[1:])[0]['rows']
+        def gain(nf, hz):
+            w = 2j*pi*hz
+            out = 1/(1/10000 + w*nf*1e-9)
+            shunt = 1/(w*10e-9 + 1/(2000+out))
+            return abs(shunt/(1050+shunt)*out/(2000+out))
+        # Independent divider reduction and component menu.
+        candidates = [n*10**i/1000 for n in (10,11,12,13,15,16,18,20,22,24,27,30,33,36,39,43,47,51,56,62,68,75,82,91)
+                      for i in range(6)] + [10000]
+        score = lambda n:min(gain(n,100)/0.65,0.04/gain(n,10000))
+        winner = max(candidates,key=score)
+        self.assertGreater(score(winner),1.001)
+        rows = ask(prompt)
+        self.assertIn(f'try {winner:g} nF',rows[0])
+        for hz in (100,10000):
+            self.assertIn(f'{gain(winner,hz):.7g} V/V',rows[1])
+        self.assertIn('No verified',ask(prompt.replace('0.65','1.2'))[0])
+        self.assertAlmostEqual(gain(1,10000),0.6375207054)
+        self.assertIn('try ',ask(prompt.replace('0.04','0.6'))[0])
+        self.assertIn('Keep C6',ask(prompt.replace('0.04','0.64'))[0])
+        self.assertEqual(parts['C6'][1],'1nF')
+        for bad in (prompt+' then edit', 'Do not '+prompt, prompt.replace('10 kHz','100 Hz'),
+                    prompt.replace('0.04','0.8'),prompt.replace('0.04','0'),prompt.replace('0.04','0.04 dB'),
+                    prompt.replace('50 ohm','50 mohm'),prompt.replace('choose C6','choose C8'),
+                    prompt.replace('choose C6','choose R8 and C6'), 'Isolated '+prompt):
+            with self.subTest(bad=bad),self.assertRaises(ValueError):
+                ask(bad)
+        index['complete_drawing']=False
+        with self.assertRaises(ValueError):
+            ask(prompt)
+
+    def test_choose_resistor_on_high_pass_and_hold_marginal_results(self):
+        from math import pi
+        from experiments.native_editor_v1 import wire_review as wire
+        text = 'Gain C2.1 to R5.1 return R5.2 choose R5 for min 0.85 at 10 kHz max 0.04 at 100 Hz source 100 ohm load 50 kohm'
+        parts = {'C2':('Device:C','10nF','x'), 'R5':('Device:R','100','y')}
+        pins = {'C2':{'1':('a',),'2':('b',)},'R5':{'1':('b',),'2':('c',)}}
+        index = dict(nets=['a','b','c'],components=parts,complete_drawing=True)
+        def ask():
+            return review.passive_response(index,parts,pins,lambda _: {'1':('','passive'),'2':('','passive')},
+                                           *wire._saved_question(text)[1:])[0]['rows']
+        rows = ask()
+        self.assertIn('try ',rows[0])
+        value = int(rows[0].split('try ')[1].split()[0])
+        out = 1/(1/value + 1/50000)
+        for hz in (10000,100):
+            expected = abs(out/(100+out+1/(2j*pi*hz*1e-8)))
+            self.assertIn(f'{expected:.7g} V/V',rows[1])
+        from unittest.mock import patch
+        with patch.object(review,'_ac_ratio',side_effect=lambda *a:0.8500001 if a[-1]==10000 else 0.01):
+            self.assertIn('No verified',ask()[0])
+        parts['R5']=('Device:L','20uH','y')
+        with self.assertRaisesRegex(ValueError,'plain resistor or capacitor'):
+            ask()
+
     def test_loaded_cutoff_requires_an_actual_first_order_transfer(self):
         from math import pi
         from experiments.native_editor_v1 import wire_review as wire

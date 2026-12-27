@@ -672,7 +672,10 @@ inline std::string RevisedGain( const std::string& checked, const GAIN_REVISION&
     case GAIN_FIELD::SOURCE: question.replace( source + 8, load - source - 8, value ); break;
     case GAIN_FIELD::CUTOFF:
     case GAIN_FIELD::FREQUENCY:
-        if( sizing != ( revision.field == GAIN_FIELD::CUTOFF ) ) return {};
+        // A gain choice has two independent test frequencies. Never
+        // reinterpret "the frequency" as permission to replace the last.
+        if( question.find( " choose " ) != std::string::npos
+            || sizing != ( revision.field == GAIN_FIELD::CUTOFF ) ) return {};
         question.replace( at + 4, source - at - 4, value );
         break;
     case GAIN_FIELD::PART:

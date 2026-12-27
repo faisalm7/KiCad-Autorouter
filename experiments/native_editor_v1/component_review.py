@@ -403,6 +403,109 @@ def _trial_corner(circuit, drive, output, common, source, load):
     return direction,hz
 
 
+@dataclass(frozen=True)
+class GainTargets:
+    reference: str
+    minimum: float
+    maximum: float
+    maximum_hz: float
+
+
+def _gain_choice(edges, position, before, target, input_net, output_net, common, source, load, hz,
+                 ports, scenario):
+    """Screen a single replacement. Never infer a passband from two samples."""
+    from .filtered_divider import E24_1K_10K
+    a, b, kind, _ = edges[position]
+    if kind not in ('R', 'C'):
+        raise ValueError('Choose a plain resistor or capacitor. Keep other parts fixed.')
+    f2 = target.maximum_hz
+    if not (1 <= f2 <= 1e6 and f2 != hz and 0 < target.maximum < target.minimum):
+        raise ValueError('Give different frequencies from 1 Hz to 1 MHz and a positive maximum below the minimum gain.')
+    # A numerical guard in addition to the solve-level conditioning checks.
+    # It is not a tolerance or a guarantee about a physical part.
+    def evaluate(circuit):
+        first, second = (abs(_ac_ratio(circuit,input_net,output_net,common,source,load,f)) for f in (hz,f2))
+        margin = min(first / target.minimum, target.maximum / second)
+        return margin, first, second
+
+    def report(result):
+        _, first, second = result
+        return (f'{first:.7g} V/V at {hz:.10g} Hz (min {target.minimum:.9g}) · '
+                f'{second:.7g} V/V at {f2:.10g} Hz (max {target.maximum:.9g})')
+
+    def mark(value):
+        return f'{value} Ω' if kind == 'R' else (f'{value} pF' if value < 1000 else f'{value/1000:g} nF')
+
+    minimum = 1.00002
+    drawn = evaluate(edges)
+    # Parsed once. The predicate assesses each value against the same written
+    # brief, including worst-case tolerances, independently of the AC ranking.
+    missed = scenario() if scenario else None
+    conflicts = Counter()
+    notes = []
+    unit = 1 if kind == 'R' else 1e-12
+    # Complete decades with exact integer units, 10 Ω–1 MΩ or 10 pF–10 µF.
+    trials = sorted({(base//100) * 10**power for base in E24_1K_10K
+                     for power in range(5 if kind=='R' else 6)})
+    best = None
+    passed = uncertain = 0
+    ref = target.reference
+    drawn_issues = missed(None) if missed else []
+    keep = drawn[0] >= minimum and not drawn_issues
+    if keep:
+        title = f'Keep {before} · both nominal targets met'
+        summary = [report(drawn)]
+    else:
+        for value in trials:
+            sample = edges.copy()
+            sample[position] = (a, b, kind, value*unit)
+            try:
+                result = evaluate(sample)
+            except ValueError:
+                uncertain += 1
+                continue
+            if result[0] < minimum:
+                continue
+            passed += 1
+            if missed and (issues := missed(value)):
+                conflicts.update(issues)
+                continue
+            if best is None or result[0] > best[1][0]:
+                best = value, result
+        if best:
+            value, result = best
+            title = f'{before} → try {mark(value)} at both frequencies'
+            summary = [report(result)]
+        else:
+            title = f'No verified {ref} option in this search'
+            summary = [f'Drawing · {report(drawn)}']
+        notes.append(f'{passed} of {len(trials)} E24 values met both nominal points before any written limits. '
+                     f'{uncertain} could not be solved reliably.')
+    if drawn_issues:
+        summary.append('Drawing misses ' + ', '.join(drawn_issues) + ' over the written ranges.')
+    if not missed:
+        summary.append('Only the two nominal targets were checked. Confirm all other requirements separately.')
+    if missed:
+        if best or keep:
+            summary.append('Also meets the written DC gain, pole and draw limits over the stated ranges.')
+        if conflicts:
+            reasons = ', '.join(f'{reason} ({count})' for reason, count in conflicts.most_common())
+            (notes if best else summary).append(f'Nominal matches held by written checks · {reasons}.')
+        notes.append('Operating limits use whole ohms and nF, with the same effective tolerances as the drawing.')
+    if any(k == 'L' for _, _, k, _ in edges):
+        notes.append('Ideal inductors can produce resonant voltage peaks. Check losses and ratings.')
+    drive, output, ret = ('.'.join(key) for key in ports)
+    return [dict(title='Two gain targets',note='Nominal samples',joined=False,
+                 rows=[title,*summary,'No edit. Verify the footprint, orderable part, ratings and tolerances.']),
+            dict(title='Compare with the drawing',note='Loaded gain magnitude',joined=False,rows=[
+                f'{before} · {report(drawn)}',
+                f'{drive} through {source:.10g} Ω to {output} with {load:.10g} Ω load. Return {ret}.',
+                'Gain is relative to the unloaded source. Ideal parts, other ports open. Only these two nominal points. No band, phase or parasitic check.',
+                *notes,
+                f'Range {mark(trials[0])} to {mark(trials[-1])}. Keep the drawing if possible, then maximize the smaller '
+                'ratio of gain to minimum and maximum to gain. Require both ratios ≥ 1.00002 for numerical margin.'])]
+
+
 def _nominal_response(nets, parts, pins, roles, drive, output, common, hz, source, load, change=None, *, scenario=None):
     """Caller verifies either a complete drawing or an explicitly isolated two-port."""
     import cmath
@@ -421,7 +524,8 @@ def _nominal_response(nets, parts, pins, roles, drive, output, common, hz, sourc
     edges, values = [], []
     trial = None
     size = change if isinstance(change,Cutoff) else None
-    part = size.reference if size else change[0] if change else None
+    target = change if isinstance(change, GainTargets) else None
+    part = change.reference if size or target else change[0] if change else None
     for ref,(library,text,_) in sorted(parts.items()):
         verified = roles(ref)
         if (not verified or set(verified) != set(pins[ref]) or any(k != 'passive' for _,k in verified.values())
@@ -442,7 +546,7 @@ def _nominal_response(nets, parts, pins, roles, drive, output, common, hz, sourc
         if a == b:
             raise ValueError(f'Both ends of {ref} share a net. Review the connection.')
         scale = 1e-12 if kind=='C' else 1
-        if size and part==ref:
+        if (size or target) and part==ref:
             trial = len(edges), f'{ref} {text}'
         elif part==ref:
             alternative = _trial_value(change,kind)
@@ -460,6 +564,10 @@ def _nominal_response(nets, parts, pins, roles, drive, output, common, hz, sourc
                 reached.update({a,b} - {zero})
     if reached != set(nets) - {zero}:
         raise ValueError('Check the signal path. Every non-return net must connect through R, L or C to the input.')
+    if target:
+        if trial is None:
+            raise ValueError('Name one resistor or capacitor on this sheet.')
+        return _gain_choice(edges,*trial,target,start,stop,zero,source,load,hz,(drive,output,common),scenario)
     def group(title,note,rows):
         return dict(title=title,note=note,rows=rows,joined=False)
     def sample(f, circuit=edges):

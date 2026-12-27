@@ -5461,6 +5461,13 @@ private:
                 if( !m_thread->IsLatest( m_electricalTurn ) || m_turn != m_electricalTurn
                     || m_lastSheet.is_null() || ( sheetTarget = RevisedGain( m_sheetQuestion, *revision ) ).empty() )
                 {
+                    if( m_sheetQuestion.starts_with( "Check sheet gain " )
+                        && m_sheetQuestion.find( " choose " ) != std::string::npos )
+                    {
+                        ShowEntryNotice( wxS( "Repeat the full gain question with both frequencies and limits. "
+                                               "To revise just the load, ask “What if the load is 10 kohm?”" ) );
+                        return;
+                    }
                     ShowEntryNotice( revision->field == GAIN_FIELD::CUTOFF || revision->field == GAIN_FIELD::PART
                         ? wxS( "First size the same part. Try “Gain J1.1 to J2.1 return J1.2 size C1 for cutoff at 1.5 kHz source 50 ohm load 100 kohm”." )
                         : wxS( "Start with the pins, frequency and source. Try “Gain J1.1 to J2.1 return J1.2 at 1500 Hz source 50 ohm load 100000 ohm”." ) );
@@ -5958,7 +5965,9 @@ private:
             }
             const bool sizing = gain && ( m_sheetQuestion.find( " size " ) != std::string::npos
                                           || m_sheetQuestion.find( " estimate " ) != std::string::npos );
-            const auto title = sizing ? wxS( "Cutoff estimate · open sheet" )
+            const bool choosing = gain && m_sheetQuestion.find( " choose " ) != std::string::npos;
+            const auto title = choosing ? wxS( "Compare part values · open sheet" )
+                    : sizing ? wxS( "Cutoff estimate · open sheet" )
                     : m_sheetQuestion.starts_with( "Check sheet dc power " ) ? wxS( "DC power · open sheet" )
                     : connector ? wxS( "Pin assignments · open sheet" )
                     : gain ? wxS( "Loaded gain · open sheet" )

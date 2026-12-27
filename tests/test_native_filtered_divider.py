@@ -301,6 +301,34 @@ class FilterSheet(unittest.TestCase):
             with self.assertRaises(ValueError):
                 change(**opts)
 
+    def test_choice_filters_each_e24_value_against_explicit_notes(self):
+        from unittest.mock import patch
+        from experiments.native_editor_v1 import wire_review
+        _, _, parts = self.passive_board()
+        closure = self.sheet.indicator.hierarchy._closure({self.doc.name:self.raw}, self.doc.name,
+                                                         read_only_current_flat=True, generated_diagnosis=True)
+        prompt = 'Gain J1.1 to J2.1 return J1.2 choose C1 for min 0.44 at 100 Hz max 0.04 at 10 kHz source 50 ohm load 100 kohm'
+        def ask(message=prompt):
+            with patch.object(self.sheet.transfer,'observations',return_value=parts):
+                return self.sheet.trial_limits(self.doc,b'',closure,wire_review._saved_question(message))
+        missed = ask()
+        self.assertFalse(missed(32000))
+        self.assertIn('pole frequency', missed(39000))
+        self.assertIn('fractional', str(missed(33001)))
+        self.assertIn('DC gain',ask(prompt.replace('C1','R1'))(9100))
+        for bad in (prompt.replace('100 kohm','1 ohm'), prompt.replace('J1.1 to J2.1','J2.1 to J1.1')):
+            with self.assertRaises(ValueError):
+                ask(bad)
+        tree = closure[0][self.doc.name]
+        for extra in (['table'], ['image'], ['text_box'], ['text','"Additional limits"']):
+            tree.append(extra)
+            with self.assertRaises(ValueError):
+                ask()
+            tree.pop()
+        parts['C1']['fields']['Effective tolerance'] = '+/-10 ppm'
+        with self.assertRaises(ValueError):
+            ask()
+
     def test_trial_keeps_written_limits_separate_from_nominal_ac(self):
         from unittest.mock import patch
         from experiments.native_editor_v1 import wire_review

@@ -205,29 +205,57 @@ def _window_text(brief, ref, vals):
     return f'{ref} range with these resistors · {window} nF nominal, whole nF only.'
 
 
+def _trial_circuit(staged, netlist, closure, question, tree, notes):
+    if sx.children(tree, 'text_box'):
+        raise ValueError()
+    brief = _operating_brief(notes)
+    models, power = indicator.hierarchy._symbols(*closure)
+    if power:
+        raise ValueError()
+    parts = transfer.observations(netlist, staged, models, closure[1])
+    items, libraries, _ = indicator.members(tree, inspect_junctions=True)
+    refs, values = _measured(brief, parts, models, libraries, items)
+    ports = {part['value']: part['pads'] for part in parts.values()
+             if part['value'] in ('Input', 'Output')}
+    expected = (ports['Input']['1'], ports['Output']['1'], ports['Input']['2'])
+    if any(parts[r]['pads'][p]['net'] != pad['net'] for (r, p), pad in zip(question[1:4], expected)):
+        raise ValueError('Check ports.')
+    return brief, refs, values
+
+
 def trial_limits(staged, netlist, closure, question, **frequencies):
     """Separate one ideal AC sample from an assessment over the written operating ranges."""
     from . import component_review as reader
     tree = closure[0][staged.name]
     notes = [sx.unquote(t[1]) for t in sx.children(tree, 'text')]
+    if isinstance(question[-1], reader.GainTargets):
+        if any(sx.children(tree,key) for key in ('table','image')):
+            raise ValueError('Review tables and images separately. Ask for a single gain measurement without choosing a part.')
+        if not notes and not sx.children(tree,'text_box'):
+            return None
+        if 'Input divider and low-pass filter  /  design proposal' not in notes:
+            raise ValueError('Review the drawing notes before choosing a value. Ask for gain at a single frequency instead.')
+        try:
+            brief, refs, values = _trial_circuit(staged,netlist,closure,question,tree,notes)
+            position = refs.index(question[-1].reference)
+        except (ValueError, TypeError, IndexError, KeyError, AttributeError, ArithmeticError) as error:
+            raise ValueError('Cannot verify the written operating limits. Check the ports, values and tolerance fields.') from error
+        outside = _outside_ranges(brief,*question[5:7])
+        if outside:
+            raise ValueError(outside + ' Use resistances inside the written ranges to choose a part.')
+        def missed(value):
+            trial = list(values)
+            if value is not None:
+                if position == 2 and value % 1000:
+                    return ['unsupported fractional nF']
+                trial[position] = value//1000 if position == 2 else value
+            return filtered_divider.assess(brief,*trial)[-1]
+        return missed
     if 'Input divider and low-pass filter  /  design proposal' not in notes:
         note = scenario_note(tree, *question[5:7], **frequencies)
         return [note] if note else []
     try:
-        if sx.children(tree, 'text_box'):
-            raise ValueError()
-        brief = _operating_brief(notes)
-        models, power = indicator.hierarchy._symbols(*closure)
-        if power:
-            raise ValueError()
-        parts = transfer.observations(netlist, staged, models, closure[1])
-        items, libraries, _ = indicator.members(tree, inspect_junctions=True)
-        refs, values = _measured(brief, parts, models, libraries, items)
-        ports = {part['value']: part['pads'] for part in parts.values()
-                 if part['value'] in ('Input', 'Output')}
-        expected = (ports['Input']['1'], ports['Output']['1'], ports['Input']['2'])
-        if any(parts[r]['pads'][p]['net'] != pad['net'] for (r, p), pad in zip(question[1:4], expected)):
-            return ['Written limits unchecked. Use the indicated input, output and return in that order.']
+        brief, refs, values = _trial_circuit(staged,netlist,closure,question,tree,notes)
         outside = _outside_ranges(brief, *question[5:7], **frequencies)
         prefix = [outside] if outside else []
         caption = 'Drawing'

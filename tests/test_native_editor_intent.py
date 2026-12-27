@@ -1686,6 +1686,16 @@ class ControlledAssistantJob(unittest.TestCase):
                 _, response = self.step('inspect',phrasing,stock_cli=Path('/test/cli'),snapshot=live)
                 self.assertEqual(response['metrics']['request_count'],0)
                 self.assertNotIn('decision',response)
+            def choose(*args, gain):
+                from experiments.native_editor_v1.component_review import GainTargets
+                self.assertEqual(gain[1:7],(('J1','1'),('J2','1'),('J1','2'),100,50,300000))
+                self.assertEqual(gain[7],GainTargets('C1',0.44,0.04,10000))
+                return inspect(*args)
+            local.side_effect = choose
+            _, choice = self.step('inspect','Check sheet gain j1.1 to j2.1 return j1.2 choose c1 for min 0.44 at 100 hz '
+                                  'max 0.04 at 10 khz source 50 ohm load 300 kohm',stock_cli=Path('/test/cli'),snapshot=live)
+            self.assertEqual(choice['metrics']['request_count'],0)
+            self.assertNotIn('decision',choice)
             def power(*args, gain):
                 from fractions import Fraction
                 self.assertEqual(gain, ('dc_power', ('R1','1'), ('R1','2'), Fraction(33,10)))

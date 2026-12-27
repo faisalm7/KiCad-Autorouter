@@ -1533,6 +1533,17 @@ def _saved_question(text):
             query = query.removeprefix('ISOLATED ')
         if re.match(r'(?:WHAT IS THE )?GAIN\b',query):
             from fractions import Fraction
+            if ' CHOOSE ' in query:
+                goal = r'([0-9]{1,3}(?:[.][0-9]{1,6})?)(?: V/V)? AT ' + num + 'HZ'
+                select = (rf'GAIN (?:FROM )?{terminal} TO {terminal} RETURN {terminal} CHOOSE {ref} FOR '
+                          rf'(?:MIN|AT LEAST) {goal} (?:AND )?(?:MAX|AT MOST) {goal} '
+                          rf'SOURCE {num}(?:OHMS?|Ω) LOAD {num}(?:OHMS?|Ω)')
+                if isolated or not (found := re.fullmatch(select, query)):
+                    raise ValueError('Try “Gain J1.1 to J2.1 return J1.2 choose C1 for min 0.4 at 100 Hz max 0.1 at 10 kHz source 50 ohm load 10 kohm”.')
+                def quantity(i):
+                    return float(Fraction(found[i]) * (1000 if found[i+1] else 1))
+                return ('gain', *(found.group(i,i+1) for i in (1,3,5)), quantity(9), quantity(14), quantity(16),
+                        components.GainTargets(found[7],float(found[8]),float(found[11]),quantity(12)))
             # Preserve the named fields. The editor revises just one for
             # a follow-up on the same captured drawing.
             change = rf'(?:COMPARE {ref} (?:WITH )?([0-9]{{1,9}}(?:\.[0-9]{{1,6}})?) ?(K?OHMS?|K?Ω|NF|UF|UH) )?'
