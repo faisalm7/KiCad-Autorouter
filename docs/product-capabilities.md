@@ -2,6 +2,8 @@
 
 **Start with the [installed capability map](#installed-evidence).** The engineering notes below include work that has yet to reach the normal app. The installed two-turn AI example, controlled conversations, local calculations and physical testing have different evidence requirements.
 
+[Trace a supply and check its layout](../evidence/native-supply-context-001.json) · In development. In **Inspect copper snapshot**, select the device’s supply pad. Ask “What powers this part?” The reply distinguishes the saved schematic at opening from current PCB distances. Details can include a capacitor on the same two nets, its front track and both paths to via centres. Confirm the pinout and inspect the return plane separately. No power or performance claim.
+
 [What powers this pin?](../evidence/native-power-declarations-001.json) · In development. A power flag tells KiCad to treat the net as driven for electrical checks. Copperpath names a contact on the flag’s wire when it can verify the drawing and pin list. The actual supply, voltage and return still need confirmation.
 
 [Keep a route over protected pours](../evidence/native-surface-copy-001.json) · In development. Review the entire surface route and use **Save routed copy…** to choose a parent folder. The proposed tracks belong to the new project. The open board stays unchanged. The separate copy needs a flat project, complete connections, verified unchanged fills and no electrical errors. Boards with arbitrary pours and live application over planes remain outside this scope.

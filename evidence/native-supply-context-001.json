@@ -1,0 +1,37 @@
+{
+  "actual": "Source exercised by the installed Python on retained schematic, netlist and PCB. Time for one combined local reading, excluding launch, UI and native checks. No installed GUI claim.",
+  "controls": "337 offline checks, including different capacitor value, unconnected or reassigned return, changed pad or package identity, DNP, changed functions and moved geometry. The first synthetic board lacked its layer table. The reader held until the test included Edge.Cuts. Replayed the real task separately from modified controls.",
+  "limits": "No confirmation of return current, function or impedance. Unmarked drilled holes on the return, physical power and no-connect pins require separate review. Current PCB geometry can differ from saved layout.",
+  "observed": {
+    "board": "486bb0f76e77c3dc194c8f430d244ea55befdbfe30299626ac48b54bf610b3cd",
+    "brief": "U3 \u00b7 saved schematic at opening. From pad U3.9 \u00b7 tracing saved connections.\nU3 \u00b7 VSS \u00b7 no-connect \u00b7 +3V3 \u00b7 GND \u00b7 Net-(U3-VDDA)\nU3.9 VDDA \u00b7 FB1.1 \u2194 FB1.2 on +3V3 with U2.2 (power output)\n+3V3 \u00b7 declared output U2.2\nPower input marked unconnected. Check the required supply and return pins before use. (+4 in Details)\nCurrent PCB \u00b7 C12 has matching supply and return labels. See Details for return geometry.\nSee Details for pins and checks. Actual drive unverified.",
+    "changes": {
+      "fit": "See Details for pins and checks. Actual drive unverified.",
+      "hole": "Select a linked pad or name the schematic part directly, for example \u201cWhat powers U5?\u201d",
+      "motion": "See Details for pins and checks. Actual drive unverified.",
+      "pad_id": "See Details for pins and checks. Actual drive unverified.",
+      "return": "Select a linked pad or name the schematic part directly, for example \u201cWhat powers U5?\u201d",
+      "role": "See Details for pins and checks. Actual drive unverified.",
+      "source": "Select a linked pad or name the schematic part directly, for example \u201cWhat powers U5?\u201d",
+      "tie": "See Details for pins and checks. Actual drive unverified.",
+      "value": "See Details for pins and checks. Actual drive unverified."
+    },
+    "details": [
+      "U3.9, U3.8 and C12 \u00b7 four pad assignments match the saved sheet. 4 unnumbered holes on GND outside this comparison.",
+      "Current PCB geometry only. Other parts and connections unchecked.",
+      "PCB only \u00b7 U3.9 VDDA to C12.2 (100nF) \u00b7 4.005 mm between centres, 4.687 mm along 4 front segments.",
+      "Separate return pads marked no-connect \u00b7 U3.23, U3.35, U3.47. Check against the schematic.",
+      "U3.8 VSSA to C12.1 on GND \u00b7 5.392 mm between centres.",
+      "Stored F.Cu fill on GND covers 1.253 mm of 5.392 mm along that straight line. Refill before review.",
+      "One front capacitor candidate across these nets. Check population and the return connection. Gaps in this line do not establish an open circuit.",
+      "F.Cu endpoints to vias on GND \u00b7 U3.8 \u00b7 1.549 mm, C12.1 \u00b7 0.900 mm. Via centres 6.038 mm apart. Check fill and via contact in KiCad. Return path unverified.",
+      "Confirm the VDDA and VSSA pairing in the device pinout. These distances do not establish loop inductance or filtering."
+    ],
+    "export": "d035de0ba25c0583a58e7dc49e5adfd77340079002b8181b4416a92ff54f576c",
+    "seconds": 0.3626,
+    "sheet": "bab53db3fd016b8e6b455b669d0c77e8c18478be6bc41c4bbeee31355e0a72c0"
+  },
+  "remaining": "Pressure level 2 and load 20.43 blocked C++ controls. Native editor wording, deployment and measured in-pane workflow pending.",
+  "scope": "Select a power input on the motor controller in Inspect copper snapshot. Ask what powers this part. Cross-check one bypass candidate against the saved sheet and both PCB captures. No inference or editing.",
+  "source": "ef9a3740d4f192cf40964a8cd37a5a4c3348b419"
+}

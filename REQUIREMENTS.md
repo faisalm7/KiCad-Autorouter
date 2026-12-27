@@ -1,5 +1,7 @@
 # Requirements and release gates
 
+[Cross-editor power review](evidence/native-supply-context-001.json) · Keep reported outputs and flags distinct. Show a linked capacitor only on corroborated assignments and assembly fields. Recompute distances from current geometry. Retain unconnected returns and unnumbered holes. No edit or output permission follows from an inspection.
+
 [Poured boards](evidence/native-surface-copy-001.json) · Offer complete, checked surface routes only as separate copies. Recheck source, rules, selection, exact proposal, evidence and refill through publication. Preserve every existing track, hole, zone and unrelated edit. Qualify the saved output independently before claiming delivery.
 
 [Component dissipation](evidence/native-resistor-drop-001.json) · Require an explicit terminal drop, matched value, two passive contacts on distinct nets, a populated part and electrical checks. Reject ambiguous units, model overrides and implicit circuit solutions. A working limit is a user input. The program must not certify the fitted part.

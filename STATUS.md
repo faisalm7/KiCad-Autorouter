@@ -1,5 +1,7 @@
 # Current state
 
+[From supply pin to PCB](evidence/native-supply-context-001.json) · The local worker followed the motor controller’s U3.9 through FB1 to the declared output and compared C12 with the opening schematic. The [two drawn approaches to return vias](evidence/native-analog-return-001.json) stop at the drills. Three digital returns marked no-connect remain visible. Replayed data only. The earlier edition remains installed.
+
 [Power declarations](evidence/native-power-declarations-001.json) · Checked the saved motor controller and replayed two filter questions. Copperpath can point to the wire with a power flag and distinguish a declared output on the far side of a ferrite bead. Physical supplies remain unverified.
 
 [Save a route over protected pours](evidence/native-surface-copy-001.json) · In development. The copy decision matched 24 retained artifacts from a four-layer trial with five proposed segments, seven retained tracks and three retained vias. The native action and saved project still need fresh qualification. No live edit permission.
