@@ -1851,6 +1851,77 @@ def _erc_groups(report, counts, display, closure, focus, locations, related, *, 
     return result
 
 
+def _header_numbers(library):
+    count = r'(0[2-9]|1[0-9]|20)'
+    match = (re.fullmatch('Connector_Generic:Conn_01x'+count,library)
+             or re.fullmatch('Connector:Conn_01x'+count+'_(?:Pin|Socket)',library))
+    return [str(n+1) for n in range(int(match[1]))] if match else []
+
+
+def power_headers(sheet, root, netlist, links, saved_board):
+    """Group ERC contacts by header. Keep schematic nets distinct from saved pad labels."""
+    from . import signal_links as sl
+    if not 1 <= len(links) <= 16:
+        return ''
+    closure = sl.hierarchy._instance_index({sheet.name:root},sheet.name)
+    index, _, _, parts, pins = _drawing_assignments(sheet,closure,netlist)
+    rail_pins = {}
+    for name, ends in links.values():
+        if (not name or not name.isprintable() or len(name)>64 or not ends
+                or sorted(ends) != sorted(map(tuple,index['nets'][name]))):
+            return ''
+        for ref,n in ends:
+            if (ref,n) in rail_pins:
+                return ''
+            rail_pins[ref,n] = name
+
+    verify = _verified_roles(index,parts,pins,closure[0],verify_fit=True)
+    requested, contacts = {}, []
+    for ref in sorted({r for r,_ in rail_pins}):
+        numbers = _header_numbers(parts[ref][0])
+        if not numbers or not re.fullmatch(r'[A-Za-z]{1,6}[0-9]{1,6}',ref):
+            continue
+        expected = {n:('Pin_'+n,'passive') for n in numbers}
+        if verify(ref) != expected:
+            continue
+        requested[ref] = expected
+        for n in numbers:
+            if (ref,n) in rail_pins:
+                if pins[ref][n][0] != rail_pins[ref,n]:
+                    return ''
+                contacts.append((ref,n,rail_pins[ref,n]))
+    if not 1 <= len(contacts) <= 16:
+        return ''
+    labels = {}
+    if saved_board:
+        try:
+            board, = _linked_board(saved_board,index,parts,pins,closure[0],requested)
+            labels,_ = sl.saved_endpoint_labels(index,board,requested)
+        except (ValueError, LookupError, TypeError, AttributeError, RecursionError):
+            labels = {}
+    rows = []
+    differs = False
+    for ref,pin,net in contacts:
+        line = f'{ref}.{pin} · sheet “{net}”'
+        if labels:
+            saved = labels[ref][pin]
+            if saved and (not saved.isprintable() or len(saved)>64):
+                return ''
+            if saved != net:
+                differs = True
+                line += ' · check saved PCB ' + (f'“{saved}”' if saved else 'unassigned')
+            else:
+                line += ' · saved PCB label matches'
+        rows.append(line)
+    if differs:
+        rows.insert(0,'Resolve label differences before assuming the cable reaches the intended pins.')
+    elif not labels:
+        rows.append('Saved PCB labels unverified for these contacts.')
+    rows.append('Check external wiring against these pin numbers. A passive contact cannot confirm a source, '
+                'return, voltage or continuity. Other connector types and unsaved PCB edits are outside this check.')
+    return 'Generic headers on nets with missing power drive\n' + '\n'.join(rows)
+
+
 def _contact_links(index, parts, pins, trees, boards, plug, pairs, pages, targets):
     """Compare declared terminal pairs. A matching label alone never establishes a path."""
     from . import signal_links as sl
@@ -1891,13 +1962,9 @@ def _contact_links(index, parts, pins, trees, boards, plug, pairs, pages, target
         except (ValueError,LookupError,TypeError,AttributeError):
             return held(f'Check missing or repeated pins on {ref}.')
 
-    count = r'(0[2-9]|1[0-9]|20)'
-    library = parts.get(plug,('',))[0]
-    match = (re.fullmatch('Connector_Generic:Conn_01x'+count,library)
-             or re.fullmatch('Connector:Conn_01x'+count+'_(?:Pin|Socket)',library))
-    if not match:
+    numbers = _header_numbers(parts.get(plug,('',))[0])
+    if not numbers:
         return held(f'Check {plug}. Use a generic header with 2–20 numbered pins.')
-    numbers = [str(n+1) for n in range(int(match[1]))]
     checked = {plug:roles(plug)}
     if checked[plug]!={n:('Pin_'+n,'passive') for n in numbers}:
         return held(f'Check the pin types and unused contacts on {plug}.')

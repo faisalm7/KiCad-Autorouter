@@ -1751,9 +1751,19 @@ def sheet_diagnosis(sheet, captured, netlist, raw_erc, board_bytes=None, *, focu
         sections.append(f'Open schematic · {title}\n' + '\n'.join(rows))
         summaries.setdefault(title, rows[0])
     details = explain(assignment_notes, sections)
+    show_headers = False
     if not (focus or pair or drivers or load or conflict):
         from . import fabrication
         if not fabrication.ambiguous_power_names(erc):
+            if supply_links:
+                try:
+                    headers = wire_review.power_headers(sheet,root,netlist,supply_links,board_bytes)
+                except (ValueError, TypeError, LookupError, AttributeError, RecursionError):
+                    headers = ''
+                if headers and len((details+'\n\n'+headers).encode()) <= 24000:
+                    show_headers = True
+                    sections.append(headers)
+                    details = explain(assignment_notes,sections)
             try:
                 alerts = wire_review.marked_input_review(sheet,root,netlist,saved_board=board_bytes)
             except (ValueError, TypeError, LookupError, AttributeError, RecursionError):
@@ -1782,16 +1792,17 @@ def sheet_diagnosis(sheet, captured, netlist, raw_erc, board_bytes=None, *, focu
         advice += '\n' + '\n'.join(summaries.values())
         if show_tables:
             if 'Show findings' not in pin:
-                advice += '\nShow findings for the affected pins and package references.'
-        else:
+                advice += ('\nShow findings for header contacts and package references.' if show_headers else
+                           '\nShow findings for the affected pins and package references.')
+        elif (not supply_links or focus and not drivers) and 'Show findings' not in pin:
             advice += ' Choose Show findings for the open sheet.'
-        if not setting and not show_tables and board_bytes and board == _FULL_COMPARISON_HELD:
-            board = 'Full PCB comparison unavailable. Choose Show findings for pin checks.'
     if len(details.encode()) <= 24000 and any(row.startswith('Unloaded DC estimate') for row in sections if row):
         pin += '\nChoose Show findings for an unloaded DC estimate and its assumptions.'
     if supply_links and len(supply_links)==counts['error'] and (not focus or drivers) and not (pair or conflict or load or show_tables):
         if len(details.encode()) <= 24000:
-            advice += '\nShow findings to trace the affected pins.'
+            if 'Show findings' not in pin and 'Show findings' not in advice:
+                advice += ('\nShow findings for affected pins and header contacts.' if show_headers else
+                           '\nShow findings to trace the affected pins.')
         else:
             terminals = None
     if 0 < len(supply_links) < counts['error'] and not (application or conflict or show_tables):

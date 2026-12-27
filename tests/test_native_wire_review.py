@@ -991,6 +991,41 @@ class RootSignals(unittest.TestCase):
                           f'(instances(project "Test"(path "/{uid(1)}"(reference "J{n}")(unit 1)))))'
                           for n,pos in enumerate(['0 1','4 1','2 0','2 4'],1)) + ')')
 
+    def test_reported_power_headers_need_independent_pin_and_saved_assignment_evidence(self):
+        from unittest.mock import patch
+        from experiments.native_editor_v1 import signal_links as links
+        refs = {'J2': ('Connector_Generic:Conn_01x02','x',uid(7)),
+                'J5': ('Connector:Conn_01x02_Pin','x',uid(8))}
+        pins = {r:{'1':(a,'Pin_1','passive'),'2':(b,'Pin_2','passive')}
+                for r,a,b in [('J2','IN','RTN1'),('J5','OUT','RTN2')]}
+        index = {'nets':{v[0]:[[r,n]] for r,items in pins.items() for n,v in items.items()}}
+        faults = {uid(i):(name,[tuple(group[0])]) for i,(name,group) in enumerate(index['nets'].items(),20)}
+        saved = {'J2':{'1':'IN','2':'RTN1'}, 'J5':{'1':'OUT','2':'RTN1'}}
+        def ask(board=b'example'):
+            with patch.object(links.hierarchy,'_instance_index',return_value=({},None)), \
+                    patch.object(review,'_drawing_assignments',return_value=(index,{}, {},refs,pins)), \
+                    patch.object(review,'_verified_roles',return_value=lambda ref:{k:v[1:] for k,v in pins[ref].items()}), \
+                    patch.object(review,'_linked_board',return_value=[{}]), \
+                    patch.object(links,'saved_endpoint_labels',return_value=(saved,{})):
+                return review.power_headers(Path('Test.kicad_sch'),[],b'export',faults,board)
+        self.assertIn('J2.1 · sheet “IN” · saved PCB label matches',ask())
+        self.assertIn('J5.2 · sheet “RTN2” · check saved PCB “RTN1”',ask())
+        self.assertIn('passive contact cannot confirm',ask())
+        self.assertIn('unverified',ask(None))
+        self.assertNotIn('label matches',ask(None))
+        saved['J5']['2']=''
+        self.assertIn('unassigned',ask())
+        saved['J5']['2']='unsafe\nlabel'
+        self.assertEqual(ask(),'')
+        pins['J5']['1']=('OUT','Pin_1','passive+no_connect')
+        self.assertNotIn('J5.',ask())
+        self.assertIn('J2.1',ask())
+        refs['J2']=('Connector_Generic:Conn_01x03','x',uid(7))
+        self.assertEqual(ask(),'')
+        refs['J2']=('Connector_Generic:Conn_01x02','x',uid(7))
+        index['nets']['IN'].append(['R2','1'])
+        self.assertEqual(ask(),'')
+
     def test_renamed_power_marker_needs_both_wire_and_exported_pin_map(self):
         staged=Path('/case/Test.kicad_sch')
         base=self.flat().replace('(label "SIG"(at 0 1 0)(uuid "'+uid(4)+'"))','')
