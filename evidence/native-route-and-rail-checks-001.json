@@ -1,0 +1,168 @@
+{
+  "agentpad": {
+    "R3": {
+      "metrics": {
+        "cost_nano_usd": 0,
+        "request_count": 0,
+        "transport": "local"
+      },
+      "seconds": 0.9856362090213224,
+      "summary": "Over limit \u00b7 planar difference \u2248 1.146 mm \u00b7 limit 0.1 mm\nR3 \u00b7 33.165 mm     R4 \u00b7 32.018 mm\nDrawn tracks only. Excludes component interiors and vertical travel. Timing unverified. Off-centre ends in Details.\nDifference including layer travel \u2248 1.146 mm. Planar check unchanged.\nLargest difference on the U5 side \u00b7 1.749 mm. Opposing differences partially or fully cancel in the totals."
+    },
+    "R30": {
+      "metrics": {
+        "cost_nano_usd": 0,
+        "request_count": 0,
+        "transport": "local"
+      },
+      "seconds": 1.071872375003295,
+      "summary": "Over limit \u00b7 planar difference \u2248 2.363 mm \u00b7 limit 0.1 mm\nR30 \u00b7 66.717 mm     R31 \u00b7 69.080 mm\nDrawn tracks only. Excludes component interiors and vertical travel. Timing unverified.\nDifference including layer travel \u2248 5.535 mm. Planar check unchanged.\nLargest difference on the TP1 side \u00b7 2.515 mm. Opposing differences partially or fully cancel in the totals."
+    }
+  },
+  "agentpad_scope": "Controlled selected segment. A 0.1 mm exercise limit, no timing claim.",
+  "bridge": {
+    "active_findings": 0,
+    "after_opens": 0,
+    "before_opens": 1,
+    "ignored": {
+      "drc": [
+        "track_not_centered_on_via",
+        "tuning_profile_track_geometries"
+      ],
+      "erc": [
+        "single_global_label",
+        "four_way_junction",
+        "simulation_model_issue",
+        "footprint_filter"
+      ]
+    },
+    "output": {
+      "Breakout.kicad_pcb": "cc0b1e476fc38b0d6b7e11df9b5c371428d304206e83c96587f4e16cc3b5cf06",
+      "Breakout.kicad_pro": "51881811f8675ba8f5edddd3db8002fdc4007f948bf7c2a8b2b9365cdb762233",
+      "Breakout.kicad_sch": "6bed43b6715225e5bdba8a044be4788435ae9b308919764816609429a2796292"
+    },
+    "reader": "f1a43671f77e12018f4086632ae41b5460235389ae242c83f94fadb3c4b757f9",
+    "result": {
+      "seconds": 7.220457750023343,
+      "sha": "81f776f9f13766f21de2b9b7642413d7afaa0d76ad362933b662d01edf5cdf83"
+    },
+    "scope": "Owned exercise. The scope text miscounts three old segments. Actual source and reader show four preserved /RETURN tracks plus two original vias. Only /LINE gained copper, including two through vias of 0.8 mm diameter with 0.4 mm holes. Separate output, no application.",
+    "source": {
+      "Breakout.kicad_pcb": "ede7976615d3b173fd457925dd1054287076fc9736419e4985c6dae980cbfaec",
+      "Breakout.kicad_pro": "51881811f8675ba8f5edddd3db8002fdc4007f948bf7c2a8b2b9365cdb762233",
+      "Breakout.kicad_sch": "6bed43b6715225e5bdba8a044be4788435ae9b308919764816609429a2796292"
+    },
+    "stock_paths": {
+      "/LINE": {
+        "mm": 20.497056274847715,
+        "pads": [
+          "R1.1",
+          "R2.1"
+        ],
+        "tracks": 11,
+        "via": 2
+      },
+      "/RETURN": {
+        "mm": 27.824264068711926,
+        "pads": [
+          "R1.2",
+          "R2.2"
+        ],
+        "tracks": 4,
+        "via": 2
+      }
+    }
+  },
+  "checkout": "f5855ea2cddcaec8e426fd17124eb9e01e2e4a52",
+  "easyISO": {
+    "pin": "c3cd86df9f6ac8cc3939cc120d057f7aee1405f28ea87a9dfd593e43cb85d6f4",
+    "placement": "Separate four-part exercise stopped on missing field metadata in the controlled fixture. Real export field, stamped reference and pin checks prepared for a corrected stock read.",
+    "seconds": 2.8034157910151407,
+    "summary": "J2 and J5 \u00b7 4 of 4 pin assignments differ. No shared net. Choose Show findings for parts on both sides.\nSaved PCB \u00b7 each header matches its own schematic pin labels. 23 linked pads match. Unverified: J3, J4. Shown links only. Continuity unchecked.\n4 errors \u00b7 5 warnings \u00b7 0 exclusions \u00b7 4 ERC checks disabled in project"
+  },
+  "extension": {
+    "added_segments": 11,
+    "drc_disabled": [
+      "track_not_centered_on_via",
+      "tuning_profile_track_geometries"
+    ],
+    "envelopes_nm": {
+      "R3": [
+        36495000,
+        23000000,
+        39505000,
+        24510000
+      ],
+      "R4": [
+        39990000,
+        23000000,
+        43000000,
+        24510000
+      ]
+    },
+    "erc_disabled": [
+      "single_global_label",
+      "four_way_junction",
+      "simulation_model_issue",
+      "footprint_filter"
+    ],
+    "new_pair_mm": 1.845,
+    "original": "6dfcc2ee5f9ab82a07c9945302402a7de60ed65e2727fd8cde0bcbfb7397e0ed",
+    "proposed_mm": [
+      26.592914139223986,
+      25.30711290863293
+    ],
+    "routing": {
+      "drc": "80656a8ce2fe3de436ad726be3dd4b10012c01f2edf5a50fe1a6e8a7876125f1",
+      "erc": "99c8457c9a807773ed1d164b101c3313d36d2ebe526ccb183cf425880a097d81",
+      "opens": 0,
+      "seconds": 10.049166290991707,
+      "sha": "b262c21b12442a7e7572701ebf66a52d8edead19e5c147276867580759634327"
+    },
+    "scope": "0aabcd77de0b8199aee6d41963315cc24e77267b52f38e8f9651f6df3fcbdb90",
+    "stock": {
+      "drc": "a4857cd7588375847900c058b00d72582191af7125d44258a825e74a5c257c82",
+      "erc": "9e91cecc6888e75130ec0a957b2bb0fa3ea991f3e56ccba1dc372fd5fea8f6c7",
+      "opens": 3,
+      "seconds": 14.923499625001568,
+      "sha": "25f656bed162e1b6d95f0309f8324f7b091f5c364bab886ff75ade8b4d08cd27"
+    }
+  },
+  "extension_scope": "Separate owned series extension. Three opens closed with 11 additional segments. All 12 old segments and three vias preserved. Lengths before and after are candidate comparisons, not a reference designer.",
+  "motor_controller": [
+    {
+      "pin": "8abe928b363bad5b9940ad964d4ee9c27bcea2ccfe285fa25da46bc039f014b6",
+      "report": "7aaef666e4dffacd497bebe68ab4771c5505bffd4298b095c012bdd25b9da7c0",
+      "seconds": 3.0631025829934515,
+      "summary": "U3 \u00b7 VSS \u00b7 no-connect. Power input marked unconnected. Check the required supply and return pins before use.\nU3 \u00b7 one no-connect mark, 3 different saved PCB net labels.\nOpen sheet and saved pad labels only \u00b7 check the missing project name on L1. Unsaved PCB edits excluded.\n0 errors \u00b7 286 warnings \u00b7 0 exclusions \u00b7 4 ERC checks disabled in project\nPin VSS not connected to ground net \u2014 Symbol U3 Pin 23 [VSS, Power input, Line]\nFull saved PCB comparison unavailable."
+    },
+    {
+      "pin": "c0b9413c5ef1d24109eb30277daf42bdf992e0b767a56f3b3c57d6dc668ca902",
+      "seconds": 3.6692567079735454,
+      "summary": "U5 \u00b7 8 pins\nR7 \u00b7 120 \u03a9 between CANH and CANL only if J4.2 and J4.1 are bridged.\nU5 \u00b7 saved PCB labels match on 7 pads. Skipped 1 no-connect pin. Continuity unchecked.\nOpen sheet and saved pad labels only \u00b7 check the missing project name on L1. Unsaved PCB edits excluded.\n0 errors \u00b7 286 warnings \u00b7 0 exclusions \u00b7 4 ERC checks disabled in project\nPin VSS not connected to ground net \u2014 Symbol U3 Pin 23 [VSS, Power input, Line]\nFull saved PCB comparison unavailable."
+    }
+  ],
+  "pedal": {
+    "available": 4,
+    "hold": "U2 uses +5V and U6 uses +5V_exp for V+. Check each supply separately.",
+    "minimax_mm": 2.4451278085204393,
+    "pairs": 12,
+    "report": {
+      "rows": [
+        "Exact PCB text \u201c100NF\u201d only. No capacitance inferred from this marking.",
+        "V+ to V- as requested. V- need not be ground. Verify the intended rails and pin roles.",
+        "+5V to GND \u00b7 4 eligible front capacitor markings. Board geometry only. No assigned function, fitted value, routed path or electrical performance verified.",
+        "One possible pairing \u00b7 smallest worst span for this coverage 2.445128 mm. Distances are between supply pad centres, rounded to the nearest nm.",
+        "U3.8 to C39.1 \u00b7 2.445128 mm",
+        "U2.8 to C31.1 \u00b7 2.078277 mm",
+        "Check schematic grouping, return paths and the device requirements before moving parts. Nothing changed."
+      ],
+      "seconds": 0.0610621249943506,
+      "title": "U2, U3 \u00b7 2 of 2 V+ pins can pair with distinct marked 100NF parts within 4 mm."
+    },
+    "request": "Check one marked 100NF per V+ pin on U2 and U3 to V- within 4 mm",
+    "source": "f58deed5cb9b02ec5e05e1aa9f59656678986ab5a9a2ae1c3069ab1b77a0aaa6"
+  },
+  "pedal_scope": "Source geometry, explicitly requested printed text only. Exhaustive independent check of 12 possible assignments. Different power nets refused. No change or recommendation to move parts.",
+  "scope": "Source workers using the installed Python runtime and KiCad 10.0.8 for CAD reads. Controlled inputs. No GUI adoption, live inference, human quality or electrical verification. Times are isolated worker durations."
+}

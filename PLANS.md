@@ -17,11 +17,13 @@ The checked indicator repair and full preview framing passed. The first sensor s
    Verify [zone guidance](evidence/native-routing-guidance-001.json) with an unknown pad count, a filled rear zone, and a selected-net request. Require explicit scope and preview-only behavior.
 2. **Understand a real circuit.** In an unchanged project open a power question, locate an unresolved or open connection, compare the PCB assignment and revise the question. Separate observations from inferred function. Confirm the same selection and project after a sheet switch.
 
+   Verify [one-to-one group assignment](evidence/native-route-and-rail-checks-001.json) in the PCB pane with shared and distinct rails. Require the distinction between printed text and capacitance.
+
    Confirm [unlike headers](evidence/native-header-widths-001.json) in Check sheet. J2 and J4 must show CANL and R7, retain the warnings and focus a changed pad before other navigation.
 
    In first review use the [paired pin targets](evidence/native-first-exchange-001.json) on a disposable board. Require both saved labels and pad selections, retain all unrelated supply findings and invalidate after any revision.
 
-   Recheck [two disjoint ports](evidence/native-port-domains-001.json) using native export on easyISO. Confirm the [linked pad comparison](evidence/native-linked-ports-001.json), two held sockets and navigation to changed endpoints. Keep the separate board comparison distinct from electrical verification.
+   Check [two disjoint ports](evidence/native-port-domains-001.json) in the editor after native export passed on easyISO. Confirm the [linked pad comparison](evidence/native-linked-ports-001.json), two held sockets and navigation to changed endpoints. Keep the separate board comparison distinct from electrical verification.
 
    Check [Trace a pin](evidence/native-pin-followup-001.json) on a current part. Cancel and preserve the draft. Change selection while the picker is open and require refusal. Select one pin in an unchanged session and confirm its circuit and warnings.
 
@@ -34,7 +36,7 @@ The checked indicator repair and full preview framing passed. The first sensor s
    Include a [mixed electrical report](evidence/native-erc-tracing-001.json). Verify the pane keeps every finding, focuses the intended pin and returns to the same draft after navigation.
 3. **Carry a change to the board.** Review an explicit schematic change, identify [a mismatched assembly setting](evidence/native-early-assembly-001.json), check pending transfer, constrain the physical proposal, confirm or cancel it, then measure the delivered copper and review independent output. Require stale-context refusal, Undo, Redo and unchanged unrelated work. Installation, human review, Windows and electrical qualification remain separate.
 
-   Validate [drill windows](evidence/native-local-drill-window-001.json) on the owned two-layer layout. Verify both holes and actual contacts in KiCad. Preserve all four tracks and both existing vias, then check approval, cancellation and native Undo.
+   Use the independently read [drill windows](evidence/native-local-drill-window-001.json) in the PCB editor. Preserve all four tracks and both existing vias, then check approval, cancellation and native Undo.
 
    Test [one shared distance](evidence/native-group-intent-001.json) in the installed placement and measurement panes. Require the same two numeric limits, review before adoption and no edit from measurement.
 

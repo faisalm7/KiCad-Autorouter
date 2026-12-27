@@ -1,8 +1,10 @@
 # Current state
 
+[Routing and circuit checks](evidence/native-route-and-rail-checks-001.json) · KiCad independently traced the two-hole bridge on the separate copy. The series extension also closed its three opens. EasyISO retains four power errors and two unverified connectors. Shared-rail geometry now checks distinct parts across devices. Source workers only.
+
 [Early routing limits](evidence/native-board-capacity-001.json) · Local questions now identified 396 items on Ethernet PMOD and 195 on the DAC board. Both exceed the native pour preview limit. Controlled editor context, no routing or installation claim.
 
-[Local drill obstructions](evidence/native-local-drill-window-001.json) · Two formerly blocked geometric controls now yield explicit bridge paths. Original four-layer solution unchanged. KiCad validation and installed approval still pending.
+[Local drill obstructions](evidence/native-local-drill-window-001.json) · Two formerly blocked geometric controls now yield explicit bridge paths. Original four-layer solution unchanged. The later KiCad readback covers the two-layer case. Installed approval is pending.
 
 [Different connector sizes](evidence/native-header-widths-001.json) · The motor-controller replay showed the direct CANL net and the separate nets across R7. An altered pad became the navigation target. Full ERC retained. Native pane verification pending.
 
