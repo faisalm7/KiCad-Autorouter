@@ -1,5 +1,7 @@
 # Current state
 
+[Opening a matching pin](evidence/native-symbol-lookup-001.json) · Controlled pad comparison and focus took 0.55–0.62 s instead of 1.35–1.38 s on the saved filter. Same comparison and pin identity. Fresh KiCad and installed timing are outstanding.
+
 [Carry a pin across editors](evidence/native-pad-conversation-handoff-001.json) · Controlled local inspection of the saved filter linked U2.8 to the declared regulator output and U2.6 to U2.7. No output was identified on GND. The new native editor modules still need compilation and an installed walkthrough.
 
 [PCB pad to schematic section](evidence/native-stock-section-focus-001.json) · Controlled worker and supervisor replay resolved all eight U2 pads, including GND on section C. A changed sheet, capture, report, reassigned section or cancelled job stopped opening. Edition 246 is unchanged. The new canvas path has not been run.

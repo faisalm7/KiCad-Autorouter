@@ -1,0 +1,29 @@
+{
+  "base": "197264f850b33bbd332f1bea9c8cd8832221bd95",
+  "change": "Stream the stock library structure. Keep direct declaration uniqueness, the full input hash, syntax and nesting checks. No reuse between jobs.",
+  "comparison_and_focus_sha256": "82cf39a9f6cb44cfbf325fad419cd3ff138cd0b3ac46b21633cac277a8fd454e",
+  "controls": {
+    "bundled": 284,
+    "mutation": "Python 3.11 seed 20261227. Insert a delimiter or character and remove 0 to 2 bytes around it in a two-symbol library with a nested drawing, quoted string and comment. Compare rejection or exact top-level name counts.",
+    "reader_comparison": {
+      "accepted": 4676,
+      "rejected": 5324,
+      "same": 10000
+    }
+  },
+  "method": "Bundled WorkerPython. Existing 421 U2.4 test. Temporary owned copy after setup, controlled native execution using retained reports, supervisor resolves focus. Neither signing, fresh KiCad execution nor interactive timing. No inference.",
+  "pending": "Native execution, package installation and user-perceived latency. No speed claim for design checks or routing.",
+  "profile": "One instrumented call. 4.213 of 4.699 seconds in shipped_library_files. Stock symbol membership previously needed a complete tree for each referenced library. Timing comparisons below exclude profiling.",
+  "scope": "Profile U2.4 compare through authorized handoff in two controlled jobs per condition using the prior pinned KiCad reports, without signing/native launch. Keep change only if it materially shortens both calls with identical report and focus plus stale and malformed input refusals. No global cache, no change to source or library proof.",
+  "seconds": {
+    "changed": [
+      0.624,
+      0.5534
+    ],
+    "prior": [
+      1.3525,
+      1.3781
+    ]
+  },
+  "source": "6deecc5e1f749d82ba932b2218135b2dc348d34d"
+}
