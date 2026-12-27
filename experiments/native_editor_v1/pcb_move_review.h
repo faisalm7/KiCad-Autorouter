@@ -753,6 +753,14 @@ inline std::vector<SCHEMATIC_PEER_PIN> SheetPinLocations( const nlohmann::json& 
 
 // Only a successful, explicit canvas location can change the subject.
 // Keep the original check and the actual KiCad selection independent.
+inline std::string CheckedTerminalQuestion( const std::string& reference, const std::string& number )
+{
+    const auto terminal = reference + "." + number;
+    if( reference.empty() || number.empty() || reference.find( '.' ) != std::string::npos
+        || SheetDriverQuery( "What drives " + terminal + "?" ) != terminal ) return {};
+    return std::string( SHEET_CHECK ) + " " + terminal;
+}
+
 inline std::string ShownPinContext( const nlohmann::json& review,
                                     const std::vector<SCHEMATIC_PEER_PIN>& offered,
                                     const SCHEMATIC_PEER_PIN& shown )
@@ -760,9 +768,7 @@ inline std::string ShownPinContext( const nlohmann::json& review,
     if( SheetPinLocations( review ) != offered
         || std::find( offered.begin(), offered.end(), shown ) == offered.end() )
         throw std::runtime_error( "the displayed pin changed" );
-    const auto terminal = shown.reference + "." + shown.number;
-    if( SheetDriverQuery( "What drives " + terminal + "?" ) != terminal ) return {};
-    return std::string( SHEET_CHECK ) + " " + terminal;
+    return CheckedTerminalQuestion( shown.reference, shown.number );
 }
 
 struct POWER_SYMBOL_CHOICE
@@ -1976,13 +1982,37 @@ public:
             StartAssistant( true, nullptr, {}, true, displayedPad );
     }
 
-    void OpenedSavedSchematic( const wxString& reference )
+    void OpenedSavedSchematic( const wxString& reference, std::function<std::string()> readPin )
     {
         const auto turn = m_thread->Append( wxS( "Show component on saved schematic" ), m_context );
+        wxString hint;
+        // The parent PCB supplied a terminal, never an answer, a prompt
+        // or editing authority. Bind it to this editor's own initial state.
+        if( !reference.empty() && IsSchematic() && readPin )
+        {
+            try
+            {
+                const auto subject = readPin();
+                if( !subject.empty() )
+                {
+                    const auto fresh = m_capture( SHEET_CHECK );
+                    if( fresh && fresh->refusal.empty() && fresh->schematicInspectionOnly )
+                    {
+                        m_lastSheet = AssistantIdentity( fresh->revision, "schematic.electrical.inspect", "" );
+                        m_sheetQuestion = subject;
+                        m_openedPin = std::move( readPin );
+                        m_electricalTurn = turn;
+                        hint = wxS( "\nAsk “What drives it?” to check " ) + wxString::FromUTF8( LastSheetPin( subject ) )
+                               + wxS( " on this sheet." );
+                    }
+                }
+            }
+            catch( const std::exception& ) {} // The named symbol is still useful without a follow-up.
+        }
         m_thread->Reply( turn, reference.empty() ? wxS( "Component could not be located" )
                                                 : reference + wxS( " on the saved schematic" ),
                          reference.empty() ? wxS( "Return to the PCB and check the selected pad against the current saved sheet." )
-                              : wxS( "The component is highlighted in this separate working copy. Your PCB and its unsaved changes are still open." ) );
+                              : wxString( wxS( "This is a separate working copy. Your PCB and unsaved changes remain open." ) ) + hint );
         m_turn = turn;
     }
 
@@ -4537,6 +4567,7 @@ private:
 
     void RetireResistorReading()
     {
+        m_openedPin = {};
         m_shownSheetPin.reset();
         if( m_electricalTurn )
         {
@@ -5663,6 +5694,12 @@ private:
                 if( !m_thread->IsLatest( m_electricalTurn ) || m_turn != m_electricalTurn || m_lastSheet.is_null() )
                 {
                     ShowEntryNotice( wxS( "Name the part and pin again, for example “What drives U1 pin 3?”" ) );
+                    return;
+                }
+                if( m_openedPin && m_openedPin() != m_sheetQuestion )
+                {
+                    RetireResistorReading();
+                    ShowEntryNotice( wxS( "The saved pin or project changed. Name the pin on this sheet or compare the pad again." ) );
                     return;
                 }
                 if( m_shownSheetPin )
@@ -6870,6 +6907,7 @@ private:
     };
     std::optional<RESISTOR_READING> m_resistorReading;
     std::optional<SCHEMATIC_PEER_PIN> m_shownSheetPin;
+    std::function<std::string()> m_openedPin;
     std::vector<SCHEMATIC_PEER_PIN> m_peerLocations;
     std::vector<std::pair<std::filesystem::path, std::string>> m_peerReceipts;
     CONVERSATION_VIEW::ID m_checkedIndicatorTurn = 0;

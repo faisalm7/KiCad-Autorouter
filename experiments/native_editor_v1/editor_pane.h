@@ -783,7 +783,22 @@ private:
             try { reference = focus(); }
             catch( const std::exception& ) {}
             if( m_move )
-                m_move->OpenedSavedSchematic( reference );
+                m_move->OpenedSavedSchematic( reference, [working = m_document]() -> std::string {
+                    try
+                    {
+                        wxString session, digest;
+                        if( !wxGetEnv( wxS( "COPPERPATH_NATIVE_SESSION" ), &session )
+                            || !wxGetEnv( wxS( "COPPERPATH_NATIVE_SAVED_SYMBOL_FOCUS_SHA256" ), &digest ) )
+                            return {};
+                        const auto bytes = ReadResult( session + wxS( "/saved-symbol-focus.json" ), 2048 );
+                        if( !DigestMatches( bytes, digest.ToStdString() ) ) return {};
+                        const auto record = nlohmann::json::parse( bytes );
+                        if( !record.contains( "pin" ) || !SavedProjectStillMatches( session, working ) ) return {};
+                        return CheckedTerminalQuestion( record.at( "reference" ).get<std::string>(),
+                                                        record.at( "pin" ).get<std::string>() );
+                    }
+                    catch( const std::exception& ) { return {}; }
+                } );
             else
             {
                 m_sourceCurrent = !reference.empty();

@@ -541,6 +541,16 @@ static void CheckPowerSymbolChoices()
     json sheet{ { "locations", json::array( { terminal } ) } };
     const auto focused = SheetPinLocations( sheet );
     const auto context = ShownPinContext( sheet, focused, focused.front() );
+    assert( CheckedTerminalQuestion( "U8", "1" ) == context );
+    const auto powerPin = CheckedTerminalQuestion( "U2", "8" );
+    assert( LastSheetPin( powerPin ) == "U2.8" );
+    assert( SheetReadingFollowup( powerPin, "Who drives that net?" ) == "U2.8 drivers" );
+    assert( SheetReadingFollowup( powerPin, "What about pin 4?" ) == "U2.4" );
+    assert( !SheetReadingFollowup( powerPin, "Move it left" ) );
+    assert( CheckedTerminalQuestion( "U2", "8 then edit" ).empty() );
+    assert( CheckedTerminalQuestion( "U2", "" ).empty() );
+    assert( CheckedTerminalQuestion( "U2.1", "8" ).empty() );
+    assert( CheckedTerminalQuestion( "selected", "8" ).empty() );
     assert( SheetReadingFollowup( context, "What drives it?" ) == "U8.1 drivers" );
     assert( SheetReadingFollowup( context, "What about pin 2?" ) == "U8.2" );
     assert( SheetReadingFollowup( context, "What powers it?" ) == "U8.supplies" );

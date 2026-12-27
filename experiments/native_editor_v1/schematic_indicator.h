@@ -805,7 +805,9 @@ inline wxString FocusSavedSchematicSymbol( SCH_EDIT_FRAME& frame )
     const auto target = json::parse( bytes );
     const fs::path sheet( root.document.ToStdString( wxConvUTF8 ) );
     const bool split = !project && target.contains( "section" );
-    if( !target.is_object() || target.size() != ( project ? 8u : split ? 11u : 7u ) || target.at( "sheet" ) != sheet.filename().string()
+    const bool pad = !project && target.contains( "pin" );
+    if( !target.is_object() || target.size() != ( project ? 8u : split ? 11u : pad ? 8u : 7u )
+        || target.at( "sheet" ) != sheet.filename().string()
         || target.at( "root_uuid" ) != root.sheet->m_Uuid.AsStdString()
         || !CanonicalPcbId( target.at( "symbol_uuid" ).get<std::string>() )
         || !DigestMatches( ReadResult( root.document, 512 * 1024 ), target.at( "sheet_sha256" ).get<std::string>() ) )
@@ -869,6 +871,15 @@ inline wxString FocusSavedSchematicSymbol( SCH_EDIT_FRAME& frame )
         found = symbol;
     }
     if( !found || ( split && sections.size() != target.at( "sections" ).get<size_t>() ) ) return {};
+    if( pad && !split )
+    {
+        const auto pins = found->GetPins( &path );
+        const auto& number = target.at( "pin" ).get_ref<const std::string&>();
+        if( found->GetUnitCount() != 1 || number.empty()
+            || std::count_if( pins.begin(), pins.end(), [&]( const SCH_PIN* p ){
+                return p && p->GetParentSymbol() == found && p->GetNumber().ToStdString( wxConvUTF8 ) == number;
+            } ) != 1 ) return {};
+    }
     frame.FocusOnItem( found, !project && !split );
     if( project || split )
     {
@@ -890,7 +901,7 @@ inline wxString FocusSavedSchematicSymbol( SCH_EDIT_FRAME& frame )
         || ( project && !ProjectSourceViewStillMatches( session, root.document ) )
         || ( split && !SavedProjectStillMatches( session, root.document ) ) ) return {};
     auto reference = found->GetRef( &path, project || split );
-    if( split ) reference += wxS( " · pin " ) + wxString::FromUTF8( target.at( "pin" ).get<std::string>() );
+    if( pad ) reference += wxS( " · pin " ) + wxString::FromUTF8( target.at( "pin" ).get<std::string>() );
     if( project ) reference += wxString::Format( wxS( " (unit %d)" ), unit );
     return reference;
 }

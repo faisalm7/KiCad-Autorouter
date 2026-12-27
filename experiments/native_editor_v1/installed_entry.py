@@ -752,13 +752,17 @@ def _pad_sheet_focus(session, board, source, checked, *, integrity_only=False, e
         raise ValueError('The selected pad and saved schematic symbol no longer have the same checked identities.')
     focus = dict(sheet=sheet.name, sheet_sha256=pins[sheet.name], root_uuid=root, symbol_uuid=symbol,
                  reference=ref, value=comparison['schematic']['value'], lib_id=part['lib_id'])
+    # A differing pad can still open its symbol for manual comparison. Do
+    # not make it an implicit subject shared between the two editors.
+    if comparison['pcb'] == comparison['schematic']:
+        focus['pin'] = comparison['number']
     if section is not None:
         pin, = (item for item in transfer.sx.children(placed[0], 'pin')
                 if transfer.sx.unquote(item[1]) == comparison['number'])
         pin_id = transfer.single(pin, 'uuid')
         if not _canonical_id(pin_id) or pin_id in (root, symbol):
             raise ValueError('The selected schematic pin needs a distinct saved identity.')
-        focus.update(section=section, sections=len(part['units']), pin=comparison['number'], pin_uuid=pin_id)
+        focus.update(section=section, sections=len(part['units']), pin_uuid=pin_id)
     return focus
 
 
