@@ -223,8 +223,9 @@ class OpenConnectionLocations(unittest.TestCase):
         unresolved = deepcopy(self.row)
         unresolved['items'][1]['uuid'] = str(UUID(int=24))
         raw = json.dumps(dict(unconnected_items=[self.row,excluded,unresolved])).encode()
-        summary = fabrication.connection_summary(self.board, raw, dict(blocking=1,warnings=4,exclusions=1,
+        summary, matched = fabrication.connection_summary(self.board, raw, dict(blocking=1,warnings=4,exclusions=1,
                                                   ignored_checks=[{},{}]), None)
+        self.assertFalse(matched)
         self.assertIn(self.location['label'], summary)
         self.assertNotIn('F.Cu track',summary)
         self.assertIn('pad count is unavailable',summary)

@@ -1057,23 +1057,30 @@ def _run(job, config, document, lane, worker_python, *, stock_cli):
                 # KiCad cannot return the pad groups if a zone already
                 # blocked capture. An unknown count is never a finished board.
                 count = work['open_pad_connections']
+                connection_note = None
+                def project_advice():
+                    from . import footprint_transfer
+                    inputs = saved_inputs()
+                    sheet = document.with_suffix('.kicad_sch')
+                    warning = (footprint_transfer.link_advice(tree, sheet, inputs.get(sheet.name, b''),
+                                                             confirmed_only=route) if link_check else '')
+                    return inputs, warning
+
                 if (inspect and readiness and not project_outputs and not net_reader
                         and work['footprint_mode'] in ('available','unavailable')
                         and context['object_counts']['footprints'] and native_action.remaining_connections_question(message)):
-                    from . import fabrication, footprint_transfer
+                    from . import fabrication
                     if stock_cli is None:
                         raise native_action.SelectionRefusal('Open the Design Rules Checker in KiCad to inspect missing connections.')
                     with resources.review_lane(job, lane, lambda: resources.measure(job)):
-                        inputs = saved_inputs()
-                        note = fabrication.inspect_connections(job, inputs, document.name, captured, stock_cli,
-                                                              current, evidence_pins, count)
-                        warning = footprint_transfer.link_advice(
-                            tree, document.with_suffix('.kicad_sch'), inputs.get(document.stem+'.kicad_sch', b''),
-                            confirmed_only=False) if link_check else ''
-                    step = dict(status='answered', summary=note + ('\n' + warning if warning else ''),
-                                parameters={}, command=None)
-                    return publish(dict(result, provider='local', board_step=step,
-                                        metrics=dict(request_count=0,cost_nano_usd=0,transport='local')))
+                        inputs, warning = project_advice()
+                        note, matched = fabrication.inspect_connections(
+                            job, inputs, document.name, captured, stock_cli, current, evidence_pins, count)
+                    # Follow the same local navigation checks as a board status
+                    # question, without deriving any command from display text.
+                    step = dict(status='answered', summary=note, parameters={}, command=None)
+                    guide = guide and matched
+                    connection_note = note
                 unavailable = (count is None and work['footprint_mode'] in ('available','unavailable')
                                and (guide or (step['status'] == 'unsupported' and task is not None
                                               and task.get('operation') in (native_intent.AUTO_ROUTE, native_intent.GAP))))
@@ -1082,17 +1089,17 @@ def _run(job, config, document, lane, worker_python, *, stock_cli):
                     # own the request, constraints, preview and approval.
                     step['next_review'] = work['footprint_mode']
                 if route or unavailable or (link_check and inspect):
-                    from . import footprint_transfer, pcb_multi_route
-                    inputs = saved_inputs()
-                    warning = ''
-                    if link_check:
-                        sheet = document.with_suffix('.kicad_sch')
-                        warning = footprint_transfer.link_advice(tree, sheet, inputs.get(sheet.name, b''),
-                                                                 confirmed_only=route)
+                    from . import pcb_multi_route
+                    if connection_note is None:
+                        inputs, warning = project_advice()
+                    prefix = ''
+                    if guide:
+                        prefix = (connection_note + '\n' if connection_note else native_intent.board_step(
+                            context, {'operation':native_intent.BOARD_WORK})['summary'] + ' ')
                     if warning and route:
                         step = dict(status='clarification',summary=warning,parameters={},command=None)
                     elif warning:
-                        step['summary'] = warning
+                        step['summary'] = (connection_note + '\n' if connection_note else '') + warning
                     elif route or unavailable or (guide and count):
                         limit = pcb_multi_route.routing_capacity_hold(
                             tree, step['command'], custom_rules=document.with_suffix('.kicad_dru').name in inputs,
@@ -1105,16 +1112,16 @@ def _run(job, config, document, lane, worker_python, *, stock_cli):
                         if note:
                             # An explanation never widens a selection or carries
                             # the authority of a conversation into a new request.
-                            prefix = (native_intent.board_step(context, {'operation':native_intent.BOARD_WORK})['summary']
-                                      + ' ' if guide else '')
                             step = dict(status='answered' if guide or (chooser and not unavailable) else 'unsupported',
                                         summary=prefix+note, parameters={}, command=None)
                         if count and link_check and request['previous'] is None and (chooser or (guide and not note)):
                             step['route_options'] = True
+                            if connection_note and not note:
+                                step['summary'] += '\nOpen routing options to choose which gaps to check.'
                     elif guide and count == 0:
                         step['next_review'] = 'outputs'
-                        step['summary'] = (native_intent.board_step(context, {'operation':native_intent.BOARD_WORK})['summary']
-                                           + ' Review outputs to check rules and manufacturing files locally. '
+                        step['summary'] = (prefix
+                                           + 'Review outputs to check rules and manufacturing files locally. '
                                            'Saving files is a separate decision.')
                 return publish(dict(result, provider='local', board_step=step,
                                     metrics=dict(request_count=0,cost_nano_usd=0,transport='local')))

@@ -796,7 +796,7 @@ def _source_report(report, board_name, captured, source):
 
 
 def connection_summary(captured, drc, result, count):
-    """Describe DRC observations. Never equate a ratsnest example with a required trace path."""
+    """Return the DRC observations and whether every open matches a unique pair and the editor count."""
     rows = json.loads(drc, parse_float=Decimal)['unconnected_items']
     locations = open_connection_locations(captured, rows) if rows else []
     examples = {}
@@ -817,12 +817,13 @@ def connection_summary(captured, drc, result, count):
             shown.append(item['label'])
     lines.extend(shown)
     if len(rows) > len(shown):
-        lines.append(f'Open the Design Rules Checker for all {len(rows)} findings on missing connections.')
+        lines.append('Open the Design Rules Checker to see every missing connection.')
     if len(locations) < len(rows):
         lines.append(f'{len(rows) - len(locations)} could not be matched to unique, supported endpoints or were excluded.')
     lines.append(f"Other errors {result['blocking']} · Warnings {result['warnings']} · Exclusions {result['exclusions']} · "
                  f"Disabled checks {len(result['ignored_checks'])}")
-    return '\n'.join(lines)
+    matched = type(count) is int and count == len(rows) == len(locations) == result.get('opens')
+    return '\n'.join(lines), matched
 
 
 def inspect_connections(job, inputs, board_name, captured, cli, current, evidence_pins, count):
@@ -842,7 +843,21 @@ def inspect_connections(job, inputs, board_name, captured, cli, current, evidenc
     source = native['source']
     drc = _source_report(report, board_name, captured, source)
     evidence_pins[report] = (pcb.REPORT_LIMIT, source['report_sha256'])
-    return connection_summary(captured, drc, source['normalized'], count)
+    result = source['normalized']
+    note, matched = connection_summary(captured, drc, result, count)
+    # The same rule and exclusion policy as a proposed edit. Never drop
+    # the inspection itself when it is unsafe to recommend a next step.
+    try:
+        pcb._check_policy(result, pcb._json(support[Path(board_name).with_suffix('.kicad_pro').name]))
+    except ValueError as error:
+        reason = str(error) if isinstance(error, native_action.SelectionRefusal) else (
+            'Review the rule settings and findings in KiCad before continuing.')
+        return note + '\n' + reason, False
+    if result['schematic_parity']:
+        return note + '\nCheck the differences between the PCB and schematic in KiCad.', False
+    if result.get('font_diagnostics'):
+        return note + '\nReview the PCB font warnings in KiCad before continuing.', False
+    return note, matched
 
 
 def review(job, support, board_name, captured, raw, request, cli, current):

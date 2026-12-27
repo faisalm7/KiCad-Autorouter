@@ -2505,6 +2505,10 @@ class ControlledAssistantJob(unittest.TestCase):
             return self.step('prepare', text, stock_cli=Path('controlled'), board_work=work,
                              allow_interpretation=True, **kwargs)[1]
 
+        rows = []
+        disabled = [dict(key=key, description=key) for key in
+                    ('track_not_centered_on_via', 'tuning_profile_track_geometries')]
+
         def observe(job, support, name, before, after, **args):
             self.assertEqual(name, self.document.name)
             self.assertNotIn(name, support)
@@ -2512,7 +2516,7 @@ class ControlledAssistantJob(unittest.TestCase):
             self.assertTrue(args['source_only'] and args['current']())
             raw = json.dumps(dict(source=name, coordinate_units='mm', date='2026-01-10T09:00:00',
                 kicad_version=fabrication.pcb.VERSION, included_severities=['error','warning','exclusion'],
-                ignored_checks=[], schematic_parity=[], violations=[], unconnected_items=[],
+                ignored_checks=disabled, schematic_parity=[], violations=[], unconnected_items=rows,
                 **{'$schema':'https://schemas.kicad.org/drc.v1.json'})).encode()
             report = job / 'native/source/drc.json'
             report.parent.mkdir(parents=True)
@@ -2552,6 +2556,42 @@ class ControlledAssistantJob(unittest.TestCase):
                 with patch.object(fabrication,'connection_summary',side_effect=interrupt), self.assertRaises(native_action.SelectionRefusal):
                     ask('Which pads are open?')
                 self.assertFalse((job/'checked-result.json').exists())
+
+            work['open_pad_connections'] = 0
+            complete = ask('What still needs routing?')['board_step']
+            self.assertEqual(complete.get('next_review'), 'outputs', complete)
+            self.assertIsNone(complete['command'])
+            self.assertIn('Disabled checks 2',complete['summary'])
+            work['open_pad_connections'] = 1
+            from autorouter import sexpr
+            pads = {fabrication.flat._properties(fp)['Reference']: sexpr.children(fp,'pad')[0]
+                    for fp in sexpr.children(sexpr.parse(self.board.decode()),'footprint')}
+            rows.append(dict(type='unconnected_items', severity='error', description='Missing connection between items',
+                             items=[dict(description=f'PTH pad 1 [GND] of {ref}', pos=dict(x=x, y=24),
+                                         uuid=fabrication.flat._single(pads[ref],'uuid'))
+                                    for ref,x in [('J5',12),('J6',26)]]))
+            remaining = ask('Which pads are open?')['board_step']
+            self.assertTrue(remaining.get('route_options'),remaining)
+            self.assertIsNone(remaining['command'])
+            self.assertIn('J5 pad 1',remaining['summary'])
+            with patch('experiments.native_editor_v1.footprint_transfer.link_advice',return_value='Fix links first.'):
+                held = ask('Which pads are open?')['board_step']
+                self.assertIn('Fix links first.',held['summary'])
+                self.assertIn('J5 pad 1',held['summary'])
+                self.assertNotIn('route_options',held)
+            disabled.append(dict(key='clearance', description='Clearance'))
+            with self.assertRaisesRegex(native_action.SelectionRefusal, 'could not verify'):
+                ask('Which pads are open?')
+            disabled.pop()
+            disabled.append(dict(key='silk_overlap',description='Silk'))
+            held = ask('Which pads are open?')['board_step']
+            self.assertIn('rule settings',held['summary'])
+            self.assertNotIn('route_options',held)
+            disabled.pop()
+            rows[0]['items'][1]['pos']['y'] = 23
+            held = ask('Which pads are open?')['board_step']
+            self.assertIn('could not be matched',held['summary'])
+            self.assertNotIn('route_options',held)
         for text in ('Do not show remaining connections', 'Which pads are open if I remove R1?',
                      'Show remaining connections and route them'):
             self.assertFalse(native_action.remaining_connections_question(text))
