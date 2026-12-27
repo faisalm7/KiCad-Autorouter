@@ -52,6 +52,8 @@
 
 [Network power](evidence/native-network-power-001.json) · Require explicit voltage and pins, checked part identities and a complete supported circuit. Reject inconsistent exports. Check [steady-state bias](evidence/native-dc-bias-001.json) at both terminals and account for external power separately. Keep disabled checks visible.
 
+[Early assembly comparison](evidence/native-early-assembly-001.json) · Surface established contradictions before the PCB handoff and automatic routing. Preserve valid one-sided fields and board-specific position exclusions. Run the final file comparison independently.
+
 [Zone transitions](evidence/native-adjacent-crossing-001.json) · Separate different net names from same-net openings. Keep the operation and elapsed-time limits. Confirm against the unchanged board when admitted.
 
 [Via proximity](evidence/native-transition-distance-001.json) · Require an explicit comparison net, report free vias, ties and unqualified junctions. No automatic return-path verdict.

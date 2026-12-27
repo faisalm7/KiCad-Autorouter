@@ -1,5 +1,7 @@
 # Current state
 
+[Assembly before handoff](evidence/native-early-assembly-001.json) · Five conflicts previously surfaced only at file checks. The worker now holds them before preparing automatic routing. All three compatible cases remained eligible. Bundled interpreter, controlled connection check. Edition 246 is unchanged.
+
 [Conversation cancellation](evidence/native-conversation-cancellation-001.json) · Reproduced three cases where a stopped review or turn still returned a result. All three withheld after the fix. A separately reviewed draft worked. Controlled worker only, zero requests. Native installation held.
 
 [Adjacent fills](evidence/native-adjacent-crossing-001.json) · The separate AgentPad geometry check found two 0.800 mm transitions. The complete net reads were unavailable. Only controlled inputs passed the changed assistant path. No new installation.

@@ -12,7 +12,7 @@ The checked indicator repair and full preview framing passed. The first sensor s
 
 1. **Close the native gap.** Once admission passes, compare the AgentPad cases below under unchanged limits, run the deferred UI controls, build both modules sequentially and run the linked tests. Install only after the old session closes. Verify [cancelled review and revision](evidence/native-conversation-cancellation-001.json) in the pane. Confirm local recovery without sending or losing the draft.
 2. **Understand a real circuit.** In an unchanged project open a power question, locate an unresolved or open connection, compare the PCB assignment and revise the question. Separate observations from inferred function. Confirm the same selection and project after a sheet switch.
-3. **Carry a change to the board.** Review an explicit schematic change, check pending transfer, constrain the physical proposal, confirm or cancel it, then measure the delivered copper and review independent output. Require stale-context refusal, Undo, Redo and unchanged unrelated work. Installation, human review, Windows and electrical qualification remain separate.
+3. **Carry a change to the board.** Review an explicit schematic change, identify [a mismatched assembly setting](evidence/native-early-assembly-001.json), check pending transfer, constrain the physical proposal, confirm or cancel it, then measure the delivered copper and review independent output. Require stale-context refusal, Undo, Redo and unchanged unrelated work. Installation, human review, Windows and electrical qualification remain separate.
 
 <details><summary>Staged editor and engineering acceptance cases</summary>
 

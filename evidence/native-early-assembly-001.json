@@ -1,0 +1,54 @@
+{
+  "after": "All five contradictions held before the connection check. No new exclusions or edits. Stock and two permitted differences passed this gate.",
+  "before": "Every case reached the connection check and offered the handoff. Five already failed the final assembly policy.",
+  "cases": {
+    "dnp": {
+      "early_hold": true,
+      "issue": "PCB and schematic assembly flags differ for J1. Only the PCB marks it do not populate. Review the symbol and footprint before saving outputs."
+    },
+    "exclude_from_bom": {
+      "early_hold": true,
+      "issue": "PCB and schematic assembly flags differ for J1. Only the PCB excludes it from the bill of materials. Review the symbol and footprint before saving outputs."
+    },
+    "exclude_from_pos_files": {
+      "early_hold": false,
+      "issue": ""
+    },
+    "order": {
+      "early_hold": true,
+      "issue": "J1 has different MPN values on the PCB and schematic. Resolve them before saving outputs."
+    },
+    "positions": {
+      "early_hold": true,
+      "issue": "J1 is excluded from positions in the schematic only. Review its PCB position flag."
+    },
+    "rating": {
+      "early_hold": true,
+      "issue": "J1 has different Voltage rating values on the PCB and schematic. Resolve them before saving outputs."
+    },
+    "same": {
+      "early_hold": false,
+      "issue": ""
+    },
+    "single": {
+      "early_hold": false,
+      "issue": ""
+    }
+  },
+  "checks": "Owned example, in-memory mutations. Actual final part reader and handoff with controlled netlist. Additional live-capture worker controls for conversational and direct routing, restored readiness and assembly output checks. Controlled interpreter with provider access blocked. No new editor launch, native validation or manufacturing delivery.",
+  "exercise": "Can the native schematic-to-board switch and ordinary board guidance recommend routing while a concrete BOM, fit or position flag mismatch will block final output readback? Test the original fixed project without edits and controlled in-memory variations. Reuse actual readback rules, preserve all acceptance policies. Only verified conflicts, never a guessed fitted state. Keep asymmetric fields and intentional PCB exclusions distinct. No model calls, credentials, changes to original files or native dispatch.",
+  "inputs": {
+    "owned-placement-ordinary.kicad_pcb": "3b70e68cd1ebdc81e5e747efad5a2b2f95c5946aa150f1c98922fc2abb325068",
+    "owned-placement-ordinary.kicad_pro": "12b6713ee09ebd4345efa3fc2841c4879af6c3085b1a7c0cd3153aefdb0e9989",
+    "owned-placement-ordinary.kicad_sch": "79ed76c28d7969535966d52c89d22ab9786a2be5f97418b9f7aefda6a1e64c9c"
+  },
+  "limits": "Matched single-root parts and literal fields recognized by the output reader. Missing comparison support is never final approval. Identical markings do not verify ratings, sourcing or fitness.",
+  "proof": {
+    "after.json": "0be8284633cc4917e08f91c673f359162a251a0b203346c00ec7405858a53f5a",
+    "before.json": "65c04456de1725277530b158588274afed3f2bbfafa8f9fb06ffc4ce91a7731a",
+    "labels.log": "97c0494feb0532bea2f0ce116ec48959b077245b7d3301a785a61afd97e991d7",
+    "probe.py": "a890e0e3feec9f588e16801b9551f29233e5757b842c4ccab0e3d143904bdd4d",
+    "results.log": "01acaabe41f738e0cb797d8373d09ac37dc3a40b6652f0bdcdec42467f86ea79"
+  },
+  "source": "2852be85a1fd292f5da8cf43edf48adeff92917a"
+}
