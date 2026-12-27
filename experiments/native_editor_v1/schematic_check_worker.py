@@ -1301,7 +1301,10 @@ def _sheet_connections(sheet, captured, netlist, erc, counts, board_bytes, focus
         section_notes.append(component_review.resistance_insight(
             focus, parts, physical, libraries, values, {item.split(':', 1)[1] for item in power},
             saved_values=saved_values))
-        section_notes.append(component_review.parallel_insight(focus, parts, physical, libraries, values))
+        section_notes.append(component_review.parallel_insight(
+            focus, parts, physical, libraries, values, board=index if board_bytes is not None else None,
+            placed={indicator.fields._properties(item)['Reference']:item
+                    for item in items.values() if item[0] == 'symbol'}))
     notes = ('Review the net labels and enable the multiple-name check before comparing components.'
              if ambiguous else component_review.application_notes(
                  parts, physical, libraries, values, board=index, segments=segments))

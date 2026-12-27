@@ -1203,12 +1203,16 @@ def _part_fields(node, *, exported):
     return data
 
 
+def population_field(name):
+    return name.strip().casefold() in {'jlc_dnf','dnf','dnp','dnil','not fitted','do not populate'}
+
+
 def _uncertain_fit(node, *, exported=False):
     """Nonempty custom fit fields are ambiguous, never reinterpret them as KiCad flags."""
     fields = sx.one(node, 'fields', []) if exported else node
     for row in sx.children(fields, 'field' if exported else 'property'):
         name = single(row, 'name') if exported else sx.unquote(row[1])
-        if name.strip().casefold() in {'jlc_dnf','dnf','dnp','dnil','not fitted','do not populate'}:
+        if population_field(name):
             if len(row) != 2 and (type(row[2]) is not str or sx.unquote(row[2])):
                 return True
     return False

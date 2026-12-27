@@ -1646,17 +1646,23 @@ def power_stage(ref, kinds, assembly, terminals, nets):
                 rows=[title if title.startswith(ref+'.') else ref+' · '+title, *issues[1:], *rows])
 
 
-def bank_summary(pair, labels):
+def _bank_total(pair, labels):
     """Nominal sum only of the named capacitors proven between both terminals."""
     if (len(pair) != 2 or len(set(pair)) != 2 or not 2 <= len(labels) <= 24
             or len({ref.casefold() for ref in labels}) != len(labels)
             or not all(re.fullmatch(r'[A-Za-z]+[0-9]{1,8}', ref) for ref in labels)
             or not all(n.isprintable() and 0 < len(n) <= 64 for n in pair)):
-        return []
+        return None
     values = [picofarads(value) for value in labels.values()]
     if not all(values):
+        return None
+    return sum(values)
+
+
+def bank_summary(pair, labels):
+    total = _bank_total(pair, labels)
+    if not total:
         return []
-    total = sum(values)
     scale, unit = (1000000, 'µF') if total >= 1000000 else (1000, 'nF') if total >= 1000 else (1, 'pF')
     return [f'{pair[0]} ↔ {pair[1]} · {len(labels)} capacitors, {float(total / scale):.8g} {unit} nominal if fitted.',
             ' + '.join(f'{ref} ({value})' for ref, value in sorted(labels.items())),
@@ -2041,22 +2047,96 @@ def resistance_insight(focus, parts, physical, libraries, values, power_names, *
         return ''
 
 
-def parallel_insight(focus, parts, physical, libraries, values):
+def _bank_population(ref, part, placed, board):
+    from . import signal_links
+    if any(signal_links.population_field(k) and v for k, v in part.get('fields', {}).items()):
+        return False
+    if placed is not None:
+        symbol = placed[ref]
+        if (signal_links._uncertain_fit(symbol) or sx.children(symbol, 'variant')
+                or sx.one(symbol, 'in_bom') != ['in_bom','yes'] or sx.one(symbol,'dnp') != ['dnp','no']):
+            return False
+    if board is not None:
+        fp = board[ref]
+        observed = signal_links._assembly_fields(fp)
+        if (not observed or observed['value'] != part['value'] or signal_links._uncertain_fit(fp)
+                or sx.one(fp,'net_tie_pad_groups') or set(observed['flags']) - {'exclude_from_pos_files'}):
+            return False
+    return True
+
+
+def _parallel_banks(nets, parts, physical, libraries, values, placed, board, *, target=None):
+    """Group only repeated two-terminal markings. An uncertain member holds its own group."""
+    groups = defaultdict(dict)
+    uncertain = defaultdict(list)
+    for ref, part in parts.items():
+        symbol, pads = physical[ref], part['pads']
+        if symbol['lib_id'] != 'Device:C' or set(pads) != {'1', '2'}:
+            continue
+        pair = tuple(sorted(p['net'] for p in pads.values()))
+        if pair[0] == pair[1] or not nets.intersection(pair) or target and set(pair) != nets:
+            continue
+        labels = groups[pair]
+        labels[ref] = part['value']
+        try:
+            if (symbol['alias'] or values.get(ref) != part['value']
+                    or not _bank_population(ref, part, placed, board)):
+                raise ValueError
+            for number, pad in pads.items():
+                if pad['function'] not in ('', '~'):
+                    raise ValueError
+                _endpoint(part, libraries[symbol['key']], number, pad['function'], 'passive')
+        except (ValueError, KeyError, IndexError, TypeError, AttributeError):
+            uncertain[pair].append(ref)
+    for pair, labels in sorted(groups.items()):
+        if len(labels) < 2 or target and target not in labels:
+            continue
+        if uncertain[pair] or not _bank_total(pair, labels):
+            bad = next(iter(uncertain[pair]), None)
+            part = f' for {bad}' if bad and re.fullmatch(r'[A-Za-z]+[0-9]{1,8}', bad) else ''
+            yield pair, None, f'No group total. Check capacitor values, pins and population{part}.'
+        else:
+            yield pair, labels, ''
+
+
+def capacitor_revision_effect(parts, physical, libraries, target, proposed, values, *, placed=None, board=None):
+    """Compare a nominal change on the same two terminals. Infer no drive or effective C."""
+    limits = 'No operating limits verified. Check tolerance, dielectric, DC bias and voltage rating.'
+    nets = {p['net'] for p in parts[target]['pads'].values()}
+    for pair, labels, hold in _parallel_banks(nets, parts, physical, libraries, values, placed, board, target=target):
+        if hold:
+            return hold + ' ' + limits
+        before = _bank_total(pair, labels)
+        after = _bank_total(pair, {**labels, target:proposed})
+        if not after or before == after:
+            break
+        scale, unit = (1000000,'µF') if before >= 1000000 else (1000,'nF') if before >= 1000 else (1,'pF')
+        prior, updated = (f'{float(total/scale):.8g}' for total in (before, after))
+        if prior == updated:
+            break
+        delta = float(100 * (after-before) / before)
+        return (f'{pair[0]} ↔ {pair[1]} · {prior} → {updated} {unit} nominal ({delta:+.4g}%) if fitted.\n'
+                f'Only these parallel parts · {", ".join(sorted(labels))}. ' + limits)
+    return limits
+
+
+def parallel_insight(focus, parts, physical, libraries, values, *, placed=None, board=None):
     """Only on a checked sheet. Pin questions restrict the groups to that terminal's net."""
     name, pin = focus
     matches = [r for r in parts if r.isascii() and r.upper() == name]
     if len(matches) != 1:
         return ''
     nets = {p['net'] for n, p in parts[matches[0]]['pads'].items() if pin == 'pins' or n == pin}
-    resistors = _parallel_parts('Device:R', nets, parts, physical, libraries, values)
-    result = parallel_notes(resistors)
-    banks = defaultdict(dict)
-    for ref, value, a, b, _ in _parallel_parts('Device:C', nets, parts, physical, libraries, values):
-        banks[tuple(sorted((a, b)))][ref] = value
-    for pair, labels in sorted(banks.items()):
+    target = matches[0] if physical[matches[0]]['lib_id'] == 'Device:C' else None
+    if target:
+        if not nets:
+            return ''
+        nets = {p['net'] for p in parts[target]['pads'].values()}
+    result = [] if target else parallel_notes(_parallel_parts('Device:R', nets, parts, physical, libraries, values))
+    for pair, labels, hold in _parallel_banks(nets, parts, physical, libraries, values, placed, board, target=target):
         if len(result) >= 9:
             break
-        result.extend(bank_summary(pair, labels))
+        result.extend([hold] if hold else bank_summary(pair, labels))
     return '\n'.join(result)
 
 

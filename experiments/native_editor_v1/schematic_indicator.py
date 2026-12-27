@@ -1215,7 +1215,14 @@ def _revision_pair(old, new, plan, files, document, candidate):
         effect = '\n'.join((f"Current {ref} · {plan['old']}", *filtered_sheet.operating_report(
             brief, refs, vals, assessment, proposed=True)))
     elif cap:
-        effect = 'No operating limits verified. Check tolerance, dielectric, DC bias and voltage rating.'
+        # This is the single-atom patch of the live sheet. The saved sheet
+        # may predate an unrelated edit, so do not derive its bank from disk.
+        placed = {fields._properties(sym)['Reference']:sym for sym in sexpr.children(tree, 'symbol')}
+        values = {r:fields._properties(sym).get('Value') for r,sym in placed.items()}
+        require(values.get(ref) == plan['new'], graph)
+        values[ref] = plan['old']
+        effect = component_review.capacitor_revision_effect(
+            expected, models, libraries, ref, plan['new'], values, placed=placed, board=fps)
     else:
         require(not plan['old'].isdigit(), _CHANGE_PART)
         effect = component_review.resistor_revision_effect(expected, models, libraries, ref, plan['new'])

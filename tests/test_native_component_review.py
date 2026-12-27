@@ -878,6 +878,49 @@ class ComponentReview(unittest.TestCase):
         self.assertIn('Within both', answer('2k','2k',exact))
         self.assertIn('Over limit for sink current', answer('2k','2k',exact.replace('2.9 mA','2.89999999 mA')))
 
+    def test_capacitor_change_uses_both_nets_and_current_population(self):
+        rows = [('C2','100n','V','G'), ('C3','4u7','G','V'), ('C4','1u','A','G')]
+        parts = {r:dict(value=v,fields={},pads={str(i):dict(net=net,function='',type='passive')
+                 for i,net in enumerate((a,b),1)}) for r,v,a,b in rows}
+        models = {r:dict(lib_id='Device:C',key='Device:C',alias=False) for r in parts}
+        libs = {'Device:C':sx.parse('(symbol "Device:C" (symbol "C_1_1" '
+                                  '(pin passive line (name "") (number "1")) '
+                                  '(pin passive line (name "") (number "2"))))')}
+        values = {r:p['value'] for r,p in parts.items()}
+        placed = {r:sx.parse('(symbol (in_bom yes)(dnp no))') for r in parts}
+        board = {r:sx.parse(f'(footprint "Chip" (attr smd)(property "Value" "{v}"))') for r,v in values.items()}
+        def change():
+            return review.capacitor_revision_effect(parts,models,libs,'C2','22n',values,placed=placed,board=board)
+        def ask(ref):
+            return review.parallel_insight((ref,'2'),parts,models,libs,values,placed=placed,board=board)
+        self.assertIn('4.8 → 4.722 µF', change())
+        self.assertIn('No operating limits verified', change())
+        self.assertNotIn('C4',change())
+        self.assertEqual(ask('C4'),'')
+        self.assertIn('4.8 µF nominal if fitted',ask('C2'))
+        for k in ['DNF','JLC_DNF','Do not populate']:
+            parts['C4']['fields'][k]='review'
+            self.assertIn('4.722',change())
+            parts['C3']['fields'][k]='review'
+            self.assertIn('population for C3',change())
+            self.assertNotIn('nominal',ask('C2'))
+            parts['C3']['fields'].clear()
+        for obj, row in [(placed['C3'],'(variant "alternate")'),(placed['C3'],'(property "DNP" "true")'),
+                         (board['C3'],'(property "JLC_DNF" "?" )'),(board['C3'],'(dnp yes)')]:
+            obj.append(sx.parse(row))
+            self.assertNotIn('4.722',change())
+            obj.pop()
+        models['C3']['alias']=True
+        self.assertNotIn('4.722',change())
+        models['C3']['alias']=False
+        parts['C3']['pads']['1']['type']='input'
+        self.assertNotIn('4.722',change())
+        parts['C3']['pads']['1']['type']='passive'
+        values['C3']='22n'
+        self.assertNotIn('4.722',change())
+        parts['C3']['value']=values['C3']='104'
+        self.assertNotIn('nominal',change())
+
     def test_parallel_paths_need_both_nets_and_the_selected_pin(self):
         parts = {r:dict(pads={str(n):dict(net=v,function='',type='passive') for n,v in enumerate(pair,1)},
                         value=value)

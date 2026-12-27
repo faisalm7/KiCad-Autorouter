@@ -301,6 +301,61 @@ class FilterSheet(unittest.TestCase):
             with self.assertRaises(ValueError):
                 change(**opts)
 
+    def test_plain_capacitor_review_uses_live_neighbours_and_separate_pcb(self):
+        """Controlled observations, no CAD execution. A plain sheet has no filter brief."""
+        from autorouter import sexpr as sx
+        from experiments.native_editor_v1 import schematic_indicator as op
+        from tests.test_native_pcb_route_worker import uid
+        import json
+        name, text, parts = self.passive_board()
+        pcb = sx.parse(text)
+        source = sx.parse(self.raw.decode())
+        source[:] = [row for row in source if row[0] != 'text']
+        for node in sx.children(source,'symbol') + sx.children(pcb,'footprint'):
+            node[:] = [r for r in node if r[:2] != ['property','"Effective tolerance"']]
+        for part in parts.values():
+            part['fields'] = {}
+        def component(tree, kind):
+            return next(n for n in sx.children(tree,kind) if op.fields._properties(n)['Reference']=='C1')
+        primary = component(source,'symbol')
+        sx.children(primary,'property')[1][2] = '"100nF"'
+        parts['C1']['value'] = '100nF'
+        def duplicate(tree, kind):
+            node = sx.clone(component(tree,kind))
+            tree.append(node)
+            for prop in sx.children(node,'property'):
+                prop[2] = {'"Reference"':'"C2"', '"Value"':'"220n"'}.get(prop[1],prop[2])
+            return node
+        parallel = duplicate(source,'symbol')
+        sx.one(parallel,'uuid')[1] = '"'+uid(901)+'"'
+        for i,pin in enumerate(sx.children(parallel,'pin')):
+            sx.one(pin,'uuid')[1] = '"'+uid(902+i)+'"'
+        instance = sx.one(sx.one(sx.one(parallel,'instances'),'project'),'path')
+        sx.one(instance,'reference')[1] = '"C2"'
+        fp = duplicate(pcb,'footprint')
+        sx.one(fp,'path')[1] = '"/'+uid(901)+'"'
+        for i,node in enumerate([fp, *sx.children(fp,'pad'), sx.children(fp,'property')[1]]):
+            sx.one(node,'uuid')[1] = '"'+uid(904+i)+'"'
+        parts['C2'] = dict(parts['C1'],path='/'+uid(901),value='220n')
+        selection = op.object_id(source)+'@'+op.sha(json.dumps([op.object_id(primary)]).encode())
+        after,plan = op._passive_revision(sx.dump(source).encode(),self.doc,
+                                         'Change C1 from 100nF to 33n',selection,op.CAPACITOR_CHANGE)
+        erc = dict(sheets=[dict(path='/',uuid_path='/',violations=[])], ignored_checks=[])
+        before = dict(parts=parts,erc=erc)
+        new = dict(parts={**parts,'C1':dict(parts['C1'],value='33n')},erc=erc)
+        def inspect():
+            return op._revision_pair(before,new,plan,{name:sx.dump(pcb).encode(),self.doc.name:self.raw},
+                                     self.doc,after)
+        answer = inspect()
+        self.assertIn('320 → 253 nF',answer['details'])
+        self.assertIn('schematic only',answer['summary'])
+        self.assertIn('saved PCB still carries the old marking',answer['details'])
+        sx.one(fp,'attr').append('dnp')
+        self.assertIn('population for C2',inspect()['details'])
+        new['parts']['C2'] = dict(parts['C2'],value='221n')
+        with self.assertRaises(ValueError):
+            inspect()
+
     def test_choice_filters_each_e24_value_against_explicit_notes(self):
         from unittest.mock import patch
         from experiments.native_editor_v1 import wire_review
