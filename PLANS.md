@@ -17,6 +17,8 @@ The checked indicator repair and full preview framing passed. The first sensor s
    Verify [zone guidance](evidence/native-routing-guidance-001.json) with an unknown pad count, a filled rear zone, and a selected-net request. Require explicit scope and preview-only behavior.
 2. **Understand a real circuit.** In an unchanged project open a power question, locate an unresolved or open connection, compare the PCB assignment and revise the question. Separate observations from inferred function. Confirm the same selection and project after a sheet switch.
 
+   Confirm [header and jumper inspection](evidence/native-connector-and-jumper-traces-001.json) on an open sheet and a read-only PCB. Move from J5.3 to “What drives it?” and reject a stale follow-up. On the unchanged SparkFun board, inspect JP2 and JP3. Verify the six local overlaps independently and keep the native routing refusal.
+
    Verify [pin table comparison](evidence/native-pin-references-001.json) alongside the four rail errors. Check both the overview and a focused question, preserve visible holds and confirm navigation to grouped terminal 5_6.
 
    Confirm [renamed power markers](evidence/native-named-rail-diagnosis-001.json) beside the canvas. Navigate one pin on each distinct net and follow a driver question. Contradictory evidence must retain ERC and withhold explanation.

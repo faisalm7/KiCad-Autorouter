@@ -1,0 +1,203 @@
+{
+  "board": {
+    "attribution": "SparkFun Qwiic Current Sensor INA2XX hardware, CC BY-SA 4.0, revision 313d3e2c03218f00eb5fb051d5594f05c95abecf. See SOURCE_LEDGER.md. Facts only.",
+    "control": "A declared group with disconnected artwork, private graphics, tangent pads or repeated identity does not establish a bridge. Reviewed KiCad 10.0.8 PlotFootprintGraphicItems. Changed auto-route wording without changing authority. First neighbor test incorrectly assumed its notice would be the final row. Scope and all notices retained. Independent stock reader and installed assistant checks pending.",
+    "population": "First numbered pad of every tied footprint on this previously studied board. No prior bridge explanation. No new board coverage or routing eligibility. The original 25 DRC exclusions, rule classes and routing refusal remain.",
+    "prior": "development-ina2xx-001.json",
+    "scope": "a140b9491f9b057e4666bd0b263f21ee3bf7e0323ec8424fd22d9ab716191cb4",
+    "source": "4bb75d03624b246d78c3fa6a56923357456bc25b7af910122d060379a078f394",
+    "traces": {
+      "JP1": {
+        "rows": [
+          "JP1.1 \u00b7 joined by drawn copper on B.Cu to JP1.2 (3.3V).",
+          "JP1.1 \u00b7 Net-(JP1-A) \u2194 JP1.2 \u00b7 3.3V",
+          "Filled copper overlaps both pad interiors in each pair. Net measurements stay separate. Check for cut links and solder changes on the actual assembly.",
+          "Nearby PCB assignments \u00b7 selected examples from nets with up to four other pads.",
+          "Net-(JP1-A) \u00b7 R3.2 \u00b7 marked \u201c4.7k\u201d \u00b7 R3.1 on Net-(D1-A)",
+          "Pin labels and markings only. Verify fitted parts and wiring. No conduction through parts inferred."
+        ],
+        "seconds": 0.0816392499837093
+      },
+      "JP2": {
+        "rows": [
+          "JP2.1 \u00b7 joined by drawn copper on B.Cu to JP2.2 (3.3V) and JP2.3 (Net-(JP2-C)).",
+          "JP2.1 \u00b7 Net-(JP2-A) \u2194 JP2.2 \u00b7 3.3V",
+          "JP2.2 \u00b7 3.3V \u2194 JP2.3 \u00b7 Net-(JP2-C)",
+          "Filled copper overlaps both pad interiors in each pair. Net measurements stay separate. Check for cut links and solder changes on the actual assembly.",
+          "Nearby PCB assignments \u00b7 selected examples from nets with up to four other pads.",
+          "Net-(JP2-A) \u00b7 R5.2 \u00b7 marked \u201c2.2k\u201d \u00b7 R5.1 on SDA",
+          "Net-(JP2-C) \u00b7 R4.2 \u00b7 marked \u201c2.2k\u201d \u00b7 R4.1 on SCL",
+          "Pin labels and markings only. Verify fitted parts and wiring. No conduction through parts inferred."
+        ],
+        "seconds": 0.020257083990145475
+      },
+      "JP3": {
+        "rows": [
+          "JP3.1 \u00b7 joined by drawn copper on B.Cu to JP3.2 (IN+).",
+          "JP3.1 \u00b7 Net-(JP3-A) \u2194 JP3.2 \u00b7 IN+",
+          "Filled copper overlaps both pad interiors in each pair. Net measurements stay separate. Check for cut links and solder changes on the actual assembly.",
+          "Nearby PCB assignments \u00b7 selected examples from nets with up to four other pads.",
+          "Check R8 and R2. Their other pads share IN-.",
+          "Net-(JP3-A) \u00b7 R2.1 \u00b7 marked \u201c15mR\u201d \u00b7 R2.2 on IN-",
+          "IN+ \u00b7 JP7.2 \u00b7 marked \u201cVBUS\u201d \u00b7 JP7.1 on VBUS",
+          "IN+ \u00b7 R8.2 \u00b7 marked \u201c10k\u201d \u00b7 R8.1 on IN-",
+          "IN+ \u00b7 U2.10 (IN+)",
+          "Pin labels and markings only. Verify fitted parts and wiring. No conduction through parts inferred."
+        ],
+        "seconds": 0.01887087500654161
+      },
+      "JP5": {
+        "rows": [
+          "JP5.1 \u00b7 joined by drawn copper on B.Cu to JP5.2 (A0).",
+          "JP5.1 \u00b7 GND \u2194 JP5.2 \u00b7 A0",
+          "Filled copper overlaps both pad interiors in each pair. Net measurements stay separate. Check for cut links and solder changes on the actual assembly.",
+          "Nearby PCB assignments \u00b7 selected examples from nets with up to four other pads.",
+          "A0 \u00b7 R1.1 \u00b7 marked \u201c100k\u201d \u00b7 R1.2 on 3.3V",
+          "A0 \u00b7 U2.2 (A0)",
+          "Pin labels and markings only. Verify fitted parts and wiring. No conduction through parts inferred."
+        ],
+        "seconds": 0.019407207990298048
+      },
+      "JP6": {
+        "rows": [
+          "JP6.1 \u00b7 joined by drawn copper on B.Cu to JP6.2 (A1).",
+          "JP6.1 \u00b7 GND \u2194 JP6.2 \u00b7 A1",
+          "Filled copper overlaps both pad interiors in each pair. Net measurements stay separate. Check for cut links and solder changes on the actual assembly.",
+          "Nearby PCB assignments \u00b7 selected examples from nets with up to four other pads.",
+          "A1 \u00b7 R7.1 \u00b7 marked \u201c100k\u201d \u00b7 R7.2 on 3.3V",
+          "A1 \u00b7 U2.1 (A1)",
+          "Pin labels and markings only. Verify fitted parts and wiring. No conduction through parts inferred."
+        ],
+        "seconds": 0.019376165990252048
+      }
+    }
+  },
+  "boundaries": "The original regulator and sensor have no new header table. Both sensor power errors remain. Missing or unlinked board leaves the relevant match unverified. A disabled name check withholds the map. Generic single-row passive headers only. Neither supply nor continuity certified.",
+  "level": "Local source checks only. Reused saved KiCad exports and unchanged PCB files from previous studies. Times exclude capture, file parsing for PCB, original CAD and user interaction. No installed claims, new model calls, edits or engineering approval.",
+  "overview": {
+    "imu": {
+      "contacts": [
+        "Generic headers on nets with missing power drive\nResolve label differences before assuming the cable reaches the intended pins.\nJ1.1 \u00b7 sheet \u201c+5VL\u201d \u00b7 check saved PCB \u201c+5V\u201d\nJ1.2 \u00b7 sheet \u201cGND\u201d \u00b7 saved PCB label matches\nCheck external wiring against these pin numbers. A passive contact cannot confirm a source, return, voltage or continuity. Other connector types and unsaved PCB edits are outside this check."
+      ],
+      "elapsed": 0.136468667013105,
+      "headline": [
+        "Compare J1.1 and U2.1. They share a net only on the saved PCB.",
+        "3 errors \u00b7 1 warning \u00b7 0 exclusions \u00b7 4 ERC checks disabled in project"
+      ],
+      "source": [
+        "e8a1c8fb8179a7b13c9f78ca494049c767aa6c1ccba4b7652750842a952b70f4",
+        "e29f881bbb7496a2bb71c5e42417d60d707d9f1852d25d9b75782de15a295540",
+        "0893ec02f304e6394635d2959bcffe1edde72e3a3a27aa120b021b1798efa02d",
+        "3b89271b9a2a6b5f5c31d95dab56051526cac0f0f7dee55f2377675e79a8cc3d"
+      ]
+    },
+    "iso": {
+      "contacts": [
+        "Generic headers on nets with missing power drive\nJ2.3 \u00b7 sheet \u201cVIN\u201d \u00b7 saved PCB label matches\nJ2.4 \u00b7 sheet \u201cGNDIN\u201d \u00b7 saved PCB label matches\nJ5.3 \u00b7 sheet \u201cVOUT\u201d \u00b7 saved PCB label matches\nJ5.4 \u00b7 sheet \u201cGNDOUT\u201d \u00b7 saved PCB label matches\nCheck external wiring against these pin numbers. A passive contact cannot confirm a source, return, voltage or continuity. Other connector types and unsaved PCB edits are outside this check."
+      ],
+      "elapsed": 0.3124577089911327,
+      "headline": [
+        "4 errors \u00b7 5 warnings \u00b7 0 exclusions \u00b7 4 ERC checks disabled in project",
+        "KiCad reports missing power drive on GNDIN, VOUT, GNDOUT, VIN. Check the intended sources and return wiring."
+      ],
+      "source": [
+        "8695957a1d68913be227002d9739d2a38de4edf11bdd5cce0abb26d75dc471e2",
+        "7cdec6e99d9bbd1718359267be6f86789911194703e2795aa074b2b6763bcaf8",
+        "b2077c17613fc59a32b9243ed7b33050d535a5ae925bbef71f73f14b4ec1c996",
+        "29ae7b74eed6098892e7f787bf967ce8d1dc0a848ec1caa59ce4eb0f0dde3b21"
+      ]
+    },
+    "regulator": {
+      "contacts": [],
+      "elapsed": 0.035658499982673675,
+      "headline": [
+        "2 errors \u00b7 5 warnings \u00b7 0 exclusions \u00b7 4 ERC checks disabled in project",
+        "Input Power pin not driven by any Output Power pins \u2014 Symbol #PWR01 Hidden pin 1 [GND, Power input, Line] Verify the power source and wiring before declaring a driver."
+      ],
+      "source": [
+        "d7c5fc0489d54f648e5c95ffc8e5118b6011df19c6288b19a0b99fcbbaa5a2b0",
+        "c2b8571c42452da9f709d18742e06fee837c4f76e5c0f1a8a03b48fcb8194633",
+        "28cdb43cdcde7ff4fbf874274e977942fde182616b1356ab9316ad33f78ad5a7",
+        null
+      ]
+    },
+    "sensor": {
+      "contacts": [],
+      "elapsed": 0.016843416000483558,
+      "headline": [
+        "2 errors \u00b7 0 warnings \u00b7 0 exclusions \u00b7 4 ERC checks disabled in project",
+        "KiCad found no declared power output for GND, VDD. Does the cable supply J1.1 (VDD) and return through J1.3 (GND)? J1.2 connects to DQ. Check the pin map in Details."
+      ],
+      "source": [
+        "f846b9dfdebd175031214cb40169ae4c3f7f8c70b1b9158b172cad1bca87ea2a",
+        "d36e87ddbd95224f103c6b1c48fe44cfb4bc6043869f94b880d35c8fc30c8ec8",
+        "070cb1cf1406e9205bb5ec41b0cadc6788aea52a9238a29f5ede5567f8202dc4",
+        "26f8165f29b18dee24245feb651daff15ed84d46db83ef62e2637efc13551c55"
+      ]
+    }
+  },
+  "sheet": "586477a9f302b1b978549d85a072fb669e93f1ba",
+  "source": "83aa619a7fbdc5a02c604be9d846c36914a9c2d7",
+  "terminal_checks": {
+    "absent-drivers": {
+      "label": "unverified",
+      "locations": [
+        "J5.3",
+        "PS1.5_6"
+      ],
+      "seconds": 0.13226562502677552
+    },
+    "absent-pin": {
+      "label": "unverified",
+      "locations": [
+        "J5.3"
+      ],
+      "seconds": 0.07844116701744497
+    },
+    "original-drivers": {
+      "label": "Saved PCB \u00b7 J5.3 label matches. Continuity unchecked.",
+      "locations": [
+        "J5.3",
+        "PS1.5_6"
+      ],
+      "seconds": 0.2955312920094002
+    },
+    "original-pin": {
+      "label": "Renamed power labels. Saved PCB \u00b7 J5.3 label matches. Continuity unchecked. Choose Show findings.",
+      "locations": [
+        "J5.3"
+      ],
+      "seconds": 0.23977099999319762
+    },
+    "relabelled-drivers": {
+      "label": "Check J5.3 \u00b7 sheet \u201cVOUT\u201d \u00b7 saved PCB \u201cVIN\u201d. Review before updating.",
+      "locations": [
+        "J5.3",
+        "PS1.5_6"
+      ],
+      "seconds": 0.2882868330052588
+    },
+    "relabelled-pin": {
+      "label": "Renamed power labels. Check J5.3 \u00b7 sheet \u201cVOUT\u201d \u00b7 saved PCB \u201cVIN\u201d. Review before updating. Choose Show findings.",
+      "locations": [
+        "J5.3"
+      ],
+      "seconds": 0.23310708301141858
+    },
+    "relinked-drivers": {
+      "label": "unverified",
+      "locations": [
+        "J5.3",
+        "PS1.5_6"
+      ],
+      "seconds": 0.29465708299539983
+    },
+    "relinked-pin": {
+      "label": "unverified",
+      "locations": [
+        "J5.3"
+      ],
+      "seconds": 0.23057945899199694
+    }
+  }
+}
