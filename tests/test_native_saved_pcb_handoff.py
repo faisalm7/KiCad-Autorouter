@@ -122,6 +122,144 @@ class SavedPcbHandoff(unittest.TestCase):
         self.assertEqual(reply['id'],self.ticket['id'])
         return reply
 
+    def interrupted(self, *, exit_early=False, changed=False, replace_opening=False, live_child=False, swap_session=False):
+        # Real receiver and launcher with controlled editor, channel and resource checks.
+        launch = entry.start
+        state = self.session.parent.parent
+        (state/'engineering.lock').touch(mode=0o600)
+        events = []
+        if live_child:
+            # A tiny pipe reader stands in for an editor with an unsaved change.
+            # It must be alive when refusal reaches the parent, then exit on its own.
+            reader = subprocess.Popen(['/bin/sh', '-c', 'read draft && exit 7'],stdin=subprocess.PIPE)
+            self.addCleanup(reader.wait, timeout=5)
+            self.addCleanup(reader.stdin.close)
+
+        def child(target, **options):
+            with (patch.object(entry, 'verify_startup'), patch.object(entry,'profile',return_value=state/'support'),
+                  patch.object(entry.resources,'measure',return_value={'passed':True}),
+                  patch.object(entry, '_PcbChannel') as server,
+                  patch.object(entry.subprocess,'Popen') as popen):
+                def wait(*args, **kwargs):
+                    self.assertTrue(server.return_value.__exit__.called)
+                    self.assertFalse((recipient/'closed.json').exists())
+                    status = json.loads((self.session/'open-saved-copy-status.json').read_bytes())
+                    self.assertEqual(status['status'],'refused')
+                    if changed:
+                        target.write_bytes(b'another edit')
+                    if replace_opening:
+                        path = recipient/'opening.json'
+                        new = recipient/'other'
+                        new.write_bytes(path.read_bytes() if replace_opening == 'identical' else b'{}')
+                        new.replace(path)
+                    if swap_session == 'after':
+                        replace_manifest()
+                    events.append('exited')
+                    if live_child:
+                        self.assertIsNone(reader.poll())
+                        reader.stdin.write(b'saved\n')
+                        reader.stdin.close()
+                        return reader.wait(timeout=5)
+                    proc.poll.return_value = 7
+                    return 7
+                proc = popen.return_value
+                proc.pid = reader.pid if live_child else 7654
+                def replace_manifest():
+                    path = recipient/'session.json'
+                    new = recipient/'different'
+                    new.write_bytes(path.read_bytes())
+                    new.replace(path)
+
+                def starting(*args, **kwargs):
+                    nonlocal recipient
+                    recipient = Path(kwargs['env']['COPPERPATH_NATIVE_SESSION'])
+                    if swap_session == 'before':
+                        replace_manifest()
+                        for ext in ('.kicad_pcb','.kicad_pro'):
+                            (target.parent/('~'+target.with_suffix(ext).name+'.lck')).write_text('child')
+                    else:
+                        (self.session/'closed.json').write_text('{}')
+                    return proc
+                recipient = None
+                popen.side_effect = starting
+                if live_child:
+                    proc.poll.side_effect = reader.poll
+                else:
+                    proc.poll.return_value = 7 if exit_early else None
+                proc.wait.side_effect = wait
+                try:
+                    launch(target,**options)
+                finally:
+                    popen.assert_called_once()
+                    proc.terminate.assert_not_called()
+                    proc.kill.assert_not_called()
+                    server.return_value.__enter__.return_value.serve.assert_not_called()
+                    if replace_opening or swap_session:
+                        self.assertFalse((recipient/'closed.json').exists())
+                    else:
+                        close = json.loads((recipient/'closed.json').read_bytes())
+                        self.assertEqual(close,dict(editor_exit=7,source_files_preserved=not changed,
+                                                   layout_saved=False,handoff_failed=True))
+        reply = self.listener(child)
+        self.assertEqual(events,['exited'])
+        self.assertEqual(reply['status'],'refused')
+        self.assertIn('not verified',reply['message'])
+        self.assertNotIn(str(self.target),reply['message'])
+        self.assertEqual(self.board.read_bytes(),self.source[self.board.name])
+
+    def test_lost_parent_closes_channel_and_preserves_live_editor_until_its_own_exit(self):
+        self.interrupted(live_child=True)
+
+    def test_editor_exited_before_lock_acquisition_records_real_status_and_changed_output(self):
+        self.interrupted(exit_early=True,changed=True)
+
+    def test_changed_opening_cannot_gain_a_closure_receipt(self):
+        self.interrupted(replace_opening=True)
+
+    def test_same_bytes_new_opening_cannot_gain_a_closure_receipt(self):
+        self.interrupted(replace_opening='identical')
+
+    def test_replaced_child_manifest_refuses_opening_before_service(self):
+        self.interrupted(swap_session='before')
+
+    def test_replaced_child_manifest_cannot_gain_a_closure_receipt(self):
+        self.interrupted(swap_session='after')
+
+    def test_confirmed_editor_serves_after_receipt_and_saves_layout_on_clean_exit(self):
+        launch = entry.start
+        state = self.session.parent.parent
+        (state/'engineering.lock').touch(mode=0o600)
+        def child(target, **options):
+            with (patch.object(entry, 'verify_startup'), patch.object(entry,'profile',return_value=state/'support'),
+                  patch.object(entry.resources,'measure',return_value={'passed':True}),
+                  patch.object(entry, 'remember_layout', return_value=True) as layout,
+                  patch.object(entry, '_PcbChannel') as server,
+                  patch.object(entry.subprocess,'Popen') as popen):
+                proc = popen.return_value
+                proc.pid = 7654
+                proc.poll.return_value = None
+                def starting(*args, **kwargs):
+                    for ext in ('.kicad_pcb','.kicad_pro'):
+                        (target.parent/('~'+target.with_suffix(ext).name+'.lck')).write_text('child')
+                    return proc
+                def serve(editor, **kwargs):
+                    self.assertIs(editor,proc)
+                    status = json.loads((self.session/'open-saved-copy-status.json').read_bytes())
+                    self.assertEqual(status['status'],'opened')
+                    self.assertFalse((self.session.parent/status['session']/'closed.json').exists())
+                    return 0
+                popen.side_effect = starting
+                link = server.return_value.__enter__.return_value
+                link.serve.side_effect = serve
+                launch(target,**options)
+                link.serve.assert_called_once()
+                proc.wait.assert_not_called()
+                layout.assert_called_once()
+        reply = self.listener(child)
+        self.assertEqual(reply['status'],'opened')
+        close = json.loads((self.session.parent/reply['session']/'closed.json').read_bytes())
+        self.assertEqual(close,dict(editor_exit=0,source_files_preserved=True,layout_saved=True))
+
     def test_receiver_consumes_one_request_and_confirms_child_after_second_read(self):
         def child(target, *, expected_source, _saved_pcb):
             self.assertEqual(target,self.target)
