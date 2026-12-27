@@ -1,0 +1,30 @@
+{
+  "case": "Exposed motor controller 271, unchanged four-layer PCB. Select U3.9 and check decoupling. Preserve the U3.24 refusal.",
+  "controls": "268 regression checks. Independent review identified mid-span tees and an analog no-connect diagnostic. Both corrected and tested. No electrical validation, continuity, inductance or operating claim.",
+  "evidence": "Installed WorkerPython on checkout sources with the saved PCB. Independently transformed pad positions, walked raw segments and compared six distances. Elapsed time covers two local inspections only.",
+  "limitations": "Unchanged board exceeds the edit fixture size. The first read fixture lacked its lane lock. The prepared read-only worker requires the real lock and fresh resource admission. Held at pressure 2, load 19.10. No new GUI or native pass.",
+  "results": {
+    "analog": [
+      "PCB only \u00b7 U3.9 VDDA to C12.2 (100nF) \u00b7 4.005 mm between centres, 4.687 mm along 4 front segments.\nSeparate return pads marked no-connect \u00b7 U3.23, U3.35, U3.47. Check against the schematic.",
+      "U3.8 VSSA to C12.1 on GND \u00b7 5.392 mm between centres.",
+      "Stored F.Cu fill on GND covers 1.253 mm of 5.392 mm along that straight line. Refill before review.",
+      "One front capacitor candidate across these nets. Check population and the return connection. Gaps in this line do not establish an open circuit.",
+      "F.Cu endpoints to vias on GND \u00b7 U3.8 \u00b7 1.549 mm, C12.1 \u00b7 0.900 mm. Via centres 6.038 mm apart. Check fill and via contact in KiCad. Return path unverified.",
+      "Confirm the VDDA and VSSA pairing in the device pinout. These distances do not establish loop inductance or filtering."
+    ],
+    "digital": [
+      "No bypass estimate for U3.24. Return pads marked no-connect on the PCB \u00b7 U3.23, U3.35, U3.47. Check these pins against the schematic and device pinout first."
+    ],
+    "distances_mm": [
+      4.686844662144596,
+      1.548743686707651,
+      0.9000000000000057,
+      6.038418667167761,
+      4.005035892473378,
+      5.391805124445811
+    ],
+    "original": "486bb0f76e77c3dc194c8f430d244ea55befdbfe30299626ac48b54bf610b3cd",
+    "seconds": 0.2102
+  },
+  "source": "2a6f6f7927d4a911243ade2e7c0b9341e5997a18"
+}
