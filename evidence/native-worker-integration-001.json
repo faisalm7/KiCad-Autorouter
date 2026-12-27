@@ -1,0 +1,95 @@
+{
+  "environment": "Apple silicon, pinned KiCad 10.0.8. Capacity checks now distinguish measured insufficient disk from unavailable measurements. Prior holds remain.",
+  "linked": {
+    "controls": "Contact and review-gate executables passed. No user-interface claim.",
+    "tests": 22,
+    "verified_log": "f351142b1ecd9fc09500b266048419cd1c9d5f8ea99b35a21657a0a6232efda6"
+  },
+  "modules": {
+    "eeschema": {
+      "compile_warning_lines": 22,
+      "sha256": "e21253b7da55917c74cd6950543a93964759d55eede3c9383381d13ceaaa5958"
+    },
+    "pcbnew": {
+      "compile_warning_lines": 32,
+      "sha256": "36b9e2b61ef6f6120ed578381f65fde560f5ff1b2f75cb50938c35daa97794f2"
+    }
+  },
+  "motor": {
+    "limit": "Different CAN labels on two pins. 286 warnings, four disabled checks. A separate open-sheet trial first used the wrong admission mode. Correct read-only mode completed both exports but refused a 52,673-byte ERC display.",
+    "seconds": [
+      1.5959343750146218,
+      8.904101332998835
+    ],
+    "status": [
+      "Check J2.1 \u00b7 requested /CANH \u00b7 schematic /CANL \u00b7 PCB /CANL. Schematic label found on J2.2",
+      "Check J2.2 \u00b7 requested /CANL \u00b7 schematic /CANH \u00b7 PCB /CANH. Schematic label found on J2.1",
+      "J2.3 \u00b7 requested GND \u00b7 schematic GND \u00b7 PCB GND",
+      "GND also has 4 unnumbered through-hole pads.",
+      "Other unresolved symbols \u00b7 L1. This is a local trace, not a whole-project match.",
+      "Compare exact labels only. Verify connector orientation, mating face, cable wiring, voltage and continuity before connecting."
+    ]
+  },
+  "routing": {
+    "alternate": {
+      "error": "A project item needs an identifiable shipped KiCad library part.",
+      "seconds": 4.756745207996573,
+      "unchanged": true
+    },
+    "limit": "Secondary eight-terminal example uses bare footprint names with no source library. No checked route. Does not establish native coverage of six-pad algorithm case."
+  },
+  "scope": "Source workers and new native modules. Normal app still at edition 246. No paid requests or human assessment.",
+  "sensor": {
+    "jobs": [
+      {
+        "answer": "U1 \u00b7 3 pins on the open sheet \u00b7 DS18B20",
+        "erc": "f3d12ca4a4ee5e9d7412bdda31d9299b492f2c7d4a81a58c645f8f8b4c93b082",
+        "locations": 0,
+        "net": "5cae85c40b668609b6684753b06088f33fa9311d418060cb1e6dc7fddbfc1257",
+        "request": "Check sheet selected.pins",
+        "seconds": 5.7305440829950385,
+        "sha256": "fbffb5592443d074a78e3e93f3f097b78bd64d3d9b613de3132e20fe7957dc65"
+      },
+      {
+        "answer": "U1.3 \u00b7 VDD on the open sheet \u00b7 also C1.1, J1.1, R1.1",
+        "erc": "83c0297f9d9b67233b1d3f3474b2c17d97f8977a2e591ab3777d1da8e9bb8736",
+        "locations": 4,
+        "net": "410b4792a38078036b74537eaa4d1198a5f66a01278f943e221c7386423ec149",
+        "request": "Check sheet selected.3",
+        "seconds": 5.024698250024812,
+        "sha256": "cc29a50719de14b18503230089b0cbe07f629cbc1e6e93d3e4097df4d7b91f10"
+      },
+      {
+        "answer": "J1 \u00b7 requested schematic pin assignments agree (2)",
+        "erc": "a8084dedc77fb2e519bdb061b03431c50e4c70f55a07a45bc2df99a3d73c5013",
+        "locations": 0,
+        "net": "4c9b28808ffe6984329fc3a28923ffd74f3fff13319ac98472bf2ae85e722138",
+        "request": "Check sheet connector Check J1 against 1 to U1.3, 3 to U1.1",
+        "seconds": 5.017015874997014,
+        "sha256": "0dbf6e28d05529b3983f9bd0e72ff0b1be1cd2c44d91679c45c5046995ea084f"
+      },
+      {
+        "answer": "Review 2 of 2 pin pairs",
+        "erc": "2188da10332f9c0d8983ce6728e7e2956c0bae0e5e7f1a96ab4b62dd4ad49757",
+        "locations": 4,
+        "net": "039167f34c7d27a839b2bc230630be590a050bf6397dda0d867bac81e01c9c7c",
+        "request": "Check sheet connector Verify J1 against 1 to U1.1, 3 to U1.3",
+        "seconds": 6.039183457993204,
+        "sha256": "7ff385912a043b5761b56f3ebf2d9409bf694fe9ee7a542d31ab1d6bac58c3c4"
+      }
+    ],
+    "notes": "Real ERC and netlist for each read. All ten terminals and the two undriven power errors independently checked. Four disabled checks. Header check is schematic only. First harness expected conflict markers on the matching plan and raised KeyError. Retained and checked that same answer without rerunning. The opposite plan exposed all four contacts."
+  },
+  "source": "95c4deaa21fbe25b890d6f471613c75e8fea273c",
+  "supply": {
+    "limit": "Fresh native reports, isolated startup identity in entry harness. SS34 vs SS36 review stays open.",
+    "seconds": 6.884337666997453,
+    "status": [
+      "0 errors \u00b7 7 warnings \u00b7 0 exclusions \u00b7 2 ERC checks disabled in project",
+      "KiCad netlist \u00b7 208 pins on 50 nets \u00b7 0 single-pin nets to review \u00b7 8 pins marked no-connect.",
+      "Saved PCB \u00b7 50/50 net assignments confirmed. Root symbol IDs used. PCB sheet labels absent.",
+      "10 shared order codes with differing fields. Check intended variants.",
+      "Saved project only. No copper continuity, DRC, supplier or production approval."
+    ]
+  }
+}

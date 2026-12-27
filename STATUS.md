@@ -1,6 +1,8 @@
 # Current state
 
-[Trace a pin](evidence/native-pin-followup-001.json) · The local sheet handler returned a checked pin list, connections and driver caveats. Native picker pending compilation and installed use. Edition 246 unchanged.
+[Native integration](evidence/native-worker-integration-001.json) · Both modules built. Fresh reports confirmed the sensor contacts, two reversed CAN labels in a test request and the power supply’s 50 net assignments. The motor-controller sheet answer exceeded the display limit. Unverified custom library names stopped a separate routing exercise. Edition 246 remains open.
+
+[Trace a pin](evidence/native-pin-followup-001.json) · The local sheet handler returned a checked pin list, connections and driver caveats. Picker compiled. Installed use pending. Edition 246 unchanged.
 
 [Header to device](evidence/native-terminal-assignments-001.json) · Source checks traced all three sensor contacts and flagged both wrong contacts on a reversed request. Two power errors remain. On the motor board a pad swap was visible even with unchanged schematic wiring. Native build held.
 
