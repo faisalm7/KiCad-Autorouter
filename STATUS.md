@@ -1,5 +1,7 @@
 # Current state
 
+[Local drill obstructions](evidence/native-local-drill-window-001.json) · Two formerly blocked geometric controls now yield explicit bridge paths. Original four-layer solution unchanged. KiCad validation and installed approval still pending.
+
 [Different connector sizes](evidence/native-header-widths-001.json) · The motor-controller replay showed the direct CANL net and the separate nets across R7. An altered pad became the navigation target. Full ERC retained. Native pane verification pending.
 
 [One limit for several pads](evidence/native-group-intent-001.json) · A local request carried two explicit distances into the close-group placement exercise. The read-only form measured the unchanged easyISO layout instead. No installed, routed or model result.

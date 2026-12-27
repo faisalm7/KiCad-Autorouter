@@ -1,0 +1,97 @@
+{
+  "exercise": {
+    "geometry": {
+      "geometry_seconds": 0.004660375008825213,
+      "holes_nm": [
+        [
+          33175000,
+          25000000
+        ],
+        [
+          43050000,
+          25000000
+        ]
+      ],
+      "paths": 3,
+      "segments": 11,
+      "visited": 66
+    },
+    "inputs": {
+      "pins": {
+        "Breakout.kicad_pcb": "ede7976615d3b173fd457925dd1054287076fc9736419e4985c6dae980cbfaec",
+        "Breakout.kicad_pro": "51881811f8675ba8f5edddd3db8002fdc4007f948bf7c2a8b2b9365cdb762233",
+        "Breakout.kicad_sch": "6bed43b6715225e5bdba8a044be4788435ae9b308919764816609429a2796292"
+      },
+      "scope": "8d18e39a11aa5ac6e4a5aaef326d0ceb50ab4b442f7d69ca1d57d48e8c110cc0"
+    },
+    "target": "Owned two-layer layout. Initial scope counted three return runs. Pre-search census found four straight segments and two holes, all retained. F.Cu exclusion x35\u201339 and y21\u201334 mm, B.Cu x39.8\u201342.55 and y23.5\u201326.5 mm. Only /LINE, two 0.8 mm vias with 0.4 mm holes.",
+    "without_projections": "No clear two-via bridge found within the search limits. Review the front escapes and back path in KiCad."
+  },
+  "limits": "Original pairs first. At most five sites per end, 25 pairs. Try projections into unused slots on the near side of the bisector. Same full land, track, hole spacing, cancellation, deadline and approval requirements. Search is incomplete.",
+  "negatives": "Blocked on full via exclusion. Cancelled during projection. Opposite faces refused. Independent squared-distance checks on all new lands.",
+  "now": {
+    "B.Cu": {
+      "geometry_seconds": 0.003066584002226591,
+      "holes_nm": [
+        [
+          3750000,
+          2000000
+        ],
+        [
+          9000000,
+          950000
+        ]
+      ],
+      "paths": 3,
+      "segments": 7,
+      "visited": 21
+    },
+    "F.Cu": {
+      "geometry_seconds": 0.014054041996132582,
+      "holes_nm": [
+        [
+          3750000,
+          2000000
+        ],
+        [
+          9000000,
+          950000
+        ]
+      ],
+      "paths": 3,
+      "segments": 5,
+      "visited": 13
+    }
+  },
+  "prior": {
+    "B.Cu": {
+      "held": "No clear two-via bridge found within the search limits. Review the front escapes and back path in KiCad.",
+      "seconds": 0.033049499994376674
+    },
+    "F.Cu": {
+      "held": "No clear two-via bridge found within the search limits. Review the front escapes and back path in KiCad.",
+      "seconds": 0.06088208299479447
+    }
+  },
+  "regression": {
+    "original": "The four-layer exercise already had a separating cut and a solution. Source inspection identified this before the comparison. Identical tracks and hole sites after the change.",
+    "result": {
+      "geometry_seconds": 0.007000874989898875,
+      "holes_nm": [
+        [
+          28025000,
+          25000000
+        ],
+        [
+          43050000,
+          25000000
+        ]
+      ],
+      "paths": 3,
+      "segments": 7,
+      "visited": 44
+    }
+  },
+  "scope": "Geometry only. Explicit two-hole bridge. No KiCad DRC, readback, completion or installation claim.",
+  "source": "772a7f61a665bb0cbe72e1a42bdb31c2878836b2"
+}
