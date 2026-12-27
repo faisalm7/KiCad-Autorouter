@@ -1,5 +1,7 @@
 # Requirements and release gates
 
+[Unassigned symbols](evidence/native-blank-packages-001.json) · A missing package hint requires agreement between the open drawing and its export. It cannot establish a package, board identity or a safe change.
+
 [Capacitor review](evidence/native-capacitor-impact-001.json) · Verify both contacts, markings, pin roles and population before comparing named parallel parts. Keep written limits and board approval separate.
 
 [PCB pin comparison](evidence/native-cm4-header-001.json) · Bind numbered contacts to the explicitly named package and current PCB revision. Retain selection checks on pad-based reads. [Mismatch navigation](evidence/native-connector-locate-001.json) requires a fresh local answer for that exact pin list. Preserve exact label case. [Imported units](evidence/native-imported-units-001.json) need a single physical owner across all their paths. Mark unconfirmed packages separately. Never treat shared labels as proof of physical continuity or schematic agreement.

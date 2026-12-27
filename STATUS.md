@@ -1,5 +1,7 @@
 # Current state
 
+[Footprint decisions](evidence/native-blank-packages-001.json) · Check sheet now identifies confirmed blank package fields. The retained regulator drawing has eleven. The simulation source also needs project review. No physical assignment or installed claim.
+
 [Capacitor effects](evidence/native-capacitor-impact-001.json) · The source worker distinguishes a shared ground from a shared capacitor pair. A controlled plain-sheet review shows the nominal change for the listed group. Existing IMU findings remain.
 
 [Routing choices](evidence/native-routing-guidance-001.json) · The local assistant now explains when a pour blocks inspection, including when KiCad cannot count open connections. Checked with controlled captures. No new installation.

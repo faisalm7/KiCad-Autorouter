@@ -1,0 +1,20 @@
+{
+  "diagnosis": "A hidden pin in the legacy global ground symbol stopped physical comparison. KiCad distinguishes explicit global symbols from implicit legacy power pins (eeschema/connection_graph.cpp and eeschema/sch_pin.cpp). A controlled shape probe found inconsistent project associations too. With no board and eleven unassigned footprints, changing the power checker would not establish correspondence. Retained strict checks.",
+  "result": {
+    "all": "Before PCB transfer \u00b7 11 confirmed empty footprint fields\nC1, C2, C3 \u00b7 Device:C \u00b7 2 pins\nD1 \u00b7 Device:D_Bridge_+-AA \u00b7 4 pins\nR1, R3, R4, Rload1, Rmeas1 \u00b7 Device:R \u00b7 2 pins\nT1 \u00b7 Device:Transformer_1P_1S \u00b7 4 pins\nV1 \u00b7 Simulation_SPICE:VSIN \u00b7 2 pins \u00b7 verify project link, review simulation role before including on a PCB\nDecide which symbols belong on the board. Use Assign Footprints in KiCad for physical parts. Match package dimensions and pin numbers to the actual part, then check the sheet again.",
+    "assigned_U1_no_prompt": true,
+    "disabled": 4,
+    "erc": "28cdb43cdcde7ff4fbf874274e977942fde182616b1356ab9316ad33f78ad5a7",
+    "netlist": "c2b8571c42452da9f709d18742e06fee837c4f76e5c0f1a8a03b48fcb8194633",
+    "retained": {
+      "error": 2,
+      "exclusion": 0,
+      "warning": 5
+    },
+    "selected": "Before PCB transfer \u00b7 1 confirmed empty footprint field\nD1 \u00b7 Device:D_Bridge_+-AA \u00b7 4 pins\nCompare the datasheet pinout with the open sheet\nD1.1 \u2192 /rect\nD1.2 \u2192 GND\nD1.3 \u2192 Net-(T1-SB)\nD1.4 \u2192 Net-(T1-SA)\nDecide which symbols belong on the board. Use Assign Footprints in KiCad for physical parts. Match package dimensions and pin numbers to the actual part, then check the sheet again.",
+    "source": "d7c5fc0489d54f648e5c95ffc8e5118b6011df19c6288b19a0b99fcbbaa5a2b0"
+  },
+  "source": "4fdc94c175969d7207253ecb00bb8f77f814fcba",
+  "study": "Read-only replay of retained KiCad 10.0.8 regulator schematic, netlist and ERC through the current sheet worker. No rerouting, application, model calls or fresh CAD qualification.",
+  "verification": "All eleven references independently enumerated in both source and export. Four selected bridge pin nets independently read by number. Extra controlled examples covered changed fields, changed pin function, DNP, no ERC issues and a long report that leaves no space for package advice. No package, library match, simulation role or circuit behavior inferred."
+}

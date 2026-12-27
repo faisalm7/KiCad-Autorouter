@@ -15,6 +15,8 @@ The checked indicator repair and full preview framing passed. The first sensor s
    Verify [zone guidance](evidence/native-routing-guidance-001.json) with an unknown pad count, a filled rear zone, and a selected-net request. Require explicit scope and preview-only behavior.
 2. **Understand a real circuit.** In an unchanged project open a power question, locate an unresolved or open connection, compare the PCB assignment and revise the question. Separate observations from inferred function. Confirm the same selection and project after a sheet switch.
 
+   Check [missing package decisions](evidence/native-blank-packages-001.json) before board transfer. Inspect a single unassigned component and verify the pin map and inherited findings.
+
    Include a [mixed electrical report](evidence/native-erc-tracing-001.json). Verify the pane keeps every finding, focuses the intended pin and returns to the same draft after navigation.
 3. **Carry a change to the board.** Review an explicit schematic change, identify [a mismatched assembly setting](evidence/native-early-assembly-001.json), check pending transfer, constrain the physical proposal, confirm or cancel it, then measure the delivered copper and review independent output. Require stale-context refusal, Undo, Redo and unchanged unrelated work. Installation, human review, Windows and electrical qualification remain separate.
 

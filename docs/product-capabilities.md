@@ -1,5 +1,7 @@
 # Copperpath from design brief to delivery
 
+[Before choosing footprints](../evidence/native-blank-packages-001.json) · In development. Choose **Check sheet** and **Show findings**. For eligible root sheets, see symbols whose footprint is blank in the drawing and absent from its export. Ask about a part’s pins to compare them with the package drawing. Decide which symbols belong on the PCB before using **Assign Footprints**. An empty list does not confirm package suitability.
+
 [Changing a capacitor](../evidence/native-capacitor-impact-001.json) · In development. Review the effect on the named parts across the same two nets. A shared ground alone does not connect parts in parallel. This is a sum of markings. Check population, operating voltage, tolerance and bias separately. The PCB value still needs its own review.
 
 [Series paths](../evidence/native-pair-contributions-001.json) · For two paths through series parts, Details separates the difference near each end, the closest straight tracks and any supported stored zone coverage. Opposing differences can cancel. A matching total says nothing about delay or impedance.
