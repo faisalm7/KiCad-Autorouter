@@ -1,5 +1,7 @@
 # Current state
 
+[Loaded filter](evidence/native-dc-bias-001.json) · At 3.3 V with a 50 Ω source and 300 kΩ load, independent arithmetic confirmed 1.54429 V at the output and 0.91512 mW on the sheet. The 5 V case exceeded the recorded range. Both paths used recorded KiCad reports. Installed test pending.
+
 [Placement from a brief](evidence/native-extension-distances-001.json) · The worker retained the movement area and all three requested distances across two tasks. Six earlier alternatives checked against their bounds. Installed review pending.
 
 [Series paths](evidence/native-pair-contributions-001.json) · RP2350 · independent readback agreed with the 0.973 mm connector-side and 0.419 mm controller-side differences. Two-face fill now readable offline. No native or electrical qualification.

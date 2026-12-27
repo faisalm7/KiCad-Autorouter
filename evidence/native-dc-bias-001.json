@@ -1,0 +1,196 @@
+{
+  "before": "No DC estimate. C1 needs a separate model. Use a resistor-only sheet with optional single-row connectors.\n0 errors \u00b7 0 warnings \u00b7 0 exclusions \u00b7 4 ERC checks disabled in project",
+  "controls": "Independent closed-form arithmetic against both the worker and controlled saved-map route using the same original KiCad export and four disabled checks. Component tests cover bridge, shorted and floating endpoints, unverified parts, invalid values and incorrect external connections.",
+  "limits": "Pre-recorded sheet, ERC and netlist. No editor launch, new KiCad check, transient, design approval, component rating verification or live model. No sensor finding changed. Revised voltage with retained load still needs C++ and installed tests.",
+  "loaded": {
+    "columns": [
+      "mA",
+      "input volts",
+      "output volts",
+      "supply mW",
+      "board mW",
+      "R1 mW",
+      "R2 mW",
+      "Rs mW",
+      "load mW",
+      "C1 nJ"
+    ],
+    "inputs": [
+      "8332206918cecc5b9aabb9396a3947deaa15789be1869e9c899079fa6f0ebdbd",
+      "7372c76cdc7b202a82be4c015b9331b1ec56dc114e81dbc87574a5f5882ded93",
+      "cfcf9591174bbf7ca25c993bdffe23e4fd503c36bde5b1048bb8c54ed2999bc6"
+    ],
+    "proof": [
+      {
+        "analytic": [
+          "0.2809136490250696378830083566",
+          "3.285954317548746518105849582",
+          "1.544289693593314763231197772",
+          "0.9270150417827298050139275768",
+          "0.9151199823465056912966224661",
+          "0.4892573648931960490685205734",
+          "0.4258626174533096422281018927",
+          "0.003945623910429000395713875592",
+          "0.00794943552579511332159123533",
+          "66.77525841667895190136637677"
+        ],
+        "message": "Calculate DC power between J1 pin 1 and J1 pin 2 source 0.05 kohm load 300 kohm on J2.1 at 3.3V?",
+        "summary": "3.3 V DC source driving J1.1 \u00b7 return J1.2\n50 \u03a9 source \u00b7 300000 \u03a9 load from J2.1 to J1.2\n0.2809136 mA \u00b7 3.285954 V at input \u00b7 1.54429 V at load\n0.927015 mW from source \u00b7 0.91512 mW on sheet\nHighest on sheet \u00b7 R1 \u00b7 0.4892574 mW\nSteady state only \u00b7 highest capacitor voltage 1.54429 V across C1.\nWhat-if only. Source voltage and resistances fall inside the written ranges. Check pin roles and tolerances separately.\nIdeal parts only. Other ports open. See findings for assumptions.\n0 errors \u00b7 0 warnings \u00b7 0 exclusions \u00b7 4 ERC checks disabled in project",
+        "values": [
+          "0.2809136",
+          "3.285954",
+          "1.54429",
+          "0.927015",
+          "0.91512",
+          "0.4892574",
+          "0.4258626",
+          "0.003945624",
+          "0.007949436",
+          "66.77526"
+        ]
+      },
+      {
+        "analytic": [
+          "0.1404568245125348189415041783",
+          "1.642977158774373259052924791",
+          "0.7721448467966573816155988858",
+          "0.2317537604456824512534818942",
+          "0.2287799955866264228241556165",
+          "0.1223143412232990122671301434",
+          "0.1064656543633274105570254731",
+          "0.0009864059776072500989284688980",
+          "0.001987358881448778330397808831",
+          "16.69381460416973797534159418"
+        ],
+        "message": "Calculate DC power between J1 pin 1 and J1 pin 2 source 0.05 kohm load 300 kohm on J2.1 at 1.65V?",
+        "summary": "1.65 V DC source driving J1.1 \u00b7 return J1.2\n50 \u03a9 source \u00b7 300000 \u03a9 load from J2.1 to J1.2\n0.1404568 mA \u00b7 1.642977 V at input \u00b7 0.7721448 V at load\n0.2317538 mW from source \u00b7 0.22878 mW on sheet\nHighest on sheet \u00b7 R1 \u00b7 0.1223143 mW\nSteady state only \u00b7 highest capacitor voltage 0.7721448 V across C1.\nWhat-if only. Source voltage and resistances fall inside the written ranges. Check pin roles and tolerances separately.\nIdeal parts only. Other ports open. See findings for assumptions.\n0 errors \u00b7 0 warnings \u00b7 0 exclusions \u00b7 4 ERC checks disabled in project",
+        "values": [
+          "0.1404568",
+          "1.642977",
+          "0.7721448",
+          "0.2317538",
+          "0.22878",
+          "0.1223143",
+          "0.1064657",
+          "0.000986406",
+          "0.001987359",
+          "16.69381"
+        ]
+      },
+      {
+        "analytic": [
+          "0.4256267409470752089136490250",
+          "4.978718662952646239554317549",
+          "2.339832869080779944289693593",
+          "2.128133704735376044568245125",
+          "2.100826405754145296824202170",
+          "1.123180360177217743499817661",
+          "0.9776460455769275533243845095",
+          "0.009057906130461433415321110170",
+          "0.01824939285076931432872184418",
+          "153.2948999464622403612634911"
+        ],
+        "message": "Calculate DC power between J1 pin 1 and J1 pin 2 source 0.05 kohm load 300 kohm on J2.1 at 5V?",
+        "summary": "5 V DC source driving J1.1 \u00b7 return J1.2\n50 \u03a9 source \u00b7 300000 \u03a9 load from J2.1 to J1.2\n0.4256267 mA \u00b7 4.978719 V at input \u00b7 2.339833 V at load\n2.128134 mW from source \u00b7 2.100826 mW on sheet\nHighest on sheet \u00b7 R1 \u00b7 1.12318 mW\nSteady state only \u00b7 highest capacitor voltage 2.339833 V across C1.\nWhat-if outside the written ranges \u00b7 source limit 3.3 V.\nIdeal parts only. Other ports open. See findings for assumptions.\n0 errors \u00b7 0 warnings \u00b7 0 exclusions \u00b7 4 ERC checks disabled in project",
+        "values": [
+          "0.4256267",
+          "4.978719",
+          "2.339833",
+          "2.128134",
+          "2.100826",
+          "1.12318",
+          "0.977646",
+          "0.009057906",
+          "0.01824939",
+          "153.2949"
+        ]
+      }
+    ]
+  },
+  "open_pins": {
+    "columns": [
+      "mA",
+      "mW",
+      "R1 mW",
+      "R2 mW",
+      "C1 volts",
+      "C1 nJ"
+    ],
+    "inputs": [
+      "8332206918cecc5b9aabb9396a3947deaa15789be1869e9c899079fa6f0ebdbd",
+      "7372c76cdc7b202a82be4c015b9331b1ec56dc114e81dbc87574a5f5882ded93",
+      "cfcf9591174bbf7ca25c993bdffe23e4fd503c36bde5b1048bb8c54ed2999bc6"
+    ],
+    "proof": [
+      {
+        "closed_form": [
+          "0.2796610169491525423728813559",
+          "0.9228813559322033898305084745",
+          "0.4849037632864119505889112323",
+          "0.4379775926457914392415972421",
+          "1.566101694915254237288135593",
+          "68.67488652686009767308244755"
+        ],
+        "message": "Estimate DC power from J1.1 to J1.2 at 3.3 V",
+        "values": [
+          "0.279661",
+          "0.9228814",
+          "0.4849038",
+          "0.4379776",
+          "1.566102",
+          "68.67489"
+        ]
+      },
+      {
+        "closed_form": [
+          "0.2796610169491525423728813559",
+          "0.9228813559322033898305084745",
+          "0.4849037632864119505889112323",
+          "0.4379775926457914392415972421",
+          "1.566101694915254237288135593",
+          "68.67488652686009767308244755"
+        ],
+        "message": "Calculate DC power between J1 pin 2 and J1 pin 1 at 3.30V?",
+        "values": [
+          "0.279661",
+          "0.9228814",
+          "0.4849038",
+          "0.4379776",
+          "1.566102",
+          "68.67489"
+        ]
+      },
+      {
+        "closed_form": [
+          "0.1398305084745762711864406780",
+          "0.2307203389830508474576271187",
+          "0.1212259408216029876472278082",
+          "0.1094943981614478598103993106",
+          "0.7830508474576271186440677968",
+          "17.16872163171502441827061190"
+        ],
+        "message": "DC power from J1.1 to J1.2 at 1.65 V",
+        "values": [
+          "0.1398305",
+          "0.2307203",
+          "0.1212259",
+          "0.1094944",
+          "0.7830508",
+          "17.16872"
+        ]
+      }
+    ]
+  },
+  "proof": {
+    "final.log": "8e8897c3c5dd77aafbe7436e67f8292a34744d23efdc72dfc4e63d3ad2efece0",
+    "loaded.py": "100c5e4c92b8620a5e4e3f1087bfd84225eda0473413bc0f01bb1c96361555ba",
+    "scope.txt": "57bf1a90ffb98c1fbb22e6fe1d0c3f4d4a167042656a464fe1f2aafe21b51520",
+    "verify.py": "a2506446843580f4a221b43df7572646eba34cb9fb62468e06e55f6990cb2582",
+    "worker.log": "901d09414b2a0b43983457299361f8814b6fec5af100e6ad649cbf2b63abd28a"
+  },
+  "source": "f0703358f5e7ad7b2e896cd9419c646f22d1aeea",
+  "task": [
+    "Test the unchanged filtered sheet at 3.3 V ideal DC and one lower voltage. Use the original exported netlist, complete drawing and ERC, no current claim for the PCB. Match I=V/11800, R1=6200 ohm, R2=5600 ohm, C1=56nF across R2, with current, dissipation, capacitor potential difference and energy checked independently. Repeat the question with both pins reversed and one unfamiliar wording. Hold all electrical findings including disabled checks. Keep prior resistor controls. No assumed charging waveform, load, voltage ratings, derating or unknown initial voltages. No writes.",
+    "With open-circuit estimates established, test a stated source resistance and external load at a separately named pin, sharing the specified return. V=3.3 then 1.65, 50 ohm series source, 300 kohm from J2.1 to return on this same filter. Check a separate explicitly out-of-range 5 V case and hold incomplete requests or unconnected load targets. Compare analytic ideal source power, both external dissipations, loaded voltage, both on-sheet dissipations and C1 energy. Keep any source note mismatches visible."
+  ]
+}
