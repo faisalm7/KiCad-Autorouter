@@ -4079,8 +4079,8 @@ def _return_approaches(tree, codes, net, ends, check_id):
                     if (a,b) in ((point,q),(q,point)) or not intersects(a,b,point,q):
                         continue
                     shared = {a,b} & {point,q}
-                    if not shared or any(_on_line(p,point,q) for p in (a,b) if p not in shared
-                                         ) or any(_on_line(p,a,b) for p in (point,q) if p not in shared):
+                    if (not shared or any(_on_line(p,point,q) for p in (a,b) if p not in shared)
+                            or any(_on_line(p,a,b) for p in (point,q) if p not in shared)):
                         return None
                 prior,point = point,q
                 length += d
@@ -4098,7 +4098,11 @@ def _return_approaches(tree, codes, net, ends, check_id):
         return []
 
 
-def _supply_pair(tree, pads, codes, selected_id, net, *, explain=False, assignment=None, schematic=None):
+ANALOG_RETURNS = {'VDDA':'VSSA', 'AVDD':'AVSS', 'AVCC':'AGND'}
+
+
+def _supply_pair(tree, pads, codes, selected_id, net, *, explain=False, assignment=None,
+                 schematic=None, pairing=None):
     """Locate a local two-pad capacitor candidate from the actual board, even without a sheet."""
     from . import component_review as measure, pcb_multi_route as multi, signal_links
     selected = [(fp,pad) for fp,pad,_ in pads if pcb._value(pad,'uuid') == selected_id]
@@ -4110,7 +4114,7 @@ def _supply_pair(tree, pads, codes, selected_id, net, *, explain=False, assignme
 
     role = pin_name(supply)
     allowed = {('VDD','power_in'),('VCC','power_in'),('VCAP','power_out')}
-    paired = {'VDDA':'VSSA', 'AVDD':'AVSS', 'AVCC':'AGND'}
+    paired = ANALOG_RETURNS
     if assignment:
         allowed.add(('V+','power_in'))
     elif role in paired:
@@ -4296,6 +4300,8 @@ def _supply_pair(tree, pads, codes, selected_id, net, *, explain=False, assignme
         rows.extend(_vcap_notes(props,package,codes,value))
     if types == {'power_out'}:
         rows.append(f'{ret} is marked power output. Check the device pin table.')
+    if pairing is not None:
+        pairing.append((ret.split('.')[1], other, *start.split('.'), end.split('.')[1]))
     return rows + notice
 
 

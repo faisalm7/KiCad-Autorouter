@@ -851,6 +851,9 @@ inline std::string SnapshotQuestion( const std::string& request )
     if( request.size() > 128 ) return {};
     if( ContactQuestion( request ) || PlacementObservation( request ) ) return request;
     const auto phrase = LocalRequestPhrase( request );
+    if( phrase == "where does this chip get its power" || phrase == "what feeds the selected ic"
+        || phrase == "trace the supplies for this part" || phrase == "how is this component powered" )
+        return "Read saved selected.supplies";
     auto subject = SheetPinQuery( request );
     if( subject.ends_with( ".supplies" ) || subject.ends_with( ".setting" ) || subject.ends_with( ".startup" ) )
         return "Read saved " + subject;

@@ -405,6 +405,13 @@ int main()
                       "not pin 3", "what about pin 4 and apply", "and pin 0000001", "and pin -3" } )
         assert( !IsSheetCheck( bad ) );
     assert( SnapshotQuestion( "What powers the selected part?" ) == "Read saved selected.supplies" );
+    for( const std::string text : { "Where does this chip get its power?", "What feeds the selected IC?",
+                                    "Trace the supplies for this part", "How is this component powered?" } )
+        assert( SnapshotQuestion( text ) == "Read saved selected.supplies" && IsPcbNetInspectionRequest( text )
+                && !ProjectSnapshotQuestion( text ) );
+    for( const std::string text : { "How is this component powered if JP1 is closed?",
+                                    "Trace the supplies for this part and connect them", "Don't trace the supplies for this part" } )
+        assert( SnapshotQuestion( text ).empty() );
     assert( ProjectSnapshotQuestion( "Check schematic links" ) );
     for( const std::string text : { "Is C14.1 within 2 mm of U9.20?",
                                     "Check placement: keep C2.1 within 1 mm of U1.3 and keep C3.2 within 2 mm of U1.4" } )

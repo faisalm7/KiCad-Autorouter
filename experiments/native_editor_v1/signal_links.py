@@ -732,6 +732,62 @@ def _first_review(index, tree, baseline, power, attention, functions, *, navigat
     return '\n'.join(headline), notes
 
 
+def _selected_bypass(index, parts, pins, trees, tree, baseline, ref, number, net, target):
+    """After the source trace, compare just the proposed pair on the live board and saved sheet."""
+    from . import pcb_route_worker as route, wire_review as wire
+    try:
+        if pins[ref][number][2]!='power_in' or index['sheets']!=1:
+            return '', []
+        verified = wire._verified_roles(index,parts,pins,trees,supply_ref=ref,verify_fit=True)
+        role,kind = verified(ref)[number]
+        if kind!='power_in' or role not in ('VDD','VCC',*route.ANALOG_RETURNS):
+            return '', []
+        codes = route._net_codes(tree)
+        pads = [(fp,p,route._footprint_reference(fp)+'.'+sx.unquote(p[1]))
+                for fp in sx.children(tree,'footprint') for p in sx.children(fp,'pad')
+                if route._net_assignment(p,codes)[0]==net]
+        if not 1<=len(pads)<=256:
+            return '', []
+        pair = []
+        details = route._supply_pair(tree,pads,codes,target,net,explain=True,pairing=pair)
+        if not pair:
+            return '', details
+        (ret,other,cap,leg,peer), = pair
+        if (pins[ref][ret][0]!=other or {leg,peer}!={'1','2'}
+                or pins[cap][leg][0]!=net or pins[cap][peer][0]!=other
+                or index['capacitors'][cap]!=[pins[cap][n][0] for n in ('1','2')]):
+            raise ValueError
+        roles = {ref: verified(ref), cap: verified(cap)}
+        if any(roles[cap][n] not in (('~','passive'),('','passive')) for n in ('1','2')):
+            raise ValueError
+        # Other parts can share the return plane, including unnumbered thermal bores.
+        # Compare these endpoints only. Never announce whole-net parity or continuity.
+        previous = None
+        for board in (tree,baseline):
+            if sx.children(board,'variants'):
+                raise ValueError
+            read,holes = _endpoint_reader(index,board)
+            keys = {}
+            for key, ends in ((ref,(number,ret)), (cap,(leg,peer))):
+                fp, = [f for f in sx.children(board,'footprint') if route._footprint_reference(f)==key]
+                if sx.one(fp,'net_tie_pad_groups') or index['assembly'][key]['flags']:
+                    raise ValueError
+                labels = read(key,roles[key],capacitor=(key==cap))
+                if [labels[n] for n in ends]!=[net,other]:
+                    raise ValueError
+                keys[key] = (single(fp,'uuid'),{sx.unquote(p[1]):single(p,'uuid') for p in sx.children(fp,'pad')})
+            if previous is not None and (keys,holes[other])!=previous:
+                raise ValueError
+            previous = keys,holes[other]
+        scope = f'{ref}.{number}, {ref}.{ret} and {cap} · four pad assignments match the saved sheet.'
+        if holes[other]:
+            scope += f' {holes[other]} unnumbered holes on {other} outside this comparison.'
+        return (f'Current PCB · {cap} has matching supply and return labels. See Details for return geometry.',
+                [scope, 'Current PCB geometry only. Other parts and connections unchecked.', *details])
+    except (ValueError, LookupError, TypeError, AttributeError, ArithmeticError, RecursionError):
+        return ('', ['Bypass pairing unverified. Check the supply, return, values and pad links in both editors.'])
+
+
 def snapshot_supply(sheets, staged, raw, baseline, tree, net, target, subject, operation, locations=None, confirmed=None):
     """One local question using the pinned opening export. Never rebind by reference alone."""
     from . import pcb_route_worker as route, wire_review as wire
@@ -794,7 +850,7 @@ def snapshot_supply(sheets, staged, raw, baseline, tree, net, target, subject, o
                         or not _pin_package(fp,index['components'][ref])
                         or any(observed[k]!=declared[k] for k in ('value','package','flags','path'))):
                     raise ValueError
-            subject_note = f'From pad {ref}.{number} · schematic wiring only.'
+            subject_note = f'From pad {ref}.{number} · tracing saved connections.'
         except (ValueError, LookupError, TypeError, AttributeError):
             example = 'Check startup on U5' if operation=='startup' else 'What powers U5?'
             return (f'Select a linked pad or name the schematic part directly, for example “{example}”',
@@ -842,12 +898,13 @@ def snapshot_supply(sheets, staged, raw, baseline, tree, net, target, subject, o
             summary += f' and {len(groups)-4} more'
         # Only follow an unambiguous switch path. A rail name or the
         # displayed prose is never an instruction to run another operation.
-        for text,_ in list(traces.values())[:2]:
-            summary += '\n'+text
+        order = sorted(traces,key=lambda rail: subject=='selected' and rail!=net)
+        for rail in order[:2]:
+            summary += '\n'+traces[rail][0]
         if len(traces)==1:
-            net,(_,controller) = next(iter(traces.items()))
+            rail,(_,controller) = next(iter(traces.items()))
             if controller:
-                note,extra = _linked_setting(index, pins, calculated, trees, net, controller)
+                note,extra = _linked_setting(index, pins, calculated, trees, rail, controller)
                 if sum(len(v.encode()) for v in rows+extra)<=24000:
                     summary += '\n'+note
                     rows.extend(extra)
@@ -858,6 +915,14 @@ def snapshot_supply(sheets, staged, raw, baseline, tree, net, target, subject, o
             summary += '\n' + warnings[0]
             if len(warnings)>1:
                 summary += f' (+{len(warnings)-1} in Details)'
+        if subject=='selected':
+            next_line,geometry = _selected_bypass(index, parts, pins, trees, tree, baseline, ref, number, net, target)
+            extra = [line for row in geometry for line in row.splitlines()]
+            if (all(line.isprintable() and len(line)<=700 for line in extra)
+                    and sum(len(row.encode()) for row in rows+extra)<=24000):
+                rows.extend(extra)
+                if next_line:
+                    summary += '\n'+next_line
         summary += '\nSee Details for pins and checks. Actual drive unverified.'
     if confirmed is not None:
         # Bind only the question's subject, never another part mentioned in the answer.
@@ -4611,7 +4676,7 @@ def _endpoint_reader(index, tree):
     paths = Counter(single(fp,'path').casefold() for fp in sx.children(tree,'footprint') if sx.one(fp,'path'))
     by_ref = {route._footprint_reference(fp):fp for fp in sx.children(tree,'footprint')}
 
-    def read(ref, assignments, *, resistor=False):
+    def read(ref, assignments, *, resistor=False, capacitor=False):
         fp = by_ref[ref]
         source = index['components'][ref]
         path = single(fp,'path')
@@ -4619,7 +4684,7 @@ def _endpoint_reader(index, tree):
                 or inventory[ref][2] or single(fp,'sheetfile')!=source['file'] or single(fp,'sheetname')!=source['sheet']
                 or sx.unquote(fp[1])!=source['footprint'] or _assembly_fields(fp)['flags']!=index['assembly'][ref]['flags']):
             raise ValueError(UNAVAILABLE)
-        _checked_branch_fields(index,fp,ref,ref if resistor else None,endpoint=True)
+        _checked_branch_fields(index,fp,ref,ref if resistor or capacitor else None,endpoint=True)
         numbers = inventory[ref][1]
         if numbers!=assignments.keys():
             missing = sorted(assignments.keys()-numbers)
@@ -4636,7 +4701,8 @@ def _endpoint_reader(index, tree):
             name,kind = assignments[n]
             # Only the already checked two-pad passive branch can lack a
             # function. Named contacts always require the literal PCB field.
-            blank = resistor and not name and not sx.children(pad,'pinfunction')
+            blank = ((resistor and not name or capacitor and name in ('','~') and kind=='passive')
+                     and not sx.children(pad,'pinfunction'))
             if (not blank and single(pad,'pinfunction') not in (name,name+'_'+n)) or single(pad,'pintype')!=kind:
                 raise ValueError(UNAVAILABLE)
             (_,_,net), = pads[ref,n]

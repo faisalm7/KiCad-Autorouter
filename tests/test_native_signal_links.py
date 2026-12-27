@@ -1031,6 +1031,56 @@ class SignalLinks(unittest.TestCase):
                     links._circuit_members(self.index, modified, modified, stage)
         self.assertEqual(links.regulator_review(self.index,board,board,'C',uid(999)),[])
 
+    def test_selected_supply_follows_into_geometry_only_for_matching_captured_lands(self):
+        root = uid(100)
+        sheet = Path('Demo.kicad_sch')
+        board = '(kicad_pcb(version 20260206)(layers(0 "F.Cu" signal)(2 "B.Cu" signal)(25 "Edge.Cuts" user))'
+        libs = symbols = comps = ''
+        nodes = {'Rail':'', 'Return':''}
+        for i,(ref,kind,value,names) in enumerate([('U1','Demo:IC','IC',('AVDD','AVSS')),
+                                                  ('C2','Device:C','100nF',('~','~'))],1):
+            lib,key = kind.split(':')
+            role = 'power_in' if i==1 else 'passive'
+            stamp = uid(i)
+            pins = placed = lands = ''
+            for j,(name,net) in enumerate(zip(names,nodes),1):
+                pins += f'(pin {role} line(at {j} 0 0)(name "{name}")(number "{j}"))'
+                placed += f'(pin "{j}"(uuid "{uid(100+i*10+j)}"))'
+                function = f'(pinfunction "{name}")' if i==1 else ''
+                nodes[net] += f'(node(ref "{ref}")(pin "{j}")(pintype "{role}"){function})'
+                lands += (f'(pad "{j}" smd rect(at {j} 0)(layers "F.Cu")(size 0.6 0.6)(uuid "{uid(i*10+j)}")'
+                          f'(net "{net}"){function}(pintype "{role}"))')
+            props = f'(property "Reference" "{ref}")(property "Value" "{value}")'
+            libs += f'(symbol "{kind}"(symbol "{key}_1_1"{pins}))'
+            symbols += (f'(symbol(lib_id "{kind}")(uuid "{stamp}")(unit 1){placed}(in_bom yes)(on_board yes)(dnp no)'
+                        f'{props}(property "Footprint" "P:S")(instances(project "Demo"'
+                        f'(path "/{root}"(reference "{ref}")(unit 1)))))')
+            comps += (f'(comp(ref "{ref}")(value "{value}")(libsource(lib "{lib}")(part "{key}"))(footprint "P:S")'
+                      f'(sheetpath(names "/")(tstamps "/"))(tstamps "{stamp}"))')
+            board += (f'(footprint "P:S"(uuid "{uid(50+i)}")(path "/{stamp}")(layer "F.Cu")(at 0 {i})(attr smd)'
+                      f'(sheetfile "{sheet}")(sheetname "/"){props}{lands})')
+        board += ')'
+        source = f'(kicad_sch(uuid "{root}")(lib_symbols{libs}){symbols})'.encode()
+        nets = ''.join(f'(net(name "{k}"){v})' for k,v in nodes.items())
+        export = (f'(export(version "E")(design(source "{sheet}")(tool "Eeschema 10.0.8")(sheet(name "/")(tstamps "/")))'
+                  f'(variants)(components{comps})(nets{nets}))').encode()
+        def ask(live=board, saved=board, named=False):
+            return links.snapshot_supply({sheet.name:source},sheet,export,sx.parse(saved),sx.parse(live),
+                                         '' if named else 'Rail','' if named else uid(11),
+                                         'U1' if named else 'selected','supplies')
+        summary, facts = ask()
+        self.assertIn('Current PCB · C2',summary)
+        self.assertIn('four pad assignments match',str(facts))
+        self.assertIn('1.000 mm between centres',str(facts))
+        self.assertIn('2.000 mm between centres',str(ask(board.replace('(at 0 2)','(at 0 3)'))[1]))
+        self.assertNotIn('four pad assignments',str(ask(named=True)))
+        for before,after in [('100nF','10nF'),(uid(22),uid(87)),('AVSS','VSS'),('AVDD','VDD'),
+                             ('"Return"','"Wrong"'),(uid(52),uid(60)),('attr smd','attr smd dnp')]:
+            bad=board.replace(before,after)
+            for result in (ask(bad),ask(saved=bad)):
+                self.assertNotIn('four pad assignments',str(result))
+                self.assertNotIn('between centres',str(result))
+
     def test_bank_needs_both_assignments_and_current_fields(self):
         index = dict(components={}, unresolved=[], nets={}, assembly={}, capacitors={})
         tree = ['kicad_pcb']
