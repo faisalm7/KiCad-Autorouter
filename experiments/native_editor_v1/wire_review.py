@@ -2782,6 +2782,47 @@ def _saved_startup(index, parts, pins, trees, ref):
     return components.startup_review(ref, parts, pins, index['nets'], roles, index.get('assembly', {}))
 
 
+def resistor_neighbor(index, parts, pins, trees, ref, number):
+    """A second net to inspect, deliberately outside the direct driver and supply lists."""
+    from .signal_links import resistor_ends_for
+    try:
+        net = pins[ref][number][0]
+        contacts = index['nets'][net]
+        if not 2 <= len(contacts) <= 6 or (ref, number) not in map(tuple,contacts):
+            return
+        # One simple resistor branch only. An uncertain or parallel branch
+        # must not be silently removed to produce a single explanation.
+        (r,near), = [(key,p) for key,p in contacts if parts[key][0].startswith('Device:R')]
+        if r == ref:
+            return
+        roles = _verified_roles(index,parts,pins,trees,verify_fit=True)
+        if roles(ref).get(number,('',''))[1] not in check.DRIVER_TYPES:
+            return
+        branch, = [item for name,item in resistor_ends_for(index,parts,pins,roles,r,unnamed=True)
+                   if name==net and item['near']==near]
+        far, end, value = branch['other'], branch['end'], branch['value']
+        if (not re.fullmatch(r'[A-Za-z0-9_./+()~-]{1,80}',far) or not components._ohms(value)
+                or value!=index['assembly'][r]['value'] or (r,end) not in map(tuple,index['nets'][far])):
+            return
+        examples = []
+        for key,p in index['nets'][far]:
+            if key==r:
+                continue
+            role = roles(key).get(p)
+            if (role and role[1] in check.DECLARED_OUTPUTS + check.CONDITIONAL_PINS + ('power_in',)
+                    and re.fullmatch(r'[A-Za-z]{1,8}[0-9]{1,6}',key) and re.fullmatch(r'[A-Za-z0-9]{1,8}',p)
+                    and pins[key][p][0]==far):
+                examples.append((role[1] not in check.DECLARED_OUTPUTS,key,p,role[1]))
+        headline = f'{r}.{near} · {value} · other pin {r}.{end} on {far}'
+        detail = 'Separate net beyond the resistor. Verify the fitted part and bias. Voltage and drive are unconfirmed.'
+        if examples:
+            detail = 'Examples on '+far+' · '+', '.join(
+                f'{key}.{p} ({kind.replace("_"," ")})' for _,key,p,kind in sorted(examples)[:3])+'. '+detail
+        return headline,detail,(r,end)
+    except (ValueError, TypeError, LookupError, AttributeError, RecursionError):
+        return
+
+
 def _saved_power(index, parts, pins, trees, ref, focus=None, *, boards=(), traces=None, pad_notes=None):
     """Cross-sheet observations of declared pin roles, without inferring actual drive."""
     roles = _verified_roles(index, parts, pins, trees, supply_ref=ref)
@@ -2918,6 +2959,10 @@ def _saved_power(index, parts, pins, trees, ref, focus=None, *, boards=(), trace
                 else:
                     direct += ' Inspect nearby diodes and fuses in KiCad.'
         note = [', '.join(ref+'.'+n for n in targets), *feed, *warnings, direct]
+        if focus and len(details)<=22:
+            branch = resistor_neighbor(index,parts,pins,trees,ref,focus)
+            if branch:
+                details.extend(branch[:2])
         group = dict(title=net, note='\n'.join(note), checks=warnings, rows=details, joined=False)
         reports.append((not review_role, group))
     if traces is not None and not traces:

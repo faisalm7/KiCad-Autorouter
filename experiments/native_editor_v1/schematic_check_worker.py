@@ -1354,6 +1354,27 @@ def _sheet_connections(sheet, captured, netlist, erc, counts, board_bytes, focus
     ambiguous = fabrication.ambiguous_power_names(erc)
     answer = _pin_answer(focus, parts, ambiguous, drivers=drivers, terminals=terminals, choices=choices,
                                                  driver_notes=driver_notes)
+    if (not ambiguous and focus and not (pair or load or markers) and
+            ((drivers and answer[1]) or driver_notes)):
+        # Reuse this turn's verified native export. Never merge a far-side
+        # declaration into the direct output list or a power-source decision.
+        from . import wire_review
+        try:
+            ref, = [r for r in parts if r.isascii() and r.upper()==focus[0]]
+            index, _, _, model, pins = wire_review._drawing_assignments(sheet,closure,netlist)
+            if pins[ref][focus[1]][0] == parts[ref]['pads'][focus[1]]['net']:
+                branch = wire_review.resistor_neighbor(index,model,pins,closure[0],ref,focus[1])
+                if branch:
+                    title, detail, other = branch
+                    if drivers:
+                        answer = answer[0]+'\n'+title, answer[1]+'\n'+title+'\n'+detail
+                        if terminals is not None:
+                            terminals.append(other)
+                    else:
+                        heading, rows = driver_notes[0]
+                        driver_notes[0] = heading, rows+'\n'+title+'\n'+detail
+        except (ValueError, TypeError, LookupError, AttributeError, RecursionError):
+            pass
     if drivers and answer[1] and section_notes is not None:
         section_notes.append(answer[1])
         answer = answer[0], ''

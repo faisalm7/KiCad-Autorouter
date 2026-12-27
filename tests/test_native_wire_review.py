@@ -624,6 +624,41 @@ class RootSignals(unittest.TestCase):
             with self.assertRaises(ValueError):
                 review._saved_question(request)
 
+    def test_see_the_other_side_of_a_resistor_without_inventing_a_driver(self):
+        from unittest.mock import patch
+        parts = {'J2':('Connector:Conn_01x02_Pin','Header','a'),
+                 'R7':('Device:R','3K3','b'), 'U9':('Device:Other','Supply','c')}
+        pins = {'J2':{'2':('LINE','Pin_2','passive')},
+                'R7':{'1':('LINE','','passive'),'2':('BIAS','','passive')},
+                'U9':{'3':('BIAS','VOUT','power_out')}}
+        index = dict(nets={'LINE':[['J2','2'],['R7','1']], 'BIAS':[['U9','3'],['R7','2']]},
+                     assembly={'R7':dict(value='3K3')})
+        roles = {k:{n:row[1:] for n,row in contacts.items()} for k,contacts in pins.items()}
+        def trace():
+            with patch.object(review,'_verified_roles',return_value=lambda ref:roles[ref]) as verify:
+                result = review.resistor_neighbor(index,parts,pins,{},'J2','2')
+                if result:
+                    self.assertTrue(verify.call_args.kwargs['verify_fit'])
+                return result
+        headline,details,target=trace()
+        self.assertIn('other pin R7.2 on BIAS',headline)
+        self.assertEqual(target,('R7','2'))
+        self.assertIn('U9.3 (power out)',details)
+        self.assertIn('Separate net',details)
+        with patch.dict(roles, U9={}):
+            self.assertNotIn('U9.3',trace()[1])
+        with patch.dict(index['assembly']['R7'],value='1k'):
+            self.assertIsNone(trace())
+        for replacement in ({}, {'1':('','passive'),'2':('','output')},
+                            {'1':('','passive'),'2':('','passive+no_connect')}):
+            with patch.dict(roles,R7=replacement):
+                self.assertIsNone(trace())
+        with patch.dict(pins['R7'],{'2':('LINE','','passive')}):
+            self.assertIsNone(trace())
+        parts['R8']=parts['R7']
+        index['nets']['LINE'].append(['R8','2'])
+        self.assertIsNone(trace())
+
     def test_saved_feed_keeps_regulator_and_fuse_nets_separate(self):
         stage = dict(output='VOUT', refs=['IC7','L1','R1'], checks=['Check fitted part.'],
                      nominal='3.2000 V if regulating')

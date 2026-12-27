@@ -1754,6 +1754,25 @@ def _index(staged, raw, closure, *, drawing=False, setting=None, drawing_contact
     return index
 
 
+def resistor_ends_for(index, parts, pins, roles, ref, *, unnamed=False):
+    """Validated orientations of one two-terminal resistor. Never join the two nets."""
+    lib,value,_ = parts[ref]
+    if (lib not in {'Device:R','Device:R_US','Device:R_Small','Device:R_Small_US'}
+            or not re.fullmatch(r'[a-zA-Z]+[0-9]{1,6}',ref)
+            or not re.fullmatch(r'[a-zA-Z0-9 .+µΩ/-]{1,32}',value) or value.strip()!=value):
+        return
+    verified = roles(ref)
+    if (set(verified) != {'1','2'} or any(kind!='passive' or label not in (('~','') if unnamed else ('~',))
+                                         for label,kind in verified.values())):
+        return
+    for near,end in (('1','2'),('2','1')):
+        name,other = pins[ref][near][0],pins[ref][end][0]
+        if (other==name or len(other)>80 or not 2 <= len(index['nets'][name]) <= 6
+                or not 2 <= len(index['nets'][other]) <= 128):
+            continue
+        yield name, dict(resistor=ref, near=near, end=end, other=other, value=value)
+
+
 def _resistor_ends(index, assembly, parts, pins, trees):
     """One verified two-pin resistor on a small signal net, with a separate far net."""
     from .wire_review import _verified_roles
@@ -1761,18 +1780,8 @@ def _resistor_ends(index, assembly, parts, pins, trees):
         return
     roles = _verified_roles(dict(index, assembly=assembly), parts, pins, trees)
     candidates = {}
-    for ref,(lib,value,_) in parts.items():
-        if (lib not in {'Device:R','Device:R_US','Device:R_Small','Device:R_Small_US'}
-                or not re.fullmatch(r'[a-zA-Z]+[0-9]{1,6}',ref)
-                or not re.fullmatch(r'[a-zA-Z0-9 .+µΩ/-]{1,32}',value) or value.strip()!=value
-                or roles(ref) != {'1':('~','passive'),'2':('~','passive')}):
-            continue
-        for near,end in (('1','2'),('2','1')):
-            name,other = pins[ref][near][0],pins[ref][end][0]
-            if (other==name or len(other)>80 or not 2 <= len(index['nets'][name]) <= 6
-                    or not 2 <= len(index['nets'][other]) <= 128):
-                continue
-            item = dict(resistor=ref, near=near, end=end, other=other, value=value)
+    for ref in parts:
+        for name,item in resistor_ends_for(index,parts,pins,roles,ref):
             candidates[name] = item if name not in candidates else None
             if len(candidates)>128:
                 return
