@@ -1,5 +1,7 @@
 # Copperpath from design brief to delivery
 
+[Dense sheet reports](../evidence/native-dense-erc-001.json) · In development. Show findings groups repeated rules on crowded sheets. Read each numbered finding, locate the item in millimetres and use the short ID to distinguish it in this report. The full KiCad check stays attached.
+
 [Trace a pin](../evidence/native-pin-followup-001.json) · In development. Ask “Show pins for U5” using the part reference. Choose Trace a pin to see its neighbors. A declared output may be inactive in the circuit. The installed walkthrough remains open.
 
 [Header to device](../evidence/native-terminal-assignments-001.json) · Development. Ask “Check J2 against 1 to U5.6, 2 to U5.7” with your intended device pins. See differences first, including whether each saved pad agrees when the board link is verified. This checks assignments only. Confirm cable orientation, continuity and external power independently.

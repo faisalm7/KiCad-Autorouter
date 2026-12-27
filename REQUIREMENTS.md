@@ -1,5 +1,7 @@
 # Requirements and release gates
 
+[Dense sheet reports](evidence/native-dense-erc-001.json) · Preserve each finding, item, position, comment, exclusion and disabled rule. Group only identical headings, distinguish IDs, retain the original report and refuse remaining overflow.
+
 [Trace a pin](evidence/native-pin-followup-001.json) · Offer only a current unambiguous pin number. The displayed net label cannot become a command. Recheck the editor, subject, receipt and electrical findings before following a connection.
 
 [Header to device](evidence/native-terminal-assignments-001.json) · Compare exact numbered contacts in the schematic. Check both endpoints on a linked board. Refuse uncertain pin roles and mark unowned drawings as schematic only. Never declare external power from matching assignments.

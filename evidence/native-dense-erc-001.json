@@ -1,0 +1,31 @@
+{
+  "before": "52673 bytes for ERC alone. Pane refused. Raw finding sequence differs from the normalized sequence. Numbering now follows displayed order.",
+  "evidence": "Source worker against complete KiCad 10.0.8 exports from the held run. No editor, model or fresh process timing claim.",
+  "grouped": {
+    "bytes": 21276,
+    "outputs": [
+      {
+        "all_items": true,
+        "size": 22522,
+        "summary": "U5 \u00b7 8 pins\nR7 \u00b7 120 \u03a9 between CANH and CANL only if J4.2 and J4.1 are bridged.\nOpen sheet only \u00b7 check the missing project name on L1. Choose Show findings.\n0 errors \u00b7 286 warnings \u00b7 0 exclusions \u00b7 4 ERC checks disabled in project\nPin VSS not c"
+      },
+      {
+        "all_items": true,
+        "size": 21866,
+        "summary": "U5.6  CANL_6 \u00b7 /CANL\nOpen sheet only \u00b7 check the missing project name on L1. Choose Show findings.\n0 errors \u00b7 286 warnings \u00b7 0 exclusions \u00b7 4 ERC checks disabled in project\nPin VSS not connected to ground net \u2014 Symbol U3 Pin 23 [VSS, Power input"
+      },
+      {
+        "all_items": true,
+        "size": 21602,
+        "summary": "J2 \u00b7 requested pin assignments agree (2)\nSchematic and saved PCB pad assignments.\n0 errors \u00b7 286 warnings \u00b7 0 exclusions \u00b7 4 ERC checks disabled in project"
+      }
+    ],
+    "raw": "a77f367a3937156a31da4b241131495d9737739d0620ab677b323b209fe19113",
+    "routing": "owned1007_transport_terminal on J3, J4 and others has no footprint library name. In KiCad, check the assignment against the original library before retrying. The embedded shape alone cannot verify it."
+  },
+  "limit": "24,000 bytes including question details. Hold oversize. Missing L1 association prevents general PCB correspondence. The J2 comparison is strictly two pad pairs. Unverified library names still block routing.",
+  "method": "Independent reconstruction from displayed groups matched all 286 warnings including all 305 affected items, positions and references to 289 distinct IDs. Prefixes widen together on collisions. Complete IDs stay in the bound report. Independently tested duplicates, exclusions, disabled rules, comment escapes and remaining overflow refusal.",
+  "question": "Read U5, trace /CANL to the header and verify its two assignments while preserving the 286 warnings and four disabled rules on the motor controller.",
+  "scope": "36a4f7ef1f4e03b53abfbec099b4b2cdb83c88fb7be23e103d9c60393cf04677",
+  "source": "3c950b0f121ba14fa891144ad05ebb523e461ee0"
+}

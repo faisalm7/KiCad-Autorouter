@@ -1,5 +1,7 @@
 # Current state
 
+[Dense sheet reports](evidence/native-dense-erc-001.json) · The 286-warning controller sheet now fits. Pin tracing and a two-pair CAN check retained all 305 affected items in replay. A ground-pin warning on U3 is visible ahead of repeated off-grid findings. Fresh run and installation pending.
+
 [Native integration](evidence/native-worker-integration-001.json) · Both modules built. Fresh reports confirmed the sensor contacts, two reversed CAN labels in a test request and the power supply’s 50 net assignments. The motor-controller sheet answer exceeded the display limit. Unverified custom library names stopped a separate routing exercise. Edition 246 remains open.
 
 [Trace a pin](evidence/native-pin-followup-001.json) · The local sheet handler returned a checked pin list, connections and driver caveats. Picker compiled. Installed use pending. Edition 246 unchanged.
