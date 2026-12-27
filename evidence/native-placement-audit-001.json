@@ -1,0 +1,70 @@
+{
+  "card": {
+    "checks": [
+      {
+        "details": [
+          "Within limit \u00b7 R2.1 to R2.2 \u00b7 1.020 mm apart (limit 5 mm) \u00b7 F.Cu to F.Cu",
+          "Within limit \u00b7 R3.1 to R3.2 \u00b7 1.020 mm apart (limit 5 mm) \u00b7 F.Cu to F.Cu",
+          "Pad centres in plan view only. No routed length, clearance or electrical check. Nothing moved."
+        ],
+        "independent_mm": [
+          1.0200000000000102,
+          1.0200000000000102
+        ],
+        "question": "Check placement: keep R2.1 within 5 mm of R2.2 and keep R3.1 within 5 mm of R3.2",
+        "read_s": 0.15595691600174177,
+        "summary": "2 of 2 pad distances within your limits. Within limit \u00b7 R2.1 to R2.2 \u00b7 1.020 mm apart (limit 5 mm) \u00b7 F.Cu to F.Cu"
+      }
+    ],
+    "parse_s": 1.3514892499952111,
+    "sha256": "614f12504a28531f7c676ee8437bb61299b5ab6501bac56acc7e2d6dafbcaaa1"
+  },
+  "controls": "Independent projected coordinate distances, preserved input hashes. Controlled worker exercised both modes and a changed position, rotated back footprint, missing identity, duplicate footprint, unsupported rotation, offsets, edits and stale messages. No model requests.",
+  "decision": "No relaxation of model paths or transfer limits. All six retained designs also exceed the transfer footprint bound. Read-only measurements use the captured board directly, with the same integer decision and rounded reporting as the placement worker.",
+  "limits": "Source only. No native capture, conversion, release, added placements or board edits. No inference of electrical adequacy, path length or clearance.",
+  "pedal": {
+    "checks": [
+      {
+        "details": [
+          "Within limit \u00b7 C14.1 to U9.20 \u00b7 1.877618 mm apart (limit 2.4 mm) \u00b7 F.Cu to F.Cu",
+          "Within limit \u00b7 C30.1 to U9.50 \u00b7 1.346329 mm apart (limit 2.4 mm) \u00b7 F.Cu to F.Cu",
+          "Pad centres in plan view only. No routed length, clearance or electrical check. Nothing moved."
+        ],
+        "independent_mm": [
+          1.877618052806539,
+          1.3463286381519086
+        ],
+        "question": "Check placement: keep C14.1 within 2.4 mm of U9.20 and keep C30.1 within 2.4 mm of U9.50",
+        "read_s": 0.39390833300421946,
+        "summary": "2 of 2 pad distances within your limits. Within limit \u00b7 C14.1 to U9.20 \u00b7 1.877618 mm apart (limit 2.4 mm) \u00b7 F.Cu to F.Cu"
+      },
+      {
+        "details": [
+          "Over limit \u00b7 C14.1 to U9.20 \u2264 1.6 mm requested, more than 1.877618 mm apart \u00b7 F.Cu to F.Cu",
+          "Within limit \u00b7 C30.1 to U9.50 \u00b7 1.346329 mm apart (limit 1.6 mm) \u00b7 F.Cu to F.Cu",
+          "Pad centres in plan view only. No routed length, clearance or electrical check. Nothing moved."
+        ],
+        "independent_mm": [
+          1.877618052806539,
+          1.3463286381519086
+        ],
+        "question": "Check placement: keep C14.1 within 1.6 mm of U9.20 and keep C30.1 within 1.6 mm of U9.50",
+        "read_s": 0.17104129200743046,
+        "summary": "1 of 2 pad distances within your limits. Over limit \u00b7 C14.1 to U9.20 \u2264 1.6 mm requested, more than 1.877618 mm apart \u00b7 F.Cu to F.Cu"
+      }
+    ],
+    "parse_s": 0.6697222910006531,
+    "sha256": "f58deed5cb9b02ec5e05e1aa9f59656678986ab5a9a2ae1c3069ab1b77a0aaa6"
+  },
+  "proof": {
+    "final.log": "e1ec4b870c054b8ba3ccfb26f57aea318c9ec2f6f367384c25b7ddc20c57df7c",
+    "inventory.json": "8bf98ccd39b7eeeef28fa9e060000c6a4322f230e03442d0f75da1ab8372c7b3",
+    "physical.py": "a483e861957aa3860224713f7a7edb53d4508c83407f96f6590f8e357846ed43",
+    "scope.txt": "e9d2cbe5ce6766706db396ae220bb0629f9a22f89681359f923c5610e99adcca"
+  },
+  "source": "bdb9a52688684acb98ab0280bdc858fb9ca076a5",
+  "task": [
+    "Does preserving the original 3D model references when adding other parts actually unlock a real saved PCB? Inspect six previously studied local PCB fixtures without opening, changing or generating designs. Check current format, model references, outline, track/zone/part budgets. If removing the veto does not enable a project and poses recovery risks, preserve the restriction and address an actual common blocker instead.",
+    "Read-only check of two physical placement requirements on the untouched, full KiCad 9 pedal board. Same 2.4 mm pad limits from study 341, plus a deliberately tight 1.6 mm maximum on each pair for resolution. Check exact squared pad coordinates and existing analytical reference. No inferred electrical meaning. No changes to original project. No claim for installed 10.0.8 conversion. Geometry probe independent of extension eligibility. Additional coverage on the previously studied RP2350 R2/R3 same-package pads, use an explicit 5 mm ceiling to check polarity of the test; no product requirement."
+  ]
+}

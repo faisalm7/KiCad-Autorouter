@@ -48,6 +48,8 @@
 
 [Add a connected group](../evidence/native-series-extension-001.json) · Development. Review new connections by part and pad. Movable parts may use all four quarter turns with a coarser position grid. Native checks pending.
 
+[Measure existing placement](../evidence/native-placement-audit-001.json) · Development. Ask “Is C14.1 within 2 mm of U9.20?” in the PCB pane. For two limits, try “Check placement: keep C14.1 within 2 mm of U9.20 and keep C30.1 within 2 mm of U9.50”. Open PCB includes unsaved positions. A saved snapshot reports only its own copy. Measures projected centre distance on supported cardinal footprints. No parts move.
+
 [Check DC bias under load](../evidence/native-dc-bias-001.json) · Development. “DC power from J1.1 to J1.2 source 50 ohm load 300 kohm on J2.1 at 3.3 V” adds an external series resistance and a load returning to J1.2. Leave out both for an ideal unloaded estimate. A supported plain C-numbered capacitor needs a verified DC path on each side. Review voltage and stored energy after settling. Check leakage, start-up and ratings separately. The load counts toward the twelve-resistor limit.
 
 [Measure resistor loading](../evidence/native-network-power-001.json) · Development. Ask “DC power from J1.1 to J1.2 at 3.3 V”. Review total current and the highest dissipation, including ties. Up to twelve ideal resistors and open single-row connectors on one root sheet. Verify temperature and power ratings separately.
