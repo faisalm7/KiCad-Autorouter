@@ -1,5 +1,7 @@
 # Current state
 
+[Diagonal channels](evidence/native-diagonal-channel-001.json) · The earlier search missed a clear diagonal between two protected tracks. The source worker connected it with one segment. One exposed reference projection was unchanged. No native result yet.
+
 [From handoff to a pin](evidence/native-handoff-trace-001.json) · The worker surfaces the SS34 and SS36 conflict despite matching assignments on all 50 nets. The schematic handler now traces both pins despite renamed supply labels. Retained KiCad inputs only. The updated launcher and installed navigation remain unverified.
 
 [Local package handoff](evidence/native-local-pad-records-001.json) · The worker matched 93 pad records on the previously studied power supply. It detected a missing shield pad and a changed drill in controlled copies. The installed update is pending.

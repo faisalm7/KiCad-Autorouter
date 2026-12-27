@@ -1,5 +1,7 @@
 # Copperpath from design brief to delivery
 
+[Diagonal channels](../evidence/native-diagonal-channel-001.json) · Development. For two separate pads, the local router can look for a 45° passage between protected traces when the ordinary search misses. Every added section must clear the same obstacles. A failed search does not establish physical impossibility.
+
 [Before choosing footprints](../evidence/native-blank-packages-001.json) · In development. Choose **Check sheet** and **Show findings**. For eligible root sheets, see symbols whose footprint is blank in the drawing and absent from its export. Ask about a part’s pins to compare them with the package drawing. Decide which symbols belong on the PCB before using **Assign Footprints**. An empty list does not confirm package suitability.
 
 [Changing a capacitor](../evidence/native-capacitor-impact-001.json) · In development. Review the effect on the named parts across the same two nets. A shared ground alone does not connect parts in parallel. This is a sum of markings. Check population, operating voltage, tolerance and bias separately. The PCB value still needs its own review.

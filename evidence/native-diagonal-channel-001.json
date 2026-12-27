@@ -1,0 +1,62 @@
+{
+  "comparison": {
+    "after_nm": [
+      {
+        "direct_blocked": false,
+        "drawn": 1414213.562373095,
+        "id": "b709225b-b766-4cc0-bfe5-878cd756c830",
+        "obstacles": 1,
+        "paths": 1,
+        "routed": 1707106.7811865476,
+        "seconds": 0.0003524170024320483,
+        "visits": 12
+      }
+    ],
+    "before_nm": [
+      {
+        "direct_blocked": false,
+        "drawn": 1414213.562373095,
+        "id": "b709225b-b766-4cc0-bfe5-878cd756c830",
+        "obstacles": 1,
+        "paths": 1,
+        "routed": 1707106.7811865476,
+        "seconds": 0.0002166659978684038,
+        "visits": 12
+      }
+    ],
+    "project": "HiggsQi/agentpad-s3-hardware",
+    "revision": "bb12d2ffde96bf4639a8a60984505115c283aa07",
+    "scope": "Up to ten longest 45 degree B.Cu segments of at least 1 mm. Only one qualified. Compare the raw grid against drawn geometry with adjacent foreign straight segments in the 1 mm expanded box. Existing successful grid paths unchanged. No plates, holes or fill model in this comparison. No authorship assumption."
+  },
+  "current": {
+    "independent_geometry": {
+      "clearance_mm": 0.2,
+      "length_mm": 8.48528137423857,
+      "min_pad_bound_mm": 0.39497474683058287,
+      "min_track_mm": 0.7899494936611666,
+      "unchanged_prefix": true
+    },
+    "searches": 2,
+    "seconds": 0.0020093339844606817,
+    "segments": 1,
+    "serialized": "50fa904642c7610aa2f761f32bb2a4dcea784ffdacf49803d0b6bf5b233887c9",
+    "visited": 20
+  },
+  "limits": "Search and serialization only. Timings cover solving and serialization on the exercise, grid only on the comparison. No installed, KiCad DRC, coverage, human comparison or production claim. Sub-micron turns on the previous dense example remain.",
+  "method": "One two-pad gap between protected diagonal tracks in a controlled layout. On axial search exhaustion, test diagonal exits within existing limits. No new vias or right to change geometry.",
+  "previous": {
+    "reason": "The bounded search could not complete the requested task or connect two missing pairs. All copper is preserved.",
+    "searches": 4,
+    "seconds": 0.0020050829916726798,
+    "visited": 76
+  },
+  "scope": "70d0a90915ccb907db70e2eb6204502e578446ba9e5c3b7296004a807b1f1ed4",
+  "separate_control": {
+    "details": "New authored eight-terminal layout. The expectation of a single first segment failed. The original search can detour. The existing optional shortcut requires a separate native check. Controlled rejection retained the original. An initial test capture omitted editor footprint headers. Corrected before dispatch.",
+    "optional_mm": 19.79898987322333,
+    "primary_mm": 35.997056274847715,
+    "primary_segments": 11,
+    "scope": "ca07ebecb873949a2b3d75785625a5cebae7b8e22e9ce2a8d0772daf69f88661"
+  },
+  "source": "d373f91bf7f515c6f7588a9cce78aca293c5b312"
+}
