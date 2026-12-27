@@ -70,6 +70,20 @@ static void CheckProposedPlacementLimit()
     const auto changed = ProposedLimits( pins, added, revision, true );
     assert( changed.at( 0 ) == prior.at( 0 ) && changed.at( 1 ).at( "max_nm" ) == 2200000 );
     assert( changed.at( 1 ).at( "a" ) == pair.at( "a" ) && added.at( 1 ) == pair );
+    const json keep{ { "pad_limit", prior.at( 0 ) }, { "revise_limit", false } };
+    const json edit{ { "pad_limit", revision }, { "revise_limit", true } };
+    assert( ReviewDistances( pins, added, json::array( { keep, edit } ) ) == changed );
+    assert( ReviewDistances( pins, prior, json::array() ) == prior );
+    json invalid = keep;
+    invalid["pad_limit"]["a"][1] = "99";
+    for( const auto& bad : { invalid, edit, json{ { "pad_limit", pair }, { "revise_limit", true } } } )
+    {
+        try { ReviewDistances( pins, added, json::array( { edit, bad } ) ); assert( false ); }
+        catch( const LIMIT_ERROR& ) {}
+        assert( added.at( 1 ) == pair );
+    }
+    try { ReviewDistances( pins, prior, json::array( { keep, edit } ) ); assert( false ); }
+    catch( const LIMIT_ERROR& ) {}
     auto held = [&]( json input, json rows, json limit, bool revise ){
         try { ProposedLimits( input, rows, limit, revise ); }
         catch( const LIMIT_ERROR& ) { return true; }

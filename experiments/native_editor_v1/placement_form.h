@@ -151,6 +151,26 @@ inline json ProposedLimits( const json& pins, json rows, const json& proposal, b
     return rows;
 }
 
+// Validate the entire request against a private copy. A bad last pair must
+// never update the remembered constraints from an earlier review.
+inline json ReviewDistances( const json& pins, json rows, const json& requests )
+{
+    Require( requests.is_array() && requests.size() <= MAX_DISTANCES );
+    std::set<std::pair<std::string, std::string>> seen;
+    for( const auto& request : requests )
+    {
+        Require( request.is_object() && request.size() == 2 && request.at( "revise_limit" ).is_boolean() );
+        const auto& pair = request.at( "pad_limit" );
+        rows = ProposedLimits( pins, std::move( rows ), pair, request.at( "revise_limit" ).get<bool>() );
+        auto a = pair.at( "a" ).dump();
+        auto b = pair.at( "b" ).dump();
+        if( a > b ) std::swap( a, b );
+        if( !seen.emplace( a, b ).second )
+            throw LIMIT_ERROR( "Give one maximum distance for each pad pair." );
+    }
+    return rows;
+}
+
 struct FIELD_ERROR
 {
     wxWindow* field;
@@ -276,7 +296,7 @@ inline constexpr std::array<int, 4> FIXED_ANGLES{ 0, 90, -90, 180 };
 inline std::optional<nlohmann::json> PromptFootprintPlacement(
         wxWindow& owner, const nlohmann::json& pinsByReference, const nlohmann::json& previous = nullptr,
         const nlohmann::json& proposedRegion = nullptr, const nlohmann::json& extension = nullptr,
-        const nlohmann::json& padLimit = nullptr, bool revise = false )
+        const nlohmann::json& distancesAsked = nlohmann::json::array() )
 {
     using namespace PLACEMENT_FORM;
     Require( pinsByReference.is_object() && !pinsByReference.empty() && pinsByReference.size() <= 16 );
@@ -311,31 +331,39 @@ inline std::optional<nlohmann::json> PromptFootprintPlacement(
                  && previous.at( "fixed" ).size() + previous.at( "movable" ).size() == additions
                  && previous.at( "distances" ).is_array() && previous.at( "distances" ).size() <= MAX_DISTANCES );
 
-    json limitsToReview = restore ? previous.at( "distances" ) : json::array();
-    if( !padLimit.is_null() )
-        limitsToReview = ProposedLimits( pinsByReference, limitsToReview, padLimit, revise );
+    const auto limitsToReview = ReviewDistances( pinsByReference,
+            restore ? previous.at( "distances" ) : json::array(), distancesAsked );
 
     wxDialog dialog( &owner, wxID_ANY, wxS( "Footprint placement" ), wxDefaultPosition, wxDefaultSize,
                      wxDEFAULT_DIALOG_STYLE | wxRESIZE_BORDER );
     dialog.SetName( wxS( "Footprint placement" ) );
-    if( !padLimit.is_null() )
-        dialog.SetTitle( wxS( "Review placement and pad distance" ) );
+    if( !distancesAsked.empty() )
+        dialog.SetTitle( wxS( "Review placement and pad distances" ) );
     const int pad = dialog.FromDIP( 8 );
     auto* layout = new wxBoxSizer( wxVERTICAL );
     auto* page = new wxScrolledWindow( &dialog, wxID_ANY, wxDefaultPosition, wxDefaultSize, wxHSCROLL | wxVSCROLL );
     auto* content = new wxBoxSizer( wxVERTICAL );
     page->SetScrollRate( pad, pad );
     auto label = [&]( const wxString& text ){ return new wxStaticText( page, wxID_ANY, text ); };
-    if( !padLimit.is_null() )
+    if( distancesAsked.size() > 2 )
     {
+        auto* note = label( wxString::FromUTF8( std::to_string( distancesAsked.size() ) )
+                            + wxS( " requested pad distances · Review all limits below" ) );
+        note->SetFont( note->GetFont().Bold() );
+        content->Add( note, 0, wxLEFT | wxTOP, pad );
+    }
+    else for( const auto& request : distancesAsked )
+    {
+        const auto& padLimit = request.at( "pad_limit" );
         const auto terminal = [&]( const char* side ){
             const auto& item = padLimit.at( side );
             return wxString::FromUTF8( item.at( 0 ).get<std::string>() + "." + item.at( 1 ).get<std::string>() );
         };
-        auto* proposed = label( wxS( "Requested · " ) + terminal( "a" ) + wxS( " to " ) + terminal( "b" ) + wxS( " ≤ " )
-                + Millimetres( Stored( padLimit.at( "max_nm" ) ) ) + wxS( " mm · Edit under pad distances below" ) );
+        auto* proposed = label( ( request.at( "revise_limit" ).get<bool>() ? wxS( "Revise · " ) : wxS( "Requested · " ) )
+                + terminal( "a" ) + wxS( " to " ) + terminal( "b" ) + wxS( " ≤ " )
+                + Millimetres( Stored( padLimit.at( "max_nm" ) ) ) + wxS( " mm" ) );
         proposed->SetFont( proposed->GetFont().Bold() );
-        content->Add( proposed, 0, wxALL, pad );
+        content->Add( proposed, 0, wxLEFT | wxTOP, pad );
     }
     auto field = [&]( const wxString& name ){
         auto* control = new wxTextCtrl( page, wxID_ANY, wxEmptyString, wxDefaultPosition, dialog.FromDIP( wxSize( 79, -1 ) ) );

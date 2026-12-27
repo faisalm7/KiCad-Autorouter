@@ -81,27 +81,71 @@ def _proximity(words):
                 revise_limit=revise)
 
 
+_CONDITIONAL_ROUTE = re.compile(
+    r'(?:check (?:the|this) board (?:and|then) |)if (?:there are|you find) '
+    r'(?:any )?(?:open|missing|unrouted) connections[, ]+'
+    r'(?:then )?(?:route|connect|finish) them(?: all)?')
+_JOIN = re.compile(r'(?: ?[,;] *(?:(?:and|while) )?| (?:and|while) )')
+_PRESERVE = {'keeping': 'keep', 'preserving': 'preserve', 'retaining': 'retain', 'leaving': 'leave'}
+
+
 def _placement_limits(words):
-    """One area and/or one pair. Never split decimal coordinates or 'between A and B'."""
-    area = _REGION.search(words)
-    if not area:
-        return _proximity(words)
-    before, after = words[:area.start()], words[area.end():]
-    if before and after:
-        return None
+    """Consume whole clauses. A coordinate comma and 'between A and B' belong to one limit."""
     task = dict(operation=FOOTPRINT_TRANSFER)
-    if before or after:
-        join = r'(?:,? (?:and|while) |[;,] )'
-        clause = re.fullmatch(r'(.+?)' + join, before) if before else re.fullmatch(join + r'(.+)', after)
-        if not clause:
+    protected = False
+    limits = {}
+    while words:
+        area = _REGION.match(words)
+        distance = _NEAR.match(words) or _MAXIMUM.match(words)
+        if area:
+            if 'region_nm' in task:
+                return None
+            region = [int(Decimal(n) * 1_000_000) for n in area.groups()]
+            if not (region[0] < region[2] and region[1] < region[3]) or any(abs(n) > 2_000_000_000 for n in region):
+                return {'question': 'Enter opposite corners in millimetres with left < right and top < bottom.'}
+            task['region_nm'] = region
+            end = area.end()
+        elif distance:
+            limit = _proximity(distance[0])
+            if 'question' in limit:
+                return limit
+            pair = limit['pad_limit']
+            key = frozenset((tuple(pair['a']), tuple(pair['b'])))
+            if key in limits:
+                return {'question': 'That pad pair occurs twice. Give one maximum distance for each pair.'}
+            if len(limits) == 16:
+                return {'question': 'Auto-place can review up to 16 pad distances together. Check the full list before proceeding.'}
+            limits[key] = dict(pad_limit=pair, revise_limit=limit['revise_limit'])
+            end = distance.end()
+        else:
+            sep = _JOIN.search(words)
+            end = sep.start() if sep else len(words)
+            clause = words[:end]
+            if _ADD_MISSING.fullmatch(clause):
+                if 'requires_extension' in task:
+                    return None
+                task['requires_extension'] = True
+            else:
+                verb, _, target = clause.partition(' ')
+                verb = _PRESERVE.get(verb, verb)
+                if verb not in _PRESERVE.values() or not _PROTECTED.fullmatch(verb + ' ' + target):
+                    # Incomplete pad quantities can only ask a question.
+                    near = _proximity(clause)
+                    return near if near and 'question' in near else None
+                protected = True
+        if end == len(words):
+            break
+        join = _JOIN.match(words, end)
+        if not join or join.end() == len(words):
             return None
-        task = _proximity(clause[1])
-        if not task or 'question' in task:
-            return task
-    region = [int(Decimal(n) * 1_000_000) for n in area.groups()]
-    if not (region[0] < region[2] and region[1] < region[3]) or any(abs(n) > 2_000_000_000 for n in region):
-        return {'question': 'Enter opposite corners in millimetres with left < right and top < bottom.'}
-    return dict(task, region_nm=region)
+        words = words[join.end():]
+    if protected and 'requires_extension' not in task:
+        return None
+    if len(limits) == 1:
+        task.update(next(iter(limits.values())))
+    elif limits:
+        task['pad_limits'] = list(limits.values())
+    return task if len(task) > 1 else None
 
 
 def board_task(text):
@@ -116,15 +160,12 @@ def board_task(text):
         return {'question': FABRICATION_REVIEW_QUESTION}
     if words in ('finish gaps', 'finish gaps on selected net', 'finish gaps on the selected net'):
         return {'operation': PCB_FINISH_GAPS}
-    conditional = re.fullmatch(r'(?:check (?:the|this) board (?:and|then) |)if (?:there are|you find) '
-                               r'(?:any )?(?:open|missing|unrouted) connections[, ]+'
-                               r'(?:then )?(?:route|connect|finish) them(?: all)?', words)
-    if conditional:
+    if _CONDITIONAL_ROUTE.fullmatch(words):
         return {'operation': PCB_AUTO_ROUTE, 'scope': 'all_missing', 'if_open': True}
     if ' then ' in words:
         first, second = words.split(' then ', 1)
         first = first.rstrip(',').removesuffix(' and')
-        if ' then ' in second:
+        if ' then ' in second and not _CONDITIONAL_ROUTE.fullmatch(second):
             return None
         place, route = board_task(first), board_task(second)
         if place and route and route.get('operation') == PCB_AUTO_ROUTE and route['scope'] == 'all_missing':
@@ -145,17 +186,6 @@ def board_task(text):
     if text.isascii() and (limit := _placement_limits(words)):
         return limit
     parts = re.split(r'\s*(?:[,;]|\s+and\s+|\s+while\s+)\s*', words)
-    # Only the saved handoff can determine the set of additional components.
-    # Never reinterpret a named subset, a condition or another edit as that set.
-    if text.isascii() and sum(bool(_ADD_MISSING.fullmatch(p)) for p in parts) == 1:
-        forms = {'keeping': 'keep', 'preserving': 'preserve', 'retaining': 'retain', 'leaving': 'leave'}
-        def preserve(clause):
-            verb, _, target = clause.partition(' ')
-            verb = forms.get(verb, verb)
-            return verb in forms.values() and _PROTECTED.fullmatch(verb + ' ' + target)
-        if all(_ADD_MISSING.fullmatch(p) or preserve(p) for p in parts):
-            return dict(operation=FOOTPRINT_TRANSFER, requires_extension=True)
-        return None
     legacy = {'finish gaps', 'finish gaps on selected net', 'finish gaps on the selected net'}
     if any(part in legacy for part in parts):
         others = [part for part in parts if part not in legacy]

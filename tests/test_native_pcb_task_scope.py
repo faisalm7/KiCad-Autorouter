@@ -97,6 +97,45 @@ class SharedPcbScope(unittest.TestCase):
         blocked = native.board_step(self.ctx, native_action.board_task(update))
         self.assertEqual((blocked['status'],blocked['command']),('unsupported',None))
 
+    def test_extension_and_constraints_cannot_discard_an_extra_instruction(self):
+        self.ctx['board_work']['footprint_mode'] = 'extend'
+        base = 'Add missing parts, use placement region -4, 9 to 12.05, 21 mm and keep C2.1 within 3 mm of U1.4'
+        def receive(text):
+            return native.receive(self.ctx, text, native.TOOLS[native.PLACEMENT], {})
+        plan = receive(base + ' then connect all open nets')
+        self.assertTrue(plan['requires_editor_approval'])
+        for separator in (' , ', ' ; '):
+            conditional = base.replace('parts, ', 'parts' + separator) + ' then if there are open connections, then connect them'
+            self.assertEqual(receive(conditional)['parameters'], plan['parameters'])
+        self.assertEqual(plan['parameters'], dict(
+            region_nm=[-4000000,9000000,12050000,21000000], after_scope='all_missing',
+            revise_limit=False, pad_limit=dict(a=['C2','1'], b=['U1','4'], max_nm=3000000)))
+        for extra in (' and keep C2.1 within 4 mm of U1.4', ', set placement region 0,0 to 5,5 mm',
+                      '; bring in all new parts', ', except C3', ' only if power is off', ' or move U1',
+                      '0.1', ' and', ', and move other parts', ' then route the selected net',
+                      ' then if there are shorts, connect all open nets', ' then route all open nets on B.Cu'):
+            with self.subTest(extra=extra):
+                self.assertIsNone(receive(base + extra)['command'])
+        self.assertEqual(receive(base.replace('within 3 mm of', 'near'))['status'], 'clarification')
+
+    def test_multiple_pad_limits_preserve_endpoint_order_and_revision_intent(self):
+        self.ctx['board_work']['footprint_mode'] = 'extend'
+        def ask(text):
+            return native.receive(self.ctx, text, native.TOOLS[native.PLACEMENT], {})
+        start = 'Add new parts and keep C14.1 within 2.4 mm of U9.20'
+        text = start + '; revise the maximum distance between U9.50 and C30.1 to 1.600001 mm'
+        step = ask(text + ' then route open gaps')
+        self.assertEqual(step['parameters'], dict(after_scope='all_missing', pad_limits=[
+            dict(pad_limit=dict(a=['C14','1'], b=['U9','20'], max_nm=2400000), revise_limit=False),
+            dict(pad_limit=dict(a=['U9','50'], b=['C30','1'], max_nm=1600001), revise_limit=True)]))
+        self.assertIn('Revise U9.50 to C30.1 ≤ 1.600001 mm', step['summary'])
+        for tail in (' and keep U9.20 within 3 mm of C14.1', ' and move R3', ' then route this net',
+                     ' and keep C14 near U9', ' and preserve only some copper'):
+            self.assertIsNone(ask(text + tail)['command'], tail)
+        many = '; '.join(f'Keep C{i}.1 within 3mm of U9.{i}' for i in range(1,17))
+        self.assertEqual(len(ask(many)['parameters']['pad_limits']), 16)
+        self.assertIsNone(ask(many + '; keep C17.1 within 1 mm of U9.17')['command'])
+
     def test_one_placement_brief_requires_both_complete_clauses(self):
         self.ctx['board_work']['footprint_mode'] = 'extend'
         area = 'Use placement region -4, 9 to 12.05, 21 mm'

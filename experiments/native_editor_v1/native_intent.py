@@ -2207,8 +2207,10 @@ def board_step(facts, task):
                     'repair': 'Check the flagged schematic links in Review footprints before adding parts.',
                     'available': 'Adding parts is unavailable here. Choose Review footprints to compare this board with the saved schematic.',
                 }.get(mode, 'Open the matching saved schematic and check its footprint assignments first.'))
-        if (params.keys() - {'region_nm', 'after_scope', 'pad_limit', 'revise_limit'}
+        if (params.keys() - {'region_nm', 'after_scope', 'pad_limit', 'revise_limit', 'pad_limits'}
                 or 'after_scope' in params and params['after_scope'] != 'all_missing'
+                or 'pad_limits' in params and ('pad_limit' in params or type(params['pad_limits']) is not list
+                                               or not 2 <= len(params['pad_limits']) <= 16)
                 or ('pad_limit' in params) != ('revise_limit' in params)):
             raise IntentError('Unrecognized placement requirement.')
         if params and work['footprint_mode'] not in ('prepare', 'extend'):
@@ -2223,9 +2225,10 @@ def board_step(facts, task):
         if 'region_nm' in params:
             left, top, right, bottom = (Decimal(n) / 1_000_000 for n in params['region_nm'])
             message += f' Movement region ({left:f}, {top:f}) to ({right:f}, {bottom:f}) mm.'
-        if 'pad_limit' in params:
-            pair = params['pad_limit']
-            verb = 'Revise' if params['revise_limit'] else 'Check'
+        distances = [params] if 'pad_limit' in params else params.get('pad_limits', [])
+        for row in distances:
+            pair = row['pad_limit']
+            verb = 'Revise' if row['revise_limit'] else 'Check'
             mm = Decimal(pair['max_nm']) / 1_000_000
             message += f" {verb} {'.'.join(pair['a'])} to {'.'.join(pair['b'])} ≤ {mm:f} mm between pad centres."
         if 'after_scope' in params:

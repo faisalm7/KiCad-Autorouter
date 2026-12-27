@@ -2353,6 +2353,30 @@ class ControlledAssistantJob(unittest.TestCase):
                     self.assertEqual(step['parameters'], {})
         self.assertEqual(self.hashes, {n:assistant_job.digest(raw) for n,raw in installed_worker.source_files(self.document).items()})
 
+    def test_extension_limits_reach_the_same_review_before_conditional_routing(self):
+        self.select_test_net()
+        self.operation, self.reference, self.target = native.BOARD_WORK, '', ''
+        work = dict(open_pad_connections=0, footprint_mode='extend')
+        msgs = ('Add the missing components, keep existing tracks, use placement region 33,23 to 43,33 mm '
+                'and keep R3.2 within 5 mm of R4.1 then if there are any missing connections, route them.',
+                'Retain original components and set the maximum distance between R3.2 and R4.1 to 5 mm; '
+                'bring in all new parts while using the movement region 33, 23 through 43, 33 mm, then finish open nets')
+        with patch.object(native, 'prepare', side_effect=self.fail):
+            for msg in msgs:
+                for allow in (False, True):
+                    _, result = self.step('prepare', msg, board_work=work, allow_interpretation=allow)
+                    self.assertEqual(result['metrics']['request_count'], 0)
+                    step = result['board_step']
+                    self.assertEqual(step['command'], 'Review footprints')
+                    self.assertEqual(step['parameters'], dict(after_scope='all_missing',
+                        region_nm=[33000000,23000000,43000000,33000000], revise_limit=False,
+                        pad_limit=dict(a=['R3','2'], b=['R4','1'], max_nm=5000000)))
+                    for phrase in ('existing parts', 'separate approval', 'no vias', '5 mm', '(33, 23)'):
+                        self.assertIn(phrase, step['summary'])
+                    _, stale = self.step('prepare', msg, board_work=dict(work, footprint_mode='prepare'),
+                                         allow_interpretation=allow)
+                    self.assertIsNone(stale['board_step']['command'])
+
     def test_pad_limit_uses_the_local_placement_review_even_when_interpretation_is_enabled(self):
         self.select_test_net()
         self.operation, self.reference, self.target = native.BOARD_WORK, '', ''
