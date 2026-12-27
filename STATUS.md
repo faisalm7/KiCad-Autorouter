@@ -1,5 +1,7 @@
 # Current state
 
+[Passive values](evidence/native-gain-targets-001.json) · The two-stage ladder calculation and an independent voltage divider both selected 150 nF. All 11 nominal matches on the recorded divider missed the written pole range. A different request retained 56 nF. Native editor check held.
+
 [Existing parts](evidence/native-placement-audit-001.json) · Two requests on the 101-footprint pedal board. Both dimensions met 2.4 mm. Only C14 missed 1.6 mm. Current and saved PCB requests passed controlled worker checks. Native check held.
 
 [Loaded filter](evidence/native-dc-bias-001.json) · At 3.3 V with a 50 Ω source and 300 kΩ load, independent arithmetic confirmed 1.54429 V at the output and 0.91512 mW on the sheet. The 5 V case exceeded the recorded range. Both paths used recorded KiCad reports. Installed test pending.

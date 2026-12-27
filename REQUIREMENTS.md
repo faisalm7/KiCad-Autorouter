@@ -46,6 +46,8 @@
 
 [Pad measurements](evidence/native-placement-audit-001.json) · Distinguish the open board from saved snapshots. Recheck the exact board before display, expose layers, report misses first and compare unrounded centre distances. No editing authority.
 
+[Gain requirements](evidence/native-gain-targets-001.json) · Compare two explicit points under the same load. Withhold conflicting suggestions, guard ambiguous revisions and retain operating limits and all ERC findings. No edit authority.
+
 [Network power](evidence/native-network-power-001.json) · Require explicit voltage and pins, checked part identities and a complete supported circuit. Reject inconsistent exports. Check [steady-state bias](evidence/native-dc-bias-001.json) at both terminals and account for external power separately. Keep disabled checks visible.
 
 [Via proximity](evidence/native-transition-distance-001.json) · Require an explicit comparison net, report free vias, ties and unqualified junctions. No automatic return-path verdict.

@@ -50,6 +50,8 @@
 
 [Measure existing placement](../evidence/native-placement-audit-001.json) · Development. Ask “Is C14.1 within 2 mm of U9.20?” in the PCB pane. For two limits, try “Check placement: keep C14.1 within 2 mm of U9.20 and keep C30.1 within 2 mm of U9.50”. Open PCB includes unsaved positions. A saved snapshot reports only its own copy. Measures projected centre distance on supported cardinal footprints. No parts move.
 
+[Choose one part](../evidence/native-gain-targets-001.json) · Development. On a single passive sheet, ask “Gain J1.1 to J2.1 return J1.2 choose C1 for min 0.44 at 100 Hz max 0.04 at 10 kHz source 50 ohm load 300 kohm”. Use your own pins, source, load and voltage ratios. The two frequencies can be in either order. The tool checks the drawn value first and can compare E24 alternatives for one resistor or capacitor. Treat both points as nominal. A full band, ratings and orderable parts need separate checks. No edit.
+
 [Check DC bias under load](../evidence/native-dc-bias-001.json) · Development. “DC power from J1.1 to J1.2 source 50 ohm load 300 kohm on J2.1 at 3.3 V” adds an external series resistance and a load returning to J1.2. Leave out both for an ideal unloaded estimate. A supported plain C-numbered capacitor needs a verified DC path on each side. Review voltage and stored energy after settling. Check leakage, start-up and ratings separately. The load counts toward the twelve-resistor limit.
 
 [Measure resistor loading](../evidence/native-network-power-001.json) · Development. Ask “DC power from J1.1 to J1.2 at 3.3 V”. Review total current and the highest dissipation, including ties. Up to twelve ideal resistors and open single-row connectors on one root sheet. Verify temperature and power ratings separately.

@@ -1,0 +1,60 @@
+{
+  "controls": "Independent complex divider reduction. Initial keep test expected a 0.63752 gain to satisfy a 0.60 maximum. Retained as a required-change case, plus 0.64 to keep. A high-pass case selects a resistor. Invalid units, edit suffix, conflicting and ambiguous requirements, marginal values and changed ports or tolerance fields held.",
+  "independent": {
+    "controlled_ladder": {
+      "chosen_nf": 150.0,
+      "gains_100_and_10000": [
+        0.748056830365555,
+        0.0316807754397292
+      ],
+      "original": [
+        0.7662666401430387,
+        0.6375207054235595
+      ]
+    },
+    "corrected": "Prior scratch calculation used 6387 ohm rather than 6200 \u00d7 1.01 + 75 = 6337 ohm. All 11 still miss the minimum pole. Application uses the actual written inputs throughout.",
+    "max_of_low_poles_hz": 716.2116521540238
+  },
+  "limits": "Offline controls and replay of original single-sheet netlist and ERC. Disabled checks preserved. No fresh CAD result, installed preview, cloud inference, continuous response, stock availability, voltage, power or production claims.",
+  "method": "Current part first. Otherwise compare ideal loaded magnitudes over E24, 10 ohm to 1 Mohm or 10 pF to 10 uF. Both ratios must be at least 1.00002. Apply recognized full operating constraints separately. Maximize the smaller ratio. Reject unknown notes, tables and images for value selection. No edits.",
+  "proof": {
+    "bounds.py": "3f9836cf42f126417282dacd334dfdd043fcef00017d834328ecd1de3de7bb74",
+    "checked.json": "ba87a8661f99f858dac485845af502e04624f5719db4ea3bb7eb648d402ca3ff",
+    "corrected.log": "1544b1c2e7b0e03750c0c88110b6af1be5c26e12c621e8b1a0f4e9b6bfa42e13",
+    "scope.txt": "fab4c381d5777c033aaa9b2ad2a3653b9f1daab07b427e7a534775718d250bf8",
+    "test.log": "6b4549b271ef74ae6fce6a7aca448df2d3f48545f8af6bd4af35e0f2a0154c08",
+    "verify.py": "f3ed7bce0aa595e60121277f61a63d71e86467e599e312c2a837fdbcd967885a"
+  },
+  "recorded_divider": {
+    "decisions": [
+      {
+        "message": "Gain J1.1 to J2.1 return J1.2 choose C1 for min 0.44 at 100 Hz max 0.04 at 10 kHz source 50 ohm load 300 kohm",
+        "summary": "No verified C1 option in this search\nDrawing \u00b7 0.465508 V/V at 100 Hz (min 0.44) \u00b7 0.04525967 V/V at 10000 Hz (max 0.04)\nNominal matches held by written checks \u00b7 pole frequency (11).\nNo edit. Verify the footprint, orderable part, ratings and tolerances.\nIdeal parts only. Other ports open. See findings for assumptions.\n0 errors \u00b7 0 warnings \u00b7 0 exclusions \u00b7 4 ERC checks disabled in project"
+      },
+      {
+        "message": "Gain J1.1 to J2.1 return J1.2 choose C1 for min 0.44 at 100 Hz max 0.06 at 10 kHz source 50 ohm load 300 kohm",
+        "summary": "Keep C1 56n \u00b7 both nominal targets met\n0.465508 V/V at 100 Hz (min 0.44) \u00b7 0.04525967 V/V at 10000 Hz (max 0.06)\nAlso meets the written DC gain, pole and draw limits over the stated ranges.\nNo edit. Verify the footprint, orderable part, ratings and tolerances.\nIdeal parts only. Other ports open. See findings for assumptions.\n0 errors \u00b7 0 warnings \u00b7 0 exclusions \u00b7 4 ERC checks disabled in project"
+      }
+    ],
+    "inputs": [
+      "8332206918cecc5b9aabb9396a3947deaa15789be1869e9c899079fa6f0ebdbd",
+      "7372c76cdc7b202a82be4c015b9331b1ec56dc114e81dbc87574a5f5882ded93",
+      "cfcf9591174bbf7ca25c993bdffe23e4fd503c36bde5b1048bb8c54ed2999bc6"
+    ],
+    "nominal_nf": [
+      100.0,
+      110.0,
+      120.0,
+      130.0,
+      150.0,
+      160.0,
+      180.0,
+      68.0,
+      75.0,
+      82.0,
+      91.0
+    ]
+  },
+  "source": "f1bf406dc5bc6d71ebc9aae3b81b33db54be6f5c",
+  "task": "Can two specified loaded voltage gain points guide a single R or C choice on a fully traced passive drawing without inventing a cutoff, erasing written limits, or editing? Bound to nominal magnitudes at two different frequencies, one verified target and at most 169 E24 values, same engineering checks as gain. Keep the drawn part when it meets both. Compare a nontrivial two-stage RC ladder against independent complex series/parallel reduction and a high-pass case in reverse frequency order. Check an infeasible case, malformed requests and a recorded input divider with full operating limits. No design changes, new inference or implied part ratings. No continuous band claim."
+}
