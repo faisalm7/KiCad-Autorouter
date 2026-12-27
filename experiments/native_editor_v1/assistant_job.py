@@ -1450,8 +1450,8 @@ def _run(job, config, document, lane, worker_python, *, stock_cli):
                         if len(supply_reply)>1:
                             decision['summary'] += ' See Details for the return geometry and limits.'
                     else:
-                        decision['summary'] = ('No bypass distance verified. Select a front VDD or VCC pad, or a VCAP output. '
-                                               'Check that the VSS or GND pads share a net and a front capacitor spans both nets.')
+                        decision['summary'] = ('No bypass distance verified. Select a front VDD or VCC pad, a VCAP output, or a paired analog supply. '
+                                               'Check the return pin and a front capacitor across the two nets.')
                     if highlights:
                         decision['summary'] += '\n' + ' '.join(highlights)
                 elif highlights:

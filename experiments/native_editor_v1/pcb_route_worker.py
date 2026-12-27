@@ -4033,6 +4033,71 @@ def _check_background_outputs(feet, devices, codes, net, refs, check_id):
                 raise ValueError(f'Check the repeated pin functions on {name}.{number}.')
 
 
+def _return_approaches(tree, codes, net, ends, check_id):
+    """Literal front centreline walks only. Stop at the first via endpoint or a fork."""
+    from . import footprint_placement as placement, component_review as measure
+    from autorouter.thermal_geometry import intersects
+    try:
+        vias = [v for v in sexpr.children(tree,'via') if _net_assignment(v,codes)[0]==net]
+        if not 0 < len(vias) <= placement.MAX_COPPER:
+            return []
+        targets = set()
+        for via in vias:
+            check_id(via)
+            # A free via is still a point in this drawing. Never make it
+            # routable, infer annular contact or traverse its barrel.
+            center = placement._copper(via,codes).start
+            if (center in targets or sexpr.one(via,'free') not in (None,['free','no'],['free','yes'])
+                    or sexpr.one(via,'remove_unused_layers') not in (None,['remove_unused_layers','no'])):
+                return []
+            targets.add(center)
+        tracks = [t for t in sexpr.children(tree,'segment')
+                  if _net_assignment(t,codes)[0]==net and pcb._value(t,'layer')=='F.Cu']
+        if len(tracks)>placement.MAX_COPPER or any(_net_assignment(t,codes)[0]==net
+                and pcb._value(t,'layer')=='F.Cu' for t in sexpr.children(tree,'arc')):
+            return []
+        for t in tracks:
+            check_id(t)
+        edges = measure._front_edges(tracks,codes=codes)
+        lines = [(a,b) for (_,a),neighbors in edges.items() for b,_ in neighbors if a<b]
+        if len(lines)!=len(tracks) or len(set(lines))!=len(lines):
+            return []
+        def walk(point):
+            prior, seen, length = None, set(), 0
+            while point not in targets:
+                if point in seen:
+                    return None
+                seen.add(point)
+                steps = [(q,d) for q,d in edges.get((net,point),()) if q!=prior]
+                if len(steps)!=1:
+                    return None
+                q,d = steps[0]
+                if any(p not in (point,q) and _on_line(p,point,q) for p in targets):
+                    return None
+                # Tracks can tee, overlap, or cross away from saved endpoints.
+                for a,b in lines:
+                    if (a,b) in ((point,q),(q,point)) or not intersects(a,b,point,q):
+                        continue
+                    shared = {a,b} & {point,q}
+                    if not shared or any(_on_line(p,point,q) for p in (a,b) if p not in shared
+                                         ) or any(_on_line(p,a,b) for p in (point,q) if p not in shared):
+                        return None
+                prior,point = point,q
+                length += d
+            return point,length
+        paths = [walk(p) for _,p in ends]
+        if not all(paths):
+            return []
+        (start,_),(stop,_) = paths
+        detail = ', '.join(f'{name} · {_span_mm(path[1])}' for (name,_),path in zip(ends,paths))
+        span = ('Same via centre.' if start==stop else
+                f'Via centres {_span_mm(measure.length_pm(start,stop))} apart.')
+        return [f'F.Cu endpoints to vias on {net} · {detail}. {span} '
+                'Check fill and via contact in KiCad. Return path unverified.']
+    except (ValueError, LookupError, TypeError, AttributeError, ArithmeticError):
+        return []
+
+
 def _supply_pair(tree, pads, codes, selected_id, net, *, explain=False, assignment=None, schematic=None):
     """Locate a local two-pad capacitor candidate from the actual board, even without a sheet."""
     from . import component_review as measure, pcb_multi_route as multi, signal_links
@@ -4045,8 +4110,11 @@ def _supply_pair(tree, pads, codes, selected_id, net, *, explain=False, assignme
 
     role = pin_name(supply)
     allowed = {('VDD','power_in'),('VCC','power_in'),('VCAP','power_out')}
+    paired = {'VDDA':'VSSA', 'AVDD':'AVSS', 'AVCC':'AGND'}
     if assignment:
         allowed.add(('V+','power_in'))
+    elif role in paired:
+        allowed.add((role,'power_in'))
     if ((role, pcb._value(supply,'pintype')) not in allowed or sexpr.children(tree,'variant')
             or not re.fullmatch(r'(?:U|IC)[0-9]{1,8}', _footprint_reference(ic) or '')):
         return []
@@ -4073,7 +4141,7 @@ def _supply_pair(tree, pads, codes, selected_id, net, *, explain=False, assignme
         return f'{ref}.{number}', _pad_position(fp, pad)
 
     sources, common = [], None
-    return_names = ('V-',) if role=='V+' else ('GND','VSS')
+    return_names = (paired[role],) if role in paired else (('V-',) if role=='V+' else ('GND','VSS'))
     devices = assignment[0] if assignment else [(ic,[supply])]
     for ic, terminals in devices:
         if sexpr.one(ic,'net_tie_pad_groups'):
@@ -4089,6 +4157,9 @@ def _supply_pair(tree, pads, codes, selected_id, net, *, explain=False, assignme
         if not props or props['flags'] or len(package) > 512:
             return []
         returns = [p for p in package if pin_name(p) in return_names]
+        if role in paired and len(returns)!=1:
+            return [f'Check {paired[role]} on {_footprint_reference(ic)}. Select a supply with one assigned '
+                    'analog return input. No digital ground was substituted.'] if explain else []
         if not 1 <= len(returns) <= 32:
             return []
         other = _net_assignment(returns[0], codes)[0]
@@ -4110,6 +4181,8 @@ def _supply_pair(tree, pads, codes, selected_id, net, *, explain=False, assignme
                 if assignment:
                     raise ValueError(message)
                 return [message]
+        if role in paired and types != {'power_in'}:
+            return []
         # A passive member is common on stacked symbol pins. Require at least one
         # declared input on that same node. Never join split returns by their names.
         if (not other or other == net or not other.isprintable() or len(other)>64
@@ -4199,6 +4272,17 @@ def _supply_pair(tree, pads, codes, selected_id, net, *, explain=False, assignme
             _fill_chord(tree,codes,other,b,d),
             'One front capacitor candidate across these nets. Check population and the return connection. '
             'Gaps in this line do not establish an open circuit.']
+    rows.extend(_return_approaches(tree,codes,other,[(ret,b),(end,d)],check_id))
+    if role in paired:
+        rows.append(f'Confirm the {role} and {label} pairing in the device pinout. '
+                    'These distances do not establish loop inductance or filtering.')
+        if explain:
+            others = [pin for pin in package if pin_name(pin) in ('GND','VSS',*paired.values())
+                      and pcb._value(pin,'pintype').endswith('+no_connect')]
+            if others:
+                labels = [anchor(ic,p)[0] for p in others[:8]]
+                rows[0] += ('\nSeparate return pads marked no-connect · '+', '.join(labels)
+                            + (' and others' if len(others)>8 else '') + '. Check against the schematic.')
     if (len(anchors) == 1 and props['value'] == 'MCP4725' and props['package'].split(':')[-1] in ('SOT23-6','SOT-23-6')
             and sexpr.unquote(supply[1]) == '3' and pin_name(supply) == 'VDD'
             and sexpr.unquote(returns[0][1]) == '2' and label == 'VSS'

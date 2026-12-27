@@ -530,6 +530,32 @@ class NativeRoutePolicy(unittest.TestCase):
             held = raw.replace(component,component[:-1]+'(property "JLC_DNF" "review"))')
             self.assertNotIn('IC14.1 VCC to C20.1',inspect(held))
             self.assertIn('IC14.1 VCC to C20.1',inspect(held.replace('"review"','""')))
+        analog = raw.replace('VCC','VDDA').replace('GND','VSSA')
+        for src,ret in (('VDDA','VSSA'),('AVDD','AVSS'),('AVCC','AGND')):
+            pair = analog.replace('VDDA',src).replace('VSSA',ret)
+            self.assertIn(f'{src} and {ret} pairing',inspect(pair))
+            self.assertNotIn('PCB only',inspect(pair.replace(ret,'VSS')))
+            self.assertNotIn('PCB only',inspect(pair.replace(f'"{ret}")(pintype "power_in"',f'"{ret}")(pintype "power_out"')))
+        def via(u,x):
+            return (f'(via(at {x} 3)(size 0.6)(drill 0.3)(layers "F.Cu" "B.Cu")(free yes)'
+                    f'(net "R")(uuid "{uid(u)}"))')
+        def leg(n,a,b):
+            return line(n,a,b,name='"R"')
+        stubs = leg(60,(0,2),(0,3))+leg(61,(4,2),(4,3))+via(62,0)+via(63,4)
+        def compare(stubs):
+            return inspect(analog[:-1]+stubs+')')
+        match='Via centres 4.000 mm apart'
+        self.assertIn(match,compare(stubs))
+        self.assertIn('Return path unverified',compare(stubs))
+        for bad in (stubs+leg(64,(0,2.5),(1,2.5)), stubs+leg(64,(0,3),(0,2.5)),
+                    stubs+leg(64,(-1,2.5),(1,2.5)), stubs+via(64,0),
+                    stubs.replace(uid(62),uid(63)),stubs.replace('free yes','remove_unused_layers yes'),
+                    stubs.replace('(at 0 3)','(at 0 2.5)'),stubs.replace('(at 4 3)','(at 4.1 3)')):
+            self.assertNotIn('F.Cu endpoints',compare(bad))
+        marked=sexpr.parse(analog.replace('"VSSA")(pintype "power_in"','"VSSA")(pintype "power_in+no_connect"'))
+        reply=[]
+        route.local_net_pad_findings(marked,route.inspect_net(marked,uid(8),'/signal'),selected_id=uid(8),supply_reply=reply)
+        self.assertIn('marked no-connect on the PCB · IC14.2',reply[0])
         self.assertIn('4.000 mm along 1 front segment',result)
         self.assertIn('3.000 mm of 4.000 mm',result)
         self.assertNotIn('See return',inspect(selected=31))
