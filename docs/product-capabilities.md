@@ -1,5 +1,7 @@
 # Copperpath from design brief to delivery
 
+[Find a schematic section from a pad](../evidence/native-stock-section-focus-001.json) · Development. Compare a pad with its saved schematic, then open the symbol that owns the pin. The PCB can link to a different section of the same physical component. This checks flat packages without editing them. The canvas interaction still needs installed verification.
+
 [Split symbols and outputs](../evidence/native-section-to-outputs-001.json) · In development. “Which pads are open?” requests a local KiCad refill check on the captured PCB. A matching split package can lead to Review outputs even without automatic placement. All original delivery checks and the separate save decision still apply.
 
 [No tracks on a power net?](../evidence/native-pour-land-review-001.json) · In development. Select a pad on a two-layer board and inspect its net. When it has pours but no tracks, the reader looks at stored fill around drilled holes and at the center of surface pads. Check unsampled locations visually. A thermal spoke can lie between samples. Refill and run DRC even if every location has a match.

@@ -14,6 +14,8 @@ The checked indicator repair and full preview framing passed. The first sensor s
 
 ### Queued verification
 
+On the [split filter](evidence/native-stock-section-focus-001.json), select U2 pad 4, compare and open the saved symbol. Verify section C, visible V− pin, four disabled ERC checks and unchanged files. A relinked result or changed capture must stop opening. Keep this separate from the project library gate view.
+
 Ask [which pads are open](evidence/native-section-to-outputs-001.json) on the multi-unit filter. Keep the unavailable editor count explicit. Check fresh refill, unchanged project identity on click, review only, cancellation and a changed sheet. Then trace pads from different sections to their own symbols.
 
 Inspect [stored fill without tracks](evidence/native-pour-land-review-001.json) on Q1.7 and a free via after the USB PD board opens. Check actual editor serialization, separate layer counts, parameter changes and independent refill. No inference of current capacity.

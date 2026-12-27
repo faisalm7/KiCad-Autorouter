@@ -1,0 +1,67 @@
+{
+  "checks": "All eight actual pad IDs. Compared all section assignments against the PCB unit lists and the selected symbol and pin UUID against the saved sheet. ERC retained four disabled checks, zero errors, warnings or exclusions. No editing action or inference.",
+  "controls": "323 bundled Python controls. Synthetic paired package tests include an unrelated draft title, shifted sibling link, wrong contact, other terminal change, missing unit and changed saved or current identity.",
+  "evidence": {
+    "checked_native": {
+      "erc": "d2a5881e0682c9264410d6905f7ccf575ae0871f6ddc882a8d4f49167ebf7b4d",
+      "netlist": "86438a696ce4c421f3ccc031bf2d2f8ed404b77028d5cd1324e1a0e81ba63b0a"
+    },
+    "pads": 38,
+    "pcb_section": "B",
+    "role": "Read-only",
+    "sheet_units": 3,
+    "source": {
+      "analog_filter_module.kicad_pcb": "8867dc5ff9d80ba3789f40832454a6cb6085c4dcb0856e97008bfc43eeb03f34",
+      "analog_filter_module.kicad_pro": "13281fa714b165cec0239ba5891cab8984a0f026fdc067ac8fe209de44cea2dc",
+      "analog_filter_module.kicad_sch": "5afb13ba0dae7856b5a79cde0c7251a36a1d111cf9b1e568393c2fb6a1b0252d"
+    }
+  },
+  "faults": {
+    "cancel": "This check was cancelled or its checked job changed.",
+    "cross": "The selected pad and saved schematic symbol no longer have the same checked identities.",
+    "erc": "The checked netlist or electrical findings changed.",
+    "live": "The checked receipt, local request or captured PCB changed.",
+    "sheet": "The saved project or its file set changed."
+  },
+  "limits": "Fresh flat stock package only. Require one section per pin. No field edits. Both C++ modules, native receipt, viewport and app navigation are outstanding. KiCad 10.0.8 eeschema/sch_symbol.cpp GetPins filters by current unit.",
+  "median_seconds": 1.399,
+  "method": "Retained 068 native reports, temporary copies of the original design. Controlled exporter replaced the absolute netlist source path only. Controlled resource lane and tool identity. No GUI or signed native execution.",
+  "original": "U2 links to B on the PCB, primary A in the netlist. The GND pin belongs to C. The stock pad reader previously rejected that footprint. The placed symbols repeat pin records across all units.",
+  "question": "Which schematic section should open from a PCB pad? Myrto-Angeliki analog filter, MIT, exposed regression.",
+  "results": {
+    "1": {
+      "net": "/FILTER_OUT",
+      "section": "A"
+    },
+    "2": {
+      "net": "/FILTER_OUT",
+      "section": "A"
+    },
+    "3": {
+      "net": "Net-(U2A-+)",
+      "section": "A"
+    },
+    "4": {
+      "net": "GND",
+      "section": "C"
+    },
+    "5": {
+      "net": "/FILTER_OUT",
+      "section": "B"
+    },
+    "6": {
+      "net": "/OUT",
+      "section": "B"
+    },
+    "7": {
+      "net": "/OUT",
+      "section": "B"
+    },
+    "8": {
+      "net": "3V3_OUT",
+      "section": "C"
+    }
+  },
+  "source": "9df577e5944193c6c7841d6aadefac7f47c6e23b",
+  "timing": "Local Python worker and supervisor receipt reconstruction only. No launch, CAD, user or network time included."
+}

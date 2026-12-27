@@ -1,5 +1,7 @@
 # Current state
 
+[PCB pad to schematic section](evidence/native-stock-section-focus-001.json) · Controlled worker and supervisor replay resolved all eight U2 pads, including GND on section C. A changed sheet, capture, report, reassigned section or cancelled job stopped opening. Edition 246 is unchanged. The new canvas path has not been run.
+
 [PCB to Outputs](evidence/native-section-to-outputs-001.json) · In a controlled replay the analog filter could reach output review without an editable footprint handoff. The retained refill report showed zero opens and five disabled checks. The editor count stays unknown. New C++ controls and installation remain pending.
 
 [Pours without tracks](evidence/native-pour-land-review-001.json) · Stored /VOUT copper covered samples on 17 front and 20 rear pad or via faces in the USB PD design. The saved geometry and controlled current format checks agree with the expected hole behavior. Connectivity still needs refill and DRC.
