@@ -3182,6 +3182,64 @@ class ControlledAssistantJob(unittest.TestCase):
             self.step('inspect',message,snapshot=capture(6))
         self.assertFalse((self.jobs/f'{self.job_number:032x}'/'checked-result.json').exists())
 
+    def test_existing_layout_limits_measure_only_the_named_pads_in_this_capture(self):
+        from tests.test_native_pcb_route_worker import series_board,uid
+        self.select_test_net()
+        self.operation,self.target,self.reference=native.SNAPSHOT_REVIEW,'',''
+        self.config.update(net_reading_only=True,signal_snapshot=None)
+        (self.root/'unused-engineering-lane').touch(mode=0o600)
+        raw=series_board()
+        question='Check placement: keep U1.1 within 2 mm of R3.1 and keep J2.1 within 2.9 mm of R3.2'
+        def ask(text, pcb=raw):
+            with patch.object(assistant_job.resources,'measure',return_value=dict(passed=True)):
+                _,response=self.step('inspect',text,snapshot=pcb.encode())
+            self.assertEqual(response['metrics']['request_count'],0)
+            decision=response['decision']
+            self.assertEqual(decision['parameters'],{'question':text})
+            self.assertIsNone(decision['command'])
+            self.assertFalse(decision['requires_editor_approval'])
+            return decision
+        read=ask(question)
+        self.assertIn('1 of 2',read['summary'])
+        self.assertIn('J2.1 to R3.2',read['facts'][0])
+        self.assertIn('2.000 mm',read['facts'][1])
+        one='Is U1.1 within 2 mm of R3.1?'
+        self.assertIn('Within limit',ask(one)['summary'])
+        # One nanometre off axis is already too far. Do not round it to a pass.
+        shifted=raw.replace('(at 2 0)','(at 2 0.000001)')
+        rear = raw.replace('(layer "F.Cu")(at 0 0)', '(layer "B.Cu")(at 0 0 90)', 1).replace(
+            '(layers "F.Cu")','(layers "B.Cu")',2)
+        self.assertIn("B.Cu to F.Cu",ask("Is U1.2 within 2 mm of R3.1?",rear)['summary'])
+        self.assertIn('more than 2 mm',ask(one,shifted)['summary'])
+        for bad in (raw.replace(uid(31),uid(32)), raw.replace('(at 0 0)','(at 0 0 45)',1),
+                    raw.replace('"J2"','"u1"'), raw.replace('(at 2 0)','(at 2 0)(offset 0.1 0)')):
+            with self.assertRaises(ValueError):
+                ask(one,bad)
+        for bad in (question + ' then route open nets', one.replace('within','at least'),
+                    'Check placement: revise the max distance between J2.1 and R3.2 to 2.1 mm',
+                    'Check placement: add the missing parts and keep C2.1 within 2 mm of U1.2'):
+            self.assertFalse(native.project_snapshot_question(bad))
+        self.operation = native.LIVE_DISTANCES
+        with self.assertRaises(ValueError):
+            ask(one)
+        del self.config['signal_snapshot']
+        for reader in (True,False):
+            if not reader:
+                del self.config['net_reading_only']
+            live = ask('Could you please check placement: keep U1.1 within 2 mm of R3.1?',shifted)
+            self.assertEqual(live['operation'], native.LIVE_DISTANCES)
+            self.assertIn('Over limit', live['summary'])
+            self.assertIn('Within limit',ask(one)['summary'])
+            with self.assertRaises(ValueError):
+                ask('Check schematic links')
+            with self.assertRaisesRegex(ValueError, 'Request moves separately'):
+                ask(one+' and move R3')
+            with self.assertRaises(ValueError):
+                self.step('prepare',one,snapshot=raw.encode())
+            with self.assertRaises(ValueError):
+                self.step('inspect',one,previous={'job':'old'},snapshot=raw.encode())
+        self.assertEqual(self.hashes, {n:assistant_job.digest(data) for n,data in installed_worker.source_files(self.document).items()})
+
     def test_addressed_pin_plan_needs_no_selection_and_offers_only_changed_pads(self):
         from tests.test_native_pcb_route_worker import series_board,uid
         self.select_test_net()

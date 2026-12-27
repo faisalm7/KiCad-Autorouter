@@ -108,6 +108,7 @@ struct MOVE
 };
 
 inline constexpr char PCB_SNAPSHOT_REVIEW[] = "Review the saved project snapshot";
+inline constexpr char PCB_LIVE_DISTANCES[] = "Measure named pads on the open board";
 inline constexpr char PCB_NET_INSPECTION[] = "Inspect the selected net";
 inline constexpr char PCB_PAD_COMPARISON[] = "Compare the selected pad with the saved schematic";
 inline constexpr char PCB_PROJECT_PAD_COMPARISON[] = "Compare the selected pad with its linked project symbol";
@@ -118,7 +119,8 @@ inline constexpr char PCB_AUTO_ROUTE_SELECTED[] = "Auto-route selected net";
 
 inline bool IsPcbSelectionInspection( const std::string& request )
 {
-    return request == PCB_NET_INSPECTION || request == PCB_PROJECT_PAD_COMPARISON || request == PCB_SNAPSHOT_REVIEW;
+    return request == PCB_NET_INSPECTION || request == PCB_PROJECT_PAD_COMPARISON
+           || request == PCB_SNAPSHOT_REVIEW || request == PCB_LIVE_DISTANCES;
 }
 
 inline std::string PcbCommandName( std::string aRequest )
@@ -782,10 +784,21 @@ inline constexpr char PCB_SHEET_LINKS[] = "Check saved project links";
 inline constexpr char PCB_POSITION_SCOPE[] = "Check SMD position exclusions";
 inline constexpr char PCB_ASSEMBLY_REVIEW[] = "Compare saved assembly fields";
 
+// Route to the read-only worker. It must resolve every requested pair and
+// maximum against the same board capture before it can report a distance.
+inline bool PlacementObservation( const std::string& request )
+{
+    if( request.size() > 128 ) return false;
+    const auto phrase = LocalRequestPhrase( request );
+    if( phrase.starts_with( "check placement: " ) ) return true;
+    static const std::regex distance( "is (?:pad )?[a-z]{1,12}[0-9]{1,9}[.][0-9]{1,9} within .+" );
+    return std::regex_match( phrase, distance );
+}
+
 inline std::string SnapshotQuestion( const std::string& request )
 {
     if( request.size() > 128 ) return {};
-    if( ContactQuestion( request ) ) return request;
+    if( ContactQuestion( request ) || PlacementObservation( request ) ) return request;
     const auto phrase = LocalRequestPhrase( request );
     auto subject = SheetPinQuery( request );
     if( subject.ends_with( ".supplies" ) || subject.ends_with( ".setting" ) || subject.ends_with( ".startup" ) )
@@ -1229,7 +1242,8 @@ inline std::string SnapshotFollowup( const std::string& message, const std::stri
 inline bool ProjectSnapshotQuestion( const std::string& request )
 {
     const auto question = SnapshotQuestion( request );
-    return ContactQuestion( question ) || question == PCB_FIRST_REVIEW || question == PCB_POWER_REVIEW || question == PCB_SHEET_LINKS
+    return ContactQuestion( question ) || PlacementObservation( question )
+           || question == PCB_FIRST_REVIEW || question == PCB_POWER_REVIEW || question == PCB_SHEET_LINKS
            || question == PCB_POSITION_SCOPE || question == PCB_ASSEMBLY_REVIEW
            || ( question.starts_with( "Read saved " ) && !question.starts_with( "Read saved selected." ) );
 }

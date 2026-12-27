@@ -26,6 +26,7 @@ FABRICATION_REVIEW = native_action.PCB_FABRICATION_REVIEW
 NET_INFO = 'pcb.net.inspect'
 # Local-only, never offered as an executable command or a model tool.
 SNAPSHOT_REVIEW = 'pcb.snapshot.inspect'
+LIVE_DISTANCES = 'pcb.placement.measure'
 RAIL_SETTING = 'Explain the selected voltage setting'
 NET_LINKS = 'Check selected net assignments'
 PIN_SHEETS = 'Locate selected pad in saved sheets'
@@ -2360,7 +2361,33 @@ def snapshot_supply_task(message):
 def project_snapshot_question(message):
     match = snapshot_supply_task(message)
     return (message in (SHEET_LINKS, ASSEMBLY_REVIEW, POSITION_SCOPE, POWER_REVIEW, FIRST_REVIEW)
-            or bool(match and match[1] != 'selected') or contact_target(message) is not None)
+            or bool(match and match[1] != 'selected') or contact_target(message) is not None
+            or placement_check(message) is not None)
+
+
+def placement_check(message):
+    """An observation of named pads never requests a transfer or changes a saved limit."""
+    if not isinstance(message, str) or len(message.encode()) > 128 or not message.isascii():
+        return None
+    words = re.sub(r'^(?:(?:can|could) you )?(?:please )?', '', ' '.join(message.lower().split()).rstrip('.?!'))
+    if words.startswith('is ') and ' within ' in words:
+        words = 'keep ' + words[3:]
+    elif words.startswith('check placement: '):
+        words = words.removeprefix('check placement: ')
+    else:
+        return None
+    task = native_action.board_task(words)
+    if not task or task.get('operation') != PLACEMENT:
+        return None
+    if set(task) == {'operation', 'pad_limit', 'revise_limit'}:
+        rows = [task]
+    elif set(task) == {'operation', 'pad_limits'}:
+        rows = task['pad_limits']
+    else:
+        return None
+    if any(row['revise_limit'] for row in rows):
+        return None
+    return [row['pad_limit'] for row in rows]
 
 
 def contact_target(message):

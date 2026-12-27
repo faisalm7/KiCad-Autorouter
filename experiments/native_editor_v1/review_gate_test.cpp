@@ -376,6 +376,10 @@ int main()
         assert( !IsSheetCheck( bad ) );
     assert( SnapshotQuestion( "What powers the selected part?" ) == "Read saved selected.supplies" );
     assert( ProjectSnapshotQuestion( "Check schematic links" ) );
+    for( const std::string text : { "Is C14.1 within 2 mm of U9.20?",
+                                    "Check placement: keep C2.1 within 1 mm of U1.3 and keep C3.2 within 2 mm of U1.4" } )
+        assert( IsPcbNetInspectionRequest( text ) && ProjectSnapshotQuestion( text ) && SnapshotQuestion( text ) == text );
+    assert( !PlacementObservation( "Keep C2.1 within 1 mm of U1.3" ) );
     assert( ProjectSnapshotQuestion( "Which parts are excluded from pick and place?" ) );
     assert( ProjectSnapshotQuestion( "What should I check before ordering parts?" ) );
     assert( !ProjectSnapshotQuestion( "Check schematic links and apply changes" ) );
@@ -388,6 +392,7 @@ int main()
     assert( !ProjectSnapshotQuestion( "Set the output of IC3 to 5V" ) );
     assert( !ProjectSnapshotQuestion( "Show via keepouts" ) );
     assert( IsPcbSelectionInspection( PCB_SNAPSHOT_REVIEW ) && !IsPcbRouteRequest( PCB_SNAPSHOT_REVIEW ) );
+    assert( IsPcbSelectionInspection( PCB_LIVE_DISTANCES ) && !IsPcbRouteRequest( PCB_LIVE_DISTANCES ) );
     assert( IsSheetCheck( "Check startup on U5" ) && SheetPinQuery( "Check startup on U5" ) == "U5.startup" );
     assert( SnapshotQuestion( "Check startup on U5" ) == "Read saved U5.startup" );
     assert( SnapshotQuestion( "Explain the reset circuit on this part?" ) == "Read saved selected.startup" );

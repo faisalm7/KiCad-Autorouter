@@ -405,6 +405,9 @@ def context_for(identity, captured, config, document, message='', *, tree=None):
                   'tracks':sum(len(sexpr.children(tree,t)) for t in ('segment','arc','via'))}
         if op == native_intent.BOARD_WORK and 'board_work' in identity:
             offered, selection = [op], None
+        elif (op == native_intent.LIVE_DISTANCES and 'signal_snapshot' not in config
+              and len(identity) == 7 and identity['target'] == name == ''):
+            offered, selection = [op], None
         elif (op == native_intent.SNAPSHOT_REVIEW and config.get('net_reading_only') and 'signal_snapshot' in config
               and len(identity) == 7 and identity['target'] == name == ''):
             offered, selection = [op], None
@@ -533,7 +536,7 @@ def run(job, config, document, lane, worker_python, *, stock_cli=None):
 
 
 def _run(job, config, document, lane, worker_python, *, stock_cli):
-    from .installed_worker import source_files, source_pins, schematic_files, local_net_request, NET_READING_BYTES, MAX_INPUT
+    from .installed_worker import source_files, source_pins, schematic_files, local_net_request, inspection_guidance, NET_READING_BYTES, MAX_INPUT
     from autorouter import hosted_intent
     session = job.parents[1]
     raw = provenance.read_bytes(job/'request.json', MAX_JOB)
@@ -545,7 +548,7 @@ def _run(job, config, document, lane, worker_python, *, stock_cli):
             raise native_action.SelectionRefusal('Use Check sheet for local pin details. Changes are unavailable for this larger PCB.')
     net_reader = config.get('net_reading_only', False)
     if net_reader and (config['editor'] != 'pcbnew' or not local_net_request(request)):
-        raise native_action.SelectionRefusal('Select a pad or track and use Net details. This project is open for inspection only.')
+        raise native_action.SelectionRefusal(inspection_guidance(request, 'Select a pad or track and use Net details. This project is open for inspection only.'))
     if (type(request) is not dict or set(request)-{'assistant_model','net_observation','resistor_observation','inspectable_handoff','route_refusal','indicator_preview','current_question','supply_question','allow_interpretation'} != {'schema','phase','message','previous','identity','preparation'}
             or request['schema'] != SCHEMA or request['phase'] not in ('prepare','send','inspect')
             or type(request['message']) is not str or not 0 < len(request['message'].encode()) <= 2048):
@@ -596,6 +599,8 @@ def _run(job, config, document, lane, worker_python, *, stock_cli):
     tree = sexpr.parse(captured.decode('utf-8'))
     context = context_for(request['identity'],captured,config,document,
                           '' if phase == 'inspect' else request['message'],tree=tree)
+    if native_intent.LIVE_DISTANCES in context['offered'] and not local_net_request(request):
+        raise native_action.SelectionRefusal(inspection_guidance(request, 'Measure named pads in a fresh local PCB inspection only.'))
     sheet_check = request['identity']['operation'] == 'schematic.electrical.inspect'
     # Keep with SheetPinNumber. Lettered contacts are read-only, never load inputs.
     pin = r'(?:[0-9]{1,6}|[A-Z]{1,2}[0-9]{1,4})'
@@ -1091,15 +1096,20 @@ def _run(job, config, document, lane, worker_python, *, stock_cli):
                                                         stock_cli, current, evidence_pins)
                     return publish(dict(result, provider='local', pad_comparison=comparison, **review,
                                         metrics=dict(request_count=0, cost_nano_usd=0, transport='local')))
-            elif (native_intent.SNAPSHOT_REVIEW in context['offered'] or
+            elif (native_intent.SNAPSHOT_REVIEW in context['offered'] or native_intent.LIVE_DISTANCES in context['offered'] or
                   native_intent.local_net_question(request['message']) and native_intent.NET_INFO in context['offered']):
                 from .component_review import pullup_budget
                 from .pcb_route_worker import local_net_pad_findings
-                if native_intent.SNAPSHOT_REVIEW in context['offered']:
+                if context['offered'] in ([native_intent.SNAPSHOT_REVIEW], [native_intent.LIVE_DISTANCES]):
                     # A project question has no selected net or follow-up authority.
-                    decision = dict(schema=native_intent.SCHEMA, status='answered', operation=native_intent.SNAPSHOT_REVIEW,
+                    decision = dict(schema=native_intent.SCHEMA, status='answered', operation=context['offered'][0],
                                     parameters={'question':request['message']},
                                     requirements={}, unknowns=[], command=None, requires_editor_approval=False)
+                    if limits := native_intent.placement_check(request['message']):
+                        from .signal_links import check_pad_distances
+                        decision['summary'], decision['facts'] = check_pad_distances(tree, limits)
+                        return publish(dict(result, provider='local', decision=decision,
+                                            metrics=dict(request_count=0,cost_nano_usd=0,transport='local')))
                 else:
                     decision = native_intent.receive(context,request['message'],native_intent.TOOLS[native_intent.NET_INFO],
                                                      {'net':context['selection']['name']},inspect_net=inspect_net,local_net_read=True)

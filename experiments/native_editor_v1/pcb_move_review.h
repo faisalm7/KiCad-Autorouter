@@ -3548,6 +3548,14 @@ private:
             ShowEntryNotice( wxS( "Open Inspect copper snapshot in Copperpath for this saved project. Select a pad or track and ask again." ) );
             return;
         }
+        if( !IsSchematic() && PlacementObservation( request ) && !m_projectFootprints )
+        {
+            if( m_planVisible )
+                ShowEntryNotice( wxS( "Finish or cancel the current preview before measuring the board." ) );
+            else
+                StartAssistant( true, nullptr, text );
+            return;
+        }
         if( !IsSchematic() && !SnapshotQuestion( request ).empty()
             && !( m_netReader && wxGetEnv( wxS( "COPPERPATH_NATIVE_COPPER_SNAPSHOT" ), nullptr ) ) )
         {
@@ -3964,6 +3972,8 @@ private:
                     ? wxS( "Reading the controlled reply." ) : wxS( "Waiting for the requested model response." ) )
                 : m_phase == "inspect" ? ( m_command == SHEET_CHECK ? wxS( "Checking the open sheet’s connections and electrical rules with KiCad." )
                                                          : IsSchematic() ? wxS( "Reading the selected resistor's connections with KiCad." )
+                                                         : m_command == PCB_LIVE_DISTANCES
+                                                         ? wxS( "Measuring pad centres on the open PCB." )
                                                          : m_command == PCB_SNAPSHOT_REVIEW
                                                          ? wxS( "Checking the saved design and its project files." )
                                                          : m_command == PCB_PROJECT_PAD_COMPARISON
@@ -5271,6 +5281,17 @@ private:
                      { "identity", AssistantIdentity( revision, "schematic.electrical.inspect", "" ) },
                      { "message", m_sheetQuestion }, { "previous", nullptr }, { "preparation", nullptr } };
         }
+        if( m_command == PCB_LIVE_DISTANCES )
+        {
+            const auto text = m_displayRequest.ToStdString( wxConvUTF8 );
+            if( IsSchematic() || m_projectFootprints || m_phase != "inspect" || !PlacementObservation( text )
+                || !captured.reference.empty() || !revision.selection.empty()
+                || wxGetEnv( wxS( "COPPERPATH_NATIVE_COPPER_SNAPSHOT" ), nullptr ) )
+                throw CAPTURE_REFUSAL( "Open the current PCB and name both pads again." );
+            return { { "schema", "copperpath.native-assistant-job/1" }, { "phase", m_phase },
+                     { "identity", AssistantIdentity( revision, "pcb.placement.measure", "" ) },
+                     { "message", text }, { "previous", nullptr }, { "preparation", nullptr } };
+        }
         if( m_command == PCB_SNAPSHOT_REVIEW )
         {
             auto text = m_displayRequest.ToStdString( wxConvUTF8 );
@@ -5528,9 +5549,11 @@ private:
         const bool projectQuestion = localRead && m_netReader && !IsSchematic()
                                && ProjectSnapshotQuestion( follow.empty() ? prompt : follow )
                                && wxGetEnv( wxS( "COPPERPATH_NATIVE_COPPER_SNAPSHOT" ), nullptr );
+        const bool liveDistances = localRead && !IsSchematic() && !projectQuestion && PlacementObservation( prompt );
         const bool projectPad = localRead && comparePad && m_projectSymbols && CanonicalPcbId( displayedPad );
         if( !m_enabled || m_pid || !IsEnabled() || ( localRead && ( ( m_projectFootprints && !projectPad )
-            || ( !m_hasRouteSelection && !m_hasResistor && !sheetCheck && !projectQuestion ) || m_planVisible ) ) ) return;
+            || ( !m_hasRouteSelection && !m_hasResistor && !sheetCheck && !projectQuestion && !liveDistances )
+            || m_planVisible ) ) ) return;
         wxString text = submitted;
         if( text.empty() )
         {
@@ -5597,7 +5620,8 @@ private:
                                                    : std::string( SHEET_CHECK ) + " " + sheetTarget;
         }
         m_command = sheetCheck ? SHEET_CHECK : projectPad ? PCB_PROJECT_PAD_COMPARISON : m_projectFootprints ? PCB_FABRICATION
-                    : projectQuestion ? PCB_SNAPSHOT_REVIEW : localRead && !IsSchematic() ? PCB_NET_INSPECTION : InspectionCommand();
+                    : projectQuestion ? PCB_SNAPSHOT_REVIEW : liveDistances ? PCB_LIVE_DISTANCES
+                    : localRead && !IsSchematic() ? PCB_NET_INSPECTION : InspectionCommand();
         m_phase = localRead ? "inspect" : "prepare";
         try
         {
@@ -6122,16 +6146,18 @@ private:
         const auto& decision = value.at( "decision" );
         const bool answered = decision.at( "status" ) == "answered";
         const auto opName = decision.at( "operation" );
-        const bool snapshotReview = m_command == PCB_SNAPSHOT_REVIEW;
+        const bool liveDistances = m_command == PCB_LIVE_DISTANCES;
+        const bool snapshotReview = m_command == PCB_SNAPSHOT_REVIEW || liveDistances;
         const auto pads = SupplyPads( value );
-        if( snapshotReview || opName == "pcb.snapshot.inspect" )
+        if( snapshotReview || opName == "pcb.snapshot.inspect" || opName == "pcb.placement.measure" )
         {
             const auto& params = decision.at( "parameters" );
             const auto metrics = nlohmann::json{ { "request_count", 0 }, { "cost_nano_usd", 0 }, { "transport", "local" } };
-            if( !snapshotReview || !answered || opName != "pcb.snapshot.inspect" || dispatched != AssistantRecord( fresh )
+            if( !snapshotReview || !answered || opName != ( liveDistances ? "pcb.placement.measure" : "pcb.snapshot.inspect" )
+                || ( liveDistances && !pads.empty() ) || dispatched != AssistantRecord( fresh )
                 || value.at( "metrics" ) != metrics || params.size() != 1
                 || params.at( "question" ) != dispatched.at( "message" ) )
-                throw std::runtime_error( "the saved project question changed" );
+                throw std::runtime_error( "the board or its question changed" );
         }
         // Reconstruct the exact record while the inspect phase is still active.
         const bool partReading = value.contains( "read_subject" );
@@ -6350,6 +6376,8 @@ private:
                                  : dispatched.at( "message" ).get_ref<const std::string&>().starts_with( "Check direct paths within " ) ? wxS( "Direct path lengths" )
                                  : dispatched.at( "message" ).get_ref<const std::string&>().starts_with( "Check length within " ) ? wxS( "Planar length check" )
                                  : comparingWidth ? wxS( "Drawn widths · your minimum" )
+                                 : liveDistances ? wxS( "Pad distances · open PCB" )
+                                 : PlacementObservation( message ) ? wxS( "Pad distances · saved PCB" )
                                  : ContactQuestion( message ) ? wxS( "Pad assignments · PCB only" )
                                  : message.starts_with( "Compare USB data paths" ) ? wxS( "USB data · PCB labels and lengths" )
                                  : message.starts_with( "Compare paths through " ) ? wxS( "Planar lengths · both sections" )

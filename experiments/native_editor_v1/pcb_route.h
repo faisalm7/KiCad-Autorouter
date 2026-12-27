@@ -1637,18 +1637,20 @@ inline std::optional<PCB_CAPTURE> CapturePcbRoute( PCB_EDIT_FRAME& frame, const 
             return std::nullopt;
         if( IsPcbAutoRouteRequest( request ) )
             return CaptureAutoRoute( frame, *board, *selector, expected, request, stagedGroups );
-        if( request == PCB_SNAPSHOT_REVIEW )
+        if( request == PCB_SNAPSHOT_REVIEW || request == PCB_LIVE_DISTANCES )
         {
             // No selected subject. Bind the project question to the complete open
             // board and project, independent of any incidental selection.
-            if( tools->GetModel() != board || !wxGetEnv( wxS( "COPPERPATH_NATIVE_NET_READER" ), nullptr )
-                || !wxGetEnv( wxS( "COPPERPATH_NATIVE_COPPER_SNAPSHOT" ), nullptr ) )
+            const bool reader = wxGetEnv( wxS( "COPPERPATH_NATIVE_NET_READER" ), nullptr );
+            const bool snapshot = wxGetEnv( wxS( "COPPERPATH_NATIVE_COPPER_SNAPSHOT" ), nullptr );
+            if( tools->GetModel() != board || ( snapshot && !reader ) || snapshot != ( request == PCB_SNAPSHOT_REVIEW ) )
                 return std::nullopt;
             Require( frame.CanAcceptApiCommands(), "Finish or cancel the active PCB operation before asking again." );
             const auto live = SerializePcb( *board );
-            Require( !live.empty() && live.size() <= NET_READING_BYTES,
-                     "Could not capture the PCB within 4 MiB. Inspect the schematic directly." );
-            const auto saved = PcbProjectDigests( expected, true, true );
+            Require( !live.empty() && live.size() <= ( reader ? NET_READING_BYTES : 512 * 1024 ),
+                     reader ? "Could not capture the PCB within 4 MiB. Check the design in KiCad."
+                            : "This PCB exceeds 512 KiB. Use Inspect copper snapshot for the saved version." );
+            const auto saved = PcbProjectDigests( expected, reader, reader );
             const auto instance = expected.ToStdString( wxConvUTF8 ) + "@"
                                 + std::to_string( reinterpret_cast<std::uintptr_t>( board ) );
             return PCB_CAPTURE{ { instance, "", live, saved.dump(), request }, "", { 0, 0 } };

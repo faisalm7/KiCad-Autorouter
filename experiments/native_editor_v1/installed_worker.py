@@ -43,6 +43,16 @@ def private_dir(path):
         raise native_action.SelectionRefusal('The check needs its private editor session.')
 
 
+def inspection_guidance(request, fallback):
+    from experiments.native_editor_v1 import native_intent
+    identity = request.get('identity') if isinstance(request, dict) else None
+    if isinstance(identity, dict) and identity.get('operation') in (native_intent.LIVE_DISTANCES, native_intent.SNAPSHOT_REVIEW):
+        text = request.get('message')
+        if isinstance(text, str) and ('check placement' in text.lower() or ' within ' in text.lower()):
+            return 'Ask “Is C2.1 within 2 mm of U1.3?” with your own pad numbers. Request moves separately.'
+    return fallback
+
+
 def local_net_request(request):
     """An exact local inspection. No preceding turn, proposal or provider fields."""
     from experiments.native_editor_v1 import assistant_job, native_intent
@@ -55,6 +65,9 @@ def local_net_request(request):
                 'instance', 'document', 'revision_sha256', 'saved_sha256', 'operation', 'target', 'reference'}
             and ((request['identity']['operation'] == native_intent.NET_INFO
                   and native_intent.local_net_question(request['message']))
+                 or (request['identity']['operation'] == native_intent.LIVE_DISTANCES
+                     and request['identity']['target'] == request['identity']['reference'] == ''
+                     and native_intent.placement_check(request['message']) is not None)
                  or (request['identity']['operation'] == native_intent.SNAPSHOT_REVIEW
                      and request['identity']['target'] == request['identity']['reference'] == ''
                      and native_intent.project_snapshot_question(request['message']))))
@@ -388,7 +401,7 @@ def main(argv=None):
         if config.get('sheet_reading_only') and not local_sheet_request(request):
             raise native_action.SelectionRefusal('Use Check sheet or ask about a pin. This larger PCB supports local inspection only.')
         if config.get('net_reading_only') and not local_net_request(request):
-            raise native_action.SelectionRefusal('Only local Net details is available on larger boards. Select one pad or track.')
+            raise native_action.SelectionRefusal(inspection_guidance(request, 'Only local Net details is available on larger boards. Select one pad or track.'))
         if request.get('schema')=='copperpath.native-assistant-job/1':
             from experiments.native_editor_v1 import assistant_job
             try:

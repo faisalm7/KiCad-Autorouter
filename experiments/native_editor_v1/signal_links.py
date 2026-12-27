@@ -3101,6 +3101,63 @@ def _contact_identity(board, key, other):
     return identity
 
 
+def check_pad_distances(board, limits):
+    """Measure named pads on an existing PCB without constructing an editable placement model."""
+    from . import footprint_transfer as transfer, footprint_placement as placement, pcb_route_worker as route
+    if (board[:1] != ['kicad_pcb'] or single(board, 'version') not in ('20241229', '20260206')
+            or sx.children(board, 'variant') or sx.children(board, 'variants') or not limits):
+        raise ValueError('Check placement on a single KiCad 9 or 10 PCB without assembly variants.')
+    identity = _contact_identity(board, 'uuid', 'tstamp')
+    requested = defaultdict(set)
+    for limit in limits:
+        for ref, number in (limit['a'], limit['b']):
+            requested[ref].add(number)
+    positions, faces = {}, {}
+    for fp in sx.children(board, 'footprint'):
+        reference = route._footprint_reference(fp)
+        if not reference:
+            if sx.children(fp, 'pad'):
+                raise ValueError('Resolve missing or repeated footprint references before checking pad distances.')
+            continue
+        ref = reference.upper()
+        if ref not in requested:
+            continue
+        if (not reference.isascii() or ref in positions or sx.children(fp,'variant') or sx.children(fp,'variants')
+                or sx.children(fp,'net_tie_pad_groups') or len(sx.children(fp, 'at')) != 1):
+            raise ValueError(f'Check the identity, variant and placement of {ref} in KiCad.')
+        identity(fp)
+        positions[ref] = {}
+        for pad in sx.children(fp, 'pad'):
+            number = sx.unquote(pad[1])
+            if number not in requested[ref]:
+                continue
+            if number in positions[ref] or len(sx.children(pad,'at')) != 1:
+                raise ValueError(f'{ref}.{number} needs one identifiable pad centre.')
+            identity(pad)
+            positions[ref][number] = route._pad_position(fp, pad, both_faces=True)
+            copper = [sx.unquote(x) for x in sx.one(pad, 'layers', [])[1:]
+                      if isinstance(x, str) and sx.unquote(x).endswith('.Cu')]
+            if not copper or len(copper) != 1 or (pad[2] == 'smd' and copper[0] not in ('F.Cu','B.Cu')):
+                raise ValueError(f'Check the copper layer of {ref}.{number} in KiCad.')
+            faces[ref,number] = 'through' if pad[2] == 'thru_hole' else copper[0]
+    for ref, numbers in requested.items():
+        for number in sorted(numbers):
+            if number not in positions.get(ref, {}):
+                raise ValueError(f'No pad {ref}.{number} on this PCB. Check the reference and pad number.')
+    missed, met = [], []
+    for limit in limits:
+        a, b = tuple(limit['a']), tuple(limit['b'])
+        squared, label = transfer._pad_measurement(limit, positions)
+        maximum = limit['max_nm'] ** 2
+        layers = f' · {faces[a]} to {faces[b]}'
+        if squared > maximum:
+            missed.append('Over limit · ' + placement._distance_failure(a, b, maximum, squared) + layers)
+        else:
+            met.append('Within limit · ' + label + layers)
+    summary = f'{len(met)} of {len(limits)} pad distances within your limits. ' + (missed or met)[0]
+    return summary, [*missed, *met, 'Pad centres in plan view only. No routed length, clearance or electrical check. Nothing moved.']
+
+
 def check_pcb_contacts(board, selected_id, net, ref, requested, *, display_targets=None):
     """Compare literal assignments in a single board revision, never authorize edits or schematic claims."""
     from . import pcb_route_worker as route

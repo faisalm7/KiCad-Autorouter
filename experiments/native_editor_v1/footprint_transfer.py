@@ -819,28 +819,35 @@ def stock_instances(folder, cli, parts, poses, libraries, current):
     return objects
 
 
+def _pad_measurement(constraint, pads):
+    """Centre-to-centre distance in board units. Only squared integers decide compliance."""
+    from . import pcb_route_worker as route
+    a, b = constraint['a'], constraint['b']
+    try:
+        x, y = pads[a[0]][a[1]]
+        u, v = pads[b[0]][b[1]]
+    except KeyError as error:
+        raise ValueError('A pad needed for a distance limit is missing in the proposed PCB.') from error
+    squared = (x-u)**2 + (y-v)**2
+    limit = constraint['max_nm']
+    # Report to the nearest board unit. Binary float rounded two half-micron
+    # ties in opposite directions. A rounded length never decides acceptance.
+    mm, nm = divmod((isqrt(4 * squared) + 1) // 2, 1_000_000)
+    rounded = f'{mm}.' + f'{nm:06d}'.rstrip('0').ljust(3, '0')
+    return squared, f"{'.'.join(a)} to {'.'.join(b)} · {rounded} mm apart (limit {route._mm(limit)} mm)"
+
+
 def _measured_limits(constraints, planned, pads):
     """Report requested limits only after measuring the stock footprint instances."""
-    from . import pcb_route_worker as route
     if len(planned) != len(constraints):
         raise ValueError('The placement result does not include every requested pad distance.')
     lines = []
     for constraint, expected in zip(constraints, planned, strict=True):
-        a, b = constraint['a'], constraint['b']
-        try:
-            x, y = pads[a[0]][a[1]]
-            u, v = pads[b[0]][b[1]]
-        except KeyError as error:
-            raise ValueError('A pad needed for a distance limit is missing in the proposed PCB.') from error
-        squared = (x-u)**2 + (y-v)**2
-        limit = constraint['max_nm']
-        if squared != expected or squared > limit**2:
+        squared, label = _pad_measurement(constraint, pads)
+        if squared != expected or squared > constraint['max_nm']**2:
+            a, b = constraint['a'], constraint['b']
             raise ValueError(f"Review {'.'.join(a)} and {'.'.join(b)}. The measured pad distance differs from the plan or exceeds the limit.")
-        # Report to the nearest board unit. Binary float rounded two half-micron
-        # ties in opposite directions. Approval always uses the exact square above.
-        mm, nm = divmod((isqrt(4 * squared) + 1) // 2, 1_000_000)
-        rounded = f'{mm}.' + f'{nm:06d}'.rstrip('0').ljust(3, '0')
-        lines.append(f"{'.'.join(a)} to {'.'.join(b)} · {rounded} mm apart (limit {route._mm(limit)} mm)")
+        lines.append(label)
     return lines
 
 
