@@ -3439,7 +3439,7 @@ def check_hierarchy(project, result, request, job, cli, *, part=False, board_evi
         from . import project_footprints
         if not result.get('flat') or board_evidence is None:
             raise ValueError('Check libraries needs one saved sheet and a readable matching PCB. Close the project in KiCad.')
-        groups = project_footprints.library_review(project.parent, board_evidence, raw)
+        groups = project_footprints.library_review(project.parent, board_evidence, raw, project=project.stem)
     elif exported:
         (staged, report, erc), = exported
         if not result.get('flat') or (erc is not None) != electrical:

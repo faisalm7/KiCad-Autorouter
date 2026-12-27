@@ -89,6 +89,74 @@ class ProjectFootprints(unittest.TestCase):
             with self.assertRaises(ValueError):
                 fp.library_review(self.source, BOARD, data)
 
+    def test_local_pad_review_covers_repeated_lands_holes_and_relative_rotation(self):
+        pads = ('(pad "7" smd rect (at 1 2 90)(size 2 4)(layers "F.Cu"))'
+                '(pad "7" thru_hole circle (at 0 0)(size 1 1)(drill 0.4)(layers "*.Cu"))'
+                '(pad "" np_thru_hole circle (at -2 -1)(size 1 1)(drill 1)(layers "*.Cu"))')
+        (self.source/MEMBER).write_text('(footprint "Header"(layer "F.Cu")'+pads+')')
+        live = (pads.replace('1 2 90','1 2 0').replace('0 0)','0 0 270)').replace('-2 -1)','-2 -1 -90)')
+                    .replace('(size 2 4)','(size 2 4)(net 2 "A")(pinfunction "VIN")(pintype "power_in")'))
+        def inspect(records, side='F', ref='J1', extra=''):
+            raw = f'(kicad_pcb (footprint "Local:Header"(property "Reference" "{ref}")' + \
+                  f'(at 32 41 -90)(layer "{side}.Cu"){records}){extra})'
+            rows = fp.library_review(self.source,raw.encode(),sheet())
+            return next(group for group in rows if 'Local pad' in group['title'])
+        self.assertIn('Matching pad records · 3',str(inspect(live)))
+        for left,right,pin in [('1 2 0','1 2 90','7'),('0.4','0.45','7'),('1 2 0','1 1 0','7'),
+                               ('-2 -1','-2 -2','(unnumbered)'),('2 4','4 2','7'),('"7"','"3"','3'),
+                               ('"F.Cu"','"B.Cu"','7')]:
+            row = inspect(live.replace(left,right,1))
+            self.assertIn('differences · 1', row['title'])
+            self.assertIn('check pads '+pin,row['rows'][0])
+        lost = sexpr.parse('(rows '+live+')')
+        lost.pop(2)
+        self.assertIn('PCB 2, library 3',str(inspect(sexpr.dump(lost)[6:-1])))
+        for row in [inspect(live,side='B'),inspect(live.replace('rect','custom')),
+                    inspect(live,extra='(footprint "Other:Place"(property "Reference" "j1"))'),
+                    inspect(live.replace('0 0 270','0 0 135'))]:
+            self.assertIn('Unchecked placements',str(row))
+            self.assertNotIn('Matching pad records',str(row))
+
+    def test_pad_numbers_require_project_occurrence_and_embedded_definition(self):
+        root = '15275cf5-6333-4347-b22d-063a63b6b0a5'
+        marker = '18275cf5-6333-4347-b22d-063a63b6b0a5'
+        pads = ('(pad "S1" thru_hole circle (at 0 0)(size 1 1)(drill 0.4)(layers "*.Cu"))'
+                '(pad "S1" thru_hole circle (at 1 0)(size 1 1)(drill 0.4)(layers "*.Cu"))')
+        (self.source/MEMBER).write_text('(footprint "Header"(layer "F.Cu")'+pads+')')
+        pcb = (f'(kicad_pcb (footprint "Local:Header"(property "Reference" "J1")'
+               f'(path "/{marker}")(at 3 4)(layer "F.Cu"){pads}))')
+        sheet_data = (f'(kicad_sch (uuid "{root}") (lib_symbols (symbol "Demo:Shield"'
+                      '(symbol "Shield_1_1" (pin passive line (number "S1")))))'
+                      f'(symbol (lib_id "Demo:Shield")(unit 1)(uuid "{marker}")(on_board yes)'
+                      '(property "Reference" "J1")(property "Footprint" "Local:Header")(pin "S1")'
+                      f'(instances (project "Example"(path "/{root}"(reference "J1")(unit 1))))))')
+        def inspect(text=sheet_data, board=pcb):
+            return str(fp.library_review(self.source,board.encode(),text.encode(),project='Example'))
+        self.assertIn('Matching numbers · J1',inspect())
+        mismatch = inspect(sheet_data.replace('"S1"','"G1"'))
+        self.assertIn('sheet only G1',mismatch)
+        self.assertIn('pads only S1',mismatch)
+        self.assertNotIn('Matching numbers',mismatch)
+        for left,right in [('Example','Other'),('Example',''),('number "S1"','number "G1"'),
+                           ('Local:Header','Other:Header'),('unit 1','unit 2')]:
+            self.assertIn('Pin numbers unchecked',inspect(sheet_data.replace(left,right,1)))
+        self.assertIn('Pin numbers unchecked',inspect(board=pcb.replace(marker,root)))
+
+    def test_local_pad_and_pin_conflict_counts_survive_a_long_list(self):
+        library = '(footprint "Header"(layer "F.Cu")(pad "1" smd rect(at 0 0)(size 1 1)(layers "F.Cu")))'
+        (self.source/MEMBER).write_text(library)
+        def item(i):
+            body = library.replace('"Header"',f'"Local:Header"(property "Reference" "J{i}")(at 1 2)')
+            return body if i<10 else body.replace('size 1 1','size 1 2')
+        raw = ('(kicad_pcb '+''.join(item(i) for i in range(1,12))+')').encode()
+        with patch.object(fp,'_sheet_pad_numbers',return_value=lambda ref,*_: ref+' · sheet only 2'):
+            groups = fp.library_review(self.source,raw,sheet(),project='Example')
+        group = next(g for g in groups if g['title'].startswith('Local pad'))
+        self.assertIn('Local pad differences · 2',group['title'])
+        self.assertIn('Pin differences · 9',group['title'])
+        self.assertIn('Compare the full pad lists',str(group))
+        self.assertIn('J11 · check pads 1',str(group))
+
     def test_handoff_registration_and_cached_symbol_rechecked(self):
         raw, library = symbol_fixture()
         external = lib('Device','${KICAD10_SYMBOL_DIR}/Device.kicad_sym')

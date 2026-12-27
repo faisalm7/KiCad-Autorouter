@@ -8,7 +8,7 @@ lookup and board/template geometry remain the caller's native checks.
 """
 from __future__ import annotations
 
-from collections import defaultdict
+from collections import Counter, defaultdict
 from contextlib import contextmanager, ExitStack
 import fcntl
 from hashlib import sha256
@@ -131,7 +131,7 @@ def _property(node, key):
     return values[0] if values else ''
 
 
-def _requests(board, sheet, libs, *, net_reading=False, inventory=None):
+def _requests(board, sheet, libs, *, net_reading=False, inventory=None, review=None):
     # A local net reading consults only placed pads and links to the saved
     # root. Do not resolve symbol assignments or follow any child filenames.
     if net_reading or inventory is not None:
@@ -172,13 +172,19 @@ def _requests(board, sheet, libs, *, net_reading=False, inventory=None):
                   if len(row) > 2 and row[1] == 'reference' and isinstance(row[2], str)]
         if len(legacy) > 1 or (legacy and ref and legacy[0] != ref):
             raise _Refusal('A board footprint has ambiguous references.')
-        request(sexpr.unquote(fp[1]), ref or next(iter(legacy), ''))
+        identifier = sexpr.unquote(fp[1])
+        label = ref or next(iter(legacy), '')
+        request(identifier, label)
+        if review is not None:
+            review['placed'].append((identifier, label, fp))
     if not net_reading:
         for symbol in sexpr.children(schematic, 'symbol'):
             if inventory is not None:
                 key = _atom(sexpr.one(symbol, 'lib_id', []))
                 inventory[project_symbols.TABLE].add(key.partition(':')[0] if ':' in key else '')
             request(_property(symbol, 'Footprint'), _property(symbol, 'Reference'))
+    if review is not None:
+        review['sheet'] = schematic
     _unique_spelling(assigned.values())
     return assigned, references
 
@@ -247,7 +253,7 @@ def split(files):
     return design, library
 
 
-def _check_footprint_members(assigned, refs, files, allow_missing):
+def _check_footprint_members(assigned, refs, files, allow_missing, *, members=None):
     required = set(assigned.values())
     supplied = {path for path in files if path.endswith('.kicad_mod')}
     if supplied - required:
@@ -263,6 +269,8 @@ def _check_footprint_members(assigned, refs, files, allow_missing):
             if len(member) < 2 or not isinstance(member[1], str) or sexpr.unquote(member[1]) != identifier.split(':')[1]:
                 raise _Refusal(f'The project footprint name inside {path} differs from its assignment.')
             checked.add(path)
+            if members is not None:
+                members[path] = member
 
 
 def assignments(board_bytes, sheet_bytes, files, *, for_pin_reading=False):
@@ -446,7 +454,163 @@ def _local_rows(tables):
     return local, external
 
 
-def library_review(project_dir, board, sheet):
+def _local_pad_records(footprint, *, placed):
+    """Compare serialized pads in footprint space. No pad is collapsed by number."""
+    from . import footprint_placement
+    if (_atom(sexpr.one(footprint, 'layer', [])) != 'F.Cu'
+            or not placed and sexpr.children(footprint, 'at')):
+        raise ValueError
+    angle = footprint_placement._point(footprint,'at',angle=True)[2] if placed else 0
+    records = Counter()
+    pads = sexpr.children(footprint, 'pad')
+    if not 1 <= len(pads) <= 512:
+        raise ValueError
+    for pad in pads:
+        if (len(pad)<5 or not all(isinstance(v,str) for v in pad[1:4])
+                or not all(type(row) is list and row and type(row[0]) is str for row in pad[4:])):
+            raise ValueError
+        if pad[2] not in ('smd','thru_hole','np_thru_hole') or pad[3] not in ('rect','oval','roundrect','circle'):
+            raise ValueError
+        if (pad[2] != 'smd') != bool(sexpr.one(pad,'drill')):
+            raise ValueError
+        number = sexpr.unquote(pad[1])
+        if number and not re.fullmatch(r'[a-zA-Z0-9_+.-]{1,32}', number):
+            raise ValueError
+        x,y,rotation = footprint_placement._point(pad,'at',angle=True)
+        if min(footprint_placement._point(pad,'size')) <= 0 or len(sexpr.one(pad,'layers',[]))<2:
+            raise ValueError
+        # Board pad angles include the footprint rotation. Local centres
+        # already use the library frame. Preserve all other pad records
+        # apart from placed identity and electrical bindings.
+        remaining = tuple(sorted(sexpr.dump(row) for row in pad[4:]
+                                 if row[0] not in ('at','uuid','net','pinfunction','pintype')))
+        records[number, pad[2], pad[3], x, y, (rotation-angle)%360, remaining] += 1
+    return records
+
+
+def _sheet_pad_numbers(sheet, project, placed):
+    """Bind a saved reference, root path, library assignment and embedded pin census."""
+    from . import signal_links as links
+    if not project or any(sexpr.children(sheet, tag) for tag in ('variant','variants','sheet')):
+        raise ValueError
+    root = '/' + links.hierarchy.flat._uuid(links.single(sheet,'uuid'))
+    identities = links._identities(sheet)
+    libs = sexpr.children(sexpr.one(sheet, 'lib_symbols'), 'symbol')
+    definitions = {sexpr.unquote(row[1]):row for row in libs}
+    symbols = sexpr.children(sheet,'symbol')
+    entries = {_property(row,'Reference').casefold():row for row in symbols}
+    paths = Counter(links.single(fp,'path').casefold() for _,_,fp in placed if sexpr.one(fp,'path'))
+    if (len(definitions)!=len(libs) or len(entries)!=len(symbols) or identities[root[1:].casefold()] != 1
+            or not int(root[1:].replace('-',''),16)):
+        raise ValueError
+
+    def compare(ref, fp, identifier):
+        item = entries[ref.casefold()]
+        uid = links.hierarchy.flat._uuid(links.single(item,'uuid'))
+        path = '/' + uid
+        if (not int(uid.replace('-',''),16) or links.single(fp,'path') != path
+                or paths[path.casefold()] != 1 or identities[uid.casefold()] != 1
+                or _property(item,'Reference') != ref or _property(item,'Footprint') != identifier
+                or links._snapshot_bindings(item,project,root) != {root:dict(reference=ref,unit='1')}
+                or sexpr.one(item,'lib_name') or sexpr.children(item,'variant')
+                or links.single(item,'on_board') != 'yes' or sexpr.one(fp,'net_tie_pad_groups')
+                or sexpr.children(fp,'variant') or 'board_only' in sexpr.one(fp,'attr',[])):
+            raise ValueError
+        definition = definitions[links.single(item,'lib_id')]
+        physical = links.hierarchy._definition(definition,drawing_only=True)
+        pins = [sexpr.unquote(pin[1]) for pin in sexpr.children(item,'pin')]
+        if (physical['power'] or physical['units'] != {1:set(pins)} or len(set(pins))!=len(pins)
+                or not pins or any(not re.fullmatch(r'[a-zA-Z0-9_+.-]{1,32}',pin) for pin in pins)):
+            raise ValueError
+        numbers = set()
+        for pad in sexpr.children(fp,'pad'):
+            number = sexpr.unquote(pad[1])
+            if not number:
+                continue
+            if pad[2] not in ('smd','thru_hole') or not any(
+                    layer in ('*.Cu','F.Cu','B.Cu') for layer in links.hierarchy._atoms(pad,'layers')):
+                raise ValueError
+            numbers.add(number)
+        if set(pins)!=numbers:
+            differences = []
+            for label, values in [('sheet only',set(pins)-numbers),('pads only',numbers-set(pins))]:
+                if values:
+                    differences.append(label + ' ' + ', '.join(sorted(values)[:6]) + (' …' if len(values)>6 else ''))
+            return ref + ' · ' + ' · '.join(differences)
+        return ''
+    return compare
+
+
+def _compare_local_pads(placed, assigned, members, sheet, project):
+    counts = Counter(ref.casefold() for _,ref,_ in placed)
+    rows, cache = [], {}
+    matched = pads = held = 0
+    agreed, unverified, different = [], [], []
+    try:
+        compare = _sheet_pad_numbers(sheet, project, placed) if members else None
+    except (ValueError, TypeError, KeyError, AttributeError, IndexError):
+        compare = None
+    for identifier, ref, fp in placed:
+        path = assigned.get(identifier)
+        if path not in members:
+            continue
+        if counts[ref.casefold()] != 1 or not re.fullmatch(r'[A-Za-z][A-Za-z0-9_+-]{0,31}', ref):
+            held += 1
+            continue
+        try:
+            if path not in cache:
+                cache[path] = _local_pad_records(members[path], placed=False)
+            expected = cache[path]
+            actual = _local_pad_records(fp, placed=True)
+        except (ValueError, TypeError, AttributeError, IndexError, RecursionError):
+            held += 1
+            continue
+        if actual != expected:
+            changed = sorted({r[0] or '(unnumbered)' for r in expected.keys() | actual.keys()
+                              if expected[r] != actual[r]})
+            names = ', '.join(changed[:6]) + (' …' if len(changed)>6 else '')
+            rows.append(f'{ref} · check pads {names} · PCB {actual.total()}, library {expected.total()} records')
+        else:
+            matched += 1
+            pads += actual.total()
+            if project:
+                try:
+                    if 'board_only' in sexpr.one(fp,'attr',[]) and not sexpr.one(fp,'path'):
+                        continue
+                    if not compare:
+                        raise ValueError
+                    mismatch = compare(ref,fp,identifier)
+                    if mismatch:
+                        different.append(mismatch)
+                    else:
+                        agreed.append(ref)
+                except (ValueError, TypeError, KeyError, AttributeError, IndexError):
+                    unverified.append(ref)
+    if not (rows or matched or held):
+        return []
+    title = f'Local pad differences · {len(rows)}' if rows else 'Local pad comparison'
+    if len(rows)>12:
+        rows = rows[:12] + [f'Compare {len(rows)-12} more footprints against their libraries in KiCad.']
+    if matched:
+        rows.append(f'Matching pad records · {pads} across {matched} placed footprint' + ('s.' if matched != 1 else '.'))
+    if held:
+        rows.append(f'Unchecked placements · {held}. Check references, sides, pad shapes and rotations in KiCad.')
+    if different:
+        rows[:0] = different[:8]
+        title += ' · Pin differences · ' + str(len(different))
+        if len(different)>8:
+            rows.insert(8, f'{len(different)-8} more pin differences. Compare the full pad lists in KiCad before updating.')
+    for group, label in ((agreed,'Matching numbers'),(unverified,'Pin numbers unchecked')):
+        if group:
+            rows.append(label + ' · ' + ', '.join(sorted(group)[:12])
+                        + (f' and {len(group)-12} more' if len(group)>12 else ''))
+    return [dict(title=title, joined=False, rows=rows,
+        note='Check differences before updating from a library. Compares front pad records including '
+             'drills and repeated numbers. Formatting can differ. For matching footprints, compare linked symbol '
+             'pin numbers once per number. UUID fields on pads, nets, functions and package suitability are unchecked.')]
+
+
+def library_review(project_dir, board, sheet, *, project=None):
     """Flat saved-file handoff advice. The result cannot stage an editor or approve outputs."""
     try:
         with _root(project_dir) as root:
@@ -456,7 +620,8 @@ def library_review(project_dir, board, sheet):
             member = _symbol_member(local, handoff=True)
             _check_symbol_root(member, libs.values())
             inventory = defaultdict(set)
-            assigned, refs = _requests(board, sheet, libs, inventory=inventory)
+            review, members = dict(placed=[]), {}
+            assigned, refs = _requests(board, sheet, libs, inventory=inventory, review=review)
             unknown = []
             for key, label in ((TABLE, 'Footprint'), (project_symbols.TABLE, 'Symbol')):
                 known = set(libs) if key == TABLE else ({project_symbols._table(local[key], handoff=True)[0]} if member else set())
@@ -465,7 +630,8 @@ def library_review(project_dir, board, sheet):
                         raise _Refusal('Check the spelling of the assigned library names in KiCad.')
                     unknown.append(f'{label} · {name or "no nickname"}')
             files = _collect(root, local, libs, member, assigned, originals=tables)
-            _check_footprint_members(assigned, refs, files, True)
+            _check_footprint_members(assigned, refs, files, True, members=members)
+            pad_groups = _compare_local_pads(**review, assigned=assigned, members=members, project=project)
             missing, found = [], []
             if member:
                 if files[member] is None:
@@ -489,6 +655,7 @@ def library_review(project_dir, board, sheet):
     if unknown:
         groups.append(dict(title='No project table entry', joined=False,
                            note='Check these names in KiCad’s global library tables on the receiving computer.', rows=unknown))
+    groups.extend(pad_groups)
     if found:
         groups.append(dict(title='Local sources found', joined=False,
                            note='Include these files with the design and tables.', rows=found))
@@ -496,7 +663,7 @@ def library_review(project_dir, board, sheet):
                        note='No project library tables found.' if not tables else 'Include ' + ' and '.join(sorted(tables)) + '.',
                        rows=[f'{sum(map(len, external.values()))} KiCad 10 paths declared. No global libraries checked.',
                              'Include any .kicad_dru rule file. Only assigned local footprints and the registered symbol file were inventoried.',
-                             'Footprint names only. Geometry, custom rules, models and fabrication are unchecked.']))
+                             'No full geometry, electrical, custom rule, model or fabrication check.']))
     return groups
 
 
