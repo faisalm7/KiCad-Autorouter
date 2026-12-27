@@ -1100,6 +1100,25 @@ def _run(job, config, document, lane, worker_python, *, stock_cli):
                   native_intent.local_net_question(request['message']) and native_intent.NET_INFO in context['offered']):
                 from .component_review import pullup_budget
                 from .pcb_route_worker import local_net_pad_findings
+
+                from . import signal_links
+
+                def read_signal_snapshot():
+                    index = None
+                    if config['signal_snapshot']:
+                        proof = pinned_bytes(session/'signal-links.json', MAX_REVIEW, config['signal_snapshot'],
+                                             evidence_pins, signal_links.UNAVAILABLE)
+                        index = json.loads(proof, object_pairs_hook=provenance._strict_object)
+                        if index['files'] != saved:
+                            raise native_action.SelectionRefusal(signal_links.UNAVAILABLE)
+                        for name, pin in index['evidence'].items():
+                            if (Path(name).is_absolute() or '..' in Path(name).parts
+                                    or Path(name).as_posix() != name or not re.fullmatch('[0-9a-f]{64}', pin)):
+                                raise native_action.SelectionRefusal(signal_links.UNAVAILABLE)
+                            evidence_pins[session/'signals'/name] = (MAX_REVIEW, pin)
+                        current()
+                    return index
+
                 if context['offered'] in ([native_intent.SNAPSHOT_REVIEW], [native_intent.LIVE_DISTANCES]):
                     # A project question has no selected net or follow-up authority.
                     decision = dict(schema=native_intent.SCHEMA, status='answered', operation=context['offered'][0],
@@ -1107,7 +1126,9 @@ def _run(job, config, document, lane, worker_python, *, stock_cli):
                                     requirements={}, unknowns=[], command=None, requires_editor_approval=False)
                     if bank := native_intent.bypass_assignment(request['message']):
                         from .pcb_route_worker import distinct_bypass
-                        decision['summary'], decision['facts'] = distinct_bypass(tree, *bank)
+                        index = read_signal_snapshot() if config.get('signal_snapshot') else None
+                        schematic_pair = (index, sexpr.parse(saved_inputs()[document.name].decode())) if index else None
+                        decision['summary'], decision['facts'] = distinct_bypass(tree, *bank, schematic=schematic_pair)
                         return publish(dict(result, provider='local', decision=decision,
                                             metrics=dict(request_count=0,cost_nano_usd=0,transport='local')))
                     if limits := native_intent.placement_check(request['message']):
@@ -1122,20 +1143,7 @@ def _run(job, config, document, lane, worker_python, *, stock_cli):
                     return publish(dict(result,provider='local',decision=decision,
                                         metrics=dict(request_count=0,cost_nano_usd=0,transport='local')))
                 if net_reader and 'signal_snapshot' in config:
-                    from . import signal_links
-                    index = None
-                    if config['signal_snapshot']:
-                        proof = pinned_bytes(session/'signal-links.json', MAX_REVIEW, config['signal_snapshot'],
-                                             evidence_pins, signal_links.UNAVAILABLE)
-                        index = json.loads(proof, object_pairs_hook=provenance._strict_object)
-                        if index['files'] != saved:
-                            raise native_action.SelectionRefusal(signal_links.UNAVAILABLE)
-                        for name, pin in index['evidence'].items():
-                            if (Path(name).is_absolute() or '..' in Path(name).parts
-                                    or Path(name).as_posix() != name or not re.fullmatch('[0-9a-f]{64}', pin)):
-                                raise native_action.SelectionRefusal(signal_links.UNAVAILABLE)
-                            evidence_pins[session/'signals'/name] = (MAX_REVIEW, pin)
-                        current()
+                    index = read_signal_snapshot()
                     if index and 'imported_packages' in index:
                         if request['message'] in (native_intent.SHEET_LINKS, native_intent.PIN_SHEETS):
                             baseline = sexpr.parse(saved_inputs()[document.name].decode())

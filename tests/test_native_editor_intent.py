@@ -3231,11 +3231,68 @@ class ControlledAssistantJob(unittest.TestCase):
                     raw.replace('power_in','passive',1),raw.replace('"VSS"','"RF"')):
             with self.assertRaises(ValueError):
                 ask(board=bad)
+
+        # A separate regulator has two lands for one output. Neither
+        # participates in the matching or supplies a distance endpoint.
+        output = part('U4',40,7,'Regulator',pad(41,2,0,0,'P','power_out','VO')
+                      +pad(42,2,0,2,'P','power_out','VO'))
+        def add(extra):
+            return raw[:-1]+extra+')'
+        self.assertEqual(ask(board=add(output)),ask())
+        for bad in (output.replace(uid(42),uid(41)), output.replace('"VO"','"VS"',1),
+                    output.replace('"P"','"R"',1), output.replace('power_out','passive'),
+                    output.replace('U4','U2'), output.replace('U4','C9'),
+                    output.replace('F.Cu','B.Cu'),output.replace('(attr smd)','(variant "other")')):
+            with self.subTest(bad=bad), self.assertRaises(ValueError):
+                ask(board=add(bad))
+        with self.assertRaisesRegex(ValueError,'no-connect on the PCB · U2.3'):
+            ask(board=raw.replace('(pinfunction "VSS")(pintype "power_in")',
+                                  '(pinfunction "VSS")(pintype "power_in+no_connect")'))
         for question in (msg+' then apply','Do not '+msg,msg.replace('nF','mF'),msg.replace('2 mm','0 mm')):
             self.assertFalse(native.project_snapshot_question(question))
         self.operation=native.SNAPSHOT_REVIEW
         self.config.update(signal_snapshot=None,net_reading_only=True)
         self.assertIn('U2.1 to C2.1',str(ask()['facts']))
+
+        # Use a real pinned map read on the same controlled board. Pin labels
+        # are independent input here, not fabricated by the measuring helper.
+        from autorouter import sexpr
+        from experiments.native_editor_v1 import signal_links
+        linked = raw
+        parts, fields = {}, {}
+        for ref,stamp,pins in [('U2',71,'123'), ('C1',72,'12'), ('C2',73,'12')]:
+            path = '/'+uid(stamp)
+            parts[ref] = dict(sheet='/',file='Example.kicad_sch',path=path, footprint='Example:Test', pins=list(pins))
+            label = f'(property "Reference" "{ref}")'
+            linked = linked.replace(label, label+f'(path "{path}")(sheetname "/")(sheetfile "Example.kicad_sch")')
+        for ref,fp in zip(parts,sexpr.children(sexpr.parse(linked),'footprint'),strict=True):
+            fields[ref] = signal_links._assembly_fields(fp)
+        self.document.write_text(linked)
+        self.hashes = installed_worker.source_pins(installed_worker.source_files(self.document,net_reading=True))
+        nets = {'P':[['U2','1'],['U2','2'],['C1','1'],['C2','1']], 'R':[['U2','3'],['C1','2'],['C2','2']]}
+        ix = dict(files=self.hashes,evidence={},unresolved=[],components=parts,nets=nets,assembly=fields,
+                  capacitors={'C1':['P','R'],'C2':['P','R']})
+        evidence = self.root/'signal-links.json'
+        def update(data):
+            evidence.write_text(json.dumps(data))
+            self.config.update(saved_sha256=self.hashes,signal_snapshot=assistant_job.digest(evidence.read_bytes()))
+        update(ix)
+        self.assertIn('both net memberships',str(ask(board=linked)['facts']))
+        for board in (linked.replace(uid(22),uid(100)),linked.replace('(net "R")','(net "X")',1),
+                      linked.replace('Example:Test','Example:Other'),linked.replace('100n','1u',1)):
+            self.assertIn('PCB only',ask(board=board)['summary'])
+        for data,expected in ((dict(ix,unresolved=['C2']),'sheet links'),
+                              (dict(ix,assembly=dict(fields,C1=dict(fields['C1'],fit_review=True))),'population for C1'),
+                              (dict(ix,assembly=dict(fields,C2=dict(fields['C2'],value='10n'))),'C2 · PCB marked 100n'),
+                              (dict(ix,capacitors={'C1':['R','P']}),'connections on C1'),
+                              (dict(ix,nets=dict(nets,R=nets['R'][:-1])),'return net members')):
+            update(data)
+            checked = ask(board=linked)
+            self.assertIn('PCB only',checked['summary'])
+            self.assertIn(expected,str(checked['facts']))
+        evidence.write_text('{}')
+        with self.assertRaises(ValueError):
+            ask(board=linked)
 
     def test_existing_layout_limits_measure_only_the_named_pads_in_this_capture(self):
         from tests.test_native_pcb_route_worker import series_board,uid

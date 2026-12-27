@@ -3534,12 +3534,7 @@ def _distinct_contacts(distances, maximum):
     return result, sorted(deficient), sorted(reachable)
 
 
-def _bank_rows(sources, caps, ref, role, mark, limit, net, other):
-    from .component_review import picofarads
-    requested = picofarads(mark)
-    if not requested or not isinstance(limit,int) or limit <= 0:
-        raise ValueError('Give a positive capacitor value and distance limit.')
-    targets = {start:point for _,start,point,_,_,value in caps if picofarads(value)==requested}
+def _bank_rows(sources, targets, ref, role, mark, limit, net, other):
     distances = {pin:{c:(x-u)**2+(y-v)**2 for c,(u,v) in targets.items()} for pin,(x,y) in sources}
     match, held, choices = _distinct_contacts(distances,limit**2)
     def mm(square):
@@ -3577,7 +3572,7 @@ def _bank_rows(sources, caps, ref, role, mark, limit, net, other):
     return title,rows
 
 
-def distinct_bypass(tree, ref, role, mark, limit):
+def distinct_bypass(tree, ref, role, mark, limit, *, schematic=None):
     """Read a literal per-pin requirement from the PCB, without assigning a circuit role."""
     if tree[:1] != ['kicad_pcb'] or role not in ('VDD','VCC'):
         raise ValueError('Name the VDD or VCC pins of one device.')
@@ -3596,13 +3591,40 @@ def distinct_bypass(tree, ref, role, mark, limit):
             for fp in sexpr.children(tree,'footprint') for p in sexpr.children(fp,'pad')
             if _net_assignment(p,codes)[0]==net and _footprint_reference(fp)]
     answer = _supply_pair(tree,pads,codes,pcb._value(supplies[0],'uuid'),net,
-                          assignment=(supplies, ref, role, mark, limit))
+                          assignment=(supplies, ref, role, mark, limit), schematic=schematic)
     if not answer:
         raise ValueError(f'Check {ref} and its GND or VSS pins. Use one shared return and unique front SMD pads.')
     return answer
 
 
-def _supply_pair(tree, pads, codes, selected_id, net, *, explain=False, assignment=None):
+def _check_background_outputs(feet, ic, codes, net, refs, check_id):
+    """A regulator tab may share a pin number. It never supplies a distance endpoint."""
+    for fp in feet:
+        by_number = {}
+        for pad in sexpr.children(fp,'pad'):
+            by_number.setdefault(sexpr.unquote(pad[1]), []).append(pad)
+        for number, group in by_number.items():
+            if len(group)<2 or not any(_net_assignment(p,codes)[0]==net for p in group):
+                continue
+            name = _footprint_reference(fp) or ''
+            if (fp is ic or pcb._value(fp,'layer')!='F.Cu' or not re.fullmatch(r'(?:U|IC)[0-9]{1,8}',name)
+                    or refs[name.casefold()]!=1 or not re.fullmatch('[A-Za-z0-9]{1,8}',number)
+                    or sexpr.children(fp,'variant') or sexpr.children(fp,'net_tie_pad_groups')):
+                raise ValueError('Check repeated pad numbers on the supply net before measuring.')
+            check_id(fp)
+            functions = set()
+            for p in group:
+                check_id(p)
+                functions.add(pcb._value(p,'pinfunction'))
+                if (p[2]!='smd' or _net_assignment(p,codes)[0]!=net or pcb._value(p,'pintype')!='power_out'
+                        or sexpr.one(p,'drill') or [sexpr.unquote(x) for x in sexpr.one(p,'layers')[1:]
+                                                    if sexpr.unquote(x).endswith('.Cu')] != ['F.Cu']):
+                    raise ValueError(f'Check all lands of {name}.{number}. Expected one shared front power output.')
+            if len(functions)!=1 or not all(functions):
+                raise ValueError(f'Check the repeated pin functions on {name}.{number}.')
+
+
+def _supply_pair(tree, pads, codes, selected_id, net, *, explain=False, assignment=None, schematic=None):
     """Locate a local two-pad capacitor candidate from the actual board, even without a sheet."""
     from . import component_review as measure, pcb_multi_route as multi, signal_links
     selected = [(fp,pad) for fp,pad,_ in pads if pcb._value(pad,'uuid') == selected_id]
@@ -3637,6 +3659,11 @@ def _supply_pair(tree, pads, codes, selected_id, net, *, explain=False, assignme
     types = {pcb._value(p,'pintype') for p in returns}
     identities = signal_links._identities(tree)
 
+    def check_id(item):
+        uid = pcb._value(item,'uuid').lower()
+        if identities[uid] != 1 or not validation.UUID.fullmatch(uid) or not uuid.UUID(uid).int:
+            raise ValueError('Check footprint and pad identities.')
+
     def anchor(fp, pad):
         ref = _footprint_reference(fp)
         number = sexpr.unquote(pad[1])
@@ -3645,26 +3672,30 @@ def _supply_pair(tree, pads, codes, selected_id, net, *, explain=False, assignme
                 or pad[2] != 'smd' or sexpr.one(pad,'drill')
                 or [sexpr.unquote(v) for v in sexpr.one(pad,'layers')[1:] if sexpr.unquote(v).endswith('.Cu')] != ['F.Cu']):
             raise ValueError('Check the supply pad geometry and references.')
-        for item in (fp,pad):
-            uid = pcb._value(item,'uuid').lower()
-            if identities[uid] != 1 or not validation.UUID.fullmatch(uid) or not uuid.UUID(uid).int:
-                raise ValueError('Check footprint and pad identities.')
+        check_id(fp)
+        check_id(pad)
         return f'{ref}.{number}', _pad_position(fp, pad)
 
     src, a = anchor(ic,supply)
     anchors = [(*anchor(ic,p),pin_name(p)) for p in returns]
-    if explain:
+    if explain or assignment:
         marked = [pin for (pin,_,_),p in zip(anchors,returns) if pcb._value(p,'pintype').endswith('+no_connect')]
+        problem = ''
         if marked:
-            return [f'No bypass estimate for {src}. Return pads marked no-connect on the PCB · '
-                    + ', '.join(marked[:8]) + (' and others' if len(marked)>8 else '')
-                    + '. Check these pins against the schematic and device pinout first.']
-        if any(_net_assignment(p,codes)[0] != other for p in returns):
-            return [f'No bypass estimate for {src}. Its GND or VSS pads have different net assignments. '
-                    'Check which return belongs to this supply before choosing a capacitor.']
-    # Repeated lands elsewhere cannot invalidate a pin-specific warning.
-    # They still preclude any capacitor selection and distance claim.
-    if len({label for _,_,label in pads}) != len(pads):
+            problem = ('Return pads marked no-connect on the PCB · '
+                       + ', '.join(marked[:8]) + (' and others' if len(marked)>8 else '')
+                       + '. Check these pins against the schematic and device pinout first.')
+        elif any(_net_assignment(p,codes)[0] != other for p in returns):
+            problem = ('Its GND or VSS pads have different net assignments. '
+                       'Check which return belongs to this supply before choosing a capacitor.')
+        if problem:
+            message = f'No bypass estimate for {src}. ' + problem
+            if assignment:
+                raise ValueError(message)
+            return [message]
+    if assignment:
+        _check_background_outputs(feet,ic,codes,net,refs,check_id)
+    elif len({label for _,_,label in pads}) != len(pads):
         return ['No bypass estimate. A pad label repeats on the supply net. Review individual lands in KiCad.'] if explain else []
     # A passive member is common on stacked symbol pins. Require at least one
     # declared input on that same node. Never join split returns by their names.
@@ -3704,7 +3735,21 @@ def _supply_pair(tree, pads, codes, selected_id, net, *, explain=False, assignme
         supplies, ref, role, mark, limit = assignment
         if types == {'power_out'}:
             raise ValueError('Check the return pin declared as a power output before comparing capacitors.')
-        title, rows = _bank_rows([anchor(ic,p) for p in supplies], caps, ref, role, mark, limit, net, other)
+        requested = measure.picofarads(mark)
+        if not requested or not isinstance(limit,int) or limit <= 0:
+            raise ValueError('Give a positive capacitor value and distance limit.')
+        targets = {start:point for _,start,point,_,_,value in caps if measure.picofarads(value)==requested}
+        title, rows = _bank_rows([anchor(ic,p) for p in supplies], targets, ref, role, mark, limit, net, other)
+        if schematic is not None:
+            index, baseline = schematic
+            eligible = dict(start.split('.') for start in targets)
+            issue = signal_links.compare_bypass(index,tree,baseline,ref,net,other,requested,eligible)
+            if issue:
+                title = 'PCB only · ' + title
+                notice.insert(0,issue)
+            elif eligible:
+                notice.append('Saved schematic · both net memberships and eligible part markings match. '
+                              'Pin roles and distances come from the PCB.')
         return title, notice + rows
     if not caps:
         return notice if explain else []

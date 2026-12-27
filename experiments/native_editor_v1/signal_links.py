@@ -2668,6 +2668,53 @@ def type_c_review(index, tree, baseline, net, selected):
         return ['USB-C comparison held. Verify both CC pins, return connections and assembly fields in KiCad.']
 
 
+def compare_bypass(index, tree, baseline, device, supply, common, requested, terminals):
+    """Cross-check the eligible markings, never infer which pin a capacitor serves."""
+    from . import pcb_route_worker as route
+    from .component_review import picofarads
+    try:
+        if index['unresolved'] or index.get('project_issues'):
+            names = sorted(set(index['unresolved']).union(index.get('project_issues', {})))
+            return 'Check the saved sheet links for ' + ', '.join(map(hierarchy._ref,names[:6])) + (' and others.' if len(names)>6 else '.')
+        if (index.get('older_root_only') or index.get('older_contact_paths')
+                or index.get('imported_packages') or index.get('drawing_only')):
+            return 'Check the saved sheet links and capacitor assignments in KiCad.'
+        # A changed value, connection or side can remove a part from the PCB
+        # candidate set. Check for omissions in the other direction too.
+        missing = sorted(ref for ref, pins in index['capacitors'].items()
+                         if ref not in terminals and set(pins)=={supply,common}
+                         and picofarads(index['assembly'][ref]['value'])==requested)
+        if missing:
+            part = hierarchy._ref(missing[0])
+            return (f'{part} appears on both nets in the saved schematic but is outside this count. '
+                    'Check its side, marking, population and connections.')
+        refs = {device, *terminals}
+        for board in (tree, baseline):
+            if sx.children(board, 'variants'):
+                raise ValueError
+            feet = {route._footprint_reference(fp):fp for fp in sx.children(board, 'footprint')}
+            for ref in sorted(refs):
+                placed = _assembly_fields(feet[ref])
+                source = index['assembly'].get(ref)
+                if not placed or not source:
+                    return f'Check {ref} against its symbol and footprint on the saved schematic.'
+                if source.get('fit_review') or _uncertain_fit(feet[ref]) or source['flags'] or placed['flags']:
+                    return f'Check population for {ref} in both editors.'
+                if placed['value'] != source['value']:
+                    values = (placed['value'],source['value'])
+                    if all(isinstance(v,str) and re.fullmatch(r'[A-Za-z0-9_.+µΩ/-]{1,24}',v) for v in values):
+                        return f'{ref} · PCB marked {values[0]}, saved schematic marked {values[1]}. Check before relying on the count.'
+                    return f'Compare the value of {ref} in both editors.'
+        for ref, pin in sorted(terminals.items()):
+            expected = [supply, common] if pin=='1' else [common, supply]
+            if pin not in ('1','2') or index['capacitors'].get(ref) != expected:
+                return f'Check the capacitor symbol and both pin connections on {ref}.'
+        _verified_branch_pads(tree,index,{supply,common},refs,baseline=baseline)
+    except (ValueError, LookupError, TypeError, AttributeError):
+        return f'Check the supply and return net members, linked footprints and part fields for {device} and its candidates.'
+    return None
+
+
 def capacitor_bank(index, tree, baseline, net, selected):
     """Require both nodes, both revisions and the selected land before comparing distances."""
     from . import pcb_route_worker as route
