@@ -321,6 +321,61 @@ class NativeRoutePolicy(unittest.TestCase):
         with self.assertRaises(ValueError):
             check({1:records[1],2:stroke((500000,3500000),(4000000,3500000),200000)})
 
+    def test_dc_refuses_series_model_when_via_lands_bypass_a_detour(self):
+        land = lambda i,x: (f'(footprint "L" (layer "F.Cu")(at {x} 0)(property "Reference" "J{i}")'
+                            f'(uuid "{uid(i)}")(pad "1" smd rect(size 0.4 0.4)(at 0 0)(layers "F.Cu")'
+                            f'(net "/signal")(uuid "{uid(i+1)}")))')
+        def hole(i,x):
+            return (f'(via (at {x} 0)(size 0.8)(drill 0.3)(layers "F.Cu" "B.Cu")'
+                    f'(net "/signal")(uuid "{uid(i)}"))')
+        def detour(x, height=20, extra=''):
+            verts = [(3,0),(3,height),(x,height),(x,0)]
+            rear = ''.join(line(20+i,a,b,width='0.2').replace('F.Cu','B.Cu')
+                           for i,(a,b) in enumerate(zip(verts,verts[1:])))
+            return sexpr.parse('(kicad_pcb (version 20260206)(layers (0 "F.Cu" signal)(2 "B.Cu" signal)'
+                               '(25 "Edge.Cuts" user))'+land(10,0)+land(12,6)+hole(15,3)+hole(16,x)+rear
+                               +line(3,(0,0),(3,0))+line(4,(x,0),(6,0))+extra+')')
+        read = lambda board: route.named_length(board,'/signal',None,0,selected_id=uid(3),dc=(200,500))
+        self.assertIn('missing via resistance',read(detour(4))[0])
+        # A diagonal departure turns before clearing the land, but continues outwards.
+        angled = detour(4)
+        tracks = sexpr.children(angled, 'segment')
+        sexpr.one(tracks[0], 'start')[1:] = ['2.8','0.2']
+        angled.append(sexpr.parse(line(27,(3,0),(2.8,0.2),width='0.2').replace('F.Cu','B.Cu')))
+        self.assertIn('missing via resistance',read(angled)[0])
+        for x in (3.6,3.8):
+            with self.assertRaisesRegex(route.REFUSE,'Via lands touch'):
+                read(detour(x))
+        with self.assertRaisesRegex(route.REFUSE,'another track'):
+            read(detour(5,height=0.4))
+        with self.assertRaisesRegex(route.REFUSE,'near|close'):
+            read(detour(5.6))
+        with self.assertRaisesRegex(route.REFUSE,'zone'):
+            read(detour(4,extra='(zone (net "/signal"))'))
+
+    def test_off_centre_end_and_single_outward_join_preserve_real_geometry(self):
+        pad = sexpr.parse('(pad "1" smd roundrect (at 0 0) (size 1.475 0.4) (layers "F.Cu") '
+                          '(roundrect_rratio 0.243902439))')
+        tip, join = (-2,3), (-737502,-3)
+        self.assertEqual(route._ends_in_pad(pad,(0,0),[tip,join]),[tip])
+        self.assertEqual(route._corner_inset(pad,1475000,400000),97561)
+        def allowed(other=(-1063497,325996), width=250000, start=join, holes=(), end=tip, extra=()):
+            lines=[('F.Cu',end,join,250000), ('F.Cu',start,other,width), *extra]
+            return route._offset_terminal(pad,(0,0),'F.Cu',end,lines,set(holes),rounded=True,approach=True)
+        self.assertTrue(allowed())
+        self.assertFalse(allowed(other=(-730000,500000)))  # turns toward the land
+        self.assertFalse(allowed(other=(-737502,500000)))
+        self.assertFalse(allowed(start=(-737501,-3)))  # near miss
+        self.assertFalse(allowed(width=250001))
+        self.assertFalse(allowed(holes=(join,)))
+        self.assertFalse(allowed(extra=[('F.Cu',join,(-2000000,0),250000)]))
+        self.assertFalse(allowed(end=(0,75000)))  # tangent
+        self.assertFalse(allowed(extra=[('F.Cu',(0,150000),(200000,150000),100000)]))
+        for invalid in ('0.50000000001','-0.01','1e-9','inf'):
+            sexpr.one(pad, 'roundrect_rratio')[1] = invalid
+            with self.assertRaises(ValueError):
+                route._ends_in_pad(pad,(0,0),[tip])
+
     def test_projection_needs_an_interior_witness_and_exact_corner_ratio(self):
         from experiments.native_editor_v1 import footprint_placement as place
         pad = sexpr.parse('(pad "1" smd roundrect (at 0 0 90) (size 1.8 1) (layers "F.Cu") '

@@ -319,8 +319,7 @@ def _ends_in_pad(pad, point, ends):
     if rotation:
         w, h = h, w
     if pad[3] == 'roundrect':
-        if not 0 <= _nm(pcb._value(pad, 'roundrect_rratio')) <= 500000:
-            return []
+        _inspection_ratio(pad)  # Dimensionless. Higher precision than coordinates is legal.
         return [end for end in ends if 4 * ((end[0]-point[0])**2 + (end[1]-point[1])**2) < min(w,h)**2]
     return [end for end in ends
             if 2 * abs(end[0] - point[0]) < w and 2 * abs(end[1] - point[1]) < h]
@@ -339,10 +338,9 @@ def _cap_at_face(pad, point, tip, other, width, lines):
     dims = _xy(size)
     if rotation:
         dims = dims[::-1]
-    ratio = _nm(pcb._value(pad, 'roundrect_rratio')) if pad[3] == 'roundrect' else 0
-    if min(dims) <= 0 or not 0 <= ratio <= 500_000:
+    if min(dims) <= 0:
         return None
-    radius = (min(dims)*ratio + 999_999) // 1_000_000
+    radius = _corner_inset(pad, *dims)
     for i, j in ((0, 1), (1, 0)):
         delta = tip[i] - point[i]
         gap = 2*abs(delta) - dims[i]
@@ -913,11 +911,9 @@ def _layer_spans(tree, layers):
         return None
 
 
-def _vertical_links(lines, vias, pads, spans):
-    """Only two unambiguous landings. A fork on one face is not an extra traversal."""
-    if not spans or any(pad[2] != 'smd' for _,pad,_ in pads):
-        return None
-    links = []
+def _via_faces(lines, vias):
+    """Identify the two layers in use without assuming a thickness or plating."""
+    faces = []
     for via in vias:
         point = _measured_via(via)[0]
         sides = set()
@@ -929,6 +925,19 @@ def _vertical_links(lines, vias, pads, spans):
         if len(sides)!=2:
             return None
         a,b = sorted(sides)
+        faces.append((a,b,point))
+    return faces
+
+
+def _vertical_links(lines, vias, pads, spans):
+    """Only two unambiguous landings. A fork on one face is not an extra traversal."""
+    if not spans or any(pad[2] != 'smd' for _,pad,_ in pads):
+        return None
+    faces = _via_faces(lines, vias)
+    if faces is None:
+        return None
+    links = []
+    for a,b,point in faces:
         if (a,b) not in spans:
             return None
         links.append(((a,point),(b,point),spans[a,b]))
@@ -1569,7 +1578,44 @@ def _adjacent_fills(tree, strokes, layers, codes):
         return unavailable
 
 
-def _strip_loss(lines, pair, path_description):
+def _check_strip_crossings(tree, codes, net, lines, vias, pads):
+    """The via graph alone cannot detect same-net copper bypassing a series path."""
+    from autorouter.thermal_geometry import farther_point_segment, farther_segments, point_sq
+    if any(_net_assignment(zone, codes)[0] == net or
+           (sexpr.one(zone, 'net_name') and pcb._value(zone, 'net_name') == net)
+           for zone in sexpr.children(tree, 'zone')):
+        raise REFUSE('The selected net has a zone. Check current paths through its fill before estimating drop.')
+    holes = [_measured_via(v)[:2] for v in vias]
+    for i,(point,diameter) in enumerate(holes):
+        if any(4*point_sq(point,other) <= (diameter+size)**2 for other,size in holes[:i]):
+            raise REFUSE('Via lands touch on this net. Check for a shorter path before estimating drop.')
+        # A bend may start inside the annulus. Only the next section of
+        # that same escape can touch it, continuing strictly outwards.
+        exits = {(layer,b if point==a else a,w) for layer,a,b,w in lines if point in (a,b)}
+        for layer,a,b,w in lines:
+            if point in (a,b) or farther_point_segment(point,a,b,(diameter+w+1)//2):
+                continue
+            if not any((layer,j,w) in exits and sum((v-u)*(t-v) for u,v,t in zip(point,j,k)) > 0
+                       for j,k in ((a,b),(b,a))):
+                raise REFUSE('A via land reaches another track on this net. Check the current path in KiCad.')
+    for i,(layer,a,b,w) in enumerate(lines):
+        if any(layer == face and not {a,b}.intersection((x,y)) and
+               not farther_segments(a,b,x,y,(w+width+1)//2) for face,x,y,width in lines[:i]):
+            raise REFUSE('Separate track sections touch on this net. Check for a bypass before estimating drop.')
+    for fp,pad,label in pads:
+        size = _xy(sexpr.one(pad,'size'))
+        if (pad[3] not in ('rect','roundrect','circle','oval') or min(size)<=0 or
+                sexpr.children(fp,'zone') or sexpr.one(pad,'rect_delta')):
+            raise REFUSE(f'Check the copper around {label} before estimating drop.')
+        # Enclose the entire land at any rotation. Never count a via in
+        # this envelope as a known series connection to a surface pad.
+        center = _anchor_position(fp,pad)
+        diagonal = isqrt(size[0]**2+size[1]**2)+1
+        if any(4*point_sq(center,p) <= (diagonal+d)**2 for p,d in holes):
+            raise REFUSE(f'A via is close to {label}. Review its connection to the land first.')
+
+
+def _strip_loss(lines, pair, path_description, *, crossings=0):
     """Ideal DC strips in series. No assumed stack thickness, resistivity or temperature."""
     from math import fsum
     if (type(pair) is not tuple or len(pair)!=2
@@ -1577,8 +1623,11 @@ def _strip_loss(lines, pair, path_description):
         raise REFUSE('Provide positive DC current in A and sheet resistance in mOhm/sq.')
     current, sheet = (value / 1000 for value in pair)
     lengths = defaultdict(list)
-    for _, (x,y), (u,v), width in lines:
-        lengths[width].append(hypot(x-u,y-v))
+    layers = defaultdict(list)
+    for layer, (x,y), (u,v), width in lines:
+        length = hypot(x-u,y-v)
+        lengths[width].append(length)
+        layers[layer].append(length / width)
     squares = {width:fsum(spans)/width for width,spans in lengths.items()}
     total = fsum(squares.values())
     resistance = total * sheet
@@ -1586,10 +1635,24 @@ def _strip_loss(lines, pair, path_description):
     detail = [path_description,
               f'Assume {current:g} A through each section and {sheet:g} mΩ/sq at operating temperature.',
               f'Sum of length ÷ width = {total:.6g} squares. R = squares × sheet resistance. Drop = I × R. Loss = I² × R.']
+    if crossings:
+        detail.append('Conditional on the same sheet resistance on every listed layer. '
+                      'For different foils multiply each layer’s squares by its own mΩ/sq and sum.')
+        for layer, terms in sorted(layers.items()):
+            count = fsum(terms)
+            detail.append(f'{layer} · {count:.6g} squares · {count*sheet:.6g} mΩ · '
+                          f'{count*sheet*current:.6g} mV in this model')
+        detail.append('For the vias, add I × the sum of the barrel resistances for the spans used. '
+                      'Use fabrication data for plating and the actual stack. Drill diameter alone is insufficient.')
     detail.extend(f'{_mm(w)} mm wide · {fsum(lengths[w])/1e6:.6g} mm long · {squares[w]:.6g} squares'
                   for w in sorted(squares))
-    detail.append('Ideal straight strips from the drawn centreline. Excludes bends and end effects, pads, '
+    detail.append('Ideal strips along the drawn centreline, including any overlap inside lands. Excludes bend and end effects, pads, '
                   'contacts, fills, alternate paths, return and self-heating. Check connectivity and actual current separately.')
+    if crossings:
+        return (f'End-to-end drop unknown · missing via resistance ({crossings} '
+                + ('via' if crossings == 1 else 'vias') + ').\n'
+                f'Traces only at {current:g} A DC with {sheet:g} mΩ/sq on each layer · '
+                f'{mv:.4g} mV, {resistance:.4g} mΩ and {current*mv:.4g} mW. No current rating or thermal check.', detail)
     return (f'At {current:g} A DC and {sheet:g} mΩ/sq, the drawn trace alone gives about {mv:.4g} mV drop, '
             f'{resistance:.4g} mΩ and {current*mv:.4g} mW. No current rating or thermal check.', detail)
 
@@ -1913,8 +1976,20 @@ def _path_review(tree, selected, peer, limit_nm, selected_id, dc, *, parallel=Fa
             raise REFUSE('Use Net details. This check needs straight tracks and ordinary through vias.')
         lines = [multi._straight_track(t,layers) for t in tracks]
         if dc is not None:
-            if vias or len({row[0] for row in lines}) != 1:
-                raise REFUSE('DC estimates need one layer without vias. Check each layer and via resistance separately.')
+            if vias:
+                if distribution:
+                    raise REFUSE('For several loads, choose a tree on one layer without vias.')
+                refusal = 'For trace drop across layers, use two surface pads and one continuous path through each via.'
+                _check_tree_ids(pads, tracks, vias, identities, refusal)
+                if any(pad[2] != 'smd' for _,pad,_ in pads):
+                    raise REFUSE(refusal)
+                # A collapsed drill vertex may otherwise look like a legal
+                # bend, unused via, or endpoint on the wrong face.
+                _check_strip_crossings(tree, codes, name, lines, vias, pads)
+                if not _via_faces(lines, vias):
+                    raise REFUSE(refusal)
+            elif len({row[0] for row in lines}) != 1:
+                raise REFUSE('Check how these layers connect. No via was found on the selected net.')
             if selected_id not in {pcb._value(t,'uuid') for t in tracks + [pad for _,pad,_ in pads]}:
                 raise REFUSE('Select a track or pad on the path to estimate.')
             if distribution:
@@ -1926,7 +2001,8 @@ def _path_review(tree, selected, peer, limit_nm, selected_id, dc, *, parallel=Fa
                                      identities, tracks, measure, spans)
         chain_reading, offsets = [], {}
         _pad_paths(name, pcb._value(pads[0][1], 'uuid'), pads, lines, vias,
-                   continuous=chain_reading, drawn_ends=offsets, rounded_ends=dc is None)
+                   continuous=chain_reading, drawn_ends=offsets, rounded_ends=dc is None or bool(vias),
+                   via_strips=dc is not None and bool(vias))
         if not chain_reading or _repeated_length(lines, measure):
             if series and not vias:
                 # Count exact end coordinates only. Two ends can meet through
@@ -1937,6 +2013,14 @@ def _path_review(tree, selected, peer, limit_nm, selected_id, dc, *, parallel=Fa
                     raise REFUSE(f'{name} needs one continuous route between {pads[0][2]} and {pads[1][2]}. '
                                  f'{tips} track tips lack a shared endpoint. Check for extra branches and '
                                  'contacts inside pads in KiCad. This alone does not prove a gap.')
+            if dc is not None:
+                for fp,pad,label in pads:
+                    center = _anchor_position(fp,pad)
+                    side = pcb._value(fp,'layer')
+                    ends = Counter(t for face,a,b,_ in lines if face == side for t in (a,b))
+                    if ends[center] == 2 and any(ends[t] == 1 for t in _ends_in_pad(pad, center, ends)):
+                        raise REFUSE(f'{name} · check {label}. Track continues at the pad centre and a tip lies '
+                                     'inside this land. Review the extra copper in KiCad before estimating drop.')
             raise REFUSE(f'{name} needs one continuous route. Check branches, pad contacts and gaps in KiCad.')
         a,b,length,count = chain_reading[0]
         # Use bounds on the actual segment sum, not the rounded display.
@@ -1964,7 +2048,7 @@ def _path_review(tree, selected, peer, limit_nm, selected_id, dc, *, parallel=Fa
             strokes[name] = lines
             layer_totals[name] = per_layer
         if dc is not None:
-            return _strip_loss(lines, dc, row)
+            return _strip_loss(lines, dc, row, crossings=count)
         links = _vertical_links(lines, vias, pads, spans)
         transitions[name] = count, sum(edge[2] for edge in links) if links is not None else None
         return minimum, minimum+uncertainty, row
@@ -2082,6 +2166,11 @@ def _inspection_ratio(pad):
     return ratio
 
 
+def _corner_inset(pad, width, height):
+    from math import ceil
+    return ceil(_inspection_ratio(pad)*min(width, height)) if pad[3] == 'roundrect' else 0
+
+
 def _pad_interior(pad, point):
     """Interior witness only. Never treat a rounded corner's bounding box as solid copper."""
     width, height = _xy(sexpr.one(pad, 'size'))
@@ -2094,9 +2183,8 @@ def _pad_interior(pad, point):
         width, height = height, width
     # Inset by a full corner radius. Even at the maximum radius, a
     # centred square with half this side length is inside the pad.
-    from math import ceil
     small = min(width, height)
-    inset = ceil(_inspection_ratio(pad)*small) if pad[3] == 'roundrect' else 0
+    inset = _corner_inset(pad, width, height)
     a, b = max(small//4,width//2-inset-1), max(small//4,height//2-inset-1)
     x,y = point
     return x-a, y-b, x+a, y+b
@@ -2532,7 +2620,7 @@ def _bore_tip(pad, center, lines, centers):
     return (next(iter(sides)), tip) if count == len(local) else None
 
 
-def _offset_terminal(pad, center, side, tip, lines, centers, *, rounded=False):
+def _offset_terminal(pad, center, side, tip, lines, centers, *, rounded=False, approach=False):
     """Only one stroke ending fully inside a rectangular SMD's straight sides."""
     if (pad[2]!='smd' or (pad[3]!='rect' and not (rounded and pad[3]=='roundrect')) or tip in centers
             or any(sexpr.children(pad, k) for k in ('rect_delta','padstack','drill','offset','chamfer','chamfer_ratio'))):
@@ -2545,7 +2633,14 @@ def _offset_terminal(pad, center, side, tip, lines, centers, *, rounded=False):
     x, y = center
     if any(2*abs(u-x) <= width and 2*abs(v-y) <= height for u,v in centers):
         return False
-    seen = 0
+    # A preceding stroke's end cap can extend into the land even when
+    # its shared vertex is outside. Only allow a continuation that runs
+    # strictly outwards in the separating axis. No extra length inferred.
+    arrivals = [(b if a == tip else a, w) for layer,a,b,w in lines if layer == side and tip in (a,b)]
+    if len(arrivals) != 1:
+        return False
+    join, gauge = arrivals[0]
+    continued = False
     for layer, a, b, stroke in lines:
         if layer != side:
             continue
@@ -2554,17 +2649,22 @@ def _offset_terminal(pad, center, side, tip, lines, centers, *, rounded=False):
                 return False
             if pad[3]=='roundrect':
                 # Require the entire cap to fit inside one central strip, clear of all corners.
-                ratio = _nm(pcb._value(pad,'roundrect_rratio'))
-                margin = (min(width,height)*ratio+999999)//1000000
-                if (not 0 <= ratio <= 500000 or (2*abs(tip[0]-x)+stroke >= width-2*margin
-                        and 2*abs(tip[1]-y)+stroke >= height-2*margin)):
+                margin = _corner_inset(pad, width, height)
+                if (2*abs(tip[0]-x)+stroke >= width-2*margin
+                        and 2*abs(tip[1]-y)+stroke >= height-2*margin):
                     return False
-            seen += 1
         else:
             dx, dy = (width+stroke+1)//2, (height+stroke+1)//2
-            if _touches_box(a,b,(x-dx,y-dy,x+dx,y+dy)):
+            if not _touches_box(a,b,(x-dx,y-dy,x+dx,y+dy)):
+                continue
+            if not approach or continued or join not in (a,b) or join in centers or gauge != stroke:
                 return False
-    return seen == 1
+            continued = True
+            other = b if a == join else a
+            if not any(2*abs(j-c) > span and (j-c)*(u-j) > 0
+                       for c,j,u,span in zip(center,join,other,(width,height))):
+                return False
+    return True
 
 
 def _contact_paths(tree, net, source, pads, edges, labels, centers):
@@ -2874,7 +2974,7 @@ def _drawn_itinerary(tree, net, source, pads, tracks, lines, edges, labels, cent
 
 
 def _pad_paths(net, selected, pads, lines, vias, arcs=(), *, continuous=None, measurements=None, drawn_ends=None, rounded_ends=False,
-               contact_report=None, tap_readings=None):
+               contact_report=None, tap_readings=None, via_strips=False):
     """Walk drawn centre lines through known joins. Ignore widths, pours and airwires."""
     from . import component_review as measure
     # Bound the point/line split and number of shortest-path queries on the UI's read path.
@@ -2936,7 +3036,7 @@ def _pad_paths(net, selected, pads, lines, vias, arcs=(), *, continuous=None, me
             passes = [(a,b) for layer,a,b,_ in lines if layer == side and _on_line(point,a,b)]
             if not passes or (rounded_ends and drawn_ends is not None and len(pads) == 2 and not arcs
                               and len(passes) == 1 and vertex in passes[0] and ends[side][vertex] == 1
-                              and _offset_terminal(pad,point,side,vertex,lines,centers,rounded=True)):
+                              and _offset_terminal(pad,point,side,vertex,lines,centers,rounded=True,approach=via_strips)):
                 bend = (ends[side][vertex] == 2
                         and _land_bend(pad, point, side, vertex, lines, arcs, centers))
                 if bend:
@@ -2966,7 +3066,8 @@ def _pad_paths(net, selected, pads, lines, vias, arcs=(), *, continuous=None, me
     chain_end = None
     eligible = not offsets
     if offsets and drawn_ends is not None and not (arcs or bends or contacts) and len(pads) == 2:
-        eligible = all(_offset_terminal(pad, _anchor_position(fp,pad), *labels[label], lines, centers, rounded=rounded_ends)
+        eligible = all(_offset_terminal(pad, _anchor_position(fp,pad), *labels[label], lines, centers,
+                                          rounded=rounded_ends, approach=via_strips)
                        for fp,pad,label in pads if label in offsets)
     if continuous is not None and not tips and eligible and not hole_anchors and distinct_vias:
         chain_tips = {point for (_, point), links in edges.items() if len(links) == 1}

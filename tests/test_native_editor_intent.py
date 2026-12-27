@@ -3204,6 +3204,37 @@ class ControlledAssistantJob(unittest.TestCase):
         with self.assertRaisesRegex(ValueError,'fresh local'):
             self.step('prepare',message,snapshot=raw.encode())
 
+    def test_dc_strip_changing_faces_separates_layer_contributions_from_unknown_via_drop(self):
+        from tests.test_native_pcb_route_worker import line, uid
+        self.select_test_net()
+        self.operation = native.NET_INFO
+        message = 'Estimate DC drop at 0.2 A and 0.5 mOhm/sq'
+        def land(i, ref, side, x, y):
+            return (f'(footprint "L" (layer "{side}.Cu")(at 0 0)(property "Reference" "{ref}")(uuid "{uid(i)}")'
+                    f'(pad "1" smd rect(size 0.4 0.4)(at {x} {y})(layers "{side}.Cu")(net "/signal")(uuid "{uid(i+1)}")))')
+        def board(*contents):
+            return ('(kicad_pcb (version 20260206)(layers (0 "F.Cu" signal)(2 "B.Cu" signal)(25 "Edge.Cuts" user))'
+                    +land(10,'J1','F',0,0)+land(12,'R1','B',6,4)+''.join(contents)+')').encode()
+        via = f'(via (at 3 4)(size 0.8)(drill 0.4)(layers "F.Cu" "B.Cu")(net "/signal")(uuid "{uid(6)}"))'
+        a = line(3,(0,0),(3,4),width='0.5')
+        b = line(4,(3,4),(6,4),width='0.6').replace('F.Cu','B.Cu')
+        for amps, value in [('0.2','1.5 mV, 7.5 mΩ and 0.3 mW'),('0.4','3 mV, 7.5 mΩ and 1.2 mW')]:
+            _,result = self.step('inspect',message.replace('0.2',amps),snapshot=board(a,b,via))
+            answer = result['decision']
+            self.assertIsNone(answer['command'])
+            self.assertEqual(result['metrics']['request_count'],0)
+            self.assertIn('End-to-end drop unknown',answer['summary'])
+            self.assertIn('missing via resistance (1 via)',answer['summary'])
+            self.assertIn(value,answer['summary'])
+            for phrase in ['B.Cu · 5 squares','F.Cu · 10 squares','plating','self-heating']:
+                self.assertIn(phrase,str(answer['facts']))
+        for invalid in (board(a,b),board(a,b,via,line(7,(3,4),(4,5))),
+                        board(a,b,via.replace(uid(6),uid(4))),board(a,b,via.replace('at 3','at 4')),
+                        board(a,b,via,via.replace(uid(6),uid(7))),board(a,b.replace('B.Cu','F.Cu'),via),
+                        board(a,b,via.replace('(via ','(via blind '))):
+            with self.assertRaises(ValueError):
+                self.step('inspect',message,snapshot=invalid)
+
     def test_dc_strip_estimate_needs_named_units_live_selection_and_unbranched_drawing(self):
         from tests.test_native_pcb_route_worker import line, uid
         self.select_test_net()
