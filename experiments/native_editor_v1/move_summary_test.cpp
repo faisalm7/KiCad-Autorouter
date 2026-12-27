@@ -608,6 +608,50 @@ static void CheckPowerSymbolChoices()
     }
 }
 
+static void CheckParentReading()
+{
+    namespace fs = std::filesystem;
+    using json = nlohmann::json;
+    const auto root = fs::canonical( fs::temp_directory_path() )
+                      / ( "pad-parent-" + std::to_string( std::chrono::steady_clock::now().time_since_epoch().count() ) );
+    const std::string id( 32, 'a' ), key( 32, 'b' );
+    const auto pcb = root / "sessions" / id, job = pcb / "native-jobs" / key;
+    const auto child = wxString::FromUTF8( ( root / "sessions" / std::string( 32, 'c' ) ).string() );
+    assert( fs::create_directory( root ) && fs::create_directories( job / "native" ) );
+    const json focus{ { "reference", "U2" }, { "pin", "8" } };
+    const json result{ { "pad_comparison", { { "reference", "U2" }, { "number", "8" },
+                                              { "pcb", "match" }, { "schematic", "match" } } },
+                       { "request_sha256", Sha256Hex( "inspect" ) }, { "snapshot_sha256", Sha256Hex( "board" ) },
+                       { "inspected_netlist_sha256", Sha256Hex( "nets" ) }, { "inspected_erc_sha256", Sha256Hex( "erc" ) } };
+    const json parent{ { "session", id }, { "job", key }, { "receipt", Sha256Hex( result.dump() ) } };
+    const std::map<fs::path, std::string> files{ { job / "checked-result.json", result.dump() },
+            { job / "snapshot.kicad_pcb", "board" }, { job / "request.json", "inspect" },
+            { job / "native/source-netlist.net", "nets" }, { job / "native/source-erc.json", "erc" } };
+    for( const auto& [file, data] : files ) std::ofstream( file ) << data;
+    assert( wxSetEnv( wxS( "COPPERPATH_NATIVE_PAD_PARENT" ), wxString::FromUTF8( parent.dump() ) ) );
+    auto current = [&]{
+        try { return PCB_MOVE_REVIEW::SavedPadReferenceCurrent( child, focus ); }
+        catch( const std::exception& ) { return false; }
+    };
+    assert( current() );
+    for( const auto& [file, data] : files )
+    {
+        std::ofstream( file ) << "changed";
+        assert( !current() );
+        std::ofstream( file ) << data;
+        assert( current() );
+    }
+    for( const auto& marker : { job / "cancel", job / "pad-retired", pcb / "closed.json" } )
+    {
+        std::ofstream( marker ) << "retired";
+        assert( !current() );
+        fs::remove( marker );
+    }
+    assert( wxUnsetEnv( wxS( "COPPERPATH_NATIVE_PAD_PARENT" ) ) && !current() );
+    for( const auto& item : files ) fs::remove( item.first );
+    for( const auto& dir : { job / "native", job, job.parent_path(), pcb, pcb.parent_path(), root } ) fs::remove( dir );
+}
+
 static void CheckPadComparison()
 {
     using json = nlohmann::json;
@@ -1046,6 +1090,7 @@ int main( int argc, char** argv )
     CheckProposedPlacementLimit();
     CheckSelectedRouteText();
     CheckBridgeReview();
+    CheckParentReading();
     CheckPadComparison();
     CheckPowerSymbolChoices();
     CheckFabricationLocations();

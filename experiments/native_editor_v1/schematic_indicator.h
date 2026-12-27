@@ -671,9 +671,17 @@ inline std::optional<PCB_CAPTURE> CaptureSchematicIndicator( SCH_EDIT_FRAME& fra
         try
         {
             const auto original = SCHEMATIC_PROJECT_COPY::ExternalSheet( working );
+            wxString parent;
+            json locks = nullptr;
+            if( electrical && wxGetEnv( wxS( "COPPERPATH_NATIVE_PAD_PARENT" ), &parent ) )
+            {
+                Require( !original.empty() && wxGetEnv( wxS( "COPPERPATH_NATIVE_SAVED_SYMBOL_FOCUS_SHA256" ), nullptr ),
+                         "Reopen this pin from the checked PCB." );
+                locks = json::parse( parent.ToStdString( wxConvUTF8 ) ).at( "locks" );
+            }
             captured.sourceNotices = SCHEMATIC_PROJECT_COPY::NoticeIdentity(
                     SCHEMATIC_PROJECT_COPY::OriginalNotices( original, saved,
-                            passiveRead || electrical ? &inspectionOnly : nullptr, largeCompanion ) );
+                            passiveRead || electrical ? &inspectionOnly : nullptr, largeCompanion, locks ) );
             if( !inspecting )
             {
                 SCHEMATIC_PROJECT_COPY::FD files( open( working.parent_path().c_str(),

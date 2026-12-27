@@ -72,6 +72,15 @@ int main(int argc, char** argv)
                 Read(directory.fd, source.filename()), saved, choice, argv[4], "00000000-0000-0000-0000-000000000000");
             return 0;
         }
+        if (mode == "pad-sheet" || mode == "pad-edit") {
+            nlohmann::json args;
+            std::cin >> args;
+            bool inspect = mode == "pad-sheet";
+            const auto notices = COPPERPATH_NATIVE::SCHEMATIC_PROJECT_COPY::OriginalNotices(
+                source, args.at("pins"), inspect ? &inspect : nullptr, false, args.at("locks"));
+            std::cout << nlohmann::json(notices);
+            return 0;
+        }
         if (mode == "sheet" || mode == "inspect-sheet" || mode == "large-companion") {
             namespace sheet = COPPERPATH_NATIVE::SCHEMATIC_PROJECT_COPY;
             nlohmann::json pins;
@@ -424,6 +433,46 @@ class CompleteProjectCopy(unittest.TestCase):
         notice.symlink_to(self.manual)
         self.assertNotEqual(deliver(refused).returncode, 0)
         self.assertEqual(list(refused.iterdir()), [])
+
+    def test_inspect_only_with_the_same_parent_editor_and_no_other_locks(self):
+        if not self.has_schematic_headers:
+            self.skipTest('Requires the JSON headers from the pinned KiCad source.')
+        from experiments.native_editor_v1 import installed_entry as entry
+        original = self.root / 'parent'
+        original.mkdir()
+        sheet = original / 'Filter.kicad_sch'
+        board = sheet.with_suffix('.kicad_pcb')
+        project = sheet.with_suffix('.kicad_pro')
+        for p in (sheet,board,project):
+            p.write_bytes(p.name.encode())
+        pins = {p.name:sha256(p.read_bytes()).hexdigest() for p in (sheet,board,project)}
+        for p in (board,project):
+            lock = original/('~'+p.name+'.lck')
+            entry.write_record(lock,dict(username=entry.pwd.getpwuid(os.getuid()).pw_name,
+                                         hostname=entry.socket.gethostname()))
+        proof = entry._stock_pad_context(original,board,entry._pcb_locks(board),('1'*32,'2'*64))
+        def call(mode='pad-sheet',locks=proof['locks']):
+            return subprocess.run([self.exe,mode,sheet,self.parent,self.manual], text=True, capture_output=True,
+                                  input=json.dumps(dict(locks=locks,pins=pins)), timeout=5)
+        self.assertEqual(json.loads(call().stdout),{})
+        self.assertNotEqual(call('pad-edit').returncode,0)
+        self.assertNotEqual(call(locks=None).returncode,0)
+        forged=json.loads(json.dumps(proof['locks']))
+        forged[lock.name]['sha256']='0'*64
+        self.assertNotEqual(call(locks=forged).returncode,0)
+        extra=original/'~Filter.kicad_sch.lck'
+        extra.touch()
+        self.assertNotEqual(call().returncode,0)
+        extra.unlink()
+        self.assertEqual(json.loads(call().stdout),{})
+        moved=self.root/'old-lock'
+        lock.rename(moved)
+        self.assertNotEqual(call().returncode,0)
+        lock.symlink_to(moved)
+        self.assertNotEqual(call().returncode,0)
+        lock.unlink()
+        lock.write_bytes(moved.read_bytes())
+        self.assertNotEqual(call().returncode,0)
 
     def test_schematic_read_ignores_document_contents_without_granting_copy_authority(self):
         if not self.has_schematic_headers:

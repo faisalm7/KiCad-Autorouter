@@ -531,6 +531,21 @@ class _PadSheet(NamedTuple):
     recheck: Callable[[], None]
     started: Callable[[str], None]
     parent: Path
+    pad_context: dict | None = None
+
+
+def _stock_pad_context(session, board, locks, checked):
+    """Bind an implicit pin reference to this supervised parent, not to a lock name."""
+    pins = {}
+    for ext,identity in zip(('.kicad_pcb', '.kicad_pro'), locks, strict=True):
+        name = '~' + board.with_suffix(ext).name + '.lck'
+        path = board.parent/name
+        raw = provenance.read_bytes(path, 1024)
+        if provenance._identity(path.lstat()) != identity:
+            raise ValueError('The PCB locks changed before opening this pin.')
+        pins[name] = dict(sha256=worker.digest(raw), stat=[*identity[:5], *divmod(identity[5],10**9),
+                                                          *divmod(identity[6],10**9)])
+    return dict(session=session.name, job=checked[0], receipt=checked[1], locks=pins)
 
 
 def _same_staged_project(directory, source):
@@ -893,7 +908,9 @@ def _pcb_sheet_listener(session, board, source, proc, link, opening, *, saved_co
             checked = link.checked
             ticket = _owned_bytes(session/'pad-sheet-handoff.json', 256)
             focus = current(checked, ticket)
-            handoff = _PadSheet(focus, lambda: current(checked, ticket, integrity_only=True), started, session)
+            context = (_stock_pad_context(session, board, locks, checked)
+                       if 'pin' in focus and 'unit' not in focus else None)
+            handoff = _PadSheet(focus, lambda: current(checked, ticket, integrity_only=True), started, session, context)
             start(board.with_suffix('.kicad_sch'), expected_source=source, _pad_sheet=handoff)
         except (OSError, ValueError, LookupError, TypeError, RuntimeError, subprocess.SubprocessError) as error:
             if not opened:
@@ -1193,6 +1210,8 @@ def start(selection=None, *, snapshot=False, blank=False, controlled_replies=Non
     else:
         if _pad_sheet:
             env['COPPERPATH_NATIVE_SAVED_SYMBOL_FOCUS_SHA256'] = focus_sha
+            if not gate_view and _pad_sheet.pad_context is not None:
+                env['COPPERPATH_NATIVE_PAD_PARENT'] = json.dumps(_pad_sheet.pad_context)
         if source_folder:
             # Keep the original identity with the native publisher. Model context
             # and the engineering worker only receive the private working document.

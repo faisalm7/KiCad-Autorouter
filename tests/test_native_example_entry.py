@@ -423,6 +423,9 @@ print(json.dumps([os.access(board.parent, os.W_OK), denied]))
 class CheckedPadSheet(unittest.TestCase):
     """No editor or native exporter is launched. Exercise their saved wire formats."""
     def setUp(self):
+        self._setup_pad(changed=True)
+
+    def _setup_pad(self, changed):
         from autorouter import sexpr
         from experiments.native_editor_v1 import assistant_job, installed_entry as entry, schematic_check_worker as sch
         from tests.test_native_schematic_worker import export_erc, export_netlist
@@ -451,7 +454,8 @@ class CheckedPadSheet(unittest.TestCase):
         board = sexpr.parse(self.source[self.board.name].decode())
         fp = sexpr.children(board, 'footprint')[0]
         self.pad = entry.transfer.single(sexpr.children(fp, 'pad')[0], 'uuid')
-        next(row for row in sexpr.children(fp, 'property') if row[1] == '"Value"')[2] = '"unsaved PCB value"'
+        if changed:
+            next(row for row in sexpr.children(fp, 'property') if row[1] == '"Value"')[2] = '"unsaved PCB value"'
         snapshot = sexpr.dump(board).encode()
         (self.job/'snapshot.kicad_pcb').write_bytes(snapshot)
         identity = dict(instance=str(self.board)+'@37', document=str(self.board), revision_sha256=entry.worker.digest(snapshot),
@@ -465,6 +469,11 @@ class CheckedPadSheet(unittest.TestCase):
         netlist = sexpr.parse(export_netlist(staged/self.sheet.name).decode())
         for row in sexpr.children(sexpr.one(netlist,'components'), 'comp'):
             row.extend([['value', json.dumps(symbols[entry.transfer.single(row,'ref')]['Value'])], ['fields']])
+        if not changed:
+            # Include the missing fields from the passive test connector.
+            for group in sexpr.children(sexpr.one(netlist, 'nets'), 'net'):
+                for node in sexpr.children(group, 'node'):
+                    node.extend([['pintype', 'passive'], ['pinfunction', entry.transfer.single(node, 'pin')]])
         netlist_raw = sexpr.dump(netlist).encode()
         erc_raw = json.dumps(export_erc()).encode()
         (staged.parent/'source-netlist.net').write_bytes(netlist_raw)
@@ -696,6 +705,26 @@ class CheckedPadSheet(unittest.TestCase):
         return listener
 
     def test_one_private_working_copy_preserves_pcb_and_direct_launch_locks(self):
+        self.assertNotIn('COPPERPATH_NATIVE_PAD_PARENT',self._open_working_copy())
+
+    def test_only_matching_pin_receives_parent_proof_for_local_sheet_read(self):
+        self._setup_pad(changed=False)
+        env = self._open_working_copy()
+        parent = json.loads(env['COPPERPATH_NATIVE_PAD_PARENT'])
+        self.assertEqual((parent['session'],parent['job'],parent['receipt']),
+                         (self.session.name,self.job.name,self.receipt))
+        locks = self.entry._pcb_locks(self.board)
+        self.assertEqual(len(parent['locks']),2)
+        for path in (self.board, self.board.with_suffix('.kicad_pro')):
+            lock = path.with_name('~'+path.name+'.lck')
+            pin = parent['locks'][lock.name]
+            self.assertEqual(pin['sha256'], self.entry.worker.digest(lock.read_bytes()))
+            self.assertEqual(pin['stat'][1], lock.stat().st_ino)
+        lock.write_bytes(lock.read_bytes()+b' ')
+        with self.assertRaisesRegex(ValueError,'locks changed'):
+            self.entry._stock_pad_context(self.session,self.board,locks,self.checked)
+
+    def _open_working_copy(self):
         entry = self.entry
         with (patch.object(entry,'state_root',return_value=self.state), patch.object(entry,'verify_startup'),
               patch.object(entry,'APP',self.root/'Bundle'), patch.object(entry.channel,'process_info',return_value=(os.getpid(),(1,2))),
@@ -738,6 +767,7 @@ class CheckedPadSheet(unittest.TestCase):
             self.assertEqual(json.loads((self.session/'pad-sheet-handoff-status.json').read_bytes()),
                              dict(status='opened',session=recipient.name))
             self.assertNotIn('COPPERPATH_NATIVE_PCB_HANDOFF',env)
+            return env
 
     def test_additional_or_replaced_lock_and_dead_pcb_refuse_without_launch(self):
         entry = self.entry

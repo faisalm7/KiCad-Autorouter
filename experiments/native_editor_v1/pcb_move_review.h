@@ -1982,6 +1982,34 @@ public:
             StartAssistant( true, nullptr, {}, true, displayedPad );
     }
 
+    // A checked terminal can be the implicit subject only while the
+    // comparison that located it is still readable and current.
+    static bool SavedPadReferenceCurrent( const wxString& session, const nlohmann::json& focus )
+    {
+        namespace fs = std::filesystem;
+        wxString value;
+        if( !wxGetEnv( wxS( "COPPERPATH_NATIVE_PAD_PARENT" ), &value ) ) return false;
+        const auto parent = nlohmann::json::parse( value.ToStdString( wxConvUTF8 ) );
+        const fs::path home( session.ToStdString( wxConvUTF8 ) );
+        const auto id = parent.at( "session" ).get<std::string>();
+        const auto key = parent.at( "job" ).get<std::string>();
+        auto valid = []( const std::string& s ){ return s.size() == 32 && s.find_first_not_of( "0123456789abcdef" ) == s.npos; };
+        if( !valid( id ) || !valid( key ) || home.filename() == id || home.parent_path().filename() != "sessions" )
+            return false;
+        const auto pcb = home.parent_path() / id;
+        const auto job = pcb / "native-jobs" / key;
+        if( fs::symlink_status( pcb / "closed.json" ).type() != fs::file_type::not_found
+            || fs::symlink_status( job / "pad-retired" ).type() != fs::file_type::not_found ) return false;
+        const auto result = PinnedPadReceipt( job, parent.at( "receipt" ).get<std::string>(), 64 * 1024 );
+        VerifyPadReports( job / "native", result );
+        PROJECT_COPY::FD dir( open( job.c_str(), O_RDONLY | O_DIRECTORY | O_NOFOLLOW | O_CLOEXEC ) );
+        const auto& pad = result.at( "pad_comparison" );
+        return DigestMatches( PROJECT_COPY::Read( dir.fd, "request.json", 16 * 1024 ), result.at( "request_sha256" ).get<std::string>() )
+               && DigestMatches( PROJECT_COPY::Read( dir.fd, "snapshot.kicad_pcb" ), result.at( "snapshot_sha256" ).get<std::string>() )
+               && pad.at( "reference" ) == focus.at( "reference" ) && pad.at( "number" ) == focus.at( "pin" )
+               && pad.at( "pcb" ) == pad.at( "schematic" );
+    }
+
     void OpenedSavedSchematic( const wxString& reference, std::function<std::string()> readPin )
     {
         const auto turn = m_thread->Append( wxS( "Show component on saved schematic" ), m_context );
@@ -5322,15 +5350,11 @@ private:
         try
         {
             const auto& job = m_padReading->job;
-            std::unique_ptr<PROJECT_COPY::FD> cancelDir;
-            if( m_projectSymbols )
-            {
-                cancelDir = std::make_unique<PROJECT_COPY::FD>( open( job.c_str(), O_RDONLY | O_DIRECTORY | O_NOFOLLOW | O_CLOEXEC ) );
-                struct stat opened{}, named{};
-                if( std::filesystem::canonical( job ) != job || fstat( cancelDir->fd, &opened ) != 0
-                    || opened.st_uid != getuid() || ( opened.st_mode & 077 ) || lstat( job.c_str(), &named ) != 0
-                    || !PROJECT_COPY::SameEntry( opened, named ) ) throw CAPTURE_REFUSAL( "Compare the current pad again before opening its sheet." );
-            }
+            auto cancelDir = std::make_unique<PROJECT_COPY::FD>( open( job.c_str(), O_RDONLY | O_DIRECTORY | O_NOFOLLOW | O_CLOEXEC ) );
+            struct stat opened{}, named{};
+            if( std::filesystem::canonical( job ) != job || fstat( cancelDir->fd, &opened ) != 0
+                || opened.st_uid != getuid() || ( opened.st_mode & 077 ) || lstat( job.c_str(), &named ) != 0
+                || !PROJECT_COPY::SameEntry( opened, named ) ) throw CAPTURE_REFUSAL( "Compare the current pad again before opening its sheet." );
             CurrentPadReceipt();
             RequestSavedSheet( id, { { "job", job.filename().string() }, { "receipt_sha256", m_padReading->hash } } );
             m_padHandoffJob = std::move( cancelDir );
@@ -5410,7 +5434,9 @@ private:
         }
         catch( const std::exception& ) {}
         m_padHandoffDeadline = {};
-        m_padHandoffJob.reset();
+        // For a stock pad, retirement must also end an implicit reference in
+        // the already-open child. A project-library view has no such shortcut.
+        if( m_projectSymbols ) m_padHandoffJob.reset();
         if( message.empty() ) message = wxS( "Opening could not be confirmed. Your PCB is still open. Use Choose a design to inspect a saved schematic." );
         if( m_padReading && m_padReading->turn == m_padHandoffTurn && m_turn == m_padHandoffTurn )
         {
@@ -5436,8 +5462,9 @@ private:
         if( !m_padReading ) return;
         if( m_padHandoffJob && m_padHandoffTurn == m_padReading->turn )
         {
-            // The listener checks this existing cancellation marker before spawning the saved view.
-            PROJECT_COPY::FD marker( openat( m_padHandoffJob->fd, "cancel", O_WRONLY | O_CREAT | O_EXCL | O_NOFOLLOW | O_CLOEXEC, 0600 ) );
+            // Retiring a reference after launch must not relabel a completed comparison as cancelled.
+            const char* name = m_padHandoffDeadline == std::chrono::steady_clock::time_point{} ? "pad-retired" : "cancel";
+            PROJECT_COPY::FD marker( openat( m_padHandoffJob->fd, name, O_WRONLY | O_CREAT | O_EXCL | O_NOFOLLOW | O_CLOEXEC, 0600 ) );
             m_padHandoffJob.reset();
         }
         if( m_padReading->text.heading.empty() )

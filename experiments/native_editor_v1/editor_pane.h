@@ -793,7 +793,8 @@ private:
                         const auto bytes = ReadResult( session + wxS( "/saved-symbol-focus.json" ), 2048 );
                         if( !DigestMatches( bytes, digest.ToStdString() ) ) return {};
                         const auto record = nlohmann::json::parse( bytes );
-                        if( !record.contains( "pin" ) || !SavedProjectStillMatches( session, working ) ) return {};
+                        if( !record.contains( "pin" ) || !SavedProjectStillMatches( session, working )
+                            || !PCB_MOVE_REVIEW::SavedPadReferenceCurrent( session, record ) ) return {};
                         return CheckedTerminalQuestion( record.at( "reference" ).get<std::string>(),
                                                         record.at( "pin" ).get<std::string>() );
                     }

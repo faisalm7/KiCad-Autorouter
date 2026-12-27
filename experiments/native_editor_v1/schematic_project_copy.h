@@ -67,11 +67,26 @@ inline FILES PinnedFiles( int directory, const json& pins, const std::string& in
     return files;
 }
 
+// A supervised pad comparison opens the sheet while PCB Editor retains
+// both original locks. Verify those exact files, never a wildcard lock.
+inline void CheckParentLock( int fd, const std::string& name, const json& pin )
+{
+    struct stat s{}, after{};
+    const char* stale = "The PCB session changed. Compare the pad again in PCB Editor.";
+    Require( fstatat( fd, name.c_str(), &s, AT_SYMLINK_NOFOLLOW ) == 0
+             && S_ISREG( s.st_mode ) && s.st_uid == getuid() && s.st_nlink == 1, stale );
+    const auto stamp = json::array( { s.st_dev, s.st_ino, s.st_mode, s.st_nlink, s.st_size,
+            s.st_mtimespec.tv_sec, s.st_mtimespec.tv_nsec, s.st_ctimespec.tv_sec, s.st_ctimespec.tv_nsec } );
+    Require( stamp == pin.at( "stat" ) && Sha256Hex( PROJECT_COPY::Read( fd, name, 1024 ) ) == pin.at( "sha256" )
+             && fstatat( fd, name.c_str(), &after, AT_SYMLINK_NOFOLLOW ) == 0
+             && PROJECT_COPY::SameEntry( s, after ), stale );
+}
+
 // Only copy files belonging to this design. Keep a directly accompanying
 // licence/notice verbatim; another board, local library or opaque sidecar
 // needs its own dependency check, even when the private importer omitted it.
 inline FILES OriginalNotices( const fs::path& original, const json& pins, bool* inspectionOnly = nullptr,
-                              bool largeCompanion = false )
+                              bool largeCompanion = false, const json& parentLocks = nullptr )
 {
     Require( !largeCompanion || !original.empty(), "Reopen the paired project to verify the original board." );
     if( original.empty() )
@@ -94,10 +109,23 @@ inline FILES OriginalNotices( const fs::path& original, const json& pins, bool* 
         "LICENSE", "LICENSE.md", "LICENSE.txt", "LICENCE", "LICENCE.md", "LICENCE.txt",
         "COPYING", "COPYING.md", "COPYING.txt", "NOTICE", "NOTICE.md", "NOTICE.txt" };
     static const std::set<std::string> readmes{ "README", "README.md", "README.txt", "README.rst" };
+    if( !parentLocks.is_null() )
+    {
+        Require( inspectionOnly && *inspectionOnly && !largeCompanion && pins.contains( stem + ".kicad_pcb" )
+                 && parentLocks.is_object() && parentLocks.size() == 2,
+                 "Only a checked pad can open a paired read-only inspection." );
+        for( const auto& ext : { ".kicad_pcb.lck", ".kicad_pro.lck" } )
+        {
+            const auto key = "~" + stem + ext;
+            Require( members.count( key ) && parentLocks.contains( key ),
+                     "Return to PCB Editor and compare the pad again." );
+            CheckParentLock( directory.fd, key, parentLocks.at( key ) );
+        }
+    }
     FILES result;
     for( const auto& name : members )
     {
-        if( pins.contains( name ) )
+        if( pins.contains( name ) || parentLocks.contains( name ) )
             continue;
         // An adjacent document supplies neither connectivity nor engineering authority. Its
         // contents stay private. Publishing still requires the original strict dependency check.
