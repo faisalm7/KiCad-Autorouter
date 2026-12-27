@@ -12,6 +12,8 @@ The checked indicator repair and full preview framing passed. The first sensor s
 
 1. **Close the native gap.** Both modules and linked tests passed. [Readback](evidence/native-board-and-sheet-readback-001.json) covers three fresh motor-controller questions, both AgentPad fill crossings and a four-layer addition through routed preview. Verify the marked supply comparison with fresh KiCad reports. Check [initial pin destinations](evidence/native-compact-pin-list-001.json) with fresh stock exports. Run the [shorter branch and multilayer questions](evidence/native-extension-and-layer-travel-001.json) under normal resource checks. Independently verify the returned saved preview and preserve either outcome. Keep the complete incumbent unless geometry and native checks pass. Install after the old session closes. Verify [cancelled review and revision](evidence/native-conversation-cancellation-001.json) in the pane. Confirm local recovery without sending or losing the draft.
 
+   Verify [routing capacity guidance](evidence/native-board-capacity-001.json) in the editor on a populated PCB. A capacity refusal must not offer a routing shortcut. Confirm the ordinary shortcut on a supported layout.
+
    Verify [zone guidance](evidence/native-routing-guidance-001.json) with an unknown pad count, a filled rear zone, and a selected-net request. Require explicit scope and preview-only behavior.
 2. **Understand a real circuit.** In an unchanged project open a power question, locate an unresolved or open connection, compare the PCB assignment and revise the question. Separate observations from inferred function. Confirm the same selection and project after a sheet switch.
 

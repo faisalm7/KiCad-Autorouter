@@ -1,5 +1,7 @@
 # Copperpath from design brief to delivery
 
+[Why can’t I auto-route this board?](../evidence/native-board-capacity-001.json) · Worker checks now explain confirmed size and custom-rule limits before offering a preview. All existing obstacles count even for selected nets. The single-gap operation checks its own geometry. A smaller project still needs its ordinary eligibility and KiCad checks.
+
 [Find drill space near a keepout](../evidence/native-local-drill-window-001.json) · In development. For an explicitly requested two-hole bridge, the search can use free space beside a local restriction. The holes, drill sizes and paths need full review. A search refusal does not establish physical impossibility.
 
 [Compare unlike headers](../evidence/native-header-widths-001.json) · In development. Try “Compare pinouts of J2 and J4” in Check sheet. Generic single-row connectors with 2–20 contacts can have different widths. Shared nets appear separately from resistor paths. The latter cover up to six standard resistors between unique contacts, only for at most 64 candidate pairs. Check jumper state, assembly and orientation separately.

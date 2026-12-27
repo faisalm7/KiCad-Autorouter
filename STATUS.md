@@ -1,5 +1,7 @@
 # Current state
 
+[Early routing limits](evidence/native-board-capacity-001.json) · Local questions now identified 396 items on Ethernet PMOD and 195 on the DAC board. Both exceed the native pour preview limit. Controlled editor context, no routing or installation claim.
+
 [Local drill obstructions](evidence/native-local-drill-window-001.json) · Two formerly blocked geometric controls now yield explicit bridge paths. Original four-layer solution unchanged. KiCad validation and installed approval still pending.
 
 [Different connector sizes](evidence/native-header-widths-001.json) · The motor-controller replay showed the direct CANL net and the separate nets across R7. An altered pad became the navigation target. Full ERC retained. Native pane verification pending.

@@ -1,0 +1,41 @@
+{
+  "cases": {
+    "ethernet-pmod-253": {
+      "answer": "Auto-route with copper pours can inspect 64 items. This board has 396 (114 pads, 264 tracks, 18 vias). A smaller selection still needs the whole board as obstacles. Route in KiCad or check eligibility with the saved-project router.",
+      "local_seconds": {
+        "Route the board": 0.04589700000360608,
+        "What should I do next on this PCB?": 0.13508687500143424,
+        "Why can\u2019t I auto-route this board?": 0.0409207500051707
+      },
+      "objects": {
+        "arc": 0,
+        "pads": 114,
+        "segment": 264,
+        "via": 18,
+        "zone": 1
+      },
+      "previous": "The selected item has an incomplete identity or layer.",
+      "sha256": "efc90b979e0c5572d768cc4f1f3b4960b98970a15965cded8890d556a35b596e"
+    },
+    "sparkfun-mcp4725-190": {
+      "answer": "Auto-route with copper pours can inspect 64 items. This board has 195 (51 pads, 106 tracks, 38 vias). A smaller selection still needs the whole board as obstacles. Route in KiCad or check eligibility with the saved-project router.",
+      "local_seconds": {
+        "Route the board": 0.08985129100619815,
+        "What should I do next on this PCB?": 0.09014333397499286,
+        "Why can\u2019t I auto-route this board?": 0.0798507500148844
+      },
+      "objects": {
+        "arc": 0,
+        "pads": 51,
+        "segment": 106,
+        "via": 38,
+        "zone": 1
+      },
+      "previous": "Auto-route needs a verified enabled copper layer table matching the physical PCB stack.",
+      "sha256": "88c38f8ddd9c53e77a74655c5aa56d044e742e0f4be0c4f86291fd22788e7532"
+    }
+  },
+  "method": "Bundled Python and normal assistant job with earlier licensed boards, original project files and controlled unavailable pad count and transfer mode. No claim about actual visibility, new board coverage, layout readiness, CAD, editor or model performance. Six local decisions. No shortcut or command on a known refusal.",
+  "notes": "Only one definite blocker reported. The earlier identity/stack responses are retained. Other issues still need investigation. No assertion that a saved-project route can proceed. The dedicated single-gap action has a separate check.",
+  "source": "5ac1b18b6300616e8f9e1b1a16c5e82a29db9cd3"
+}
