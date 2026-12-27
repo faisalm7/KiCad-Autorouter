@@ -28,6 +28,9 @@ int main()
     assert( SheetNetworkQuery( "Do not estimate DC power from R3.1 to R4.2 at 3.3 V" ).empty() );
     const auto dc = "Check sheet " + SheetNetworkQuery( testPower );
     assert( RevisedDcPower( dc, "What about 5 V?" ) == "dc power from r3.1 to r4.2 at 5V" );
+    const auto loadCase = SheetNetworkQuery( "DC power from J1.1 to J1.2 source 50 ohm load 300 kohm on J2.1 at 3.3 V" );
+    assert( RevisedDcPower( "Check sheet " + loadCase, "What about 1.65 V?" )
+            == "dc power from j1.1 to j1.2 source 50 ohm load 300 kohm on j2.1 at 1.65V" );
     assert( RevisedDcPower( dc, "How about 5 mV?" ).empty() );
     assert( IsSheetCheck( "What about 3.3005 V?" ) && SettingFollowup( "What about 3.3005 V?" ).empty() );
     assert( RevisedDcPower( dc, "What about 3.3005 V?" ) == "dc power from r3.1 to r4.2 at 3.3005V" );

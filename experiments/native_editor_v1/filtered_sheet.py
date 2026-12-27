@@ -110,7 +110,7 @@ def _operating_brief(notes):
     return brief
 
 
-def scenario_note(tree, source, load, *, target_hz=None, trial_hz=None):
+def scenario_note(tree, source, load, *, target_hz=None, trial_hz=None, dc_volts=None):
     """Compare explicit inputs only. A note cannot establish circuit topology or intent."""
     notes = [sx.unquote(t[1]) for t in sx.children(tree,'text')]
     if not notes and not sx.children(tree,'text_box'):
@@ -122,15 +122,20 @@ def scenario_note(tree, source, load, *, target_hz=None, trial_hz=None):
         b = _operating_brief(notes)
     except (ValueError, ArithmeticError):
         return unknown
+    if dc_volts is not None:
+        return (_outside_ranges(b, source, load, dc_volts=dc_volts)
+                or 'What-if only. Source voltage and resistances fall inside the written ranges. Check pin roles and tolerances separately.')
     return (_outside_ranges(b, source, load, target_hz=target_hz, trial_hz=trial_hz)
             or 'What-if only. The two resistances fall inside the notes. DC gain and pole limits are separate checks.')
 
 
-def _outside_ranges(b, source, load, *, target_hz=None, trial_hz=None):
+def _outside_ranges(b, source, load, *, target_hz=None, trial_hz=None, dc_volts=None):
     exceptions = []
+    if dc_volts is not None and dc_volts * 1000 > b.source_max_mv:
+        exceptions.append(f'source limit {b.source_max_mv/1000:g} V')
     if not b.series_min_ohm <= source <= b.series_max_ohm:
         exceptions.append(f'source {b.series_min_ohm}–{b.series_max_ohm} Ω')
-    if not b.load_min_ohm <= load <= b.load_max_ohm:
+    if load is None or not b.load_min_ohm <= load <= b.load_max_ohm:
         exceptions.append(f'load {b.load_min_ohm}–{b.load_max_ohm} Ω')
     if target_hz is not None and not b.pole_min_hz <= target_hz <= b.pole_max_hz:
         exceptions.append(f'target {target_hz:.10g} Hz versus pole {b.pole_min_hz}–{b.pole_max_hz} Hz')

@@ -1586,7 +1586,7 @@ def _resistive_port(branches, port, fixed, *, reductions=None):
     return {n: g / total for n, g in conductance.items()}, 1 / total
 
 
-def _dc_dissipation(branches, drive, common, voltage):
+def _dc_dissipation(branches, drive, common, voltage, *, potentials=None, series=0):
     """Back-substitute the exact junction equations, then check KCL and power balance."""
     reductions = []
     edges = list(branches.values())
@@ -1594,10 +1594,10 @@ def _dc_dissipation(branches, drive, common, voltage):
         resistance = edges[0][2]
     else:
         _, resistance = _resistive_port(edges, drive, {common}, reductions=reductions)
-    volts = {drive: voltage, common: Fraction(0)}
+    current = voltage / (resistance + series)
+    volts = {drive: voltage - current * series, common: Fraction(0)}
     for node, neighbors, total in reversed(reductions):
         volts[node] = sum(volts[n] * g for n, g in neighbors) / total
-    current = voltage / resistance
     balance = defaultdict(Fraction, {drive: -current, common: current})
     powers = {}
     for ref, (a, b, ohms) in branches.items():
@@ -1606,12 +1606,27 @@ def _dc_dissipation(branches, drive, common, voltage):
         balance[a] += amps
         balance[b] -= amps
         powers[ref] = drop * amps
-    if any(balance.values()) or sum(powers.values()) != voltage * current:
+    if any(balance.values()) or sum(powers.values()) + series * current**2 != voltage * current:
         raise ValueError('Current or power does not balance.')
+    if potentials is not None:
+        potentials.update(volts)
     return resistance, current, powers
 
 
-def dc_power(index, parts, pins, roles, positive, negative, voltage):
+def _capacitor_bias(capacitors, potentials):
+    """Steady DC only. An ideal capacitor cannot establish its own terminal voltages."""
+    bias = {}
+    for ref, (a, b, pf) in capacitors.items():
+        if a == b:
+            raise ValueError(f'Both ends of {ref} share a net. Check its wiring first.')
+        if a not in potentials or b not in potentials:
+            raise ValueError(f'{ref} has no verified DC path on both sides. Check the bias paths and initial charge in KiCad.')
+        volts = abs(potentials[a] - potentials[b])
+        bias[ref] = volts, pf * volts**2 / 2  # pF times V² gives pJ
+    return bias
+
+
+def dc_power(index, parts, pins, roles, positive, negative, voltage, external=None):
     """An explicit ideal two-terminal DC test, independent of component power ratings."""
     if (not index['complete_drawing'] or not 1 <= len(parts) <= 32
             or set(parts) != set(index['components']) or set(parts) != set(pins)):
@@ -1625,7 +1640,7 @@ def dc_power(index, parts, pins, roles, positive, negative, voltage):
     drive, common = terminal(*positive), terminal(*negative)
     if drive == common:
         raise ValueError('Both pins share one net. Choose two different connections for the voltage test.')
-    branches = {}
+    branches, capacitors = {}, {}
     for ref, (library, text, _) in sorted(parts.items()):
         verified = roles(ref)
         if (not verified or set(verified) != set(pins[ref]) or any(k != 'passive' for _, k in verified.values())
@@ -1633,29 +1648,72 @@ def dc_power(index, parts, pins, roles, positive, negative, voltage):
             raise ValueError('Check the fitted symbol and passive contacts on '+ascii(ref)[:30]+'.')
         if re.fullmatch(r'Connector_Generic:Conn_01x[0-9]{2}', library):
             continue
-        if library != 'Device:R' or set(verified) != {'1', '2'}:
-            raise ValueError(f'{ref} needs a separate model. Use a resistor-only sheet with optional single-row connectors.')
+        if library not in ('Device:R', 'Device:C') or set(verified) != {'1', '2'}:
+            raise ValueError(f'{ref} needs a separate model. Use plain resistors, nonpolar capacitors and optional single-row connectors.')
+        if library == 'Device:C':
+            pf = picofarads(text)
+            if not pf or not re.fullmatch('C[0-9]{1,6}', ref):
+                raise ValueError(f'Check the capacitor reference and capacitance on {ref}. Use C numbers and explicit units such as 10 nF.')
+            capacitors[ref] = terminal(ref, '1'), terminal(ref, '2'), pf
+            continue
         ohms = _ohms(text)
         if not ohms:
             raise ValueError(f'Check the nominal resistance on {ref}. Use a positive value such as 4k7.')
         branches[ref] = terminal(ref, '1'), terminal(ref, '2'), ohms
     if not 1 <= len(branches) <= 12:
         raise ValueError('Use one to twelve resistors for this calculation.')
+    series = 0
+    if external is not None:
+        series, load, probe = external
+        if not all(isinstance(x, Fraction) and x > 0 for x in (series, load)):
+            raise ValueError('Specify positive source and load resistances.')
+        node = terminal(*probe)
+        connected = {n for a,b,_ in branches.values() for n in (a,b)}
+        if node in (drive, common) or not {node,drive,common} <= connected:
+            raise ValueError('Choose a separate load pin on the resistor network. The second source pin is the common return.')
+        if len(branches) == 12:
+            raise ValueError('This load would exceed twelve resistors including the external load.')
+        # Component references cannot contain a space.
+        branches['External load'] = node, common, load
+    potentials = {}
     try:
-        resistance, amps, powers = _dc_dissipation(branches, drive, common, voltage)
+        resistance, amps, powers = _dc_dissipation(branches, drive, common, voltage, potentials=potentials, series=series)
     except ValueError as error:
         raise ValueError('Check for floating branches, shorted resistors or missing paths between the pins.') from error
+    bias = _capacitor_bias(capacitors, potentials)
+    load_power = powers.pop('External load', None)
     ordered = sorted(powers, key=lambda ref: (-powers[ref], ref))
     peak = powers[ordered[0]]
     highest = [ref for ref in ordered if powers[ref] == peak]
     rows = [f'{ref} · {parts[ref][1]} · {float(powers[ref]*1000):.7g} mW' for ref in ordered]
-    return [dict(title='Nominal DC power', note='Ideal source. Other connector pins open.', joined=False,
-                 rows=[f'{float(voltage):.9g} V DC from {".".join(positive)} to {".".join(negative)}',
-                       f'{float(resistance):.7g} Ω · {float(amps*1000):.7g} mA · {float(voltage*amps*1000):.7g} mW total',
-                       f'Highest dissipation · {", ".join(highest)} · {float(peak*1000):.7g} mW'
-                       + (' each' if len(highest)>1 else '')]),
-            dict(title='Dissipation per resistor', note='Nominal values. Current and power balance checked.', joined=False,
-                 rows=[*rows, 'Check rated power, tolerances and thermal derating separately. No operating limit verified.'])]
+    if external is None:
+        note = 'Ideal source. Other connector pins open.'
+        summary = [f'{float(voltage):.9g} V DC from {".".join(positive)} to {".".join(negative)}',
+                   f'{float(resistance):.7g} Ω · {float(amps*1000):.7g} mA · {float(voltage*amps*1000):.7g} mW total']
+    else:
+        note = 'Source voltage before series resistance. Other ports open.'
+        summary = [
+            f'{float(voltage):.9g} V DC source driving {".".join(positive)} · return {".".join(negative)}',
+            f'{float(series):.7g} Ω source · {float(load):.7g} Ω load from {".".join(probe)} to {".".join(negative)}',
+            f'{float(amps*1000):.7g} mA · {float(potentials[drive]):.7g} V at input · {float(potentials[node]):.7g} V at load',
+            f'{float(voltage*amps*1000):.7g} mW from source · {float(sum(powers.values())*1000):.7g} mW on sheet']
+        rows.append(f'External · {float(series*amps**2*1000):.7g} mW in source resistance · '
+                    f'{float(load_power*1000):.7g} mW in load')
+    label = 'Highest dissipation' if external is None else 'Highest on sheet'
+    summary.append(f'{label} · {", ".join(highest)} · {float(peak*1000):.7g} mW'
+                   + (' each' if len(highest)>1 else ''))
+    groups = [dict(title='Nominal DC power', note=note, joined=False, rows=summary),
+              dict(title='Dissipation per resistor', note='Nominal values. Current and power balance checked.', joined=False,
+                   rows=[*rows, 'Check rated power, tolerances and thermal derating separately. No operating limit verified.'])]
+    if bias:
+        ref = max(bias, key=lambda key: bias[key][0])
+        groups[0]['rows'].append(f'Steady state only · highest capacitor voltage {float(bias[ref][0]):.7g} V across {ref}.')
+        groups.append(dict(title='Capacitors at steady DC', note='Voltage magnitudes and stored energy.', joined=False,
+                           rows=[*(f'{key} · {parts[key][1]} · {float(v):.7g} V · {float(pj/1000):.7g} nJ'
+                                   for key, (v, pj) in bias.items()),
+                                 'Ideal open circuits after settling. Check charging current, leakage, voltage ratings '
+                                 'and effective capacitance separately.']))
+    return groups
 
 
 def _dc_resistor_options(branches, position, port, source, common, target):

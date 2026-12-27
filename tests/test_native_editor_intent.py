@@ -1695,6 +1695,16 @@ class ControlledAssistantJob(unittest.TestCase):
                                       stock_cli=Path('/test/cli'),snapshot=live)
             self.assertEqual(power_read['metrics']['request_count'],0)
             self.assertNotIn('decision', power_read)
+            def bias(*args, gain):
+                from fractions import Fraction as F
+                self.assertEqual(gain, ('dc_power', ('J1','1'), ('J1','2'), F(33,20),
+                                        (F(50), F(300000), ('J2','1'))))
+                return inspect(*args)
+            local.side_effect = bias
+            _, bias_read = self.step('inspect', 'Check sheet dc power from j1.1 to j1.2 source 50 ohm '
+                                     'load 300 kohm on j2.1 at 1.65V', stock_cli=Path('/test/cli'), snapshot=live)
+            self.assertEqual(bias_read['metrics']['request_count'],0)
+            self.assertNotIn('decision', bias_read)
             def plan(*args, connector):
                 self.assertEqual(connector, ('pinout','J3',None,(('1','/Tx'),('2','GND'))))
                 return inspect(*args)

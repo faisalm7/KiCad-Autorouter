@@ -40,6 +40,9 @@ class FilterSelection(unittest.TestCase):
             root.append(['text','"'+text+'"'])
         for source,load in [(10,100000),(50,1000000)]:
             self.assertIn('separate checks',sheet.scenario_note(root,source,load))
+        self.assertIn('inside the written ranges', sheet.scenario_note(root,10,100000,dc_volts=5))
+        self.assertIn('source limit 5 V', sheet.scenario_note(root,10,100000,dc_volts=5.001))
+        self.assertIn('outside the written ranges', sheet.scenario_note(root,0,None,dc_volts=3))
         self.assertIn('source 10–50 Ω, load 100000–1000000 Ω',sheet.scenario_note(root,220,4700))
         self.assertIn('proposed corner 1288 Hz versus pole',sheet.scenario_note(root,50,100000,trial_hz=1288))
         self.assertNotIn('proposed corner',sheet.scenario_note(root,50,100000,trial_hz=BRIEF.pole_min_hz))

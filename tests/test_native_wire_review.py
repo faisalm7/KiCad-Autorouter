@@ -319,6 +319,12 @@ class RootSignals(unittest.TestCase):
         ask = review._saved_question
         self.assertEqual(ask(text), ('dc_power',('R12','1'),('J2','2'),Fraction(33,10)))
         self.assertEqual(ask(text), ask('Calculate DC power between R12 pin 1 and J2.2 at 3.30V?'))
+        loaded = text.replace(' at ', ' source 0.05 kohm load 4.7 kΩ on J3.1 at ')
+        self.assertEqual(ask(loaded), (*ask(text), (Fraction(50), Fraction(4700), ('J3','1'))))
+        for change in ('source 0 ohm load 50 ohm on J3.1', 'source 50 ohm', 'source 50 ohm load 3 ohm',
+                       'load 2 ohms on J3.1', 'source 1 mohm load 2 ohm on J3.1'):
+            with self.assertRaises(ValueError):
+                ask(text.replace(' at ', ' ' + change + ' at '))
         for bad in (text+' if enabled',text+' and apply',text.replace(' V',' mV'),
                     text.replace('3.3','-3.3'),text.split(' at ')[0]):
             with self.assertRaises(ValueError):

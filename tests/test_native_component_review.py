@@ -134,6 +134,56 @@ class ComponentReview(unittest.TestCase):
         with self.assertRaises(ValueError):
             review._dc_dissipation(dict(branches,R6=('n','x',100)),'a','b',v)
 
+    def test_steady_bias_requires_resistively_bound_capacitor_terminals(self):
+        from fractions import Fraction as F
+        branches = {'R1':('a','x',1000), 'R2':('x','b',1000), 'R3':('a','y',2000),
+                    'R4':('y','b',1000), 'R5':('x','y',1000)}
+        parts = {r:('Device:R',str(value),r) for r,(_,_,value) in branches.items()}
+        pins = {r:{'1':(a,), '2':(b,)} for r,(a,b,_) in branches.items()}
+        parts.update(C1=('Device:C','2u2','c'), C2=('Device:C','1 nF','c2'))
+        pins.update(C1={'1':('x',), '2':('y',)}, C2={'1':('b',), '2':('x',)})
+        roles = {r:{'1':('','passive'),'2':('','passive')} for r in parts}
+        def ask():
+            return review.dc_power(dict(complete_drawing=True,components=parts), parts, pins, roles.get,
+                                   ('R1','1'), ('R2','2'), F(13,2))
+        answer = ask()
+        self.assertIn('35.75 mW total', str(answer))
+        self.assertIn('3 V across C2', str(answer[0]))
+        self.assertIn('C1 · 2u2 · 0.5 V · 275 nJ', answer[2]['rows'])
+        self.assertIn('C2 · 1 nF · 3 V · 4.5 nJ', answer[2]['rows'])
+        for values in (('Device:C','104','c'), ('Device:C_Polarized','10u','c'), ('Device:L','10u','c')):
+            parts['C1'] = values
+            with self.assertRaises(ValueError):
+                ask()
+        parts['C1'] = ('Device:C','2u2','c')
+        for net in ('x','floating'):
+            pins['C1']['2'] = (net,)
+            with self.assertRaisesRegex(ValueError, 'C1'):
+                ask()
+        pins['C1']['2'] = ('y',)
+        roles['C2'] = None
+        with self.assertRaisesRegex(ValueError, 'C2'):
+            ask()
+
+    def test_dc_load_uses_the_named_pin_and_only_the_shared_return(self):
+        from fractions import Fraction as F
+        parts = {r:('Device:R','1k',r) for r in ('R1','R2')}
+        pins = {'R1':{'1':('high',),'2':('output',)}, 'R2':{'1':('output',),'2':('low',)}}
+        def trial(probe, load=F(1000)):
+            return review.dc_power(dict(complete_drawing=True,components=parts), parts, pins,
+                                   lambda ref: {'1':('','passive'),'2':('','passive')},
+                                   ('R1','1'),('R2','2'),F(5),(F(1000),load,probe))
+        # 5 V / (1k + 1k + 500) = 2 mA. Source resistor, R1, R2, RL lose 4,4,1,1 mW.
+        loaded = str(trial(('R1','2')))
+        for text in ('3 V at input', '1 V at load', '10 mW from source', '5 mW on sheet',
+                     '4 mW in source resistance', '1 mW in load', 'Highest on sheet · R1 · 4 mW'):
+            self.assertIn(text,loaded)
+        for bad in (('R1','1'), ('R2','2'), ('R3','1')):
+            with self.assertRaises(ValueError):
+                trial(bad)
+        with self.assertRaises(ValueError):
+            trial(('R2','1'),F(0))
+
     def test_nominal_bridge_revision_and_unknown_load_boundaries(self):
         lib = sx.parse('(symbol "R" (symbol "R_1_1" (pin passive line (name "")(number "1"))'
                        ' (pin passive line (name "")(number "2"))))')

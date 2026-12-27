@@ -1496,12 +1496,26 @@ def _saved_question(text):
         if found := re.fullmatch(rf'(?:CHECK CRYSTAL|WHAT LOAD DOES) {ref}(?: SEE)?',query):
             return ('crystal', found[1], None)
         terminal = ref + r'(?:[.:]| PIN #?)([0-9]{1,6}|[A-Z]{1,2}[0-9]{1,4})'
+        # The live pane folds case. Never interpret m as either milli or mega.
+        num = r'([0-9]{1,10}(?:\.[0-9]{1,4})?) ?(K?)'
         if re.match(r'(?:(?:ESTIMATE|CALCULATE) )?DC POWER\b',query):
             from fractions import Fraction
+            resistance = num + r'(?:OHMS?|Ω)'
             if found := re.fullmatch(rf'(?:(?:ESTIMATE|CALCULATE) )?DC POWER (?:FROM {terminal} TO {terminal}|'
-                                     rf'BETWEEN {terminal} AND {terminal}) AT ([0-9]{{1,4}}(?:\.[0-9]{{1,6}})?) ?V', query):
+                                     rf'BETWEEN {terminal} AND {terminal})'
+                                     rf'(?: SOURCE {resistance} LOAD {resistance} ON {terminal})?'
+                                     rf' AT ([0-9]{{1,4}}(?:\.[0-9]{{1,6}})?) ?V', query):
                 a = 1 if found[1] else 5
-                return 'dc_power', found.group(a,a+1), found.group(a+2,a+3), Fraction(found[9])
+                base = ('dc_power', found.group(a,a+1), found.group(a+2,a+3), Fraction(found[15]))
+                if not found[9]:
+                    return base
+                series, load = (Fraction(found[n]) * (1000 if found[n+1] else 1) for n in (9,11))
+                if min(series,load) <= 0:
+                    raise ValueError('Provide positive resistances for the source and the load.')
+                return (*base, (series,load,found.group(13,14)))
+            if 'LOAD' in query or 'SOURCE' in query:
+                raise ValueError('Specify both resistances and the load pin, for example “DC power from J1.1 to J1.2 '
+                                 'source 50 ohm load 300 kohm on J2.1 at 3.3 V”. The load returns to the second pin.')
             raise ValueError('Give two pins and the voltage to test. Try “DC power from J1.1 to J1.2 at 3.3 V”.')
         if found := re.fullmatch(rf'WHAT (?:VALUE OF |VALUE FOR )?(R[1-9][0-9]{{0,5}}) (?:GIVES|GETS) '
                                  rf'(0\.[0-9]{{1,6}}) V/V DC AT {terminal}',query):
@@ -1519,9 +1533,6 @@ def _saved_question(text):
             query = query.removeprefix('ISOLATED ')
         if re.match(r'(?:WHAT IS THE )?GAIN\b',query):
             from fractions import Fraction
-            # The live pane folds case. Kilo is unambiguous here, but "m"
-            # cannot safely distinguish milli from mega after that handoff.
-            num = r'([0-9]{1,10}(?:\.[0-9]{1,4})?) ?(K?)'
             # Preserve the named fields. The editor revises just one for
             # a follow-up on the same captured drawing.
             change = rf'(?:COMPARE {ref} (?:WITH )?([0-9]{{1,9}}(?:\.[0-9]{{1,6}})?) ?(K?OHMS?|K?Ω|NF|UF|UH) )?'
@@ -1621,7 +1632,13 @@ def passive_groups(staged, report, closure, erc, question):
         for ref,pin in ends:
             pins[ref][pin] = (net,*functions[ref,pin])
     if question[0] == 'dc_power':
-        return components.dc_power(index,parts,pins,_verified_roles(index,parts,pins,closure[0]),*question[1:])
+        from .filtered_sheet import scenario_note
+        answer = components.dc_power(index,parts,pins,_verified_roles(index,parts,pins,closure[0]),*question[1:])
+        source, load = question[4][:2] if len(question) == 5 else (0, None)
+        note = scenario_note(closure[0][staged.name], source, load, dc_volts=question[3])
+        if note:
+            answer[0]['rows'].append(note)
+        return answer
     from .filtered_sheet import trial_limits
     def scenario(**frequencies):
         return trial_limits(staged, report, closure, question, **frequencies)
