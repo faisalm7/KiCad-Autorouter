@@ -1,0 +1,91 @@
+{
+  "after": {
+    "pinned": {
+      "export": "d035de0ba25c0583a58e7dc49e5adfd77340079002b8181b4416a92ff54f576c",
+      "pcb": "486bb0f76e77c3dc194c8f430d244ea55befdbfe30299626ac48b54bf610b3cd",
+      "sheet": "bab53db3fd016b8e6b455b669d0c77e8c18478be6bc41c4bbeee31355e0a72c0"
+    },
+    "questions": {
+      "U3": {
+        "held": "No bypass estimate for U3.24. Return pads marked no-connect on the PCB \u00b7 U3.23, U3.35, U3.47. Check these pins against the schematic and device pinout first."
+      },
+      "U5": [
+        "PCB only \u00b7 U5 \u00b7 1 of 1 VCC pins can pair with distinct 100 nF parts within 3 mm.",
+        [
+          "Check the saved sheet links for L1.",
+          "+3V3 to GND \u00b7 4 eligible front capacitor markings. Board geometry only. No assigned function, fitted value, routed path or electrical performance verified.",
+          "One possible pairing \u00b7 smallest worst span for this coverage 2.254046 mm. Distances are between supply pad centres, rounded to the nearest nm.",
+          "U5.3 to C18.2 \u00b7 2.254046 mm",
+          "Check schematic grouping, return paths and the device requirements before moving parts. Nothing changed."
+        ]
+      ]
+    },
+    "unchanged": true,
+    "unresolved": [
+      "L1"
+    ]
+  },
+  "controls": "Controlled snapshot and live capture data through the inspection worker in bundled Python. No edit or inference. Positive schematic comparison only on controlled data. Negative controls include stale evidence, altered values, pin identities, membership, roles, unlinked instances and disputed fields.",
+  "decision": "Compare the supply and return memberships, footprint identity, available fit fields, and eligible capacitor markings in both directions. The PCB alone supplies the roles and positions. Repeated background front regulator lands require one matching power output, function, footprint and net with separate identities. Never assign either land.",
+  "failure": "The first controlled comparison skipped the saved net check when no geometric candidates remained. The first motor controller read held both U3 and U5 without naming the cause.",
+  "independent": {
+    "distances": [
+      [
+        2.254046361546275,
+        "C18.2"
+      ],
+      [
+        12.912173519589954,
+        "C8.2"
+      ],
+      [
+        21.583112032327495,
+        "C9.2"
+      ],
+      [
+        25.979505865200746,
+        "C10.2"
+      ]
+    ],
+    "unchanged": true
+  },
+  "limits": "Previously studied motor controller, saved files and retained export. L1 prevents schematic agreement. Exercise geometry only, no confirmation of intended bypass assignments, electrical performance, native editor presentation or new CAD checks.",
+  "original": {
+    "pinned": {
+      "export": "d035de0ba25c0583a58e7dc49e5adfd77340079002b8181b4416a92ff54f576c",
+      "pcb": "486bb0f76e77c3dc194c8f430d244ea55befdbfe30299626ac48b54bf610b3cd",
+      "sheet": "bab53db3fd016b8e6b455b669d0c77e8c18478be6bc41c4bbeee31355e0a72c0"
+    },
+    "questions": {
+      "U3": {
+        "held": "Check U3 and its GND or VSS pins. Use one shared return and unique front SMD pads."
+      },
+      "U5": {
+        "held": "Check U5 and its GND or VSS pins. Use one shared return and unique front SMD pads."
+      }
+    },
+    "unchanged": true,
+    "unresolved": [
+      "L1"
+    ]
+  },
+  "proof": {
+    "cause.py": "7a821116e47e242ecb2f8442036526b2d8f45c59eb7739e9a7f4fee73fa42113",
+    "checked.py": "b51eff8dccc592f3afb9ac20bb361aaa46f311d9e569bc21e3c542f98853301f",
+    "controls.log": "ac5ac22f59c9d128b16866f891e8ae4ac212eae4d6e7ed17051720168db6beb6",
+    "final.log": "9e7d048454a74a56f74775eedc08fa958b2bcd0e3be41cd61567a5245fbef630",
+    "measure.py": "cb3f174cbfb6eec58abcec27a9c922dd23c36f811e7791c3df98b1cf9adaacce",
+    "physical.json": "b0b1b0a33ea4453b36058a6823663420674fee618c4be88257afb01d2f134d27",
+    "project.py": "a6a9180598f6fc75f0f86694238fb96a15a955193021d5fbe633d00f4ad090f7",
+    "run.log": "8536da5718d4103e33efb60e2fa5a45527ddd7b47b82eaa616320bec3281ec75",
+    "scope.txt": "a5f01ace8ebf77a05a54365df5c94624ca41bbef422820bb3f84e5065dcc27f3"
+  },
+  "repository": "mohamed-belal-10/can-motor-controller-node",
+  "revision": "f632a7c15268957cdfcd1b880d79d3b40c656db9",
+  "source": "49eb3a52ec3afb6a7692a324712f282b37ce8d72",
+  "task": [
+    "Before changing worker logic. For one explicit per-pin question in a saved-project session, distinguish a PCB-only distance count from capacitor value, package and two-net evidence against the saved schematic. Require exact rail membership, component identity, fitted-field and nominal marking agreement for every candidate counted, both in saved and captured boards. Name specific disputed references. A missing, foreign, unresolved or changed signal map never affirms correspondence. Keep a local geometry answer available without a schematic. No cross-session authority, inference, edits or new native outcomes. Verify through the controlled worker and real source readers, then move to a distinct lifecycle gap.",
+    "Retained motor controller 271 saved schematic export and original PCB. U3 VDD and U5 VCC at one 100 nF per pin within 3 mm are exercise thresholds only. Preserve unresolved links and held counts. No adjustment.",
+    "The original motor controller failed before comparison. U3.23, .35, .47 marked no-connect. U5 has valid supply and return roles. U2.2 is a different component with two F.Cu VO power_out lands on +3V3. Permit this background geometry only when all lands of one unambiguous unrelated power output agree and have distinct identities. Test splits, duplicate identities, different roles, labels, packages, edited source, variants. U3 must name the open return pins, U5 should reach a geometry decision but withhold schematic agreement on unresolved L1. Same requests, only after these changes."
+  ]
+}
