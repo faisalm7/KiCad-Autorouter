@@ -1,5 +1,7 @@
 # Copperpath from design brief to delivery
 
+[Which pads still need connecting?](../evidence/native-open-endpoints-001.json) · In development for editable boards. Ask in the PCB pane for up to three examples from a local KiCad check. It shows when the editor count differs or endpoint identities cannot be verified. Each pair identifies a connectivity gap. You choose how to route it.
+
 [Which findings mention this pin?](../evidence/native-pin-erc-review-001.json) · In development. In Map sheet signals, run Check ERC. Use a suggested reference and number, such as “Check ERC U52.3”. Look for the sheet, pin type and other items in the same finding. Verify electrical types against the part data sheet before editing a library. Other findings for that symbol remain below.
 
 [One front net on a populated board](../evidence/native-front-net-inventory-001.json) · Development. Select a pad and choose Auto-route → Selected net on the front. This limits the search to that net even when more than 16 nets have multiple copper items. All items still count toward the board limits. No new vias, pours or change to other nets.

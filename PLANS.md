@@ -8,6 +8,8 @@ The checked indicator repair and full preview framing passed. The first sensor s
 
 ## Active engineering priorities
 
+Verify [open connection questions](evidence/native-open-endpoints-001.json) with a fresh KiCad check on the populated cable exercise. Require both open lane names before routing and one afterwards. Changing the project or cancelling must retire the answer.
+
 Validate the [pin-level ERC guide](evidence/native-pin-erc-review-001.json) on a fresh BenchPod export and in the saved sheet chooser. Require both enable pin findings and navigation back to the full check. Keep ambiguous net names out of inferred paths.
 
 Check [one front net among 18](evidence/native-front-net-inventory-001.json) against KiCad. Require 2 → 1 opens, unchanged /LANE16 and all locked lanes, then check explicit approval, Undo and cancellation in the updated editor.

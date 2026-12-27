@@ -1,0 +1,38 @@
+{
+  "controls": "Controlled worker with unchanged provider guard. Ordinary progress query avoids native check. Explicit inspection supports five phrasings and keeps count disagreement visible. Changed board, report, cancellation and changed capture withhold the answer. Excluded and unresolved endpoints remain counted. 213 relevant controls passed.",
+  "method": "Bundled Python on the project source. Retained KiCad 10.0.8 board and report pairs checked against earlier hashes and normalized findings. Editor counts supplied from these reports for replay only. First explorer looked at the delivered board and found no open rows. Used the earlier source and matching candidate. Times are local report interpretation only.",
+  "pending": "Initial preflight in the test driver counted net names instead of groups, corrected before dispatch. 18-net fresh DRC held at pressure 2, load 28.43. Normal edition 246 still open. No new KiCad run, installed interaction or live inference claimed.",
+  "replay": [
+    {
+      "answer": "KiCad reported 2 missing connections after zone refill.\n/BRANCH \u00b7 J1 pad 1 \u2194 J2 pad 1\n/BRANCH \u00b7 J2 pad 1 \u2194 J3 pad 1\nOther errors 0 \u00b7 Warnings 0 \u00b7 Exclusions 0 \u00b7 Disabled checks 2",
+      "board": "a72e616647a9939f3547fe51662272bed265572b42e9edb964a46384b9980fbc",
+      "checked": "bf0b388c6744dfa2ae82fc858ed5de251406a48cdfcfb9beb00865420e0aa459",
+      "report": "a2d4ff4904cab39025575c39593e857c18077e25503d528acb2962b6e003d254",
+      "seconds": 0.003745166992302984
+    },
+    {
+      "answer": "KiCad reported 0 missing connections after zone refill.\nOther errors 0 \u00b7 Warnings 0 \u00b7 Exclusions 0 \u00b7 Disabled checks 2",
+      "board": "92613e99efba45104799a6f74289d4b46d09048a496565df72de785d040946a3",
+      "checked": "bf0b388c6744dfa2ae82fc858ed5de251406a48cdfcfb9beb00865420e0aa459",
+      "report": "d1ae69cf56df4d1f40968e3aeff3848038505496d50cd6d85156139b3d149b3e",
+      "seconds": 0.0005490409967023879
+    },
+    {
+      "answer": "KiCad reported 1 missing connection after zone refill.\n/LINE \u00b7 R1 pad 1 \u2194 R2 pad 1\nOther errors 0 \u00b7 Warnings 0 \u00b7 Exclusions 0 \u00b7 Disabled checks 2",
+      "board": "ede7976615d3b173fd457925dd1054287076fc9736419e4985c6dae980cbfaec",
+      "checked": "81f776f9f13766f21de2b9b7642413d7afaa0d76ad362933b662d01edf5cdf83",
+      "report": "26c0b97cdc24be670cf5f52c394e827d0c5b64f7f5fbcfce9c754ed4152d094c",
+      "seconds": 0.001995041995542124
+    },
+    {
+      "answer": "KiCad reported 0 missing connections after zone refill.\nOther errors 0 \u00b7 Warnings 0 \u00b7 Exclusions 0 \u00b7 Disabled checks 2",
+      "board": "cc0b1e476fc38b0d6b7e11df9b5c371428d304206e83c96587f4e16cc3b5cf06",
+      "checked": "81f776f9f13766f21de2b9b7642413d7afaa0d76ad362933b662d01edf5cdf83",
+      "report": "db19fe0365e0edc9b9ad5f26133569bd8f3088a04ce73fc24f7734e5e69757f1",
+      "seconds": 0.0011081670236308128
+    }
+  ],
+  "request": "Which pads still need connecting?",
+  "scope": "Development. Explicit requests in the editable board pane. Uses a detached source-only KiCad report on the capture. Up to three exact examples. No approval, routing, model calls or changes.",
+  "source": "9f9bc938fe902f0461881c2cb55b9d4830f3eeaf"
+}

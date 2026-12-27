@@ -1,5 +1,7 @@
 # Current state
 
+[Open connections](evidence/native-open-endpoints-001.json) · Source replay matched all three gaps on two prior boards. Editing, approval and routing stay separate. Fresh KiCad and installation remain pending.
+
 [Saved schematic pin review](evidence/native-pin-erc-review-001.json) · Matched 394 of 398 pin compatibility warnings to unspecified declarations in a 14-sheet replay. The focused EN question found two direct reports. All 540 warnings and four disabled checks remain. Native execution held by resources.
 
 [One net among 18](evidence/native-front-net-inventory-001.json) · The source planner offered one new 28 mm front track with 16 existing tracks locked and the unrelated opening left in place. Native checks held by host resources. Larger boards with pours still exceed the current scope.
