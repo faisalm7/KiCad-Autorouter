@@ -1,0 +1,7 @@
+{
+  "change": "Remember only the typed question cleared on dispatch for the current turn. Edit request can put it back without sending, replacing other text, or restoring previous authority. Menu checks with no typed question should not offer an empty edit.",
+  "defect": "Starting a typed local inspection cleared its question. On a worker hold or stop the pane offered Edit request, but RestoreDraft skipped the inspect phase. Reusing the expanded request could insert internal instructions instead of the original wording.",
+  "pending": "New C++ assertions and native interaction unrun. Admission refused at pressure 2 and load 21.31 of 8. Test a cancelled pin question, newer draft, changed selection, fresh explicit send and control-only inspection in the updated editor. No change to admission or the installed application.",
+  "scope": "Three existing worker checks passed for lane contention, preserving the request, no publication, and reporting a measured resource hold. These do not exercise the editor.",
+  "source": "d82e41df4d301f6fe1a7edecd4f8168ac1456ba6"
+}
