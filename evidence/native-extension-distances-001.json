@@ -1,0 +1,120 @@
+{
+  "controls": "Controlled assistant job and local task decision. Preserve every clause, reject unsupported scope, duplicate reversed pairs, wrong extension mode and over-capacity. Independent AI review found spacing and nested conditional parsing gaps. Corrected and tested both.",
+  "limits": "No inference, routing or installed UI claim. Compared existing controlled geometry from native-series-extension-001 and isolated pedal geometry from native-package-corners-001. The legacy 3D handoff still blocks real transfer. Native merge, review, cancellation and Undo pending.",
+  "previous": "The first request returned no local task.",
+  "proof": {
+    "before.log": "af5d8a21858f42808c9bcc17012b77bcc2fd6ab3b071dbd4a05f13f410470541",
+    "current.json": "01c2a41faf0dd56b502c9eacbd1935e250e590f36af882bd2efbfafb556386d3",
+    "review.log": "6982c4fc8f41a560661c0ebe77e76db2f01eb455263653bfd9072f6a4b05fc1a",
+    "scope.txt": "405a43ed148aebc418dcbd78a047ca7a6a1fb3b98420aa9d0dd54e23cb20d3af",
+    "verify.py": "f01c0f1cdf39f42a715bcafcd1ecb8bed4d4afe71a30aa0467c4d046ab711dc1"
+  },
+  "question": "Can one brief retain a saved extension, a region, multiple maximum distances and a separate route invitation?",
+  "result": {
+    "checks": [
+      {
+        "existing_distances_squared_nm2": [
+          [
+            3404025000000
+          ],
+          [
+            3404025000000
+          ],
+          [
+            5522500000000
+          ]
+        ],
+        "instruction": "Add the missing components, keep existing tracks, use placement region 33,23 to 43,33 mm and keep R3.2 within 5 mm of R4.1 then if there are any missing connections, route them.",
+        "step": {
+          "command": "Review footprints",
+          "parameters": {
+            "after_scope": "all_missing",
+            "pad_limit": {
+              "a": [
+                "R3",
+                "2"
+              ],
+              "b": [
+                "R4",
+                "1"
+              ],
+              "max_nm": 5000000
+            },
+            "region_nm": [
+              33000000,
+              23000000,
+              43000000,
+              33000000
+            ],
+            "revise_limit": false
+          },
+          "status": "proposed",
+          "summary": "Check the additions on existing nets and any new connections between the added parts. Keep existing parts, edges and copper in place. Movement region (33, 23) to (43, 33) mm. Check R3.2 to R4.1 \u2264 5 mm between pad centres. After placement, check whether all remaining connections can be previewed for separate approval. Front copper only, no vias added. Keep existing copper."
+        }
+      },
+      {
+        "existing_distances_squared_nm2": [
+          [
+            3744240480016,
+            3744232740004
+          ],
+          [
+            3744240480016,
+            3744232740004
+          ],
+          [
+            3744240480016,
+            3744232740004
+          ]
+        ],
+        "instruction": "Place the new parts, keep C14.1 within 2.4 mm of U9.20 and keep C30.1 within 2.4 mm of U9.50 while using the placement region 120,78 to 143,101 mm then route remaining connections.",
+        "step": {
+          "command": "Review footprints",
+          "parameters": {
+            "after_scope": "all_missing",
+            "pad_limits": [
+              {
+                "pad_limit": {
+                  "a": [
+                    "C14",
+                    "1"
+                  ],
+                  "b": [
+                    "U9",
+                    "20"
+                  ],
+                  "max_nm": 2400000
+                },
+                "revise_limit": false
+              },
+              {
+                "pad_limit": {
+                  "a": [
+                    "C30",
+                    "1"
+                  ],
+                  "b": [
+                    "U9",
+                    "50"
+                  ],
+                  "max_nm": 2400000
+                },
+                "revise_limit": false
+              }
+            ],
+            "region_nm": [
+              120000000,
+              78000000,
+              143000000,
+              101000000
+            ]
+          },
+          "status": "proposed",
+          "summary": "Check the additions on existing nets and any new connections between the added parts. Keep existing parts, edges and copper in place. Movement region (120, 78) to (143, 101) mm. Check C14.1 to U9.20 \u2264 2.4 mm between pad centres. Check C30.1 to U9.50 \u2264 2.4 mm between pad centres. After placement, check whether all remaining connections can be previewed for separate approval. Front copper only, no vias added. Keep existing copper."
+        }
+      }
+    ],
+    "scope": "405a43ed148aebc418dcbd78a047ca7a6a1fb3b98420aa9d0dd54e23cb20d3af"
+  },
+  "source": "eeb9a9e0cb29af9c673b6c12e05999264979689c"
+}

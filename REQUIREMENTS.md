@@ -40,7 +40,7 @@
 
 [Non-plated holes](evidence/native-routing-locators-001.json) · Preserve owner, shape, clearance and position. Count the object, exclude it from net membership, and check both faces plus through-via land and drill.
 
-[Placement before routing](evidence/native-extension-intent-001.json) · Bind the current saved footprint list. Protect retained parts and copper. Keep route preview and application separate.
+[Placement before routing](evidence/native-extension-intent-001.json) · Bind the current saved footprint list. Keep [each requested distance](evidence/native-extension-distances-001.json) distinct and reject a conflicting pair before review. Protect retained parts and copper. Keep route preview and application separate.
 
 [New nets on an existing PCB](evidence/native-series-extension-001.json) · At least two new components per new net. Reject changes to existing pad assignments or net identities. Verify insertion, recovery and Undo before enabling normal use.
 

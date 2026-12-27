@@ -42,6 +42,8 @@
 
 [Protect mounting slots](../evidence/native-routing-locators-001.json) · Development. The saved handoff and combined search distinguish verified unnumbered non-plated holes from pins. Check screw and enclosure clearance separately. Native application pending.
 
+[One placement request](../evidence/native-extension-distances-001.json) · Development. Try “Add missing parts, keep C14.1 within 2.4 mm of U9.20 and keep C30.1 within 2.4 mm of U9.50 then route open nets”. Review the movement area and pad distances in Auto-place. Routing still needs a separate review after placement.
+
 [Ask for additional parts](../evidence/native-extension-intent-001.json) · Development. “Bring in the missing components while retaining existing copper then finish open connections” opens placement review only for the matching handoff. Check the proposed parts before routing.
 
 [Add a connected group](../evidence/native-series-extension-001.json) · Development. Review new connections by part and pad. Movable parts may use all four quarter turns with a coarser position grid. Native checks pending.

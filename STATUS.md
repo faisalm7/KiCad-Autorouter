@@ -1,5 +1,7 @@
 # Current state
 
+[Placement from a brief](evidence/native-extension-distances-001.json) · The worker retained the movement area and all three requested distances across two tasks. Six earlier alternatives checked against their bounds. Installed review pending.
+
 [Series paths](evidence/native-pair-contributions-001.json) · RP2350 · independent readback agreed with the 0.973 mm connector-side and 0.419 mm controller-side differences. Two-face fill now readable offline. No native or electrical qualification.
 
 [CM4 carrier](evidence/native-cm4-header-001.json) · Four PCB header assignments verified offline. A [controlled import comparison](evidence/native-imported-units-001.json) identified two reserved symbol contacts without pads. Netlist links and actual editor results are unconfirmed. The [named pin check](evidence/native-connector-locate-001.json) now returns only discrepant navigation IDs in the worker. Edition 246 remains installed. The native width summary failed its first check and needs a retest after a formatting correction.
