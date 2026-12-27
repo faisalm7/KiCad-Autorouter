@@ -487,6 +487,64 @@ class NativeRoutePolicy(unittest.TestCase):
         # A loop elsewhere has no end vertex but rules out a complete chain.
         self.assertNotIn('Longest run',str(read([a,b,c,track(7,2,8,3),track(8,3,9,2),track(9,2,7,2)])))
 
+    def test_adjacent_net_changes_are_located_even_with_a_larger_unrelated_opening(self):
+        header = ('(kicad_pcb(version 20260206)(layers(0 "F.Cu" signal)'
+                  '(4 "In1.Cu" power)(6 "In2.Cu" power)(2 "B.Cu" signal)(25 "Edge.Cuts" user))')
+        def fill(k,x,y,u,v):
+            return (f'(zone(net "{k}")(layer "In1.Cu")(fill yes)'
+                    f'(filled_polygon(layer "In1.Cu")(pts(xy {x} {y})(xy {u} {y})(xy {u} {v})(xy {x} {v}))))')
+        def track(a,b,c,d):
+            return 'F.Cu',(a*10**6,b*10**6),(c*10**6,d*10**6),100000
+        def read(lines, areas, **kw):
+            tree = sexpr.parse(header+areas+')')
+            return route._project_fill(tree,lines,{},**kw)
+        a,b,c = track(0,1,6,1),track(6,3,6,1),track(6,3,9,3)
+        both = fill('A',2,0,5.5,2)+fill('B',5,1.5,10,4)
+        msg,rows = read([c,b,a],both)
+        self.assertIn('A ↔ B · 1.000 mm without stored fill from (5.5, 1) to (6, 1.5)',msg)
+        self.assertIn('2.000 mm on one segment',msg)
+        self.assertIn('one unbranched path',str(rows))
+        for extra in (track(6,1,7,1),track(3,0,3,2),track(8,7,9,8)):
+            self.assertNotIn('↔',read([c,b,a,extra],both)[0])
+        self.assertNotIn('↔',read([a,b,c],both,arcs=True)[0])
+        self.assertNotIn('↔',read([a,b,c],both.replace('"B"','"A"'))[0])
+        touching = fill('P',0,0,2,2)+fill('Q',2,0,4,2)
+        msg,rows = read([track(4,1,0,1)],touching)
+        self.assertIn('Q ↔ P · boundary at (2, 1)',msg)
+        self.assertNotIn('without stored fill',msg)
+        msg,rows = read([a],touching+fill('P',4.2,0,7,2))
+        self.assertIn('Q ↔ P · 0.200 mm',msg)
+        self.assertIn('2 within individual',str(rows))
+        self.assertIn('unavailable',str(read([a],touching+fill('C',2,0,5,2))))
+
+    def test_fill_block_bounds_preserve_crossings_closing_edges_and_exact_units(self):
+        from autorouter.thermal_geometry import Guard
+        # The closing side wraps into the last block at every offset.
+        outline = [(x,0) for x in range(258)]+[(257,100),(0,100)]
+        cache = {}
+        for count in (256,257,259,260):
+            ring = outline[:count-2]+outline[-2:]
+            for start,end in [((-1,50),(300,50)), ((20,120),(45,12)), ((256,8),(-10,100)),
+                              ((400,23),(500,63)), ((10,6),(20,30)), ((0,1),(0,10))]:
+                def intervals(blocks):
+                    return route._zone_intervals(start,end,[('A',ring)],Guard(),blocks=blocks)
+                try:
+                    expected = intervals(None)
+                except ValueError:
+                    with self.assertRaises(ValueError):
+                        intervals(cache)
+                else:
+                    self.assertEqual(intervals(cache),expected)
+        def parse(atom):
+            tree = sexpr.parse(f'(kicad_pcb(zone(net "P")(layer "F.Cu")(fill yes)'
+                               f'(filled_polygon(layer "F.Cu")(pts(xy {atom} 0)(xy 0 1)(xy 2 0)))))')
+            return route._stored_fills(tree,{},['F.Cu'],Guard())['F.Cu'][0][1][0][0]
+        for text in ('123.000001','19.7','2000.00','0001.01','-0.01','1e-6','123.4500000'):
+            self.assertEqual(parse(text),route._nm(text))
+        for text in ('2000.000001','2.0000001','1e-7','9999.000000','nan'):
+            with self.assertRaises(ValueError):
+                parse(text)
+
     def test_adjacent_fill_includes_short_segments_and_never_defaults_to_ground(self):
         tree = sexpr.parse('(kicad_pcb(version 20260206)(layers(0 "F.Cu" signal)'
                            '(4 "In1.Cu" power)(6 "In2.Cu" power)(2 "B.Cu" signal)(25 "Edge.Cuts" user))'

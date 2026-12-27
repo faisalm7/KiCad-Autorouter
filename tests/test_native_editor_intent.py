@@ -3583,6 +3583,23 @@ class ControlledAssistantJob(unittest.TestCase):
             self.assertIsNone(reading['command'])
             self.assertFalse(reading['requires_editor_approval'])
             self.assertEqual(result['metrics'],dict(request_count=0,cost_nano_usd=0,transport='local'))
+        # These tracks meet at x=2. The centreline leaves one polygon
+        # before the join and reaches a different net on the next segment.
+        zone = (b'(zone(net "P")(layer "B.Cu")(fill yes)(filled_polygon(layer "B.Cu")'
+                b'(pts(xy 2.2 0)(xy 4 0)(xy 4 3)(xy 2.2 3))))')
+        changed = capture(1.8)[:-1]+zone+b')'
+        _, split = self.step('inspect',ask,snapshot=changed)
+        self.assertIn('VREF ↔ P · 0.400 mm',split['decision']['summary'])
+        self.assertIn('from (1.8, 1) to (2.2, 1)',split['decision']['summary'])
+        self.assertIn('cannot establish',split['decision']['summary'])
+        self.assertFalse(split['decision']['requires_editor_approval'])
+        self.assertIsNone(split['decision']['command'])
+        self.assertEqual(split['metrics']['request_count'],0)
+        from autorouter.thermal_geometry import Guard, Unsupported
+        with patch.object(Guard,'charge',side_effect=Unsupported('bounded geometry deadline/operation cap')):
+            _, held = self.step('inspect',ask,snapshot=changed)
+        self.assertIn('time or work limit',held['decision']['summary'])
+        self.assertNotIn('0.400 mm',str(held['decision']))
         _,missing = self.step('inspect',ask,snapshot=capture(5).replace(b'fill yes',b'fill no'))
         self.assertIn('Adjacent fill unavailable',missing['decision']['summary'])
         self.assertNotIn('VREF 2.000 mm',missing['decision']['summary'])

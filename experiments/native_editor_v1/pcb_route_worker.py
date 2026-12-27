@@ -953,7 +953,43 @@ def _path_rise(net, lines, labels, links, group, measure):
     return result
 
 
-def _zone_intervals(a, b, contours, guard):
+def _line_edges(a, b, polygon, guard, blocks):
+    """Reject only runs strictly on one side of the infinite clipping line."""
+    from autorouter.thermal_geometry import edges
+    if blocks is None or len(polygon) < 256:
+        guard.charge(len(polygon))
+        yield from edges(polygon)
+        return
+    # This cache belongs to one immutable set of contours during one read.
+    # Include the shared endpoint and the closing edge in the bounds.
+    key = id(polygon)
+    if key not in blocks:
+        guard.charge(len(polygon))
+        groups = []
+        for i in range(0,len(polygon),32):
+            points = polygon[i:i+33]
+            if i+32 >= len(polygon):
+                points = points + polygon[:1]
+            x,y = zip(*points)
+            groups.append((min(x),max(x),min(y),max(y),points))
+        blocks[key] = polygon,groups
+    _,groups = blocks[key]
+    nx, ny = a[1]-b[1], b[0]-a[0]
+    offset = nx*a[0]+ny*a[1]
+    guard.charge(len(groups))
+    for left,right,top,bottom,points in groups:
+        lo,hi = nx*left,nx*right
+        low,high = ny*top,ny*bottom
+        if nx<0:
+            lo,hi = hi,lo
+        if ny<0:
+            low,high = high,low
+        if lo+low <= offset <= hi+high:
+            guard.charge(len(points)-1)
+            yield from zip(points,points[1:])
+
+
+def _zone_intervals(a, b, contours, guard, *, blocks=None):
     """Clip the straight centreline to the adjacent layer's stored fill outlines.
 
     Use half-open scanline crossings and rational positions along a→b. The
@@ -961,14 +997,13 @@ def _zone_intervals(a, b, contours, guard):
     one verified seam from a real boundary. Never count two nets twice.
     """
     from fractions import Fraction
-    from autorouter.thermal_geometry import edges, orient
+    from autorouter.thermal_geometry import orient
     events = defaultdict(Counter)
     events[0], events[1] = Counter(), Counter()
     for net, polygon in contours:
-        guard.charge(len(polygon))
         cuts = []
         along = []
-        for c,d in edges(polygon):
+        for c,d in _line_edges(a,b,polygon,guard,blocks):
             u, v = orient(a,b,c), orient(a,b,d)
             if u == v == 0 and intersects(a,b,c,d):
                 if len(along) >= 2 or c == d or c[1] != d[1] or a[0] == b[0]:
@@ -1067,6 +1102,21 @@ def via_exclusions(tree, reading):
 
 def _stored_fills(tree, codes, wanted, guard, *, vertex_limit=60000):
     """Bound the stored polygons shared by all line observations."""
+    # KiCad repeats many coordinates on fill boundaries. Retain the exact
+    # existing converter, caching only within this vertex-bounded read.
+    from functools import cache
+    fixed = re.compile(r'([0-9]{1,4})[.]([0-9]{1,6})').fullmatch
+
+    @cache
+    def coordinate(atom):
+        # Plain positive millimetres up to native nm precision convert
+        # exactly by digit alignment. Keep the full parser for every other form.
+        if match := fixed(atom):
+            nm = int(match[1] + match[2].ljust(6,'0'))
+            if nm <= 2_000_000_000:
+                return nm
+        return _nm(atom)
+
     contours = {layer:[] for layer in wanted}
     total = 0
     for zone in sexpr.children(tree,'zone'):
@@ -1089,9 +1139,10 @@ def _stored_fills(tree, codes, wanted, guard, *, vertex_limit=60000):
             if total>vertex_limit or len(contours[near])>=256:
                 raise ValueError('Unsupported saved fill.')
             guard.charge(len(points))
-            if any(not isinstance(p,list) or len(p)!=3 or p[0]!='xy' for p in points[1:]):
+            if any(not isinstance(p,list) or len(p)!=3 or p[0]!='xy'
+                   or not isinstance(p[1],str) or not isinstance(p[2],str) for p in points[1:]):
                 raise ValueError('Unsupported saved fill.')
-            contours[near].append((name, [_xy(p) for p in points[1:]]))
+            contours[near].append((name, [(coordinate(p[1]), coordinate(p[2])) for p in points[1:]]))
     return contours
 
 
@@ -1190,8 +1241,8 @@ def _via_fill_rows(vias, lines, stack, clip):
                   *rows, 'Follows drawn endpoints only. Check junctions, refill and inspect return connections in KiCad.']
 
 
-def _longest_fill_span(lines, near, partitions, guard):
-    """Combine consecutive unfilled intervals only on one simple planar polyline."""
+def _single_fill_path(lines, guard):
+    """Return a complete order only for one simple planar polyline."""
     from . import component_review as measure
     if len(lines)<2 or len({face for face,*_ in lines})!=1 or _repeated_length(lines,measure):
         return None
@@ -1207,12 +1258,20 @@ def _longest_fill_span(lines, near, partitions, guard):
     if len(ends)!=2 or any(len(v)>2 for v in incident.values()):
         return None
     p = ends[0]
-    walked = set()
-    active, best = [], None
-    distance = 0
+    walked, order = set(), []
     while p!=ends[1]:
         (i,q), = [(i,q) for i,q in incident[p] if i not in walked]
         walked.add(i)
+        order.append((i,p,q))
+        p = q
+    guard.charge()
+    return order if len(walked)==len(lines) else None
+
+
+def _longest_fill_span(lines, near, partitions, order, guard):
+    active, best = [], None
+    distance = 0
+    for i,p,q in order:
         length, parts = partitions[i,near]
         guard.charge(1+len(parts))
         reverse = p == lines[i][2]
@@ -1225,9 +1284,46 @@ def _longest_fill_span(lines, near, partitions, guard):
             active.append((p,q,a,b))
             if len(active)>1 and (not best or distance>best[0]):
                 best = distance,tuple(active)
-        p = q
     guard.charge()
-    return best if len(walked)==len(lines) else None
+    return best
+
+
+def _fill_changes(lines, sides, partitions, order, xy, guard):
+    """Find consecutive *different* stored zones, never infer a current path."""
+    longest = []
+    count = 0
+    paths = [order] if order else ([(i,a,b)] for i,(face,a,b,_) in enumerate(lines) if face in sides)
+    for path in paths:
+        previous = end = None
+        has_gap, span = False, 0
+        for i,p,q in path:
+            face = lines[i][0]
+            near = sides[face]
+            length, parts = partitions[i,near]
+            guard.charge(len(parts))
+            reverse = p == lines[i][2]
+            for low,high,net in (reversed(parts) if reverse else parts):
+                start,stop = (1-high,1-low) if reverse else (low,high)
+                if net is None:
+                    has_gap = True
+                    span += round(length*(stop-start))
+                    continue
+                if previous is not None and previous != net:
+                    count += 1
+                    first, last = xy(*end), xy(p,q,start)
+                    detail = (f'{_fill_length(span)} without stored fill from {first} to {last} mm'
+                              if has_gap
+                              else f'boundary at {last} mm')
+                    row = f'{face} over {near} · {previous} ↔ {net} · {detail}.'
+                    longest.append((span,row))
+                    longest.sort(reverse=True)
+                    del longest[4:]
+                previous,end,span,has_gap = net,(p,q,stop),0,False
+    if not count:
+        return []
+    note = 'along one unbranched path' if order else 'within individual straight segments'
+    suffix = ' · four longest openings shown' if count>4 else ''
+    return [f'Adjacent fill net changes · {count} {note}{suffix}.', *(row for _,row in longest)]
 
 
 def _span_landmarks(tree, parts, pads):
@@ -1303,7 +1399,7 @@ def _fill_rows(totals, sides, prefix=''):
 
 def _project_fill(tree, lines, codes, *, vias=(), arcs=False, pads=(), reply=None):
     """Partition every outer segment. Keep layer changes, signal roles and return currents separate."""
-    from autorouter.thermal_geometry import Guard
+    from autorouter.thermal_geometry import Guard, Unsupported
     from . import component_review as measure, pcb_multi_route as multi
     if not lines or not sexpr.children(tree,'zone'):
         return '', []
@@ -1325,7 +1421,7 @@ def _project_fill(tree, lines, codes, *, vias=(), arcs=False, pads=(), reply=Non
         def xy(a,b,t):
             return '('+', '.join(_mm(round(x+(y-x)*t)) for x,y in zip(a,b))+')'
         # Reuse outer clips and bound all extra neighbour reads together.
-        partitions = {}
+        partitions, blocks = {}, {}
         attempted = set()
         def clip(idx, near):
             if (idx,near) not in partitions:
@@ -1336,7 +1432,7 @@ def _project_fill(tree, lines, codes, *, vias=(), arcs=False, pads=(), reply=Non
                     remaining = 60000-sum(len(poly) for layer in contours.values() for _,poly in layer)
                     contours.update(_stored_fills(tree,codes,{near},guard,vertex_limit=remaining))
                 _,a,b,_ = lines[idx]
-                spans = _zone_intervals(a,b,contours[near],guard) if contours[near] else []
+                spans = _zone_intervals(a,b,contours[near],guard,blocks=blocks) if contours[near] else []
                 partitions[idx,near] = measure.length_pm(a,b), spans
             return partitions[idx,near]
 
@@ -1346,15 +1442,22 @@ def _project_fill(tree, lines, codes, *, vias=(), arcs=False, pads=(), reply=Non
         readings = _fill_rows(totals,sides)
         rows.extend(readings)
         alert = ''
+        order = None
+        multiple = any(len(set(parts)-{None})>1 for parts in totals.values())
+        if not vias and not arcs and (multiple or len(gaps)>1):
+            try:
+                order = _single_fill_path(lines,guard)
+            except (ValueError, LookupError, ArithmeticError):
+                pass
         if gaps:
             size,face,a,b,start,stop = max(gaps)
             alert = (f'Check {face} near {xy(a,b,start)} mm. {_fill_length(size)} on one segment projects '
                      f'outside stored {sides[face]} fill. Refill and inspect in KiCad.')
             rows.append(f'Longest such section within one {face} segment · {_fill_length(size)} on {sides[face]} '
                         f'from {xy(a,b,start)} to {xy(a,b,stop)} mm.')
-            if not vias and not arcs and len(gaps)>1:
+            if order and len(gaps)>1:
                 try:
-                    joined = _longest_fill_span(lines,sides[face],partitions,guard)
+                    joined = _longest_fill_span(lines,sides[face],partitions,order,guard)
                 except (ValueError, LookupError, ArithmeticError):
                     joined = None
                 if joined and joined[0]>size:
@@ -1372,6 +1475,11 @@ def _project_fill(tree, lines, codes, *, vias=(), arcs=False, pads=(), reply=Non
                     if anchors:
                         rows.append('Through-hole pad centres on this run · '+', '.join(anchors)+
                                     '. Inspect pad clearances and other copper separately.')
+        if multiple:
+            changes = _fill_changes(lines,sides,partitions,order,xy,guard)
+            if changes:
+                alert = ('Check the change in fill · ' + changes[1] + ' ' + alert).strip()
+                rows.extend(changes)
         if vias and arcs:
             rows.append('Via projections unavailable on a net with arcs.')
         elif vias:
@@ -1386,11 +1494,15 @@ def _project_fill(tree, lines, codes, *, vias=(), arcs=False, pads=(), reply=Non
         omissions = ('Zone fill only. Excludes pads, tracks on the opposite face, arcs and via barrels.'
                      if len(stack)==2 else 'Outer totals exclude inner tracks, arcs, via barrels and other copper.')
         rows.append(omissions + ' Refill in KiCad. This does not determine the return path.')
+        guard.charge()
         if reply is not None and readings:
             reply.append('Outer straight tracks only. ' + ' · '.join(readings) + '.')
             if alert:
                 reply.append(alert)
         return alert, rows
+    except Unsupported:
+        return '', ['Adjacent fill unavailable. This check reached its time or work limit. '
+                    'Try a shorter net or inspect the neighbouring zone layers in KiCad.']
     except (ValueError, IndexError, TypeError, AttributeError, ArithmeticError):
         return '', ['Adjacent fill unavailable. Check the layer stack and filled zones in KiCad.']
 
