@@ -289,6 +289,58 @@ def _source_symbol_references(schematic, project, identifier):
     return _source_symbol_reference_map(schematic, project).get(identifier, [])
 
 
+_STRUCTURAL = re.compile(r'[();"]')
+
+
+def _stock_symbol_names(data):
+    """Check the full S-expression structure without building every symbol drawing.
+
+    Inside a list, anything except parentheses, quotes and comments is an
+    ordinary atom or whitespace. Use the shared lexer for quoted strings,
+    comments and declaration headers. Only direct children supply names.
+    """
+    if len(data) > sexpr.MAX_BYTES:
+        raise ValueError('The symbol library exceeds the reader limit.')
+    text = data.decode('utf-8')
+    names = Counter()
+    depth = pos = 0
+    seen_root = False
+    while match := _STRUCTURAL.search(text, pos):
+        if not depth and text[pos:match.start()].strip():
+            raise ValueError('Unexpected data outside the symbol library.')
+        pos = match.end()
+        mark = match[0]
+        if mark == ';' or mark == '"':
+            token = sexpr.TOKEN.match(text, match.start())
+            if not token or (not depth and mark != ';'):
+                raise ValueError('Invalid symbol library string.')
+            pos = token.end()
+        elif mark == ')':
+            if not depth:
+                raise ValueError('Unexpected closing parenthesis in symbol library.')
+            depth -= 1
+        else:
+            if depth > 128:
+                raise ValueError('S-expression nesting limit')
+            depth += 1
+            if depth <= 2:
+                atoms = (m[0] for m in sexpr.TOKEN.finditer(text, pos)
+                         if not m[0].isspace() and not m[0].startswith(';'))
+                head = next(atoms, None)
+                if depth == 1:
+                    if seen_root or head != 'kicad_symbol_lib':
+                        raise ValueError('The referenced KiCad symbol library could not be read.')
+                    seen_root = True
+                elif head == 'symbol':
+                    name = next(atoms, None)
+                    if name in (None, '(', ')'):
+                        raise ValueError('The referenced KiCad library contains an unnamed symbol.')
+                    names[sexpr.unquote(name)] += 1
+    if depth or not seen_root or text[pos:].strip():
+        raise ValueError('Incomplete symbol library.')
+    return names
+
+
 def shipped_library_resolver(support, table, *, symbol_pins=None):
     """Open one pinned table for an inspection. Each requested part must resolve in stock resources."""
     directory, variable = {'fp-lib-table': ('footprints', 'KICAD10_FOOTPRINT_DIR'),
@@ -334,18 +386,9 @@ def shipped_library_resolver(support, table, *, symbol_pins=None):
             if relative not in symbol_names:
                 data = provenance.read_bytes(path, min(LIBRARY_LIMIT, remaining_symbol_bytes))
                 remaining_symbol_bytes -= len(data)
-                symbol_names[relative] = Counter()
                 if symbol_pins is not None:
                     symbol_pins[str(relative)] = _digest(data)
-                tree = sexpr.parse(data.decode('utf-8'))
-                if not tree or tree[0] != 'kicad_symbol_lib':
-                    raise ValueError('The referenced KiCad symbol library could not be read.')
-                names = Counter()
-                for declaration in sexpr.children(tree, 'symbol'):
-                    if len(declaration) < 2 or not isinstance(declaration[1], str):
-                        raise ValueError('The referenced KiCad library contains an unnamed symbol.')
-                    names[sexpr.unquote(declaration[1])] += 1
-                symbol_names[relative] = names
+                symbol_names[relative] = _stock_symbol_names(data)
             if symbol_names[relative][part] != 1:
                 raise UnresolvedStockSymbol(identifier)
         return str(relative), path

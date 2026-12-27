@@ -668,6 +668,37 @@ class LabelReports(unittest.TestCase):
             self.run_check(job=job)
         self.assertEqual(len(self.calls), 1)
 
+    def test_stock_membership_matches_full_reader_with_opaque_symbol_bodies(self):
+        data = br'''; (symbol "Fake")
+            (kicad_symbol_lib (version 1)
+               (symbol ; (ignored)
+                 "R" (symbol "R_0_1") (property "description" "a \" ; ) ( \\"))
+               (symbol R) (symbol ";(F)") (metadata (symbol "not a part"))
+               ((symbol "nested")) ("symbol" "quoted key")) ; trailing text'''
+        tree = check.sexpr.parse(data.decode())
+        names = check.Counter(check.sexpr.unquote(s[1]) for s in check.sexpr.children(tree, 'symbol'))
+        self.assertEqual(names, {'R': 2, ';(F)': 1})
+        self.assertEqual(check._stock_symbol_names(data), names)
+        prefix = b'(kicad_symbol_lib (symbol R '
+        for depth in (127, 128):
+            deep = prefix + b'(' * depth + b')' * (depth + 2)
+            if depth == 127:
+                self.assertTrue(check.sexpr.parse(deep.decode()))
+                self.assertEqual(check._stock_symbol_names(deep), {'R': 1})
+            else:
+                for reader in (check._stock_symbol_names, lambda x: check.sexpr.parse(x.decode())):
+                    with self.assertRaises(ValueError):
+                        reader(deep)
+
+    def test_stock_membership_requires_valid_structure_even_after_a_match(self):
+        valid = b'(kicad_symbol_lib (symbol "R"))'
+        for data in (b'', valid + valid, b'bad ' + valid, valid + b' "bad"', valid + b'atom',
+                     valid[:-1], valid + b')', b'(other (symbol "R"))', b'(kicad_symbol_lib (symbol))',
+                     valid[:-1] + b'(symbol (symbol R)))', valid[:-1] + b'(symbol "bad))',
+                     valid[:-1] + b'(x (y "bad\\\nline")))', valid + b'\xff'):
+            with self.subTest(data=data), self.assertRaises(ValueError):
+                check._stock_symbol_names(data)
+
     def test_exact_stock_symbol_required_before_running_drc(self):
         symbol = self.support / 'symbols/Device.kicad_sym'
         for library in ('(kicad_symbol_lib (symbol "Other" (symbol "R")))',
