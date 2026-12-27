@@ -1,5 +1,7 @@
 # Current state
 
+[Selected gaps](evidence/native-selected-assembly-001.json) · A confirmed J1 assembly disagreement now stops the local conversation and the direct worker. The unchanged zone limitation stands. Source controls only.
+
 [Assembly before handoff](evidence/native-early-assembly-001.json) · Five conflicts previously surfaced only at file checks. The worker now holds them before preparing automatic routing. All three compatible cases remained eligible. Bundled interpreter, controlled connection check. Edition 246 is unchanged.
 
 [Conversation cancellation](evidence/native-conversation-cancellation-001.json) · Reproduced three cases where a stopped review or turn still returned a result. All three withheld after the fix. A separately reviewed draft worked. Controlled worker only, zero requests. Native installation held.

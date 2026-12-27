@@ -54,6 +54,8 @@
 
 [Early assembly comparison](evidence/native-early-assembly-001.json) · Surface established contradictions before the PCB handoff and automatic routing. Preserve valid one-sided fields and board-specific position exclusions. Run the final file comparison independently.
 
+[One selected gap](evidence/native-selected-assembly-001.json) · Check the live footprint against bound schematic inputs before offering the local command or invoking CAD. Retain independent validation.
+
 [Zone transitions](evidence/native-adjacent-crossing-001.json) · Separate different net names from same-net openings. Keep the operation and elapsed-time limits. Confirm against the unchanged board when admitted.
 
 [Via proximity](evidence/native-transition-distance-001.json) · Require an explicit comparison net, report free vias, ties and unqualified junctions. No automatic return-path verdict.

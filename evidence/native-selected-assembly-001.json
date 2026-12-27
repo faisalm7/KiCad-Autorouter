@@ -1,0 +1,42 @@
+{
+  "after": "The conversation held J1 on an unsaved BOM change. Matching input offered Finish gaps. The unmodified original design with a zone still requires the saved-project path for a single gap.",
+  "before": "A BOM conflict on the live footprint still offered Finish gaps. On a separate synthetic zone-free unit fixture, all three contradictory changes reached the intercepted CAD boundary.",
+  "controlled": {
+    "results": {
+      "bom": {
+        "conflict": "PCB and schematic assembly flags differ for J1. Only the PCB excludes it from the bill of materials. Review the symbol and footprint before saving outputs.",
+        "intercepted": 0,
+        "reason": "PCB and schematic assembly flags differ for J1. Only the PCB excludes it from the bill of materials. Review the symbol and footprint before saving outputs."
+      },
+      "dnp": {
+        "conflict": "PCB and schematic assembly flags differ for J1. Only the PCB marks it do not populate. Review the symbol and footprint before saving outputs.",
+        "intercepted": 0,
+        "reason": "PCB and schematic assembly flags differ for J1. Only the PCB marks it do not populate. Review the symbol and footprint before saving outputs."
+      },
+      "same": {
+        "conflict": "",
+        "intercepted": 1,
+        "reason": "CAD dispatch intercepted"
+      },
+      "value": {
+        "conflict": "J1 has different values (PCB \u201cUnreviewed\u201d, schematic \u201cowned_placement_dual\u201d). Check the symbol and footprint before routing. No values have changed.",
+        "intercepted": 0,
+        "reason": "J1 has different values (PCB \u201cUnreviewed\u201d, schematic \u201cowned_placement_dual\u201d). Check the symbol and footprint before routing. No values have changed."
+      }
+    },
+    "source": {
+      "owned-placement-ordinary.kicad_pcb": "e1cd7c76df8797886516c77a0f72d65e4e5019e16d182b380437ad2c15f2f212",
+      "owned-placement-ordinary.kicad_pro": "12b6713ee09ebd4345efa3fc2841c4879af6c3085b1a7c0cd3153aefdb0e9989",
+      "owned-placement-ordinary.kicad_sch": "79ed76c28d7969535966d52c89d22ab9786a2be5f97418b9f7aefda6a1e64c9c"
+    }
+  },
+  "project": "owned-placement-ordinary",
+  "saved": {
+    "owned-placement-ordinary.kicad_pcb": "3b70e68cd1ebdc81e5e747efad5a2b2f95c5946aa150f1c98922fc2abb325068",
+    "owned-placement-ordinary.kicad_pro": "12b6713ee09ebd4345efa3fc2841c4879af6c3085b1a7c0cd3153aefdb0e9989",
+    "owned-placement-ordinary.kicad_sch": "79ed76c28d7969535966d52c89d22ab9786a2be5f97418b9f7aefda6a1e64c9c"
+  },
+  "scope": "Source worker with a simulated live capture. No KiCad invocation, installed test, model or engineering delivery.",
+  "source": "c9aed4c0622aa186d83611ce178a807779441303",
+  "tests": "Bundled Python. Six focused checks including width, back corridor and unsupported geometry."
+}

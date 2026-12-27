@@ -18,6 +18,8 @@
 
 [Catch assembly differences earlier](../evidence/native-early-assembly-001.json) · Development. For supported single-sheet designs, the PCB handoff, readiness answer and automatic routing share checks for conflicting population, parts list, position and specified component fields. Resolve the named difference on the symbol or footprint. The tools leave your choices intact. Saving outputs still requires independent checks.
 
+[Finish gaps on a selected net](../evidence/native-selected-assembly-001.json) · In development. If the live board and saved schematic disagree, compare the named component in both editors before trying again. This also applies when you skip the conversation and use the direct control.
+
 [Resume after cancelling](../evidence/native-conversation-cancellation-001.json) · Development. Review a fresh draft before sending. A stopped review or preceding answer cannot authorize the next turn. If a request already left the device, cancelling does not reverse the transfer or charge.
 
 [Find changes in adjacent fill](../evidence/native-adjacent-crossing-001.json) · Development. Inspect adjacent zone fill reports different zone names, where one stops and another begins, and any intervening stretch without stored fill. Follow bends only along an unambiguous straight-segment chain. Check the actual return path separately. Controlled cases passed. Full AgentPad reads reached the limit.
