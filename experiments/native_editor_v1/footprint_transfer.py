@@ -1054,6 +1054,7 @@ def prepare(job, files, name, captured, request, cli, current, *, saved=None):
         if type(pick) is not int or not 0 <= pick < len(choices):
             raise ValueError('The requested placement alternative is unavailable. Review the first layout.')
         placement=choices[pick]
+        grouped = placement.pop("group_search", False)
         footprints=stock_instances(job/'footprints',cli,additions,placement['poses'],libraries,current)
         for ref,fp in sorted(footprints.items()):
             pose=placement['poses'][ref]
@@ -1189,7 +1190,11 @@ def prepare(job, files, name, captured, request, cli, current, *, saved=None):
     if placement:
         def point(coords):
             return f'({mm(coords[0])}, {mm(coords[1])})'
-        if len(placement['poses']) > footprint_placement.MAX_MOVABLE and len(mechanics['movable']) > 2:
+        if grouped:
+            title += ' Review the close spacing.'
+            details += ('\nNo layout fit the first grid. Copperpath tried nearby positions around the constrained parts '
+                        'and ranked a limited sample by estimated wiring span. Check routing room and assembly access.')
+        elif len(placement['poses']) > footprint_placement.MAX_MOVABLE and len(mechanics['movable']) > 2:
             title += ' Review the sampled layout.'
             details += ('\nLarger board · compared a limited set of layouts by estimated wiring span. '
                         'Other layouts may fit better. Inspect access, routing and label positions before applying.')

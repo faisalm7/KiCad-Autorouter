@@ -695,6 +695,49 @@ class GroupSearchTests(unittest.TestCase):
                     self.assertEqual(result['J'],fixed['J'])
                     self.assertEqual(score,placement._hpwl(result,nets))
 
+    def test_close_group_recovers_between_grid_rows_without_replacing_existing_layouts(self):
+        from unittest.mock import patch
+        parts = {r:fp(r) for r in ('J1','C1','R1','R2')}
+        limits = [dict(a=['C1','1'],b=[r,'1'],max_nm=1450000) for r in ('R1','R2')]
+        self.board = ['kicad_pcb']
+        self.request = dict(outline_nm=mm(0,0,20,16), clearance_nm=200000, fixed={'J1':anchor('1',3,5)},
+                            region_nm=mm(6,3,9,9), movable={r:[0] for r in ('C1','R1','R2')}, distances=limits)
+
+        def solve():
+            return placement.solve_placement(parts,self.request,board=self.board)
+        with patch.object(placement,'_coupled_placements',return_value=[]):
+            with self.assertRaisesRegex(ValueError,'No joint placement'):
+                solve()
+        rows = solve()
+        self.assertEqual(len(rows),3)
+        self.assertEqual(len({str(row['poses']) for row in rows}),3)
+        for row in rows:
+            self.assertTrue(row['group_search'])
+            self.assertEqual(row['pads_nm']['J1']['1'],mm(3,5))
+            self.assertEqual(row['distances_squared_nm2'],[1450000**2]*2)
+            x,y = row['poses']['C1']['at_nm']
+            self.assertEqual(sorted(row['poses'][r]['at_nm'] for r in ('R1','R2')),
+                             [[x,y-1450000],[x,y+1450000]])
+            self.assertTrue(7025000 <= x <= 7975000 and 5075000 <= y <= 6925000)
+        self.request['distances'] = [dict(a=d['b'],b=d['a'],max_nm=d['max_nm']) for d in limits[::-1]]
+        self.assertEqual(rows,solve())
+        self.request['distances'][0]['max_nm'] -= 1
+        with self.assertRaisesRegex(ValueError,'No joint placement'):
+            solve()
+        self.request['distances'] = limits
+        for area in ('(segment (start 5 6)(end 10 6)(width .2)(layer "B.Cu")(net "keep"))',
+                     '''(zone (layer "F.Cu") (keepout (tracks allowed) (vias allowed)
+                           (pads allowed) (copperpour allowed) (footprints not_allowed))
+                           (polygon (pts (xy 5 5.9)(xy 10 5.9)(xy 10 6.1)(xy 5 6.1))))'''):
+            self.board = ['kicad_pcb',sexpr.parse(area)]
+            with self.assertRaisesRegex(ValueError,'No joint placement'):
+                solve()
+        self.board = ['kicad_pcb']
+        for d in limits:
+            d['max_nm']=2*NM
+        with patch.object(placement,'_coupled_placements',side_effect=AssertionError):
+            self.assertEqual(len(solve()),3)
+
     def test_full_request_with_three_movers_preserves_anchor_and_all_pair_limits(self):
         parts = {r:fp(r) for r in ('J1','C1','C2','C3')}
         request = dict(outline_nm=mm(0,0,20,16), region_nm=mm(6,3,11,9), clearance_nm=200000,

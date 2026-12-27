@@ -460,14 +460,18 @@ class Transfer(unittest.TestCase):
                 ('"GND"', '"WRONG"', 'PCB WRONG → schematic GND'),
                 ('(path "/aa")', '(path "/other")', 'Different symbol link · R1'),
                 ('(pad "2"', '(pad "8"', 'R1 pin 2: PCB pad missing'),
-                ('(pad "2"', '(pad "1"', 'could not be verified'),
-                ('(net "GND")', '(net "X" "GND")', 'could not be verified'),
-                ('(version 20260206)', '', 'could not be verified')):
+                ('(pad "2"', '(pad "1"', None),
+                ('(net "GND")', '(net "X" "GND")', None),
+                ('(version 20260206)', '', None)):
             with self.subTest(new=new):
                 result, details, differs = compare(board.replace(old, new))
-                self.assertEqual(differs, expected != 'could not be verified')
+                self.assertEqual(differs, expected is not None)
                 self.assertNotIn('assignments match', result)
-                self.assertIn(expected, details)
+                if expected is None:
+                    self.assertEqual(result, schematic._FULL_COMPARISON_HELD)
+                    self.assertIn('footprint links and pad numbers', details)
+                else:
+                    self.assertIn(expected, details)
 
     def test_compare_physical_groups_without_assuming_copper_or_approval(self):
         board = BOARD.replace('(uuid "11")', '(uuid "11") (path "/aa")').replace(

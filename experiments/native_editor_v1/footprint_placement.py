@@ -824,8 +824,56 @@ def _fits_exact_budget(options, distances, nets):
     return (work if len(sizes)>2 else leaves*cost) <= SEARCH_BUDGET
 
 
+def _coupled_placements(domains, baseline, distances, gap, project, fits, budget):
+    """Try off-grid neighbours only after the ordinary grid missed every layout.
+
+    Grow from the most connected movable package. Project each neighbour
+    against actual earlier poses, never the union of independently expanded
+    domains. A failed prefix consumes budget just like a successful one.
+    """
+    adjacent = {ref:set() for ref in domains}
+    for (a,_),(b,_),_ in distances:
+        if a != b and a in domains and b in domains:
+            adjacent[a].add(b)
+            adjacent[b].add(a)
+    if not any(adjacent.values()):
+        return
+    order = []
+    while len(order)<len(domains):
+        def priority(ref):
+            return (-len(adjacent[ref].intersection(order)), -len(adjacent[ref]), len(domains[ref]), ref)
+        order.append(min(domains.keys()-set(order), key=priority))
+
+    placed = baseline.copy()
+    def extend(depth):
+        nonlocal budget
+        ref = order[depth]
+        # Ordinary independent packages retain their prechecked poses.
+        # When attached, only try alignments against moving neighbours.
+        parents = {r:placed[r] for r in order[:depth] if r in adjacent[ref]}
+        choices = project(ref, parents) if parents else domains[ref]
+        for choice in choices:
+            if not budget:
+                return
+            budget -= 1
+            if any(not _separated(placed[r].box,choice.box,gap) for r in order[:depth]):
+                continue
+            placed[ref] = choice
+            if _distance_ok(placed, distances) and (not parents or fits(choice)):
+                if depth+1 == len(order):
+                    yield placed.copy()
+                elif budget:
+                    yield from extend(depth+1)
+            del placed[ref]
+            if not budget:
+                return
+
+    if budget:
+        yield from extend(0)
+
+
 def _joint_choices(moving, options, baseline, distances, gap, nets, limit, *, sampled=False,
-                   pair_recovery=None):
+                   pair_recovery=None, group_recovery=None):
     """Use an admissible HPWL bound. Larger first boards retain a bounded frontier.
 
     Each free pad can range inside its own coordinate box. For each axis the
@@ -964,6 +1012,14 @@ def _joint_choices(moving, options, baseline, distances, gap, nets, limit, *, sa
             del placed[ref]
 
     visit(0)
+    if not best and group_recovery:
+        # A projected pose is outside the original reach boxes. Score
+        # complete solutions directly, never reuse grid bounds for them.
+        from heapq import nsmallest
+        def rank(layout):
+            return _hpwl(layout,nets), tuple(layout[r].pose for r in moving)
+        trials = group_recovery(domains, remaining, cost)
+        best = nsmallest(limit, ((rank(row),row) for row in trials), key=lambda item:item[0])
     return best
 
 
@@ -1138,8 +1194,27 @@ def solve_placement(footprints, mechanics, *, board, limit=3):
             if _distance_ok(dict(zip(moving, pair)), coupled) and fits(pair[i]):
                 yield pair
 
+    group_search = False
+    def recover_group(domains, remaining, cost):
+        nonlocal group_search
+        group_search = True
+        # Input order must not decide which branches get the spare budget.
+        links = sorted((min(a,b),max(a,b),sq) for a,b,sq in distances if a[0]!=b[0])
+        def project(ref, parents):
+            return _fixed_pad_proposals(ref, parents, links, shapes[ref], mechanics['movable'][ref],
+                                        region, outline, gap)
+        # Reserve for up to four sides per permitted rotation per constraint,
+        # the full static obstacle list and every attempted prefix. Use only
+        # spare work after a completed grid search. Never retry exhaustion.
+        obstacles = len(copper) + sum(len(ring) for _,ring in keepouts)
+        if material is not None:
+            obstacles += len(material.edges)
+        units = cost + len(all_parts) + obstacles + 16*len(distances)
+        return _coupled_placements(domains, baseline, distances, gap, project, fits,
+                                   min(2048, remaining // units))
+
     best = _joint_choices(moving, options, baseline, distances, gap, active_nets, limit,
-                          sampled=sampled, pair_recovery=recover_pair)
+                          sampled=sampled, pair_recovery=recover_pair, group_recovery=recover_group)
     if not best:
         detail = ('\nReview the movement region, orientations and these pad-centre limits:\n'
                   + '\n'.join(_distance_label(*row) for row in distances)) if distances else ''
@@ -1157,4 +1232,6 @@ def solve_placement(footprints, mechanics, *, board, limit=3):
             distances_squared_nm2=[_measure(placed, a, b) for a, b, _ in distances],
             wirelength_nm=constant + score,
         ))
+        if group_search:
+            result[-1]["group_search"] = True
     return result
