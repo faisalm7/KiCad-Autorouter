@@ -1,5 +1,7 @@
 # Current state
 
+[Saved schematic pin review](evidence/native-pin-erc-review-001.json) · Matched 394 of 398 pin compatibility warnings to unspecified declarations in a 14-sheet replay. The focused EN question found two direct reports. All 540 warnings and four disabled checks remain. Native execution held by resources.
+
 [One net among 18](evidence/native-front-net-inventory-001.json) · The source planner offered one new 28 mm front track with 16 existing tracks locked and the unrelated opening left in place. Native checks held by host resources. Larger boards with pours still exceed the current scope.
 
 [Conditional address](evidence/native-monitor-straps-001.json) · Checking either of the two address links gives 0x40 if both are intact and the part and wiring match. No address was inferred on the three unrelated jumpers. Source replay only. The installed edition and its open draft remain unchanged.

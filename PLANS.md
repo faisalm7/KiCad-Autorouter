@@ -8,6 +8,8 @@ The checked indicator repair and full preview framing passed. The first sensor s
 
 ## Active engineering priorities
 
+Validate the [pin-level ERC guide](evidence/native-pin-erc-review-001.json) on a fresh BenchPod export and in the saved sheet chooser. Require both enable pin findings and navigation back to the full check. Keep ambiguous net names out of inferred paths.
+
 Check [one front net among 18](evidence/native-front-net-inventory-001.json) against KiCad. Require 2 → 1 opens, unchanged /LANE16 and all locked lanes, then check explicit approval, Undo and cancellation in the updated editor.
 
 Confirm the [conditional strap answer](evidence/native-monitor-straps-001.json) in the native selected-net display after installation. Require both links, the condition and original net identity. Retain independent routing and editor checks below.

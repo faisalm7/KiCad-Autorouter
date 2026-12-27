@@ -1,0 +1,41 @@
+{
+  "answers": {
+    "Check ERC": {
+      "bytes": 3106,
+      "guide": "Review unspecified pin types",
+      "seconds": 0.8862760839983821
+    },
+    "Check ERC J7.1": {
+      "bytes": 4671,
+      "guide": "J7.1 \u00b7 directly named in one active finding",
+      "seconds": 0.9619013750052545
+    },
+    "Check ERC U52": {
+      "bytes": 3016,
+      "guide": "Review unspecified pin types",
+      "seconds": 0.7679925829870626
+    },
+    "Check ERC U52.4": {
+      "bytes": 2633,
+      "guide": "No active pin item isolated. Retained symbol findings.",
+      "seconds": 0.7911734170047566
+    },
+    "Which findings mention U52 pin 3?": {
+      "bytes": 3021,
+      "guide": "U52.3 \u00b7 directly named in 2 active findings",
+      "seconds": 0.8759926249913406
+    }
+  },
+  "commit": "4d2f28c68b7fd6faf544bd8e5dc93c32ab9c4971",
+  "controls": "Checked missing or duplicate identity, wrong page in a repeated drawing, exclusions, no-connect and stale state. First duplicate-ID fixture had malformed structure, corrected to a second object. Guide cannot remove raw groups or disabled checks.",
+  "limits": "Exact recorded items and sheet occurrences. No changes, assumed fitting, resolved multiunit or blanket inference from repeated names. Printed times are replay times, excluding export, native UI or engineer review.",
+  "observations": "0 errors, 540 warnings, 0 exclusions and 4 disabled checks. Of 398 pin compatibility findings, 394 have at least one directly verified unspecified type. Other locations and ambiguous group names confer no permission to infer a connection. No new model calls.",
+  "pins": {
+    "erc": "8189b940aa6d35a20faee93cd63a2b9fdcb9a398272f5efe966f4e0015d072c7",
+    "net": "a0130ec1882d33ca5bb2681336df7f484242ea18d253c64c09b05656e60c9d1d",
+    "scope": "dc2264dda2aca5cd5c7d77fb312a2dbbc3d12aefdac55f39850ec6405eeb055e",
+    "worker": "d80d8c7bfea8d28d46be4df4fda8b847fc3355e2f1ed921d118856d0d49f6d26"
+  },
+  "source": "BenchPod a2f87392. Matched root project and all 14 saved schematic files. Excluded one earlier staged tree where memory.kicad_sch differed by one byte.",
+  "stage": "Development replay of retained KiCad reports through check_hierarchy with stock execution and tool identity substituted. No installed or new checker pass."
+}

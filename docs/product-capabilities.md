@@ -1,5 +1,7 @@
 # Copperpath from design brief to delivery
 
+[Which findings mention this pin?](../evidence/native-pin-erc-review-001.json) · In development. In Map sheet signals, run Check ERC. Use a suggested reference and number, such as “Check ERC U52.3”. Look for the sheet, pin type and other items in the same finding. Verify electrical types against the part data sheet before editing a library. Other findings for that symbol remain below.
+
 [One front net on a populated board](../evidence/native-front-net-inventory-001.json) · Development. Select a pad and choose Auto-route → Selected net on the front. This limits the search to that net even when more than 16 nets have multiple copper items. All items still count toward the board limits. No new vias, pours or change to other nets.
 
 [Check an address strap](../evidence/native-monitor-straps-001.json) · In development. Select a jumper pad and inspect the net. For a PCB marked with the reviewed TI INA228AIDGSR mapping, two intact two-pad bridges can explain the seven-bit address. Verify the part and links before using that address. Cutting a link requires a fresh electrical review.
