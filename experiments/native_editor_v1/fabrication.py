@@ -385,13 +385,29 @@ def check_project_footprint_findings(result):
 
 def _power_pin_targets(erc, counts, sheet_name, sheet_bytes, *, read_only_sheet=False):
     """Bind each active stock power-input error to its unique pin and placed root instance."""
+    return _bind_power_pins(erc, counts, sheet_name, sheet_bytes, read_only_sheet=read_only_sheet,
+                            require_all_errors=True)
+
+
+def diagnostic_power_pins(erc, counts, sheet_name, sheet_bytes):
+    """Optional location hints only. Never supply these to handoff or manufacturing."""
+    if ambiguous_power_names(erc):
+        return []
+    return _bind_power_pins(erc, counts, sheet_name, sheet_bytes, read_only_sheet=True,
+                            require_all_errors=False)
+
+
+def _bind_power_pins(erc, counts, sheet_name, sheet_bytes, *, read_only_sheet, require_all_errors):
     if (counts['exclusion'] or not 1 <= counts['error'] <= (12 if read_only_sheet else 2) or len(erc['sheets']) != 1
             or erc['source'] != sheet_name or not sheet_name.isprintable() or len(sheet_name) > 64):
         return []
     sheet = erc['sheets'][0]
     active = [row for row in sheet['violations'] if row['severity'] == 'error' and not row.get('excluded')]
-    if (sheet['path'] != '/' or len(active) != counts['error']
-            or any(row['type'] != 'power_pin_not_driven' or len(row['items']) != 1 for row in active)):
+    if sheet['path'] != '/' or len(active) != counts['error']:
+        return []
+    power = [row for row in active if row['type'] == 'power_pin_not_driven']
+    if (not power or (require_all_errors and len(power) != len(active))
+            or any(len(row['items']) != 1 for row in power)):
         return []
     try:
         tree = sexpr.parse(sheet_bytes.decode())
@@ -401,7 +417,7 @@ def _power_pin_targets(erc, counts, sheet_name, sheet_bytes, *, read_only_sheet=
             return []
         placed = [(flat._properties(sym), sym) for sym in sexpr.children(tree, 'symbol')]
         targets = {}
-        for row in active:
+        for row in power:
             item, = row['items']
             # Old sheets may carry a hidden power-symbol pin. Match only for
             # open-sheet diagnosis, never grant this spelling change authority.
@@ -429,7 +445,7 @@ def _power_pin_targets(erc, counts, sheet_name, sheet_bytes, *, read_only_sheet=
             targets[ref, number] = dict(reference=ref, number=number, symbol_uuid=symbol_uuid, pin_uuid=item['uuid'],
                                         value=value if re.fullmatch(r'[A-Za-z0-9_./+-]{1,24}', value) else '',
                                         lib_id=lib_id if re.fullmatch(r'[A-Za-z0-9_.+-]{1,64}:[A-Za-z0-9_.+-]{1,96}', lib_id) else '')
-        if len(targets) != len(active):
+        if len(targets) != len(power):
             return []
     except (ValueError, KeyError, IndexError, TypeError, AttributeError, RecursionError):
         return []

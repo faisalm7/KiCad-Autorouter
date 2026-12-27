@@ -363,6 +363,22 @@ def power_sheet_report(name, markings=('GND', 'VDD')):
 
 
 class ElectricalRuleRefusals(unittest.TestCase):
+    def test_mixed_erc_navigation_never_supplies_release_targets(self):
+        report = deepcopy(self.report)
+        errors = report['sheets'][0]['violations']
+        errors.insert(0, dict(errors[0], type='pin_not_connected', description='Separate fault', items=[]))
+        counts, display = fabrication.schematic.describe_erc(report)
+        args = report, counts, self.name, self.sheet
+        self.assertEqual([p['pin_uuid'] for p in fabrication.diagnostic_power_pins(*args)], self.pins)
+        self.assertEqual((counts, display), fabrication.schematic.describe_erc(report))
+        self.assertFalse(fabrication._power_pin_targets(*args))
+        self.assertFalse(fabrication._power_pin_targets(*args, read_only_sheet=True))
+        self.assertFalse(fabrication.diagnostic_power_pins(report, dict(counts, error=2), self.name, self.sheet))
+        altered = dict(report, ignored_checks=[dict(key='multiple_net_names', description='Disabled')])
+        self.assertFalse(fabrication.diagnostic_power_pins(altered, *args[1:]))
+        errors[1]['items'][0]['uuid'] = self.pins[1]
+        self.assertFalse(fabrication.diagnostic_power_pins(*args))
+
     def test_mixed_supply_anchors_preserve_device_value_and_net_identity(self):
         from autorouter import sexpr
         sheet, report, _ = power_sheet_report(self.name, ('GND','VDD'))
@@ -387,6 +403,20 @@ class ElectricalRuleRefusals(unittest.TestCase):
         self.assertFalse(links)
         self.assertIn('GND · reported at #PWR01.1 · exported pins D2.2',result())
         self.assertIn('/rect · reported at U4.1 · exported pins D2.1, U4.1',result())
+        # A common return can outgrow the text excerpt. Preserve every member
+        # for focused questions, and reject invalid pins even beyond the excerpt.
+        extra = {f'R{i}':dict(pads={'2':dict(net='GND',type='passive')}) for i in range(20)}
+        parts.update(extra)
+        kinds.update(dict.fromkeys(extra, 'Device:R'))
+        links = {}
+        note = result(links=links)
+        self.assertIn('and 5 more', note)
+        self.assertIn('/rect · reported at U4.1', note)
+        self.assertEqual(len(links[self.pins[0]][1]), 21)
+        parts['R9']['pads']['2']['type'] = 'power_out'
+        self.assertFalse(result())
+        for key in extra:
+            del parts[key], kinds[key]
         self.assertNotIn('Part123',result())
         self.assertFalse(result(sheet.replace(b'(power)',b'(power local)')))
         self.assertFalse(result(sheet.replace(b'(name "GND")',b'(name "VEE")')))

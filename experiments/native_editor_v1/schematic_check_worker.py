@@ -737,9 +737,17 @@ def _supply_findings(sheet, root, targets, parts, kinds, *, links=None):
                     members.append(f'{ref}.{number}')
                     contacts.append((ref,number))
             matched[anchor] = (net,contacts)
-            if not 1 <= len(members) <= 16:
+            if not members:
                 return ''
-            lines.append(f'{net} · reported at {anchor} · exported pins ' + ', '.join(members))
+            # Keep every verified member for focused lookups. Only the text
+            # excerpt is bounded, so a large return cannot hide the other rails.
+            shown = members[:16]
+            while shown and len(', '.join(shown)) > 140:
+                shown.pop()
+            if not shown:
+                return ''
+            suffix = f' and {len(members)-len(shown)} more' if len(shown) < len(members) else ''
+            lines.append(f'{net} · reported at {anchor} · exported pins ' + ', '.join(shown) + suffix)
             for note, checks in component_review.supply_branches(net, parts, kinds):
                 lines.append(note)
                 if checks[-1] not in lines:
@@ -753,6 +761,39 @@ def _supply_findings(sheet, root, targets, parts, kinds, *, links=None):
                 + '\nConfirm the source and wiring. A power flag declares drive to KiCad but cannot supply power.')
     except (ValueError, IndexError, KeyError, TypeError, AttributeError):
         return ''
+
+
+def _power_notes(sheet, root, targets, parts, kinds, counts, sections, links, locations, *, drawing=False):
+    """Keep the complete report and primary fault separate from optional rail navigation."""
+    from . import native_intent
+    by_pin = {}
+    note = _supply_findings(sheet, root, targets, parts, kinds, links=by_pin)
+    if not note:
+        return
+    if links is not None:
+        links.update(by_pin)
+    others = counts['error'] - len(targets)
+    if others:
+        remaining = 'one other error' if others == 1 else f'{others} other errors'
+        note = f'Supply findings only · {remaining} in the full ERC report.\n' + note
+        if locations is not None and not locations:
+            # A virtual power symbol can flag a whole net. Offer a physical
+            # input on it without pretending KiCad reported that input.
+            for row in targets:
+                _, contacts = by_pin[row['pin_uuid']]
+                anchor = row['reference'], row['number']
+                loads = [p for p in contacts if parts[p[0]]['pads'][p[1]]['type'] == 'power_in']
+                if anchor in loads:
+                    locations.append(anchor)
+                elif len(loads) == 1:
+                    locations.extend(loads)
+            if len(locations) > native_intent.RESISTOR_PEER_CHOICE_LIMIT:
+                locations.clear()
+            elif locations:
+                note += '\nPower inputs on the reported nets · ' + ', '.join(f'{r}.{n}' for r,n in locations)
+    if drawing:
+        note = 'Drawing only · footprint mapping and PCB connections unchecked.\n' + note
+    sections.append(note)
 
 
 def _supply_answer(focus, parts, kinds, targets, *, drawing=False, terminals=None):
@@ -1104,7 +1145,7 @@ def _sheet_connections(sheet, captured, netlist, erc, counts, board_bytes, focus
     unsupported = 'Physical supply pins could not be matched independently.'
     supplies = bool(focus and focus[1] == 'supplies')
     overview_read = not (focus or pair or load or drivers)
-    targets = (fabrication._power_pin_targets(erc, counts, sheet.name, captured, read_only_sheet=True)
+    targets = (fabrication.diagnostic_power_pins(erc, counts, sheet.name, captured)
                if supplies or overview_read else None)
     drawing = None
     try:
@@ -1160,9 +1201,8 @@ def _sheet_connections(sheet, captured, netlist, erc, counts, board_bytes, focus
                 signal_links._index(sheet, netlist, instances, drawing=True, drawing_contacts=contacts)
                 kinds = {r:c['library'] for r,c in contacts.items()}
                 if targets and section_notes is not None:
-                    links = _supply_findings(sheet, tree, targets, contacts, kinds, links=supply_links)
-                    if links:
-                        section_notes.append('Drawing only · footprint mapping and PCB connections unchecked.\n' + links)
+                    _power_notes(sheet, tree, targets, contacts, kinds, counts, section_notes, supply_links,
+                                 terminals if overview_read else None, drawing=True)
                 if not focus:
                     return '', unsupported, _saved_pad_review(board_bytes, {})[:2], answer
                 if supplies:
@@ -1279,12 +1319,13 @@ def _sheet_connections(sheet, captured, netlist, erc, counts, board_bytes, focus
         paths = _supply_paths(parts, physical, libraries, check_peers=supplies or bool(targets))
         kinds = {r:p['lib_id'] for r,p in physical.items() if not p['alias']}
         if targets and section_notes is not None and not markers:
-            links = _supply_findings(sheet, closure[0][sheet.name], targets, parts, kinds,
-                                     links=supply_links)
-            if links:
-                section_notes.append(links)
+            _power_notes(sheet, closure[0][sheet.name], targets, parts, kinds, counts, section_notes,
+                         supply_links, terminals if overview_read else None)
         if supplies:
             answer = _supply_answer(focus, parts, kinds, targets, terminals=terminals)
+        if targets and len(targets) != counts['error']:
+            # A mixed report cannot authorize connector-specific repair advice.
+            return brief_note, paths, board, answer
         if targets is None:
             targets = fabrication._power_pin_targets(erc, counts, sheet.name, captured, read_only_sheet=True)
         contacts = []
@@ -1508,13 +1549,14 @@ def sheet_diagnosis(sheet, captured, netlist, raw_erc, board_bytes=None, *, focu
         if len(details.encode()) > 24000:
             raise ValueError('Open the Electrical Rules Checker for the full report. Too many findings for the pane.')
         return dict(summary=summary+'\n'+finding['summary'],details=details)
-    assignment_notes, sections = [], []
+    assignment_notes, sections, supply_links = [], [], {}
     setting = _setting_query(focus)
     startup = focus and focus[1]=='startup'
     application = setting or startup
     terminals = [] if locate and not (application or load) else None
     advice, inventory, (board, comparison), (pin, peers) = _sheet_connections(
-        sheet, captured, netlist, erc, counts, board_bytes, None if application else focus, assignment_notes, sections, pair, load, drivers, terminals)
+        sheet, captured, netlist, erc, counts, board_bytes, None if application else focus, assignment_notes,
+        sections, pair, load, drivers, terminals, supply_links=supply_links)
     if board_bytes is None and not (focus or pair or load or drivers):
         board = 'No saved PCB in this check. Pad assignments were not compared.'
     if not advice:
@@ -1574,6 +1616,11 @@ def sheet_diagnosis(sheet, captured, netlist, raw_erc, board_bytes=None, *, focu
             board = 'Full PCB comparison unavailable. Choose Show findings for pin checks.'
     if len(details.encode()) <= 24000 and any(row.startswith('Unloaded DC estimate') for row in sections if row):
         pin += '\nChoose Show findings for an unloaded DC estimate and its assumptions.'
+    if 0 < len(supply_links) < counts['error'] and not (application or conflict):
+        if len(details.encode()) <= 24000:
+            advice += '\nShow findings to trace ' + _count(len(supply_links), 'undriven power input') + ' to the affected nets.'
+        elif not (pin or focus):
+            terminals = None  # The explanation for these optional pin locations will not fit.
     if len(details.encode()) > 24000 and sections:
         details = explain(assignment_notes)
     if len(details.encode()) > 24000 and assignment_notes:
