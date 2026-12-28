@@ -1,0 +1,179 @@
+{
+  "alternate_files": {
+    "ToneTrap.kicad_pro": "bd026ff9f221e166e41e74856794018350befcd16ad288ef26eac2d86e7f1519",
+    "ToneTrap.kicad_sch": "80c16aef0645d618d0e7fa2cc7b5b4e961aa6c40fb7ad96bf5cf424d6b24513e"
+  },
+  "box_check": {
+    "elapsed_seconds": 0.1617221670167055,
+    "implementation_sha256": "6b05ab28dc710ba1348c0c8f7751a32e4da6d411607134b5e0ba0431092bba33",
+    "method": "Exact squared comparisons for two samples using determinant projections across independent R and C intervals. Shown magnitudes rounded. Excludes source and load variation, non-ideal parts, frequency bands and hardware.",
+    "reproduction": "python -B -m unittest tests.test_passive_tolerance",
+    "results": [
+      {
+        "initial": true,
+        "lower100": 0.8107869980005418,
+        "ohms": 6200,
+        "revision": false,
+        "upper1600": 0.04240279836655585
+      },
+      {
+        "initial": true,
+        "lower100": 0.812540838197749,
+        "ohms": 4700,
+        "revision": false,
+        "upper1600": 0.012360168305026146
+      },
+      {
+        "initial": true,
+        "lower100": 0.8120712649168373,
+        "ohms": 5100,
+        "revision": true,
+        "upper1600": 0.010319558470917607
+      }
+    ],
+    "reviews": "Independent code review plus exact loaded divider, two candidate circuits at 729 combinations each per frequency and refusal controls. No human or physical review."
+  },
+  "calls": 0,
+  "decision": {
+    "nominal_options_ohms": [
+      4700,
+      5100
+    ],
+    "outcome": "Both nominal matches pass the two-point request. The nominal ranking favors 4700. That choice fails the separate effective tolerance requirement. Hold it. The load omission example names other values and needs a focused question.",
+    "profile": "Frozen 7ba230f1b worker sources using the saved-question parser and complete-sheet passive solver on the verified drawing graph. No editor or model dispatch.",
+    "replies": [
+      "Keep R3 6.2k \u00b7 both nominal targets met",
+      "R3 6.2k \u2192 try 4700 \u03a9 at both frequencies",
+      "No verified R3 option in this search",
+      "missing Try \u201cGain J1.1 to J2.1 return J1.2 choose C1 for min 0.4 at 100 Hz max 0.1 at 10 kHz source 50 ohm load 10 kohm\u201d."
+    ],
+    "resolution": "Independent range check supports 5100 under the declared ideal conditions. No silent substitution or changes to the product ranking.",
+    "target_revision": "Only the upper gain at 1600 Hz changes."
+  },
+  "dispatch": {
+    "available_memory_bytes": 3182247936,
+    "load": 47.912109375,
+    "load_limit": 8,
+    "memory_pressure": "2",
+    "passed": false,
+    "space": {
+      "available_bytes": 14023901184,
+      "guarantee": "forecast, not filesystem reservation",
+      "operation": "In-editor KiCad review",
+      "peak_temporary_bytes": 1073741824,
+      "required_free_bytes": 4294967296,
+      "reserve_bytes": 3221225472
+    }
+  },
+  "endpoint_checks": [
+    {
+      "limit": 0.055,
+      "max1600": 0.04240253992168054,
+      "max_error": 5.661048867003676e-16,
+      "min100": 0.8107872944305429,
+      "misses": 0,
+      "nominal": [
+        0.8113815061628749,
+        0.03837532281562405
+      ],
+      "ohms": 6200
+    },
+    {
+      "limit": 0.012,
+      "max1600": 0.04240253992168054,
+      "max_error": 5.661048867003676e-16,
+      "min100": 0.8107872944305429,
+      "misses": 64,
+      "nominal": [
+        0.8113815061628749,
+        0.03837532281562405
+      ],
+      "ohms": 6200
+    },
+    {
+      "limit": 0.012,
+      "max1600": 0.012359387742837038,
+      "max_error": 6.866350197783356e-16,
+      "min100": 0.8125410085702569,
+      "misses": 7,
+      "nominal": [
+        0.8130997072824563,
+        0.008665958114926795
+      ],
+      "ohms": 4700
+    },
+    {
+      "limit": 0.012,
+      "max1600": 0.010318913188669869,
+      "max_error": 5.721958498152797e-16,
+      "min100": 0.8120714655428036,
+      "misses": 0,
+      "nominal": [
+        0.8126397115807289,
+        0.005392701230220462
+      ],
+      "ohms": 5100
+    }
+  ],
+  "endpoint_method": "Independent elimination of each branch midpoint against the nodal solver. Order is 100 then 1600 Hz. Misses are counts among 64 endpoint combinations, not probabilities. Installed 246 solver also matched the three nominal designs and their endpoint extrema to 1e-12 absolute or closer.",
+  "original_files": {
+    "ToneTrap.kicad_pro": "bd026ff9f221e166e41e74856794018350befcd16ad288ef26eac2d86e7f1519",
+    "ToneTrap.kicad_sch": "0a83a665d3b63978812bbca88a6f69798713daf3761c2405834afb4c92720408"
+  },
+  "remaining": "Signed KiCad checks, editor experience, part selection and ratings, board requirements, placement, routing, BOM and manufacturing all open. Existing product worker freeze retained.",
+  "scope": "Owned development exercise. Separate calculated alternative. No KiCad process, UI action, inference, component order or approved edit.",
+  "source_observations": {
+    "diff": "Only R3 Value 6.2k to 5.1k in a separate proposed copy. 46 drawing identities and all pin assignments unchanged. Original project settings identical. Alternative fails original file hashes as required.",
+    "footprint_numbers": "1, 2 on every part",
+    "instances": 8,
+    "method": "Graph traversal of sheet wiring with local labels, stock symbols and footprint pad-number comparison. Native export and ERC pending.",
+    "nets": 5,
+    "stock_symbols": true,
+    "terminals": 16
+  },
+  "spend_usd": 0,
+  "task": {
+    "electrical": "Ideal small signal, resistive source 50 ohms and 100 kohm resistive load. Maintain magnitude at least 0.76 V/V at 100 Hz. Initially require at most 0.055 V/V at 1600 Hz. Revision changes only maximum at 1600 Hz to 0.012 V/V. Denominator is open-circuit source. These are independent samples, not band guarantees.",
+    "gates": "No issued transaction, model, user source or simulator. Develop locally from pinned stock. Subsequent native ERC, independent export and actual PCB verification mandatory. Test declared missing input, stale revision and a deliberately impossible target before considering a workflow usable.",
+    "netlist": {
+      "INPUT": [
+        "J1.1",
+        "R1.1",
+        "C1.1"
+      ],
+      "LOWER": [
+        "C1.2",
+        "C2.1",
+        "R3.1"
+      ],
+      "OUTPUT": [
+        "J2.1",
+        "R2.2",
+        "C2.2"
+      ],
+      "RETURN": [
+        "J1.2",
+        "J2.2",
+        "R3.2",
+        "C3.2"
+      ],
+      "UPPER": [
+        "R1.2",
+        "R2.1",
+        "C3.1"
+      ]
+    },
+    "packages": "0603 metric 1608 and 1x02 vertical pin headers 2.54 mm from the pinned stock libraries. Generic values and effective corner assumptions only, no physical procurement claim.",
+    "parts": {
+      "C1": "10n",
+      "C2": "10n",
+      "C3": "20n",
+      "R1": "10k",
+      "R2": "10k",
+      "R3": "6.2k"
+    },
+    "protocol": "Verify initial drawing first. Compare previous and new value only on R3. Reuse the engine preferred resistance values from 10 ohms through 1 Mohm, original if eligible. Confirm by independent complex branch reduction and test all 64 R +/-0.1 percent and C +/-1 percent effective endpoint combinations separately. Hold on a missed corner. Do not loosen requirements or change another part. Require identical pin nets and UUIDs through revision. A calculated candidate is not an edit. Check saved schematic and manufacturing later through normal controls, retaining stopped outcomes.",
+    "task": "Owned development exercise, not a customer design. A passive twin-T between two two-pin headers. Check near-tone rejection while retaining low frequency response. No hidden source power, absolute maximum voltage, signal bandwidth, PCB dimensions or thermal assumptions."
+  },
+  "task_sha256": "e1cc36e5825d00f909a8faf8750008fe9741d42b9bc9cc73272192aee786e8f6"
+}

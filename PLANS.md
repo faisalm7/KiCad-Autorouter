@@ -16,6 +16,8 @@ The checked indicator repair and full preview framing passed. The first sensor s
 
 Keep the original full brief-to-manufacturing objective active across checkpoints. The checks below are retained acceptance cases grouped for the next applicable build. Run them where behavior or risk changed. The hosted pilots are historical and confer no new spending permission.
 
+**Next design after the editor checks.** Carry the [two-path filter revision](evidence/native-notch-revision-001.json) through native netlist and ERC checks. Show the nominal suggestion's missed tolerances beside the bounded alternative. Ask for the missing load directly. Require approval before changing R3 and recheck the exact component, pin map, board and assembly outputs. Keep the standalone calculation out of the frozen editor update.
+
 ### Queued verification
 
 [Keep a checked surface preview](evidence/native-surface-copy-001.json) · Start with the four-layer inner return plane. Require safe refusal after a changed report or selection, folder cancellation, no overwrite and an independently checked new project. Verify all original copper, plot settings, title block, schematic, native Undo history and visible findings. Do not apply to the source.

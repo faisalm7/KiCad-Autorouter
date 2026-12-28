@@ -1,0 +1,126 @@
+"""Independent, fixed-frequency check of an ideal RC replacement on a small resolved network.
+
+The product's nominal AC solver supplies candidates. This check cannot authorize
+an edit. All resistances, effective capacitances and tolerances must be supplied.
+The bounds cover the entire component box at one frequency, never a frequency band.
+"""
+from fractions import Fraction
+from functools import lru_cache
+from itertools import product
+from math import lcm
+
+
+def _det(matrix):
+    """Small exact determinant of Gaussian integers by expansion along each row."""
+    @lru_cache(None)
+    def minor(columns):
+        if not columns:
+            return 1, 0
+        row = matrix[len(matrix) - len(columns)]
+        a = b = 0
+        for i, col in enumerate(columns):
+            x, y = row[col]
+            if x or y:
+                r, s = minor(columns[:i] + columns[i+1:])
+                sign = -1 if i % 2 else 1
+                a += sign * (x*r - y*s)
+                b += sign * (x*s + y*r)
+        return a, b
+
+    result = minor(tuple(range(len(matrix))))
+    minor.cache_clear()
+    return result
+
+
+def _dot(a, b):
+    return a[0]*b[0] + a[1]*b[1]
+
+
+def _positive(x):
+    if (type(x) not in (int, Fraction) or max(x.numerator.bit_length(), x.denominator.bit_length()) > 64
+            or not 0 < x <= 10**12):
+        raise ValueError('Supply positive exact values in ohms, farads and hertz.')
+    return Fraction(x)
+
+
+def squared_bounds(edges, drive, output, common, source, load, hz):
+    """Return conservative squared V/V bounds for a 1 V open-circuit source.
+
+    Each edge is (node, node, R or C, SI value, effective tolerance ppm).
+    Source and load are fixed resistances. Parallel branches are independent.
+    Flip each resistor interval to conductance. Enclose each capacitor's
+    susceptance independently, including pi rounding. Each contribution to
+    the nodal matrix has rank at most one, even after replacing the output column by
+    the excitation. Thus each determinant is affine in each edge separately.
+    Numerator N and denominator D at any interior point are convex sums of
+    their complex vertex values with *the same* interpolation weights.
+
+    With a fixed unit vector u and positive projections D_i.u, the triangle
+    inequality gives |sum N| <= max_i(|N_i| / (D_i.u)) * |sum D| for
+    weighted sums. Reverse roles for the lower bound. All computations use
+    integers or rational numbers. Refuse a denominator box crossing the
+    chosen projection plane. A zero lower bound makes no positive claim.
+    """
+    def valid(node):
+        return type(node) is str and 0 < len(node) <= 1024 and node.isprintable() and node == node.strip()
+
+    if (type(edges) not in (list, tuple) or not 1 <= len(edges) <= 8
+            or not all(valid(p) for p in (drive, output, common)) or len({drive, output, common}) != 3):
+        raise ValueError('Use distinct ports and up to eight fitted RC parts.')
+    if any(type(e) not in (list, tuple) or len(e) != 5 or not valid(e[0]) or not valid(e[1])
+           or type(e[2]) is not str for e in edges):
+        raise ValueError('Supply two named nodes, kind, value and tolerance for every part.')
+    hz, source, load = map(_positive, (hz, source, load))
+    nodes = {n for a, b, *_ in edges for n in (a, b)}
+    if not {drive, output, common} <= nodes or len(nodes) > 7:
+        raise ValueError('Use connected ports and at most seven nodes including return.')
+    order = {n: i for i, n in enumerate(sorted(nodes - {common}))}
+    reaches = {common}
+    choices = []
+    pi_lo = Fraction(3141592653589793, 10**15)
+    pi_hi = pi_lo + Fraction(1, 10**15)
+    for a, b, kind, value, ppm in edges:
+        if a == b or kind not in ('R', 'C') or type(ppm) is not int or not 0 <= ppm < 10**6:
+            raise ValueError('Check RC identities, endpoints and explicit tolerance in ppm.')
+        value, spread = _positive(value), Fraction(ppm, 10**6)
+        lo, hi = value*(1-spread), value*(1+spread)
+        pair = (1/hi, 1/lo) if kind == 'R' else (2*hz*pi_lo*lo, 2*hz*pi_hi*hi)
+        choices.append(tuple(dict.fromkeys(pair)))
+    for _ in nodes:
+        for a, b, *_ in edges:
+            if a in reaches or b in reaches:
+                reaches.update((a, b))
+    if reaches != nodes:
+        raise ValueError('Check the full network including the return connection.')
+
+    def determinants(values):
+        # One common scale for all stamps, both determinants and every vertex.
+        matrix = [[[0, 0] for _ in order] for _ in order]
+        for (a, b, kind, *_), y in zip(edges, values):
+            stamp = scale * y.numerator // y.denominator
+            axis = int(kind == 'C')
+            for x, z in ((a, b), (b, a)):
+                if x != common:
+                    matrix[order[x]][order[x]][axis] += stamp
+                    if z != common:
+                        matrix[order[x]][order[z]][axis] -= stamp
+        i, j = order[drive], order[output]
+        matrix[i][i][0] += ys
+        matrix[j][j][0] += yl
+        denominator = _det(matrix)
+        for k, row in enumerate(matrix):
+            row[j] = (ys if k == i else 0, 0)
+        return _det(matrix), denominator
+
+    scale = lcm(source.numerator, load.numerator, *(v.denominator for pair in choices for v in pair))
+    ys, yl = int(scale/source), int(scale/load)
+    vertices = [determinants(values) for values in product(*choices)]
+    def axis(index):
+        return tuple(sum(v) for v in zip(*(pair[index] for pair in vertices)))
+    n, d = axis(0), axis(1)
+    if any(_dot(b, d) <= 0 for _, b in vertices):
+        raise ValueError('Cannot bound the denominator across this range.')
+    upper = max(Fraction(_dot(a, a)*_dot(d, d), _dot(b, d)**2) for a, b in vertices)
+    lower = min(Fraction(max(0, _dot(a, n))**2, _dot(n, n)*_dot(b, b))
+                for a, b in vertices) if _dot(n, n) else Fraction(0)
+    return lower, upper

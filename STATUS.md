@@ -1,5 +1,7 @@
 # Current state
 
+[Revising a two-path filter](evidence/native-notch-revision-001.json) · The nominal 4.7 kΩ suggestion missed a tighter rejection target at 7 of 64 component corners. A separate 5.1 kΩ proposal passed a conservative check over the full stated resistance and capacitance ranges at both frequencies. The original schematic and the unsuccessful choice remain intact. This is a calculation on a development drawing. Native ERC, editor approval and PCB delivery are pending.
+
 [Four-layer request comparison](evidence/native-editor-capability-scope-001.json) · On the same saved exercise and controlled capture, the bundled worker asked for clarification on both phrasings. Checkout proposed the requested region and 5 mm limit for both. Both refused cancellation and stale capture. No model, GUI or engineering execution. [Build changes](evidence/native-editor-build-effort-001.json) are separate from the pending editor installation.
 
 **Installed Mac app** · Reopen PCB copies through [Choose a design…](docs/native-editor-installation.md#open-a-design). An interrupted direct open can close the new window. No actual user data loss was observed. The [saved symbol launcher](evidence/native-sheet-launch-check-001.json) now rechecks the pin comparison and complete private inputs after startup in controlled tests. The fixes await a native build, a safe exit from the current session and installed verification.

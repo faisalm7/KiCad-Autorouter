@@ -329,6 +329,10 @@ Development · Select a plain Device:C on an editable sheet and ask “Set this 
 
 [Drawing and hierarchy walkthrough](../evidence/native-drawing-installed-001.json) · The installed chooser can trace the schematic connection through individual passive parts, even before assigning packages. The open editor can highlight a particular endpoint. This answers a wiring question only. Fitting, circuit function and PCB routing need other checks.
 
+## When a nominal value misses the requirement · research
+
+In the [two-path filter exercise](../evidence/native-notch-revision-001.json), only the permitted output at 1,600 Hz changed. Copperpath's nominal choice missed the new limit with some allowed components. The independent checker bounded a second value across the stated component ranges. It accepts small ideal RC networks with a fixed resistive source and load. The result covers each requested frequency separately. It says nothing about the intervening band, part ratings, physical performance or production yield. Native editor integration is pending.
+
 ## Where a wire goes · development
 
 “Is CN1.8 connected to U1.2?” on the [BenchPod drawing](../evidence/native-series-readback-001.json) now explains both the different nets and a path through FB5 and R81 to section C of U1. The order describes how to follow the schematic. A capacitor in such a path does not establish DC continuity. Check fitted parts, other paths and the board separately.
