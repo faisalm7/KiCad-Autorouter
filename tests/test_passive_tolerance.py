@@ -4,11 +4,40 @@ import math
 import unittest
 from fractions import Fraction as F
 
-from experiments.passive_tolerance import squared_bounds
+from experiments.passive_tolerance import diagnose_gain, squared_bounds
 from experiments.native_editor_v1.component_review import _ac_ratio
 
 
 class PassiveBounds(unittest.TestCase):
+    def test_single_part_witness_and_exact_equality(self):
+        parts = {'R8': ('a', 'b', 'R', 90, 100000), 'R9': ('b', 'z', 'R', 100, 0)}
+        ports = 'a', 'b', 'z', 10, 400, 500
+        # Nominal gain 80 / (90+10+80). The series resistor alone can cross
+        # either tighter bound. Report resistance, not conductance.
+        for requirement, expected in [({'minimum': F(43,100)}, 99), ({'maximum': F(45,100)}, 81)]:
+            result = diagnose_gain(parts, *ports, **requirement)
+            self.assertEqual((result.status, result.changes), ('miss', (('R8',expected),)))
+            self.assertEqual(result.squared_witness, (F(80,expected+90)**2,)*2)
+        self.assertEqual(diagnose_gain(parts, *ports, minimum=F(80,189)).status, 'enclosed')
+        self.assertEqual(diagnose_gain(parts, *ports, maximum=F(80,171)).status, 'enclosed')
+        self.assertEqual(diagnose_gain(parts, *ports, minimum=F(1,2)).changes, ())
+        for kwargs in ({}, {'minimum': 1, 'maximum': 2}, {'minimum': True}):
+            with self.assertRaises(ValueError):
+                diagnose_gain(parts, *ports, **kwargs)
+        with self.assertRaises(ValueError):
+            diagnose_gain(dict(parts, r8=parts['R9']), *ports, minimum=1)
+
+    def test_unresolved_rounding_cannot_prove_failure(self):
+        # |H| = 1 / sqrt(9 + pi^2). Place the limit strictly inside
+        # the pi enclosure. No tolerance or nominal witness can resolve it.
+        from decimal import Decimal
+        limit = 1 / (9 + Decimal('3.1415926535897935')**2).sqrt()
+        parts = {'R1': ('a','b','R',1,0), 'C1': ('b','z','C',F(1,4),0)}
+        result = diagnose_gain(parts, 'a','b','z',1,1,1, maximum=F(round(limit,18)))
+        self.assertEqual(result.status, 'inconclusive')
+        self.assertIsNone(result.changes)
+        self.assertIsNone(result.squared_witness)
+
     def test_loaded_divider_matches_exact_extrema(self):
         # Resistive source of 10, series 90 ±10%, shunt 100 ±20%, load 400.
         edges = [('a', 'b', 'R', 90, 100000), ('b', 'z', 'R', 100, 200000)]
@@ -25,6 +54,20 @@ class PassiveBounds(unittest.TestCase):
             edges = [('i', 'a', 'R', 10000, 1000), ('a', 'o', 'R', 10000, 1000),
                      ('b', 'z', 'R', shunt, 1000), ('i', 'b', 'C', F(1,10**8), 10000),
                      ('b', 'o', 'C', F(1,10**8), 10000), ('a', 'z', 'C', F(2,10**8), 10000)]
+            parts = dict(zip(('R1','R2','R3','C1','C2','C3'), edges))
+            limit = F('0.012')
+            verdict = diagnose_gain(parts, 'i','o','z',50,100000,1600,maximum=limit)
+            self.assertEqual(verdict.status, 'enclosed' if meets else 'miss')
+            if not meets:
+                self.assertGreater(len(verdict.changes), 1)
+                self.assertGreater(verdict.squared_witness[0], limit**2)
+            else:
+                for ref in ('C1','C2'):
+                    replacement = dict(parts)
+                    replacement[ref] = (*parts[ref][:4], 50000)
+                    miss = diagnose_gain(replacement, 'i','o','z',50,100000,1600,maximum=limit)
+                    self.assertEqual(miss.changes, ((ref, F(105,10**10)),))
+                    self.assertGreater(miss.squared_witness[0], limit**2)
             for hz in (100, 1600):
                 lo, hi = squared_bounds(edges, 'i', 'o', 'z', 50, 100000, hz)
                 values = []

@@ -1,5 +1,7 @@
 # Current state
 
+[Catalog substitution](evidence/native-rc-substitution-001.json) · A 10 nF 0603 part with ±5% tolerance can miss the revised limit in either position, even with every other part nominal. The research checker now identifies a failing reference and value or reports insufficient evidence. No changes to the frozen editor, BOM or schematic.
+
 [Revising a two-path filter](evidence/native-notch-revision-001.json) · The nominal 4.7 kΩ suggestion missed a tighter rejection target at 7 of 64 component corners. A separate 5.1 kΩ proposal passed a conservative check over the full stated resistance and capacitance ranges at both frequencies. The original schematic and the unsuccessful choice remain intact. This is a calculation on a development drawing. Native ERC, editor approval and PCB delivery are pending.
 
 [Four-layer request comparison](evidence/native-editor-capability-scope-001.json) · On the same saved exercise and controlled capture, the bundled worker asked for clarification on both phrasings. Checkout proposed the requested region and 5 mm limit for both. Both refused cancellation and stale capture. No model, GUI or engineering execution. [Build changes](evidence/native-editor-build-effort-001.json) are separate from the pending editor installation.

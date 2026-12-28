@@ -4,6 +4,7 @@ The product's nominal AC solver supplies candidates. This check cannot authorize
 an edit. All resistances, effective capacitances and tolerances must be supplied.
 The bounds cover the entire component box at one frequency, never a frequency band.
 """
+from dataclasses import dataclass
 from fractions import Fraction
 from functools import lru_cache
 from itertools import product
@@ -44,6 +45,11 @@ def _positive(x):
 
 
 def squared_bounds(edges, drive, output, common, source, load, hz):
+    """Return the lower and upper bounds on squared gain at one frequency."""
+    return _enclosure(edges, drive, output, common, source, load, hz)[0]
+
+
+def _enclosure(edges, drive, output, common, source, load, hz):
     """Return conservative squared V/V bounds for a 1 V open-circuit source.
 
     Each edge is (node, node, R or C, SI value, effective tolerance ppm).
@@ -114,13 +120,74 @@ def squared_bounds(edges, drive, output, common, source, load, hz):
 
     scale = lcm(source.numerator, load.numerator, *(v.denominator for pair in choices for v in pair))
     ys, yl = int(scale/source), int(scale/load)
-    vertices = [determinants(values) for values in product(*choices)]
+    points = list(product(*choices))
+    vertices = [determinants(values) for values in points]
     def axis(index):
         return tuple(sum(v) for v in zip(*(pair[index] for pair in vertices)))
     n, d = axis(0), axis(1)
     if any(_dot(b, d) <= 0 for _, b in vertices):
         raise ValueError('Cannot bound the denominator across this range.')
-    upper = max(Fraction(_dot(a, a)*_dot(d, d), _dot(b, d)**2) for a, b in vertices)
-    lower = min(Fraction(max(0, _dot(a, n))**2, _dot(n, n)*_dot(b, b))
-                for a, b in vertices) if _dot(n, n) else Fraction(0)
-    return lower, upper
+    upper, high_index = max((Fraction(_dot(a, a)*_dot(d, d), _dot(b, d)**2), i)
+                            for i, (a, b) in enumerate(vertices))
+    lower, low_index = min((Fraction(max(0, _dot(a, n))**2, _dot(n, n)*_dot(b, b)), i)
+                           for i, (a, b) in enumerate(vertices)) if _dot(n, n) else (Fraction(0), 0)
+    # These vertices drive the projection bounds. Neither is necessarily
+    # an actual extreme, as each capacitor independently encloses pi.
+    def directions(index):
+        return tuple((-1 if point == pair[0] else 1) * (-1 if edge[2] == 'R' else 1)
+                     for point, pair, edge in zip(points[index], choices, edges))
+    return (lower, upper), directions(low_index), directions(high_index)
+
+
+@dataclass(frozen=True)
+class GainScreen:
+    status: str
+    squared_range: tuple[Fraction, Fraction]
+    # A witness lists only parts away from nominal, in ohms or farads.
+    # Empty means nominal failed. None means no witness was established.
+    changes: tuple[tuple[str, Fraction], ...] | None = None
+    squared_witness: tuple[Fraction, Fraction] | None = None
+
+
+def diagnose_gain(parts, drive, output, common, source, load, hz, *, minimum=None, maximum=None):
+    """Screen a named RC network against one explicit magnitude limit.
+
+    Give the engineer a reproducible miss, preferring a single changed
+    component. An inconclusive bound cannot support a substitution or a
+    claim that the circuit fails. No inference of effective tolerances.
+    """
+    if (type(parts) is not dict or not 1 <= len(parts) <= 8
+            or any(type(k) is not str or not k or len(k) > 64 or not k.isascii()
+                   or not k.isalnum() for k in parts)
+            or len({k.casefold() for k in parts}) != len(parts)):
+        raise ValueError('Provide one distinct reference per part.')
+    if (minimum is None) == (maximum is None):
+        raise ValueError('Supply one minimum or maximum magnitude at this frequency.')
+    threshold = _positive(minimum if minimum is not None else maximum)**2
+    edges = list(parts.values())
+    ports = drive, output, common, source, load, hz
+    box, low, high = _enclosure(edges, *ports)
+    if (box[0] >= threshold if minimum is not None else box[1] <= threshold):
+        return GainScreen('enclosed', box)
+    # At most 2*n+2 extra solves, including one joint endpoint. Recheck
+    # physical component values with pi still enclosed at each fixed point.
+    def probes():
+        yield (0,) * len(edges)
+        for i, edge in enumerate(edges):
+            if edge[4]:
+                for side in (-1, 1):
+                    yield tuple(side if j == i else 0 for j in range(len(edges)))
+        if sum(bool(edge[4]) for edge in edges) > 1:
+            yield low if minimum is not None else high
+
+    for directions in probes():
+        fixed, changed = [], []
+        for (ref, (x, y, kind, value, ppm)), sign in zip(parts.items(), directions):
+            exact = value * (1 + Fraction(sign * ppm, 10**6))
+            fixed.append((x, y, kind, exact, 0))
+            if exact != value:
+                changed.append((ref, exact))
+        bounds = squared_bounds(fixed, *ports)
+        if (bounds[1] < threshold if minimum is not None else bounds[0] > threshold):
+            return GainScreen('miss', box, tuple(changed), bounds)
+    return GainScreen('inconclusive', box)

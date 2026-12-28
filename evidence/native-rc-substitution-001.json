@@ -1,0 +1,118 @@
+{
+  "baseline_commit": "426d61f1628dcac503d16d62c5c4016962b305d6",
+  "comparison": {
+    "drawing": {
+      "ToneTrap.kicad_pro": "bd026ff9f221e166e41e74856794018350befcd16ad288ef26eac2d86e7f1519",
+      "ToneTrap.kicad_sch": "80c16aef0645d618d0e7fa2cc7b5b4e961aa6c40fb7ad96bf5cf424d6b24513e"
+    },
+    "results": {
+      "C1 high": {
+        "gain100": [
+          0.8124755407450355,
+          0.8124755407450355
+        ],
+        "gain1600": [
+          0.014741598914301709,
+          0.014741598914301853
+        ],
+        "result": "miss"
+      },
+      "C1 low": {
+        "gain100": [
+          0.812803906703396,
+          0.812803906703396
+        ],
+        "gain1600": [
+          0.004275817720557051,
+          0.004275817720557198
+        ],
+        "result": "enclosed"
+      },
+      "C2 high": {
+        "gain100": [
+          0.8115539262923194,
+          0.8115539262923194
+        ],
+        "gain1600": [
+          0.014406804091341782,
+          0.01440680409134192
+        ],
+        "result": "miss"
+      },
+      "C2 low": {
+        "gain100": [
+          0.8136947202615654,
+          0.8136947202615654
+        ],
+        "gain1600": [
+          0.004379490337628904,
+          0.004379490337629055
+        ],
+        "result": "enclosed"
+      },
+      "box C1": {
+        "gain100": [
+          0.8119370566363379,
+          0.8133406895800235
+        ],
+        "gain1600": [
+          0.0,
+          0.017803724228144097
+        ],
+        "result": "inconclusive"
+      },
+      "box C1+C2": {
+        "gain100": [
+          0.8110543377915835,
+          0.8142032120101668
+        ],
+        "gain1600": [
+          0.0,
+          0.025087092923328676
+        ],
+        "result": "inconclusive"
+      },
+      "box C2": {
+        "gain100": [
+          0.8111948984885408,
+          0.8140690041546335
+        ],
+        "gain1600": [
+          0.0,
+          0.017481379524700122
+        ],
+        "result": "inconclusive"
+      }
+    },
+    "scope": "fc8309dc81df8c5257103f1dcff76a3795acfac9cd9fa5508f41286b8b060ad2",
+    "seconds": 3.1412370420002844
+  },
+  "decision": "Hold both substitutions. Either 10.5 nF part on its own breaches the 1600 Hz limit. A wide box alone did not prove that. The point witnesses do. These are ideal calculations, not samples of actual parts. No 0603 capacitor with the required effective tolerance qualified in this bounded screen. No global unavailability claim.",
+  "extra_cost_usd": 0,
+  "implementation": "experiments/passive_tolerance.py",
+  "implementation_sha256": "05d1c299585c985dd5e01cf205ebfe6f9ac85738933d517c0fee90e0da428983",
+  "method": "Compare exact squared bounds. If not enclosed, recheck nominal, then one physical component endpoint at a time, then one joint endpoint from the limiting bound. Return a miss only with a fixed-value witness. A search without one is inconclusive. The separate catalog study ran before this change. Tests compare both failures and a joint miss with the original endpoint evidence.",
+  "remaining": "Keep R3 unapproved. Verify exact part documentation against voltage, temperature, frequency, bias, aging and effective tolerance before selecting any BOM. No automatic change of footprint or topology.",
+  "reproduce": "python -B -m unittest tests.test_passive_tolerance",
+  "scope": "One substitution question for the unapproved alternative from 441. Can either series 10 nF capacitor use the exact TDK C1608C0G1H103J080AE catalogue tolerance of 5 percent instead of 1 percent on the unchanged schematic? Independently examine C1 and C2, then both. Require 0.76 at 100 Hz and 0.012 maximum at 1600 Hz. First check 5% low and high endpoints one part at a time holding the rest nominal. If needed, check the full stated box with the candidate tolerance. Confirm numerical witnesses with exact bounds at the actual specified point. A broad inconclusive enclosure alone is not proof of a violation. Hold a parts recommendation regardless of the computation unless component-level requirements, availability and use conditions are established. Zero edits, native runs or model requests. Do not change the original exercise, checker tolerances or 441 evidence.",
+  "source_record": "evidence/native-notch-revision-001.json",
+  "sources": {
+    "Knowles": {
+      "facts": "The standard 10 V 0603 column has a 3.3 nF upper value in this family. Only a family-specific screen.",
+      "url": "https://www.knowlescapacitors.com/getattachment/e5397acf-9af0-4f78-a74e-a453dcea0b42/C0G-NP0#page=2"
+    },
+    "Kyocera_AVX": {
+      "facts": "The KGM ordering guide lists tolerance and dimension codes. Those alone cannot verify an actual combination.",
+      "url": "https://datasheets.kyocera-avx.com/C0GNP0-KGM.pdf#page=1"
+    },
+    "TDK": {
+      "facts": "10 nF 0603 C0G 50 VDC with \u00b15% initial tolerance. Exact catalogue example. Cannot qualify against the exercise envelope without further evidence.",
+      "url": "https://product.tdk.com/en/search/capacitor/ceramic/mlcc/info?part_no=C1608C0G1H103J080AE"
+    },
+    "Vishay": {
+      "facts": "TNPW0603 includes E24 values at \u00b10.1% covering 5.1 and 10 kilohms. A series range does not establish an orderable part, effective tolerance over temperature, or sufficient ratings.",
+      "url": "https://www.vishay.com/docs/31006/tnpw.pdf#page=2"
+    }
+  },
+  "verification": "Research arithmetic only. No part ordered or approved. No editing, live models, new native validation or deployment."
+}

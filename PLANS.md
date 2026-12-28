@@ -20,6 +20,8 @@ Keep the original full brief-to-manufacturing objective active across checkpoint
 
 ### Queued verification
 
+[Verify substitutions](evidence/native-rc-substitution-001.json) · After native schematic readback, show the limiting reference, tested value, source and margin. Preserve the difference between catalog tolerance and effective operating limits. Keep the existing parts when evidence is missing. Reject stale evidence after any network or requirement change.
+
 [Keep a checked surface preview](evidence/native-surface-copy-001.json) · Start with the four-layer inner return plane. Require safe refusal after a changed report or selection, folder cancellation, no overwrite and an independently checked new project. Verify all original copper, plot settings, title block, schematic, native Undo history and visible findings. Do not apply to the source.
 
 On the [split filter](evidence/native-stock-section-focus-001.json), select U2 pad 4, compare and open the saved symbol. Verify section C, visible V− pin, four disabled ERC checks and unchanged files. A relinked result or changed capture must stop opening. Keep this separate from the project library gate view.

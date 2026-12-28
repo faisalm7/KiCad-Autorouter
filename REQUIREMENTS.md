@@ -1,5 +1,7 @@
 # Requirements and release gates
 
+[Component substitution](evidence/native-rc-substitution-001.json) · Matching the package and nominal value is insufficient. Require a concrete in-range example for a failure claim. Explain inconclusive calculations separately and withhold approval. Keep component ratings, environmental requirements and sourcing distinct from ideal calculations.
+
 [Revised AC targets](evidence/native-notch-revision-001.json) · Keep the load, source, other targets and pin assignments fixed. Distinguish a nominal match, a measured counterexample in the calculation and a conservative bound. Require effective component ranges from the brief. When evidence is inconclusive, hold the proposal. A passing alternative still requires user review and independent schematic and PCB checks.
 
 [Cross-editor revision coverage](docs/product-capabilities.md#what-the-assistant-can-do-at-each-step) · Distinguish declared actions from usable operations. Require an unfamiliar phrasing, matching plan and normal controls, no authorization transfer, separate apply decisions, active revision readback and fresh delivery. The [worker comparison](evidence/native-editor-capability-scope-001.json) establishes only local preparation.
