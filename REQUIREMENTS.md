@@ -1,5 +1,7 @@
 # Requirements and release gates
 
+[Cross-editor revision coverage](docs/product-capabilities.md#what-the-assistant-can-do-at-each-step) · Distinguish declared actions from usable operations. Require an unfamiliar phrasing, matching plan and normal controls, no authorization transfer, separate apply decisions, active revision readback and fresh delivery. The [worker comparison](evidence/native-editor-capability-scope-001.json) establishes only local preparation.
+
 [Open a separate PCB](evidence/native-unconfirmed-open-001.json) or [inspect a saved symbol](evidence/native-sheet-launch-check-001.json) · Confirm the receiving editor, current source and request before serving it. Preserve the open editor through a failed transfer. Require [visible recovery](evidence/native-saved-window-recovery-001.json), no stale approval, and actual exit before recording closure. Installed verification pending.
 
 [One selected surface net](evidence/native-back-scope-001.json) · Require every new segment on the approved face and net, existing copper unchanged and identical outstanding endpoints elsewhere. Verify native application, Undo, Redo and separate readback.

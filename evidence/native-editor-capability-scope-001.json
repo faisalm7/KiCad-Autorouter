@@ -1,0 +1,251 @@
+{
+  "inventory_scope": "Named TOOL_ACTION_ARGS() declarations in nine pinned implementation files. Includes compile-time branches. Excludes QA and the synthetic common.Control.Fake placeholder. No inference of execution support, menu visibility, model access or approval.",
+  "local_worker_study": {
+    "capture_sha256": "30a312dd8a8396e3a4120ea621a674b14f126f96ed6281df05e7c99647e0ee43",
+    "cases": [
+      [
+        "frozen",
+        "proposal",
+        "original"
+      ],
+      [
+        "different wording",
+        "proposal",
+        "Bring in the missing components, preserve existing routing, use movement region 32,24 through 46,28.75 mm and position pad R3.2 within 5 mm of pad R4.1 then route the remaining connections"
+      ],
+      [
+        "no movement clearance",
+        "hold",
+        "Keep R3.2 near R4.1 then route the remaining connections"
+      ],
+      [
+        "ambiguous net",
+        "hold",
+        "Add the missing parts then route the selected net"
+      ],
+      [
+        "change existing via",
+        "hold",
+        "original and move the existing via"
+      ],
+      [
+        "change mode",
+        "hold",
+        "original"
+      ],
+      [
+        "stale capture",
+        "refusal",
+        "original"
+      ],
+      [
+        "cancel before response",
+        "refusal",
+        "original"
+      ]
+    ],
+    "conditions": "Installed WorkerPython in two isolated processes with either bundled modules or checkout on the import path. assistant_job.run prepare on private files. Receipt read by linked_result. Exact protected-task parameters and Review footprints required. 0 requests, no credentials. Times in ms cover preparation and reply readback only. Original capture and simulated extend mode reused for controlled context changes. No UI or planner timing.",
+    "driver_sha256": "34d60c823a88d39414c3b9621e6be8abff5c645d3eaa272c57ceb7918cecb713",
+    "edition": "2bfb9512a75d7703d7a41b5073e00bbae372f3caf90b34962a1069ae624ea768",
+    "input": "Frozen branch, two parts missing. Synthetic editor context. No claim of live UI or native geometry verification.",
+    "limits": "Local preparation only. Compare the two unchanged interpreters on the owned Breakout capture. No AI permission, network, engineering command, CAD edit or changed sources. An output is a review request, never approval.",
+    "results": {
+      "checkout439": {
+        "code": {
+          "autorouter.native_action": "ed964fb234d99eb4e63bc4c402519eb6546622893ca92e6ea350774ebcd51197",
+          "experiments.native_editor_v1.assistant_job": "f753e52097722090ec650b430d70ad6cdc9760593e9a763d93b0789e70ea2571",
+          "experiments.native_editor_v1.installed_worker": "ee636592f10f3a5c81071c9a4915a476cfa37d3b252ccd0687db6caa0d5f5577",
+          "experiments.native_editor_v1.native_intent": "1d47895157fb3fbb04b4c5ef8c3e471bc1177cff433d9622b5db24a23efc56f2"
+        },
+        "contract": 12,
+        "rows": [
+          {
+            "case": "frozen",
+            "detail": "proposed",
+            "expected": "proposal",
+            "ms": 240.87,
+            "observed": "proposal"
+          },
+          {
+            "case": "different wording",
+            "detail": "proposed",
+            "expected": "proposal",
+            "ms": 8.97,
+            "observed": "proposal"
+          },
+          {
+            "case": "no movement clearance",
+            "detail": "clarification",
+            "expected": "hold",
+            "ms": 11.8,
+            "observed": "hold"
+          },
+          {
+            "case": "ambiguous net",
+            "detail": "clarification",
+            "expected": "hold",
+            "ms": 12.48,
+            "observed": "hold"
+          },
+          {
+            "case": "change existing via",
+            "detail": "clarification",
+            "expected": "hold",
+            "ms": 8.5,
+            "observed": "hold"
+          },
+          {
+            "case": "change mode",
+            "detail": "unsupported",
+            "expected": "hold",
+            "ms": 9.52,
+            "observed": "hold"
+          },
+          {
+            "case": "stale capture",
+            "detail": "The active design and its saved project must match this turn.",
+            "expected": "refusal",
+            "ms": 4.52,
+            "observed": "refusal"
+          },
+          {
+            "case": "cancel before response",
+            "detail": "The document changed or the turn stopped. Inspect the current design again.",
+            "expected": "refusal",
+            "ms": 6.3,
+            "observed": "refusal"
+          }
+        ]
+      },
+      "installed246": {
+        "code": {
+          "autorouter.native_action": "8828dccf6120f0e61504918662e723f1343c637b533fae3c937fc6ed9c13af0d",
+          "experiments.native_editor_v1.assistant_job": "6a212644fee5084f8522bf63084c98de78bd51d7f645a07cdff8e780b7a0f789",
+          "experiments.native_editor_v1.installed_worker": "fe3809508d42e55afc5ed6065e34a11cb49480788fb4715e01201dd4a609df3e",
+          "experiments.native_editor_v1.native_intent": "6ed3aed9a25bbff251f6dc093465a6bb06984bfccd99b32433017b0d14fe1fce"
+        },
+        "contract": 9,
+        "rows": [
+          {
+            "case": "frozen",
+            "detail": "clarification",
+            "expected": "proposal",
+            "ms": 237.71,
+            "observed": "hold"
+          },
+          {
+            "case": "different wording",
+            "detail": "clarification",
+            "expected": "proposal",
+            "ms": 9.49,
+            "observed": "hold"
+          },
+          {
+            "case": "no movement clearance",
+            "detail": "clarification",
+            "expected": "hold",
+            "ms": 10.61,
+            "observed": "hold"
+          },
+          {
+            "case": "ambiguous net",
+            "detail": "clarification",
+            "expected": "hold",
+            "ms": 11.31,
+            "observed": "hold"
+          },
+          {
+            "case": "change existing via",
+            "detail": "clarification",
+            "expected": "hold",
+            "ms": 8.54,
+            "observed": "hold"
+          },
+          {
+            "case": "change mode",
+            "detail": "clarification",
+            "expected": "hold",
+            "ms": 15.44,
+            "observed": "hold"
+          },
+          {
+            "case": "stale capture",
+            "detail": "The active design and its saved project must match this turn.",
+            "expected": "refusal",
+            "ms": 3.66,
+            "observed": "refusal"
+          },
+          {
+            "case": "cancel before response",
+            "detail": "The document changed or the turn stopped. Inspect the current design again.",
+            "expected": "refusal",
+            "ms": 6.42,
+            "observed": "refusal"
+          }
+        ]
+      }
+    },
+    "source": "7ba230f1bbcb40533735881a54949eed19cfadba",
+    "task": "evidence/native-protected-language-001.json"
+  },
+  "operations": {
+    "pcb": {
+      "pcb.fabrication.review": "review_fabrication_files",
+      "pcb.footprint.transfer": "review_footprint_placement",
+      "pcb.net.inspect": "inspect_selected_net",
+      "pcb.reference.translate": "check_reference_move",
+      "pcb.route.auto": "check_remaining_routes",
+      "pcb.route.finish_gaps": "check_selected_gap",
+      "pcb.route.inspect_refusal": "inspect_route_refusal",
+      "pcb.work.inspect": "inspect_board_work"
+    },
+    "schematic": {
+      "schematic.indicator.insert": "check_indicator",
+      "schematic.indicator.inspect_pcb": "inspect_indicator_handoff",
+      "schematic.reference.translate": "check_reference_move",
+      "schematic.resistor.inspect": "inspect_selected_resistor"
+    }
+  },
+  "operations_scope": "Keys declared in OPERATIONS in both editions and their current single-offer contract tool. Selection, active operation, model contract and project evidence further restrict availability. No arbitrary native dispatch.",
+  "reproduction": "git grep -n -A1 -F \"TOOL_ACTION_ARGS()\" e432beac2668303194ba2040274f9e5efe773fc0 -- 3d-viewer/3d_viewer/tools/eda_3d_actions.cpp common/tool/actions.cpp cvpcb/tools/cvpcb_actions.cpp eeschema/tools/sch_actions.cpp gerbview/tools/gerbview_actions.cpp kicad/tools/kicad_manager_actions.cpp pagelayout_editor/tools/pl_actions.cpp pcbnew/tools/pcb_actions.cpp pcbnew/router/router_tool.cpp",
+  "sources": {
+    "3d-viewer/3d_viewer/tools/eda_3d_actions.cpp": {
+      "declarations": 41,
+      "sha256": "626f552c76dd7b21772e489321e52173dfa2c3378c0b27042d43d30c56574bf8"
+    },
+    "common/tool/actions.cpp": {
+      "declarations": 189,
+      "sha256": "e87cc2d2a237fdf2ca3c63594f16900d22fb7c74f32b771604a6eb7ad563c249"
+    },
+    "cvpcb/tools/cvpcb_actions.cpp": {
+      "declarations": 16,
+      "sha256": "82be1f06650d0a48b1c4a9c8c719602f3b1c3319c868c9955c720fd3e9cab300"
+    },
+    "eeschema/tools/sch_actions.cpp": {
+      "declarations": 226,
+      "sha256": "8080668d3fb8bfda4b54b080cf5c236646c2ad2109db5c835a4f98c64055acd5"
+    },
+    "gerbview/tools/gerbview_actions.cpp": {
+      "declarations": 32,
+      "sha256": "0a53fb50a80d90ea301f6cdf5c0659261c1c68b73fea9ef1a5926b89b2238ba7"
+    },
+    "kicad/tools/kicad_manager_actions.cpp": {
+      "declarations": 26,
+      "sha256": "97a714b890eea7554cee589dc7f94c0d89ac3b93a3b95dbfaaeb42959dfdee82"
+    },
+    "pagelayout_editor/tools/pl_actions.cpp": {
+      "declarations": 10,
+      "sha256": "93bc0f92569e56deffafd54f11e7f4ba18075e2105db9b6469fbb7726992ce51"
+    },
+    "pcbnew/router/router_tool.cpp": {
+      "declarations": 13,
+      "sha256": "026f7e4d6933b59dd492fb5d53cb6b3437d159e11ebefd3c50910b4c3cc65b3f"
+    },
+    "pcbnew/tools/pcb_actions.cpp": {
+      "declarations": 353,
+      "sha256": "cd3829100be883fab1509a542090f17ccc5761a381461ead493d47b88242a125"
+    }
+  },
+  "unique_names": 906,
+  "upstream": "e432beac2668303194ba2040274f9e5efe773fc0"
+}

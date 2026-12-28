@@ -1,0 +1,65 @@
+{
+  "admission": {
+    "available_memory_bytes": 3447832576,
+    "load": 20.47021484375,
+    "load_limit": 8,
+    "memory_pressure": "2",
+    "passed": false,
+    "space": {
+      "available_bytes": 16721526784,
+      "guarantee": "forecast, not filesystem reservation",
+      "operation": "In-editor KiCad review",
+      "peak_temporary_bytes": 1073741824,
+      "required_free_bytes": 4294967296,
+      "reserve_bytes": 3221225472
+    }
+  },
+  "baseline": {
+    "eeschema": {
+      "args_verified": 4,
+      "frame": "sch_edit_frame.cpp",
+      "receipt": "fe42e5b2a1d85e826953f9a999528b127d1d6b5b03980fb3b8cf58245ad7ee3f",
+      "sampled_peak_group_rss_bytes": 1660715008,
+      "seconds": 46.780124165990856
+    },
+    "pcbnew": {
+      "args_verified": 6,
+      "frame": "pcb_edit_frame.cpp",
+      "receipt": "ed78122a07773a3034618d6cf52fe8de85a1c5f2c10cc9e137e0a745852850cc",
+      "sampled_peak_group_rss_bytes": 2015395840,
+      "seconds": 53.635018000000855
+    }
+  },
+  "build_source": "7153570ed1cea7f12a29263120a05c18dbb6260a",
+  "check": "python -m unittest tests.test_native_rebuild_module -k dependency -k development -k resource -k indirect -k sdk -k link_map",
+  "installed_change": false,
+  "method": "Bundled Python controls plus matched dependency bodies in the project Python. Compared 10 distinct previously compiled source inputs, tracking every effective source against compiler dependencies. Alternating order old/new/new/old/old/new. Times in seconds include reads and proof. All matches and proof hashes identical. Not a full build comparison.",
+  "original": "492fbc0390675d43d1998fb458064f2e3525f7eb",
+  "pending": "Build each module once under the original limits. Check actual memory, links, native tests and the ordinary installed app. Neither lower compiler memory use nor a user speed improvement has been demonstrated.",
+  "sample": {
+    "changed": [
+      0.022776625002734363,
+      0.017921749997185543,
+      0.01785124998423271
+    ],
+    "counts": [
+      1,
+      1,
+      1,
+      1,
+      1,
+      5,
+      4,
+      1,
+      6,
+      1
+    ],
+    "old": [
+      0.03896737500326708,
+      0.02850374998524785,
+      0.02824916600366123
+    ],
+    "sha256": "ca89b45d8d291a61b67638bcefd3023457dc5d96bf7307960d4577585aed0709"
+  },
+  "verified": "Six Python checks including stale stamps, escaped Make tokens, indirect consumers, changed precompiled input refusal and a held launch. The precompiled header control also ran after it was added. Replayed all ten historical argument lists after removing their sandbox wrapper. Only -O3 to -O1 in each main frame changed."
+}
