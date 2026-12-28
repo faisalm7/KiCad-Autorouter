@@ -1,15 +1,61 @@
 """The schematic pane must be compiled consistently across all CMake consumers."""
+import hashlib
 import os
 from pathlib import Path
 import shlex
 import subprocess
 import tempfile
 import unittest
+from unittest.mock import patch
 
 from experiments.native_editor_v1 import rebuild_module as rebuild
 
 
 class NativeDependencies(unittest.TestCase):
+    def test_dependency_batch_keeps_order_boundaries_stamps_and_proof(self):
+        with tempfile.TemporaryDirectory() as tmp:
+            build = Path(tmp).resolve()
+            obj = build/'host.o'
+            obj.touch()
+            frame = build/'frame.cpp'
+            first, second, old = (build/name for name in ('a+[1].h', 'b$#.h', 'current.h'))
+            wrong = build/'a.h'
+            watched = {second:None, wrong:None, first:None, old:obj.stat().st_mtime_ns}
+            for space in (False, True):
+                if space:
+                    watched[build/'extra header.h'] = None
+                inputs = [frame, first, second, first, old, build/'a.h.bak', build/'extra header.h']
+                raw = b'host.o: ' + b' '.join(map(rebuild.make_token, inputs))
+                obj.with_suffix('.o.d').write_bytes(raw)
+                proof = hashlib.sha256()
+                self.assertEqual(rebuild.dependencies(build, obj, frame, watched, proof),
+                                 [second, first] + ([inputs[-1]] if space else []))
+                self.assertEqual(proof.digest(), hashlib.sha256(b'host.o\0'+hashlib.sha256(raw).digest()).digest())
+
+    def test_development_optimization_is_exactly_one_frame_and_no_other_flags(self):
+        for role, file in [('pcbnew', 'pcb_edit_frame.cpp'), ('eeschema', 'sch_edit_frame.cpp')]:
+            args = [rebuild.CLANG,'-DNDEBUG','-O3','-ftrivial-auto-var-init=zero','-c',str(rebuild.SOURCE/role/file)]
+            prior = {'frame':(args, ['pane']), 'other':(args[:-1]+['other.cpp'], [])}
+            updated, key = rebuild.development_frame(role, prior)
+            self.assertEqual(key, 'frame')
+            self.assertEqual(updated['frame'], (args[:2]+['-O1']+args[3:], ['pane']))
+            self.assertEqual(args[2], '-O3')
+            self.assertEqual(updated['other'], prior['other'])
+            for invalid in ({}, {**prior,'alias':prior['frame']}, {'frame':(args+['-Os'], [])},
+                            {'frame':(args[1:], [])}):
+                with self.assertRaises(ValueError):
+                    rebuild.development_frame(role, invalid)
+
+    def test_resource_hold_leaves_the_fresh_build_path_available(self):
+        with tempfile.TemporaryDirectory(dir=rebuild.ROOT/'.runs') as tmp:
+            out = Path(tmp)/'pending'
+            with (patch.object(rebuild.resources, 'measure', return_value={'passed':False}),
+                  patch.object(rebuild,'_build_files') as inputs,
+                  self.assertRaises(rebuild.resources.ReviewHeld)):
+                rebuild.rebuild('pcbnew', out)
+            inputs.assert_not_called()
+            self.assertFalse(out.exists())
+
     def test_sdk_update_reuses_the_text_header_and_retains_flags(self):
         old, new = '/sdk/MacOSX27.0.sdk', Path('/sdk/MacOSX27.3.sdk')
         header = '/build/cmake_pch.hxx'
@@ -81,6 +127,13 @@ class NativeDependencies(unittest.TestCase):
             self.assertEqual(set(selected),{'sch_edit_frame.cpp.o','eeschema_config.cpp.o'})
             self.assertEqual(selected['eeschema_config.cpp.o'][1],[str(pane)])
             self.assertEqual(evidence['direct_objects'],3)
+            pch = cwd/'cmake_pch.hxx.pch'
+            pch.touch()
+            Path(str(pch)+'.d').write_bytes(rebuild.make_token(pch.relative_to(build))+b': '+
+                    rebuild.make_token(cwd/'cmake_pch.hxx.cxx')+b' '+rebuild.make_token(pane))
+            altered = [dict(row, command=row['command']+' -include-pch '+shlex.quote(str(pch))) for row in rows]
+            with self.assertRaisesRegex(ValueError, 'inside a precompiled header'):
+                rebuild.plan_objects(*args[:2],altered,*args[3:])
             with self.assertRaisesRegex(ValueError,'no matching CMake compilation command'):
                 rebuild.plan_objects(*args[:2],rows[:1],*args[3:])
             (cwd/'eeschema_config.cpp.o.d').unlink()

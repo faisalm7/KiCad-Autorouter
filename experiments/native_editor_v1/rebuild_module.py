@@ -1,5 +1,6 @@
 """Rebuild one native editor module in fresh output from the provisioned KiCad 10.0.8 CMake tree."""
 import argparse
+from functools import lru_cache
 import hashlib
 import json
 import os
@@ -114,6 +115,16 @@ def make_token(path):
     return str(path).replace('$','$$').replace(' ','\\ ').replace('#','\\#').encode()
 
 
+@lru_cache(maxsize=2)
+def _watched_tokens(paths):
+    tokens = tuple(map(make_token, paths))
+    # In a Make path a space may itself be escaped. Keep the exact
+    # per-path search there rather than tokenizing such paths.
+    if not tokens or any(b' ' in token for token in tokens):
+        return tokens, None
+    return tokens, re.compile(b' (?:' + b'|'.join(map(re.escape, tokens)) + b')(?= )')
+
+
 def dependencies(build, obj, source, watched, proof):
     dep = Path(str(obj)+'.d')
     raw = provenance.read_bytes(dep, 4*1024**2)
@@ -125,8 +136,13 @@ def dependencies(build, obj, source, watched, proof):
         raise ValueError(f'The source is absent from its dependency file: {source}')
     proof.update(output+b'\0'+hashlib.sha256(raw).digest())
     modified = obj.stat().st_mtime_ns
-    return [key for key, stamp in watched.items() if (stamp is None or modified < stamp)
-            and b' '+make_token(key)+b' ' in body]
+    tokens, pattern = _watched_tokens(tuple(watched))
+    # One pass over each dependency body. Keep original watch order,
+    # exact boundaries (including adjacent hits), timestamps and raw proof.
+    hits = {m[0][1:] for m in pattern.finditer(body)} if pattern else None
+    return [key for (key, stamp), token in zip(watched.items(), tokens)
+            if (stamp is None or modified < stamp)
+            and (token in hits if hits is not None else b' '+token+b' ' in body)]
 
 
 def link_objects(build, role, args):
@@ -269,10 +285,27 @@ def sdk_arguments(args, sdk):
     return result
 
 
-def rebuild(role, out, *, plan_only=False, refresh_sdk=False):
+def development_frame(role, selected):
+    """Retain the generated command except for the editor frame optimization level."""
+    frame = SOURCE/role/{'pcbnew':'pcb_edit_frame.cpp', 'eeschema':'sch_edit_frame.cpp'}[role]
+    matches = [key for key,(args,_) in selected.items() if args[args.index('-c')+1] == str(frame)]
+    if len(matches) != 1:
+        raise ValueError('Expected one affected editor frame in the native build.')
+    key, = matches
+    args, reasons = selected[key]
+    if args[0] != CLANG or [flag for flag in args if flag.startswith('-O')] != ['-O3']:
+        raise ValueError('Unexpected editor frame optimization flags.')
+    command = args.copy()
+    command[command.index('-O3')] = '-O1'
+    return {**selected, key:(command, reasons)}, key
+
+
+def rebuild(role, out, *, plan_only=False, refresh_sdk=False, development=False):
     provenance.canonical(out)
     if not out.is_relative_to(ROOT/'.runs') or out.is_relative_to(BUILD) or not out.parent.is_dir():
         raise ValueError('Choose a fresh output under .runs and outside the provisioned CMake build.')
+    if not plan_only and not resources.measure(out.parent)['passed']:
+        raise resources.ReviewHeld('Build held before staging. Check pressure, available RAM and CPU load.')
     originals = _build_files(BUILD,role)
     if {k:v['sha256'] for k,v in originals.items()} != BUILD_HASHES[role]:
         raise ValueError('The provisioned editor binaries or resources differ from the pinned baseline.')
@@ -288,6 +321,7 @@ def rebuild(role, out, *, plan_only=False, refresh_sdk=False):
     plan = dict(schema=1, role=role, upstream=UPSTREAM_REVISION, original=originals, **inputs, **evidence,
                 compile_commands_sha256=hashlib.sha256(db).hexdigest(), link_sha256=hashlib.sha256(raw).hexdigest(),
                 affected={obj:reasons for obj,(_,reasons) in selected.items()})
+    del db
     if refresh_sdk:
         sdk = Path(subprocess.check_output(['/usr/bin/xcrun','--sdk','macosx','--show-sdk-path'],
                                            text=True, timeout=10).strip())
@@ -299,6 +333,9 @@ def rebuild(role, out, *, plan_only=False, refresh_sdk=False):
                                   compiler=subprocess.check_output([CLANG,'--version'], text=True, timeout=10).splitlines()[0],
                                   headers={arg:provenance.file_digest(Path(arg))[0]
                                            for args,_ in selected.values() for arg in args if arg.endswith('/cmake_pch.hxx')})
+    if development:
+        selected, frame = development_frame(role, selected)
+        plan['development_frame'] = dict(object=frame, original='-O3', effective='-O1')
     write(out/'plan.json',plan)
     if plan_only:
         return plan
@@ -366,5 +403,7 @@ if __name__ == '__main__':
     parser.add_argument('out',type=Path)
     parser.add_argument('--plan-only',action='store_true')
     parser.add_argument('--refresh-sdk',action='store_true')
+    parser.add_argument('--development-frame', action='store_true', help='Use -O1 only on the main editor frame')
     args = parser.parse_args()
-    print(json.dumps(rebuild(args.role,args.out.absolute(),plan_only=args.plan_only,refresh_sdk=args.refresh_sdk),indent=2))
+    print(json.dumps(rebuild(args.role,args.out.absolute(),plan_only=args.plan_only,
+                             refresh_sdk=args.refresh_sdk,development=args.development_frame),indent=2))
