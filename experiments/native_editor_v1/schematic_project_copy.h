@@ -77,7 +77,9 @@ inline void CheckParentLock( int fd, const std::string& name, const json& pin )
              && S_ISREG( s.st_mode ) && s.st_uid == getuid() && s.st_nlink == 1, stale );
     const auto stamp = json::array( { s.st_dev, s.st_ino, s.st_mode, s.st_nlink, s.st_size,
             s.st_mtimespec.tv_sec, s.st_mtimespec.tv_nsec, s.st_ctimespec.tv_sec, s.st_ctimespec.tv_nsec } );
-    Require( stamp == pin.at( "stat" ) && Sha256Hex( PROJECT_COPY::Read( fd, name, 1024 ) ) == pin.at( "sha256" )
+    const auto& digest = pin.at( "sha256" );
+    Require( stamp == pin.at( "stat" ) && digest.is_string()
+             && Sha256Hex( PROJECT_COPY::Read( fd, name, 1024 ) ) == digest.get_ref<const std::string&>()
              && fstatat( fd, name.c_str(), &after, AT_SYMLINK_NOFOLLOW ) == 0
              && PROJECT_COPY::SameEntry( s, after ), stale );
 }

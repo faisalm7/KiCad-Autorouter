@@ -214,7 +214,7 @@ class CompleteProjectCopy(unittest.TestCase):
                 cls.has_viewer_headers = True
         subprocess.run(['/usr/bin/clang++', '-std=c++20', '-Wall', '-Wextra', '-Werror', '-I',
                         str(headers), *flags, str(source), *libs, '-o', str(cls.exe)],
-                       check=True, timeout=30, capture_output=True)
+                       check=True, timeout=30)
 
     def setUp(self):
         temp = tempfile.TemporaryDirectory()
@@ -458,8 +458,10 @@ class CompleteProjectCopy(unittest.TestCase):
         self.assertNotEqual(call('pad-edit').returncode,0)
         self.assertNotEqual(call(locks=None).returncode,0)
         forged=json.loads(json.dumps(proof['locks']))
-        forged[lock.name]['sha256']='0'*64
-        self.assertNotEqual(call(locks=forged).returncode,0)
+        for invalid in ('0'*64, None, 0, [proof['locks'][lock.name]['sha256']]):
+            with self.subTest(invalid=invalid):
+                forged[lock.name]['sha256']=invalid
+                self.assertNotEqual(call(locks=forged).returncode,0)
         extra=original/'~Filter.kicad_sch.lck'
         extra.touch()
         self.assertNotEqual(call().returncode,0)
