@@ -822,7 +822,8 @@ inline wxString FocusSavedSchematicSymbol( SCH_EDIT_FRAME& frame )
         return {};
     if( project && ( !target.at( "unit" ).is_number_integer() || target.at( "unit" ) < 1 || target.at( "unit" ) > 26 ) )
         return {};
-    if( split && ( !target.at( "sections" ).is_number_integer() || target.at( "sections" ) < 2
+    if( split && ( !pad || !target.at( "pin" ).is_string() || target.at( "pin" ).get_ref<const std::string&>().empty()
+                   || !target.at( "sections" ).is_number_integer() || target.at( "sections" ) < 2
                    || target.at( "sections" ) > 3 || !target.at( "section" ).is_number_integer()
                    || target.at( "section" ) < 1 || target.at( "section" ) > target.at( "sections" )
                    || !CanonicalPcbId( target.at( "pin_uuid" ).get<std::string>() ) ) ) return {};
@@ -857,12 +858,14 @@ inline wxString FocusSavedSchematicSymbol( SCH_EDIT_FRAME& frame )
                     || symbol->GetLibId().Format().wx_str().ToStdString( wxConvUTF8 ) != library ) return {};
                 // Stored pin UUIDs can be repeated across units. GetPins
                 // filters by the displayed unit on the current sheet path.
+                const auto& number = target.at( "pin" ).get_ref<const std::string&>();
+                const auto& pinId = target.at( "pin_uuid" ).get_ref<const std::string&>();
                 bool matched = false;
                 for( const auto* pin : symbol->GetPins( &path ) )
                 {
-                    if( !pin || pin->GetNumber().ToStdString( wxConvUTF8 ) != target.at( "pin" ) ) continue;
+                    if( !pin || pin->GetNumber().ToStdString( wxConvUTF8 ) != number ) continue;
                     if( matched || occurrence.m_Unit != unit || pin->GetParentSymbol() != symbol
-                        || pin->m_Uuid.AsStdString() != target.at( "pin_uuid" ) || !pin->IsVisible() ) return {};
+                        || pin->m_Uuid.AsStdString() != pinId || !pin->IsVisible() ) return {};
                     matched = true;
                 }
                 if( matched != ( occurrence.m_Unit == unit ) ) return {};
