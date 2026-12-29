@@ -1,5 +1,7 @@
 # Current state
 
+[Parts list after a value change](evidence/native-parts-handoff-001.json) · The read-only research comparison now identifies the saved bill for the drawing. It refused an earlier PCB, an earlier bill and a changed project. Both actual FilterPractice revisions still need sourcing review. Their older archives contain no placement file.
+
 [Compare passive options](evidence/native-shortlist-review-001.json) · The research tool checks a drawing and named alternatives against two gain requirements. On ToneTrap the 4.7 kΩ choice misses at a tolerance corner. On FilterPractice 100 nF meets both samples but violates the written pole-frequency limit. Neither result authorizes changing a component. No editor deployment yet.
 
 [Exported circuit checks](evidence/native-exported-network-001.json) · KiCad read both versions of the eight-part filter. The 6.2 kΩ design misses the tighter 1.6 kHz requirement. The 5.1 kΩ proposal meets both ideal bounds at the declared tolerances. A wider C1 can still miss. This calculation stays outside the app update. [Selected routing and schematic checks](evidence/native-checked-questions-001.json) recorded the unrequested open connection and retained the full ERC findings. [Board refill](evidence/native-via-witness-001.json) passed one fresh check. The divergent endpoint case is a retained-report replay.

@@ -1,0 +1,56 @@
+{
+  "code_sha256": "1e976ce60d294b1d164f0b54647b5e4d54142b277761d79ec8152bc493b74d57",
+  "comparison": {
+    "edited": {
+      "parts_list": "C1 \u00b7 54n \u00b7 Capacitor_SMD:C_0603_1608Metric \u00b7 model assumes \u00b110% \u00b7 Declared on both drawings. Verify the actual part.",
+      "seconds": 0.0317,
+      "sourcing": "Check sourcing for 5 BOM parts before ordering."
+    },
+    "old": {
+      "parts_list": "C1 \u00b7 56n \u00b7 Capacitor_SMD:C_0603_1608Metric \u00b7 model assumes \u00b110% \u00b7 Declared on both drawings. Verify the actual part.",
+      "seconds": 0.4779,
+      "sourcing": "Check sourcing for 5 BOM parts before ordering."
+    },
+    "tighter requirement": {
+      "parts_list": "C1 \u00b7 54n \u00b7 Capacitor_SMD:C_0603_1608Metric \u00b7 model assumes \u00b15% \u00b7 Effective tolerance field reads \u201c+/-100000 ppm\u201d. Check this difference.",
+      "seconds": 0.0318,
+      "sourcing": "Check sourcing for 5 BOM parts before ordering."
+    }
+  },
+  "controls": "Both prior 17-file member sets and saved project hashes matched. The research code rechecks schematic, board, export pins, pad census, assembly declarations and four-column BOM. Retains PCB-only labels.",
+  "disabled": [
+    "Disabled ERC checks \u00b7 footprint_filter, four_way_junction, single_global_label, simulation_model_issue",
+    "Disabled PCB checks \u00b7 track_not_centered_on_via, tuning_profile_track_geometries"
+  ],
+  "inputs": [
+    "5eb693ba3d143597053c9570d572870ac39981f80033b93c2e55f0c20dc8f511",
+    "e2f1fd6167b8177cfa7a408aa612b9b3bdcae874c5fb76a34e54c50013db44a4"
+  ],
+  "limits": "Offline comparison time includes local analysis and materials review, not the historical native exports or UI time. The archives predate position export. No revalidation of CAM, positions, physical operation or supplier availability.",
+  "observations": [
+    "Only the value in the C1 row changed in the BOM. The package stayed the same.",
+    "A 5% assumed effective range on the 54 nF drawing disagrees with its 10% declaration. The saved BOM itself does not contain either percentage.",
+    "The 100 nF option is hypothetical. No order identifiers, footprint changes or replacement outputs were authorized."
+  ],
+  "parents": [
+    "native-passive-sync-001.json",
+    "native-shortlist-review-001.json"
+  ],
+  "parts_list_sha256": [
+    "59b2297ec8e028299311fc9c73338eefbd6c04aa529229371bab7e3f2a272f64",
+    "31929d2f39ce3b0b765fce5864759b0e92a0dae80ae1fd8899653475ca7bf3fa"
+  ],
+  "question": "Can the declared effective component range be traced from a gain comparison to the actual parts list for the same project revision?",
+  "rejected": {
+    "cancelled": "Comparison stopped. Recheck the drawing and requested limits.",
+    "missing": "Verification.json changed. Review outputs again.",
+    "old_bill_pin": "BOM.csv changed. Review outputs again.",
+    "old_board": "The project and parts list are from different reviews. Review outputs for the saved design.",
+    "old_output": "The project and parts list are from different reviews. Review outputs for the saved design.",
+    "old_sheet": "The sheet or its checks changed. Refresh the electrical review.",
+    "project_change": "The project and parts list are from different reviews. Review outputs for the saved design."
+  },
+  "result_sha256": "1a6cac2ec6fdf644ddfa3ee0c2596e7ae65f3c158075c6858b442d13895906d9",
+  "scope": "Read-only comparison of archived KiCad 10.0.8 FilterPractice revisions. Five parts each. No new native run, installation, part approval or model.",
+  "scope_sha256": "6d49d10a6ee5ff9852bdb086c2e01fd28a8388b575afe39b33f41d6f7e41e8a4"
+}

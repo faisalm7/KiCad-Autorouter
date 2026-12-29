@@ -5,12 +5,55 @@ import unittest
 from fractions import Fraction as F
 
 from experiments.passive_tolerance import (
-    _named_rc, _range_text, compare_drawing, comparison_groups, diagnose_gain, drawing_gain, squared_bounds,
+    _assembly_card, _assembly_rows, _named_rc, _range_text, compare_drawing, comparison_groups,
+    diagnose_gain, drawing_gain, squared_bounds,
 )
 from experiments.native_editor_v1.component_review import _ac_ratio
 
 
 class PassiveBounds(unittest.TestCase):
+    def test_old_board_or_bill_refused_before_comparing_components(self):
+        import json
+        from pathlib import Path
+        from tempfile import TemporaryDirectory
+        from experiments.native_editor_v1.schematic_check_worker import digest
+        source = {'a.kicad_pro':b'p', 'a.kicad_sch':b's', 'a.kicad_pcb':b'new'}
+        proof = dict(saved_sha256={k:digest(v) for k,v in source.items()}, board_sha256=digest(b'new'),
+                     drc_sha256=digest(b'drc'), erc_sha256=digest(b'erc'), output_sha256={'BOM.csv':digest(b'new bill')})
+        data = {'Verification.json':json.dumps(proof).encode(), 'DRC.json':b'drc',
+                'ERC.json':b'erc', 'BOM.csv':b'new bill'}
+        with TemporaryDirectory() as temp:
+            files = Path(temp).resolve()
+            for name, raw in data.items():
+                (files/name).write_bytes(raw)
+            pins = {k:digest(v) for k,v in data.items()}
+            def review(inputs):
+                _assembly_card(Path('a.kicad_sch'), b's', b'netlist', b'erc', {},
+                               source=inputs, reviewed=files, members=pins)
+            for name in source:
+                with self.assertRaisesRegex(ValueError, 'different reviews'):
+                    review({**source, name:b'older'})
+            (files/'BOM.csv').write_bytes(b'old bill')
+            with self.assertRaisesRegex(ValueError, 'BOM.csv changed'):
+                review(source)
+
+    def test_effective_limits_do_not_follow_from_a_catalog_tolerance(self):
+        parts = {'C1': {'value': '56n', 'library': 'Capacitor_SMD:C_0603'}}
+        fields = {'Tolerance': {'source': 'both', 'value': '5%'}}
+        bill = {'references': ['C1'], 'assembly_fields': {'C1': fields}}
+        def row(ppm=50000):
+            return _assembly_rows(parts, bill, {'C1': ppm})[0]
+        self.assertIn('Missing effective range', row())
+        fields['Effective tolerance'] = {'source': 'schematic only', 'value': '+/-100000 ppm'}
+        self.assertIn('assumes ±5%', row())
+        self.assertIn('+/-100000 ppm', row())
+        self.assertIn('schematic only', row(100000))
+        fields['Effective tolerance']['source'] = 'both'
+        self.assertIn('Verify the actual part', row(100000))
+        bill['references'].clear()
+        with self.assertRaisesRegex(ValueError, 'assembly status of C1'):
+            row()
+
     def test_review_rounds_bounds_outward(self):
         self.assertEqual(_range_text((F(1,9), F(1,9))), '0.333333–0.333334 V/V')
         self.assertEqual(_range_text((F(0), F(1,4))), '0.000000–0.500000 V/V')

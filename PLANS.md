@@ -20,6 +20,8 @@ Keep the original full brief-to-manufacturing objective active across checkpoint
 
 [Targeted worker results](evidence/native-checked-questions-001.json) now cover the 18-net selection, motor controller, IMU and 14-sheet review. Retain the USB full-review refusal. The older-format contact reader separately confirmed the three jumper links. Do not infer jumper settings.
 
+[Review the parts list after a revision](evidence/native-parts-handoff-001.json) · The saved 56 nF and 54 nF outputs are distinguishable even with identical footprints. Keep those archived checks. On the next new layout require fresh schematic and board findings, the intended values in both the parts list and positions, and visible holds for unresolved operating tolerances. A prior bill cannot approve an alternative.
+
 ### Queued verification
 
 [Verify substitutions](evidence/native-shortlist-review-001.json) · Two drawings now exercise paired limits and explicit alternatives outside the frozen app. After editor qualification, connect these read-only comparisons to the selected component. Show source, load, effective ranges, limiting values and unresolved written requirements together. Check cancellation and invalidate results when either the circuit or the requirement changes. No automatic substitution.

@@ -397,7 +397,80 @@ def _number(value):
     return str(value)
 
 
-def comparison_groups(sheet, drawing, netlist, raw_erc, **request):
+def _assembly_rows(parts, inventory, tolerances):
+    """Keep catalog tolerance, effective limits and order codes distinct."""
+    lines = []
+    for ref, ppm in sorted(tolerances.items()):
+        if ref not in inventory['references'] or ref not in parts:
+            raise ValueError(f'Check the assembly status of {ref} before comparing these values.')
+        fields = inventory.get('assembly_fields', {}).get(ref, {})
+        effective = fields.get('Effective tolerance')
+        if not effective:
+            state = 'Missing effective range. Check operating conditions.'
+        elif effective['value'] != f'+/-{ppm} ppm':
+            state = 'Effective tolerance field reads “' + effective['value'] + '”. Check this difference.'
+        elif effective['source'] != 'both':
+            state = 'Effective range recorded on the ' + effective['source'] + '. Check the other document.'
+        else:
+            state = 'Declared on both drawings. Verify the actual part.'
+        part = parts[ref]
+        lines.append(f'{ref} · {part["value"]} · {part["library"]} · model assumes ±{_number(Fraction(ppm,10000))}% · {state}')
+    return lines
+
+
+def _assembly_card(sheet, drawing, netlist, raw_erc, tolerances, *, source, reviewed, members):
+    """Join a prior checked output to the *as-drawn* sample, never an option.
+
+    Caller supplies the trusted output worker's member pins and current project
+    snapshot. Only the bill and findings are read here. No delivery authority.
+    """
+    import json
+    from .native_editor_v1 import fabrication, footprint_transfer as transfer
+    from .native_editor_v1.schematic_check_worker import digest
+    from autorouter import provenance, sexpr as sx
+
+    def read(name):
+        raw = provenance.read_bytes(reviewed / name, fabrication.MEMBER_LIMIT)
+        if digest(raw) != members.get(name):
+            raise ValueError(f'{name} changed. Review outputs again.')
+        return raw
+
+    proof = json.loads(read('Verification.json'))
+    board_name = sheet.with_suffix('.kicad_pcb').name
+    board_bytes = source.get(board_name)
+    if (source.get(sheet.name) != drawing or not board_bytes or
+            proof['saved_sha256'] != {name: digest(raw) for name, raw in source.items()} or
+            digest(board_bytes) != proof['board_sha256'] or read('ERC.json') != raw_erc or
+            proof['erc_sha256'] != digest(raw_erc)):
+        raise ValueError('The project and parts list are from different reviews. Review outputs for the saved design.')
+    drc = read('DRC.json')
+    if digest(drc) != proof['drc_sha256'] or digest(read('BOM.csv')) != proof['output_sha256']['BOM.csv']:
+        raise ValueError('The board report or parts list differs from the verified output.')
+    board = sx.parse(board_bytes.decode())
+    instances, models, power = transfer.sheet_parts(drawing, sheet)
+    parts = transfer.observations(netlist, sheet, models, instances)
+    changes, _ = transfer.census(board, parts)
+    if power or any(changes[k] for k in transfer.CATEGORIES):
+        raise ValueError('Check the symbol links, pad assignments and values before comparing the parts list.')
+    inventory = fabrication.fabrication_readback._bom(board, sx.parse(drawing.decode()), reviewed / 'BOM.csv')
+    if inventory != proof['outputs']['bom'] or digest(read('BOM.csv')) != proof['output_sha256']['BOM.csv']:
+        raise ValueError('The saved parts list changed. Review outputs again.')
+    report = json.loads(drc)
+    summary, details = fabrication._handoff_questions(inventory, report, json.loads(raw_erc))
+    lines = _assembly_rows(parts, inventory, tolerances)
+    if any(report[k] for k in ('violations', 'unconnected_items', 'schematic_parity')):
+        lines.append('Open the original PCB findings before using this list. This comparison does not resolve them.')
+    lines.append('Disabled PCB checks · ' + (', '.join(row['key'] for row in report['ignored_checks']) or 'none'))
+    if changes['retained_labels']:
+        lines.append(f'{len(changes["retained_labels"])} retained PCB fields or labels. Review them separately.')
+    if details:
+        lines.extend(details.splitlines())
+    lines.append('A replacement needs a new parts review, board check and output set. These files cover the drawing only.')
+    return dict(title='Saved parts list · drawing only', note=summary or 'Check ratings and sourcing.',
+                joined=False, rows=lines)
+
+
+def comparison_groups(sheet, drawing, netlist, raw_erc, *, assembly=None, **request):
     """Read-only review in the schematic pane's group format. No pending command."""
     rows, ignored = compare_drawing(sheet, drawing, netlist, raw_erc, **request)
     # The sample result and the remaining holds must stay on the same card.
@@ -434,6 +507,11 @@ def comparison_groups(sheet, drawing, netlist, raw_erc, **request):
             measurement(row.floor, request['minimum_hz'], 'at least', request['minimum']),
             measurement(row.ceiling, request['maximum_hz'], 'at most', request['maximum']),
             *('Hold · ' + reason for reason in row.holds)]))
+    if assembly is not None:
+        try:
+            groups.append(_assembly_card(sheet, drawing, netlist, raw_erc, request['tolerances_ppm'], **assembly))
+        except (OSError, KeyError, TypeError, IndexError, AttributeError) as error:
+            raise ValueError('The parts review is incomplete. Review outputs for the saved design again.') from error
     if request['current']() is not True:
         raise ValueError('Comparison stopped. Recheck the drawing and requested limits.')
     return groups
