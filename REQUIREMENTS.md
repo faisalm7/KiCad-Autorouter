@@ -1,5 +1,7 @@
 # Requirements and release gates
 
+[Bounded RC review](evidence/native-exported-network-001.json) · Require current sheet, netlist and ERC identities, explicit input/output/return pins, source, load, frequency and per-part effective tolerances. Refuse stale inputs, unknown contacts and missing limits. Keep disabled checks and assumptions visible. An unchanged netlist topology does not validate assembly, part choice or manufacturing outputs after a component revision.
+
 [Editor builds](evidence/native-paired-build-001.json) must fit the same worker guard, preserve the prior installation until it closes and bind the exact modules and worker set. [Real stock checks on a controlled capture](evidence/native-four-layer-delivery-check-001.json) establish a valid proposal. Require separate evidence for editor approval, cancellation, stale state, Undo/Redo and saved readback.
 
 [Component substitution](evidence/native-rc-substitution-001.json) · Matching the package and nominal value is insufficient. Require a concrete in-range example for a failure claim. Explain inconclusive calculations separately and withhold approval. Keep component ratings, environmental requirements and sourcing distinct from ideal calculations.

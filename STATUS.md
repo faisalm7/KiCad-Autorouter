@@ -1,5 +1,7 @@
 # Current state
 
+[Exported circuit checks](evidence/native-exported-network-001.json) · KiCad read both versions of the eight-part filter. The 6.2 kΩ design misses the tighter 1.6 kHz requirement. The 5.1 kΩ proposal meets both ideal bounds at the declared tolerances. A wider C1 can still miss. This calculation stays outside the app update. [Selected routing and schematic checks](evidence/native-checked-questions-001.json) recorded the unrequested open connection and retained the full ERC findings. [Board refill](evidence/native-via-witness-001.json) passed one fresh check. The divergent endpoint case is a retained-report replay.
+
 [Both native modules compiled](evidence/native-paired-build-001.json) under the original memory limit. The old app remains open. [The four-layer worker](evidence/native-four-layer-delivery-check-001.json) placed two 0603 parts and closed three gaps while retaining the original 12 tracks, three vias and captured title. Application, Undo/Redo and saved-editor verification remain open.
 
 [Catalog substitution](evidence/native-rc-substitution-001.json) · A 10 nF 0603 part with ±5% tolerance can miss the revised limit in either position, even with every other part nominal. The research checker now identifies a failing reference and value or reports insufficient evidence. No changes to the frozen editor, BOM or schematic.

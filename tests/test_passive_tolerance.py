@@ -4,11 +4,39 @@ import math
 import unittest
 from fractions import Fraction as F
 
-from experiments.passive_tolerance import diagnose_gain, squared_bounds
+from experiments.passive_tolerance import _named_rc, diagnose_gain, drawing_gain, squared_bounds
 from experiments.native_editor_v1.component_review import _ac_ratio
 
 
 class PassiveBounds(unittest.TestCase):
+    def test_verified_contact_values_use_library_and_pin_identity(self):
+        parts = {'X1': ('Device:R','3k3','a'), 'X2': ('Device:C','4n7','b'),
+                 'P1': ('Connector_Generic:Conn_01x02','in','c')}
+        pins = {'X1':{'1':('a',),'2':('b',)}, 'X2':{'2':('c',),'1':('b',)}}
+        ppm = {'X1':500,'X2':10000}
+        self.assertEqual(_named_rc(parts,pins,ppm),
+                         {'X1':('a','b','R',3300,500), 'X2':('b','c','C',F(47,10**10),10000)})
+        for limits in (None, {'X1':500}, dict(ppm,P1=1000)):
+            with self.assertRaises(ValueError):
+                _named_rc(parts,pins,limits)
+        for symbol, marking in [('Device:C','472'),('Device:L','10uH'),('Local:C','4n7')]:
+            with self.assertRaises(ValueError):
+                _named_rc(dict(parts,X2=(symbol,marking,'b')),pins,ppm)
+
+    def test_sheet_gain_needs_fresh_reports_and_explicit_load(self):
+        from hashlib import sha256
+        data = dict(sheet=b'sheet',netlist=b'nets',erc=b'report')
+        verified = {key:sha256(raw).hexdigest() for key,raw in data.items()}
+        def test(**values):
+            return drawing_gain(None,values['sheet'],values['netlist'],values['erc'],verified=verified,
+                                drive=('X1','1'),output=('X2','1'),common=('X2','2'),source=50,
+                                load=None,hz=100,tolerances_ppm={},minimum=F(1,2))
+        with self.assertRaisesRegex(ValueError,'load resistance'):
+            test(**data)
+        for key in data:
+            with self.assertRaisesRegex(ValueError,'changed'):
+                test(**{**data,key:b'stale'})
+
     def test_single_part_witness_and_exact_equality(self):
         parts = {'R8': ('a', 'b', 'R', 90, 100000), 'R9': ('b', 'z', 'R', 100, 0)}
         ports = 'a', 'b', 'z', 10, 400, 500

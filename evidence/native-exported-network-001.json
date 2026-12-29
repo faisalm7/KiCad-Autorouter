@@ -1,0 +1,171 @@
+{
+  "method": "6a86d367e5f23d17e352f41792be8f2d8f8edf7ad43b5dcd661f9566229d9173",
+  "model": "Ideal effective RC. Drive J1.1 through 50 ohms, observe J2.1 with 100 kilohms, reference J1.2. R \u00b10.1%, C \u00b11%, wide C1 trial \u00b15%. Limits 0.76 minimum at 100 Hz, 0.055 then 0.012 maximum at 1600 Hz. Bounds are outward mathematical comparisons, displayed as rounded magnitudes. No continuous-frequency, physical or sourcing result.",
+  "native": {
+    "alternative": {
+      "disabled": [
+        "single_global_label",
+        "four_way_junction",
+        "simulation_model_issue",
+        "footprint_filter"
+      ],
+      "export": {
+        "erc": "3c0acd1687c351c8429cccb0618fe80cff5076ef9d9291d25f8254b1250d2b84",
+        "netlist": "f473d3a8523d3e7062d53cda4f286aa6ab29057b1d0de2780906c3b9c091830c"
+      },
+      "files": {
+        "ToneTrap.kicad_pro": "bd026ff9f221e166e41e74856794018350befcd16ad288ef26eac2d86e7f1519",
+        "ToneTrap.kicad_sch": "80c16aef0645d618d0e7fa2cc7b5b4e961aa6c40fb7ad96bf5cf424d6b24513e"
+      },
+      "seconds": 3.7042104169959202
+    },
+    "initial": {
+      "disabled": [
+        "single_global_label",
+        "four_way_junction",
+        "simulation_model_issue",
+        "footprint_filter"
+      ],
+      "export": {
+        "erc": "720ed0ffb3092fe143276861daa81779e8f2ad007b8275dee59d6097872c3b27",
+        "netlist": "bdadf721f3642a72e4e177da5dbc90088bfc61617109725dcdd81c85947635ee"
+      },
+      "files": {
+        "ToneTrap.kicad_pro": "bd026ff9f221e166e41e74856794018350befcd16ad288ef26eac2d86e7f1519",
+        "ToneTrap.kicad_sch": "0a83a665d3b63978812bbca88a6f69798713daf3761c2405834afb4c92720408"
+      },
+      "seconds": 3.621165624994319
+    }
+  },
+  "other_topology": {
+    "expected_maximum": 0.04,
+    "ignored": [
+      "footprint_filter",
+      "four_way_junction",
+      "single_global_label",
+      "simulation_model_issue"
+    ],
+    "input_digests": [
+      "8332206918cecc5b9aabb9396a3947deaa15789be1869e9c899079fa6f0ebdbd",
+      "7372c76cdc7b202a82be4c015b9331b1ec56dc114e81dbc87574a5f5882ded93",
+      "cfcf9591174bbf7ca25c993bdffe23e4fd503c36bde5b1048bb8c54ed2999bc6"
+    ],
+    "name": "FilterPractice",
+    "nominal_miss": true,
+    "reference_gain": 0.04525966685138325,
+    "scope": "10 kHz, 50 ohm source, 300 kilohm load. Independent 6.2k series and shunt 5.6k / 56 nF calculation. No claim over the stated source and load ranges."
+  },
+  "readback": "Both KiCad 10.0.8 jobs matched all 16 pins, five named nets and eight symbol identities. No active ERC findings. Same project and netlist contents except export header and R3 value (6.2k to 5.1k).",
+  "results": {
+    "refusals": [
+      "What load resistance in ohms should the output drive?",
+      "The sheet or its checks changed. Refresh the electrical review.",
+      "The saved parts and netlist differ. Check every selected symbol.",
+      "Identify the input, output and return by reference and pin.",
+      "What effective tolerance applies to C1?"
+    ],
+    "rows": {
+      "alternative": {
+        "low": {
+          "exact_bound": [
+            0.8120712649168373,
+            0.8132069851598237
+          ],
+          "ignored": [
+            "footprint_filter",
+            "four_way_junction",
+            "single_global_label",
+            "simulation_model_issue"
+          ],
+          "seconds": 0.017925334017490968,
+          "verdict": "enclosed",
+          "witness": null
+        },
+        "revised": {
+          "exact_bound": [
+            0.0006664098471931604,
+            0.010319558470917607
+          ],
+          "ignored": [
+            "footprint_filter",
+            "four_way_junction",
+            "single_global_label",
+            "simulation_model_issue"
+          ],
+          "seconds": 0.01800516599905677,
+          "verdict": "enclosed",
+          "witness": null
+        },
+        "wide": {
+          "exact_bound": [
+            0.0,
+            0.017803724228144097
+          ],
+          "ignored": [
+            "footprint_filter",
+            "four_way_junction",
+            "single_global_label",
+            "simulation_model_issue"
+          ],
+          "seconds": 0.019587332993978634,
+          "verdict": "miss",
+          "witness": [
+            [
+              "C1",
+              "21/2000000000"
+            ]
+          ]
+        }
+      },
+      "initial": {
+        "initial": {
+          "exact_bound": [
+            0.034365969368061924,
+            0.04240279836655585
+          ],
+          "ignored": [
+            "footprint_filter",
+            "four_way_junction",
+            "single_global_label",
+            "simulation_model_issue"
+          ],
+          "seconds": 0.017770874983398244,
+          "verdict": "enclosed",
+          "witness": null
+        },
+        "low": {
+          "exact_bound": [
+            0.8107869980005418,
+            0.8119748394993429
+          ],
+          "ignored": [
+            "footprint_filter",
+            "four_way_junction",
+            "single_global_label",
+            "simulation_model_issue"
+          ],
+          "seconds": 0.3490662089898251,
+          "verdict": "enclosed",
+          "witness": null
+        },
+        "revised": {
+          "exact_bound": [
+            0.034365969368061924,
+            0.04240279836655585
+          ],
+          "ignored": [
+            "footprint_filter",
+            "four_way_junction",
+            "single_global_label",
+            "simulation_model_issue"
+          ],
+          "seconds": 0.01858249999349937,
+          "verdict": "miss",
+          "witness": []
+        }
+      }
+    }
+  },
+  "scope": "Development only. Two verified ToneTrap schematic exports and an exposed FilterPractice regression at one specified load. No editor interaction, changes, purchase or live inference.",
+  "task": "e1cc36e5825d00f909a8faf8750008fe9741d42b9bc9cc73272192aee786e8f6"
+}

@@ -1,0 +1,68 @@
+{
+  "bias": {
+    "erc": "e80dd3ad8f8b93c643564c607dccd55024b7e49e5bb28e90d6b395b966d96448",
+    "netlist": "509549b02e3d887396b56c1be62875043b36264bfd4cdb08f39677edfe1de0ba",
+    "result": "IMU /SCL J1.3 through R4 (2K2) toward +3.3V. No explicit output on this pin list. PCB J1.1 +5V differs from sheet +5VL. 3 ERC errors, 1 warning, 4 disabled checks. No power declarations added.",
+    "seconds": 3.916
+  },
+  "hierarchy": {
+    "erc": "58ffeafd518701abbf03d53e6fce98986e553ccdb310b84e7e672b084e56733c",
+    "result": "U52 pin 3 review. 14 sheets, 6 directly named at U52, 0 errors, 540 warnings, 4 disabled checks. Unspecified pin type needs component evidence.",
+    "seconds": 7.979256124992389
+  },
+  "motor": {
+    "observed": "U3.9 to C12.2 across 4.687 mm of drawn copper. Saved source follows FB1 to U2.2. Three VSS contacts are marked no-connect. Digital U3.24 estimate held. Four unnumbered holes are not four symbol pins. No filtering or safety assurance and no live focus claim.",
+    "saved_snapshot_seconds": 0.902,
+    "worker_seconds": {
+      "24": 0.649,
+      "9": 0.704
+    }
+  },
+  "scope": "Controlled requests using checkout workers, bundled Python 3.11.9, existing stock KiCad data. Timings are worker times. No editor or human task timing. No hosted calls or approvals. Exposed development designs.",
+  "selected": {
+    "after": "78da4dfe6c0d44f3ca62496be1adc1465cb85ee5232515becea82223c5b65b6e",
+    "answer": "KiCad reported 2 missing connections after zone refill.\n/LANE09 \u00b7 J10 pad 1 \u2194 J9 pad 1\n/LANE16 \u00b7 J15 pad 2 \u2194 J16 pad 2\nOther errors 0 \u00b7 Warnings 0 \u00b7 Exclusions 0 \u00b7 Disabled checks 2\nThis routing mode supports up to 16 nets with multiple copper items. This layout has 18. Without pours, select one net on F.Cu in Auto-route. Otherwise check the saved-project workflow.",
+    "before": "7b7169a8117663028f095ab67cef23848f6b501625d95b243b1762f774cb4693",
+    "question_seconds": 5.074,
+    "route_seconds": 12.041,
+    "scope": "18-net board. All pins, existing 16 tracks and every other tree item retained. Added one 28 mm, 0.3 mm front track on /LANE09 only. Raw DRC retains both original /LANE16 endpoints. Requested scope complete, whole board incomplete."
+  },
+  "usb_pd": {
+    "contacts": {
+      "/CFG1": [
+        [
+          "JP1",
+          "2"
+        ],
+        [
+          "U1",
+          "9"
+        ]
+      ],
+      "/CFG2": [
+        [
+          "JP3",
+          "2"
+        ],
+        [
+          "U1",
+          "2"
+        ]
+      ],
+      "/CFG3": [
+        [
+          "JP2",
+          "2"
+        ],
+        [
+          "U1",
+          "3"
+        ]
+      ]
+    },
+    "erc": "3eb64facf88996bd2df127fc1e66f08c0c2cb4aa0fa97190cbe354fd20c2e837",
+    "netlist": "814e0642e67a2aba28a2fbcab7d579b31060ea8e390f26e06988caec1df3e057",
+    "result": "USB PD Exporter U1.pins refused because the 20230121 schematic is outside the full review contract. 0 errors, 24 warnings, 4 disabled checks. Separate read-only extraction verified only contact paths. Neither assembly state nor negotiation established.",
+    "seconds": 4.411
+  }
+}

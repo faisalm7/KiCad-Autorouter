@@ -191,3 +191,76 @@ def diagnose_gain(parts, drive, output, common, source, load, hz, *, minimum=Non
         if (bounds[1] < threshold if minimum is not None else bounds[0] > threshold):
             return GainScreen('miss', box, tuple(changed), bounds)
     return GainScreen('inconclusive', box)
+
+
+def drawing_gain(sheet, drawing, netlist, raw_erc, *, verified, drive, output, common,
+                 source, load, hz, tolerances_ppm, minimum=None, maximum=None):
+    """Check one loaded sample from a previously verified KiCad capture.
+
+    The caller owns the native job, revision and project checks. Its three
+    digests come from that job, never from proposed requirements. All ports
+    are (reference, pin) pairs. No library reads, edits or approval authority.
+    """
+    from collections import defaultdict
+    from .native_editor_v1 import signal_links as sl, wire_review as wire
+
+    check = wire.check
+    if verified != dict(sheet=check.digest(drawing), netlist=check.digest(netlist), erc=check.digest(raw_erc)):
+        raise ValueError('The sheet or its checks changed. Refresh the electrical review.')
+    if load is None:
+        raise ValueError('What load resistance in ohms should the output drive?')
+    source, load, hz = map(_positive, (source, load, hz))
+    root = wire.fields._tree(drawing, 'captured schematic', 'kicad_sch')
+    if wire.sx.children(root, 'sheet') or wire.sx.children(root, 'variant'):
+        raise ValueError('Use one root sheet with no variants for this estimate.')
+    identity = wire.fields._uuid(wire.fields._single(root, 'uuid'))
+    erc = check.field.read_erc(sheet, raw_erc, '/' + identity)
+    check._complete_erc(erc)
+    counts, _ = check.describe_erc(erc)
+    if any(counts.values()):
+        raise ValueError('Review the electrical findings and exclusions before this estimate.')
+    _, closure = sl._capture(sheet, drawing)
+    parts, functions = {}, {}
+    index = sl._index(sheet, netlist, closure, export_parts=parts, export_pins=functions, passive_only=True)
+    wire._passive_sources(root, parts)
+    pins = defaultdict(dict)
+    for net, contacts in index['nets'].items():
+        for ref, pin in contacts:
+            pins[ref][pin] = (net, *functions[ref, pin])
+    ports = drive, output, common
+    for port in ports:
+        if (type(port) is not tuple or len(port) != 2 or not all(type(k) is str for k in port)
+                or port[1] not in pins.get(port[0], {})):
+            raise ValueError('Identify the input, output and return by reference and pin.')
+    roles = wire._verified_roles(index, parts, pins, closure[0])
+    nominal = wire.components.passive_response(index, parts, pins, roles, *ports,
+                                               float(hz), float(source), float(load))
+    components = _named_rc(parts, pins, tolerances_ppm)
+    nodes = [pins[ref][number][0] for ref, number in ports]
+    screen = diagnose_gain(components, *nodes, source, load, hz, minimum=minimum, maximum=maximum)
+    return screen, nominal, tuple(row['key'] for row in erc['ignored_checks'])
+
+
+def _named_rc(parts, pins, tolerances):
+    """Translate the shared nominal reader's validated symbols without reference or unit heuristics."""
+    from .native_editor_v1 import component_review as review
+
+    if type(tolerances) is not dict:
+        raise ValueError('Supply effective tolerances for each resistor and capacitor.')
+    edges = {}
+    for ref, (library, text, _) in sorted(parts.items()):
+        if library.startswith('Connector_Generic:Conn_01x'):
+            continue  # Open external ports, already checked by passive_response.
+        if library not in ('Device:R', 'Device:C'):
+            raise ValueError(f'{ref} needs a model outside this RC calculation.')
+        if ref not in tolerances:
+            raise ValueError(f'What effective tolerance applies to {ref}?')
+        amount = review._ohms(text) if library == 'Device:R' else review.picofarads(text)
+        if not amount:
+            raise ValueError(f'Check the value and units of {ref}.')
+        a, b = (pins[ref][key][0] for key in ('1', '2'))
+        edges[ref] = (a, b, library[-1], amount if library == 'Device:R' else amount / 10**12,
+                      tolerances[ref])
+    if tolerances.keys() != edges.keys():
+        raise ValueError('A tolerance does not match a fitted resistor or capacitor.')
+    return edges
