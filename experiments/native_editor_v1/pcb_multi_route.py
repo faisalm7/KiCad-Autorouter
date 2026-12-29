@@ -794,6 +794,41 @@ def _verified_via_warnings(report, exits, objects):
     return resolved
 
 
+def _same_via_gap(first, second, raw, refilled, groups, objects):
+    """KiCad can name either the through via or the segment ending at its centre.
+
+    Only the source airwire witness can vary. Both reports must independently
+    agree with the captured pad partitions and the same verified via warning.
+    """
+    if (first['opens'] != 1 or first != dict(second, unconnected_items=first['unconnected_items'])
+            or len(first['unconnected_items']) != 1 or len(second['unconnected_items']) != 1):
+        return False
+    exits = _via_ends(groups, objects)
+    if len(exits) != 1:
+        return False
+    (net, end), = exits.items()
+    for report in (first, second):
+        _report(report, groups, objects)
+        warning, = _verified_via_warnings(report, exits, objects)
+    left, right = (report['unconnected_items'][0] for report in (first, second))
+    if left != dict(right, items=left['items']):
+        return False
+    tip = end.tracks[-1]
+    track = objects[tip]
+    layer, = track.layers
+    track_label = route._track_description(net, layer, *track.points)
+    differing = [(a,b) for a,b in zip(left['items'], right['items']) if a != b]
+    if len(differing) != 1:
+        return False
+    pair = {item['uuid']:item for item in differing[0]}
+    if (set(pair) != {end.via, tip} or pair[end.via] != warning['items'][0]
+            or pair[tip]['description'] != track_label):
+        return False
+    # The report names the track start even if its end touches the via.
+    # This exception requires the entire board tree, including pads, to match.
+    return route.pcb._tree(raw) == route.pcb._tree(refilled)
+
+
 def _routing_faces(groups, objects):
     """Use the front whenever every disconnected group exposes a front contact."""
     faces = {}
@@ -2860,7 +2895,8 @@ def check_route(job, project_files, board_name, captured, saved_pcb, request, *,
         return candidate
 
     native = validation.observe_pcb_reports(job, project_files, board_name, before, build, cli=cli, current=fresh,
-                                            prove_zone_fills=bool(planes))
+                                            prove_zone_fills=bool(planes),
+                                            source_via_geometry=(original, objects) if planes and exits else None)
     for role in validation.report_roles(native):
         source, after = (role[stage]['normalized'] for stage in ('source', 'candidate'))
         remaining_pairs = _verify_reports(source, after, project, original, proposal['groups'], objects, proposal['objects'], exits=exits)
@@ -2916,6 +2952,9 @@ def check_route(job, project_files, board_name, captured, saved_pcb, request, *,
             labels = ', '.join(f'{layer} ({net})' for layer, net in sorted(planes.items()))
             area = 'Back pour' if 'B.Cu' in planes else 'Inner copper'
             findings['summary'] += f'\n{area} unchanged after KiCad refill · {labels}.'
+            if native['source']['refill'].get('source_contact'):
+                findings['details'] += ('\nKiCad marked the same source gap at a via and its adjoining track. '
+                                        'Both reports and the unchanged contact were verified.')
         if any(sx.one(sx.one(z,'keepout',[]),'tracks') == ['tracks','not_allowed']
                for z in sx.children(board,'zone')):
             checked_faces = sorted({s['layer'] for s in segments})

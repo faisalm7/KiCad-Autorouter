@@ -717,7 +717,8 @@ class PCBCheckDeadline(ValueError):
     """Isolated wall deadline. No validation result and no worker left running."""
 
 
-def _prove_zone_refill(root, files, board_name, raw, command, env, expected, remaining, bindings):
+def _prove_zone_refill(root, files, board_name, raw, command, env, expected, remaining, bindings,
+                       source_via_geometry=None):
     """Save only a disposable copy. The DRC inputs and private profile stay write-denied."""
     folder = root / 'refill'
     folder.mkdir(mode=0o700)
@@ -752,16 +753,24 @@ def _prove_zone_refill(root, files, board_name, raw, command, env, expected, rem
         bindings[local] = (_digest(data), INPUT_LIMIT)
         expected_names.add(local.name)
     if (len(log_raw) != receipt['log_bytes'] or log_raw.splitlines().count(b'Saved board') != 1
-            or result != expected or after == raw or set(os.listdir(folder)) != expected_names
+            or after == raw or set(os.listdir(folder)) != expected_names
             or any(provenance.read_bytes(folder / k, INPUT_LIMIT) != data for k, data in files.items())):
         raise ValueError('The isolated zone refill and board check disagree. Review the board in KiCad.')
     _same_zone_fill(raw, after)
+    witness = {}
+    if result != expected:
+        from . import pcb_multi_route
+        if not source_via_geometry or not pcb_multi_route._same_via_gap(
+                expected, result, raw, after, *source_via_geometry):
+            raise ValueError('The isolated zone refill and board check disagree. Review the board in KiCad.')
+        witness['source_contact'] = dict(original=expected['unconnected_items'][0],
+                                         refill=result['unconnected_items'][0])
     for k, data in files.items():
         bindings[folder / k] = (_digest(data), INPUT_LIMIT)
     for path, data, limit in ((output, after, INPUT_LIMIT), (report, report_raw, REPORT_LIMIT), (log, log_raw, LOG_LIMIT)):
         bindings[path] = (_digest(data), limit)
     return dict(board_sha256=_digest(after), report_sha256=_digest(report_raw), log_sha256=_digest(log_raw),
-                process=receipt)
+                process=receipt, **witness)
 
 
 def _same_zone_fill(raw, after):
@@ -773,7 +782,8 @@ def _same_zone_fill(raw, after):
 
 def observe_pcb_reports(job, project_files, board_name, before: bytes, candidate, *, cli: Path, current,
                         installed_stock_cli=None, missing_source_footprints=(), source_only=False,
-                        footprint_files=None, original_project=None, wall_seconds=90, prove_zone_fills=False):
+                        footprint_files=None, original_project=None, wall_seconds=90, prove_zone_fills=False,
+                        source_via_geometry=None):
     """Check the captured board and one candidate under one lane and deadline.
 
     A callable may construct the candidate from the actual source observations.
@@ -929,7 +939,8 @@ def observe_pcb_reports(job, project_files, board_name, before: bytes, candidate
         remaining()
         if prove_zone_fills and role is native:
             role[phase]['refill'] = _prove_zone_refill(
-                root, files, board_name, raw, command, env, result, remaining, bindings)
+                root, files, board_name, raw, command, env, result, remaining, bindings,
+                source_via_geometry if phase == 'source' else None)
         if role is not native:
             role[phase]['stored_text_count'] = len(source_caches)
 

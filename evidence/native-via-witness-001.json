@@ -1,0 +1,40 @@
+{
+  "controls": "127 combined routing and DRC controls passed, including moved pad, wrong position, changed endpoint, net, drill, comment, severity counts and ignored checks. Native C++ guard rechecked stock library and result identities and refused eight changes to the evidence or live capture.",
+  "fresh_run": {
+    "artifacts": 24,
+    "candidate": "d63608b61445406dc4dd3718810a07a7cdfa8d6f273d6b73e1dd789efc5491c6",
+    "disabled_checks": [
+      "track_not_centered_on_via",
+      "tuning_profile_track_geometries"
+    ],
+    "findings": "This preview would close every requested gap. The board would go from 1 open connection to 0. The route would add 5 track segments on /LINE and preserve 7 existing tracks and 3 through vias. 0 inherited PCB warnings. Saved schematic: 0 errors \u00b7 0 warnings \u00b7 0 exclusions \u00b7 4 ERC checks disabled in project.\nOrange \u00b7 front: /LINE\nFinish at existing through vias \u00b7 /LINE. No new holes.\nInner copper unchanged after KiCad refill \u00b7 In2.Cu (/RETURN).",
+    "guard_seconds": 0.15470408304827288,
+    "proof": {
+      "candidate": {
+        "board": "d63608b61445406dc4dd3718810a07a7cdfa8d6f273d6b73e1dd789efc5491c6",
+        "refill": "00a9c90a439413512c7a322a3922849dba180a9b5acd14ac9f6777748b76b02c",
+        "report": "d27b07a438162d95da66e73f40566c83eda1595f8e9d1e8b93d40bd096d1119d"
+      },
+      "source": {
+        "board": "fdf29c03c829174bbee619828034ec367b3a14b52121e41c18cf59677d7c1d9c",
+        "refill": "0ac8b4deee9a355b2cfd6679d86b4fc179d38453a13ff340a83f0e2c0ec25351",
+        "report": "2dad6c91a4e2904f74296e8bd754a4049e89ac99dffadd75ce62f8c90a8aebb2"
+      }
+    },
+    "result": "Same input, one run. Both source reports happened to agree. Does not independently exercise the alternative witness branch. Checked five new front segments on /LINE only, preserved all 7 tracks, 3 vias and the In2.Cu fill.",
+    "worker_seconds": 15.359320582996588
+  },
+  "original": {
+    "refill": "d08ae38cbe2905d4159920d771ebfef1ed707975693f9d7e2082da466e71484d",
+    "report": "694673624c34f89aa470bf0a9cb702b5344c947dae902ae30737c17006dd49fb",
+    "result": "Refused during the source refill. Pad R1.1 to /LINE via vs R1.1 to 12 mm B.Cu segment ending at via centre (33.175, 25) mm. One dangling-via warning on both. No changes to the parsed board."
+  },
+  "protocol": "fbf14c59bd8ddca323674e561f14f19ef366ddf27d93b4051b0d744c697b99cf",
+  "question": "Can two source checks name the same verified contact differently without changing any board object or other finding?",
+  "replay": "Captured stock reports and boards with simulated process. Strict path still refused. Source-only geometry proof reconciled both directions. Require a single gap, exact unchanged board tree, pad groups, warning, one unbranched retained chain and its tip on the via. Never applied to candidate checks.",
+  "scope": "Owned existing inner-plane Breakout, preview and copy guard only. No edit, copy approval or GUI test. No model requests.",
+  "workers": {
+    "pcb_label_validation": "55e4980439b9b3d203a2730bd83fa8d2a93471e91cafa063381e3614306f96a4",
+    "pcb_multi_route": "e5b2b59086cfc0d40a0becb9c8b0d5e7bb4f2870da4c1570ae533fa8c84e99cf"
+  }
+}

@@ -1176,6 +1176,43 @@ class CombinedRouteTest(unittest.TestCase):
                                     check_alternative=check)
         return geom, result
 
+    def test_refill_may_name_the_track_at_one_verified_source_via(self):
+        self.via_escape('B.Cu')
+        for part in sexpr.children(self.board, 'footprint'):
+            if sexpr.one(sexpr.one(part, 'pad'), 'net')[1] == '"B"':
+                self.board.remove(part)
+        del self.ctx['pad_groups']['B']
+        # Stock KiCad reports the track start, even when its end meets the via.
+        track = self.board[-1]
+        sexpr.one(track, 'start')[2], sexpr.one(track, 'end')[2] = '2', '4'
+        objects, _, groups, *_ = batch._geometry(self.board, self.project, self.ctx, outer=True)
+        raw = sexpr.dump(self.board).encode()
+        gap = finding(1, 20, self.positions)
+        gap['items'][1] = deepcopy(self.source['violations'][0]['items'][0])
+        via = dict(self.source, opens=1, unconnected_items=[gap])
+        line = deepcopy(via)
+        item = line['unconnected_items'][0]['items'][1]
+        item.update(uuid=uid(21), pos=dict(x=9,y=2), description='Track [A] on B.Cu, length 2.0000 mm')
+        def match(a,b,after=raw):
+            return batch._same_via_gap(a,b,raw,after,groups,objects)
+        self.assertTrue(match(via,line))
+        self.assertTrue(match(line,via))
+        for change in (dict(warnings=0), dict(violations=[]), dict(ignored_checks=['new']),
+                       dict(schematic_parity=[{}]), dict(opens=2), dict(unconnected_items=[gap,gap])):
+            self.assertFalse(match(via,dict(line,**change)))
+        for where,change in [(item,dict(description='Track [B] on B.Cu, length 2.0000 mm')),
+                             (line['unconnected_items'][0],dict(comment='changed')),
+                             (line['unconnected_items'][0]['items'][0],dict(description='Other pad'))]:
+            with patch.dict(where, change):
+                self.assertFalse(match(via,line))
+        for change in (dict(pos=dict(x=9,y=4)),dict(uuid=uid(7))):
+            with patch.dict(item, change), self.assertRaises(batch.REFUSE):
+                match(via,line)
+        for before,after in [(b'(end 9 4)',b'(end 9 4.1)'), (b'(drill 0.4)',b'(drill 0.5)'),
+                             (b'(net "A")',b'(net "B")'), (b'(at 9 2)',b'(at 8 2)')]:
+            self.assertIn(before,raw)
+            self.assertFalse(match(via,line,raw.replace(before, after)))
+
     def test_escape_to_existing_via_keeps_pad_groups_and_original_copper(self):
         for side,addition,x in [('F.Cu','B.Cu',2),('B.Cu','F.Cu',9)]:
             with self.subTest(side=side):
