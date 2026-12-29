@@ -4,11 +4,82 @@ import math
 import unittest
 from fractions import Fraction as F
 
-from experiments.passive_tolerance import _named_rc, diagnose_gain, drawing_gain, squared_bounds
+from experiments.passive_tolerance import (
+    _named_rc, _range_text, compare_drawing, comparison_groups, diagnose_gain, drawing_gain, squared_bounds,
+)
 from experiments.native_editor_v1.component_review import _ac_ratio
 
 
 class PassiveBounds(unittest.TestCase):
+    def test_review_rounds_bounds_outward(self):
+        self.assertEqual(_range_text((F(1,9), F(1,9))), '0.333333–0.333334 V/V')
+        self.assertEqual(_range_text((F(0), F(1,4))), '0.000000–0.500000 V/V')
+
+    def test_written_load_and_drive_use_exact_requested_values(self):
+        from pathlib import Path
+        from unittest.mock import patch
+        from autorouter import sexpr
+        from experiments.native_editor_v1 import filtered_divider
+        net = {'R1': ('a','b','R',5600,10000), 'R2': ('b','z','R',7500,10000),
+               'C1': ('b','z','C',F('33e-9'),50000)}
+        tree = sexpr.parse('(kicad_sch (text "Input divider and low-pass filter  /  design proposal"))')
+        brief = filtered_divider.Brief(5000,10,50,100000,1000000,540,590,1300,1800,600,10000,50000)
+        data = (net, ['a','b','z'], None, (), ({'test':tree},))
+        with patch('experiments.passive_tolerance._read_network', return_value=data), patch(
+                'experiments.native_editor_v1.filtered_sheet._trial_circuit',
+                return_value=(brief,list(net),[5600,7500,33])):
+            for source, load, reason in ((50,100000,None), (F('50.000000000000001'),100000,'source'),
+                                         (50,F('99999.999999999999'),'load')):
+                options, _ = compare_drawing(Path('test'), b'', b'', b'', verified={}, reference='C1',
+                    drive=('R1','1'), output=('R1','2'), common=('R2','2'), options=(('32n',50000),),
+                    source=source, load=load, tolerances_ppm={}, current=lambda:True,
+                    minimum_hz=100, minimum=F(1,2), maximum_hz=10000, maximum=F(1,4))
+                if reason:
+                    self.assertTrue(all(row.holds and 'written ranges · '+reason in row.holds[0] for row in options))
+                else:
+                    self.assertEqual(options[1].holds, ())
+
+    def test_shortlist_retains_drawing_limits_and_stops_on_revision(self):
+        from pathlib import Path
+        from unittest.mock import patch
+        from autorouter import sexpr
+        parts = {'X1': ('a','b','R',90,0), 'X2': ('b','z','R',100,0)}
+        tree = sexpr.parse('(kicad_sch (symbol (property "Reference" "X1") '
+                           '(property "Effective Tolerance" "+/-0 ppm")))')
+        readback = (parts, ['a','b','z'], None, ('simulation_model_issue',), ({'test':tree},))
+        inputs = Path('test'), b'', b'', b''
+        req = dict(reference='X1', verified={}, drive=('X1','1'), output=('X1','2'), common=('X2','2'),
+                   source=10, load=400, tolerances_ppm={}, minimum_hz=100, minimum=F(1,2),
+                   maximum_hz=200, maximum=F(1,4), current=lambda:True, options=(('50',0),('50',5000)))
+        with patch('experiments.passive_tolerance._read_network',return_value=readback), patch(
+                'experiments.native_editor_v1.filtered_sheet.trial_limits',
+                return_value=lambda value: ['DC draw'] if value else []):
+            choices, _ = compare_drawing(*inputs, **req)
+            self.assertEqual([row.value for row in choices], [90,50,50])
+            self.assertEqual(choices[0].floor.status,'miss')
+            self.assertEqual(choices[1].floor.status,'enclosed')
+            self.assertTrue(all(row.samples=='miss' for row in choices))
+            self.assertEqual(choices[1].holds, ('DC draw',))
+            self.assertIn('differs from the drawing',choices[2].holds[0])
+            self.assertIn('have not been checked', choices[2].holds[1])
+            display = comparison_groups(*inputs, **req)
+            self.assertIn('simulation_model_issue',str(display[0]))
+            self.assertIn('Hold · DC draw',display[2]['rows'])
+            precise = dict(req, minimum=F('0.5000000001'), maximum=F(1,3), minimum_hz=F('100.00001'))
+            review = comparison_groups(*inputs, **precise)
+            self.assertIn('100.00001 Hz · at least 0.5000000001 V/V', review[1]['rows'][0])
+            self.assertIn('at most 1/3 V/V', review[1]['rows'][1])
+            with patch('experiments.passive_tolerance.compare_drawing', return_value=(choices, ())):
+                with self.assertRaisesRegex(ValueError,'stopped'):
+                    comparison_groups(*inputs, **dict(req, current=lambda:False))
+            self.assertEqual(parts['X1'], ('a','b','R',90,0))
+            for bad in ((), (('50',0),('0k05',0)), (('90',0),), (('10nF',0),), (('50',True),)):
+                with self.assertRaises(ValueError):
+                    compare_drawing(*inputs, **dict(req, options=bad))
+            state = iter([True, True, True, False])
+            with self.assertRaisesRegex(ValueError,'stopped'):
+                compare_drawing(*inputs, **dict(req,current=lambda:next(state)))
+
     def test_verified_contact_values_use_library_and_pin_identity(self):
         parts = {'X1': ('Device:R','3k3','a'), 'X2': ('Device:C','4n7','b'),
                  'P1': ('Connector_Generic:Conn_01x02','in','c')}

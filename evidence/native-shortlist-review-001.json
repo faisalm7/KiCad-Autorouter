@@ -1,0 +1,170 @@
+{
+  "FilterPractice": {
+    "C1_nf_in_order": [
+      56,
+      68,
+      100
+    ],
+    "check": "162 independent loaded divider sample calculations within bounds. Sampling alone does not prove the enclosure.",
+    "effective_ppm": {
+      "C": 100000,
+      "R": 10000
+    },
+    "load_ohm": 300000,
+    "maximum_10000_hz": "0.04",
+    "minimum_100_hz": "0.44",
+    "review": [
+      {
+        "joined": false,
+        "note": "Misses a target",
+        "rows": [
+          "100 Hz \u00b7 at least 0.44 V/V \u00b7 within limit \u00b7 0.460120\u20130.470891 V/V",
+          "10000 Hz \u00b7 at most 0.04 V/V \u00b7 misses at nominal values \u00b7 0.045259\u20130.045260 V/V"
+        ],
+        "title": "Drawing \u00b7 56 nF \u00b110%"
+      },
+      {
+        "joined": false,
+        "note": "Misses a target \u00b7 review required",
+        "rows": [
+          "100 Hz \u00b7 at least 0.44 V/V \u00b7 within limit \u00b7 0.458747\u20130.469954 V/V",
+          "10000 Hz \u00b7 at most 0.04 V/V \u00b7 misses at C1 61.2 nF \u00b7 0.041445\u20130.041446 V/V",
+          "Hold \u00b7 pole frequency"
+        ],
+        "title": "Option 1 \u00b7 68 nF \u00b110%"
+      },
+      {
+        "joined": false,
+        "note": "Both samples within limits \u00b7 review required",
+        "rows": [
+          "100 Hz \u00b7 at least 0.44 V/V \u00b7 within limit \u00b7 0.453887\u20130.466613 V/V",
+          "10000 Hz \u00b7 at most 0.04 V/V \u00b7 within limit \u00b7 0.022894\u20130.028527 V/V",
+          "Hold \u00b7 pole frequency"
+        ],
+        "title": "Option 2 \u00b7 100 nF \u00b110%"
+      }
+    ]
+  },
+  "ToneTrap": {
+    "C1_wider": {
+      "joined": false,
+      "note": "Misses a target \u00b7 review required",
+      "rows": [
+        "100 Hz \u00b7 at least 0.76 V/V \u00b7 within limit \u00b7 0.811937\u20130.813341 V/V",
+        "1600 Hz \u00b7 at most 0.012 V/V \u00b7 misses at C1 10.5 nF \u00b7 0.014741\u20130.014742 V/V",
+        "Hold \u00b7 Review the drawing notes before choosing a value. Ask for gain at a single frequency instead."
+      ],
+      "title": "Option 1 \u00b7 10 nF \u00b15%"
+    },
+    "R3_ohm_in_order": [
+      6200,
+      4700,
+      5100
+    ],
+    "alternative": "Both bounds equal the separately exported 5100 ohm drawing.",
+    "effective_ppm": {
+      "C": 10000,
+      "R": 1000
+    },
+    "impossible_maximum": "0.000001",
+    "load_ohm": 100000,
+    "maximum_1600_hz": [
+      "0.055",
+      "0.012"
+    ],
+    "minimum_100_hz": "0.76",
+    "review": [
+      {
+        "joined": false,
+        "note": "Misses a target \u00b7 review required",
+        "rows": [
+          "100 Hz \u00b7 at least 0.76 V/V \u00b7 within limit \u00b7 0.810786\u20130.811975 V/V",
+          "1600 Hz \u00b7 at most 0.012 V/V \u00b7 misses at nominal values \u00b7 0.038375\u20130.038376 V/V",
+          "Hold \u00b7 Review the drawing notes before choosing a value. Ask for gain at a single frequency instead."
+        ],
+        "title": "Drawing \u00b7 6200 \u03a9 \u00b10.1%"
+      },
+      {
+        "joined": false,
+        "note": "Misses a target \u00b7 review required",
+        "rows": [
+          "100 Hz \u00b7 at least 0.76 V/V \u00b7 within limit \u00b7 0.812540\u20130.813658 V/V",
+          "1600 Hz \u00b7 at most 0.012 V/V \u00b7 misses at C1 9.9 nF, C2 9.9 nF, C3 19.8 nF, R1 9990 \u03a9, R2 9990 \u03a9, R3 4695.3 \u03a9 \u00b7 0.012359\u20130.012360 V/V",
+          "Hold \u00b7 Review the drawing notes before choosing a value. Ask for gain at a single frequency instead."
+        ],
+        "title": "Option 1 \u00b7 4700 \u03a9 \u00b10.1%"
+      },
+      {
+        "joined": false,
+        "note": "Both samples within limits \u00b7 review required",
+        "rows": [
+          "100 Hz \u00b7 at least 0.76 V/V \u00b7 within limit \u00b7 0.812071\u20130.813207 V/V",
+          "1600 Hz \u00b7 at most 0.012 V/V \u00b7 within limit \u00b7 0.000666\u20130.010320 V/V",
+          "Hold \u00b7 Review the drawing notes before choosing a value. Ask for gain at a single frequency instead."
+        ],
+        "title": "Option 2 \u00b7 5100 \u03a9 \u00b10.1%"
+      }
+    ]
+  },
+  "checked_presentation": {
+    "code_sha256": "77a09f18dc65b55bf564d005e32e5279bd8614cbc2f2bf3a6437b8c3a583bd07",
+    "receipt_sha256": "ad03668f57dd16780b62d87df509b94b64f0f5b641ac603bdff21fef45e0339d",
+    "rerun": "Revision, replacement and divider only. Recomputed decisions and holds match the first screen. Pane data only."
+  },
+  "conditions": "Fixed 50 ohm source at J1.1, J2.1 output, J1.2 return. Ideal independent ranges. Voltage gain relative to the unloaded source. No claim between samples.",
+  "correction": "Reproduced a missed source limit at 50.000000000000001 ohms. Written source and load bounds now receive the same exact inputs. Review retains conflicting effective tolerances and untested written limits.",
+  "first_screen": {
+    "analysis_seconds": {
+      "divider": 0.0166,
+      "impossible": 0.0532,
+      "initial": 0.5268,
+      "replacement": 0.0434,
+      "revision": 0.0638
+    },
+    "code_sha256": "188da03b9fce3f6e920109d681d1361a866e4b1c6fd28006c68efba09da9cba1",
+    "decisions": {
+      "divider": [
+        "miss",
+        "miss",
+        "enclosed"
+      ],
+      "impossible": [
+        "miss",
+        "miss",
+        "miss"
+      ],
+      "initial": [
+        "enclosed",
+        "enclosed",
+        "enclosed"
+      ],
+      "replacement": [
+        "enclosed",
+        "miss"
+      ],
+      "revision": [
+        "miss",
+        "miss",
+        "enclosed"
+      ]
+    },
+    "receipt_sha256": "f08ff5bebabb4d4676ca732a851675c4c7f35642ef8fd49bb00dfa0796c2c471",
+    "refused": [
+      "What load resistance in ohms should the output drive?",
+      "Check the value, units and effective tolerance for R3.",
+      "The sheet or its checks changed. Refresh the electrical review.",
+      "Comparison stopped. Recheck the drawing and requested limits."
+    ]
+  },
+  "ignored_erc": [
+    "footprint_filter",
+    "four_way_junction",
+    "single_global_label",
+    "simulation_model_issue"
+  ],
+  "open": "Effective operating data, part numbers, free text, board transfer, editor presentation and human review remain separate.",
+  "prior": "native-exported-network-001.json",
+  "scope": "Read-only research on previously checked owned KiCad exports. No document changes, native UI, or part approval.",
+  "scope_sha256": "e722b488345291a9e740c21d88540f50eabe1156683e8afce47ce9def024288d",
+  "tests": "tests.test_passive_tolerance and tests.test_native_filtered_divider passed using the bundled Python against checkout code."
+}

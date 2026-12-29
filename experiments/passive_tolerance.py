@@ -5,10 +5,11 @@ an edit. All resistances, effective capacitances and tolerances must be supplied
 The bounds cover the entire component box at one frequency, never a frequency band.
 """
 from dataclasses import dataclass
+from decimal import Decimal, localcontext
 from fractions import Fraction
 from functools import lru_cache
 from itertools import product
-from math import lcm
+from math import isqrt, lcm
 
 
 def _det(matrix):
@@ -147,6 +148,7 @@ class GainScreen:
     # Empty means nominal failed. None means no witness was established.
     changes: tuple[tuple[str, Fraction], ...] | None = None
     squared_witness: tuple[Fraction, Fraction] | None = None
+    changed_kinds: tuple[str, ...] = ()
 
 
 def diagnose_gain(parts, drive, output, common, source, load, hz, *, minimum=None, maximum=None):
@@ -189,7 +191,7 @@ def diagnose_gain(parts, drive, output, common, source, load, hz, *, minimum=Non
                 changed.append((ref, exact))
         bounds = squared_bounds(fixed, *ports)
         if (bounds[1] < threshold if minimum is not None else bounds[0] > threshold):
-            return GainScreen('miss', box, tuple(changed), bounds)
+            return GainScreen('miss', box, tuple(changed), bounds, tuple(parts[ref][2] for ref, _ in changed))
     return GainScreen('inconclusive', box)
 
 
@@ -201,6 +203,13 @@ def drawing_gain(sheet, drawing, netlist, raw_erc, *, verified, drive, output, c
     digests come from that job, never from proposed requirements. All ports
     are (reference, pin) pairs. No library reads, edits or approval authority.
     """
+    components, nodes, nominal, ignored, _ = _read_network(
+        sheet, drawing, netlist, raw_erc, verified, (drive, output, common), source, load, hz, tolerances_ppm)
+    screen = diagnose_gain(components, *nodes, source, load, hz, minimum=minimum, maximum=maximum)
+    return screen, nominal, ignored
+
+
+def _read_network(sheet, drawing, netlist, raw_erc, verified, ports, source, load, hz, tolerances_ppm):
     from collections import defaultdict
     from .native_editor_v1 import signal_links as sl, wire_review as wire
 
@@ -227,7 +236,6 @@ def drawing_gain(sheet, drawing, netlist, raw_erc, *, verified, drive, output, c
     for net, contacts in index['nets'].items():
         for ref, pin in contacts:
             pins[ref][pin] = (net, *functions[ref, pin])
-    ports = drive, output, common
     for port in ports:
         if (type(port) is not tuple or len(port) != 2 or not all(type(k) is str for k in port)
                 or port[1] not in pins.get(port[0], {})):
@@ -237,8 +245,7 @@ def drawing_gain(sheet, drawing, netlist, raw_erc, *, verified, drive, output, c
                                                float(hz), float(source), float(load))
     components = _named_rc(parts, pins, tolerances_ppm)
     nodes = [pins[ref][number][0] for ref, number in ports]
-    screen = diagnose_gain(components, *nodes, source, load, hz, minimum=minimum, maximum=maximum)
-    return screen, nominal, tuple(row['key'] for row in erc['ignored_checks'])
+    return components, nodes, nominal, tuple(row['key'] for row in erc['ignored_checks']), closure
 
 
 def _named_rc(parts, pins, tolerances):
@@ -264,3 +271,169 @@ def _named_rc(parts, pins, tolerances):
     if tolerances.keys() != edges.keys():
         raise ValueError('A tolerance does not match a fitted resistor or capacitor.')
     return edges
+
+
+@dataclass(frozen=True)
+class GainOption:
+    reference: str
+    kind: str
+    value: Fraction  # ohms or farads
+    tolerance_ppm: int
+    floor: GainScreen
+    ceiling: GainScreen
+    holds: tuple[str, ...]  # additional limits or unverified drawing notes
+
+    @property
+    def samples(self):
+        states = (self.floor.status, self.ceiling.status)
+        if 'miss' in states:
+            return 'miss'
+        return 'enclosed' if states == ('enclosed', 'enclosed') else 'inconclusive'
+
+
+def compare_drawing(sheet, drawing, netlist, raw_erc, *, verified, reference, options,
+                    drive, output, common, source, load, tolerances_ppm,
+                    minimum_hz, minimum, maximum_hz, maximum, current):
+    """Compare explicit (marking, effective ppm) choices for one fitted part.
+
+    Return the drawing first. These are two samples, never part qualification
+    or an edit. The caller checks the project AND requirement revision through
+    current(). Never publish a partial comparison after cancellation.
+    """
+    from .native_editor_v1 import component_review as review, filtered_sheet
+
+    def check():
+        if current() is not True:
+            raise ValueError('Comparison stopped. Recheck the drawing and requested limits.')
+
+    check()
+    if (type(reference) is not str or type(options) is not tuple or not 1 <= len(options) <= 6
+            or any(type(row) is not tuple or len(row) != 2 for row in options)):
+        raise ValueError('Specify one part and one to six alternatives with effective tolerances.')
+    minimum_hz, maximum_hz, minimum, maximum = map(_positive, (minimum_hz, maximum_hz, minimum, maximum))
+    if (not 1 <= maximum_hz <= 10**6 or not 1 <= minimum_hz <= 10**6 or minimum_hz == maximum_hz
+            or maximum >= minimum):
+        raise ValueError('Specify two different frequencies and a maximum gain below the minimum.')
+    ports = drive, output, common
+    network, nodes, _, ignored, closure = _read_network(
+        sheet, drawing, netlist, raw_erc, verified, ports, source, load, minimum_hz, tolerances_ppm)
+    if reference not in network:
+        raise ValueError('Choose one fitted resistor or capacitor from this drawing.')
+    a, b, kind, drawn, ppm = network[reference]
+    scale = 1 if kind == 'R' else 10**12
+    choices = [(drawn, ppm)]
+    for marking, tolerance in options:
+        parsed = (review._ohms if kind == 'R' else review.picofarads)(marking)
+        if not parsed or type(tolerance) is not int or not 0 <= tolerance < 10**6:
+            raise ValueError(f'Check the value, units and effective tolerance for {reference}.')
+        choice = parsed / scale, tolerance
+        if choice in choices:
+            raise ValueError(f'Duplicate value and tolerance for {reference}.')
+        choices.append(choice)
+
+    # Keep any written divider constraints in addition to the two requested
+    # samples. Unknown notes can never become permission to choose a part.
+    target = review.GainTargets(reference, float(minimum), float(maximum), float(maximum_hz))
+    # Written input ranges are inclusive. Keep exact impedances here too.
+    question = ('gain', *ports, minimum_hz, source, load, target)
+    note = ()
+    try:
+        written = filtered_sheet.trial_limits(sheet, netlist, closure, question)
+    except ValueError as error:
+        note = (str(error),)
+        written = None
+
+    # The written divider check uses drawing tolerances. A hypothetical
+    # change in effective tolerance does not update any of those fields.
+    declared = {}
+    for symbol in review.sx.children(closure[0][sheet.name], 'symbol'):
+        props = review.fields._properties(symbol)
+        for key, text in props.items():
+            if key.casefold() == 'effective tolerance':
+                declared[props['Reference']] = text
+
+    results = []
+    for i, (value, tolerance) in enumerate(choices):
+        trial = {**network, reference: (a, b, kind, value, tolerance)}
+        check()
+        low = diagnose_gain(trial, *nodes, source, load, minimum_hz, minimum=minimum)
+        check()
+        high = diagnose_gain(trial, *nodes, source, load, maximum_hz, maximum=maximum)
+        differences = tuple(f'Check the effective tolerance on {ref}. It differs from the drawing.'
+                            for ref, text in declared.items()
+                            if ref in trial and text != f'+/-{trial[ref][4]} ppm')
+        reasons = note + differences
+        if written and differences:
+            reasons += ('Written DC gain, pole frequency and current draw have not been checked at these tolerances.',)
+        elif written:
+            units = value * scale
+            if i and units.denominator != 1:
+                reasons = ('The written check needs whole ohms or picofarads.',)
+            else:
+                reasons = tuple(written(int(units) if i else None))
+        results.append(GainOption(reference, kind, value, tolerance, low, high, reasons))
+    check()
+    return tuple(results), ignored
+
+
+def _range_text(bounds):
+    """Round both magnitudes outwards. Decisions use exact squared bounds."""
+    def show(square, upper):
+        units = square * 10**12
+        n = isqrt(units.numerator // units.denominator)
+        if upper and n*n < units:
+            n += 1
+        return f'{n//10**6}.{n%10**6:06d}'
+    return f'{show(bounds[0], False)}–{show(bounds[1], True)} V/V'
+
+
+def _number(value):
+    """Never round two distinct requested limits to the same label."""
+    with localcontext() as ctx:
+        ctx.prec = 32
+        decimal = Decimal(value.numerator) / Decimal(value.denominator)
+        if Fraction(decimal) == value:
+            return format(decimal.normalize(), 'f')
+    return str(value)
+
+
+def comparison_groups(sheet, drawing, netlist, raw_erc, **request):
+    """Read-only review in the schematic pane's group format. No pending command."""
+    rows, ignored = compare_drawing(sheet, drawing, netlist, raw_erc, **request)
+    # The sample result and the remaining holds must stay on the same card.
+    def group(title, note, lines):
+        return dict(title=title, note=note, joined=False, rows=lines)
+
+    def marking(value, kind):
+        return f'{_number(value)} Ω' if kind == 'R' else f'{_number(value * 10**9)} nF'
+
+    def measurement(result, hz, relation, limit):
+        label = f'{_number(hz)} Hz · {relation} {_number(limit)} V/V'
+        if result.status == 'miss':
+            changes = ', '.join(f'{ref} {marking(value, kind)}' for (ref, value), kind in
+                                zip(result.changes, result.changed_kinds, strict=True))
+            return f'{label} · misses at {changes or "nominal values"} · {_range_text(result.squared_witness)}'
+        verdict = 'within limit' if result.status == 'enclosed' else 'unresolved'
+        return f'{label} · {verdict} · {_range_text(result.squared_range)}'
+
+    ports = ['.'.join(request[k]) for k in ('drive', 'output', 'common')]
+    ref = rows[0].reference
+    groups = [group(f'Compare {ref}', 'Ideal RC model · no changes', [
+        f'{ports[0]} through {_number(request["source"])} Ω to {ports[1]} with '
+        f'{_number(request["load"])} Ω load. Return {ports[2]}.',
+        'Gain relative to the unloaded source. Two frequencies only. Check actual parts and operating conditions.',
+        'Disabled ERC checks · ' + (', '.join(ignored) or 'none')])]
+    for index, row in enumerate(rows):
+        value = marking(row.value, row.kind)
+        title = ('Drawing' if index == 0 else f'Option {index}') + f' · {value} ±{_number(Fraction(row.tolerance_ppm, 10000))}%'
+        note = {'miss':'Misses a target', 'inconclusive':'Cannot verify both targets',
+                'enclosed':'Both samples within limits'}[row.samples]
+        if row.holds:
+            note += ' · review required'
+        groups.append(group(title, note, [
+            measurement(row.floor, request['minimum_hz'], 'at least', request['minimum']),
+            measurement(row.ceiling, request['maximum_hz'], 'at most', request['maximum']),
+            *('Hold · ' + reason for reason in row.holds)]))
+    if request['current']() is not True:
+        raise ValueError('Comparison stopped. Recheck the drawing and requested limits.')
+    return groups

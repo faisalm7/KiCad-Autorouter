@@ -22,7 +22,7 @@ Keep the original full brief-to-manufacturing objective active across checkpoint
 
 ### Queued verification
 
-[Verify substitutions](evidence/native-rc-substitution-001.json) · After native schematic readback, show the limiting reference, tested value, source and margin. Preserve the difference between catalog tolerance and effective operating limits. Keep the existing parts when evidence is missing. Reject stale evidence after any network or requirement change.
+[Verify substitutions](evidence/native-shortlist-review-001.json) · Two drawings now exercise paired limits and explicit alternatives outside the frozen app. After editor qualification, connect these read-only comparisons to the selected component. Show source, load, effective ranges, limiting values and unresolved written requirements together. Check cancellation and invalidate results when either the circuit or the requirement changes. No automatic substitution.
 
 [Keep a checked surface preview](evidence/native-surface-copy-001.json) · Start with the four-layer inner return plane. Require safe refusal after a changed report or selection, folder cancellation, no overwrite and an independently checked new project. Verify all original copper, plot settings, title block, schematic, native Undo history and visible findings. Do not apply to the source.
 

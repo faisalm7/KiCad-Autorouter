@@ -1,5 +1,7 @@
 # Requirements and release gates
 
+[Written limits](evidence/native-shortlist-review-001.json) · A comparison must keep failed limits and unverified notes visible even when both requested samples pass. If effective tolerances change, identify which written checks no longer apply. A limit just outside the allowed range must survive display and analysis without rounding into acceptance.
+
 [Bounded RC review](evidence/native-exported-network-001.json) · Require current sheet, netlist and ERC identities, explicit input/output/return pins, source, load, frequency and per-part effective tolerances. Refuse stale inputs, unknown contacts and missing limits. Keep disabled checks and assumptions visible. An unchanged netlist topology does not validate assembly, part choice or manufacturing outputs after a component revision.
 
 [Editor builds](evidence/native-paired-build-001.json) must fit the same worker guard, preserve the prior installation until it closes and bind the exact modules and worker set. [Real stock checks on a controlled capture](evidence/native-four-layer-delivery-check-001.json) establish a valid proposal. Require separate evidence for editor approval, cancellation, stale state, Undo/Redo and saved readback.
