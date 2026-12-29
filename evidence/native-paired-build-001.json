@@ -1,0 +1,145 @@
+{
+  "checks": "323 Boost assertions. Summary expected 13 tests. Independently rechecked the full raw result with the 14th new ownership control. No repeat. Headless linked test, without editor transaction authority.",
+  "correction": "Updated the frame header using the active SDK after the older precompiled header could no longer be used. Corrected string and JSON comparisons for exact document locks and symbol pin identity. Refuse missing and wrong-type values.",
+  "linked": {
+    "cases": [
+      "AddressLookupRequiresUniqueFootprintAndPhysicalPad",
+      "AnOutlineCannotShareAnIdentityWithANewFootprintPad",
+      "DenseSnapshotVerifiesLateOwnersAndRefusesIncompleteScans",
+      "DuplicateAndNewFootprintsRetainIndependentIdentities",
+      "ExtendingTheBoardRequiresExactOwnershipOfNewNets",
+      "FabricationCaptureRequiresPortableProjectRelativePaths",
+      "FabricationCaptureUsesOnlyThePinnedNativeFootprintMembers",
+      "FootprintChildrenEnterTheBoardIndexOnAttachment",
+      "FootprintPropertiesPreviewKeepsTheSelectedPadsLiveIndex",
+      "FootprintPropertiesUndoAndRedoKeepFieldIdentitiesAndLiveOwners",
+      "MeasuredOwnersOnGlasgow",
+      "PadPropertiesRequiresTheExactSelectedPadAndCompleteFootprintIndex",
+      "ReadOnlyPadSelectionFollowsAttachedOwnerAfterFootprintUndoImage",
+      "ReadOnlyPadSelectionRejectsAmbiguousLiveIdentity"
+    ],
+    "log_sha256": "2d852d0fbf4ee26d9b7fe730c55238987524b4ff2341ad2dcd203a05899b0eda",
+    "module": "2d5b0c88cebdf7b62a7c08045ff08dc1d9a7c77e402628b5c16457a0174c63fa",
+    "native_passed": true,
+    "original_summary": "runner expected 13, returned 14 of 14. Included new net ownership regression. Log rechecked, no rerun.",
+    "test_sha256": "6e22d7eef4c6618093c29e8bd05de7b73f9b4b185ce61040444de21173465499",
+    "undo_test_sha256": "3640ceca50dba7a63e03fe6fedb18d4a815a90706e3f49f52e9e032b0d86b2c1"
+  },
+  "modules": {
+    "eeschema": {
+      "measured_subprocesses": {
+        "compile-1": {
+          "sampled_peak_group_rss_bytes": 1736343552,
+          "wall_seconds": 26.465439040970523
+        },
+        "compile-2": {
+          "sampled_peak_group_rss_bytes": 1562378240,
+          "wall_seconds": 12.144430165993981
+        },
+        "compile-3": {
+          "sampled_peak_group_rss_bytes": 579092480,
+          "wall_seconds": 4.26795804098947
+        },
+        "compile-4": {
+          "sampled_peak_group_rss_bytes": 682573824,
+          "wall_seconds": 5.871587875008117
+        },
+        "frame-header": {
+          "sampled_peak_group_rss_bytes": 616185856,
+          "wall_seconds": 4.799385207996238
+        },
+        "link": {
+          "sampled_peak_group_rss_bytes": 336134144,
+          "wall_seconds": 0.4612678340054117
+        }
+      },
+      "plan_sha256": "427a598aeefb8756351618371bb8766483c40e39d352611580db4c57b5bda172",
+      "sha256": "6b0453ec99d599900d43f9643cf516a33b0f0fedaef3eb15d0a982bf7c1a0820",
+      "translation_units": 4,
+      "warning_lines": {
+        "-Wmissing-field-initializers": 4,
+        "-Wshadow": 17,
+        "-Wunused-lambda-capture": 1,
+        "duplicate libraries": 1
+      }
+    },
+    "pcbnew": {
+      "measured_subprocesses": {
+        "archive-reader": {
+          "sampled_peak_group_rss_bytes": 131072,
+          "wall_seconds": 0.17567629099357873
+        },
+        "compile-1": {
+          "sampled_peak_group_rss_bytes": 2105982976,
+          "wall_seconds": 33.03341716696741
+        },
+        "compile-2": {
+          "sampled_peak_group_rss_bytes": 604192768,
+          "wall_seconds": 4.976535583962686
+        },
+        "compile-3": {
+          "sampled_peak_group_rss_bytes": 851853312,
+          "wall_seconds": 9.354441916977521
+        },
+        "compile-4": {
+          "sampled_peak_group_rss_bytes": 614547456,
+          "wall_seconds": 7.8257586670224555
+        },
+        "compile-5": {
+          "sampled_peak_group_rss_bytes": 1690009600,
+          "wall_seconds": 17.148813000007067
+        },
+        "compile-6": {
+          "sampled_peak_group_rss_bytes": 545538048,
+          "wall_seconds": 4.446439667022787
+        },
+        "frame-header": {
+          "sampled_peak_group_rss_bytes": 577945600,
+          "wall_seconds": 4.064906040963251
+        },
+        "link": {
+          "sampled_peak_group_rss_bytes": 500056064,
+          "wall_seconds": 0.7146292090183124
+        }
+      },
+      "plan_sha256": "78e21a7a492cacdd8f5ceb1054f07648f5b6f687b68c5142202499634ec097bd",
+      "sha256": "1e64e74772e150e762cad255769480045eae1ee4ffab99f26c711322dcc8b727",
+      "translation_units": 6,
+      "warning_lines": {
+        "-Wmissing-field-initializers": 9,
+        "-Wshadow": 16,
+        "-Wsign-compare": 1,
+        "-Wunused-result": 6,
+        "duplicate libraries": 1
+      }
+    }
+  },
+  "pcb_binding": "Frame built after 9fe0334e2 using updated build driver. Only the schematic header changed among staged sources before 6775c361f. Not referenced in any of the six PCB dependency files or the frame header dependencies. Verified original hashes against both commits.",
+  "policy": "Sequential with unchanged 2 GiB process-group RSS guard. Fresh SDK-specific precompiled header only for the detached development frame. Frame first at -O1. Small margin on PCB. No production build or UI speed inference.",
+  "preinstall": "53 bundled worker identities checked, 23 changed. Current live session preserved. No changes to the installed edition in this check.",
+  "retained_stops": [
+    {
+      "module": "pcbnew",
+      "optimization": "-O1",
+      "reason": "memory_limit",
+      "sampled_peak_group_rss_bytes": 2188574720,
+      "wall_seconds": 17.350888292014133
+    },
+    {
+      "module": "pcbnew",
+      "optimization": "-O0",
+      "reason": "memory_limit",
+      "sampled_peak_group_rss_bytes": 2168963072,
+      "wall_seconds": 18.115936500020325
+    },
+    {
+      "module": "eeschema",
+      "optimization": "-O1",
+      "reason": "nonzero_exit",
+      "sampled_peak_group_rss_bytes": 1578270720,
+      "wall_seconds": 11.2626101669739
+    }
+  ],
+  "scope": "Local arm64 KiCad 10.0.8 editor modules. No install or GUI claim. Times cover recorded build subprocesses, excluding setup, earlier failures, testing, waiting and installation.",
+  "source": "6775c361fe7aa1b04bd088fff481b80f26233c53"
+}

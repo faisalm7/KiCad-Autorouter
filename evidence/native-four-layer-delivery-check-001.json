@@ -1,0 +1,90 @@
+{
+  "calls": 0,
+  "controls": "The project-copy harness initially failed before any assertion due to a string/JSON digest comparison. Commit 9fe0334e2 passed all three copy tests including changed parent locks and invalid types. Native summary and review control executables passed with assertions on. Build warnings retained.",
+  "distance_mm": 1.66,
+  "final_gaps": 0,
+  "findings": {
+    "details": "Requested routing: all missing connections\nChanged nets: /LINE, /MID, /RETURN\nNo new vias. Existing copper, footprint positions and design rules are preserved.\n\nBoard check\nKiCad reported no active DRC or schematic parity findings.\nChecks ignored by the project\n  track_not_centered_on_via \u00b7 Track endpoint not centered on via\n  tuning_profile_track_geometries \u00b7 Tuning profile track geometries\n\nElectrical checks on the saved schematic\nSheet / (/a9f27e9c-6666-4994-99bc-7c12b9c64c81)\nNo ERC findings.\n\nProject-ignored ERC checks\nfootprint_filter \u00b7 Assigned footprint doesn't match footprint filters\nfour_way_junction \u00b7 Four connection points are joined together\nsingle_global_label \u00b7 Global label only appears once in the schematic\nsimulation_model_issue \u00b7 SPICE model issue",
+    "opens": 0,
+    "summary": "This preview would close every requested gap. The board would go from 3 open connections to 0. The route would add 11 front-layer segments on /LINE, /MID, /RETURN and preserve 12 existing tracks and 3 through vias. 0 inherited PCB warnings. Saved schematic: 0 errors \u00b7 0 warnings \u00b7 0 exclusions \u00b7 4 ERC checks disabled in project. Existing connections reach the other face. New tracks stay on F.Cu. A shorter path reduced the proposed track length from 30.871 mm to 21.541 mm. Electrical performance needs separate review. /LINE joins the existing via at (33.175, 25) mm. No new hole.",
+    "warnings": 0
+  },
+  "gates": {
+    "placement_scope": "aa69b577d8388c24253ce56f0e30917be03b27f936eb62ee30f9935562fee184",
+    "planner": "f24d097a64c984dd3f0b8ac903a674a59b5412ae2e3f0e5f0d5543994fab843c",
+    "proposal": "7ef10273ac797d08f8ae8bfdd2e7a8c59bfecc4ade0c0baebe1be80b732e1568",
+    "route_scope": "c5894a8b0a96c6f14a15c8927be6dacd32f55b5555481e4fca8bd53a78b4c3e2"
+  },
+  "inputs": "Owned four-layer Breakout from 348. Controlled live capture with Service revision B title. First candidate in native-paired-clearance-001. 0603 as in the actual source, not the original 0805 memo typo.",
+  "layout": {
+    "R3": [
+      37345000,
+      27995000
+    ],
+    "R4": [
+      40655000,
+      27995000
+    ]
+  },
+  "layout_sha256": "55b4beda7523fa3c2604100a26b5024850c64054b9191e76c0368fdc5cb7d6bb",
+  "length_mm": 21.540544366138004,
+  "limits": "Review close spacing, current, manufacturing, assembly and physical behavior separately. No claim of general multilayer optimization.",
+  "native": "Pinned signed KiCad 10.0.8. Source and candidate DRC including parity. Retained all project-disabled checks.",
+  "new_tracks": 11,
+  "placement_findings": {
+    "details": "Add footprints (2)\n  R3\n  R4\nRepair symbol links (0)\nSubstitute footprints (0)\nChange properties (0)\nChange pad nets (0)\nRemove footprints (0)\nRetained board fields and pad labels\n  R1 PCB-only field KiLib_Generator: 'SMD_2terminal_chip_molded'\n  R2 PCB-only field KiLib_Generator: 'SMD_2terminal_chip_molded'\n\nNew connections between added parts\n  /MID \u00b7 R3.2, R4.1\nRetained stock footprint metadata\n  R1 PCB-only field KiLib_Generator: 'SMD_2terminal_chip_molded'\n  R2 PCB-only field KiLib_Generator: 'SMD_2terminal_chip_molded'\n  R3 PCB-only field KiLib_Generator: 'SMD_2terminal_chip_molded'\n  R4 PCB-only field KiLib_Generator: 'SMD_2terminal_chip_molded'\nNo layout fit the first grid. Copperpath tried nearby positions around the constrained parts and ranked a limited sample by estimated wiring span. Check routing room and assembly access.\n\nReviewed mechanics (millimetres)\nBoard (20, 20) to (56, 40)\nMovable parts stay inside (32, 24) to (46, 28.75)\nMinimum placement clearance 0.3 mm\nR3 proposed origin (37.345, 27.995) \u00b7 0\u00b0 front\nR4 proposed origin (40.655, 27.995) \u00b7 0\u00b0 front\nPad centres \u00b7 straight-line distance, not routed length\nR3.2 to R4.1 \u00b7 1.660 mm apart (limit 5 mm)\n\nStock KiCad \u00b7 3 connections remaining \u00b7 0 exclusions\nIntroduced by this proposal\nOpen connection \u00b7 unconnected_items \u00b7 Missing connection between items\n  Pad 1 [/LINE] of R3 on F.Cu \u00b7 c4d70244-541a-4891-9d50-e998c37c3cfe \u00b7 (36.52, 27.995) mm\n  Track [/LINE] on F.Cu, length 0.6250 mm \u00b7 70b4a2c3-b158-500d-afed-3b093980b7fa \u00b7 (33.175, 24.375) mm\nOpen connection \u00b7 unconnected_items \u00b7 Missing connection between items\n  Pad 2 [/MID] of R3 on F.Cu \u00b7 00f470f9-3095-4d75-83bb-2c7e2c6bb359 \u00b7 (38.17, 27.995) mm\n  Pad 1 [/MID] of R4 on F.Cu \u00b7 8b8f219c-3974-44ec-a3d9-5329bd250c85 \u00b7 (39.83, 27.995) mm\nOpen connection \u00b7 unconnected_items \u00b7 Missing connection between items\n  Pad 2 [/RETURN] of R4 on F.Cu \u00b7 e7c46ad7-1d01-4969-8d1c-e946f860e157 \u00b7 (41.48, 27.995) mm\n  Track [/RETURN] on In1.Cu, length 3.7000 mm \u00b7 3e783431-ba35-512d-9398-c630ed58e9d7 \u00b7 (37.125, 25.0) mm\nResolved by this proposal\nError \u00b7 missing_footprint \u00b7 Missing footprint R3 (1k)\nError \u00b7 missing_footprint \u00b7 Missing footprint R4 (1k)\nChecks ignored by the project\n  track_not_centered_on_via \u00b7 Track endpoint not centered on via\n  tuning_profile_track_geometries \u00b7 Tuning profile track geometries\n\nElectrical checks on the original saved schematic\n0 errors \u00b7 0 warnings \u00b7 0 exclusions \u00b7 4 ERC checks disabled in project\nSheet / (/a9f27e9c-6666-4994-99bc-7c12b9c64c81)\nNo ERC findings.\n\nProject-ignored ERC checks\nfootprint_filter \u00b7 Assigned footprint doesn't match footprint filters\nfour_way_junction \u00b7 Four connection points are joined together\nsingle_global_label \u00b7 Global label only appears once in the schematic\nsimulation_model_issue \u00b7 SPICE model issue",
+    "summary": "Proposed layout adds 2 footprints. All existing board edges stay in place. Adds 1 new net between new parts. Kept all 2 existing placements and their pad assignments. Protected 12 existing tracks. Kept the new parts clear of 3 inner-layer tracks. Kept 3 through vias and their drill sizes. 1 pad distance limit met. 3 connections to route. Review the close spacing."
+  },
+  "question": "Can stock KiCad validate the previously fixed first placement and the retained-via front route with every original object intact?",
+  "readback": "Direct comparison of board trees, saved native report inputs, project, sheet, original 12 tracks, three through vias and every new segment including width, face, net, endpoints and identity. Title retained. No existing objects removed or edited. Saved proposals came from a controlled capture.",
+  "routed_sha256": "0337be8b5042b4a275581113d35bf159b37c35e7b44bfd8496467326f1f2c8ef",
+  "settings": {
+    "clearance_nm": 300000,
+    "distances": [
+      {
+        "a": [
+          "R3",
+          "2"
+        ],
+        "b": [
+          "R4",
+          "1"
+        ],
+        "max_nm": 5000000
+      }
+    ],
+    "fixed": {},
+    "movable": {
+      "R3": [
+        0
+      ],
+      "R4": [
+        0
+      ]
+    },
+    "outline_nm": [
+      20000000,
+      20000000,
+      56000000,
+      40000000
+    ],
+    "region_nm": [
+      32000000,
+      24000000,
+      46000000,
+      28750000
+    ]
+  },
+  "source_gaps": {
+    "/LINE": 1,
+    "/MID": 1,
+    "/RETURN": 1
+  },
+  "spend_usd": 0,
+  "status": "Native worker and saved proposal audit only. The existing editor remains untouched. No approval, GUI, live or production verification.",
+  "time_seconds": {
+    "placement": 11.971613499976229,
+    "routing": 15.940369458985515,
+    "scope": "Worker windows only, excluding prior research, feedback, independent audit, setup and GUI time. No operator intervention in these calls."
+  }
+}

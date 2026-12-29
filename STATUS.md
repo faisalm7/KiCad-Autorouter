@@ -1,5 +1,7 @@
 # Current state
 
+[Both native modules compiled](evidence/native-paired-build-001.json) under the original memory limit. The old app remains open. [The four-layer worker](evidence/native-four-layer-delivery-check-001.json) placed two 0603 parts and closed three gaps while retaining the original 12 tracks, three vias and captured title. Application, Undo/Redo and saved-editor verification remain open.
+
 [Catalog substitution](evidence/native-rc-substitution-001.json) · A 10 nF 0603 part with ±5% tolerance can miss the revised limit in either position, even with every other part nominal. The research checker now identifies a failing reference and value or reports insufficient evidence. No changes to the frozen editor, BOM or schematic.
 
 [Revising a two-path filter](evidence/native-notch-revision-001.json) · The nominal 4.7 kΩ suggestion missed a tighter rejection target at 7 of 64 component corners. A separate 5.1 kΩ proposal passed a conservative check over the full stated resistance and capacitance ranges at both frequencies. The original schematic and the unsuccessful choice remain intact. This is a calculation on a development drawing. Native ERC, editor approval and PCB delivery are pending.
