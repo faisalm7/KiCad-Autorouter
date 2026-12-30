@@ -1,0 +1,147 @@
+{
+  "controls": "Original bounds and probes reproduced before each comparison. Explicit and linked sample targets agreed offline. Selecting the return retired the trial and restored the draft. Resending kept it without dispatch. Executed both part highlights and the return highlight. The small pane scrolls its heading above the visible rows after highlighting.",
+  "edition": "ecaedb63feac8dc77900c45698653fd11c5982e368be6e6da83e209f7de19383",
+  "evidence": {
+    "native": "408dc51175c52da2c1423be0276bf5e6be327a7dcf7c9748af4c9c729e9b9249",
+    "oracle": "5673fe39a370b88afeb705bdabb9d370c424cf12866141759ee5146eb3c6a88c",
+    "plan": "6ed4f94c666fef9afe86200df5a644e5c217757604e268c880570e3e217cc7e6",
+    "screens": [
+      {
+        "observed": "ToneTrap at 1160 by 720",
+        "sha256": "c47dd52a230c6cdc61f7141a12b1c13ee350de2db653a517ccadaf8e2dba1277"
+      },
+      {
+        "observed": "1024 by 680 after highlighting the return",
+        "sha256": "b70546ef256e9055c0649f3df3149736d1fcda9d2d962c15a257044d359cd4c4"
+      },
+      {
+        "observed": "FilterPractice",
+        "sha256": "a702f57c6d6f5cc79c853b48aa38639c233f41c6521f1aaea5bb19300a8fd34a"
+      },
+      {
+        "observed": "Stale request held",
+        "sha256": "eaa83803347cd92bc8f2ae28117d2e9f7b4cfcf5224e09be25b1597759eee265"
+      },
+      {
+        "observed": "R3 on fitted board",
+        "sha256": "7a1c1959b285e89282284f6d64ca1f15930c007e1a59bdafb9b5e4aee2bd6175"
+      },
+      {
+        "observed": "C1 on fitted board",
+        "sha256": "632b653bda7a971eca8b928d6f7f91e6467fbcedd185891261dcc424b63d81a4"
+      }
+    ]
+  },
+  "independent": "Separate nodal solve from the retained circuit decks at nominal and every sign corner in both configurations. All 296 samples inside the calculated enclosures, with the same two counterexamples. Sampling checks the implementation and does not certify enclosure or hardware.",
+  "limitations": "One face and a bounded passive mesh. Centreline track resistance and point contacts, close bends visible. Ideal DC and pole notes checked separately. Two disabled PCB checks and four disabled ERC checks remain. No hardware evidence or sign-off.",
+  "method": "Open each project with the installed app and enter two explicit requests in the PCB pane. Automated actions include open, compose and send twice. The automation prepared disposable copies, sized the windows, zoomed the boards and captured both. Times include those setup actions and pauses through the visible answer. Highlighting and negative controls followed. No CAD corrections. No human ratings.",
+  "observations": {
+    "FilterPractice": {
+      "columns": [
+        [
+          "Fitted \u00b7 54 nF",
+          "100 Hz",
+          "0.460323\u20130.471024",
+          "\u2265 0.44 \u00b7 Fits",
+          "10000 Hz",
+          "0.042270\u20130.052595",
+          "\u2264 0.05 \u00b7 Miss"
+        ],
+        [
+          "Trial \u00b7 68 nF",
+          "100 Hz",
+          "0.458746\u20130.469946",
+          "\u2265 0.44 \u00b7 Fits",
+          "10000 Hz",
+          "0.033619\u20130.041861",
+          "\u2264 0.05 \u00b7 Fits"
+        ]
+      ],
+      "followup_wait_seconds": 0.939,
+      "independent": {
+        "checks": {
+          "Fitted": {
+            "gain_extrema": [
+              0.04227016503660579,
+              0.0525914402037852,
+              0.460323531348929,
+              0.47100548937458686
+            ],
+            "samples": 18
+          },
+          "Trial": {
+            "gain_extrema": [
+              0.03361926583183696,
+              0.04185952343236823,
+              0.45874620624280055,
+              0.4699165470594544
+            ],
+            "samples": 18
+          }
+        },
+        "hashed_result": "5f5970b3942dc616331b543c3ca29251f060da627cda36eee8d44299c0211b81"
+      },
+      "measure": "Compare track effects J1.1/J1.2 to J2.1/J2.2 at 100 and 10000 Hz source 50ohm load 300kohm R1% C10% 480uohm/sq",
+      "measurement_wait_seconds": 8.024,
+      "seconds_from_open_to_answer": 20.265,
+      "test": "What if C1 were 68 nF on this layout for min 0.44 at 100 Hz and max 0.05 at 10 kHz",
+      "unchanged": true
+    },
+    "ToneTrap": {
+      "columns": [
+        [
+          "Fitted \u00b7 5.1 k\u03a9",
+          "100 Hz",
+          "0.812070\u20130.813206",
+          "\u2265 0.76 \u00b7 Fits",
+          "1600 Hz",
+          "0.000678\u20130.010322",
+          "\u2264 0.012 \u00b7 Fits"
+        ],
+        [
+          "Trial \u00b7 4.7 k\u03a9",
+          "100 Hz",
+          "0.812539\u20130.813657",
+          "\u2265 0.76 \u00b7 Fits",
+          "1600 Hz",
+          "0.005200\u20130.012358",
+          "\u2264 0.012 \u00b7 Miss"
+        ]
+      ],
+      "followup_wait_seconds": 1.066,
+      "independent": {
+        "checks": {
+          "Fitted": {
+            "gain_extrema": [
+              0.0019867406599718787,
+              0.010320816601424873,
+              0.8120704050743867,
+              0.8132022379705889
+            ],
+            "samples": 130
+          },
+          "Trial": {
+            "gain_extrema": [
+              0.005305659997480351,
+              0.01235687851746323,
+              0.8125399493040016,
+              0.8136527849488034
+            ],
+            "samples": 130
+          }
+        },
+        "hashed_result": "19eea925cac83e4e673558179c3aa3a0e4c9659815eb37553dc9a378e5312654"
+      },
+      "measure": "Compare track effects J1.1/J1.2 to J2.1/J2.2 at 100 and 1600 Hz source 50ohm load 100kohm R0.1% C1% 480uohm/sq",
+      "measurement_wait_seconds": 8.525,
+      "seconds_from_open_to_answer": 22.58,
+      "test": "Compare R3 at 4.7 kohm on these tracks for min 0.76 at 100 Hz and max 0.012 at 1600 Hz",
+      "unchanged": true
+    }
+  },
+  "regressions": "94 worker tests passed after importing Fraction in the two new tests. Original test errors retained. Native gate control and linked footprint identity and history tests passed.",
+  "schema": "copperpath.measured-component/1",
+  "scope": "Ordinary Mac app on two previously studied PCB copies. Local deterministic input. Same routed network, original effective tolerances, no edits, model calls or approvals.",
+  "source": "3a725ef68752cacfee520869f22f0a46e0951029",
+  "verdict": "R3 at 4.7 k\u03a9 fits nominal gain but fails at an allowed corner. C1 at 68 nF passes both sampled gain limits but misses the separate saved pole requirement. Its calculated 716.211\u2013904.047 Hz range reaches below 800 Hz. No passing replacement is implied."
+}

@@ -14,9 +14,11 @@ The checked indicator repair and full preview framing passed. The first sensor s
 
 [Native passive handoff](evidence/native-passive-handoff-001.json) replaced the operator handoff in [the earlier revision](evidence/native-passive-revision-001.json). [Component comparisons](evidence/native-part-selection-001.json) now use the active pad or a named part. The prior sheet change is labeled separately from PCB approval.
 
-1. Extend a checked track comparison into a component tradeoff on the measured copper. Keep the original ports, operating inputs, tolerance ranges and both linked limits. Reproduce the starting result, compare the proposed value and refuse stale evidence. Check on the installed board and keep the proposal read-only.
-2. Make electrical alternatives easier to read in the pane. Keep the decision and the next action visible, with full assumptions and warnings accessible. Check a second topology and a narrow window.
-3. Continue to physical alternatives and broader brief-to-delivery coverage. Reuse earlier verified routes. Preserve sourcing, simulation, platform, independent review and physical validation as separate requirements.
+[The routed component comparison](evidence/native-routed-alternative-001.json) now checks both sampled gain and saved operating limits before showing the two columns. The tested 4.7 kΩ and 68 nF values each failed for a different reason.
+
+1. Compare two real layout alternatives with identical requirements. Require fresh authenticated measurements, equal ports, electrical content and assumptions, and clear separation of historic and active copper. Show the tradeoff inside the editor.
+2. Make the checked results useful for choosing the next operation. Keep distinct evidence for local reasoning, model interpretation, physical models and real editing authority. Preserve deliberate refusals and keep important decisions visible in narrow panes.
+3. Continue through the full product objective with broader brief-to-output coverage, avoiding another isolated example. Keep sourcing, simulation, deployment, independent engineer review and hardware validation explicit.
 
 ### Earlier queue and retained checks
 
