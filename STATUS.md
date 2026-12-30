@@ -1,5 +1,7 @@
 # Current state
 
+**Schematic and saved board** · [Installed physical comparison](evidence/native-flagged-comparison-001.json) restored the check on the same project that was unavailable in the last edition. Eight fitted components and 19 pad assignments matched. A changed feedback label on a separate copy was held. The reason identified U7 pad 5 in the expanded findings. Both replies took about 3.9 s including interface handling. A first load hold led to no launch. No edits or inference.
+
 **Change just one limit** · [Installed conversation](evidence/native-path-revision-001.json) matched the 12.133 mm trace against 12 and 12.2 mm, with the other pair still at 15 mm. An unrelated title edit invalidated the next request. A complete question succeeded. The separate working copy retained that edit. Opening the saved schematic confirmed the divider estimate but refused the full saved PCB comparison. Both originals and that refusal are retained.
 
 **Routed length or spacing** · [Installed PCB check](evidence/native-track-limits-001.json) measured both interrupt paths on an unchanged SparkFun BMI330 in the local pane. Independent plotted copper matched at 10.982 and 12.133 mm. A wrong endpoint pair was refused. Five inherited DRC errors, ten disabled checks and an unavailable library footprint still prevent any release claim. Three observed response waits totalled 4.421 s. No inference or edits.

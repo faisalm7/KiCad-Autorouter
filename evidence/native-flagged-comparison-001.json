@@ -1,0 +1,61 @@
+{
+  "actions": "Per case, open in the normal application, fit, enter question, send, show findings, close. Exact-window automation. Includes verification and operator pauses. No engineering edits.",
+  "attempts": {
+    "fault": {
+      "answer": "0 errors \u00b7 0 warnings \u00b7 0 exclusions \u00b7 4 ERC checks disabled in project U7 \u00b7 1.8 V \u00b14% \u00b7 keep R9 at 10 k\u03a9. Keep R8 at 20 k\u03a9 \u00b7 1.7407\u20131.8608 V. 11 mV minimum margin before other errors. Divider estimate only \u00b7 5 V in, 25 \u00b0C junction. No verified load range. Check regulation, ripple and wiring. Full saved PCB comparison unavailable.",
+      "checked_sha256": "18f95df08eedc581d2980dc889cd2ecad256407b1e4cd4ff8cad486df83d2ccf",
+      "independent_board_only": [
+        [
+          "U7",
+          "5",
+          "Wrong",
+          "input",
+          "Net-(U7-FB)"
+        ]
+      ],
+      "independent_sheet_only": [
+        [
+          "U7",
+          "5",
+          "FB_5",
+          "input",
+          "Net-(U7-FB)"
+        ]
+      ],
+      "launch_to_close_s": 39.813,
+      "pcb_sha256": "ea419e015cc65d755358cfaf0da646192220b95bbd3d9b775a2f48d757145798",
+      "request": "Which resistor would set U7 to 1.8 V within 4%?",
+      "sheet_source_sha256": "a944333fd6a489e2cd520185fee894ac514ab60cb473b4db07444ce51c9cddc8",
+      "snapshot": "a944333fd6a489e2cd520185fee894ac514ab60cb473b4db07444ce51c9cddc8",
+      "wait_s": 3.875
+    },
+    "good": {
+      "answer": "0 errors \u00b7 0 warnings \u00b7 0 exclusions \u00b7 4 ERC checks disabled in project U7 \u00b7 1.8 V \u00b14% \u00b7 keep R9 at 10 k\u03a9. Keep R8 at 20 k\u03a9 \u00b7 1.7407\u20131.8608 V. 11 mV minimum margin before other errors. Divider estimate only \u00b7 5 V in, 25 \u00b0C junction. No verified load range. Check regulation, ripple and wiring. Saved PCB \u00b7 19 pad assignments match.",
+      "checked_sha256": "7672c393912a32fd5f7dba71d10d530ebbddb6210b51e8ac71d4ed332868b28d",
+      "independent_board_only": [],
+      "independent_sheet_only": [],
+      "launch_to_close_s": 17.385,
+      "pcb_sha256": "e12b28e3f3c192278c1afb5757ded887570420f1798ce0b6babfe38652836a4a",
+      "request": "Which resistor would set U7 to 1.8 V within 4%?",
+      "sheet_source_sha256": "a944333fd6a489e2cd520185fee894ac514ab60cb473b4db07444ce51c9cddc8",
+      "snapshot": "a944333fd6a489e2cd520185fee894ac514ab60cb473b4db07444ce51c9cddc8",
+      "wait_s": 3.927
+    }
+  },
+  "before": "The same saved pair could not be compared in the previous edition. That result stands.",
+  "changed": [
+    "experiments/native_editor_v1/footprint_transfer.py",
+    "experiments/native_editor_v1/schematic_check_worker.py"
+  ],
+  "controls": "276 targeted regression cases. Includes rejected flag placement or assembly status, mismatched symbol, label, value and net. An incomplete test export was fixed before this result.",
+  "cost_usd": 0,
+  "edition": "b3eaca874ccfe94a1f31bc75bf299c0434e29d1336530eb705eb0cb0f13fcbb0",
+  "fixture": "Owned saved routed project from the unrelated title test. Negative copy differs only in the U7 pad 5 function.",
+  "independent_check": "Compared eight value, package and symbol-path records and 19 terminal tuples from the KiCad netlist and saved board, including name, pin type and net.",
+  "limits": "Read-only comparison. Does not check unsaved PCB edits, copper continuity or power integrity. Four ERC checks disabled. A load gate held the first fault launch before opening.",
+  "model_calls": 0,
+  "pads": 19,
+  "physical_components": 8,
+  "scope": "Installed macOS schematic editor, 1160 \u00d7 720. Local question on a flat supported schematic against the saved PCB. Two virtual power declarations are excluded from physical counts. No physical supply or electrical performance claim.",
+  "source": "88908f101d6b8e482dd47801a27c7c7cbc0d5f06"
+}

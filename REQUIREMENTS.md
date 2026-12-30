@@ -1,5 +1,7 @@
 # Requirements and release gates
 
+**Power markers and physical identity** · [Installed](evidence/native-flagged-comparison-001.json) on a supported flat root sheet with two excluded power markers. The open schematic was checked against the saved PCB. A deliberately inconsistent feedback pin label failed comparison despite clean ERC with four checks disabled. Current PCB buffers, supply behavior and routing remain separate checks.
+
 **Revise one limit** · [Installed](evidence/native-path-revision-001.json) on the open PCB. Ambiguity and changed document identity resulted in no dispatch. The draft survived. Recovery and an independent saved-content check passed. The project’s saved-pad comparison was unavailable when reopening the sheet. No manufacturing approval follows from a working copy.
 
 **Inspect routed lengths** · [Verified](evidence/native-track-limits-001.json) for explicit upper limits on simple outer-layer paths, including the tested circular through-hole lands with an explicit retained outer ring. No editing eligibility change. Missing paths and mixed nets cannot receive a passing verdict. Straight-line spacing remains a distinct constraint. Via traversal, timing and electrical qualification remain open.

@@ -1,8 +1,10 @@
 # Current product plan
 
-**Current work** · When checking the revised supply on the open schematic, compare all physical components with its saved PCB. Reuse the existing virtual power flag and assembly checks. Verify a real agreement and failed identities, values and pin assignments. Never substitute a power declaration for a fitted component or a verified source.
+**Current work** · When a user changes a regulator target after layout, show the affected parts and downstream checks in the existing conversation. Surface the first concrete PCB mismatch in the reply. Bind impact to verified component identities and the open and saved revisions. Check a changed target, a failed match and the no-change case. Preserve separate approval for each editor and output.
 
-**Following** · Connect design review to the next checked step across editors. Carry explicit requirements with their units, scope, source and revision. Never convert an observation or earlier approval into permission to edit.
+**Following** · Qualify the smallest safe post-layout revision path using the existing selected-part review, linked project checks and separate save. Keep unverified changes held. Then carry the same mechanisms to another topology.
+
+**Completed** · [Physical pad comparison](evidence/native-flagged-comparison-001.json) on the saved copy from the previous title test. The editor now recognizes virtual power declarations separately from the eight physical components. A changed pin label on a test copy prevented agreement. The reason was available in the expanded details only.
 
 **Completed** · [Follow-up and recovery](evidence/native-path-revision-001.json). Changed the second path limit, clarified which pair and preserved the other limit. A separate title change correctly stopped reuse. Rechecked the open board and preserved it separately. The new saved-sheet comparison gap is recorded.
 
