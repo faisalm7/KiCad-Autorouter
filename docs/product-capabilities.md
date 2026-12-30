@@ -1,5 +1,7 @@
 # Copperpath from design brief to delivery
 
+**Follow the source** · After choosing a pin, ask “What drives it?” A supported switch path can identify the inductor and show the controller input pin for a second question. A power flag means someone declared the net driven. Check the actual external source separately. [Installed example](../evidence/native-live-switch-branch-001.json).
+
 **What a different voltage would affect** · On a supported routed project, ask “Can U7 stay within 3% of 2.5 V?” and refine the tolerance in a follow-up. If a candidate fits and the linked layout agrees, **Show findings** groups its output and feedback pins. Use **Show a pin** to find one on the open sheet. The calculation leaves the board and parts list alone. [Installed scope and failed follow-up](../evidence/native-output-revision-pins-001.json).
 
 **Compare a schematic with the saved layout** · Ask about the regulator in the open schematic. On supported single sheets, the reply can compare physical pad assignments even when the sheet includes virtual power flags. Expand **Show findings** to check a mismatch. A flag tells KiCad about a supply but cannot prove that the supply exists. The check reads the saved board and cannot see unsaved edits in PCB Editor. [Matched and changed boards](../evidence/native-flagged-comparison-001.json).

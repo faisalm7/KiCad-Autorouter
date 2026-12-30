@@ -1,5 +1,7 @@
 # Requirements and release gates
 
+**Shown pin context** · [Installed](evidence/native-live-switch-branch-001.json) for a verified physical pin and a single supported upstream switch path. Two successive references and the unchanged nominal value were checked. Neither an inductor nor a virtual marker constitutes a directly connected output.
+
 **Post-layout proposal** · [Installed read-only coverage](evidence/native-output-revision-pins-001.json). A disagreeing pin label or infeasible value does not offer the pin list. The suggested driver question failed on a complete sheet. Applying a change to an existing regulator board still requires separate schematic, layout, parts and recovery evidence.
 
 **Power markers and physical identity** · [Installed](evidence/native-flagged-comparison-001.json) on a supported flat root sheet with two excluded power markers. The open schematic was checked against the saved PCB. A deliberately inconsistent feedback pin label failed comparison despite clean ERC with four checks disabled. Current PCB buffers, supply behavior and routing remain separate checks.

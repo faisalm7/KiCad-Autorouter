@@ -1,5 +1,7 @@
 # Current state
 
+**From output to input** · The [corrected four-turn walkthrough](evidence/native-live-switch-branch-001.json) showed J2.1, explained the separate switch net through L3, located U7.4 and distinguished its power flag from a source. No drawing change. 43.147 s including observation pauses and 14.662 s of reply waits. The earlier refusal stands.
+
 **Revision impact** · On [the installed 2.5 V review](evidence/native-output-revision-pins-001.json), changing just the band from 3% to 5% yielded a modeled alternative and seven navigable pins. The follow-up about J2.1 resolved correctly but the contact reader refused it. Both tests retained the earlier layout. No new inference.
 
 **Schematic and saved board** · [Installed physical comparison](evidence/native-flagged-comparison-001.json) restored the check on the same project that was unavailable in the last edition. Eight fitted components and 19 pad assignments matched. A changed feedback label on a separate copy was held. The reason identified U7 pad 5 in the expanded findings. Both replies took about 3.9 s including interface handling. A first load hold led to no launch. No edits or inference.

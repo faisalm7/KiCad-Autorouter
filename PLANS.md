@@ -1,8 +1,10 @@
 # Current product plan
 
-**Current work** · Follow the installed “What drives it?” prompt from a verified physical output pin through the drawn supply branch. Distinguish the declared switch output from a measured source. Test the real unselected output, unrelated and uncertain paths, and the controller follow-up.
+**Current work** · Extend the selected resistor preview to a linked, routed stock design. Require the exact voltage question and tolerance, full physical agreement, fresh electrical and pin checks, unchanged board bytes, pinned stock dependencies, no board lock and native recovery. Save the schematic revision separately and call out pending board and parts changes. No automatic sync or output approval.
 
-**Following** · Qualify a separately saved post-layout revision with the full tolerance retained, original PCB bytes unchanged, all stock dependencies checked, new ERC and netlists. Hold routing, automatic sync and new outputs until the PCB value is separately approved and verified. Then generalize to another circuit.
+**Following** · Reconcile the specific changed value with a separate native PCB approval and independent DRC, then verify the BOM and unchanged copper. Keep unqualified transfers closed. Take the same mechanisms to another topology.
+
+**Completed** · [Installed output trace](evidence/native-live-switch-branch-001.json). Both “What drives it?” questions followed the shown pin. The source branch and virtual declaration remained distinct, and the unchanged sheet still modeled the original setpoint.
 
 **Completed** · [Post-layout voltage review](evidence/native-output-revision-pins-001.json). The real editor held the tighter request, identified output and feedback contacts for the revised target and highlighted the chosen output connector. The suggested driver question unexpectedly refused. The deliberately wrong label now appears in the main answer and blocks navigation.
 
