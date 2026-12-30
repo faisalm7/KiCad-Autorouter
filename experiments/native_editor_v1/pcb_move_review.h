@@ -6036,8 +6036,9 @@ private:
         }
     }
 
+public:
     static std::vector<int> WidthTrialEvidence( const std::filesystem::path& job,
-                                               const std::string& document, const nlohmann::json& review )
+                                               const nlohmann::json& identity, const nlohmann::json& review )
     {
         namespace fs = std::filesystem;
         const auto& fit = review.at( "fit" );
@@ -6045,6 +6046,15 @@ private:
         const auto& widths = fit.at( "widths_nm" );
         const auto& state = fit.at( "state" );
         auto invalid = []{ throw CAPTURE_REFUSAL( "The trial or its KiCad reports changed. Repeat the width check." ); };
+        // Both callers first recheck the entire live identity. Detached inputs use the
+        // saved filename, never the editor instance suffix. A real filename may contain '@'.
+        const auto& document = identity.at( "document" ).get_ref<const std::string&>();
+        const auto& instance = identity.at( "instance" ).get_ref<const std::string&>();
+        const auto delimiter = instance.rfind( '@' );
+        if( delimiter == instance.npos || instance.substr( 0, delimiter ) != document
+            || delimiter + 1 == instance.size() || instance.find_first_not_of( "0123456789", delimiter + 1 ) != instance.npos
+            || !fs::path( document ).is_absolute() || fs::path( document ).extension() != ".kicad_pcb" )
+            invalid();
         if( !reports.is_object() || ( reports.size() != 2 && reports.size() != 4 )
             || ( state != "clear" && state != "trial" && state != "source" )
             || !widths.is_array() || widths.empty() || widths.size() > 256
@@ -6075,6 +6085,7 @@ private:
         return result;
     }
 
+private:
     void ShowMeasuredTrace( CONVERSATION_VIEW::ID id )
     {
         constexpr auto action = CONVERSATION_VIEW::LOCATE_FINDING;
@@ -6095,7 +6106,7 @@ private:
             auto frame = ReadFabricationLocation( review.at( "location" ), true );
             frame.measuredSelection = true;
             if( review.contains( "fit" ) )
-                frame.trialWidths = WidthTrialEvidence( reading.job, current->revision.document, review );
+                frame.trialWidths = WidthTrialEvidence( reading.job, reading.identity, review );
             else if( review.contains( "neighbour" ) )
             {
                 const auto peer = ReadFabricationLocation( review.at( "neighbour" ), true );
@@ -7173,6 +7184,10 @@ private:
                            : revisedDc.empty() ? text : wxString::FromUTF8( revisedDc );
         m_turn = m_thread->Append( text.Left( 2048 ), m_context );
         m_inspectionDraft = { localRead ? m_turn : 0, {} };
+        // A stopped check no longer has a previous turn to resolve "Check trial fit".
+        // Offer the full editable limits, without retaining any result or starting a job.
+        if( localRead && prompt == "Check trial fit" && !revisedTrace.empty() )
+            m_inspectionDraft.Remember( wxString::FromUTF8( revisedTrace ) );
         m_expectedValue = std::move( valueReview );
         m_valueReviewTurn = m_expectedValue ? m_turn : 0;
         m_resistorFollowupTurn = followResistor ? m_turn : 0;
@@ -7825,7 +7840,8 @@ private:
             if( trace->fit != review.contains( "fit" ) )
                 throw std::runtime_error( "Missing or unexpected width trial." );
             if( trace->fit )
-                WidthTrialEvidence( std::filesystem::path( m_job.ToStdString( wxConvUTF8 ) ), fresh.revision.document, review );
+                WidthTrialEvidence( std::filesystem::path( m_job.ToStdString( wxConvUTF8 ) ),
+                                    dispatched.at( "identity" ), review );
         }
         const bool liveDistances = m_command == PCB_LIVE_DISTANCES;
         const bool snapshotReview = m_command == PCB_SNAPSHOT_REVIEW || liveDistances;

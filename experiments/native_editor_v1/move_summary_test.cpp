@@ -1091,8 +1091,74 @@ static void CheckSavedCopyStatus()
     fs::remove( root );
 }
 
+static void CheckWidthReceipts()
+{
+    namespace fs = std::filesystem;
+    using json = nlohmann::json;
+    const auto root = fs::canonical( fs::temp_directory_path() )
+                      / ( "trace-fit-" + std::to_string( std::chrono::steady_clock::now().time_since_epoch().count() ) );
+    assert( fs::create_directory( root ) );
+    const fs::path leaf = "board@review.kicad_pcb";
+    const auto path = ( root / leaf ).string();
+    json identity{ { "document", path }, { "instance", path + "@900" } };
+    json review = json::parse( R"({
+        "location":{"bounds_nm":[0,0,100,10],"path_nm":[[0,0],[100,10]],"label":"Measured trace"},
+        "trial_min_nm":356000,"fit":{"changed":1,"state":"clear","widths_nm":[356000],"reports":{}}
+    })" );
+    for( const auto* phase : { "source", "candidate" } )
+    {
+        const auto folder = root / "native" / phase;
+        assert( fs::create_directories( folder / "inputs" ) );
+        std::ofstream( folder / "inputs" / leaf ) << phase;
+        std::ofstream( folder / "drc.json" ) << "{}";
+        review["fit"]["reports"][phase] = { { "board", Sha256Hex( phase ) }, { "drc", Sha256Hex( "{}" ) } };
+    }
+    auto valid = [&]{
+        try { return PCB_MOVE_REVIEW::WidthTrialEvidence( root, identity, review ) == std::vector<int>{ 356000 }; }
+        catch( const std::exception& ) { return false; }
+    };
+    assert( valid() );
+    identity["instance"] = path + ".other@900";
+    assert( !valid() );
+    identity["instance"] = path + "@900";
+    for( const auto* phase : { "source", "candidate" } )
+    {
+        const auto folder = root / "native" / phase;
+        for( const auto& file : { folder / "inputs" / leaf, folder / "drc.json" } )
+        {
+            const auto copy = folder / "original";
+            fs::rename( file, copy );
+            assert( !valid() );
+            fs::create_symlink( copy, file );
+            assert( !valid() );
+            assert( fs::remove( file ) );
+            std::ofstream( file ) << "changed";
+            assert( !valid() );
+            assert( fs::remove( file ) );
+            fs::rename( copy, file );
+            assert( valid() );
+        }
+    }
+    for( const auto* phase : { "source", "candidate" } )
+    {
+        const auto folder = root / "native" / phase;
+        assert( fs::remove( folder / "inputs" / leaf ) && fs::remove( folder / "drc.json" ) );
+        assert( fs::remove( folder / "inputs" ) && fs::remove( folder ) );
+    }
+    assert( fs::remove( root / "native" ) && fs::remove( root ) );
+}
+
 int main( int argc, char** argv )
 {
+    if( argc == 3 && std::string_view( argv[1] ) == "trace-fit" )
+    {
+        const std::filesystem::path job( argv[2] );
+        const auto request = nlohmann::json::parse( std::ifstream( job / "request.json" ) );
+        const auto result = nlohmann::json::parse( std::ifstream( job / "checked-result.json" ) );
+        const auto widths = PCB_MOVE_REVIEW::WidthTrialEvidence( job, request.at( "identity" ), result.at( "trace_review" ) );
+        return widths.empty() ? 1 : 0;
+    }
+    CheckWidthReceipts();
     {
         ROUTE route{ "", "", { { "one", "F.Cu", { 0, 0 }, { 4, 0 }, 1, "A" },
                                 { "two", "F.Cu", { 4, 3 }, { 4, 0 }, 1, "A" },
