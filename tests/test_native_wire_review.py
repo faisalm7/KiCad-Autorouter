@@ -47,6 +47,80 @@ class RootSignals(unittest.TestCase):
             self.assertIn('Review ERC',result['checks'][0])
             self.assertNotIn('3.4',str(result))
 
+    def test_supply_question_follows_the_load_and_keeps_the_target(self):
+        from unittest.mock import patch
+        for request in ('Check a 3.5 V supply target for A14.2', 'Review A14 pin 2 with a 3.5V supply target'):
+            self.assertEqual(review._saved_question(request),('supply_target','A14','3.5V','2'))
+        for request in ('Which resistor would set the supply for A14 to 3.5 V?',
+                        'Would a 3.5V supply target work for A14?'):
+            self.assertEqual(review._saved_question(request),('supply_target','A14','3.5V',None))
+        for words in ('not 3.5V','3.5 mV','3.5V and edit A14','3.5V or 3.3V','3,5V','3.5V if unloaded'):
+            with self.assertRaises(ValueError):
+                review._saved_question('Which resistor would set the supply for A14 to '+words)
+
+        module = 'RF_Module:ESP32-S3-WROOM-1'
+        marking = 'ESP32-S3-WROOM-1-N16R8'
+        parts = {'A14':(module,marking), 'IC7':('Regulator_Switching:TLV62569DBV','TLV62569DBVT'),
+                 'L8':('Device:L','2.2uH'), 'R17':('Device:R','150k_1%'), 'R18':('Device:R','33k_1%'),
+                 'J9':('Connector_Generic:Conn_01x02','Supply'), 'A5':('Other:Load','Load')}
+        parts = {r:(*item,uid(i)) for i,(r,item) in enumerate(parts.items(),1)}
+        passive = lambda nodes: {str(i):(n,'~','passive') for i,n in enumerate(nodes,1)}
+        contacts = {str(n):(f'p{n}',f'IO{n+7}','bidirectional') for n in range(1,42)}
+        contacts.update({'1':('g','GND','power_in'),'2':('o','3V3','power_in'),
+                         '40':('g','GND','passive'),'41':('g','GND','passive')})
+        regulator = dict(zip('12345',zip('igxif',['EN','GND','SW','VIN','FB'],
+                                        ['input','power_in','power_out','power_in','input'])))
+        pins = dict(A14=contacts,IC7=regulator,J9=passive('ig'),L8=passive('ox'),
+                    R17=passive('of'),R18=passive('fg'),A5={'1':('o','VCC','power_in')})
+        assembly = dict(IC7=dict(package='Package_TO_SOT_SMD:SOT-23-5',order_fields={}),
+                        A14=dict(package=module,value=marking,flags=[],order_fields={}))
+
+        def ask(pin=None, erc=None):
+            nets = {}
+            for r,pads in pins.items():
+                for n,(net,_,_) in pads.items():
+                    nets.setdefault(net,[]).append([r,n])
+            index = dict(nets=nets,unresolved=[],assembly=assembly,
+                         components={r:dict(pins=list(pads),sheet='/Logic') for r,pads in pins.items()})
+            def roles(r):
+                return {n:(fn,t) for n,(_,fn,t) in pins[r].items()}
+            with patch.object(review,'_verified_roles',return_value=roles):
+                return review._switch_review(index,parts,pins,{},'A14','3.5V',
+                    erc or dict(sheets=[],ignored_checks=[]), from_load=True,pin=pin)
+
+        answer = ask()
+        self.assertEqual(answer,ask('2'))
+        self.assertIn('A14.2 via L8 · IC7',answer['note'])
+        self.assertIn('Ideal R17 ≈ 159.5 kΩ',answer['note'])
+        self.assertIn('outside range by up to 40 mV',answer['note'])
+        self.assertIn('Supply range unchecked at A5.1',answer['note'])
+        def refused(**kwargs):
+            result = ask(**kwargs)
+            self.assertEqual(result['note'],'No value proposed.')
+            self.assertNotIn('kΩ',str(result))
+        refused(pin='1')
+        refused(erc=dict(sheets=[],ignored_checks=[dict(key='multiple_net_names')]))
+        with patch.dict(contacts,{'40':('another','GND','passive')}):
+            refused()
+        with patch.dict(assembly['A14'],flags=['dnp']):
+            refused()
+        with patch.dict(pins,A5={'1':('o','OUT','power_out')}):
+            refused()
+        with patch.dict(parts,L9=('Device:L','2uH',uid(40))),patch.dict(pins,L9=passive('ow')):
+            refused()
+        # A declared passive connection to a second net can be a link
+        # straight back to VIN or the return, despite an empty ERC report.
+        with patch.dict(parts,R31=('Device:R','0R',uid(41))),patch.dict(pins,R31=passive('oi')):
+            refused()
+            self.assertIn('R31.1 on o and R31.2 on i',str(ask()['checks']))
+            parts['R31'] = 'Device:R_US','0 Ω',uid(41)
+            pins['R31'] = passive('go')
+            refused()
+            parts['R31'] = 'Device:R','10k',uid(41)
+            self.assertIn('Ideal R17',ask()['note'])
+            parts['R31'] = 'Jumper:SolderJumper_2_Open','Link',uid(41)
+            refused()
+
     def test_direct_erc_pin_focus_binds_occurrence_and_keeps_the_whole_report(self):
         for text in ('Check ERC U2.1','Which findings mention U2 pin 1?', 'Check electrical rules on U2.1'):
             self.assertEqual(review._saved_question(text),('erc','U2','1'))

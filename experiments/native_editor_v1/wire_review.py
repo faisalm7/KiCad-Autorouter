@@ -1516,7 +1516,8 @@ def _read_export(project, source, root, job, cli, capture, link, *, lookup=None,
 
 
 # Both the saved-map export and its downstream reader need the very same ERC bytes.
-_ELECTRICAL_LOOKUPS = frozenset(('handoff','erc','gain','dc_power','dc_loss','isolated','led','termination','pinout','feedback','setpoint'))
+_ELECTRICAL_LOOKUPS = frozenset(('handoff','erc','gain','dc_power','dc_loss','isolated','led','termination','pinout',
+                                'feedback','setpoint','supply_target'))
 
 
 def contact_requirement(text, *, pcb=False):
@@ -1566,6 +1567,14 @@ def _saved_question(text):
         if query in ('CHECK PARTS BEFORE ORDERING', 'CHECK ORDER FIELDS', 'COMPARE BOM FIELDS'):
             return 'orders'
         ref = r'([A-Z]{1,6}[0-9]{1,6})'
+        load = ref + r'(?:(?:[.]| PIN )([0-9]{1,6}|[A-Z]{1,2}[0-9]{1,4}))?'
+        voltage = r'([0-9]{1,3}(?:[.][0-9]{1,3})?) ?V'
+        if found := (re.fullmatch(rf'(?:CHECK|REVIEW) (?:A |THE )?{voltage} SUPPLY TARGET FOR {load}',query)
+                     or re.fullmatch(rf'WOULD (?:A |THE )?{voltage} SUPPLY TARGET WORK FOR {load}',query)):
+            return ('supply_target',found[2],found[1]+'V',found[3])
+        if found := (re.fullmatch(rf'(?:CHECK|REVIEW) {load} WITH (?:A |THE )?{voltage} SUPPLY TARGET',query)
+                     or re.fullmatch(rf'(?:WHICH|WHAT) RESISTOR WOULD SET THE SUPPLY FOR {load} TO {voltage}',query)):
+            return ('supply_target',found[1],found[3]+'V',found[2])
         if found := re.fullmatch(r'WOULD ([0-9]{1,7}(?:[.][0-9]{1,4})?) ?(K?OHMS?|K?Ω) WORK FOR (R[0-9]{1,6})',query):
             return ('resistor_trial',found[3],found[1]+('k' if found[2].startswith('K') else 'R'))
         if found := re.fullmatch(rf'(?:CHECK STARTUP ON|CHECK RESET AND BOOT ON|EXPLAIN THE RESET CIRCUIT ON|REVIEW STARTUP FOR) {ref}', query):
@@ -3688,13 +3697,45 @@ def pin_pair_review(staged, report, closure, question, *, expected=None, flat_dr
     return groups,series
 
 
-def switch_setting(index, parts, pins, trees, ref, *, target_v=None):
+def switch_setting(index, parts, pins, trees, ref, *, target_v=None, required_load=None):
     """Both the open capture and the closed map need calculation-grade instance bindings."""
     if (ref in index['unresolved'] or ref not in parts
             or not parts[ref][0].startswith('Regulator_Switching:')):
         raise ValueError(f'Check the project, pin numbers and symbol assignment for {ref}.')
     roles = _verified_roles(index,parts,pins,trees,verify_fit=target_v is not None)
-    return components.switch_divider(ref, parts, pins, index['nets'], roles, index['assembly'], target_v=target_v)
+    return components.switch_divider(ref, parts, pins, index['nets'], roles, index['assembly'],
+                                     target_v=target_v, required_load=required_load)
+
+
+def _supply_target(index, parts, pins, trees, ref, pin, target):
+    """Start at the consumer. A traced source is a lead, not a validated load."""
+    profile = components.SUPPLY_REQUIREMENTS.get(tuple(parts.get(ref, ())[:2]))
+    if not profile or ref in index['unresolved']:
+        raise ValueError(f'No verified supply specification for {ref}. Ask “What powers {ref}?” '
+                         'and check its exact part and recommended voltage range.')
+    supply = profile.supply[0]
+    if pin is not None and pin != supply:
+        raise ValueError(f'Check {ref}.{pin}. It does not match the supply input in the device profile.')
+    contact = f'{ref}.{supply}'
+    traces = {}
+    reports = _saved_power(index,parts,pins,trees,ref,supply,traces=traces)
+    net = pins[ref][supply][0]
+    _, controller = traces.get(net, (None,None))
+    feeds = [r for r,n in index['nets'][net] if parts.get(r, ('',))[0]=='Device:L']
+    if not controller or len(feeds)!=1:
+        raise ValueError(f'No single verified switching supply for {contact}. '
+                         f'Ask “What powers {contact}?” and review other sources or intervening parts.')
+    # Recheck the load against the controller output with the stricter
+    # calculation-grade component identities, pin declarations and return.
+    group = switch_setting(index,parts,pins,trees,controller,target_v=target,required_load=contact)
+    if group['title'] != net:
+        raise ValueError(f'Check the path from {controller} to {contact} before sizing this supply.')
+    group['note'] = f'{contact} via {feeds[0]} · {controller} target before wiring drop.\n'+group['note']
+    for report in reports:
+        group['checks'].extend(report['checks'])
+        group['rows'].extend(report['rows'])
+    group['rows'] = list(dict.fromkeys(group['rows']))
+    return group
 
 
 def _blocked_setting(erc):
@@ -3703,7 +3744,7 @@ def _blocked_setting(erc):
                    for page in erc['sheets'] for v in page['violations']))
 
 
-def _switch_review(index, parts, pins, trees, ref, target, erc):
+def _switch_review(index, parts, pins, trees, ref, target, erc, *, from_load=False, pin=None):
     """An explicit saved-project target requires the current complete ERC, including child sheets."""
     if _blocked_setting(erc):
         reason = 'Review ERC errors, exclusions and ambiguous net names before comparing voltages.'
@@ -3711,7 +3752,10 @@ def _switch_review(index, parts, pins, trees, ref, target, erc):
         reason = 'Check fitted parts, footprints and variants before comparing voltages.'
     else:
         try:
-            group = switch_setting(index,parts,pins,trees,ref,target_v=target)
+            if from_load:
+                group = _supply_target(index,parts,pins,trees,ref,pin,target)
+            else:
+                group = switch_setting(index,parts,pins,trees,ref,target_v=target)
         except ValueError as exc:
             reason = str(exc)
         else:
@@ -4504,9 +4548,11 @@ def check_hierarchy(project, result, request, job, cli, *, part=False, board_evi
                 return _compare_paths(index,parts,pins,closure[0],*question[1:])
             if question[0]=='startup':
                 return _saved_startup(index,parts,pins,closure[0],question[1])
-            if question[0]=='setpoint':
+            if question[0] in ('setpoint','supply_target'):
                 erc = _sheet_report(staged,read_erc(),closure)
-                review = _switch_review(index,parts,pins,closure[0],*question[1:],erc)
+                load = question[0]=='supply_target'
+                review = _switch_review(index,parts,pins,closure[0],question[1],question[2],erc,
+                                        from_load=load,pin=question[3] if load else None)
                 locations = {(r,c['path'].rsplit('/',1)[1]):c['sheet'] for r,c in index['components'].items()
                              if r not in index['unresolved']}
                 return [review, *_erc_groups(erc,*check.describe_erc(erc),closure,None,locations,{})]
@@ -4593,7 +4639,7 @@ def check_hierarchy(project, result, request, job, cli, *, part=False, board_evi
         result.pop(key, None)
     if part:
         result.update(groups=groups, lookup=fingerprint, question=request['question'])
-        if contacts_only or (electrical and question[0] in ('handoff','erc','led','termination','pinout','feedback','setpoint')):
+        if contacts_only or (electrical and question[0] in ('handoff','erc','led','termination','pinout','feedback','setpoint','supply_target')):
             result['erc_review'] = True
             if question == ('handoff',):
                 result['handoff_review'] = True

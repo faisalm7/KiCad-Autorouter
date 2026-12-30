@@ -2799,7 +2799,7 @@ def _switch_target(target_v, top, bottom, upper, lower, feedback, loads):
     return '\n'.join([head,*summaries]), lines
 
 
-def switch_divider(ref, parts, pins, nets, roles, assembly, *, target_v=None):
+def switch_divider(ref, parts, pins, nets, roles, assembly, *, target_v=None, required_load=None):
     """Read the drawn SW → L → divider path. Never infer a reference voltage from a net label."""
     def stop():
         raise ValueError(f'Check {ref} in KiCad. Need one fitted switching regulator, a single switch inductor, '
@@ -2894,6 +2894,23 @@ def switch_divider(ref, parts, pins, nets, roles, assembly, *, target_v=None):
         for key, pin_number in nets[output]:
             if pins[key][pin_number][2] not in ('power_in','input','passive'):
                 raise ValueError(f'Check {key}.{pin_number} on {output} for a possible driver, unconnected pin or unknown role.')
+            if key in (top, coil):
+                continue
+            # An output tied through a 0 Ω link can look like two distinct
+            # nets with no second driver in the export. Do not size through
+            # an unresolved link, or infer that a jumper is open.
+            kind = parts.get(key, ('',))[0]
+            if kind in ('Device:R','Device:R_US','Device:R_Small','Device:R_Small_US'):
+                far = other(key,pin_number)
+                try:
+                    _marked_resistance(mark(key))
+                except ValueError:
+                    opposite = '2' if pin_number=='1' else '1'
+                    raise ValueError(f'Check {key}.{pin_number} on {output} and {key}.{opposite} on {far}. '
+                                     'Possible link or unsupported resistance. Verify both sides before sizing.') from None
+            elif (kind.startswith(('Jumper:', 'Device:NetTie_', 'Device:SolderJumper_'))
+                  or kind in ('Device:L','Device:Fuse','Device:Polyfuse','Device:FerriteBead','Device:D','Device:D_Schottky')):
+                raise ValueError(f'Check {key}.{pin_number} on {output}. Resolve this extra supply branch before sizing.')
         # TI SLVSDG1C table 6.5 (5 V, 25 °C) and equation 2.
         feedback = Fraction(3,5), Fraction(588,1000), Fraction(612,1000)
         nominal, draw, limits = _fixed_divider(upper, lower, *feedback)
@@ -2926,11 +2943,20 @@ def switch_divider(ref, parts, pins, nets, roles, assembly, *, target_v=None):
                     extra_checks.extend(x for x in details if x.startswith('Check ') or 'outside the recommended' in x)
                     title += '\n'+details[0]
         if target_v is not None:
+            if required_load is not None and required_load not in confirmed:
+                raise ValueError(f'Check {required_load} on the regulator output. Verify the fitted part, '
+                                 'supply pin, shared return and supported load count before sizing the divider.')
             unverified = [f'{r}.{n}' for r,n in nets[output] if n not in roles(r)]
+            uncovered = sorted(f'{r}.{n}' for r,n in nets[output]
+                               if roles(r).get(n, ('',''))[1]=='power_in' and f'{r}.{n}' not in confirmed)
             if unverified:
                 note = 'Check the output separately at '+', '.join(unverified[:3])+'. Pin identity or fit unverified.'
                 extra_checks.append(note)
                 rows.append(note)
+            if uncovered:
+                missing = 'Supply range unchecked at '+', '.join(uncovered[:4])+(' and others.' if len(uncovered)>4 else '.')
+                extra_checks.append(missing)
+                rows.append(missing)
             try:
                 proposal, trial = _switch_target(target_v, top, bottom, upper, lower, feedback, confirmed)
             except ValueError as error:
@@ -2940,7 +2966,11 @@ def switch_divider(ref, parts, pins, nets, roles, assembly, *, target_v=None):
                 title = proposal + f'\nAs drawn · {ref} requests {float(nominal):.4f} V nominal.'
                 if unverified:
                     title += '\n'+note
+                if uncovered:
+                    title += '\n'+missing
     elif target_v is not None:
+        if required_load is not None:
+            raise ValueError(f'No supported reference for {ref}. Check its feedback specification for {required_load}.')
         title = 'No resistor proposed. Verify the exact controller and feedback reference.\n'+title
     return dict(title=output, note=title+'\n'+hold, rows=rows, checks=[*extra_checks,hold], joined=False)
 
