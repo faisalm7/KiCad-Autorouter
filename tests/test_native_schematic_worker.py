@@ -446,14 +446,45 @@ class WorkerTests(unittest.TestCase):
         self.assertIn('Review ERC errors',ask()['summary'])
         self.assertEqual(sheet.read_bytes(),captured)
 
-    def test_open_switch_setting_tracks_each_capture_without_edit_or_cached_estimate(self):
+    def switch_sheet(self):
         parts=[('IC4','Regulator_Switching:TLV62569DBV','TLV62569DBVR',[
             ('in','EN','input'),('g','GND','power_in'),('pulse','SW','power_out'),
             ('in','VIN','power_in'),('tap','FB','input')],'Package_TO_SOT_SMD:SOT-23-5')]
         for key,kind,mark,a,b in [('J1','Connector:Port','Feed','g','in'),('L7','Device:L','1uH','pulse','rail'),
                                    ('R8','Device:R','20k','rail','tap'),('R9','Device:R','10k','g','tap')]:
             parts.append((key,kind,mark,[(a,'~','passive'),(b,'~','passive')],'Demo:Passive'))
-        sheet, captured, graph = self.application_sheet(parts)
+        return self.application_sheet(parts)
+
+    def test_saved_setpoint_uses_one_report_and_rejects_changed_inputs(self):
+        from experiments.native_editor_v1 import wire_review as review
+        sheet, captured, graph = self.switch_sheet()
+        project, pcb = sheet.with_suffix('.kicad_pro'), sheet.with_suffix('.kicad_pcb')
+        board = pcb.read_bytes() if pcb.exists() else None
+        inputs = worker.digest(project.read_bytes()) + worker.digest(captured)
+        if board is not None:
+            inputs += worker.digest(board)
+        identity = worker.digest(inputs.encode())
+        result = dict(snapshot=identity,flat=True)
+        question = dict(question='What resistor would set IC4 to 2.4 V?',identity=identity,previous='')
+        fixture = (sheet,graph,json.dumps(export_erc()).encode())
+        def read():
+            review.check_hierarchy(project,result,question,self.job,Path('example-cli'),part=True,
+                                   board_evidence=board,exported=[fixture])
+        with (patch.object(worker,'signed_tools',return_value={}),
+              patch.object(worker,'tool_identity',return_value={}),
+              patch.object(worker,'_native',side_effect=AssertionError('duplicate export'))):
+            read()
+            self.assertTrue(result['erc_review'])
+            self.assertIn('Ideal R8 ≈ 30 kΩ',result['groups'][0]['note'])
+            self.assertIn('Example inherited finding',str(result['groups']))
+            self.assertIn('Global label appears once',str(result['groups']))
+            self.assertNotIn('trial_marking',result)
+            sheet.write_bytes(captured.replace(b'20k',b'22k'))
+            with self.assertRaisesRegex(ValueError,'changed'):
+                read()
+
+    def test_open_switch_setting_tracks_each_capture_without_edit_or_cached_estimate(self):
+        sheet, captured, graph = self.switch_sheet()
         report = export_erc()
         def read(raw=captured, data=graph, command='setting'):
             return worker.sheet_diagnosis(sheet,raw,data,json.dumps(report).encode(),focus=('IC4',command),locate=True)
@@ -465,9 +496,18 @@ class WorkerTests(unittest.TestCase):
         self.assertNotIn('nominal',read(revised)['summary'])
         self.assertIn('3.0000 V nominal',read(revised,graph.replace(b'20k',b'40k'))['summary'])
         self.assertIn('No resistor proposed',read(command='setting 5V')['summary'])
+        proposal = read(command='setting 2.4V')
+        self.assertIn('Ideal R8 ≈ 30 kΩ',proposal['summary'])
+        self.assertIn('30 kΩ → 2.4000 V',proposal['summary'])
+        self.assertIn('Missing resistor tolerance',proposal['summary'])
+        self.assertIn('Example inherited finding',proposal['details'])
+        self.assertNotIn('trial_marking',proposal)
+        self.assertNotIn('Ideal R8',read(revised,command='setting 2.4V')['summary'])
+        self.assertIn('20 kΩ (current)',read(command='setting 1.8V')['summary'])
         self.assertIn('actual voltage unverified',first['summary'])
         report['sheets'][0]['violations'][0]['severity']='error'
         self.assertIn('Check ERC',read()['summary'])
+        self.assertNotIn('Ideal R8',read(command='setting 2.4V')['summary'])
         self.assertNotIn('nominal',read()['summary'])
         report['ignored_checks'].append(dict(key='multiple_net_names',description='Multiple net names'))
         self.assertNotIn('nominal',read()['details'])

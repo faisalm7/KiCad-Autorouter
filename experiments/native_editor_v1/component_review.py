@@ -2417,8 +2417,12 @@ def feedback_pair(terminals, parts):
 
 def _fixed_divider(upper, lower, reference, minimum, maximum):
     """Independent endpoint limits only. Require both tolerance markings for a range."""
-    top, a = _marked_resistance(upper)
-    bottom, b = _marked_resistance(lower)
+    return _divider_estimate(_marked_resistance(upper), _marked_resistance(lower), reference, minimum, maximum)
+
+
+def _divider_estimate(upper, lower, reference, minimum, maximum):
+    top, a = upper
+    bottom, b = lower
     nominal = reference * (1 + top / bottom)
     limits = None
     if a and b:
@@ -2591,7 +2595,14 @@ def startup_review(ref, parts, pins, nets, roles, assembly):
     return [dict(title=f'{ref} · reset and boot', note='\n'.join(notes), rows=rows, joined=False)]
 
 
-def load_requirements(ref, parts, pins, nets, roles, assembly, *, output, ground=None, limits=None, conditions=None):
+def _supply_margin(limits, spec):
+    low, high = spec.recommended_mv
+    # Exact comparison. Round available margin down and excess up.
+    return min(limits[0]*1000-low, high-limits[1]*1000)
+
+
+def load_requirements(ref, parts, pins, nets, roles, assembly, *, output, ground=None, limits=None, conditions=None,
+                      confirmed=None):
     """Review one documented load on this exact schematic node. No assembly or drive verdict."""
     part = parts.get(ref)
     spec = part and SUPPLY_REQUIREMENTS.get(tuple(part[:2]))
@@ -2612,13 +2623,14 @@ def load_requirements(ref, parts, pins, nets, roles, assembly, *, output, ground
             key, pad = others[0]
             rows.append(f'Check {ref}.{n} ({name}) with {key}.{pad}. Reserved for onboard memory.')
     returns = {contacts[n][0] for n,_,_ in spec.returns}
-    if len(returns)!=1 or output in returns or ground is not None and ground not in returns:
+    shared = ground is not None and returns == {ground} and output != ground
+    if len(returns)!=1 or output in returns or ground is not None and not shared:
         rows.append(f'Check {ref} returns at pins '+', '.join(n for n,_,_ in spec.returns)+
                     '. No shared return verified for voltage comparison.')
-    elif limits is not None and conditions and ground is not None:
-        lo, hi = limits
-        # Compare exact values, before display rounding. Round available margin down.
-        delta = min(lo*1000-low, high-hi*1000)
+    elif shared and confirmed is not None:
+        confirmed[f'{ref}.{pin}'] = spec
+    if limits is not None and conditions and shared:
+        delta = _supply_margin(limits, spec)
         if delta < 0:
             verdict = f'outside the recommended range by up to {ceil(-delta)} mV'
         else:
@@ -2631,7 +2643,82 @@ def load_requirements(ref, parts, pins, nets, roles, assembly, *, output, ground
     return rows
 
 
-def switch_divider(ref, parts, pins, nets, roles, assembly):
+def _divider_choices(ideal):
+    """Adjacent E24 markings, never round the target before comparing."""
+    from .filtered_divider import E24_1K_10K
+    series = {Fraction(n,1000)*10**d for n in E24_1K_10K for d in range(7)}
+    if min(series) <= ideal <= max(series):
+        return sorted({max(r for r in series if r <= ideal), min(r for r in series if r >= ideal)})
+    return []
+
+
+def _switch_target(target_v, top, bottom, upper, lower, feedback, loads):
+    """Compare one top-resistor change at the stated reference conditions. No part or edit authority."""
+    reference, minimum, maximum = feedback
+    if not isinstance(target_v, str) or not re.fullmatch(r'[0-9]{1,3}(?:[.][0-9]{1,3})?V', target_v):
+        raise ValueError('No resistor proposed. Give one target with units, such as 3.3 V.')
+    target = Fraction(target_v[:-1])
+    if not reference < target < 5:
+        raise ValueError('No resistor proposed. At the 5 V test point, choose a target above 0.6 V and below 5 V.')
+    existing, spread = _marked_resistance(upper)
+    fixed, tolerance = _marked_resistance(lower)
+    if fixed*(1+(tolerance or 0)) > 200000:
+        raise ValueError(f'No resistor proposed. Check {bottom} against TI’s 200 kΩ maximum including tolerance.')
+    ideal = fixed*(target/reference-1)
+    options = _divider_choices(ideal)
+    if not options:
+        raise ValueError('No resistor proposed. The calculated value lies outside the 1 Ω to 10 MΩ comparison.')
+    def resistance(r):
+        return f'{float(r/1000):.7g} kΩ' if r >= 1000 else f'{float(r):.7g} Ω'
+
+    def worst(bounds):
+        return min((_supply_margin(bounds, spec), name) for name, spec in loads.items())
+
+    head = f'For {target_v} · keep {bottom} at {lower}. Ideal {top} ≈ {resistance(ideal)}.'
+    lines = [f'{top} = {bottom} × (target / {float(reference):g} V − 1). E24 comparisons keep the other parts fixed.']
+    if spread and tolerance:
+        lines.append(f'Each trial assumes ±{float(spread*100):g}% on {top}. Includes both resistor limits and feedback limits only.')
+        _, _, bounds = _divider_estimate((ideal, spread), (fixed, tolerance), reference, minimum, maximum)
+        if bounds[0] < reference or bounds[1] >= 5:
+            head += '\nThe target lacks headroom at the modeled limits.'
+        elif loads:
+            margin, pin = worst(bounds)
+            if margin < 0:
+                head += f'\nEven the ideal value can miss {pin}’s supply range by {ceil(-margin)} mV.'
+            lines.append(f'Exact target resistance · {_voltage_interval(bounds)} across the modeled limits.')
+        head += '\n5 V input · 25 °C junction · same tolerance assumed'
+    else:
+        head += '\nMissing resistor tolerance. Nominal only, no load margin.'
+    summaries = []
+    for candidate in options:
+        value, _, bounds = _divider_estimate((candidate, spread), (fixed, tolerance), reference, minimum, maximum)
+        label = resistance(candidate) + (' (current)' if candidate == existing else '')
+        summary = f'{label} → {float(value):.4f} V nominal'
+        if value >= 5 or (bounds and (bounds[0] < reference or bounds[1] >= 5)):
+            summary += ' · outside the comparison headroom'
+        elif bounds:
+            note = f'{label} · {_voltage_interval(bounds)}'
+            if loads:
+                delta, name = worst(bounds)
+                if delta < 0:
+                    summary += f' · {name} outside range by up to {ceil(-delta)} mV'
+                else:
+                    summary += f' · {floor(delta)} mV minimum modeled margin at {name}'
+                for pin, spec in loads.items():
+                    error = _supply_margin(bounds, spec)
+                    note += f' · {pin} ' + (f'{floor(error)} mV margin' if error >= 0 else f'up to {ceil(-error)} mV outside')
+            lines.append(note)
+        residual = (value-target)*1000
+        lines.append(f'{label} · nominal error {float(residual):+.5g} mV relative to {target_v}.')
+        summaries.append(summary)
+    if not loads:
+        summaries.append('No verified load range. Check all connected parts.')
+    lines.append('Only listed supply pins compared. Verify all other loads, feed-forward compensation, stability and ripple. '
+                 'TI SLVSDG1C §8.2.2.2. No change made.')
+    return '\n'.join([head,*summaries]), lines
+
+
+def switch_divider(ref, parts, pins, nets, roles, assembly, *, target_v=None):
     """Read the drawn SW → L → divider path. Never infer a reference voltage from a net label."""
     def stop():
         raise ValueError(f'Check {ref} in KiCad. Need one fitted switching regulator, a single switch inductor, '
@@ -2707,9 +2794,15 @@ def switch_divider(ref, parts, pins, nets, roles, assembly):
     hold = 'Ideal divider only. Verify the part and its feedback reference before estimating output voltage.'
     extra_checks = []
     title = f'{ref} · {top}/{bottom} resistance ratio {float(ratio):.5g}'
-    if (kind == 'Regulator_Switching:TLV62569DBV' and value in ('TLV62569DBV','TLV62569DBVR','TLV62569DBVT')
+    dbv = ('TLV62569DBV','TLV62569DBVR','TLV62569DBVT')
+    if (kind == 'Regulator_Switching:TLV62569DBV' and value in dbv
             and (sw,fb,gnd,vin) == ('3','5','2','4') and len(control)==5 and control.get('1')==('EN','input')
             and assembly[ref].get('package') == 'Package_TO_SOT_SMD:SOT-23-5'):
+        import hashlib
+        codes = assembly[ref].get('order_fields', {})
+        if not isinstance(codes, dict) or (codes.get('MPN') and codes['MPN'] not in {
+                hashlib.sha256(code.encode()).hexdigest() for code in dbv}):
+            raise ValueError(f'Check {ref}’s manufacturer part number against its TLV62569DBV marking.')
         enable = pins[ref]['1'][0]
         if enable in {pulse, ground, sense, output} or len(enable) > 80:
             stop()
@@ -2717,11 +2810,12 @@ def switch_divider(ref, parts, pins, nets, roles, assembly):
             if not any(k!=ref and n in roles(k) and not roles(k)[n][1].endswith('no_connect')
                        for k,n in nets[node]):
                 raise ValueError(f'{ref} · check {node}. No verified peer on the input, return or enable.')
-        if any(pins[k][n][2] in ('output','power_out','open_collector','open_emitter','tri_state','bidirectional')
-               for k,n in nets[output]):
-            raise ValueError(f'{output} also has a declared or possible driver. Check source sharing first.')
+        for key, pin_number in nets[output]:
+            if pins[key][pin_number][2] not in ('power_in','input','passive'):
+                raise ValueError(f'Check {key}.{pin_number} on {output} for a possible driver, unconnected pin or unknown role.')
         # TI SLVSDG1C table 6.5 (5 V, 25 °C) and equation 2.
-        nominal, draw, limits = _fixed_divider(upper, lower, Fraction(3,5), Fraction(588,1000), Fraction(612,1000))
+        feedback = Fraction(3,5), Fraction(588,1000), Fraction(612,1000)
+        nominal, draw, limits = _fixed_divider(upper, lower, *feedback)
         title = f'{ref} · {float(nominal):.4f} V nominal if regulating'
         rows.extend([f'0.600 V × (1 + {top}/{bottom}). Nominal divider current {float(draw*10**6):.2f} µA.',
                      'TLV62569 · TI SLVSDG1C §6.5 and equation 2. Assumes components as marked.'])
@@ -2737,6 +2831,7 @@ def switch_divider(ref, parts, pins, nets, roles, assembly):
             rows.append('No range estimated. Check both resistor tolerances.')
         # Scope the check to loads on this rail, without following fuses or assuming drop.
         loads = sorted({r for r,_ in nets[output] if r in parts and tuple(parts[r][:2]) in SUPPLY_REQUIREMENTS})
+        confirmed = {}
         if len(loads)>4:
             rows.append('Review the supply requirements of all connected modules in KiCad.')
         else:
@@ -2744,11 +2839,28 @@ def switch_divider(ref, parts, pins, nets, roles, assembly):
                 compare = limits if limits and limits[0]>=Fraction(3,5) and limits[1]<5 else None
                 details = load_requirements(load, parts, pins, nets, roles, assembly,
                                             output=output, ground=ground, limits=compare,
-                                            conditions='5 V input and 25 °C junction')
+                                            conditions='5 V input and 25 °C junction', confirmed=confirmed)
                 if details:
                     rows.extend(details)
                     extra_checks.extend(x for x in details if x.startswith('Check ') or 'outside the recommended' in x)
                     title += '\n'+details[0]
+        if target_v is not None:
+            unverified = [f'{r}.{n}' for r,n in nets[output] if n not in roles(r)]
+            if unverified:
+                note = 'Check the output separately at '+', '.join(unverified[:3])+'. Pin identity or fit unverified.'
+                extra_checks.append(note)
+                rows.append(note)
+            try:
+                proposal, trial = _switch_target(target_v, top, bottom, upper, lower, feedback, confirmed)
+            except ValueError as error:
+                title = str(error)+'\nAs drawn · '+title
+            else:
+                rows = trial + ['Existing network', title, *rows]
+                title = proposal + f'\nAs drawn · {ref} requests {float(nominal):.4f} V nominal.'
+                if unverified:
+                    title += '\n'+note
+    elif target_v is not None:
+        title = 'No resistor proposed. Verify the exact controller and feedback reference.\n'+title
     return dict(title=output, note=title+'\n'+hold, rows=rows, checks=[*extra_checks,hold], joined=False)
 
 

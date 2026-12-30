@@ -1274,6 +1274,34 @@ class ComponentReview(unittest.TestCase):
         for change in ({'flags':['dnp']},{'package':'other'},{'order_fields':{'MPN':'different'}},{'fit_review':True}):
             self.assertNotIn('margin',read(identity=change))
 
+    def test_upper_setting_compares_ideal_and_neighbors_against_exact_supply_limits(self):
+        from fractions import Fraction as F
+        model = (F(3,5), F(588,1000), F(612,1000))
+        spec = review.SUPPLY_REQUIREMENTS[('RF_Module:ESP32-S3-WROOM-1','ESP32-S3-WROOM-1-N16R8')]
+        def compare(text='3.5V', top='150k 1%', bottom='33k 1%', linked=True):
+            return review._switch_target(text,'R18','R7',top,bottom,model,{'M3.2':spec} if linked else {})
+
+        before, details = compare()
+        self.assertIn('159.5 kΩ', before)
+        self.assertIn('Even the ideal', before)
+        self.assertIn('150 kΩ (current)', before)
+        self.assertIn('149 mV minimum', before)
+        self.assertIn('M3.2 outside range by up to 40 mV', before)
+        self.assertIn('3.2078–3.4501 V', str(details))
+        after, _ = compare('3.0V')
+        self.assertIn('132 kΩ', after)
+        self.assertIn('142 mV', after)
+        self.assertNotIn('160 kΩ', after)
+        self.assertNotIn('M3.2', str(compare(linked=False)))
+        self.assertNotIn('minimum modeled', str(compare(top='150k')))
+        self.assertIn('headroom', compare('4.99V')[0])
+        self.assertEqual(compare('3.6V',bottom='30k 1%')[0].count('→'),1)
+        for text in ('0V','0.6V','5V','10V','3.3V and apply','3.1250V','-3V'):
+            with self.subTest(text=text),self.assertRaises(ValueError):
+                compare(text)
+        with self.assertRaisesRegex(ValueError,'200 kΩ'):
+            compare(bottom='200k 1%')
+
     def test_switch_setpoint_requires_verified_feedback_and_keeps_reference_conditions(self):
         parts = {'U9': ('Regulator_Switching:TLV62569DBV','TLV62569DBVR','uid'),
                  'L2': ('Device:L','2.2uH_3.4A','uid'), 'R3': ('Device:R','33k_1%','uid'),
@@ -1282,7 +1310,7 @@ class ComponentReview(unittest.TestCase):
                                        ['input','power_in','power_out','power_in','input'])))
         passive = lambda nodes: {str(i+1):(n,'~','passive') for i,n in enumerate(nodes)}
         pins = dict(U9=control,L2=passive('ox'),R3=passive('fo'),R4=passive('gf'),C2=passive('of'),J=passive('ig'))
-        def read(**changes):
+        def read(*, order=None, target=None, **changes):
             graph = dict(pins,**changes)
             nets = {}
             for r,contacts in graph.items():
@@ -1290,13 +1318,23 @@ class ComponentReview(unittest.TestCase):
                     nets.setdefault(node, []).append([r,n])
             def roles(ref):
                 return {n:(fn,t) for n,(_,fn,t) in graph[ref].items()}
-            return review.switch_divider('U9',parts,graph,nets,roles,{'U9':{'package':'Package_TO_SOT_SMD:SOT-23-5'}})
+            assembly = {'U9':{'package':'Package_TO_SOT_SMD:SOT-23-5','order_fields':order or {}}}
+            return review.switch_divider('U9',parts,graph,nets,roles,assembly,target_v=target)
 
         answer = read()
         self.assertFalse(answer['joined'])
         self.assertIn('1.2000 V nominal if regulating',answer['note'])
         self.assertIn('1.1643–1.2364 V',str(answer['rows']))
         self.assertIn('C2 parallels R3',str(answer['rows']))
+        from hashlib import sha256
+        for code in ('TLV62569DBVR','TLV62569DBVT'):
+            identity = {'MPN':sha256(code.encode()).hexdigest()}
+            self.assertIn('Ideal R3', read(order=identity,target='3.3V')['note'])
+        with self.assertRaisesRegex(ValueError,'part number'):
+            read(order={'MPN':sha256(b'TLV62569P').hexdigest()},target='3.3V')
+        for role in ('power_out+no_connect','input+no_connect','no_connect','unspecified'):
+            with self.subTest(role=role),self.assertRaisesRegex(ValueError,'X.1'):
+                read(X={'1':('o','A',role)},target='2.3V')
         for change in (dict(C2=passive('fg')),dict(L2=passive('ix')),dict(R4=passive('of')),
                        dict(U9={**control,'1':('g','EN','input')}),dict(J=passive('gg')),
                        dict(X={'1':('o','line','power_out')}),dict(X={'1':('f','P','input')})):

@@ -1504,7 +1504,7 @@ def _read_export(project, source, root, job, cli, capture, link, *, lookup=None,
 
 
 # Both the saved-map export and its downstream reader need the very same ERC bytes.
-_ELECTRICAL_LOOKUPS = frozenset(('handoff','erc','gain','dc_power','dc_loss','isolated','led','termination','pinout','feedback'))
+_ELECTRICAL_LOOKUPS = frozenset(('handoff','erc','gain','dc_power','dc_loss','isolated','led','termination','pinout','feedback','setpoint'))
 
 
 def contact_requirement(text, *, pcb=False):
@@ -1670,6 +1670,9 @@ def _saved_question(text):
             if 'COMPARE' in query:
                 raise ValueError('Compare one part before the frequency, for example “compare C1 with 82 nF at 1 kHz”. Use ohm, kOhm, nF, uF or uH.')
             raise ValueError('Specify pins, frequency and both resistances. Try “Gain J1.1 to J2.1 return J1.2 at 1500 Hz source 50 ohm load 100000 ohm”.')
+        if found := re.fullmatch(rf"(?:WHICH RESISTOR|WHAT RESISTOR|WHAT RESISTANCE) WOULD SET {ref} TO "
+                                 r"([0-9]{1,3}(?:[.][0-9]{1,3})?) ?V",query):
+            return ('setpoint',found[1],found[2]+'V')
         if found := (re.fullmatch(rf"HOW IS THE OUTPUT OF {ref} SET",query)
                      or re.fullmatch(rf"WHAT SETS {ref}(?:'S)? (?:OUTPUT )?VOLTAGE",query)
                      or re.fullmatch(rf"HOW IS {ref}(?:'S)? (?:OUTPUT )?VOLTAGE SET",query)
@@ -3671,13 +3674,33 @@ def pin_pair_review(staged, report, closure, question, *, expected=None, flat_dr
     return groups,series
 
 
-def switch_setting(index, parts, pins, trees, ref):
+def switch_setting(index, parts, pins, trees, ref, *, target_v=None):
     """Both the open capture and the closed map need calculation-grade instance bindings."""
     if (ref in index['unresolved'] or ref not in parts
             or not parts[ref][0].startswith('Regulator_Switching:')):
         raise ValueError(f'Check the project, pin numbers and symbol assignment for {ref}.')
-    return components.switch_divider(ref, parts, pins, index['nets'],
-                                     _verified_roles(index,parts,pins,trees), index['assembly'])
+    roles = _verified_roles(index,parts,pins,trees,verify_fit=target_v is not None)
+    return components.switch_divider(ref, parts, pins, index['nets'], roles, index['assembly'], target_v=target_v)
+
+
+def _switch_review(index, parts, pins, trees, ref, target, erc):
+    """An explicit saved-project target requires the current complete ERC, including child sheets."""
+    if (any(row['key']=='multiple_net_names' for row in erc['ignored_checks'])
+            or any(v['type']=='multiple_net_names' or v['severity'] in ('error','exclusion') or v.get('excluded')
+                   for page in erc['sheets'] for v in page['violations'])):
+        reason = 'Review ERC errors, exclusions and ambiguous net names before comparing voltages.'
+    elif index.get('drawing_only') or any(sx.children(tree,'variant') for tree in trees.values()):
+        reason = 'Check fitted parts, footprints and variants before comparing voltages.'
+    else:
+        try:
+            group = switch_setting(index,parts,pins,trees,ref,target_v=target)
+        except ValueError as exc:
+            reason = str(exc)
+        else:
+            group['note'] = 'Saved schematic · '+group['note']
+            group['rows'].append('No PCB or assembly match assumed.')
+            return group
+    return dict(title=ref,note='No value proposed.',rows=[reason],checks=[reason],joined=False)
 
 
 def _saved_component(index, pins, question, *, sections=None, divider_source=None):
@@ -4435,6 +4458,12 @@ def check_hierarchy(project, result, request, job, cli, *, part=False, board_evi
                 return _compare_paths(index,parts,pins,closure[0],*question[1:])
             if question[0]=='startup':
                 return _saved_startup(index,parts,pins,closure[0],question[1])
+            if question[0]=='setpoint':
+                erc = _sheet_report(staged,read_erc(),closure)
+                review = _switch_review(index,parts,pins,closure[0],*question[1:],erc)
+                locations = {(r,c['path'].rsplit('/',1)[1]):c['sheet'] for r,c in index['components'].items()
+                             if r not in index['unresolved']}
+                return [review, *_erc_groups(erc,*check.describe_erc(erc),closure,None,locations,{})]
             if power:
                 return _saved_power(index,parts,pins,closure[0],*question[1:],boards=boards)
 
@@ -4518,7 +4547,7 @@ def check_hierarchy(project, result, request, job, cli, *, part=False, board_evi
         result.pop(key, None)
     if part:
         result.update(groups=groups, lookup=fingerprint, question=request['question'])
-        if electrical and question[0] in ('handoff','erc','led','termination','pinout','feedback'):
+        if electrical and question[0] in ('handoff','erc','led','termination','pinout','feedback','setpoint'):
             result['erc_review'] = True
             if question == ('handoff',):
                 result['handoff_review'] = True

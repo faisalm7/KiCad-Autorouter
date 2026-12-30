@@ -1590,9 +1590,6 @@ def _application_reviews(sheet, root, netlist, erc, focus, board_bytes):
             if len(switches)==1:
                 from . import wire_review
                 ref, = switches
-                if setting[1] is not None:
-                    return [('Switching regulator', [f'No resistor proposed. I can explain the existing divider. '
-                                                    f'Ask “What sets the output voltage of {ref}?”'])]
                 if any(v['severity']=='error' or v.get('excluded') or v['severity']=='exclusion'
                        for group in erc['sheets'] for v in group['violations']):
                     return [('Switching regulator', ['Check ERC errors and exclusions before estimating this setpoint.'])]
@@ -1601,7 +1598,7 @@ def _application_reviews(sheet, root, netlist, erc, focus, board_bytes):
                     for r, n in ends:
                         pins.setdefault(r, {})[n] = (net, *functions[r,n])
                 try:
-                    group = wire_review.switch_setting(index, parts, pins, closure[0], ref)
+                    group = wire_review.switch_setting(index, parts, pins, closure[0], ref, target_v=setting[1])
                 except ValueError as exc:
                     return [('Switching regulator', [str(exc)])]
                 return [('Switching regulator', [group['note'], *group['rows'],

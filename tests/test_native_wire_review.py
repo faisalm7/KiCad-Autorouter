@@ -17,6 +17,22 @@ def uid(n):
 
 
 class RootSignals(unittest.TestCase):
+    def test_switch_target_cannot_change_the_sheet_or_ignore_a_different_page(self):
+        for phrase in ('Which resistor would set U2 to 3.4 V?', 'What resistance would set u2 to 3.4v'):
+            self.assertEqual(review._saved_question(phrase),('setpoint','U2','3.4V'))
+        for word in ('not 3V','3,2V','3 V or 4 V','5','2V and apply','3v unless the input changes'):
+            with self.subTest(word=word),self.assertRaises(ValueError):
+                review._saved_question('Which resistor would set U2 to '+word)
+        erc = export_erc()
+        erc['sheets'].append(dict(violations=[]))
+        for issue in (dict(type='power_pin_not_driven',severity='error'),
+                      dict(type='multiple_net_names',severity='warning'),
+                      dict(type='other',severity='exclusion'),dict(type='other',severity='warning',excluded=True)):
+            erc['sheets'][1]['violations'] = [issue]
+            result = review._switch_review({}, {}, {}, {}, 'U2', '3.4V', erc)
+            self.assertIn('Review ERC',result['checks'][0])
+            self.assertNotIn('3.4',str(result))
+
     def test_direct_erc_pin_focus_binds_occurrence_and_keeps_the_whole_report(self):
         for text in ('Check ERC U2.1','Which findings mention U2 pin 1?', 'Check electrical rules on U2.1'):
             self.assertEqual(review._saved_question(text),('erc','U2','1'))
