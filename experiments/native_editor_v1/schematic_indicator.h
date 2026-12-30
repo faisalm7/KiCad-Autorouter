@@ -637,6 +637,10 @@ inline std::optional<PCB_CAPTURE> CaptureSchematicIndicator( SCH_EDIT_FRAME& fra
         auto* tool = frame.GetToolManager()->GetTool<SCH_SELECTION_TOOL>();
         const auto resistor = inspecting && !electrical && tool ? SelectedPassive( *tool, capacitor ) : wxString();
         Require( !( nominal || passiveRead ) || !resistor.empty(), capacitor ? "Select one Device:C capacitor body on the current sheet." : "Select one resistor body on the current sheet." );
+        if( ( nominal || passiveRead ) && wxGetEnv( wxS( "COPPERPATH_NATIVE_PAD_PARENT" ), nullptr ) )
+            throw CAPTURE_REFUSAL( "This linked sheet is for inspection. Use Check sheet for pin details. "
+                                   "To change a value, save any work separately, close the linked editors "
+                                   "and open the saved schematic directly in Copperpath." );
         bool inspectionOnly = electrical;
         bool largeCompanion = false;
         auto saved = Saved( root, frame, passiveRead || electrical ? &inspectionOnly : nullptr,
@@ -644,10 +648,10 @@ inline std::optional<PCB_CAPTURE> CaptureSchematicIndicator( SCH_EDIT_FRAME& fra
         std::optional<std::string> live;
         if( !inspectionOnly )
         {
-            const auto name = std::filesystem::path( root.document.ToStdString( wxConvUTF8 ) ).stem().string();
-            // The pre-layout worker additionally requires the checked comparison and
-            // an exact one-field delta. Never promote an inspection-only capture.
-            if( ( nominal || passiveRead ) && !capacitor && !saved.contains( name + ".kicad_pcb" ) )
+            // A PCB changes the required terminal checks, not the representation of
+            // an ordinary junction. Use the same bounded value writer for the draft,
+            // preview, transaction and Undo readback. Never edit an inspection snapshot.
+            if( nominal || passiveRead )
             {
                 SCHEMATIC_CAPTURE_DETAIL::SHEET_OUTPUT output;
                 if( SCH_IO_KICAD_SEXPR::WriteValueSnapshot( output, *root.sheet, frame.Schematic() )
