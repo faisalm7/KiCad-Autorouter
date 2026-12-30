@@ -1,5 +1,7 @@
 # Requirements and release gates
 
+[Carry measurement conditions safely](evidence/native-recheck-conditions-001.json) · Recover the actual limits and port assumptions from the checked comparison. Require matching symbol, applied draft, sheet, project and board. Offer a question only. Never carry a pass, approval or unsent command. Recompute on the open revision and preserve modelling caveats.
+
 [A target is an editable draft](evidence/native-draft-switch-001.json) · Require the last checked local result, matching source and trial chain, exact representable marking, a clean PCB with empty Undo/Redo and no unsent draft. A veto must not launch another editor. Preserve only inert history, highlight the saved symbol and require selection and fresh verification. Earlier approval never travels.
 
 [Verify revised project outputs](evidence/native-fit-delivery-001.json) · Recheck both actual editors separately against the approved part, no other change, identical copper, retained disabled checks and original design. Require fresh results from the reopened project and independent parts, positions, artwork and drill checks. Preparation and scripted approvals remain distinct from human engineering review.

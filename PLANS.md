@@ -24,8 +24,10 @@ The checked indicator repair and full preview framing passed. The first sensor s
 
 [Switch to sheet](evidence/native-draft-switch-001.json) now carries the target and history into a fresh user-reviewed draft. The earlier delivery still records manual entry.
 
-1. Carry the two sample conditions into a fresh review of the saved revision without silently treating them as universal requirements. Keep electrical calculations separate from KiCad findings.
-2. Use the current project and verified observations to choose the local checks required by a multi-part engineering request. Keep clarification, decisions and execution authority separate. Exercise this on a different design.
+[Check this revision](evidence/native-recheck-conditions-001.json) now carries two explicit limits through separate value approvals. Inputs and results stay distinct. Keep the disabled checks, memory hold and post-close test issue visible.
+
+1. Coordinate several read-only checks from one request on the actual selected net. Measure width and ideal strip drop against supplied limits. Let verified topology determine whether the next step is a bounded alternative, a question about loads, or a refusal. Require evidence, revision safety and an installed task beyond the passive filters.
+2. Keep the latest decision visible on the compact pane. Preserve findings and make follow-up edits to one requirement retain the other stated bounds. Separate local decisions from hosted evidence.
 3. Continue through the broader product objective. Connect checked decisions to ordinary schematic revisions, PCB changes and complete output review. Extend the shared tool path across representative projects. Keep sourcing, simulation, deployment, human review and hardware validation explicit.
 
 ### Earlier queue and retained checks

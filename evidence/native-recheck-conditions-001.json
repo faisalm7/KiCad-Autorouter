@@ -1,0 +1,55 @@
+{
+  "actions": "32 recorded control invocations through the fresh answer including history, verification and closing the verified duplicate sheet. Also three typed questions, part selection and folder choices. One Send instead of retyping the entire measurement. No manual CAD repair. A further control highlighted the path. Timing includes the memory hold and test administration. No human timing study.",
+  "conditions": "J1.1/J1.2 to J2.1/J2.2. Gain at least 0.44 at 100 Hz and at most 0.05 at 10 kHz. Assumed source 50 ohms, load 300 kilohms, R \u00b11%, C \u00b110%, fixed 480 microohms/square. Both intervals fit. No band, thermal, hardware or sourcing conclusion.",
+  "edition": "685a1437e5ae36b093a9a42b975d7215bc2dfd5927c2d23b829ab0795d4f9d4a",
+  "elapsed_seconds": {
+    "continue_pcb": 8.566075086593628,
+    "inputs_visible": 3.127072811126709,
+    "recheck": 6.990200042724609,
+    "setup_through_fresh_result": 190.597,
+    "switch_sheet": 5.433971881866455,
+    "through_highlight_and_readback": 208.531
+  },
+  "friction": "The 1024 \u00d7 680 panel shows the inputs, then scrolls to the result with the reply heading partially clipped. Separate approvals remain. The pressure warning before PCB review paused dispatch until the confirmed saved sheet was closed. The test helper then tried to rebind the already closed editor. Verified its successful closure receipt and saved copy independently, without repeating the operation.",
+  "gain": {
+    "100": {
+      "box": [
+        0.4600147314998878,
+        0.4708129107824513
+      ],
+      "nominal": 0.46541885113918663
+    },
+    "10000": {
+      "box": [
+        0.040062531725319324,
+        0.04985732778988257
+      ],
+      "nominal": 0.04447126899853027
+    }
+  },
+  "installed": "Normal Copperpath Mac 10.0.8. Local controls only, zero model requests or spending. Owned FilterPractice, exposed 483 regression. Accessibility operated the exact test editors. Software approval only.",
+  "limits": "2 PCB and 4 ERC checks disabled. Close bends. Check the copper model before relying on it.",
+  "outcome": "Measured the original. 68 nF met both gain limits but missed the specified pole. Find a fit suggested 57 nF. Changed C1 from 54n after preview, native Undo and Redo in each editor with two separate approvals and saves. The new PCB offered both conditions for explicit Send with no inherited result or authority. Verified all three file hashes, live snapshot and both exact interval records against the earlier independent readback. All 43 tracks preserved. Highlighted 33.669 mm return. Earlier 18-file output evidence reused on identical inputs. No new output export.",
+  "proofs": {
+    "conditions.png": "758cd3a7a039207f2e4e008113b8c49e7c742fb735b4c9a5813c19c12613d53d",
+    "duplicate-proof.json": "968126be7d6059f483982e17d81808af28223ed7f66032f809b2030d8f53ca83",
+    "events.jsonl": "93955529608929d0676cebf55e18c9a09408450c28a2f4e0b014e68f4321a9fa",
+    "evidence.png": "0a588d8fc7dea6bde8aba0122a5c352dc1b644e8410ebe9c2727859ff6131f60",
+    "installed-readback.json": "6a8cc9627a151efbff837a70e545e3fa1c5e5d3f45ee07154583ddf65a78d2af",
+    "intent.json": "d0d98355fa363f2c4ac70b527d10d82a189030cd634aba410e067e267609f61a",
+    "linked-tests/result.json": "d54daa32f0a7108d46a965e54729d96de1f995d88281d787ef8d7506565fe1a2",
+    "matched.json": "63adc52e321a02fbde41e93d4eab9f5df0e47ec351413c0a31f174c6fff6d0a7",
+    "sheet-proof.json": "51b246157e07d0e8d8f68a54a6751bb9a913d4118bc56f898ff0c1c080ec0090",
+    "synced-question.png": "f9b6b440d452d894bd17a54b56a9e18801dd812c1fd337fc694726a165a9829a",
+    "timeline.jsonl": "47d9015dfd31ba03134359f1a2b6afc6cf060cc4a53d3c3dcf06cab6ce31e3bd",
+    "worker.log": "898080e3ec888112e3a383e9e42a4c5ad7a9eb4db95901da2213be638efd1525"
+  },
+  "qualification": "146 worker tests including reversed measurement order, stale and changed inputs, extra authority, invalid units, negation and changed handoff. C++ gate and linked history suite passed. First PCB review still needs a separate footprint approval. A changed draft cannot import these conditions. No general project memory or free-form planning claim.",
+  "result": "9d3b933fcea3df973e88df046b5106b4bc9864c898ab4cd92aa082bda578b794",
+  "source": "79526ae7b24acdd3bb0a91114f593e3e9974c2f9",
+  "verified_design": {
+    "FilterPractice.kicad_pcb": "7d849c1eeadb320bcdceeefb22d3b0b05c90c169b8228acd738300727c13cd5f",
+    "FilterPractice.kicad_pro": "15a1a3ab6daf0e1cc4f8b8fdea27a387ef7b1ffcf394712ee17ce417b77cc0ba",
+    "FilterPractice.kicad_sch": "752db7975af79dc43ef000c165bf39f934fd7f2beebb779fa1410e6d2c82e035"
+  }
+}

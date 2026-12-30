@@ -1,5 +1,7 @@
 # Current state
 
+[Check this revision](evidence/native-recheck-conditions-001.json) · The installed schematic and PCB handoffs kept both explicit gain limits on the 57 nF revision. One Send ran a fresh 6.99 second check. All 43 tracks and both intervals matched the independently checked design. The 191 second walkthrough included a memory hold.
+
 [Switch to sheet](evidence/native-draft-switch-001.json) · Confirming the switch from an unchanged PCB opened the schematic in 5.62 seconds. Four earlier PCB turns and a local C1 draft arrived without retyping. Selection and Send produced the same candidate as the earlier delivery in 5.36 seconds. Both cancellation and discard preserved the source. No model call.
 
 [Capacitor revision through delivery](evidence/native-fit-delivery-001.json) · The installed editors carried C1 from 54 to 57 nF through both approvals, native Undo/Redo and 18 reviewed files. Both gain intervals matched the proposal exactly on reopening. All 43 segments and plotted geometry stayed intact. The exercise still needed a manual editor switch and value transcription.
