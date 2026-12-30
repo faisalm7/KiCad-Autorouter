@@ -1,5 +1,13 @@
 # Copperpath from design brief to delivery
 
+## From a question to evidence
+
+The [installed conversation checks](../evidence/native-terminal-workspace-001.json) use bounded local tools. The PCB pane can compare a selected pad with the saved symbol. **Show on saved schematic** opens a separate sheet copy. Ask “What drives it?” to check electrical declarations and **Show on schematic** to locate a verified terminal. This cannot prove the rail is powered.
+
+On a supported passive sheet, a two-frequency comparison can be revised with “What if the maximum gain is 0.012?” The previous load, source, options, effective tolerances and other bound stay in the question. In the PCB pane “Compare track effects” shows the inputs needed for a conditional copper estimate. **Show return path** frames the relevant region. These are engineering questions with no permission to edit or export.
+
+The hosted interpreter still proposes one bounded intent at a time. Current local sequences choose follow-up tools using a verified pin or part, pull detailed reports on demand and check freshness before navigation. A failed check can restore the question, never its previous authority. Across restarts, use approved project files and fresh checks. Cross-session requirements, autonomous planning, wider simulation and model routing remain open. See [source review](../SOURCE_LEDGER.md).
+
 ## What the assistant can do at each step
 
 The [installed evidence](#installed-evidence) describes specific Mac workflows. **Installed** below means an observed task on a stated edition. **Worker** means a narrower code path or controlled input. **Open** means the action still belongs to the engineer or needs qualification. A KiCad action in the [source inventory](../evidence/native-editor-capability-scope-001.json) confers no permission to call it. A successful preview grants no permission to commit it.

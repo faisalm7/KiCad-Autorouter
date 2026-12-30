@@ -1,0 +1,178 @@
+{
+  "current_filter": {
+    "answer": {
+      "erc": "2057f7d348d3647600939b6787dd05dbc03efb23213b59c7e3824efa07e6ab9b",
+      "netlist": "4b590b0b22ed6af2ce18c24d9e3650dd64467096699d1baa6f5b0929ec6e6edd",
+      "request": "87b38366e7272b026fb14b579fb6e596b18dbb44ff8fd75f9530d4fef54dd5ba",
+      "result": "ecb5852aef300d1fbca86d0fa6d804385fb084909e9677407366bd59fe73aba7",
+      "seconds": 3.513472080230713,
+      "sheet": "22b7d9a1561d48dccf9eeb2a96b9bcad65f06679196c277aee63fa61743c214d"
+    },
+    "comparisons": {
+      "ground": {
+        "result": "507cb8022a59edb64755336cc28dcceef462939a50d6ddbb9e3ddfb141828c06",
+        "wait": 4.5283191204071045
+      },
+      "supply": {
+        "result": "9d16a4bd049a986d47a9fae6cb1b4969ad4a8785894508ea7bceb3e62f045335",
+        "wait": 3.896559238433838
+      }
+    },
+    "focus": 0.8841567039489746,
+    "observed": "Find pad U2.4, compare, Find pad U2.8, compare, show on saved schematic, ask What drives it?, show on schematic. Correct U2 section C. U1 pin 5 framed with VOUT highlighted. No repeated lookup or corrections. Driver by declaration only.",
+    "opening": 3.369795083999634,
+    "screen": "fefe6ce212031a744b2f273773eecd066c9ef4c0381016a52053f065293096fe"
+  },
+  "edition": "be5f24ab4339cd1938b4fcc70e1e15175cddc65842d8d40a2f7a04966b23f791",
+  "external_spending": 0,
+  "limits": [
+    "Physical cases are earlier independently prepared revisions. A proposal did not edit or synchronize the three files.",
+    "Assumed fixed sheet resistance and centreline model. Close bends, joints, operating drift, parasitics and hardware performance unresolved. Preserve the earlier numerical disagreement.",
+    "A return frame zooms to the region. It does not isolate the trace. The long input and repeated facts still cost effort."
+  ],
+  "model_requests": 0,
+  "modules": {
+    "eeschema": "adf00bb3a67f4386bdf00bbe9509bd7600de2506598f4d8dbbead41eae529e53",
+    "pcbnew": "7a069f0909c429fc7cac042461432fc20f4358edb4c2c73fe9558de2b0bc4bbf"
+  },
+  "operations": "Each board opened as its own copy. Enter one local message, Send, Show return path. Full fresh report, plotted outputs and assembly read under the hood. Matched every prior numerical review row and framed the path. No files offered for export.",
+  "physical": {
+    "divider": {
+      "approval": false,
+      "capture": "1d2d4e48dd6de3768cfff0fbd7948379d75322f01cb74d8786118740e6080ec5",
+      "checked_result": "8738f150b074c986711a355c20c8439096f4166de1e00525a4ee3b821fe64d9d",
+      "enter_to_answer": 8.780892372131348,
+      "frame": "Return between the two ports \u00b7 33.669 mm.",
+      "launch_to_focus_observed": 14.470515012741089,
+      "manual_design_changes": 0,
+      "prior_review": "2f92242761e1cfdf51c1548b91ac05da5522f5bf5133222cea08364a97f84c21",
+      "result": "Return shift \u00b7 J2.2 vs J1.2\n100 Hz \u00b7 4.6419 \u00b5V/V\nGain 0.46567925 \u2192 0.46567795\n10000 Hz \u00b7 8.5878 \u00b5V/V\nGain 0.046919398 \u2192 0.046917708\nNominal RC model \u00b7 480 \u00b5\u03a9/square assumed. Open PCB and saved schematic. See findings for ranges and limitations.\n2 PCB and 4 ERC checks disabled.\nClose bends. Check the copper model before relying on it.",
+      "screen": "5156612f0703819c5cef5a17731a6e276f2a1da71867872adc252acb133999a5",
+      "send_to_answer": 7.82698917388916,
+      "source": "9cbd5c657d4584c000ed3d6fc31db95628db891c5c0dcd99de9639a7dc3c71e1",
+      "task": "Compare track effects J1.1/J1.2 to J2.1/J2.2 at 100 and 10000 Hz source 50ohm load 300kohm R1% C10% 480uohm/sq",
+      "verification": "3f87cb6c6bac151ce626cce14dd5031052a5d4a928044b940d2095bc7db62fc0"
+    },
+    "first": {
+      "approval": false,
+      "capture": "e2ed8435f4122c7f912b4f64865cff684b669caecb5c127eec56b45f2f6bb9ff",
+      "checked_result": "c406abbd2ea0606211c6b21ba4bfe3529bd96e3fe0067da11b382738d972ada4",
+      "enter_to_answer": 8.544611930847168,
+      "frame": "Return between the two ports \u00b7 41.369 mm.",
+      "launch_to_focus_observed": 21.526127099990845,
+      "manual_design_changes": 0,
+      "prior_review": "aa6b03dc6b0739df636dedd73fae0337120d1d415de4ee721e76a5596618f73e",
+      "result": "Return shift \u00b7 J2.2 vs J1.2\n100 Hz \u00b7 0.53788 \u00b5V/V\nGain 0.81263971 \u2192 0.81263858\n1600 Hz \u00b7 0.0035731 \u00b5V/V\nGain 0.0053927012 \u2192 0.0053983062\nNominal RC model \u00b7 480 \u00b5\u03a9/square assumed. Open PCB and saved schematic. See findings for ranges and limitations.\n2 PCB and 4 ERC checks disabled.\nClose bends. Check the copper model before relying on it.",
+      "screen": "c7ae79de09cbbcf6a8d4b2b89c146ccd2ae51c62bdfc5774dd7e22fc96cd899f",
+      "send_to_answer": 7.568208932876587,
+      "source": "c321a307bd18c236f916b9a3d593b96f76d1080cfa750251021029db8bd3d318",
+      "task": "Compare track effects J1.1/J1.2 to J2.1/J2.2 at 100 and 1600 Hz source 50ohm load 100kohm R0.1% C1% 480uohm/sq",
+      "verification": "b323d3c9652d00ed5d98ef3f171e41549efe7dcdb44af108f6c969fc53a6faaf"
+    },
+    "second": {
+      "approval": false,
+      "capture": "1ab53882da34c50d68a090a1f7c5e1cbc3fc1c8179c76e04a398f816f713ea38",
+      "checked_result": "bc42536d75c4c1ab9516eb9e46c177f9ca809edda104c5e81f778b464d45703d",
+      "enter_to_answer": 8.564913988113403,
+      "frame": "Return between the two ports \u00b7 39.217 mm.",
+      "launch_to_focus_observed": 14.174360036849976,
+      "manual_design_changes": 0,
+      "prior_review": "fd1d7671619f5bd2c116a10ea2026fe1010d41c16f875a2cb276af20834dc3a7",
+      "result": "Return shift \u00b7 J2.2 vs J1.2\n100 Hz \u00b7 0.76613 \u00b5V/V\nGain 0.81263971 \u2192 0.81263865\n1600 Hz \u00b7 3.7473 \u00b5V/V\nGain 0.0053927012 \u2192 0.005394938\nNominal RC model \u00b7 480 \u00b5\u03a9/square assumed. Open PCB and saved schematic. See findings for ranges and limitations.\n2 PCB and 4 ERC checks disabled.\nClose bends. Check the copper model before relying on it.",
+      "screen": "8af7cdda90b7f6832416defaadb62a19a93c36f911a6907fb86625fa1cea39be",
+      "send_to_answer": 7.579190969467163,
+      "source": "7deb5cd0459f7c2b3d0bdbb6f3760946891db9fe86d0b17ff53b4bc95700768b",
+      "task": "Compare track effects J1.1/J1.2 to J2.1/J2.2 at 100 and 1600 Hz source 50ohm load 100kohm R0.1% C1% 480uohm/sq",
+      "verification": "e381f565be6557d68eaa5e29a4c815161aa5bb14f308a64303a8f99f068c2904"
+    }
+  },
+  "previous": {
+    "cancel_without_result": true,
+    "changed_selection_no_job": true,
+    "checks": {
+      "actual-revision": {
+        "erc": "f8b1c8a95a008f0d1a65b46ec1598d8b46541716bee0a3ca8291a36d54935e22",
+        "netlist": "d00bfbfa95622dd3c2a61ab7dfe2d1f5a525f4da9efec5c5ff9f47d525c799a9",
+        "request": "60f74518280733058e962b87f1102c146440c6c8590e96b4b0ba5ed1853192b4",
+        "result": "4d0a08cb6a67ca4c581b806f2e33a25e7cf41a50760273fde7593910b68013e7",
+        "seconds": 3.2243309020996094,
+        "sheet": "22b7d9a1561d48dccf9eeb2a96b9bcad65f06679196c277aee63fa61743c214d"
+      },
+      "driver": {
+        "erc": "ce048fa606be41e60ed88d3d3fbbbc1be06d264daac3a6ec7d4e9d5dbb3fe90f",
+        "netlist": "b0cc7021664d635d1a5bf31803bc43323968c3599cb8e843aa35e7bd91ba8a29",
+        "request": "fe4a74b30e829808f24ffce92348cd1ebed8ed8faf1d52130198c130ea644dfd",
+        "result": "dcc4d0d89e54bf744c4ec38ef4457961187d41ea0088f8a080aaf02836379949",
+        "seconds": 3.8760902881622314,
+        "sheet": "22b7d9a1561d48dccf9eeb2a96b9bcad65f06679196c277aee63fa61743c214d"
+      },
+      "power": {
+        "erc": "015aef1244dbcac56b97ab62408192f3af909812a7fba9af6400f4ac7781b500",
+        "netlist": "a10be485647ac66bb963de22f5152be403cb6239489a4b8fca0ea8a46bd5f4bb",
+        "request": "2adf6ef8f6893265bc7ea3cc3936a2b37ac7a0e4250b835af2d7b472711a3b2d",
+        "result": "8c25bc5e24b3c3f2f7da669ab0c3704b8ad5326366cc3dc435a958e2044823a6",
+        "seconds": 3.7241058349609375,
+        "sheet": "22b7d9a1561d48dccf9eeb2a96b9bcad65f06679196c277aee63fa61743c214d"
+      },
+      "tone-change": {
+        "erc": "186aad584ffebe8763e698f550bbd44111d59ff716c79f64dcf3e1d32ea21ff4",
+        "netlist": "5d387155756e668cdc81a617abb11e93063ccf3fec039c10438594a9d4572b79",
+        "request": "2792e1b3a806a8534c1b69e37f92a843f123fc15035ddc54affadbddfa20bacd",
+        "result": "2ece2e636a6b3add57972754bd20e03d9d2245b4cb4603fc27082a4e88046ff1",
+        "seconds": 3.4738640785217285,
+        "sheet": "1e713a7428d6e71cf1a5aa13c7170a5b8e3cf1fb420680ab2652a3eb9ab0f4e1"
+      },
+      "tone-compare": {
+        "erc": "1ff650cbdc6e5f0d3d3a5b8f219258028509ba952df6deefd8d171d684f95828",
+        "netlist": "f91ff0cd4f0dd546fc3a9b7196fce28bec0022b526b4b093cc27fbeed2237cf5",
+        "request": "0a4d4f46eaee2c9b4c09e5913b3aa828a1df5d2f11ddb3ac3205ec9c741343d2",
+        "result": "88f471aa2d036e63629a8f15bfa3b4c8cf236815a6e4fb6f46086250fbe23efe",
+        "seconds": 3.649890184402466,
+        "sheet": "1e713a7428d6e71cf1a5aa13c7170a5b8e3cf1fb420680ab2652a3eb9ab0f4e1"
+      },
+      "tone-trace": {
+        "erc": "4dbe72b4828f6390e62b5b9f2bf73704d7487f266c05b58301052a2a582e2691",
+        "netlist": "2c852c795d53bcb40456df05143af1c2b38ec69a99ca7165ac12bb264aacc577",
+        "request": "3009719f2fa520e65a90e870bf82c35df43c6c1761b3f765fe6d740162d7016a",
+        "result": "19addf7806aefcc339c2d6cb4ee30e10f429088b2014e5599ce8631aa1ed3efa",
+        "seconds": 3.814764976501465,
+        "sheet": "1e713a7428d6e71cf1a5aa13c7170a5b8e3cf1fb420680ab2652a3eb9ab0f4e1"
+      }
+    },
+    "edition": "b9d0e1c0ab6b8716e4d6eb7c78b29ea49a3610bd41dc7719c5e120d85ebf4447",
+    "first_issues": [
+      "Earlier multi-unit sheet follow-up refused inspection.",
+      "After that repair, U2.8 lookup set the selection but reported a change. Reconfirmed the selection and cleared the draft before continuing."
+    ],
+    "newer_draft_protected": true,
+    "old_receipt": "81b43e28ea60f7b860f03e667c16d13f20497390aecde5c5e8c60c88667bd558",
+    "restored_without_resubmission": true,
+    "source": "3357ecb4b8459d3f1e788ebba619e9dbb7cd7aee"
+  },
+  "requirements": {
+    "initial": "Check sheet gain j1.1 to j2.1 return j1.2 choose r3 4k7,5k1 r0.1% c1% for min 0.76 at 100hz max 0.055 at 1600hz source 50ohm load 100kohm",
+    "original": {
+      "erc": "569467c593106e065ccd8860b2e27e95984eba1a4f7da9888270ee3e9357b23f",
+      "netlist": "a1abfe1808ece47c6fbda2beab877bda56e46c19f11525f5453fc63555fc4897",
+      "request": "c5f02f043c65219d3bc7351ec7137a5541b49105fe8551caf53f911c448e46d8",
+      "result": "a29064fa394a92ef2a5d4f348924a6afb85d8ed27d91df9b169edc750ddab8a4",
+      "seconds": 3.4781980514526367,
+      "sheet": "1e713a7428d6e71cf1a5aa13c7170a5b8e3cf1fb420680ab2652a3eb9ab0f4e1"
+    },
+    "outcome": "R3 \u00b7 fixed load 100000 \u03a9\n100 Hz \u2265 0.76 \u00b7 1600 Hz \u2264 0.012 V/V\nNow 6200 \u03a9 \u00b7 nominal miss\n4700 \u03a9 \u00b7 nominal fits, range fails\n5100 \u03a9 \u00b7 both limits met\nTwo ideal RC samples only. No changes.\nReview required. See findings before choosing a part.\n0 errors \u00b7 0 warnings \u00b7 0 exclusions \u00b7 4 ERC checks disabled in project",
+    "revision": "What if the maximum gain is 0.012?",
+    "screen": "a090f1f6171a7f18c3e012d81029170102ff09de819095de8a0e0130e3d2fe95",
+    "tightened": {
+      "erc": "f5710e8db6f1eba3c52fdb56a41d4027868e5757eaeda6cd37a4c482a7ee8ff5",
+      "netlist": "de034b504cd6b4a1ffe003d7ce9b5f9100d48c61fca0b6caad593f8d06a17f49",
+      "request": "2041c271ca8e04993e3b254f48f256301a74d99556bf2ec44b29cc228bbbe228",
+      "result": "b0cda92e417ec59456d256329d21b8b83a684b712e8da39541530a928f7d9af1",
+      "seconds": 3.5010459423065186,
+      "sheet": "1e713a7428d6e71cf1a5aa13c7170a5b8e3cf1fb420680ab2652a3eb9ab0f4e1"
+    },
+    "witness": "At 1600 Hz the joint lower corner for the 4700 ohm choice gave 0.012359 to 0.012360 V/V. Unknown notes still require review. No design change."
+  },
+  "scope": "Development. Native Mac test application. Operator actions by exact-window automation on owned test copies and the licensed analog filter. No human usability or hardware measurements. Previously studied inputs.",
+  "source": "46e16dd3233db98624fadfdf40e4f94bef19c2a8",
+  "units": "Wall seconds through observed UI state with automation overhead and operator pauses. Launch excludes helper setup. Counts exclude test-only framing and captures. Times overlap, do not sum."
+}

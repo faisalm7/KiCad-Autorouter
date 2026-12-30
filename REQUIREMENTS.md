@@ -1,5 +1,7 @@
 # Requirements and release gates
 
+[Bounded tool chains in both editors](evidence/native-terminal-workspace-001.json) · A follow-up must preserve untouched requirements and use the current revision. The filter handoff, one changed gain bound and independent review of two layouts plus a divider passed. Never promote a pin declaration to a supply guarantee, a tolerance sample to part qualification or internal analysis files to a deliverable. Next require separate preview and approval for a new nominal value, native history, source preservation and checked downstream files.
+
 [Installed approval and independent file checks](evidence/native-installed-four-layer-001.json) · A normal open must not approve edits. An interrupted handoff must leave an unsupervised copy unable to run checks. Both verified on the PCB handoff. The saved layout must match the approved copper and unrelated edits even if KiCad renumbers nets.
 
 [Four-layer output evidence](evidence/native-four-layer-artwork-001.json) · Keep the proposed file set distinct from the approved editor save. A matching terminal name cannot establish a path between layers. A modelled loss of continuity cannot locate a physical fault without independent evidence.
