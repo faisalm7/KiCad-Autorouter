@@ -1288,12 +1288,16 @@ class ComponentReview(unittest.TestCase):
         self.assertIn('149 mV minimum', before)
         self.assertIn('M3.2 outside range by up to 40 mV', before)
         self.assertIn('3.2078–3.4501 V', str(details))
+        self.assertIn('Closest checked fit for M3.2 · 150 kΩ (as drawn)',before)
+        self.assertIn('172.73 mV below target',before)
+        self.assertIn('1 of 169',str(details))
         after, _ = compare('3.0V')
         self.assertIn('132 kΩ', after)
         self.assertIn('142 mV', after)
         self.assertNotIn('160 kΩ', after)
         self.assertNotIn('M3.2', str(compare(linked=False)))
         self.assertNotIn('minimum modeled', str(compare(top='150k')))
+        self.assertNotIn('Closest checked fit', str(compare(top='150k')))
         self.assertIn('headroom', compare('4.99V')[0])
         self.assertEqual(compare('3.6V',bottom='30k 1%')[0].count('→'),1)
         for text in ('0V','0.6V','5V','10V','3.3V and apply','3.1250V','-3V'):
@@ -1301,6 +1305,30 @@ class ComponentReview(unittest.TestCase):
                 compare(text)
         with self.assertRaisesRegex(ValueError,'200 kΩ'):
             compare(bottom='200k 1%')
+
+    def test_alternative_checks_every_pin_and_preserves_both_failed_options(self):
+        from dataclasses import replace
+        from fractions import Fraction as F
+        spec = review.SUPPLY_REQUIREMENTS[('RF_Module:ESP32-S3-WROOM-1','ESP32-S3-WROOM-1-N16R8')]
+        model = F(3,5), F(588,1000), F(612,1000)
+        def answer(high='180k 1%', other=None):
+            loads = {'U6.2':spec}
+            if other:
+                loads['U9.2'] = replace(spec,recommended_mv=other)
+            return review._switch_target('3.8V','R8','R13',high,'33k 1%',model,loads)
+        summary, detail = answer()
+        self.assertIn('160 kΩ → 3.5091 V',summary)
+        self.assertIn('180 kΩ (current) → 3.8727 V',summary)
+        self.assertEqual(summary.count('outside range by up to'),2)
+        self.assertIn('150 kΩ. Still 472.73 mV below target',summary)
+        self.assertIn('3.2078–3.4501 V',str(detail))
+        self.assertIn('155 kΩ (as drawn)',answer(high='155k 1%')[0])
+        denied, more = answer(other=(3000,3450))
+        self.assertIn('No fit at U6.2, U9.2',denied)
+        self.assertIn('0 of 169',str(more))
+        self.assertNotIn('Closest checked fit',denied)
+        self.assertNotIn('Alternative',denied)
+        self.assertIn('Closest checked fit',answer(other=(3000,3451))[0])
 
     def test_switch_setpoint_requires_verified_feedback_and_keeps_reference_conditions(self):
         parts = {'U9': ('Regulator_Switching:TLV62569DBV','TLV62569DBVR','uid'),

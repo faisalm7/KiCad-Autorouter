@@ -2644,10 +2644,14 @@ def load_requirements(ref, parts, pins, nets, roles, assembly, *, output, ground
     return rows
 
 
+def _divider_series():
+    from .filtered_divider import E24_1K_10K
+    return sorted({Fraction(n,1000)*10**d for n in E24_1K_10K for d in range(7)})
+
+
 def _divider_choices(ideal):
     """Adjacent E24 markings, never round the target before comparing."""
-    from .filtered_divider import E24_1K_10K
-    series = {Fraction(n,1000)*10**d for n in E24_1K_10K for d in range(7)}
+    series = _divider_series()
     if min(series) <= ideal <= max(series):
         return sorted({max(r for r in series if r <= ideal), min(r for r in series if r >= ideal)})
     return []
@@ -2691,6 +2695,29 @@ def feedback_trial(case, parts, *, target=None, replacement=None):
     return intro, rows
 
 
+def _divider_alternative(target, upper, lower, feedback, loads):
+    """Apply pin limits first. Rank by absolute nominal error, then margin and retention."""
+    existing, spread = upper
+    if not (loads and spread and lower[1]):
+        return None
+    def evaluate(r):
+        value, _, bounds = _divider_estimate((r,spread), lower, *feedback)
+        if bounds[0] < feedback[0] or bounds[1] >= 5:
+            return None
+        margin = min(_supply_margin(bounds,spec) for spec in loads.values())
+        if margin < 0:
+            return None
+        return (abs(value-target), -margin, r!=existing, r)
+
+    series = _divider_series()
+    fits = [trial for r in series if (trial := evaluate(r)) is not None]
+    # A valid non-series value in the drawing may already be closer.
+    current = evaluate(existing)
+    pool = fits + ([current] if current is not None and existing not in series else [])
+    nearest = min(pool)[3] if pool else None
+    return nearest, len(fits), len(series)
+
+
 def _switch_target(target_v, top, bottom, upper, lower, feedback, loads):
     """Compare one top-resistor change at the stated reference conditions. No part or edit authority."""
     reference, minimum, maximum = feedback
@@ -2725,6 +2752,24 @@ def _switch_target(target_v, top, bottom, upper, lower, feedback, loads):
         head += '\n5 V input · 25 °C junction · same tolerance assumed'
     else:
         head += '\nMissing resistor tolerance. Nominal only, no load margin.'
+    ranked = _divider_alternative(target, (existing,spread), (fixed,tolerance), feedback, loads)
+    if ranked:
+        choice, count, total = ranked
+        pins = ', '.join(sorted(loads))
+        lines.append(f'E24 values inside the modeled ranges at {pins} · {count} of {total}. '
+                     'Ranked by nominal error, then supply margin, then keeping the drawn value.')
+        if choice is None:
+            head += f'\nNo fit at {pins} across modeled limits. Checked the drawing and E24 from 1 Ω to 10 MΩ.'
+        else:
+            best, _, span = _divider_estimate((choice,spread),(fixed,tolerance),*feedback)
+            keep = ' (as drawn)' if choice == existing else ''
+            head += f'\nClosest checked fit for {pins} · {_trial_resistance(choice)}{keep}.'
+            if best != target:
+                head += f' Still {float(abs(target-best)*1000):.5g} mV {"below" if best<target else "above"} target.'
+            if choice not in options:
+                margin, pin = worst(span)
+                head += f'\nAlternative · {float(best):.4f} V nominal · {floor(margin)} mV minimum modeled margin at {pin}.'
+                lines.append(f'{_trial_resistance(choice)} · {_voltage_interval(span)} at the same limits.')
     summaries = []
     for candidate in options:
         value, _, bounds = _divider_estimate((candidate, spread), (fixed, tolerance), reference, minimum, maximum)
