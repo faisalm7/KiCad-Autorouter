@@ -1,0 +1,33 @@
+{
+  "actions": "Normal transition requires Switch to sheet, confirm switch, select the part and Send. No project selection or retyping. This test also entered an unsent draft, checked a fresh comparison, cancelled switching once and discarded the preview. Wall time includes automation and investigation of a tooltip window.",
+  "checked_candidate": "752db7975af79dc43ef000c165bf39f934fd7f2beebb779fa1410e6d2c82e035",
+  "checks": "Both modules compiled. The first linked test setup lacked qa_main.cpp and the next lacked the two board inputs. All 16 cases passed using the same linked test executable with the pinned inputs. 76 focused tests passed. Checks included cancellation, changed requests, mismatched sources and substituted commands. Native refusal with an unrelated unsaved edit on this specific shortcut is still unobserved.",
+  "draft": "Change C1 from 54n to 57n",
+  "edition": "f6a82c36ff53638ede67dea5914fc660855e873f282584dc4fe30ea905fb57f9",
+  "initial": "After measuring the existing board and checking the failed 68 nF proposal, the 57 nF search result offered a sheet draft. Typing a new question immediately retired the switch action and retained that message. The automation initially looked for the now-hidden button.",
+  "inputs": {
+    "FilterPractice.kicad_pcb": "9cbd5c657d4584c000ed3d6fc31db95628db891c5c0dcd99de9639a7dc3c71e1",
+    "FilterPractice.kicad_pro": "15a1a3ab6daf0e1cc4f8b8fdea27a387ef7b1ffcf394712ee17ce417b77cc0ba",
+    "FilterPractice.kicad_sch": "d591fc82ab250098a26ba1d823c36b2f7c5e916a969d5021a480da6a0135b9c5"
+  },
+  "local": {
+    "compact.png": "622a4db2f22d5a2e608e0a920b1bafe35ea20467030c103406569948b506c0b5",
+    "linked.log": "28c037c8d2f0a592fbe33417ae158792d197322bf10a6d856c2f8564d81615e4",
+    "opened.png": "5d06c38d74e789fd4fa4f0f4993f4561d17d6629845c7bb03aec495b09d9a25f",
+    "preview.png": "e87ca96c7e9abd5671f3569ebc001ccd5074556cafcf0ce308c061a761d4de47",
+    "regression.log": "4089a76bc3dda1849f7be52216739e64003a6c0a2efa96a8c49fe837f046372c",
+    "rejected-proof.json": "c73b9a984f4931202e7ef9a2788fb17d566733decd85709384d9b5fdad71ae74",
+    "with-boards/regression.log": "e94fe5c7d8eb141cdb47da095388c0a0007d69a1db5367fea721aaec92345fce",
+    "with-driver/regression.log": "1879e141b051eade352b4f2659d1f177e5050f1edbf782f8c2f8a62e2ce38083"
+  },
+  "outcome": "Passed through preview and discard on the installed Mac editors. Ordinary controls via exact-window automation. Previously studied owned FilterPractice, zero hosted calls or hardware review.",
+  "recovery": "Compare C1 at 57 nF on these tracks for minimum 0.44 at 100 Hz and maximum 0.05 at 10000 Hz",
+  "result": "Byte-identical preview to the previously delivered revision, with the same verified models and originals. Discard removed Apply and left the editor clean. Earlier approval was not reused.",
+  "source": "085cf6ffe8487a55430714da1fedcf9706294e49",
+  "timing_seconds": {
+    "preview": 5.36,
+    "switch": 5.619,
+    "wall": 113.487
+  },
+  "transfer": "The revised wording produced the identical calculated target and sample ranges. Stay on PCB cancelled before any transfer. Switch to schematic closed the clean test editor. Restored four inert PCB turns, focused C1 and prefilled an editable message. No work ran until selection and Send."
+}

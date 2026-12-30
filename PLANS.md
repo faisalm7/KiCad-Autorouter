@@ -22,8 +22,10 @@ The checked indicator repair and full preview framing passed. The first sensor s
 
 [The checked target reached 18 outputs](evidence/native-fit-delivery-001.json). Keep the manual handoff, save normalization and memory hold in the timing.
 
-1. Remove the jump from an electrical target to manual sheet reopening and value transcription. Keep user review and the two distinct editor approvals. Preserve stale-context refusal and the saved-project fallback.
-2. Carry the two sample conditions into a fresh review of the saved revision without silently treating them as universal requirements. Keep electrical calculations separate from KiCad findings.
+[Switch to sheet](evidence/native-draft-switch-001.json) now carries the target and history into a fresh user-reviewed draft. The earlier delivery still records manual entry.
+
+1. Carry the two sample conditions into a fresh review of the saved revision without silently treating them as universal requirements. Keep electrical calculations separate from KiCad findings.
+2. Use the current project and verified observations to choose the local checks required by a multi-part engineering request. Keep clarification, decisions and execution authority separate. Exercise this on a different design.
 3. Continue through the broader product objective. Connect checked decisions to ordinary schematic revisions, PCB changes and complete output review. Extend the shared tool path across representative projects. Keep sourcing, simulation, deployment, human review and hardware validation explicit.
 
 ### Earlier queue and retained checks

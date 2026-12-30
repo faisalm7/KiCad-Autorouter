@@ -1,5 +1,7 @@
 # Current state
 
+[Switch to sheet](evidence/native-draft-switch-001.json) · Confirming the switch from an unchanged PCB opened the schematic in 5.62 seconds. Four earlier PCB turns and a local C1 draft arrived without retyping. Selection and Send produced the same candidate as the earlier delivery in 5.36 seconds. Both cancellation and discard preserved the source. No model call.
+
 [Capacitor revision through delivery](evidence/native-fit-delivery-001.json) · The installed editors carried C1 from 54 to 57 nF through both approvals, native Undo/Redo and 18 reviewed files. Both gain intervals matched the proposal exactly on reopening. All 43 segments and plotted geometry stayed intact. The exercise still needed a manual editor switch and value transcription.
 
 [Find a fit](evidence/native-fit-decision-001.json) · On the routed divider, a 68 nF trial met both sampled gains but missed the saved pole limit. The installed PCB Editor found a conditional 57 nF target in 0.94 seconds after the follow-up. Its first highlight failed. The corrected pane highlighted C1 and the return path without another analysis. On ToneTrap, keeping the fitted resistor was the supported decision. Both designs stayed intact.

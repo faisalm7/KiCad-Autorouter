@@ -1,5 +1,7 @@
 # Copperpath from design brief to delivery
 
+**Switch from a target to its schematic.** When the proposed value fits and the installed one misses, **Switch to sheet** can carry an editable draft for a supported stock resistor or capacitor. It asks before closing an unchanged PCB. Keep a PCB with edits or Undo history open and use a separate saved copy instead. Select the indicated part and choose **Send** to check the proposal. You can still edit the message or discard the preview. [Installed walkthrough](../evidence/native-draft-switch-001.json)
+
 **Carry a target through both editors.** Select the part on the saved schematic. Ask for the change with both markings, for example “Change C1 from 54n to 57n”. Inspect the limits and pins before applying. Choose **Save project copy**, then **Continue to PCB**. Send the pad search, choose **Compare pin** and review the PCB value separately. Save and reopen a copy before checking the response and preparing **Outputs**. [Installed exercise and readback](../evidence/native-fit-delivery-001.json)
 
 **Find a value after a failed comparison.** Choose **Find a fit** or ask “What would work instead?” The editor keeps the measured layout and the limits you entered. It checks nearby values of the same component and shows the fitted and target ranges together. The findings explain which values it checked. Use **Show C1** or **Show return path** to inspect the design. Check sourcing, effective tolerance and ratings separately. [Examples and limits](../evidence/native-fit-decision-001.json)

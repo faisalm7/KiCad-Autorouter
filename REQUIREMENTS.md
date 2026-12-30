@@ -1,5 +1,7 @@
 # Requirements and release gates
 
+[A target is an editable draft](evidence/native-draft-switch-001.json) · Require the last checked local result, matching source and trial chain, exact representable marking, a clean PCB with empty Undo/Redo and no unsent draft. A veto must not launch another editor. Preserve only inert history, highlight the saved symbol and require selection and fresh verification. Earlier approval never travels.
+
 [Verify revised project outputs](evidence/native-fit-delivery-001.json) · Recheck both actual editors separately against the approved part, no other change, identical copper, retained disabled checks and original design. Require fresh results from the reopened project and independent parts, positions, artwork and drill checks. Preparation and scripted approvals remain distinct from human engineering review.
 
 [After a failed trial](evidence/native-fit-decision-001.json) · Retain the actual part if it passes. Otherwise check a bounded set of single-part alternatives against both sampled goals and all written operating limits. Keep unresolved ranges distinct from a witnessed miss. Bind the answer and highlights to the original measurement and latest trial. Never treat an electrical target as an available part, a wider qualification or approval to edit.
