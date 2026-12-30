@@ -867,7 +867,7 @@ def inspect_connections(job, inputs, board_name, captured, cli, current, evidenc
     return note, matched
 
 
-def _track_comparison(job, sheet, files, captured, evidence, members, check, scenario):
+def _track_comparison(job, sheet, files, captured, evidence, members, check, scenario, *, observations=None):
     """Consume this job's pinned outputs, never a user-specified previous report."""
     from .. import passive_layout
     netlist = job/'schematic/source-netlist.net'
@@ -891,7 +891,62 @@ def _track_comparison(job, sheet, files, captured, evidence, members, check, sce
         provenance.read_bytes(erc, evidence[erc][0]), verified=hashes, assembly=assembly,
         current=lambda: bool(check()), **scenario)
     intact()
+    if observations is not None:
+        observations.update(passive_layout.measurement(model))
     return passive_layout.present(model, scenario)
+
+
+def _checked_limit(job, context, raw, check):
+    """A threshold-only question can reuse one verified measurement in this editor.
+
+    No continuation can become its own source, export a file or apply a change.
+    The supervisor also authenticates the root link before starting the worker.
+    """
+    from . import assistant_job, installed_worker
+    from .. import passive_layout
+    query = context['track_effects']
+    if set(query) != {'reading','question'}:
+        raise ValueError('Ask about a single limit on the current board.')
+    link = query['reading']
+    result = assistant_job.linked_file(job.parents[1],link)
+    previous = result.parent
+    installed_worker.private_dir(previous)
+    reason = 'This comparison changed or expired. Run Compare track effects on the current board again.'
+    pins = {}
+    def read(path, limit, sha):
+        data = assistant_job.pinned_bytes(path,limit,sha,pins,reason)
+        return json.loads(data,object_pairs_hook=provenance._strict_object)
+    def current():
+        check()
+        if (os.path.lexists(previous/'cancel') or
+                any(provenance.file_digest(path,limit)[0]!=sha for path,(limit,sha) in pins.items())):
+            raise ValueError(reason)
+
+    saved = read(result,pcb.REPORT_LIMIT,link['sha256'])
+    if (saved.get('schema')!=SCHEMA or saved.get('track_effects')!='checked'
+            or saved.get('snapshot_sha256')!=context['revision_sha256']
+            or saved.get('can_save') is not False or saved.get('members')!={}
+            or 'measurements' not in saved or len(saved['locations'])!=1):
+        raise ValueError(reason)
+    before = read(previous/'request.json',8192,saved['request_sha256'])
+    facts = before['context'].pop('track_effects')
+    if (before['request']!=native_action.FABRICATION_REVIEW_COMMAND
+            or before['context']!={k:v for k,v in context.items() if k!='track_effects'}):
+        raise ValueError(reason)
+    pins[previous/'snapshot.kicad_pcb']=(installed_worker.MAX_INPUT,context['revision_sha256'])
+    current()
+    scenario = passive_layout.review_scenario(facts,context['saved_sha256'])
+    packet = dict(schema=SCHEMA,can_save=False,members={},locations=[],track_effects='held',
+                  request_sha256=pcb._digest(raw),snapshot_sha256=context['revision_sha256'],
+                  details=saved['details'])
+    try:
+        assessment = passive_layout.recheck_limit(query['question'],saved['measurements'],scenario)
+    except ValueError as error:
+        packet['summary'] = str(error)
+    else:
+        packet.update(track_effects='checked',locations=saved['locations'],
+                      summary=assessment+'\n'+saved['model_limits'])
+    return _publish_review(job, _json(packet), current)
 
 
 def review(job, support, board_name, captured, raw, request, cli, current, *, saved_board=None):
@@ -921,6 +976,8 @@ def review(job, support, board_name, captured, raw, request, cli, current, *, sa
         if (not saved_board or not set(support) <= allowed or
                 context['saved_sha256'] != {k:pcb._digest(v) for k,v in {**support,board_name:saved_board}.items()}):
             raise ValueError('Compare a saved board, project and flat sheet using stock libraries.')
+        if type(context['track_effects']) is dict and 'reading' in context['track_effects']:
+            return _checked_limit(job, context, raw, check)
         scenario = passive_layout.review_scenario(context['track_effects'], context['saved_sha256'])
     observations = []
     files = {}
@@ -1110,9 +1167,10 @@ def review(job, support, board_name, captured, raw, request, cli, current, *, sa
         # to export. The internal artifacts never become deliverable members.
         receipt.update(can_save=False, members={}, locations=[], track_effects='held')
         if members:
+            observations = {}
             try:
                 brief, explanation, frame = _track_comparison(job, root_sheet, {**support,board_name:saved_board},
-                        captured, evidence, members, check, scenario)
+                        captured, evidence, members, check, scenario, observations=observations)
             except (OSError, ValueError, ArithmeticError) as error:
                 check()
                 reason = str(error) if isinstance(error, ValueError) else 'The physical inputs could not be verified.'
@@ -1120,6 +1178,7 @@ def review(job, support, board_name, captured, raw, request, cli, current, *, sa
                 receipt['details'] = '\n\n'.join([reason, summary, *details])
             else:
                 receipt.update(track_effects='checked', summary=brief, locations=[frame],
+                               measurements=observations['samples'], model_limits=observations['model_limits'],
                                details='\n\n'.join([explanation, summary, *details]))
     if power is not None and not members:
         receipt['power_inputs'] = power
@@ -1129,6 +1188,10 @@ def review(job, support, board_name, captured, raw, request, cli, current, *, sa
     if pin_details and len(encoded) > pcb.REPORT_LIMIT:
         receipt['details'] = '\n\n'.join(details)
         encoded = _json(receipt)
+    return _publish_review(job, encoded, check)
+
+
+def _publish_review(job, encoded, check):
     if len(encoded) > pcb.REPORT_LIMIT:
         raise ValueError('The review exceeds the supported report size.')
     with tempfile.NamedTemporaryFile(dir=job, prefix='pending-fabrication-') as stream:

@@ -152,9 +152,10 @@ class Response:
     return_shift: complex           # load return relative to source return
     gain_squared: tuple[Fraction, Fraction]
     return_squared: tuple[Fraction, Fraction]
+    probes: tuple = ()
 
 
-def _solve(rows, pickup, strips, parts, source, load, hz, current):
+def _solve(rows, pickup, strips, parts, source, load, hz, current, *, probe=False):
     """Solve KVL for both nominal outputs and enclose the component box.
 
     Zmesh = sum z_i b_i b_i^T, where b_i is a branch's signed incidence.
@@ -225,8 +226,25 @@ def _solve(rows, pickup, strips, parts, source, load, hz, current):
         if i % 8 == 0:
             _fresh(current)
         vertices.append(determinants(values))
-    intervals = tuple(rc._project_bounds(column)[0] for column in zip(*vertices))
-    return Response(*voltages, *intervals)
+    gain, low, high = rc._project_bounds([pair[0] for pair in vertices])
+    shift = rc._project_bounds([pair[1] for pair in vertices])[0]
+    probes = []
+    if probe:
+        # The two projections can select corners with artificial pi variation.
+        # Re-solve the actual fitted values at zero component uncertainty,
+        # enclosing pi again. A projected corner alone is never a witness.
+        points = list(product(*choices))
+        directions = [(0,) * len(parts)]
+        for index in (low, high):
+            directions.append(tuple((-1 if z == options[0] else 1) if ppm else 0
+                for z,options,(_,_,ppm) in zip(points[index],choices,parts,strict=True)))
+        for signs in dict.fromkeys(directions):
+            _fresh(current)
+            fixed_parts = [(kind, value*(1 + Fraction(sign*ppm,10**6)), 0)
+                           for sign,(kind,value,ppm) in zip(signs,parts,strict=True)]
+            trial = _solve(rows, pickup, strips, fixed_parts, source, load, hz, current)
+            probes.append((signs, trial.gain_squared))
+    return Response(*voltages, gain, shift, tuple(probes))
 
 
 def _fresh(current):
@@ -430,12 +448,12 @@ def layout_samples(sheet, drawing, netlist, raw_erc, *, verified, drive, output,
     elements = [edge[2:] for edge in edges.values()]
     samples = {}
     for frequency in frequencies:
-        def solve(values):
+        def solve(values, *, probe=False):
             _fresh(current)
             return _solve(rows, pickup, values, elements, rc._positive(source), rc._positive(load),
-                          rc._positive(frequency), current)
+                          rc._positive(frequency), current, probe=probe)
 
-        layout = solve(strips)
+        layout = solve(strips, probe=True)
         # Include an explicit counterfactual with only the return resistive.
         # Its difference from the whole is not an additive loss budget.
         return_only = solve(returns)
@@ -449,7 +467,7 @@ def layout_samples(sheet, drawing, netlist, raw_erc, *, verified, drive, output,
             ideal_box = rc._enclosure(tuple(edges.values()), *nodes, source, load, frequency)[0]
             samples[frequency]['ideal_box'] = ideal_box
     _fresh(current)
-    return dict(samples=samples, near=near, segments=len(strips), nets=tuple(nodes),
+    return dict(samples=samples, parts=tuple(edges), near=near, segments=len(strips), nets=tuple(nodes),
                 path_pm=path, shared_pm=shared, common=common, load_return=load_return,
                 return_bounds_nm=[min(xs), min(ys), max(xs), max(ys)],
                 return_path_nm=[list(p) for p in path_points],
@@ -499,6 +517,71 @@ def _limit_status(box, target, lower):
     return 'unresolved'
 
 
+def _witnesses(result, sample):
+    for signs, box in sample['layout'].probes:
+        directions = ', '.join(ref + (' low' if sign < 0 else ' high')
+                                for ref,sign in zip(result['parts'],signs,strict=True) if sign)
+        yield directions or 'nominal values', box
+
+
+def measurement(result):
+    """Only the local checked-result record holds these exact squared intervals."""
+    samples = {rc._number(hz):dict(
+                box=[str(v) for v in sample['layout'].gain_squared],
+                probes=[[name,[str(v) for v in box]] for name,box in _witnesses(result,sample)])
+            for hz,sample in result['samples'].items()}
+    return dict(samples=samples,model_limits=_limitations(result))
+
+
+def _limitations(result):
+    disabled = f"{len(result['disabled_drc'])} PCB and {len(result['disabled_erc'])} ERC checks disabled."
+    return disabled + (' Close bends. Check the copper model before relying on it.' if result['near'] else '')
+
+
+def _assessment(box, probes, target, lower):
+    verdict = _limit_status(box, target, lower)
+    if verdict == 'within':
+        return 'Entire calculated range fits', ''
+    for name, fixed in probes:
+        if _limit_status(fixed, target, lower) == 'outside':
+            return 'Calculated miss', f'{name} · {rc._range_text(fixed)}'
+    if verdict == 'outside':
+        return 'Entire calculated range misses', ''
+    return 'Unresolved', 'The bound crosses the limit. The tested values did not establish a miss.'
+
+
+def recheck_limit(text, samples, scenario):
+    """One hypothetical threshold only. No operating-point or component changes."""
+    number = r'([0-9]{1,10}(?:[.][0-9]{1,6})?)'
+    found = (type(text) is str and text.isascii() and len(text) <= 128 and re.fullmatch(
+        r'(?:what if (?:the )?|what about (?:a )?|check (?:a |the )?)'
+        rf'(minimum|maximum) gain (?:is |of )?{number}(?: v/v)?(?: at {number} ?(k?)hz)?[?.]?',
+        ' '.join(text.lower().split())))
+    if not found or not Fraction(found[2]):
+        raise ValueError('Ask about one positive gain limit at a checked frequency. Keep the load and parts unchanged.')
+    lower, target = found[1]=='minimum', Fraction(found[2])
+    hz = scenario['frequencies']
+    if found[3]:
+        selected = Fraction(found[3]) * (1000 if found[4] else 1)
+    elif 'reviewed' in scenario:
+        selected = hz[0 if lower else 1]
+    elif len(hz)==1:
+        selected = hz[0]
+    else:
+        raise ValueError('Which checked frequency? Add “at” and one of these values: '
+                         + ' or '.join(rc._number(x)+' Hz' for x in hz) + '.')
+    if selected not in hz:
+        raise ValueError('That frequency was not checked. Run Compare track effects at the new frequency first.')
+    sample = samples[rc._number(selected)]
+    box = tuple(map(Fraction,sample['box']))
+    probes = [(name,tuple(map(Fraction,pair))) for name,pair in sample['probes']]
+    verdict, reason = _assessment(box, probes, target, lower)
+    return '\n'.join(s for s in (
+        f"{rc._number(selected)} Hz · gain {'≥' if lower else '≤'} {rc._number(target)}",
+        verdict + ' · ' + rc._range_text(box), reason,
+        f"Same RC model · {scenario['sheet_microohms']} µΩ/square. Original requirements unchanged.") if s)
+
+
 def present(result, scenario):
     """One comparison in the PCB pane. The location is the traced path, not a DRC violation."""
     rows = review_card(result)['rows']
@@ -521,8 +604,10 @@ def present(result, scenario):
             target = minimum if lower else maximum
             goal = f"{rc._number(hz)} Hz · gain {'≥' if lower else '≤'} {rc._number(target)}"
             ideal = _limit_status(sample['ideal_box'], target, lower)
-            routed = _limit_status(actual.gain_squared, target, lower)
-            summary.append(f"{goal}\n{ideal} → {routed} · {rc._range_text(actual.gain_squared)}")
+            routed, reason = _assessment(actual.gain_squared, _witnesses(result,sample), target, lower)
+            summary.append(f"{goal}\n{routed} · {rc._range_text(actual.gain_squared)}")
+            if reason:
+                summary.append(reason)
             rows.append(f"{goal}. Ideal {rc._range_text(sample['ideal_box'])} ({ideal}). "
                         f"Routed {rc._range_text(actual.gain_squared)} ({routed}).")
             continue
@@ -531,9 +616,7 @@ def present(result, scenario):
     title = 'R and C ranges' if reviewed else 'Nominal RC model'
     summary.append(f"{title} · {result['sheet_microohms']} µΩ/square assumed. "
                    "Open PCB and saved schematic. See findings for ranges and limitations.")
-    summary.append(f"{len(result['disabled_drc'])} PCB and {len(result['disabled_erc'])} ERC checks disabled.")
-    if result['near']:
-        summary.append('Close bends. Check the copper model before relying on it.')
+    summary.append(_limitations(result))
     location = dict(label=f"{result['return_layer']} · return between ports · {result['path_pm']/1e9:.3f} mm.",
                     bounds_nm=result['return_bounds_nm'], path_nm=result['return_path_nm'])
     return '\n'.join(summary), '\n'.join([intro, *rows]), location

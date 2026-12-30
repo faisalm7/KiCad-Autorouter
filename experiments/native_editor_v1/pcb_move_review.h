@@ -2286,6 +2286,7 @@ public:
         }
         if( restoreDraft )
         {
+            m_gainReading = nullptr;
             RetirePadReading();
             RetireResistorReading();
             m_checkedIndicatorTurn = 0;
@@ -2687,6 +2688,9 @@ private:
             SignalStop();
             m_thread->Reply( m_jobTurn, wxS( "Stopping" ), wxS( "Waiting for the local checker to close." ) );
         }
+        else if( !restoreDraft && m_trackEffectTurn == m_turn && !m_trackAnswer.empty() )
+            m_thread->Reply( m_turn, wxS( "Earlier track comparison" ), m_trackAnswer,
+                             m_details, CONVERSATION_VIEW::REVISE );
         else if( heldOutputs )
             m_thread->SetActions( m_turn, CONVERSATION_VIEW::CHECK_CURRENT_PCB, HeldFabricationHeading() );
         else
@@ -3054,7 +3058,9 @@ private:
                 auto request = nlohmann::json::parse( aState.structuredRequest );
                 const auto question = m_displayRequest.ToStdString( wxConvUTF8 );
                 auto& effects = request.at( "context" )["track_effects"];
-                if( GainCheck( question, m_gainBasis.has_value() ) == GAIN_CHECK::INPUTS && m_gainBasis )
+                if( m_limitTurn && m_limitTurn == m_turn && !m_gainReading.is_null() )
+                    effects = { { "reading", m_gainReading }, { "question", question } };
+                else if( GainCheck( question, m_gainBasis.has_value() ) == GAIN_CHECK::INPUTS && m_gainBasis )
                     effects = { { "basis", *m_gainBasis }, { "question", question } };
                 else
                     effects = question;
@@ -3788,8 +3794,10 @@ private:
             m_savedFabricationTurn = turn;
             ReleaseProposal();
             m_thread->Reply( turn, wxS( "Fabrication files saved" ),
-                    wxString::FromUTF8( "Saved " + std::to_string( files.size() ) + " checked files to " + dest.string() ),
-                    m_details, CONVERSATION_VIEW::OPEN_GERBVIEW );
+                    wxString::FromUTF8( std::to_string( files.size() ) + " checked files in " + dest.filename().string()
+                                        + ". Review the plots and drill positions before ordering." ),
+                    wxS( "Saved folder\n" ) + wxString::FromUTF8( dest.string() ) + wxS( "\n\n" ) + m_details,
+                    CONVERSATION_VIEW::OPEN_GERBVIEW );
             m_thread->SetActionTip( turn, CONVERSATION_VIEW::OPEN_GERBVIEW,
                     wxS( "Check the saved files and open their Gerbers and drills in the bundled viewer" ) );
             UpdateComposer();
@@ -3996,12 +4004,16 @@ private:
         }
         const auto request = text.ToStdString( wxConvUTF8 );
         const auto gain = GainCheck( request, m_gainBasis.has_value() );
-        if( !IsSchematic() && ( TrackEffectQuestion( request ) || gain != GAIN_CHECK::OTHER ) )
+        const bool trial = !IsSchematic() && GainLimitTrial( request );
+        if( !IsSchematic() && ( TrackEffectQuestion( request ) || gain != GAIN_CHECK::OTHER || trial ) )
         {
             if( !m_routeApply || m_projectFootprints || m_netReader )
                 ShowEntryNotice( wxS( "Open a complete saved PCB project in Copperpath to compare the tracks." ) );
             else if( m_planVisible )
                 ShowEntryNotice( wxS( "Finish or dismiss this review first." ) );
+            else if( trial && m_gainReading.is_null() )
+                ShowEntryNotice( wxS( "Run Compare track effects on this board first. Then ask about a minimum or maximum "
+                                      "gain at a checked frequency." ) );
             else if( gain != GAIN_CHECK::OTHER && !m_gainBasis )
                 ShowEntryNotice( wxS( "No linked gain limits in this session. Open the PCB copy from the reviewed schematic, "
                                       "or send “Compare track effects” for the full inputs." ) );
@@ -4385,6 +4397,9 @@ private:
         RetirePadReading();
         m_turn = m_thread->Append( tooLong ? m_displayRequest.Left( 128 ) + wxS( "…" ) : m_displayRequest, m_context );
         m_trackEffectTurn = trackEffects ? m_turn : 0;
+        m_limitTurn = trackEffects && GainLimitTrial( typed.ToStdString( wxConvUTF8 ) ) ? m_turn : 0;
+        if( !m_limitTurn ) m_gainReading = nullptr;
+        m_trackAnswer.clear();
         m_rangeQuestion = std::move( rangeQuestion );
         m_rangeTurn = m_rangeQuestion.empty() ? 0 : m_turn;
         m_afterPlacement = continueLayout ? m_turn : 0;
@@ -4620,6 +4635,8 @@ private:
                                                          ? wxS( "Checking the selected pad against the saved schematic and its electrical findings." )
                                                          : wxS( "Reading pads, track widths and layers from the open PCB." ) )
                 : m_phase == "prepare" ? wxS( "Inspecting the current design and its available tools." )
+                : m_limitTurn && m_limitTurn == m_jobTurn
+                ? wxS( "Matching your board and selection to the checked gain ranges." )
                 : m_trackEffectTurn && m_trackEffectTurn == m_jobTurn
                 ? wxS( "Checking the open PCB and saved schematic before modelling the copper. No files will be delivered." )
                 : m_rangeTurn && m_rangeTurn == m_jobTurn ? wxS( "Checking both values, pin connections and gain limits on the original and proposed sheets." )
@@ -4891,8 +4908,13 @@ private:
                     m_planVisible = measured && m_focusFinding;
                     m_fabricationHash = m_planVisible ? worker.substr( 8 ) : std::string();
                     m_findingIndex = 0;
-                    m_thread->Reply( m_turn, measured ? wxS( "Ideal vs routed · open PCB" ) : wxS( "Track estimate unavailable" ),
-                        wxString::FromUTF8( value.at( "summary" ).get<std::string>() ), m_details,
+                    const bool limit = m_limitTurn == m_turn;
+                    if( measured && !limit && value.contains( "measurements" ) )
+                        m_gainReading = { { "job", m_job.AfterLast( '/' ).ToStdString() }, { "sha256", worker.substr( 8 ) } };
+                    m_trackAnswer = wxString::FromUTF8( value.at( "summary" ).get<std::string>() );
+                    m_thread->Reply( m_turn, limit ? ( measured ? wxS( "What if · same checked PCB" ) : wxS( "Check the limit" ) )
+                        : measured ? wxS( "Ideal vs routed · open PCB" ) : wxS( "Track estimate unavailable" ),
+                        m_trackAnswer, m_details,
                         m_planVisible ? CONVERSATION_VIEW::LOCATE_FINDING | CONVERSATION_VIEW::DISCARD : EditRequestAction() );
                     if( m_planVisible )
                     {
@@ -7538,6 +7560,9 @@ private:
     std::string         m_fabricationHash;
     CONVERSATION_VIEW::ID m_heldFabricationTurn = 0;
     CONVERSATION_VIEW::ID m_trackEffectTurn = 0;
+    CONVERSATION_VIEW::ID m_limitTurn = 0;
+    nlohmann::json m_gainReading;
+    wxString m_trackAnswer;
     CONVERSATION_VIEW::ID m_rangeTurn = 0;
     std::string m_rangeQuestion;
     std::optional<FABRICATION_VIEWER::PACKAGE> m_savedFabrication;

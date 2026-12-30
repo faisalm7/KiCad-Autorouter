@@ -113,6 +113,88 @@ def artwork(layer, body):
     return "\n".join([*header, *body, "M02*", ""])
 
 
+class CheckedLimitFollowup(unittest.TestCase):
+    def setUp(self):
+        from experiments.native_editor_v1.installed_entry import _PcbChannel
+        area = tempfile.TemporaryDirectory()
+        self.addCleanup(area.cleanup)
+        self.session = Path(area.name).resolve()
+        self.previous = self.session/'native-jobs'/('a'*32)
+        self.current = self.previous.with_name('b'*32)
+        self.previous.mkdir(mode=0o700, parents=True)
+        self.current.mkdir(mode=0o700)
+        self.digest = lambda data: sha256(data).hexdigest()
+        def save(name, data):
+            raw = data if isinstance(data,bytes) else json.dumps(data).encode()
+            (self.previous/name).write_bytes(raw)
+            return self.digest(raw)
+        self.board = b'captured board'
+        snap = save('snapshot.kicad_pcb', self.board)
+        self.context = dict(revision_sha256=snap, document='test', selection=['pad'],instance='test@1',
+                            sheet=None,operation=fabrication.native_action.PCB_FABRICATION_REVIEW,
+                            saved_sha256={'Board.kicad_pcb':snap})
+        self.command = fabrication.native_action.FABRICATION_REVIEW_COMMAND
+        root = 'Compare track effects J1.1/J1.2 to J2.1/J2.2 at 100 Hz source 50ohm load 30kohm R1% C2% 503uohm/sq'
+        asked = save('request.json',dict(request=self.command,context=dict(self.context,track_effects=root)))
+        report = save('checked-result.json',dict(schema=fabrication.SCHEMA,track_effects='checked',
+                      snapshot_sha256=snap,request_sha256=asked,members={},can_save=False,
+                      measurements={'100':dict(box=['1/4','9/16'],probes=[])},locations=[dict(label='example')],
+                      details='Original checks',model_limits='2 PCB checks disabled.'))
+        self.link = dict(job=self.previous.name,sha256=report)
+        self.effects = dict(reading=self.link,question='What if the minimum gain is 0.5?')
+        self.channel = object.__new__(_PcbChannel)
+        self.channel.allow_credentials = True
+        self.channel.session = self.session
+        stat = self.previous.stat()
+        self.channel.measured = (self.previous.name,report,(stat.st_dev,stat.st_ino))
+
+    def answer(self, **changed):
+        packet = dict(request=self.command,context=dict(self.context,track_effects=self.effects,**changed))
+        raw = json.dumps(packet).encode()
+        self.channel.snapshot_limit(raw)
+        digest = fabrication.review(self.current,{},'Board.kicad_pcb',self.board,raw,packet,None,
+                                    lambda:True,saved_board=self.board)
+        result=(self.current/'checked-result.json').read_bytes()
+        self.assertEqual(digest,self.digest(result))
+        self.assertEqual(list(self.current.iterdir()),[self.current/'checked-result.json'])
+        return json.loads(result)
+
+    def test_only_checked_measurements_not_files_or_a_delivery_action_are_reused(self):
+        result=self.answer()
+        self.assertIn('Entire calculated range fits',result['summary'])
+        self.assertIn('2 PCB checks disabled',result['summary'])
+        self.assertFalse(result['can_save'])
+        self.assertEqual(result['members'],{})
+        self.assertNotIn('measurements',result)
+
+    def test_unmeasured_sample_has_no_action(self):
+        self.effects['question']='What if the minimum gain is 0.5 at 125 Hz?'
+        result=self.answer()
+        self.assertEqual(result['track_effects'],'held')
+        self.assertEqual(result['locations'],[])
+        self.assertFalse(result['can_save'])
+
+    def test_selection_instance_cancellation_and_replaced_proof_refused(self):
+        from autorouter.native_action import SelectionRefusal
+        for update in (dict(selection=[]),dict(instance='test@2')):
+            with self.assertRaises(ValueError):
+                self.answer(**update)
+        for name in ('cancel','request.json','snapshot.kicad_pcb','checked-result.json'):
+            path = self.previous/name
+            original = path.read_bytes() if path.exists() else None
+            path.write_bytes(b'changed')
+            with self.assertRaises((ValueError, SelectionRefusal)):
+                self.answer()
+            if original is None:
+                path.unlink()
+            else:
+                path.write_bytes(original)
+        self.channel.measured=None
+        with self.assertRaises(ValueError):
+            self.answer()
+        self.assertEqual(list(self.current.iterdir()),[])
+
+
 class RefusedComponentLocations(unittest.TestCase):
     def setUp(self):
         chips = ('GateA', 'GateB')

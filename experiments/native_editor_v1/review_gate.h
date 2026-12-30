@@ -769,6 +769,17 @@ inline bool TrackEffectQuestion( const std::string& request )
 // An unmatched or compound answer still goes through the strict engineering parser.
 enum class GAIN_CHECK { OTHER, ASK, INPUTS };
 
+inline bool GainLimitTrial( const std::string& request )
+{
+    if( request.size() > 128 ) return false;
+    const auto words = LocalRequestPhrase( request );
+    for( const auto prefix : { "what if ", "what about ", "check " } )
+        if( words.starts_with( prefix ) && ( words.find( "maximum gain " ) != std::string::npos
+                                             || words.find( "minimum gain " ) != std::string::npos ) )
+            return true;
+    return false;
+}
+
 inline GAIN_CHECK GainCheck( const std::string& request, bool haveBasis )
 {
     if( request.size() > 128 ) return GAIN_CHECK::OTHER;

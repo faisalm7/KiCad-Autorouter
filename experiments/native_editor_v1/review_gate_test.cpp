@@ -107,6 +107,9 @@ int main()
     assert( GainCheck( "Return pad J3.2, 471 uohm/sq", true ) == GAIN_CHECK::INPUTS );
     assert( GainCheck( "Return J3.2, 471 uohm/sq", false ) == GAIN_CHECK::OTHER );
     assert( GainCheck( "Don't check my limits", true ) == GAIN_CHECK::OTHER );
+    assert( GainLimitTrial( "What if the maximum gain is 0.008?" ) );
+    assert( GainLimitTrial( "Check a minimum gain of 0.5 at 120 Hz" ) );
+    assert( !GainLimitTrial( "Do not check maximum gain at 1 kHz" ) );
     assert( revise( goals, "What if C1 were 22 nF?" ).empty() );
     assert( revise( response, revision )
             == "gain from j7.1 to j8.1 return j7.2 at 1500 hz source 220 ohms load 4700 ohms" );

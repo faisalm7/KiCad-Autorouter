@@ -481,14 +481,29 @@ class _PcbChannel(channel.NativeJobChannel):
     """Retain only the last result authenticated by this editor's live validation channel."""
     checked = None
     reviewed_gain = None
+    measured = None
+    taking_measurement = False
 
     def snapshot_limit(self, raw_request):
         request = json.loads(raw_request, object_pairs_hook=provenance._strict_object)
         if self.allow_credentials:
             context = request.get('context') if type(request) is dict else None
             effects = context.get('track_effects') if type(context) is dict else None
-            if type(effects) is dict and (self.reviewed_gain is None or effects.get('basis') != self.reviewed_gain):
+            follow = type(effects) is dict and 'reading' in effects
+            if follow:
+                if (self.measured is None or effects['reading']!=dict(job=self.measured[0],sha256=self.measured[1])
+                        or set(effects) != {'reading','question'}):
+                    raise ValueError('Compare track effects on the current board before testing a new limit.')
+                directory = self.session/'native-jobs'/self.measured[0]
+                channel.private(directory)
+                stat = directory.stat()
+                if (stat.st_dev,stat.st_ino)!=self.measured[2]:
+                    raise ValueError('The original measurement changed. Check the tracks again.')
+            elif type(effects) is dict and (self.reviewed_gain is None or effects.get('basis') != self.reviewed_gain):
                 raise ValueError('These schematic limits were not carried into this PCB session.')
+            self.taking_measurement = effects is not None and not follow
+            if not follow:
+                self.measured = None
             return super().snapshot_limit(raw_request)
         if not worker.local_net_request(request):
             raise ValueError('This editor accepts only a fresh local net reading.')
@@ -500,6 +515,8 @@ class _PcbChannel(channel.NativeJobChannel):
         if code == 0 and re.fullmatch(rb'checked [0-9a-f]{64}\n', status):
             info = os.fstat(directory_fd)
             self.checked = (job.name, status[8:-1].decode('ascii'), (info.st_dev, info.st_ino))
+            if self.taking_measurement:
+                self.measured = self.checked
         return code, status
 
 

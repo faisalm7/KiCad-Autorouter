@@ -48,6 +48,40 @@ class SharedReturn(unittest.TestCase):
             value = low if minimum else high
             self.assertEqual(layout._limit_status((value,value),target,minimum),'outside')
 
+    def test_rechecked_corner_is_a_real_fixed_circuit_with_pi_enclosed(self):
+        edges = [('input','output'),('output','sense'),('input','ground'),('output','sense')]
+        rows, pickup = layout._basis([('sense','ground')], edges, 'sense','ground')
+        args = [('R',F(70),10_000),('C',F(1,10**6),100_000)]
+        def solve(parts,probe):
+            return layout._solve(rows,pickup,[F(10)],parts,F(30),F(300),F(1000),lambda:True,probe=probe)
+        actual = solve(args,True)
+        self.assertEqual(actual.gain_squared,solve(args,False).gain_squared)
+        self.assertEqual(actual.probes[0][0],(0,0))
+        self.assertGreater(len(actual.probes),1)
+        for signs,(low,high) in actual.probes:
+            r,c = (v*(1+d*p/1e6) for d,(_,v,p) in zip(signs,args))
+            branch = 1/(1/300+2j*math.pi*1000*c)
+            direct = abs(branch/(branch+30+r+10))**2
+            self.assertLessEqual(float(low)-1e-15,direct)
+            self.assertGreaterEqual(float(high)+1e-15,direct)
+
+    def test_limit_trial_is_single_sample_grounded_and_has_no_edit_authority(self):
+        facts={'100':dict(box=['1/9','9/25'],probes=[]),'1000':dict(box=['0','1/100'],probes=[
+            ['C7 low',['81/10000','81/10000']]])}
+        context=dict(frequencies=(100,1000),sheet_microohms=500)
+        trial=lambda msg:layout.recheck_limit(msg,facts,context)
+        self.assertIn('Unresolved',trial('Check a minimum gain of 0.45 at 100 Hz'))
+        self.assertIn('C7 low',trial('What about a maximum gain of 0.08 at 1 kHz?'))
+        self.assertIn('range fits',trial('What if maximum gain is 0.1 V/V at 1000Hz?'))
+        for text in ('What if the maximum gain is 0.9?', 'Do not check a minimum gain of 0.5 at 100 Hz',
+                     'Check a minimum gain of 0.1 at 200 Hz', 'Check minimum gain 1 at 100 Hz and save',
+                     'Check minimum gain 1 at 100 Hz with 4k load','Check minimum gain 0 at 100 Hz'):
+            with self.assertRaises(ValueError):trial(text)
+        context['reviewed']=('R1','5k1',F('0.3'),F('0.11'))
+        self.assertIn('1000 Hz',trial('What if the maximum gain is 0.05?'))
+        self.assertIn('100 Hz',trial('What if the minimum gain is 0.32?'))
+        self.assertEqual(context['reviewed'][-1],F('0.11'))
+
     def test_track_effects_are_explicit_and_cannot_be_compounded(self):
         message = ('Compare track effects J7.1/J7.2 to J9.1/J9.2 at 100 and 1600 Hz '
                    'source 50ohm load 100kohm R0.1% C1% 480uohm/sq')
