@@ -1,5 +1,7 @@
 # Requirements and release gates
 
+[Selected path decision](evidence/native-trace-budget-001.json) · Keep the actual width measurement if the electrical model is unavailable. Request missing sheet resistance. Require a fresh matching selection for a revision. Compare unrounded drop with a stated limit. Never turn a trial width into an approved rule, a clearance result or a current rating.
+
 [Carry measurement conditions safely](evidence/native-recheck-conditions-001.json) · Recover the actual limits and port assumptions from the checked comparison. Require matching symbol, applied draft, sheet, project and board. Offer a question only. Never carry a pass, approval or unsent command. Recompute on the open revision and preserve modelling caveats.
 
 [A target is an editable draft](evidence/native-draft-switch-001.json) · Require the last checked local result, matching source and trial chain, exact representable marking, a clean PCB with empty Undo/Redo and no unsent draft. A veto must not launch another editor. Preserve only inert history, highlight the saved symbol and require selection and fresh verification. Earlier approval never travels.

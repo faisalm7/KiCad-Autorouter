@@ -1,5 +1,7 @@
 # Current state
 
+[Width and drop](evidence/native-trace-budget-001.json) · The installed PCB pane asked for the missing sheet resistance and found 2.06615 mV on a selected motor-controller path under exercise assumptions. A revision to 2.1 mV kept the other inputs. The changed selection refused the shorthand. Named pad lookup failed on a separate tuning pattern. The supply answer needs a clearer limit on branch modelling.
+
 [Check this revision](evidence/native-recheck-conditions-001.json) · The installed schematic and PCB handoffs kept both explicit gain limits on the 57 nF revision. One Send ran a fresh 6.99 second check. All 43 tracks and both intervals matched the independently checked design. The 191 second walkthrough included a memory hold.
 
 [Switch to sheet](evidence/native-draft-switch-001.json) · Confirming the switch from an unchanged PCB opened the schematic in 5.62 seconds. Four earlier PCB turns and a local C1 draft arrived without retyping. Selection and Send produced the same candidate as the earlier delivery in 5.36 seconds. Both cancellation and discard preserved the source. No model call.

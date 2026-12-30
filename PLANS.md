@@ -26,8 +26,10 @@ The checked indicator repair and full preview framing passed. The first sensor s
 
 [Check this revision](evidence/native-recheck-conditions-001.json) now carries two explicit limits through separate value approvals. Inputs and results stay distinct. Keep the disabled checks, memory hold and post-close test issue visible.
 
-1. Coordinate several read-only checks from one request on the actual selected net. Measure width and ideal strip drop against supplied limits. Let verified topology determine whether the next step is a bounded alternative, a question about loads, or a refusal. Require evidence, revision safety and an installed task beyond the passive filters.
-2. Keep the latest decision visible on the compact pane. Preserve findings and make follow-up edits to one requirement retain the other stated bounds. Separate local decisions from hosted evidence.
+[Width and drop](evidence/native-trace-budget-001.json) passed on a manually selected track. The walkthrough also exposed a blanket generator refusal and an unhelpful load question.
+
+1. Restore direct component lookup on read-only snapshots containing a separate KiCad tuning pattern. Check generator identity and membership within the existing limits. Preserve standard editing exclusions. Verify the refused C17.2 address on the same unchanged design.
+2. Explain topology blockers before asking for data. Show which copper would need review on the actual canvas. Keep selection, revision and evidence binding intact and avoid model calls.
 3. Continue through the broader product objective. Connect checked decisions to ordinary schematic revisions, PCB changes and complete output review. Extend the shared tool path across representative projects. Keep sourcing, simulation, deployment, human review and hardware validation explicit.
 
 ### Earlier queue and retained checks
