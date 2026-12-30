@@ -1,0 +1,158 @@
+{
+  "actual": "11 Gerber layers \u00b7 3 drill hits \u00b7 4 BOM parts. 0 PCB findings, 2 PCB checks disabled. Schematic: 0 errors \u00b7 0 warnings \u00b7 0 exclusions \u00b7 4 ERC checks disabled in project.\nSMD positions \u00b7 3 top, 1 bottom. Check rotation before assembly.\nCheck sourcing for 4 BOM parts before ordering.",
+  "application": "Reviewed checkout modules run by bundled Python. No changes to the prepared app.",
+  "baseline": "evidence/native-four-layer-delivery-check-001.json",
+  "checks": {
+    "experiments/artwork_paths.py": "4abc129dc9529a59790f7b2b8c54cb814b28d9e1862c58701194cfaa7f38f00f",
+    "tests/test_artwork_paths.py": "03effd78b6fa6992171e0b792799044c717ad02f135b5012d70f838cabfc8c00"
+  },
+  "cli": "Bundled KiCad 10.0.8. Tool identities verified before review.",
+  "controls": "Each of 23 individual stroke omissions and three individual vertical link omissions broke the original groups in memory. Changed Gerber refused. Separate small tests include a parallel path, coincident XY on opposite sides, cancellation, changed schematic, unmatched drill, region and stale files.",
+  "cost_usd": 0,
+  "diagnosis": "R2 pin 1 reaches R1 and R3 through one hole. Two holes in series carry the R2 pin 2 return through In1. The same terminal partition results from either return loss. That partition alone cannot identify which link failed.",
+  "disabled": {
+    "ERC": [
+      "footprint_filter",
+      "four_way_junction",
+      "single_global_label",
+      "simulation_model_issue"
+    ],
+    "PCB": [
+      "track_not_centered_on_via",
+      "tuning_profile_track_geometries"
+    ]
+  },
+  "elapsed_seconds": 6.767844707996119,
+  "evidence": "Every review member checked at its digest. Stock netlist terminals linked to the staged schematic. All four BOM values and footprints, placements, orientations and sides checked. Three top, one bottom. Through links require a matching land on each face and inner layer, and an actual plated hit at the same coordinate.",
+  "gerbers": 11,
+  "lands": 12,
+  "limits": "Drawn paths on reviewed small surface-mount artwork only. Width-only contacts, planes, partial failures, plating quality, unmodelled bridges, actual resistance, test access and function are outside this evidence. Native final validation and approval remain required.",
+  "members": 20,
+  "method": "Group paths by exact same-layer straight centreline intersections, pin centres and drilled via links. Use schematic net identities only to compare groups. For each hypothetical loss keep the lands and surface traces but omit all vertical connections of that barrel.",
+  "model_calls": 0,
+  "native_processes": {
+    "bom-process.json": {
+      "sampled_group_peak_bytes": 173883392,
+      "wall_seconds": 0.4504
+    },
+    "drc-process.json": {
+      "sampled_group_peak_bytes": 853704704,
+      "wall_seconds": 3.1915
+    },
+    "drill-process.json": {
+      "sampled_group_peak_bytes": 57737216,
+      "wall_seconds": 0.317
+    },
+    "gerbers-process.json": {
+      "sampled_group_peak_bytes": 58114048,
+      "wall_seconds": 0.3383
+    },
+    "positions-process.json": {
+      "sampled_group_peak_bytes": 57966592,
+      "wall_seconds": 0.3328
+    },
+    "source-erc-process.json": {
+      "sampled_group_peak_bytes": 1076723712,
+      "wall_seconds": 1.3775
+    },
+    "source-netlist-process.json": {
+      "sampled_group_peak_bytes": 181665792,
+      "wall_seconds": 0.3009
+    }
+  },
+  "plated_hits": 3,
+  "proposed": "0337be8b5042b4a275581113d35bf159b37c35e7b44bfd8496467326f1f2c8ef",
+  "repro": "python -B -m unittest tests.test_artwork_paths",
+  "review_card_sha256": "24ab1a9ae278d54f758f57d961a13aecc97e11d2c748013d96c161e8244d43aa",
+  "review_sha256": "4f7b852eb13312904260f0521637796da267b92ddae3a0e60afeb6f4beb18f2d",
+  "scope": "Separate file review of the existing owned Breakout extension. Unchanged exercise, controlled input. No native UI, approval, saved editor change, new benchmark, fabrication order or model.",
+  "scope_time": "Output worker only. Excludes earlier placement and routing, setup, diagram, negative controls, independent review and any future user steps.",
+  "simulated_loss_of_one_vertical_link": [
+    {
+      "at_nm": [
+        31125000,
+        31000000
+      ],
+      "separated": {
+        "/RETURN": [
+          [
+            "R1.2",
+            "R4.2"
+          ],
+          [
+            "R2.2"
+          ]
+        ]
+      }
+    },
+    {
+      "at_nm": [
+        33175000,
+        25000000
+      ],
+      "separated": {
+        "/LINE": [
+          [
+            "R1.1",
+            "R3.1"
+          ],
+          [
+            "R2.1"
+          ]
+        ]
+      }
+    },
+    {
+      "at_nm": [
+        46825000,
+        31000000
+      ],
+      "separated": {
+        "/RETURN": [
+          [
+            "R1.2",
+            "R4.2"
+          ],
+          [
+            "R2.2"
+          ]
+        ]
+      }
+    }
+  ],
+  "source_sha256": {
+    "Breakout.kicad_pcb": "0337be8b5042b4a275581113d35bf159b37c35e7b44bfd8496467326f1f2c8ef",
+    "Breakout.kicad_pro": "51881811f8675ba8f5edddd3db8002fdc4007f948bf7c2a8b2b9365cdb762233",
+    "Breakout.kicad_sch": "8a1ae23b51675ca3cfa0ec2fb02d3909f97854ddd7c8a314b44ab486c00e74b3"
+  },
+  "sources": "No paired manufacturer and MPN on R1 through R4. Assembly service rotations, pickup centres and sourcing still need review.",
+  "stage": "One 48-second-limit output review. The first prerequisite script referenced signed_tools in the wrong module and stopped before dispatch. Corrected the local import. No route recalculation.",
+  "terminal_groups": {
+    "/LINE": [
+      "R1.1",
+      "R2.1",
+      "R3.1"
+    ],
+    "/MID": [
+      "R3.2",
+      "R4.1"
+    ],
+    "/RETURN": [
+      "R1.2",
+      "R2.2",
+      "R4.2"
+    ]
+  },
+  "tools": {
+    "_eeschema.kiface": "0bb15e8595a5e5730b051fb29e976d5617562db1c9ca2b8c964777b6eca7625f",
+    "_pcbnew.kiface": "e9cd07142efbba9f2022437c8d360a4b0fa3db5bc7a1c79fcb2a78c868fe2d62",
+    "kicad-cli": "91c839356ea59f531a61bcfeb21cec23afa3361cb6471ed42cebb2d85aa24c4d"
+  },
+  "tracks": {
+    "B.Cu": 2,
+    "F.Cu": 18,
+    "In1.Cu": 3,
+    "In2.Cu": 0
+  },
+  "verification_sha256": "559dcc8db78a0c2cbf6e14feda73ce5c9a4bfa27223a2a84a39ebf77816f3362"
+}

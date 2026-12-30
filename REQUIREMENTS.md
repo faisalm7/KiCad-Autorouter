@@ -1,5 +1,7 @@
 # Requirements and release gates
 
+[Four-layer output evidence](evidence/native-four-layer-artwork-001.json) · Keep the proposed file set distinct from the approved editor save. A matching terminal name cannot establish a path between layers. A modelled loss of continuity cannot locate a physical fault without independent evidence.
+
 [Update consistency](evidence/native-update-snapshot-001.json) · Keep the approved source revision distinct from the updater’s transaction. Preserve later edits, refuse a mixed edition and verify recovery of the previous signed app. Require normal session closure before maintenance and separate readback of the deployed files.
 
 [Shared return review](evidence/native-loaded-route-001.json) · Compare the differential signal at the actual load pins. Model shared conductors once and distinguish those pins from the drive return. Require explicit ports, resistance scenario, operating points, component ranges and matching saved outputs. Preserve disabled checks, uncertain contacts and solver discrepancies. Do not rank routes electrically on length or infer a noise budget. Research only until integrated and verified in the editor.

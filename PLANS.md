@@ -8,6 +8,8 @@ The checked indicator repair and full preview framing passed. The first sensor s
 
 ## Active engineering priorities
 
+[Four-layer outputs](evidence/native-four-layer-artwork-001.json) · The proposed files agree with the schematic on all eight terminals. Reuse that result as a comparison for the editor save. Do not regenerate the proposal or add workers to the frozen update. The next dispatch is the supervised install after normal closure, followed by interrupted-handoff recovery and the four-layer approval checks.
+
 [Update safety](evidence/native-update-snapshot-001.json) · The checkout installer now binds its sources before withdrawing a working app. The prepared app contents are unchanged. Keep the existing closure requirement. Use the same supervised installer with the reviewed source digest in the latest continuation. Compare the retained source list against the frozen inputs and read back the actual installed edition before the interrupted-handoff test.
 
 **Keep the native queue short.** The [layout sensitivity review](evidence/native-loaded-route-001.json) closes the question about the shorter shared branch for the stated model. Keep both routes, the direct simulation discrepancy and the stricter strip-loss hold. Show which terminal shares a path before comparing routes. An electrical choice still needs operating inputs and a return-error budget. No more changes to the prepared edition before the supervised install and recovery check. Preserve the open draft and wait for normal closure. Then follow the installed checks below. Keep separate evidence for checkout calculations, user-approved edits, independent outputs and actual performance.
