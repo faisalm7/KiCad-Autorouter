@@ -1,5 +1,7 @@
 # Requirements and release gates
 
+[Measure the selected copper](evidence/native-trace-guidance-001.json) · A named pad needs a unique live identity. In the saved snapshot only, walk tuning generators and reconcile each member with a board-owned track or arc. Keep standard editing restrictions. Show only the original centreline, withdraw on selection change, and leave calculated options off the canvas until checked and approved.
+
 [Selected path decision](evidence/native-trace-budget-001.json) · Keep the actual width measurement if the electrical model is unavailable. Request missing sheet resistance. Require a fresh matching selection for a revision. Compare unrounded drop with a stated limit. Never turn a trial width into an approved rule, a clearance result or a current rating.
 
 [Carry measurement conditions safely](evidence/native-recheck-conditions-001.json) · Recover the actual limits and port assumptions from the checked comparison. Require matching symbol, applied draft, sheet, project and board. Offer a question only. Never carry a pass, approval or unsent command. Recompute on the open revision and preserve modelling caveats.

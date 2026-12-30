@@ -1,0 +1,104 @@
+{
+  "actions": [
+    "Choose a design\u2026",
+    "Open project",
+    "Inspect copper snapshot",
+    "View \u2192 Zoom to All Objects",
+    "Enter request or refine setting",
+    "Send",
+    "Show trace",
+    "Enter request or refine setting",
+    "Send",
+    "Enter request or refine setting",
+    "Send"
+  ],
+  "app": "Ordinary Copperpath.app \u00b7 native PCB Editor 10.0.8 \u00b7 macOS arm64 \u00b7 read-only copper snapshot",
+  "board_source": "See native-trace-budget-001.json for the MIT upstream and earlier refusal. This is the same board.",
+  "captures": {
+    "branch": "59380fc0d0317c6409cf546821ee0271d8f53bcc44651adccfbfefaa8b93e934",
+    "compact": "d533c8b3b740162bb6bd5422597b929021465603aa4eef1ec6576e554d3b9b0f",
+    "direct": "a5f5289882d8dccf7169cfcb382ea16aeb6d8040db7423ae824a22e3c7c446d8",
+    "frame": "31fe65d022dfbf6f77a854a817798594655142c73ac17218a983c692efafbe54",
+    "revised": "cfa54e0322296a996beba068e5ebf7ab9ed3beb235b0c49ca4a4bc56f8b133d1"
+  },
+  "edition": "702f48a9afc493d26d6e5c02862c71018b46d6ec1725a94c2e113eba5e4ff337",
+  "independent": "Matched all seven drawn segments and endpoint coordinates in the overlay to the original by unordered endpoint pairs. Compared original decimal centreline sums with both bounds from the native checks. Verified both original pad UUIDs and immutable input hashes after close.",
+  "interfaces": "Inspected the real dock at 1160 \u00d7 720 and 1024 \u00d7 680. Clear highlight truncated before the first resize. Endpoint rings overlapped adjacent pad labels. The numerical table remained readable. The current summary has a separate U4 mapping hold. The editor warned about three legacy 3D model references.",
+  "limits": "Hypothetical operating inputs. No stack, return, switching, heating, installation clearance, rule compliance or hardware result. No generated-copper changes. Local interpretation only.",
+  "measurement": {
+    "drop_mv": "2.06615498247702192593565457736873305636270903763807566",
+    "length_mm": "6.19846494743106577780696373210619916908812711291422698",
+    "minimum_mm_for_two_mv": "0.310",
+    "previous_grid_mv": "2.00597571114273973391811124016381850132301848314376278",
+    "tracks": 7,
+    "trial_mv": "1.99950482175195670251837539745361263518971842352071838"
+  },
+  "negative": "The first duplicate test did not create its conflict because KiCad rejected a UUID change after insertion. Corrected the fixture before attachment. The original 16 linked checks and both additions passed after updating the installation identity list to require exactly those 18. Read-only scan only. Standard editor scope remains refused.",
+  "plan": {
+    "bounds": "One native regression fixture plus the real input in the linked runner. One new installed path and corrections only if demonstrated. No geometry or electrical extrapolation.",
+    "checks": [
+      "Resolve the named address inside an immutable snapshot, verify generator and membership within existing owner caps. Standard scope must still refuse. Negative identity, detached and competing member controls.",
+      "Use an explicit 0.2 A DC, 0.5 mOhm/sq, 0.25 mm and 2 mV exercise and compare the current and proposed minimum. Show only verified copper. Keep U4 and 3D holds. Review at laptop sizes.",
+      "Revise only the drop. Switch to C1.1 on +12V. Explain that fill and vias defeat a single strip budget even with load data. Preserve the source and all previous results."
+    ],
+    "question": "Can a direct question select C17.2 and explain the limiting path without dropping the unrelated /SDA tuning pattern or treating the board as writable?",
+    "scope": "Single correction on the same MIT motor controller. Preserve 486's failed C17.2 lookup and successful manual recovery. No new family, edits or hosted calls."
+  },
+  "result": "C17.2 found directly. Show trace framed its measured centreline on the KiCad canvas. The calculated minimum is a comparison, never drawn as existing or applied copper. The revised drop limit kept other inputs. C1.1 cleared the highlight and identified the zone and five vias without requesting sheet data.",
+  "snapshot_open_s": 6.016,
+  "snapshot_sha256": "cda9c8f272f8c79fd6552a5f9e468843df2d4c72ff522f0101ca8c19f0c545e8",
+  "source": "bb3146aa754fee9dce26f24dc5f883f24c9fa8eb",
+  "source_sha256": "486bb0f76e77c3dc194c8f430d244ea55befdbfe30299626ac48b54bf610b3cd",
+  "times_s": {
+    "branch": 38.886,
+    "compact": 32.258,
+    "direct": 20.247,
+    "frame": 22.877,
+    "revised": 35.514
+  },
+  "timing": "Wall time from app launch. Eleven logged actions, plus launch, Go to Folder, path entry, accepting the filename and resizing for review. Includes helper and observation pauses. No manual pad selection, CAD correction or model call. Exact-window automation, no human task timing.",
+  "turns": {
+    "branch": {
+      "candidate_or_edit": false,
+      "inputs": {
+        "current_ma": 200,
+        "max_drop_uv": 2000,
+        "min_width_nm": 250000,
+        "sheet_uohm": null
+      },
+      "message": "Check the path from C1.1 at 0.2 A, minimum width 0.25 mm, maximum drop 2 mV",
+      "receipt_sha256": "7addfc47c065c1a8db8d8996ef38374c9c7e20a139640ffc506049a64e2cc364",
+      "reply": "+12V \u00b7 0.2 A DC\n0.5 mm narrowest \u00b7 meets 0.25 mm minimum\nDrop unavailable \u00b7 a zone on this net, 5 vias. Check how current divides in the actual copper before using a strip model.\nProject pin check held \u00b7 U4 has 4 unnumbered pads on GND.",
+      "state": "held",
+      "wait_s": 1.005
+    },
+    "direct": {
+      "candidate_or_edit": false,
+      "inputs": {
+        "current_ma": 200,
+        "max_drop_uv": 2000,
+        "min_width_nm": 250000,
+        "sheet_uohm": 500
+      },
+      "message": "Check the trace from C17.2 at 0.2 A and 0.5 mOhm/sq with at least 0.25 mm and at most 2 mV",
+      "receipt_sha256": "48d08f17e4eb584499a581bf8e98e3d02750b3922863869b8842f5ae802f7fa9",
+      "reply": "/CPH \u00b7 0.2 A DC \u00b7 0.5 m\u03a9/sq\n0.25 mm minimum \u00b7 met\nAbove 2 mV \u00b7 fit unchecked\nProject pin check held \u00b7 U4 has 4 unnumbered pads on GND.",
+      "state": "above",
+      "wait_s": 1.279
+    },
+    "revised": {
+      "candidate_or_edit": false,
+      "inputs": {
+        "current_ma": 200,
+        "max_drop_uv": 2100,
+        "min_width_nm": 250000,
+        "sheet_uohm": 500
+      },
+      "message": "What about 2.1 mV?",
+      "receipt_sha256": "013d1cf8525f61879159d7832ee7fc2ac41a906982ed8157a3fed6baa425f093",
+      "reply": "/CPH \u00b7 0.2 A DC \u00b7 0.5 m\u03a9/sq\n0.3 mm narrowest \u00b7 meets 0.25 mm minimum\n\u2248 2.06615 mV \u00b7 within 2.1 mV\nProject pin check held \u00b7 U4 has 4 unnumbered pads on GND.",
+      "state": "within",
+      "wait_s": 1.233
+    }
+  }
+}

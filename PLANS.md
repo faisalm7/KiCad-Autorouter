@@ -28,8 +28,10 @@ The checked indicator repair and full preview framing passed. The first sensor s
 
 [Width and drop](evidence/native-trace-budget-001.json) passed on a manually selected track. The walkthrough also exposed a blanket generator refusal and an unhelpful load question.
 
-1. Restore direct component lookup on read-only snapshots containing a separate KiCad tuning pattern. Check generator identity and membership within the existing limits. Preserve standard editing exclusions. Verify the refused C17.2 address on the same unchanged design.
-2. Explain topology blockers before asking for data. Show which copper would need review on the actual canvas. Keep selection, revision and evidence binding intact and avoid model calls.
+[Direct named review](evidence/native-trace-guidance-001.json) passed in the installed read-only snapshot. Retain the original lookup refusal, first test fixture failure and scan limits.
+
+1. Connect a multi-step engineering objective to a shared, provider-independent plan. Read geometry once, check user limits and test a possible improvement against neighbouring copper. Use actual observations to choose the next tool or stop. Expose the limiting evidence and assumptions. No widening, live inference or permission change.
+2. Verify the actual pane on a different design, including a changed requirement and a blocked alternative. Distinguish direct local requests and controlled interpretations from paid results. Reduce oversized endpoint rings and clipped text.
 3. Continue through the broader product objective. Connect checked decisions to ordinary schematic revisions, PCB changes and complete output review. Extend the shared tool path across representative projects. Keep sourcing, simulation, deployment, human review and hardware validation explicit.
 
 ### Earlier queue and retained checks

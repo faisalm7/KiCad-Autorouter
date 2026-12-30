@@ -1,5 +1,7 @@
 # Current state
 
+[From a named pad to the measured path](evidence/native-trace-guidance-001.json) · The installed Mac editor selected C17.2 from one question, compared the drawn and trial minima and framed all seven original segments. C1.1 cleared the overlay and reported zone copper and five vias. Three requests took 38.9 seconds from launch including review and resize. No manual pad pick, edit, model call or electrical sign-off.
+
 [Width and drop](evidence/native-trace-budget-001.json) · The installed PCB pane asked for the missing sheet resistance and found 2.06615 mV on a selected motor-controller path under exercise assumptions. A revision to 2.1 mV kept the other inputs. The changed selection refused the shorthand. Named pad lookup failed on a separate tuning pattern. The supply answer needs a clearer limit on branch modelling.
 
 [Check this revision](evidence/native-recheck-conditions-001.json) · The installed schematic and PCB handoffs kept both explicit gain limits on the 57 nF revision. One Send ran a fresh 6.99 second check. All 43 tracks and both intervals matched the independently checked design. The 191 second walkthrough included a memory hold.
