@@ -3986,6 +3986,11 @@ class ControlledAssistantJob(unittest.TestCase):
         combined=ask(question.replace('2.9 mm','3 mm')+' along the traces',longer)
         self.assertIn('1 over, 1 within limit',combined['summary'])
         self.assertIn('Over limit',combined['facts'][0])
+        self.assertIn('Over · U1.1 to R3.1 · ≈ 5.000 mm of 2 mm',combined['summary'])
+        self.assertIn('J2.1 to R3.2 · ≈ 3.000 mm of 3 mm',combined['summary'])
+        changed=ask(question.lower().replace('2.9 mm','3 mm').replace('2 mm','5 mm')+' along the traces',longer)
+        self.assertIn('2 within limit',changed['summary'])
+        self.assertEqual(combined['facts'][1],changed['facts'][1])
         for suffix in (' except near J2', ' and apply it', ' unless already approved', ' or by pad spacing'):
             self.assertIsNone(native.placement_check(routed[:-1]+suffix))
         self.assertIsNone(native.placement_check('Is U1.1 not within 2 mm of R3.1 along the tracks?'))

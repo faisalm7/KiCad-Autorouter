@@ -4478,6 +4478,21 @@ private:
         }
         if( !IsSchematic() && m_localReadTurn && m_turn == m_localReadTurn && m_thread->IsLatest( m_localReadTurn ) )
         {
+            const auto limits = RevisedPadLimit( m_localReadMessage, request );
+            if( !limits.question.empty() || !limits.clarify.empty() )
+            {
+                if( m_planVisible || !m_localReadSelection.is_object() )
+                    ShowEntryNotice( wxS( "Finish this review and ask again with both pads and the limit." ) );
+                else if( !limits.clarify.empty() )
+                {
+                    ShowEntryNotice( wxString::FromUTF8( limits.clarify ) );
+                    m_request->SetFocus();
+                    m_request->SetInsertionPointEnd();
+                }
+                else
+                    StartAssistant( true, m_localReadSelection, text );
+                return;
+            }
             const auto revised = RevisedDcStrip( m_localReadMessage, request );
             if( auto plan = TraceQuestion( m_localReadMessage ); plan && !plan->gap.empty()
                 && RevisedTrace( m_localReadMessage, request ).empty() )
@@ -6876,11 +6891,14 @@ private:
         const bool sameRead = localRead && !IsSchematic() && m_localReadTurn && m_localReadTurn == m_turn
                 && m_thread->IsLatest( m_localReadTurn ) && m_localReadSelection.is_object() && m_localReadSelection == expectedSelection;
         const auto prompt = submitted.ToStdString( wxConvUTF8 );
-        const auto follow = sameRead && m_netReader ? SnapshotFollowup( m_localReadMessage, prompt ) : std::string{};
+        const auto follow = sameRead && PlacementObservation( m_localReadMessage )
+                            ? RevisedPadLimit( m_localReadMessage, prompt ).question
+                            : sameRead && m_netReader ? SnapshotFollowup( m_localReadMessage, prompt ) : std::string{};
         const bool projectQuestion = localRead && m_netReader && !IsSchematic()
                                && ProjectSnapshotQuestion( follow.empty() ? prompt : follow )
                                && wxGetEnv( wxS( "COPPERPATH_NATIVE_COPPER_SNAPSHOT" ), nullptr );
-        const bool liveDistances = localRead && !IsSchematic() && !projectQuestion && PlacementObservation( prompt );
+        const bool liveDistances = localRead && !IsSchematic() && !projectQuestion
+                                   && PlacementObservation( follow.empty() ? prompt : follow );
         const bool projectPad = localRead && comparePad && m_projectSymbols && CanonicalPcbId( displayedPad );
         if( !m_enabled || m_pid || !IsEnabled() || ( localRead && ( ( m_projectFootprints && !projectPad )
             || ( !m_hasRouteSelection && !m_hasResistor && !sheetCheck && !projectQuestion && !liveDistances )
@@ -7007,7 +7025,9 @@ private:
             }
             if( !expectedSelection.is_null() && expectedSelection != identity )
             {
-                RefuseTurn( !follow.empty()
+                RefuseTurn( !follow.empty() && PlacementObservation( follow )
+                                        ? wxS( "The board changed. Repeat the check with both pad names and your limit." )
+                                        : !follow.empty()
                                         ? wxS( "The board or selection changed. Ask about the part again by name or select its pad." )
                                         : !revisedLength.empty()
                                         ? wxS( "The board or selection changed. Repeat the full path comparison with your limit." )
@@ -7126,11 +7146,12 @@ private:
         return m_intentDetails.empty() ? checks : checks + wxS( "\n\n" ) + m_intentDetails;
     }
 
-    static wxString IntentDetails( const nlohmann::json& decision )
+    static wxString IntentDetails( const nlohmann::json& decision, bool omitRepeatedSummary = false )
     {
         wxString result;
         for( const auto& fact : decision.at( "facts" ) )
-            result += wxString::FromUTF8( fact.get<std::string>() ) + wxS( "\n" );
+            if( !omitRepeatedSummary || fact != decision.at( "summary" ) )
+                result += wxString::FromUTF8( fact.get<std::string>() ) + wxS( "\n" );
         const auto& req = decision.at( "requirements" );
         if( req.contains( "min_mv" ) && req.contains( "max_mv" ) )
             result += wxString::Format( wxS( "Requested supply %s to %s V DC\n" ),
@@ -7674,7 +7695,7 @@ private:
         RetireResistorReading();
         m_gate.Invalidate();
         m_understood = wxString::FromUTF8( decision.at( "summary" ).get<std::string>() );
-        m_intentDetails = IntentDetails( decision );
+        m_intentDetails = IntentDetails( decision, snapshotReview );
         if( !localRead && m_provider == wxS( "controlled" ) ) m_understood.Prepend( wxS( "Controlled reply · " ) );
         if( boardTask )
         {
@@ -7732,11 +7753,14 @@ private:
                     m_netRead = link;
                     m_netReadTurn = m_turn;
                 }
-                else if( partReading )
+                else if( partReading || ( localRead && snapshotReview && PlacementObservation( message ) ) )
                 {
                     m_localReadSelection = dispatched.at( "identity" );
                     m_localReadMessage = message;
                     m_localReadTurn = m_turn;
+                    if( DrawnPathQuestion( message ) )
+                        m_intentDetails += wxS( "\nTo test another limit, type “Use 5 mm” with your value. "
+                                                "For several paths, add “for” and a pad from one pair." );
                 }
                 else if( m_command == PCB_NET_INSPECTION && ( trace || IsLengthRead( message ) || !DcStripQuestion( message ).empty() )
                          && AssistantIdentity( fresh.revision, "pcb.net.inspect", fresh.reference ) == dispatched.at( "identity" ) )
@@ -7804,6 +7828,8 @@ private:
                                  : dispatched.at( "message" ).get_ref<const std::string&>().starts_with( "Check direct paths within " ) ? wxS( "Direct path lengths" )
                                  : dispatched.at( "message" ).get_ref<const std::string&>().starts_with( "Check length within " ) ? wxS( "Planar length check" )
                                  : comparingWidth ? wxS( "Drawn widths · your minimum" )
+                                 : snapshotReview && DrawnPathQuestion( message )
+                                 ? ( liveDistances ? wxS( "Track length · open PCB" ) : wxS( "Track length · saved PCB" ) )
                                  : PlacementObservation( message ) && LocalRequestPhrase( message ).starts_with( "check one " )
                                  ? ( liveDistances ? wxS( "Capacitor spacing · open PCB" ) : wxS( "Capacitor spacing · saved PCB" ) )
                                  : liveDistances ? wxS( "Pad distances · open PCB" )

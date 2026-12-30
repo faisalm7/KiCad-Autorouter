@@ -586,6 +586,29 @@ int main()
         assert( IsPcbNetInspectionRequest( text ) && ProjectSnapshotQuestion( text ) && SnapshotQuestion( text ) == text );
     assert( PlacementObservation( "Check one 100 nF per VDD pin on U9 within 2.4 mm" ) );
     assert( !PlacementObservation( "Keep C2.1 within 1 mm of U1.3" ) );
+    {
+        const std::string q = "Check placement: keep R12.10 within 9 mm of U5.4 and keep R12.1 within 9 mm of U5.3 along the tracks";
+        assert( DrawnPathQuestion( q ) );
+        assert( !DrawnPathQuestion( "Is R12.10 within 9 mm of U5.4?" ) );
+        const auto unclear = RevisedPadLimit( q, "Try 8mm" );
+        assert( unclear.question.empty() && !unclear.clarify.empty() );
+        const auto r = RevisedPadLimit( q, "Could you use 8.25 mm for pad R12.1 instead?" );
+        assert( r.question == "check placement: keep r12.10 within 9 mm of u5.4 and keep r12.1 within 8.25 mm of u5.3 along the tracks" );
+        assert( r.clarify.empty() && ProjectSnapshotQuestion( r.question ) );
+        assert( RevisedPadLimit( r.question, "What about 8 mm for U5.4?" ).question ==
+                "check placement: keep r12.10 within 8 mm of u5.4 and keep r12.1 within 8.25 mm of u5.3 along the tracks" );
+        assert( RevisedPadLimit( "Is C4.2 within 3 mm of J9.1 by routed length?", "Within 2.001mm?" ).question ==
+                "is c4.2 within 2.001 mm of j9.1 by routed length" );
+        assert( RevisedPadLimit( "Is C4.2 within 3 mm of J9.1?", "Use 2 mm" ).question ==
+                "is c4.2 within 2 mm of j9.1" );
+        for( const auto* unsafe : { "Do not use 9 mm", "Try 1.2", "Use 8 mm for U5.3 and route",
+                                    "Use 9 mm for U5", "Not within 5mm", "Try 9 mm for U5.99", "Use 2mm for U5.3 if safe" } )
+            assert( RevisedPadLimit( q, unsafe ).question.empty() );
+        for( const auto* shared : { "Check placement: keep J2.2 and U4.8 within 4 mm of R4.3",
+                                     "Check placement: keep J2.2 within 4 mm of R4.3 and keep J2.2 within 3 mm of U4.8",
+                                     "Check one 100 nF per VDD pin on U9 within 2.4 mm" } )
+            assert( RevisedPadLimit( shared, "Use 5 mm for J2.2" ).question.empty() );
+    }
     assert( ProjectSnapshotQuestion( "Which parts are excluded from pick and place?" ) );
     assert( ProjectSnapshotQuestion( "What should I check before ordering parts?" ) );
     assert( !ProjectSnapshotQuestion( "Check schematic links and apply changes" ) );

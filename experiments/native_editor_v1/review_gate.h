@@ -1069,6 +1069,13 @@ inline bool PlacementObservation( const std::string& request )
     return std::regex_match( phrase, distance );
 }
 
+inline bool DrawnPathQuestion( const std::string& message )
+{
+    if( !PlacementObservation( message ) ) return false;
+    const auto phrase = LocalRequestPhrase( message );
+    return phrase.ends_with( " by routed length" ) || phrase.find( " along " ) != phrase.npos;
+}
+
 inline std::string SnapshotQuestion( const std::string& request )
 {
     if( request.size() > 128 ) return {};
@@ -1152,6 +1159,71 @@ inline std::string LengthLimit( const std::string& phrase, std::string_view pref
         || limit.find_first_not_of( "0123456789", dot + 1 ) != limit.npos ) )
         return {};
     return limit;
+}
+
+// Only rewrite a number in an already checked, explicitly named pair. The
+// worker still resolves the entire question on a fresh, identity-matched PCB.
+// No model reply, rendered finding or value read from a file is a command.
+struct PAD_LIMIT_REVISION
+{
+    std::string question;
+    std::string clarify;
+};
+
+inline PAD_LIMIT_REVISION RevisedPadLimit( const std::string& previous, const std::string& request )
+{
+    if( request.size() > 96 || !PlacementObservation( previous ) ) return {};
+    auto text = LocalRequestPhrase( previous );
+    if( !text.starts_with( "is " ) && !text.starts_with( "check placement: " ) ) return {};
+    auto reply = LocalRequestPhrase( request );
+    if( reply.ends_with( " instead" ) ) reply.resize( reply.size() - 8 );
+    std::string pad;
+    if( auto at = reply.find( " for " ); at != reply.npos )
+    {
+        pad = reply.substr( at + 5 );
+        if( pad.starts_with( "pad " ) ) pad.erase( 0, 4 );
+        static const std::regex endpoint( R"([a-z]{1,12}[0-9]{1,9}\.[0-9]{1,9})" );
+        if( !std::regex_match( pad, endpoint ) ) return {};
+        reply.resize( at );
+    }
+    std::string limit;
+    for( std::string_view prefix : { "use ", "try ", "what about ", "check against ", "within " } )
+    {
+        limit = LengthLimit( reply, prefix, "mm" );
+        if( !limit.empty() ) break;
+    }
+    if( limit.empty() ) return {};
+
+    // The full reader also handles shared limits. Never change a shared
+    // number, even when one of the listed endpoints is unique.
+    static const std::regex pair(
+        R"((?:is|keep|place|position) (?:pad )?([a-z]+[0-9]+\.[0-9]+) within ([0-9.]+) *mm of (?:pad )?([a-z]+[0-9]+\.[0-9]+))" );
+    const std::string repeat = "Give the complete check with a separate limit for each pair of pads.";
+    const size_t stop = text.find( " along " );
+    const auto clauses = text.substr( 0, stop == text.npos ? text.find( " by routed length" ) : stop );
+    constexpr std::string_view check = "check placement: ";
+    size_t begin = clauses.starts_with( check ) ? check.size() : 0;
+    size_t position = 0, length = 0, matches = 0;
+    while( begin < clauses.size() )
+    {
+        const auto end = clauses.find( " and ", begin );
+        const auto clause = clauses.substr( begin, end - begin );
+        std::smatch parts;
+        if( !std::regex_match( clause, parts, pair ) ) return { {}, repeat };
+        if( pad.empty() || parts[1] == pad || parts[3] == pad )
+        {
+            ++matches;
+            position = begin + static_cast<size_t>( parts.position( 2 ) );
+            length = static_cast<size_t>( parts.length( 2 ) );
+        }
+        if( end == clauses.npos ) break;
+        begin = end + 5;
+    }
+    if( matches != 1 )
+        return { {}, "Which pair? Add “for” and a pad that appears in just one pair. The other limits stay unchanged." };
+    text.replace( position, length, limit );
+    if( !PlacementObservation( text ) ) return { {}, repeat };
+    return { text, {} };
 }
 
 inline bool DcStripTopic( const std::string& request )

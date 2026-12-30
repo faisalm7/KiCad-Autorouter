@@ -3780,13 +3780,14 @@ def _routed_limits(limits, pairs, spans, bounds, assignments):
             if abs(low-cap*1000) <= 500_000 and (high != low or low != cap*1000):
                 line += '\nClose to limit. Compared before display rounding.'
             else:
-                brief.append(f'{title} · ≈ {route._span_mm(low)} of {route._mm(cap)} mm')
+                flag = 'Over · ' if verdict == 'Over limit' else ''
+                brief.append(f'{flag}{title} · ≈ {route._span_mm(low)} of {route._mm(cap)} mm')
             group.append(line + f'\nStraight line · {route._span_mm(spans[pair][2])}')
     answers = missed + unknown + rows
     counts = [f'{len(group)} {name}' for group,name in ((missed,'over'), (unknown,'unverified'),
                                                          (rows,'within limit')) if group]
     heading = 'Track lengths · ' + ', '.join(counts) + '\n' if len(answers) > 1 else ''
-    summary = '\n'.join(brief) if len(brief) == len(rows) == 2 and len(answers) == 2 else answers[0]
+    summary = '\n'.join(brief) if not unknown and len(brief) == len(answers) == 2 else answers[0]
     return heading + summary, [*answers,
         'Measured between pad centres along one surface, including track inside the pads. '
         'No allowance for via travel, package delay or timing. This review changes no design rule or copper.']
