@@ -1,5 +1,7 @@
 # Requirements and release gates
 
+[From a requirement to a checked alternative](evidence/native-loaded-path-001.json) · Require a verified path and common return from the requested load. Refuse wrong pins, ambiguous sources, possible links, unresolved fits, stale sheets and blocking ERC findings. Keep unknown load limits visible. For widths, retain the failed uniform option and the same electrical and spacing inputs. Never narrow an existing section. The new local worker checks passed. Real export, ERC, side-by-side rendering and interaction still require the combined installation.
+
 [Explain infeasible targets](evidence/native-design-recovery-001.json) · Keep electrical targets, checked ranges, missing inputs and the unchanged design visible. Rank only alternatives within every confirmed supply interval. Keep evidence of missed targets. Use the saved legacy contact reader only with the supported identities and KiCad checks. A straight-segment spacing bound can rule out one class of width changes, never every route. Controlled and retained-capture checks passed. New integrated display and real ERC are pending.
 
 [Compare a new regulator setting](evidence/native-setpoint-target-001.json) · Ground the feedback path, controller, load pins and shared return independently. Keep the as-drawn estimate separate from ideal and E24 trials. Preserve ignored checks, warnings and unresolved peers. Hold ambiguous identities, conflicting drivers or blocking ERC. Controlled evidence only. No edit, sourcing, PCB match, hardware or live inference claim.

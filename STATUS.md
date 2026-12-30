@@ -1,6 +1,11 @@
 # Current state
 
-[What to do when a target fails](evidence/native-design-recovery-001.json) · The combined update is at `b365a6908`. The 56 installer inputs match with five worker changes. Installation stopped before writing because only 3.94 GiB was free. The ordinary Mac app remains on the named-class edition. Installed checks await disk space.
+[Follow a supply target and compare constrained widths](evidence/native-loaded-path-001.json) · The pending update at `5f56617bd` still changes five of 56 installation inputs. The last preflight found 3.91 GiB free against 4 GiB plus 96 MiB. The ordinary Mac app remains on the named-class edition. No new installation or hosted inference.
+
+- Starting with U5.2, the saved-project worker traced L1 to U3 and kept both U4.1 and J3.1 open for review. A synthetic 0 Ω tie initially failed to stop sizing. The corrected check names both ends and withholds a value. Export and ERC were controlled.
+- At a separate 12 mV exercise target, 0.44 mm uniform width failed the 0.2 mm gap. An independent calculation checked all 2,611 straight-track pairs for a 0.4/0.815 mm alternative. The ideal result leaves less than 1 µV margin. Two short sections need further analysis. No editing or physical fit claim.
+
+[What to do when a target fails](evidence/native-design-recovery-001.json) · The earlier source at `b365a6908` was held before installation with 3.94 GiB free.
 
 - The controlled Agentpad comparison found that only the existing 150 kΩ passed the modeled supply limits among 169 E24 values. It still falls 173 mV short of the requested 3.5 V. J3.1 remains unverified.
 - On the retained SparkFun netlist with simulated ERC, the saved reader estimated 4.6970 V for 91 kΩ. Asking about the drawing’s U1 instead of the exported U5 or injecting an ERC error separately stopped the calculation. Neither check resolved project ownership.

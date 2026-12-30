@@ -1,0 +1,136 @@
+{
+  "by_section_source": "7a81eee921450ea2e5234a3ba1d255e8142d8598",
+  "evidence": {
+    "before-link.txt": "97dc6edf4787bb76aac1cda922b9c62fb7d2578063954da75a9030859845edb5",
+    "combined.log": "b21a2600a5b41e3473113daccf8ba82f34ec3fc78f9eee48ca53382f97722c28",
+    "controls.log": "7e391f0ac2d376f140616736bbfae92136ac21b21c4d7e921963ecada7872279",
+    "final-identity.json": "2d91a23f1a4a09bb1e056cd6be4df08c43fe649434e8ef65f9e0d59ab01c0cb5",
+    "link-check.txt": "eaf3a8f8b795f83edfbe77bba855e44ea5a5f9be4fbe8d0cf717bece0da3f3c3",
+    "linked2.json": "23f77cd6844cbdaf6f5652bd15c5eaa50b11b29913051d0d9f26165552b2a060",
+    "path.log": "0e27d4039b16d13536bc52bc33b9ed243f30c901173d4bc84f403a622f927d9b",
+    "validated.json": "0dcd4c589c21c73ad7c270e7bb2515b782423c13c0f8af683bae56bb83eebecf"
+  },
+  "install": {
+    "changed": [
+      "component_review.py",
+      "pcb_route_worker.py",
+      "schematic_check_worker.py",
+      "signal_links.py",
+      "wire_review.py"
+    ],
+    "hold": "Disk below the existing installation reserve. Signed named-class edition retained.",
+    "inputs": 56,
+    "sources_sha256": "49194ca68e1513970040a5a25576b6dc3261e41ac50517ead882aae15d4fe3b6"
+  },
+  "previous": "native-design-recovery-001",
+  "status": "Development checks in the installed WorkerPython against the checked-out workers. No new native session, application installation, model use or CAD changes.",
+  "supply": {
+    "basis": "Same divider corners as native-design-recovery-001. Initial question, two paraphrases and revised target linked to checked contacts, with one synthetic export and ERC pair per question. No answer carried across changed membership.",
+    "controls": [
+      {
+        "local_seconds": 0.127952,
+        "outcome": "computed",
+        "request": "Check a 3.5 V supply target for U5.2"
+      },
+      {
+        "local_seconds": 0.092291,
+        "outcome": "computed",
+        "request": "Which resistor would set the supply for U5 to 3.0 V?"
+      },
+      {
+        "local_seconds": 0.091212,
+        "outcome": "computed",
+        "request": "Review U5 PIN 2 with a 3.5 V supply target"
+      },
+      {
+        "local_seconds": 0.119185,
+        "outcome": "Check U5.1. It does not match the supply input in the device profile.",
+        "request": "Check a 3.5 V supply target for U5.1"
+      },
+      {
+        "local_seconds": 0.136702,
+        "outcome": "No verified supply specification for U4. Ask \u201cWhat powers U4?\u201d and check its exact part and recommended voltage range.",
+        "request": "Check a 3.5 V supply target for U4.1"
+      },
+      {
+        "local_seconds": 0.253752,
+        "outcome": "Review ERC errors, exclusions and ambiguous net names before comparing voltages.",
+        "request": "Check a 3.5 V supply target for U5"
+      },
+      {
+        "local_seconds": 0.115988,
+        "outcome": "computed",
+        "request": "Which resistor would set U3 to 3.5 V?"
+      },
+      {
+        "local_seconds": 0.106042,
+        "outcome": "computed",
+        "request": "Would a 3.5 V supply target work for U5?"
+      }
+    ],
+    "correction": "In a controlled graph an extra zero-ohm output tie to VIN still produced an ideal value. The shared check now withholds sizing and names the two contacts. Separate controls cover a tie to ground, a jumper, a second inductor, another driver, do-not-populate and a different return.",
+    "limits": "Only a conditional supply setpoint. One supported module profile. No proof of a sole source, in-circuit voltage, operation, assembly or PCB match.",
+    "result": "Saved schematic \u00b7 U5.2 via L1 \u00b7 U3 target before wiring drop.\nFor 3.5V \u00b7 keep R11 at 33k 1%. Ideal R10 \u2248 159.5 k\u03a9.\nEven the ideal value can miss U5.2\u2019s supply range by 30 mV.\n5 V input \u00b7 25 \u00b0C junction \u00b7 same tolerance assumed\nClosest checked fit for U5.2 \u00b7 150 k\u03a9 (as drawn). Still 172.73 mV below target.\n150 k\u03a9 (current) \u2192 3.3273 V nominal \u00b7 149 mV minimum modeled margin at U5.2\n160 k\u03a9 \u2192 3.5091 V nominal \u00b7 U5.2 outside range by up to 40 mV\nAs drawn \u00b7 U3 requests 3.3273 V nominal.\nCheck the output separately at J3.1. Pin identity or fit unverified.\nSupply range unchecked at U4.1.\nSetpoint only. Input power, leakage, ripple, regulation, wiring and actual voltage unverified.",
+    "revision": "Saved schematic \u00b7 U5.2 via L1 \u00b7 U3 target before wiring drop.\nFor 3.0V \u00b7 keep R11 at 33k 1%. Ideal R10 \u2248 132 k\u03a9.\nEven the ideal value can miss U5.2\u2019s supply range by 107 mV.\n5 V input \u00b7 25 \u00b0C junction \u00b7 same tolerance assumed\nClosest checked fit for U5.2 \u00b7 150 k\u03a9 (as drawn). Still 327.27 mV above target.\n130 k\u03a9 \u2192 2.9636 V nominal \u00b7 U5.2 outside range by up to 142 mV\n150 k\u03a9 (current) \u2192 3.3273 V nominal \u00b7 149 mV minimum modeled margin at U5.2\nAs drawn \u00b7 U3 requests 3.3273 V nominal.\nCheck the output separately at J3.1. Pin identity or fit unverified.\nSupply range unchecked at U4.1.\nSetpoint only. Input power, leakage, ripple, regulation, wiring and actual voltage unverified.",
+    "source": "Agentpad S3 development files. Simulated netlist export and ERC, including the retained example finding and disabled check.",
+    "stale_blocked_before_export": true,
+    "steps": [
+      "Resolve the documented supply terminal",
+      "Follow the exported switching branch",
+      "Check regulator, common return and load identity",
+      "Size the divider and evaluate all verified supply ranges",
+      "Report remaining unverified input pins"
+    ]
+  },
+  "supply_source": "5f56617bdccccc41bf922d64db8bc20db3efe3d5",
+  "traces": {
+    "basis": "Same straight centre lines and adjacent tracks, preserving all drawn widths or widening on a 1 \u00b5m grid. Clip the increase per section. Bound strip length and loss upward, available clearance downward. Independently use Decimal point-to-line distances on the original project.",
+    "checks": 2611,
+    "comparison": [
+      [
+        "As drawn",
+        "0.2 mm min",
+        "\u2248 26.3627 mV",
+        "0.3 mm gap"
+      ],
+      [
+        "By section",
+        "0.4\u20130.815 mm",
+        "\u2264 11.999446 mV",
+        "0.2 mm gap"
+      ]
+    ],
+    "correction": "The first controlled assertion expected the older plan to end after the bound. An independent reviewer also found a false refusal at exact total length. Checked the extra step, exact endpoint, position change, grid limit, reversed sections and retained wider copper.",
+    "independent_mv": "11.999445617030072135391109036579733187745558690891",
+    "inputs": {
+      "current_ma": 200,
+      "max_drop_uv": 12000,
+      "min_width_nm": 250000,
+      "sheet_uohm": 500,
+      "track_gap_nm": 200000
+    },
+    "limitations": "A width scenario in the strip model only. Two sections are as short as or shorter than the trial widths. No hardware margin, pad, via, same-net, obstacle, thermal, return, DRC, manufacturability or editing conclusion.",
+    "minimum_gap_mm": "0.2000000000000000000000000",
+    "one_step_lower_mv": "12.000845103847494437227523045782824867177788364353",
+    "previous_limits_preserved_mv": [
+      10,
+      15
+    ],
+    "short": 2,
+    "snapshot": "5f3d717365ed6f77bf7d70d06184def6b44d2664893d005b5cf2b9b4f1566c7f",
+    "source": "Retained STM32 development capture from native-copper-plan-001, additional 12 mV exercise only",
+    "summary": "0.2 A DC \u00b7 0.5 m\u03a9/sq\n0.2 mm narrowest \u00b7 7 below 0.25 mm minimum\nTrial blocked at a uniform 0.44 mm minimum.\nDifferent widths meet the 12 mV model limit and 0.2 mm track gap. Full fit unchecked. No 1 \u00b5V margin verified. Short sections need a closer electrical check.",
+    "uniform_blocked_gap_um": 180,
+    "uniform_width_um": 440,
+    "upper_pv": 11999445619,
+    "widths_um": [
+      400,
+      400,
+      400,
+      400,
+      815,
+      815,
+      815
+    ]
+  }
+}
