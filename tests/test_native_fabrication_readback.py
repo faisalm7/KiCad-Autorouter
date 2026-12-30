@@ -169,6 +169,58 @@ class CheckedLimitFollowup(unittest.TestCase):
         self.assertEqual(list(self.current.iterdir()),[self.current/'checked-result.json'])
         return json.loads(result)
 
+    def test_local_reference_is_scoped_to_one_sheet_and_one_unchanged_receipt(self):
+        with tempfile.TemporaryDirectory() as area:
+            root=Path(area).resolve()
+            sessions=root/'sessions'
+            sessions.mkdir(mode=0o700)
+            session=sessions/('d'*32)
+            session.mkdir(mode=0o700)
+            jobs=session/'native-jobs'
+            jobs.mkdir(mode=0o700)
+            a=jobs/self.previous.name
+            b=jobs/self.current.name
+            for folder in (a,b):
+                folder.mkdir(mode=0o700)
+            report=json.loads((self.previous/'checked-result.json').read_bytes())
+            report.update(layout={'circuit':'test'},can_pin_layout=True)
+            for file in ('request.json','snapshot.kicad_pcb'):
+                (a/file).write_bytes((self.previous/file).read_bytes())
+            source=a/'checked-result.json'
+            source.write_bytes(json.dumps(report).encode())
+            link=dict(job=a.name,sha256=self.digest(source.read_bytes()))
+            drawing=f'(kicad_sch (uuid "{GUID}"))'.encode()
+            slot=fabrication._layout_slot(b,drawing)
+            def reference(sheet=drawing,saved=None):
+                return fabrication._layout_reference(b,sheet,saved or {},lambda:20)
+            with self.assertRaisesRegex(ValueError,'No reference'):
+                reference()
+            with self.assertRaisesRegex(ValueError,'cancelled'):
+                fabrication._pin_layout(slot,session,link,lambda: (_ for _ in ()).throw(ValueError('cancelled')))
+            self.assertFalse(slot.exists())
+            fabrication._pin_layout(slot,session,link,lambda:20)
+            pinned=slot.read_bytes()
+            for guard,bad in [('session','../other'),('root','other'),('reading',dict(job='../sheet',sha256='3'*64))]:
+                slot.write_bytes(json.dumps({**json.loads(pinned),guard:bad}).encode())
+                with self.assertRaises(ValueError):
+                    reference()
+                with self.assertRaises(ValueError):
+                    fabrication._pin_layout(slot,session,link,lambda:20)
+                slot.write_bytes(pinned)
+            with self.assertRaisesRegex(ValueError,'No reference'):
+                reference(drawing.replace(GUID.encode(),str(UUID(int=50)).encode()))
+            with self.assertRaisesRegex(ValueError,'rules differ'):
+                reference(saved={'x.kicad_dru':'5'*64})
+            previous,scenario,current=reference()
+            self.assertEqual(previous,report)
+            self.assertEqual(scenario['source'],50)
+            self.assertEqual(current(),20)
+            source.write_bytes(source.read_bytes()+b' ')
+            with self.assertRaisesRegex(ValueError,'expired'):
+                current()
+            with self.assertRaisesRegex(ValueError,'expired'):
+                reference()
+
     def test_only_checked_measurements_not_files_or_a_delivery_action_are_reused(self):
         result=self.answer()
         self.assertIn('Entire calculated range fits',result['summary'])

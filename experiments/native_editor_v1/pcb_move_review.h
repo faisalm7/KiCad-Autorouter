@@ -2780,6 +2780,16 @@ private:
             OpenFabrication( id );
         else if( action == CONVERSATION_VIEW::LOCATE_FINDING && id == m_turn && m_planVisible && !m_pid )
             LocateFinding( id );
+        else if( action == CONVERSATION_VIEW::PIN_LAYOUT && id == m_turn && id == m_trackEffectTurn
+                 && m_planVisible && !m_pid && !m_gainReading.is_null() && m_limitTurn != id && !m_gainBasis )
+        {
+            if( !m_request->IsEmpty() )
+            {
+                ShowEntryNotice( wxS( "Send or clear your draft before pinning this layout." ) );
+                return;
+            }
+            Begin( wxS( "Pin this layout on this Mac" ), nullptr, {}, PCB_FABRICATION, nullptr, false, true );
+        }
         else if( action == CONVERSATION_VIEW::SHOW_MODEL_PART && id == m_turn && id == m_limitTurn
                  && m_planVisible && !m_pid )
             LocateFinding( id, true );
@@ -3128,11 +3138,15 @@ private:
                 if( m_limitTurn && m_limitTurn == m_turn && !m_gainReading.is_null() )
                 {
                     effects = { { "reading", m_gainReading }, { "question", question } };
-                    if( m_partTrialTurn == m_turn )
+                    if( m_pinLayoutTurn == m_turn )
+                        effects["question"] = { { "pin_layout", true } };
+                    else if( m_partTrialTurn == m_turn )
                         effects["question"] = { { "test_value", question } };
                     else if( m_toleranceTurn == m_turn )
                         effects["question"] = { { "test_tolerances", question } };
                 }
+                else if( CompareLayouts( question ) )
+                    effects = "Compare layouts";
                 else if( GainCheck( question, m_gainBasis.has_value() ) == GAIN_CHECK::INPUTS && m_gainBasis )
                     effects = { { "basis", *m_gainBasis }, { "question", question } };
                 else
@@ -3611,8 +3625,14 @@ private:
             next = wxString::FromUTF8( part.at( "component" ).at( "reference" ).get<std::string>() );
             actions |= VIEW::SHOW_MODEL_PART;
         }
+        const bool canPin = result.value( "can_pin_layout", false ) && !m_gainBasis
+                            && m_limitTurn != m_turn && !m_gainReading.is_null();
+        if( canPin ) actions |= VIEW::PIN_LAYOUT;
         m_thread->Reply( m_turn, title, note + m_trackAnswer, m_details, actions );
-        if( m_partTrialTurn == m_turn )
+        if( canPin )
+            m_thread->SetActionTip( m_turn, VIEW::PIN_LAYOUT,
+                    wxS( "Set this project's local comparison reference. Replaces the earlier pin. No CAD edits." ) );
+        if( m_partTrialTurn == m_turn || result.contains( "reference_snapshot" ) )
             m_thread->SetComparison( m_turn, result.at( "comparison" ) );
         if( m_offerToleranceStudy )
             m_thread->SetActionTip( m_turn, VIEW::TRY_TOLERANCES,
@@ -4164,6 +4184,9 @@ private:
         {
             if( !m_routeApply || m_projectFootprints || m_netReader )
                 ShowEntryNotice( wxS( "Open a complete saved PCB project in Copperpath to compare the tracks." ) );
+            else if( CompareLayouts( request ) && m_gainBasis )
+                ShowEntryNotice( wxS( "Keep the current schematic limits attached. Check this board with them first. "
+                                      "Compare pinned layouts separately from the saved PCB." ) );
             else if( m_planVisible && !( trial && m_trackEffectTurn == m_turn && !m_gainReading.is_null() ) )
                 ShowEntryNotice( wxS( "Finish or dismiss this review first." ) );
             else if( partTrial && m_gainReading.is_null() )
@@ -4558,8 +4581,9 @@ private:
         // read use the complete, standalone question, never a bare frequency.
         if( trackEffects && !gainFollowup.empty() ) m_displayRequest = wxString::FromUTF8( gainFollowup );
         m_trackEffectTurn = trackEffects ? m_turn : 0;
+        m_pinLayoutTurn = trackEffects && !fromMessage && typed == wxS( "Pin this layout on this Mac" ) ? m_turn : 0;
         m_partTrialTurn = trackEffects && OnMeasuredTracks( m_displayRequest.ToStdString( wxConvUTF8 ) ) ? m_turn : 0;
-        m_limitTurn = trackEffects && ( m_partTrialTurn || GainLimitTrial( m_displayRequest.ToStdString( wxConvUTF8 ) ) )
+        m_limitTurn = trackEffects && ( m_pinLayoutTurn || m_partTrialTurn || GainLimitTrial( m_displayRequest.ToStdString( wxConvUTF8 ) ) )
                       ? m_turn : 0;
         m_toleranceTurn = m_limitTurn && ToleranceQuestion( typed.ToStdString( wxConvUTF8 ) ) ? m_turn : 0;
         if( !m_limitTurn ) m_gainReading = nullptr;
@@ -4799,6 +4823,10 @@ private:
                                                          ? wxS( "Checking the selected pad against the saved schematic and its electrical findings." )
                                                          : wxS( "Reading pads, track widths and layers from the open PCB." ) )
                 : m_phase == "prepare" ? wxS( "Inspecting the current design and its available tools." )
+                : m_pinLayoutTurn && m_pinLayoutTurn == m_jobTurn
+                ? wxS( "Checking the board and the original result before pinning the reference on this Mac." )
+                : m_trackEffectTurn && m_trackEffectTurn == m_jobTurn && CompareLayouts( m_displayRequest.ToStdString( wxConvUTF8 ) )
+                ? wxS( "Checking this layout in KiCad and replaying the pinned model with the same inputs." )
                 : m_partTrialTurn && m_partTrialTurn == m_jobTurn
                 ? wxS( "Rechecking the original response, then testing one alternative with the same traces and tolerances." )
                 : m_toleranceTurn && m_toleranceTurn == m_jobTurn
@@ -5079,7 +5107,11 @@ private:
                     const bool limit = m_limitTurn == m_turn;
                     const bool study = m_toleranceTurn == m_turn;
                     const bool part = m_partTrialTurn == m_turn;
-                    if( ( measured && part ) != value.contains( "comparison" )
+                    const bool pinned = m_pinLayoutTurn == m_turn;
+                    const bool pair = CompareLayouts( m_displayRequest.ToStdString( wxConvUTF8 ) );
+                    if( ( measured && ( part || pair ) ) != value.contains( "comparison" )
+                        || ( measured && pair ) != value.contains( "reference_snapshot" )
+                        || ( measured && pinned ) != value.value( "layout_pinned", false )
                         || ( measured && part ) != value.contains( "value_trial" )
                         || ( measured && part && ( !limit || study || value.at( "fitted_parts" ).size() != 1
                                                    || value.contains( "can_test_tolerances" ) ) ) )
@@ -5087,7 +5119,7 @@ private:
                     if( measured && study != value.contains( "tolerance_trials" ) )
                         throw std::runtime_error( "Recheck the limit before reviewing component options." );
                     m_offerToleranceStudy = measured && limit && !study && value.value( "can_test_tolerances", false );
-                    if( measured && !limit && value.contains( "measurements" ) )
+                    if( measured && !limit && !pair && value.contains( "measurements" ) )
                         m_gainReading = { { "job", m_job.AfterLast( '/' ).ToStdString() }, { "sha256", worker.substr( 8 ) } };
                     m_trackAnswer = wxString::FromUTF8( value.at( "summary" ).get<std::string>() );
                     if( limit && !measured && value.contains( "frequency_choice" ) )
@@ -5107,12 +5139,15 @@ private:
                         FocusComposer();
                     }
                     else if( m_planVisible )
-                        ShowTrackReading( value, part ? wxS( "Gain on these tracks" )
+                        ShowTrackReading( value, pair ? wxS( "Pinned vs open PCB" )
+                                                 : pinned ? wxS( "Compare another layout" )
+                                                 : part ? wxS( "Gain on these tracks" )
                                                  : study ? wxS( "Tighter tolerance options" )
                                                  : limit ? wxS( "What if · same checked PCB" )
                                                       : wxS( "Ideal vs routed · open PCB" ), {}, wxS( "Close" ) );
                     else
-                        m_thread->Reply( m_turn, part ? wxS( "Check the part or units" ) :
+                        m_thread->Reply( m_turn, pair ? wxS( "Check the reference layout" ) :
+                                         part ? wxS( "Check the part or units" ) :
                                          limit ? wxS( "Check the limit" ) : wxS( "Track estimate unavailable" ),
                                          m_trackAnswer, m_details, EditRequestAction() );
                     UpdateComposer();
@@ -7795,6 +7830,7 @@ private:
     std::string         m_fabricationHash;
     CONVERSATION_VIEW::ID m_heldFabricationTurn = 0;
     CONVERSATION_VIEW::ID m_trackEffectTurn = 0;
+    CONVERSATION_VIEW::ID m_pinLayoutTurn = 0;
     CONVERSATION_VIEW::ID m_limitTurn = 0;
     CONVERSATION_VIEW::ID m_toleranceTurn = 0;
     CONVERSATION_VIEW::ID m_partTrialTurn = 0;

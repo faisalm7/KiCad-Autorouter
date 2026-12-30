@@ -112,6 +112,11 @@ int main()
     assert( revise( response, "Set the minimum gain to 0.75" ).empty() );
     assert( TrackEffectQuestion( "Compare track effects J4.1/J4.2 to J3.1/J3.2" ) );
     assert( !TrackEffectQuestion( "Do not compare track effects" ) );
+    assert( TrackEffectQuestion( "Compare layouts" ) );
+    assert( CompareLayouts( "Compare this board with the pinned layout" ) );
+    assert( !CompareLayouts( "Do not compare layouts" ) );
+    assert( !CompareLayouts( "Compare layouts and apply the shorter one" ) );
+    assert( !TrackEffectQuestion( "Pin layout" ) );
     assert( OnMeasuredTracks( "What if R12 were 4.7 kohm on these tracks?" ) );
     assert( OnMeasuredTracks( "Could I use 10 nF for C8 on this layout for min 0.4 at 10 Hz and max 0.1 at 1000 Hz?" ) );
     assert( !OnMeasuredTracks( "What if R12 were 4.7 kohm?" ) );

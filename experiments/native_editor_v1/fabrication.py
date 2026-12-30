@@ -949,6 +949,7 @@ def _track_comparison(job, sheet, files, captured, evidence, members, check, sce
     intact()
     if observations is not None:
         observations.update(passive_layout.measurement(model))
+        observations['layout'] = passive_layout.layout_record(model)
         observations['model_parts'] = _component_locations(
             captured, files[sheet.name], sheet.name, model['parts'], 'Modelled passive')
         intact()
@@ -969,7 +970,98 @@ def _tolerance_frames(locations, fitted):
     return frames
 
 
-def _checked_limit(job, context, raw, check):
+def _layout_slot(job, drawing):
+    """A single app preference per schematic identity, never a project file."""
+    from . import installed_worker
+    root = flat._tree(drawing, 'saved sheet', 'kicad_sch')
+    identity = flat._uuid(flat._single(root, 'uuid'))
+    state = job.parents[3]
+    if job.parent.name != 'native-jobs' or job.parents[2].name != 'sessions':
+        raise ValueError('Open this project from Copperpath to compare layouts.')
+    installed_worker.private_dir(state)
+    folder = state/'layout-references'
+    folder.mkdir(exist_ok=True,mode=0o700)
+    installed_worker.private_dir(folder)
+    return folder/(identity+'.json')
+
+
+def _reference_link(slot):
+    from . import assistant_job, native_job_channel as channel
+    raw = channel.owned_bytes(slot, 1024)
+    data = json.loads(raw,object_pairs_hook=provenance._strict_object)
+    if (type(data) is not dict or set(data) != {'schema','session','reading','root'}
+            or data['schema']!='copperpath.pinned-layout/1' or data['root']!=slot.stem
+            or type(data['session']) is not str or not re.fullmatch('[0-9a-f]{32}',data['session'])):
+        raise ValueError('Invalid layout reference. Keep the original projects.')
+    session = slot.parents[1]/'sessions'/data['session']
+    path = assistant_job.linked_file(session,data['reading'])
+    return raw, path, data['reading']['sha256']
+
+
+def _pin_layout(slot, session, link, current):
+    """Only reached from the explicit Pin action on an authenticated root reading.
+
+    Replace just the checked local preference. Old jobs and drawings stay intact.
+    The existing exclusive engineering lane serializes this operation.
+    """
+    prior = _reference_link(slot)[0] if os.path.lexists(slot) else None
+    raw = _json(dict(schema='copperpath.pinned-layout/1',session=session.name,reading=link,root=slot.stem))
+    with tempfile.NamedTemporaryFile(dir=slot.parent,prefix='pending-',delete=False) as out:
+        pending = Path(out.name)
+        try:
+            out.write(raw)
+            out.flush()
+            os.fsync(out.fileno())
+            current()
+            if ((_reference_link(slot)[0] if os.path.lexists(slot) else None) != prior
+                    or provenance.read_bytes(pending,1024)!=raw):
+                raise ValueError('The reference changed. Recheck the layout before pinning.')
+            os.replace(pending,slot)
+        finally:
+            pending.unlink(missing_ok=True)
+
+
+def _layout_reference(job, drawing, saved_files, check):
+    """Read a historical measurement only. No path supplied by a document or a model."""
+    from . import assistant_job, installed_worker
+    from .. import passive_layout
+    slot = _layout_slot(job,drawing)
+    if not os.path.lexists(slot):
+        raise ValueError('No reference for this schematic. Compare track effects on one version, then choose Pin layout.')
+    raw, path, digest = _reference_link(slot)
+    for folder in (path.parents[2],path.parents[1],path.parent):
+        installed_worker.private_dir(folder)
+    reason = 'The pinned layout changed or expired. Measure and pin it again.'
+    pins = {slot:(1024,pcb._digest(raw))}
+    def check_reference():
+        remaining = check()
+        if (os.path.lexists(path.parent/'cancel') or
+                any(provenance.file_digest(p,n)[0]!=sha for p,(n,sha) in pins.items())):
+            raise ValueError(reason)
+        return remaining
+    def read(p,n,sha):
+        return json.loads(assistant_job.pinned_bytes(p,n,sha,pins,reason),
+                          object_pairs_hook=provenance._strict_object)
+    record = read(path,pcb.REPORT_LIMIT,digest)
+    if (record.get('schema')!=SCHEMA or record.get('track_effects')!='checked'
+            or record.get('can_save') is not False or record.get('members')!={}
+            or not record.get('can_pin_layout') or not record.get('layout') or not record.get('measurements')):
+        raise ValueError(reason)
+    request = read(path.parent/'request.json',8192,record['request_sha256'])
+    ctx = request['context']
+    if (request['request']!=native_action.FABRICATION_REVIEW_COMMAND or type(ctx['track_effects']) is not str
+            or ctx['revision_sha256']!=record['snapshot_sha256']):
+        raise ValueError(reason)
+    pins[path.parent/'snapshot.kicad_pcb']=(installed_worker.MAX_INPUT,record['snapshot_sha256'])
+    check_reference()
+    def policy(files):
+        return {k:v for k,v in files.items() if k.endswith(('.kicad_pro','.kicad_dru'))}
+    if policy(ctx['saved_sha256'])!=policy(saved_files):
+        raise ValueError('The project or design rules differ. Compare revisions with the same requirements.')
+    return record, passive_layout.track_question(ctx['track_effects']), check_reference
+
+
+def _checked_limit(job, context, raw, check, *, drawing=None):
     """An electrical follow-up can reuse one verified measurement in this editor.
 
     No continuation can become its own source, export a file or apply a change.
@@ -1014,6 +1106,16 @@ def _checked_limit(job, context, raw, check):
                   details=saved['details'])
     fitted, decision = {}, {}
     question = query['question']
+    if type(question) is dict and set(question)=={'pin_layout'} and question['pin_layout'] is True:
+        if (not saved.get('can_pin_layout') or type(facts) is not str or not drawing
+                or 'layout' not in saved or 'reviewed' in scenario):
+            raise ValueError('Pin only a fresh track measurement with explicit ports and assumptions.')
+        packet.update(track_effects='checked',locations=saved['locations'],layout_pinned=True,
+                      summary='Reference pinned on this Mac. Open a second routed version of this project '
+                              'and ask “Compare layouts”. I’ll use these same inputs. No design changes.')
+        result_hash = _publish_review(job, _json(packet), current)
+        _pin_layout(_layout_slot(job,drawing), job.parents[1], link, current)
+        return result_hash
     if type(question) is dict and set(question) == {'test_value'}:
         from . import filtered_sheet
         if 'operating_basis' not in saved:
@@ -1096,6 +1198,7 @@ def review(job, support, board_name, captured, raw, request, cli, current, *, sa
         return remaining
 
     check()
+    reference = None
     if comparing:
         from .. import passive_layout
         allowed = {Path(board_name).with_suffix(ext).name
@@ -1103,9 +1206,25 @@ def review(job, support, board_name, captured, raw, request, cli, current, *, sa
         if (not saved_board or not set(support) <= allowed or
                 context['saved_sha256'] != {k:pcb._digest(v) for k,v in {**support,board_name:saved_board}.items()}):
             raise ValueError('Compare a saved board, project and flat sheet using stock libraries.')
-        if type(context['track_effects']) is dict and 'reading' in context['track_effects']:
-            return _checked_limit(job, context, raw, check)
-        scenario = passive_layout.review_scenario(context['track_effects'], context['saved_sha256'])
+        drawing = support.get(Path(board_name).with_suffix('.kicad_sch').name)
+        effects = context['track_effects']
+        if type(effects) is dict and 'reading' in effects:
+            return _checked_limit(job, context, raw, check, drawing=drawing)
+        if effects=='Compare layouts':
+            if not drawing:
+                raise ValueError('Open a complete saved project to compare layouts.')
+            try:
+                reference, scenario, check_reference = _layout_reference(job, drawing, context['saved_sha256'], check)
+            except (OSError, ValueError, TypeError, LookupError) as error:
+                message = str(error)
+                if not message.startswith(('No reference for this schematic.', 'The project or design rules differ.')):
+                    message = 'I could not verify the reference. Check the first board and pin its layout again.'
+                packet = dict(schema=SCHEMA,can_save=False,members={},locations=[],track_effects='held',
+                              request_sha256=pcb._digest(raw),snapshot_sha256=context['revision_sha256'],
+                              summary=message,details='No comparison or files delivered. No changes to either board.')
+                return _publish_review(job, _json(packet), check)
+        else:
+            scenario = passive_layout.review_scenario(effects, context['saved_sha256'])
     observations = []
     files = {}
     locations = []
@@ -1307,6 +1426,20 @@ def review(job, support, board_name, captured, raw, request, cli, current, *, sa
             try:
                 brief, explanation, frame = _track_comparison(job, root_sheet, {**support,board_name:saved_board},
                         captured, evidence, members, check, scenario, observations=observations)
+                if reference is not None:
+                    check_reference()
+                    if reference['operating_basis'] != (json.loads(_json(limits.basis)) if limits else None):
+                        raise ValueError('The saved operating limits differ. Review both versions separately.')
+                    columns, tradeoff, shared = passive_layout.compare_layouts(
+                        reference,dict(layout=observations['layout'],mesh=observations['mesh'],
+                                       measurements=observations['samples']),scenario,lambda:bool(check()))
+                    explanation = '\n\n'.join([shared, 'Open PCB\n'+explanation,
+                        'Pinned snapshot · historical only\n'+reference['details']])
+                    brief = (tradeoff+'\nSame inputs · '+str(scenario['sheet_microohms'])+' µΩ/square. '
+                             'Highlight on open PCB only.\n'+observations['model_limits'])
+                    if reference['model_limits']!=observations['model_limits']:
+                        brief += '\nPinned · '+reference['model_limits']
+                    receipt.update(comparison=columns,reference_snapshot=reference['snapshot_sha256'])
             except (OSError, ValueError, ArithmeticError) as error:
                 check()
                 reason = str(error) if isinstance(error, ValueError) else 'The physical inputs could not be verified.'
@@ -1314,6 +1447,7 @@ def review(job, support, board_name, captured, raw, request, cli, current, *, sa
                 receipt['details'] = '\n\n'.join([reason, summary, *details])
             else:
                 receipt.update(track_effects='checked', summary=brief, locations=[frame],
+                               layout=observations['layout'],can_pin_layout=reference is None and type(effects) is str,
                                measurements=observations['samples'], model_limits=observations['model_limits'],
                                operating_basis=limits.basis if limits is not None else None,
                                model_parts=observations['model_parts'], mesh=observations['mesh'],
@@ -1326,7 +1460,7 @@ def review(job, support, board_name, captured, raw, request, cli, current, *, sa
     if pin_details and len(encoded) > pcb.REPORT_LIMIT:
         receipt['details'] = '\n\n'.join(details)
         encoded = _json(receipt)
-    return _publish_review(job, encoded, check)
+    return _publish_review(job, encoded, check_reference if reference is not None else check)
 
 
 def _publish_review(job, encoded, check):

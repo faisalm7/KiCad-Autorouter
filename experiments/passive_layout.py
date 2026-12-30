@@ -7,6 +7,8 @@ has no edit, ordering or approval action. No claim about actual copper loss.
 from collections import Counter, defaultdict
 from dataclasses import dataclass
 from fractions import Fraction
+import hashlib
+import json
 from itertools import combinations, product
 from math import lcm
 import re
@@ -467,7 +469,18 @@ def layout_samples(sheet, drawing, netlist, raw_erc, *, verified, drive, output,
             ideal_box = rc._enclosure(tuple(edges.values()), *nodes, source, load, frequency)[0]
             samples[frequency]['ideal_box'] = ideal_box
     _fresh(current)
+    # Preserve the checked assignments, even for a part whose printed marking
+    # changes spelling. The exact SI value and tolerance live in mesh.devices.
+    terminals = {ref:{k:item[k] for k in ('path','library','pads','fields')}
+                 for ref,item in parts.items()}
+    outline = sorted([v for v in item if not isinstance(v,list) or v[0]!='uuid']
+                     for item in board[1:] if isinstance(item,list) and item[0].startswith('gr_')
+                     and sx.one(item,'layer') and sx.unquote(sx.one(item,'layer')[1])=='Edge.Cuts')
+    schematic = sx.parse(drawing.decode())
+    notes = sorted(sx.unquote(obj[1]) for obj in sx.children(schematic,'text'))
+    identity = json.dumps([fields._single(schematic,'uuid'),terminals,outline,notes],sort_keys=True,allow_nan=False)
     return dict(samples=samples, parts=tuple(edges), elements=tuple(elements),
+                circuit=hashlib.sha256(identity.encode()).hexdigest(),
                 mesh=dict(rows=rows, pickup=list(pickup.items()), strips=list(map(str,strips)),
                           devices=[[ref,kind,str(value),ppm] for ref,(kind,value,ppm)
                                    in zip(edges,elements,strict=True)]),
@@ -558,6 +571,55 @@ def measurement(result):
 def _limitations(result):
     disabled = f"{len(result['disabled_drc'])} PCB and {len(result['disabled_erc'])} ERC checks disabled."
     return disabled + (' Close bends. Check the copper model before relying on it.' if result['near'] else '')
+
+
+def layout_record(result):
+    """A local description of the model for a checked snapshot. No live object handles."""
+    return dict(circuit=result['circuit'], layer=result['return_layer'], segments=result['segments'],
+                path_pm=result['path_pm'], shared_pm={'.'.join(k):v for k,v in result['shared_pm'].items()},
+                shift={rc._number(hz):abs(sample['layout'].return_shift)*1e6
+                       for hz,sample in result['samples'].items()})
+
+
+def compare_layouts(reference, active, scenario, current):
+    """Run the pinned mesh at the same operating points. Only the active board may be located."""
+    first, second = reference['layout'], active['layout']
+    if (first['circuit'] != second['circuit'] or first['layer'] != second['layer']
+            or reference['mesh']['devices'] != active['mesh']['devices']):
+        raise ValueError('Check for a different component, pad assignment, board edge, layer or schematic note. '
+                         'Compare the same circuit on both layouts.')
+    if reference['mesh'] == active['mesh'] and first == second:
+        raise ValueError('These layouts have the same electrical model. Open another routed version to compare.')
+    rows, pickup, strips, devices, parts = _checked_network(reference['mesh'], current)
+    columns = [[name, f"{item['path_pm']/1e9:.3f} mm return"] for name,item in
+               [('Pinned', first),('Open PCB', second)]]
+    tradeoffs = []
+    distance = second['path_pm'] - first['path_pm']
+    for frequency in scenario['frequencies']:
+        _fresh(current)
+        key = rc._number(frequency)
+        replay = _solve(rows,pickup,strips,parts,scenario['source'],scenario['load'],frequency,current)
+        if (replay.gain_squared != tuple(map(Fraction,reference['measurements'][key]['box']))
+                or abs(replay.return_shift)*1e6 != first['shift'][key]):
+            raise ValueError('The reference no longer reproduces. Measure and pin that layout again.')
+        for record, column in zip((reference,active),columns,strict=True):
+            shift = record['layout']['shift'][key]
+            span = rc._range_text(tuple(map(Fraction,record['measurements'][key]['box'])))
+            column.extend((f'{key} Hz · {shift:.5g} µV/V',span.removesuffix(' V/V')))
+        delta = second['shift'][key] - first['shift'][key]
+        if distance * delta < 0 and abs(delta) > 1e-4 and abs(distance) > 10**6:
+            tradeoffs.append((abs(delta),key))
+    _fresh(current)
+    title = 'Return length, nominal shift and gain range (V/V).'
+    if tradeoffs:
+        who = 'The open PCB' if distance < 0 else 'The pinned layout'
+        title = f'{who} has a shorter return but more nominal shift at {max(tradeoffs)[1]} Hz. Gain in V/V.'
+    shared = [f'{k} · {first["shared_pm"][k]/1e9:.3f} → {v/1e9:.3f} mm'
+              for k,v in sorted(second['shared_pm'].items())]
+    note = ('Return shared with each terminal · pinned → open\n' + '\n'.join(shared)
+            + '\nDistances can overlap. Nominal return shift per volt of input. '
+              'Gain ranges vary fitted parts only. No physical sign-off.')
+    return columns, title, note
 
 
 def _assessment(box, probes, target, lower):

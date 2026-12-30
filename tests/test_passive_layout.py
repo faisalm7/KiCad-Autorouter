@@ -144,6 +144,37 @@ class SharedReturn(unittest.TestCase):
             self.assertEqual(v.gain_squared, (F(100, 210)**2,)*2)
             self.assertEqual(v.return_squared, (F(10, 210)**2,)*2)
 
+    def test_two_physical_returns_keep_the_same_inputs_and_replay_the_pinned_response(self):
+        rows,pickup = layout._basis([('sense','ground')],[('input','output'),('output','sense'),
+                                      ('input','ground'),('output','sense')],'sense','ground')
+        context = dict(frequencies=(1000,),source=F(30),load=F(300),sheet_microohms=500)
+        def example(ohms,length):
+            mesh = dict(rows=rows,pickup=list(pickup.items()),strips=[str(ohms)],
+                        devices=[['R21','R','70',0],['R24','R','150',0]])
+            info = dict(circuit='identical',layer='F.Cu',path_pm=length*10**9,shared_pm={'R24.2':0},
+                        shift={'1000':ohms/(200+ohms)*1e6})
+            return dict(mesh=mesh,layout=info,measurements={'1000':dict(box=[str(F(100,200+ohms)**2)]*2)})
+        pinned,active=example(10,12),example(12,10)
+        def run(one=pinned,two=active,allow=True):
+            return layout.compare_layouts(one,two,context,lambda:allow)
+        columns,title,detail=run()
+        self.assertIn('shorter return but more nominal shift',title)
+        self.assertEqual(columns[1][1],'10.000 mm return')
+        self.assertIn('R24.2',detail)
+        self.assertIn('pinned layout',run(active,pinned)[1])
+        with self.assertRaisesRegex(ValueError,'same electrical model'):
+            run(pinned,pinned)
+        with self.assertRaisesRegex(ValueError,'stopped'):
+            run(allow=False)
+        for name,value in (('layer','B.Cu'),('circuit','different')):
+            with self.assertRaisesRegex(ValueError,'same circuit'):
+                run(two=dict(active,layout={**active['layout'],name:value}))
+        with self.assertRaisesRegex(ValueError,'same circuit'):
+            run(two=dict(active,mesh=dict(active['mesh'],devices=[['R21','R','71',0]])))
+        pinned['mesh']['strips'][0]='11'
+        with self.assertRaisesRegex(ValueError,'no longer reproduces'):
+            run()
+
     def test_component_trial_reproduces_both_loaded_samples_and_keeps_linked_limits(self):
         rows,pickup = layout._basis([('sense','ground')],[('input','output'),('output','sense'),
                                       ('input','ground'),('output','sense')],'sense','ground')

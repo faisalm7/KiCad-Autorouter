@@ -759,10 +759,17 @@ inline std::string RevisedGain( const std::string& checked, const GAIN_REVISION&
     return question.size() <= 128 ? question : std::string();
 }
 
+inline bool CompareLayouts( const std::string& request )
+{
+    const auto words = LocalRequestPhrase( request );
+    return words == "compare layouts" || words == "compare with pinned layout"
+           || words == "compare this board with the pinned layout";
+}
+
 inline bool TrackEffectQuestion( const std::string& request )
 {
     const auto words = LocalRequestPhrase( request );
-    return words == "compare track effects" || words.starts_with( "compare track effects " );
+    return CompareLayouts( request ) || words == "compare track effects" || words.starts_with( "compare track effects " );
 }
 
 // Dispatch only to the read-only comparison. The worker resolves the exact
