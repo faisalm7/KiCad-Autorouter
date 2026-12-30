@@ -1567,7 +1567,8 @@ def _saved_question(text):
         if query in ('CHECK PARTS BEFORE ORDERING', 'CHECK ORDER FIELDS', 'COMPARE BOM FIELDS'):
             return 'orders'
         ref = r'([A-Z]{1,6}[0-9]{1,6})'
-        load = ref + r'(?:(?:[.]| PIN )([0-9]{1,6}|[A-Z]{1,2}[0-9]{1,4}))?'
+        pin_id = r'([0-9]{1,6}|[A-Z]{1,2}[0-9]{1,4})'
+        load = ref + rf'(?:(?:[.]| PIN ){pin_id})?'
         voltage = r'([0-9]{1,3}(?:[.][0-9]{1,3})?) ?V'
         if found := (re.fullmatch(rf'(?:CHECK|REVIEW) (?:A |THE )?{voltage} SUPPLY TARGET FOR {load}',query)
                      or re.fullmatch(rf'WOULD (?:A |THE )?{voltage} SUPPLY TARGET WORK FOR {load}',query)):
@@ -1600,7 +1601,7 @@ def _saved_question(text):
                                  'Leave out edits and conditions.')
             codes = dict(zip(('gcc','scaling','pwm','switches'),map(int,terms.groups())))
             return ('led',found[1],codes)
-        terminal = ref + r'(?:[.:]| PIN #?)([0-9]{1,6}|[A-Z]{1,2}[0-9]{1,4})'
+        terminal = ref + r'(?:[.:]| PIN #?)' + pin_id
         if found := re.fullmatch(rf'(?:CHECK ERC|CHECK ELECTRICAL RULES|WHICH FINDINGS MENTION|'
                                  rf'WHY IS THERE A WARNING ON)(?: ON)? {terminal}',query):
             return ('erc',*found.groups())
@@ -1703,8 +1704,11 @@ def _saved_question(text):
             return ('divider',found[1])
         if found := re.fullmatch(rf'(?:WHAT POWERS|WHAT SUPPLIES|SHOW POWER INPUTS ON) {ref}',query):
             return ('supply',found[1],None)
-        if found := re.fullmatch(rf'(?:WHAT DRIVES|WHAT POWERS|WHAT SUPPLIES) {terminal}',query):
+        supply = r'WHAT (?:DRIVES|POWERS|SUPPLIES)'
+        if found := re.fullmatch(rf'{supply} {terminal}',query):
             return ('supply',*found.groups())
+        if found := re.fullmatch(rf'{supply} PIN #?{pin_id} (?:ON|OF) {ref}',query):
+            return ('supply',found[2],found[1])
         for pattern in (rf'IS {terminal} (?:DIRECTLY )?CONNECTED TO {terminal}',
                         rf'ARE {terminal} AND {terminal} (?:ON THE SAME NET|CONNECTED)',
                         rf"WHAT(?: IS|'S) BETWEEN {terminal} AND {terminal}",
@@ -2637,6 +2641,89 @@ def _rail_roles(index, parts, roles, net, ref, targets):
     return summary, warnings, details, review_role
 
 
+def _fet_pins(library, ports):
+    if (library.startswith('Transistor_FET:') and len(ports)==3
+            and set(ports.values())=={('G','input'),('S','passive'),('D','passive')}):
+        return {name:n for n,(name,_) in ports.items()}
+    return {}
+
+
+def _supply_gate(index, parts, pins, roles, rail):
+    """Follow a control question, never a voltage, across one possible series switch."""
+    from .signal_links import resistor_ends_for
+    nets = index['nets']
+    if len(nets[rail])>64:
+        return
+
+    def contacts(net):
+        for key,n in sorted(nets[net]):
+            if (key in parts and key not in index.get('unresolved', ())
+                    and key not in index.get('project_issues', {}) and n in roles(key)
+                    and pins[key][n][0]==net):
+                yield key,n
+
+    def switch(key, n):
+        ids = _fet_pins(parts[key][0], roles(key))
+        if not ids or n not in (ids['D'],ids['S']):
+            return
+        nodes = [pins[key][i][0] for i in ids.values()]
+        if len(set(nodes))!=3 or any(not v.isprintable() or len(v)>80 for v in nodes):
+            return
+        for i in ids.values():
+            ends = nets.get(pins[key][i][0], ())
+            if len(ends)>128 or [p for r,p in ends if r==key]!=[i]:
+                return
+        return ids
+
+    switches = [(r,n,m) for r,n in contacts(rail) if (m:=switch(r,n))]
+    if len(switches)!=1:
+        return
+    key,near,ids = switches[0]
+    far = ids['S'] if near==ids['D'] else ids['D']
+    gate = pins[key][ids['G']][0]
+    other = pins[key][far][0]
+    headline = f'Check {key}.{ids["G"]} (gate). Switch state unknown.'
+    rows = [f'{key}.{near} {roles(key)[near][0]} on {rail} · {key}.{far} {roles(key)[far][0]} on {other}. '
+            'Separate nets. No current path assumed.']
+
+    links = []
+
+    def drivers(node, gate_pin):
+        # These are contact declarations only, including bidirectional GPIO.
+        if len(nets[node])<=6:
+            for r,n in contacts(node):
+                label,kind = roles(r)[n]
+                if kind in check.DECLARED_OUTPUTS + check.CONDITIONAL_PINS:
+                    link = f'{gate_pin} shares a net with {r}.{n}'
+                    links.append(link)
+                    rows.append(f'{link} {label} ({kind.replace("_"," ")}). Verify the drive state.')
+
+    rows.append(f'{key}.{ids["G"]} gate on {gate}. Check its bias and switching sequence.')
+    drivers(gate,f'{key}.{ids["G"]}')
+    # A gate resistor may lead to a second FET. Require a unique far
+    # contact. A shared line or a pull to either power node is not one.
+    if len(nets[gate])<=6:
+        for r,n in contacts(gate):
+            for node,leg in resistor_ends_for(index,parts,pins,roles,r,unnamed=True):
+                end = leg['other']
+                if (node!=gate or leg['near']!=n or end in (rail,other) or len(nets[end])!=2
+                        or (r,leg['end']) not in map(tuple,nets[end])):
+                    continue
+                for peer,p in contacts(end):
+                    mate = switch(peer,p)
+                    if peer==key or not mate or p!=mate['D']:
+                        continue
+                    control = pins[peer][mate['G']][0]
+                    if control in (rail,other,gate):
+                        continue
+                    rows.append(f'{r}.{n} on {gate} · {r}.{leg["end"]} shares {peer}.{p} (drain). '
+                                f'Check {peer}.{mate["G"]} (gate) on {control}.')
+                    drivers(control,f'{peer}.{mate["G"]}')
+    if len(links)==1:
+        headline += ' '+links[0]+'.'
+    return headline,rows
+
+
 def _switch_input_branches(index, parts, pins, roles, supply, ic, *, after_series=False):
     """Display neighbours on separate nets, never infer a conductive path.
 
@@ -2673,9 +2760,7 @@ def _switch_input_branches(index, parts, pins, roles, supply, ic, *, after_serie
                     and set(ports)=={'1','2'} and all(t=='passive' for _,t in ports.values())):
                 far = '2' if near=='1' else '1'
                 gate = ' · ' + kind.split(':')[1].removeprefix('D_')
-            elif (kind.startswith('Transistor_FET:') and label in ('S','D')
-                    and set(ports.values())=={('G','input'),('S','passive'),('D','passive')} and len(ports)==3):
-                by_name = {name:p for p,(name,_) in ports.items()}
+            elif label in ('S','D') and (by_name:=_fet_pins(kind,ports)):
                 far = by_name['S' if label=='D' else 'D']
                 gate_pin = by_name['G']
                 gate = f" · gate {key}.{gate_pin} on {pins[key][gate_pin][0]}"
@@ -3111,6 +3196,14 @@ def _saved_power(index, parts, pins, trees, ref, focus=None, *, boards=(), trace
                     branches[net] = (adjacent[1]+' · check direction, drive unverified.', None)
                 else:
                     direct += ' Inspect nearby diodes and fuses in KiCad.'
+            elif gate := _supply_gate(index,parts,pins,roles,net):
+                # Keep this out of traces. Neither a FET nor a remote GPIO
+                # authorizes a source follow-up or a divider calculation.
+                direct = gate[0]+'\n'+direct
+                if len(details)+len(gate[1])<=24:
+                    details.extend(gate[1])
+                else:
+                    direct += ' See the full gate connections in KiCad.'
         note = [', '.join(ref+'.'+n for n in targets), *feed, *warnings, direct]
         if net in declarations:
             note.append(declarations[net])

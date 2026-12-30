@@ -706,7 +706,10 @@ class RootSignals(unittest.TestCase):
         self.assertEqual(ask('What supplies IC8 pin 2?'), ('supply','IC8','2'))
         self.assertEqual(ask('What powers U12?'), ('supply','U12',None))
         self.assertEqual(ask('What drives ic7 pin A1?'), ('supply','IC7','A1'))
+        self.assertEqual(ask('What drives pin 6 on U4?'), ('supply','U4','6'))
+        self.assertEqual(ask('What supplies pin #A1 of ic7?'), ('supply','IC7','A1'))
         for text in ('Set IC9 to 5V', 'What sets the voltage on U1 if R7 is absent?', 'Change what powers U1', 'What powers U1 and U2?', 'Show power inputs on J3.2',
+                     'Do not check what drives pin 6 on U4', 'What drives pin 6 of U4 and enable it?',
                      'Check parts before ordering and buy them', 'Do not compare BOM fields', 'Copy project libraries', 'Do not check libraries',
                      'Connect J3.4 to U1.3','What connects to R1 and remove R3?',
                      'Do not show R3','Is R1.1 connected to R1.1?', 'Show R1\n','U2.3 or R1.4',None):
@@ -987,6 +990,46 @@ class RootSignals(unittest.TestCase):
             {'U6':('Lib:Aux',{'1':('rail','OUT','power_out')})}
         ]:
             self.assertNotIn('Z3.P1',str(ordinary(changed)))
+
+        # A different board has a directly switched supply. Its enable
+        # reaches a configurable pin, never a verified regulator or voltage.
+        switched = {
+            'M1':('Transistor_FET:Load',{'4':('rail','D','passive'),'7':('raw','S','passive'),
+                                         '2':('bias','G','input')}),
+            'R88':('Device:R',{'1':('enable-node','~','passive'),'2':('bias','~','passive')}),
+            'M4':('Transistor_FET:Level',{'3':('enable-node','D','passive'),'2':('common','S','passive'),
+                                          '1':('signal','G','input')}),
+            'A3':('Logic:Part',{'K4':('signal','CTRL','bidirectional')}),
+        }
+        def gated(extra=None,**options):
+            return ask(omit=('F1','L8'),other={**switched,**(extra or {})},**options)
+        decisions = {}
+        observed = gated(traces=decisions)
+        self.assertEqual(decisions,{})
+        self.assertFalse(observed['joined'])
+        self.assertIn('Switch state unknown',observed['note'])
+        self.assertIn('M4.1 shares a net with A3.K4', observed['note'])
+        self.assertIn('M1.4 D on rail',str(observed['rows']))
+        self.assertIn('R88.2 on bias',str(observed['rows']))
+        self.assertIn('CTRL (bidirectional)',str(observed['rows']))
+        dense = gated(extra_load=20)
+        self.assertIn('See the full gate connections in KiCad',dense['note'])
+        self.assertNotIn('below',dense['note'])
+        self.assertEqual(len(dense['rows']),21)
+        for part in switched:
+            self.assertNotIn('A3.K4',str(gated(inactive=(part,))))
+        for changed in [
+            {'A3':('Logic:Part',{'K4':('signal','CTRL','input')})},
+            {'M4':('Transistor_FET:Level',{**switched['M4'][1],'1':('bias','G','input')})},
+            {'M4':('Transistor_FET:Level',{**switched['M4'][1],'3':('enable-node','D','output')})},
+            {'M1':('Transistor_FET:Load',{**switched['M1'][1],'7':('rail','S','passive')})},
+            {'M5':switched['M1']},
+            {'R88':('Device:C',switched['R88'][1])},
+            {'TP1':('Test:Point',{'3':('enable-node','T','passive')})},
+            {'U6':('Lib:Aux',{'1':('rail','OUT','power_out')})},
+        ]:
+            with self.subTest(change=changed):
+                self.assertNotIn('A3.K4',str(gated(changed)))
 
     def test_saved_power_requires_embedded_roles_and_export_agreement(self):
         sheet = sx.parse(f'''(kicad_sch
