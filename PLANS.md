@@ -1,8 +1,10 @@
 # Current product plan
 
-**Current work** · A mathematically sufficient width can collide with real pads and edges. Check a requested trial in a private candidate with the original project rules. Require a fresh selected two-pad front path, limit the delta to eligible widths, surface both results and never touch live tracks. Establish positive and negative native checks before enabling the pane action.
+**Current work** · The solid trial obscures the conflict it is meant to explain. Keep actual copper visible, relate the conflicting items to the trial and show whether varying widths alone can still help. Verify against both real installed outcomes and changed selection.
 
-**Following** · Bring the checked width comparison onto the canvas with clear as-drawn and trial states. Retain design authority separately. Keep general-purpose conversation grounded in the same workflow and deliver on another unfamiliar design.
+**Following** · Carry the same requirements into one unfamiliar licensed design. Check a meaningful task, preserve any support refusal and close the most consequential gap. Keep independent approval, native recovery and delivery distinct from inspection.
+
+**Completed** · [Installed width check](evidence/native-width-fit-001.json). Edited the stopped request, checked the trial, revised only the limit and saw the new conflicts. Changed selection cleared the preview. No drawing changes.
 
 **Completed** · [Net details and canvas focus](evidence/native-net-focus-001.json). U7.3 to L3.1, clear, restore, compare again and change to U7.4. No edit or model authority.
 

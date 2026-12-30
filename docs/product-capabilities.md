@@ -1,5 +1,7 @@
 # Copperpath from design brief to delivery
 
+**Will a wider trace fit?** · Select a pad on a simple two-pad front path. Try “Check this trace at 0.2 A and 0.5 mOhm/sq, minimum width 0.25 mm, maximum drop 2 mV” with your own operating values. Choose **Check fit in KiCad** to compare the current board and a wider trial under the same rules. **Show trial** and **Clear trial** switch the preview. Ask “What about 0.5 mV?” to change only that limit. After **Stop**, **Edit request** brings back the numbers. [One worked example](../evidence/native-width-fit-001.json) showed why a width that meets an ideal DC estimate can short the board. All changes stay in private copies.
+
 **See the path between two pads** · On a supported front trace select a pad, choose **Net details**, then **Show path**. Two cyan rings mark the centres. Use **Clear highlight** to return to the original view at the current zoom. **Compare with schematic** remains available on matched projects. [See the installed walkthrough](../evidence/native-net-focus-001.json). The line follows the drawn segments. It says nothing about current capacity or return paths.
 
 **Follow a supply into the board** · Ask “Which pins can drive J2 pin 1?” On an eligible saved assembly, a schematic-only power flag can stay in place. Choose **Show a pin…**, pick the switch pin, then **Open PCB**. Review the draft before **Send**. [The example](../evidence/native-flagged-pin-handoff-001.json) follows an inductor back to the regulator. It cannot tell whether a source is live or meets a load requirement.

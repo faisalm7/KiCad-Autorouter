@@ -1,0 +1,221 @@
+{
+  "actions_after_open": [
+    "View \u2192 Zoom to All Objects",
+    "Enter request or refine setting",
+    "Send",
+    "Enter request or refine setting",
+    "Send",
+    "Check fit in KiCad",
+    "Stop",
+    "Edit request",
+    "Send",
+    "Show trial",
+    "Enter request or refine setting",
+    "Send",
+    "Check fit in KiCad",
+    "Show trial",
+    "Show findings",
+    "Enter request or refine setting",
+    "Send"
+  ],
+  "actual_width_checks": {
+    "blocked": {
+      "changed_in_trial": 3,
+      "checked_result": "cf200f2cc2a49dc3af0d4e0eb447071c275e87fe246ddbd6a543bd2abbfd7473",
+      "counters": {
+        "candidate": {
+          "clearance": 7,
+          "shorting_items": 9,
+          "solder_mask_bridge": 3
+        },
+        "source": {}
+      },
+      "drop_mV": "0.4998615769591126716629178977",
+      "length_mm": "7.103033008588991064330063327",
+      "reports": {
+        "candidate": {
+          "board": "ff9df982253024017feb66b941b83ee9afa5947f532eb5ed67e3484058d5a665",
+          "drc": "af4d2ae8dc3a6df0f493d4f997d4bb16c45ba6f02105bf5e443be15d4d05e62f"
+        },
+        "source": {
+          "board": "6e888364d67acaa9c0a1affeccf5c3613c783aa6d0d753bcfdddaf8a20e73177",
+          "drc": "b6ed28fad4eb1eb832e8d2f3f448b9a556f127021eca4c5d2f317cf664c1d81c"
+        }
+      },
+      "resources": {
+        "candidate": {
+          "cpu_seconds": 5.180054,
+          "sampled_peak_group_rss_bytes": 1631485952,
+          "wall_seconds": 1.785963875008747
+        },
+        "source": {
+          "cpu_seconds": 5.537417,
+          "sampled_peak_group_rss_bytes": 1449558016,
+          "wall_seconds": 1.8964497919660062
+        }
+      },
+      "unchanged_tracks": 56,
+      "verdict": "trial",
+      "width_mm": "1.421"
+    },
+    "fit": {
+      "changed_in_trial": 3,
+      "checked_result": "cc54fbeae9ae7e96b6dd47dc7d6da9dbdd7f8dc0e8b8f6211713ea7557fffb02",
+      "counters": {
+        "candidate": {},
+        "source": {}
+      },
+      "drop_mV": "1.995233991176682883238781833",
+      "length_mm": "7.103033008588991064330063327",
+      "reports": {
+        "candidate": {
+          "board": "820c56dc726619ae4ce570e3aaf7ee9bad36e3264ab86efca58a650d90603ac9",
+          "drc": "1a39c016e55c6b7edef546e12eecdc25eff4034fc87f8abafc6052fefc4fb418"
+        },
+        "source": {
+          "board": "6e888364d67acaa9c0a1affeccf5c3613c783aa6d0d753bcfdddaf8a20e73177",
+          "drc": "6a6ff21dd32451016ae5392e51270d3feee820fb5c725b001de01771a460fa01"
+        }
+      },
+      "resources": {
+        "candidate": {
+          "cpu_seconds": 5.20444,
+          "sampled_peak_group_rss_bytes": 1628569600,
+          "wall_seconds": 1.7942606250289828
+        },
+        "source": {
+          "cpu_seconds": 5.152782,
+          "sampled_peak_group_rss_bytes": 1080164352,
+          "wall_seconds": 2.172072165994905
+        }
+      },
+      "unchanged_tracks": 56,
+      "verdict": "clear",
+      "width_mm": "0.356"
+    }
+  },
+  "available_ram_bytes_min": 4681760768,
+  "cost_usd": 0,
+  "edition": "b619caa13f8c1b1d6a31df641a560fc3083de438c9de49f97be92a9fcd06c368",
+  "exercise": {
+    "as_drawn_mm": "0.3",
+    "initial": "Could you check the selected trace at 0.2 A and 0.5 mOhm/sq with at least 0.25 mm and at most 2 mV?",
+    "mode": "Local deterministic. Conditional ideal strip arithmetic. No switching analysis, temperature, EMI, allowable current or hardware performance claim.",
+    "revision": "What about 0.5 mV?"
+  },
+  "free_bytes_min": 18722553856,
+  "ignored_checks": [
+    "track_not_centered_on_via",
+    "tuning_profile_track_geometries"
+  ],
+  "inputs_unchanged": true,
+  "limitation": "Show trial painted solid amber across the path, hiding some of the conflicting items. No Apply offered. The 19 findings concern the wide trial alone.",
+  "model_requests": 0,
+  "native_build": {
+    "eeschema": {
+      "build_steps_seconds": 33.16270370816346,
+      "cpu_seconds": 32.573108,
+      "frame_bytes": 107293172,
+      "peak_sampled_group_bytes": 1825800192,
+      "verified_compact_bytes": 55000825
+    },
+    "pcbnew": {
+      "build_steps_seconds": 50.99855066800956,
+      "cpu_seconds": 49.811966000000005,
+      "frame_bytes": 136704660,
+      "peak_sampled_group_bytes": 2126594048,
+      "verified_compact_bytes": 63444810
+    }
+  },
+  "observations": {
+    "cancelled_without_result": true,
+    "changed_selection": "U7 pad 4 \u00b7 /INPUT",
+    "interval": 44.115208864212036,
+    "observed_waits": 25.5348858833313,
+    "proof": {
+      "blocked": {
+        "answer": [
+          "Width trial \u00b7 KiCad check",
+          "Net-(U7-SW) \u00b7 0.2 A DC \u00b7 0.5 m\u03a9/sq \u00b7 0.5 mV limit Trial blocked. 19 findings \u00b7 9 shorts, 7 clearance, 3 solder mask bridge. Change the path or review the requirement. 2 checks disabled. No copper changed."
+        ],
+        "sha256": "cf200f2cc2a49dc3af0d4e0eb447071c275e87fe246ddbd6a543bd2abbfd7473",
+        "steps": [
+          "measure_width",
+          "inspect_path",
+          "estimate_drop",
+          "size_trial",
+          "check_trial_drc"
+        ],
+        "wait": 5.9879841804504395
+      },
+      "fit": {
+        "answer": [
+          "Width trial \u00b7 KiCad check",
+          "Net-(U7-SW) \u00b7 0.2 A DC \u00b7 0.5 m\u03a9/sq \u00b7 2 mV limit No reported DRC or schematic conflicts in either copy. 2 checks disabled. No copper changed."
+        ],
+        "sha256": "cc54fbeae9ae7e96b6dd47dc7d6da9dbdd7f8dc0e8b8f6211713ea7557fffb02",
+        "steps": [
+          "measure_width",
+          "inspect_path",
+          "estimate_drop",
+          "size_trial",
+          "check_trial_drc"
+        ],
+        "wait": 6.1621880531311035
+      },
+      "math": {
+        "answer": [
+          "Width and drop \u00b7 ideal DC model",
+          "Net-(U7-SW) \u00b7 0.2 A DC \u00b7 0.5 m\u03a9/sq 0.25 mm minimum \u00b7 met Above 2 mV \u00b7 fit unchecked"
+        ],
+        "sha256": "d67741e4aaeb8c188560c6c0ef9bde78f6b099dc1a5ceb43e3fe4ab03f1787c4",
+        "steps": [
+          "measure_width",
+          "inspect_path",
+          "estimate_drop",
+          "size_trial"
+        ],
+        "wait": 1.5852746963500977
+      },
+      "revised": {
+        "answer": [
+          "Width and drop \u00b7 ideal DC model",
+          "Net-(U7-SW) \u00b7 0.2 A DC \u00b7 0.5 m\u03a9/sq 0.25 mm minimum \u00b7 met Above 0.5 mV \u00b7 fit unchecked"
+        ],
+        "sha256": "c34c9fa1abc984fd2e703924cf76e9e46b939c5a831d3d31f4ba9e4f797b6055",
+        "steps": [
+          "measure_width",
+          "inspect_path",
+          "estimate_drop",
+          "size_trial"
+        ],
+        "wait": 1.6608750820159912
+      }
+    },
+    "restored": "Check trace fit at 0.2 A and 0.5 mOhm/sq, minimum width 0.25 mm, maximum drop 2 mV",
+    "source": {
+      "RailStudy.kicad_pcb": "1dcaa0c538f1a1fa308ac9ea380a31568c9af1495eb7ca882466a689f7f4f315",
+      "RailStudy.kicad_pro": "e48ef920854675ffdd57f5c361272921f0ec7111458c1f8b55b2e7aeb58fbcc6",
+      "RailStudy.kicad_sch": "95947c8a8cb51f2b80256eec8f0d0f7a0e583f8e1d359d1637943805d50248b4"
+    }
+  },
+  "prior": {
+    "outcome": "First installation stopped. Edit was unavailable after cancellation. Retyped limits. Both KiCad reports were valid but the pane sought a filename with a live editor suffix. No trial shown. Corrected reader verified those exact files and rejected missing, changed, linked or mismatched inputs.",
+    "prior_sha256": "bc52eb4881b14937dd251a3c1fe963032260baadacf4b31c5fed4e4730d278f7",
+    "source": "14fdf4cd6c7e68346b75db1b2cf0e32287cd4ae2"
+  },
+  "private_image_sha256": {
+    "blocked-overlay.png": "2d4633500a45c9ec2ab4f7564a5211b94703ec0276b9a488ea89bcd125fb201e",
+    "findings.png": "d587cbf16bfbb873b2e25c00e7f784c58b7613ea72423e6c9ef87343951136c6",
+    "fit-overlay.png": "929121227b6e4b1d7c34020533293d1ceeebbfb81f90577c40b342b7a6b40f5b",
+    "input.png": "93b1cfe9323386fb8efca2a86e0867850b1ab9a2944adcf62a7d10539405397d",
+    "restored.png": "945eb76178800089c280989feddc82a9b3cce0581c6c1973b3c0f75c479eedf9"
+  },
+  "scope": "Installed Copperpath PCB Editor, macOS arm64. Owned exposed exercise RailStudy, selected U7.3 to L3.1. Detached copies only. No live width edit.",
+  "source": "1a03fbbcf74155d7b3a87543477dbb5155bdef54",
+  "timing": "Opening through changed selection, including scripted pauses. Wait sum includes controls, screenshot and cancellation. No manual PCB corrections. Stopped the first trial, then Edit request recovered a full draft and Send started a new check.",
+  "window_points": [
+    1136,
+    720
+  ]
+}

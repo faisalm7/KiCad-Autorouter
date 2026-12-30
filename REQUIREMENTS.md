@@ -1,5 +1,7 @@
 # Requirements and release gates
 
+**Check a width before changing a board** · [Installed real reports](evidence/native-width-fit-001.json). The trial must retain identities, rules and every original item except increases to eligible widths. Stopping restores editable inputs only. A trial needs a current selection and intact board and report pairs, including any required artwork checks. A clean report grants no editing authority. Showing the conflicting geometry clearly remains open.
+
 **Focus a drawn path** · [Installed readback](evidence/native-net-focus-001.json) compared the overlay coordinates with all three segments and checked all 59 saved records. Two front surface pads, exact centred path and unambiguous references required. Other net readings retain their existing findings. The model disclosure omits this geometry.
 
 **Saved assembly with virtual power flags** · [Installed example and refusals](evidence/native-flagged-pin-handoff-001.json). Flags must stay off the board and out of the BOM. Physical parts, libraries, values, pin roles and assignments still need a fresh match. Separate board inspection remains possible when handoff stops. No new placement or manufacturing permission.
