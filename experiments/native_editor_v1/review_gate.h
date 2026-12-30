@@ -702,7 +702,7 @@ inline bool IsDifferenceCheck( const std::string& checked )
 // question. Recompute from the editor capture, never from reply text.
 struct DIFFERENCE_CHANGE
 {
-    bool trial;
+    enum FIELD { TRIAL, LIMIT, TRACKS } field;
     std::string value;
 };
 
@@ -713,10 +713,14 @@ inline std::optional<DIFFERENCE_CHANGE> DifferenceChange( const std::string& req
             R"((?:try one resistor at |(?:what if i )?tighten one resistor to )([0-9]{1,2}(?:[.][0-9]{1,4})?) ?%)" );
     static const std::regex limit(
             R"((?:set (?:the )?difference limit to |(?:can it stay |keep it )within )([0-9]{1,4}(?:[.][0-9]{1,6})?) ?(millivolts?|v))" );
+    static const std::regex tracks(
+            R"((?:include|compare)(?: the)? (?:saved pcb|pcb|tracks) at ([1-9][0-9]{0,5}) microohms(?: per square|/sq))" );
     std::smatch match;
-    if( std::regex_match( words, match, trial ) ) return DIFFERENCE_CHANGE{ true, match.str( 1 ) + "%" };
+    if( std::regex_match( words, match, tracks ) )
+        return DIFFERENCE_CHANGE{ DIFFERENCE_CHANGE::TRACKS, match.str( 1 ) };
+    if( std::regex_match( words, match, trial ) ) return DIFFERENCE_CHANGE{ DIFFERENCE_CHANGE::TRIAL, match.str( 1 ) + "%" };
     if( std::regex_match( words, match, limit ) )
-        return DIFFERENCE_CHANGE{ false, match.str( 1 ) + " " + match.str( 2 ) };
+        return DIFFERENCE_CHANGE{ DIFFERENCE_CHANGE::LIMIT, match.str( 1 ) + " " + match.str( 2 ) };
     return std::nullopt;
 }
 
@@ -727,10 +731,17 @@ inline std::string RevisedDifference( const std::string& checked, const DIFFEREN
             R"( (?:limit|within) ([0-9]{1,4}(?:[.][0-9]{1,6})? ?(?:millivolts?|v))( try one(?: resistor)? at [0-9]{1,2}(?:[.][0-9]{1,4})? ?%)?( at [0-9]{1,4}(?:[.][0-9]{1,6})? ?[Vv])$)" );
     std::smatch parts;
     if( !std::regex_search( checked, parts, end ) ) return {};
+    if( revision.field == DIFFERENCE_CHANGE::TRACKS )
+    {
+        static const std::regex prefix( "^Check sheet dc power (?:tracks [1-9][0-9]{0,5} microohms/sq )?" );
+        const auto command = "dc power tracks " + revision.value + " microohms/sq ";
+        return std::regex_replace( checked, prefix, command, std::regex_constants::format_first_only );
+    }
+    const bool trial = revision.field == DIFFERENCE_CHANGE::TRIAL;
     const auto offset = std::string_view( SHEET_CHECK ).size() + 1;
     return checked.substr( offset, parts.position() - offset ) + " limit "
-         + ( revision.trial ? parts.str( 1 ) : revision.value )
-         + ( revision.trial ? " try one resistor at " + revision.value : parts.str( 2 ) ) + parts.str( 3 );
+         + ( trial ? parts.str( 1 ) : revision.value )
+         + ( trial ? " try one resistor at " + revision.value : parts.str( 2 ) ) + parts.str( 3 );
 }
 
 inline std::string SheetNetworkQuery( const std::string& request )

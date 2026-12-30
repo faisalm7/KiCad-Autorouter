@@ -1,4 +1,4 @@
-"""Conditional centreline model for a verified, saved RC assembly.
+"""Conditional centreline models for verified passive assemblies.
 
 Do not run text from the project as simulator input. Only the KiCad-verified
 components and explicit port choices enter the model. This research reader
@@ -151,7 +151,7 @@ def _path(tree, start, finish):
     return result
 
 
-def _basis(wires, devices, sense, common):
+def _basis(wires, devices, sense, common, *, open_probe=False):
     """Keep all conductors in the spanning tree. A chord closes one current loop.
 
     Each row of the returned incidence matrix expresses one physical current
@@ -164,8 +164,8 @@ def _basis(wires, devices, sense, common):
             raise ValueError('A loop or duplicated copper prevents identifying one path.')
         tree[a].append((b, index, 1))
         tree[b].append((a, index, -1))
-    pickup = _path(tree, sense, common)
-    if not pickup:
+    pickup = None if open_probe else _path(tree, sense, common)
+    if not open_probe and not pickup:
         raise ValueError('Identify two separate return pads on one routed net.')
     loops = []
     for index, (a, b) in enumerate(devices, len(wires)):
@@ -175,6 +175,13 @@ def _basis(wires, devices, sense, common):
             tree[b].append((a, index, -1))
         else:
             loops.append({**walk, index: 1})
+    if open_probe:
+        # The final device is the ideal voltage source. Its terminals must
+        # already be connected via the resistors. Read along the passive
+        # spanning tree without adding a load across the two probe points.
+        pickup = _path(tree, sense, common)
+        if not pickup or not loops or len(wires)+len(devices)-1 not in loops[-1]:
+            raise ValueError('Check the drive and the path between both sense terminals.')
     if not 1 <= len(loops) <= 8:
         raise ValueError('Use a connected circuit with one to eight independent loops.')
     return ([tuple(loop.get(i, 0) for loop in loops) for i in range(len(wires)+len(devices))],
@@ -378,7 +385,70 @@ def _shared_return(wires, pins, common, sense, *, path_points=None):
     return sum(lengths[i] for i in measured), shared
 
 
-def _network(board, parts, footprints, edges, ports, *, path_points=None):
+def _straight_splits(lines, terminals):
+    """Elide exact subdivisions only. The board and its track identities stay intact."""
+    if len(lines) > 256 or route._repeated_length(lines, component_review):
+        raise ValueError('Check excess or overlapping tracks before estimating a drop.')
+    rows = list(lines)
+    while True:
+        incident = defaultdict(list)
+        for i, (layer, a, b, width) in enumerate(rows):
+            if a == b or width <= 0:
+                raise ValueError('Check zero length or width in the trace geometry.')
+            incident[a].append((i, layer, b, width))
+            incident[b].append((i, layer, a, width))
+        for v, ends in incident.items():
+            if v in terminals or len(ends) != 2:
+                continue
+            (i, layer, a, width), (j, side, b, other) = ends
+            if (side != layer or width != other or not min(a,b) < v < max(a,b)
+                    or (v[0]-a[0])*(b[1]-v[1]) != (v[1]-a[1])*(b[0]-v[0])):
+                continue
+            rows[i] = (layer, a, b, width)
+            del rows[j]
+            break
+        else:
+            return rows
+
+
+def _check_dc_contacts(net, lines, lands):
+    """A pad may have several monotone escapes, but must not bridge a detour.
+
+    Bound each land by its full rectangle. Every strip touching that box must
+    be on an unbranched, outward prefix from the centre. Reject foldbacks at
+    any joint, including joints away from the pads. No resistance is assigned
+    to the land itself and the model does not correct for local spreading.
+    """
+    incident = defaultdict(list)
+    for i, (_, a, b, _) in enumerate(lines):
+        incident[a].append((i,b))
+        incident[b].append((i,a))
+    for point, neighbors in incident.items():
+        for (_, a), (_, b) in combinations(neighbors, 2):
+            if sum((x-z)*(y-z) for x,y,z in zip(a,b,point)) > 0:
+                raise ValueError(f'Check the acute track overlap on {net} before estimating copper effects.')
+    for (_,a), (_,b) in combinations(lands.items(),2):
+        if not (a[2]<b[0] or b[2]<a[0] or a[3]<b[1] or b[3]<a[1]):
+            raise ValueError(f'Check adjacent lands on {net}. Their copper envelopes touch.')
+    for center, box in lands.items():
+        touched = {i for i, (_, a, b, w) in enumerate(lines)
+                   if not footprint_placement._Copper(a,b,(w+1)//2,net).clears(box,0)}
+        pending = [center]
+        while pending:
+            point = pending.pop()
+            for i, end in incident[point]:
+                if i not in touched:
+                    continue
+                if (point != center and len(incident[point]) != 2
+                        or any((p-c)*(e-p) < 0 for c,p,e in zip(center,point,end))):
+                    raise ValueError(f'Check the turn or branch inside a pad on {net}.')
+                touched.remove(i)
+                pending.append(end)
+        if touched:
+            raise ValueError(f'A separate track could contact a pad on {net}. Check for a shorter path.')
+
+
+def _network(board, parts, footprints, edges, ports, *, path_points=None, open_probe=False):
     """Match the pad map from the saved assembly to one physical circuit."""
     if (len(set(ports)) != 4 or any(ref in edges or pin not in parts.get(ref, {}).get('pads', {})
                                    for ref, pin in ports)):
@@ -387,7 +457,7 @@ def _network(board, parts, footprints, edges, ports, *, path_points=None):
         raise ValueError('Check every connector pin. Additional external loads are unknown.')
     _supported_copper(board)
     codes = route._net_codes(board)
-    points, terminals = {}, defaultdict(set)
+    points, terminals, lands = {}, defaultdict(set), defaultdict(dict)
     for ref, fp in footprints.items():
         centers = footprint_placement.saved_pads(fp)
         for pin, pad in parts[ref]['pads'].items():
@@ -396,7 +466,15 @@ def _network(board, parts, footprints, edges, ports, *, path_points=None):
                 raise ValueError(f'Check the net and distinct centre of {ref}.{pin}.')
             terminals[net].add(centers[pin])
             points[ref, pin] = net, centers[pin]
-    if points[ports[2]][0] != points[ports[3]][0]:
+            if open_probe:
+                pad_row, = [p for p in sx.children(fp,'pad') if sx.unquote(p[1]) == pin]
+                box = route._pad_obstacle(fp,pad_row,0,0,0,both_faces=True)
+                if (not box or pad_row[3] not in ('rect','roundrect','oval','circle')
+                        or sx.one(pad_row,'rect_delta') or sx.one(pad_row,'padstack')
+                        or route._pad_position(fp,pad_row,both_faces=True) != centers[pin]):
+                    raise ValueError(f'Check the copper shape on {ref}.{pin}.')
+                lands[net][centers[pin]] = box
+    if not open_probe and points[ports[2]][0] != points[ports[3]][0]:
         raise ValueError('The two connector returns must be on the same routed net.')
     tracks = sx.children(board, 'segment')
     if not 1 <= len(tracks) <= 256 or {route._net_assignment(s, codes)[0] for s in tracks} != terminals.keys():
@@ -413,6 +491,9 @@ def _network(board, parts, footprints, edges, ports, *, path_points=None):
         faces.update(side for side, *_ in lines)
         if len(faces) != 1 or not faces <= {'F.Cu', 'B.Cu'}:
             raise ValueError('This estimate needs one outer copper layer.')
+        if open_probe:
+            lines = _straight_splits(lines, ids)
+            _check_dc_contacts(net, lines, lands[net])
         count = _walk_net(net, lines, ids)
         if count:
             near[net] = count
@@ -426,10 +507,75 @@ def _network(board, parts, footprints, edges, ports, *, path_points=None):
             raise ValueError(f'Check the terminal order at {ref}.')
         devices.append(pair)
     drive, output, common, sense = (points[p] for p in ports)
+    if open_probe:
+        if {p[0] for p in points.values()} != {n for a,b,*_ in edges.values() for n in (a,b)}:
+            raise ValueError('Each measured net must reach a modeled resistor.')
+        rows, pickup = _basis(wires, [*devices,(drive,common)], output, sense, open_probe=True)
+        return rows, pickup, squares, near
     devices.extend(((drive, common), (output, sense)))
     rows, pickup = _basis(wires, devices, sense, common)
     path, shared = _shared_return(wires, points, common, sense, path_points=path_points)
     return rows, pickup, squares, near, tuple(a[0] for a, _ in wires), path, shared
+
+
+def _dc_pickup(rows, pickup, strips, references, voltage):
+    """Signed open-probe voltage by exact loop equations, including shared copper once.
+
+    Each conductor stamps R b b^T into the loop matrix. Its contribution
+    along the oriented probe path is sign * R b. Each varying resistor
+    therefore remains rank one even in the bordered determinant. As for
+    the ideal circuit, both extrema occur at tolerance corners.
+    """
+    size = len(rows[-1])
+    if not 1 <= size <= 8 or len(rows) != len(strips)+len(references)+1:
+        raise ValueError('Check circuit size and paths before comparing track effects.')
+    source = rows[-1]
+    if not any(source) or not pickup or not set(pickup) <= set(range(len(rows)-1)):
+        raise ValueError('Check the passive sense path and source.')
+    # Reuse the fixed copper contributions at every corner and on every trial.
+    def stamp(matrix, reading, index, resistance):
+        row = rows[index]
+        for i, x in enumerate(row):
+            if x:
+                reading[i] += pickup.get(index,0) * x * resistance
+                for j, y in enumerate(row):
+                    if y:
+                        matrix[i][j] += x * y * resistance
+
+    base = [[Fraction(0)]*size for _ in range(size)]
+    observed = [Fraction(0)]*size
+    for index, resistance in enumerate(strips):
+        if resistance <= 0:
+            raise ValueError('Check the measured strip dimensions.')
+        stamp(base, observed, index, resistance)
+
+    def calculate(values):
+        matrix = [row.copy() for row in base]
+        reading = observed.copy()
+        for k, ref in enumerate(references, len(strips)):
+            stamp(matrix, reading, k, values[ref][2])
+        # det([A, b; -c, 0]) / det(A) = c A^-1 b. The drive
+        # branch points from positive to negative, so b is -V b_drive.
+        scale = lcm(*(v.denominator for row in matrix for v in row),
+                    *(v.denominator for v in reading))
+        scaled = [[(int(x*scale),0) for x in row] for row in matrix]
+        denominator = rc._det(scaled)[0]
+        if denominator <= 0:
+            raise ValueError('The copper and resistor network has no unique passive solution.')
+        bordered = [row + [(-s,0)] for row,s in zip(scaled,source,strict=True)]
+        bordered.append([(-int(x*scale),0) for x in reading]+[(0,0)])
+        return voltage * Fraction(rc._det(bordered)[0],denominator)
+    return calculate
+
+
+def dc_probe(board, parts, placed, edges, ports, voltage, sheet_microohms):
+    """The caller binds schematic, exact PCB, parity and DRC before using the model."""
+    if (type(sheet_microohms) is not int or not 0 < sheet_microohms < 1_000_000
+            or not 1 <= len(edges) <= 8 or not isinstance(voltage,Fraction) or voltage <= 0):
+        raise ValueError('Use a positive drive, one to eight resistors and a fixed sheet resistance in microohms per square.')
+    rows, pickup, squares, near = _network(board, parts, placed, edges, ports, open_probe=True)
+    strips = [s*sheet_microohms/10**6 for s in squares]
+    return _dc_pickup(rows,pickup,strips,tuple(edges),voltage), sum(near.values())
 
 
 def layout_samples(sheet, drawing, netlist, raw_erc, *, verified, drive, output, common,

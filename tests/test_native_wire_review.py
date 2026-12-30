@@ -538,6 +538,14 @@ class RootSignals(unittest.TestCase):
         self.assertEqual(ask(text), ('dc_power',('R12','1'),('J2','2'),Fraction(33,10)))
         self.assertEqual(ask(text), ask('Calculate DC power between R12 pin 1 and J2.2 at 3.30V?'))
         measured = text.replace(' at ', ' read J8.2 minus J8.1 limit 25 millivolts at ')
+        routed = measured.lower().replace('dc power ', 'dc power tracks 500 microohms/sq ')
+        self.assertEqual(review.sheet_network_question(routed), ('dc_layout',ask(measured),500))
+        self.assertEqual(review.sheet_network_question(measured),ask(measured))
+        for invalid in ('0','-1','1000000','1.7','500 µΩ','500 then apply'):
+            with self.assertRaises(ValueError):
+                review.sheet_network_question(routed.replace('500',invalid))
+        with self.assertRaises(ValueError):
+            review.sheet_network_question('dc power tracks 500 microohms/sq from J1.1 to J1.2 at 3 V')
         self.assertEqual(ask(measured), (*ask(text),None,(('J8','2'),('J8','1'),Fraction(1,40))))
         self.assertEqual(ask(measured),ask('DC power between R12.1 and J2 pin 2 sense J8 pin 2 minus J8.1 within 0.025 V at 3.3V'))
         for bad in ('25 mV','25 MV','-25 millivolts','0 V','25 millivolts then apply'):

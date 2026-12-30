@@ -8,6 +8,51 @@ from autorouter import sexpr as sx
 from experiments import passive_layout as layout
 
 
+class DifferentialCopper(unittest.TestCase):
+    def test_split_is_not_a_crossing_but_never_remove_contacts_or_changes(self):
+        a,v,b,c=(0,0),(4,4),(9,9),(4,12)
+        rows=[('F.Cu',v,a,2),('F.Cu',v,b,2)]
+        self.assertEqual(layout._straight_splits(rows,{a,b}),[('F.Cu',a,b,2)])
+        self.assertEqual(layout._straight_splits(rows,{a,v,b}),rows)
+        self.assertEqual(len(rows),2)
+        for other in [('B.Cu',v,b,2),('F.Cu',v,b,1),('F.Cu',v,c,2)]:
+            pair=[rows[0],other]
+            self.assertEqual(layout._straight_splits(pair,set()),pair)
+        fork=rows+[('F.Cu',v,c,1)]
+        self.assertEqual(layout._straight_splits(fork,{a,b,c}),fork)
+        with self.assertRaisesRegex(ValueError,'overlap'):
+            layout._straight_splits(rows+[('F.Cu',a,b,1)],set())
+
+    def test_nonincident_track_and_folded_exit_do_not_get_modeled(self):
+        def check(vertices):
+            lines=[('F.Cu',a,b,2) for a,b in zip(vertices,vertices[1:])]
+            layout._check_dc_contacts('A',lines,{(0,0):(-8,-8,8,8)})
+        check([(0,0),(0,2),(4,6),(27,6)])
+        with self.assertRaisesRegex(ValueError,'separate track'):
+            check([(0,0),(20,0),(20,20),(-5,20),(-5,3)])
+        with self.assertRaisesRegex(ValueError,'acute'):
+            check([(0,0),(50,0),(0,2)])
+        with self.assertRaisesRegex(ValueError,'turn'):
+            check([(0,0),(5,0),(5,5),(1,5)])
+
+    def test_signed_measurement_includes_shared_tracks_but_open_probe_draws_no_current(self):
+        # The high impedance probe sees the voltage across a 20-ohm lower arm.
+        # Supply leads add 2 and 3 ohms. Probe-only stubs must add no voltage.
+        wires=[('in','a'), ('b','ret'), ('mid','high'), ('b','low')]
+        devices=[('a','mid'),('mid','b'),('in','ret')]
+        edges={'R1':('A','B',F(10)), 'R2':('B','C',F(20))}
+        def read(plus,minus):
+            rows,probe=layout._basis(wires,devices,plus,minus,open_probe=True)
+            return layout._dc_pickup(rows,probe,[F(2),F(3),F(200),F(1000)],('R1','R2'),F(1))(edges)
+        self.assertEqual(read('high','low'),F(20,35))
+        self.assertEqual(read('low','high'),-F(20,35))
+        self.assertEqual(read('high','ret'),F(23,35))
+        with self.assertRaisesRegex(ValueError,'sense'):
+            read('high','lost')
+        with self.assertRaisesRegex(ValueError,'loop'):
+            layout._basis(wires+[('high','mid')],devices,'high','low',open_probe=True)
+
+
 class SharedReturn(unittest.TestCase):
     def setUp(self):
         self.basis = dict(range_question=(

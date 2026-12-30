@@ -135,12 +135,23 @@ int main()
                                       "Check J9.1 minus J9.2 within 25 mV at 3.3 V from J3.1 to J3.2 and apply" } )
             assert( SheetNetworkQuery( malformed ).empty() );
         const auto tighter = DifferenceChange( "What if I tighten one resistor to 0.1%?" );
-        assert( tighter && tighter->trial && IsSheetCheck( "Try one resistor at 0.1%" ) );
+        assert( tighter && tighter->field == DIFFERENCE_CHANGE::TRIAL && IsSheetCheck( "Try one resistor at 0.1%" ) );
         assert( RevisedDifference( dc, *tighter ).empty() );
         const auto ranked = "Check sheet " + RevisedDifference( full, *tighter );
         assert( ranked == "Check sheet dc power from j3.1 to j3.2 read j9.1 minus j9.2 limit 25 millivolts try one resistor at 0.1% at 3.3 v" );
         const auto limit = DifferenceChange( "Can it stay within 20mV?" );
-        assert( limit && !limit->trial && IsSheetCheck( "Set the difference limit to 20 mV" ) );
+        assert( limit && limit->field == DIFFERENCE_CHANGE::LIMIT && IsSheetCheck( "Set the difference limit to 20 mV" ) );
+        const auto traces = DifferenceChange( "Include the PCB at 500 microohms per square" );
+        assert( traces && traces->field == DIFFERENCE_CHANGE::TRACKS && IsSheetCheck( "Compare tracks at 500 microohms/sq" ) );
+        const auto pcb = "Check sheet " + RevisedDifference( ranked, *traces );
+        assert( pcb == "Check sheet dc power tracks 500 microohms/sq from j3.1 to j3.2 read j9.1 minus j9.2 limit 25 millivolts try one resistor at 0.1% at 3.3 v" );
+        assert( RevisedDifference( pcb, *DifferenceChange( "Include the saved PCB at 212 microohms/sq" ) ) ==
+                "dc power tracks 212 microohms/sq from j3.1 to j3.2 read j9.1 minus j9.2 limit 25 millivolts try one resistor at 0.1% at 3.3 v" );
+        assert( RevisedDifference( pcb, *limit ).ends_with( "limit 20 millivolts try one resistor at 0.1% at 3.3 v" ) );
+        assert( RevisedDcPower( pcb, "What about 2.5 V?" ).starts_with( "dc power tracks 500 microohms/sq from j3.1" ) );
+        assert( RevisedDifference( dc, *traces ).empty() );
+        assert( !DifferenceChange( "Assume copper" ) && !DifferenceChange( "Do not include the PCB at 1 microohms/sq" )
+                && !DifferenceChange( "Include PCB at 0 microohms/sq" ) && !DifferenceChange( "Include tracks at 10 uOhm" ) );
         assert( RevisedDifference( ranked, *limit ) ==
                 "dc power from j3.1 to j3.2 read j9.1 minus j9.2 limit 20 millivolts try one resistor at 0.1% at 3.3 v" );
         const auto changed = "Check sheet " + RevisedDcPower( ranked, "What about 2.5 V?" );

@@ -6131,6 +6131,15 @@ private:
                                    result.at( pin ).get<std::string>() ) )
                 throw CAPTURE_REFUSAL( "The schematic reports changed. Run the electrical inspection again." );
         }
+        if( !netlistOnly && result.contains( "sheet_review" ) && result.at( "sheet_review" ).contains( "board_drc_sha256" ) )
+        {
+            const auto file = reports.parent_path() / "sense-pcb/native/source/drc.json";
+            if( std::filesystem::canonical( file ) != file
+                || !std::filesystem::is_regular_file( std::filesystem::symlink_status( file ) )
+                || !DigestMatches( ReadResult( wxString::FromUTF8( file.string() ), 2 * 1024 * 1024 ),
+                                   result.at( "sheet_review" ).at( "board_drc_sha256" ).get<std::string>() ) )
+                throw CAPTURE_REFUSAL( "The PCB check changed. Compare the saved board again." );
+        }
     }
 
     // Read fixed worker paths through an anchored descriptor. Also bind the directory name
@@ -7413,7 +7422,12 @@ private:
                 throw std::runtime_error( "the electrical review no longer matches the sheet" );
             const auto& review = value.at( "sheet_review" );
             const auto trace = SheetTraceChoices( review, m_sheetQuestion );
-            if( review.size() != 2u + review.count( "locations" ) + review.count( "pin_choices" ) + review.count( "trial_marking" )
+            const bool tracked = m_sheetQuestion.starts_with( "Check sheet dc power tracks " );
+            if( review.size() != 2u + review.count( "locations" ) + review.count( "pin_choices" )
+                               + review.count( "trial_marking" ) + review.count( "board_drc_sha256" )
+                || ( !tracked && review.contains( "board_drc_sha256" ) )
+                || ( tracked && ( !IsDifferenceCheck( m_sheetQuestion ) || review.contains( "trial_marking" )
+                        || review.contains( "pin_choices" ) || !review.contains( "board_drc_sha256" ) ) )
                 || review.at( "summary" ).get_ref<const std::string&>().empty()
                 || review.at( "details" ).get_ref<const std::string&>().empty() )
                 throw std::runtime_error( "incomplete electrical report" );
@@ -7479,6 +7493,7 @@ private:
             const auto title = choosing ? wxS( "Compare part values · open sheet" )
                     : supply ? wxS( "Output voltage · open sheet" )
                     : sizing ? wxS( "Cutoff estimate · open sheet" )
+                    : tracked ? wxS( "Voltage · saved PCB vs ideal" )
                     : difference ? wxS( "Voltage difference · open sheet" )
                     : m_sheetQuestion.starts_with( "Check sheet dc power " ) ? wxS( "DC power · open sheet" )
                     : connector ? wxS( "Pin assignments · open sheet" )

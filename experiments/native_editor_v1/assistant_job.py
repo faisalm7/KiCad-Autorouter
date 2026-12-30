@@ -622,12 +622,12 @@ def _run(job, config, document, lane, worker_python, *, stock_cli):
         sheet_pair = None
     gain = None
     if sheet_check and request['message'].startswith(('Check sheet gain ', 'Check sheet dc power ')):
-        from .wire_review import _saved_question
+        from .wire_review import sheet_network_question
         from ..passive_tolerance import comparison_request
         try:
             question = request['message'].removeprefix('Check sheet ')
             ranges = comparison_request(question)
-            gain = ('gain_ranges', ranges) if ranges is not None else _saved_question(question)
+            gain = ('gain_ranges', ranges) if ranges is not None else sheet_network_question(question)
         except ValueError as error:
             raise native_action.SelectionRefusal(str(error)) from error
     connector = None

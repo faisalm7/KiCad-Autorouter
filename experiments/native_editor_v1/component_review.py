@@ -1883,7 +1883,7 @@ def _capacitor_bias(capacitors, potentials):
     return bias
 
 
-def _sense_window(branches, drive, common, voltage, sense, tolerances, current=None):
+def _sense_window(branches, drive, common, voltage, sense, tolerances, current=None, *, read_voltage=None):
     """Exact open-probe DC difference over independent resistance intervals.
 
     In the grounded conductance equations each branch contributes a rank-one
@@ -1910,16 +1910,20 @@ def _sense_window(branches, drive, common, voltage, sense, tolerances, current=N
         for ref, sign in zip(refs, signs):
             a,b,ohms = branches[ref]
             trial[ref] = a,b,ohms * (1 + sign * tolerances[ref])
-        volts = {}
-        _dc_dissipation(trial,drive,common,voltage,potentials=volts)
-        rows.append((volts[high]-volts[low], signs))
+        if read_voltage is None:
+            volts = {}
+            _dc_dissipation(trial,drive,common,voltage,potentials=volts)
+            result = volts[high]-volts[low]
+        else:
+            result = read_voltage(trial)
+        rows.append((result, signs))
     if current is not None and not current():
         raise ValueError('The sheet changed or the check stopped. Recheck before using this result.')
     return min(rows),max(rows)
 
 
 def dc_power(index, parts, pins, roles, positive, negative, voltage, external=None, sense=None, *,
-             current=None, focus_pins=None):
+             current=None, focus_pins=None, copper=None):
     """An explicit ideal two-terminal DC test, independent of component power ratings."""
     if (not index['complete_drawing'] or not 1 <= len(parts) <= 32
             or set(parts) != set(index['components']) or set(parts) != set(pins)):
@@ -1936,6 +1940,8 @@ def dc_power(index, parts, pins, roles, positive, negative, voltage, external=No
     branches, capacitors, tolerances = {}, {}, {}
     if sense is not None and external is not None:
         raise ValueError('For differential sensing, draw any load as a resistor on the sheet.')
+    if copper is not None and sense is None:
+        raise ValueError('Name the drive and sense pairs for the PCB comparison.')
     for ref, (library, text, _) in sorted(parts.items()):
         verified = roles(ref)
         if (not verified or set(verified) != set(pins[ref]) or any(k != 'passive' for _, k in verified.values())
@@ -2022,6 +2028,19 @@ def dc_power(index, parts, pins, roles, positive, negative, voltage, external=No
         # Round endpoints outwards to one nanovolt. Decide from exact rationals.
         def edge(value, rounding):
             return f'{rounding(value * 10**9) / 10**6:.6f}'.rstrip('0').rstrip('.')
+        read_voltage = None
+        if copper is not None:
+            if capacitors:
+                raise ValueError('Use only resistors and the two connector pairs for this PCB comparison.')
+            ideal = nominal,lo[0],hi[0]
+            read_voltage, bends, rho = copper(branches, (positive,plus,negative,minus), voltage)
+            nominal = read_voltage(branches)
+            lo,hi = _sense_window(branches,drive,common,voltage,nodes,tolerances,current,
+                                  read_voltage=read_voltage)
+            if not lo[0] <= nominal <= hi[0]:
+                raise ValueError('The nominal PCB estimate is outside its tolerance bounds.')
+            groups[0]['title'] += ' · ideal wiring only'
+            groups[1]['title'] += ' · ideal wiring only'
         passes = max(abs(lo[0]),abs(hi[0])) <= limit
         verdict = ('Within the limit' if passes else
                    'Nominal fits, tolerance range exceeds the limit' if abs(nominal) <= limit else
@@ -2030,11 +2049,25 @@ def dc_power(index, parts, pins, roles, positive, negative, voltage, external=No
         # independent single changes, never a simultaneous replacement.
         summary = [
             f'{verdict}.',
-            f'{".".join(plus)} minus {".".join(minus)} · nominal {float(nominal*1000):.8g} mV',
+            f'{".".join(plus)} minus {".".join(minus)} · nominal {float(nominal*1000):.5g} mV',
             f'{edge(lo[0],floor)} to {edge(hi[0],ceil)} mV · limit ±{float(limit*1000):.10g} mV',
             summary[0],
             'Ideal source, open probe and independent marked tolerances.']
         targets = [plus, minus]
+        if read_voltage is not None:
+            offset = float((nominal-ideal[0])*1_000_000)
+            summary[0] = 'PCB estimate · ' + summary[0]
+            summary.insert(3, f'Ideal · {edge(ideal[1],floor)} to {edge(ideal[2],ceil)} mV')
+            summary.insert(4, f'Nominal shift {offset:+.4g} µV at {rho} µΩ/sq')
+            summary[-1] = 'Centreline model only. Check actual copper and contacts.'
+            groups.append(dict(title='Open probe · saved PCB',joined=False,
+                note='The earlier power figures assume ideal wiring.',
+                rows=[f'Ideal nominal {float(ideal[0]*1000):.8g} mV. Difference ordered as requested.',
+                      f'One fixed {rho} µΩ/sq scenario, pad centres, straight strips. '
+                      'Lengths truncated below 1 pm. Shared segments carry the signed sum of branch currents.',
+                      f'{bends} local bend proximities. No pad spreading, corner correction, contact, '
+                      'temperature or process variation. Small shifts can be below model accuracy.',
+                      'Ideal drive, open probe, independent marked resistor tolerances. This is not a measured operating limit.']))
         groups.insert(0,dict(title='Difference at steady DC', note=note, joined=False, rows=summary))
         def witness(signs):
             return ', '.join(f'{ref} {"high" if sign > 0 else "low"}' for ref,sign in zip(sorted(branches),signs))
@@ -2042,7 +2075,8 @@ def dc_power(index, parts, pins, roles, positive, negative, voltage, external=No
                            note='Steady state, signed in the requested order.',
                            rows=[f'{1 << len(branches)} tolerance corners. High and low mean the endpoints of each marked resistance.',
                                  'Minimum · '+witness(lo[1]), 'Maximum · '+witness(hi[1]),
-                                 'Includes drawn resistors. No probe load, drift, input offset or PCB losses. '
+                                 ('Includes drawn resistors. No probe load, drift, input offset'
+                                  + (' or PCB losses. ' if read_voltage is None else '. Includes modeled strip losses. ')) +
                                  'Power values are nominal. Limits compared before rounding.']))
         if len(sense) == 4:
             trial = sense[3]
@@ -2053,7 +2087,7 @@ def dc_power(index, parts, pins, roles, positive, negative, voltage, external=No
                 if trial >= tolerances[ref]:
                     continue
                 lower, upper = _sense_window(branches,drive,common,voltage,nodes,
-                                             {**tolerances,ref:trial},current)
+                                             {**tolerances,ref:trial},current,read_voltage=read_voltage)
                 peak = max(abs(lower[0]),abs(upper[0]))
                 trials.append((peak,ref))
             label = f'{float(trial*100):.7g}%'
@@ -2063,12 +2097,21 @@ def dc_power(index, parts, pins, roles, positive, negative, voltage, external=No
                 trials.sort()
                 best = trials[0][0]
                 options = [ref for peak,ref in trials if peak == best]
+                if read_voltage is not None:
+                    # Do not present one part as superior on a sub-microvolt
+                    # model distinction. Offer every option meeting the limit.
+                    options = sorted(ref for peak,ref in trials if peak <= limit)
                 # One unambiguous anchor per resistor, independently bound to
                 # the symbol and drawn pin by the sheet reader before offering it.
-                targets = [(ref, '1') for ref in options]
-                refs = options[0] if len(options) == 1 else 'one of ' + ', '.join(options)
-                outcome = 'within limit' if best <= limit else 'still outside limit'
-                summary.insert(3, f'Try {label} on {refs}\nWorst magnitude ≤ {edge(best,ceil)} mV · {outcome}.')
+                if options:
+                    targets = [(ref, '1') for ref in options]
+                if read_voltage is not None:
+                    summary.insert(3, (f'{label} on any one fits the model · '+', '.join(options)) if options else
+                                   f'No single change to {label} meets this modeled limit.')
+                else:
+                    refs = options[0] if len(options) == 1 else 'one of ' + ', '.join(options)
+                    outcome = 'within limit' if best <= limit else 'still outside limit'
+                    summary.insert(3, f'Try {label} on {refs}\nWorst magnitude ≤ {edge(best,ceil)} mV · {outcome}.')
                 groups.append(dict(title=f'Tighten one resistor to {label}', joined=False,
                                    note='Same nominal resistances. No part change or sourcing decision.',
                                    rows=[f'{ref} · {parts[ref][1]} · maximum magnitude ≤ {edge(peak,ceil)} mV · '

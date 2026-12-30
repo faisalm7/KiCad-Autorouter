@@ -1876,7 +1876,7 @@ def _connector_check(sheet, root, report, erc, board_bytes, question, targets):
     return headline, '\n'.join(group['rows'])
 
 
-def sheet_diagnosis(sheet, captured, netlist, raw_erc, board_bytes=None, *, focus=None, pair=None, load=None, drivers=False, locate=False, gain=None, connector=None, current=None):
+def sheet_diagnosis(sheet, captured, netlist, raw_erc, board_bytes=None, *, focus=None, pair=None, load=None, drivers=False, locate=False, gain=None, connector=None, current=None, copper=None):
     """Keep the complete ERC visible even when topology cannot support a diagnosis."""
     root = field.schematic_classes._tree(captured, 'live schematic', 'kicad_sch')
     sheet_id = field.schematic_classes._uuid(field.schematic_classes._single(root, 'uuid'))
@@ -1928,7 +1928,8 @@ def sheet_diagnosis(sheet, captured, netlist, raw_erc, board_bytes=None, *, focu
                         reviewable=offers if board_bytes is None else None)
             else:
                 closure = signal_links.hierarchy._instance_index({sheet.name:root},sheet.name)
-                groups = wire_review.passive_groups(sheet,netlist,closure,erc,gain,current=current,focus_pins=focus_pins)
+                groups = wire_review.passive_groups(sheet,netlist,closure,erc,gain,current=current,
+                                                    focus_pins=focus_pins,copper=copper)
         except native_action.SelectionRefusal:
             raise  # Cancellation and stale inputs invalidate the entire turn.
         except ValueError as error:
@@ -1954,8 +1955,9 @@ def sheet_diagnosis(sheet, captured, netlist, raw_erc, board_bytes=None, *, focu
             summary = '\n'.join(rows)
             details = '\n\n'.join('\n'.join([group['title'], *([group['note']] if compare or difference else []),
                                                *group['rows']]) for group in groups)
-        details = '\n\n'.join(filter(None,(details, finding['details'],
-                  'Open schematic only. Confirm operating limits, fitted parts and the PCB separately.')))
+        scope = ('Open schematic only. Confirm operating limits, fitted parts and the PCB separately.'
+                 if copper is None else 'Open schematic and saved PCB only. Other unsaved board edits are not included.')
+        details = '\n\n'.join(filter(None,(details, finding['details'],scope)))
         if len(details.encode()) > 24000:
             raise ValueError('Open the Electrical Rules Checker for the full report. Too many findings for the pane.')
         result = dict(summary=summary+'\n'+finding['summary'],details=details)
@@ -2118,6 +2120,47 @@ def sheet_diagnosis(sheet, captured, netlist, raw_erc, board_bytes=None, *, focu
     return result
 
 
+def _check_probe_board(work, files, sheet, captured, netlist, cli, current, pins):
+    """Use one fresh board report and the same captured sheet used by ERC."""
+    from . import footprint_transfer as ft, pcb_label_validation as pcb
+    from .. import passive_layout
+    inputs = dict(files)
+    name = sheet.with_suffix('.kicad_pcb').name
+    raw = inputs.pop(name, None)
+    if not raw:
+        raise ValueError('Open the schematic of a saved, routed PCB project to compare copper.')
+    board = field.schematic_classes._tree(raw, 'saved board', 'kicad_pcb')
+    passive_layout._supported_copper(board)
+    instances, models, power = ft.sheet_parts(captured, sheet)
+    parts = ft.observations(netlist, sheet, models, instances)
+    linked = ft._check_output_packages(board, parts)
+    changes, placed = ft.census(board, linked)
+    inventory, notes = ft.check_flagged_layout(board, captured, parts)
+    generators = sum(1 for ref, fp in placed.items() if 'KiLib_Generator' not in parts[ref]['fields']
+                     and 'KiLib_Generator' in field.schematic_classes._properties(fp))
+    if (power or set(inventory) != parts.keys() or len(changes['retained_labels']) != generators
+            or any(notes[k] for k in ('board_only','dnp','excluded_from_board','excluded_from_bom'))):
+        raise ValueError('Review the saved board fields, assembly variants and all loaded parts first.')
+    inputs[sheet.name] = captured
+    work.mkdir(mode=0o700)
+    native = pcb.observe_pcb_reports(work, inputs, name, raw, raw, cli=cli, current=current, source_only=True)
+    if len(pcb.report_roles(native)) != 1:
+        raise ValueError('Check the protected artwork separately before estimating copper effects.')
+    source = native['source']
+    report = source['normalized']
+    pcb._check_policy(report, json.loads(inputs[sheet.with_suffix('.kicad_pro').name]))
+    if source['board_sha256'] != digest(raw) or any(report[k] for k in (
+            'violations','unconnected_items','schematic_parity','opens','blocking','warnings','exclusions','font_diagnostics')):
+        raise ValueError('Resolve the PCB findings, warnings and open connections before comparing voltage.')
+    path = work/'native/source/drc.json'
+    pin = source['report_sha256']
+    if provenance.file_digest(path,OUTPUT_LIMIT)[0] != pin:
+        raise ValueError('The board check changed. Inspect the saved pair again.')
+    pins[path] = (OUTPUT_LIMIT, pin)
+    current()
+    return board, parts, placed, pin, [item['key'] for item in report['ignored_checks']]
+
+
 def inspect_sheet(job, files, document, captured, cli, current, pins, *, focus=None, pair=None, load=None, drivers=False, gain=None, connector=None):
     from . import schematic_indicator as indicator
     tools = signed_tools(cli)
@@ -2127,9 +2170,27 @@ def inspect_sheet(job, files, document, captured, cli, current, pins, *, focus=N
     current()
 
     def read(sheet, netlist, read_erc):
-        return sheet_diagnosis(sheet, captured, netlist, read_erc(), files.get(document.with_suffix('.kicad_pcb').name),
-                               focus=focus, pair=pair, load=load, drivers=drivers, locate=True, gain=gain, connector=connector,
-                               current=current)
+        routed = gain and gain[0] == 'dc_layout'
+        proofs = []
+        def bind(edges, ports, voltage):
+            from .. import passive_layout
+            board, parts, placed, pin, disabled = _check_probe_board(
+                    job/'sense-pcb',files,sheet,captured,netlist,cli,current,pins)
+            proofs.append((pin,disabled))
+            return (*passive_layout.dc_probe(board,parts,placed,edges,ports,voltage,gain[2]),gain[2])
+        result = sheet_diagnosis(sheet, captured, netlist, read_erc(), files.get(document.with_suffix('.kicad_pcb').name),
+                                 focus=focus, pair=pair, load=load, drivers=drivers, locate=True,
+                                 gain=gain[1] if routed else gain, connector=connector,
+                                 current=current, copper=bind if routed else None)
+        if routed and not proofs:
+            from autorouter import native_action
+            raise native_action.SelectionRefusal(result['summary'])
+        if proofs:
+            (pin,disabled), = proofs
+            result['board_drc_sha256'] = pin
+            result['summary'] += f'\nSaved PCB · {len(disabled)} checks disabled'
+            result['details'] += '\nPCB checks disabled · ' + (', '.join(disabled) or 'none')
+        return result
 
     checked = _native(job/'native', files, captured, None, current, cli=cli, installed_profile=True,
                       sheet_name=document.name, read_source_netlist=read, allow_source_erc=True)['source']
