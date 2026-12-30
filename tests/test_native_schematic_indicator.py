@@ -80,6 +80,32 @@ def owned_power_sheet(raw):
 
 
 class IndicatorTests(unittest.TestCase):
+    def test_nominal_change_preserves_every_terminal_and_does_not_inherit_an_erc_exception(self):
+        plan = dict(reference='R7', old='8.2k', new='6k8', symbol_uuid=UID)
+        pins = {'1': {'net':'SIG'}, '2': {'net':'REF'}}
+        part = dict(path='/'+UID, value='8.2k', pads=pins)
+        erc = export_erc()
+        erc['sheets'][0]['violations'].clear()
+        source = dict(parts=dict(R7=part,J2=dict(pads=pins)),erc=erc)
+        proposed = copy.deepcopy(source)
+        proposed['parts']['R7']['value']='6k8'
+        self.assertEqual(indicator._verify_terminals(source, proposed, plan)[0], ['SIG','REF'])
+        for fault in ('terminal','identity','other_value','disabled','warning'):
+            with self.subTest(fault=fault), self.assertRaises(ValueError):
+                old, new = copy.deepcopy(source), copy.deepcopy(proposed)
+                if fault == 'terminal':
+                    new['parts']['J2']['pads']['2']['net']='SUPPLY'
+                if fault == 'identity':
+                    new['parts']['R7']['path']='/other'
+                if fault == 'other_value':
+                    new['parts']['J2']['value']='changed'
+                if fault == 'warning':
+                    old['erc']=new['erc']=export_erc()
+                if fault == 'disabled':
+                    for revision in (old,new):
+                        revision['erc']['ignored_checks'][0]['key']='lib_symbol_mismatch'
+                indicator._verify_terminals(old,new,plan)
+
     def test_generated_sheet_identity_is_specific_to_flat_electrical_diagnosis(self):
         from experiments.native_editor_v1 import installed_entry
         template = next((ROOT/'examples/owned-placement-routing/source').glob('*.kicad_pro'))

@@ -7,6 +7,24 @@ using namespace COPPERPATH_NATIVE;
 
 int main()
 {
+    {
+        REVISION sheet{ "sheet", "id@selected", "before", "saved", "Change R7 from 8.2k to 6k8" };
+        PASSIVE_CHANGE change{ sheet.selection, "R7", "268d02db-3154-4686-a540-3c0a73218faa", "8.2k", "6k8",
+                               Sha256Hex( sheet.live ), Sha256Hex( "after" ), Sha256Hex( "receipt" ) };
+        change.rangeQuestion = "gain j4.1 to j8.1 return j4.2 choose r7 6k8 r1% c2% for min 0.8 at 10hz max 0.2 at 1khz source 1ohm load 10kohm";
+        assert( change.Matches( sheet ) );
+        REVIEW_GATE gate;
+        auto ticket = gate.Begin( sheet );
+        assert( gate.Receive( ticket, sheet, change ) );
+        auto stale = sheet;
+        stale.selection += "different";
+        assert( !gate.ApproveEdit( stale ) && !gate.ApproveEdit( sheet ) );
+        change.checkedDivider = true;
+        assert( !change.Matches( sheet ) );
+        change.checkedDivider = false;
+        change.rangeQuestion = "apply the proposed change";
+        assert( !change.Matches( sheet ) );
+    }
     const std::string cable = "Check J2 against 1=/CanH, 2=/CanL, 3=GND";
     const std::string endpoints = "Verify J7 against 1 to U3.2, 3 to R4.1";
     assert( IsSheetCheck( endpoints ) && SheetNetworkQuery( endpoints ) == "connector " + endpoints );

@@ -1748,6 +1748,7 @@ def sheet_diagnosis(sheet, captured, netlist, raw_erc, board_bytes=None, *, focu
             raise ValueError('Ask for one circuit estimate at a time.')
         locations = []
         compare = gain[0] == 'gain_ranges'
+        offers = []
         if compare and not callable(current):
             raise ValueError('Recheck the current sheet and requirements before comparing parts.')
         try:
@@ -1758,7 +1759,8 @@ def sheet_diagnosis(sheet, captured, netlist, raw_erc, board_bytes=None, *, focu
                 # checks the live job and requirement revision between alternatives.
                 groups = comparison_groups(sheet, captured, netlist, raw_erc, **gain[1],
                         verified=dict(sheet=digest(captured), netlist=digest(netlist), erc=digest(raw_erc)),
-                        current=lambda: bool(current()), pane=rows)
+                        current=lambda: bool(current()), pane=rows,
+                        reviewable=offers if board_bytes is None else None)
             else:
                 closure = signal_links.hierarchy._instance_index({sheet.name:root},sheet.name)
                 groups = wire_review.passive_groups(sheet,netlist,closure,erc,gain)
@@ -1788,6 +1790,14 @@ def sheet_diagnosis(sheet, captured, netlist, raw_erc, board_bytes=None, *, focu
         result = dict(summary=summary+'\n'+finding['summary'],details=details)
         if locations:
             result['locations'] = locations
+            # A hint only. A separate worker must independently confirm the
+            # change on both native exports before the editor can offer Apply.
+            if compare and len(offers) == 1 and len(locations) == 2:
+                from . import schematic_indicator as indicator
+                first, second = locations
+                if (first['symbol_uuid'] == second['symbol_uuid'] and first['reference'] == ref
+                        and re.fullmatch(r'R[1-9][0-9]{0,5}', ref) and re.fullmatch(indicator._MARKING, offers[0])):
+                    result['trial_marking'] = offers[0]
         return result
     assignment_notes, sections, supply_links, footprint_notes = [], [], {}, []
     setting = _setting_query(focus)

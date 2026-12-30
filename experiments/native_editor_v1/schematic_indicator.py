@@ -1096,7 +1096,7 @@ def resistor_revision(before, document, instruction, selection):
     return _passive_revision(before, document, instruction, selection, RESISTOR_CHANGE)
 
 
-def _passive_revision(before, document, instruction, selection, operation):
+def _passive_revision(before, document, instruction, selection, operation, *, exercise=None):
     """Patch only the selected literal, preserving KiCad's exact serialization for Undo/readback."""
     from . import component_review, filtered_sheet, footprint_transfer as transfer
     require(operation in (RESISTOR_CHANGE, CAPACITOR_CHANGE), 'Choose a supported value change.')
@@ -1131,7 +1131,15 @@ def _passive_revision(before, document, instruction, selection, operation):
     if old.isdigit() and not notes:
         raise native_action.SelectionRefusal('This resistor has no unit. Confirm its value in KiCad. '
                                             'Only a checked divider sheet can supply whole-ohm values.')
-    if notes or 'Effective tolerance' in props:
+    if exercise is not None:
+        from .. import passive_tolerance as rc
+        require(not cap and exercise['reference'] == ref and not old.isdigit()
+                and new in (m for m, _ in exercise['options'])
+                and rc.bench_terms(tree, exercise['source'], exercise['load'])
+                and all('Effective tolerance' not in fields._properties(sym)
+                        for sym in sexpr.children(tree,'symbol')),
+                'Check the selected resistor, source, load and drawing notes. No value has changed.')
+    elif notes or 'Effective tolerance' in props:
         require('Effective tolerance' in props, _CHANGE_PART if not cap else _CAP_HELP)
         try:
             filtered_sheet._operating_brief(notes)
@@ -1176,8 +1184,7 @@ def _revision_observation(raw, source, netlist, erc):
                 erc=reference.read_erc(source, erc, '/' + root))
 
 
-def _revision_pair(old, new, plan, files, document, candidate):
-    from . import component_review, filtered_sheet, footprint_transfer as transfer
+def _verify_terminals(old, new, plan):
     ref = plan['reference']
     cap = ref.startswith('C')
     graph = 'Check both capacitor terminals and their complete connections in KiCad.' if cap else RESISTOR_GRAPH
@@ -1192,16 +1199,27 @@ def _revision_pair(old, new, plan, files, document, candidate):
     disabled = [r['key'] for r in new['erc']['ignored_checks']]
     require(not {'lib_symbol_issues', 'lib_symbol_mismatch'}.intersection(disabled),
             'Enable symbol library checks in KiCad before changing this value.')
+    links = [part['pads'][i]['net'] for i in ('1','2')]
+    require(all(links) and links[0] != links[1] and all(
+        len(net) <= 80 and net.isprintable() and len([1 for other in expected.values()
+            for pin in other['pads'].values() if pin['net'] == net]) > 1 for net in links), graph)
+    return links, disabled, findings
+
+
+def _revision_pair(old, new, plan, files, document, candidate):
+    from . import component_review, filtered_sheet, footprint_transfer as transfer
+    links, disabled, findings = _verify_terminals(old, new, plan)
+    ref = plan['reference']
+    cap = ref.startswith('C')
+    graph = 'Check both capacitor terminals and their complete connections in KiCad.' if cap else RESISTOR_GRAPH
+    expected = old['parts']
+    part = expected[ref]
     board_name = document.with_suffix('.kicad_pcb').name
     require(board_name in files, _CHANGE_PCB)
     board = fields._tree(files[board_name], 'saved PCB', 'kicad_pcb')
     differences, fps = transfer.census(board, expected)
     require(not any(v for k, v in differences.items() if k != 'retained_labels'), _CHANGE_PCB)
     pads = {sexpr.unquote(p[1]): p for p in sexpr.children(fps[ref], 'pad')}
-    links = [part['pads'][i]['net'] for i in ('1','2')]
-    require(all(links) and links[0] != links[1] and all(
-        len(net) <= 80 and net.isprintable() and len([1 for other in expected.values()
-            for pin in other['pads'].values() if pin['net'] == net]) > 1 for net in links), graph)
     reading = transfer.compare_selected_pad(board, new['parts'], object_id(pads['1']), links[0])
     reading.update(schema='copperpath.pad-schematic/1', errors=0, warnings=0, exclusions=0, disabled_erc=disabled)
     transfer.qualify_passive_value(reading, board, new['parts'], {**files, document.name:candidate}, board_name)
@@ -1256,39 +1274,119 @@ def _revision_pair(old, new, plan, files, document, candidate):
                          "Check the value separately on the PCB after saving.\n\n" + findings['details']))
 
 
+def _range_revision(before, candidate, plan, question, current):
+    """Recompute on both independent KiCad exports. Never trust the earlier answer."""
+    from .. import passive_tolerance as rc
+    verified_rows = []
+
+    def observe(raw, sheet, netlist, erc):
+        observed = _revision_observation(raw, sheet, netlist, erc)
+        request = question
+        if verified_rows:
+            require(len(verified_rows) == 1 and raw == candidate, READING_CHANGED)
+            # Run the inverse trial to confirm both the new drawing and
+            # the original value under the exact same operating conditions.
+            request = dict(question, options=((plan['old'], question['tolerances_ppm'].resistor_ppm),))
+        else:
+            require(raw == before, READING_CHANGED)
+        pair, _ = rc.compare_drawing(sheet, raw, netlist, erc, **request, current=current,
+                                     verified=dict(sheet=sha(raw), netlist=sha(netlist), erc=sha(erc)))
+        if not verified_rows:
+            choice = rc.reviewable_option(pair, question)
+            require(choice and choice[0] == plan['new'],
+                    'Review the alternatives again. Exactly one new value must meet both limits across the ranges.')
+            verified_rows.append((pair[0], choice[1]))
+        else:
+            require(tuple(reversed(pair)) == verified_rows[0],
+                    'The new circuit response differs from the preview. No change was applied.')
+            verified_rows.append(pair)
+        return observed
+
+    def verify(old, new):
+        links, disabled, finding = _verify_terminals(old, new, plan)
+        require(len(verified_rows) == 2, READING_CHANGED)
+        result = verified_rows[1][0]
+        stop = question['tolerances_ppm']
+        n = rc._number
+        from fractions import Fraction
+        conditions = (f"Source {n(question['source'])} Ω · load {n(question['load'])} Ω · "
+                      f"R ±{n(Fraction(stop.resistor_ppm, 10000))}% · C ±{n(Fraction(stop.capacitor_ppm, 10000))}%")
+        sample = (f"{n(question['minimum_hz'])} Hz ≥ {n(question['minimum'])} · "
+                  f"{n(question['maximum_hz'])} Hz ≤ {n(question['maximum'])} V/V")
+        return dict(before_layout=True,
+                    summary=(f"{plan['reference']} · {plan['old']} → {plan['new']}\n{sample}\n{conditions}\n"
+                             f"Both ideal samples meet the limits. {len(disabled)} ERC checks disabled."),
+                    details='\n'.join((
+                        'Unchanged connections · pin 1 ' + links[0] + ' · pin 2 ' + links[1],
+                        'Signal, output, return · ' + ' / '.join('.'.join(question[k]) for k in ('drive','output','common')),
+                        f"At {n(question['minimum_hz'])} Hz · {rc._range_text(result.floor.squared_range)}",
+                        f"At {n(question['maximum_hz'])} Hz · {rc._range_text(result.ceiling.squared_range)}",
+                        'Same footprint · ' + new['parts'][plan['reference']]['library'],
+                        'Gain relative to the unloaded source. Check behavior outside these samples, drift and ratings separately.',
+                        finding['details'])))
+
+    return observe, verify
+
+
 def check_passive_change(job, config, document, cli, lane):
     """Return evidence for a single explicit nominal change. No schematic or PCB write authority."""
     job, document = _sheet_job(job, document, INPUTS - {'proposed.kicad_sch'})
     source_files, files, pins, board, request_raw, request, before = _sheet_inputs(job, document, config)
     ctx = request['context']
-    require(board and set(request) == {'schema','request','context'}
+    before_layout = 'range_question' in ctx
+    require((board is None and before_layout or board and not before_layout)
+            and set(request) == {'schema','request','context'}
             and request['schema'] == 'copperpath.editor-request/1' and ctx.get('operation') in (RESISTOR_CHANGE, CAPACITOR_CHANGE)
             and ctx.get('document') == str(document) and ctx.get('project') == document.stem
             and re.fullmatch(re.escape(str(document)) + r'@[1-9][0-9]{0,19}', str(ctx.get('instance')))
             and ctx.get('revision_sha256') == sha(before) and ctx.get('saved_sha256') == pins,
             'Select the part on the current root sheet of a saved PCB project.')
-    candidate, plan = _passive_revision(before, document, request['request'], ctx['selection'], ctx['operation'])
+    exercise = None
+    if before_layout:
+        from .. import passive_tolerance as rc
+        require(ctx['operation'] == RESISTOR_CHANGE and not config.get('sheet_reading_only')
+                and not first_board_issue(document, files), _CHANGE_PCB)
+        exercise = rc.comparison_request(ctx['range_question'])
+        require(exercise is not None, 'Start with a comparison of effective resistor and capacitor limits.')
+    candidate, plan = _passive_revision(before, document, request['request'], ctx['selection'], ctx['operation'],
+                                       exercise=exercise)
     require(ctx['selected_ids'] == [plan['symbol_uuid']] and ctx['sheet_uuid'] == plan['selection'].split('@')[0]
             and object_id(fields._tree(files[document.name], 'saved sheet', 'kicad_sch')) == ctx['sheet_uuid'],
             'The selected part or sheet changed. Check the current selection before continuing.')
 
     def current():
         require(not os.path.lexists(job/'cancel'), 'The value check was cancelled.')
+        if before_layout:
+            require(not first_board_issue(document, files), _CHANGE_PCB)
         require(source_files() == files and provenance.read_bytes(job/'snapshot.kicad_sch', worker.SHEET_LIMIT) == before
                 and provenance.read_bytes(job/'request.json', 32*1024) == request_raw,
                 'The captured design or the request changed. Review the new value again.')
+        return True
 
     with resources.review_lane(job, lane, lambda: resources.measure(job.parents[1])):
         current()
         tools = worker.signed_tools(cli)
         support = cli.parents[1]/'SharedSupport'
-        tables, paths, libraries = pcb_label_validation._resource_files(support, board, before, document.stem)
-        resources_used = {**libraries, **{'template/'+name:sha(raw) for name,raw in tables.items()}}
+        if before_layout:
+            from . import footprint_transfer
+            _, models, power = footprint_transfer.sheet_parts(before, document)
+            packages = {ref:part['footprint'] for ref,part in models.items()}
+            resources_used, paths = {}, {}
+            stock = existing_library_review(support, packages, models, library_pins=resources_used)
+            require(not power and all(packages.values()) and not any(stock.values()),
+                    'Verify the stock parts and footprint assignments before starting the layout.')
+            observe, review = _range_revision(before, candidate, plan, exercise, current)
+        else:
+            tables, paths, libraries = pcb_label_validation._resource_files(support, board, before, document.stem)
+            resources_used = {**libraries, **{'template/'+name:sha(raw) for name,raw in tables.items()}}
+            observe = _revision_observation
+            def review(old, new):
+                return _revision_pair(old, new, plan, files, document, candidate)
         findings = {}
         def verify(old, new):
-            findings.update(_revision_pair(old, new, plan, files, document, candidate))
+            findings.update(review(old, new))
         native = worker._native(job/'native', files, before, candidate, current, cli=cli, installed_profile=True,
-                                sheet_name=document.name, observe=_revision_observation, verify_pair=verify)
+                                sheet_name=document.name, observe=observe, verify_pair=verify)
         payload = worker._json(dict(schema=1, status='checked', request=request, request_sha256=sha(request_raw),
                     candidate=candidate.decode(), snapshot_sha256=sha(before), checked_before_sha256=sha(before),
                     checked_candidate_sha256=sha(candidate), plan=plan, findings=findings, native=native,

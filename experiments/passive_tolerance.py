@@ -394,6 +394,33 @@ class GainOption:
         return 'enclosed' if states == ('enclosed', 'enclosed') else 'inconclusive'
 
 
+def bench_terms(tree, source, load):
+    """Recognize complete passive exercise notes, never free-form permissions.
+
+    A descriptive caption conveys no topology. The actual network is still
+    derived from the exported pins. All three operating lines must agree.
+    """
+    from autorouter import sexpr as sx
+    if any(sx.children(tree, tag) for tag in ('table', 'image', 'text_box', 'title_block')):
+        return False
+    notes = [' '.join(sx.unquote(t[1]).split()) for t in sx.children(tree, 'text')]
+    if not notes:
+        return True
+    if len(notes) != 3 or 'Ideal components only / Confirm tolerance and ratings before use' not in notes:
+        return False
+    if not any(re.fullmatch(r'(LOW-PASS|HIGH-PASS|BAND-PASS|NOTCH|BAND-STOP|TWIN-T) / Passive signal filter', n)
+               for n in notes):
+        return False
+    resistance = r'([0-9]{1,9}(?:[.][0-9]{1,6})?) (k?)ohm'
+    for line in notes:
+        terms = re.fullmatch(f'Bench exercise / {resistance} source / {resistance} load', line)
+        if terms:
+            a, ka, b, kb = terms.groups()
+            return (Fraction(a)*(1000 if ka else 1) == source and
+                    Fraction(b)*(1000 if kb else 1) == load)
+    return False
+
+
 def compare_drawing(sheet, drawing, netlist, raw_erc, *, verified, reference, options,
                     drive, output, common, source, load, tolerances_ppm,
                     minimum_hz, minimum, maximum_hz, maximum, current):
@@ -441,7 +468,9 @@ def compare_drawing(sheet, drawing, netlist, raw_erc, *, verified, reference, op
     question = ('gain', *ports, minimum_hz, source, load, target)
     note = ()
     try:
-        written = filtered_sheet.trial_limits(sheet, netlist, closure, question)
+        written = (None if bench_terms(closure[0][sheet.name], source, load)
+                   and review.sx.children(closure[0][sheet.name], 'text')
+                   else filtered_sheet.trial_limits(sheet, netlist, closure, question))
     except ValueError as error:
         note = (str(error),)
         written = None
@@ -650,13 +679,26 @@ def _assembly_card(sheet, drawing, netlist, raw_erc, tolerances, *, source, revi
                 joined=False, rows=lines)
 
 
+def reviewable_option(rows, request):
+    """One unambiguous repair, never the cheapest or first passing alternative."""
+    if (len(rows) != 1 + len(request['options']) or not rows or rows[0].kind != 'R'
+            or rows[0].samples != 'miss' or rows[0].holds):
+        return None
+    choices = [(marking, trial) for (marking, _), trial in zip(request['options'], rows[1:])
+               if trial.samples == 'enclosed' and not trial.holds]
+    if len(choices) == 1:
+        return choices[0]
+
+
 def comparison_groups(sheet, drawing, netlist, raw_erc, *, assembly=None, catalog=(), layout=None,
-                      pane=None, **request):
+                      pane=None, reviewable=None, **request):
     """Read-only review in the schematic pane's group format. No pending command."""
     ranges = request['tolerances_ppm']
     if isinstance(ranges, _EffectiveRanges) and assembly is not None:
         raise ValueError('Provide part-by-part effective tolerances for the assembly review.')
     rows, ignored = compare_drawing(sheet, drawing, netlist, raw_erc, **request)
+    if reviewable is not None and (option := reviewable_option(rows, request)):
+        reviewable.append(option[0])
     # The sample result and the remaining holds must stay on the same card.
     def group(title, note, lines):
         return dict(title=title, note=note, joined=False, rows=lines)

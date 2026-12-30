@@ -8,12 +8,41 @@ from fractions import Fraction as F
 from experiments.passive_tolerance import (
     CatalogPart, GainOption, _catalog_rows, _drift_budget,
     _assembly_card, _assembly_rows, _named_rc, _range_text, compare_drawing, comparison_groups,
-    comparison_request, diagnose_gain, drawing_gain, squared_bounds,
+    bench_terms, comparison_request, diagnose_gain, drawing_gain, reviewable_option, squared_bounds,
 )
 from experiments.native_editor_v1.component_review import _ac_ratio
 
 
 class PassiveBounds(unittest.TestCase):
+    def test_exercise_terms_are_exact_and_never_interpret_free_form_constraints(self):
+        from autorouter import sexpr
+        body = ('(text "LOW-PASS / Passive signal filter") '
+                '(text "Bench exercise / 0.075 kohm source / 82 kohm load") '
+                '(text "Ideal components only / Confirm tolerance and ratings before use")')
+        def accepts(text, source=75, load=82000):
+            return bench_terms(sexpr.parse('(kicad_sch '+text+')'), source, load)
+        self.assertTrue(accepts(body))
+        self.assertTrue(accepts(''))
+        self.assertFalse(accepts(body, load=82001))
+        self.assertFalse(accepts(body, source=1))
+        self.assertFalse(accepts(body.replace('0.075', '0.075 or 0.085')))
+        for note in ('(text "Do not change R1")', '(text_box "Never edit")', '(title_block)', '(table)'):
+            self.assertFalse(accepts(body+note))
+
+    def test_value_preview_needs_one_clear_winner_and_a_proven_problem(self):
+        from experiments.passive_tolerance import GainScreen
+        passed = GainScreen('enclosed', (F(0),F(1)))
+        missed = GainScreen('miss', (F(1),F(2)))
+        unresolved = GainScreen('inconclusive', (F(1),F(2)))
+        a = GainOption('R7','R',8200,1000,passed,missed,())
+        b = replace(a, value=5600, ceiling=passed)
+        c = replace(a, value=6800)
+        q = dict(options=(('5k6',1000),('6k8',1000)))
+        self.assertEqual(reviewable_option((a,b,c), q), ('5k6',b))
+        for rows in ((a,b), (a,b,replace(c,ceiling=passed)), (replace(a,ceiling=unresolved),b,c),
+                     (a,replace(b,holds=('Unverified limit',)),c), (b,a,c), (a,replace(b,ceiling=unresolved),c)):
+            self.assertIsNone(reviewable_option(rows,q))
+
     def test_editor_shortlist_retains_every_requirement_except_revised_load(self):
         # The pane normalizes the request and replaces just the last load on
         # “What if the load is 50 kohm?”. Verify its complete worker input.

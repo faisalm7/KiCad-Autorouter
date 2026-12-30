@@ -103,6 +103,20 @@ struct PCB_CAPTURE
                         const std::function<bool()>& )> saveSurface{};
 };
 
+// Carry exactly the current comparison into the check and the transaction.
+// The editor request, selection and saved identities are freshly captured.
+inline std::string ValueRequest( const PCB_CAPTURE& state, const std::string& question )
+{
+    if( question.empty() ) return state.structuredRequest;
+    auto request = nlohmann::json::parse( state.structuredRequest );
+    auto& context = request.at( "context" );
+    if( context.at( "operation" ) != "schematic.resistor.value" || context.contains( "range_question" )
+        || context.at( "saved_sha256" ).contains( context.at( "project" ).get<std::string>() + ".kicad_pcb" ) )
+        throw std::runtime_error( "Compare the current schematic before starting its PCB." );
+    context["range_question"] = question;
+    return request.dump();
+}
+
 struct SELECTED_GAP_WITNESS
 {
     std::array<std::string, 2> endpoints;
@@ -2794,6 +2808,8 @@ private:
             else if( ( action == CONVERSATION_VIEW::APPLY_PCB_VALUE || action == CONVERSATION_VIEW::CANCEL_PCB_VALUE )
                      && id == m_valueReadyTurn && !m_projectFootprints && !m_planVisible && !m_inPadProperties )
                 DecideValueReview( id, action == CONVERSATION_VIEW::APPLY_PCB_VALUE );
+            else if( action == CONVERSATION_VIEW::PREVIEW_RANGE )
+                PreviewRange( id );
             else if( action == CONVERSATION_VIEW::TRACE_PIN )
                 TraceSheetPin( id );
             else if( ( action == CONVERSATION_VIEW::LOCATE_PIN || action == CONVERSATION_VIEW::CHOOSE_PIN )
@@ -2968,6 +2984,8 @@ private:
     {
         if( !aState.structuredRequest.empty() )
         {
+            if( m_rangeTurn && m_rangeTurn == m_turn && IsPassiveChange( aState.revision.request ) )
+                return ValueRequest( aState, m_rangeQuestion );
             if( m_trackEffectTurn && m_trackEffectTurn == m_turn && aState.revision.request == PCB_FABRICATION )
             {
                 auto request = nlohmann::json::parse( aState.structuredRequest );
@@ -3329,13 +3347,16 @@ private:
         }
         catch( const std::exception& ) {}
         const double scale = IsSchematic() ? 10000.0 : 1e6;
+        const bool preLayout = nominal && !nominal->rangeQuestion.empty();
         m_appliedMessage = ( route && route->combined ? CombinedRouteText( *route, m_beforeApply->revision.request ).applied + wxS( " " ) :
                 transfer ? wxString( wxS( "The checked footprint changes are on this PCB. " ) ) :
+                preLayout ? wxString::FromUTF8( nominal->reference + " now reads " + nominal->proposed + ". " ) :
                 nominal ? wxString::FromUTF8( nominal->reference + " now reads " + nominal->proposed + ". The PCB needs a separate value review. " ) :
                 circuit ? wxS( "The checked indicator is on this sheet. " ) : route ? wxString::Format( wxS( "Added the checked copper to %s. " ), m_target )
                 : wxString::Format( wxS( "%s moved to X %s, Y %s mm. " ), m_target,
                 Millimetres( move->to[0], scale ), Millimetres( move->to[1], scale ) ) )
                 + ( route && route->combined && route->remainingOpens ? wxS( "Save a working copy to keep these changes." ) :
+                    preLayout ? wxS( "Use Undo or Redo to compare. Save this working sheet before reopening it to start a PCB." ) :
                     nominal ? wxS( "Verify Undo or Redo before saving. Use KiCad Save in this working copy, then reopen the project to compare its PCB." ) :
                     circuit && m_circuitSave ? wxS( "Save a project copy to keep this checked sheet with its original project settings." )
                     : m_save ? wxS( "Save a project copy to keep your changes." )
@@ -4185,9 +4206,51 @@ private:
         Begin( {}, &*choice, recovery ? recovery->sheet : std::string() );
     }
 
+    void PreviewRange( CONVERSATION_VIEW::ID id )
+    {
+        if( !id || id != m_electricalTurn || id != m_turn || !IsSchematic() || !m_circuitApply
+            || m_pid || m_planVisible || m_shownSheetPin || !m_thread->IsLatest( id ) ) return;
+        if( !m_request->IsEmpty() )
+        {
+            ShowEntryNotice( wxS( "Send or clear the draft first. No value has changed." ) );
+            return;
+        }
+        try
+        {
+            if( m_peerReceipts.size() != 1 || m_lastSheet.is_null() || m_peerLocations.size() != 2
+                || !m_sheetQuestion.starts_with( "Check sheet gain " ) )
+                throw std::runtime_error( "missing comparison" );
+            const auto [job, hash] = m_peerReceipts.front();
+            const auto result = PinnedPadReceipt( job, hash, 2 * 1024 * 1024 );
+            VerifyPadReports( job / "native", result );
+            const auto& review = result.at( "sheet_review" );
+            const auto marking = review.at( "trial_marking" ).get<std::string>();
+            const auto fresh = m_capture( SHEET_CHECK );
+            if( !fresh || !fresh->refusal.empty() || !fresh->selectedSheetSymbol || !ResistorMarking( marking )
+                || AssistantIdentity( fresh->revision, "schematic.electrical.inspect", "" ) != m_lastSheet
+                || SheetPinLocations( review ) != m_peerLocations || id != m_electricalTurn )
+                throw std::runtime_error( "comparison changed" );
+            const auto part = m_capture( "Inspect selected resistor context" );
+            if( !part || !part->refusal.empty() || part->schematicInspectionOnly || part->selectedResistor.empty()
+                || part->selectedResistor != m_peerLocations.front().reference
+                || part->revision.selection != fresh->revision.selection || part->revision.saved != fresh->revision.saved
+                || part->revision.document != fresh->revision.document || part->sourceNotices != fresh->sourceNotices
+                || !ResistorMarking( part->resistorMarking ) || marking.size() > part->resistorMarking.size() )
+                throw std::runtime_error( "wrong selected component" );
+            const auto change = "Change " + part->selectedResistor + " from " + part->resistorMarking + " to " + marking;
+            const auto question = m_sheetQuestion.substr( std::string( "Check sheet " ).size() );
+            Begin( wxString::FromUTF8( "Preview " + part->selectedResistor + " at " + marking ),
+                   nullptr, IndicatorSourceHash( *part ), change, nullptr, false, false, question );
+        }
+        catch( const std::exception& )
+        {
+            ShowEntryNotice( wxS( "Select the resistor body and repeat the full comparison. Use a marking that fits its label." ) );
+        }
+    }
+
     void Begin( wxString typed = {}, const INDICATOR_INPUTS* form = nullptr, std::string expectedSheet = {},
                 const std::string& canonical = {}, const PCB_CAPTURE* routingScope = nullptr,
-                bool continueLayout = false, bool trackEffects = false )
+                bool continueLayout = false, bool trackEffects = false, std::string rangeQuestion = {} )
     {
         if( !IsEnabled() || !m_enabled || m_pid )
             return;
@@ -4212,6 +4275,8 @@ private:
         RetirePadReading();
         m_turn = m_thread->Append( tooLong ? m_displayRequest.Left( 128 ) + wxS( "…" ) : m_displayRequest, m_context );
         m_trackEffectTurn = trackEffects ? m_turn : 0;
+        m_rangeQuestion = std::move( rangeQuestion );
+        m_rangeTurn = m_rangeQuestion.empty() ? 0 : m_turn;
         m_afterPlacement = continueLayout ? m_turn : 0;
         if( !fromMessage && !form )
             m_controlTurn = m_turn;
@@ -4447,6 +4512,7 @@ private:
                 : m_phase == "prepare" ? wxS( "Inspecting the current design and its available tools." )
                 : m_trackEffectTurn && m_trackEffectTurn == m_jobTurn
                 ? wxS( "Checking the open PCB and saved schematic before modelling the copper. No files will be delivered." )
+                : m_rangeTurn && m_rangeTurn == m_jobTurn ? wxS( "Checking both values, pin connections and gain limits on the original and proposed sheets." )
                 : IsPassiveChange( m_command ) ? wxS( "Checking both values, pin connections and saved PCB links with KiCad." )
                 : wxS( "The local checker is preparing a private copy." );
         m_thread->Reply( m_jobTurn, wxS( "Checking" ), WithIntent( m_progress ), m_intentDetails );
@@ -4767,8 +4833,10 @@ private:
                 PASSIVE_CHANGE change{ plan.at( "selection" ), plan.at( "reference" ), plan.at( "symbol_uuid" ),
                         plan.at( "old" ), plan.at( "new" ), value.at( "snapshot_sha256" ),
                         value.at( "checked_candidate_sha256" ), worker.substr( 8 ),
-                        findings.value( "checked_divider", false ) };
-                if( !m_circuitApply || fresh->schematicInspectionOnly || fresh->selectedResistor != change.reference
+                        findings.value( "checked_divider", false ), m_rangeTurn == m_turn ? m_rangeQuestion : "" };
+                const bool preLayout = !change.rangeQuestion.empty();
+                if( findings.value( "before_layout", false ) != preLayout
+                    || !m_circuitApply || fresh->schematicInspectionOnly || fresh->selectedResistor != change.reference
                     || value.at( "request" ).at( "context" ).at( "operation" ) !=
                        ( IsCapacitorChange( m_command ) ? "schematic.capacitor.value" : "schematic.resistor.value" )
                     || value.at( "request" ).at( "context" ).at( "selected_ids" ) != nlohmann::json::array( { change.symbol } )
@@ -4780,6 +4848,7 @@ private:
                 m_details = details;
                 m_thread->SetApplyLabel( m_turn, wxS( "Apply value" ) );
                 m_thread->Reply( m_turn, wxString::FromUTF8( findings.at( "summary" ).get<std::string>() ),
+                        preLayout ? wxS( "KiCad verified unchanged pins and nets. Only the sheet value will change. Verify the part and ratings separately." ) :
                         wxS( "KiCad verified the same pins and nets. Check the rating and circuit behavior. "
                              "This changes the schematic only. The PCB will still show the old value." ), details,
                         CONVERSATION_VIEW::APPLY | CONVERSATION_VIEW::DISCARD | CONVERSATION_VIEW::REVISE );
@@ -6520,7 +6589,7 @@ private:
                 throw std::runtime_error( "the electrical review no longer matches the sheet" );
             const auto& review = value.at( "sheet_review" );
             const auto trace = SheetTraceChoices( review, m_sheetQuestion );
-            if( review.size() != 2u + review.count( "locations" ) + review.count( "pin_choices" )
+            if( review.size() != 2u + review.count( "locations" ) + review.count( "pin_choices" ) + review.count( "trial_marking" )
                 || review.at( "summary" ).get_ref<const std::string&>().empty()
                 || review.at( "details" ).get_ref<const std::string&>().empty() )
                 throw std::runtime_error( "incomplete electrical report" );
@@ -6562,6 +6631,23 @@ private:
             const bool sizing = gain && ( m_sheetQuestion.find( " size " ) != std::string::npos
                                           || m_sheetQuestion.find( " estimate " ) != std::string::npos );
             const bool choosing = gain && m_sheetQuestion.find( " choose " ) != std::string::npos;
+            wxString rangeHint;
+            if( choosing && show && review.contains( "trial_marking" ) && m_peerLocations.size() == 2
+                && m_circuitApply && ResistorMarking( review.at( "trial_marking" ).get<std::string>() ) )
+            {
+                const auto& pin = m_peerLocations.front();
+                const auto& part = pin.reference;
+                if( fresh.selectedSheetSymbol && fresh.revision.selection.ends_with(
+                        "@" + Sha256Hex( nlohmann::json::array( { pin.symbolUuid } ).dump() ) ) )
+                {
+                    actions |= CONVERSATION_VIEW::PREVIEW_RANGE;
+                    rangeHint = wxS( "\nPreview " ) + wxString::FromUTF8( part + " at " + review.at( "trial_marking" ).get<std::string>() )
+                              + wxS( " before applying." );
+                }
+                else
+                    rangeHint = wxS( "\nTo preview a change, select the " ) + wxString::FromUTF8( part )
+                              + wxS( " body and repeat this comparison." );
+            }
             const auto title = choosing ? wxS( "Compare part values · open sheet" )
                     : sizing ? wxS( "Cutoff estimate · open sheet" )
                     : m_sheetQuestion.starts_with( "Check sheet dc power " ) ? wxS( "DC power · open sheet" )
@@ -6570,7 +6656,7 @@ private:
                     : m_sheetQuestion.ends_with( ".supplies" ) ? wxS( "Power inputs · open sheet" )
                     : actions && overview ? wxS( "Check these pins · open sheet" )
                     : actions ? wxS( "Pin connections · open sheet" ) : wxS( "Electrical check · open sheet" );
-            m_thread->Reply( m_turn, title, wxString::FromUTF8( review.at( "summary" ).get<std::string>() ),
+            m_thread->Reply( m_turn, title, wxString::FromUTF8( review.at( "summary" ).get<std::string>() ) + rangeHint,
                              wxString::FromUTF8( review.at( "details" ).get<std::string>() ), actions );
             UpdateComposer();
             return;
@@ -7332,6 +7418,8 @@ private:
     std::string         m_fabricationHash;
     CONVERSATION_VIEW::ID m_heldFabricationTurn = 0;
     CONVERSATION_VIEW::ID m_trackEffectTurn = 0;
+    CONVERSATION_VIEW::ID m_rangeTurn = 0;
+    std::string m_rangeQuestion;
     std::optional<FABRICATION_VIEWER::PACKAGE> m_savedFabrication;
     CONVERSATION_VIEW::ID m_savedFabricationTurn = 0, m_viewerTurn = 0;
     wxProcess*          m_viewerProcess = nullptr;

@@ -1099,13 +1099,16 @@ inline APPLY_RESULT ApplySchematicCircuitEdit( SCH_EDIT_FRAME& frame, const EDIT
     const auto* change = std::get_if<PASSIVE_CHANGE>( &edit );
     if( !change || !change->Matches( captured.revision ) || change->reference != captured.selectedResistor
         || captured.schematicInspectionOnly || checked.before != captured.revision.live
-        || checked.request != captured.structuredRequest || checked.after.empty()
+        || checked.after.empty()
         || !DigestMatches( checked.after, change->candidateHash ) )
         return APPLY_RESULT::REFUSED;
     try
     {
+        if( checked.request != ValueRequest( captured, change->rangeQuestion ) )
+            return APPLY_RESULT::REFUSED;
         const auto now = CaptureSchematicIndicator( frame, captured.revision.request );
-        if( !now || now->revision != captured.revision || now->structuredRequest != checked.request
+        if( !now || now->revision != captured.revision || now->structuredRequest != captured.structuredRequest
+            || ValueRequest( *now, change->rangeQuestion ) != checked.request
             || now->sourceNotices != captured.sourceNotices || now->selectedResistor != change->reference )
             return APPLY_RESULT::REFUSED;
         const auto root = Root( frame );

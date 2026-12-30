@@ -1935,11 +1935,15 @@ struct PASSIVE_CHANGE
 {
     std::string selection, reference, symbol, previous, proposed, sourceHash, candidateHash, resultHash;
     bool checkedDivider = false;
+    std::string rangeQuestion{};
 
     bool Matches( const REVISION& state ) const
     {
         const auto& text = state.request;
         const bool cap = IsCapacitorChange( text );
+        if( !rangeQuestion.empty() && ( cap || checkedDivider || rangeQuestion.size() > 128
+            || !rangeQuestion.starts_with( "gain " ) || rangeQuestion.find( " choose " ) == std::string::npos ) )
+            return false;
         return IsPassiveChange( text ) && reference.size() >= 2 && reference.size() <= 7
             && reference.front() == ( cap ? 'C' : 'R' ) && reference[1] != '0'
             && reference.find_first_not_of( "0123456789", 1 ) == reference.npos
