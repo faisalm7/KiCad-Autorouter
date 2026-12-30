@@ -1,5 +1,7 @@
 # Requirements and release gates
 
+[Revision handoff](evidence/native-tonetrap-output-001.json) · Compare the saved board, netlist, bill and positions against the revised sheet. A matching package cannot excuse an old value. Include omitted through-hole parts and unresolved sourcing in the review. Keep electrical, assembly and physical limits separate.
+
 [Placement search](evidence/native-tonetrap-layout-001.json) · Label limited comparisons in the proposal. Check complete poses against every hard constraint and the full pad census before routing. Never present exhaustion as physical infeasibility or a low estimated span as a routed design.
 
 [Written limits](evidence/native-shortlist-review-001.json) · A comparison must keep failed limits and unverified notes visible even when both requested samples pass. If effective tolerances change, identify which written checks no longer apply. A limit just outside the allowed range must survive display and analysis without rounding into acceptance.

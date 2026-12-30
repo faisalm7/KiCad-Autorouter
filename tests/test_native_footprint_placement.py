@@ -686,6 +686,26 @@ class GroupSearchTests(unittest.TestCase):
         self.assertFalse(placement._broad_first_grid('ABCDE',[domains[0][:2]]*5,shared))
         self.assertFalse(placement._broad_first_grid('ABCDE',[domains[0]]*5,shared[:1]))
 
+    def test_lost_prefixes_can_only_spend_the_original_remaining_work(self):
+        from unittest.mock import patch
+        def at(x, radius=1):
+            return placement._Placed((x,0,0), (x-radius,-1,x+radius,1), {'1':(x,0),'2':(x+1,0)})
+        domains = [[at(x) for x in (*range(48),*range(300,352))], [at(x,100) for x in range(100)]]
+        domains += [[at(x) for x in range(k,k+100)] for k in (500,700,900)]
+        nets = [[('A','1'),('B','1')], [('B','2'),('C','1'),('D','1'),('E','1')],
+                [('C','2'),('J','1')], [('D','2'),('J','2')]]
+        self.assertTrue(placement._broad_first_grid('ABCDE',domains,nets))
+        args = ('ABCDE', domains, {'J':at(-300)}, [], 0, nets, 3)
+        self.assertEqual(placement._joint_choices(*args,sampled=True), [])
+        expected = placement._joint_choices(*args)
+        self.assertEqual([key[0] for key,_ in expected], [2802,2803,2803])
+        self.assertEqual(placement._joint_choices(*args,sampled=True,recover_empty=True), expected)
+        # Enough for exact search alone, insufficient after the lost prefixes.
+        with patch.object(placement,'SEARCH_BUDGET',73000):
+            self.assertEqual(placement._joint_choices(*args), expected)
+            with self.assertRaisesRegex(ValueError,'Narrow'):
+                placement._joint_choices(*args,sampled=True,recover_empty=True)
+
     def test_broad_first_layout_uses_bounded_search_even_with_few_packages(self):
         from itertools import combinations
         from unittest.mock import patch

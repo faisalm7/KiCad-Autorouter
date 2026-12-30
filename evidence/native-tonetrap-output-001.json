@@ -1,0 +1,116 @@
+{
+  "disabled": {
+    "pcb": [
+      "track_not_centered_on_via",
+      "tuning_profile_track_geometries"
+    ],
+    "schematic": [
+      "single_global_label",
+      "four_way_junction",
+      "simulation_model_issue",
+      "footprint_filter"
+    ]
+  },
+  "frozen": "887f136d16100d4b16e81a8840dc849603fe3244dde522b4643f2b5d59277776",
+  "gap": "All six passive effective tolerances are assumptions. All eight sourcing identities unresolved. Stock plotting shows long front return path. No assertion of impedance, loaded frequency band, pickup centres, layout optimality or buildability.",
+  "measurements": "Worker times exclude setup, file checks, refused placement and test control. Child CPU and peak samples are for recorded subprocesses only. No human corrections measured.",
+  "output_seconds": 6.677620917034801,
+  "outputs": {
+    "BOM.csv": "06710d0c90db4482af4c863b58a26a5cc3c6138a3bcf3de4a947d9876d4f0293",
+    "DRC.json": "fb97820f63b3a73110c08636a7c924bf406b88ba9b1337b747015c4c4699f972",
+    "ERC.json": "31cd9e4dbea8002783e34ac3f0fefaedb4e3bf744c385f95e351b15f3b584a66",
+    "Review.txt": "971adb2ab71c19d6e68f5391ba988213ecb9e118462d277fa18d44e95ee703ab",
+    "SMD-positions.csv": "2eddbcae4d3c85e8d52bf0e450bbd26a05dd9f5f1d736a649a99be0d473c2587",
+    "ToneTrap-B_Cu.gbr": "7ef8198b82850df335d799f50d4d40bcea139abf388359cf86884450e53db5fc",
+    "ToneTrap-B_Mask.gbr": "d3fa888b34a7eab1b67df37b202904bb453ba215774c151a802badc6b13f3654",
+    "ToneTrap-B_Paste.gbr": "c3c5a0972617c3f39020cc62de9bd8ed0c905c1324e9f3e5efe160ce4b8fb467",
+    "ToneTrap-B_Silkscreen.gbr": "49e9d3f0cbf419fc6e12c1fad0bf73b2d072528fabcd4c86d35aa3dd96b11065",
+    "ToneTrap-Edge_Cuts.gbr": "3767acd6fd07c99a5e0af2d56c0c27d5304bb144ccb906d6f4fbc99816754a9d",
+    "ToneTrap-F_Cu.gbr": "0c36224a45e9dc949f5c76d3ede644421c38d1dc39ba3bb785d8ff59364b4071",
+    "ToneTrap-F_Mask.gbr": "42d38a5cb879562931eb671bf2b2addb7e830626a5f9455458014d83c53ceb45",
+    "ToneTrap-F_Paste.gbr": "c01383e5bdfbe64d2f256385af0ad39aa6d2773e97914ccc8fb19ea6800bdf61",
+    "ToneTrap-F_Silkscreen.gbr": "1ef7539159d480df5bc0d15a1786481c693bb2ae9ec5892c2b3c8b2bf9424d64",
+    "ToneTrap-NPTH.drl": "5d8eea614b61531bd7065f279b96bbe9caa5a792e54a4b71e9c0ff5e66e3e424",
+    "ToneTrap-PTH.drl": "4b42aa7ccfeefeb711d27ab26a4bc8f4ebe3cbcf6efb7ed4435a444886c927d4",
+    "ToneTrap-job.gbrjob": "7ec8549da26168c7deda2f8c97880fcbbf4a038dd7b904f1dfc9caf180d4b126",
+    "Verification.json": "e2ceb39f59ebb5fcc4f502bc6e6e153ee4ff4606975986abc2234ab5335d4a4d"
+  },
+  "prior": "native-tonetrap-layout-001.json",
+  "project_sha256": {
+    "ToneTrap.kicad_pcb": "c321a307bd18c236f916b9a3d593b96f76d1080cfa750251021029db8bd3d318",
+    "ToneTrap.kicad_pro": "bd026ff9f221e166e41e74856794018350befcd16ad288ef26eac2d86e7f1519",
+    "ToneTrap.kicad_sch": "80c16aef0645d618d0e7fa2cc7b5b4e961aa6c40fb7ad96bf5cf424d6b24513e"
+  },
+  "rejected": [
+    "PCB footprint, value or on-board status differs for R3.",
+    "The project and parts list are from different reviews. Review outputs for the saved design.",
+    "Exported BOM reference, value, footprint or quantity differs from the schematic.",
+    "Position file differs for R3. Check its value, package, origin, rotation and side."
+  ],
+  "resource_samples": {
+    "layout": {
+      "child_cpu_seconds": 15.3575,
+      "drc_observations": {
+        "candidate": {
+          "exit_code": 5,
+          "schematic_parity": 0,
+          "unconnected_items": 11,
+          "violations": 0
+        },
+        "source": {
+          "exit_code": 5,
+          "schematic_parity": 8,
+          "unconnected_items": 0,
+          "violations": 1
+        }
+      },
+      "largest_sampled_child_group_rss_bytes": 1376436224,
+      "native_child_reports": 4
+    },
+    "outputs": {
+      "child_cpu_seconds": 11.3556,
+      "drc_observations": {
+        "source": {
+          "exit_code": 0,
+          "schematic_parity": 0,
+          "unconnected_items": 0,
+          "violations": 0
+        }
+      },
+      "largest_sampled_child_group_rss_bytes": 1133887488,
+      "native_child_reports": 7
+    },
+    "routing": {
+      "child_cpu_seconds": 14.9012,
+      "drc_observations": {
+        "candidate": {
+          "exit_code": 0,
+          "schematic_parity": 0,
+          "unconnected_items": 0,
+          "violations": 0
+        },
+        "source": {
+          "exit_code": 5,
+          "schematic_parity": 0,
+          "unconnected_items": 11,
+          "violations": 0
+        }
+      },
+      "largest_sampled_child_group_rss_bytes": 1598259200,
+      "native_child_reports": 4
+    }
+  },
+  "review": {
+    "bom": 8,
+    "copper": 56,
+    "drills": 4,
+    "edges": 4,
+    "positions": 6,
+    "sha": "c5b3931aa094785042312d3903d1ded07ba0fd1a82a52e0bfa895511382293a1",
+    "source": "629242ee9a8d415d318cae2cb8230b393448ed42",
+    "summary": "9 Gerber layers \u00b7 4 drill hits \u00b7 8 BOM parts. 0 PCB findings, 2 PCB checks disabled. Schematic: 0 errors \u00b7 0 warnings \u00b7 0 exclusions \u00b7 4 ERC checks disabled in project.\nSMD positions \u00b7 6 top, 0 bottom. Check rotation before assembly. 2 footprints omitted. See Details.\nCheck sourcing for 8 BOM parts before ordering."
+  },
+  "scope": "Local exercise, direct worker invocation with pinned KiCad 10.0.8 on a separate saved project. No editor interaction, model use, order, publication or physical validation.",
+  "source": "629242ee9a8d415d318cae2cb8230b393448ed42",
+  "verification": "Native assembly and pad registration followed by a separate check of all 56 plotted copper segments, edges, holes, 8 parts, 6 SMD origins, rotations and values. Through-hole J1 and J2 omitted from SMD positions as intended. Final board, project and sheet pins matched."
+}

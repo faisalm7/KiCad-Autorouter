@@ -917,7 +917,7 @@ def _coupled_placements(domains, baseline, distances, gap, project, fits, budget
 
 
 def _joint_choices(moving, options, baseline, distances, gap, nets, limit, *, sampled=False,
-                   pair_recovery=None, group_recovery=None):
+                   pair_recovery=None, group_recovery=None, recover_empty=False):
     """Use an admissible HPWL bound. Larger first boards retain a bounded frontier.
 
     Each free pad can range inside its own coordinate box. For each axis the
@@ -1023,8 +1023,16 @@ def _joint_choices(moving, options, baseline, distances, gap, nets, limit, *, sa
                         del placed[ref]
             frontier = nsmallest(width, expand(), key=lambda row: row[0])
             if not frontier:
-                return []
-        return frontier[:limit]
+                if not recover_empty:
+                    return []
+                # Cheap prefixes can all collide with a later package.
+                # Drop the dead prefix and let the original branch-and-bound
+                # explore all domains using only the work left in charge().
+                placed.clear()
+                placed.update(baseline)
+                break
+        else:
+            return frontier[:limit]
 
     def competitive(key):
         return len(best) < limit or key < best[-1][0]
@@ -1221,8 +1229,8 @@ def solve_placement(footprints, mechanics, *, board, limit=3):
     # until late in the search. Choose the bounded frontier *before* any
     # search, never as a retry on exhaustion. Keep direct and single-net
     # ranking, existing-board edits and off-grid distance recovery intact.
-    if not (sampled or existing or copper or distances):
-        sampled = _broad_first_grid(moving, options, active_nets)
+    broad = not (sampled or existing or copper or distances) and _broad_first_grid(moving, options, active_nets)
+    sampled = sampled or broad
 
     def recover_pair(budget):
         nonlocal group_search
@@ -1304,7 +1312,8 @@ def solve_placement(footprints, mechanics, *, board, limit=3):
                                    min(2048, remaining // units))
 
     best = _joint_choices(moving, options, baseline, distances, gap, active_nets, limit,
-                          sampled=sampled, pair_recovery=recover_pair, group_recovery=recover_group)
+                          sampled=sampled, pair_recovery=recover_pair, group_recovery=recover_group,
+                          recover_empty=broad)
     if not best:
         detail = ('\nReview the movement region, orientations and these pad-centre limits:\n'
                   + '\n'.join(_distance_label(*row) for row in distances)) if distances else ''

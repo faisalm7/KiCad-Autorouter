@@ -1,5 +1,7 @@
 # Current state
 
+[Checked filter outputs](evidence/native-tonetrap-output-001.json) · The revised 5.1 kΩ value reached the bill of materials and placement list. Readback checked all 56 plotted tracks, four edges, four holes and six surface-mount placements. The old value was rejected in each file. All eight sourcing identities remain unresolved. [Empty search recovery](evidence/native-placement-recovery-001.json) preserved the first layout on replay. No live editor claim.
+
 [Revised filter layout](evidence/native-tonetrap-layout-001.json) · The original placement exhausted its search budget. The corrected worker chose from a limited set up front and kept the original limits. Its first pose kept both connectors fixed and routed all 11 gaps in five nets. KiCad 10.0.8 reported no active violations or schematic differences. Two PCB and four electrical checks remain disabled. This was a worker exercise. The editor update is pending.
 
 [Parts list after a value change](evidence/native-parts-handoff-001.json) · The read-only research comparison now identifies the saved bill for the drawing. It refused an earlier PCB, an earlier bill and a changed project. Both actual FilterPractice revisions still need sourcing review. Their older archives contain no placement file.

@@ -1,0 +1,45 @@
+{
+  "before": "Yes. In an artificial five-domain control the old exact search completed and the limited frontier returned nothing.",
+  "correction": "If every partial arrangement is eliminated, discard the prefix and use remaining work for the original branch-and-bound search. No restart of the search counter. No rescue for an exhausted budget.",
+  "counterexample": {
+    "constructed": true,
+    "domain_sizes": [
+      100,
+      100,
+      100,
+      100,
+      100
+    ],
+    "exact_scores": [
+      2802,
+      2803,
+      2803
+    ],
+    "negative": "At 73000 work units the reference exact search alone finishes. After sampling the same cap holds the combined attempt. No partial ranking.",
+    "recovered_identical_poses": true
+  },
+  "limits": "Sampling can still miss a feasible arrangement or lose route quality. No proof of optimality, delivery or broad coverage.",
+  "prior": "native-tonetrap-layout-001.json",
+  "question": "Does discarding apparently poor early placements remove every legal arrangement before a later bulky component is considered?",
+  "scope": "First layouts with at most eight packages and at least five varying parts on multiple shared nets. New sampling branch only.",
+  "scope_sha256": "e3139f760a73e77e3a5906e4f024465e22ac4266f2bd915a4ff74253ea356097",
+  "unchanged": {
+    "evidence": "native-tonetrap-output-001.json",
+    "per_part_options": [
+      210,
+      210,
+      210,
+      210,
+      210,
+      210
+    ],
+    "qualification": "Recomputed the first placement using the retained stock library inputs and original restrictions. Identical poses, pad positions, envelopes, span and count of alternatives. No new native run or editor action.",
+    "seconds": 0.5647279169643298,
+    "summary_sha256": "fb4df51b7a50459f5d36d5919cf7f84c500d7c83dbf9c239afba7f1f0d575ce8"
+  },
+  "verification": "tests.test_native_footprint_placement and tests.test_native_footprint_transfer using application Python and checkout code.",
+  "workers": {
+    "footprint_placement": "859f3f6c932fe6111050862d4b6c783d7db54742ad082e51de328d9920f9c560",
+    "footprint_transfer": "be2f70967038965447717063f2a553fd421c70e270412dbe505a78cd3faf6852"
+  }
+}
