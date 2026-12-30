@@ -1,5 +1,7 @@
 # Requirements and release gates
 
+**Bounded alternatives and pin continuity** · [Installed readback](evidence/native-pin-continuity-001.json) on the owned DC example. Up to two proposed tolerance changes, with a 4,096 additional corner budget. The selected pin is a draft on eligible paired designs. A fresh board check remains required. Separate controls reject a substituted conversation and malformed addresses. No procurement, general substitution or routed hardware qualification.
+
 **Electrical effect of routing** · [Installed readback](evidence/native-copper-sense-001.json) with unchanged rules and all 51 original segments. Only explicit sheet resistance, single-face track trees, an open differential probe and marked independent tolerances. Missing and mismatched projects refused by worker controls. No prediction of precision across temperature or real PCB manufacture.
 
 **First-board handoff** · [Installed check](evidence/native-loaded-bridge-001.json) from the differential conversation. Seven stock parts and all fourteen pin assignments preserved on a previously used synthetic design. Original simple rectangular mechanical exercise, no new licensed coverage. No measured board accuracy, automatic substitution or assembly sign-off.

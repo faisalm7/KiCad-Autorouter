@@ -1,0 +1,116 @@
+{
+  "across_editors": {
+    "draft": "Compare pad R21.1",
+    "history_count": 3,
+    "no_automatic_jobs": true,
+    "received": "56605242020e56fc2358b55cbdb7a283c57e6f6bf85eef0dc63cb48e90bccf51",
+    "session_sha": "4a8447ba4cdbc2e01bbe8b210c33e98e95d1ecb7adb8911bbeb88188d71bc00f",
+    "time": 1798671477.619231
+  },
+  "actions_after_open": [
+    "View \u2192 Zoom to All Objects",
+    "Enter request or refine setting",
+    "Send",
+    "Enter request or refine setting",
+    "Send",
+    "Enter request or refine setting",
+    "Send",
+    "Show findings",
+    "Hide findings",
+    "Show a pin\u2026",
+    "R21 pin 1",
+    "Open PCB",
+    "View \u2192 Zoom to All Objects",
+    "Send",
+    "Net details"
+  ],
+  "automation": "Exact-window test using normal controls. Includes qualification and screenshot pauses. A nonmodal macOS tooltip stopped the test helper before pressing Send. Verified no extra editor and no job. Continued on same draft. One menu reported a control timeout but was open. No operator design corrections.",
+  "check": "Same original files after normal close. One explicit Send on PCB, checked live address, matching original connections and fitted label. Conversation retained a hypothetical trial. No action executed on arrival.",
+  "edition": "ca06e20b6b8d458b87e1ac613aac0c279229fdd269284a5eff9c04768b187f19",
+  "friction": "Value labels overlap on the overview. Show findings repeats the answer before listing the options. Compact view requires scrolling. No human usability rating.",
+  "independent": "All single outcomes rechecked against retained nodal results. Ten new pairs \u00d7 33 cases independently solved with the 51 unsplit trace lengths, 55-digit precision. Worst disagreement in volts 5.3521404083050603548580861819498766804501E-16. This measures numerical agreement only.",
+  "limits": "Steady DC only. Fixed 500 microohms per square, ideal source, no probe loading. One-face trees. No contact, temperature or manufacturing variation. 4 disabled ERC and 2 disabled PCB checks. Six bend proximity flags. No availability, cost or physical performance guarantee.",
+  "model_cost_usd": 0,
+  "net": "/TEST_IN has 3 pads, 11 straight segments, 0 arcs and 0 vias. Drawn track width is 0.30 mm on F.Cu.",
+  "pad": {
+    "electrical_type": "passive",
+    "footprint": "Resistor_SMD:R_0603_1608Metric",
+    "net": "/TEST_IN",
+    "pin_name": "",
+    "value": "10k 1%"
+  },
+  "pad_message": "PCB \u00b7 net /TEST_IN \u00b7 passive Saved schematic \u00b7 net /TEST_IN \u00b7 passive Value 10k 1% in both.",
+  "pair_units": "mV maximum magnitude rounded outward",
+  "pairs": {
+    "R11 + R12": "16.515588",
+    "R11 + R21": "16.515907",
+    "R11 + R22": "16.595368",
+    "R11 + R35": "23.293321",
+    "R12 + R21": "16.59696",
+    "R12 + R22": "16.515915",
+    "R12 + R35": "23.294916",
+    "R21 + R22": "16.515626",
+    "R21 + R35": "23.29493",
+    "R22 + R35": "23.293344"
+  },
+  "plan_sha256": "d3e358e9651ee90b444e3a4163bd199c4a6e25fa7bb4a4dafc2f41f2bead7b83",
+  "resources": {
+    "free_disk_bytes_at_gates": [
+      20322369536,
+      20322611200,
+      20308836352,
+      20288151552,
+      20274475008,
+      20257914880,
+      20253749248,
+      20246822912
+    ],
+    "max_load": 5.48388671875,
+    "min_available_RAM_bytes": 4431200256
+  },
+  "result": "The current design exceeds \u00b120 mV in this model. None of the five single trials fit. Six of ten pairs fit. Each successful pair uses two of the four bridge arms at 0.1%. All 15 alternatives accessible through Show findings. No automatic part substitution.",
+  "scope": "Ordinary installed macOS schematic and PCB editors at 1024 \u00d7 680. Same owned bridge and unmodified 521 routing. Local commands, zero inference. No circuit revision or hardware claims.",
+  "source": "fe38f6e060b7f77c4973f9a7e9376560287b5b11",
+  "source_files": {
+    "DifferentialPickup.kicad_pcb": "d003e96b24cc12e9236e3616e251a6af93390ab9536bb164a79c09709d2cdc2d",
+    "DifferentialPickup.kicad_pro": "30f8c47c297530692dac8cb47a83ec821d96772618f591d43e236e8da4e7b76e",
+    "DifferentialPickup.kicad_sch": "9af982046998f1c3763ef4baf7e5ce263f51fc5daed91b888ca4f11c9b702ad8"
+  },
+  "time": {
+    "net_check_s": 1.387,
+    "open_through_net_s": 86.18,
+    "open_through_pad_s": 72.301,
+    "pad_check_s": 3.927,
+    "sum_measured_waits_s": 24.203,
+    "switch_wait_s": 3.384
+  },
+  "turns": [
+    {
+      "answer": "Current parts \u00b7 Nominal fits, tolerance range exceeds the limit.\nJ9.1 minus J9.2 \u00b7 nominal 0 mV\n-30.027298 to 30.027298 mV \u00b7 limit \u00b120 mV\n3.3 V DC from J3.1 to J3.2\nIdeal source, open probe and independent marked tolerances.\nTo compare, ask \u201cTry one resistor at 0.1%\u201d.\n0 errors \u00b7 0 warnings \u00b7 0 exclusions \u00b7 4 ERC checks disabled in project",
+      "board_check": null,
+      "effective": "Check sheet dc power from j3.1 to j3.2 read j9.1 minus j9.2 limit 20 millivolts at 3.3 v",
+      "live": "02e8ec71562596b18dc0ce67159a3047f0193da41e927db3191f2bbc1db738a0",
+      "prompt": "Is J9.1 minus J9.2 within 20 mV at 3.3 V from J3.1 to J3.2",
+      "report": "f614164deae0e2da933ce64f71e8c1ee288941e895b23e6dfd11932f0cf37801",
+      "wait": 3.63
+    },
+    {
+      "answer": "Current parts on PCB \u00b7 Nominal fits, tolerance range exceeds the limit.\nJ9.1 minus J9.2 \u00b7 nominal 0.79397 \u00b5V\n-30.026275 to 30.027861 mV \u00b7 limit \u00b120 mV\nIdeal \u00b7 -30.027298 to 30.027298 mV\nNominal shift +0.794 \u00b5V at 500 \u00b5\u03a9/sq\n3.3 V DC from J3.1 to J3.2\nCentreline model only. Check actual copper and contacts.\nTo compare, ask \u201cTry one resistor at 0.1%\u201d.\n0 errors \u00b7 0 warnings \u00b7 0 exclusions \u00b7 4 ERC checks disabled in project\nSaved PCB \u00b7 2 checks disabled",
+      "board_check": "62a7b411dee582059cd55522d391f8609c4c7d5ef218a0c7d1b5dceebc080864",
+      "effective": "Check sheet dc power tracks 500 microohms/sq from j3.1 to j3.2 read j9.1 minus j9.2 limit 20 millivolts at 3.3 v",
+      "live": "02e8ec71562596b18dc0ce67159a3047f0193da41e927db3191f2bbc1db738a0",
+      "prompt": "Include the saved PCB at 500 microohms per square",
+      "report": "54a988f7c2b0472f80874555a6f74fef819641a5cc276ccebb4add5bd939c226",
+      "wait": 6.115
+    },
+    {
+      "answer": "Current parts on PCB \u00b7 Nominal fits, tolerance range exceeds the limit.\nJ9.1 minus J9.2 \u00b7 nominal 0.79397 \u00b5V\n-30.026275 to 30.027861 mV \u00b7 limit \u00b120 mV\nNeed two at 0.1% \u00b7 R11 + R12 or R11 + R21\n6 pairs fit. See all in findings.\nIdeal \u00b7 -30.027298 to 30.027298 mV\nNominal shift +0.794 \u00b5V at 500 \u00b5\u03a9/sq\n3.3 V DC from J3.1 to J3.2\nCentreline model only. Check actual copper and contacts.\n0 errors \u00b7 0 warnings \u00b7 0 exclusions \u00b7 4 ERC checks disabled in project\nSaved PCB \u00b7 2 checks disabled",
+      "board_check": "d1cf0927bd9b3857f03eadf287fe2fb4a964b0e5e8cd688f52c6345e4a778803",
+      "effective": "Check sheet dc power tracks 500 microohms/sq from j3.1 to j3.2 read j9.1 minus j9.2 limit 20 millivolts try up to two resistors at 0.1% at 3.3 v",
+      "live": "02e8ec71562596b18dc0ce67159a3047f0193da41e927db3191f2bbc1db738a0",
+      "prompt": "Can we meet it with at most two resistors at 0.1%?",
+      "report": "0419cdbc2d39c0d1c59e9fcba208adecc8c8b4909c6caa441e02173c86f2a010",
+      "wait": 5.76
+    }
+  ]
+}

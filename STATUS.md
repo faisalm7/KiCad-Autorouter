@@ -1,5 +1,7 @@
 # Current state
 
+[Schematic through PCB in the installed app](evidence/native-pin-continuity-001.json) · At ±20 mV none of the five individual trials qualified. Six pairs did under the stated assumptions. Choosing R21 pin 1 carried an editable comparison across editors. The board and schematic still agreed on 10 kΩ, 1%. Net details showed three pads and eleven segments. 86.2 s with automation pauses, 24.2 s measured waits, fifteen actions after opening, no manual design edits. Layout labels remain crowded.
+
 [Installed PCB voltage comparison](evidence/native-copper-sense-001.json) · The 3.3 V scenario missed ±25 mV despite a nominal shift of only +0.794 µV. The separate 2.5 V scenario met it with the original parts. Four turns took 33 s from open, including 21.1 s of response waits. Show a pin located R21.1. No design edits. The two calculations agreed over 396 cases. Contact effects and actual board performance remain unverified.
 
 [Bridge routed in the ordinary editor](evidence/native-loaded-bridge-001.json) · The first preview met all three placement bounds. Both native transactions survived Undo and Redo. All ten gaps closed and the separate project matched on independent readback. The 236.4 s walkthrough from schematic open includes pauses. Original 1% parts still miss the electrical limit. Four ERC and two PCB checks disabled. No inference.

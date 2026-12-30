@@ -1,8 +1,10 @@
 # Current product plan
 
-**Current work** · Follow a shown schematic pin into its matching PCB. Offer an editable pad comparison only for a fresh reading, never overwrite a draft or transfer approval. Check the actual pad in the open editor. Keep the modeled alternative distinct from the installed value.
+**Current work** · Open a saved, matched supply board from a schematic with virtual power flags. Verify links, pin labels, assignments and assembly data with the existing shared reader. Demonstrate a saved supply question through fresh pad comparison. Keep mismatches and unsupported cases closed.
 
-**Following** · Make the consequence of a revised requirement clear in the pane and identify the smallest useful corrective change. Continue through the practical workflow under AGENTS.md.
+**Following** · Improve the visibility of the selected alternative and the related copper. Address the observed crowded fabrication labels without hiding design checks or editing source geometry. Continue through the product roadmap under AGENTS.md.
+
+**Completed** · [Minimal resistor trials and cross-editor pin review](evidence/native-pin-continuity-001.json). No substitutions. Both handoffs verify the conversation. New PCB comparison requires a deliberate Send.
 
 **Completed** · [Saved copper comparison](evidence/native-copper-sense-001.json). Reviewed measured trace geometry against an ideal circuit using a user-supplied resistance. The original voltage requirement still fails in the model.
 
