@@ -1,5 +1,7 @@
 # Requirements and release gates
 
+**Saved pair and deliverables** · [Verified](evidence/native-linked-board-001.json) on one owned single-sheet design with virtual supply markers, eight stock parts and 59 retained tracks. One 1% resistor, same explicit tolerance, full remaining agreement, original sheet and PCB preserved. The PCB commit separately checks published library evidence. No general synchronization, unsaved cross-editor merge, regulation or fabrication qualification.
+
 **Linked feedback edit** · [Installed feedback revision](evidence/native-linked-supply-001.json) for one supported stock supply with verified embedded symbols, assembly, pins, on-disk layout and model files. Only the sheet marking changed. The 5 V, 25 °C estimate does not establish operating performance. The private PCB lock is rechecked around commit. A lock injected during the native push remains untested.
 
 **Shown pin context** · [Installed](evidence/native-live-switch-branch-001.json) for a verified physical pin and a single supported upstream switch path. Two successive references and the unchanged nominal value were checked. Neither an inductor nor a virtual marker constitutes a directly connected output.

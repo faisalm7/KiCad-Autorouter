@@ -1,0 +1,143 @@
+{
+  "build": {
+    "eeschema-checked-compiled": {
+      "cpu_seconds": 31.905,
+      "steps": 6
+    },
+    "pcbnew-bound-compiled": {
+      "cpu_seconds": 49.459,
+      "steps": 9
+    },
+    "pcbnew-prefix-compiled": {
+      "cpu_seconds": 49.643,
+      "steps": 9
+    }
+  },
+  "combined": {
+    "RailStudy.kicad_pcb": "1dcaa0c538f1a1fa308ac9ea380a31568c9af1495eb7ca882466a689f7f4f315",
+    "RailStudy.kicad_pro": "e48ef920854675ffdd57f5c361272921f0ec7111458c1f8b55b2e7aeb58fbcc6",
+    "RailStudy.kicad_sch": "95947c8a8cb51f2b80256eec8f0d0f7a0e583f8e1d359d1637943805d50248b4"
+  },
+  "control_limit": "Counted menu, canvas and pane actions through choosing a separate output destination. App launch and path entry separate. Three accessibility errors opening dialogs were checked without duplicating actions.",
+  "decision": "Follow the separately saved schematic to its board. Compare R8 pad 1. Approve only the PCB value from 20k 1% to 15k 1%, same literal tolerance, both net assignments unchanged. Undo brings 20k back, Redo gives 15k. The conversation transfers without applying any edit.",
+  "development": "The extra PCB compile predates the eleven-file freshness proof and was never installed. One ordinary-reader test fixture was corrected for the new argument. Earlier failure retained.",
+  "edition": "7075d6e9ddcc436d0c56c37f3d40c89be6c14f0129693852ac8b94ee876c3d0d",
+  "friction": "First click selected overlying copper. Offset click selected the pad. No engineering corrections. Setup readback script pointed to the wrong historical placement record, corrected before native validation. Closure check needed to recognize a handoff notice. All three editors verified and closed.",
+  "human_manual_corrections": null,
+  "independent_readback_s": 5.326,
+  "limits": "The earlier conditional voltage model and all its limits still apply. No inferred rating or vendor selection. Verify purchasing, rotation, fabrication and circuit performance separately.",
+  "minimum_free_bytes": 22292955136,
+  "model_requests": 0,
+  "observed_controls": [
+    "View \u2192 Zoom to All Objects",
+    "Select upper feedback resistor R8",
+    "Enter request or refine setting",
+    "Send",
+    "Preview value",
+    "Apply value",
+    "Save project copy\u2026",
+    "Open",
+    "Continue to PCB",
+    "View \u2192 Zoom to All Objects",
+    "Select R8 pad 1",
+    "Select R8 pad 1",
+    "Compare pin",
+    "Review PCB value\u2026",
+    "Apply PCB value\u2026",
+    "Apply PCB value",
+    "Compare pin",
+    "Edit \u2192 Undo Copperpath PCB component value",
+    "Compare pin",
+    "Edit \u2192 Redo Copperpath PCB component value",
+    "Compare pin",
+    "File \u2192 Save a Copy...",
+    "Choose separate destination",
+    "Save",
+    "Open saved PCB in Copperpath",
+    "View \u2192 Zoom to All Objects",
+    "Outputs\u2026",
+    "Save reviewed files\u2026",
+    "Open"
+  ],
+  "original": {
+    "RailStudy.kicad_pcb": "e12b28e3f3c192278c1afb5757ded887570420f1798ce0b6babfe38652836a4a",
+    "RailStudy.kicad_pro": "e48ef920854675ffdd57f5c361272921f0ec7111458c1f8b55b2e7aeb58fbcc6",
+    "RailStudy.kicad_sch": "a944333fd6a489e2cd520185fee894ac514ab60cb473b4db07444ce51c9cddc8"
+  },
+  "output_review_s": 7.417,
+  "pcb": "Exact remaining items including title preserved. Matched all 19 pad identities and 59 original tracks. No new routing.",
+  "prior": "native-linked-supply-001",
+  "readback_hashes": {
+    "native/source/drc.json": "3cea9097393fd6e54e926ea94ee1676b483f351c63c95a6caf22885f90fd7499",
+    "schematic/source-erc.json": "0933563bc005a70b24e1436c87fe72841341610eeaac0cf41db4ebddd9c745ff",
+    "schematic/source-netlist.net": "c51224beaa8935794d75fc8bd7bb7aa3fe1ac77e60d2c3d70483f418293a7fba"
+  },
+  "request": "Can U7 stay within 4% of 1.5 V?",
+  "scope": "Owned RailStudy example, ordinary Copperpath on macOS with KiCad 10.0.8. Local deterministic request. Software operation of the interface. No human or hardware evaluation.",
+  "seconds_to_local_delivery": 147.705,
+  "sheet_copy": {
+    "RailStudy.kicad_pcb": "e12b28e3f3c192278c1afb5757ded887570420f1798ce0b6babfe38652836a4a",
+    "RailStudy.kicad_pro": "e48ef920854675ffdd57f5c361272921f0ec7111458c1f8b55b2e7aeb58fbcc6",
+    "RailStudy.kicad_sch": "95947c8a8cb51f2b80256eec8f0d0f7a0e583f8e1d359d1637943805d50248b4"
+  },
+  "software_misselections": 1,
+  "source": "850ab98b21f4ce65ff79d6449e52ceac1512172d",
+  "spend_usd": 0,
+  "timing_limits": "Wall time includes inspection pauses, preparation of test controls and independent readback. Selected wait samples include command and automation time, handoff, PCB reopen and output review. Not all file and approval dialogs timed. No throughput claim.",
+  "validation": {
+    "assembly_rows": 8,
+    "board": "1dcaa0c538f1a1fa308ac9ea380a31568c9af1495eb7ca882466a689f7f4f315",
+    "disabled_drc": [
+      {
+        "description": "Track endpoint not centered on via",
+        "key": "track_not_centered_on_via"
+      },
+      {
+        "description": "Tuning profile track geometries",
+        "key": "tuning_profile_track_geometries"
+      }
+    ],
+    "disabled_erc": [
+      {
+        "description": "Global label only appears once in the schematic",
+        "key": "single_global_label"
+      },
+      {
+        "description": "Four connection points are joined together",
+        "key": "four_way_junction"
+      },
+      {
+        "description": "SPICE model issue",
+        "key": "simulation_model_issue"
+      },
+      {
+        "description": "Assigned footprint doesn't match footprint filters",
+        "key": "footprint_filter"
+      }
+    ],
+    "drc": 0,
+    "edge_segments": 4,
+    "erc": 0,
+    "files": 18,
+    "opens": 0,
+    "parity": 0,
+    "pth_hits": 4,
+    "receipt": "cca550372b4d5884371c3257bfcd1ac383cb81906f0a26aec193c670620c6504",
+    "segment_net_endpoints_width": 59,
+    "smd_top": 6,
+    "verification": "5bb20d19e0e94c7c6427a6c1ee333a833d019a3f8d0e38523a6528b6ec993b53",
+    "virtual_flags": 2,
+    "width_mm": 0.3
+  },
+  "wait_observed_s": 56.141,
+  "window_points": {
+    "pcb": [
+      1160,
+      720
+    ],
+    "schematic": [
+      1024,
+      680
+    ]
+  }
+}

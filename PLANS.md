@@ -1,10 +1,12 @@
 # Current product plan
 
-**Current work** · Follow a reviewed sheet change into PCB Editor. Compare the selected pad, allow only the specific nominal change with the original literal tolerance and complete remaining agreement. Show an explicit preview, preserve every routing and title item and verify Apply, Undo, Redo, the delivered pair and actual DRC. Correct misleading handoff and question headings.
+**Current work** · Reduce the repeated development header allocation without changing compiler safety limits or touching retained artifacts. Check the lifecycle on an actual build. Then help people locate the changed PCB part from a checked schematic handoff, even where a trace obscures the pad. No inferred approval.
 
-**Following** · Refresh the BOM and compare copper, drill and assembly against this exact board revision. Extend to a different electrical topology, exposing every unverified assumption.
+**Following** · Use a different electrical topology. Exercise a real requirement, the source of each assumption and the change to affected decisions in the native conversation. Hold unsupported claims. Keep the lifecycle and continuous execution rules in AGENTS.md active.
 
-**Completed** · [Installed linked revision](evidence/native-linked-supply-001.json). The 15k 1% schematic and unchanged PCB are together in a separate project. Its voltage calculation is conditional. PCB reconciliation is open.
+**Completed** · [Schematic to PCB to outputs](evidence/native-linked-board-001.json). A separate value review reconciled both editors. Native Undo, Redo, independent file checks and all 18 newly generated outputs passed within the exercise scope. A first click hit overlapping copper.
+
+**Earlier checkpoint** · [Installed linked revision](evidence/native-linked-supply-001.json). The 15k 1% schematic and unchanged PCB are together in a separate project. Its voltage calculation is conditional. The PCB stayed unchanged at this stage.
 
 **Completed** · [Installed output trace](evidence/native-live-switch-branch-001.json). Both “What drives it?” questions followed the shown pin. The source branch and virtual declaration remained distinct, and the unchanged sheet still modeled the original setpoint.
 

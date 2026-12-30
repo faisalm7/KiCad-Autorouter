@@ -1,5 +1,7 @@
 # Copperpath from design brief to delivery
 
+**Carry the revision to the board** · After saving the reviewed schematic copy, choose **Continue to PCB**. Select a pad of the changed resistor, then **Compare pin**. If a track covers the pad, hold the mouse down and choose the pad. **Review PCB value** shows the old and new values and both connections. Only apply if the footprint and rating are right. Use **Save a Copy**, open that saved PCB, then choose **Outputs** to regenerate files. Review the BOM, orientation and disabled checks before ordering. [What was verified](../evidence/native-linked-board-001.json).
+
 **Revise the divider** · Select the upper resistor on an eligible single-sheet supply. Ask “Can U7 stay within 4% of 1.5 V?” using your controller and target. Preview the value and check the assumptions before applying. Save a separate copy. Its PCB still needs a separate value review before output. [Installed feedback revision](../evidence/native-linked-supply-001.json).
 
 **Follow the source** · After choosing a pin, ask “What drives it?” A supported switch path can identify the inductor and show the controller input pin for a second question. A power flag means someone declared the net driven. Check the actual external source separately. [Installed example](../evidence/native-live-switch-branch-001.json).

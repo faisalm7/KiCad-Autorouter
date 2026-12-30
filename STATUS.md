@@ -1,5 +1,7 @@
 # Current state
 
+[Installed linked delivery](evidence/native-linked-board-001.json) · **Continue to PCB** transferred the saved revision and conversation. Reviewing the same resistor separately changed only its board value. Undo, Redo, independent readback and fresh manufacturing outputs agreed. The 147.7 s software walkthrough includes pauses. A click hit the overlapping track first. The conditional voltage calculation, disabled checks and sourcing limits remain.
+
 [Installed feedback revision](evidence/native-linked-supply-001.json) · At 1024 × 680 the open routed design accepted both wordings for 1.5 V ±4%. The checked R8 was discarded once, then changed to 15k 1%, undone, redone and saved separately. Independent ERC and the five nets matched with four checks disabled. The original 20k 1% PCB is deliberately pending. No new fabrication approval.
 
 **From output to input** · The [corrected four-turn walkthrough](evidence/native-live-switch-branch-001.json) showed J2.1, explained the separate switch net through L3, located U7.4 and distinguished its power flag from a source. No drawing change. 43.147 s including observation pauses and 14.662 s of reply waits. The earlier refusal stands.
