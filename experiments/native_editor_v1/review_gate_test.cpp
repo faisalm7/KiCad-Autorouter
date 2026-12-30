@@ -257,6 +257,12 @@ int main()
         const std::string partial = "Check trace at 0.2 A, minimum width 0.25 mm, maximum drop 2 mV";
         assert( TrackQuestion( request ) == full && IsPcbNetInspectionRequest( request ) );
         assert( TrackQuestion( partial ) == partial && RevisedTrace( partial, "Use 0.5 mOhm/sq" ) == full );
+        const auto fit = RevisedTrace( full, "Check trial fit" );
+        assert( fit == "Check trace fit" + full.substr( 11 ) && TraceQuestion( fit )->fit );
+        assert( TrackQuestion( fit ) == fit && RevisedTrace( partial, "Check trial fit" ).empty() );
+        assert( RevisedTrace( full, "Check trial fit and apply" ).empty() );
+        assert( !TraceQuestion( "Do not " + fit ) && !TraceQuestion( fit + " and apply" ) );
+        assert( RevisedTrace( fit, "What about 0.5 mV?" ) == RevisedTrace( full, "What about 0.5 mV?" ) );
         assert( RevisedTrace( full, "What about 2.1 mV?" )
             == "Check trace at 0.2 A and 0.5 mOhm/sq, minimum width 0.25 mm, maximum drop 2.1 mV" );
         assert( RevisedTrace( full, "Try 0.3 mm instead" )

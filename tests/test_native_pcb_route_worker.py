@@ -72,17 +72,65 @@ def usb_board():
 
 
 class SeriesMeasurementTest(unittest.TestCase):
-    def test_net_details_locate_only_the_selected_complete_pad_centres(self):
-        header = '(kicad_pcb(version 20260206)(layers(0 "F.Cu" signal)(2 "B.Cu" signal)(25 "Edge.Cuts" user))'
-        def terminal(i, x, y):
-            return (f'(footprint "Demo"(layer "F.Cu")(at {x} {y})(property "Reference" "J{i}")'
-                    f'(uuid "{uid(i+30)}")(pad "1" smd rect(size 0.7 0.6)(at 0 0)'
-                    f'(layers "F.Cu")(net "/signal")(uuid "{uid(i)}")))')
-        source = terminal(1, 1, 1)
-        far = terminal(2, 6, 3)
+    @staticmethod
+    def terminal(i, x, y):
+        return (f'(footprint "Demo"(layer "F.Cu")(at {x} {y})(property "Reference" "J{i}")'
+                f'(uuid "{uid(i+30)}")(pad "1" smd rect(size 0.7 0.6)(at 0 0)'
+                f'(layers "F.Cu")(net "/signal")(uuid "{uid(i)}")))')
+
+    def two_pad_path(self):
+        header = ('(kicad_pcb(version 20260206)(generator "pcbnew")(generator_version "10.0")'
+                  '(layers(0 "F.Cu" signal)(2 "B.Cu" signal)(25 "Edge.Cuts" user))')
+        source = self.terminal(1, 1, 1)
+        far = self.terminal(2, 6, 3)
         start = line(5,(1,1),(6,1))
         end = line(6,(6,3),(6,1))
-        raw = header + source + far + end + start
+        return header + source + far + end + start
+
+    def test_width_fit_uses_measured_path_order_and_preserves_other_copper(self):
+        from experiments.native_editor_v1.native_intent import trace_limits
+        text = 'Check trace fit at 0.2 A and 0.5 mOhm/sq, minimum width 0.25 mm, maximum drop 1.5 mV, track gap 0.2 mm'
+        limits = trace_limits(text)
+        self.assertEqual(limits,trace_limits(text.replace(' fit','')))
+        self.assertIsNone(trace_limits(text+' and apply'))
+        self.assertIsNone(trace_limits('Do not '+text))
+        raw = self.two_pad_path() + line(7,(3,1.5),(2,1.5),'"/other"',width='0.2') + ')'
+        saved = raw.encode()
+        captured = raw.replace('footprint "Demo"', 'footprint "Demo"(version 20260206)(generator "pcbnew")(generator_version "10.0")').encode()
+        tree = route._standard_board(captured)
+        read = route.inspect_net(tree,uid(1),'/signal')
+        proof,_,_ = route.trace_review(tree,read,uid(1),limits,lambda:True)
+        def check(live=captured, original=saved, report=proof, current=lambda:True):
+            return route.width_trial(live,original,'/signal',uid(1),limits,report,current)
+        before,candidate,count,ordered = check()
+        self.assertEqual((count,ordered),(2,[400000,800000]))
+        self.assertEqual(ordered,proof['room']['section_trial']['widths_nm'])
+        self.assertEqual(sexpr.parse(before.decode()),tree)
+        changed = sexpr.parse(candidate.decode())
+        rows = sexpr.children(changed,'segment')
+        self.assertEqual([sexpr.one(x,'width')[1] for x in rows],['0.8','0.4','0.2'])
+        for row in rows[:2]:
+            sexpr.one(row,'width')[1] = '0.3'
+        self.assertEqual(changed,tree)
+        for old,new in [(uid(2),uid(88)),(uid(32),uid(88)),(uid(5),uid(89)),(uid(6),uid(7)),
+                        ('(size 0.7 0.6)','(size 1.2 0.6)'),('segment (start','segment (locked yes)(start'),
+                        ('(at 6 3)','(at 6 3)(zone)'),('kicad_pcb','kicad_pcb(group)')]:
+            with self.subTest(old=old),self.assertRaises(ValueError):
+                check(original=raw.replace(old,new).encode())
+        with self.assertRaises(ValueError):
+            check(live=captured.replace(b'0.7 0.6',b'1.2 0.6'))
+        for widths in [[400000,299000],[401000,800000],[400000,799000]]:
+            changed = copy.deepcopy(proof)
+            changed['room']['section_trial']['widths_nm']=widths
+            with self.assertRaises(ValueError):
+                check(report=changed)
+        def stopped():
+            raise route.REFUSE('cancelled')
+        with self.assertRaisesRegex(route.REFUSE,'cancelled'):
+            check(current=stopped)
+
+    def test_net_details_locate_only_the_selected_complete_pad_centres(self):
+        raw = self.two_pad_path()
         def inspect(partial, selected=1):
             tree = sexpr.parse(partial + ')')
             reading = route.inspect_net(tree,uid(selected),'/signal')
@@ -98,7 +146,7 @@ class SeriesMeasurementTest(unittest.TestCase):
         self.assertEqual(inspect(raw,2)['caption'],'J2.1 → J1.1 · 7.000 mm on F.Cu')
         self.assertFalse(inspect(raw,5))
         self.assertFalse(inspect(raw.replace('J1','輸'*32).replace('J2','出'*32).replace('pad "1"','pad "'+'端'*32+'"')))
-        for altered in (raw + terminal(3,2,1), raw + line(7,(4,1),(4,2)),
+        for altered in (raw + self.terminal(3,2,1), raw + line(7,(4,1),(4,2)),
                         raw + line(7,(9,4),(10,4)), raw + line(7,(2,1),(3,1)),
                         raw.replace('(at 6 3)','(at 6.1 3)'), raw.replace('J2','J1'),
                         raw.replace('(at 6 3)',f'(at 6 3)(pad "1" smd rect(net "other")(uuid "{uid(100)}"))'),

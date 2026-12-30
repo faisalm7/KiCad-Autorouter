@@ -2352,6 +2352,8 @@ def length_target(message):
 
 def trace_limits(message):
     """The local editor supplies a complete question, including a declared missing input."""
+    if type(message) is str and message.startswith('Check trace fit at '):
+        message = 'Check trace at ' + message.removeprefix('Check trace fit at ')
     if type(message) is not str or len(message)>128 or not message.startswith('Check trace at '):
         return None
     number = r'((?:0|[1-9][0-9]{0,2})(?:\.[0-9]{1,3})?)'

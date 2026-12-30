@@ -594,6 +594,14 @@ public:
                                     ? std::clamp( span / 205.0, 35000.0, 160000.0 ) : 180000.0;
                             const double radius = location.measuredSelection ? 4.0 * stroke : 1100000.0;
                             path->SetLineWidth( stroke );
+                            if( !location.trialWidths.empty() )
+                            {
+                                if( location.trialWidths.size() + 1 != location.path.size() ) return false;
+                                path->SetStrokeColor( KIGFX::COLOR4D( 1.0, 0.75, 0.08, 1.0 ) );
+                                for( size_t i = 1; i < location.path.size(); ++i )
+                                    path->Segment( point( location.path[i-1] ), point( location.path[i] ),
+                                                   location.trialWidths[i-1] );
+                            }
                             path->SetStrokeColor( KIGFX::COLOR4D( 0.1, 0.95, 1.0, 1.0 ) );
                             for( size_t i = 1; i < location.path.size(); ++i )
                                 path->Line( point( location.path[i-1] ), point( location.path[i] ) );
@@ -614,7 +622,8 @@ public:
                                 // clearing and invalidation, never the proposal slot.
                                 m_overlay = std::move( path );
                                 view->Update( m_overlay.get() );
-                                m_locate->SetLabel( wxS( "Clear highlight" ) );
+                                m_widthTrial = !location.trialWidths.empty();
+                                m_locate->SetLabel( m_widthTrial ? wxS( "Clear trial" ) : wxS( "Clear highlight" ) );
                                 Layout();
                             }
                             else
@@ -630,7 +639,7 @@ public:
                         return location.measuredSelection ? bool( m_overlay ) : bool( m_proposal );
                     }, projectFootprints, std::move( selectMarking ), std::move( pcbGuidance ),
                     std::move( gapStart ), std::move( aPadProperties ), projectSymbols, std::move( aPadValue ), std::move( aShowValue ),
-                    std::move( focusPad ) );
+                    std::move( focusPad ), [this]{ if( m_widthTrial ) ClearHighlight(); } );
             if( !sheet && !netReader && !projectFootprints && wxGetEnv( wxS( "COPPERPATH_NATIVE_PART_SWITCH" ), nullptr ) )
                 m_move->SetCleanBoardSwitch( [this]( bool close ){
                     auto* frame = dynamic_cast<EDA_BASE_FRAME*>( GetParent() );
@@ -703,6 +712,7 @@ public:
 
     void RulesChanged()
     {
+        if( m_widthTrial ) ClearHighlight();
         if( m_move )
             m_move->RulesChanged();
     }
@@ -786,6 +796,7 @@ private:
 
     void ClearHighlight()
     {
+        m_widthTrial = false;
         if( m_overlay )
         {
             m_overlay.reset();
@@ -1065,6 +1076,7 @@ private:
     wxTextCtrl*                    m_assignments = nullptr;
     std::optional<SELECTION_FACTS> m_current;
     std::shared_ptr<KIGFX::VIEW_OVERLAY> m_overlay;
+    bool m_widthTrial = false;
     std::shared_ptr<KIGFX::VIEW_OVERLAY> m_proposal;
     std::optional<BOX2I>           m_footprintBounds;
     bool                           m_firstPlacementView = true;

@@ -1321,10 +1321,11 @@ inline constexpr std::string_view DC_LOAD_PREFIX = "Estimate DC drop with ";
 struct TRACE_LIMITS
 {
     std::string amps, sheet, width, drop, gap;
+    bool fit = false;
 
     std::string Question() const
     {
-        return "Check trace at " + amps + " A" + ( sheet.empty() ? "" : " and " + sheet + " mOhm/sq" )
+        return ( fit ? "Check trace fit at " : "Check trace at " ) + amps + " A" + ( sheet.empty() ? "" : " and " + sheet + " mOhm/sq" )
                 + ", minimum width " + width + " mm, maximum drop " + drop + " mV"
                 + ( gap.empty() ? "" : ", track gap " + gap + " mm" );
     }
@@ -1341,7 +1342,8 @@ inline bool TraceTopic( const std::string& lead )
 inline std::optional<TRACE_LIMITS> TraceQuestion( const std::string& request )
 {
     const auto split = request.find( " at " );
-    if( request.size() > 128 || split == request.npos || !TraceTopic( request.substr( 0, split ) ) )
+    const bool fit = request.starts_with( "Check trace fit at " );
+    if( request.size() > 128 || split == request.npos || ( !fit && !TraceTopic( request.substr( 0, split ) ) ) )
         return {};
     static const std::regex spec(
         "([0-9.]{1,7}) ?A(?: and ([0-9.]{1,7}) ?mOhm/sq)?(?:, | with )"
@@ -1354,13 +1356,21 @@ inline std::optional<TRACE_LIMITS> TraceQuestion( const std::string& request )
     for( int i : { 1, 2, 3, 4, 5 } )
         if( fields[i].matched && LengthLimit( fields[i].str(), "", "" ).find_first_of( "123456789" ) == std::string::npos )
             return {};
-    return TRACE_LIMITS{ fields[1], fields[2], fields[3], fields[4], fields[5] };
+    return TRACE_LIMITS{ fields[1], fields[2], fields[3], fields[4], fields[5], fit };
 }
 
 inline std::string RevisedTrace( const std::string& previous, const std::string& request )
 {
     auto plan = TraceQuestion( previous );
     if( !plan || previous != plan->Question() || request.size() > 96 ) return {};
+    // A geometry comparison needs a deliberate request for this revision.
+    // Subsequent changes to the assumptions return to the quick estimate.
+    plan->fit = false;
+    if( request == "Check trial fit" && !plan->sheet.empty() )
+    {
+        plan->fit = true;
+        return TraceQuestion( plan->Question() ) ? plan->Question() : std::string{};
+    }
     static const std::regex revise(
         "(?:Use |use |What about |what about |Try |try |And at |and at )([0-9.]{1,7}) ?"
         "(A|mOhm/sq|mm|mV)(?: (track gap|minimum width))?(?: instead)?[?.]?" );

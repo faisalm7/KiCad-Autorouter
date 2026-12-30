@@ -2045,6 +2045,146 @@ def _zone_on_net(tree, codes, net):
                for zone in sexpr.children(tree,'zone'))
 
 
+def _trial_sections(tree, net, target):
+    """Match one simple selected path by segment identity, never by file order."""
+    reading = inspect_net(tree, target, net)
+    if (reading['pads'] != 2 or reading['vias'] or reading['arcs'] or not 1 <= reading['segments'] <= 256
+            or any(sexpr.children(tree, kind) for kind in ('group','zone','variant','variants'))
+            or any(sexpr.children(fp, 'zone') for fp in sexpr.children(tree,'footprint'))):
+        raise REFUSE('Check fit needs two pads on straight front tracks without groups, zones or variants.')
+    codes,pads,labels,count,unnamed = _reading_pads(tree,reading)
+    path = {}
+    if not unnamed and count == len(labels):
+        _drawn_lengths(tree, reading, codes, target, pads, net_path=path)
+    if not path:
+        raise REFUSE('Select a surface pad with a single front path joining two pad centres.')
+    tracks, _, _, _, lines = _track_geometry(tree, net, codes)
+    sections = {}
+    for item, (_,a,b,width) in zip(tracks,lines,strict=True):
+        if (any(not isinstance(child,list) or child[0] not in ('uuid','net','width','start','end','layer','locked')
+                for child in item[1:]) or sexpr.one(item,'locked',['locked','no']) != ['locked','no']):
+            raise REFUSE('A section is locked or has additional properties. Keep it unchanged and inspect it in KiCad.')
+        key = pcb._value(item,'uuid')
+        if key in sections or not validation.UUID.fullmatch(key) or not uuid.UUID(key).int:
+            raise REFUSE('Each track needs a distinct identity. Inspect its properties in KiCad.')
+        sections[key] = (tuple(sorted((a,b))), width)
+    counts = Counter(sexpr.unquote(k[1]).lower() for k in _walk(tree)
+                     if len(k)==2 and k[0]=='uuid' and isinstance(k[1],str))
+    contacts = {label:(pcb._value(fp,'uuid'), fp[1], sexpr.one(fp,'at'), sexpr.one(fp,'layer'), pad)
+                for fp,pad,label in pads}
+    for key in chain(sections, (pcb._value(obj,'uuid') for fp,pad,_ in pads for obj in (fp,pad))):
+        if not validation.UUID.fullmatch(key) or not uuid.UUID(key).int or counts[key.lower()] != 1:
+            raise REFUSE('The pad, part or track identity is missing or ambiguous. Inspect it in KiCad.')
+    return path, sections, contacts
+
+
+def width_trial(captured, saved, net, target, limits, state, current):
+    """A private comparison only. Recheck the proposed widths on the reloaded geometry."""
+    current()
+    validation.check_captured_artwork(saved,captured)
+    live = _standard_board(captured)
+    path, sections, contacts = _trial_sections(live, net, target)
+    if (path,sections,contacts) != _trial_sections(pcb._tree(saved),net,target):
+        raise REFUSE('The path differs from the saved board. Save a copy and inspect that version first.')
+    room = state.get('room',{})
+    varying = room.get('section_trial')
+    points = state.get('location',{}).get('path_nm',[])
+    if (state.get('inputs') != vars(limits) or not state.get('trial_min_nm')
+            or points not in (path['location']['path_nm'],path['location']['path_nm'][::-1])
+            or limits.track_gap_nm is not None and room.get('state') not in ('within','none') and not varying):
+        raise REFUSE('No eligible trial width. Check the path, track gap and drop requirement first.')
+    widths = varying['widths_nm'] if varying else [state['trial_min_nm']]*len(sections)
+    if len(widths) != len(sections) or len(points) != len(sections)+1:
+        raise REFUSE('Recheck the number of proposed widths against the selected path.')
+    changes = {tuple(sorted((a,b))): w for a,b,w in zip(points[:-1],points[1:],widths,strict=True)}
+    if set(changes) != {edge for edge,_ in sections.values()}:
+        raise REFUSE('The measured segments do not match the selected path.')
+    before = (sexpr.dump(live)+'\n').encode()
+    original = {}
+    for row in sexpr.children(live,'segment'):
+        key = pcb._value(row,'uuid')
+        if key not in sections:
+            continue
+        edge, old = sections[key]
+        trial = changes[edge]
+        if type(trial) is not int or trial <= 0 or varying and trial < old:
+            raise REFUSE('A trial would narrow a track. Keep the original widths.')
+        changes[edge] = max(old, trial)
+        if trial > old:
+            field = sexpr.one(row,'width')
+            original[key] = field[1]
+            field[1] = _mm(trial)
+    candidate = (sexpr.dump(live)+'\n').encode()
+    trial_tree = pcb._tree(candidate)
+    reading = inspect_net(trial_tree,target,net)
+    checked, _, _ = trace_review(trial_tree,reading,target,limits,current)
+    if (not original or checked['state'] != 'within' or checked['below']
+            or limits.track_gap_nm is not None and checked.get('room',{}).get('state') not in ('within','none')):
+        raise REFUSE('The proposed widths did not reproduce the requested limits. Recheck the comparison.')
+    for row in sexpr.children(trial_tree,'segment'):
+        key = pcb._value(row,'uuid')
+        if key in original:
+            sexpr.one(row,'width')[1] = original[key]
+    if trial_tree != pcb._tree(before):
+        raise REFUSE('Something besides the requested widths changed. No comparison is available.')
+    return before,candidate,len(original),list(changes.values())
+
+
+def check_width_fit(job, inputs, document, captured, net, target, limits, state, *, cli, current, pins):
+    """Compare detached source and trial under the same rules. No editable command or allowance."""
+    from . import footprint_transfer
+    before,candidate,count,widths = width_trial(captured,inputs[document.name],net,target,limits,state,current)
+    files = {k:v for k,v in inputs.items() if k != document.name}
+    if warning := footprint_transfer.routing_conflict(pcb._tree(before),document.name,files):
+        raise REFUSE(warning)
+    project = validation._json(files[document.with_suffix('.kicad_pro').name])
+    result = validation.observe_pcb_reports(job,files,document.name,before,candidate,cli=cli,
+                                            current=current,original_project=document.parent,wall_seconds=32)
+    issues, details, reports = {}, [], {}
+    for role in validation.report_roles(result):
+        artwork = role is not result
+        root = 'protected-artwork/' if artwork else ''
+        for phase, label in (('source','As drawn'),('candidate','Width trial')):
+            proof = role[phase]
+            findings = proof['normalized']
+            prefix = root + phase
+            reports[prefix] = dict(board=proof['board_sha256'],drc=proof['report_sha256'])
+            folder = job/'native'/prefix
+            pins[folder/'drc.json'] = (validation.REPORT_LIMIT,proof['report_sha256'])
+            pins[folder/'inputs'/document.name] = (validation.INPUT_LIMIT,proof['board_sha256'])
+            details.extend([label + (' · stored text outlines' if artwork else ' · KiCad DRC and schematic parity'),
+                            validation._details(findings)])
+            try:
+                validation._check_policy(findings,project)
+            except ValueError as error:
+                details.append(str(error))
+                issues.setdefault(phase,'Review the project rules, libraries and disabled checks.')
+            counts = Counter(row['type'] for k in validation.SECTIONS for row in findings[k])
+            if counts:
+                labels = {'shorting_items':'shorts', 'clearance':'clearance', 'track_width':'track width'}
+                groups = sorted(counts,key=lambda k:(k != 'shorting_items',-counts[k],k))
+                number = sum(counts.values())
+                main = ', '.join(f'{counts[k]} {labels.get(k,k.replace("_"," "))}' for k in groups[:3])
+                issues[phase] = f'{number} finding' + ('s' if number!=1 else '') + f' · {main}.'
+            if any(findings[k] for k in (*validation.SECTIONS,'font_diagnostics')):
+                issues.setdefault(phase,'Review the findings before relying on this width.')
+        if any(role['source']['normalized'][k] != role['candidate']['normalized'][k]
+               for k in ('ignored_checks','included_severities')):
+            raise REFUSE('KiCad reported different check coverage. Compare the project rules again.')
+    ignored = len(result['source']['normalized']['ignored_checks'])
+    if 'source' in issues:
+        verdict,summary = 'source','Check the original first. '+issues['source']
+    elif 'candidate' in issues:
+        verdict,summary = 'trial','Trial blocked. '+issues['candidate']+' Change the path or review the requirement.'
+    else:
+        verdict,summary = 'clear','No reported DRC or schematic conflicts in either copy.'
+    current()
+    return (dict(state=verdict,changed=count,reports=reports,ignored=ignored,widths_nm=widths),
+            summary + f' {ignored} checks disabled. No copper changed.',
+            [f'Wider segments in private copy · {count}. The ideal DC strip model does not verify switching, heat or return current.',
+             *details])
+
+
 def trace_review(tree, reading, target, limits, current):
     """Compose local observations. A topological hold must not erase a width finding."""
     current()

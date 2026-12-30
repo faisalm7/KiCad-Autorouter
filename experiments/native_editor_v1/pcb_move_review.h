@@ -745,6 +745,7 @@ struct FABRICATION_LOCATION
     std::optional<REPORTED_PAD_PAIR> padPair;
     std::vector<std::array<int, 2>> path;
     std::vector<std::array<int, 2>> neighbour;
+    std::vector<int> trialWidths;
     bool showNeighbours = false;
     bool measuredSelection = false;
 };
@@ -1531,7 +1532,8 @@ public:
                      FOCUS_FINDING aFocusFinding = {}, bool aProjectFootprints = false,
                      SELECT_FINDING_REFERENCE aSelectFindingReference = {}, SCHEMATIC_PCB_GUIDANCE aSchematicPcbGuidance = {},
                      FIND_GAP_START aFindGapStart = {}, PAD_PROPERTIES aPadProperties = {}, bool aProjectSymbols = false,
-                     PAD_VALUE aPadValue = {}, SHOW_PAD_VALUE aShowValue = {}, FOCUS_PAD aFindPad = {} ) :
+                     PAD_VALUE aPadValue = {}, SHOW_PAD_VALUE aShowValue = {}, FOCUS_PAD aFindPad = {},
+                     std::function<void()> aClearWidthTrial = {} ) :
             wxPanel( &aParent ),
             m_capture( std::move( aCapture ) ),
             m_preview( std::move( aPreview ) ),
@@ -1545,6 +1547,7 @@ public:
             m_transferApply( std::move( aTransferApply ) ),
             m_transferPreview( std::move( aTransferPreview ) ),
             m_focusFinding( std::move( aFocusFinding ) ),
+            m_clearWidthTrial( std::move( aClearWidthTrial ) ),
             m_selectFindingReference( std::move( aSelectFindingReference ) ),
             m_schematicPcbGuidance( std::move( aSchematicPcbGuidance ) ),
             m_findGapStart( std::move( aFindGapStart ) ),
@@ -2423,6 +2426,8 @@ public:
         if( !composing && m_traceReading )
         {
             m_thread->RemoveAction( m_traceReading->turn, CONVERSATION_VIEW::LOCATE_FINDING );
+            m_thread->RemoveAction( m_traceReading->turn, CONVERSATION_VIEW::CHECK_WIDTH_FIT );
+            if( m_clearWidthTrial ) m_clearWidthTrial();
             m_traceReading.reset();
         }
         if( !composing ) m_offerToleranceStudy = false;
@@ -2927,6 +2932,9 @@ private:
         else if( action == CONVERSATION_VIEW::OPEN_GERBVIEW && id == m_savedFabricationTurn && id == m_turn
                  && m_savedFabrication && !m_pid )
             OpenFabrication( id );
+        else if( action == CONVERSATION_VIEW::CHECK_WIDTH_FIT && id == m_turn && !m_planVisible && !m_pid
+                 && m_traceReading && m_traceReading->turn == id && m_localReadTurn == id )
+            CheckWidthFit( id );
         else if( action == CONVERSATION_VIEW::LOCATE_FINDING && id == m_turn && !m_planVisible && !m_pid
                  && m_traceReading && m_traceReading->turn == id )
             ShowMeasuredTrace( id );
@@ -5156,6 +5164,8 @@ private:
         m_progress = m_phase == "send" ? ( m_provider == wxS( "controlled" )
                     ? wxS( "Reading the controlled reply." ) : wxS( "Waiting for the requested model response." ) )
                 : m_phase == "inspect" ? ( m_command == SHEET_CHECK ? wxS( "Checking the open sheet’s connections and electrical rules with KiCad." )
+                                                         : m_displayRequest.StartsWith( wxS( "Check trace fit at " ) )
+                                                         ? wxS( "Checking both the original and trial widths in KiCad. Your tracks stay unchanged." )
                                                          : IsSchematic() ? wxS( "Reading the selected resistor's connections with KiCad." )
                                                          : m_command == PCB_LIVE_DISTANCES
                                                          ? wxS( "Measuring pad centres on the open PCB." )
@@ -6000,6 +6010,71 @@ private:
         size_t next = 0;
     };
 
+    void CheckWidthFit( CONVERSATION_VIEW::ID id )
+    {
+        if( !m_request->IsEmpty() )
+        {
+            ShowEntryNotice( wxS( "Send or clear the draft before checking the trial." ) );
+            return;
+        }
+        try
+        {
+            const auto reading = *m_traceReading;
+            const auto receipt = PinnedPadReceipt( reading.job, reading.hash, 128 * 1024 );
+            if( m_netReader || IsSchematic() || !m_phase.empty() || m_command != PCB_NET_INSPECTION
+                || !m_thread->IsLatest( id ) || reading.identity != m_localReadSelection
+                || receipt.at( "snapshot_sha256" ) != reading.identity.at( "revision_sha256" )
+                || receipt.at( "provider" ) != "local" || !receipt.at( "trace_review" ).contains( "trial_min_nm" )
+                || RevisedTrace( m_localReadMessage, "Check trial fit" ).empty() )
+                throw std::runtime_error( "stale trial" );
+            StartAssistant( true, reading.identity, wxS( "Check trial fit" ) );
+        }
+        catch( const std::exception& )
+        {
+            m_thread->RemoveAction( id, CONVERSATION_VIEW::CHECK_WIDTH_FIT );
+            ShowEntryNotice( wxS( "This comparison expired. Select the pad and repeat your width and drop question." ) );
+        }
+    }
+
+    static std::vector<int> WidthTrialEvidence( const std::filesystem::path& job,
+                                               const std::string& document, const nlohmann::json& review )
+    {
+        namespace fs = std::filesystem;
+        const auto& fit = review.at( "fit" );
+        const auto& reports = fit.at( "reports" );
+        const auto& widths = fit.at( "widths_nm" );
+        const auto& state = fit.at( "state" );
+        auto invalid = []{ throw CAPTURE_REFUSAL( "The trial or its KiCad reports changed. Repeat the width check." ); };
+        if( !reports.is_object() || ( reports.size() != 2 && reports.size() != 4 )
+            || ( state != "clear" && state != "trial" && state != "source" )
+            || !widths.is_array() || widths.empty() || widths.size() > 256
+            || widths.size() + 1 != ReadFabricationLocation( review.at( "location" ), true ).path.size()
+            || !fit.at( "changed" ).is_number_unsigned() || fit.at( "changed" ) == 0
+            || fit.at( "changed" ) > widths.size() || !review.contains( "trial_min_nm" ) )
+            invalid();
+        std::vector<int> result;
+        for( const auto& width : widths )
+        {
+            if( !width.is_number_unsigned() || width == 0 || width > 2000000000u ) invalid();
+            result.push_back( width.get<int>() );
+        }
+        auto verify = [&]( const fs::path& file, const nlohmann::json& pin, size_t limit ){
+            if( fs::canonical( file ) != file || !fs::is_regular_file( fs::symlink_status( file ) )
+                || !DigestMatches( ReadResult( wxString::FromUTF8( file.string() ), limit ), pin.get<std::string>() ) )
+                invalid();
+        };
+        for( const auto* phase : { "source", "candidate", "protected-artwork/source", "protected-artwork/candidate" } )
+        {
+            if( reports.size() == 2 && std::string_view( phase ).starts_with( "protected-" ) ) continue;
+            const auto folder = job / "native" / phase;
+            const auto& record = reports.at( phase );
+            verify( folder / "drc.json", record.at( "drc" ), 2 * 1024 * 1024 );
+            verify( folder / "inputs" / fs::path( document ).filename(), record.at( "board" ), 512 * 1024 );
+        }
+        if( reports.at( "source" ).at( "board" ) == reports.at( "candidate" ).at( "board" ) ) invalid();
+        return result;
+    }
+
     void ShowMeasuredTrace( CONVERSATION_VIEW::ID id )
     {
         constexpr auto action = CONVERSATION_VIEW::LOCATE_FINDING;
@@ -6019,7 +6094,9 @@ private:
             const auto& review = receipt.at( fromNet ? "net_path" : "trace_review" );
             auto frame = ReadFabricationLocation( review.at( "location" ), true );
             frame.measuredSelection = true;
-            if( review.contains( "neighbour" ) )
+            if( review.contains( "fit" ) )
+                frame.trialWidths = WidthTrialEvidence( reading.job, current->revision.document, review );
+            else if( review.contains( "neighbour" ) )
             {
                 const auto peer = ReadFabricationLocation( review.at( "neighbour" ), true );
                 if( peer.path.size() != 2 ) throw std::runtime_error( "neighbour unavailable" );
@@ -6039,6 +6116,8 @@ private:
             if( id == m_turn )
             {
                 m_thread->RemoveAction( id, action );
+                m_thread->RemoveAction( id, CONVERSATION_VIEW::CHECK_WIDTH_FIT );
+                if( m_clearWidthTrial ) m_clearWidthTrial();
                 m_traceReading.reset();
                 ShowEntryNotice( wxS( "I can’t verify that path now. Select the pad or track again and repeat the check." ) );
             }
@@ -7742,6 +7821,11 @@ private:
                 || !value.contains( "trace_review" ) || dispatched.at( "message" ) != trace->Question()
                 || dispatched != AssistantRecord( fresh ) || metrics != value.at( "metrics" ) )
                 throw std::runtime_error( "The local trace limits changed. Check this selection again." );
+            const auto& review = value.at( "trace_review" );
+            if( trace->fit != review.contains( "fit" ) )
+                throw std::runtime_error( "Missing or unexpected width trial." );
+            if( trace->fit )
+                WidthTrialEvidence( std::filesystem::path( m_job.ToStdString( wxConvUTF8 ) ), fresh.revision.document, review );
         }
         const bool liveDistances = m_command == PCB_LIVE_DISTANCES;
         const bool snapshotReview = m_command == PCB_SNAPSHOT_REVIEW || liveDistances;
@@ -7978,6 +8062,9 @@ private:
                 const bool navigate = ( snapshotReview || bypassPad ) && localRead && m_findPad && !pads.empty();
                 const bool showTrace = m_focusFinding && ( ( netPath && m_netReadTurn == m_turn )
                         || ( trace && m_localReadTurn == m_turn && value.at( "trace_review" ).contains( "location" ) ) );
+                const bool checkedWidth = trace && trace->fit;
+                const bool checkWidth = showTrace && trace && !checkedWidth && !m_netReader && fresh.selectedPad
+                        && value.at( "trace_review" ).value( "can_check_fit", false );
                 if( netPath )
                     m_understood.Prepend( wxString::FromUTF8( value.at( "net_path" ).at( "caption" ).get<std::string>() )
                                           + wxS( "\n" ) );
@@ -7987,7 +8074,8 @@ private:
                 if( navigate )
                     m_supplyReading = SUPPLY_READING{ m_turn, dispatched.at( "identity" ),
                                 std::filesystem::path( m_job.ToStdString( wxConvUTF8 ) ), hash, pads };
-                m_thread->Reply( m_turn, ( trace || interpretedTrace ) ? wxS( "Width and drop · ideal DC model" )
+                m_thread->Reply( m_turn, checkedWidth ? wxS( "Width trial · KiCad check" )
+                                 : ( trace || interpretedTrace ) ? wxS( "Width and drop · ideal DC model" )
                                  : dispatched.at( "message" ).get_ref<const std::string&>().starts_with( "Check pull-ups R" )
                                  ? wxS( "Pull-up estimate" )
                                  : dispatched.at( "message" ).get_ref<const std::string&>().starts_with( "Estimate DC drop " ) ? wxS( "Trace drop · ideal DC estimate" )
@@ -8023,6 +8111,7 @@ private:
                                  : dispatched.at( "message" ) == PCB_PIN_SHEETS ? wxS( "Saved schematic sheets" )
                                  : wxS( "Selected net details" ), m_understood, m_intentDetails,
                                  ( showTrace ? CONVERSATION_VIEW::LOCATE_FINDING : 0 ) |
+                                 ( checkWidth ? CONVERSATION_VIEW::CHECK_WIDTH_FIT : 0 ) |
                                  ( navigate ? CONVERSATION_VIEW::SELECT_POWER_PAD :
                                    adjust ? CONVERSATION_VIEW::ADJUST_PULLUPS : compare ? CONVERSATION_VIEW::COMPARE_PAD : 0 ) );
                 if( navigate )
@@ -8031,13 +8120,16 @@ private:
                     m_thread->SetComparison( m_turn, value.at( "trace_review" ).at( "comparison" ) );
                 if( interpretedTrace && value.at( "trace_analysis" ).contains( "comparison" ) )
                     m_thread->SetComparison( m_turn, value.at( "trace_analysis" ).at( "comparison" ) );
+                if( checkWidth )
+                    m_thread->SetActionTip( m_turn, CONVERSATION_VIEW::CHECK_WIDTH_FIT,
+                            wxS( "Run KiCad on two private copies with your current rules. No tracks will change." ) );
                 if( showTrace )
                 {
                     const bool neighbour = !netPath && value.at( "trace_review" ).contains( "neighbour" );
-                    m_thread->SetFindingTarget( m_turn, netPath ? wxS( "path" ) :
+                    m_thread->SetFindingTarget( m_turn, checkedWidth ? wxS( "trial" ) : netPath ? wxS( "path" ) :
                                                        neighbour ? wxS( "both tracks" ) : wxS( "trace" ) );
                     m_thread->SetActionTip( m_turn, CONVERSATION_VIEW::LOCATE_FINDING,
-                            neighbour
+                            checkedWidth ? wxS( "Amber outlines show the proposed widths. The cyan line follows existing copper. Nothing will be applied." ) : neighbour
                             ? wxS( "Cyan follows your trace. Amber marks its closest neighbour in the comparison. No copper will change." )
                             : wxS( "Highlight the measured centreline. No copper will change." ) );
                 }
@@ -8282,6 +8374,7 @@ private:
     TRANSFER_APPLY      m_transferApply;
     TRANSFER_PREVIEW    m_transferPreview;
     FOCUS_FINDING       m_focusFinding;
+    std::function<void()> m_clearWidthTrial;
     SELECT_FINDING_REFERENCE m_selectFindingReference;
     SCHEMATIC_PCB_GUIDANCE m_schematicPcbGuidance;
     std::function<bool( bool )> m_cleanSwitch;

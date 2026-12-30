@@ -566,6 +566,7 @@ def _run(job, config, document, lane, worker_python, *, stock_cli):
     length = native_intent.length_target(request['message'])
     dc = native_intent.dc_target(request['message'])
     trace_limits = native_intent.trace_limits(request['message'])
+    check_fit = bool(trace_limits and request['message'].startswith('Check trace fit at '))
     trace_objective = native_intent.requested_trace_review(request['message']) if config['editor']=='pcbnew' else None
     if trace_limits and (config['editor'] != 'pcbnew' or not local_net_request(request)):
         raise native_action.SelectionRefusal('Select the current net for a fresh local trace check.')
@@ -648,6 +649,8 @@ def _run(job, config, document, lane, worker_python, *, stock_cli):
         raise ValueError('The interpretation choice must belong to this PCB session.')
     project_outputs = config['editor'] == 'pcbnew' and any(
         table in config['saved_sha256'] for table in ('fp-lib-table', 'sym-lib-table'))
+    if check_fit and (net_reader or project_outputs or stock_cli is None):
+        raise native_action.SelectionRefusal('Check fit needs an open PCB with a matching saved project and schematic.')
     project_pin = (project_outputs and 'sym-lib-table' in config['saved_sha256'] and phase == 'inspect'
                    and request['message'] == 'Compare the selected pad with its linked project symbol'
                    and set(request) == {'schema', 'phase', 'message', 'identity', 'previous', 'preparation'}
@@ -843,13 +846,34 @@ def _run(job, config, document, lane, worker_python, *, stock_cli):
                                  narrowest=narrowest)
 
         def run_trace_plan(decision, limits):
-            from .pcb_route_worker import trace_review
+            from .pcb_route_worker import trace_review, check_width_fit, _trial_sections
             if (decision['status'] != 'answered' or decision['operation'] != native_intent.NET_INFO
                     or decision['command'] is not None or decision['requires_editor_approval'] is not False
                     or decision['parameters']['net'] != request['identity']['reference']):
                 raise native_action.SelectionRefusal('Select the trace and repeat the inspection without edits.')
             state, answer, rows = trace_review(tree, decision['parameters'], request['identity']['target'],
                                                limits, current)
+            if check_fit:
+                current()
+                with resources.review_lane(job, lane, lambda: resources.measure(job)):
+                    fit, summary, checks = check_width_fit(
+                        job, saved_inputs(), document, captured, decision['parameters']['net'],
+                        request['identity']['target'], limits, state, cli=stock_cli, current=current, pins=evidence_pins)
+                state['fit'] = fit
+                state['steps'].append('check_trial_drc')
+                rows[:0] = [*checks, 'Earlier sizing calculation before KiCad checks', answer]
+                answer = (f'{limits.current_ma/1000:g} A DC · {limits.sheet_uohm/1000:g} mΩ/sq · '
+                          f'{limits.max_drop_uv/1000:g} mV limit\n' + summary)
+            elif (phase == 'inspect' and not net_reader and stock_cli is not None and not project_outputs
+                  and 'trial_min_nm' in state and 'location' in state):
+                room = state.get('room',{})
+                if limits.track_gap_nm is None or room.get('state') in ('within','none') or 'section_trial' in room:
+                    try:
+                        _trial_sections(tree,decision['parameters']['net'],request['identity']['target'])
+                    except native_action.SelectionRefusal as error:
+                        rows.append('Fit check unavailable. '+str(error))
+                    else:
+                        state['can_check_fit'] = True
             if narrowest and state['below']:
                 rows.insert(0, 'One narrowest section · '+narrowest[0][1])
             decision['facts'][:0] = [*rows,decision['summary']]
