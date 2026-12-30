@@ -1,0 +1,54 @@
+{
+  "app": "Ordinary macOS Copperpath.app, KiCad 10.0.8 Schematic Editor, local only",
+  "change": {
+    "feedback": "The open schematic settings could not be matched to the saved project. Check its settings before proposing a change.",
+    "refused_before_job": true,
+    "request": "Change C1 from 54n to 57n"
+  },
+  "controlled_task": "Owned FilterPractice copy. Add an unused Low noise class with 0.41 mm width and 0.23 mm clearance in the test setup. Open via the normal app document entry and ask what connects to C1.1.",
+  "display": "C1.1 \u00b7 /FILTERED on the open sheet \u00b7 also J2.1, R1.2, R2.1 Other side of C1 (54n) \u00b7 C1.2 on /RETURN shares its net with J1.2, J2.2, R2.2. See pin types and possible drivers in Show findings. 0 errors \u00b7 0 warnings \u00b7 0 exclusions \u00b7 4 ERC checks disabled in project The divider meets the written DC and pole limits under the stated assumptions. Saved PCB \u00b7 10 pad assignments match.",
+  "duplicate_control": {
+    "before_worker": "The open net classes could not be verified. Check Net Classes in Schematic Setup and reopen the saved project.",
+    "change": "Two 5mil entries with different track widths on a separate copy"
+  },
+  "edition": "11f9510d78e3a33f343deffa3079e2ddda952645a57e6b1d200e45d11c03cfad",
+  "erc": "784b1473348a8f5a1421eefc5701cf18c63ce4f5b1056bd739398abc762b73dd",
+  "friction": "Four test clicks to target the capacitor body for the negative control. One selected the field, another the pin. No human timing measured.",
+  "hosted_calls": 0,
+  "ignored": [
+    "single_global_label",
+    "four_way_junction",
+    "simulation_model_issue",
+    "footprint_filter"
+  ],
+  "launch_to_reply_seconds": 10.192,
+  "limits": "Only explicit classes. No patterns, class edits, schematic writes, physical certification or general claim about assigned classes. The tested node uses Default.",
+  "native": {
+    "eeschema": "b656bab7725592b9e1a1003f0ea43ee31d05ca49fbc6e6f307f1c5128bb7bd75",
+    "pcbnew": "57294845c8b93e9b8c23ad64016e3593285bd43f7208a1f76ce0e63cdf2a732b"
+  },
+  "netlist": "b31d017106ad6e2d37026a19082a863b2ad51aaa47a3b00de1941c184836c3a1",
+  "old_drawing": {
+    "after": "Copperpath cannot capture every object on this sheet. Use KiCad\u2019s Electrical Rules Checker for the full design.",
+    "before": "Copperpath could not match this project's saved settings to the open sheet. Use KiCad\u2019s Highlight Net to trace the pins directly.",
+    "held": true,
+    "no_worker": true,
+    "source": "See native-boost-setting-001.json. Same four SparkFun files.",
+    "why": "Named classes passed. Full live capture still refused. Saved drawing has nine graphical polylines and multiple project identities. First failing capture object uninstrumented."
+  },
+  "pins": [
+    "C1.1",
+    "J2.1",
+    "R1.2",
+    "R2.1"
+  ],
+  "proof": "0773551bd422147003f68c1556c8302019630df6902a8a5caef7f160f8794a46",
+  "question": "What connects to C1.1?",
+  "review_actions": "Automation opened a document in the app, fitted the view, entered one local question and used Send. No operator design correction. An initial test setup used the wrong file type for hashing and stopped before launch.",
+  "snapshot": "29dde97b9bc53ea690b9fb9ecc9e06904735ce0d954d50732df1a5b99d26d384",
+  "source": "462ec99241e93c0e700d412d1617bb00d59b148d",
+  "sources_unchanged": true,
+  "submit_to_stop_idle_seconds": 3.016,
+  "unchanged_pcb_module": true,
+  "unchanged_workers": 56
+}

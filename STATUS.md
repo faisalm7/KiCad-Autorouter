@@ -1,5 +1,7 @@
 # Current state
 
+[Named net classes](evidence/native-named-classes-001.json) · The installed schematic pane traced C1.1 on a disposable filter with an additional explicit class. Ten saved pads agreed and four ERC checks remained disabled. It refused a value change and a duplicate class control. SparkFun’s original converter now passes the settings comparison but full live capture still refuses. Use its saved PCB inspection for the conditional estimate.
+
 [What sets the voltage?](evidence/native-boost-setting-001.json) · The installed PCB pane led from a general starting question to U5.3 on SparkFun’s AP3012 board. The drawing displays U1 and the export names U5. Under the ideal divider equation the marked 100 kΩ and 33 kΩ imply 5.0379 V. No guaranteed range or project ownership established. Asking about 91 kΩ in this view left a draft and generic advice. The original routing refusal stands.
 
 [Trace a missing link](evidence/native-saved-diagnosis-001.json) · In the ordinary PCB editor the initial STM32 review reported four J1 shield pads on GND and a no-connect in the saved schematic export. The answer took 1.08 seconds after Send and 16.91 seconds from launch. The connector lacks a schematic path, so this comparison cannot decide which assignment is right. Two holes that appeared as empty pins in the earlier build now have a separate explanation. The existing sources stayed unchanged.

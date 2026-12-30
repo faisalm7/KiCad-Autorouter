@@ -1,5 +1,7 @@
 # Requirements and release gates
 
+[Read explicit net classes safely](evidence/native-named-classes-001.json) · Match the saved and open definitions, identities, properties, assignments and colors before dispatch. Refuse ambiguity, unsupported patterns or edit requests. An extra unused class passed in the installed editor. Assignment pattern interpretation and general editing remain outside this check.
+
 [Read an older single sheet](evidence/native-boost-setting-001.json) · For a KiCad 8 contact question, compare the selected node against the pinned export and both PCB captures. A feedback calculation also needs the other branch contacts, roles, markings, identities and device-specific reference evidence. Keep unverified annotations separate from synchronization, ordering and edits. A setting calculation does not demonstrate regulation or copper continuity.
 
 [Explain unlinked parts](evidence/native-saved-diagnosis-001.json) · Inspect the saved board, sheets and netlist together. Compare identical references only as a lead. Count repeated lands, keep numbered pads apart from holes and require an actual export marker for a no-connect claim. Missing linkage never authorizes an edit. Direct navigation to one of multiple identically numbered lands is still unsupported.

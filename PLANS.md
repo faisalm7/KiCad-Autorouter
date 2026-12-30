@@ -36,8 +36,10 @@ The checked indicator repair and full preview framing passed. The first sensor s
 
 [The saved converter review](evidence/native-boost-setting-001.json) works from a broad question through the focused pad to the ideal equation in the installed PCB pane. Keep the initial missing sheet comparison, the unresolved identity warning, the failed 91 kΩ follow-up and the original routing refusal.
 
-1. Follow the voltage question into the ordinary schematic editor. Check whether the live drawing supports a grounded target revision on the same unchanged design. Use real ERC and KiCad export. Refuse changed identity or insufficient evidence. No annotation or design changes.
-2. Make a proposed target useful beyond a single converter. Distinguish ideal mathematical settings, marked parts, explicit limits, electrical findings and unsupported revisions. Preserve edit approval and stale-state checks. Check an unfamiliar request, the changed requirement and a meaningful refusal.
+[Read-only schematic net classes](evidence/native-named-classes-001.json) passed on a filter with one additional class. Duplicate names and an edit failed safely. The unchanged converter passes this gate but the editor still cannot capture its full sheet. Retain that refusal. Avoid repeating it until the snapshot writer can prove complete preservation of drawing objects and multiple project identities.
+
+1. Complete an ordinary design question about a changed supply target. Use a verified feedback network and explicit vendor conditions. Surface the ideal required resistance, existing and proposed tolerances, unknown load limits and refusal evidence. Retain all ERC checks. Do not use an incomplete sheet to authorize the calculation.
+2. Make the result useful across editors. Compare the reviewed passive setting to the saved board using verified contacts. Demonstrate how an unrelated or ambiguous pin invalidates the answer. Keep proposals separate from changes and procurement.
 3. Continue through the full brief-to-manufacturing objective. Prioritize qualified planning across editors, alternatives, revision recovery and output verification. Require measured headroom before rebuilding the native modules. Keep provider tests separate from deterministic results.
 
 ### Earlier queue and retained checks
