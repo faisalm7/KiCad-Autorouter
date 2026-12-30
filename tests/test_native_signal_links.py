@@ -856,7 +856,7 @@ class SignalLinks(unittest.TestCase):
         sheets = {name: ('(kicad_sch(uuid "'+uid(77)+'")'+
                          ''.join(f'(symbol(uuid "{uid(i)}"))' for i in range(1,4))+')').encode()}
         index = copy.deepcopy(self.index)
-        index.update(sheets=1,assembly={r:dict(path=part['path'],flags=[],value='Demo',package='Demo:Land')
+        index.update(sheets=1,project_issues={},assembly={r:dict(path=part['path'],flags=[],value='Demo',package='Demo:Land')
                                       for r,part in index['components'].items()})
         index['nets']['OTHER'] = [['U3','1']]
         raw = self.board
@@ -890,6 +890,26 @@ class SignalLinks(unittest.TestCase):
         self.assertIn('marks this pin no-connect',read(repeated)[0])
         self.assertIn('No schematic identity verified',str(read(repeated)))
         self.assertIn('1 PCB pad on BUS, 1 PCB pad on N',read(repeated.replace('net "BUS"','net "N"',1))[0])
+        holes=repeated.replace('(pad "1"', f'(pad "" np_thru_hole circle(uuid "{uid(802)}"))'
+                                           f'(pad "A8"(uuid "{uid(803)}"))(pad "1"',1)
+        rows=read(holes)[1]
+        self.assertIn('PCB only · A8',str(rows))
+        self.assertIn('Unnumbered pads or holes',str(rows))
+        self.assertNotIn('(empty)',str(rows))
+        _,pages,*_=links.hierarchy._instance_index({name:sx.parse(sheets[name].decode())},name)
+        def first(layout,opening=None):
+            return links._first_review(index,sx.parse(layout),sx.parse(opening or layout),
+                    ('Supply review',['Keep this power warning']),{'power'},
+                    {(r,n):('','passive') for pins in index['nets'].values() for r,n in pins},
+                    sheets=({name:sx.parse(sheets[name].decode())},pages))
+        top,facts=first(holes)
+        self.assertIn('2 PCB pads on BUS',top)
+        self.assertIn('compared by reference only',top)
+        self.assertIn('Keep this power warning',facts)
+        self.assertIn('Also check the supply wiring',top)
+        self.assertNotIn('2 PCB pads on BUS',str(first(holes,raw)))
+        alone=raw.replace('net "BUS"','net ""',1)
+        self.assertIn('no PCB net and marked no-connect',str(read(alone)))
         self.assertNotIn('2 PCB pads',str(read(repeated,tree)))
         self.assertNotIn('2 PCB pads',str(read(repeated.replace('(pad','(attr dnp)(pad',1))))
         self.assertNotIn('2 PCB pads',str(read(repeated.replace(uid(801),uid(201)))))

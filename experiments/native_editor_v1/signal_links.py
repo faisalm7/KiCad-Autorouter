@@ -218,7 +218,7 @@ def _resistor_impact(index, tree, baseline, ref, source, board):
         return ''  # Keep the original mismatch and order hold visible.
 
 
-def assembly_review(index, tree, baseline):
+def assembly_review(index, tree, baseline, *, missing_paths=None):
     """Assembly discrepancies for the saved default variant only. Never a release or parity check."""
     from . import pcb_route_worker as route
     exported = index.get('assembly')
@@ -369,6 +369,8 @@ def assembly_review(index, tree, baseline):
     if unnamed:
         rows.append(f'{unnamed} unnamed footprints may produce blank references in the placement file. Check the CSV.')
     if unlinked:
+        if missing_paths is not None:
+            missing_paths.extend(unlinked)
         issue = (f'{len(unlinked)} footprints have no schematic path' if len(unlinked)>1
                  else f'{unlinked[0]} has no schematic path')
         prompt = issue+'. Ask “Check schematic links”.'
@@ -657,7 +659,8 @@ def _power_overview(index, parts, pins, trees, origin, *, tree=None, baseline=No
     return brief,rows
 
 
-def _first_review(index, tree, baseline, power, attention, functions, *, navigation=None, power_targets=None):
+def _first_review(index, tree, baseline, power, attention, functions, *, navigation=None, power_targets=None,
+                  sheets=None):
     """Choose one starting action. Keep independent findings and coverage in Details."""
     # KiCad can give several marked contacts one export label but give them
     # distinct pad labels. Keep the difference, never recommend joining them.
@@ -666,7 +669,25 @@ def _first_review(index, tree, baseline, power, attention, functions, *, navigat
     face, exchanges = [], []
     pins, pin_rows = project_pins(index, tree, baseline, attention=attention, marked=marked,
                                   face_review=face, exchanges=exchanges, functions=functions)
-    order, parts = assembly_review(index, tree, baseline)
+    missing = []
+    order, parts = assembly_review(index, tree, baseline, missing_paths=missing)
+    # An absent path changes the next investigation. Reuse this capture and
+    # its parsed sheets, without guessing identity or choosing one land.
+    lead = None
+    if missing and sheets:
+        trees, pages = sheets
+        try:
+            labels, examples = _unlinked_labels(index, trees, pages, tree, baseline, missing)
+        except (ValueError, LookupError, TypeError, AttributeError, RecursionError):
+            parts.append('Unlinked labels could not be compared. Check the saved part and pad assignments in KiCad.')
+        else:
+            if examples:
+                lead = examples[0].replace('\n',' · ')
+                extra = [line for item in labels for line in item.splitlines()]
+                if sum(len(line.encode()) for line in extra)<=6000 and all(len(line)<=700 for line in extra):
+                    parts.extend(extra)
+                else:
+                    parts.append('For the full set of examples, ask “Check schematic links”.')
     unknown = sorted(set(index['unresolved']) | set(index['project_issues']))
     if not index.get('assembly'):
         order = 'No saved assembly information. Check the build variant in KiCad.'
@@ -719,7 +740,12 @@ def _first_review(index, tree, baseline, power, attention, functions, *, navigat
             headline = ['Start with the parts list', 'Check the assembly details before ordering.']
     else:
         headline = ['Next, run KiCad ERC and DRC with schematic parity.', power_title.splitlines()[0]]
-    headline.append('Saved snapshot · see Details for pin, power and parts coverage.')
+    if lead:
+        if len(lead)<=350 and len(('\n'.join(headline)+lead).encode())<840:
+            headline.append('Missing schematic link · compared by reference only. '+lead)
+        else:
+            headline.append('Missing schematic links. See the comparison by reference in findings.')
+    headline.append('Saved snapshot · see findings for pin, power and parts coverage.')
     if first_pins and attention.intersection({'power','trace_source'}):
         headline.insert(-1, 'Also check the supply wiring.')
     if 'incomplete' in attention:
@@ -829,7 +855,7 @@ def snapshot_supply(sheets, staged, raw, baseline, tree, net, target, subject, o
                                     attention=attention, targets=targets, first_review=operation=='first')
             navigation = []
             answer = (_first_review(index, tree, baseline, power, attention, functions, navigation=navigation,
-                                    power_targets=targets)
+                                    power_targets=targets, sheets=(trees,closure[1]))
                       if operation=='first' else power)
             if locations is not None and 'power_hidden' not in attention:
                 if navigation:
@@ -957,6 +983,7 @@ def _unlinked_differences(ref, part, declared, fields, numbers, expected, assign
     # declared pin with a different net name, or a no-connect marker.
     choices = []
     pins = set(part['pins'])
+    unassigned = []
     marked = set(index.get('export_no_connect',{}).get(ref,()))
     for pin in pins & numbers:
         key = ref,pin
@@ -964,6 +991,9 @@ def _unlinked_differences(ref, part, declared, fields, numbers, expected, assign
         labels = Counter(row[2] for row in lands)
         sheet = expected.get(key)
         if not lands or not sheet or set(labels)=={sheet}:
+            continue
+        if len(lands)==1 and set(labels)=={''} and pin in marked and len(index['nets'][sheet])==1:
+            unassigned.append(pin)
             continue
         choices.append((len(labels)==1, not any(labels), pin not in marked, -len(lands), pin, sheet, labels))
     differences = []
@@ -980,7 +1010,13 @@ def _unlinked_differences(ref, part, declared, fields, numbers, expected, assign
         differences.append(f'{ref}.{text(pin)} · {land}.{mark} Sheet label · {text(sheet)} ({members} in export).')
     if len(choices)>5:
         differences.append(f'Check {len(choices)-5} more label differences on {ref} in KiCad.')
-    for absent,side in ((numbers-pins,'PCB'),(pins-numbers,'schematic')):
+    if unassigned:
+        shown = ', '.join(text(num) for num in sorted(unassigned)[:8])
+        rows.append(f'{ref} · no PCB net and marked no-connect in the export · '+shown+
+                    (f' and {len(unassigned)-8} more' if len(unassigned)>8 else ''))
+    if '' in numbers:
+        rows.append(f'{ref} · Unnumbered pads or holes are outside the pin comparison.')
+    for absent,side in ((numbers-pins-{''},'PCB'),(pins-numbers,'schematic')):
         if absent:
             shown = ', '.join(text(num) for num in sorted(absent)[:6])
             rows.append(f'{ref} · {side} only · {shown}' + (' …' if len(absent)>6 else ''))
@@ -1656,7 +1692,7 @@ def _index(staged, raw, closure, *, drawing=False, setting=None, drawing_contact
             terminals.append([ref, pin])
             # Keep the export's explicit electrical flag, never infer it
             # from a generated name, one-pin group or missing PCB label.
-            if snapshot and sx.one(node,'pintype') and single(node,'pintype').endswith('+no_connect'):
+            if (snapshot or mark_power) and sx.one(node,'pintype') and single(node,'pintype').endswith('+no_connect'):
                 no_connect[ref].append(pin)
             if export_pins is not None:
                 export_pins[ref,pin] = (single(node, 'pinfunction') if sx.one(node,'pinfunction') else '',
