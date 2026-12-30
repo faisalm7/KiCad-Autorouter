@@ -1911,6 +1911,8 @@ def sheet_diagnosis(sheet, captured, netlist, raw_erc, board_bytes=None, *, focu
             raise ValueError('Ask for one circuit estimate at a time.')
         locations = []
         compare = gain[0] == 'gain_ranges'
+        difference = gain[0] == 'dc_power' and len(gain) == 6
+        focus_pins = []
         offers = []
         if compare and not callable(current):
             raise ValueError('Recheck the current sheet and requirements before comparing parts.')
@@ -1926,7 +1928,7 @@ def sheet_diagnosis(sheet, captured, netlist, raw_erc, board_bytes=None, *, focu
                         reviewable=offers if board_bytes is None else None)
             else:
                 closure = signal_links.hierarchy._instance_index({sheet.name:root},sheet.name)
-                groups = wire_review.passive_groups(sheet,netlist,closure,erc,gain,current=current)
+                groups = wire_review.passive_groups(sheet,netlist,closure,erc,gain,current=current,focus_pins=focus_pins)
         except native_action.SelectionRefusal:
             raise  # Cancellation and stale inputs invalidate the entire turn.
         except ValueError as error:
@@ -1941,10 +1943,16 @@ def sheet_diagnosis(sheet, captured, netlist, raw_erc, board_bytes=None, *, focu
                     locations = reading_locations(root, sheet, [(ref, '1'), (ref, '2')])
             else:
                 rows = list(groups[0]['rows'])
-                if gain[0]!='dc_loss':
+                if difference:
+                    if locate and focus_pins:
+                        from .schematic_indicator import reading_locations
+                        locations = reading_locations(root, sheet, focus_pins)
+                        if locations and len(gain[-1]) == 3:
+                            rows.append('To compare, ask “Try one resistor at 0.1%”.')
+                elif gain[0]!='dc_loss':
                     rows.append('Ideal parts only. Other ports open. See findings for assumptions.')
             summary = '\n'.join(rows)
-            details = '\n\n'.join('\n'.join([group['title'], *([group['note']] if compare else []),
+            details = '\n\n'.join('\n'.join([group['title'], *([group['note']] if compare or difference else []),
                                                *group['rows']]) for group in groups)
         details = '\n\n'.join(filter(None,(details, finding['details'],
                   'Open schematic only. Confirm operating limits, fitted parts and the PCB separately.')))

@@ -683,10 +683,73 @@ inline bool ContactQuestion( const std::string& request, std::string* target = n
     return true;
 }
 
+// Translate only a literal milli prefix before case folding. A bare number,
+// MV and mv must never acquire the millivolt interpretation.
+inline std::string DifferenceWords( const std::string& request )
+{
+    if( request.size() > 128 ) return {};
+    static const std::regex milli( R"(([0-9]) ?mV\b)" );
+    return LocalRequestPhrase( std::regex_replace( request, milli, "$1 millivolts" ) );
+}
+
+inline bool IsDifferenceCheck( const std::string& checked )
+{
+    return checked.starts_with( "Check sheet dc power " )
+           && ( checked.find( " read " ) != std::string::npos || checked.find( " sense " ) != std::string::npos );
+}
+
+// A revision replaces one explicitly named field of the last checked
+// question. Recompute from the editor capture, never from reply text.
+struct DIFFERENCE_CHANGE
+{
+    bool trial;
+    std::string value;
+};
+
+inline std::optional<DIFFERENCE_CHANGE> DifferenceChange( const std::string& request )
+{
+    const auto words = DifferenceWords( request );
+    static const std::regex trial(
+            R"((?:try one resistor at |(?:what if i )?tighten one resistor to )([0-9]{1,2}(?:[.][0-9]{1,4})?) ?%)" );
+    static const std::regex limit(
+            R"((?:set (?:the )?difference limit to |(?:can it stay |keep it )within )([0-9]{1,4}(?:[.][0-9]{1,6})?) ?(millivolts?|v))" );
+    std::smatch match;
+    if( std::regex_match( words, match, trial ) ) return DIFFERENCE_CHANGE{ true, match.str( 1 ) + "%" };
+    if( std::regex_match( words, match, limit ) )
+        return DIFFERENCE_CHANGE{ false, match.str( 1 ) + " " + match.str( 2 ) };
+    return std::nullopt;
+}
+
+inline std::string RevisedDifference( const std::string& checked, const DIFFERENCE_CHANGE& revision )
+{
+    if( !IsDifferenceCheck( checked ) ) return {};
+    static const std::regex end(
+            R"( (?:limit|within) ([0-9]{1,4}(?:[.][0-9]{1,6})? ?(?:millivolts?|v))( try one(?: resistor)? at [0-9]{1,2}(?:[.][0-9]{1,4})? ?%)?( at [0-9]{1,4}(?:[.][0-9]{1,6})? ?[Vv])$)" );
+    std::smatch parts;
+    if( !std::regex_search( checked, parts, end ) ) return {};
+    const auto offset = std::string_view( SHEET_CHECK ).size() + 1;
+    return checked.substr( offset, parts.position() - offset ) + " limit "
+         + ( revision.trial ? parts.str( 1 ) : revision.value )
+         + ( revision.trial ? " try one resistor at " + revision.value : parts.str( 2 ) ) + parts.str( 3 );
+}
+
 inline std::string SheetNetworkQuery( const std::string& request )
 {
     if( request.size() > 128 ) return {};
     auto text = LocalRequestPhrase( request );
+    if( text.find( " minus " ) != text.npos )
+    {
+        text = DifferenceWords( request );
+        static const std::string pin = R"(([a-z]{1,6}[0-9]{1,6}[.][0-9]{1,6}))";
+        static const std::regex difference(
+                "(?:is|check) " + pin + " minus " + pin
+                + R"( within ([0-9]{1,4}(?:[.][0-9]{1,6})?) ?(millivolts?|v) (?:at|with) ([0-9]{1,4}(?:[.][0-9]{1,6})?) ?v from )"
+                + pin + " to " + pin );
+        std::smatch m;
+        if( std::regex_match( text, m, difference ) )
+            return "dc power from " + m.str( 6 ) + " to " + m.str( 7 ) + " read " + m.str( 1 )
+                   + " minus " + m.str( 2 ) + " limit " + m.str( 3 ) + " " + m.str( 4 ) + " at " + m.str( 5 ) + " v";
+    }
     // Preserve literal case and punctuation of net names. The worker validates
     // each assignment using the same parser as the saved-project review.
     if( text.starts_with( "check " ) || text.starts_with( "verify " ) || text.starts_with( "compare " ) )
@@ -963,7 +1026,7 @@ inline GAIN_CHECK GainCheck( const std::string& request, bool haveBasis, bool ha
 inline bool IsSheetCheck( const std::string& request )
 {
     if( request.size() > 128 ) return false;
-    if( !SheetNetworkQuery( request ).empty() || SheetGainRevision( request ) ) return true;
+    if( !SheetNetworkQuery( request ).empty() || SheetGainRevision( request ) || DifferenceChange( request ) ) return true;
     if( !SettingFollowup( request, true ).empty() || !AccuracyFollowup( request ).empty()
         || !SheetDriverQuery( request ).empty() ) return true;
     if( !SheetSubjectFollowup( request ).empty() ) return true;

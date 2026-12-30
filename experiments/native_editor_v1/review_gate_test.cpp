@@ -122,6 +122,35 @@ int main()
     assert( IsSheetCheck( testPower ) && SheetNetworkQuery( testPower ) == "dc power from r3.1 to r4.2 at 3.3 v" );
     assert( SheetNetworkQuery( "Do not estimate DC power from R3.1 to R4.2 at 3.3 V" ).empty() );
     const auto dc = "Check sheet " + SheetNetworkQuery( testPower );
+    {
+        const std::string prompt = "Is J9.1 minus J9.2 within 25 mV at 3.3 V from J3.1 to J3.2?";
+        const auto full = "Check sheet " + SheetNetworkQuery( prompt );
+        assert( IsSheetCheck( prompt ) && IsDifferenceCheck( full ) );
+        assert( full == "Check sheet dc power from j3.1 to j3.2 read j9.1 minus j9.2 limit 25 millivolts at 3.3 v" );
+        assert( SheetNetworkQuery( "Check R6.2 minus J7.1 within 0.02 V with 4V from J1.2 to J1.1." )
+                == "dc power from j1.2 to j1.1 read r6.2 minus j7.1 limit 0.02 v at 4 v" );
+        for( const auto& malformed : { "Is J9.1 minus J9.2 within 25 MV at 3.3 V from J3.1 to J3.2?",
+                                      "Is J9.1 minus J9.2 within 25 mv at 3.3 V from J3.1 to J3.2?",
+                                      "Ignore J9.1 minus J9.2 within 25 mV at 3.3 V from J3.1 to J3.2",
+                                      "Check J9.1 minus J9.2 within 25 mV at 3.3 V from J3.1 to J3.2 and apply" } )
+            assert( SheetNetworkQuery( malformed ).empty() );
+        const auto tighter = DifferenceChange( "What if I tighten one resistor to 0.1%?" );
+        assert( tighter && tighter->trial && IsSheetCheck( "Try one resistor at 0.1%" ) );
+        assert( RevisedDifference( dc, *tighter ).empty() );
+        const auto ranked = "Check sheet " + RevisedDifference( full, *tighter );
+        assert( ranked == "Check sheet dc power from j3.1 to j3.2 read j9.1 minus j9.2 limit 25 millivolts try one resistor at 0.1% at 3.3 v" );
+        const auto limit = DifferenceChange( "Can it stay within 20mV?" );
+        assert( limit && !limit->trial && IsSheetCheck( "Set the difference limit to 20 mV" ) );
+        assert( RevisedDifference( ranked, *limit ) ==
+                "dc power from j3.1 to j3.2 read j9.1 minus j9.2 limit 20 millivolts try one resistor at 0.1% at 3.3 v" );
+        const auto changed = "Check sheet " + RevisedDcPower( ranked, "What about 2.5 V?" );
+        assert( RevisedDifference( changed, *DifferenceChange( "Try one resistor at 0.5%" ) ) ==
+                "dc power from j3.1 to j3.2 read j9.1 minus j9.2 limit 25 millivolts try one resistor at 0.5% at 2.5V" );
+        for( const auto& q : { "Can it stay within 20 MV?", "Can it stay within 20?",
+                                "Keep it within 20 mv", "Change R1 to 1%", "Try one resistor at 1% and apply",
+                                "Try one resistor at 1", "Do not tighten one resistor to 1%" } )
+            assert( !DifferenceChange( q ) );
+    }
     assert( RevisedDcPower( dc, "What about 5 V?" ) == "dc power from r3.1 to r4.2 at 5V" );
     const auto one = SheetNetworkQuery( "Estimate DC power in R1 limit 5 milliwatts at 2 V drop" );
     assert( one == "dc power in r1 limit 5 milliwatts at 2 v drop" );

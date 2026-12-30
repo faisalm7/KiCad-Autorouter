@@ -6846,15 +6846,26 @@ private:
             const auto volts = SettingFollowup( question, true );
             const auto accuracy = AccuracyFollowup( question );
             const auto revision = SheetGainRevision( question );
+            const auto difference = DifferenceChange( question );
             auto load = SheetLoad( question );
             // A canvas location never transfers a calculation to a new part.
-            if( m_shownSheetPin && ( revision || !volts.empty() || !accuracy.empty()
+            if( m_shownSheetPin && ( revision || difference || !volts.empty() || !accuracy.empty()
                     || ( !load.resistance.empty() && load.terminals.empty() ) ) )
             {
                 ShowEntryNotice( wxS( "After showing a pin, repeat the calculation with the part or both endpoints." ) );
                 return;
             }
-            if( revision )
+            if( difference )
+            {
+                if( !m_thread->IsLatest( m_electricalTurn ) || m_turn != m_electricalTurn
+                    || m_lastSheet.is_null() || ( sheetTarget = RevisedDifference( m_sheetQuestion, *difference ) ).empty() )
+                {
+                    ShowEntryNotice( wxS( "First check the difference with both pin pairs. Try “Is J2.1 minus J2.2 within 25 mV at 3.3 V from J1.1 to J1.2?”" ) );
+                    return;
+                }
+                expectedSelection = m_lastSheet;
+            }
+            else if( revision )
             {
                 if( !m_thread->IsLatest( m_electricalTurn ) || m_turn != m_electricalTurn
                     || m_lastSheet.is_null() || ( sheetTarget = RevisedGain( m_sheetQuestion, *revision ) ).empty() )
@@ -7428,9 +7439,11 @@ private:
             // part the implicit subject of a later command.
             const bool overview = m_sheetQuestion == SHEET_CHECK;
             const bool pair = SheetPairNavigation( m_sheetQuestion );
-            const bool show = m_focusPin && ( overview || pair || connector || gain || !m_lastPart.empty() ) && review.contains( "locations" );
-            if( gain || m_sheetQuestion.starts_with( "Check sheet dc power " )
-                || show || !m_lastPart.empty() || !m_lastLoad.empty() )
+            const bool difference = IsDifferenceCheck( m_sheetQuestion );
+            const bool show = m_focusPin && ( overview || pair || connector || gain || difference || !m_lastPart.empty() )
+                              && review.contains( "locations" );
+            if( difference ? show : ( gain || m_sheetQuestion.starts_with( "Check sheet dc power " )
+                || show || !m_lastPart.empty() || !m_lastLoad.empty() ) )
                 m_lastSheet = dispatched.at( "identity" );
             CONVERSATION_VIEW::ACTION_MASK actions = 0;
             if( show || !trace.empty() )
@@ -7466,6 +7479,7 @@ private:
             const auto title = choosing ? wxS( "Compare part values · open sheet" )
                     : supply ? wxS( "Output voltage · open sheet" )
                     : sizing ? wxS( "Cutoff estimate · open sheet" )
+                    : difference ? wxS( "Voltage difference · open sheet" )
                     : m_sheetQuestion.starts_with( "Check sheet dc power " ) ? wxS( "DC power · open sheet" )
                     : connector ? wxS( "Pin assignments · open sheet" )
                     : gain ? wxS( "Loaded gain · open sheet" )

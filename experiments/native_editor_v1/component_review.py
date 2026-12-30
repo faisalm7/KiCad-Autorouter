@@ -1918,7 +1918,8 @@ def _sense_window(branches, drive, common, voltage, sense, tolerances, current=N
     return min(rows),max(rows)
 
 
-def dc_power(index, parts, pins, roles, positive, negative, voltage, external=None, sense=None, *, current=None):
+def dc_power(index, parts, pins, roles, positive, negative, voltage, external=None, sense=None, *,
+             current=None, focus_pins=None):
     """An explicit ideal two-terminal DC test, independent of component power ratings."""
     if (not index['complete_drawing'] or not 1 <= len(parts) <= 32
             or set(parts) != set(index['components']) or set(parts) != set(pins)):
@@ -2025,11 +2026,16 @@ def dc_power(index, parts, pins, roles, positive, negative, voltage, external=No
         verdict = ('Within the limit' if passes else
                    'Nominal fits, tolerance range exceeds the limit' if abs(nominal) <= limit else
                    'Nominal exceeds the limit')
-        summary[1:1] = [
+        # Keep nominal power and dissipation in findings. A trial compares
+        # independent single changes, never a simultaneous replacement.
+        summary = [
+            f'{verdict}.',
             f'{".".join(plus)} minus {".".join(minus)} · nominal {float(nominal*1000):.8g} mV',
             f'{edge(lo[0],floor)} to {edge(hi[0],ceil)} mV · limit ±{float(limit*1000):.10g} mV',
-            f'{verdict}. Ideal source and open probe. Independent marked tolerances only.',
-            'Nominal power']
+            summary[0],
+            'Ideal source, open probe and independent marked tolerances.']
+        targets = [plus, minus]
+        groups.insert(0,dict(title='Difference at steady DC', note=note, joined=False, rows=summary))
         def witness(signs):
             return ', '.join(f'{ref} {"high" if sign > 0 else "low"}' for ref,sign in zip(sorted(branches),signs))
         groups.append(dict(title='Differential voltage', joined=False,
@@ -2057,15 +2063,19 @@ def dc_power(index, parts, pins, roles, positive, negative, voltage, external=No
                 trials.sort()
                 best = trials[0][0]
                 options = [ref for peak,ref in trials if peak == best]
+                # One unambiguous anchor per resistor, independently bound to
+                # the symbol and drawn pin by the sheet reader before offering it.
+                targets = [(ref, '1') for ref in options]
                 refs = options[0] if len(options) == 1 else 'one of ' + ', '.join(options)
                 outcome = 'within limit' if best <= limit else 'still outside limit'
-                summary.insert(4, f'What if · {label} on {refs} · worst |difference| '
-                                  f'≤ {edge(best,ceil)} mV · {outcome}.')
+                summary.insert(3, f'Try {label} on {refs}\nWorst magnitude ≤ {edge(best,ceil)} mV · {outcome}.')
                 groups.append(dict(title=f'Tighten one resistor to {label}', joined=False,
                                    note='Same nominal resistances. No part change or sourcing decision.',
                                    rows=[f'{ref} · {parts[ref][1]} · maximum magnitude ≤ {edge(peak,ceil)} mV · '
                                          + ('within limit' if peak<=limit else 'over limit')
                                          for peak,ref in trials]))
+        if focus_pins is not None:
+            focus_pins.extend(targets)
     if bias:
         ref = max(bias, key=lambda key: bias[key][0])
         groups[0]['rows'].append(f'Steady state only · highest capacitor voltage {float(bias[ref][0]):.7g} V across {ref}.')

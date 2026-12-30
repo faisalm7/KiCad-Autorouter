@@ -1829,7 +1829,7 @@ def _sense_markings(tree, parts, assembly):
             raise ValueError(f'{ref} has another tolerance specification. Resolve it against Value before comparing limits.')
 
 
-def passive_groups(staged, report, closure, erc, question, *, current=None):
+def passive_groups(staged, report, closure, erc, question, *, current=None, focus_pins=None):
     """Same read-only model on a saved sheet and the live captured revision."""
     from . import signal_links as sl
     counts, _ = check.describe_erc(erc)
@@ -1860,7 +1860,7 @@ def passive_groups(staged, report, closure, erc, question, *, current=None):
         if len(question) == 6:
             _sense_markings(closure[0][staged.name], parts, index['assembly'])
         answer = components.dc_power(index,parts,pins,_verified_roles(index,parts,pins,closure[0]),
-                                     *question[1:],current=current)
+                                     *question[1:],current=current,focus_pins=focus_pins)
         source, load = question[4][:2] if len(question) == 5 else (0, None)
         note = scenario_note(closure[0][staged.name], source, load, dc_volts=question[3])
         if note:

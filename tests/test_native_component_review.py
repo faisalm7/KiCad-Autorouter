@@ -185,23 +185,32 @@ class ComponentReview(unittest.TestCase):
         parts = {r:('Device:R','10k 1%',r) for r in ('R2','R7')}
         pins = {'R2':{'1':('p',),'2':('x',)},'R7':{'1':('x',),'2':('g',)}}
         roles = {r:{'1':('','passive'),'2':('','passive')} for r in parts}
+        targets = []
         def ask(limit):
             return review.dc_power(dict(complete_drawing=True,components=parts),parts,pins,roles.get,
-                                   ('R2','1'),('R7','2'),F(1),sense=(('R2','2'),('R7','2'),limit))
+                                   ('R2','1'),('R7','2'),F(1),sense=(('R2','2'),('R7','2'),limit),focus_pins=targets)
         self.assertIn('Within the limit',str(ask(F(505,1000))))
+        self.assertEqual(targets,[('R2','2'),('R7','2')])
         self.assertIn('Nominal fits, tolerance range exceeds',str(ask(F(505,1000)-F(1,10**12))))
+        targets.clear()
         trial = review.dc_power(dict(complete_drawing=True,components=parts),parts,pins,roles.get,
-                                ('R2','1'),('R7','2'),F(1),sense=(('R2','2'),('R7','2'),F(503,1000),F(1,1000)))
+                                ('R2','1'),('R7','2'),F(1),sense=(('R2','2'),('R7','2'),F(503,1000),F(1,1000)),
+                                focus_pins=targets)
+        self.assertEqual(targets,[('R2','1')])
+        self.assertNotIn('Highest dissipation',str(trial[0]))
+        self.assertIn('Highest dissipation',str(trial[1]))
         self.assertIn('Nominal fits, tolerance range exceeds',str(trial[0]))
         # Upper tightened: 1.01/(.999+1.01). Lower tightened: 1.001/(.99+1.001).
         self.assertLess(F(1010,2009),F(1001,1991))
         self.assertIn('0.1% on R2',str(trial[0]))
         self.assertEqual(len(trial[-1]['rows']),2)
         self.assertTrue(all('within limit' in row for row in trial[-1]['rows']))
+        targets.clear()
         for bad in ('10k','1M 0%','10k 1% 0.1%','10k 1% DNP','10m 5%'):
             parts['R7'] = ('Device:R',bad,'R7')
             with self.assertRaisesRegex(ValueError,'R7'):
                 ask(F(1))
+            self.assertFalse(targets)
 
     def test_bridge_heat_requires_all_passive_parts_and_two_voltage_boundaries(self):
         from fractions import Fraction as F
