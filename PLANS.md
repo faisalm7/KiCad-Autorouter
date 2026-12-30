@@ -1,12 +1,10 @@
 # Current product plan
 
-**Current work** · [Open editor and saved hierarchy](evidence/native-regulator-preferred-001.json) distinguish a missing preferred value from an impossible output band. Next, use the same decision to preview a reversible single-resistor revision on a schematic with no board. Keep the tolerance literal, verify both complete netlists, stock symbols, power flags, ERC and the requested voltage before offering Apply. Refuse longer labels, stale scope and missing proofs. Verify Undo, Redo and a separate project readback before claiming delivery. Do not transfer gain or supply evidence between workflows.
+**Current work** · Connect a checked electrical requirement to physical board work. First verify which inputs the existing cross-editor workflow can preserve. Reject inconsistent mappings and keep a regulator estimate distinct from wiring loss. Use the installed entry point and retain both native histories.
 
-**Following** · Carry checked requirements into native board work while keeping modeled wiring loss separate from regulation. Continue the shared deterministic tools and optional assistant through both editors. No new hosted allowance. Reuse the installed editor until a native source change requires replacement.
+**Following** · Carry supported revisions through checked board and output review. Keep load, component suitability and manufacturing evidence separate. Continue the shared local tools and optional copilot with no new hosted allowance. Reuse verified builds until a source change needs a replacement.
 
-## Active delivery queue
-
-The installed regulator, supply path and variable-width checks [are recorded](evidence/native-installed-supply-review-001.json). Preserve the warnings, negative cases and review-only boundary. Next reduce duplicate storage during verified updates and record space alongside job cost and resources. Then connect a follow-up to the current engineering question and its actual editor revision, with a visible answer and refusal when context changes. Keep physical validation and any applied edit as distinct gates. Continue into checked cross-editor revisions and output recovery after those checks.
+**Completed** · [Supply and variable-width inspection](evidence/native-installed-supply-review-001.json), [incremental storage](evidence/native-development-capacity-001.json), [follow-up and stale selection](evidence/native-accuracy-review-001.json), [preferred values](evidence/native-regulator-preferred-001.json) and [the reversible sheet edit](evidence/native-supply-revision-001.json). No automatic transfer of this edit to a board.
 
 ## Current delivery milestone
 

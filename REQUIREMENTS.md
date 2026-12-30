@@ -1,5 +1,7 @@
 # Requirements and release gates
 
+**Apply a divider choice** · [Before-layout evidence](evidence/native-supply-revision-001.json) covers the selected upper resistor, one literal change with the tolerance preserved, fresh electrical checks, explicit discard and approval, Undo, Redo, and a separate saved project. Reject unsupported part fields, stale proofs, changed connections and board projects in this operation. A checked sheet alone cannot authorize changes on a PCB.
+
 **Preferred values** · The [installed open and saved paths](evidence/native-regulator-preferred-001.json) must preserve marked tolerances, distinguish grid gaps from infeasible limits and keep unchecked loads visible. A suggested value grants no selection or edit authority. Hardware verification and approval of any substitution remain distinct.
 
 **Output limits** · [Installed check](evidence/native-accuracy-review-001.json). A user-specified output percentage and the resistor tolerance are independent. Carry only the requested fields across a fresh subject, recompute endpoint bounds and intersect verified load ranges. Keep unknown loads, disabled checks and unrelated work visible. The model needs no authority here.

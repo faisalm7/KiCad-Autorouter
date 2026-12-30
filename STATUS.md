@@ -1,5 +1,7 @@
 # Current state
 
+**Installed schematic revision** · [RailStudy](evidence/native-supply-revision-001.json) refused 1.8 V ±3% with a fixed lower resistor. On a deliberate revision to ±4%, the user could discard or approve the checked upper resistor change. The separate project passed fresh ERC and netlist readback, as did the native Undo and Redo state checks. Four ERC checks were disabled. This is a before-layout change on a supported sheet. Load and stability remain unverified.
+
 **Regulator choices** · [Installed review](evidence/native-regulator-preferred-001.json). In the open schematic, ask “Which resistor would set U7 to 2.5 V within 5%?” and revise the percentage. A valid existing value stays first. If E24 misses, a marked 1% upper resistor can also be compared with E96. In Map sheet signals, ask “Check a 3.3 V supply target for U5.2 within 4%”. The module limit can rule out every value. No automatic edit or hardware claim.
 
 **Open schematic** · [Four local turns and stale-selection recovery](evidence/native-accuracy-review-001.json). The user can set an output accuracy, revise that limit, then change voltage while retaining it. The 2.5 V ±5% case had no E24 fit. At 1.8 V, ±3% was infeasible and ±4% admitted one E24 value. No edit was applied. Changing selection retained the draft and required a fresh question.

@@ -1,0 +1,105 @@
+{
+  "actions": "Three authored questions, two preview requests, one discard, one application, Undo and Redo with verification and one separate save. No component or file correction. Final restoration for test teardown only.",
+  "cost_usd": 0,
+  "edition": "b17fd633fa6574f664c154790808e16b2503fcec0755430e732c95d4b3fcd4e1",
+  "exercise": "Owned flat regulator schematic before PCB layout. Software operator through installed Copperpath and KiCad 10.0.8 at 1024 by 680. Deterministic conversation. No design or physical approval.",
+  "limits": [
+    "5 V input, 25 \u00b0C junction and independent feedback and resistor endpoints. No load, ripple, regulator stability, transient or physical qualification.",
+    "Requires supported symbols, a simple selected upper resistor, preserved marking, label fit and a board-free project. No board transfer or parts sourcing."
+  ],
+  "model_calls": 0,
+  "proof": {
+    "independent_erc": {
+      "errors": 0,
+      "violations": 0,
+      "warnings": 0
+    },
+    "independent_export_sha256": {
+      "erc": "657b507b62e90fade106501fabe95f41f612dd3f31ebf4568269e2c73ad1df63",
+      "netlist": "76ea752fef3daa5353ee50347394b22470cbc98e9c4aeae0bca25c4ae077f360"
+    },
+    "observations": {
+      "count": 8,
+      "disabled": [
+        "single_global_label",
+        "four_way_junction",
+        "simulation_model_issue",
+        "footprint_filter"
+      ],
+      "max_v": 1.8607272727272728,
+      "min_v": 1.7407128712871287,
+      "netlist": {
+        "/INPUT": [
+          "C1.1",
+          "J1.1",
+          "U7.1",
+          "U7.4"
+        ],
+        "/OUTPUT": [
+          "C2.1",
+          "J2.1",
+          "L3.2",
+          "R8.1"
+        ],
+        "/RETURN": [
+          "C1.2",
+          "C2.2",
+          "J1.2",
+          "J2.2",
+          "R9.2",
+          "U7.2"
+        ],
+        "Net-(U7-FB)": [
+          "R8.2",
+          "R9.1",
+          "U7.5"
+        ],
+        "Net-(U7-SW)": [
+          "L3.1",
+          "U7.3"
+        ]
+      }
+    },
+    "preservation": "All eight symbol identities and footprints in the exported netlist match. Five exact pin groups. Only R8 changes on the live snapshot, 30k 1% to 20k 1%. Settings and original files preserved."
+  },
+  "saved_original": {
+    "RailStudy.kicad_pro": "e48ef920854675ffdd57f5c361272921f0ec7111458c1f8b55b2e7aeb58fbcc6",
+    "RailStudy.kicad_sch": "bc0c88554db1152cd7434b86dba1672e6f041c9542ea699e9f2e700392195262"
+  },
+  "saved_revision": {
+    "RailStudy.kicad_pro": "e48ef920854675ffdd57f5c361272921f0ec7111458c1f8b55b2e7aeb58fbcc6",
+    "RailStudy.kicad_sch": "a944333fd6a489e2cd520185fee894ac514ab60cb473b4db07444ce51c9cddc8"
+  },
+  "sequence": [
+    "Select R8 in the drawing",
+    "Can U7 stay within 3% of 1.8 V?",
+    "No change of R8 alone meets the modeled 3% bound",
+    "What if I need 4% output accuracy?",
+    "Preview 20k 1% and discard without editing",
+    "Which resistor would set U7 to 1.8 V within 4%?",
+    "Preview the same proposed change with fresh KiCad checks",
+    "Apply value",
+    "Undo and verify original",
+    "Redo and verify applied sheet",
+    "Save project copy and independently read it back",
+    "Undo and verify original again before closing"
+  ],
+  "source_commit": "9d1896cb49f270f6f3f4e9f7e6cdc416e767f74f",
+  "timing_seconds": {
+    "chooser_interruption": "The Accessibility press timed out after opening the native output chooser. Verified and completed the already open chooser without pressing Save again. Elapsed includes that delay.",
+    "destination_selection_and_save": 3.65,
+    "independent_validation": 2.579,
+    "observed_wait_by_action_including_test_settle": {
+      "apply": 0.64,
+      "blocked": 3.604,
+      "direct": 4.168,
+      "first": 5.333,
+      "preview": 5.235,
+      "redo": 0.697,
+      "rejected": 0.633,
+      "revised": 3.506,
+      "undo": 0.694
+    },
+    "open_to_saved_including_test_pauses": 280.601
+  }
+}
