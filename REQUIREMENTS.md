@@ -1,5 +1,7 @@
 # Requirements and release gates
 
+**Preferred values** · The [installed open and saved paths](evidence/native-regulator-preferred-001.json) must preserve marked tolerances, distinguish grid gaps from infeasible limits and keep unchecked loads visible. A suggested value grants no selection or edit authority. Hardware verification and approval of any substitution remain distinct.
+
 **Output limits** · [Installed check](evidence/native-accuracy-review-001.json). A user-specified output percentage and the resistor tolerance are independent. Carry only the requested fields across a fresh subject, recompute endpoint bounds and intersect verified load ranges. Keep unknown loads, disabled checks and unrelated work visible. The model needs no authority here.
 
 **Incremental development** · [Storage controls](evidence/native-development-capacity-001.json) retain full growth forecasts even with APFS clones. Retain clean rollback and independently hash every installed file. A sampled volume delta includes unrelated use and cannot establish physical savings.

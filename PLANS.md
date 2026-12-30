@@ -1,8 +1,8 @@
 # Current product plan
 
-**Current work** · [The accuracy workflow passed in the installed pane](evidence/native-accuracy-review-001.json), including stale-context recovery. Now distinguish a missing E24 value from an infeasible circuit, compare finer preferred values under the same requirements, and bring the same limits to the saved hierarchy. Keep the question visible and put calculations under Show findings. Then use the verified decision in a reversible revision without changing tolerances or granting automatic edit authority.
+**Current work** · [Open editor and saved hierarchy](evidence/native-regulator-preferred-001.json) distinguish a missing preferred value from an impossible output band. Next, use the same decision to preview a reversible single-resistor revision on a schematic with no board. Keep the tolerance literal, verify both complete netlists, stock symbols, power flags, ERC and the requested voltage before offering Apply. Refuse longer labels, stale scope and missing proofs. Verify Undo, Redo and a separate project readback before claiming delivery. Do not transfer gain or supply evidence between workflows.
 
-**Next native task** · Update storage checks are in place. A target and its requested accuracy should survive a follow-up on the same sheet. Compare the current divider and practical alternatives over the actual marked tolerances. Explain infeasible limits without changing the circuit. Qualify the new request through the editor with a stale-context control and preserve the current edition.
+**Following** · Carry checked requirements into native board work while keeping modeled wiring loss separate from regulation. Continue the shared deterministic tools and optional assistant through both editors. No new hosted allowance. Reuse the installed editor until a native source change requires replacement.
 
 ## Active delivery queue
 

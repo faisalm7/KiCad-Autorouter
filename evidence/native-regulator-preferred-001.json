@@ -1,0 +1,171 @@
+{
+  "changed": [
+    "experiments/native_editor_v1/component_review.py",
+    "experiments/native_editor_v1/schematic_check_worker.py",
+    "experiments/native_editor_v1/wire_review.py"
+  ],
+  "edition": "00cfe5cef3051401a43f23e67ee74ec30c5581877ec2544bd853fbd05f7a4369",
+  "independent": [
+    {
+      "goal": "5/2",
+      "lower": 10000,
+      "matches": [
+        [
+          31600.0,
+          2.4092863366336634,
+          2.584989090909091
+        ]
+      ],
+      "maximum": 32240.827023878857,
+      "minimum": 31005.119219404933,
+      "percent": 5
+    },
+    {
+      "goal": "5/2",
+      "lower": 10000,
+      "matches": [],
+      "maximum": 31440.011648223644,
+      "minimum": 31872.637944066515,
+      "percent": 3
+    },
+    {
+      "goal": "33/10",
+      "lower": 33000,
+      "matches": [],
+      "maximum": 149047.75771694817,
+      "minimum": 147721.08843537414,
+      "percent": 4
+    },
+    {
+      "goal": "7/2",
+      "lower": 33000,
+      "matches": [],
+      "maximum": 157927.19860221318,
+      "minimum": 158714.2857142857,
+      "percent": 4
+    }
+  ],
+  "modules": {
+    "eeschema": "83b836ac23b0f5778fe7854ba93e97cba55e31fb0e74c2d7f87dcc417510f1ad",
+    "pcbnew": "c33a1d4f1a7570d7ba31704f5634daf5257487ebd02dab946bf0dcd72c1fb67a"
+  },
+  "open_sheet": {
+    "answers": [
+      "2.5 V \u00b15%. R8 31.6 k\u03a9 is the sole E96 fit. 2.496 V nominal. 2.4092\u20132.5850 V rounded outward. At least 34 mV estimated margin.",
+      "2.5 V \u00b13%. No possible R8 alone.",
+      "1.8 V \u00b14%. 20 k\u03a9 E24 still preferred. At least 11 mV modeled margin."
+    ],
+    "conditions": "TLV62569 at 5 V input and 25 \u00b0C junction. 1% markings, no load limits verified. Divider only. No regulation, stability, thermal, rating or stock claim.",
+    "open_to_close_s": 60.12160277366638,
+    "readback": "Every answer bound to its current request, snapshot and fresh KiCad netlist and ERC. Original five nets checked. Zero errors and warnings. Four disabled checks. Source hashes unchanged.",
+    "study": "Owned RailStudy. Three questions, three sends, one findings expansion and collapse, no engineering corrections. At 1024 \u00d7 680 the first question and answer fit together. Details now start with the calculation.",
+    "sum_wait_s": 10.089493036270142,
+    "turns": [
+      {
+        "captured": "c69ca8c5b6aecb620f6b3728b0c1d80026536df517362acc3fb15e3363b002fd",
+        "disabled": [
+          "single_global_label",
+          "four_way_junction",
+          "simulation_model_issue",
+          "footprint_filter"
+        ],
+        "engine_seconds": 2.5710642500198446,
+        "ink": "dfbc2b9df8669f2f72110ab5f76b1e6aae9e87ce7d064685e42ede13c4cbf18a",
+        "message": "Check sheet U7.setting 2.5V within 5%",
+        "nominal": "12/5",
+        "question": "Which resistor would set U7 to 2.5 V within 5%?",
+        "result": "4061582f82ea685d46ebaaee4904c818bd5eb7f33c32f056d0ac38df247fdb5d",
+        "rss_peak": 1228750848,
+        "seconds": 5.227979898452759,
+        "wait": 3.742126226425171
+      },
+      {
+        "captured": "c69ca8c5b6aecb620f6b3728b0c1d80026536df517362acc3fb15e3363b002fd",
+        "disabled": [
+          "single_global_label",
+          "four_way_junction",
+          "simulation_model_issue",
+          "footprint_filter"
+        ],
+        "engine_seconds": 2.3524858329910785,
+        "ink": "2921b35f62dc995decbf97897ed0922dabe97dcdf145da517540ee77875cc31e",
+        "message": "Check sheet U7.setting 2.5V within 3%",
+        "nominal": "12/5",
+        "question": "Can it stay within 3%?",
+        "result": "e97f7429bf91b41f24b080964ecc9cbdef37df014a80d938658ffcb9b1d878d7",
+        "rss_peak": 1013743616,
+        "seconds": 4.482338190078735,
+        "wait": 3.4445948600769043
+      },
+      {
+        "captured": "c69ca8c5b6aecb620f6b3728b0c1d80026536df517362acc3fb15e3363b002fd",
+        "disabled": [
+          "single_global_label",
+          "four_way_junction",
+          "simulation_model_issue",
+          "footprint_filter"
+        ],
+        "engine_seconds": 1.9045216260710731,
+        "ink": "d9994a9fa5f73882d4341f06e39f9e52219f1ce8cf8558904cd0f282c8cd9dce",
+        "message": "Check sheet U7.setting 1.8V within 4%",
+        "nominal": "12/5",
+        "question": "Can U7 stay within 4% of 1.8 V?",
+        "result": "187de4cd1cd1af1a82ca6de14f1d5262507a7beb42daea8547759f0c2cd4ed49",
+        "rss_peak": 1151827968,
+        "seconds": 3.915601968765259,
+        "wait": 2.9027719497680664
+      }
+    ]
+  },
+  "oracle": "Verified E96 decade against Vishay 31001 and independently via integer powers. Enumerated eight combinations per marking. Initial test expected two fits but 30.9 and 32.4 k\u03a9 both miss. Fixed the fixture, retained the failure. Exact tolerances and prior safety checks unchanged.",
+  "ordinary": "Installed Mac application. Existing native modules. Local execution. Exact-window automation on preserved project copies. Exposed development examples. No design edits, model requests or measured hardware.",
+  "receipts": {
+    "installed-readback.json": "3146916a4430c3d759bc05e9df791362be65e0123249e325331b528c43a92028",
+    "oracle.json": "474b63e92798511f5b8560252f70bb4435f433b96553439ac64df2100cf261b6",
+    "rail/closing.json": "64f138c55fe6d75bebb7cb209c5e9e68babb310381fe0f058a4438ecb0742b6e",
+    "rail/confirmed.json": "b6eab59306f5c699aeea7ff8fa294863a9561f3340e4773fa7b2428abefff5be",
+    "rail/detail-0.png": "475b44061dc5f3c89736aefe66ae4d505c178ad43d1965ce01a234f9f45916f3",
+    "ready.log": "94ab9712c11753bbd25539a24925ab602fae875842cb3650e3a4ad363c4351e7",
+    "source-checkpoint.json": "20f471f72bd13fa449a815da31c5792da1990fe4543df2fc14e115f09a17a0a2",
+    "targeted.log": "d7a7f2da7a2f2a18b7814e1046be3a10d9dccc03ac5f51ae818bc67860b1e121"
+  },
+  "saved_hierarchy": {
+    "answers": [
+      "U5.2 via L1 and U3 at 3.3 V \u00b14%. R10 interval 147721.089\u2013149047.757 \u03a9 rounded inward, neither series fits.",
+      "At 3.5 V \u00b14% the module maximum of 3600 mV makes the interval empty. U4.1 unverified, J3.1 uncertain.",
+      "U5.1 refused as a supply input. No part suggested."
+    ],
+    "erc": "Each answer kept 38 warnings and four disabled checks. No errors or exclusions. No board or assembly agreement inferred.",
+    "launch_to_last_answer_s": 48.14369487762451,
+    "study": "Existing Agentpad development case. Choose saved project, Map sheet signals, three questions and lookups, Done. First automation reached the map before the field was ready. No entry or request yet. All three submitted once without edits.",
+    "sum_wait_s": 11.434790134429932,
+    "turns": [
+      {
+        "question": "Check a 3.3 V supply target for U5.2 within 4%",
+        "result": "f192542131d7876f66e5703a522c3a320e7f41cf25cc3627436b880a755a7457",
+        "screen": "e196abe70a7d4ebd6f8872df7daa7422add2666b354a6d02989c4c30907e0015",
+        "visible_wait_s": 3.955247163772583
+      },
+      {
+        "question": "Which resistor would set the supply for U5 pin 2 to 3.5 V within 4%?",
+        "result": "ba562058cf5d67bf7b246ff0963caa0abb9a50ff4c6647bfa26ac64c96343f16",
+        "screen": "e82bf8a0aff0028760f90b51b6eab0a181c39ef89b36b682b051c51e031ad99d",
+        "visible_wait_s": 4.156435966491699
+      },
+      {
+        "question": "Check a 3.3 V supply target for U5.1 within 4%",
+        "result": "92dd835135a52a5b4dbc22ce6b1943fa03b64e5fe027d727c6a3fe7c2f2c7a26",
+        "screen": "08821f46dce500934a86ff88104248d95d28028a043fccb0afddb516e7a12b24",
+        "visible_wait_s": 3.3231070041656494
+      }
+    ]
+  },
+  "source": "f6c21ff4ac12167bdf2fcbaf4217c613a07b26c5",
+  "storage": {
+    "cloned_files": 53,
+    "cloned_logical_bytes": 2477087,
+    "written_bytes": 621878,
+    "written_files": 3
+  },
+  "timing": "Wall time includes operator automation and pauses. Native subprocess metrics are separate. No human evaluation. Total API cost $0."
+}
