@@ -1,0 +1,82 @@
+{
+  "approval": "Three separate application decisions in the installed editors. Native Undo, Redo and full readback for value, footprints and copper. Saving unavailable in the original Undo state. Editor test helper used for controls, no source edits outside the application.",
+  "delivery": {
+    "members": 18,
+    "notes": "Saved objects match the approved multiset. Fresh live capture adds matching format headers inside each footprint. All 54 front traces, four outline edges, four connector drills, eight BOM rows and six SMD positions matched. J1/J2 are through-hole. No ordering information verified.",
+    "receipt": "e9041fc8ceb4227345d217e8c2d514dfd876e9135ffc38654831d4610316b785",
+    "summary": "9 Gerber layers \u00b7 4 drill hits \u00b7 8 BOM parts. 0 PCB findings, 2 PCB checks disabled. Schematic: 0 errors \u00b7 0 warnings \u00b7 0 exclusions \u00b7 4 ERC checks disabled in project.\nSMD positions \u00b7 6 top, 0 bottom. Check rotation before assembly. 2 footprints omitted. See Details.\nCheck sourcing for 8 BOM parts before ordering.",
+    "verification": "97407f98c0a1e29d30039c16ae72ca7d200b040a2df341696013b13a999e4ac4"
+  },
+  "drawing": {
+    "independent": "db0922537fcd611011f19e04066b6f5fbc911f6181ab32cd31a41b76aa183fea",
+    "junctions": 5,
+    "original_project_sha256": "bd026ff9f221e166e41e74856794018350befcd16ad288ef26eac2d86e7f1519",
+    "parts": 8,
+    "preview": "dd98526de07b7cc7407e368d1c41edeed49a9a9f03c82beecb50d6a009f0f77f",
+    "sheet": "dd98526de07b7cc7407e368d1c41edeed49a9a9f03c82beecb50d6a009f0f77f",
+    "summary": "R3 \u00b7 6.2k \u2192 5k1\n100 Hz \u2265 0.76 \u00b7 1600 Hz \u2264 0.012 V/V\nSource 50 \u03a9 \u00b7 load 100000 \u03a9 \u00b7 R \u00b10.1% \u00b7 C \u00b11%\nBoth ideal samples meet the limits. 4 ERC checks disabled.",
+    "terminals": 16
+  },
+  "edition": "171cd25b3de27a657f285779f70581b883cd2743cd0efbbe538b186b8f36c451",
+  "effort": "Elapsed includes test administration, the resource hold, verifier work and observer delay. The timed build used 13 numeric field entries and 18 placement choices. Three engineering approvals. No manual CAD corrections. Selection of Auto-route was separate. A window binding preceded its title and the GUI driver expected an absent shortcut. Resumed the same editors and proposals. No operator speed claim.",
+  "elapsed_seconds": {
+    "comparisons": 5.299,
+    "including_followup": 440.254,
+    "independent_sheet": 2.26,
+    "launch_to_reviewed_files": 350.869,
+    "output_review": 7.177,
+    "placement": 9.142,
+    "preview": 5.152,
+    "routing": 12.302,
+    "track_effects": 8.535
+  },
+  "holds": [
+    "73e66db5b could inspect but not prepare a change on a sheet with ordinary junctions. No edit applied.",
+    "d45b51e34 accepted a fresh comparison only. Changing selection removed Apply. Native File Save wrote an equivalent sheet tree but changed project bytes and populated defaults. Excluded from delivery.",
+    "The schematic-owned title frame crosses its bottom note. No unrelated change allowed.",
+    "A pre-dispatch pressure warning held the first output check. Saved project readback allowed both fully preserved duplicate editors to exit. The next dispatch passed."
+  ],
+  "kicad": "10.0.8",
+  "layout": {
+    "opens": [
+      11,
+      0
+    ],
+    "pcb": "70a2c91eafcaeb9a67b01515299a16294bfaf9db8e35a6bdaf8b2246dc4f0320",
+    "placement": "3c958b9a165850226f2cb571f076c3fd8967066787ae1a90c21473cbbe21bdd8",
+    "poses_identical_to": "native-tonetrap-layout-001 first alternative",
+    "route": "fceb5ea9e515bc600832da9df810cb20db29db817b00e406eea9f13410a864ed",
+    "segments": 54,
+    "vias": 0
+  },
+  "limitations": "Deterministic, explicit request grammar. No inference in this trial. Editor-to-editor history is not a constraint ledger. Exercise-only values and dimensions. No PCB value back annotation or automatic fabrication approval.",
+  "model_calls": 0,
+  "modules": {
+    "eeschema": "81095e460e6f9d0ee20c30b230d31d2b9e7bb58a28ad9a82b9674d011795a76a",
+    "pcbnew": "058c14b7f5b0450647920d0c0af4d414d18e04a7720113c292e6255d5a61d6e5"
+  },
+  "scope": "Owned ToneTrap development exercise on the ordinary native Mac installation, local tools, automated test decisions. Previously studied. No human assessment, hardware measurements or fabrication approval.",
+  "sensitivity": {
+    "command": "Compare track effects J1.1/J1.2 to J2.1/J2.2 at 100 and 1600 Hz source 50ohm load 100kohm R0.1% C1% 480uohm/sq",
+    "limit": "Centreline approximation. No measured hardware or electrical compliance. A frame shows the area, without individual track highlights.",
+    "location": {
+      "bounds_nm": [
+        23000000,
+        33540000,
+        57000000,
+        36200000
+      ],
+      "label": "Return between the two ports \u00b7 39.217 mm."
+    },
+    "receipt": "fd9c8f091eac3235e44f79df09ec9b893c0cbffd5d42fbde8e1902be5602533e",
+    "result": "Return shift \u00b7 J2.2 vs J1.2\n100 Hz \u00b7 0.76613 \u00b5V/V\nGain 0.81263971 \u2192 0.81263865\n1600 Hz \u00b7 3.7473 \u00b5V/V\nGain 0.0053927012 \u2192 0.005394938\nNominal RC model \u00b7 480 \u00b5\u03a9/square assumed. Open PCB and saved schematic. See findings for ranges and limitations.\n2 PCB and 4 ERC checks disabled.\nClose bends. Check the copper model before relying on it."
+  },
+  "source": "ae32284636714d7d96e973bc09f49cc7b9cd9f1e",
+  "spend_usd": 0,
+  "task": {
+    "change": "6.2k to 5k1 on R3 only. No part, tolerance class or sourcing approval.",
+    "comparison": "gain j1.1 to j2.1 return j1.2 choose r3 4k7,5k1 r0.1% c1% for min 0.76 at 100hz max 0.012 at 1600hz source 50ohm load 100kohm",
+    "earlier_requirement": "The 0.055 to 0.012 revision, stale selection and recovery ran on d45b51e34. On this build the full revised question was entered. The two checked candidates have the same hash.",
+    "mechanics": "Exercise geometry from native-tonetrap-layout-001, 40 by 25 mm. Fixed J1 and J2. Six movable passives. First of three layouts. All five nets on F.Cu at 0.3 mm, no vias."
+  }
+}

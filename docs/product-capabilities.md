@@ -2,6 +2,8 @@
 
 ## From a question to evidence
 
+[Review a resistor alternative before the first layout](../evidence/native-reviewed-revision-001.json). In a supported stock RC project, select the resistor body and compare values. When a unique replacement meets both sampled limits, choose **Preview value**, then **Apply value** after checking the assumptions. **Save project copy** preserves project settings and enables **Continue to PCB**. Auto-place asks for the board, fixed anchors and movement area. Approve the proposed footprints before choosing Auto-route. Review the copper separately, save a copy, open the result and choose Outputs. This path does not revise an existing board or buy components.
+
 The [installed conversation checks](../evidence/native-terminal-workspace-001.json) use bounded local tools. The PCB pane can compare a selected pad with the saved symbol. **Show on saved schematic** opens a separate sheet copy. Ask “What drives it?” to check electrical declarations and **Show on schematic** to locate a verified terminal. This cannot prove the rail is powered.
 
 On a supported passive sheet, a two-frequency comparison can be revised with “What if the maximum gain is 0.012?” The previous load, source, options, effective tolerances and other bound stay in the question. In the PCB pane “Compare track effects” shows the inputs needed for a conditional copper estimate. **Show return path** frames the relevant region. These are engineering questions with no permission to edit or export.
