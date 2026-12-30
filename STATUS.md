@@ -1,5 +1,7 @@
 # Current state
 
+[Trace a missing link](evidence/native-saved-diagnosis-001.json) · In the ordinary PCB editor the initial STM32 review reported four J1 shield pads on GND and a no-connect in the saved schematic export. The answer took 1.08 seconds after Send and 16.91 seconds from launch. The connector lacks a schematic path, so this comparison cannot decide which assignment is right. Two holes that appeared as empty pins in the earlier build now have a separate explanation. The existing sources stayed unchanged.
+
 [Width, drop and neighbouring copper](evidence/native-copper-plan-001.json) · On the existing STM32 sensor board the Mac editor highlighted the measured trace and limiting +3.3V section. Under explicit exercise assumptions, the 10 mV trial left 0.136 mm against a 0.2 mm requirement. Revising only the drop to 15 mV left 0.224 mm. The 53.7 second walkthrough included one intentional ambiguity, no CAD correction and no inference. No full clearance or electrical qualification. The separate J1 shield question failed to identify an unlinked footprint.
 
 [From a named pad to the measured path](evidence/native-trace-guidance-001.json) · The installed Mac editor selected C17.2 from one question, compared the drawn and trial minima and framed all seven original segments. C1.1 cleared the overlay and reported zone copper and five vias. Three requests took 38.9 seconds from launch including review and resize. No manual pad pick, edit, model call or electrical sign-off.

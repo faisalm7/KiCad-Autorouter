@@ -1,5 +1,7 @@
 # Requirements and release gates
 
+[Explain unlinked parts](evidence/native-saved-diagnosis-001.json) · Inspect the saved board, sheets and netlist together. Compare identical references only as a lead. Count repeated lands, keep numbered pads apart from holes and require an actual export marker for a no-connect claim. Missing linkage never authorizes an edit. Direct navigation to one of multiple identically numbered lands is still unsupported.
+
 [Conditional trace plan](evidence/native-copper-plan-001.json) · Record the actual limits. Measure before sizing. Compare both geometries to the complete bounded set of other-net straight tracks on that layer. Show an unresolved spacing check separately. Never silently use a comparison as a routing width. Keep hypothetical copper off the live board. Local and controlled results alone support no claim about model interpretation.
 
 [Measure the selected copper](evidence/native-trace-guidance-001.json) · A named pad needs a unique live identity. In the saved snapshot only, walk tuning generators and reconcile each member with a board-owned track or arc. Keep standard editing restrictions. Show only the original centreline, withdraw on selection change, and leave calculated options off the canvas until checked and approved.

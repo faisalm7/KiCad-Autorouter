@@ -32,9 +32,11 @@ The checked indicator repair and full preview framing passed. The first sensor s
 
 [Read, size and test against other traces](evidence/native-copper-plan-001.json) passed on the installed STM32 snapshot. A controlled reply used the same engineering checks. Preserve the different limits of local, controlled and live results. The selected neighbour stayed the same across these revisions.
 
-1. Make the observed unlinked-footprint warning actionable. Identify the actual package, value, and assignment differences on J1 through the existing saved link review. Never infer link ownership from a reference alone. Retain the direct SH question failure.
-2. Verify the ordinary installed recovery on the unchanged original, including repeated lands, indeterminate link identity, and a valid linked pin. Keep previous unsupported outcomes. Check how long an operator needs to find the cause.
-3. Continue through the broader product objective. Connect checked decisions to ordinary schematic revisions, PCB changes and complete output review. Extend the shared tool path across representative projects. Keep sourcing, simulation, deployment, human review and hardware validation explicit.
+[The initial review follows a missing link](evidence/native-saved-diagnosis-001.json) using all four PCB lands and KiCad’s no-connect marker. Both the broad question and the detailed check passed. No pin was relinked.
+
+1. Check the existing SparkFun boost converter through the native read-only path. This is a new inspection question on a development design previously held at static admission. Identify the setting network from the saved design and explicitly separate a nominal model from guaranteed performance. Preserve the original routing refusal.
+2. Use the first missing piece to connect another tool to the ordinary conversation. Finish when an initial question and a changed input can be checked against independent evidence or lead to one precise refusal. Keep all consequential changes behind separate approval.
+3. Continue through the full brief-to-manufacturing objective. Prioritize qualified planning across editors, alternatives, revision recovery and output verification. Require measured headroom before rebuilding the native modules. Keep provider tests separate from deterministic results.
 
 ### Earlier queue and retained checks
 

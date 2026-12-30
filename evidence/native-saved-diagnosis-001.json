@@ -1,0 +1,70 @@
+{
+  "actions": [
+    "Launch",
+    "Choose a design\u2026",
+    "Go to folder",
+    "Enter project path",
+    "Select the matching project",
+    "Open project",
+    "Inspect copper snapshot",
+    "View \u2192 Zoom to All Objects",
+    "Resize to 1160 by 720",
+    "Enter request or refine setting",
+    "Send",
+    "Resize to 1024 by 680",
+    "Enter request or refine setting",
+    "Send",
+    "Show findings",
+    "Scroll findings"
+  ],
+  "app": "Ordinary macOS Copperpath native PCB editor 10.0.8, Inspect copper snapshot, local only",
+  "changes": 0,
+  "checked_entry_files": 56,
+  "cost_usd": 0,
+  "design": {
+    "board": "vishnukashikar/STM32-Sensor-Board",
+    "exposure": "previously studied, not new coverage",
+    "license": "MIT",
+    "pins": {
+      "stm32_sensor_board.kicad_pcb": "d925f05dc70fda5a20917c4b831a50d95ef70ef4cd50510762b889f1356a59ac",
+      "stm32_sensor_board.kicad_pro": "4e3b3661266a985d01e8cbfb8a9cb6c82fbba6087911ca680f53dc8cc9f077fb",
+      "stm32_sensor_board.kicad_sch": "73165ae5a5c7a478adb81591337e106a64bc32331399277e7631d1788c1a91ba"
+    },
+    "revision": "bc3651e7199b48faead15c1ab4c42c4cac93a6b6"
+  },
+  "edition": "bb6b2b3bc85c01677c8e2a944873df03d4b81b57fcdcf3f75d64ee724709790d",
+  "export_sha256": "3c5aed276f4f754e6e1169e14f0482cce1651fde9b88c73dde0e16edc945f7d1",
+  "facts": "A6 A7 B6 B7 are marked no-connect and have no PCB net. A8 B8 on PCB only. Two unnumbered holes excluded from the pin comparison.",
+  "independent_readback": "Original and snapshot hashes, distinct pad UUIDs, exported pin names, labels, group size and no-connect marker. Removing the marker in memory removes that claim.",
+  "info": "J1 lacks a schematic path. Comparison by reference only. Four PCB lands marked SH on GND. KiCad export marks J1.SH no-connect. Different value and package strings do not prove a physical mismatch or which drawing is correct.",
+  "limits": "Saved view only. No relinking, synchronization, PCB edit, ERC or DRC clearance, electrical verdict or hardware test.",
+  "model_calls": 0,
+  "operator": "Automated on-screen actions counted by intent. Window positioning and captures excluded. No manual design corrections. The narrow view wraps long library labels.",
+  "question": "What should I check first on this PCB?",
+  "retained": {
+    "earlier_lookup": "Direct J1.SH selection was unsupported. No single pad inferred.",
+    "earlier_reply": "086d998d5647aa471815a1f3a0fcb8333f4e01ab36d7063f68d41cd992ac8524",
+    "issue": "The first expanded answer put two unnumbered holes among pin labels. The initial post-install assertion mistook an updated signature for changed executable code. Verified both installations through the signature boundary, strict signature and detailed app readback.",
+    "positive_link": "J5.2 to U2.19, displayed 52.725 mm",
+    "prior_edition": "59db7a5c309cc3701f43ee96f61154747761ba1cd51998bf3b3dd26eeffcae83"
+  },
+  "screens": {
+    "first": "5e64f8523f1590f60f1aba427ae561ba361b12f80221e30c3dad1c613303b663",
+    "links": "b9baa32a8620912c9f3cab1c2ab0deb93fa30b1c1a80f9d46f1f11ac21434d45",
+    "scrolled": "2fbcbb50b557fc757bccd9c0447c09416fd768452f6e109cc1d709b8c94b4984"
+  },
+  "source": "b9eb5ed2c18509ad8149765a18bb2a8a8223ff61",
+  "timings_seconds": {
+    "first_send_wait": 1.077,
+    "launch_to_first": 16.912,
+    "links_send_wait": 0.916,
+    "through_scroll_including_operator": 28.602
+  },
+  "unchanged_modules": {
+    "eeschema": "91c7a86b8fd77c5187728b65fc2650350d78d58136f466089924a9f701a39f82",
+    "pcbnew": "57294845c8b93e9b8c23ad64016e3593285bd43f7208a1f76ce0e63cdf2a732b"
+  },
+  "worker": [
+    "experiments/native_editor_v1/signal_links.py"
+  ]
+}
