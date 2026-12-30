@@ -3290,15 +3290,16 @@ private:
             const auto shortLocation = location.has_filename() ? location.filename() : location.root_path();
             const auto stem = m_savedProject.stem().string();
             m_appliedMessage = wxString::Format( wxS( "Saved %s in %s." ), wxString::FromUTF8( stem ),
-                                                 wxString::FromUTF8( shortLocation.string() ) )
-                             + ( applied.appliedValue && !applied.appliedValue->pairedBoardHash.empty()
-                                ? wxS( "\nThe new schematic and original PCB are in this copy. Continue to PCB and compare pad 1 of " )
-                                  + wxString::FromUTF8( applied.appliedValue->reference ) + wxS( "." )
-                                : applied.appliedValue
-                                ? wxS( "\nYour new value and original project settings are saved. Continue to place the parts." )
-                                : nlohmann::json::parse( applied.revision.saved ).contains( stem + ".kicad_pcb" )
-                                ? wxS( "\nThe indicator is on the schematic. The existing PCB was copied unchanged." )
-                                : wxS( "\nThe indicator and its checked connections are on the schematic." ) );
+                                                 wxString::FromUTF8( shortLocation.string() ) );
+            if( applied.appliedValue && !applied.appliedValue->pairedBoardHash.empty() )
+                m_appliedMessage += wxS( "\nThe new schematic and original PCB are in this copy. Continue to PCB and compare pad 1 of " )
+                                    + wxString::FromUTF8( applied.appliedValue->reference ) + wxS( "." );
+            else if( applied.appliedValue )
+                m_appliedMessage += wxS( "\nYour new value and original project settings are saved. Continue to place the parts." );
+            else if( nlohmann::json::parse( applied.revision.saved ).contains( stem + ".kicad_pcb" ) )
+                m_appliedMessage += wxS( "\nThe indicator is on the schematic. The existing PCB was copied unchanged." );
+            else
+                m_appliedMessage += wxS( "\nThe indicator and its checked connections are on the schematic." );
             ReadbackReply( wxS( "Project copy saved" ), m_appliedMessage, true );
         }
         catch( const std::exception& failure )
