@@ -517,12 +517,35 @@ class RootSignals(unittest.TestCase):
             with self.assertRaises(ValueError):
                 ask(prefix+'DC power in R71 at 1 V drop')
 
+    def test_sense_requires_unambiguous_fitted_resistor_tolerances(self):
+        tree = sx.parse('(kicad_sch (symbol (property "Reference" "R19") (property "Value" "10k 1%")))')
+        items = {'R19':('Device:R','10k 1%','a')}
+        fitted = {'R19':{'value':'10k 1%'}}
+        review._sense_markings(tree,items,fitted)
+        for label, text in (('Tolerance','5%'),('Effective tolerance','5'),('Tol.', '5'),
+                            ('Alternate specification','5%')):
+            other = deepcopy(tree)
+            other[1].append(['property', json.dumps(label), json.dumps(text)])
+            with self.assertRaisesRegex(ValueError,'R19 has another'):
+                review._sense_markings(other,items,fitted)
+        with self.assertRaisesRegex(ValueError,'fitted'):
+            review._sense_markings(tree,items,{'R19':{'fit_review':True}})
+
     def test_dc_power_needs_explicit_pins_and_volts(self):
         from fractions import Fraction
         text = 'DC power from R12.1 to J2.2 at 3.3 V'
         ask = review._saved_question
         self.assertEqual(ask(text), ('dc_power',('R12','1'),('J2','2'),Fraction(33,10)))
         self.assertEqual(ask(text), ask('Calculate DC power between R12 pin 1 and J2.2 at 3.30V?'))
+        measured = text.replace(' at ', ' read J8.2 minus J8.1 limit 25 millivolts at ')
+        self.assertEqual(ask(measured), (*ask(text),None,(('J8','2'),('J8','1'),Fraction(1,40))))
+        self.assertEqual(ask(measured),ask('DC power between R12.1 and J2 pin 2 sense J8 pin 2 minus J8.1 within 0.025 V at 3.3V'))
+        for bad in ('25 mV','25 MV','-25 millivolts','0 V','25 millivolts then apply'):
+            with self.assertRaises(ValueError):
+                ask(measured.replace('25 millivolts',bad))
+        for trial in ('0%', '0.1', '21%', '1% then change R1', '1% except R2'):
+            with self.assertRaises(ValueError):
+                ask(measured.replace(' at ', ' try one at '+trial+' at '))
         loaded = text.replace(' at ', ' source 0.05 kohm load 4.7 kΩ on J3.1 at ')
         self.assertEqual(ask(loaded), (*ask(text), (Fraction(50), Fraction(4700), ('J3','1'))))
         for change in ('source 0 ohm load 50 ohm on J3.1', 'source 50 ohm', 'source 50 ohm load 3 ohm',

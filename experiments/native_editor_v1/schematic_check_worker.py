@@ -1926,7 +1926,7 @@ def sheet_diagnosis(sheet, captured, netlist, raw_erc, board_bytes=None, *, focu
                         reviewable=offers if board_bytes is None else None)
             else:
                 closure = signal_links.hierarchy._instance_index({sheet.name:root},sheet.name)
-                groups = wire_review.passive_groups(sheet,netlist,closure,erc,gain)
+                groups = wire_review.passive_groups(sheet,netlist,closure,erc,gain,current=current)
         except native_action.SelectionRefusal:
             raise  # Cancellation and stale inputs invalidate the entire turn.
         except ValueError as error:

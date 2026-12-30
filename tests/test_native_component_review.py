@@ -152,6 +152,57 @@ class ComponentReview(unittest.TestCase):
             with self.assertRaises(ValueError):
                 review.matrix_currents(resistor, **setting)
 
+    def test_signed_sense_bounds_against_loaded_dividers_and_changed_drive(self):
+        from fractions import Fraction as F
+        from itertools import product
+        # Independent oracle using two loaded Thévenin sources.
+        legs = [('a','x'),('x','b'),('a','y'),('y','b'),('x','y')]
+        rows = {f'R{i}':(a,b,F(100000 if i==5 else 10000)) for i,(a,b) in enumerate(legs,1)}
+        values = {r:F(1,100) for r in rows}
+        def probe(order=('x','y'), volts=F(33,10), current=None):
+            return review._sense_window(rows,'a','b',volts,order,values,current)
+        def oracle(signs):
+            a,b,c,d,load = [row[2]*(1+values[ref]*s) for (ref,row),s in zip(rows.items(),signs)]
+            return F(33,10)*(b/(a+b)-d/(c+d))*load/(load+a*b/(a+b)+c*d/(c+d))
+        expected = [(oracle(sig),sig) for sig in product((-1,1),repeat=5)]
+        self.assertEqual(probe(), (min(expected),max(expected)))
+        self.assertGreater(max(expected)[0], F(25,1000))
+        self.assertLess(probe(volts=F(5,2))[1][0], F(25,1000))
+        rows['R1'] = ('a','x',F(9100))
+        values['R2'] = F(1,20)
+        lo,hi = probe()
+        interior = [oracle(sig) for sig in product((-1,0,1),repeat=5)]
+        self.assertEqual((lo[0],hi[0]),(min(interior),max(interior)))
+        self.assertEqual(probe(('y','x'))[1][0],-lo[0])
+        alive = iter([True,False])
+        with self.assertRaisesRegex(ValueError,'stopped'):
+            probe(current=lambda: next(alive))
+        with self.assertRaisesRegex(ValueError,'distinct'):
+            probe(('x','x'))
+
+    def test_sense_refuses_missing_tolerances_and_uses_exact_limit(self):
+        from fractions import Fraction as F
+        parts = {r:('Device:R','10k 1%',r) for r in ('R2','R7')}
+        pins = {'R2':{'1':('p',),'2':('x',)},'R7':{'1':('x',),'2':('g',)}}
+        roles = {r:{'1':('','passive'),'2':('','passive')} for r in parts}
+        def ask(limit):
+            return review.dc_power(dict(complete_drawing=True,components=parts),parts,pins,roles.get,
+                                   ('R2','1'),('R7','2'),F(1),sense=(('R2','2'),('R7','2'),limit))
+        self.assertIn('Within the limit',str(ask(F(505,1000))))
+        self.assertIn('Nominal fits, tolerance range exceeds',str(ask(F(505,1000)-F(1,10**12))))
+        trial = review.dc_power(dict(complete_drawing=True,components=parts),parts,pins,roles.get,
+                                ('R2','1'),('R7','2'),F(1),sense=(('R2','2'),('R7','2'),F(503,1000),F(1,1000)))
+        self.assertIn('Nominal fits, tolerance range exceeds',str(trial[0]))
+        # Upper tightened: 1.01/(.999+1.01). Lower tightened: 1.001/(.99+1.001).
+        self.assertLess(F(1010,2009),F(1001,1991))
+        self.assertIn('0.1% on R2',str(trial[0]))
+        self.assertEqual(len(trial[-1]['rows']),2)
+        self.assertTrue(all('within limit' in row for row in trial[-1]['rows']))
+        for bad in ('10k','1M 0%','10k 1% 0.1%','10k 1% DNP','10m 5%'):
+            parts['R7'] = ('Device:R',bad,'R7')
+            with self.assertRaisesRegex(ValueError,'R7'):
+                ask(F(1))
+
     def test_bridge_heat_requires_all_passive_parts_and_two_voltage_boundaries(self):
         from fractions import Fraction as F
         # At 6.5 V the two node equations give X=3 V and Y=2.5 V.

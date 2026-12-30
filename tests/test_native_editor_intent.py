@@ -1776,6 +1776,17 @@ class ControlledAssistantJob(unittest.TestCase):
                                       stock_cli=Path('/test/cli'),snapshot=live)
             self.assertEqual(power_read['metrics']['request_count'],0)
             self.assertNotIn('decision', power_read)
+            def probe(*args, gain):
+                from fractions import Fraction as F
+                self.assertEqual(gain, ('dc_power', ('J3','1'), ('J3','2'), F(33,10), None,
+                                        (('J9','1'),('J9','2'),F(1,40),F(1,1000))))
+                return inspect(*args)
+            local.side_effect = probe
+            _, sensed = self.step('inspect', 'Check sheet dc power from j3.1 to j3.2 read j9.1 minus j9.2 '
+                                  'limit 25 millivolts try one at 0.1% at 3.3 v',
+                                  stock_cli=Path('/test/cli'), snapshot=live)
+            self.assertEqual(sensed['metrics']['request_count'],0)
+            self.assertNotIn('decision', sensed)
             def single_drop(*args, gain):
                 self.assertEqual(gain, ('dc_loss','R12',2,5))
                 return inspect(*args)

@@ -1635,6 +1635,26 @@ def _saved_question(text):
                     raise ValueError('Use a positive voltage drop and a positive working limit up to 1000 W.')
                 return ('dc_loss', match[1], Fraction(match[4]), limit)
             resistance = num + r'(?:OHMS?|Ω)'
+            if found := re.fullmatch(
+                    rf'(?:(?:ESTIMATE|CALCULATE) )?DC POWER (?:FROM {terminal} TO {terminal}|'
+                    rf'BETWEEN {terminal} AND {terminal}) (?:READ|SENSE) {terminal} MINUS {terminal}'
+                    r' (?:LIMIT|WITHIN) ([0-9]{1,4}(?:\.[0-9]{1,6})?) ?(MILLIVOLTS?|V)'
+                    r'(?: TRY ONE(?: RESISTOR)? AT ([0-9]{1,2}(?:\.[0-9]{1,4})?) ?%)?'
+                    r' AT ([0-9]{1,4}(?:\.[0-9]{1,6})?) ?V', query):
+                a = 1 if found[1] else 5
+                bound = Fraction(found[13]) / (1000 if found[14].startswith('MILLI') else 1)
+                if not bound or not Fraction(found[16]):
+                    raise ValueError('Specify a positive drive and a positive absolute difference limit.')
+                sense = (found.group(9,10), found.group(11,12), bound)
+                if found[15]:
+                    tolerance = Fraction(found[15])/100
+                    if not 0 < tolerance <= Fraction(1,5):
+                        raise ValueError('Choose a positive tolerance up to 20% for the one-resistor trial.')
+                    sense += (tolerance,)
+                return ('dc_power', found.group(a,a+1), found.group(a+2,a+3), Fraction(found[16]), None, sense)
+            if ' READ ' in query or ' SENSE ' in query:
+                raise ValueError('Name both sense pins in order and the absolute limit. Try “DC power from J1.1 '
+                                 'to J1.2 read J2.1 minus J2.2 limit 25 millivolts at 3.3 V”. Use V or spell out millivolts.')
             if found := re.fullmatch(rf'(?:(?:ESTIMATE|CALCULATE) )?DC POWER (?:FROM {terminal} TO {terminal}|'
                                      rf'BETWEEN {terminal} AND {terminal})'
                                      rf'(?: SOURCE {resistance} LOAD {resistance} ON {terminal})?'
@@ -1792,7 +1812,24 @@ def _one_resistor(tree, index, parts, pins, roles, ref, drop, limit):
                          'a clear resistance such as 1k, two distinct connections and no simulation overrides.') from e
 
 
-def passive_groups(staged, report, closure, erc, question):
+def _second_tolerance(props):
+    return any(value and ('toler' in key.casefold() or re.search(r'\btol\b',key,re.I)
+                          or ('%' in value and key not in ('Value','Datasheet')))
+               for key,value in props.items())
+
+
+def _sense_markings(tree, parts, assembly):
+    """A separate specification or uncertain fit defeats a Value-only range."""
+    for symbol in sx.children(tree,'symbol'):
+        props = fields._properties(symbol)
+        ref = props['Reference']
+        if not assembly.get(ref) or assembly[ref].get('fit_review'):
+            raise ValueError(f'Confirm that {ref} is fitted before calculating the voltage range.')
+        if parts[ref][0] == 'Device:R' and _second_tolerance(props):
+            raise ValueError(f'{ref} has another tolerance specification. Resolve it against Value before comparing limits.')
+
+
+def passive_groups(staged, report, closure, erc, question, *, current=None):
     """Same read-only model on a saved sheet and the live captured revision."""
     from . import signal_links as sl
     counts, _ = check.describe_erc(erc)
@@ -1820,7 +1857,10 @@ def passive_groups(staged, report, closure, erc, question):
         return _one_resistor(closure[0][staged.name],index,parts,pins,roles,*question[1:])
     if question[0] == 'dc_power':
         from .filtered_sheet import scenario_note
-        answer = components.dc_power(index,parts,pins,_verified_roles(index,parts,pins,closure[0]),*question[1:])
+        if len(question) == 6:
+            _sense_markings(closure[0][staged.name], parts, index['assembly'])
+        answer = components.dc_power(index,parts,pins,_verified_roles(index,parts,pins,closure[0]),
+                                     *question[1:],current=current)
         source, load = question[4][:2] if len(question) == 5 else (0, None)
         note = scenario_note(closure[0][staged.name], source, load, dc_volts=question[3])
         if note:
@@ -2971,8 +3011,7 @@ def _verified_roles(index, parts, pins, trees, *, supply_ref=None, verify_fit=Fa
                     props = fields._properties(symbol)
                     # Do not treat a literal suffix as the sole specification
                     # when a second field also carries tolerance information.
-                    if any('toler' in name.casefold() or name.strip().casefold()=='tol'
-                           for name in props if props[name]):
+                    if _second_tolerance(props):
                         raise ValueError
                 if (not declared or fields_on_sheet is None or fields_on_sheet!=declared['order_fields']
                         or not part['footprint'] or fields._properties(symbol)['Footprint']!=part['footprint']
