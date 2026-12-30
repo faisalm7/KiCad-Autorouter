@@ -28,6 +28,19 @@ def finding(a, b, positions):
 
 
 class CombinedRouteTest(unittest.TestCase):
+    def test_geometry_review_reads_the_checked_candidate_and_only_the_joined_pairs(self):
+        from tests.test_native_pcb_route_worker import series_board, line, uid
+        turns = line(7,(0,0),(0,1.5)) + line(8,(0,1.5),(2,1.5)) + line(9,(2,1.5),(2,0))
+        candidate = series_board().replace(line(3,(0,0),(2,0)), turns).encode()
+        joins = [('/signal',uid(31),uid(11)),('C',uid(21),uid(32))]
+        summary, details = batch._compare_spacing(candidate, joins)
+        self.assertIn('R3.1 to U1.1 · 2.000 mm apart, 5.000 mm along tracks', summary)
+        self.assertIn('2 of 2 joins',details)
+        self.assertIn('J2.1 to R3.2',details)
+        self.assertNotIn('R4',details)
+        self.assertFalse(batch._compare_spacing(candidate, joins[1:])[0])
+        self.assertEqual(batch._compare_spacing(candidate, [('C',uid(31),uid(32))]), ('',''))
+
     def setUp(self):
         self.positions = {1:(2, 2), 2:(9, 2), 3:(2, 6), 4:(9, 6), 5:(5, 1), 6:(5, 4)}
         self.nets = {1:'A', 2:'A', 3:'B', 4:'B', 5:'Keep', 6:'Keep'}

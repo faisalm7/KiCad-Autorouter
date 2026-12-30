@@ -3969,13 +3969,29 @@ class ControlledAssistantJob(unittest.TestCase):
         self.assertIn('U1.1 to R3.1',group['facts'][1])
         one='Is U1.1 within 2 mm of R3.1?'
         self.assertIn('Within limit',ask(one)['summary'])
+        from tests.test_native_pcb_route_worker import line
+        turns = (line(7,(0,0),(0,1.5)) + line(8,(0,1.5),(2,1.5)) + line(9,(2,1.5),(2,0)))
+        longer = raw.replace(line(3,(0,0),(2,0)), turns)
+        measured = ask(one, longer)
+        self.assertIn('Within limit',measured['summary'])
+        self.assertIn('Drawn path ≈ 5.000 mm',measured['summary'])
+        self.assertIn('pad centres only',str(measured['facts']))
+        self.assertIn('Over limit',ask(one.replace('2 mm','1.99 mm'),longer)['summary'])
+        self.assertNotIn('Drawn path',ask('Is U1.1 within 9 mm of J2.1?',longer)['summary'])
+        for broken in (longer.replace(line(8,(0,1.5),(2,1.5)), ''),
+                       longer.replace('(end 2 0)', '(end 2 0.15)'),
+                       longer.replace(turns, turns + line(3,(0,0),(2,0))),
+                       longer.replace(turns, turns + '(zone(net "/signal"))')):
+            held = ask(one,broken)
+            self.assertIn('Within limit',held['summary'])
+            self.assertNotIn('Drawn path',held['summary'])
         # One nanometre off axis is already too far. Do not round it to a pass.
         shifted=raw.replace('(at 2 0)','(at 2 0.000001)')
         rear = raw.replace('(layer "F.Cu")(at 0 0)', '(layer "B.Cu")(at 0 0 90)', 1).replace(
             '(layers "F.Cu")','(layers "B.Cu")',2)
         self.assertIn("B.Cu to F.Cu",ask("Is U1.2 within 2 mm of R3.1?",rear)['summary'])
         self.assertIn('more than 2 mm',ask(one,shifted)['summary'])
-        for bad in (raw.replace(uid(31),uid(32)), raw.replace('(at 0 0)','(at 0 0 45)',1),
+        for bad in (longer.replace('"R4"','"r3"'), raw.replace(uid(31),uid(32)), raw.replace('(at 0 0)','(at 0 0 45)',1),
                     raw.replace('"J2"','"u1"'), raw.replace('(at 2 0)','(at 2 0)(offset 0.1 0)')):
             with self.assertRaises(ValueError):
                 ask(one,bad)

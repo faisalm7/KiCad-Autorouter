@@ -3760,7 +3760,7 @@ def check_pad_distances(board, limits):
     for limit in limits:
         for ref, number in (limit['a'], limit['b']):
             requested[ref].add(number)
-    positions, faces = {}, {}
+    positions, faces, pad_ids = {}, {}, {}
     for fp in sx.children(board, 'footprint'):
         reference = route._footprint_reference(fp)
         if not reference:
@@ -3781,7 +3781,7 @@ def check_pad_distances(board, limits):
                 continue
             if number in positions[ref] or len(sx.children(pad,'at')) != 1:
                 raise ValueError(f'{ref}.{number} needs one identifiable pad centre.')
-            identity(pad)
+            pad_ids[ref,number] = identity(pad)
             positions[ref][number] = route._pad_position(fp, pad, both_faces=True)
             copper = [sx.unquote(x) for x in sx.one(pad, 'layers', [])[1:]
                       if isinstance(x, str) and sx.unquote(x).endswith('.Cu')]
@@ -3792,18 +3792,29 @@ def check_pad_distances(board, limits):
         for number in sorted(numbers):
             if number not in positions.get(ref, {}):
                 raise ValueError(f'No pad {ref}.{number} on this PCB. Check the reference and pad number.')
+    pairs = [(pad_ids[tuple(row['a'])], pad_ids[tuple(row['b'])]) for row in limits]
+    spans = route.pad_route_spans(board, pairs)
     missed, met = [], []
     for limit in limits:
         a, b = tuple(limit['a']), tuple(limit['b'])
         squared, label = transfer._pad_measurement(limit, positions)
         maximum = limit['max_nm'] ** 2
         layers = f' · {faces[a]} to {faces[b]}'
+        span = spans.get((pad_ids[a], pad_ids[b]))
+        if span:
+            layers += ' · Drawn path ≈ ' + route._span_mm(span[3])
         if squared > maximum:
             missed.append('Over limit · ' + placement._distance_failure(a, b, maximum, squared) + layers)
         else:
             met.append('Within limit · ' + label + layers)
     summary = f'{len(met)} of {len(limits)} pad distances within your limits. ' + (missed or met)[0]
-    return summary, [*missed, *met, 'Pad centres in plan view only. No routed length, clearance or electrical check. Nothing moved.']
+    notes = ['The limit is for pad centres only. No clearance, timing or electrical check. Nothing moved.']
+    if spans:
+        notes.append('Drawn paths follow track centres between these pads. They can include copper inside a pad.')
+    if len(spans) < len(limits):
+        notes.append('A path needs both pads on one net with a continuous, unbranched or tree-shaped route '
+                     'on one surface. Check the net, pad contacts, fills and vias in KiCad.')
+    return summary, [*missed, *met, *notes]
 
 
 def _contact_caption(fp, refs, identity):

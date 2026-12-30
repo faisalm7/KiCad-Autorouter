@@ -3477,11 +3477,11 @@ def _branch_delta(left,right,limit_nm,span):
     return '\n'.join(summary),rows
 
 
-def _surface_tree_length(net, edges, labels, centers, lines):
+def _surface_tree_length(net, edges, labels, centers, lines, *, minimum_pads=3):
     """Only one continuous outer-layer tree, with a labelled contact at every tip."""
     from . import component_review as measure
     faces = {layer for layer, *_ in lines}
-    if (len(labels) < 3 or len(faces) != 1 or not faces <= {'F.Cu','B.Cu'}
+    if (len(labels) < minimum_pads or len(faces) != 1 or not faces <= {'F.Cu','B.Cu'}
             or sum(map(len, edges.values())) != 2 * (len(edges)-1)
             or _repeated_length(lines, measure)):
         return None
@@ -3828,6 +3828,75 @@ def _track_geometry(tree, net, codes):
               else multi._retained_copper_stack(tree, tracks + curves, vias))
     lines = [multi._straight_track(row, layers) for row in tracks]
     return tracks, vias, curves, layers, lines
+
+
+def pad_route_spans(tree, pairs):
+    """Compare pad separation and explicit drawn paths, without inferring current flow.
+
+    One graph per requested net. A branch elsewhere on the net contributes
+    nothing to a pair, and a pad with two disconnected ends is never a bridge.
+    """
+    from . import component_review as measure
+    if not 1 <= len(pairs) <= 24:
+        return {}
+    try:
+        wanted = {key for pair in pairs for key in pair}
+        codes = _net_codes(tree)
+        networks, owners = {}, Counter()
+        for fp in sexpr.children(tree, 'footprint'):
+            owners.update(s.casefold() for s in _inspection_references(fp))
+            for pad in sexpr.children(fp, 'pad'):
+                key = pcb._value(pad, 'uuid')
+                if key in wanted:
+                    if key in networks:
+                        return {}
+                    networks[key] = _net_assignment(pad, codes)[0]
+    except (ValueError, IndexError, TypeError, KeyError, AttributeError):
+        return {}
+    tasks = defaultdict(list)
+    for a, b in pairs:
+        if a != b and networks.get(a) and networks[a] == networks.get(b):
+            tasks[networks[a]].append((a, b))
+
+    spans = {}
+    for net, links in tasks.items():
+        try:
+            ids = sorted({key for pair in links for key in pair})
+            reading = inspect_net(tree, ids[0], net, related_endpoints=ids[1:])
+            if (reading['vias'] or reading['arcs'] or not 1 <= reading['segments'] <= 256
+                    or not 2 <= reading['pads'] <= 16 or _zone_on_net(tree, codes, net)):
+                continue
+            _, pads, labels, count, unnamed = _reading_pads(tree, reading)
+            if (unnamed or len(labels) != count or any(owners[ref.casefold()] != 1 for ref, _ in labels)
+                    or any(sexpr.children(fp, 'net_tie_pad_groups')
+                    or sexpr.children(fp, 'variant') or sexpr.children(fp, 'variants')
+                    or len(sexpr.children(fp, 'at')) != 1 or len(sexpr.children(pad, 'at')) != 1
+                    or len(sexpr.children(pad, 'uuid')) != 1 for fp, pad, _ in pads)):
+                continue
+            names = {pcb._value(pad, 'uuid'): label for _, pad, label in pads}
+            if len(names) != count or not set(ids).issubset(names):
+                continue
+            _, _, _, _, lines = _track_geometry(tree, net, codes)
+
+            def compare(source, edges, terminals, centers):
+                # The existing ruler supplies these only for unambiguous
+                # contacts with no offset ends, pad jumps or bore projections.
+                if _surface_tree_length(net, edges, terminals, centers, lines, minimum_pads=2) is None:
+                    return []
+                for a, b in links:
+                    start, end = terminals[names[a]], terminals[names[b]]
+                    direct = measure.length_pm(start[1], end[1])
+                    path = measure._chain(edges, net, _vertex(*start, centers), _vertex(*end, centers))
+                    # Each centreline step is rounded down by less than 1 pm.
+                    if path and direct >= 1_000_000 and path[0] + path[1] >= direct:
+                        spans[a, b] = names[a], names[b], direct, path[0]
+                return []
+
+            _pad_paths(net, ids[0], pads, lines, (), contact_report=compare)
+        except (ValueError, IndexError, TypeError, KeyError, AttributeError):
+            # Optional geometric context must never replace a spacing verdict.
+            continue
+    return spans
 
 
 def _drawn_lengths(tree, reading, codes, selected, pads, *, continuous=None, measurements=None, strokes=None, via_nodes=None,

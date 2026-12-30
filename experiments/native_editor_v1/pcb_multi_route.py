@@ -2798,6 +2798,31 @@ def _copper_summary(start, remaining, added, nets, tracks, vias, layer='F.Cu'):
             f"and preserve {retained}.")
 
 
+def _compare_spacing(candidate, joins):
+    """Show what the checked routing does between real pads, including retained branches."""
+    if not joins:
+        return '', ''
+    board = route.pcb._tree(candidate)
+    spans = route.pad_route_spans(board, [(a, b) for _, a, b in joins])
+    if not spans:
+        return '', ''
+    ranked = sorted(spans.values(), key=lambda row: (row[2] - row[3], row[:2]))
+    def describe(row):
+        a, b, direct, length = row
+        return f'{a} to {b} · {route._span_mm(direct)} apart, {route._span_mm(length)} along tracks'
+
+    # Only draw attention to a conspicuous difference in the short card.
+    # The display threshold is not a design requirement or a quality score.
+    first = ranked[0]
+    summary = ('\nReview ' + describe(first) + '.' if first[3] >= 2 * first[2] else '')
+    details = (f'\n\nPad spacing and proposed paths · {len(spans)} of {len(joins)} joins measured\n'
+               + '\n'.join(map(describe, ranked))
+               + '\nApproximate centreline lengths on one surface, including any retained tracks on '
+                 'the path. Paths can share copper. Straight lines may cross obstacles. '
+                 'These distances do not establish timing or electrical performance.')
+    return summary, details
+
+
 def _surface_copy(job, native, pins, counts, candidate):
     """Bind the existing electrical and physical evidence, without granting a live edit."""
     if counts['error']:
@@ -3086,6 +3111,11 @@ def check_route(job, project_files, board_name, captured, saved_pcb, request, *,
                            +holes_note
                            +'\n\nBoard check\n'+findings['details']
                            +'\n\nElectrical checks on the saved schematic\n'+sheet['details'])
+    spacing, paths = _compare_spacing(proposal['candidate'], joins)
+    findings['summary'] += spacing
+    findings['details'] += paths
+    if fresh() is False:
+        raise REFUSE('The PCB changed while checking proposed paths. Review the current board again.')
     plan = dict(segments=segments, nets=finished, pad_groups=groups, protected_routes=tracks + vias,
                 source_opens=start, remaining_opens=remaining, complete=remaining == 0, scope_complete=scope_complete,
                 source_net_opens={n: len(parts) - 1 for n, parts in original.items()},
