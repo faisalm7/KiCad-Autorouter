@@ -1,0 +1,86 @@
+{
+  "app": "Ordinary macOS Copperpath.app 10.0.8 PCB editor, saved copper snapshot",
+  "board": "sparkfun/SparkFun_Qwiic_5V_Boost_AP3012K",
+  "changed_workers": [
+    "experiments/native_editor_v1/assistant_job.py",
+    "experiments/native_editor_v1/component_review.py",
+    "experiments/native_editor_v1/signal_links.py"
+  ],
+  "contact": "U5.3 \u00b7 saved root sheet. 3 pad assignments match the export \u00b7 R1.1, R2.1, U5.3.\nR1 and R2 form a divider. Ask \u201cWhat sets this voltage?\u201d\nCheck project links \u00b7 30 of 34 exported parts lack a verified project link.",
+  "controls": "Extra member, changed marking, mismatched role, duplicate UUID, changed net, unsupported kind and altered function held in copied input. Additional synthetic controls include floating upper resistor, conflicting fields and duplicate pad numbers.",
+  "cost_usd": 0,
+  "earlier": "Initial contacts and setting questions found no source comparison. The reader did not admit a 20231120 sheet. A separate native export established missing project identity for 30 of 34 components. Retained that failure.",
+  "edition": "9164afa11ae8174d8aa1671537c1f51878f16e3cc1da6c5b2bab2973c4196eb1",
+  "first_check": "Check project links \u00b7 30 of 34 exported parts lack a verified project link.\nDrawing label U1 \u00b7 exported as U5.\nFor the feedback divider, ask \u201cWhat connects to U5.3?\u201d",
+  "independent": {
+    "R1_ohm": 100000,
+    "R2_ohm": 33000,
+    "feedback_V": "5/4",
+    "limit": "Other operating point on p. 4. No board-specific voltage range established. Feedback zone contains stored fill, so zero straight traces alone is inconclusive.",
+    "nominal_V": "665/132",
+    "reference": "DS44577 Rev 2-2, pp. 1, 2 and 4"
+  },
+  "inputs": {
+    "SparkFun_Qwiic_5V_Boost_AP3012K.kicad_pcb": "864a345f6bf4286158e0f5297401e4d129e78d3cc1f9e04a732ccd51496cbf85",
+    "SparkFun_Qwiic_5V_Boost_AP3012K.kicad_prl": "c071e6814a0791c5f71bbb0fb91a0f72e09969ec33c0934c20866249fdc7620d",
+    "SparkFun_Qwiic_5V_Boost_AP3012K.kicad_pro": "4ea0520b06e142e1735dbf74abbe5f16978adaa7e80e1af20a408f0bc3fc1873",
+    "SparkFun_Qwiic_5V_Boost_AP3012K.kicad_sch": "a8fb97d0bd6887ee86586023648f56a9de98cf255f419fcafab1596990fabe0a"
+  },
+  "license": "SparkFun hardware CC BY-SA 4.0. Factual observations only. No design redistribution.",
+  "limits": "Previously acquired development board. Legacy multi-class routing, net ties and exclusions still held. No synchronization or circuit performance qualification.",
+  "operator": "Exact-window automation incl setup, two resizes and visual review. No manual design edits. Three questions answered. The fourth remained a draft, no job. AX simulated typing of empty text did not clear it. Preserved the draft separately and cleared only that test field.",
+  "original_export_sha256": "5a6c1c850feb1ad786c6fe21da263f24ebe7e4bb055794ba3672dbbfe5a48965",
+  "paid_calls": 0,
+  "result": "Ideal divider setting \u00b7 5.0379 V at 1.25 V feedback.\nU5.3 \u00b7 R1 100k above, R2 33k below. Actual voltage depends on operating conditions.\nCheck project links \u00b7 30 of 34 exported parts lack a verified project link. Net-(U5-FB) has 3 pads, 0 straight segments, 0 arcs and 0 vias. There are no drawn track segments or arcs on this net.",
+  "revision": "2150213414cbaf2031fed3081900049d023473f1",
+  "scope": "One KiCad 8 sheet. Read-only, local. Saved labels and pin assignments only. U1 in drawing text, U5 in export. Original files unchanged, distinct from physical continuity or project ownership.",
+  "screens": {
+    "details": "08cbed734312e1cc260cae057ca1a76ff70f325698d23c8b1490d3ed1275b8ad",
+    "overview": "05fef10d7cbc1e8b8b3a5f6209a202cf2bbe9b6e22287f786827eae4e93b96a0",
+    "pin": "4213dba59165254efcfb402c42ed3cdf117d9d4072db46e378ed9296947250d2",
+    "revision": "0f101efc8b97630d9ba7bbc10c046c472b0d2c94e7c7f58c52c4c04fad569baf",
+    "setting": "33845cf6cc8573da116480b6d821c381862026f4562e895fd315550203fe1277"
+  },
+  "source": "f17a34b6a8827bc16071f22f1a3efb29d90ea00f",
+  "steps": [
+    "Launch",
+    "Choose a design\u2026",
+    "Go to folder",
+    "Enter path",
+    "Select result",
+    "Open project",
+    "Inspect copper snapshot",
+    "Resize to 1160 x 720",
+    "View \u2192 Zoom to All Objects",
+    "Enter request or refine setting",
+    "Send",
+    "Enter request or refine setting",
+    "Send",
+    "Resize to 1024 x 680",
+    "Enter request or refine setting",
+    "Send",
+    "Show findings",
+    "Scroll findings",
+    "Enter request or refine setting",
+    "Send"
+  ],
+  "times_seconds": {
+    "overview": {
+      "after_launch": 17.772,
+      "observed_send_wait": 0.973
+    },
+    "pin": {
+      "after_launch": 20.534,
+      "observed_send_wait": 0.95
+    },
+    "revision": {
+      "after_launch": 38.729,
+      "observed_send_wait": 0.614
+    },
+    "setting": {
+      "after_launch": 24.374,
+      "observed_send_wait": 0.969
+    }
+  },
+  "unresolved": "Would 91 kohm work for R1?"
+}

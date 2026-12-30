@@ -1,5 +1,7 @@
 # Current state
 
+[What sets the voltage?](evidence/native-boost-setting-001.json) · The installed PCB pane led from a general starting question to U5.3 on SparkFun’s AP3012 board. The drawing displays U1 and the export names U5. Under the ideal divider equation the marked 100 kΩ and 33 kΩ imply 5.0379 V. No guaranteed range or project ownership established. Asking about 91 kΩ in this view left a draft and generic advice. The original routing refusal stands.
+
 [Trace a missing link](evidence/native-saved-diagnosis-001.json) · In the ordinary PCB editor the initial STM32 review reported four J1 shield pads on GND and a no-connect in the saved schematic export. The answer took 1.08 seconds after Send and 16.91 seconds from launch. The connector lacks a schematic path, so this comparison cannot decide which assignment is right. Two holes that appeared as empty pins in the earlier build now have a separate explanation. The existing sources stayed unchanged.
 
 [Width, drop and neighbouring copper](evidence/native-copper-plan-001.json) · On the existing STM32 sensor board the Mac editor highlighted the measured trace and limiting +3.3V section. Under explicit exercise assumptions, the 10 mV trial left 0.136 mm against a 0.2 mm requirement. Revising only the drop to 15 mV left 0.224 mm. The 53.7 second walkthrough included one intentional ambiguity, no CAD correction and no inference. No full clearance or electrical qualification. The separate J1 shield question failed to identify an unlinked footprint.

@@ -1,5 +1,7 @@
 # Requirements and release gates
 
+[Read an older single sheet](evidence/native-boost-setting-001.json) · For a KiCad 8 contact question, compare the selected node against the pinned export and both PCB captures. A feedback calculation also needs the other branch contacts, roles, markings, identities and device-specific reference evidence. Keep unverified annotations separate from synchronization, ordering and edits. A setting calculation does not demonstrate regulation or copper continuity.
+
 [Explain unlinked parts](evidence/native-saved-diagnosis-001.json) · Inspect the saved board, sheets and netlist together. Compare identical references only as a lead. Count repeated lands, keep numbered pads apart from holes and require an actual export marker for a no-connect claim. Missing linkage never authorizes an edit. Direct navigation to one of multiple identically numbered lands is still unsupported.
 
 [Conditional trace plan](evidence/native-copper-plan-001.json) · Record the actual limits. Measure before sizing. Compare both geometries to the complete bounded set of other-net straight tracks on that layer. Show an unresolved spacing check separately. Never silently use a comparison as a routing width. Keep hypothetical copper off the live board. Local and controlled results alone support no claim about model interpretation.

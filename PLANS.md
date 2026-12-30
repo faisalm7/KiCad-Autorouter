@@ -34,8 +34,10 @@ The checked indicator repair and full preview framing passed. The first sensor s
 
 [The initial review follows a missing link](evidence/native-saved-diagnosis-001.json) using all four PCB lands and KiCad’s no-connect marker. Both the broad question and the detailed check passed. No pin was relinked.
 
-1. Check the existing SparkFun boost converter through the native read-only path. This is a new inspection question on a development design previously held at static admission. Identify the setting network from the saved design and explicitly separate a nominal model from guaranteed performance. Preserve the original routing refusal.
-2. Use the first missing piece to connect another tool to the ordinary conversation. Finish when an initial question and a changed input can be checked against independent evidence or lead to one precise refusal. Keep all consequential changes behind separate approval.
+[The saved converter review](evidence/native-boost-setting-001.json) works from a broad question through the focused pad to the ideal equation in the installed PCB pane. Keep the initial missing sheet comparison, the unresolved identity warning, the failed 91 kΩ follow-up and the original routing refusal.
+
+1. Follow the voltage question into the ordinary schematic editor. Check whether the live drawing supports a grounded target revision on the same unchanged design. Use real ERC and KiCad export. Refuse changed identity or insufficient evidence. No annotation or design changes.
+2. Make a proposed target useful beyond a single converter. Distinguish ideal mathematical settings, marked parts, explicit limits, electrical findings and unsupported revisions. Preserve edit approval and stale-state checks. Check an unfamiliar request, the changed requirement and a meaningful refusal.
 3. Continue through the full brief-to-manufacturing objective. Prioritize qualified planning across editors, alternatives, revision recovery and output verification. Require measured headroom before rebuilding the native modules. Keep provider tests separate from deterministic results.
 
 ### Earlier queue and retained checks
