@@ -1,5 +1,7 @@
 # Copperpath from design brief to delivery
 
+**Revise a voltage requirement** · For a supported TLV62569 circuit, ask “Can U7 stay within 4% of 1.8 V?” in Schematic Editor. Then ask “Can it stay within 3%?” or “What about 2.5 V?” The latest question changes one limit. [See the installed checks](../evidence/native-accuracy-review-001.json). Select another part and Copperpath will ask you to restate the target. These are local calculations on the open sheet.
+
 **In the installed editors** · [Review a regulator target or compare trace widths](../evidence/native-installed-supply-review-001.json). Ask “Which resistor would set U7 to 1.8 V?” for a supported feedback network. The check holds the verified lower resistor fixed. PCB Editor can show the limiting track pair. Results describe the modeled path only. The saved hierarchy lookup is separate from these open-document checks.
 
 **Read-only development check.** [Follow a switched supply](../evidence/native-switched-supply-001.json) answers questions like “What drives pin 6 on U4?” A verified three-pin FET on that input can lead to its gate, a gate resistor, a second FET and an attached control pin. This explains which connections to investigate. Switching state, firmware, voltages and actual current still need separate evidence. Installed checks remain pending.

@@ -1,0 +1,209 @@
+{
+  "app": "cc67c43280b74bb914f2f4d8e8a0e30f2abd93a9d8ac5479501dcb45a392841d",
+  "changes": "Selected R8 after the fourth answer. The shorthand request retained its draft, asking for the regulator and target before dispatching. Replacing it with a full question recovered a fresh local check.",
+  "decisions": [
+    "No E24 marking fits. R8 interval rounded inward to 31005.120\u201332240.827 \u03a9 at \u00b11%.",
+    "3% rules out any R8 with these tolerances.",
+    "1.8 V keeps the 3% limit. Still infeasible.",
+    "At 4%, 20 k\u03a9 is the only E24 fit with 11 mV modeled margin rounded down."
+  ],
+  "entry": "Finder application, choose project, open schematic. Software operated controls, no CLI substitute. 1160\u00d7720 then 1024\u00d7680.",
+  "existing_study": "Owned RailStudy generated earlier by test tooling. Development only, no new board or AI evidence.",
+  "friction": "At 1024\u00d7680 the long summary pushed the question out of view. Show findings repeated the summary before the limiting interval.",
+  "harness": "First parser compile omitted SDK. First linked check lacked two input fixtures. Kept both failures. Using the existing SDK and verified fixture hashes, the parser and all 18 linked tests passed without relaxing assertions.",
+  "limits": "TLV62569DBVR at 5 V input, 25 \u00b0C junction. Divider, feedback and marked tolerance only. No load specification, hardware, loop stability or regulation proof. No changes to R8 or R9.",
+  "model_cost_usd": 0,
+  "modules": {
+    "eeschema": "83b836ac23b0f5778fe7854ba93e97cba55e31fb0e74c2d7f87dcc417510f1ad",
+    "pcbnew": "c33a1d4f1a7570d7ba31704f5634daf5257487ebd02dab946bf0dcd72c1fb67a"
+  },
+  "observed_actions": "Choose design, navigate to and open project, open schematic. Four typed questions and sends, one expansion, one canvas selection, a refused follow-up and a full recovery question. No engineering corrections. No human usability measurement.",
+  "open_to_close_seconds": 110.2591598033905,
+  "oracle": "169 E24 values \u00d7 eight endpoint combinations for each of the four questions. Independently verified both limits, original five nets, current snapshot and fresh netlist and ERC hashes.",
+  "receipts": {
+    "exact.log": "ff8936e98dffbfbb5213513daa9f49702158d9b21396fe69741207c6f3611451",
+    "gate-001/gate-build.log": "b602acce940d427c3af1288d823a5dc50f8214fb655a9ec589b0258b2fb4efd3",
+    "gate-002/gate-test.json": "3c1a3babdbc93a42cdaae21d9e7f5e01710a6a2d1ea0bb7ef17a913e4bee1bc3",
+    "installed-readback.json": "ebfdee0726592ad922f10f30a687fc5cadd66869447203193a4696f5154f3709",
+    "linked-tests/complete.log": "a7ae6bc7e82136f8b52098391b76f99004cb6d3ce34edfe2eab28da74f911d08",
+    "linked-tests/regression.log": "5f29b38ad82e431be6aa9609f14e645e037e07b9a7451ac32990b050941e4cf9",
+    "oracle.json": "fd4cba449e3eaa45b023336bc949614cfd0847ba3bd0be7e58e542150ee95e2a",
+    "rail/closing.json": "a59e288f4c8d068391912090f06352832d30b4bd54f34e644658405049d4eed4",
+    "rail/confirmed.json": "f4847d7ec6ddf1b4a20d5733f8045b343d466da73226a6e75d7c0a6acfc16a18",
+    "worker.log": "488a292fc56e5759e8715bd85723cb7ec2111b44d904676a8282387bb9be142f"
+  },
+  "recovery": {
+    "answer": "0 errors \u00b7 0 warnings \u00b7 0 exclusions \u00b7 4 ERC checks disabled in project\nKiCad found no active electrical issues under the current checks.\n1.8 V \u00b12% \u00b7 keep R9 at 10 k\u03a9.\nR8 as drawn at 30 k\u03a9 \u00b7 2.3170\u20132.4851 V \u00b7 misses by up to 650 mV.\nNo R8 value alone can meet these limits. Review the reference and resistor tolerances.\n5 V input \u00b7 25 \u00b0C junction. Divider and reference limits only.\nNo verified load range. Check all connected parts.\nAs drawn \u00b7 U7 requests 2.4000 V nominal.\nSetpoint only. Input power, leakage, ripple, regulation, wiring and actual voltage unverified. Choose Show findings for the open sheet.",
+    "message": "Check sheet U7.setting 1.8V within 2%",
+    "result": "187961cff2ca78ca20c8791208cb502e0c869a6b9b5a16c9c328f06bde63a6c8",
+    "screen": "9762a02f3abee33445cb107d5cf4c59ca7dbc5ac9eaa5dbcec9f9a809e5b3df0",
+    "wait": 3.4257678985595703
+  },
+  "refusal": {
+    "draft": "Can it stay within 2%?",
+    "jobs": [],
+    "message": "Name the regulator and output target. Try \u201cWhich resistor would set U1 to 3.3 V within 2%?\u201d",
+    "screen": "9e070044606a53e08336ecff58adeb1b4ead9602b9e74e3b2ea21bfb8f91ce9a",
+    "selected": "R8"
+  },
+  "requests": 0,
+  "resource_receipt": {
+    "installation_storage": {
+      "forecast": {
+        "available_bytes": 27135422464,
+        "guarantee": "forecast, not filesystem reservation",
+        "operation": "Retain the Copperpath modules, entry and signature",
+        "peak_temporary_bytes": 480500416,
+        "required_free_bytes": 3701725888,
+        "reserve_bytes": 3221225472
+      },
+      "free_after_bytes": 27028418560
+    },
+    "notes": "Same output directory per gate. Volumes include concurrent unrelated activity. Job wall time excludes staging and review. No physical storage savings inferred.",
+    "steps": {
+      "eeschema-checked-compiled": {
+        "bytes_retained": 153462173,
+        "cost_nano_usd": 0,
+        "cpu_s": 32.986505,
+        "failed": [],
+        "lowest_free_after_step": 27442827264,
+        "peak_observed_directory": 153422692,
+        "peak_sampled_bytes": 1748795392,
+        "steps": 6,
+        "wall_s": 34.04464937601006
+      },
+      "gate-001": {
+        "bytes_retained": 3552,
+        "cost_nano_usd": 0,
+        "cpu_s": 0.038947999999999997,
+        "failed": [
+          "nonzero_exit"
+        ],
+        "lowest_free_after_step": 28292546560,
+        "peak_observed_directory": 728,
+        "peak_sampled_bytes": 737280,
+        "steps": 1,
+        "wall_s": 0.06028504099231213
+      },
+      "gate-002": {
+        "bytes_retained": 1566042,
+        "cost_nano_usd": 0,
+        "cpu_s": 1.1959199999999999,
+        "failed": [],
+        "lowest_free_after_step": 28290699264,
+        "peak_observed_directory": 1563463,
+        "peak_sampled_bytes": 233816064,
+        "steps": 2,
+        "wall_s": 1.6830740419682115
+      },
+      "linked-tests": {
+        "bytes_retained": 47792611,
+        "cost_nano_usd": 0,
+        "cpu_s": 12.094280999999999,
+        "failed": [
+          "nonzero_exit"
+        ],
+        "lowest_free_after_step": 27137777664,
+        "peak_observed_directory": 47789577,
+        "peak_sampled_bytes": 1807974400,
+        "steps": 4,
+        "wall_s": 13.065531999978703
+      },
+      "pcbnew-prefix-compiled": {
+        "bytes_retained": 228496154,
+        "cost_nano_usd": 0,
+        "cpu_s": 49.368835000000004,
+        "failed": [],
+        "lowest_free_after_step": 27190374400,
+        "peak_observed_directory": 228445225,
+        "peak_sampled_bytes": 2054963200,
+        "steps": 9,
+        "wall_s": 50.462693038978614
+      }
+    },
+    "workers": {
+      "cloned_files": 53,
+      "cloned_logical_bytes": 2635094,
+      "written_bytes": 461371,
+      "written_files": 3
+    }
+  },
+  "result": "Installed local read-only accuracy review with follow-up revisions. No proposal approval or edit.",
+  "source": "2c9e07678be7a4c8d2d92b80354428f7d0cf979c",
+  "sum_wait_seconds": 13.345928192138672,
+  "timing": "Wait from Send to visible result. Engine time covers fresh netlist and ERC. Elapsed includes UI automation and pauses between steps.",
+  "turns": [
+    {
+      "captured": "c69ca8c5b6aecb620f6b3728b0c1d80026536df517362acc3fb15e3363b002fd",
+      "disabled": [
+        "single_global_label",
+        "four_way_junction",
+        "simulation_model_issue",
+        "footprint_filter"
+      ],
+      "engine_seconds": 2.4850725409924053,
+      "ink": "5fb5dbe85b963e64433c3b9d4f70d7245443512abb2f1aeddda62d8640ae7a90",
+      "message": "Check sheet U7.setting 2.5V within 5%",
+      "nominal": "12/5",
+      "question": "Which resistor would set U7 to 2.5 V within 5%?",
+      "result": "8142d59ce6a89db13d9a6acd766674b4835ab9030cd7ef2eab3bb19e4662a29f",
+      "rss_peak": 1228095488,
+      "seconds": 5.1093971729278564,
+      "wait": 3.6364071369171143
+    },
+    {
+      "captured": "c69ca8c5b6aecb620f6b3728b0c1d80026536df517362acc3fb15e3363b002fd",
+      "disabled": [
+        "single_global_label",
+        "four_way_junction",
+        "simulation_model_issue",
+        "footprint_filter"
+      ],
+      "engine_seconds": 2.501762540952768,
+      "ink": "4b859060a8ae115ee7eb0c6b692e03960038b610a33ec43f6e86cef8f049483d",
+      "message": "Check sheet U7.setting 2.5V within 3%",
+      "nominal": "12/5",
+      "question": "Can it stay within 3%?",
+      "result": "1250152467368f1e95b5c1b73279cce5516da8284d452a1a40acdeb7041a9359",
+      "rss_peak": 1187790848,
+      "seconds": 4.696898937225342,
+      "wait": 3.6405458450317383
+    },
+    {
+      "captured": "c69ca8c5b6aecb620f6b3728b0c1d80026536df517362acc3fb15e3363b002fd",
+      "disabled": [
+        "single_global_label",
+        "four_way_junction",
+        "simulation_model_issue",
+        "footprint_filter"
+      ],
+      "engine_seconds": 2.0328560829511844,
+      "ink": "22ff10c18d218fce452ebe2c487298d5d5e32bce43e74951f08e1d44c2e336d7",
+      "message": "Check sheet U7.setting 1.8V within 3%",
+      "nominal": "12/5",
+      "question": "What about 1.8 V?",
+      "result": "1955b146f639be850bf0dc9d0c619a2ebff6ac67573ce53fad11cf0f5aded8a2",
+      "rss_peak": 1228193792,
+      "seconds": 3.92946720123291,
+      "wait": 3.0890491008758545
+    },
+    {
+      "captured": "c69ca8c5b6aecb620f6b3728b0c1d80026536df517362acc3fb15e3363b002fd",
+      "disabled": [
+        "single_global_label",
+        "four_way_junction",
+        "simulation_model_issue",
+        "footprint_filter"
+      ],
+      "engine_seconds": 1.898292959027458,
+      "ink": "351a510510f05c4ca70aa01340a412b24925ff88b6070362deaee73a662c71a4",
+      "message": "Check sheet U7.setting 1.8V within 4%",
+      "nominal": "12/5",
+      "question": "What if I need 4% output accuracy?",
+      "result": "80a886ce35eeb15651bec70bc902518e27b39a85f44b7ca84fe932bf765ed0b8",
+      "rss_peak": 1227341824,
+      "seconds": 3.953618049621582,
+      "wait": 2.979926109313965
+    }
+  ]
+}

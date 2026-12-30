@@ -1,5 +1,7 @@
 # Current state
 
+**Open schematic** · [Four local turns and stale-selection recovery](evidence/native-accuracy-review-001.json). The user can set an output accuracy, revise that limit, then change voltage while retaining it. The 2.5 V ±5% case had no E24 fit. At 1.8 V, ±3% was infeasible and ±4% admitted one E24 value. No edit was applied. Changing selection retained the draft and required a fresh question.
+
 **Development storage** · [Verified copy-on-write reuse](evidence/native-development-capacity-001.json) of 56 unchanged private files on the development Mac. Build receipts now include remaining space and job growth alongside memory and CPU. Historical installations and rollback data are intact.
 
 **Installed supply and trace review.** [Verified in the ordinary Mac application](evidence/native-installed-supply-review-001.json). Two U7 questions in the open schematic kept R9 fixed and recalculated the ideal R8 from 31.667 kΩ to 20 kΩ. The saved hierarchy exposed the uncertain switch state and load limits. Both boost questions stopped on four real ERC errors. In PCB Editor, the 12 mV comparison met the modeled 0.2 mm track gap only with split widths and had less than 1 µV headroom. Inspection and highlighting only. The earlier source-only and installation holds below are historical.

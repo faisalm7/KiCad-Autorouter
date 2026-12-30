@@ -1,5 +1,7 @@
 # Requirements and release gates
 
+**Output limits** · [Installed check](evidence/native-accuracy-review-001.json). A user-specified output percentage and the resistor tolerance are independent. Carry only the requested fields across a fresh subject, recompute endpoint bounds and intersect verified load ranges. Keep unknown loads, disabled checks and unrelated work visible. The model needs no authority here.
+
 **Incremental development** · [Storage controls](evidence/native-development-capacity-001.json) retain full growth forecasts even with APFS clones. Retain clean rollback and independently hash every installed file. A sampled volume delta includes unrelated use and cannot establish physical savings.
 
 **Supply and width questions** · [Installed evidence](evidence/native-installed-supply-review-001.json) covers an open-sheet regulator, saved supply diagnosis and an open-board split-width comparison. Expose unresolved loads, disabled checks, blocked ERC and gap limits. These answers do not authorize edits or establish electrical performance.
