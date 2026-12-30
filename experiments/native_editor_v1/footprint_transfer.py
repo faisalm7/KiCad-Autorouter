@@ -1151,6 +1151,7 @@ def prepare(job, files, name, captured, request, cli, current, *, saved=None):
             raise ValueError('The requested placement alternative is unavailable. Review the first layout.')
         placement=choices[pick]
         grouped = placement.pop("group_search", False)
+        sampled = placement.pop("sampled", False)
         footprints=stock_instances(job/'footprints',cli,additions,placement['poses'],libraries,current)
         for ref,fp in sorted(footprints.items()):
             pose=placement['poses'][ref]
@@ -1290,10 +1291,10 @@ def prepare(job, files, name, captured, request, cli, current, *, saved=None):
             title += ' Review the close spacing.'
             details += ('\nNo layout fit the first grid. Copperpath tried nearby positions around the constrained parts '
                         'and ranked a limited sample by estimated wiring span. Check routing room and assembly access.')
-        elif len(placement['poses']) > footprint_placement.MAX_MOVABLE and len(mechanics['movable']) > 2:
+        elif sampled:
             title += ' Review the sampled layout.'
-            details += ('\nLarger board · compared a limited set of layouts by estimated wiring span. '
-                        'Other layouts may fit better. Inspect access, routing and label positions before applying.')
+            details += ('\nCopperpath compared a limited set of layouts by estimated wiring span. '
+                        'Check routing room, assembly access and labels before applying. Other layouts may fit better.')
         region = mechanics['region_nm']
         details += (f'\n\nReviewed mechanics (millimetres)\nBoard {point(corners[:2])} to {point(corners[2:])}'
                     f'\nMovable parts stay inside {point(region[:2])} to {point(region[2:])}'

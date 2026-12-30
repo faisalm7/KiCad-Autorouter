@@ -853,6 +853,21 @@ def _fits_exact_budget(options, distances, nets):
     return (work if len(sizes)>2 else leaves*cost) <= SEARCH_BUDGET
 
 
+def _broad_first_grid(moving, options, nets):
+    """Use the frontier for a large, coupled search on a new board.
+
+    A worst-case work estimate alone is insufficient. Pruning can still
+    finish a smaller group where the best-looking prefixes all collide
+    with a later package. Keep the exact path for up to four free parts.
+    """
+    varying = {ref for ref, domain in zip(moving, options, strict=True) if len(domain) > 1}
+    if len(varying) < 5 or _fits_exact_budget(options, (), nets):
+        return False
+    coupled = [{ref for ref, _ in members if ref in varying} for members in nets]
+    shared = [refs for refs in coupled if len(refs) > 1]
+    return len(shared) >= 2 and len(set().union(*shared)) >= 5
+
+
 def _coupled_placements(domains, baseline, distances, gap, project, fits, budget):
     """Try off-grid neighbours only after the ordinary grid missed every layout.
 
@@ -1200,6 +1215,15 @@ def solve_placement(footprints, mechanics, *, board, limit=3):
     if (any(len(new)>len(old) for old,new in zip(options,expanded))
             and _fits_exact_budget(expanded,distances,active_nets)):
         options = expanded
+
+    # Even a small first board can have billions of pose combinations.
+    # Multiple nets between free parts leave the exact span bound loose
+    # until late in the search. Choose the bounded frontier *before* any
+    # search, never as a retry on exhaustion. Keep direct and single-net
+    # ranking, existing-board edits and off-grid distance recovery intact.
+    if not (sampled or existing or copper or distances):
+        sampled = _broad_first_grid(moving, options, active_nets)
+
     def recover_pair(budget):
         nonlocal group_search
         # Neither package is fixed. Anchor each in turn at an eligible pose
@@ -1300,4 +1324,6 @@ def solve_placement(footprints, mechanics, *, board, limit=3):
         ))
         if group_search:
             result[-1]["group_search"] = True
+        if sampled:
+            result[-1]["sampled"] = True
     return result

@@ -1,0 +1,204 @@
+{
+  "after": {
+    "count": 3,
+    "drc_report": "058649445a83b096c057d115ebd6abe0ff566dc2c11bdefa2a89e36615805ec8",
+    "erc_checks_disabled": [
+      "single_global_label",
+      "four_way_junction",
+      "simulation_model_issue",
+      "footprint_filter"
+    ],
+    "erc_report": "1e84b18e2d600dc69c88ee92d663fde99e08c6c8d0eaaeaf7d6631f8b25f911c",
+    "hpwl_mm": 87.735,
+    "index": 0,
+    "joins": 11,
+    "kiCad": "10.0.8",
+    "layout_sha": "de900ef3ba15f9ecc977c1a717b9c0b0e86d9457b36580eb4a3c4ef6bc1bb6ae",
+    "lengths_mm": {
+      "/INPUT": 12.363883476483185,
+      "/LOWER": 11.902106781186546,
+      "/OUTPUT": 34.308667927199394,
+      "/RETURN": 71.41167568261896,
+      "/UPPER": 13.462792206135784
+    },
+    "new_vias": 0,
+    "opens": [
+      11,
+      0
+    ],
+    "pads": 16,
+    "pcb_checks_disabled": [
+      "track_not_centered_on_via",
+      "tuning_profile_track_geometries"
+    ],
+    "placement_seconds": 7.529569917009212,
+    "poses": {
+      "C1": {
+        "at_nm": [
+          28505000,
+          31000000
+        ],
+        "rotation_deg": 0
+      },
+      "C2": {
+        "at_nm": [
+          37000000,
+          31000000
+        ],
+        "rotation_deg": 0
+      },
+      "C3": {
+        "at_nm": [
+          32000000,
+          32500000
+        ],
+        "rotation_deg": -90
+      },
+      "J1": {
+        "at_nm": [
+          23000000,
+          31000000
+        ],
+        "rotation_deg": 0
+      },
+      "J2": {
+        "at_nm": [
+          57000000,
+          31000000
+        ],
+        "rotation_deg": 0
+      },
+      "R1": {
+        "at_nm": [
+          28505000,
+          35000000
+        ],
+        "rotation_deg": 0
+      },
+      "R2": {
+        "at_nm": [
+          37000000,
+          35000000
+        ],
+        "rotation_deg": 0
+      },
+      "R3": {
+        "at_nm": [
+          40000000,
+          32500000
+        ],
+        "rotation_deg": -90
+      }
+    },
+    "protected_tracks_in_source": 0,
+    "route_sha": "c321a307bd18c236f916b9a3d593b96f76d1080cfa750251021029db8bd3d318",
+    "routing_seconds": 6.447997667011805,
+    "start": "Empty board. Missing outline and eight missing footprints before placement.",
+    "summary": "This preview would close every requested gap. The board would go from 11 open connections to 0. The route would add 56 front-layer segments on /INPUT, /LOWER, /OUTPUT, /RETURN, /UPPER and preserve 0 existing tracks. 0 inherited PCB warnings. Saved schematic: 0 errors \u00b7 0 warnings \u00b7 0 exclusions \u00b7 4 ERC checks disabled in project.",
+    "total_mm": 143.44912607362386,
+    "tracks": {
+      "/INPUT": 8,
+      "/LOWER": 9,
+      "/OUTPUT": 13,
+      "/RETURN": 17,
+      "/UPPER": 9
+    }
+  },
+  "before": {
+    "independent_chain": "Same exhaustion with five movable two-pin links and two fixed connectors.",
+    "placement": {
+      "error": "This placement needs more search than the bounded grid permits. Narrow the movement region, fix another part or choose fewer orientations.",
+      "seconds": 4.4211910419980995
+    },
+    "routing": "not reached",
+    "worker_commit": "835fbe663b40fac1be7409eb135f7bafb71656e6"
+  },
+  "inputs": {
+    "ToneTrap.kicad_pro": "bd026ff9f221e166e41e74856794018350befcd16ad288ef26eac2d86e7f1519",
+    "ToneTrap.kicad_sch": "80c16aef0645d618d0e7fa2cc7b5b4e961aa6c40fb7ad96bf5cf424d6b24513e"
+  },
+  "limits": "Times cover individual check workers. Source checks, held dispatch, test control and independent readback separate. Layout estimates do not measure return-current paths or board performance. No UI, component or manufacturing qualification. A constructed five-moving-part domain loses all layouts under sampling. Keep this miss as a control.",
+  "mechanics": {
+    "clearance_nm": 500000,
+    "distances": [],
+    "fixed": {
+      "J1": {
+        "at_nm": [
+          23000000,
+          31000000
+        ],
+        "pad": "1",
+        "rotation_deg": 0
+      },
+      "J2": {
+        "at_nm": [
+          57000000,
+          31000000
+        ],
+        "pad": "1",
+        "rotation_deg": 0
+      }
+    },
+    "movable": {
+      "C1": [
+        0,
+        90,
+        180,
+        -90
+      ],
+      "C2": [
+        0,
+        90,
+        180,
+        -90
+      ],
+      "C3": [
+        0,
+        90,
+        180,
+        -90
+      ],
+      "R1": [
+        0,
+        90,
+        180,
+        -90
+      ],
+      "R2": [
+        0,
+        90,
+        180,
+        -90
+      ],
+      "R3": [
+        0,
+        90,
+        180,
+        -90
+      ]
+    },
+    "outline_nm": [
+      20000000,
+      20000000,
+      60000000,
+      45000000
+    ],
+    "region_nm": [
+      27000000,
+      23000000,
+      53000000,
+      42000000
+    ]
+  },
+  "policy": "First board only for the new branch. No existing copper, parts or distance constraints. Require at least five parts varying on two or more shared nets in aggregate and unpruned grid cost beyond the old 4000000 units. Reuse the limited frontier and disclose sampling. Keep all limits and hard checks.",
+  "preregistration": {
+    "correction": "da62381204ee1e56e119707661445aa39c5e8acb0152d8b6aa8168f40bcbe696",
+    "task": "bd6df57711af0101cefebdd673ac77996d2ac67381f8abc955bb7fbbad46aef7"
+  },
+  "readback": "Compared stock input hashes, both fixed pads, six envelope bounds, all pad assignments, board edges and original settings. Verified all 11 joins in five net trees. Parsed board unchanged except 56 appended F.Cu segments each 0.3 mm. Zero active ERC, DRC and parity findings. No manual changes.",
+  "scope": "Owned ToneTrap, eight fixed-package components. First proposal only. Local worker and real KiCad checks on a separate development copy. No editor action, production release or AI.",
+  "workers": {
+    "footprint_placement": "fd1b4faa004b8d767a5fe9725c998f983d5a3b1b62c7a8e39efc9037cdf397f8",
+    "footprint_transfer": "be2f70967038965447717063f2a553fd421c70e270412dbe505a78cd3faf6852"
+  }
+}

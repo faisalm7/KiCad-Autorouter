@@ -1,5 +1,7 @@
 # Requirements and release gates
 
+[Placement search](evidence/native-tonetrap-layout-001.json) · Label limited comparisons in the proposal. Check complete poses against every hard constraint and the full pad census before routing. Never present exhaustion as physical infeasibility or a low estimated span as a routed design.
+
 [Written limits](evidence/native-shortlist-review-001.json) · A comparison must keep failed limits and unverified notes visible even when both requested samples pass. If effective tolerances change, identify which written checks no longer apply. A limit just outside the allowed range must survive display and analysis without rounding into acceptance.
 
 [Bounded RC review](evidence/native-exported-network-001.json) · Require current sheet, netlist and ERC identities, explicit input/output/return pins, source, load, frequency and per-part effective tolerances. Refuse stale inputs, unknown contacts and missing limits. Keep disabled checks and assumptions visible. An unchanged netlist topology does not validate assembly, part choice or manufacturing outputs after a component revision.

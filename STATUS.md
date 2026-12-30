@@ -1,5 +1,7 @@
 # Current state
 
+[Revised filter layout](evidence/native-tonetrap-layout-001.json) · The original placement exhausted its search budget. The corrected worker chose from a limited set up front and kept the original limits. Its first pose kept both connectors fixed and routed all 11 gaps in five nets. KiCad 10.0.8 reported no active violations or schematic differences. Two PCB and four electrical checks remain disabled. This was a worker exercise. The editor update is pending.
+
 [Parts list after a value change](evidence/native-parts-handoff-001.json) · The read-only research comparison now identifies the saved bill for the drawing. It refused an earlier PCB, an earlier bill and a changed project. Both actual FilterPractice revisions still need sourcing review. Their older archives contain no placement file.
 
 [Compare passive options](evidence/native-shortlist-review-001.json) · The research tool checks a drawing and named alternatives against two gain requirements. On ToneTrap the 4.7 kΩ choice misses at a tolerance corner. On FilterPractice 100 nF meets both samples but violates the written pole-frequency limit. Neither result authorizes changing a component. No editor deployment yet.

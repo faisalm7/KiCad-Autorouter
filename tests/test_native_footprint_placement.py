@@ -669,6 +669,61 @@ class FootprintPlacementTests(unittest.TestCase):
 
 
 class GroupSearchTests(unittest.TestCase):
+    def test_worst_case_cost_alone_cannot_force_sampling(self):
+        # Occupying the left row first leaves no room for the wide part.
+        # A limited frontier can discard every feasible prefix on this grid.
+        def at(x, radius):
+            return placement._Placed((x,0,0), (x-radius,-1,x+radius,1), {'1':(x,0),'2':(x+1,0)})
+        domains = [[at(x,1) for x in (*range(48), *range(300,352))],
+                   [at(x,100) for x in range(100)], [at(x,1) for x in range(500,600)]]
+        nets = [[('A','1'),('B','1')],[('B','2'),('C','1')]]
+        self.assertFalse(placement._fits_exact_budget(domains, [], nets))
+        self.assertFalse(placement._broad_first_grid('ABC', domains, nets))
+        exact = placement._joint_choices('ABC',domains,{},[],0,nets,3)
+        self.assertEqual([key[0] for key, _ in exact], [601,602,602])
+        self.assertFalse(placement._broad_first_grid('ABCDE', domains + [[at(700,1)],[at(800,1)]], nets))
+        shared = [[(r,pin) for r in 'ABCDE'] for pin in ('1','2')]
+        self.assertFalse(placement._broad_first_grid('ABCDE',[domains[0][:2]]*5,shared))
+        self.assertFalse(placement._broad_first_grid('ABCDE',[domains[0]]*5,shared[:1]))
+
+    def test_broad_first_layout_uses_bounded_search_even_with_few_packages(self):
+        from itertools import combinations
+        from unittest.mock import patch
+        # A five-link chain with two fixed connectors. Count movable domains,
+        # not the number of connectors, when sizing this search.
+        moving = {f'R{i}':[0,90,180,-90] for i in range(5)}
+        parts = {r:fp(r,pads=[('1','-.5 0','.6 .6',f'n{i}'),
+                              ('2','.5 0','.6 .6',f'n{i+1}')])
+                 for i,r in enumerate(moving)}
+        parts['J1'] = fp('J1', pads=[('1','0 0','.6 .6','n0')])
+        parts['J2'] = fp('J2', pads=[('1','0 0','.6 .6','n5')])
+        fixed = {'J1':anchor('1',3,10),'J2':anchor('1',31,10)}
+        req = dict(outline_nm=mm(0,0,34,20),region_nm=mm(6,3,28,17),
+                   clearance_nm=300000, fixed=fixed, movable=moving, distances=[])
+        def solve():
+            return placement.solve_placement(parts,req,board=['kicad_pcb'])
+        rows = solve()
+        self.assertEqual(3, len(rows))
+        self.assertEqual(len({str(r['poses']) for r in rows}),3)
+        for row in rows:
+            self.assertTrue(row['sampled'])
+            self.assertEqual(set(row['poses']),set(parts))
+            for r, pos in fixed.items():
+                self.assertEqual(row['pads_nm'][r]['1'],pos['at_nm'])
+            for r in moving:
+                x,y,u,v = row['envelopes_nm'][r]
+                self.assertTrue(6*NM<=x<u<=28*NM and 3*NM<=y<v<=17*NM)
+                self.assertIn(row['poses'][r]['rotation_deg'],moving[r])
+            for a,b in combinations(row['envelopes_nm'].values(),2):
+                self.assertGreaterEqual(max(a[0]-b[2],b[0]-a[2],a[1]-b[3],b[1]-a[3]),300000)
+            pads = row['pads_nm']
+            left = [pads['J1']['1']]+[pads[r]['2'] for r in moving]
+            right = [pads[r]['1'] for r in moving]+[pads['J2']['1']]
+            self.assertEqual(row['wirelength_nm'],sum(abs(a-b) for p,q in zip(left,right)
+                                                       for a,b in zip(p,q)))
+        with patch.object(placement,'SEARCH_BUDGET',1000), self.assertRaisesRegex(ValueError,'Narrow'):
+            solve()
+
     def test_first_board_counts_movers_separately_and_returns_complete_legal_choices(self):
         from itertools import combinations
         from unittest.mock import patch
