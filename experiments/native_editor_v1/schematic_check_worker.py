@@ -1318,6 +1318,37 @@ def _footprint_choices(contacts, index, focus):
     return '\n'.join(rows)
 
 
+def _inductor_source(index, model, pins, trees, ref, number, direct, terminals):
+    """Extend a direct-pin answer with an independently checked supply branch."""
+    from . import native_intent, wire_review
+    net = pins[ref][number][0]
+    ends = index['nets'][net]
+    if not any(model[r][0] == 'Device:L' for r, _ in ends):
+        return direct
+    roles = wire_review._verified_roles(index, model, pins, trees, verify_fit=True)
+    if any(roles(r).get(n, ('',''))[1] not in ('passive','power_in','input') for r,n in ends):
+        return direct
+    traces = {}
+    group, = wire_review._saved_power(index, model, pins, trees, ref, number, traces=traces)
+    controller = traces.get(net, (None,None))[1]
+    if not controller or group['title'] != net:
+        return direct
+    # Only navigate the separate switch and input nodes after their fitted
+    # terminal declarations agree. Neither belongs to the direct pin list.
+    source = roles(controller)
+    sw, = [n for n,(label,kind) in source.items() if label == 'SW' and kind in ('output','power_out')]
+    vin, = [n for n,role in source.items() if role == ('VIN','power_in')]
+    if any(pins[controller][n][0] == net for n in (sw,vin)):
+        return direct
+    detail = '\n'.join([*direct, 'Through the inductor', *group['rows']])
+    summary = group['note']
+    if len(summary.encode()) > 950 or len(detail.encode()) > 4096:
+        return direct
+    if terminals is not None and len(terminals) + 2 <= native_intent.RESISTOR_PEER_CHOICE_LIMIT:
+        terminals.extend(((controller, sw), (controller, vin)))
+    return summary, detail
+
+
 def _sheet_connections(sheet, captured, netlist, erc, counts, board_bytes, focus, assignment_notes=None,
                        section_notes=None, pair=None, load=None, drivers=False, terminals=None, *, supply_links=None, footprint_notes=None, choices=None, driver_notes=None,
                        linked=None):
@@ -1341,7 +1372,13 @@ def _sheet_connections(sheet, captured, netlist, erc, counts, board_bytes, focus
         items, libraries, _ = indicator.members(
             closure[0][sheet.name], inspect_junctions=True, electrical_read=True, pin_inspection=True)
         drawing = (items, libraries)
-        physical, power = indicator._flat_inspection_parts(closure, items, libraries, sheet, electrical_read=True)
+        if drivers and focus and footprint_transfer.has_power_flags(captured):
+            # A complete assigned sheet with excluded virtual flags is neither
+            # an off-board assembly nor a drawing with missing footprints.
+            # Keep the virtual declarations out of the physical driver list.
+            _, physical, power = footprint_transfer.layout_parts(captured, sheet)
+        else:
+            physical, power = indicator._flat_inspection_parts(closure, items, libraries, sheet, electrical_read=True)
         drawing = None
         parts = footprint_transfer.observations(netlist, sheet, physical, closure[1], electrical_read=True)
         markers = _marked_pins(items, libraries, parts)
@@ -1456,6 +1493,10 @@ def _sheet_connections(sheet, captured, netlist, erc, counts, board_bytes, focus
             ref, = [r for r in parts if r.isascii() and r.upper()==focus[0]]
             index, _, _, model, pins = wire_review._drawing_assignments(sheet,closure,netlist)
             if pins[ref][focus[1]][0] == parts[ref]['pads'][focus[1]]['net']:
+                if (drivers and not any(counts[k] for k in ('error','exclusion'))
+                        and (not layout or not layout[2])
+                        and not wire_review.label_conflict(closure[0][sheet.name], erc)):
+                    answer = _inductor_source(index, model, pins, closure[0], ref, focus[1], answer, terminals)
                 branch = wire_review.resistor_neighbor(index,model,pins,closure[0],ref,focus[1])
                 if branch:
                     title, detail, other = branch
@@ -1948,7 +1989,7 @@ def sheet_diagnosis(sheet, captured, netlist, raw_erc, board_bytes=None, *, focu
             advice = (label if label.isprintable() and len(label) <= 230 else 'See the individual findings.')
             if first['type'] == 'power_pin_not_driven':
                 advice += ' Verify the power source and wiring before declaring a driver.'
-        elif not range_request:
+        elif not range_request and not (drivers and pin):
             advice = 'KiCad found no active electrical issues under the current checks.'
     from . import wire_review
     conflict = wire_review.label_conflict(root, erc)

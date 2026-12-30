@@ -593,9 +593,8 @@ class WorkerTests(unittest.TestCase):
         self.assertNotIn('Keep R8',str(blocked))
         self.assertEqual(sheet.read_bytes(), sheet_raw)
 
-    def test_post_layout_voltage_impact_uses_actual_contacts_without_edit_intent(self):
+    def paired_switch(self):
         from uuid import UUID
-        from tests.test_native_schematic_indicator import add_virtual_flag
         sheet, live, graph = self.switch_sheet()
         def marked(payload):
             return payload.replace(b'20k',b'20k 1%').replace(b'10k',b'10k 1%')
@@ -616,7 +615,40 @@ class WorkerTests(unittest.TestCase):
                     'pad',sexpr.one(item,'pin')[1],'smd','rect',['net',sexpr.one(node,'name')[1]],
                     sexpr.one(item,'pintype'),sexpr.one(item,'pinfunction')])
         pcb = sexpr.dump(['kicad_pcb',['version','20260206'],*fps.values()]).encode()
-        data = sexpr.dump(export).encode()
+        return sheet, tree, sexpr.dump(export).encode(), pcb
+
+    def test_follow_output_across_one_inductor_never_counts_a_flag_as_a_source(self):
+        from tests.test_native_schematic_indicator import add_virtual_flag
+        sheet, tree, data, pcb = self.paired_switch()
+        add_virtual_flag(tree,sheet,field.SHEET_UUID)
+        raw = sexpr.dump(tree).encode()
+        quiet = export_erc()
+        quiet['sheets'][0]['violations'] = []
+        def check(live=raw, board=pcb, netlist=data, erc=quiet, focus=('R8','1')):
+            return worker.sheet_diagnosis(sheet,live,netlist,json.dumps(erc).encode(),board,
+                                          focus=focus,locate=True,drivers=True)
+        answer = check()
+        self.assertIn('IC4.3 SW connects through L7 to rail',answer['summary'])
+        self.assertIn('No directly connected output',answer['summary'])
+        self.assertIn('Actual drive and power are unverified',answer['details'])
+        self.assertIn('Global label appears once',answer['details'])
+        self.assertEqual([(p['reference'],p['number']) for p in answer['locations']],
+                         [('R8','1'),('L7','2'),('IC4','3'),('IC4','4')])
+        self.assertNotIn('Declared outputs',answer['details'])
+        self.assertNotIn('trial_marking',answer)
+        errors = export_erc()
+        errors['sheets'][0]['violations'][0]['severity'] = 'error'
+        for result in (check(focus=('R8','2')), check(erc=errors),
+                       check(board=pcb.replace(b'"FB"',b'"wrong"')),
+                       check(live=raw.replace(b'(on_board no)',b'(on_board yes)')),
+                       check(netlist=data.replace(b'"SW"',b'"OUT"'))):
+            self.assertNotIn('SW connects through',str(result))
+            self.assertNotIn('Declared outputs · #',str(result))
+        self.assertIn('Example inherited finding',check(erc=errors)['details'])
+
+    def test_post_layout_voltage_impact_uses_actual_contacts_without_edit_intent(self):
+        from tests.test_native_schematic_indicator import add_virtual_flag
+        sheet, tree, data, pcb = self.paired_switch()
         report = export_erc()
         report['sheets'][0]['violations'] = []
         def inspect(board=pcb, target='2.4V within 4%', erc=report):
