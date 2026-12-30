@@ -611,7 +611,9 @@ def _run(job, config, document, lane, worker_python, *, stock_cli):
     pin = r'(?:[0-9]{1,6}|[A-Z]{1,2}[0-9]{1,4})'
     ref = r'([A-Z]{1,6}[0-9]{1,6})'
     subject = r'([A-Z]{1,6}[0-9]{1,6}|selected)'
-    sheet_read = re.fullmatch(rf'Check sheet(?: {subject}[.]({pin}|pins|supplies|startup|setting(?: [0-9]{{1,3}}(?:[.][0-9]{{1,3}})?V)?))?', request['message'])
+    # A percentage qualifies the requested output, never the part tolerances.
+    setting = r'setting(?: [0-9]{1,3}(?:[.][0-9]{1,3})?V(?: within (?:[1-9][0-9]?|0)(?:[.][0-9]{1,2})?%)?)?'
+    sheet_read = re.fullmatch(rf'Check sheet(?: {subject}[.]({pin}|pins|supplies|startup|{setting}))?', request['message'])
     driver = re.fullmatch(rf'Check sheet {subject}[.]({pin}) drivers', request['message'])
     sheet_pair = re.fullmatch(
         rf'Check sheet {ref}[.]({pin}) vs {ref}[.]({pin})'

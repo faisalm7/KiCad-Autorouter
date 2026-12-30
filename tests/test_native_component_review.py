@@ -1306,6 +1306,42 @@ class ComponentReview(unittest.TestCase):
         with self.assertRaisesRegex(ValueError,'200 kΩ'):
             compare(bottom='200k 1%')
 
+    def test_requested_window_distinguishes_grid_gap_from_infeasibility(self):
+        from fractions import Fraction as F
+        model = F(3,5), F(588,1000), F(612,1000)
+        def compare(goal, top='30k 1%', loads=None):
+            return review._switch_target(goal, 'R8','R9',top,'10k 1%',model,loads or {})
+        nominal, rows = compare('2.5V within 5%')
+        self.assertIn('No E24 fit', nominal)
+        self.assertIn('31005.120–32240.827 Ω',str(rows))
+        impossible, reason = compare('2.5V within 3%')
+        self.assertIn('No R8 value alone',impossible)
+        self.assertIn('low corner needs',str(reason))
+        self.assertNotIn('rounded inward',str(reason))
+        self.assertIn('Keep R8 at 31.6 kΩ',compare('2.5V within 5%',top='31.6k 1%')[0])
+        self.assertIn('Keep R8 at 45.165987 kΩ',compare('3.3V within 4%',top='45165.987Ω 1%')[0])
+        self.assertNotIn('Keep R8',compare('3.3V within 4%',top='45165.990Ω 1%')[0])
+        revised, more = compare('1.8V within 4%')
+        self.assertIn('20 kΩ · 1.7407–1.8608 V',revised)
+        self.assertIn('1 of 169',str(more))
+        self.assertIn('No verified load range',revised)
+        self.assertIn('No R8 value alone',compare('1.8V within 3%')[0])
+        spec = next(iter(review.SUPPLY_REQUIREMENTS.values()))
+        limited, _ = compare('1.8V within 4%',loads={'U14.2':spec})
+        self.assertIn('U14.2',limited)
+        self.assertIn('No R8 value alone',limited)
+        tiny, bounds = compare('0.601V within 0.1%')
+        self.assertIn('maximum reference alone', tiny)
+        self.assertNotIn('allows at most', str(bounds))
+        small, bounds = review._switch_target('0.62V within 3.5%', 'R1','R2','1R 1%','1R 1%',model,{})
+        self.assertIn('outside the supported', small)
+        self.assertNotIn('rounded inward', str(bounds))
+        for text in ('1.8V within 0%', '1.8V within 4% and apply', '1.8V within 4.123%', '1.8V within 1e1%'):
+            with self.subTest(text=text), self.assertRaises(ValueError):
+                compare(text)
+        with self.assertRaisesRegex(ValueError, 'tolerances'):
+            compare('1.8V within 4%',top='20k')
+
     def test_alternative_checks_every_pin_and_preserves_both_failed_options(self):
         from dataclasses import replace
         from fractions import Fraction as F

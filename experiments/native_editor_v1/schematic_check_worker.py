@@ -1567,7 +1567,8 @@ def _application_reviews(sheet, root, netlist, erc, focus, board_bytes):
             return []
         closure = signal_links.hierarchy._instance_index({sheet.name:root}, sheet.name)
         parts, functions = {}, {}
-        index = signal_links._index(sheet, netlist, closure, drawing=True, setting=setting,
+        window = setting and setting[1] and ' within ' in setting[1]
+        index = signal_links._index(sheet, netlist, closure, drawing=True, setting=None if window else setting,
                                     export_parts=parts if setting or startup else None,
                                     export_pins=functions if setting or startup or tables else None,
                                     role_sources=parts if tables else None)
@@ -1603,6 +1604,9 @@ def _application_reviews(sheet, root, netlist, erc, focus, board_bytes):
                     return [('Switching regulator', [str(exc)])]
                 return [('Switching regulator', [group['note'], *group['rows'],
                         'From the open schematic only. PCB connections and fitted hardware unchecked.'])]
+            if window:
+                return [('Output accuracy', [f'No verified output range for {setting[0]}. '
+                        'This check needs one supported switching regulator and its feedback network.'])]
         answers = []
         if tables:
             from . import wire_review

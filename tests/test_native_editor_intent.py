@@ -1575,6 +1575,7 @@ class ControlledAssistantJob(unittest.TestCase):
                 ('selected.1 drivers', dict(focus=('R1','1'), drivers=True)),
                 ('selected.startup', dict(focus=('R1','startup'))),
                 ('selected.setting 5V', dict(focus=('R1','setting 5V'))),
+                ('selected.setting 2.5V within 4.5%', dict(focus=('R1','setting 2.5V within 4.5%'))),
             ):
                 answer = run(question)
                 self.assertEqual(local.call_args.kwargs, options)
@@ -1584,6 +1585,9 @@ class ControlledAssistantJob(unittest.TestCase):
             for opts in (dict(target=root), dict(target=root+'@'+native._digest([signature,signature])),
                          dict(question='selected.1 vs R1.2'), dict(question='selected.pins change R1'),
                          dict(question='selected.startup and repair it'),
+                         dict(question='selected.setting 2.5V within 4% and apply'),
+                         dict(question='selected.setting 2.5V within -4%'),
+                         dict(question='selected.setting 2.5V within 4%', previous={'job':'old'}),
                          dict(snapshot=self.board.replace(b'(reference "R1")', b'(reference "R8")')),
                          dict(snapshot=self.board.replace(b'"Reference" "R1"', b'"Reference" "J1"')),
                          dict(previous={'job':'old'})):
@@ -1672,7 +1676,7 @@ class ControlledAssistantJob(unittest.TestCase):
             self.assertEqual(package['metrics']['request_count'], 0)
             self.assertEqual(package['provider'], 'local')
             self.assertNotIn('decision', package)
-            for suffix in ('setting', 'setting 5V', 'setting 3.3V'):
+            for suffix in ('setting', 'setting 5V', 'setting 3.3V', 'setting 3.3V within 2.25%'):
                 def setting(*args, focus):
                     self.assertEqual(('IC72',suffix),focus)
                     return inspect(*args)

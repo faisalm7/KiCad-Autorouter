@@ -6709,10 +6709,11 @@ private:
             const auto network = SheetNetworkQuery( question );
             sheetTarget = network.empty() ? SheetPinQuery( question ) : network;
             const auto volts = SettingFollowup( question, true );
+            const auto accuracy = AccuracyFollowup( question );
             const auto revision = SheetGainRevision( question );
             auto load = SheetLoad( question );
             // A canvas location never transfers a calculation to a new part.
-            if( m_shownSheetPin && ( revision || !volts.empty()
+            if( m_shownSheetPin && ( revision || !volts.empty() || !accuracy.empty()
                     || ( !load.resistance.empty() && load.terminals.empty() ) ) )
             {
                 ShowEntryNotice( wxS( "After showing a pin, repeat the calculation with the part or both endpoints." ) );
@@ -6749,22 +6750,28 @@ private:
                 }
                 expectedSelection = m_lastSheet;
             }
-            else if( !volts.empty() )
+            else if( !volts.empty() || !accuracy.empty() )
             {
-                if( SettingFollowup( question ).empty() )
+                if( accuracy.empty() && SettingFollowup( question ).empty() )
                 {
                     ShowEntryNotice( wxS( "For DC power, give both pins and the test voltage. Regulator targets accept up to three decimal places." ) );
                     return;
                 }
                 if( !m_thread->IsLatest( m_electricalTurn ) || m_turn != m_electricalTurn
-                    || m_lastPart.empty() || m_lastSheet.is_null() || m_sheetQuestion.find( ".setting" ) == std::string::npos )
+                    || m_lastPart.empty() || m_lastSheet.is_null()
+                    || ( sheetTarget = RevisedSetting( m_sheetQuestion, question ) ).empty() )
                 {
+                    if( !accuracy.empty() )
+                    {
+                        ShowEntryNotice( wxS( "Name the regulator and output target. Try “Which resistor would set U1 to 3.3 V within " )
+                                         + wxString::FromUTF8( accuracy ) + wxS( "?”" ) );
+                        return;
+                    }
                     ShowEntryNotice( wxS( "Which regulator? Try “Which resistor would set U1 to " )
                                      + wxString::FromUTF8( volts ) + wxS( "?”" ) );
                     return;
                 }
                 expectedSelection = m_lastSheet;
-                sheetTarget = m_lastPart + ".setting " + volts;
             }
             if( auto followup = SheetReadingFollowup( m_sheetQuestion, question ) )
             {
@@ -6971,6 +6978,8 @@ private:
                                         ? wxS( "The board or selection changed. Ask again with both current and sheet resistance." )
                                         : sheetCheck && SheetGainRevision( submitted.ToStdString( wxConvUTF8 ) )
                                         ? wxS( "The sheet changed. Repeat the complete gain question with the pins and load." )
+                                        : sheetCheck && sheetTarget.find( ".setting " ) != std::string::npos
+                                        ? wxS( "The drawing or selection changed. Repeat the regulator, target voltage and required accuracy." )
                                         : sheetCheck ? wxS( "The drawing or selection changed. Ask again about the selected part or name the reference and pin." )
                                         : wxS( "The selection changed before inspection. Choose Net details for the current pad or track." ) );
                 return;

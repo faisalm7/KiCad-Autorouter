@@ -513,6 +513,28 @@ class WorkerTests(unittest.TestCase):
         self.assertNotIn('nominal',read()['details'])
         self.assertEqual(captured,sheet.read_bytes())
 
+    def test_output_window_requires_real_markings_and_current_export_before_a_comparison(self):
+        sheet, sheet_raw, graph = self.switch_sheet()
+        report = export_erc()
+        def mark(raw):
+            return raw.replace(b'20k',b'20k 1%').replace(b'10k',b'10k 1%')
+        def check(captured, exported):
+            result = worker.sheet_diagnosis(sheet, captured, exported, json.dumps(report).encode(),
+                                            focus=('IC4','setting 1.8V within 4%'), locate=True)
+            self.assertNotIn('trial_marking', result)
+            return result
+        self.assertIn('marked tolerances',check(sheet_raw,graph)['summary'])
+        self.assertNotIn('Keep R8',check(mark(sheet_raw),graph)['summary'])
+        review = check(mark(sheet_raw),mark(graph))
+        self.assertIn('Keep R8',review['summary'])
+        self.assertIn('11 mV minimum',review['summary'])
+        self.assertIn('Example inherited finding',review['details'])
+        report['sheets'][0]['violations'][0]['severity']='error'
+        blocked = check(mark(sheet_raw),mark(graph))
+        self.assertIn('Check ERC',blocked['summary'])
+        self.assertNotIn('Keep R8',str(blocked))
+        self.assertEqual(sheet.read_bytes(), sheet_raw)
+
     def test_focus_survives_unrelated_blank_owner_without_granting_project_identity(self):
         sheet = FIXTURE / worker.SHEET
         tree = sexpr.parse(current_syntax_fixture().decode())

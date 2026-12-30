@@ -2718,18 +2718,123 @@ def _divider_alternative(target, upper, lower, feedback, loads):
     return nearest, len(fits), len(series)
 
 
+def _divider_window(target, percent, top, bottom, upper, lower, feedback, loads):
+    """Intersect the requested output band with every verified load, before rounding.
+
+    For fixed positive lower resistance, both corner voltages increase with
+    the upper marking. Inverting them distinguishes an empty interval from a
+    missing preferred value. Never improve a marked tolerance to get a fit.
+    """
+    existing, spread = upper
+    fixed, tolerance = lower
+    reference, minimum, maximum = feedback
+    if not (spread and tolerance):
+        raise ValueError(f'Cannot check output accuracy. Verify the marked tolerances of {top} and {bottom}.')
+    ratio = Fraction(percent)/100
+    requested = (target*(1-ratio), target*(1+ratio))
+    low = max([reference, requested[0]] + [Fraction(s.recommended_mv[0],1000) for s in loads.values()])
+    high = min([Fraction(5), requested[1]] + [Fraction(s.recommended_mv[1],1000) for s in loads.values()])
+    least = fixed*(1+tolerance)*(low/minimum-1)/(1-spread)
+    most = fixed*(1-tolerance)*(high/maximum-1)/(1+spread)
+    # The existing buck model excludes the input rail itself.
+    def examine(r):
+        nominal, _, span = _divider_estimate((r,spread), lower, *feedback)
+        slack = min(span[0]-low, high-span[1])
+        return nominal, span, slack, slack >= 0 and span[1] < 5
+
+    series = _divider_series()
+    allowed = []
+    for r in series:
+        value, _, slack, fits = examine(r)
+        if fits:
+            allowed.append((abs(value-target), -slack, r))
+    _, drawn, margin, keep = examine(existing)
+
+    def drawn_marking(r):
+        # _ohms accepts at most nine fractional places. Do not round a
+        # non-series marking across the boundary we are asking users to keep.
+        from decimal import Decimal, localcontext
+        with localcontext() as ctx:
+            ctx.prec = 28
+            scale, unit = (1000, 'kΩ') if r >= 1000 else (1, 'Ω')
+            value = Decimal(r.numerator) / (scale*r.denominator)
+            return f'{value.normalize():f} {unit}'
+
+    def ohms(milli):
+        if milli < 0:
+            return '-' + ohms(-milli)
+        return f'{milli//1000}.{milli%1000:03d}'
+
+    parts = ', '.join(sorted(loads))
+    subject = f'{float(target):g} V ±{percent}%'
+    head = [f'{subject} · keep {bottom} at {drawn_marking(fixed)}.']
+    rows = [f'Requested output · {_voltage_interval(requested)} (rounded outward for display).',
+            f'Fixed {bottom} ±{float(tolerance*100):g}%. Each {top} trial uses ±{float(spread*100):g}%.',
+            f'{len(allowed)} of {len(series)} E24 values fit. Keep a working value first, then prefer '
+            'smaller nominal error and more margin.']
+    if loads:
+        head.append('Also checked the supply limits at '+parts+'.')
+        rows.extend(f'{name} · {s.recommended_mv[0]}–{s.recommended_mv[1]} mV before wiring loss.'
+                    for name,s in sorted(loads.items()))
+    if keep:
+        head.append(f'Keep {top} at {drawn_marking(existing)} · {_voltage_interval(drawn)} across modeled limits.')
+    else:
+        miss = f'misses by up to {ceil(-1000*margin)} mV' if margin < 0 else 'reaches the 5 V input'
+        head.append(f'{top} as drawn at {drawn_marking(existing)} · {_voltage_interval(drawn)} · {miss}.')
+        if allowed:
+            choice = min(allowed)[2]
+            value, span, margin, _ = examine(choice)
+            head.append(f'{top} at {_trial_resistance(choice)} · {_voltage_interval(span)} across modeled limits.')
+            rows.append(f'{_trial_resistance(choice)} gives {float(value):.4f} V nominal.')
+        elif most <= 0:
+            head.append(f'No positive {top} can fit. The maximum reference alone reaches or exceeds the upper limit.')
+        elif least > most or (least == most and high == 5):
+            head.append(f'No {top} value alone can meet these limits. Review the reference and resistor tolerances.')
+            if floor(least*1000) > ceil(most*1000):
+                rows.append(f'The low corner needs at least {ohms(floor(least*1000))} Ω, '
+                            f'but the high corner allows at most {ohms(ceil(most*1000))} Ω.')
+        elif most < series[0] or least > series[-1] or (most == series[0] and high == 5):
+            head.append(f'The theoretical {top} range lies outside the supported 1 Ω to 10 MΩ.')
+        else:
+            head.append(f'No E24 fit from 1 Ω to 10 MΩ. See the {top} limits in Show findings.')
+    if keep or allowed:
+        head.append(f'{floor(1000*margin)} mV minimum modeled margin before other errors.')
+    # Round the resistance limits inward. Do not present an invalid endpoint
+    # even if the set happens to collapse to a fraction of an ohm.
+    first = ceil(max(least,series[0])*1000)
+    last = min(int(series[-1]*1000),ceil(most*1000)-1 if high == 5 else floor(most*1000))
+    if first <= last:
+        rows.append(f'{top} within 1 Ω to 10 MΩ, rounded inward · {ohms(first)}–{ohms(last)} Ω at the same tolerance.')
+    elif least <= most and most >= series[0] and least <= series[-1] and not (max(least,series[0]) == most and high == 5):
+        rows.append(f'The {top} range contains no whole milliohm. No rounded value offered.')
+    rows.append('Lower corner uses minimum reference, low upper resistor and high lower resistor. '
+                'The upper corner reverses all three. Full precision decides each comparison.')
+    head.append('5 V input · 25 °C junction. Divider and reference limits only.')
+    if not loads:
+        head.append('No verified load range. Check all connected parts.')
+    rows.append('Verify actual regulation, feed-forward compensation, stability, ripple and every other load. '
+                'TI SLVSDG1C §8.2.2.2. No change made.')
+    return '\n'.join(head), rows
+
+
 def _switch_target(target_v, top, bottom, upper, lower, feedback, loads):
     """Compare one top-resistor change at the stated reference conditions. No part or edit authority."""
     reference, minimum, maximum = feedback
-    if not isinstance(target_v, str) or not re.fullmatch(r'[0-9]{1,3}(?:[.][0-9]{1,3})?V', target_v):
+    match = isinstance(target_v, str) and re.fullmatch(
+        r'([0-9]{1,3}(?:[.][0-9]{1,3})?)V(?: within ((?:[1-9][0-9]?|0)(?:[.][0-9]{1,2})?)%)?', target_v)
+    if not match:
         raise ValueError('No resistor proposed. Give one target with units, such as 3.3 V.')
-    target = Fraction(target_v[:-1])
+    target = Fraction(match[1])
     if not reference < target < 5:
         raise ValueError('No resistor proposed. At the 5 V test point, choose a target above 0.6 V and below 5 V.')
     existing, spread = _marked_resistance(upper)
     fixed, tolerance = _marked_resistance(lower)
     if fixed*(1+(tolerance or 0)) > 200000:
         raise ValueError(f'No resistor proposed. Check {bottom} against TI’s 200 kΩ maximum including tolerance.')
+    if match[2]:
+        if not Fraction(match[2]):
+            raise ValueError('Give a positive percentage for the permitted output deviation.')
+        return _divider_window(target, match[2], top, bottom, (existing,spread), (fixed,tolerance), feedback, loads)
     ideal = fixed*(target/reference-1)
     options = _divider_choices(ideal)
     if not options:

@@ -268,6 +268,44 @@ inline std::string SettingFollowup( const std::string& request, bool dcPower = f
     return {};
 }
 
+// An output band is a requirement, never a replacement for a resistor marking.
+// A bare percentage could mean component tolerance. Require an explicit cue.
+inline std::string OutputAccuracy( std::string_view text )
+{
+    if( text.starts_with( "±" ) ) text.remove_prefix( std::string_view( "±" ).size() );
+    if( text.starts_with( " " ) ) text.remove_prefix( 1 );
+    if( text.empty() || text.size() > 6 || !text.ends_with( '%' ) ) return {};
+    const std::string percent( text );
+    static const std::regex form( R"(([1-9][0-9]?|0)([.][0-9]{1,2})?%)" );
+    if( !std::regex_match( percent, form ) || percent.find_first_of( "123456789" ) == std::string::npos )
+        return {};
+    return percent;
+}
+
+inline std::string SettingTarget( std::string_view text )
+{
+    const auto at = text.find( " within " );
+    if( at == text.npos ) return SettingVoltage( text );
+    const auto volts = SettingVoltage( text.substr( 0, at ) );
+    const auto limit = OutputAccuracy( text.substr( at + 8 ) );
+    return volts.empty() || limit.empty() ? std::string() : volts + " within " + limit;
+}
+
+inline std::string AccuracyFollowup( const std::string& request )
+{
+    const auto words = LocalRequestPhrase( request );
+    std::string_view text( words );
+    for( std::string_view start : { "can it stay within ", "what about within ", "keep it within " } )
+        if( text.starts_with( start ) ) return OutputAccuracy( text.substr( start.size() ) );
+    if( text.starts_with( "what if i need " ) && text.ends_with( " output accuracy" ) )
+    {
+        text.remove_prefix( std::string_view( "what if i need " ).size() );
+        if( text.size() > std::string_view( " output accuracy" ).size() )
+            return OutputAccuracy( text.substr( 0, text.size() - std::string_view( " output accuracy" ).size() ) );
+    }
+    return {};
+}
+
 // "selected" is a read-only subject. Never accept it as a reference in a
 // comparison, edit, or load calculation. Resolve it from the captured sheet.
 inline bool SelectedSheetSubject( std::string_view name )
@@ -318,6 +356,20 @@ inline std::string SheetPinQuery( const std::string& request )
         if( !part.empty() ) return part.substr( 0, part.size() - 5 ) + ".supplies";
         return {};
     }
+    if( words.starts_with( "can " ) && words.find( " stay within " ) != words.npos )
+    {
+        constexpr std::string_view clause = " stay within ";
+        const auto at = words.find( clause, 4 );
+        if( at == words.npos ) return {};
+        const auto of = words.find( " of ", at + clause.size() );
+        if( of == words.npos ) return {};
+        const auto name = words.substr( 4, at - 4 );
+        const auto part = SelectedSheetSubject( name ) ? "selected.pins" : SheetTerminal( name, true, true );
+        const auto band = OutputAccuracy( words.substr( at + clause.size(), of - at - clause.size() ) );
+        const auto volts = SettingVoltage( words.substr( of + 4 ) );
+        if( part.empty() || band.empty() || volts.empty() ) return {};
+        return part.substr( 0, part.size() - 5 ) + ".setting " + volts + " within " + band;
+    }
     for( std::string_view prefix : { "which resistor would set ", "what resistor would set ",
                                      "what resistance would set " } )
     {
@@ -326,7 +378,7 @@ inline std::string SheetPinQuery( const std::string& request )
         if( split == words.npos ) return {};
         auto name = words.substr( prefix.size(), split - prefix.size() );
         auto part = SelectedSheetSubject( name ) ? "selected.pins" : SheetTerminal( name, true, true );
-        const auto volts = SettingVoltage( words.substr( split + 4 ) );
+        const auto volts = SettingTarget( words.substr( split + 4 ) );
         if( part.empty() || volts.empty() ) return {};
         return part.substr( 0, part.size() - 5 ) + ".setting " + volts;
     }
@@ -500,6 +552,23 @@ inline std::string SheetQuestionReference( const std::string& checked )
         return SheetPinQuery( "what sets the output of " + ref ) == target ? ref : std::string();
     const auto query = target.ends_with( ".pins" ) ? "show pins for " + ref : "trace " + target;
     return SheetPinQuery( query ) == target ? ref : std::string();
+}
+
+// Revise one field in the last checked question. Never parse values out of
+// answer prose. The caller must also revalidate the editor and selection.
+inline std::string RevisedSetting( const std::string& checked, const std::string& request )
+{
+    const auto ref = SheetQuestionReference( checked );
+    const auto prefix = std::string( SHEET_CHECK ) + " " + ref + ".setting";
+    if( ref.empty() || ( checked != prefix && !checked.starts_with( prefix + " " ) ) ) return {};
+    const auto target = checked == prefix ? std::string() : checked.substr( prefix.size() + 1 );
+    const auto split = target.find( " within " );
+    const auto percent = AccuracyFollowup( request );
+    if( !percent.empty() && !target.empty() )
+        return ref + ".setting " + target.substr( 0, split ) + " within " + percent;
+    const auto voltage = SettingFollowup( request );
+    if( voltage.empty() ) return {};
+    return ref + ".setting " + voltage + ( split == target.npos ? "" : target.substr( split ) );
 }
 
 // Retrying a stopped check must still make sense when the earlier
@@ -895,7 +964,8 @@ inline bool IsSheetCheck( const std::string& request )
 {
     if( request.size() > 128 ) return false;
     if( !SheetNetworkQuery( request ).empty() || SheetGainRevision( request ) ) return true;
-    if( !SettingFollowup( request, true ).empty() || !SheetDriverQuery( request ).empty() ) return true;
+    if( !SettingFollowup( request, true ).empty() || !AccuracyFollowup( request ).empty()
+        || !SheetDriverQuery( request ).empty() ) return true;
     if( !SheetSubjectFollowup( request ).empty() ) return true;
     if( !SheetLoad( request ).resistance.empty() ) return true;
     if( !SheetPinQuery( request ).empty() || !SheetPinFollowup( request ).empty() ) return true;

@@ -592,6 +592,26 @@ int main()
     assert( SheetQuestionReference( "Check sheet IC43.setting 1.88V" ) == "IC43" );
     assert( SheetQuestionReference( "Check sheet IC43.setting 1.8V apply" ).empty() );
     assert( IsSheetCheck( "What about 3.3 V?" ) && SettingFollowup( "What about 3.3 V?" ) == "3.3V" );
+    {
+        const std::string first = "Check sheet U7.setting 2.5V within 5%";
+        assert( SheetPinQuery( "Which resistor would set U7 to 2.5 V within 5%?" ) == "U7.setting 2.5V within 5%" );
+        assert( SheetPinQuery( "Can this part stay within ±2.25% of 3.3 V?" ) == "selected.setting 3.3V within 2.25%" );
+        assert( IsSheetCheck( "Can it stay within 3%?" ) );
+        assert( RevisedSetting( first, "Can it stay within 3%?" ) == "U7.setting 2.5V within 3%" );
+        assert( RevisedSetting( first, "What about 1.8 V?" ) == "U7.setting 1.8V within 5%" );
+        assert( RevisedSetting( "Check sheet selected.setting 1.8V", "What if I need 4% output accuracy?" )
+                == "selected.setting 1.8V within 4%" );
+        assert( RevisedSetting( "Check sheet U7.setting", "What about 1.8 V?" ) == "U7.setting 1.8V" );
+        for( auto prior : { "Check sheet U7.setting", "Check sheet U7.pins", "Check sheet U7.setting 3V and apply",
+                            "Check sheet dc power in R3 at 2V drop", "Check sheet U7.setting 2V within 0%" } )
+            assert( RevisedSetting( prior, "Keep it within 1%" ).empty() );
+        for( auto bad : { "What about 2%?", "Can it stay within -3%?", "Keep it within 2% and edit R7",
+                          "Can it stay within 0.00%?", "What if I need 2% resistor tolerance?" } )
+            assert( RevisedSetting( first, bad ).empty() );
+        for( auto bad : { "Can U7 stay within 0% of 3 V?", "Which resistor would set U7 to 2 V within 3% and edit?",
+                          "Can U7 stay within 1% of 300 mV?", "Can U7 stay within 5% of -3 V?" } )
+            assert( SheetPinQuery( bad ).empty() );
+    }
     for( const char* value : { "5", "2.3mV", "-9V", "4.v", "2.2.2V", "3 V and apply", "3 V to 5 V" } )
         assert( SheetPinQuery( std::string( "What resistor would set IC73 to " ) + value ).empty() );
     assert( SheetPinQuery( "What sets the output of U1 and change R1" ).empty() );
