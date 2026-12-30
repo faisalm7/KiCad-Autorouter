@@ -1,0 +1,126 @@
+{
+  "baseline": "native-track-limits-001.json",
+  "build_check_s": 105.784,
+  "cost_usd": 0,
+  "cpu_s": 102.714,
+  "edition": "19f8395c72b5d4de33013395db227880eebbb77e707448d5e4aefb85da999fd0",
+  "extra_live_fields": {
+    "[\"generator\", \"\\\"pcbnew\\\"\"]": 8,
+    "[\"generator_version\", \"\\\"10.0\\\"\"]": 8,
+    "[\"version\", \"20260206\"]": 8
+  },
+  "free_before_build": 24602566656,
+  "history": [
+    {
+      "effective_question": "Check placement: keep U1.4 within 15 mm of J4.1 and keep U1.9 within 15 mm of J4.2 along the tracks",
+      "jobs": 1,
+      "observed_s": 2.627,
+      "receipt": "6e1594cb3af6b5ab5dbdbdb75148d9a68514e4772dd8b3f25a6b88e8a6d0a97c",
+      "request": "Check placement: keep U1.4 within 15 mm of J4.1 and keep U1.9 within 15 mm of J4.2 along the tracks",
+      "send_to_observed_s": 1.572,
+      "visible": [
+        "Track length \u00b7 open PCB",
+        "Track lengths \u00b7 2 within limit U1.4 to J4.1 \u00b7 \u2248 10.982 mm of 15 mm U1.9 to J4.2 \u00b7 \u2248 12.133 mm of 15 mm"
+      ]
+    },
+    {
+      "draft_preserved": true,
+      "jobs": 0,
+      "notice": "Which pair? Add \u201cfor\u201d and a pad that appears in just one pair. The other limits stay unchanged.",
+      "observed_s": 1.477,
+      "request": "Use 12 mm",
+      "send_to_observed_s": 1.078,
+      "visible": [
+        "Track length \u00b7 open PCB",
+        "Track lengths \u00b7 2 within limit U1.4 to J4.1 \u00b7 \u2248 10.982 mm of 15 mm U1.9 to J4.2 \u00b7 \u2248 12.133 mm of 15 mm"
+      ]
+    },
+    {
+      "effective_question": "check placement: keep u1.4 within 15 mm of j4.1 and keep u1.9 within 12 mm of j4.2 along the tracks",
+      "jobs": 1,
+      "observed_s": 2.085,
+      "receipt": "2c4f451502cd39f2c469aa31fe9ce8eed236ddb9993d1a35d419c5cd38cd9cef",
+      "request": "Use 12 mm for J4.2",
+      "send_to_observed_s": 1.628,
+      "visible": [
+        "Track length \u00b7 open PCB",
+        "Track lengths \u00b7 1 over, 1 within limit U1.4 to J4.1 \u00b7 \u2248 10.982 mm of 15 mm Over \u00b7 U1.9 to J4.2 \u00b7 \u2248 12.133 mm of 12 mm"
+      ]
+    },
+    {
+      "effective_question": "check placement: keep u1.4 within 15 mm of j4.1 and keep u1.9 within 12.2 mm of j4.2 along the tracks",
+      "jobs": 1,
+      "observed_s": 2.185,
+      "receipt": "23e2f485fac3b9808ed82ddfb20176f8cff8210a2620cc9779e1bd3a3ff350cf",
+      "request": "What about 12.2 mm for U1.9?",
+      "send_to_observed_s": 1.521,
+      "visible": [
+        "Track length \u00b7 open PCB",
+        "Track lengths \u00b7 2 within limit U1.4 to J4.1 \u00b7 \u2248 10.982 mm of 15 mm U1.9 to J4.2 \u00b7 \u2248 12.133 mm of 12.2 mm"
+      ]
+    },
+    {
+      "effective_question": "Is R8.2 within 4 mm of R9.1 along the tracks?",
+      "jobs": 1,
+      "observed_s": 2.185,
+      "receipt": "7e84ea97e36f8fa06962a4e75880e4fe9dc6697206212cde93dc3c4552949946",
+      "request": "Is R8.2 within 4 mm of R9.1 along the tracks?",
+      "send_to_observed_s": 1.46,
+      "visible": [
+        "Track length \u00b7 open PCB",
+        "Over limit \u00b7 R8.2 to R9.1 \u2248 13.681 mm along tracks \u00b7 maximum 4 mm Straight line \u00b7 4.000 mm"
+      ]
+    },
+    {
+      "draft_preserved": true,
+      "jobs": 0,
+      "observed_s": 1.554,
+      "request": "Try 15 mm instead",
+      "send_to_observed_s": 1.095,
+      "visible": [
+        "Check this request",
+        "The board changed. Repeat the check with both pad names and your limit."
+      ]
+    },
+    {
+      "effective_question": "Is R8.2 within 15 mm of R9.1 by routed length?",
+      "jobs": 1,
+      "observed_s": 1.945,
+      "receipt": "e311feb5321d7b68d4712bd2eb62a188e2594dbd22345963fcb6ea5534d24472",
+      "request": "Is R8.2 within 15 mm of R9.1 by routed length?",
+      "send_to_observed_s": 1.299,
+      "visible": [
+        "Track length \u00b7 open PCB",
+        "Within limit \u00b7 R8.2 to R9.1 \u2248 13.681 mm along tracks \u00b7 maximum 15 mm Straight line \u00b7 4.000 mm"
+      ]
+    },
+    {
+      "jobs": 1,
+      "observed_s": 5.425,
+      "receipt": "a63648bb472cc012d546547376abdbc27a9969316f2cb367678ed18848be43ce",
+      "request": "Which resistor would set U7 to 1.8 V within 4%?",
+      "send_to_observed_s": 4.017,
+      "visible": [
+        "Electrical check \u00b7 open sheet",
+        "0 errors \u00b7 0 warnings \u00b7 0 exclusions \u00b7 4 ERC checks disabled in project U7 \u00b7 1.8 V \u00b14% \u00b7 keep R9 at 10 k\u03a9. Keep R8 at 20 k\u03a9 \u00b7 1.7407\u20131.8608 V. 11 mV minimum margin before other errors. Divider estimate only \u00b7 5 V in, 25 \u00b0C junction. No verified load range. Check regulation, ripple and wiring. Full saved PCB comparison unavailable."
+      ]
+    }
+  ],
+  "method": "Installed macOS application, exact-window automated operation of visible controls. No inference or private transfer. An exposed SparkFun BMI330 regression at 1160 \u00d7 720 then 1024 \u00d7 680 and an owned RailStudy recovery control. No human rating.",
+  "modules": {
+    "eeschema": "e0807fcab9ef9c09cb4fd6165fb2794c8453b5bb0c0addde0cf730966a603cb7",
+    "pcbnew": "22b67f88f7aec6dfb68d21b6ea0b37255c911632a4dea5c85408e54be0219320"
+  },
+  "new_model_calls": 0,
+  "operator_wait_s": 5.799,
+  "remaining": "Reopening the saved schematic checked the fitted regulator but could not compare its physical pads to the saved board. The diagnostic treated a virtual power flag as a missing off-board part. No fresh manufacturing outputs or hardware measurements.",
+  "retained": {
+    "RailStudy.kicad_pcb": "e12b28e3f3c192278c1afb5757ded887570420f1798ce0b6babfe38652836a4a",
+    "RailStudy.kicad_pro": "e48ef920854675ffdd57f5c361272921f0ec7111458c1f8b55b2e7aeb58fbcc6",
+    "RailStudy.kicad_sch": "a944333fd6a489e2cd520185fee894ac514ab60cb473b4db07444ce51c9cddc8"
+  },
+  "scope": "Launch to revised answer includes an automation hold before typing. One document open, two fit commands, four Send presses including one requested clarification, three measured responses. No board correction. The controller initially counted an AXHelpTag tooltip as a competing window. Resolved before the first question.",
+  "sensor_elapsed_s": 54.203,
+  "source": "d8afb08ad8cf069e7ac181fc6c6cea153674b9cc",
+  "title_recovery": "File \u2192 Page Settings changed only the test title. Old context refused before dispatch. A complete question was answered against the changed live document. Saved a separate working copy. All other saved board members matched, including 59 segments. Schematics and settings unchanged. Live-to-live and saved-to-saved checks include footprint identity. The controller handled a wrapped path and corrected a local variable shadow before closing."
+}

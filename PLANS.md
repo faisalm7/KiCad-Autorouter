@@ -1,8 +1,10 @@
 # Current product plan
 
-**Current work** · Let a user tighten a single, explicit track limit in the conversation without repeating pad names. Recheck the same revision and exact endpoints. Resolve ambiguous follow-ups without guessing. Distinguish track lengths from pad spacing and avoid repeating the answer in findings. Verify the installed editor and recovery at laptop size.
+**Current work** · When checking the revised supply on the open schematic, compare all physical components with its saved PCB. Reuse the existing virtual power flag and assembly checks. Verify a real agreement and failed identities, values and pin assignments. Never substitute a power declaration for a fitted component or a verified source.
 
 **Following** · Connect design review to the next checked step across editors. Carry explicit requirements with their units, scope, source and revision. Never convert an observation or earlier approval into permission to edit.
+
+**Completed** · [Follow-up and recovery](evidence/native-path-revision-001.json). Changed the second path limit, clarified which pair and preserved the other limit. A separate title change correctly stopped reuse. Rechecked the open board and preserved it separately. The new saved-sheet comparison gap is recorded.
 
 **Completed** · [Drawn track limits](evidence/native-track-limits-001.json). The local conversation checked two paths, a tighter limit and a mismatched pair against unmodified licensed hardware. Independent front copper readback confirmed the measurements. Design and library errors remain open.
 

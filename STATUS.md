@@ -1,5 +1,7 @@
 # Current state
 
+**Change just one limit** · [Installed conversation](evidence/native-path-revision-001.json) matched the 12.133 mm trace against 12 and 12.2 mm, with the other pair still at 15 mm. An unrelated title edit invalidated the next request. A complete question succeeded. The separate working copy retained that edit. Opening the saved schematic confirmed the divider estimate but refused the full saved PCB comparison. Both originals and that refusal are retained.
+
 **Routed length or spacing** · [Installed PCB check](evidence/native-track-limits-001.json) measured both interrupt paths on an unchanged SparkFun BMI330 in the local pane. Independent plotted copper matched at 10.982 and 12.133 mm. A wrong endpoint pair was refused. Five inherited DRC errors, ten disabled checks and an unavailable library footprint still prevent any release claim. Three observed response waits totalled 4.421 s. No inference or edits.
 
 **Native route review** · [Installed focus](evidence/native-path-focus-001.json) shows the largest excess path in violet when an exact new path can be traced. The 12 highlighted legs between R8.2 and R9.1 measured 13.681 mm for 4 mm spacing. Apply, Undo, Redo, separate save and independent readback matched the previous checked project. Full orientation labels now fit. A verified local increment covers 239 selected files from 507–510, excluding installations and third-party designs. No full recovery claim.

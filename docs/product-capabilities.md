@@ -1,5 +1,7 @@
 # Copperpath from design brief to delivery
 
+**Try another limit** · Right after a pad measurement, ask “What about 12.2 mm?” If you checked several pairs, name one endpoint, for example “Use 12 mm for J4.2”. Copperpath measures again and keeps the other limits. This works for separate named pairs in the latest local answer. If the board changes, repeat the full check. The trial leaves design rules and copper unchanged. [Installed walkthrough](../evidence/native-path-revision-001.json).
+
 **Check a routed length** · In the PCB Editor ask “Is U1.4 within 12 mm of J4.1 along the tracks?” Use your own pad numbers and limit. Without “along the tracks”, the limit applies to straight-line spacing. **Show findings** explains what was measured. This local question changes no copper or rule. Copperpath needs a clear path on one outer face. [Two interrupt outputs checked against plotted copper](../evidence/native-track-limits-001.json).
 
 **Find the path being discussed** · In the front-layer Auto-route preview, compare the labelled pad spacing and track length. Violet marks a conspicuous detour when its entire path consists of new, unambiguous segments. Orange remains the normal front preview. The colour is a review cue. **Apply copper** covers the entire proposal. **Show findings** lists the affected nets, checks and other measured paths. [Installed example](../evidence/native-path-focus-001.json).

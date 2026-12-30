@@ -1,5 +1,7 @@
 # Requirements and release gates
 
+**Revise one limit** · [Installed](evidence/native-path-revision-001.json) on the open PCB. Ambiguity and changed document identity resulted in no dispatch. The draft survived. Recovery and an independent saved-content check passed. The project’s saved-pad comparison was unavailable when reopening the sheet. No manufacturing approval follows from a working copy.
+
 **Inspect routed lengths** · [Verified](evidence/native-track-limits-001.json) for explicit upper limits on simple outer-layer paths, including the tested circular through-hole lands with an explicit retained outer ring. No editing eligibility change. Missing paths and mixed nets cannot receive a passing verdict. Straight-line spacing remains a distinct constraint. Via traversal, timing and electrical qualification remain open.
 
 **Follow an exact route on canvas** · [Installed](evidence/native-path-focus-001.json) at 1160 × 720 and 1024 × 680. Same proposal and checked delivery with the visual cue. The read-only accent requires a complete proposed path on the front. After narrowing, Zoom to All Objects may be needed to fit both board edges.
