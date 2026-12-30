@@ -149,7 +149,7 @@ class CheckedLimitFollowup(unittest.TestCase):
         report = save('checked-result.json',dict(schema=fabrication.SCHEMA,track_effects='checked',
                       snapshot_sha256=snap,request_sha256=asked,members={},can_save=False,
                       measurements={'100':dict(box=['1/4','9/16'],probes=[])},locations=[dict(label='example')],
-                      details='Original checks',model_limits='2 PCB checks disabled.'))
+                      details='Original checks',model_limits='2 PCB checks disabled.',operating_basis=None))
         self.link = dict(job=self.previous.name,sha256=report)
         self.effects = dict(reading=self.link,question='What if the minimum gain is 0.5?')
         self.channel = object.__new__(_PcbChannel)
@@ -245,6 +245,41 @@ class CheckedLimitFollowup(unittest.TestCase):
         self.assertEqual(held['track_effects'],'held')
         self.assertFalse(held['can_save'])
         self.assertNotIn('tolerance_trials',held)
+
+    def test_fit_needs_the_last_part_receipt_the_same_snapshot_and_the_original_measurement(self):
+        folder=self.previous.with_name('c'*32)
+        folder.mkdir(mode=0o700)
+        def request(data):
+            target=dict(reading=self.link,question=dict(test_value='Try R7 at 100 ohm on these tracks'))
+            trial=dict(request=self.command,context=dict(self.context,track_effects=target))
+            raw=json.dumps(trial).encode()
+            (folder/'request.json').write_bytes(raw)
+            (folder/'snapshot.kicad_pcb').write_bytes(self.board)
+            receipt=dict(schema=fabrication.SCHEMA,track_effects='checked',
+                         request_sha256=self.digest(raw),snapshot_sha256=self.digest(self.board),
+                         can_find_fit=True,can_save=False,members={})
+            receipt.update(data)
+            encoded=json.dumps(receipt).encode()
+            (folder/'checked-result.json').write_bytes(encoded)
+            self.effects['question']=dict(fit_for=dict(job=folder.name,sha256=self.digest(encoded)))
+            st=folder.stat()
+            return folder.name,self.digest(encoded),(st.st_dev,st.st_ino)
+        latest=request({})
+        with self.assertRaisesRegex(ValueError,'latest'):
+            self.answer()
+        self.channel.checked=latest
+        (folder/'snapshot.kicad_pcb').write_bytes(b'changed')
+        with self.assertRaisesRegex(ValueError,'changed or expired'):
+            self.answer()
+        for bad in [dict(can_find_fit=False),dict(can_save=True),dict(snapshot_sha256='1'*64)]:
+            self.channel.checked=request(bad)
+            with self.assertRaisesRegex(ValueError,'changed or expired'):
+                self.answer()
+        self.channel.checked=request({})
+        (folder/'cancel').touch()
+        with self.assertRaisesRegex(ValueError,'changed or expired'):
+            self.answer()
+        self.assertFalse(list(self.current.iterdir()))
 
     def test_selection_instance_cancellation_and_replaced_proof_refused(self):
         from autorouter.native_action import SelectionRefusal

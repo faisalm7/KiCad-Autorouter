@@ -456,6 +456,30 @@ def trial_on_brief(basis, devices, ref, candidate):
     return tuple(missed), _divider_ranges(b,gain,pole,draw)
 
 
+def target_values(basis, ref, kind, original):
+    """Return nominal targets near the fitted value. No stock or manufacturer inference."""
+    def nearest(values):
+        return sorted(values,key=lambda x:(abs(x-original),x))
+    if kind == 'C' and basis is not None:
+        if list(basis['refs'])[2] != ref or any(line.startswith(pad.TITLE) for line in basis['notes']):
+            raise ValueError('Check the capacitor and its saved circuit first.')
+        b = _operating_brief(basis['notes'])
+        span = filtered_divider.capacitor_window(b,*basis['values'][:2])
+        if span is None:
+            return [], 'No whole nF value meets the saved DC, draw and pole limits at the fitted resistances.'
+        lo, hi = span
+        center = min(hi,max(lo,round(original*10**9)))
+        values = (Fraction(n,10**9) for n in range(max(lo,center-34),min(hi,center+34)+1))
+        return nearest(values), f'Saved limits permit {lo}–{hi} nF in whole steps before the routed gain check.'
+    if kind == 'R':
+        values = {Fraction(x,1000)*10**d for x in filtered_divider.E24_1K_10K for d in range(6)}
+        return nearest(values), 'E24 nominal targets from 1 Ω to 1 MΩ.'
+    if kind != 'C':
+        raise ValueError('Use a checked resistor or capacitor.')
+    values = {Fraction(x*10**d,10**13) for x in filtered_divider.E12_10N_100N for d in range(7)}
+    return nearest(values), 'E12 nominal targets from 1 pF to 10 µF.'
+
+
 class TrialClarification(ValueError):
     """Ask for a single missing detail. Never represent it as a completed analysis."""
 

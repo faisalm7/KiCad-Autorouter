@@ -201,6 +201,25 @@ class SharedReturn(unittest.TestCase):
         self.assertIn('Nominal gain fits. A tolerance case misses.',answer['summary'])
         self.assertIn('Both linked limits retained',answer['summary'])
         self.assertEqual(mesh['devices'][0][2],'70')
+        with self.assertRaisesRegex(ValueError,'already meets'):
+            layout.fit_choice(mesh,samples,context,'What if R21 were 80 ohm on these tracks?',None,lambda:True)
+        # A new operating range invalidates both options. With all else fixed,
+        # 100/(140+1.1R) >= .49 needs R <= 58.26. Nearest E24 is 56.
+        changed=dict(context,reviewed=('R21','70R',F('0.49'),F('0.55')))
+        def fit(question='What if R21 were 80 ohm on these tracks?',current=lambda:True):
+            return layout.fit_choice(mesh,samples,changed,question,None,current)
+        proposal,states,plan=fit()
+        self.assertEqual(proposal['candidate'],F(56))
+        self.assertTrue(states['Trial']['verified'])
+        self.assertFalse(states['Fitted']['verified'])
+        self.assertEqual(plan['tried'][-1]['label'],'56 Ω')
+        self.assertTrue(any(len(t['samples'])==1 for t in plan['tried']))
+        none,_,failed=fit('Try R21 at 80 ohm on this layout for min 0.01 at 100 Hz and max 0.1 at 1000 Hz')
+        self.assertIsNone(none)
+        self.assertIsNone(failed['selected_si'])
+        self.assertLessEqual(len(failed['tried']),32)
+        with self.assertRaisesRegex(ValueError,'stopped'):
+            fit(current=lambda:False)
         for question in ['Compare R21 at 2 nF on these tracks', 'Check R21 at 60 on these tracks',
                          'Try R21 with 70 Ω on these tracks', 'Do not use 100 ohms on this layout',
                          'What if R1 were 80 ohms on these tracks?', 'Compare R21 at 80 ohm on this layout and save',

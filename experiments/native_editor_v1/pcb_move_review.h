@@ -2313,6 +2313,7 @@ public:
         if( restoreDraft )
         {
             m_gainReading = nullptr;
+            m_fitReading = nullptr;
             RetirePadReading();
             RetireResistorReading();
             m_checkedIndicatorTurn = 0;
@@ -2716,7 +2717,7 @@ private:
         }
         else if( !restoreDraft && m_trackEffectTurn == m_turn && !m_trackAnswer.empty() )
             m_thread->Reply( m_turn, wxS( "Earlier track comparison" ), m_trackAnswer,
-                             m_details, CONVERSATION_VIEW::REVISE );
+                             m_details, CONVERSATION_VIEW::REVISE, true );
         else if( heldOutputs )
             m_thread->SetActions( m_turn, CONVERSATION_VIEW::CHECK_CURRENT_PCB, HeldFabricationHeading() );
         else
@@ -2794,6 +2795,7 @@ private:
                  && m_planVisible && !m_pid )
             LocateFinding( id, true );
         else if( ( action == CONVERSATION_VIEW::FIRST_SAMPLE || action == CONVERSATION_VIEW::SECOND_SAMPLE
+                    || action == CONVERSATION_VIEW::FIND_FIT
                     || action == CONVERSATION_VIEW::TRY_TOLERANCES )
                  && id == m_turn && id == m_limitTurn && !m_gainReading.is_null() && !m_pid )
         {
@@ -2803,7 +2805,12 @@ private:
                 FocusComposer();
                 return;
             }
-            if( action == CONVERSATION_VIEW::TRY_TOLERANCES )
+            if( action == CONVERSATION_VIEW::FIND_FIT )
+            {
+                if( m_fitReading.is_null() || !m_planVisible ) return;
+                m_request->ChangeValue( wxS( "Find a fit" ) );
+            }
+            else if( action == CONVERSATION_VIEW::TRY_TOLERANCES )
             {
                 if( !m_offerToleranceStudy ) return;
                 m_request->ChangeValue( wxS( "Compare tolerances" ) );
@@ -3140,6 +3147,8 @@ private:
                     effects = { { "reading", m_gainReading }, { "question", question } };
                     if( m_pinLayoutTurn == m_turn )
                         effects["question"] = { { "pin_layout", true } };
+                    else if( m_fitTurn == m_turn )
+                        effects["question"] = { { "fit_for", m_fitReading } };
                     else if( m_partTrialTurn == m_turn )
                         effects["question"] = { { "test_value", question } };
                     else if( m_toleranceTurn == m_turn )
@@ -3628,7 +3637,14 @@ private:
         const bool canPin = result.value( "can_pin_layout", false ) && !m_gainBasis
                             && m_limitTurn != m_turn && !m_gainReading.is_null();
         if( canPin ) actions |= VIEW::PIN_LAYOUT;
-        m_thread->Reply( m_turn, title, note + m_trackAnswer, m_details, actions );
+        if( result.value( "can_find_fit", false ) && !m_fitReading.is_null() ) actions |= VIEW::FIND_FIT;
+        // Keep the finding in view while framing a part or the return path.
+        const bool table = result.contains( "comparison" );
+        m_thread->Reply( m_turn, title, table ? m_trackAnswer : note + m_trackAnswer,
+                         table ? note + m_details : m_details, actions );
+        if( actions & VIEW::FIND_FIT )
+            m_thread->SetActionTip( m_turn, VIEW::FIND_FIT,
+                    wxS( "Check one target value against the same requirements. No design changes." ) );
         if( canPin )
             m_thread->SetActionTip( m_turn, VIEW::PIN_LAYOUT,
                     wxS( "Set this project's local comparison reference. Replaces the earlier pin. No CAD edits." ) );
@@ -4178,7 +4194,16 @@ private:
                                   "about a minimum or maximum gain." ) );
             return;
         }
-        const bool partTrial = !IsSchematic() && OnMeasuredTracks( request );
+        const bool seek = !IsSchematic() && FitAlternative( request );
+        // Typing retires the canvas overlay, while its checked, read-only
+        // observation stays available until the design or selection changes.
+        if( seek && ( !linked || m_fitReading.is_null() ) )
+        {
+            ShowEntryNotice( wxS( "Compare a replacement on these tracks first. Find a fit is available "
+                                  "when neither value meets all the checked limits." ) );
+            return;
+        }
+        const bool partTrial = seek || ( !IsSchematic() && OnMeasuredTracks( request ) );
         const bool trial = !IsSchematic() && ( partTrial || GainLimitTrial( request ) || !gainReply.empty() );
         if( !IsSchematic() && ( TrackEffectQuestion( request ) || gain != GAIN_CHECK::OTHER || trial ) )
         {
@@ -4582,7 +4607,9 @@ private:
         if( trackEffects && !gainFollowup.empty() ) m_displayRequest = wxString::FromUTF8( gainFollowup );
         m_trackEffectTurn = trackEffects ? m_turn : 0;
         m_pinLayoutTurn = trackEffects && !fromMessage && typed == wxS( "Pin this layout on this Mac" ) ? m_turn : 0;
-        m_partTrialTurn = trackEffects && OnMeasuredTracks( m_displayRequest.ToStdString( wxConvUTF8 ) ) ? m_turn : 0;
+        m_fitTurn = trackEffects && FitAlternative( m_displayRequest.ToStdString( wxConvUTF8 ) ) ? m_turn : 0;
+        if( !m_fitTurn ) m_fitReading = nullptr;
+        m_partTrialTurn = trackEffects && ( m_fitTurn || OnMeasuredTracks( m_displayRequest.ToStdString( wxConvUTF8 ) ) ) ? m_turn : 0;
         m_limitTurn = trackEffects && ( m_pinLayoutTurn || m_partTrialTurn || GainLimitTrial( m_displayRequest.ToStdString( wxConvUTF8 ) ) )
                       ? m_turn : 0;
         m_toleranceTurn = m_limitTurn && ToleranceQuestion( typed.ToStdString( wxConvUTF8 ) ) ? m_turn : 0;
@@ -4827,6 +4854,8 @@ private:
                 ? wxS( "Checking the board and the original result before pinning the reference on this Mac." )
                 : m_trackEffectTurn && m_trackEffectTurn == m_jobTurn && CompareLayouts( m_displayRequest.ToStdString( wxConvUTF8 ) )
                 ? wxS( "Checking this layout in KiCad and replaying the pinned model with the same inputs." )
+                : m_fitTurn && m_fitTurn == m_jobTurn
+                ? wxS( "Checking the fitted value first, then testing one-part alternatives against the same limits and copper." )
                 : m_partTrialTurn && m_partTrialTurn == m_jobTurn
                 ? wxS( "Rechecking the original response, then testing one alternative with the same traces and tolerances." )
                 : m_toleranceTurn && m_toleranceTurn == m_jobTurn
@@ -5118,6 +5147,15 @@ private:
                         throw std::runtime_error( "Recheck the part on the measured board." );
                     if( measured && study != value.contains( "tolerance_trials" ) )
                         throw std::runtime_error( "Recheck the limit before reviewing component options." );
+                    m_fitReading = nullptr;
+                    if( value.value( "can_find_fit", false ) )
+                    {
+                        if( !measured || !part || m_fitTurn || m_gainReading.is_null() )
+                            throw std::runtime_error( "Recheck the part before seeking an alternative." );
+                        m_fitReading = { { "job", m_job.AfterLast( '/' ).ToStdString() }, { "sha256", worker.substr( 8 ) } };
+                    }
+                    if( measured && m_fitTurn && !value.contains( "fit_search" ) )
+                        throw std::runtime_error( "No verified alternative." );
                     m_offerToleranceStudy = measured && limit && !study && value.value( "can_test_tolerances", false );
                     if( measured && !limit && !pair && value.contains( "measurements" ) )
                         m_gainReading = { { "job", m_job.AfterLast( '/' ).ToStdString() }, { "sha256", worker.substr( 8 ) } };
@@ -5140,6 +5178,7 @@ private:
                     }
                     else if( m_planVisible )
                         ShowTrackReading( value, pair ? wxS( "Pinned vs open PCB" )
+                                                 : m_fitTurn ? wxS( "Suggested value · review only" )
                                                  : pinned ? wxS( "Compare another layout" )
                                                  : part ? wxS( "Gain on these tracks" )
                                                  : study ? wxS( "Tighter tolerance options" )
@@ -7834,6 +7873,8 @@ private:
     CONVERSATION_VIEW::ID m_limitTurn = 0;
     CONVERSATION_VIEW::ID m_toleranceTurn = 0;
     CONVERSATION_VIEW::ID m_partTrialTurn = 0;
+    CONVERSATION_VIEW::ID m_fitTurn = 0;
+    nlohmann::json m_fitReading;
     bool m_offerToleranceStudy = false;
     GAIN_FREQUENCY_CHOICE m_frequencyChoice;
     nlohmann::json m_gainReading;

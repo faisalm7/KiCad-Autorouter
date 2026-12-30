@@ -774,6 +774,14 @@ inline bool TrackEffectQuestion( const std::string& request )
 
 // Dispatch only to the read-only comparison. The worker resolves the exact
 // quantity, part, operating points and limits from the pinned measurement.
+inline bool FitAlternative( const std::string& request )
+{
+    const auto words = LocalRequestPhrase( request );
+    return words == "find a fit" || words == "find a value that fits"
+           || words == "what would work instead" || words == "what fits instead"
+           || words == "which value meets both limits";
+}
+
 inline bool OnMeasuredTracks( const std::string& request )
 {
     if( request.size() > 128 ) return false;

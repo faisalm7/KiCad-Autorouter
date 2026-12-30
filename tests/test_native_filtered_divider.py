@@ -383,6 +383,12 @@ class FilterSheet(unittest.TestCase):
                    (ref,'C',str(Fraction(v,10**9)),BRIEF.capacitor_ppm)
                    for i,(ref,v) in enumerate(zip(basis['refs'],basis['values']))]
         trial = Fraction(100,10**9)
+        candidates,scope=self.sheet.target_values(basis,'C1','C',Fraction(basis['values'][2],10**9))
+        self.assertIn('whole steps',scope)
+        self.assertTrue(candidates)
+        for cap in candidates:
+            self.assertFalse(self.sheet.trial_on_brief(basis,devices,'C1',cap)[0])
+        self.assertEqual(candidates[0],Fraction(basis['values'][2],10**9))
         missed,_ = self.sheet.trial_on_brief(basis,devices,'C1',trial)
         self.assertEqual(missed,('pole frequency',))
         for field, value in [(2,'1'), (3,0)]:

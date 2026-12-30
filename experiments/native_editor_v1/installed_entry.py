@@ -499,6 +499,16 @@ class _PcbChannel(channel.NativeJobChannel):
                 stat = directory.stat()
                 if (stat.st_dev,stat.st_ino)!=self.measured[2]:
                     raise ValueError('The original measurement changed. Check the tracks again.')
+                question = effects['question']
+                if type(question) is dict and 'fit_for' in question:
+                    if (not self.checked or set(question)!={'fit_for'}
+                            or question['fit_for']!=dict(job=self.checked[0],sha256=self.checked[1])):
+                        raise ValueError('Use the latest part comparison to look for a fit.')
+                    trial = self.session/'native-jobs'/self.checked[0]
+                    channel.private(trial)
+                    info = trial.stat()
+                    if (info.st_dev,info.st_ino)!=self.checked[2]:
+                        raise ValueError('The part comparison changed. Review that part again.')
             elif type(effects) is dict and (self.reviewed_gain is None or effects.get('basis') != self.reviewed_gain):
                 raise ValueError('These schematic limits were not carried into this PCB session.')
             self.taking_measurement = effects is not None and not follow

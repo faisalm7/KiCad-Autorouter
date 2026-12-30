@@ -1116,23 +1116,79 @@ def _checked_limit(job, context, raw, check, *, drawing=None):
         result_hash = _publish_review(job, _json(packet), current)
         _pin_layout(_layout_slot(job,drawing), job.parents[1], link, current)
         return result_hash
-    if type(question) is dict and set(question) == {'test_value'}:
-        from . import filtered_sheet
+    if type(question) is dict and set(question) in ({'test_value'},{'fit_for'}):
         if 'operating_basis' not in saved:
             raise ValueError('Compare track effects again to include the saved operating notes.')
-        current()
+        basis = saved['operating_basis']
+        seeking = 'fit_for' in question
+        if seeking:
+            # Both authenticated jobs must still describe this editor revision.
+            # Recover the operator's question from the pinned request, never
+            # from display text or a proposed value in a generated response.
+            trial = assistant_job.linked_file(job.parents[1],question['fit_for'])
+            installed_worker.private_dir(trial.parent)
+            receipt = read(trial,pcb.REPORT_LIMIT,question['fit_for']['sha256'])
+            preview = read(trial.parent/'request.json',8192,receipt['request_sha256'])
+            target = preview['context'].pop('track_effects')
+            if (preview['context']!=before['context'] or preview['request']!=before['request']
+                    or type(target) is not dict or set(target)!={'reading','question'}
+                    or target['reading']!=link or type(target['question']) is not dict
+                    or set(target['question'])!={'test_value'} or receipt.get('schema')!=SCHEMA
+                    or receipt.get('can_find_fit') is not True or receipt.get('track_effects')!='checked'
+                    or receipt.get('can_save') is not False or receipt.get('members')!={}
+                    or receipt.get('snapshot_sha256')!=context['revision_sha256']):
+                raise ValueError(reason)
+            pins[trial.parent/'snapshot.kicad_pcb']=(installed_worker.MAX_INPUT,context['revision_sha256'])
+            def check_trial():
+                if os.path.lexists(trial.parent/'cancel'):
+                    raise ValueError(reason)
+                current()
+            inspect = check_trial
+            text = target['question']['test_value']
+        else:
+            inspect = current
+            text = question['test_value']
+        inspect()
         try:
-            choice = passive_layout.value_option(saved['mesh'],saved['measurements'],scenario,
-                                                  question['test_value'],lambda:bool(check()))
-            if saved['operating_basis'] is not None:
-                missed, note = filtered_sheet.trial_on_brief(saved['operating_basis'], saved['mesh']['devices'],
-                                                            choice['reference'], choice['candidate'])
-                verdict = ('Misses saved ' + ', '.join(missed)) if missed else 'Fits the saved ideal circuit limits'
-                choice['summary'] = verdict + '.\n' + choice['summary']
-                choice['details'] += '\n\nTrial at the saved operating limits · ideal wiring\n' + note
+            args = saved['mesh'],saved['measurements'],scenario,text
+            if seeking:
+                choice,states,plan = passive_layout.fit_choice(*args,basis,lambda:bool(check()))
+                packet['fit_search'] = plan
+                if choice is None:
+                    raise ValueError(f"No verified fit in {len(plan['tried'])} new trials. " + plan['scope'] +
+                                     ' No changes. Review tolerances or the circuit on the schematic.')
+            else:
+                choice = passive_layout.value_option(*args,lambda:bool(check()))
+                states = passive_layout.assess_choice(choice,saved['mesh'],basis)
         except ValueError as error:
             packet['summary'] = str(error)
         else:
+            assessed = states['Trial']
+            fitted_ok = states['Fitted']['verified']
+            missed = assessed['saved']
+            scope = bool(basis) or assessed['sampled']
+            packet.update(assessment=states,can_find_fit=bool(scope and not seeking
+                          and not fitted_ok and not assessed['verified']))
+            if basis:
+                verdict = ('Misses saved ' + ', '.join(missed)) if missed else 'Fits the saved ideal circuit limits'
+                choice['summary'] = verdict + '.\n' + choice['summary']
+                choice['details'] += ('\n\nSaved operating limits · ideal wiring\nFitted · '
+                                     +states['Fitted']['operating']+'\nAlternative · '+assessed['operating'])
+            if seeking:
+                choice['summary'] = (choice['label']+'\nFits the checked limits. Electrical target only. '
+                                     'Verify availability and ratings. No edit.')
+                log = []
+                for step in plan['tried']:
+                    outcome = ', '.join(step['operating_misses']) or ', '.join(
+                        f"{item['hz']} Hz " + ('fits' if item['verified'] else 'unverified') for item in step['samples'])
+                    log.append(f"{step['label']} · {outcome or 'written limits fit'}")
+                choice['details'] += ('\n\n'+plan['scope']+'\nNearest nominal value to the fitted part first. '
+                                      'Other parts, tolerances and tracks held fixed. '
+                                      'No part number, price or substitution approved.\n'+'\n'.join(log))
+            elif fitted_ok and not assessed['verified']:
+                choice['summary'] = 'Keep the fitted part for these limits.\n'+choice['summary']
+            elif packet['can_find_fit']:
+                choice['summary'] += '\nNo verified fit yet.'
             frames = _tolerance_frames(saved['model_parts'], {choice['reference']:choice['label']})
             if len(frames) != 1:
                 raise ValueError('Compare the tracks again to identify this component.')
@@ -1140,7 +1196,7 @@ def _checked_limit(job, context, raw, check, *, drawing=None):
                           value_trial=choice['results'], comparison=choice['columns'],
                           summary=choice['summary']+'\n'+saved['model_limits'],
                           details=choice['details']+'\n\nOriginal check\n'+saved['details'])
-        return _publish_review(job, _json(packet), current)
+        return _publish_review(job, _json(packet), inspect)
     explore = type(question) is dict and set(question) == {'test_tolerances'}
     if explore:
         question = question['test_tolerances']

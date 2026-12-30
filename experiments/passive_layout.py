@@ -605,7 +605,8 @@ def compare_layouts(reference, active, scenario, current):
         for record, column in zip((reference,active),columns,strict=True):
             shift = record['layout']['shift'][key]
             span = rc._range_text(tuple(map(Fraction,record['measurements'][key]['box'])))
-            column.extend((f'{key} Hz · {shift:.5g} µV/V',span.removesuffix(' V/V')))
+            freq = f'{rc._number(Fraction(frequency,1000))} kHz' if frequency >= 1000 else key+' Hz'
+            column.extend((f'{freq} · {shift:.4g} µV/V',span.removesuffix(' V/V')))
         delta = second['shift'][key] - first['shift'][key]
         if distance * delta < 0 and abs(delta) > 1e-4 and abs(distance) > 10**6:
             tradeoffs.append((abs(delta),key))
@@ -745,7 +746,7 @@ def _part_request(text, scenario):
     return change, list(dict.fromkeys(targets))
 
 
-def value_option(mesh, samples, scenario, question, current):
+def value_option(mesh, samples, scenario, question, current, *, target=None):
     """Re-solve each original sample, then change only one nominal SI value.
 
     Never use an enclosure crossing as a witness. Recompute fixed admissible
@@ -762,6 +763,8 @@ def value_option(mesh, samples, scenario, question, current):
     mark = component_review._trial_value(trial, kind)
     candidate = rc._positive(component_review._ohms(mark) if kind == 'R'
                              else component_review.picofarads(mark) / 10**12)
+    if target is not None:
+        candidate = rc._positive(target)
     if candidate == original:
         raise ValueError(f'{ref} already has that value. Try a different value with units.')
     changed = fitted.copy()
@@ -778,7 +781,8 @@ def value_option(mesh, samples, scenario, question, current):
                'All other parts, ports and traces unchanged. Gain in V/V. Return shift in µV per volt.']
     results, columns, nominal_misses = {}, [], []
     for name, value, parts in (('Fitted', original, fitted), ('Trial', candidate, changed)):
-        column = [f'{name} · {label(value)}']
+        heading = 'Target' if target is not None and name=='Trial' else name
+        column = [f'{heading} · {label(value)}']
         details.append(column[0])
         results[name] = {}
         for hz in hz_list:
@@ -822,12 +826,79 @@ def value_option(mesh, samples, scenario, question, current):
                'Unresolved gain limit' if 'Unresolved' in outcomes else 'Fits the sampled gain limits')
     if nominal_misses:
         verdict = f'{nominal_misses[0]} Hz · Nominal gain fits. A tolerance case misses.'
-    summary = (f'{ref} · {verdict}\nSame traces · {scenario["sheet_microohms"]} µΩ/square assumed. '
-               'Gain in V/V only. No edits.')
+    summary = (f'{ref} · {verdict}\nSame traces · {scenario["sheet_microohms"]} µΩ/square. Gain in V/V.')
     if 'reviewed' in scenario:
         summary += ' Both linked limits retained.'
-    return dict(reference=ref, candidate=candidate, label=details[0], columns=columns, results=results, summary=summary,
-                details='\n'.join(details))
+    return dict(reference=ref, original=original, candidate=candidate, label=details[0], columns=columns,
+                results=results, summary=summary, details='\n'.join(details))
+
+
+def assess_choice(choice, mesh, basis):
+    """Keep the saved operating envelope independent of the user’s sampled AC limits."""
+    from .native_editor_v1 import filtered_sheet
+    states = {}
+    for key, value in [('Fitted',choice['original']),('Trial',choice['candidate'])]:
+        checks = [c for item in choice['results'][key].values() for c in item['checks']]
+        missed, note = (), ''
+        if basis is not None:
+            missed, note = filtered_sheet.trial_on_brief(basis, mesh['devices'], choice['reference'], value)
+        states[key] = dict(sampled=bool(checks), saved=list(missed), operating=note,
+                           verified=(bool(checks) or basis is not None) and not missed
+                           and all(c['outcome']=='Fits' for c in checks))
+    return states
+
+
+def fit_choice(mesh, samples, scenario, question, basis, current):
+    """Look for one target, never a purchase recommendation or an approved edit.
+
+    A cheap written check can disqualify a value before the two routed solves.
+    Only whole enclosures can pass. Replay the selected value with full probes.
+    """
+    from .native_editor_v1 import filtered_sheet
+    trial, goals = _part_request(question, scenario)
+    ref = trial[0]
+    if not goals and basis is None:
+        raise ValueError('Which minimum and maximum gains should this part meet, and at which frequencies?')
+    prior = value_option(mesh,samples,scenario,question,current)
+    evaluated = assess_choice(prior,mesh,basis)
+    if evaluated['Fitted']['verified'] or evaluated['Trial']['verified']:
+        raise ValueError('A checked option already meets these limits. Review the fitted and trial columns.')
+    rows,pickup,strips,devices,parts = _checked_network(mesh,current)
+    pos = [d[0] for d in devices].index(ref)
+    kind, original, ppm = parts[pos]
+    candidates, scope = filtered_sheet.target_values(basis,ref,kind,original)
+    tried = []
+    for value in candidates:
+        _fresh(current)
+        if value in (original,prior['candidate']):
+            continue
+        if len(tried)>=32:
+            break
+        label = rc._number(value)+' Ω' if kind=='R' else rc._number(value*10**9)+' nF'
+        step = dict(value_si=str(value),label=label,operating_misses=[],samples=[])
+        tried.append(step)
+        if basis is not None:
+            missed,_ = filtered_sheet.trial_on_brief(basis,devices,ref,value)
+            step['operating_misses'] = list(missed)
+            if missed:
+                continue
+        fitted = parts.copy()
+        fitted[pos] = kind, value, ppm
+        for hz in dict.fromkeys(h for h,_,_ in goals):
+            box = _solve(rows,pickup,strips,fitted,scenario['source'],scenario['load'],hz,current).gain_squared
+            passes = all(_limit_status(box,limit,lower)=='within' for h,limit,lower in goals if h==hz)
+            step['samples'].append(dict(hz=rc._number(hz),verified=passes,span=rc._range_text(box)))
+            if not passes:
+                break
+        else:
+            reviewed = value_option(mesh,samples,scenario,question,current,target=value)
+            states = assess_choice(reviewed,mesh,basis)
+            if not states['Trial']['verified']:
+                raise ValueError('The target did not reproduce. Refresh the original track measurement.')
+            _fresh(current)
+            return reviewed,states,dict(tried=tried,scope=scope,selected_si=str(value))
+    _fresh(current)
+    return None,None,dict(tried=tried,scope=scope,selected_si=None)
 
 
 def tolerance_options(mesh, samples, scenario, decision, current):
