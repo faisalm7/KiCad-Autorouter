@@ -45,7 +45,8 @@ public:
                              SELECT_POWER_PAD = ACTION_MASK{ 1 } << 42, TRACE_PIN = ACTION_MASK{ 1 } << 43,
                              SAVE_ROUTE_COPY = ACTION_MASK{ 1 } << 44, PREVIEW_RANGE = ACTION_MASK{ 1 } << 45,
                              SHOW_MODEL_PART = ACTION_MASK{ 1 } << 46, FIRST_SAMPLE = ACTION_MASK{ 1 } << 47,
-                             SECOND_SAMPLE = ACTION_MASK{ 1 } << 48, TRY_TOLERANCES = ACTION_MASK{ 1 } << 49 };
+                             SECOND_SAMPLE = ACTION_MASK{ 1 } << 48, TRY_TOLERANCES = ACTION_MASK{ 1 } << 49,
+                             SELECT_TRIAL_PAD = ACTION_MASK{ 1 } << 50 };
     using HANDLER = std::function<void( ID, ACTION )>;
 
     CONVERSATION_VIEW( wxWindow* aParent, HANDLER aHandler ) :
@@ -215,7 +216,15 @@ public:
             const auto id = Append( text( "request" ), wxS( "Earlier schematic" ) );
             m_turns.back().user->Text( text( "context" ) );
             // Keep findings accessible. An earlier card never regains action buttons.
-            Reply( id, wxS( "Earlier · " ) + text( "title" ), text( "body" ), text( "details" ), 0 );
+            wxString title = text( "title" ), body = text( "body" ), details = text( "details" );
+            if( title == wxS( "Applied in this editor" ) ) title = wxS( "Change applied" );
+            if( body.Contains( wxS( "Continue to PCB" ) ) )
+            {
+                // Keep the old instructions available as history, never as a current PCB action.
+                details = wxS( "Earlier schematic message\n" ) + body + wxS( "\n" ) + details;
+                body = wxS( "Now in the PCB editor. Board changes need a separate review." );
+            }
+            Reply( id, wxS( "Schematic · " ) + title, body, details, 0 );
         }
     }
 
@@ -277,11 +286,17 @@ public:
 
     void SetFindingTarget( ID aId, const wxString& target, ACTION action = LOCATE_FINDING, bool next = false )
     {
-        if( action != LOCATE_FINDING && action != SHOW_MODEL_PART && action != SELECT_GAP_PAD && action != SELECT_POWER_PAD ) return;
+        if( action != LOCATE_FINDING && action != SHOW_MODEL_PART && action != SELECT_GAP_PAD
+            && action != SELECT_POWER_PAD && action != SELECT_TRIAL_PAD ) return;
         if( auto* button = ActionButton( aId, action ) )
         {
             const auto position = Remember();
-            if( action == SELECT_POWER_PAD )
+            if( action == SELECT_TRIAL_PAD )
+            {
+                button->SetLabelText( wxS( "Find " ) + target + wxS( " on board" ) );
+                button->SetToolTip( wxS( "Select pad 1 of the component you compared. No values will change." ) );
+            }
+            else if( action == SELECT_POWER_PAD )
             {
                 button->SetLabelText( ( next ? wxS( "Next pad · " ) : wxS( "Select " ) ) + target );
                 button->SetToolTip( wxS( "Select and zoom to this pad on the opening PCB snapshot" ) );
@@ -480,12 +495,12 @@ private:
         int      m_width = -1;
     };
 
-    inline static constexpr std::array<ACTION, 50> ACTIONS{
-        APPLY, FIRST_SAMPLE, SECOND_SAMPLE, TRY_TOLERANCES, PREVIEW_RANGE, SAVE_ROUTE_COPY, ROUTE_BOTH, ROUTE_FRONT, ROUTE_BACK, RETRY_CIRCUIT, REVIEW_LIMITS, ROUTE_OPTIONS, PLACE_OPTIONS, REVIEW_LINKS, REVIEW_OUTPUTS, ADJUST_PULLUPS, REVISE, WORKING_COPY, DISCARD, SHOW_COPY, SAVE, VERIFY, CONSENT, REVEAL, READ_NET, RECHECK_INDICATOR, LOCATE_PIN, CHOOSE_PIN, CONTINUE_PCB, NEXT_LAYOUT, ROUTE_PLACED, SAVE_OUTPUTS, LOCATE_FINDING, SHOW_MODEL_PART, SELECT_FINDING_REFERENCE, SELECT_GAP_PAD, OPEN_GERBVIEW, COMPARE_PAD, OPEN_PAD_SHEET, PAD_PROPERTIES, OPEN_POWER_SYMBOL, CHECK_CURRENT_PCB, OPEN_PROJECT_SHEET, SHOW_PCB_VALUE, REVIEW_PCB_VALUE, APPLY_PCB_VALUE, CANCEL_PCB_VALUE, PREVIEW_MARKING, SELECT_POWER_PAD, TRACE_PIN };
+    inline static constexpr std::array<ACTION, 51> ACTIONS{
+        APPLY, FIRST_SAMPLE, SECOND_SAMPLE, TRY_TOLERANCES, PREVIEW_RANGE, SAVE_ROUTE_COPY, ROUTE_BOTH, ROUTE_FRONT, ROUTE_BACK, RETRY_CIRCUIT, REVIEW_LIMITS, ROUTE_OPTIONS, PLACE_OPTIONS, REVIEW_LINKS, REVIEW_OUTPUTS, ADJUST_PULLUPS, REVISE, WORKING_COPY, DISCARD, SHOW_COPY, SAVE, VERIFY, CONSENT, REVEAL, READ_NET, RECHECK_INDICATOR, LOCATE_PIN, CHOOSE_PIN, CONTINUE_PCB, NEXT_LAYOUT, ROUTE_PLACED, SAVE_OUTPUTS, LOCATE_FINDING, SHOW_MODEL_PART, SELECT_FINDING_REFERENCE, SELECT_GAP_PAD, OPEN_GERBVIEW, COMPARE_PAD, OPEN_PAD_SHEET, PAD_PROPERTIES, OPEN_POWER_SYMBOL, CHECK_CURRENT_PCB, OPEN_PROJECT_SHEET, SHOW_PCB_VALUE, REVIEW_PCB_VALUE, APPLY_PCB_VALUE, CANCEL_PCB_VALUE, PREVIEW_MARKING, SELECT_POWER_PAD, TRACE_PIN, SELECT_TRIAL_PAD };
     inline static constexpr std::array<const char*, ACTIONS.size()> LABELS{
         "Apply move", "First frequency", "Second frequency", "Compare tolerances", "Preview value", "Save routed copy…", "Show both", "Inspect front", "Inspect back", "Check circuit locally", "Review my limits…", "Auto-route…", "Auto-place…", "Review footprints", "Review outputs", "Adjust inputs…", "Edit request", "Save working copy…", "Discard", "Show in Finder", "Save project copy…",
         "Verify after Undo or Redo", "Review request…", "Show working folder", "Inspect selected net", "Preview circuit again",
-        "Show on schematic", "Show a pin…", "Continue to PCB", "Next layout", "Preview remaining routes", "Save reviewed files…", "Show finding on board", "Show component", "Select reference text", "Select start pad on F.Cu", "View Gerbers and drills", "Compare with schematic", "Show on saved schematic", "Footprint Properties…", "Show power symbol…", "Check current PCB", "Open saved schematic", "Show value on board", "Review PCB value…", "Apply PCB value…", "Cancel value change", "Preview marking position", "Select supply pad", "Trace a pin…" };
+        "Show on schematic", "Show a pin…", "Continue to PCB", "Next layout", "Preview remaining routes", "Save reviewed files…", "Show finding on board", "Show component", "Select reference text", "Select start pad on F.Cu", "View Gerbers and drills", "Compare with schematic", "Show on saved schematic", "Footprint Properties…", "Show power symbol…", "Check current PCB", "Open saved schematic", "Show value on board", "Review PCB value…", "Apply PCB value…", "Cancel value change", "Preview marking position", "Select supply pad", "Trace a pin…", "Locate part" };
 
     struct TURN
     {

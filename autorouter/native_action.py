@@ -223,6 +223,26 @@ def written_limits_question(text):
         r"(?:brief|requirements|limits|design targets)", _board_words(text)))
 
 
+def component_trial(text):
+    """A single hypothetical value. Leave unit conversion and subject resolution to the circuit reader."""
+    words = _board_words(text)
+    subject = r'(?P<ref>[rc][1-9][0-9]{0,5})'
+    # Never case-fold a mega/milli distinction into a supported value.
+    value = r'(?P<number>[0-9]{1,9}(?:\.[0-9]{1,6})?) ?(?P<unit>k?(?:ω|ohms?)|[nuμ]f)?'
+    for prompt in (
+        rf'what if (?:we (?:use|try) )?{subject} (?:were|was|is|at|with) {value}',
+        rf'(?:could|can|should) (?:we|i) (?:use|try) {value} (?:for|at|on) {subject}',
+        rf'(?:will|would|could|does) {value} (?:work|fit|meet the limits) (?:for|at|on) {subject}',
+        rf'(?:will|would|could|does) {subject} (?:at|with) {value} (?:work|fit|meet the limits)',
+        rf'(?:check|compare|try) {subject} (?:at|with) {value}',
+    ):
+        match = re.fullmatch(prompt + r'(?: instead)?(?:\? if not,? what would work)?', words)
+        if match:
+            ref, number, unit = match['ref'].upper(), match['number'], match['unit']
+            return ref, number, (unit or '').upper().replace('ΜF', 'UF')
+    return None
+
+
 def board_task(text):
     """Resolve complete local requests. A partial match can never dispatch engineering."""
     words = _board_words(text)

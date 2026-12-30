@@ -8,6 +8,20 @@ from experiments.native_editor_v1 import pcb_label_action as label
 
 
 class ReferenceAction(unittest.TestCase):
+    def test_value_questions_are_hypothetical_and_require_a_single_subject(self):
+        for prompt, trial in [
+            ('Could we use 0.068 µF for C10 instead?', ('C10', '0.068', 'UF')),
+            ('What if R2 were 390 Ω? If not, what would work?', ('R2', '390', 'Ω')),
+            ('Check R3 at 1.8 kohms', ('R3', '1.8', 'KOHMS')),
+            ('Would 330 work for R1?', ('R1', '330', '')),
+        ]:
+            self.assertEqual(action.component_trial(prompt), trial)
+            self.assertIsNone(action.board_task(prompt))
+        for prompt in ('Would 1 mΩ work for R1?', 'What if R1 is 2 MΩ?', 'Do not try R1 at 12 ohm',
+                       'Set R2 to 330 ohm', 'Try R1 at 10 ohm and R2 at 20 ohm',
+                       'What if R1 were 330 ohms? Also apply it', 'Check C2 at 20 nf under 2V'):
+            self.assertIsNone(action.component_trial(prompt))
+
     def setUp(self):
         self.parent = 'a05af751-8972-459b-8f91-a62fbe0bfbf6'
         self.field = '794b11f3-f65a-4c8b-8c5d-bf081b22d730'

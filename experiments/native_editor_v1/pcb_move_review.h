@@ -2278,6 +2278,7 @@ public:
     {
         if( m_boardAction ) m_thread->RemoveAction( m_turn, *m_boardAction );
         m_boardAction.reset();
+        m_trialPad.reset();
         m_boardAdvice = nullptr;
     }
 
@@ -2878,6 +2879,7 @@ private:
                     ShowEntryNotice( wxS( "Send or clear your draft before starting another review." ) );
                     return;
                 }
+                const bool locateTrial = action == CONVERSATION_VIEW::SELECT_TRIAL_PAD;
                 bool current = false;
                 try
                 {
@@ -2885,16 +2887,30 @@ private:
                     std::string handoff;
                     current = now && now->refusal.empty() && !m_boardAdvice.is_null()
                               && AssistantRecord( *now, &handoff ).at( "identity" ) == m_boardAdvice
-                              && handoff == m_turnFootprintInput && HasReviewSource( action, m_boardAdvice, handoff );
+                              && handoff == m_turnFootprintInput
+                              && ( locateTrial ? m_trialPad.has_value() && m_findPad && m_routeApply && !m_netReader
+                                                 && !m_projectFootprints && m_thread->HasAction( id, action )
+                                               : HasReviewSource( action, m_boardAdvice, handoff ) );
                 }
                 catch( const std::exception& ) {}
                 if( !current )
                 {
                     ClearBoardAdvice();
-                    ShowEntryNotice( wxS( "The PCB, selection or schematic handoff changed. Ask “What’s next?” again." ) );
+                    ShowEntryNotice( locateTrial ? wxS( "The design or selection changed. Ask for the comparison again." )
+                                                 : wxS( "The PCB, selection or schematic handoff changed. Ask “What’s next?” again." ) );
                     return;
                 }
-                if( action == CONVERSATION_VIEW::ROUTE_OPTIONS && m_finish && m_finish->IsEnabled() )
+                if( locateTrial )
+                {
+                    const auto pad = *m_trialPad;
+                    ClearBoardAdvice();
+                    std::string selected;
+                    auto error = m_findPad( wxString::FromUTF8( pad.reference ), wxS( "1" ), pad.uuid, selected );
+                    if( !error.empty() ) ShowEntryNotice( error );
+                    else if( selected != pad.uuid ) ShowEntryNotice( wxS( "Check the part and compare again." ) );
+                    else ShowEntryNotice( pad.Label() + wxS( " selected. The comparison did not change the design." ) );
+                }
+                else if( action == CONVERSATION_VIEW::ROUTE_OPTIONS && m_finish && m_finish->IsEnabled() )
                     ChooseRouteScope();
                 else if( action == CONVERSATION_VIEW::REVIEW_OUTPUTS )
                     ReviewFabrication();
@@ -6797,10 +6813,30 @@ private:
                 throw std::runtime_error( "unverified PCB decision" );
             CONVERSATION_VIEW::ACTION_MASK actions = CONVERSATION_VIEW::REVISE;
             ClearBoardAdvice();
+            wxString findings = m_intentDetails;
             if( localIdentity && m_previous.is_null() && !m_projectFootprints )
             {
                 const auto option = ReviewShortcut( step, *localIdentity );
-                if( option && HasReviewSource( *option, *localIdentity, m_turnFootprintInput )
+                if( params.contains( "trial_pad" ) )
+                {
+                    const auto& row = params.at( "trial_pad" );
+                    SUPPLY_PAD pad{ row.at( "reference" ).get<std::string>(), row.at( "number" ).get<std::string>(),
+                                    row.at( "uuid" ).get<std::string>() };
+                    const auto detail = params.at( "comparison" ).get<std::string>();
+                    if( status != "answered" || params.size() != 2 || row.size() != 3 || step.size() != 4
+                        || !CanonicalPcbId( pad.uuid ) || pad.number != "1" || detail.empty() || detail.size() > 4096
+                        || !std::regex_match( pad.reference, std::regex( "[RC][1-9][0-9]{0,5}" ) ) )
+                        throw std::runtime_error( "invalid component comparison" );
+                    findings = wxString::FromUTF8( detail );
+                    if( m_findPad && m_routeApply && !m_netReader )
+                    {
+                        m_trialPad = pad;
+                        m_boardAdvice = *localIdentity;
+                        m_boardAction = CONVERSATION_VIEW::SELECT_TRIAL_PAD;
+                        actions |= *m_boardAction;
+                    }
+                }
+                else if( option && HasReviewSource( *option, *localIdentity, m_turnFootprintInput )
                     && ( ( *option == CONVERSATION_VIEW::ROUTE_OPTIONS && m_finish )
                        || ( *option == CONVERSATION_VIEW::REVIEW_OUTPUTS && m_pcbLabel )
                        || ( ( *option == CONVERSATION_VIEW::PLACE_OPTIONS || *option == CONVERSATION_VIEW::REVIEW_LINKS )
@@ -6811,9 +6847,13 @@ private:
                     actions |= *option;
                 }
             }
-            m_thread->Reply( m_turn, status == "answered" ? wxS( "Current PCB" ) : status == "unsupported"
-                    ? wxS( "Outside current support" ) : wxS( "One detail needed" ), message, m_intentDetails,
+            m_thread->Reply( m_turn, m_trialPad ? wxS( "What if · saved limits" ) :
+                    status == "answered" ? wxS( "Current PCB" ) : status == "unsupported"
+                    ? wxS( "Outside current support" ) : wxS( "One detail needed" ), message, findings,
                     actions );
+            if( m_trialPad )
+                m_thread->SetFindingTarget( m_turn, wxString::FromUTF8( m_trialPad->reference ),
+                                            CONVERSATION_VIEW::SELECT_TRIAL_PAD );
             UpdateComposer();
             return;
         }
@@ -7769,6 +7809,7 @@ private:
     std::function<void()> m_save;
     std::string         m_command, m_sheetQuestion, m_lastPart, m_lastLoad;
     std::optional<CONVERSATION_VIEW::ACTION> m_boardAction;
+    std::optional<SUPPLY_PAD> m_trialPad;
     std::string         m_turnFootprintInput;
     nlohmann::json      m_lastSheet = nullptr, m_boardAdvice = nullptr;
     wxString            m_context, m_displayRequest, m_target, m_progress, m_details;

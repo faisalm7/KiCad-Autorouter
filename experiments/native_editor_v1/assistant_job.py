@@ -970,19 +970,27 @@ def _run(job, config, document, lane, worker_python, *, stock_cli):
                         metrics=dict(request_count=0, cost_nano_usd=0, transport='local')))
         if 'allow_interpretation' in request:
             message = request['message']
-            if native_action.written_limits_question(message):
+            trial = native_action.component_trial(message)
+            if trial or native_action.written_limits_question(message):
                 if phase != 'prepare' or config['editor'] != 'pcbnew' or project_outputs or net_reader or stock_cli is None:
                     raise native_action.SelectionRefusal('Open a PCB with a saved flat schematic and stock libraries. '
                                                         'This check runs locally in the installed editor.')
-                from . import fabrication
+                from . import fabrication, filtered_sheet
                 with resources.review_lane(job, lane, lambda: resources.measure(job)):
                     try:
-                        note = fabrication.inspect_limits(job, saved_inputs(), document.name, captured, tree,
-                                                         stock_cli, current, evidence_pins)
+                        checked = fabrication.inspect_limits(job, saved_inputs(), document.name, captured, tree,
+                                                            stock_cli, current, evidence_pins, trial=trial)
+                        step = checked if trial else dict(status='answered', summary=checked, parameters={}, command=None)
+                    except filtered_sheet.TrialClarification as error:
+                        current()
+                        step = dict(status='clarification', summary=str(error), parameters={}, command=None)
                     except ValueError as error:
                         current()
-                        raise native_action.SelectionRefusal(str(error)) from error
-                step = dict(status='answered', summary=note, parameters={}, command=None)
+                        if isinstance(error, native_action.SelectionRefusal):
+                            raise
+                        raise native_action.SelectionRefusal(
+                            'Saved limits unverified. Check notes, component values, tolerances and '
+                            'pin links between this PCB and its saved schematic.') from error
                 return publish(dict(result, provider='local', board_step=step,
                                     metrics=dict(request_count=0, cost_nano_usd=0, transport='local')))
             if minimum is not None:

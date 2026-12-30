@@ -240,6 +240,44 @@ class FilterSheet(unittest.TestCase):
                     pad.append(['pinfunction', '"'+fn+'"'])
         return sx.dump(tree)
 
+    def test_trial_compares_one_leg_then_restarts_repair_from_the_drawing(self):
+        from tests.test_native_resistive_pad import REQUIREMENTS
+        from unittest.mock import patch
+        files, choice, _ = self.sheet.propose(self.doc,self.template,self.support,REQUIREMENTS,(),(),topology='T')
+        raw = files[self.doc.name].replace('±0.5 dB'.encode(),'±0.3 dB'.encode())
+        _, text, parts = self.passive_board('R1','300R',source=raw,design=choice)
+        board = self.populated_board(text,parts).encode()
+        def ask(*trial):
+            return self.sheet.written_limits(raw,self.doc,board,parts,self.support,trial=trial)
+        rejected = ask('R2','390','OHMS')
+        self.assertEqual(rejected.current_misses, ('insertion loss',))
+        self.assertIn('port resistance', rejected.trial_misses)
+        self.assertEqual(rejected.alternative,(('R1',330),))
+        self.assertIn('Nominal loss',rejected.details)
+        with patch.object(self.sheet.pad,'repair',side_effect=AssertionError):
+            accepted = ask('R1','0.33','KΩ')
+        self.assertFalse(accepted.trial_misses)
+        self.assertFalse(accepted.alternative)
+        self.assertNotEqual(rejected.pad_uuid,accepted.pad_uuid)
+        self.assertEqual(parts['R1']['value'],'300R')
+
+    def test_divider_trial_preserves_pins_and_requires_unambiguous_quantity(self):
+        from unittest.mock import patch
+        _, text, parts = self.passive_board()
+        board = self.populated_board(text.replace('100nF',parts['C1']['value']),parts)
+        def ask(*trial, layout=board):
+            return self.sheet.written_limits(self.raw,self.doc,layout.encode(),parts,self.support,trial=trial)
+        with patch.object(design,'substitution',side_effect=AssertionError):
+            result = ask('C1','0.1','UF')
+        self.assertFalse(result.current_misses)
+        self.assertEqual(result.trial_misses, ('pole frequency',))
+        self.assertIn('Keep the existing C1',result.summary)
+        for trial in [('C1','1','OHM'),('C1','4.5','NF'),('R1','33',''),('C8','22','NF')]:
+            with self.assertRaises(self.sheet.TrialClarification):
+                ask(*trial)
+        with self.assertRaisesRegex(ValueError,'limits unverified'):
+            ask('C1','12','NF',layout=board.replace('/FILTERED','/OTHER'))
+
     def test_attenuator_repair_requires_checked_ports_and_an_explicit_marking(self):
         import json
         from autorouter import sexpr as sx

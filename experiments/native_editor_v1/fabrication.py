@@ -867,7 +867,7 @@ def inspect_connections(job, inputs, board_name, captured, cli, current, evidenc
     return note, matched
 
 
-def inspect_limits(job, inputs, board_name, captured, board, cli, current, evidence_pins):
+def inspect_limits(job, inputs, board_name, captured, board, cli, current, evidence_pins, *, trial=None):
     """One local question. Read, verify, calculate and only then look for a correction."""
     from . import filtered_sheet
     sheet = Path(board_name).with_suffix('.kicad_sch')
@@ -879,12 +879,19 @@ def inspect_limits(job, inputs, board_name, captured, board, cli, current, evide
                                           output_board=captured, evidence_pins=evidence_pins)
     counts, finding = schematic.describe_erc(erc)
     if counts['error'] or counts['exclusion']:
-        raise native_action.SelectionRefusal(f"{finding['summary']}. Review the schematic findings before checking limits.")
-    review = filtered_sheet.written_limits(raw, sheet, board, parts, cli.parents[1]/'SharedSupport')
+        reason = finding['summary'].replace(' · ', ', ')
+        raise native_action.SelectionRefusal(f"{reason}. Review the schematic findings before checking limits.")
+    review = filtered_sheet.written_limits(raw, sheet, board, parts, cli.parents[1]/'SharedSupport', trial=trial)
     if review is None:
         raise native_action.SelectionRefusal('I can check written targets on a resistive attenuator or filtered '
                                             'divider sheet. I found no supported brief in this saved schematic.')
     current()
+    if trial is not None:
+        return dict(status='answered', command=None,
+                    parameters=dict(trial_pad=dict(reference=review.reference, number='1', uuid=review.pad_uuid),
+                                    comparison=review.details),
+                    summary=(review.summary + '\nIdeal circuit at saved tolerances. ' + finding['summary']
+                             + '.\nCheck real parts and copper separately. No changes made.'))
     return (review.summary() + '\nSaved schematic and PCB terminals match. ' + finding['summary']
             + '.\nCopper effects and part ratings need separate checks. No changes made.')
 

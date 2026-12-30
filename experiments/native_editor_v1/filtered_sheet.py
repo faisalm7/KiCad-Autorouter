@@ -364,15 +364,15 @@ class LimitsReview:
         return f'{verdict} in the ideal circuit.\n{self.measurement}' + ('\n'+self.advice if self.advice else '')
 
 
+def _pad_ranges(result):
+    lo, hi = result.loss_db
+    return (f'{pad.bound(Fraction(lo), False)}–{pad.bound(Fraction(hi))} dB · '
+            f'port error ≤ {pad.bound(max(result.port_error)*100)}% · '
+            f'≤ {pad.bound(max(result.power_uw)/1000)} mW each')
+
+
 def _pad_limits(notes, items, parts, physical, libraries):
     b, refs, trial = pad_observation(notes, items, parts, physical, libraries)
-
-    def measured(result):
-        lo, hi = result.loss_db
-        return (f'{pad.bound(Fraction(lo), False)}–{pad.bound(Fraction(hi))} dB · '
-                f'port error ≤ {pad.bound(max(result.port_error)*100)}% · '
-                f'≤ {pad.bound(max(result.power_uw)/1000)} mW each')
-
     target = (f'{trial.circuit} · {b.loss_cdb/100:g} ±{b.spread_cdb/100:g} dB at {b.ohm} Ω · '
               f'{b.match_ppm/10000:g}% port limit · {b.limit_uw/1000:g} mW each\n'
               f'Nominal {pad.nominal_loss(b, trial):.3f} dB. With ±{b.resistor_ppm/10000:g}% resistors')
@@ -382,7 +382,7 @@ def _pad_limits(notes, items, parts, physical, libraries):
     if repair:
         changes = ', '.join(f'{ref} from {v} to {new} Ω'
                             for ref, v, new in zip(refs, trial.ohms, repair.ohms) if v != new)
-        advice = f'Review {changes} on the schematic. Same wiring, {measured(repair)}.'
+        advice = f'Review {changes} on the schematic. Same wiring, {_pad_ranges(repair)}.'
         changed = [(ref, str(new)+'R') for ref, a, new in zip(refs, trial.ohms, repair.ohms) if a != new]
         if len(changed) == 1:
             ref, value = changed[0]
@@ -394,7 +394,7 @@ def _pad_limits(notes, items, parts, physical, libraries):
     elif trial.missed:
         advice = 'No fit from one E24 substitution or nearby symmetric sets. Review the network on the schematic.'
     details = '\n'.join([current, *(text for _, text in pad.notes(b, trial.circuit)[2:])])
-    return LimitsReview(trial.missed, target + ' · ' + measured(trial), advice, details)
+    return LimitsReview(trial.missed, target + ' · ' + _pad_ranges(trial), advice, details)
 
 
 def _divider_limits(notes, items, parts, physical, libraries):
@@ -418,6 +418,106 @@ def _divider_limits(notes, items, parts, physical, libraries):
     current = f'{refs[0]} {values[0]} Ω in series, {refs[1]} {values[1]} Ω and {refs[2]} {values[2]} nF to return.'
     return LimitsReview(tuple(missed), measured, advice,
                         '\n'.join([current, *(text for _, text in operating_notes(b)[1:])]))
+
+
+class TrialClarification(ValueError):
+    """Ask for a single missing detail. Never represent it as a completed analysis."""
+
+
+@dataclass(frozen=True)
+class PartComparison:
+    reference: str
+    pad_uuid: str
+    current_misses: tuple[str, ...]
+    trial_misses: tuple[str, ...]
+    alternative: tuple[tuple[str, int], ...]
+    summary: str
+    details: str
+
+
+def _compare_part(question, board, notes, items, parts, physical, libraries):
+    """Choose tools from the verified circuit, then branch on the two checked outcomes."""
+    from . import component_review as reader
+    ref, number, unit = question
+    attenuator = any(line.startswith(pad.TITLE) for line in notes)
+    if attenuator:
+        b, refs, baseline = pad_observation(notes, items, parts, physical, libraries)
+        values = baseline.ohms
+        limits = (f'Loss {b.loss_cdb/100:g} ±{b.spread_cdb/100:g} dB at {b.ohm} Ω · '
+                  f'port error ≤ {b.match_ppm/10000:g}% · ≤ {b.limit_uw/1000:g} mW each')
+    else:
+        b = _operating_brief(notes)
+        refs, values, baseline = evaluate_limits(b, parts, physical, libraries, items)
+        limits = (f'Gain {b.gain_min_permille/1000:g}–{b.gain_max_permille/1000:g} · '
+                  f'pole {b.pole_min_hz}–{b.pole_max_hz} Hz · draw ≤ {b.draw_max_ua} µA')
+    if ref not in refs:
+        raise TrialClarification('Which component should I compare? Choose ' + ', '.join(refs) + '.')
+    index = refs.index(ref)
+    kind = 'R' if attenuator or index < 2 else 'C'
+    if physical[ref]['lib_id'] != 'Device:'+kind:
+        raise ValueError()
+    units = ('Ω', 'Ω', 'Ω' if attenuator else 'nF')
+    try:
+        mark = reader._trial_value(question, kind)
+        value = reader._ohms(mark) if kind == 'R' else reader.picofarads(mark)/1000
+        if value.denominator != 1 or not 1 <= value <= 10**7:
+            raise ValueError()
+    except ValueError as error:
+        raise TrialClarification(f'What value should I check for {ref}? Use whole {units[index]} '
+                                 'from 1 to 10000000 and include the unit.') from error
+    fp, = (obj for obj in sx.children(board, 'footprint')
+           if indicator.fields._properties(obj)['Reference'] == ref)
+    pin, = (obj for obj in sx.children(fp, 'pad') if sx.unquote(obj[1]) == '1')
+    uuid = transfer.single(pin, 'uuid')
+    require(uuid and sum(transfer.single(p, 'uuid') == uuid for obj in sx.children(board, 'footprint')
+                         for p in sx.children(obj, 'pad')) == 1, 'Check pad identities.')
+
+    def assess(row):
+        return (pad.evaluate(b, baseline.circuit, row) if attenuator
+                else filtered_divider.assess(b, *row))
+
+    def metrics(result):
+        if attenuator:
+            return result.missed, _pad_ranges(result), f'Nominal loss {pad.nominal_loss(b, result):.3f} dB.'
+        gain, pole, draw, missed = result
+        bound = filtered_divider.bound
+        return tuple(missed), (f'Gain {bound(gain[0], False)}–{bound(gain[1])} · '
+                               f'pole {bound(pole[0], False)}–{bound(pole[1])} Hz · ≤ {bound(draw)} µA'), ''
+
+    proposed = list(values)
+    proposed[index] = int(value)
+    old, before, nominal = metrics(baseline)
+    new, after, expected = metrics(assess(proposed))
+    detail = ['Saved operating requirements', *notes, 'Current values',
+              ', '.join(f'{r} {x} {u}' for r, x, u in zip(refs, values, units)),
+              nominal, before, f'Checking only {ref} at {int(value)} {units[index]}', expected, after]
+    verdict = 'Misses ' + ', '.join(new) if new else 'Within limits'
+    state = 'misses ' + ', '.join(old) if old else 'within limits'
+    lines = [f'{ref} · {int(value)} {units[index]} · {verdict}', after, limits,
+             f'Now {values[index]} {units[index]} · {state}']
+    changes = ()
+    if not new:
+        lines.append('Already fitted.' if tuple(proposed) == tuple(values) else 'Review this value on the schematic first.')
+    elif not old:
+        lines.append(f'Keep the existing {ref} to meet all written limits.')
+    else:
+        # The hypothetical edit never becomes part of the search's starting state.
+        option = pad.repair(b, baseline) if attenuator else filtered_divider.substitution(b, values)
+        if option:
+            corrected = list(values)
+            if attenuator:
+                corrected[:] = option.ohms
+            else:
+                corrected[option[0]] = option[1]
+            failed, bounds, typical = metrics(assess(corrected))
+            require(not failed, 'The alternative did not verify.')
+            changes = tuple((r, y) for r, x, y in zip(refs, values, corrected) if x != y)
+            alternative = ', '.join(f'{r} {y} {units[refs.index(r)]}' for r, y in changes)
+            lines.append('Instead, from the current design · ' + alternative + ' fits.')
+            detail.extend(['Alternative · '+alternative, typical, bounds])
+        else:
+            lines.append('No fit in the checked series. Review the network on the schematic.')
+    return PartComparison(ref, uuid, old, new, changes, '\n'.join(lines), '\n'.join(filter(None, detail)))
 
 
 _BRIEF_MARKERS = ('Resistive attenuator  /', 'Input divider and low-pass filter',
@@ -508,7 +608,7 @@ def _model_dependencies(board, support):
     return pins if seen == len(sx.children(board, 'footprint')) else {}
 
 
-def written_limits(raw, sheet, board, parts, support):
+def written_limits(raw, sheet, board, parts, support, *, trial=None):
     """Match a saved brief to fresh KiCad terminals and the captured board. No edits or inference."""
     # Cheap negative path for arbitrary projects. Only distinctive brief
     # markers on the sheet can identify a supported set of design targets.
@@ -522,8 +622,12 @@ def written_limits(raw, sheet, board, parts, support):
         if isinstance(board, bytes):
             board = indicator.fields._tree(board, 'open PCB', 'kicad_pcb')
         items, physical, libraries = _verified_parts(raw, sheet, tree, board, parts, support)
+        if trial is not None:
+            return _compare_part(trial, board, notes, items, parts, physical, libraries)
         calculate = _pad_limits if any(n.startswith(pad.TITLE) for n in notes) else _divider_limits
         return calculate(notes, items, parts, physical, libraries)
+    except TrialClarification:
+        raise
     except (ValueError, OSError, KeyError, IndexError, TypeError, AttributeError, ArithmeticError) as error:
         raise ValueError('Saved limits unverified. Check the complete operating notes, component values, '
                          'tolerances and terminal links in the schematic and PCB.') from error
