@@ -276,6 +276,7 @@ def read_parts(folder, project_files, board_name, cli, current, *, source_erc=No
     sheet = Path(board_name).with_suffix('.kicad_sch')
     raw = project_files[sheet.name]
     package_read = None
+    flagged_output = False
     if for_layout:
         if (source_erc is None or inspect_pad or output_board is not None or fabrication_footprints is not None):
             raise ValueError('Board review requires a new electrical check on the saved sheet.')
@@ -286,8 +287,14 @@ def read_parts(folder, project_files, board_name, cli, current, *, source_erc=No
     elif output_board is not None and fabrication_footprints is None:
         if source_erc is None:
             raise ValueError('Outputs requires a current electrical check.')
-        package_read = _output_packages(raw, sheet)
-    instances, parts, power = package_read or (layout_parts if for_layout else sheet_parts)(raw, sheet)
+        flagged_output = has_power_flags(raw)
+        if flagged_output:
+            if evidence_pins is None:
+                raise ValueError('Check the installed KiCad power library before exporting this board.')
+        else:
+            package_read = _output_packages(raw, sheet)
+    inventory = layout_parts if for_layout or flagged_output else sheet_parts
+    instances, parts, power = package_read or inventory(raw, sheet)
     tools = sch.signed_tools(cli)
     library_pins = indicator._inspection_power_pins(cli, power)
     if evidence_pins is not None:
@@ -314,6 +321,8 @@ def read_parts(folder, project_files, board_name, cli, current, *, source_erc=No
             source_erc.update(erc)
         if package_read is not None and output_board is not None:
             _check_output_packages(fields._tree(output_board, 'output board', 'kicad_pcb'), result)
+        if flagged_output:
+            check_flagged_layout(fields._tree(output_board, 'output board', 'kicad_pcb'), raw, result)
         return result
 
     result = sch._native(folder, project_files, raw, None, check, cli=cli, installed_profile=True,

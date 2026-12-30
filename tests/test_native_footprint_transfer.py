@@ -333,6 +333,24 @@ class FirstBoardLabels(unittest.TestCase):
 
 
 class Transfer(unittest.TestCase):
+    def test_flagged_outputs_need_power_evidence_erc_and_a_complete_stock_sheet(self):
+        # A matching flag name alone never admits a physical project.
+        raw = b'(kicad_sch (symbol (lib_id "power:PWR_FLAG")))'
+        files = {'Board.kicad_sch':raw}
+        def checked(**kwargs):
+            return transfer.read_parts(Path('unused'),files,'Board.kicad_pcb',None,lambda: True,
+                                       output_board=BOARD.encode(),**kwargs)
+        self.assertTrue(transfer.has_power_flags(raw))
+        self.assertFalse(transfer.has_power_flags(b'(kicad_sch (text "power:PWR_FLAG"))'))
+        with self.assertRaisesRegex(ValueError,'electrical check'):
+            checked(evidence_pins={})
+        with self.assertRaisesRegex(ValueError,'power library'):
+            checked(source_erc={})
+        with self.assertRaises(ValueError):
+            checked(source_erc={}, evidence_pins={})
+        with self.assertRaisesRegex(ValueError,'Board review'):
+            checked(source_erc={}, evidence_pins={}, for_layout=True)
+
     def test_flagged_layout_preserves_assembly_exclusions_sheet_and_pin_function(self):
         board = sexpr.parse(BOARD)
         fp = sexpr.one(board,'footprint')

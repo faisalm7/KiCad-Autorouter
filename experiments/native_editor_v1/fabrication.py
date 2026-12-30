@@ -1342,6 +1342,12 @@ def review(job, support, board_name, captured, raw, request, cli, current, *, sa
         if (type(context['saved_sha256']) is not dict or context['saved_sha256'].get(root_sheet.name) != pcb._digest(sheet_bytes)
                 or provenance.read_bytes(root_sheet, MEMBER_LIMIT) != sheet_bytes):
             raise ValueError('The saved schematic changed before file review. Choose Outputs again.')
+        flagged = footprint_transfer.has_power_flags(sheet_bytes)
+        if flagged:
+            if not power_verified or evidence is None or job/'schematic/source-netlist.net' not in evidence:
+                raise ValueError('The power flag or connection evidence is missing. Check the installed libraries and review again.')
+            observations.append('Power flags\nPWR_FLAG marks a driven net for the electrical rules checker. '
+                                'It has no physical footprint or BOM row. Check the real source, load and return path separately.')
         if counts['error'] or counts['exclusion']:
             targets = _power_pin_targets(erc, counts, root_sheet.name, sheet_bytes)
             document = Path(context['document'])
@@ -1372,6 +1378,9 @@ def review(job, support, board_name, captured, raw, request, cli, current, *, sa
             raise ValueError('A referenced KiCad library changed during plotting. Review again.')
         if provenance.read_bytes(report, MEMBER_LIMIT) != drc or provenance.read_bytes(erc_path, MEMBER_LIMIT) != erc_bytes:
             raise ValueError('A KiCad validation report changed after plotting. Review again.')
+        if flagged and any(provenance.file_digest(path, limit)[0] != pin
+                           for path, (limit, pin) in evidence.items()):
+            raise ValueError('The verified schematic or its libraries changed while creating files. Choose Outputs again.')
         diagnostics = dict(outputs=inventory, board_sha256=pcb._digest(captured), saved_sha256=context['saved_sha256'],
                            tools=native['tool_sha256'], drc_sha256=pcb._digest(drc), erc_sha256=pcb._digest(erc_bytes),
                            output_sha256={k: pcb._digest(v) for k, v in plotted.items()})
