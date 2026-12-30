@@ -252,6 +252,7 @@ class FilterSheet(unittest.TestCase):
         rejected = ask('R2','390','OHMS')
         self.assertEqual(rejected.current_misses, ('insertion loss',))
         self.assertIn('port resistance', rejected.trial_misses)
+        self.assertIn('4.652% nominal to 5.514%', rejected.summary)
         self.assertEqual(rejected.alternative,(('R1',330),))
         self.assertIn('Nominal loss',rejected.details)
         with patch.object(self.sheet.pad,'repair',side_effect=AssertionError):
@@ -260,6 +261,34 @@ class FilterSheet(unittest.TestCase):
         self.assertFalse(accepted.alternative)
         self.assertNotEqual(rejected.pad_uuid,accepted.pad_uuid)
         self.assertEqual(parts['R1']['value'],'300R')
+
+    def test_trial_resolves_a_pad_not_every_part_on_its_net(self):
+        from autorouter import sexpr as sx
+        from experiments.native_editor_v1 import fabrication
+        from tests.test_native_pcb_route_worker import uid
+        _, text, parts = self.passive_board()
+        layout = sx.parse(self.populated_board(text.replace('100nF',parts['C1']['value']),parts))
+        pads = {}
+        for i, fp in enumerate(sx.children(layout,'footprint')):
+            if not sx.one(fp,'uuid'):
+                fp.extend([['uuid','"'+uid(100+i)+'"'], ['sheetfile','"'+self.doc.name+'"'], ['sheetname','"/"']])
+            pads[self.sheet.indicator.fields._properties(fp)['Reference']] = next(
+                p for p in sx.children(fp,'pad') if sx.unquote(p[1]) == '1')
+        trial = (None, '100', 'NF')
+        def inspect(ref, override=None):
+            p = pads[ref]
+            target = self.sheet.transfer.single(p,'uuid')
+            net = override or sx.unquote(sx.one(p,'net')[-1])
+            return fabrication._trial_subject(layout,parts,trial,(target,net))
+        self.assertEqual(inspect('C1'),('C1','100','NF'))
+        self.assertEqual(sx.one(pads['C1'],'net'),sx.one(pads['R2'],'net'))
+        self.assertEqual(inspect('R2')[0],'R2')
+        for key, other in [('J2',None),('C1','/INPUT')]:
+            with self.assertRaises(self.sheet.TrialClarification):
+                inspect(key,other)
+        sx.one(pads['R1'],'uuid')[1] = sx.one(pads['C1'],'uuid')[1]
+        with self.assertRaises(self.sheet.TrialClarification):
+            inspect('C1')
 
     def test_divider_trial_preserves_pins_and_requires_unambiguous_quantity(self):
         from unittest.mock import patch

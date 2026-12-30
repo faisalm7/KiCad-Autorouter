@@ -162,6 +162,20 @@ BOOST_AUTO_TEST_CASE( AddressLookupRequiresUniqueFootprintAndPhysicalPad )
     BOOST_CHECK( !SnapshotPad( collision, "R1", "1", error ) && !error.empty() );
     BOOST_CHECK( !SnapshotPad( collision, "R2", "1", error ) && !error.empty() );
     BOOST_CHECK( !SnapshotPad( collision, "R2", "1", error, {}, PAD_SCAN::STANDARD ) && !error.empty() );
+    BOARD inspected;
+    PAD& measured = AddReadbackPad( inspected, "R22" );
+    const auto destination = measured.m_Uuid.AsStdString();
+    BOOST_REQUIRE( PadLookupAllowed( false, "R22", "1", destination ) );
+    BOOST_CHECK( PadLookupAllowed( false, "C8", "1", destination ) );
+    BOOST_CHECK( !PadLookupAllowed( false, "J8", "1", destination ) );
+    BOOST_CHECK( !PadLookupAllowed( false, "C8", "2", destination ) );
+    BOOST_CHECK( !PadLookupAllowed( false, "C8", "1", "stale" ) );
+    BOOST_CHECK( PadLookupAllowed( false, "J8", "A06", {} ) );
+    BOOST_CHECK( PadLookupAllowed( true, "J8", "A06", destination ) );
+    BOOST_CHECK( SnapshotPad( inspected, "R22", "1", error, destination, PAD_SCAN::STANDARD ) == &measured );
+    BOOST_CHECK( !SnapshotPad( inspected, "R22", "1", error, pad.m_Uuid.AsStdString(), PAD_SCAN::STANDARD )
+                 && error.Contains( "identity changed" ) );
+    BOOST_CHECK( !SnapshotPad( collision, "R2", "1", error, first.m_Uuid.AsStdString(), PAD_SCAN::STANDARD ) );
 }
 
 BOOST_AUTO_TEST_CASE( ReadOnlyPadSelectionFollowsAttachedOwnerAfterFootprintUndoImage )

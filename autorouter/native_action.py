@@ -226,19 +226,26 @@ def written_limits_question(text):
 def component_trial(text):
     """A single hypothetical value. Leave unit conversion and subject resolution to the circuit reader."""
     words = _board_words(text)
-    subject = r'(?P<ref>[rc][1-9][0-9]{0,5})'
+    subject = r'(?P<ref>[rc][1-9][0-9]{0,5}|this(?: part)?|the selected (?:part|component))'
     # Never case-fold a mega/milli distinction into a supported value.
-    value = r'(?P<number>[0-9]{1,9}(?:\.[0-9]{1,6})?) ?(?P<unit>k?(?:ω|ohms?)|[nuμ]f)?'
+    value = r'(?P<number>(?:[0-9]{1,9}(?:\.[0-9]{1,6})?|\.[0-9]{1,6})) ?(?P<unit>k?(?:ω|ohms?)|[nuμ]f)?'
     for prompt in (
-        rf'what if (?:we (?:use|try) )?{subject} (?:were|was|is|at|with) {value}',
+        rf'what if {subject} (?:were|was|is|at|with) {value}',
+        rf'what if we (?:use|try) {value} (?:for|at|on) {subject}',
+        rf'(?:what about|how about|try) {value} (?:for|at|on) {subject}',
         rf'(?:could|can|should) (?:we|i) (?:use|try) {value} (?:for|at|on) {subject}',
         rf'(?:will|would|could|does) {value} (?:work|fit|meet the limits) (?:for|at|on) {subject}',
         rf'(?:will|would|could|does) {subject} (?:at|with) {value} (?:work|fit|meet the limits)',
         rf'(?:check|compare|try) {subject} (?:at|with) {value}',
+        rf'(?:will|would|could|does) {value} (?:work|fit) (?P<ref>here)',
+        rf'(?:how about|what about|could (?:we|i) use) {value} (?P<ref>here)',
     ):
         match = re.fullmatch(prompt + r'(?: instead)?(?:\? if not,? what would work)?', words)
         if match:
-            ref, number, unit = match['ref'].upper(), match['number'], match['unit']
+            ref = match['ref'].upper() if match['ref'][0] in 'rc' else None
+            number, unit = match['number'], match['unit']
+            if number.startswith('.'):
+                number = '0' + number
             return ref, number, (unit or '').upper().replace('ΜF', 'UF')
     return None
 

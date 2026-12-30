@@ -487,14 +487,25 @@ def _compare_part(question, board, notes, items, parts, physical, libraries):
     proposed = list(values)
     proposed[index] = int(value)
     old, before, nominal = metrics(baseline)
-    new, after, expected = metrics(assess(proposed))
+    candidate = assess(proposed)
+    new, after, expected = metrics(candidate)
     detail = ['Saved operating requirements', *notes, 'Current values',
               ', '.join(f'{r} {x} {u}' for r, x, u in zip(refs, values, units)),
               nominal, before, f'Checking only {ref} at {int(value)} {units[index]}', expected, after]
     verdict = 'Misses ' + ', '.join(new) if new else 'Within limits'
     state = 'misses ' + ', '.join(old) if old else 'within limits'
-    lines = [f'{ref} · {int(value)} {units[index]} · {verdict}', after, limits,
-             f'Now {values[index]} {units[index]} · {state}']
+    lines = [f'{ref} at {int(value)} {units[index]} · {verdict}']
+    if attenuator and 'port resistance' in new:
+        z = Fraction(b.ohm)
+        _, inp, out, _ = pad._point(candidate.circuit, tuple(map(Fraction, candidate.ohms)), z, Fraction(b.peak_mv))
+        typical = max(abs(inp/z-1), abs(out/z-1))
+        if typical*10**6 <= b.match_ppm:
+            lines.append(f'Port error rises from {pad.bound(typical*100)}% nominal to '
+                         f'{pad.bound(max(candidate.port_error)*100)}% at tolerance extremes. '
+                         f'Limit {b.match_ppm/10000:g}%.')
+    if len(lines) == 1:
+        lines.extend([after, 'Limits · ' + limits])
+    lines.append(f'Now · {values[index]} {units[index]} · {state}')
     changes = ()
     if not new:
         lines.append('Already fitted.' if tuple(proposed) == tuple(values) else 'Review this value on the schematic first.')
@@ -513,7 +524,7 @@ def _compare_part(question, board, notes, items, parts, physical, libraries):
             require(not failed, 'The alternative did not verify.')
             changes = tuple((r, y) for r, x, y in zip(refs, values, corrected) if x != y)
             alternative = ', '.join(f'{r} {y} {units[refs.index(r)]}' for r, y in changes)
-            lines.append('Instead, from the current design · ' + alternative + ' fits.')
+            lines.append('From the original circuit, change only ' + alternative + ' to meet the limits.')
             detail.extend(['Alternative · '+alternative, typical, bounds])
         else:
             lines.append('No fit in the checked series. Review the network on the schematic.')

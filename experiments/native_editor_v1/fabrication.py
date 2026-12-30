@@ -867,13 +867,38 @@ def inspect_connections(job, inputs, board_name, captured, cli, current, evidenc
     return note, matched
 
 
-def inspect_limits(job, inputs, board_name, captured, board, cli, current, evidence_pins, *, trial=None):
+_PART_CHOICE = ('Which part? Select one resistor or capacitor pad on the PCB, '
+                'or name the part, for example “Check R2 at 330 ohms”.')
+
+
+def _trial_subject(board, parts, trial, pad_selection):
+    """A question about 'this part' needs a present, uniquely linked terminal."""
+    from .filtered_sheet import TrialClarification
+    if trial[0] is not None:
+        return trial
+    if pad_selection:
+        target, net = pad_selection
+        try:
+            link = footprint_transfer.compare_selected_pad(board, parts, target, net)
+        except ValueError:
+            pass
+        else:
+            if (link['pcb'] == link['schematic'] and link['pad_id'] == target
+                    and re.fullmatch(r'[RC][1-9][0-9]{0,5}', link['reference'])):
+                return link['reference'], trial[1], trial[2]
+    raise TrialClarification(_PART_CHOICE)
+
+
+def inspect_limits(job, inputs, board_name, captured, board, cli, current, evidence_pins, *,
+                   trial=None, pad_selection=None):
     """One local question. Read, verify, calculate and only then look for a correction."""
     from . import filtered_sheet
     sheet = Path(board_name).with_suffix('.kicad_sch')
     raw = inputs.get(sheet.name)
     if not raw:
         raise native_action.SelectionRefusal('Save the matching schematic beside this PCB, then check the brief again.')
+    if trial and trial[0] is None and not pad_selection:
+        raise filtered_sheet.TrialClarification(_PART_CHOICE)
     erc = {}
     parts = footprint_transfer.read_parts(job/'schematic', inputs, board_name, cli, current, source_erc=erc,
                                           output_board=captured, evidence_pins=evidence_pins)
@@ -881,6 +906,8 @@ def inspect_limits(job, inputs, board_name, captured, board, cli, current, evide
     if counts['error'] or counts['exclusion']:
         reason = finding['summary'].replace(' · ', ', ')
         raise native_action.SelectionRefusal(f"{reason}. Review the schematic findings before checking limits.")
+    if trial:
+        trial = _trial_subject(board, parts, trial, pad_selection)
     review = filtered_sheet.written_limits(raw, sheet, board, parts, cli.parents[1]/'SharedSupport', trial=trial)
     if review is None:
         raise native_action.SelectionRefusal('I can check written targets on a resistive attenuator or filtered '
@@ -890,8 +917,8 @@ def inspect_limits(job, inputs, board_name, captured, board, cli, current, evide
         return dict(status='answered', command=None,
                     parameters=dict(trial_pad=dict(reference=review.reference, number='1', uuid=review.pad_uuid),
                                     comparison=review.details),
-                    summary=(review.summary + '\nIdeal circuit at saved tolerances. ' + finding['summary']
-                             + '.\nCheck real parts and copper separately. No changes made.'))
+                    summary=(review.summary + '\nIdeal circuit only. Check parts and copper separately.\n'
+                             + finding['summary'] + '. No changes made.'))
     return (review.summary() + '\nSaved schematic and PCB terminals match. ' + finding['summary']
             + '.\nCopper effects and part ratings need separate checks. No changes made.')
 

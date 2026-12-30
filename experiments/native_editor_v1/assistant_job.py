@@ -976,10 +976,16 @@ def _run(job, config, document, lane, worker_python, *, stock_cli):
                     raise native_action.SelectionRefusal('Open a PCB with a saved flat schematic and stock libraries. '
                                                         'This check runs locally in the installed editor.')
                 from . import fabrication, filtered_sheet
+                pad_selection = None
+                if trial and trial[0] is None:
+                    identity = request['identity']
+                    if identity['operation'] in (native_intent.GAP, native_intent.NET_INFO):
+                        pad_selection = (identity['target'], identity['reference'])
                 with resources.review_lane(job, lane, lambda: resources.measure(job)):
                     try:
                         checked = fabrication.inspect_limits(job, saved_inputs(), document.name, captured, tree,
-                                                            stock_cli, current, evidence_pins, trial=trial)
+                                                            stock_cli, current, evidence_pins, trial=trial,
+                                                            pad_selection=pad_selection)
                         step = checked if trial else dict(status='answered', summary=checked, parameters={}, command=None)
                     except filtered_sheet.TrialClarification as error:
                         current()

@@ -14,12 +14,15 @@ class ReferenceAction(unittest.TestCase):
             ('What if R2 were 390 Ω? If not, what would work?', ('R2', '390', 'Ω')),
             ('Check R3 at 1.8 kohms', ('R3', '1.8', 'KOHMS')),
             ('Would 330 work for R1?', ('R1', '330', '')),
+            ('What about .39 kΩ here instead?', (None, '0.39', 'KΩ')),
+            ('Could I use 68 nF for this part?', (None, '68', 'NF')),
         ]:
             self.assertEqual(action.component_trial(prompt), trial)
             self.assertIsNone(action.board_task(prompt))
         for prompt in ('Would 1 mΩ work for R1?', 'What if R1 is 2 MΩ?', 'Do not try R1 at 12 ohm',
                        'Set R2 to 330 ohm', 'Try R1 at 10 ohm and R2 at 20 ohm',
-                       'What if R1 were 330 ohms? Also apply it', 'Check C2 at 20 nf under 2V'):
+                       'What if R1 were 330 ohms? Also apply it', 'Check C2 at 20 nf under 2V',
+                       'How about 1 mOhm here?', 'Should we try 10 ohms for this part and that one?'):
             self.assertIsNone(action.component_trial(prompt))
 
     def setUp(self):

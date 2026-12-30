@@ -1074,13 +1074,24 @@ inline APPLY_RESULT CheckedResistorValue( PCB_EDIT_FRAME& frame, const wxString&
     catch( ... ) { return APPLY_RESULT::UNCERTAIN; }
 }
 
+// The ordinary PCB can also supply a pinned destination, but only for the
+// measured two-terminal passive comparison. SnapshotPad still checks exact
+// identity, the owner's indexes and uniqueness before changing the selection.
+inline bool PadLookupAllowed( bool snapshot, const wxString& reference, const wxString& number,
+                              const std::string& expected )
+{
+    if( snapshot || expected.empty() ) return true;
+    return number == "1" && CanonicalPcbId( expected )
+           && std::regex_match( reference.ToStdString( wxConvUTF8 ), std::regex( "[RC][1-9][0-9]{0,5}" ) );
+}
+
 inline wxString FindSnapshotPad( PCB_EDIT_FRAME& frame, const wxString& document,
                                  const wxString& reference, const wxString& number, const std::string& expected )
 {
     const bool snapshot = wxGetEnv( wxS( "COPPERPATH_NATIVE_COPPER_SNAPSHOT" ), nullptr );
     const wxString unavailable = wxS( "Finish the current tool and return to the board opened in Copperpath." );
     if( !wxIsMainThread() || frame.IsBeingDeleted() || document.empty() || !IsPcbReferenceTask()
-        || ( !snapshot && !expected.empty() ) ) return unavailable;
+        || !PadLookupAllowed( snapshot, reference, number, expected ) ) return unavailable;
     auto* board = frame.GetBoard();
     auto* tools = frame.GetToolManager();
     auto* selector = tools ? tools->GetTool<PCB_SELECTION_TOOL>() : nullptr;
