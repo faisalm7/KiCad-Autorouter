@@ -68,10 +68,10 @@ def layout_parts(raw, document):
 
 
 def check_flagged_layout(board, raw, parts):
-    """Check actual symbol and footprint assembly intentions before previewing a flagged layout."""
+    """Verify physical identity and return the assembly inventory, excluding virtual flags."""
     from .fabrication_readback import _part_data
     _check_output_packages(board, parts)
-    _part_data(board, fields._tree(raw, 'saved schematic', 'kicad_sch'))
+    return _part_data(board, fields._tree(raw, 'saved schematic', 'kicad_sch'))
 
 
 def value_conflict(ref, actual, expected):

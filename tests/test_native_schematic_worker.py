@@ -197,8 +197,10 @@ class WorkerTests(unittest.TestCase):
                 self.assertNotIn('pad assignments agree',str(answer))
                 if old.startswith(b'pinfunction'):
                     self.assertIn('D7 pad 1',answer['details'])
+                    self.assertIn('D7 pad 1',answer['summary'])
                 if old == b'"LED"':
                     self.assertIn('PCB “Diode”, schematic “LED”',answer['details'])
+                    self.assertIn('D7 has a different value',answer['summary'])
         self.assertNotIn('Saved PCB',str(check(board=None)))
 
     def test_renamed_global_preserves_verified_pin_question_only(self):
@@ -590,6 +592,54 @@ class WorkerTests(unittest.TestCase):
         self.assertIn('Check ERC',blocked['summary'])
         self.assertNotIn('Keep R8',str(blocked))
         self.assertEqual(sheet.read_bytes(), sheet_raw)
+
+    def test_post_layout_voltage_impact_uses_actual_contacts_without_edit_intent(self):
+        from uuid import UUID
+        from tests.test_native_schematic_indicator import add_virtual_flag
+        sheet, live, graph = self.switch_sheet()
+        def marked(payload):
+            return payload.replace(b'20k',b'20k 1%').replace(b'10k',b'10k 1%')
+        tree = sexpr.parse(marked(live).decode())
+        tree.append(['generator_version','"10.0"'])
+        export = sexpr.parse(marked(graph).decode())
+        fps = {}
+        for n,part in enumerate(sexpr.children(sexpr.one(export,'components'),'comp'),1):
+            part.append(['fields'])
+            ref = sexpr.one(part,'ref')[1]
+            fps[ref] = ['footprint',sexpr.one(part,'footprint')[1],['uuid',json.dumps(str(UUID(int=9999+n)))],
+                        ['property','"Reference"',ref],['property','"Value"',sexpr.one(part,'value')[1]],
+                        ['path',json.dumps('/'+sexpr.unquote(sexpr.one(part,'tstamps')[1]))]]
+        for n,node in enumerate(sexpr.children(sexpr.one(export,'nets'),'net'),1):
+            node.extend([['code',str(n)],['class','"Default"']])
+            for item in sexpr.children(node,'node'):
+                fps[sexpr.one(item,'ref')[1]].append([
+                    'pad',sexpr.one(item,'pin')[1],'smd','rect',['net',sexpr.one(node,'name')[1]],
+                    sexpr.one(item,'pintype'),sexpr.one(item,'pinfunction')])
+        pcb = sexpr.dump(['kicad_pcb',['version','20260206'],*fps.values()]).encode()
+        data = sexpr.dump(export).encode()
+        report = export_erc()
+        report['sheets'][0]['violations'] = []
+        def inspect(board=pcb, target='2.4V within 4%', erc=report):
+            result = worker.sheet_diagnosis(sheet, sexpr.dump(tree).encode(), data,
+                json.dumps(erc).encode(), board, focus=('IC4','setting '+target), locate=True)
+            self.assertNotIn('trial_marking',result)
+            return result
+        for flags in (False, True):
+            if flags:
+                add_virtual_flag(tree,sheet,field.SHEET_UUID)
+            result = inspect()
+            self.assertIn('Output · L7.2, R8.1',result['details'])
+            # R9 is reversed relative to the routed example. Use the exported endpoint.
+            self.assertIn('Feedback · IC4.5, R8.2, R9.2',result['details'])
+            self.assertEqual([(p['reference'],p['number']) for p in result['locations']],
+                             [('L7','2'),('R8','1'),('IC4','5'),('R8','2'),('R9','2')])
+            self.assertIn('Global label appears once',result['details'])
+            for answer in (inspect(target='1.8V within 4%'), inspect(target='2.4V within 1%'),
+                           inspect(erc=export_erc()), inspect(pcb.replace(b'"FB"',b'"other"')),
+                           inspect(pcb.replace(b'20k 1%',b'22k 1%')),
+                           inspect(pcb.replace(b'(net "rail")',b'(net "elsewhere")',1))):
+                self.assertNotIn('locations',answer)
+                self.assertNotIn('If you change',answer['details'])
 
     def test_focus_survives_unrelated_blank_owner_without_granting_project_identity(self):
         sheet = FIXTURE / worker.SHEET

@@ -580,24 +580,33 @@ def _saved_pad_review(board_bytes, parts, *, footprint_index=None, segments=None
     return brief, scope, False
 
 
-def _flagged_pad_review(sheet, captured, netlist, board_bytes, erc):
-    """Only the physical comparison may reuse the flagged layout reader.
+def _layout_pad_review(sheet, captured, netlist, board_bytes, erc, linked=None):
+    """Only physical comparison and revision impact may reuse the layout reader.
 
     Do not let virtual symbols populate the supply, driver or circuit model.
     A malformed flag might pass the normal on-board reader, so guard the
     comparison on both the ordinary and drawing-only paths.
     """
-    if board_bytes is None or b'power:PWR_FLAG' not in captured:
+    if board_bytes is None or (linked is None and b'power:PWR_FLAG' not in captured):
         return None
-    from . import fabrication, footprint_transfer as transfer
+    from . import fabrication, footprint_transfer as transfer, schematic_indicator as indicator
     reason = ('Check the power flags and assigned footprints on the root sheet. '
               'A PWR_FLAG must be excluded from the PCB and BOM.')
     try:
-        if not transfer.has_power_flags(captured):
+        flags = transfer.has_power_flags(captured)
+        if not flags and linked is None:
             return None
         if fabrication.ambiguous_power_names(erc):
             return _FULL_COMPARISON_HELD, 'Resolve the ambiguous power names in KiCad first.', True
-        instances, physical, _ = transfer.layout_parts(captured, sheet)
+        if not flags:
+            # Request a complete inventory only for an explicit output window.
+            # Keep ordinary pad checking available on other sheet formats.
+            try:
+                instances, physical, _ = indicator._supply_parts(captured, sheet)
+            except (ValueError, IndexError, TypeError, KeyError, AttributeError, RecursionError):
+                return None
+        else:
+            instances, physical, _ = transfer.layout_parts(captured, sheet)
         reason = 'Check the symbol links and physical pin numbers in the KiCad netlist.'
         parts = transfer.observations(netlist, sheet, physical, instances, electrical_read=True)
         reason = ('Check the linked footprints, pin labels and assembly settings. '
@@ -612,17 +621,22 @@ def _flagged_pad_review(sheet, captured, netlist, board_bytes, erc):
             if val != parts[ref]['value']:
                 if re.fullmatch(r'[A-Za-z]{1,12}[0-9]{1,8}', ref):
                     detail = transfer.value_conflict(ref, val, parts[ref]['value'])
-                    return _FULL_COMPARISON_HELD, detail + ' ' + reason, True
+                    return f'Saved PCB · {ref} has a different value. Check both markings.', detail + ' ' + reason, True
                 return _FULL_COMPARISON_HELD, reason, True
         board = field.schematic_classes._tree(board_bytes, 'saved board', 'kicad_pcb')
         try:
-            transfer.check_flagged_layout(board, captured, parts)
+            bom, _ = transfer.check_flagged_layout(board, captured, parts)
         except transfer.PinLabelConflict as error:
             if re.fullmatch(r'[A-Za-z]{1,12}[0-9]{1,8}', error.reference) and re.fullmatch(r'[0-9]{1,9}', error.pad):
                 reason = f'Check {error.reference} pad {error.pad}. The saved pin label differs from the schematic.'
+                return 'Saved PCB · ' + reason, reason, True
             return _FULL_COMPARISON_HELD, reason, True
-        return brief, scope + (' Power flags are ERC declarations. They have no PCB pads '
-                               'and do not prove that a supply is present.'), False
+        if linked is not None and parts.keys() == bom.keys():
+            linked.update(parts)
+        if flags:
+            scope += (' Power flags are ERC declarations. They have no PCB pads '
+                      'and do not prove that a supply is present.')
+        return brief, scope, False
     except (ValueError, IndexError, TypeError, KeyError, AttributeError, RecursionError):
         return _FULL_COMPARISON_HELD, reason, True
 
@@ -1305,12 +1319,13 @@ def _footprint_choices(contacts, index, focus):
 
 
 def _sheet_connections(sheet, captured, netlist, erc, counts, board_bytes, focus, assignment_notes=None,
-                       section_notes=None, pair=None, load=None, drivers=False, terminals=None, *, supply_links=None, footprint_notes=None, choices=None, driver_notes=None):
+                       section_notes=None, pair=None, load=None, drivers=False, terminals=None, *, supply_links=None, footprint_notes=None, choices=None, driver_notes=None,
+                       linked=None):
     """Require a complete, unambiguous census before offering any pin interpretation."""
     from . import component_review, fabrication, footprint_transfer, schematic_indicator as indicator
     unsupported = 'Physical supply pins could not be matched independently.'
-    flagged = _flagged_pad_review(sheet, captured, netlist, board_bytes, erc)
-    if flagged and not flagged[2]:
+    layout = _layout_pad_review(sheet, captured, netlist, board_bytes, erc, linked)
+    if layout and not layout[2]:
         unsupported = 'The pad check does not establish which physical source drives a supply.'
     supplies = bool(focus and focus[1] == 'supplies')
     overview_read = not (focus or pair or load or drivers)
@@ -1378,7 +1393,7 @@ def _sheet_connections(sheet, captured, netlist, erc, counts, board_bytes, focus
                     _power_notes(sheet, tree, targets, contacts, kinds, counts, section_notes, supply_links,
                                  terminals if overview_read else None, drawing=True)
                 if not focus:
-                    return '', unsupported, (flagged or _saved_pad_review(board_bytes, {}))[:2], answer
+                    return '', unsupported, (layout or _saved_pad_review(board_bytes, {}))[:2], answer
                 declarations = (_sheet_declarations(instances[0], contacts)
                                 if supplies or drivers or driver_notes is not None else None)
                 if supplies:
@@ -1426,7 +1441,7 @@ def _sheet_connections(sheet, captured, netlist, erc, counts, board_bytes, focus
                 pass
         if load:
             answer = ('Load estimate unavailable. ' + answer[0], '')
-        return rail_advice, unsupported, (flagged or _saved_pad_review(board_bytes, {}))[:2], answer
+        return rail_advice, unsupported, (layout or _saved_pad_review(board_bytes, {}))[:2], answer
     ambiguous = fabrication.ambiguous_power_names(erc)
     declarations = (_sheet_declarations(closure[0], parts)
                     if not ambiguous and (supplies or drivers or driver_notes is not None) else None)
@@ -1464,7 +1479,7 @@ def _sheet_connections(sheet, captured, netlist, erc, counts, board_bytes, focus
     index, segments, saved_values = {}, [], {}
     overview = terminals is not None and not (focus or pair or load or drivers or ambiguous)
     saved_nets = {} if pair or overview else None
-    headline, comparison, differs = flagged or _saved_pad_review(
+    headline, comparison, differs = layout or _saved_pad_review(
         board_bytes, parts, footprint_index=index, segments=segments, saved_values=saved_values,
         assignment_notes=None if ambiguous else assignment_notes, saved_nets=saved_nets)
     if overview and differs and saved_nets:
@@ -1478,7 +1493,7 @@ def _sheet_connections(sheet, captured, netlist, erc, counts, board_bytes, focus
         terminals.extend(contacts)
         answer = (prompt, '')
     if pair:
-        if flagged is None and not ambiguous and not load and not saved_nets and headline == _FULL_COMPARISON_HELD:
+        if layout is None and not ambiguous and not load and not saved_nets and headline == _FULL_COMPARISON_HELD:
             saved_nets = _connector_pin_scope(board_bytes, parts, pair)
             if saved_nets:
                 headline = ('Saved comparison covers only these two pads. Unnumbered mounting holes or repeated '
@@ -1594,6 +1609,61 @@ def _setting_query(focus):
     return None
 
 
+def _divider_impact(result, sheet, root, controller, fit, parts):
+    """Locate the two branches of a checked change, never a post-layout edit.
+
+    The circuit check identifies the two resistors by topology. Resolve the
+    actual pad numbers in the linked inventory, without assuming orientation,
+    net spelling or that a connector is a load.
+    """
+    from . import component_review, schematic_indicator as indicator
+    if not parts or fit.existing == fit.proposed or fit.margin < 0:
+        return
+    try:
+        def ends(ref):
+            pads = parts[ref]['pads']
+            nets = {p['net'] for p in pads.values()}
+            if set(pads) != {'1','2'} or len(nets) != 2 or not all(nets):
+                raise ValueError
+            return nets
+
+        upper, lower = ends(fit.top), ends(fit.bottom)
+        sense, = upper & lower
+        output, = upper - lower
+        branches = {output: [], sense: []}
+        for ref, part in parts.items():
+            for pin, pad in part['pads'].items():
+                if pad['net'] in branches:
+                    branches[pad['net']].append((ref, pin))
+        if sum(ref.upper() == controller for ref, _ in branches[sense]) != 1:
+            return
+        rail, feedback = sorted(branches[output]), sorted(branches[sense])
+        # No partial list: every displayed endpoint must have one visible
+        # symbol and pin in this very capture, matching the saved link.
+        locations = indicator.reading_locations(root, sheet, rail + feedback)
+        if not locations or any(parts[p['reference']]['path'] != '/' + p['symbol_uuid'] for p in locations):
+            return
+        def labels(row):
+            return ', '.join(f'{ref}.{pin}' for ref, pin in row)
+
+        proposed = component_review._trial_resistance(fit.proposed)
+        note = '\n'.join((
+            f'If you change {fit.top} to {proposed}',
+            'Output · ' + labels(rail),
+            'Feedback · ' + labels(feedback),
+            'These pins share the assigned nets. Check voltage ratings and external loads before changing the value.',
+            f'Confirm {fit.top}’s tolerance and package. Update the schematic, then compare the PCB value. '
+            'Repeat ERC and PCB checks before regenerating the parts list and fabrication files.',
+            'Inspection only. No value or copper has changed.'))
+        expanded = note + '\n\n' + result['details']
+        if len(expanded.encode()) <= 24000:
+            result['details'] = expanded
+            result['summary'] += f'\nOutput · {labels(rail)}\nInspect the pins before editing {fit.top}.'
+            result['locations'] = locations
+    except (ValueError, KeyError, TypeError, IndexError, AttributeError, RecursionError):
+        return
+
+
 def _application_reviews(sheet, root, netlist, erc, focus, board_bytes, *, fits_out=None):
     """Read one export for all supported parts. Never treat a snapshot as live PCB state."""
     from . import component_review, fabrication, signal_links
@@ -1650,7 +1720,7 @@ def _application_reviews(sheet, root, netlist, erc, focus, board_bytes, *, fits_
                         pins.setdefault(r, {})[n] = (net, *functions[r,n])
                 try:
                     group = wire_review.switch_setting(index, parts, pins, closure[0], ref, target_v=setting[1],
-                                                       fits_out=fits_out if window and board_bytes is None else None)
+                                                       fits_out=fits_out if window else None)
                 except ValueError as exc:
                     return [('Switching regulator', [str(exc)])]
                 return [('Switching regulator', [group['note'], *group['rows'],
@@ -1855,16 +1925,18 @@ def sheet_diagnosis(sheet, captured, netlist, raw_erc, board_bytes=None, *, focu
     setting = _setting_query(focus)
     startup = focus and focus[1]=='startup'
     application = setting or startup
+    range_request = bool(setting and setting[1] and ' within ' in setting[1])
+    linked = {} if range_request and board_bytes is not None else None
     terminals = [] if locate and not (application or load) else None
     choices = [] if locate and focus and focus[1]=='pins' and not (drivers or load or pair) else None
     driver_notes = [] if locate and focus and not (drivers or load or pair or application) else None
     advice, inventory, (board, comparison), (pin, peers) = _sheet_connections(
         sheet, captured, netlist, erc, counts, board_bytes, None if application else focus, assignment_notes,
         sections, pair, load, drivers, terminals, supply_links=supply_links,
-        footprint_notes=None if application or drivers else footprint_notes,choices=choices,driver_notes=driver_notes)
+        footprint_notes=None if application or drivers else footprint_notes,choices=choices,driver_notes=driver_notes,
+        linked=linked)
     if board_bytes is None and not (focus or pair or load or drivers):
         board = 'No saved PCB in this check. Pad assignments were not compared.'
-    range_request = bool(setting and setting[1] and ' within ' in setting[1])
     if not advice:
         active = [row for row in erc['sheets'][0]['violations']
                   if not row.get('excluded') and row['severity'] != 'exclusion']
@@ -1888,7 +1960,7 @@ def sheet_diagnosis(sheet, captured, netlist, raw_erc, board_bytes=None, *, focu
             'This check uses the open schematic and project rules. Circuit operation and external wiring require separate verification.')))
     fits = []
     reviews = [] if pair or conflict else _application_reviews(
-        sheet, root, netlist, erc, focus, board_bytes, fits_out=fits)
+        sheet, root, netlist, erc, focus, board_bytes, fits_out=fits if board_bytes is None or linked else None)
     range_review = range_request and bool(reviews)
     summaries = {}
     for title, rows in reviews:
@@ -1982,8 +2054,11 @@ def sheet_diagnosis(sheet, captured, netlist, raw_erc, board_bytes=None, *, focu
     if (locate and range_review and len(fits)==1 and len(details.encode()) <= 24000
             and not any(counts[k] for k in ('error','warning','exclusion'))
             and not {'lib_symbol_issues','lib_symbol_mismatch'}.intersection(r['key'] for r in erc['ignored_checks'])):
-        from . import schematic_indicator as indicator
-        indicator.offer_divider_trial(result, sheet, captured, root, fits[0])
+        if board_bytes is None:
+            from . import schematic_indicator as indicator
+            indicator.offer_divider_trial(result, sheet, captured, root, fits[0])
+        elif linked:
+            _divider_impact(result, sheet, root, setting[0], fits[0], linked)
     if choices and not conflict:
         result['pin_choices'] = choices
     if terminals and not conflict:
