@@ -4,6 +4,30 @@
 
 #include <boost/test/unit_test.hpp>
 
+BOOST_AUTO_TEST_CASE( ReloadCanMoveASegmentPastAViaOnlyWhenBothRecordsAreIntact )
+{
+    using namespace COPPERPATH_NATIVE;
+    const std::string via = R"((via (at 3 4) (size 0.8) (drill 0.4) (layers "F.Cu" "B.Cu") (net "/A") (uuid "ac50c791-5d43-433b-9289-c0564eaf791f")))";
+    const std::string track = R"((segment (start 1 2) (end 3 4) (width 0.3) (layer "F.Cu") (net "/B") (uuid "8e12d374-7746-45ce-b551-06d336795758")))";
+    auto board = []( const std::string& a, const std::string& b ){
+        return "(kicad_pcb\n\t(title_block (title \"A\"))\n\t" + a + "\n\t" + b + "\n)";
+    };
+    const auto original = board( via, track );
+    const auto reordered = board( track, via );
+    BOOST_REQUIRE( SameDetachedPcb( original, reordered ) );
+    for( const std::string value : { "0.4", "0.8", "3 4", "B.Cu", "/A", "ac50", "0.3", "/B", "8e12", "title" } )
+    {
+        auto changed = reordered;
+        BOOST_REQUIRE( changed.find( value ) != std::string::npos );
+        changed[changed.find( value ) + value.size() - 1] = '9';
+        BOOST_CHECK( !SameDetachedPcb( original, changed ) );
+    }
+
+    auto duplicate = via;
+    duplicate.replace( duplicate.find( "ac50" ), 36, track, track.find( "8e12" ), 36 );
+    BOOST_CHECK( !SameDetachedPcb( board( duplicate, track ), board( track, duplicate ) ) );
+}
+
 BOOST_AUTO_TEST_CASE( FabricationCaptureUsesOnlyThePinnedNativeFootprintMembers )
 {
     using namespace COPPERPATH_NATIVE;

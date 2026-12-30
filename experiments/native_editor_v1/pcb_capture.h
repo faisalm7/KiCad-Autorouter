@@ -355,8 +355,10 @@ inline std::string SerializePcb( BOARD& aBoard )
 
 // The stock board writer sorts tracks by session-local numeric net codes. A
 // detached reader assigns those codes anew when loading the named-net format.
-// Compare the original bytes of each top-level straight track by its UUID and
-// preserve every other byte, including font contours and ordered geometry.
+// Segments and vias share that sort. An unchanged segment may cross a via
+// in the file when reloaded. Index both kinds by their unique UUID, retaining
+// the complete record bytes (including the kind, net, drill and layer span).
+// Keep everything else, including footprint internals, byte-for-byte in order.
 inline auto PcbTrackRecords( const std::string& data )
 {
     struct RECORDS { std::string rest; std::map<std::string, std::string> tracks; };
@@ -381,7 +383,7 @@ inline auto PcbTrackRecords( const std::string& data )
         require( token == DSN_LEFT );
         const size_t start = offset();
         require( lex.NextTok() == DSN_SYMBOL );
-        const bool track = lex.CurStr() == "segment";
+        const bool track = lex.CurStr() == "segment" || lex.CurStr() == "via";
         std::string id;
         int depth = 1;
         while( depth )
