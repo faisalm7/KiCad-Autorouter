@@ -4231,7 +4231,12 @@ private:
                 || SheetPinLocations( review ) != m_peerLocations || id != m_electricalTurn )
                 throw std::runtime_error( "comparison changed" );
             const auto part = m_capture( "Inspect selected resistor context" );
-            if( !part || !part->refusal.empty() || part->schematicInspectionOnly || part->selectedResistor.empty()
+            if( part && part->schematicInspectionOnly )
+            {
+                ShowEntryNotice( wxS( "This sheet supports comparison only. Change the value in KiCad and check the sheet again." ) );
+                return;
+            }
+            if( !part || !part->refusal.empty() || part->selectedResistor.empty()
                 || part->selectedResistor != m_peerLocations.front().reference
                 || part->revision.selection != fresh->revision.selection || part->revision.saved != fresh->revision.saved
                 || part->revision.document != fresh->revision.document || part->sourceNotices != fresh->sourceNotices

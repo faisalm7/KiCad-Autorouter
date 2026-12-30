@@ -641,7 +641,22 @@ inline std::optional<PCB_CAPTURE> CaptureSchematicIndicator( SCH_EDIT_FRAME& fra
         bool largeCompanion = false;
         auto saved = Saved( root, frame, passiveRead || electrical ? &inspectionOnly : nullptr,
                             electrical ? &largeCompanion : nullptr );
-        auto live = inspectionOnly ? std::optional<std::string>{} : SheetBytes( frame.Schematic(), root );
+        std::optional<std::string> live;
+        if( !inspectionOnly )
+        {
+            const auto name = std::filesystem::path( root.document.ToStdString( wxConvUTF8 ) ).stem().string();
+            // The pre-layout worker additionally requires the checked comparison and
+            // an exact one-field delta. Never promote an inspection-only capture.
+            if( ( nominal || passiveRead ) && !capacitor && !saved.contains( name + ".kicad_pcb" ) )
+            {
+                SCHEMATIC_CAPTURE_DETAIL::SHEET_OUTPUT output;
+                if( SCH_IO_KICAD_SEXPR::WriteValueSnapshot( output, *root.sheet, frame.Schematic() )
+                    && !output.bytes.empty() )
+                    live = std::move( output.bytes );
+            }
+            else
+                live = SheetBytes( frame.Schematic(), root );
+        }
         if( ( passiveRead || electrical ) && !live )
         {
             SCHEMATIC_CAPTURE_DETAIL::SHEET_OUTPUT output;

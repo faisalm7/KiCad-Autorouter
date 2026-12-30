@@ -102,7 +102,7 @@ diff --git a/eeschema/sch_io/kicad_sexpr/sch_io_kicad_sexpr.cpp b/eeschema/sch_i
 +
 +bool SCH_IO_KICAD_SEXPR::writeSheetSnapshot( OUTPUTFORMATTER& aOut, const SCH_SHEET& aSheet,
 +                                              const SCHEMATIC& aSchematic,
-+                                              const std::vector<SCH_ITEM*>& aAdditions, bool aInspection )
++                                              const std::vector<SCH_ITEM*>& aAdditions, bool aInspection, bool aValueOnly )
 +{
 +    if( !wxIsMainThread() || !aSchematic.IsValid() || !aSchematic.HasHierarchy()
 +        || aSchematic.GetTopLevelSheet( 0 ) != &aSheet || aSchematic.GetTopLevelSheet( 1 )
@@ -198,7 +198,7 @@ diff --git a/eeschema/sch_io/kicad_sexpr/sch_io_kicad_sexpr.cpp b/eeschema/sch_i
 +            continue;
 +        }
 +
-+        if( aInspection && item->Type() == SCH_JUNCTION_T )
++        if( ( aInspection || ( aValueOnly && aAdditions.empty() ) ) && item->Type() == SCH_JUNCTION_T )
 +        {
 +            const auto& junction = static_cast<const SCH_JUNCTION&>( *item );
 +            if( junction.m_Uuid == niluuid || junction.GetLayer() != LAYER_JUNCTION
@@ -481,7 +481,7 @@ diff --git a/eeschema/sch_io/kicad_sexpr/sch_io_kicad_sexpr.cpp b/eeschema/sch_i
 diff --git a/eeschema/sch_io/kicad_sexpr/sch_io_kicad_sexpr.h b/eeschema/sch_io/kicad_sexpr/sch_io_kicad_sexpr.h
 --- a/eeschema/sch_io/kicad_sexpr/sch_io_kicad_sexpr.h
 +++ b/eeschema/sch_io/kicad_sexpr/sch_io_kicad_sexpr.h
-@@ -109,6 +109,21 @@ public:
+@@ -109,6 +109,28 @@ public:
                                       SCHEMATIC* aSchematic,
                                       const std::map<std::string, UTF8>* aProperties = nullptr );
 
@@ -491,6 +491,13 @@ diff --git a/eeschema/sch_io/kicad_sexpr/sch_io_kicad_sexpr.h b/eeschema/sch_io/
 +     */
 +    static bool WriteSheetSnapshot( OUTPUTFORMATTER& aOut, const SCH_SHEET& aSheet,
 +                                    const SCHEMATIC& aSchematic );
++
++    /** Preserve ordinary junctions for a value-only change. No new items or inspection extensions. */
++    static bool WriteValueSnapshot( OUTPUTFORMATTER& aOut, const SCH_SHEET& aSheet,
++                                    const SCHEMATIC& aSchematic )
++    {
++        return writeSheetSnapshot( aOut, aSheet, aSchematic, {}, false, true );
++    }
 +
 +    /** Read-only inspection. This snapshot cannot authorize editing or Undo. */
 +    static bool WriteInspectionSheetSnapshot( OUTPUTFORMATTER& aOut, const SCH_SHEET& aSheet,
@@ -503,13 +510,13 @@ diff --git a/eeschema/sch_io/kicad_sexpr/sch_io_kicad_sexpr.h b/eeschema/sch_io/
      void Format( SCH_SHEET* aSheet );
 
      void Format( SCH_SELECTION* aSelection, SCH_SHEET_PATH* aSelectionPath,
-@@ -151,13 +166,20 @@ private:
+@@ -151,13 +173,20 @@ private:
      void loadHierarchy( const SCH_SHEET_PATH& aParentSheetPath, SCH_SHEET* aSheet );
      void loadFile( const wxString& aFileName, SCH_SHEET* aSheet );
 
 +    static bool writeSheetSnapshot( OUTPUTFORMATTER& aOut, const SCH_SHEET& aSheet,
 +                                    const SCHEMATIC& aSchematic,
-+                                    const std::vector<SCH_ITEM*>& aAdditions, bool aInspection );
++                                    const std::vector<SCH_ITEM*>& aAdditions, bool aInspection, bool aValueOnly = false );
 +    bool m_readOnlySnapshot = false;
 +    void formatSheet( const SCH_SHEET& aSheet, const SCHEMATIC& aSchematic,
 +                      const std::vector<SCH_ITEM*>& aAdditions = {} );
