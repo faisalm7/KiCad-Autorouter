@@ -10,10 +10,10 @@ The checked indicator repair and full preview framing passed. The first sensor s
 
 [The approved four-layer editor save and output handoff](evidence/native-installed-four-layer-001.json) are verified in the ordinary Mac build. Keep the interrupted session, first refused save, and independent proposal-only readback. The measured change was KiCad sorting segments across vias on reload. Compare entire records by unique identity. The fix does not change clearance or acceptance.
 
-**Active order.** [Current-board limit checks](evidence/native-checked-followup-001.json), [linked requirements](evidence/native-linked-gain-001.json) and [conductor overlays](evidence/native-return-overlay-001.json) passed in ordinary Copperpath. Retain earlier holds and refusals. Continue through checkpoints to the full product goal. No new inference allowance.
+**Active order.** [Contextual tolerance choices](evidence/native-tolerance-guidance-001.json), [current-board checks](evidence/native-checked-followup-001.json) and [linked requirements](evidence/native-linked-gain-001.json) passed for the stated cases. Keep the typing failure, failed compile, earlier holds and disabled checks visible. Continue through checkpoints to the full product goal. No new inference allowance.
 
-1. Answer a clarification in a few words. Show the affected components in the open design from the checked result. Keep the original electrical requirement separate from the conversation. Verify invalid answers, stale context and the installed interaction.
-2. Broaden the agent beyond single tool choices. Bind the upstream facts needed for each next tool, recover from missing inputs and expose only checked local actions. Evaluate on a materially different design before claiming broader usefulness.
+1. Advance a materially different engineering task. Capture a real brief, trace its constraints to the calculation, compare verified alternatives and expose the decision in the ordinary editor. Preserve explicit assumptions and verify on unfamiliar inputs.
+2. Broaden the agent beyond single tool choices. Bind the upstream facts needed for each next tool, recover from missing inputs and expose only checked local actions. Keep the task distinct from edit permission through a design revision and the saved handoff.
 3. Expand the shared design engines and measured coverage. Keep the full brief-to-delivery path, sourcing, simulation, platform support, independent review and physical validation visible across milestones.
 
 ### Earlier queue and retained checks

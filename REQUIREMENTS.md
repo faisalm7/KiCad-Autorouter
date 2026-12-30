@@ -1,5 +1,7 @@
 # Requirements and release gates
 
+[Read-only tolerance search](evidence/native-tolerance-guidance-001.json) · A short answer is valid only for its open question. A different selection, design or task retires it. Offer a search only after checking a nominal pass and a realizable miss. Keep all linked goals, operating assumptions and other uncertainties. Test exact bounds before displaying an option. Preserve input values, procurement decisions and edit authority. Installed controls, offline independent calculations and hardware qualification are separate.
+
 [Numerical follow-ups](evidence/native-checked-followup-001.json) · A range crossing a limit alone is inconclusive. Report a miss only with a certified bound or a realizable component combination checked through the circuit model. Bind each follow-up to the same verified measurement, physical assumptions, files and editor context. Require fresh output review independently.
 
 [Linked numerical requirements](evidence/native-linked-gain-001.json) · Reuse requirements only for the exact supervised first-board handoff and resulting saved copy. Bind the approved sheet, project, value and samples. Require new physical inputs explicitly. Compare unrounded conservative gain bounds and report a limit crossing as unresolved. Never turn a read-only comparison into delivery authority. Retain the saved-board review, independent verification and all existing checks.

@@ -1,0 +1,384 @@
+{
+  "build": {
+    "corrected_install": {
+      "mebibytes": 1967.61,
+      "seconds": 18.814,
+      "status": "success"
+    },
+    "first_pcb": {
+      "mebibytes": 2052.67,
+      "seconds": 9.921,
+      "status": "memory_limit"
+    },
+    "limit_MiB": 2048,
+    "notes": "Retained first failure and old compiler warnings. Compiler reuses the first 3116 bytes of the exact checked frame in the fresh PCH. Schematic module reused for the PCB-only recovery. Both modules rebuilt and linked controls rerun after shared controls changed. Earlier tiny probe omitted the SDK. A build input manifest initially missed the recipe change and refused pinning before install.",
+    "with_fresh_preamble": {
+      "mebibytes": 1974.83,
+      "seconds": 18.827,
+      "status": "success"
+    }
+  },
+  "edition": "149f36fce2f1e6311f2efa9db6cc04fe5d257bb2e056ed37134e1a3eec55442a",
+  "first_installed": {
+    "edition": "e76db6f9e824f7838e3d93090f7e19cd4e6c33fde6ac83374cd9bbf6b563e76f",
+    "failure": "Typing cleared a pending frequency. The first 10 kHz message ran no job. A fresh question with a frequency button worked, and the three highlights worked. The canvas zoom was too close."
+  },
+  "independent": {
+    "decks": "dba2eb87b09469be71be1a49ba52e0432091382be79f59359349de89fa8a50e5",
+    "oracle": "5673fe39a370b88afeb705bdabb9d370c424cf12866141759ee5146eb3c6a88c",
+    "samples": {
+      "divider": {
+        "attempts": [
+          {
+            "checked": [
+              0.04426505033166183,
+              0.04985508073828376,
+              0.4605642008878859,
+              0.47079258977630656
+            ],
+            "ppm": 50000,
+            "ref": "C1"
+          },
+          {
+            "checked": [
+              0.04247797388951,
+              0.05233081854530444,
+              0.46155300205862715,
+              0.4697561953760297
+            ],
+            "ppm": 5000,
+            "ref": "R1"
+          },
+          {
+            "checked": [
+              0.04227109795930703,
+              0.052589762663864406,
+              0.46153183974598716,
+              0.46980581124371634
+            ],
+            "ppm": 5000,
+            "ref": "R2"
+          },
+          {
+            "checked": [
+              0.0425826457315224,
+              0.05220147265709246,
+              0.46217019300854667,
+              0.4691340226273714
+            ],
+            "ppm": 2500,
+            "ref": "R1"
+          },
+          {
+            "checked": [
+              0.04227156001851396,
+              0.052588916047676924,
+              0.46213379537681293,
+              0.46920378715964833
+            ],
+            "ppm": 2500,
+            "ref": "R2"
+          },
+          {
+            "checked": [
+              0.04264569658744132,
+              0.052124171169287366,
+              0.46254129712226677,
+              0.46876150698964414
+            ],
+            "ppm": 1000,
+            "ref": "R1"
+          },
+          {
+            "checked": [
+              0.042271835860585055,
+              0.052588405540159644,
+              0.46249426826243045,
+              0.46884187045827785
+            ],
+            "ppm": 1000,
+            "ref": "R2"
+          }
+        ],
+        "misses_found": 6,
+        "readings": 112
+      },
+      "second": {
+        "attempts": [
+          {
+            "checked": [
+              0.0027153056384536635,
+              0.00937919090871457,
+              0.8120870073651668,
+              0.8131860029428338
+            ],
+            "ppm": 5000,
+            "ref": "C1"
+          },
+          {
+            "checked": [
+              0.0027088945203778635,
+              0.009401053021330772,
+              0.812178399050598,
+              0.8130961391622591
+            ],
+            "ppm": 5000,
+            "ref": "C2"
+          },
+          {
+            "checked": [
+              0.0017700855144891418,
+              0.009916502957160463,
+              0.8121452091745208,
+              0.8131287221480689
+            ],
+            "ppm": 5000,
+            "ref": "C3"
+          },
+          {
+            "checked": [
+              0.0023508807603476586,
+              0.010242507616646704,
+              0.8121163133545803,
+              0.813156727780558
+            ],
+            "ppm": 500,
+            "ref": "R1"
+          },
+          {
+            "checked": [
+              0.0023514378990266284,
+              0.010240082457448528,
+              0.8121071286254485,
+              0.813165569671307
+            ],
+            "ppm": 500,
+            "ref": "R2"
+          },
+          {
+            "checked": [
+              0.002444504366391072,
+              0.01024954090922657,
+              0.8120733912843872,
+              0.8131993667258183
+            ],
+            "ppm": 500,
+            "ref": "R3"
+          },
+          {
+            "checked": [
+              0.0029777024575955813,
+              0.008907980397760251,
+              0.8120953086062604,
+              0.8131778855152327
+            ],
+            "ppm": 2500,
+            "ref": "C1"
+          },
+          {
+            "checked": [
+              0.002967173751228022,
+              0.0089391769546073,
+              0.8122322807870597,
+              0.8130429741818677
+            ],
+            "ppm": 2500,
+            "ref": "C2"
+          },
+          {
+            "checked": [
+              0.0015429621810326907,
+              0.009734741993208932,
+              0.8121825203266009,
+              0.8130918732245687
+            ],
+            "ppm": 2500,
+            "ref": "C3"
+          },
+          {
+            "checked": [
+              0.0023305072725239313,
+              0.010203422707672957,
+              0.8121392678051037,
+              0.8131339730168033
+            ],
+            "ppm": 250,
+            "ref": "R1"
+          },
+          {
+            "checked": [
+              0.002331335672057965,
+              0.010199798558150147,
+              0.8121254914703837,
+              0.8131472365920333
+            ],
+            "ppm": 250,
+            "ref": "R2"
+          },
+          {
+            "checked": [
+              0.002470473421684007,
+              0.01021396231670005,
+              0.8120748844096486,
+              0.8131979311221453
+            ],
+            "ppm": 250,
+            "ref": "R3"
+          },
+          {
+            "checked": [
+              0.0031587267176272113,
+              0.008625146318348731,
+              0.8121002893813574,
+              0.8131730150864604
+            ],
+            "ppm": 1000,
+            "ref": "C1"
+          },
+          {
+            "checked": [
+              0.003145337355334544,
+              0.008661429140060078,
+              0.812264572920648,
+              0.813011038236606
+            ],
+            "ppm": 1000,
+            "ref": "C2"
+          },
+          {
+            "checked": [
+              0.001449871859748637,
+              0.009632767031414335,
+              0.812204877915514,
+              0.8130697347613081
+            ],
+            "ppm": 1000,
+            "ref": "C3"
+          },
+          {
+            "checked": [
+              0.0023186623637999246,
+              0.010179994480763012,
+              0.8121530405746608,
+              0.8131203202646419
+            ],
+            "ppm": 100,
+            "ref": "R1"
+          },
+          {
+            "checked": [
+              0.0023196513434577343,
+              0.010175655277212925,
+              0.8121365095195736,
+              0.8131362370869663
+            ],
+            "ppm": 100,
+            "ref": "R2"
+          },
+          {
+            "checked": [
+              0.0024862643642931536,
+              0.010192634419652352,
+              0.8120757802912879,
+              0.8131970697659308
+            ],
+            "ppm": 100,
+            "ref": "R3"
+          }
+        ],
+        "misses_found": 18,
+        "readings": 72
+      }
+    },
+    "scope": "Separate 55-digit nodal calculation at both frequencies on stored circuit inputs. Every corner for seven FilterPractice trials, all-high and all-low for eighteen ToneTrap trials. For validation of numerical enclosures only. Simulated component combinations, no hardware measurements.",
+    "seconds": 0.3551765420124866
+  },
+  "limits": "One component at a time. Half, quarter and tenth of the original effective band, rounded down to whole ppm. First verified band retained per part. No global optimum, replacement selection or application. Other model assumptions remain unchanged. Close bends, two disabled PCB and four disabled schematic checks remain.",
+  "offline_linked": {
+    "divider-linked": {
+      "attempts": 7,
+      "choices": {
+        "C1": "C1 \u00b7 \u00b110% \u2192 \u00b15%"
+      },
+      "summary": "C1 \u00b7 \u00b110% \u2192 \u00b15% in use\n0.044265\u20130.049856 V/V fits at 10000 Hz. Includes both linked limits.\nNo parts changed. Check drift and availability."
+    },
+    "second-linked": {
+      "attempts": 18,
+      "choices": {},
+      "summary": "No tested single-part option verified all limits. Review the nominal values and topology. Includes both linked limits.\nNo parts changed. Check drift and availability."
+    }
+  },
+  "ordinary": {
+    "actions_after_open": [
+      "View \u2192 Zoom to All Objects",
+      "Enter request or refine setting",
+      "Send",
+      "Enter request or refine setting",
+      "Send",
+      "Enter request or refine setting",
+      "Send",
+      "Show C1",
+      "Next \u00b7 R1",
+      "Next \u00b7 R2",
+      "Show return path",
+      "Hide path",
+      "Enter request or refine setting",
+      "Send"
+    ],
+    "canvas": [
+      "C1 \u00b7 54 nF \u2192 48.6 nF (\u221210%)",
+      "R1 \u00b7 6.2 k\u03a9 \u2192 6.138 k\u03a9 (\u22121%)",
+      "R2 \u00b7 5.6 k\u03a9 \u2192 5.656 k\u03a9 (+1%)",
+      "C1 \u00b7 \u00b110% \u2192 \u00b15%"
+    ],
+    "controls": "Return path shown and hidden. Hypothetical 0.04 missed at nominal, so no tolerance invitation. A new minimum requested one frequency. Existing draft prevented a button dispatch. The automation helper could not clear text with an empty keystroke. Cleared only that saved test text by focused selection. The 100 Hz button then returned the checked lower bound. A changed selection expired another frequency prompt. No new job, stale draft preserved. Source and copy pins intact on close.",
+    "seconds": 29.653,
+    "sizes": [
+      [
+        1160,
+        720
+      ],
+      [
+        1040,
+        700
+      ]
+    ],
+    "timing": "Automated control sequence, opening through first tighter tolerance result including automation waits and overlay inspection. Excludes fixture staging, independent checks and subsequent negative tests. No manual CAD correction or human cleanup measurement.",
+    "turns": [
+      {
+        "response": [
+          "Ideal vs routed \u00b7 open PCB",
+          "Return shift \u00b7 J2.2 vs J1.2 100 Hz \u00b7 4.6419 \u00b5V/V Gain 0.46567925 \u2192 0.46567795 10000 Hz \u00b7 8.5878 \u00b5V/V Gain 0.046919398 \u2192 0.046917708 Nominal RC model \u00b7 480 \u00b5\u03a9/square assumed. Open PCB and saved schematic. See findings for ranges and limitations. 2 PCB and 4 ERC checks disabled. Close bends. Check the copper model before relying on it."
+        ],
+        "text": "Compare track effects J1.1/J1.2 to J2.1/J2.2 at 100 and 10000 Hz source 50ohm load 300kohm R1% C10% 480uohm/sq",
+        "wait_seconds": 7.943
+      },
+      {
+        "response": [
+          "Choose a frequency",
+          "Check the maximum gain of 0.05 at which frequency? Choose below or type a frequency with units."
+        ],
+        "text": "What if the maximum gain is 0.05?",
+        "wait_seconds": 1.082
+      },
+      {
+        "response": [
+          "What if \u00b7 same checked PCB",
+          "10000 Hz \u00b7 gain \u2264 0.05 Calculated miss \u00b7 0.042270\u20130.052595 V/V C1 low, R1 low, R2 high \u00b7 0.052591\u20130.052592 V/V Same RC model \u00b7 480 \u00b5\u03a9/square. Original requirements unchanged. 2 PCB and 4 ERC checks disabled. Close bends. Check the copper model before relying on it."
+        ],
+        "text": "10 kHz",
+        "wait_seconds": 1.096
+      },
+      {
+        "response": [
+          "Tighter tolerance options",
+          "C1 \u00b7 \u00b110% \u2192 \u00b15% in use 0.044265\u20130.049856 V/V fits at 10000 Hz. Only this sample has a target. No parts changed. Check drift and availability. 2 PCB and 4 ERC checks disabled. Close bends. Check the copper model before relying on it."
+        ],
+        "text": "Which part needs a tighter tolerance?",
+        "wait_seconds": 1.161
+      }
+    ]
+  },
+  "scope": "Installed local PCB editor, previously used FilterPractice. Owned examples. No hosted inference, procurement, part edit, hardware or new fabrication claim.",
+  "source": "2ae05429d355164daf491d9a6a45b300b41592aa"
+}
