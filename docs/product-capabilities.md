@@ -1,5 +1,7 @@
 # Copperpath from design brief to delivery
 
+Use **Any quarter turn** for the remaining movable passives only if all four orientations are acceptable. Review the proposed poses, then choose **Preview remaining routes** after applying the footprints. Copper still requires approval. In a supported track comparison, **Show return path** follows the measured branch on the PCB. **Hide path** removes the overlay. [Installed walkthrough](../evidence/native-return-overlay-001.json)
+
 ## From a question to evidence
 
 [Review a resistor alternative before the first layout](../evidence/native-reviewed-revision-001.json). In a supported stock RC project, select the resistor body and compare values. When a unique replacement meets both sampled limits, choose **Preview value**, then **Apply value** after checking the assumptions. **Save project copy** preserves project settings and enables **Continue to PCB**. Auto-place asks for the board, fixed anchors and movement area. Approve the proposed footprints before choosing Auto-route. Review the copper separately, save a copy, open the result and choose Outputs. This path does not revise an existing board or buy components.

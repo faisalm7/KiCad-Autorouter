@@ -1,5 +1,7 @@
 # Requirements and release gates
 
+[Path overlays and task transitions](evidence/native-return-overlay-001.json) · Identify only the branch used in the calculation. Clear its highlight on a context change. Keep a shortcut to the next preview distinct from approval. Require explicit orientation choices, including group choices, and keep fixed anchors unchanged.
+
 [Change propagation before layout](evidence/native-reviewed-revision-001.json) · The approved alternative must still meet both requested ideal samples across the specified ranges. Recheck the current component, whole sheet, pin assignments, original dependencies and project bytes. Verify the actual exported schematic, PCB, BOM, positions, routed segments and drills. A nominal layout estimate alone cannot qualify tolerances, sourcing, EMI or a manufactured product.
 
 [Bounded tool chains in both editors](evidence/native-terminal-workspace-001.json) · A follow-up must preserve untouched requirements and use the current revision. The filter handoff, one changed gain bound and independent review of two layouts plus a divider passed. Never promote a pin declaration to a supply guarantee, a tolerance sample to part qualification or internal analysis files to a deliverable. Next require separate preview and approval for a new nominal value, native history, source preservation and checked downstream files.

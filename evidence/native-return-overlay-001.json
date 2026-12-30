@@ -1,0 +1,63 @@
+{
+  "inputs": "Previously evaluated owned examples. Normal Copperpath.app on macOS. Software test via exact-window controls. No hosted calls, new board coverage or human timing study.",
+  "installed": {
+    "changed_workers": [
+      "experiments/passive_layout.py"
+    ],
+    "edition": "84ac981af86a6aedbf2a64583ba1aed74f5c802204c95b7a6a5512da9ceb1fbe",
+    "entry_files": 55,
+    "frozen_suite_edition_unchanged": true,
+    "host": "38946dc5780041070febe371b3dbec5219562e6ba788663471f5f31198c47c7e",
+    "modules": {
+      "eeschema": "d3034e351a23cd5b2acf3af2ecfc35b23a30b4b5914d956756c57bdde51623d6",
+      "pcbnew": "dac576d34a15bda449031e11a5533b9d20a82c3ad50baad5aa32ef51be74ebba"
+    },
+    "pcb_source": "c5296c846c18e57fea4b6a934010024065b53883",
+    "source": "c5296c846c18e57fea4b6a934010024065b53883",
+    "source_of_startup_picker": "7576d85da8b253e628f03f94300a54e953f219b563015e22f3c8de8cf1624886",
+    "workers_unchanged": 54
+  },
+  "limits": "Nominal centreline calculation on the checked layout, with assumed sheet resistance. No hardware, EMI or production signoff. Existing disabled checks and close bend notice remain visible. All four source sets preserved.",
+  "placement": {
+    "actions": [
+      "Apply footprints",
+      "native Undo",
+      "native Redo",
+      "Preview remaining routes",
+      "Discard",
+      "native Undo footprints"
+    ],
+    "alternatives": 3,
+    "controls": "13 numeric entries, six connector choices and one group choice in place of 18 individual choices. Matched previous fields, choices, anchors and poses.",
+    "preview_sha256": "1863f5a17c785be4e553de0898f834da9a7eb32a58b5bd9a547a56085b5ca76f",
+    "proposal": "This preview would close every requested gap. The board would go from 11 open connections to 0. The route would add 54 front-layer segments on /INPUT, /LOWER, /OUTPUT, /RETURN, /UPPER and preserve 0 existing tracks. 0 inherited PCB warnings. Saved schematic: 0 errors \u00b7 0 warnings \u00b7 0 exclusions \u00b7 4 ERC checks disabled in project. A shorter path reduced the proposed track length from 143.449 mm to 124.664 mm. Electrical performance needs separate review.",
+    "route_wait_seconds": 11.636,
+    "same_segment_geometry_as_prior_delivery": true,
+    "scope": "Rejected route preview deliberately. No copper applied or new manufacturing output in this check. Separate earlier delivery retained.",
+    "seconds_launch_to_route_preview_including_test_steps": 59.448,
+    "seconds_preview": 8.354,
+    "source": "Approved prelayout copy from native-reviewed-revision-001"
+  },
+  "read_only": {
+    "FilterPractice": {
+      "clear": "First attempt to select an overlapping reference did not select the part. Selecting a clear input trace removed the overlay, requested a fresh check and restored the exact draft.",
+      "path": "F.Cu \u00b7 return between ports \u00b7 33.669 mm.",
+      "query": "Compare track effects J1.1/J1.2 to J2.1/J2.2 at 100 and 10000 Hz source 50ohm load 300kohm R1% C10% 480uohm/sq",
+      "request_to_result_seconds": 8.859,
+      "response": "Return shift \u00b7 J2.2 vs J1.2 100 Hz \u00b7 4.6419 \u00b5V/V Gain 0.46567925 \u2192 0.46567795 10000 Hz \u00b7 8.5878 \u00b5V/V Gain 0.046919398 \u2192 0.046917708 Nominal RC model \u00b7 480 \u00b5\u03a9/square assumed. Open PCB and saved schematic. See findings for ranges and limitations. 2 PCB and 4 ERC checks disabled. Close bends. Check the copper model before relying on it.",
+      "result_sha256": "605443b49f745a6f6b7359c589c855bb10c59e9b18f94d7ada81ffa57b0946ae",
+      "show_seconds_including_observation": 0.76,
+      "vertices": 6
+    },
+    "ToneTrap": {
+      "clear": "Hide path removed overlay without another job",
+      "path": "F.Cu \u00b7 return between ports \u00b7 39.217 mm.",
+      "query": "Compare track effects J1.1/J1.2 to J2.1/J2.2 at 100 and 1600 Hz source 50ohm load 100kohm R0.1% C1% 480uohm/sq",
+      "request_to_result_seconds": 8.971,
+      "response": "Return shift \u00b7 J2.2 vs J1.2 100 Hz \u00b7 0.76613 \u00b5V/V Gain 0.81263971 \u2192 0.81263865 1600 Hz \u00b7 3.7473 \u00b5V/V Gain 0.0053927012 \u2192 0.005394938 Nominal RC model \u00b7 480 \u00b5\u03a9/square assumed. Open PCB and saved schematic. See findings for ranges and limitations. 2 PCB and 4 ERC checks disabled. Close bends. Check the copper model before relying on it.",
+      "result_sha256": "0d5b060499598e20592425c168a897a1fbf538e0984dff1650edc25cb7d689bf",
+      "show_seconds_including_observation": 0.764,
+      "vertices": 9
+    }
+  }
+}
