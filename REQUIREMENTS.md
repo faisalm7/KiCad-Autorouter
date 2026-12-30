@@ -1,5 +1,7 @@
 # Requirements and release gates
 
+[Numerical follow-ups](evidence/native-checked-followup-001.json) · A range crossing a limit alone is inconclusive. Report a miss only with a certified bound or a realizable component combination checked through the circuit model. Bind each follow-up to the same verified measurement, physical assumptions, files and editor context. Require fresh output review independently.
+
 [Linked numerical requirements](evidence/native-linked-gain-001.json) · Reuse requirements only for the exact supervised first-board handoff and resulting saved copy. Bind the approved sheet, project, value and samples. Require new physical inputs explicitly. Compare unrounded conservative gain bounds and report a limit crossing as unresolved. Never turn a read-only comparison into delivery authority. Retain the saved-board review, independent verification and all existing checks.
 
 [Path overlays and task transitions](evidence/native-return-overlay-001.json) · Identify only the branch used in the calculation. Clear its highlight on a context change. Keep a shortcut to the next preview distinct from approval. Require explicit orientation choices, including group choices, and keep fixed anchors unchanged.

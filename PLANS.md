@@ -10,9 +10,9 @@ The checked indicator repair and full preview framing passed. The first sensor s
 
 [The approved four-layer editor save and output handoff](evidence/native-installed-four-layer-001.json) are verified in the ordinary Mac build. Keep the interrupted session, first refused save, and independent proposal-only readback. The measured change was KiCad sorting segments across vias on reload. Compare entire records by unique identity. The fix does not change clearance or acceptance.
 
-**Active order.** [Linked requirements in both editors](evidence/native-linked-gain-001.json) and the [measured conductor overlay](evidence/native-return-overlay-001.json) passed in ordinary Copperpath. Keep the first opening delay, memory hold, disabled checks and earlier refusals. Continue the complete lifecycle through checkpoints. No new inference allowance.
+**Active order.** [Current-board limit checks](evidence/native-checked-followup-001.json), [linked requirements](evidence/native-linked-gain-001.json) and [conductor overlays](evidence/native-return-overlay-001.json) passed in ordinary Copperpath. Retain earlier holds and refusals. Continue through checkpoints to the full product goal. No new inference allowance.
 
-1. Keep a useful checked answer in the conversation after hiding its overlay. Support a numerical what-if and distinguish a proved miss from an inconclusive range. Reuse only checked facts with matching inputs, preserve the original requirements and invalidate stale operations. Verify on both an ordinary board and a different network.
+1. Answer a clarification in a few words. Show the affected components in the open design from the checked result. Keep the original electrical requirement separate from the conversation. Verify invalid answers, stale context and the installed interaction.
 2. Broaden the agent beyond single tool choices. Bind the upstream facts needed for each next tool, recover from missing inputs and expose only checked local actions. Evaluate on a materially different design before claiming broader usefulness.
 3. Expand the shared design engines and measured coverage. Keep the full brief-to-delivery path, sourcing, simulation, platform support, independent review and physical validation visible across milestones.
 

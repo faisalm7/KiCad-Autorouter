@@ -1,0 +1,156 @@
+{
+  "controls": "Two visible return overlays. Both hidden with the answer retained. A changed PCB selection prevented another use of the previous sample and preserved the draft. Both exact test editors exited with source pins intact.",
+  "edition": "c784e1b4be496b4a1d905af911f4f8073ed30b1d23f05db8f98364259d17a7b5",
+  "independent_nodal": {
+    "absolute_allowance": 1e-11,
+    "cases": {
+      "divider": {
+        "hz": 10000,
+        "limit": ".05",
+        "rows": [
+          {
+            "fitted": "nominal values",
+            "ratio": 0.046917707704933295
+          },
+          {
+            "fitted": "C1 high, R1 high, R2 low",
+            "ratio": 0.04227016503660579
+          },
+          {
+            "fitted": "C1 low, R1 low, R2 high",
+            "ratio": 0.0525914402037852
+          }
+        ]
+      },
+      "second": {
+        "hz": 1600,
+        "limit": ".008",
+        "rows": [
+          {
+            "fitted": "nominal values",
+            "ratio": 0.005394938035655886
+          },
+          {
+            "fitted": "C1 low, C2 low, C3 low, R1 low, R2 low, R3 low",
+            "ratio": 0.0023939280967946127
+          },
+          {
+            "fitted": "C1 high, C2 high, C3 high, R1 high, R2 high, R3 high",
+            "ratio": 0.010320816601424873
+          }
+        ]
+      }
+    },
+    "fixture": "dba2eb87b09469be71be1a49ba52e0432091382be79f59359349de89fa8a50e5",
+    "reader": "5673fe39a370b88afeb705bdabb9d370c424cf12866141759ee5146eb3c6a88c"
+  },
+  "limitations": "Answering a frequency question required repeating the full limit. The hypothetical values did not alter design requirements or confer approval. Plots, part sourcing, assembly orientation and hardware performance remain for review.",
+  "method": "Independent nodal solutions at nominal values and two actual component combinations per network. Each checked against respective enclosure to 1e-11. No guarantee that the extremes are worst case. Same sheet resistance and bounded RC model, no inductance, close bends require review.",
+  "operator": {
+    "actions": [
+      "View \u2192 Zoom to All Objects",
+      "Enter request or refine setting",
+      "Send",
+      "Enter request or refine setting",
+      "Send",
+      "Enter request or refine setting",
+      "Send",
+      "Show return path",
+      "Hide path",
+      "Enter request or refine setting",
+      "Send",
+      "Select input trace to test relevance",
+      "Send",
+      "Enter request or refine setting",
+      "View \u2192 Zoom to All Objects",
+      "Enter request or refine setting",
+      "Send",
+      "Enter request or refine setting",
+      "Send",
+      "Show return path",
+      "Hide path",
+      "Outputs\u2026",
+      "Save reviewed files\u2026",
+      "Save reviewed files\u2026",
+      "Open",
+      "View \u2192 Zoom to All Objects"
+    ],
+    "open_to_alternative_seconds": 25.425,
+    "review_seconds": 7.153,
+    "scope": "Recorded automated control events including resize inspection and attempts. Launch and test staging are separate. No manual CAD corrections. No human timing.",
+    "second_open_to_output_seconds": 32.337
+  },
+  "scope": "Installed macOS native PCB Editor. Two previously studied saved designs. Local, deterministic, automated controls. No live model calls, physical measurements or new board coverage.",
+  "separate_fresh_output": {
+    "bom": 8,
+    "copper": 54,
+    "drills": 4,
+    "edges": 4,
+    "members": 18,
+    "positions": 6,
+    "sha": "1456e3a281fa67bbbc262d16941f7558f0ed63f2aefdca2fa566e3951637ead5",
+    "source": {
+      "ToneTrap.kicad_pcb": "70a2c91eafcaeb9a67b01515299a16294bfaf9db8e35a6bdaf8b2246dc4f0320",
+      "ToneTrap.kicad_pro": "bd026ff9f221e166e41e74856794018350befcd16ad288ef26eac2d86e7f1519",
+      "ToneTrap.kicad_sch": "dd98526de07b7cc7407e368d1c41edeed49a9a9f03c82beecb50d6a009f0f77f"
+    },
+    "summary": "9 Gerber layers \u00b7 4 drill hits \u00b7 8 BOM parts. 0 PCB findings, 2 PCB checks disabled. Schematic: 0 errors \u00b7 0 warnings \u00b7 0 exclusions \u00b7 4 ERC checks disabled in project.\nSMD positions \u00b7 6 top, 0 bottom. Check rotation before assembly. 2 footprints omitted. See Details.\nCheck sourcing for 8 BOM parts before ordering."
+  },
+  "source": "6097ee9f462115ec049f8b313afc00bcf99a519c",
+  "turns": {
+    "divider-fits": {
+      "request": "Check a maximum gain of 0.055 at 10000 Hz",
+      "result": [
+        "What if \u00b7 same checked PCB",
+        "10000 Hz \u00b7 gain \u2264 0.055 Entire calculated range fits \u00b7 0.042270\u20130.052595 V/V Same RC model \u00b7 480 \u00b5\u03a9/square. Original requirements unchanged. 2 PCB and 4 ERC checks disabled. Close bends. Check the copper model before relying on it."
+      ],
+      "wait_seconds": 1.091,
+      "with_entry": 1.881
+    },
+    "divider-measure": {
+      "request": "Compare track effects J1.1/J1.2 to J2.1/J2.2 at 100 and 10000 Hz source 50ohm load 300kohm R1% C10% 480uohm/sq",
+      "result": [
+        "Ideal vs routed \u00b7 open PCB",
+        "Return shift \u00b7 J2.2 vs J1.2 100 Hz \u00b7 4.6419 \u00b5V/V Gain 0.46567925 \u2192 0.46567795 10000 Hz \u00b7 8.5878 \u00b5V/V Gain 0.046919398 \u2192 0.046917708 Nominal RC model \u00b7 480 \u00b5\u03a9/square assumed. Open PCB and saved schematic. See findings for ranges and limitations. 2 PCB and 4 ERC checks disabled. Close bends. Check the copper model before relying on it."
+      ],
+      "wait_seconds": 7.922,
+      "with_entry": 8.94
+    },
+    "divider-miss": {
+      "request": "What if the maximum gain is 0.05 at 10 kHz?",
+      "result": [
+        "What if \u00b7 same checked PCB",
+        "10000 Hz \u00b7 gain \u2264 0.05 Calculated miss \u00b7 0.042270\u20130.052595 V/V C1 low, R1 low, R2 high \u00b7 0.052591\u20130.052592 V/V Same RC model \u00b7 480 \u00b5\u03a9/square. Original requirements unchanged. 2 PCB and 4 ERC checks disabled. Close bends. Check the copper model before relying on it."
+      ],
+      "wait_seconds": 1.093,
+      "with_entry": 1.869
+    },
+    "divider-unbound": {
+      "request": "What if the maximum gain is 0.05?",
+      "result": [
+        "Check the limit",
+        "Which checked frequency? Add \u201cat\u201d and one of these values: 100 Hz or 10000 Hz."
+      ],
+      "wait_seconds": 1.082,
+      "with_entry": 1.755
+    },
+    "second-measure": {
+      "request": "Compare track effects J1.1/J1.2 to J2.1/J2.2 at 100 and 1600 Hz source 50ohm load 100kohm R0.1% C1% 480uohm/sq",
+      "result": [
+        "Ideal vs routed \u00b7 open PCB",
+        "Return shift \u00b7 J2.2 vs J1.2 100 Hz \u00b7 0.76613 \u00b5V/V Gain 0.81263971 \u2192 0.81263865 1600 Hz \u00b7 3.7473 \u00b5V/V Gain 0.0053927012 \u2192 0.005394938 Nominal RC model \u00b7 480 \u00b5\u03a9/square assumed. Open PCB and saved schematic. See findings for ranges and limitations. 2 PCB and 4 ERC checks disabled. Close bends. Check the copper model before relying on it."
+      ],
+      "wait_seconds": 8.129,
+      "with_entry": 9.155
+    },
+    "second-miss": {
+      "request": "What about a maximum gain of 0.008 at 1600 Hz?",
+      "result": [
+        "What if \u00b7 same checked PCB",
+        "1600 Hz \u00b7 gain \u2264 0.008 Calculated miss \u00b7 0.000678\u20130.010322 V/V C1 high, C2 high, C3 high, R1 high, R2 high, R3 high \u00b7 0.010320\u20130.010321 V/V Same RC model \u00b7 480 \u00b5\u03a9/square. Original requirements unchanged. 2 PCB and 4 ERC checks disabled. Close bends. Check the copper model before relying on it."
+      ],
+      "wait_seconds": 1.098,
+      "with_entry": 2.066
+    }
+  }
+}

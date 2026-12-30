@@ -6,6 +6,8 @@ Use **Any quarter turn** for the remaining movable passives only if all four ori
 
 ## From a question to evidence
 
+After a track comparison, ask “What if the maximum gain is 0.05 at 10 kHz?” Use a frequency from the current result. [The PCB pane checks the proposed limit](../evidence/native-checked-followup-001.json) against the same calculated range. It can show a combination of high and low component values that misses the limit even if the nominal value fits. An inconclusive range calls for more analysis. The original requirements stay in force. Hiding the return path leaves the answer in the conversation.
+
 [Review a resistor alternative before the first layout](../evidence/native-reviewed-revision-001.json). In a supported stock RC project, select the resistor body and compare values. When a unique replacement meets both sampled limits, choose **Preview value**, then **Apply value** after checking the assumptions. **Save project copy** preserves project settings and enables **Continue to PCB**. Auto-place asks for the board, fixed anchors and movement area. Approve the proposed footprints before choosing Auto-route. Review the copper separately, save a copy, open the result and choose Outputs. This path does not revise an existing board or buy components.
 
 The [installed conversation checks](../evidence/native-terminal-workspace-001.json) use bounded local tools. The PCB pane can compare a selected pad with the saved symbol. **Show on saved schematic** opens a separate sheet copy. Ask “What drives it?” to check electrical declarations and **Show on schematic** to locate a verified terminal. This cannot prove the rail is powered.
