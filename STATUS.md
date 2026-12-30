@@ -1,5 +1,7 @@
 # Current state
 
+[Existing board revision](evidence/native-passive-revision-001.json) · The installed schematic and PCB editors now carry the checked 330 Ω choice through separate approvals, native Undo/Redo and 18 outputs. The board kept every track and the BOM changed only R1. The test operator still had to reopen a protected copy. A port mismatch stopped safely with a generic explanation.
+
 [Written limits in PCB Editor](evidence/native-written-limits-001.json) · Ask “Does this board still meet the brief?” The installed app checked the saved terminal assignments and operating ranges for a divider and an attenuator. A tighter loss requirement held output despite a passing nominal value. It suggested one resistor change. The native schematic refused that step before dispatch in the paired view and then in a direct opening. Both drafts and the unchanged designs were preserved.
 
 [LineMatch through manufacturing review](evidence/native-attenuator-pcb-001.json) · With the same design and physical inputs the installed solver found three layouts. Six gaps closed with 17 front segments. Verified native history, the reviewed copy and 18 output files. A stock KiCad round trip explained the three implicit text strokes on hidden tolerance fields. The initial search refusal stands. Real parts, assembly, hardware and electrical effects of routing are unverified.

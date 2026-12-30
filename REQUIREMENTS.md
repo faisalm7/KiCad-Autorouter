@@ -1,5 +1,7 @@
 # Requirements and release gates
 
+[Value revision across editors](evidence/native-passive-revision-001.json) · Keep read-only linked inspection and the original files. Verify both snapshots, protected layout, an independent PCB value decision, both native histories and fresh delivery. A private working save is a fallback. A direct handoff needs its own source, dependency, edit and destination checks.
+
 [Carry explicit limits into PCB review](evidence/native-written-limits-001.json) · Re-read the saved schematic and the active board. Require stock definitions, matching parts and pins, population and operating tolerances. Verify every limit before proposing a substitution. Hold outputs on a recognized unchecked or missed requirement. A separate user decision, current native checks and reversible verification are required on each side of a value revision.
 
 [Exact rigid placement pruning](evidence/native-attenuator-pcb-001.json) · Preserve domain coverage, ties, search cap, geometry and installed approval. All three first layouts matched the independent median check. One delivery confirms the exercised mechanism. Recheck written operating limits at the PCB handoff as a separate requirement from parity or ERC.

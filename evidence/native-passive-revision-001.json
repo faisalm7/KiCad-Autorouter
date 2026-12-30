@@ -1,0 +1,50 @@
+{
+  "commit": "6b34b3a09a062890e7de48571e6a953cca26d030",
+  "delivery": {
+    "checked_result_sha256": "be4100b4bca891526fee7b4ec4494c3df4cd1bcbcd0fa7d636bcfd81c9e01ead",
+    "files": 18,
+    "findings": "0 active findings. Two PCB and four ERC checks disabled. Two non-SMD omissions. Check rotation, tolerance fields, ratings and actual sourcing before ordering.",
+    "limits": "Ideal matched 600 ohm ports, 2 V peak, independent 1% resistors. 9.868 to 10.049 dB, port error at most 4.427%, <= 0.911 mW each. No copper, high-frequency or hardware claim.",
+    "readback": "Fresh native review and exact exported member hashes. Compared with native-attenuator-pcb-001. BOM and SMD position data change only R1 value. Nine Gerbers, job, two drills, DRC and ERC unchanged apart from generation times."
+  },
+  "edition_sha256": "858984c96239b5fcb97ddb1ad1ca9e7d325c299de5252e650aa115e322d2e937",
+  "experience": {
+    "basis": "From direct schematic launch through publication including diagnosis, resource hold, manual test setup and automation delays. Timed actions include control observation. No manual CAD fixes. No human assessment.",
+    "elapsed_s": 525.631,
+    "friction": "Test harness copied the verified working sheet project before PCB opening. Untitled native confirmation was recognized by its text after AX timeout. The first output admission stopped at memory warning before dispatch. Closed only the verified duplicate. No automatic propagation or self-approval.",
+    "measured_seconds": {
+      "apply": 0.65,
+      "compare": 3.835,
+      "invalid": 4.761,
+      "limits": 4.229,
+      "outputs": 7.156,
+      "pcb-current": 3.451,
+      "pcb-preview": 7.046,
+      "pcb-redo": 3.06,
+      "pcb-undo": 3.063,
+      "preview": 5.175,
+      "redo": 0.688,
+      "reopen": 3.431,
+      "undo": 0.681
+    }
+  },
+  "kind": "Installed ordinary macOS KiCad 10.0.8 editors. Owned LineMatch. Automated software-test approvals. All local. No model requests.",
+  "pcb": {
+    "authority": "Separate choice. Compare pin on R1.1, Review PCB value, Apply, confirm. Both terminals /INPUT and /TAP. Compare after Apply, native Undo and Redo. Save a Copy then Open saved PCB in Copperpath.",
+    "files": {
+      "LineMatch.kicad_pcb": "429ca081d638cd7d7760feed9a0661263fccccb9b34147cfd86b089808da05ef",
+      "LineMatch.kicad_prl": "6831770666d1e7e278d486cbbd814113394812e8a2fe742af3f9785138daa55b",
+      "LineMatch.kicad_pro": "1cf8c7e27990ddff2c3102c1f2185e78980d7e2bfde549fdcff472e18953548b",
+      "LineMatch.kicad_sch": "db6f7899f0f297244d60b3147fcdcc56fcf897d14659c17352afd82b1f747fb3"
+    },
+    "identity": "Before and Undo match by hash. Preview candidate, applied snapshot, Redo and final output snapshot match by hash. Saved design items vs source differ only at R1 Value. All 17 segments and 10 terminals preserved. Embedded footprint snapshots add three writer version tags absent in both saved boards. The saved copy also preserved the local KiCad view file.",
+    "snapshot_sha256": "c527bf3b78a9584f80a4d85164349934eaf06781db9e5180166dbb2c5a0d2d9e"
+  },
+  "schema": "copperpath-native-passive-revision/1",
+  "schematic": {
+    "negative": "R2 = 390R held. The worker reproduced a port resistance miss using the two real netlists and ERC records. The installed pane hid the specific reason behind a generic refusal. No apply.",
+    "positive": "R1 300R to 330R only. Snapshot before and after match except the selected field. Both junctions stay. Verified Apply, native Undo, Redo and Save in separate working copy. Saved expression tree matches the proposed sheet.",
+    "project": "No original file changed. KiCad Save emitted explicit ERC and schematic defaults matching the independent ToneTrap native save except sheet identity. All originally specified fields and board rules match."
+  },
+  "starting_point": "native-written-limits-001. Existing PCB, tighter note 10 +/-0.3 dB. The original misses over the tolerance range. Linked inspection stays read-only."
+}
