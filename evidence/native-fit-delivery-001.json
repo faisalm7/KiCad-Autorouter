@@ -1,0 +1,95 @@
+{
+  "action_wait_seconds": {
+    "apply": 0.616,
+    "compare": 3.881,
+    "delivery": 4.819,
+    "divider-option": 0.927,
+    "fit": 0.944,
+    "highlight": 0.72,
+    "highlight-return": 0.716,
+    "measure": 7.875,
+    "output": 7.644,
+    "pcb-current": 3.561,
+    "pcb-preview": 7.467,
+    "pcb-redo": 3.358,
+    "pcb-undo": 3.125,
+    "preview": 5.267,
+    "redo": 0.673,
+    "reopen": 3.733,
+    "synced-question": 8.757,
+    "undo": 0.694
+  },
+  "actions": {
+    "design_approvals": 2,
+    "manual_design_repairs": 0,
+    "manual_schematic_switches": 1,
+    "model_calls": 0,
+    "repeat_measurement_question": 1,
+    "retyped_target": 1
+  },
+  "edition": "57d015f5a7cbbc9247d2f5766d27e019036c420bcf6809618afe91a2a4073fe6",
+  "elapsed_seconds": 324.942,
+  "journey": [
+    "Follow-up recommended 57 nF with effective \u00b110% for C1.",
+    "Reopened saved sheet manually, selected C1 and retyped Change C1 from 54n to 57n. Reviewed and applied the preview. Verified native Undo and Redo.",
+    "Saved separate project. Continue to PCB carried history and Find pad C1.1. Sent draft and compared pin. Reviewed the separate PCB field proposal. Applied after confirmation. Verified native Undo and Redo by fresh comparisons.",
+    "Saved and reopened the revised project. Repeated the original track question. Chose Outputs and saved 18 files in a new folder."
+  ],
+  "limitations": "Zero reported findings or opens. Two disabled PCB checks and four disabled ERC checks. Review manufacturing extras, sourcing for five parts, rotations, the two omitted through-hole placements and the conditional electrical model before use. No order, manufacturing or hardware sign-off.",
+  "local": {
+    "independent.json": "c185934ca2c708066df813fa30d732099290500d6937297f4d29bcd3b8254a06",
+    "intent.json": "de4d5579341b012b227c509eb9e6d22760242e7413f4bc7a1907a99d4bb9f601",
+    "pcb-preview.png": "1a65d717decb0f546c01950b6ad6aedbc9557af2a74f3e3cdc8297850f0bccba",
+    "preview.png": "6eb5164067527e670f3947714e69b6ba28820a6df0fcb3dcaae4a5001632feeb",
+    "save_origin.py": "49c7e7027099df9dab4bc28c69153f2f83a7e0543656676fc8212f9dea8ba622",
+    "serialization.json": "6c17245e28e96510d6234441bb68f98393e2f2fc2bf3a95fde6c781763b52fd1",
+    "synced-saved.png": "bb66762fc038d999907c9b52cfb5f0b84498dde3ae88027f19da58a06a38b30e",
+    "verify.py": "11ceffa23c3d8d33be5d9ae071cb15d0a7d9d70600b89a98333e265ec030a089"
+  },
+  "original": {
+    "FilterPractice.kicad_pcb": "9cbd5c657d4584c000ed3d6fc31db95628db891c5c0dcd99de9639a7dc3c71e1",
+    "FilterPractice.kicad_pro": "15a1a3ab6daf0e1cc4f8b8fdea27a387ef7b1ffcf394712ee17ce417b77cc0ba",
+    "FilterPractice.kicad_sch": "d591fc82ab250098a26ba1d823c36b2f7c5e916a969d5021a480da6a0135b9c5"
+  },
+  "saved": {
+    "gain": {
+      "100": {
+        "box": [
+          0.4600147314998878,
+          0.4708129107824513
+        ],
+        "nominal": 0.46541885113918663
+      },
+      "10000": {
+        "box": [
+          0.040062531725319324,
+          0.04985732778988257
+        ],
+        "nominal": 0.04447126899853027
+      }
+    },
+    "items_by_layer": {
+      "FilterPractice-B_Cu.gbr": 4,
+      "FilterPractice-B_Mask.gbr": 4,
+      "FilterPractice-B_Paste.gbr": 0,
+      "FilterPractice-B_Silkscreen.gbr": 0,
+      "FilterPractice-Edge_Cuts.gbr": 12,
+      "FilterPractice-F_Cu.gbr": 53,
+      "FilterPractice-F_Mask.gbr": 10,
+      "FilterPractice-F_Paste.gbr": 6,
+      "FilterPractice-F_Silkscreen.gbr": 100
+    },
+    "project": {
+      "FilterPractice.kicad_pcb": "7d849c1eeadb320bcdceeefb22d3b0b05c90c169b8228acd738300727c13cd5f",
+      "FilterPractice.kicad_pro": "15a1a3ab6daf0e1cc4f8b8fdea27a387ef7b1ffcf394712ee17ce417b77cc0ba",
+      "FilterPractice.kicad_sch": "752db7975af79dc43ef000c165bf39f934fd7f2beebb779fa1410e6d2c82e035"
+    },
+    "receipt": "a3ccbb3e59383cdbbfa73b48596d8ee4206e4af2e3f78b52cb9f7d63f2b59879",
+    "snapshot": "d0a69bf0968a8d144bafc15a8c234a2ae921c4040fa6358d62860ce52d8f63f2"
+  },
+  "schematic_open_to_saved_outputs_seconds": 257.344,
+  "scope": "Owned FilterPractice exercise. Same PCB as native-fit-decision-001. Ordinary Mac editors via window automation with local commands and explicit software-test approvals. No human evaluation or hosted requests.",
+  "source": "de31c6f308624c8e46b20be26f69cf4a07f5bcf3",
+  "timing": "Includes a separate keep-current comparison, code checks, operator pauses, a window binding race, one memory warning before redispatch, and investigation of serialization. Only observed action times listed. No uninterrupted human time claim.",
+  "verification": "Identical captured board except C1 Value. All 43 segments preserved. Source and destination differ also in three explicit 0.15 mm hidden text strokes, traced to initial capture before any edit. All other source records matched. Independent readback matched all nine layers by plotting operations and aperture definitions, job and drills except timestamps, and BOM except C1. The original package lacked positions. Verified all three current SMD positions and values directly against PCB. Both routed gain interval pairs reproduced exactly."
+}

@@ -1,5 +1,7 @@
 # Requirements and release gates
 
+[Verify revised project outputs](evidence/native-fit-delivery-001.json) · Recheck both actual editors separately against the approved part, no other change, identical copper, retained disabled checks and original design. Require fresh results from the reopened project and independent parts, positions, artwork and drill checks. Preparation and scripted approvals remain distinct from human engineering review.
+
 [After a failed trial](evidence/native-fit-decision-001.json) · Retain the actual part if it passes. Otherwise check a bounded set of single-part alternatives against both sampled goals and all written operating limits. Keep unresolved ranges distinct from a witnessed miss. Bind the answer and highlights to the original measurement and latest trial. Never treat an electrical target as an available part, a wider qualification or approval to edit.
 
 [Layout memory](evidence/native-compare-layouts-001.json) · Pin only at the user’s request on a verified root measurement. Recheck the pinned receipt and snapshot, the entire active board and the common circuit, ports and rules. Use only current locations. An older snapshot cannot approve edits or release outputs. Recheck changes separately.

@@ -20,8 +20,10 @@ The checked indicator repair and full preview framing passed. The first sensor s
 
 [Find a fit](evidence/native-fit-decision-001.json) passed on the divider and the preserve-current control after correcting a lost trial reference. Keep the first false refusal.
 
-1. Carry the checked capacitor value through separately approved schematic and PCB changes with native Undo/Redo. Verify the same measured gains after reopening and check parts, positions and manufacturing files.
-2. Remove the jump from an electrical target to manual sheet reopening and value transcription. Keep user review and the two distinct editor approvals. Preserve stale-context refusal and the saved-project fallback.
+[The checked target reached 18 outputs](evidence/native-fit-delivery-001.json). Keep the manual handoff, save normalization and memory hold in the timing.
+
+1. Remove the jump from an electrical target to manual sheet reopening and value transcription. Keep user review and the two distinct editor approvals. Preserve stale-context refusal and the saved-project fallback.
+2. Carry the two sample conditions into a fresh review of the saved revision without silently treating them as universal requirements. Keep electrical calculations separate from KiCad findings.
 3. Continue through the broader product objective. Connect checked decisions to ordinary schematic revisions, PCB changes and complete output review. Extend the shared tool path across representative projects. Keep sourcing, simulation, deployment, human review and hardware validation explicit.
 
 ### Earlier queue and retained checks
