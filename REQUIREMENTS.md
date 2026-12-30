@@ -1,5 +1,7 @@
 # Requirements and release gates
 
+[Switched supplies](evidence/native-switched-supply-001.json) · A trace to a gate or configurable pin must preserve separate nets and cannot trigger divider sizing. Withhold the second gate on an ambiguous branch. Controlled questions, refusal, stale lookup and crowded results checked. Verify the normal saved-project reader on the installed editor build.
+
 [From a requirement to a checked alternative](evidence/native-loaded-path-001.json) · Require a verified path and common return from the requested load. Refuse wrong pins, ambiguous sources, possible links, unresolved fits, stale sheets and blocking ERC findings. Keep unknown load limits visible. For widths, retain the failed uniform option and the same electrical and spacing inputs. Never narrow an existing section. The new local worker checks passed. Real export, ERC, side-by-side rendering and interaction still require the combined installation.
 
 [Explain infeasible targets](evidence/native-design-recovery-001.json) · Keep electrical targets, checked ranges, missing inputs and the unchanged design visible. Rank only alternatives within every confirmed supply interval. Keep evidence of missed targets. Use the saved legacy contact reader only with the supported identities and KiCad checks. A straight-segment spacing bound can rule out one class of width changes, never every route. Controlled and retained-capture checks passed. New integrated display and real ERC are pending.

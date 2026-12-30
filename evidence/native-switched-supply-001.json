@@ -1,0 +1,118 @@
+{
+  "after": {
+    "checks": [],
+    "joined": false,
+    "note": "U4.6\nCheck Q2.1 (gate). Switch state unknown. Q3.1 shares a net with U5.35.\nNo explicit output among the pins traced here. Follow series parts, other labels and external connections in KiCad.",
+    "rows": [
+      "U4.6 \u00b7 VCCB \u00b7 power in \u00b7 /04_RGB_LEDs/",
+      "Q2.3 D on /V_LED \u00b7 Q2.2 S on /01_Power_USB/V_SYS. Separate nets. No current path assumed.",
+      "Q2.1 gate on Net-(Q2-G). Check its bias and switching sequence.",
+      "R13.1 on Net-(Q2-G) \u00b7 R13.2 shares Q3.3 (drain). Check Q3.1 (gate) on /01_Power_USB/LED_PWR_EN.",
+      "Q3.1 shares a net with U5.35 IO42 (bidirectional). Verify the drive state."
+    ],
+    "title": "/V_LED"
+  },
+  "before": "U4.6\nNo explicit output among the pins traced here. Follow series parts, other labels and external connections in KiCad.",
+  "checks": [
+    {
+      "read": "controlled netlist",
+      "request": "What powers U4.6?",
+      "result": "separate nets",
+      "seconds": 0.1247
+    },
+    {
+      "read": "controlled netlist",
+      "request": "What drives pin 6 on U4?",
+      "result": "same gate explanation",
+      "seconds": 0.0883
+    },
+    {
+      "read": "controlled netlist",
+      "request": "What powers U4.1?",
+      "result": "U3 via L1 and J3.1 warning retained",
+      "seconds": 0.0893
+    },
+    {
+      "read": "controlled netlist and ERC",
+      "request": "Check a 3.5 V supply target for U4.6",
+      "result": "no voltage proposed",
+      "seconds": 0.1202
+    },
+    {
+      "read": "controlled netlist and ERC",
+      "request": "Check a 3.5 V supply target for U5.2",
+      "result": "same U5.2 conflict with U4.1 unchecked",
+      "seconds": 0.096
+    },
+    {
+      "read": "controlled netlist and ERC",
+      "request": "Check a 3.5 V supply target for U5.2",
+      "result": "ERC error held sizing",
+      "seconds": 0.1485
+    }
+  ],
+  "controls": "A stray third terminal on the resistor prevented a gate follow-up during fixture development. Preserved an ambiguous branch control. Checked DNP, shared terminals, non-resistors, pin direction, two switches, explicit outputs and detail overflow. Targeted worker suites passed.",
+  "diagnosis": "The old neighbor search started at a diode or fuse. A switch directly touching a power input was missed. A separate drawing check found Q2 between V_SYS and V_LED. Q2.1 reaches R13, whose other end shares Q3.3. Q3.1 shares a net with U5.35. No drive state, conductive path or voltage inferred.",
+  "independent": {
+    "conditions": "Conditional ideal TLV62569 feedback range at 5 V and 25 \u00b0C junction and two 1% resistors, 33 k\u03a9 bottom. All eight corners for each top value. Compare the U4.1 VCCA and U5.2 ranges only, before wiring drop. VCCB at U4.6 is separate. No TI electrical profile added to Copperpath.",
+    "corners": [
+      {
+        "u4_a_range": true,
+        "u4_b_range": null,
+        "u5_range": true,
+        "upper_ohm": 150000,
+        "v_max": 3.45001652892562,
+        "v_min": 3.20780198019802
+      },
+      {
+        "u4_a_range": true,
+        "u4_b_range": null,
+        "u5_range": false,
+        "upper_ohm": 159500,
+        "v_max": 3.629757575757576,
+        "v_min": 3.373722772277228
+      },
+      {
+        "u4_a_range": true,
+        "u4_b_range": null,
+        "u5_range": false,
+        "upper_ohm": 160000,
+        "v_max": 3.6392176308539943,
+        "v_min": 3.3824554455445544
+      }
+    ],
+    "inputs": {
+      "U4.1": "SN74LVC1T45DBVR, TI SCES515N \u00a75.3, 1.65 to 5.5 V",
+      "U5.2": "ESP32-S3-WROOM-1-N16R8, Espressif v1.8 table 6-2, 3 to 3.6 V"
+    },
+    "method": "Follow drawing pin positions, power symbols, wire endpoints, marked junctions and three root sheet links separately from PCB pad names. Confirmed eleven local wire pairs. The controlled netlist uses board net names and embedded definitions. It cannot prove project parity. The PCB lacks footprint paths.",
+    "pads": "J3 is marked DNP and excluded from the BOM. Pad 1 is still assigned to +3V3. All four lands include B.Cu and B.Mask. Unverified external use. An initial one-pad assumption failed on U5. Explicitly checked nine paste openings and all thirteen lands numbered 41 on GND."
+  },
+  "installation": {
+    "changed_from_installed": [
+      "experiments/native_editor_v1/component_review.py",
+      "experiments/native_editor_v1/pcb_route_worker.py",
+      "experiments/native_editor_v1/schematic_check_worker.py",
+      "experiments/native_editor_v1/signal_links.py",
+      "experiments/native_editor_v1/wire_review.py"
+    ],
+    "checked_inputs": 56,
+    "free": 4125224960,
+    "needed": 4395630592,
+    "sha256": "84203a4dda10d2725cd7d7950ab46e2cc164b041724cfa8f2a35fa5c9ef244dd",
+    "status": "Held before installation. Preserve signed edition and qualification app."
+  },
+  "limits": "Timings cover controlled local reads only. The lookup asked for a netlist only, unlike electrical sizing. The first test harness wrongly required ERC on a wiring question. Corrected that fixture to follow the real dispatch boundary. Wrong previous lookup rejected before export. Gate notes never enter the calculation plan.",
+  "prior": "native-loaded-path-001",
+  "receipts": {
+    "combined.log": "098f521ca49d085867b5d9442f4d4dc3a614bd211dc2fb3f19729e2cb60da0be",
+    "controlled.json": "8a977a1730288d3faf87df947c21c432b9f2400b513c573158c2e9d8c4b7862d",
+    "identity.json": "991b5a1a107aa31fb40c748f3f5ec8323be9f56f9f8486e5f0d6e9f291bc8388",
+    "observed.json": "dc847ca427e7e142b556051265b2a35c262b5b9bcf25a671ee30ab54e08425e7",
+    "topology.json": "9b010d0db7176d4d7b3d6fa5a0b0437fdded5a8f134b6a0bef177d317ba1d123"
+  },
+  "scope": "Read-only saved schematic map. Source workers under installed Python. No design changes, real netlist, actual new ERC run, hosted inference or installed editor demonstration.",
+  "source": "45e55087ebda76170f217e8f9126a6811de14598",
+  "subject": "Why does the second supply pin have no direct source?",
+  "task": "Agentpad S3 at bb12d2ffde96bf4639a8a60984505115c283aa07. Previously studied MIT design."
+}

@@ -1,6 +1,10 @@
 # Current state
 
-[Follow a supply target and compare constrained widths](evidence/native-loaded-path-001.json) · The pending update at `5f56617bd` still changes five of 56 installation inputs. The last preflight found 3.91 GiB free against 4 GiB plus 96 MiB. The ordinary Mac app remains on the named-class edition. No new installation or hosted inference.
+[Find the control pin for a switched supply](evidence/native-switched-supply-001.json) · Two forms of the U4.6 question now lead to the Q2 gate, the R13 connection to Q3 and the pin shared with U5.35. Both the rail voltage and the state of IO42 remain unknown. Separate drawing checks confirmed that J3.1 stays on the supply despite J3 being marked do not populate. The PCB has no footprint paths. Retain the identity warning.
+
+The bundled Python ran the source with a controlled netlist and controlled ERC for sizing. The `45e55087e` candidate changes five of 56 reviewed installation inputs. The last launch check found 3.84 GiB free against 4 GiB plus 96 MiB. The ordinary Mac app remains on the named-class edition. No new installation, editor result or hosted inference.
+
+[Follow a supply target and compare constrained widths](evidence/native-loaded-path-001.json) · The same pending update retains the earlier work.
 
 - Starting with U5.2, the saved-project worker traced L1 to U3 and kept both U4.1 and J3.1 open for review. A synthetic 0 Ω tie initially failed to stop sizing. The corrected check names both ends and withholds a value. Export and ERC were controlled.
 - At a separate 12 mV exercise target, 0.44 mm uniform width failed the 0.2 mm gap. An independent calculation checked all 2,611 straight-track pairs for a 0.4/0.815 mm alternative. The ideal result leaves less than 1 µV margin. Two short sections need further analysis. No editing or physical fit claim.
