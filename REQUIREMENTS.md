@@ -1,5 +1,7 @@
 # Requirements and release gates
 
+**Saved assembly with virtual power flags** · [Installed example and refusals](evidence/native-flagged-pin-handoff-001.json). Flags must stay off the board and out of the BOM. Physical parts, libraries, values, pin roles and assignments still need a fresh match. Separate board inspection remains possible when handoff stops. No new placement or manufacturing permission.
+
 **Bounded alternatives and pin continuity** · [Installed readback](evidence/native-pin-continuity-001.json) on the owned DC example. Up to two proposed tolerance changes, with a 4,096 additional corner budget. The selected pin is a draft on eligible paired designs. A fresh board check remains required. Separate controls reject a substituted conversation and malformed addresses. No procurement, general substitution or routed hardware qualification.
 
 **Electrical effect of routing** · [Installed readback](evidence/native-copper-sense-001.json) with unchanged rules and all 51 original segments. Only explicit sheet resistance, single-face track trees, an open differential probe and marked independent tolerances. Missing and mismatched projects refused by worker controls. No prediction of precision across temperature or real PCB manufacture.

@@ -1,0 +1,61 @@
+{
+  "actions_after_open_request": [
+    "View \u2192 Zoom to All Objects",
+    "Enter request or refine setting",
+    "Send",
+    "Show a pin\u2026",
+    "U7 pin 3",
+    "Open PCB",
+    "View \u2192 Zoom to All Objects",
+    "Send",
+    "Net details"
+  ],
+  "altered_copies_paused_by_worker": {
+    "in_bom": "PCB handoff paused. Check that every power flag is excluded from both PCB and BOM. Assign each physical part a footprint. To inspect the board separately, open RailStudy.kicad_pcb in Copperpath.",
+    "net": "PCB handoff paused. Check the net on U7 pad 3 against the schematic.",
+    "on_board": "PCB handoff paused. Check that every power flag is excluded from both PCB and BOM. Assign each physical part a footprint. To inspect the board separately, open RailStudy.kicad_pcb in Copperpath.",
+    "pinfunction": "PCB handoff paused. The pin label on U7 pad 3 differs from the schematic.",
+    "value": "Open RailStudy.kicad_pcb in Copperpath. R8 has different values (PCB \u201c20k 1%\u201d, schematic \u201c15k 1%\u201d). Select a pad on R8 in PCB Editor and compare it with the saved schematic. Check the part rating before updating."
+  },
+  "cost_USD": 0,
+  "decision": "U7.3 on both drawings, TLV62569DBVR. Net-(U7-SW) also reaches L3.1. Three 0.30 mm front segments.",
+  "draft": "Compare pad U7.3",
+  "edition": "59e9eb24d18dceec057cab19c52d1208ba43219df05aaddf0a95bb67d1bf3d6b",
+  "erc_disabled": [
+    "footprint_filter",
+    "four_way_junction",
+    "single_global_label",
+    "simulation_model_issue"
+  ],
+  "length_mm": "7.103033008588991064330063327",
+  "limits": "Readback and connectivity only. Crowded fabrication text still obstructs the path. No proof of correct operation, sourcing or load behaviour.",
+  "manual_design_corrections": 0,
+  "native_modules_reused": true,
+  "observed_waits_seconds": {
+    "compare": 4.267117977142334,
+    "net": 1.3823597431182861,
+    "question": 3.6810190677642822,
+    "switch": 2.82368803024292
+  },
+  "pad_assignments": 19,
+  "preflight": {
+    "max_load": 3.33203125,
+    "min_available_bytes": 4626989056,
+    "min_disk_bytes": 20199104512
+  },
+  "preserved_segments": 59,
+  "receipts": {
+    "net": "38960d06e7a84c1b485e12847606ebfe6a2ccb9df7405b098397a88dcafacb4c",
+    "pad": "32048f786ecf6951ce54d4d14e53c431fb7c2eb434ea87448fa64ad2c26e3c8e",
+    "sheet": "6ef53944a8954e6bd6c1f28cc736a4fd5afb151be17d7bc3c39d2315ed68fa03"
+  },
+  "replay": "Installed worker on earlier DifferentialPickup receipts preserved 15 trials and moved them above duplicated summary material. No fresh native run for that task.",
+  "reply": "J2.1 U7.3 SW connects through L3 to /OUTPUT. Input \u00b7 U7.4 VIN on /INPUT. Check input power and enable. Divider question \u00b7 \u201cHow is the output of U7 set?\u201d Wiring only. Verify external sources and switch states before relying on this rail. No directly connected output identified. Check the supply under load. 0 errors \u00b7 0 warnings \u00b7 0 exclusions \u00b7 4 ERC checks disabled in project Saved PCB \u00b7 19 pad assignments match.",
+  "requests": 0,
+  "requires_send": true,
+  "saved_files_unchanged": true,
+  "scope": "Owned RailStudy regression. Existing saved assembly with two virtual ERC-only power flags. Ordinary installed editors on this Mac. Read-only inspection.",
+  "seconds_including_automation_pauses": 48.978,
+  "source": "dd74746ee4ab9c8a577dbefb759a7ca457e6e532",
+  "task": "Which pins can drive J2 pin 1?"
+}

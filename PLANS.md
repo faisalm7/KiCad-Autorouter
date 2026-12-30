@@ -1,8 +1,10 @@
 # Current product plan
 
-**Current work** · Open a saved, matched supply board from a schematic with virtual power flags. Verify links, pin labels, assignments and assembly data with the existing shared reader. Demonstrate a saved supply question through fresh pad comparison. Keep mismatches and unsupported cases closed.
+**Current work** · From Net details, highlight an unambiguous two-pad front trace on the actual PCB. Make the endpoints and span legible without a voltage calculation. Check freshness and removal without touching visibility settings or geometry.
 
-**Following** · Improve the visibility of the selected alternative and the related copper. Address the observed crowded fabrication labels without hiding design checks or editing source geometry. Continue through the product roadmap under AGENTS.md.
+**Following** · Let the user continue from a physical path to a grounded engineering question in the same conversation. Keep copper measurements separate from electrical requirements and retain the verified schematic context.
+
+**Completed** · [Virtual power flags and saved board](evidence/native-flagged-pin-handoff-001.json). In the installed editors the selected supply pin crossed into a draft. Five altered examples stopped in the handoff worker.
 
 **Completed** · [Minimal resistor trials and cross-editor pin review](evidence/native-pin-continuity-001.json). No substitutions. Both handoffs verify the conversation. New PCB comparison requires a deliberate Send.
 
