@@ -1,0 +1,188 @@
+{
+  "app": "Ordinary Copperpath.app \u00b7 native PCB Editor 10.0.8 \u00b7 macOS arm64 \u00b7 read-only copper snapshot",
+  "captures": {
+    "ambiguous": "6238cb3cee61c32c6d55d6469e6cb53f69fb6ac5654e3eabdba3bd5426167ea4",
+    "both": "f263d94ae39ce8251802837a460cf97e7be652e454f9ef96f16d37abe7b32a8c",
+    "compact": "a25283da004af006ba2ebcd6331f3ed3d0e2e0ba15508172b6e0465e29291aaa",
+    "direct": "4069da20f627f949225b2430b97ac1e9f1e38205cd52e90c3869f80f0a4c8db8",
+    "links": "1ba343ab59d7b37bdd5511c3f29e63b62124ea96ef938aad17ea175f019235b2",
+    "matched": "294742e49e1299ba701e3e2e2fafd6c121c57049a3f6955356659bf2efe030aa",
+    "revised": "500a08298eeaca4a64a606e4951bbd4f2c15dd3a22d19ca524313d8e3edba4cb",
+    "shield": "42b7a26e8bc0c3e825279affb71d8cfe1bdb607f40626f35eab7fc3cda64b692"
+  },
+  "edition": "768ac6663706ba7a9f2eb497ac79a469fa1b885dda7488e3c13b82e833fc8b21",
+  "followup": {
+    "actions": [
+      "Enter request or refine setting",
+      "Send",
+      "Enter request or refine setting",
+      "Send",
+      "Enter request or refine setting",
+      "Send"
+    ],
+    "scope": {
+      "purpose": "Can a user determine whether the PCB GND warning comes from changed project data, an unlinked footprint, or an intentionally connected shield using the existing workflow?",
+      "scope": "One read-only review on the same open saved MIT STM32 sensor board. Use the suggested Check schematic links, then the named pin request if needed. Cross-check J1.SH, C1.2 and the selected path J5.2 on the untouched original. Do not infer intent, edit, route or authorize AI."
+    },
+    "seconds_to_exit_from_launch": 111.875
+  },
+  "issues": [
+    "At 1160 \u00d7 720 the label fits and endpoint rings no longer obscure adjacent numbers. At 1024 \u00d7 680 the bottom of a long answer and both buttons are visible. The heading scrolls offscreen.",
+    "An automation assertion expected an empty overlay after the same-selection revision. Verified both markers had identical coordinates before pressing Show both tracks again. A changed limiting neighbour remains untested.",
+    "J1 has no stored sheet path. PCB ground includes a pad labelled SH. J1.SH as a direct request produced generic guidance and no inspection. The ordinary links action returned only a broad package or value hint. A separate J5.2 question did find U2.19. Shield intent unknown."
+  ],
+  "limits": "Direct and controlled only. No inference and no model cost. Straight tracks on other nets only. No pad, via, fill, keepout, rules or current rating validation. Uniform minimum trial at a hypothetical operating point. No hardware result. No new family or routing claim.",
+  "plan": {
+    "bounds": "No actual widening, model spending, new downloads, releases or unsupported engineering claims. One new installation for the integrated workflow.",
+    "plan": [
+      "Review up to three local previously studied designs for a continuous path on one layer. Declare one task and one changed requirement before the walkthrough.",
+      "Use the same verified net and fixed topology. Measure minimum edge gap to straight track sections on other nets, report the limiting net and layer. Keep same-net, pad, via, fill and rule exclusions explicit. No suggested edit if the trial fails or cannot be checked.",
+      "Use structured observations to decide when to measure, estimate, search and check. Verify a direct request and controlled intent. Reject inconsistent decisions, stale state, topology holds and cancellation. Verify the ordinary pane and highlight on a different design."
+    ],
+    "purpose": "Can the same inspection turn verify a proposed width against another stated constraint and explain precisely why to stop?"
+  },
+  "readback": {
+    "ideal_mv": "26.362694443027283187577300317641467520498647344040",
+    "method": "Independent 50-digit Decimal projection and endpoint or segment intersection on the original board. Every section, neighbour pair and grid threshold checked against both receipts.",
+    "min_gap_on_drawing_mm": "0.3",
+    "pairs": 2611,
+    "path_mm": "52.725388886054566375154600635282935040997294688080",
+    "trials": {
+      "10": {
+        "drop_mv": "9.9858691072073042377186743627429801214010027818333",
+        "gap": "0.1360000000000000000000000",
+        "min_width": "0.528",
+        "smaller_trial_mv": "10.004817625437299122420227824531866231688291212159"
+      },
+      "15": {
+        "drop_mv": "14.97880366081095635657801154411447018210150417275",
+        "gap": "0.2240000000000000000000000",
+        "min_width": "0.352",
+        "smaller_trial_mv": "15.021478315115261075542621263613371806551935808570"
+      }
+    }
+  },
+  "result": "The original minimum width and the declared 10 mV limit were missed. The electrical trial violated the requested track gap. Revising only the drop to 15 mV left 0.224 mm, above the requested 0.2 mm. No clearance approval. The original geometry was highlighted. No candidate created.",
+  "safeguards": "Exact, local single-change controls. One ambiguity produced no job. Corrected a test that expected cancel instead of the actual turn stopped message and checked the marker and absent receipt. All 18 linked C++ checks passed. Controlled interpreter, local and direct turns produced equal typed results. A routing decision for inspection and stale capture were refused. No subsequent repair width obtained from the trial.",
+  "scope": {
+    "board": "vishnukashikar/STM32-Sensor-Board",
+    "controls": [
+      "Show both tracks on the current capture at 1160 x 720.",
+      "Ambiguous Use 0.3 mm must leave the preceding trace and ask width or gap, no worker call.",
+      "Replace the ambiguous draft with the revised drop requirement. At 1024 x 680 compare both screens. Check the neighbour and active selection.",
+      "No inference, saves, hand routing, source changes or editing. No native release claims."
+    ],
+    "expect": [
+      "10 mV proposes 0.528 mm on this centreline. Gap < 0.200 mm.",
+      "15 mV proposes 0.352 mm. Gap >= 0.200 mm. Track-only, never full fit or approval."
+    ],
+    "exposure": "previously studied, not new coverage",
+    "license": "MIT",
+    "pins": {
+      "stm32_sensor_board.kicad_pcb": "d925f05dc70fda5a20917c4b831a50d95ef70ef4cd50510762b889f1356a59ac",
+      "stm32_sensor_board.kicad_pro": "4e3b3661266a985d01e8cbfb8a9cb6c82fbba6087911ca680f53dc8cc9f077fb",
+      "stm32_sensor_board.kicad_sch": "73165ae5a5c7a478adb81591337e106a64bc32331399277e7631d1788c1a91ba"
+    },
+    "question": "Check trace from J5.2 at 0.2 A and 0.5 mOhm/sq, minimum width 0.25 mm, maximum drop 10 mV, track gap 0.2 mm",
+    "revise": "What about 15 mV?",
+    "revision": "bc3651e7199b48faead15c1ab4c42c4cac93a6b6",
+    "scope": "Read only, J5.2 to U2.19, seven strokes, determine if a trial minimum can meet both the DC target and declared gap. Independent check from original. Exercise assumptions only. No product or hardware inference."
+  },
+  "snapshot_sha256": "5f3d717365ed6f77bf7d70d06184def6b44d2664893d005b5cf2b9b4f1566c7f",
+  "source": "b9fb3846573b11b768ae50cc952163dce084bc14",
+  "timing": {
+    "actions": [
+      "Choose a design\u2026",
+      "Open project",
+      "Inspect copper snapshot",
+      "View \u2192 Zoom to All Objects",
+      "Enter request or refine setting",
+      "Send",
+      "Show both tracks",
+      "Enter request or refine setting",
+      "Send",
+      "Enter request or refine setting",
+      "Send",
+      "Show both tracks",
+      "Clear highlight"
+    ],
+    "both_shown_s": 21.124,
+    "from_launch_to_clear_s": 53.679,
+    "scope": "Includes control pauses, resize and checking the highlight. Exact-window automation. 13 logged actions plus launch, Go to Folder, path, file selection, resizing and positioning. One deliberate clarification. No corrective CAD work. No human timing.",
+    "snapshot_load_s": 4.941
+  },
+  "turns": {
+    "direct": {
+      "candidate_or_edit": false,
+      "comparison": [
+        [
+          "As drawn",
+          "0.2 mm min",
+          "\u2248 26.3627 mV",
+          "0.3 mm gap"
+        ],
+        [
+          "Trial only",
+          "0.528 mm min",
+          "\u2248 9.98587 mV",
+          "0.136 mm gap"
+        ]
+      ],
+      "inputs": {
+        "current_ma": 200,
+        "max_drop_uv": 10000,
+        "min_width_nm": 250000,
+        "sheet_uohm": 500,
+        "track_gap_nm": 200000
+      },
+      "message": "Check trace from J5.2 at 0.2 A and 0.5 mOhm/sq, minimum width 0.25 mm, maximum drop 10 mV, track gap 0.2 mm",
+      "receipt_sha256": "eeae6beb96828715d531c92eb619cac1e54a225f20de13b9f651b4ffbe210091",
+      "reply": "Net-(J5-Pin_2) \u00b7 0.2 A DC \u00b7 0.5 m\u03a9/sq\n0.2 mm narrowest \u00b7 7 below 0.25 mm minimum\nAbove 10 mV\nTrial blocked \u00b7 0.2 mm needed. This gap limits the width floor to 0.4 mm.\nF.Cu to +3.3V \u00b7 0.136 mm. Tracks only.\nPCB GND joins distinct schematic nets \u00b7 C1.2 (GND) and J1.SH (unconnected-(J1-SHIELD-PadSH)). J1 has no schematic path. Ask \u201cCheck schematic links\u201d.",
+      "spacing": "trial_blocked",
+      "steps": [
+        "measure_width",
+        "inspect_path",
+        "estimate_drop",
+        "size_trial",
+        "measure_track_gap"
+      ],
+      "wait_s": 1.115
+    },
+    "revised": {
+      "candidate_or_edit": false,
+      "comparison": [
+        [
+          "As drawn",
+          "0.2 mm min",
+          "\u2248 26.3627 mV",
+          "0.3 mm gap"
+        ],
+        [
+          "Trial only",
+          "0.352 mm min",
+          "\u2248 14.9788 mV",
+          "0.224 mm gap"
+        ]
+      ],
+      "inputs": {
+        "current_ma": 200,
+        "max_drop_uv": 15000,
+        "min_width_nm": 250000,
+        "sheet_uohm": 500,
+        "track_gap_nm": 200000
+      },
+      "message": "What about 15 mV?",
+      "receipt_sha256": "88c823e273442356847dfa841387fd8dcf93a68f88a9cf258bf958e52fcd2a35",
+      "reply": "Net-(J5-Pin_2) \u00b7 0.2 A DC \u00b7 0.5 m\u03a9/sq\n0.2 mm narrowest \u00b7 7 below 0.25 mm minimum\nAbove 15 mV\nTrial meets 0.2 mm track gap.\nF.Cu to +3.3V \u00b7 0.224 mm. Tracks only.\nPCB GND joins distinct schematic nets \u00b7 C1.2 (GND) and J1.SH (unconnected-(J1-SHIELD-PadSH)). J1 has no schematic path. Ask \u201cCheck schematic links\u201d.",
+      "spacing": "within",
+      "steps": [
+        "measure_width",
+        "inspect_path",
+        "estimate_drop",
+        "size_trial",
+        "measure_track_gap"
+      ],
+      "wait_s": 1.096
+    }
+  }
+}

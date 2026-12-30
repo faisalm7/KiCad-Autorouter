@@ -30,8 +30,10 @@ The checked indicator repair and full preview framing passed. The first sensor s
 
 [Direct named review](evidence/native-trace-guidance-001.json) passed in the installed read-only snapshot. Retain the original lookup refusal, first test fixture failure and scan limits.
 
-1. Connect a multi-step engineering objective to a shared, provider-independent plan. Read geometry once, check user limits and test a possible improvement against neighbouring copper. Use actual observations to choose the next tool or stop. Expose the limiting evidence and assumptions. No widening, live inference or permission change.
-2. Verify the actual pane on a different design, including a changed requirement and a blocked alternative. Distinguish direct local requests and controlled interpretations from paid results. Reduce oversized endpoint rings and clipped text.
+[Read, size and test against other traces](evidence/native-copper-plan-001.json) passed on the installed STM32 snapshot. A controlled reply used the same engineering checks. Preserve the different limits of local, controlled and live results. The selected neighbour stayed the same across these revisions.
+
+1. Make the observed unlinked-footprint warning actionable. Identify the actual package, value, and assignment differences on J1 through the existing saved link review. Never infer link ownership from a reference alone. Retain the direct SH question failure.
+2. Verify the ordinary installed recovery on the unchanged original, including repeated lands, indeterminate link identity, and a valid linked pin. Keep previous unsupported outcomes. Check how long an operator needs to find the cause.
 3. Continue through the broader product objective. Connect checked decisions to ordinary schematic revisions, PCB changes and complete output review. Extend the shared tool path across representative projects. Keep sourcing, simulation, deployment, human review and hardware validation explicit.
 
 ### Earlier queue and retained checks

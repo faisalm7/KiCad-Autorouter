@@ -1,5 +1,7 @@
 # Current state
 
+[Width, drop and neighbouring copper](evidence/native-copper-plan-001.json) · On the existing STM32 sensor board the Mac editor highlighted the measured trace and limiting +3.3V section. Under explicit exercise assumptions, the 10 mV trial left 0.136 mm against a 0.2 mm requirement. Revising only the drop to 15 mV left 0.224 mm. The 53.7 second walkthrough included one intentional ambiguity, no CAD correction and no inference. No full clearance or electrical qualification. The separate J1 shield question failed to identify an unlinked footprint.
+
 [From a named pad to the measured path](evidence/native-trace-guidance-001.json) · The installed Mac editor selected C17.2 from one question, compared the drawn and trial minima and framed all seven original segments. C1.1 cleared the overlay and reported zone copper and five vias. Three requests took 38.9 seconds from launch including review and resize. No manual pad pick, edit, model call or electrical sign-off.
 
 [Width and drop](evidence/native-trace-budget-001.json) · The installed PCB pane asked for the missing sheet resistance and found 2.06615 mV on a selected motor-controller path under exercise assumptions. A revision to 2.1 mV kept the other inputs. The changed selection refused the shorthand. Named pad lookup failed on a separate tuning pattern. The supply answer needs a clearer limit on branch modelling.

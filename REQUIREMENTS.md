@@ -1,5 +1,7 @@
 # Requirements and release gates
 
+[Conditional trace plan](evidence/native-copper-plan-001.json) · Record the actual limits. Measure before sizing. Compare both geometries to the complete bounded set of other-net straight tracks on that layer. Show an unresolved spacing check separately. Never silently use a comparison as a routing width. Keep hypothetical copper off the live board. Local and controlled results alone support no claim about model interpretation.
+
 [Measure the selected copper](evidence/native-trace-guidance-001.json) · A named pad needs a unique live identity. In the saved snapshot only, walk tuning generators and reconcile each member with a board-owned track or arc. Keep standard editing restrictions. Show only the original centreline, withdraw on selection change, and leave calculated options off the canvas until checked and approved.
 
 [Selected path decision](evidence/native-trace-budget-001.json) · Keep the actual width measurement if the electrical model is unavailable. Request missing sheet resistance. Require a fresh matching selection for a revision. Compare unrounded drop with a stated limit. Never turn a trial width into an approved rule, a clearance result or a current rating.
