@@ -1,5 +1,7 @@
 # Current state
 
+[Show path in the installed PCB editor](evidence/native-net-focus-001.json) · The pad address, connected endpoint and 7.103 mm span stayed beside the board. Five actions after opening, 17.6 s including app launch, 1.4 s for Net details. Rechecking the pin worked. Changing selection removed the overlay. No design edits or inference. This is drawn geometry only.
+
 [Installed supply handoff](evidence/native-flagged-pin-handoff-001.json) · From “Which pins can drive J2 pin 1?” to the saved U7.3 pad and its 7.103 mm switch net. All 19 pad assignments and 59 drawn segments matched. Nine controls after opening, 49.0 s with automation pauses and 12.2 s measured waits. No manual edits. Four ERC checks disabled. Crowded board labels remain.
 
 [Schematic through PCB in the installed app](evidence/native-pin-continuity-001.json) · At ±20 mV none of the five individual trials qualified. Six pairs did under the stated assumptions. Choosing R21 pin 1 carried an editable comparison across editors. The board and schematic still agreed on 10 kΩ, 1%. Net details showed three pads and eleven segments. 86.2 s with automation pauses, 24.2 s measured waits, fifteen actions after opening, no manual design edits. Layout labels remain crowded.

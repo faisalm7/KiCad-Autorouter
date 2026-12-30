@@ -1,8 +1,10 @@
 # Current product plan
 
-**Current work** · From Net details, highlight an unambiguous two-pad front trace on the actual PCB. Make the endpoints and span legible without a voltage calculation. Check freshness and removal without touching visibility settings or geometry.
+**Current work** · A mathematically sufficient width can collide with real pads and edges. Check a requested trial in a private candidate with the original project rules. Require a fresh selected two-pad front path, limit the delta to eligible widths, surface both results and never touch live tracks. Establish positive and negative native checks before enabling the pane action.
 
-**Following** · Let the user continue from a physical path to a grounded engineering question in the same conversation. Keep copper measurements separate from electrical requirements and retain the verified schematic context.
+**Following** · Bring the checked width comparison onto the canvas with clear as-drawn and trial states. Retain design authority separately. Keep general-purpose conversation grounded in the same workflow and deliver on another unfamiliar design.
+
+**Completed** · [Net details and canvas focus](evidence/native-net-focus-001.json). U7.3 to L3.1, clear, restore, compare again and change to U7.4. No edit or model authority.
 
 **Completed** · [Virtual power flags and saved board](evidence/native-flagged-pin-handoff-001.json). In the installed editors the selected supply pin crossed into a draft. Five altered examples stopped in the handoff worker.
 

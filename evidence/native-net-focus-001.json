@@ -1,0 +1,97 @@
+{
+  "actions_to_first_highlight": 5,
+  "address": "Compare pad U7.3",
+  "after_change": {
+    "Apply": false,
+    "Clear highlight": false,
+    "Highlight": true,
+    "Show path": false
+  },
+  "build": {
+    "eeschema": {
+      "build_steps_seconds": 32.91153737413697,
+      "cpu_seconds": 32.43879,
+      "frame_bytes": 107293168,
+      "peak_sampled_group_bytes": 1824178176,
+      "verified_compact_bytes": 55000922
+    },
+    "pcbnew": {
+      "build_steps_seconds": 50.05839975003619,
+      "cpu_seconds": 48.753178,
+      "frame_bytes": 136704648,
+      "peak_sampled_group_bytes": 2103181312,
+      "verified_compact_bytes": 63444636
+    }
+  },
+  "commands": [
+    "View \u2192 Zoom to All Objects",
+    "Enter request or refine setting",
+    "Send",
+    "Net details",
+    "Show path",
+    "Clear highlight",
+    "Show path",
+    "Compare with schematic",
+    "Enter request or refine setting",
+    "Send"
+  ],
+  "coordinates_nm": [
+    [
+      32950000,
+      33637500
+    ],
+    [
+      32950000,
+      33600000
+    ],
+    [
+      32987500,
+      33562500
+    ],
+    [
+      40000000,
+      33562500
+    ]
+  ],
+  "display": "U7.3 \u2192 L3.1 \u00b7 7.103 mm on F.Cu",
+  "edition": "bda06c070d0c45a83d299da53ae935c515d3a9157d9228b546a16e5a04bcc224",
+  "fresh_pin": "Compare pad U7.4",
+  "length_mm": "7.103033008588991064330063327",
+  "limitations": "Two distinct pad centres on an unbranched straight-segment front path. No fills on this net, vias, arcs or implied performance. Four disabled ERC checks. Fabrication text can still overlap. No human task timing. The test helper needed an import correction before changing selection, with no app action on the failed invocation.",
+  "manual_design_edits": 0,
+  "max_load": 3.22412109375,
+  "min_available_bytes": 4666425344,
+  "min_free_disk_bytes": 19752648704,
+  "model_calls": 0,
+  "model_cost_USD": 0,
+  "new_selection": "U7 pad 4 \u00b7 /INPUT",
+  "observed": "Two cyan rings and a centreline. Clearing removed them. On the same selection the pin comparison still worked. Changing pad retired the old action and removed the line.",
+  "original_track_records_compared_per_capture": 59,
+  "scope": "Local, installed PCB Editor on macOS. Owned saved RailStudy exposed before this change. No inference, writing, rerouting or physical validation.",
+  "source": "6862d3bc9156eaf192025dba843aa61f45180447",
+  "source_hashes": {
+    "RailStudy.kicad_pcb": "1dcaa0c538f1a1fa308ac9ea380a31568c9af1495eb7ca882466a689f7f4f315",
+    "RailStudy.kicad_pro": "e48ef920854675ffdd57f5c361272921f0ec7111458c1f8b55b2e7aeb58fbcc6",
+    "RailStudy.kicad_sch": "95947c8a8cb51f2b80256eec8f0d0f7a0e583f8e1d359d1637943805d50248b4"
+  },
+  "task_seconds": {
+    "change_selection": 4.465036153793335,
+    "compare_again": 4.056796073913574,
+    "launch_to_highlight": 17.597713947296143,
+    "launch_to_visible": 5.539803981781006,
+    "net_wait": 1.3976428508758545,
+    "pad_wait": 4.441625118255615,
+    "show_including_half_second_capture_settling": 0.9000329971313477,
+    "through_recovery_including_automation_pauses": 56.630897998809814
+  },
+  "verified_receipts": [
+    "d11c42b84c7efcb9f34622f9f28c36807cb02d59c61cff4be8f3db6b940c4d85",
+    "c031b68af36ced1ccb44c55dde4b0b0a86e505247bcdee82f42dfedd1f550a4d",
+    "3b92390e272d0c43d8e662a63357142378d1ad637e9e9a3bc91ba24eb76da1f6",
+    "392c2fa86e32134640f4817f8e2b1021442f3174d5e05f00d7cd87cad969b416"
+  ],
+  "working_window_points": [
+    1136,
+    720
+  ]
+}

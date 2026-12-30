@@ -1,5 +1,7 @@
 # Copperpath from design brief to delivery
 
+**See the path between two pads** · On a supported front trace select a pad, choose **Net details**, then **Show path**. Two cyan rings mark the centres. Use **Clear highlight** to return to the original view at the current zoom. **Compare with schematic** remains available on matched projects. [See the installed walkthrough](../evidence/native-net-focus-001.json). The line follows the drawn segments. It says nothing about current capacity or return paths.
+
 **Follow a supply into the board** · Ask “Which pins can drive J2 pin 1?” On an eligible saved assembly, a schematic-only power flag can stay in place. Choose **Show a pin…**, pick the switch pin, then **Open PCB**. Review the draft before **Send**. [The example](../evidence/native-flagged-pin-handoff-001.json) follows an inductor back to the regulator. It cannot tell whether a source is live or meets a load requirement.
 
 **Find the smallest change** · After a voltage difference check ask “Can we meet it with at most two resistors at 0.1%?” The pane separates the currently drawn parts from possible changes. A plus sign means both members of a pair are needed. See **Show findings** for every trial. On a matched saved project, use **Show a pin…**, then **Open PCB**. If the message was empty, check the proposed pad address and choose **Send**. **Net details** inspects the copper. [See the installed example](../evidence/native-pin-continuity-001.json). No tolerance changes are applied.

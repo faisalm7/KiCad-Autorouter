@@ -1,5 +1,7 @@
 # Requirements and release gates
 
+**Focus a drawn path** · [Installed readback](evidence/native-net-focus-001.json) compared the overlay coordinates with all three segments and checked all 59 saved records. Two front surface pads, exact centred path and unambiguous references required. Other net readings retain their existing findings. The model disclosure omits this geometry.
+
 **Saved assembly with virtual power flags** · [Installed example and refusals](evidence/native-flagged-pin-handoff-001.json). Flags must stay off the board and out of the BOM. Physical parts, libraries, values, pin roles and assignments still need a fresh match. Separate board inspection remains possible when handoff stops. No new placement or manufacturing permission.
 
 **Bounded alternatives and pin continuity** · [Installed readback](evidence/native-pin-continuity-001.json) on the owned DC example. Up to two proposed tolerance changes, with a 4,096 additional corner budget. The selected pin is a draft on eligible paired designs. A fresh board check remains required. Separate controls reject a substituted conversation and malformed addresses. No procurement, general substitution or routed hardware qualification.
