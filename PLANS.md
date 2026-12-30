@@ -1,8 +1,10 @@
 # Current product plan
 
-**Current work** · [Differential follow-ups](evidence/native-differential-conversation-001.json) led into the same saved example’s first PCB. Check the seven footprints with two fixed connectors, three pad-distance constraints and all ten front-layer gaps. Verify the saved result without conflating layout and a failed electrical target. Keep both disabled-check lists visible.
+**Current work** · Quantify how a measured trace layout changes the open-probe DC difference under an explicit sheet-resistance assumption. First distinguish a harmless collinear split from ambiguous copper. Require native pairing, strict topology, independent electrical readback and visible limits. Never substitute a nominal result for missing geometry.
 
-**Following** · Use the observed gap to advance the next practical cross-editor revision and design decision. Continuous execution from AGENTS.md applies.
+**Following** · Use the observed outcome to improve how engineering requirements survive across editors. Continue through the practical workflow under AGENTS.md.
+
+**Completed** · [Loaded bridge layout](evidence/native-loaded-bridge-001.json) in the same conversation. Two fixed parts, three pad bounds, five movable parts and ten connections. Original electrical target still missed.
 
 **Completed** · Native conversation can revise just a tolerance or differential limit, find a candidate on the drawing and resolve a question about that pin. A later change of subject retires the earlier calculation.
 

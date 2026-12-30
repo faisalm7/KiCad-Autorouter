@@ -1,5 +1,7 @@
 # Current state
 
+[Bridge routed in the ordinary editor](evidence/native-loaded-bridge-001.json) · The first preview met all three placement bounds. Both native transactions survived Undo and Redo. All ten gaps closed and the separate project matched on independent readback. The 236.4 s walkthrough from schematic open includes pauses. Original 1% parts still miss the electrical limit. Four ERC and two PCB checks disabled. No inference.
+
 [Installed measurement revisions](evidence/native-differential-conversation-001.json) · A 39-character follow-up replaced a 101-character restatement. The stricter ±20 mV limit correctly changed the simulated trial verdict. Four choices led to R21.1 and its verified net. After switching topics, a new limit kept the draft and launched no job. The four-turn walkthrough took 35 s including a test-script pause. No inference or component changes.
 
 [Installed differential check](evidence/native-differential-window-001.json) · In 26.7 s from open through four checks, the editor found the 3.3 V case outside ±25 mV despite perfect nominal balance. One 0.1% arm brought worst magnitude to 23.314 mV or less. A 2.5 V follow-up preserved the contacts, trial and limit. Same-net input was refused. Four ERC checks disabled. No edits or inference.

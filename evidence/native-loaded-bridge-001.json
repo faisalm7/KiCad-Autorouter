@@ -1,0 +1,166 @@
+{
+  "anchors": {
+    "J3": {
+      "at_nm": [
+        23000000,
+        31000000
+      ],
+      "pad": "1",
+      "rotation_deg": 0
+    },
+    "J9": {
+      "at_nm": [
+        57000000,
+        31000000
+      ],
+      "pad": "1",
+      "rotation_deg": 0
+    }
+  },
+  "centres_mm": [
+    6.33,
+    7.845,
+    4.495
+  ],
+  "checks": "Independent installed KiCad DRC, netlist, ERC, parity, all 14 pad assignments and positions, full pre-routing identity except segments. No reported violations, warnings, exclusions or opens. Geometric checks only.",
+  "disabled_drc": [
+    "track_not_centered_on_via",
+    "tuning_profile_track_geometries"
+  ],
+  "disabled_erc": [
+    "single_global_label",
+    "four_way_junction",
+    "simulation_model_issue",
+    "footprint_filter"
+  ],
+  "edition": "65c6dfc727266e4e166d661ee744cfbe7631fe02b38a40d5970853e1c49653cb",
+  "elapsed_s": {
+    "independent": 5.391,
+    "observed_steps": {
+      "extend-saved": 3.85,
+      "layout-preview": 8.651,
+      "placement-apply": 0.217,
+      "placement-redo": 0.48,
+      "placement-undo": 0.676,
+      "route-apply": 0.192,
+      "route-redo": 0.785,
+      "route-review": 8.079,
+      "route-undo": 0.506
+    },
+    "schematic_open_through_save": 236.381,
+    "start_pcb_through_save": 132.016,
+    "step_sum": 23.435
+  },
+  "end": 0,
+  "length_total_mm": 98.564733,
+  "lengths_mm": {
+    "/SENSE_A": 25.547361,
+    "/SENSE_B": 30.32132,
+    "/TEST_IN": 24.869759,
+    "/TEST_RETURN": 17.826292
+  },
+  "limitations": "Electrical limit still missed at 3.3 V with the unchanged markings. The routing card reports only PCB and schematic checks. Dense value labels overlap visually. An exploratory geometry reader flagged possible alternate copper on the input. No hardware, stackup, gain, differential balance or vendor performance claim.",
+  "message": "Auto-place on a 40 x 25 mm board at 20,20 mm; placement clearance 0.5 mm; fix J3.1 at 23,31 mm rotated 0 deg; fix J9.1 at 57,31 mm rotated 0 deg; use movement region 27,23 to 53,42 mm; keep R35.1 within 9 mm of J9.1; keep R35.1 within 9 mm of R11.2; keep R35.2 within 9 mm of R21.2",
+  "netlist": {
+    "/SENSE_A": [
+      "J9.1",
+      "R11.2",
+      "R12.1",
+      "R35.1"
+    ],
+    "/SENSE_B": [
+      "J9.2",
+      "R21.2",
+      "R22.1",
+      "R35.2"
+    ],
+    "/TEST_IN": [
+      "J3.1",
+      "R11.1",
+      "R21.1"
+    ],
+    "/TEST_RETURN": [
+      "J3.2",
+      "R12.2",
+      "R22.2"
+    ]
+  },
+  "operations": "16 substantive controls through separate save including four history tests. Two reported accessibility timeouts opened dialogs correctly and did not require another attempt. Then Done and a live recheck before safely closing the exact duplicate. Software walkthrough, no human effort measurement.",
+  "orientations": "Any quarter turn on remaining five resistors.",
+  "placement_result": "First of three samples, checked and applied without changes. Two fixed connectors and five movable resistors, three hard pad-centre limits.",
+  "plan_sha256": "ac1950c4e925b63b02c999e9d082277f8377c698a98e3fed4ad06ee69d7dce72",
+  "poses": {
+    "J3": {
+      "at_nm": [
+        23000000,
+        31000000
+      ],
+      "rotation_deg": 0
+    },
+    "J9": {
+      "at_nm": [
+        57000000,
+        31000000
+      ],
+      "rotation_deg": 0
+    },
+    "R11": {
+      "at_nm": [
+        42000000,
+        31000000
+      ],
+      "rotation_deg": 0
+    },
+    "R12": {
+      "at_nm": [
+        37000000,
+        32500000
+      ],
+      "rotation_deg": -90
+    },
+    "R21": {
+      "at_nm": [
+        47000000,
+        31000000
+      ],
+      "rotation_deg": 0
+    },
+    "R22": {
+      "at_nm": [
+        40000000,
+        35000000
+      ],
+      "rotation_deg": 180
+    },
+    "R35": {
+      "at_nm": [
+        51495000,
+        31000000
+      ],
+      "rotation_deg": 0
+    }
+  },
+  "resource": {
+    "calls": 0,
+    "minimum_available_ram_bytes": 4580474880,
+    "minimum_free_bytes": 21255180288,
+    "model_usd": 0,
+    "sampled_dispatches": 12
+  },
+  "result": "Ten gaps closed on four nets. 51 straight 0.30 mm front segments with 0.20 mm clearance, no vias or zones. Separate native Undo and Redo checked for both operations. Separate saved project matched the checked PCB and unchanged original drawing and rules.",
+  "saved": {
+    "DifferentialPickup.kicad_pcb": "d003e96b24cc12e9236e3616e251a6af93390ab9536bb164a79c09709d2cdc2d",
+    "DifferentialPickup.kicad_pro": "30f8c47c297530692dac8cb47a83ec821d96772618f591d43e236e8da4e7b76e",
+    "DifferentialPickup.kicad_sch": "9af982046998f1c3763ef4baf7e5ce263f51fc5daed91b888ca4f11c9b702ad8"
+  },
+  "scope": "Saved owned 1% bridge from the previous exercise. First placement and first routing attempt on this design. Native macOS pane, local deterministic router, 1160 \u00d7 720. Exercise-only constraints. No part substitution, hosted interpretation or manufacturing approval.",
+  "setup_limits": "Script-created schematic and declared dimensions. One early window check preceded the editor, and the screenshot helper initially missed the modal window at layer 8. Existing window reused. Saved via visible UI. No route or component correction by the operator.",
+  "source": "dcbd6cfc9b32673aabda476be138e841749a06a6",
+  "start": {
+    "/SENSE_A": 3,
+    "/SENSE_B": 3,
+    "/TEST_IN": 2,
+    "/TEST_RETURN": 2
+  },
+  "timing": "Wall clock includes instrumentation, debugging and operator pauses. Timed steps exclude some form entry, handoff and idle time. Independent check followed delivery."
+}

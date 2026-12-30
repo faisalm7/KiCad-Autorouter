@@ -1,5 +1,7 @@
 # Requirements and release gates
 
+**First-board handoff** · [Installed check](evidence/native-loaded-bridge-001.json) from the differential conversation. Seven stock parts and all fourteen pin assignments preserved on a previously used synthetic design. Original simple rectangular mechanical exercise, no new licensed coverage. No measured board accuracy, automatic substitution or assembly sign-off.
+
 **Retain calculation context** · [Verified in both the original drawing and actual native pane](evidence/native-differential-conversation-001.json). A new bound preserves the sense polarity, drive and trial. Pin navigation is read-only. No editing authority follows the answer. This deterministic command subset does not qualify general circuit reasoning or a model.
 
 **Loaded resistor network** · [Installed](evidence/native-differential-window-001.json) for two distinct sense contacts in a verified passive network of up to eight resistors with explicit tolerances. Signed bounds checked against independent circuit equations in one owned exercise. Conditional DC estimates only. Time response, correlated errors, offset, operating voltages, physical performance and part qualification remain open.
