@@ -13,11 +13,18 @@ int main()
                                Sha256Hex( sheet.live ), Sha256Hex( "after" ), Sha256Hex( "receipt" ) };
         change.rangeQuestion = "gain j4.1 to j8.1 return j4.2 choose r7 6k8 r1% c2% for min 0.8 at 10hz max 0.2 at 1khz source 1ohm load 10kohm";
         assert( change.Matches( sheet ) );
+        assert( change.MatchesRangeCopy( sheet, "after" ) );
+        assert( !change.MatchesRangeCopy( sheet, "before" ) );
+        assert( !change.MatchesRangeCopy( sheet, "after plus unrelated edit" ) );
+        auto ordinary = change;
+        ordinary.rangeQuestion.clear();
+        assert( ordinary.Matches( sheet ) && !ordinary.MatchesRangeCopy( sheet, "after" ) );
         REVIEW_GATE gate;
         auto ticket = gate.Begin( sheet );
         assert( gate.Receive( ticket, sheet, change ) );
         auto stale = sheet;
         stale.selection += "different";
+        assert( !change.MatchesRangeCopy( stale, "after" ) );
         assert( !gate.ApproveEdit( stale ) && !gate.ApproveEdit( sheet ) );
         change.checkedDivider = true;
         assert( !change.Matches( sheet ) );

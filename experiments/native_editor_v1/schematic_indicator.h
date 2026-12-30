@@ -945,11 +945,14 @@ inline wxString SaveSchematicIndicatorProjectCopy( SCH_EDIT_FRAME& frame, const 
     const auto sheetName = working.filename().string();
     const auto projectName = working.stem().string() + ".kicad_pro";
     auto verify = [&]{
-        Require( stillCurrent() && IsIndicatorRequest( applied.revision.request ) && !after.empty()
-                 && after == applied.proposedSheet && after != applied.revision.live,
-                 "This applied indicator is no longer current. Check the open sheet before saving a copy." );
-        auto current = CaptureSchematicIndicator( frame, SCHEMATIC_INDICATOR_DETAIL::INSPECT );
-        Require( current && current->revision.document == applied.revision.document
+        const bool range = applied.appliedRange.has_value();
+        Require( stillCurrent() && applied.CanCopySheet( after ) && after != applied.revision.live
+                 && ( !range || !pins.contains( working.stem().string() + ".kicad_pcb" ) ),
+                 "This change is no longer current. Check the open sheet before saving a copy." );
+        auto current = CaptureSchematicIndicator( frame, range ? applied.revision.request : SCHEMATIC_INDICATOR_DETAIL::INSPECT );
+        Require( current && current->refusal.empty() && !current->schematicInspectionOnly
+                 && ( !range || current->selectedResistor == applied.selectedResistor )
+                 && current->revision.document == applied.revision.document
                  && current->revision.selection == applied.revision.selection && current->revision.live == after
                  && current->revision.saved == applied.revision.saved && current->sourceNotices == applied.sourceNotices,
                  "The sheet, selection, original files or notices changed. Inspect the current design before exporting." );
@@ -958,7 +961,8 @@ inline wxString SaveSchematicIndicatorProjectCopy( SCH_EDIT_FRAME& frame, const 
     auto load = [&]{
         copy::FD input( open( working.parent_path().c_str(), O_DIRECTORY | O_RDONLY | O_NOFOLLOW | O_CLOEXEC ) );
         auto members = copy::PinnedFiles( input.fd, pins );
-        copy::CheckDependencies( SCHEMATIC_INDICATOR_DETAIL::Root( frame ), working, members );
+        copy::CheckDependencies( SCHEMATIC_INDICATOR_DETAIL::Root( frame ), working, members,
+                                 applied.appliedRange.has_value() );
         const auto notices = copy::OriginalNotices( original, pins );
         Require( copy::NoticeIdentity( notices ) == applied.sourceNotices,
                  "The original license or notice changed. Reopen the project before exporting." );

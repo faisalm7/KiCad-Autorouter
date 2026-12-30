@@ -1957,6 +1957,14 @@ struct PASSIVE_CHANGE
             && DigestMatches( state.live, sourceHash ) && candidateHash.size() == 64
             && candidateHash != sourceHash && resultHash.size() == 64;
     }
+
+    // A checked first-board revision can be copied only from the exact
+    // readback. Existing-board edits require their own synchronization path.
+    bool MatchesRangeCopy( const REVISION& state, const std::string& after ) const
+    {
+        return !rangeQuestion.empty() && Matches( state ) && !after.empty()
+               && DigestMatches( after, candidateHash );
+    }
 };
 
 struct INDICATOR

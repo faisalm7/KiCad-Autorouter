@@ -203,7 +203,7 @@ inline void CheckSheetProfile( const std::string& profile, const std::string& sa
 
 #ifndef COPPERPATH_SCHEMATIC_COPY_FILES_ONLY
 inline void CheckDependencies( const SCHEMATIC_TRANSACTION_DETAIL::ROOT& root,
-                               const fs::path& sheet, const FILES& files )
+                               const fs::path& sheet, const FILES& files, bool checkedRange = false )
 {
     const std::string stem = sheet.stem().string(), pcb = stem + ".kicad_pcb", project = stem + ".kicad_pro";
     if( files.count( pcb ) )
@@ -252,7 +252,12 @@ inline void CheckDependencies( const SCHEMATIC_TRANSACTION_DETAIL::ROOT& root,
         const bool ownedPart = files.count( pcb ) && footprint
                         && ( ( lib == wxS("OwnedPlacement:Dual") && footprint->GetText() == wxS("owned_placement_dual") )
                              || ( lib == wxS("OwnedTransport:Terminal") && footprint->GetText() == wxS("owned1007_transport_terminal") ) );
-        Require( stockPart || ownedPart, "A symbol or footprint uses a library outside the verified indicator and companion project. Keep the original libraries with this design." );
+        // The range worker has verified the embedded definitions and the
+        // assigned stock packages against the installed libraries.
+        const bool rangedCap = checkedRange && !files.count( pcb ) && footprint
+                && lib == wxS("Device:C") && footprint->GetText() == wxS("Capacitor_SMD:C_0603_1608Metric");
+        Require( stockPart || ownedPart || rangedCap,
+                 "This symbol or footprint has an unverified library dependency. Keep the original libraries with this project." );
         for( const auto& field : symbol->GetFields() )
         {
             const auto name = field.GetName( false );

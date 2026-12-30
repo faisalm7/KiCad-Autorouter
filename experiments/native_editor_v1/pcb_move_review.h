@@ -101,6 +101,15 @@ struct PCB_CAPTURE
     bool offerSelectedBridge = false;
     std::function<bool( const wxString&, const ROUTE&, const CHECKED_PCB&,
                         const std::function<bool()>& )> saveSurface{};
+    std::optional<PASSIVE_CHANGE> appliedRange{};
+
+    bool CanCopySheet( const std::string& after ) const
+    {
+        if( schematicInspectionOnly || !refusal.empty() || after.empty() ) return false;
+        if( IsIndicatorRequest( revision.request ) ) return proposedSheet == after;
+        return appliedRange && appliedRange->reference == selectedResistor
+               && appliedRange->MatchesRangeCopy( revision, after );
+    }
 };
 
 // Carry exactly the current comparison into the check and the transaction.
@@ -2719,8 +2728,8 @@ private:
             m_save();
         else if( action == CONVERSATION_VIEW::SAVE && id == m_appliedTurn && VerifyCurrentBoard() )
         {
-            if( m_beforeApply && IsIndicatorRequest( m_beforeApply->revision.request ) && m_circuitSave )
-                SaveAppliedIndicator( id );
+            if( m_beforeApply && m_circuitSave && m_beforeApply->CanCopySheet( m_afterApply ) )
+                SaveAppliedSheet( id );
             else if( m_save )
                 m_save();
         }
@@ -3076,7 +3085,7 @@ private:
 
     void ReadbackReply( const wxString& heading, const wxString& body, bool canSave )
     {
-        const bool circuit = m_beforeApply && IsIndicatorRequest( m_beforeApply->revision.request );
+        const bool circuit = m_beforeApply && m_beforeApply->CanCopySheet( m_afterApply );
         const bool hasCopy = circuit ? bool( m_circuitSave ) : bool( m_save );
         wxString details = m_appliedDetails;
         if( !m_savedProject.empty() )
@@ -3136,7 +3145,7 @@ private:
 #endif
     }
 
-    void SaveAppliedIndicator( CONVERSATION_VIEW::ID id )
+    void SaveAppliedSheet( CONVERSATION_VIEW::ID id )
     {
         const PCB_CAPTURE applied = *m_beforeApply;
         const std::string after = m_afterApply;
@@ -3144,7 +3153,7 @@ private:
         const auto current = [&, this]{
             return alive && !IsBeingDeleted() && !m_pid && m_appliedTurn == id && m_beforeApply
                    && m_beforeApply->revision == applied.revision && m_beforeApply->sourceNotices == applied.sourceNotices
-                   && m_afterApply == after && !after.empty() && m_beforeApply->proposedSheet == after;
+                   && m_afterApply == after && m_beforeApply->CanCopySheet( after );
         };
         const auto publish = m_circuitSave;
         try
@@ -3160,7 +3169,9 @@ private:
             const auto stem = m_savedProject.stem().string();
             m_appliedMessage = wxString::Format( wxS( "Saved %s in %s." ), wxString::FromUTF8( stem ),
                                                  wxString::FromUTF8( shortLocation.string() ) )
-                             + ( nlohmann::json::parse( applied.revision.saved ).contains( stem + ".kicad_pcb" )
+                             + ( applied.appliedRange
+                                ? wxS( "\nYour new value and original project settings are saved. Continue to place the parts." )
+                                : nlohmann::json::parse( applied.revision.saved ).contains( stem + ".kicad_pcb" )
                                 ? wxS( "\nThe indicator is on the schematic. The existing PCB was copied unchanged." )
                                 : wxS( "\nThe indicator and its checked connections are on the schematic." ) );
             ReadbackReply( wxS( "Project copy saved" ), m_appliedMessage, true );
@@ -3348,6 +3359,8 @@ private:
         catch( const std::exception& ) {}
         const double scale = IsSchematic() ? 10000.0 : 1e6;
         const bool preLayout = nominal && !nominal->rangeQuestion.empty();
+        if( preLayout && nominal->MatchesRangeCopy( m_beforeApply->revision, m_afterApply ) )
+            m_beforeApply->appliedRange = *nominal;
         m_appliedMessage = ( route && route->combined ? CombinedRouteText( *route, m_beforeApply->revision.request ).applied + wxS( " " ) :
                 transfer ? wxString( wxS( "The checked footprint changes are on this PCB. " ) ) :
                 preLayout ? wxString::FromUTF8( nominal->reference + " now reads " + nominal->proposed + ". " ) :
@@ -3356,7 +3369,7 @@ private:
                 : wxString::Format( wxS( "%s moved to X %s, Y %s mm. " ), m_target,
                 Millimetres( move->to[0], scale ), Millimetres( move->to[1], scale ) ) )
                 + ( route && route->combined && route->remainingOpens ? wxS( "Save a working copy to keep these changes." ) :
-                    preLayout ? wxS( "Use Undo or Redo to compare. Save this working sheet before reopening it to start a PCB." ) :
+                    preLayout ? wxS( "Save a project copy to keep your settings and continue to PCB. Undo and Redo stay available here." ) :
                     nominal ? wxS( "Verify Undo or Redo before saving. Use KiCad Save in this working copy, then reopen the project to compare its PCB." ) :
                     circuit && m_circuitSave ? wxS( "Save a project copy to keep this checked sheet with its original project settings." )
                     : m_save ? wxS( "Save a project copy to keep your changes." )
