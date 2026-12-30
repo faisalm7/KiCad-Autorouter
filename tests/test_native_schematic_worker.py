@@ -649,6 +649,14 @@ class WorkerTests(unittest.TestCase):
         active.update(type='power_out', function='VOUT')
         self.assertIn('U1.1 (power out)', ask()[0])
         self.assertIn('U1.1 · power out · VOUT', ask()[1])
+        terminals = []
+        worker._pin_answer(('J1','A1'), parts, False, drivers=True, terminals=terminals)
+        self.assertEqual(terminals, [('U1','1')])
+        parts['J1']['pads']['A1']['type'] = 'output'
+        terminals.clear()
+        worker._pin_answer(('J1','A1'), parts, False, drivers=True, terminals=terminals)
+        self.assertEqual(terminals, [('J1','A1'),('U1','1')])
+        parts['J1']['pads']['A1']['type'] = 'passive'
         self.assertNotIn('U1.1', str(ask(True)))
         for role in ('open_collector','open_emitter','tri_state','bidirectional'):
             active.update(type=role)

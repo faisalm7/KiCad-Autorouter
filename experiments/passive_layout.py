@@ -9,10 +9,38 @@ from dataclasses import dataclass
 from fractions import Fraction
 from itertools import combinations, product
 from math import lcm
+import re
 
 from autorouter import schematic_classes as fields, sexpr as sx, thermal_geometry as geo
 from . import passive_tolerance as rc
 from .native_editor_v1 import component_review, footprint_placement, pcb_route_worker as route
+
+
+def track_question(text):
+    """Explicit port pairs and operating assumptions. No inferred copper properties."""
+    help_text = ('Give both signal/return pairs, frequencies, source, load, effective R and C limits '
+                 'and a fixed sheet resistance. Example only: Compare track effects J1.1/J1.2 to '
+                 'J2.1/J2.2 at 100 and 1600 Hz source 50ohm load 100kohm R0.1% C1% 480uohm/sq')
+    if type(text) is not str or len(text) > 128 or not text.isascii() or not text.isprintable():
+        raise ValueError(help_text)
+    port = r'([A-Z]{1,6}[0-9]{1,6})[.]([0-9]{1,6}|[A-Z]{1,2}[0-9]{1,4})'
+    number = r'([0-9]{1,10}(?:[.][0-9]{1,6})?)'
+    resistance = number + r' ?(K?)OHMS?'
+    found = re.fullmatch(
+        rf'(?:(?:CAN|COULD) YOU )?(?:PLEASE )?COMPARE TRACK EFFECTS {port}/{port} TO {port}/{port} '
+        rf'AT {number}(?: AND {number})? ?HZ SOURCE {resistance} LOAD {resistance} '
+        rf'R{number}% C{number}% ([1-9][0-9]{{0,5}}) ?UOHM/SQ[?]?', ' '.join(text.upper().split()))
+    if not found:
+        raise ValueError(help_text)
+    terminals = tuple(zip(found.groups()[:8:2], found.groups()[1:8:2], strict=True))
+    f, second, rs, ks, rl, kl, r, c, square = found.groups()[8:]
+    samples = tuple(Fraction(v) for v in (f, second) if v is not None)
+    if (len(set(terminals)) != 4 or len(set(samples)) != len(samples)
+            or not all(1 <= hz <= 10**6 for hz in samples) or not Fraction(rs) or not Fraction(rl)):
+        raise ValueError('Use four distinct pins, positive resistances and distinct samples from 1 Hz to 1 MHz.')
+    return dict(drive=terminals[0], common=terminals[1], output=terminals[2], load_return=terminals[3],
+                source=Fraction(rs)*(1000 if ks else 1), load=Fraction(rl)*(1000 if kl else 1),
+                sheet_microohms=int(square), frequencies=samples, tolerances_ppm=rc.effective_ranges(r,c))
 
 
 def _path(tree, start, finish):
@@ -203,7 +231,7 @@ def _supported_copper(board):
                     raise ValueError('Check additional graphics or features on a copper layer.')
 
 
-def _shared_return(wires, pins, common, sense):
+def _shared_return(wires, pins, common, sense, *, path_points=None):
     """Measure the common portion with each *other* terminal on the return tree.
 
     These are intersections, not exclusive contributions. Two pins can
@@ -224,12 +252,14 @@ def _shared_return(wires, pins, common, sense):
         return set(path)
 
     measured = walk(sense)
+    if path_points is not None:
+        path_points.extend(point for i in measured for _, point in wires[i])
     shared = {key: sum(lengths[i] for i in measured & walk(node))
               for key, node in pins.items() if node[0] == common[0] and node not in (common, sense)}
     return sum(lengths[i] for i in measured), shared
 
 
-def _network(board, parts, footprints, edges, ports):
+def _network(board, parts, footprints, edges, ports, *, path_points=None):
     """Match the pad map from the saved assembly to one physical circuit."""
     if (len(set(ports)) != 4 or any(ref in edges or pin not in parts.get(ref, {}).get('pads', {})
                                    for ref, pin in ports)):
@@ -279,7 +309,7 @@ def _network(board, parts, footprints, edges, ports):
     drive, output, common, sense = (points[p] for p in ports)
     devices.extend(((drive, common), (output, sense)))
     rows, pickup = _basis(wires, devices, sense, common)
-    path, shared = _shared_return(wires, points, common, sense)
+    path, shared = _shared_return(wires, points, common, sense, path_points=path_points)
     return rows, pickup, squares, near, tuple(a[0] for a, _ in wires), path, shared
 
 
@@ -318,8 +348,10 @@ def layout_samples(sheet, drawing, netlist, raw_erc, *, verified, drive, output,
             or any(bom[k] for k in ('board_only', 'dnp', 'excluded_from_board', 'excluded_from_bom'))):
         raise ValueError('Check assembly options and retained fields before using this model.')
     _fresh(current)
+    path_points = []
     rows, pickup, squares, near, nets, path, shared = _network(
-        board, parts, placed, edges, (*ports, load_return))
+        board, parts, placed, edges, (*ports, load_return), path_points=path_points)
+    xs, ys = zip(*path_points, strict=True)
     if {net for net in nets} != {p for edge in edges.values() for p in edge[:2]}:
         raise ValueError('Check the parts on each routed net.')
     strips = [n*sheet_microohms/10**6 for n in squares]
@@ -343,6 +375,7 @@ def layout_samples(sheet, drawing, netlist, raw_erc, *, verified, drive, output,
     _fresh(current)
     return dict(samples=samples, near=near, segments=len(strips), nets=tuple(nodes),
                 path_pm=path, shared_pm=shared, common=common, load_return=load_return,
+                return_bounds_nm=[min(xs), min(ys), max(xs), max(ys)],
                 sheet_microohms=sheet_microohms,
                 retained_generator_fields=generators,
                 disabled_erc=ignored, disabled_drc=tuple(row['key'] for row in drc['ignored_checks']))
@@ -377,3 +410,26 @@ def review_card(result):
         "Disabled ERC checks · " + (", ".join(result['disabled_erc']) or "none")]
     return dict(title="Saved layout · drawing only", note="Sensitivity estimate · no physical sign-off",
                 rows=lines, joined=False)
+
+
+def present(result, scenario):
+    """One comparison in the PCB pane. The location is the traced path, not a DRC violation."""
+    rows = review_card(result)['rows']
+    ranges = scenario['tolerances_ppm']
+    intro = (f"Signal {'.'.join(scenario['drive'])} → {'.'.join(scenario['output'])} · "
+             f"source {rc._number(scenario['source'])} Ω · load {rc._number(scenario['load'])} Ω\n"
+             f"In use · R ±{rc._number(Fraction(ranges.resistor_ppm,10000))}% · "
+             f"C ±{rc._number(Fraction(ranges.capacitor_ppm,10000))}%")
+    summary = [f"Return shift · {'.'.join(result['load_return'])} vs {'.'.join(result['common'])}"]
+    for hz, sample in result['samples'].items():
+        actual = sample['layout']
+        summary.append(f"{rc._number(hz)} Hz · {abs(actual.return_shift)*1e6:.5g} µV/V\n"
+                       f"Gain {abs(sample['ideal']):.8g} → {abs(actual.output):.8g}")
+    summary.append(f"Nominal RC model · {result['sheet_microohms']} µΩ/square assumed. "
+                   "Open PCB and saved schematic. See findings for ranges and limitations.")
+    summary.append(f"{len(result['disabled_drc'])} PCB and {len(result['disabled_erc'])} ERC checks disabled.")
+    if result['near']:
+        summary.append('Close bends. Check the copper model before relying on it.')
+    location = dict(label=f"Return between the two ports · {result['path_pm']/1e9:.3f} mm.",
+                    bounds_nm=result['return_bounds_nm'])
+    return '\n'.join(summary), '\n'.join([intro, *rows]), location

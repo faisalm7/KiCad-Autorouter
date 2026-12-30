@@ -65,6 +65,17 @@ int main()
     assert( revise( goals, revision )
             == "gain j1.1 to j2.1 return j1.2 choose c1 for min 0.4 at 100 hz max 0.04 at 10 khz source 50 ohm load 4700 ohms" );
     assert( revise( goals, "What if the frequency is 200 Hz?" ).empty() );
+    const std::string original = "gain j1.1 to j2.1 return j1.2 choose r3 4k7,5k1 r0.1% c1% for min 0.76 "
+                                 "at 100hz max 0.055 at 1600hz source 50ohm load 100kohm";
+    const auto lowered = revise( original, "What if the maximum gain is 0.012?" );
+    assert( lowered == "gain j1.1 to j2.1 return j1.2 choose r3 4k7,5k1 r0.1% c1% for min 0.76 "
+                       "at 100hz max 0.012 at 1600hz source 50ohm load 100kohm" );
+    assert( revise( lowered, "Set the minimum gain to 0.75" ).find( "min 0.75 at 100hz max 0.012" ) != std::string::npos );
+    assert( revise( lowered, "What if the maximum gain is 0.1 at 200 Hz?" ).empty() );
+    assert( revise( lowered, "What if the maximum gain is 0.012 and change R3?" ).empty() );
+    assert( revise( response, "Set the minimum gain to 0.75" ).empty() );
+    assert( TrackEffectQuestion( "Compare track effects J4.1/J4.2 to J3.1/J3.2" ) );
+    assert( !TrackEffectQuestion( "Do not compare track effects" ) );
     assert( revise( goals, "What if C1 were 22 nF?" ).empty() );
     assert( revise( response, revision )
             == "gain from j7.1 to j8.1 return j7.2 at 1500 hz source 220 ohms load 4700 ohms" );

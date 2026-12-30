@@ -11,6 +11,7 @@
 #include <ratsnest/ratsnest_data.h>
 #include <teardrop/teardrop_parameters.h>
 #include <tool/actions.h>
+#include <tools/pcb_point_editor.h>
 #include <zone.h>
 #include <widgets/appearance_controls.h>
 #include <wx/weakref.h>
@@ -1090,7 +1091,14 @@ inline wxString FindSnapshotPad( PCB_EDIT_FRAME& frame, const wxString& document
                && tools->GetTool<PCB_SELECTION_TOOL>() == selector && frame.GetCanvas() == canvas
                && canvas->GetView() && frame.Prj().AbsolutePath( board->GetFileName() ) == document
                && frame.CanAcceptApiCommands() && !selector->GetEnteredGroup()
-               && ( !tools->GetCurrentTool() || tools->GetCurrentTool() == selector );
+               // SelectedEvent may activate KiCad's passive point editor. Only a
+               // single idle pad qualifies, never a drag, router or group edit.
+               && ( !tools->GetCurrentTool() || tools->GetCurrentTool() == selector
+                    || ( tools->GetCurrentTool() == tools->GetTool<PCB_POINT_EDITOR>()
+                         && selector->GetSelection().Size() == 1
+                         && selector->GetSelection().Front()
+                         && selector->GetSelection().Front()->Type() == PCB_PAD_T
+                         && !selector->GetSelection().Front()->GetEditFlags() ) );
     };
     if( !current() ) return unavailable;
     const auto& selected = selector->GetSelection();

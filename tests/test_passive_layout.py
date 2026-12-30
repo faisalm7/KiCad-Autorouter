@@ -9,6 +9,22 @@ from experiments import passive_layout as layout
 
 
 class SharedReturn(unittest.TestCase):
+    def test_track_effects_are_explicit_and_cannot_be_compounded(self):
+        message = ('Compare track effects J7.1/J7.2 to J9.1/J9.2 at 100 and 1600 Hz '
+                   'source 50ohm load 100kohm R0.1% C1% 480uohm/sq')
+        read = layout.track_question(message)
+        self.assertEqual([read[n] for n in ('drive','common','output','load_return')],
+                         [('J7','1'),('J7','2'),('J9','1'),('J9','2')])
+        self.assertEqual(read['frequencies'], (100,1600))
+        self.assertEqual((read['source'],read['load'],read['sheet_microohms']), (50,100000,480))
+        self.assertEqual(read['tolerances_ppm'], layout.rc._EffectiveRanges(1000,10000))
+        for old,new in [('J9.2','J7.2'),('100 and 1600','100,1600'),('Hz','MHz'),('R0.1%',''),
+                        ('50ohm','0ohm'),('C1%','C100%'),('100kohm','1Mohm'),
+                        ('480uohm/sq',''),('480uohm/sq','480ohm/sq'),('sq','sq and save files')]:
+            with self.subTest(old=old,new=new), self.assertRaises(ValueError):
+                layout.track_question(message.replace(old,new))
+        self.assertEqual(layout.track_question(message.replace('100 and 1600','5.8'))['frequencies'], (F('5.8'),))
+
     def response(self, wire=('sense', 'ground'), *, shunt=('R', F(150), 0),
                  series=('R', F(70), 0), current=lambda: True):
         parts = [('input', 'output'), ('output', 'sense')]
@@ -40,7 +56,9 @@ class SharedReturn(unittest.TestCase):
     def test_return_path_intersections_are_not_disjoint(self):
         g, a, s, c, r, b = [('g', p) for p in [(0, 0), (40, 0), (60, 0), (40, 20), (40, 40), (0, 5)]]
         tree = [(a, g), (s, a), (a, c), (c, r), (b, g)]
-        length, shared = layout._shared_return(tree, dict(C=c, R=r, J=s, B=b, common=g), g, s)
+        frame = []
+        length, shared = layout._shared_return(tree, dict(C=c, R=r, J=s, B=b, common=g), g, s, path_points=frame)
+        self.assertEqual(set(frame), {a[1], g[1], s[1]})
         self.assertEqual(length, 60_000)
         self.assertEqual(shared, dict(C=40_000, R=40_000, B=0))
 

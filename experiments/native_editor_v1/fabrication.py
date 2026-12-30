@@ -867,10 +867,39 @@ def inspect_connections(job, inputs, board_name, captured, cli, current, evidenc
     return note, matched
 
 
-def review(job, support, board_name, captured, raw, request, cli, current):
+def _track_comparison(job, sheet, files, captured, evidence, members, check, scenario):
+    """Consume this job's pinned outputs, never a user-specified previous report."""
+    from .. import passive_layout
+    netlist = job/'schematic/source-netlist.net'
+    erc = job/'schematic/source-erc.json'
+    if not evidence or not {netlist, erc} <= evidence.keys():
+        raise ValueError('The schematic export could not be verified. Check the stock libraries and drawing.')
+
+    def intact():
+        check()
+        if (provenance.read_bytes(sheet, MEMBER_LIMIT) != files[sheet.name]
+                or any(provenance.file_digest(path, limit)[0] != pin for path,(limit,pin) in evidence.items())
+                or any(provenance.file_digest(job/'reviewed-files'/member, MEMBER_LIMIT)[0] != pin
+                       for member,pin in members.items())):
+            raise ValueError('The design, outputs or library checks changed during the estimate.')
+
+    intact()
+    hashes = dict(sheet=pcb._digest(files[sheet.name]), netlist=evidence[netlist][1], erc=evidence[erc][1])
+    assembly = dict(source=files, live_pcb=captured, reviewed=job/'reviewed-files', members=members)
+    model = passive_layout.layout_samples(
+        sheet, files[sheet.name], provenance.read_bytes(netlist, evidence[netlist][0]),
+        provenance.read_bytes(erc, evidence[erc][0]), verified=hashes, assembly=assembly,
+        current=lambda: bool(check()), **scenario)
+    intact()
+    return passive_layout.present(model, scenario)
+
+
+def review(job, support, board_name, captured, raw, request, cli, current, *, saved_board=None):
     context = request['context']
+    comparing = 'track_effects' in context
+    extra = {'track_effects'} if comparing else set()
     if (request['request'] != native_action.FABRICATION_REVIEW_COMMAND or
-            set(context) != {'document', 'operation', 'instance', 'sheet', 'revision_sha256', 'saved_sha256', 'selection'}
+            set(context) - extra != {'document', 'operation', 'instance', 'sheet', 'revision_sha256', 'saved_sha256', 'selection'}
             or context['operation'] != native_action.PCB_FABRICATION_REVIEW or context['sheet'] is not None
             or type(context['selection']) is not list or context['revision_sha256'] != pcb._digest(captured)):
         raise ValueError('The file review belongs to another board state. Choose Outputs again.')
@@ -885,6 +914,14 @@ def review(job, support, board_name, captured, raw, request, cli, current):
         return remaining
 
     check()
+    if comparing:
+        from .. import passive_layout
+        scenario = passive_layout.track_question(context['track_effects'])
+        allowed = {Path(board_name).with_suffix(ext).name
+                   for ext in ('.kicad_pro', '.kicad_sch', '.kicad_dru', '.kicad_prl')}
+        if (not saved_board or not set(support) <= allowed or
+                context['saved_sha256'] != {k:pcb._digest(v) for k,v in {**support,board_name:saved_board}.items()}):
+            raise ValueError('Compare a saved board, project and flat sheet using stock libraries.')
     observations = []
     files = {}
     locations = []
@@ -917,7 +954,10 @@ def review(job, support, board_name, captured, raw, request, cli, current):
             raise ValueError('This PCB needs verified plot support for its stored or substituted lettering.')
         erc = {}
         power_digest = native.get('shipped_libraries_sha256', {}).get('symbols/power.kicad_sym')
-        evidence = {} if not footprint_files and power_digest == schematic_indicator.POWER_LIBRARY_SHA256 else None
+        # Passive boards need the netlist and ERC pins even without a power
+        # library. Only a matched library can support power symbol tracing.
+        power_verified = power_digest == schematic_indicator.POWER_LIBRARY_SHA256
+        evidence = {} if not footprint_files and (comparing or power_verified) else None
         parts = footprint_transfer.read_parts(job / 'schematic', support, board_name, cli, lambda: bool(check()),
                                               source_erc=erc, evidence_pins=evidence, output_board=captured,
                                               fabrication_footprints=(captured, footprint_files, original_project) if footprint_files else None)
@@ -945,7 +985,7 @@ def review(job, support, board_name, captured, raw, request, cli, current):
                 # A power symbol is virtual in the export. Do not join by its global name if
                 # KiCad reports competing names or the project disabled that check.
                 competing_names = ambiguous_power_names(erc)
-                if power and evidence is not None and not competing_names:
+                if power and power_verified and evidence is not None and not competing_names:
                     power_library = cli.parents[1]/'SharedSupport/symbols/power.kicad_sym'
                     pin_details = _power_net_details(targets, parts, captured, root_sheet, sheet_bytes,
                                                      evidence, power_library)
@@ -1065,6 +1105,22 @@ def review(job, support, board_name, captured, raw, request, cli, current):
     receipt = dict(schema=SCHEMA, can_save=bool(members), members=members, summary=summary,
                    locations=locations,
                    details='\n\n'.join(details), request_sha256=pcb._digest(raw), snapshot_sha256=pcb._digest(captured))
+    if comparing:
+        # Reusing verification does not turn an analysis request into permission
+        # to export. The internal artifacts never become deliverable members.
+        receipt.update(can_save=False, members={}, locations=[], track_effects='held')
+        if members:
+            try:
+                brief, explanation, frame = _track_comparison(job, root_sheet, {**support,board_name:saved_board},
+                        captured, evidence, members, check, scenario)
+            except (OSError, ValueError, ArithmeticError) as error:
+                check()
+                reason = str(error) if isinstance(error, ValueError) else 'The physical inputs could not be verified.'
+                receipt['summary'] = reason + '\nNo estimate. See findings for the board checks.'
+                receipt['details'] = '\n\n'.join([reason, summary, *details])
+            else:
+                receipt.update(track_effects='checked', summary=brief, locations=[frame],
+                               details='\n\n'.join([explanation, summary, *details]))
     if power is not None and not members:
         receipt['power_inputs'] = power
     if pin_details:

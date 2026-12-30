@@ -54,14 +54,19 @@ class PassiveBounds(unittest.TestCase):
         pins = {'X1': {'1':('a',),'2':('b',)}, 'X2': {'1':('b',),'2':('c',)}}
         stem = ('Gain X1.1 to X1.2 return X2.2 choose X1 5k1,5k6 R1% C5% for min 0.85 at 1kHz '
                 'max 0.31 at 10kHz source 50ohm load ')
-        def run(text):
+        def run(text, pane=None):
             request = comparison_request(text)
             net = _named_rc(parts, pins, request['tolerances_ppm'])
             self.assertEqual((net['X1'][4], net['X2'][4]), (10000, 50000))
             capture = net, ['a','b','c'], None, ('lib_symbol_issues',), ({'test':sexpr.parse('(kicad_sch)')},)
             with patch('experiments.passive_tolerance._read_network', return_value=capture):
-                return comparison_groups(Path('test'), b'', b'', b'', verified={}, current=lambda:True, **request)
-        header, drawing, first, second = run(stem + '100kohm')
+                return comparison_groups(Path('test'), b'', b'', b'', verified={}, current=lambda:True,
+                                         pane=pane, **request)
+        pane = []
+        header, drawing, first, second = run(stem + '100kohm', pane)
+        self.assertIn('nominal miss', pane[2])
+        self.assertIn('nominal fits, range fails', pane[3])
+        self.assertIn('both limits met', pane[4])
         self.assertEqual(header['rows'][0], 'Fixed source 50 Ω at X1.1 · fixed load 100000 Ω at X1.2 · return X2.2')
         self.assertIn('fitted parts and alternatives · resistors ±1% · capacitors ±5%', header['rows'][1])
         self.assertIn('lib_symbol_issues', str(header))

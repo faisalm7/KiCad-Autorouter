@@ -664,7 +664,7 @@ inline std::string RevisedDcPower( const std::string& checked, const std::string
     return checked.substr( start, at + 4 - start ) + voltage;
 }
 
-enum class GAIN_FIELD { LOAD, SOURCE, CUTOFF, FREQUENCY, PART };
+enum class GAIN_FIELD { LOAD, SOURCE, CUTOFF, FREQUENCY, PART, MINIMUM, MAXIMUM };
 struct GAIN_REVISION
 {
     GAIN_FIELD field;
@@ -682,6 +682,10 @@ inline std::optional<GAIN_REVISION> SheetGainRevision( const std::string& reques
             LEAD{ "what if i use a load of ", GAIN_FIELD::LOAD },
             LEAD{ "what if the source is ", GAIN_FIELD::SOURCE },
             LEAD{ "what if the source resistance is ", GAIN_FIELD::SOURCE },
+            LEAD{ "what if the maximum gain is ", GAIN_FIELD::MAXIMUM },
+            LEAD{ "what if the minimum gain is ", GAIN_FIELD::MINIMUM },
+            LEAD{ "set the maximum gain to ", GAIN_FIELD::MAXIMUM },
+            LEAD{ "set the minimum gain to ", GAIN_FIELD::MINIMUM },
             LEAD{ "what if the cutoff is ", GAIN_FIELD::CUTOFF },
             LEAD{ "what if the frequency is ", GAIN_FIELD::FREQUENCY } } )
         if( text.starts_with( lead ) ) return GAIN_REVISION{ field, text.substr( lead.size() ), {} };
@@ -708,6 +712,21 @@ inline std::string RevisedGain( const std::string& checked, const GAIN_REVISION&
     // Replace one quantity only. The worker must still parse the complete
     // question, check the units and recompute on the same document.
     const auto& value = revision.value;
+    if( revision.field == GAIN_FIELD::MINIMUM || revision.field == GAIN_FIELD::MAXIMUM )
+    {
+        // One bound only. Never reinterpret a changed limit as a frequency
+        // change or a request to install one of the suggested values.
+        static const std::regex scalar( "[0-9]{1,10}([.][0-9]{1,6})?" );
+        static const std::regex limits( " for (?:min|at least) ([0-9.]+)(?: v/v)? at [0-9.]+ ?k?hz "
+                                       "(?:and )?(?:max|at most) ([0-9.]+)(?: v/v)? at [0-9.]+ ?k?hz$" );
+        const auto left = question.substr( 0, source );
+        std::smatch match;
+        if( left.find( " choose " ) == left.npos || !std::regex_match( value, scalar )
+            || !std::regex_search( left, match, limits ) ) return {};
+        const int field = revision.field == GAIN_FIELD::MINIMUM ? 1 : 2;
+        question.replace( match.position( field ), match.length( field ), value );
+        return question.size() <= 128 ? question : std::string();
+    }
     const auto unit = value.find_first_not_of( "0123456789." );
     if( !unit || unit == value.npos || value.find( ' ', unit + 1 ) != value.npos ) return {};
     const auto size = question.find( " size " );
@@ -715,6 +734,8 @@ inline std::string RevisedGain( const std::string& checked, const GAIN_REVISION&
     const bool sizing = std::min( size, estimate ) < at;
     switch( revision.field )
     {
+    case GAIN_FIELD::MINIMUM:
+    case GAIN_FIELD::MAXIMUM: return {}; // Handled above, never a quantity with a unit.
     case GAIN_FIELD::LOAD: question.replace( load + 6, question.npos, value ); break;
     case GAIN_FIELD::SOURCE: question.replace( source + 8, load - source - 8, value ); break;
     case GAIN_FIELD::CUTOFF:
@@ -736,6 +757,12 @@ inline std::string RevisedGain( const std::string& checked, const GAIN_REVISION&
     }
     }
     return question.size() <= 128 ? question : std::string();
+}
+
+inline bool TrackEffectQuestion( const std::string& request )
+{
+    const auto words = LocalRequestPhrase( request );
+    return words == "compare track effects" || words.starts_with( "compare track effects " );
 }
 
 inline bool IsSheetCheck( const std::string& request )

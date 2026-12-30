@@ -2335,7 +2335,10 @@ public:
             wxString stage;
             if( m_pcbLabel )
             {
-                if( m_command == PCB_FABRICATION && wxFileExists( m_job + wxS( "/fabrication/bom.log" ) ) )
+                if( m_trackEffectTurn && m_trackEffectTurn == m_jobTurn
+                    && wxFileExists( m_job + wxS( "/reviewed-files/Verification.json" ) ) )
+                    stage = wxS( "Comparing ideal wiring with the checked tracks and return path." );
+                else if( m_command == PCB_FABRICATION && wxFileExists( m_job + wxS( "/fabrication/bom.log" ) ) )
                     stage = wxS( "Reading the plotted layers, drilled holes and assembly parts list." );
                 else if( m_command == PCB_FABRICATION && wxFileExists( m_job + wxS( "/fabrication/gerbers.log" ) ) )
                     stage = wxS( "Plotting the board layers and drill files." );
@@ -2508,7 +2511,7 @@ private:
         {
             if( m_routeApply )
                 return wxS( "Select a pad or type “Find pad U1.2”. Compare pin checks the saved schematic. "
-                            "Auto-route previews missing connections. Outputs checks the board and assembly files." );
+                            "Auto-route previews missing connections. For passive RC boards, ask “Compare track effects”." );
             return wxS( "Select front reference text on the canvas. Try “Move selected left by 0.25 mm”, or choose Move controls. The component and copper stay in place." );
         }
         if( IsSchematic() )
@@ -2965,6 +2968,12 @@ private:
     {
         if( !aState.structuredRequest.empty() )
         {
+            if( m_trackEffectTurn && m_trackEffectTurn == m_turn && aState.revision.request == PCB_FABRICATION )
+            {
+                auto request = nlohmann::json::parse( aState.structuredRequest );
+                request.at( "context" )["track_effects"] = m_displayRequest.ToStdString( wxConvUTF8 );
+                return request.dump();
+            }
             if( IsFootprintTransferRequest( aState.revision.request ) )
             {
                 auto request = nlohmann::json::parse( aState.structuredRequest );
@@ -3394,6 +3403,20 @@ private:
                 throw std::runtime_error( "This review has no PCB positions to show." );
             const size_t index = m_findingIndex % list.size();
             const auto& finding = list.at( index );
+            if( m_trackEffectTurn == turn )
+            {
+                if( ready || list.size() != 1 || !result.at( "members" ).empty()
+                    || finding.size() != 2 || result.at( "track_effects" ) != "checked" )
+                    throw std::runtime_error( "Review the return path again on this board." );
+                const auto frame = ReadFabricationLocation( finding, true );
+                if( !m_focusFinding( frame.bounds ) )
+                    throw std::runtime_error( "Could not frame the return path on the open board." );
+                ReleaseProposal();
+                m_thread->Reply( turn, wxS( "Return path in view" ), frame.label + wxS( "\n" )
+                                 + wxString::FromUTF8( result.at( "summary" ).get<std::string>() ), m_details );
+                UpdateComposer();
+                return;
+            }
             const auto location = ReadFabricationLocation( finding, ready );
             if( !m_focusFinding( location.bounds ) )
                 throw std::runtime_error( "Copperpath could not frame this finding on the current board." );
@@ -3862,6 +3885,20 @@ private:
             return;
         }
         const auto request = text.ToStdString( wxConvUTF8 );
+        if( !IsSchematic() && TrackEffectQuestion( request ) )
+        {
+            if( !m_routeApply || m_projectFootprints || m_netReader )
+                ShowEntryNotice( wxS( "Open a complete saved PCB project in Copperpath to compare the tracks." ) );
+            else if( m_planVisible )
+                ShowEntryNotice( wxS( "Finish or dismiss this review first." ) );
+            else if( LocalRequestPhrase( request ) == "compare track effects" || request.size() > 128 )
+                ShowEntryNotice( wxS( "Include signal/return pins, source and load, effective tolerances and sheet resistance. "
+                                      "Example only: Compare track effects J1.1/J1.2 to J2.1/J2.2 at 100 and 1600 Hz "
+                                      "source 50ohm load 100kohm R0.1% C1% 480uohm/sq" ) );
+            else
+                Begin( {}, nullptr, {}, PCB_FABRICATION, nullptr, false, true );
+            return;
+        }
         const auto lookup = IsSchematic() ? PAD_QUESTION{} : AddressedPadQuestion( request );
         const auto& question = lookup.terminal;
         const bool snapshot = m_netReader && wxGetEnv( wxS( "COPPERPATH_NATIVE_COPPER_SNAPSHOT" ), nullptr );
@@ -4150,7 +4187,7 @@ private:
 
     void Begin( wxString typed = {}, const INDICATOR_INPUTS* form = nullptr, std::string expectedSheet = {},
                 const std::string& canonical = {}, const PCB_CAPTURE* routingScope = nullptr,
-                bool continueLayout = false )
+                bool continueLayout = false, bool trackEffects = false )
     {
         if( !IsEnabled() || !m_enabled || m_pid )
             return;
@@ -4174,6 +4211,7 @@ private:
         m_displayRequest = form ? form->Request() : typed;
         RetirePadReading();
         m_turn = m_thread->Append( tooLong ? m_displayRequest.Left( 128 ) + wxS( "…" ) : m_displayRequest, m_context );
+        m_trackEffectTurn = trackEffects ? m_turn : 0;
         m_afterPlacement = continueLayout ? m_turn : 0;
         if( !fromMessage && !form )
             m_controlTurn = m_turn;
@@ -4407,6 +4445,8 @@ private:
                                                          ? wxS( "Checking the selected pad against the saved schematic and its electrical findings." )
                                                          : wxS( "Reading pads, track widths and layers from the open PCB." ) )
                 : m_phase == "prepare" ? wxS( "Inspecting the current design and its available tools." )
+                : m_trackEffectTurn && m_trackEffectTurn == m_jobTurn
+                ? wxS( "Checking the open PCB and saved schematic before modelling the copper. No files will be delivered." )
                 : IsPassiveChange( m_command ) ? wxS( "Checking both values, pin connections and saved PCB links with KiCad." )
                 : wxS( "The local checker is preparing a private copy." );
         m_thread->Reply( m_jobTurn, wxS( "Checking" ), WithIntent( m_progress ), m_intentDetails );
@@ -4662,6 +4702,27 @@ private:
                 m_details = wxString::FromUTF8( value.at( "details" ).get<std::string>() );
                 const auto& locations = value.at( "locations" );
                 if( !locations.is_array() ) throw std::runtime_error( "Invalid finding locations." );
+                if( m_trackEffectTurn == m_turn )
+                {
+                    // A physical question can frame the return, never export
+                    // the internal verification set or arm a design change.
+                    const bool measured = value.at( "track_effects" ) == "checked";
+                    if( ready || ( !measured && value.at( "track_effects" ) != "held" )
+                        || locations.size() != ( measured ? 1u : 0u ) )
+                        throw std::runtime_error( "Invalid track comparison." );
+                    if( measured ) ReadFabricationLocation( locations.front(), true );
+                    m_planVisible = measured && m_focusFinding;
+                    m_fabricationHash = m_planVisible ? worker.substr( 8 ) : std::string();
+                    m_findingIndex = 0;
+                    m_thread->Reply( m_turn, measured ? wxS( "Ideal vs routed · open PCB" ) : wxS( "Track estimate unavailable" ),
+                        wxString::FromUTF8( value.at( "summary" ).get<std::string>() ), m_details,
+                        m_planVisible ? CONVERSATION_VIEW::LOCATE_FINDING | CONVERSATION_VIEW::DISCARD : EditRequestAction() );
+                    if( m_planVisible ) m_thread->SetFindingTarget( m_turn, wxS( "return path" ) );
+                    UpdateComposer();
+                    return;
+                }
+                if( value.contains( "track_effects" ) )
+                    throw std::runtime_error( "This comparison is not a fabrication review." );
                 if( !ready )
                     for( const auto& location : locations ) ReadFabricationLocation( location, false );
                 const auto locate = m_focusFinding && !locations.empty() ? CONVERSATION_VIEW::LOCATE_FINDING : 0u;
@@ -7270,6 +7331,7 @@ private:
     std::string         m_privateKey, m_jobRequest, m_phase, m_previousNet;
     std::string         m_fabricationHash;
     CONVERSATION_VIEW::ID m_heldFabricationTurn = 0;
+    CONVERSATION_VIEW::ID m_trackEffectTurn = 0;
     std::optional<FABRICATION_VIEWER::PACKAGE> m_savedFabrication;
     CONVERSATION_VIEW::ID m_savedFabricationTurn = 0, m_viewerTurn = 0;
     wxProcess*          m_viewerProcess = nullptr;

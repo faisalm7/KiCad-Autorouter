@@ -296,6 +296,9 @@ def check_pcb(job, config, document, cli, lane):
         support = {name: b for name, b in files.items() if name != document.name}
         if operation == native_action.PCB_FABRICATION_REVIEW:
             from experiments.native_editor_v1 import fabrication
+            if 'track_effects' in context:
+                return fabrication.review(job, support, document.name, captured, raw, request, cli, current,
+                                          saved_board=files[document.name])
             return fabrication.review(job, support, document.name, captured, raw, request, cli, current)
         if operation == transfer.OPERATION:
             permitted = {'document','operation','instance','sheet','revision_sha256','saved_sha256','selection','mechanics','alternative'}

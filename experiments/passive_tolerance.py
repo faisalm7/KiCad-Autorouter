@@ -20,6 +20,15 @@ class _EffectiveRanges:
     capacitor_ppm: int
 
 
+def effective_ranges(resistor_percent, capacitor_percent):
+    def ppm(amount):
+        value = Fraction(amount) * 10000
+        if value.denominator != 1 or not 0 <= value < 10**6:
+            raise ValueError('Give effective tolerances below 100% in steps of 0.0001% or larger.')
+        return int(value)
+    return _EffectiveRanges(ppm(resistor_percent), ppm(capacitor_percent))
+
+
 def comparison_request(text):
     """Parse the pane's full explicit shortlist, including a revised source or load.
 
@@ -53,13 +62,7 @@ def comparison_request(text):
     (start, stop, zero, reference, alternatives, r, c, low, first, first_k, high, second, second_k,
      source, source_k, load, load_k) = found.groups()
 
-    def ppm(amount):
-        value = Fraction(amount) * 10000
-        if value.denominator != 1 or value >= 10**6:
-            raise ValueError('Give effective tolerances below 100% in steps of 0.0001% or larger.')
-        return int(value)
-
-    ranges = _EffectiveRanges(ppm(r), ppm(c))
+    ranges = effective_ranges(r, c)
     # A compact list like 4k7,5k1 is unambiguous. A comma after bare
     # digits may be a decimal or thousands separator, even mid-list.
     if re.search(r'(?:^|,| OR ) *[0-9]+ *,[^ ]', alternatives):
@@ -241,6 +244,7 @@ class GainScreen:
     changes: tuple[tuple[str, Fraction], ...] | None = None
     squared_witness: tuple[Fraction, Fraction] | None = None
     changed_kinds: tuple[str, ...] = ()
+    nominal_inside: bool = False  # proved for this sample, not an inference from a corner
 
 
 def diagnose_gain(parts, drive, output, common, source, load, hz, *, minimum=None, maximum=None):
@@ -274,6 +278,7 @@ def diagnose_gain(parts, drive, output, common, source, load, hz, *, minimum=Non
         if sum(bool(edge[4]) for edge in edges) > 1:
             yield low if minimum is not None else high
 
+    nominal_inside = False
     for directions in probes():
         fixed, changed = [], []
         for (ref, (x, y, kind, value, ppm)), sign in zip(parts.items(), directions):
@@ -282,8 +287,11 @@ def diagnose_gain(parts, drive, output, common, source, load, hz, *, minimum=Non
             if exact != value:
                 changed.append((ref, exact))
         bounds = squared_bounds(fixed, *ports)
+        if not changed:
+            nominal_inside = bounds[0] >= threshold if minimum is not None else bounds[1] <= threshold
         if (bounds[1] < threshold if minimum is not None else bounds[0] > threshold):
-            return GainScreen('miss', box, tuple(changed), bounds, tuple(parts[ref][2] for ref, _ in changed))
+            return GainScreen('miss', box, tuple(changed), bounds, tuple(parts[ref][2] for ref, _ in changed),
+                              nominal_inside)
     return GainScreen('inconclusive', box)
 
 
@@ -576,7 +584,7 @@ def _catalog_rows(drawn, footprint, catalog):
     return lines
 
 
-def _checked_assembly(sheet, drawing, netlist, raw_erc, *, source, reviewed, members):
+def _checked_assembly(sheet, drawing, netlist, raw_erc, *, source, reviewed, members, live_pcb=None):
     """Join a prior checked output to the *as-drawn* sample, never an option.
 
     Caller supplies the trusted output worker's member pins and current project
@@ -595,8 +603,10 @@ def _checked_assembly(sheet, drawing, netlist, raw_erc, *, source, reviewed, mem
 
     proof = json.loads(read('Verification.json'))
     board_name = sheet.with_suffix('.kicad_pcb').name
-    board_bytes = source.get(board_name)
-    if (source.get(sheet.name) != drawing or not board_bytes or
+    # A native capture can differ from disk. Verify the original source set
+    # independently, then model only the bytes actually checked and plotted.
+    board_bytes = source.get(board_name) if live_pcb is None else live_pcb
+    if (source.get(sheet.name) != drawing or not source.get(board_name) or not board_bytes or
             proof['saved_sha256'] != {name: digest(raw) for name, raw in source.items()} or
             digest(board_bytes) != proof['board_sha256'] or read('ERC.json') != raw_erc or
             proof['erc_sha256'] != digest(raw_erc)):
@@ -640,7 +650,8 @@ def _assembly_card(sheet, drawing, netlist, raw_erc, tolerances, *, source, revi
                 joined=False, rows=lines)
 
 
-def comparison_groups(sheet, drawing, netlist, raw_erc, *, assembly=None, catalog=(), layout=None, **request):
+def comparison_groups(sheet, drawing, netlist, raw_erc, *, assembly=None, catalog=(), layout=None,
+                      pane=None, **request):
     """Read-only review in the schematic pane's group format. No pending command."""
     ranges = request['tolerances_ppm']
     if isinstance(ranges, _EffectiveRanges) and assembly is not None:
@@ -664,6 +675,10 @@ def comparison_groups(sheet, drawing, netlist, raw_erc, *, assembly=None, catalo
 
     ports = ['.'.join(request[k]) for k in ('drive', 'output', 'common')]
     ref = rows[0].reference
+    if pane is not None:
+        pane.extend([f"{ref} · fixed load {_number(request['load'])} Ω",
+                     f"{_number(request['minimum_hz'])} Hz ≥ {_number(request['minimum'])} · "
+                     f"{_number(request['maximum_hz'])} Hz ≤ {_number(request['maximum'])} V/V"])
     groups = [group(f'Compare {ref}', 'Ideal RC model · no changes', [
         f'Fixed source {_number(request["source"])} Ω at {ports[0]} · '
         f'fixed load {_number(request["load"])} Ω at {ports[1]} · return {ports[2]}',
@@ -680,10 +695,25 @@ def comparison_groups(sheet, drawing, netlist, raw_erc, *, assembly=None, catalo
                 'enclosed':'Both samples within limits'}[row.samples]
         if row.holds:
             note += ' · review required'
+        if pane is not None:
+            verdict = {'enclosed':'both limits met', 'inconclusive':'unresolved'}.get(row.samples)
+            if row.samples == 'miss':
+                tests = (row.floor, row.ceiling)
+                if any(test.changes == () for test in tests):
+                    verdict = 'nominal miss'
+                elif all(test.status == 'enclosed' or test.nominal_inside for test in tests):
+                    verdict = 'nominal fits, range fails'
+                else:
+                    verdict = 'range fails'
+            pane.append(('Now ' if not index else '') + value + ' · ' + verdict)
         groups.append(group(title, note, [
             measurement(row.floor, request['minimum_hz'], 'at least', request['minimum']),
             measurement(row.ceiling, request['maximum_hz'], 'at most', request['maximum']),
             *('Hold · ' + reason for reason in row.holds)]))
+    if pane is not None:
+        pane.append('Two ideal RC samples only. No changes.')
+        if any(item.holds for item in rows):
+            pane.append('Review required. See findings before choosing a part.')
     if catalog != () and assembly is None:
         raise ValueError('Review the saved board and parts list before comparing order codes.')
     if layout is not None and (assembly is None or type(layout) is not dict

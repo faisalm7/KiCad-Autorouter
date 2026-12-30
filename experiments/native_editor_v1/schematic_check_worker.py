@@ -1004,10 +1004,17 @@ def _pin_answer(focus, parts, ambiguous, *, drivers=False, drawing=False, termin
         if not drivers and result[1]:
             driver_notes.append(result)
     if terminals is not None:
-        terminals.append((ref,pin))
-        terminals.extend((other, pad) for other, part in sorted(parts.items())
-                         for pad,node in sorted(part['pads'].items())
-                         if node['net'] == net and (ref,pin) != (other,pad))
+        # For a driver question, offer the actual declared outputs rather than
+        # every passive load. Never guess which output wins a shared line.
+        direct = [(other,pad) for other,part in sorted(parts.items()) for pad,node in sorted(part['pads'].items())
+                  if drivers and node['net']==net and node.get('type') in DECLARED_OUTPUTS]
+        if direct:
+            terminals.extend(direct)
+        else:
+            terminals.append((ref,pin))
+            terminals.extend((other, pad) for other, part in sorted(parts.items())
+                             for pad,node in sorted(part['pads'].items())
+                             if node['net'] == net and (ref,pin) != (other,pad))
     if drivers:
         return result
     if not peers:
@@ -1746,11 +1753,12 @@ def sheet_diagnosis(sheet, captured, netlist, raw_erc, board_bytes=None, *, focu
         try:
             if compare:
                 from ..passive_tolerance import comparison_groups
+                rows = []
                 # The native read callback pins these three inputs. The comparison also
                 # checks the live job and requirement revision between alternatives.
                 groups = comparison_groups(sheet, captured, netlist, raw_erc, **gain[1],
                         verified=dict(sheet=digest(captured), netlist=digest(netlist), erc=digest(raw_erc)),
-                        current=lambda: bool(current()))
+                        current=lambda: bool(current()), pane=rows)
             else:
                 closure = signal_links.hierarchy._instance_index({sheet.name:root},sheet.name)
                 groups = wire_review.passive_groups(sheet,netlist,closure,erc,gain)
@@ -1762,9 +1770,6 @@ def sheet_diagnosis(sheet, captured, netlist, raw_erc, board_bytes=None, *, focu
             details = ''
         else:
             if compare:
-                rows = [groups[0]['title'] + ' · ' + groups[0]['note'],
-                        *(g['title'] + ' · ' + g['note'] for g in groups[1:]),
-                        'Two frequencies only. See findings for assumptions and limits.']
                 if locate:
                     from .schematic_indicator import reading_locations
                     ref = gain[1]['reference']
