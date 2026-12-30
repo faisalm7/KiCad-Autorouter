@@ -1806,6 +1806,86 @@ class TraceLimits:
     sheet_uohm: int | None
     min_width_nm: int
     max_drop_uv: int
+    track_gap_nm: int | None = None
+
+
+def _track_room(lines, neighbours, layers, gap, trial):
+    """Test the drawing and a minimum-width alternative against the same neighbours.
+
+    Work in twice nm to keep odd diameters. Flooring twice the centre distance
+    is exact for an inclusive integer-nm gap and the largest whole-nm width.
+    The closest neighbour can change when only some sections get wider.
+    """
+    from autorouter.thermal_geometry import point_segment_sq
+    from .pcb_multi_route import _straight_track
+    layer, = {s[0] for s in lines}
+    minima = {}
+    ceiling = None
+    count = 0
+    for net, item in neighbours:
+        face = pcb._value(item, 'layer')
+        if face not in layers or sexpr.one(item, 'layers') is not None:
+            raise REFUSE('Check the layer assignment of a neighbouring track.')
+        if face != layer:
+            continue
+        if item[0] != 'segment':
+            raise REFUSE('A curved track on this layer needs a separate spacing check.')
+        count += 1
+        if count * len(lines) > 65_536:
+            raise REFUSE('Too many track pairs for an interactive spacing check.')
+        _, c, d, other = _straight_track(item, layers)
+        if len(net) > 80 or (net and not net.isprintable()):
+            raise REFUSE('Review long or nonprinting neighbouring net labels in KiCad.')
+        for _, a, b, width in lines:
+            distances = (point_segment_sq(p,u,v) for p,u,v in ((a,c,d),(b,c,d),(c,a,b),(d,a,b)))
+            twice = 0 if intersects(a,b,c,d) else min(isqrt(4*n//den) for n,den in distances)
+            allowed = twice - other - 2*gap
+            ceiling = allowed if ceiling is None else min(allowed, ceiling)
+            for key, diameter in (('drawn',width), ('trial',max(width, trial or 0))):
+                if key == 'trial' and not trial:
+                    continue
+                candidate = (twice - other - diameter, net, a, b, c, d)
+                if key not in minima or candidate < minima[key]:
+                    minima[key] = candidate
+    if not count:
+        return dict(state='none', layer=layer)
+    result = dict(layer=layer, neighbour_segments=count)
+    for key, (twice, net, a, b, c, d) in minima.items():
+        result[key] = dict(peer=net, gap_floor_nm=max(0, twice//2), meets=twice >= 2*gap,
+                           section_nm=[a,b], peer_section_nm=[c,d])
+    if not result['drawn']['meets']:
+        result['state'] = 'drawn_blocked'
+    else:
+        result['max_floor_nm'] = ceiling
+        result['state'] = 'trial_blocked' if trial and not result['trial']['meets'] else 'within'
+    return result
+
+
+def _spacing_report(room, gap, comparison):
+    target = _mm(gap)+' mm'
+    if room['state'] == 'held':
+        return 'Track gap unchecked. '+room['reason']
+    if room['state'] == 'none':
+        return f"No other-net tracks on {room['layer']}. Full fit unchecked."
+    def reading(key):
+        return _mm(room[key]['gap_floor_nm'])+' mm'
+    if comparison:
+        for col,key in zip(comparison, ('drawn','trial'), strict=True):
+            col.append(reading(key)+' gap')
+    drawn = room['state'] == 'drawn_blocked'
+    key = 'drawn' if drawn or not comparison else 'trial'
+    peer = room[key]['peer'] or 'unassigned copper'
+    if drawn:
+        info = 'As drawn misses '+target
+    elif room['state'] == 'trial_blocked':
+        info = 'Trial blocked · '+target+' needed'
+    else:
+        info = ('Trial' if comparison else 'As drawn')+' meets '+target+' track gap'
+    if room['state']=='trial_blocked':
+        info += f". This gap limits the width floor to {_mm(room['max_floor_nm'])} mm."
+    else:
+        info += '.'
+    return f"{info}\n{room['layer']} to {peer} · {reading(key)}. Tracks only."
 
 
 def _measured_stroke(lines):
@@ -1817,16 +1897,20 @@ def _measured_stroke(lines):
     ends = sorted(k for k, adj in neighbours.items() if len(adj) == 1)
     if len(ends) != 2 or len(neighbours) != len(lines) + 1 or any(len(v) > 2 for v in neighbours.values()):
         return None
-    if any(abs(x) > 900_000_000 or abs(y) > 900_000_000 for x, y in neighbours):
-        return None
     points = [ends[0]]
     for _ in lines:
         step = [p for p in neighbours[points[-1]] if p not in points]
         if len(step) != 1:
             return None
         points.extend(step)
+    return _stroke_location('Measured trace', points)
+
+
+def _stroke_location(label, points):
+    if any(abs(x) > 900_000_000 or abs(y) > 900_000_000 for x, y in points):
+        return None
     xs, ys = zip(*points)
-    return dict(label='Measured trace', path_nm=points, bounds_nm=[min(xs), min(ys), max(xs), max(ys)])
+    return dict(label=label, path_nm=points, bounds_nm=[min(xs), min(ys), max(xs), max(ys)])
 
 
 def _strip_range(lines, limits, *, crossings):
@@ -1913,6 +1997,15 @@ def trace_review(tree, reading, target, limits, current):
 
     def finish(state, message, details=()):
         current()
+        record['steps'] = ['measure_width', 'inspect_path']
+        if 'drop_uv' in state:
+            record['steps'].append('estimate_drop')
+        if 'trial_min_nm' in state:
+            record['steps'].append('size_trial')
+        if 'room' in state:
+            record['steps'].append('measure_track_gap')
+        elif limits.track_gap_nm is not None:
+            message += ' Track spacing not checked.'
         return dict(record, **state), assumed+'\n'+width+'\n'+message, [*rows,*details]
 
     # Ask for missing quantities only if this topology can use them. A zone
@@ -1945,10 +2038,28 @@ def trace_review(tree, reading, target, limits, current):
                       'Reply “Use … mOhm/sq” with your value.')
     try:
         state, message, details = _path_review(tree, net, None, 0, target,
-                (limits.current_ma,limits.sheet_uohm), budget=limits)
+                (limits.current_ma,limits.sheet_uohm), budget=limits, recheck=current)
     except REFUSE as error:
         return finish(dict(state='held'), 'Drop unavailable. '+str(error))
-    if 'comparison' in state:
+    if 'room' in state:
+        room = state['room']
+        if 'comparison' in state:
+            verdict = 'Above' if state['state']=='above' else 'Within'
+            message = f'{verdict} {limits.max_drop_uv/1000:g} mV'
+        message += '\n'+_spacing_report(room, limits.track_gap_nm, state.get('comparison'))
+        key = 'trial' if 'trial' in room and room['drawn']['meets'] else 'drawn'
+        if key in room and 'location' in state:
+            neighbour = _stroke_location('Limiting section', room[key]['peer_section_nm'])
+            if neighbour:
+                state['neighbour'] = neighbour
+                details.append('Cyan follows the measured path. Amber marks the limiting track section. '
+                               'Both lines show existing centrelines only.')
+        details.append(f'At least {_mm(limits.track_gap_nm)} mm to straight tracks on other nets. '
+                       'Gaps rounded down to nm. No same-net, pad, via, fill, obstacle or rule check.')
+        if 'max_floor_nm' in room and room['state'] == 'trial_blocked':
+            details.append(f"At this spacing the same path allows at most a {_mm(room['max_floor_nm'])} mm "
+                           'uniform minimum. Review the path or component placement before changing copper.')
+    elif 'comparison' in state:
         details.append(message)
         verdict = 'Above' if state['state']=='above' else 'Within'
         message = f'{verdict} {limits.max_drop_uv/1000:g} mV · fit unchecked'
@@ -2213,7 +2324,8 @@ def named_length(tree, selected, peer, limit_nm, *, selected_id=None, dc=None):
     return _path_review(tree, selected, peer, limit_nm, selected_id, dc)
 
 
-def _path_review(tree, selected, peer, limit_nm, selected_id, dc, *, parallel=False, series=None, budget=None):
+def _path_review(tree, selected, peer, limit_nm, selected_id, dc, *, parallel=False, series=None, budget=None,
+                 recheck=None):
     """Share pin, topology and identity checks across comparisons."""
     from . import component_review as measure, pcb_multi_route as multi
     discovery = series == () and peer is None and dc is None
@@ -2276,11 +2388,14 @@ def _path_review(tree, selected, peer, limit_nm, selected_id, dc, *, parallel=Fa
     identities = Counter(sexpr.unquote(v[1]).casefold() for v in _walk(tree)
                          if len(v) == 2 and v[0] == 'uuid' and isinstance(v[1], str))
     routes = {name: defaultdict(list) for name in [selected, *peers]}
+    neighbours = [] if budget and budget.track_gap_nm is not None else None
     for kind in ('segment', 'arc', 'via'):
         for item in sexpr.children(tree, kind):
             net = _net_assignment(item, codes)[0]
             if net in routes:
                 routes[net][kind].append(item)
+            elif neighbours is not None and kind != 'via':
+                neighbours.append((net,item))
 
     # Separate series parts, terminations and fan-out legs may share only one
     # package. Never infer such a pair from names or include it in a bus scan.
@@ -2399,6 +2514,13 @@ def _path_review(tree, selected, peer, limit_nm, selected_id, dc, *, parallel=Fa
             if budget:
                 model, details = _strip_loss(lines, dc, row, crossings=count)
                 state, summary = _strip_range(lines, budget, crossings=count)
+                if neighbours is not None and not count and state['state'] in ('above', 'within'):
+                    recheck()
+                    try:
+                        room = _track_room(lines, neighbours, layers, budget.track_gap_nm, state.get('trial_min_nm'))
+                    except REFUSE as error:
+                        room = dict(state='held', reason=str(error))
+                    state['room'] = room
                 return state, summary, [model, *details,
                     'A trial widens only narrower sections in the calculation. Keep the same length. '
                     'Check clearance, pad entries, other nets and routing rules before editing.']

@@ -584,20 +584,33 @@ public:
                             auto point = []( const auto& p ){ return VECTOR2D( p[0], p[1] ); };
                             path->SetIsFill( false );
                             path->SetIsStroke( true );
-                            path->SetLineWidth( 180000.0 );
+                            const auto span = std::max( box.GetWidth(), box.GetHeight() );
+                            const double stroke = location.measuredSelection
+                                    ? std::clamp( span / 205.0, 35000.0, 160000.0 ) : 180000.0;
+                            const double radius = location.measuredSelection ? 4.0 * stroke : 1100000.0;
+                            path->SetLineWidth( stroke );
                             path->SetStrokeColor( KIGFX::COLOR4D( 0.1, 0.95, 1.0, 1.0 ) );
                             for( size_t i = 1; i < location.path.size(); ++i )
                                 path->Line( point( location.path[i-1] ), point( location.path[i] ) );
-                            path->Circle( point( location.path.front() ), 1100000.0 );
-                            path->Circle( point( location.path.back() ), 1100000.0 );
+                            path->Circle( point( location.path.front() ), radius );
+                            path->Circle( point( location.path.back() ), radius );
                             m_highlightView = view;
                             if( location.measuredSelection )
                             {
+                                if( location.neighbour.size() == 2 )
+                                {
+                                    const auto a = point( location.neighbour.front() );
+                                    const auto b = point( location.neighbour.back() );
+                                    path->SetStrokeColor( KIGFX::COLOR4D( 1.0, 0.75, 0.08, 1.0 ) );
+                                    path->Line( a, b );
+                                    path->Circle( ( a + b ) * 0.5, radius );
+                                }
                                 // Only the existing centreline. Share the selection's
                                 // clearing and invalidation, never the proposal slot.
                                 m_overlay = std::move( path );
                                 view->Update( m_overlay.get() );
                                 m_locate->SetLabel( wxS( "Clear highlight" ) );
+                                Layout();
                             }
                             else
                             {

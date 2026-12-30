@@ -157,6 +157,17 @@ int main()
             == "Check trace at 0.2 A and 0.5 mOhm/sq, minimum width 0.25 mm, maximum drop 2.1 mV" );
         assert( RevisedTrace( full, "Try 0.3 mm instead" )
             == "Check trace at 0.2 A and 0.5 mOhm/sq, minimum width 0.3 mm, maximum drop 2 mV" );
+        const auto spaced = full + ", track gap 0.2 mm";
+        assert( TrackQuestion( spaced ) == spaced && IsPcbNetInspectionRequest( spaced ) );
+        assert( AddressedPadQuestion( "Check trace from J5.2" + spaced.substr( 11 ) ).operation == spaced );
+        assert( RevisedTrace( full, "Use 0.2 mm track gap" ) == spaced );
+        assert( RevisedTrace( spaced, "Use 0.3 mm" ).empty() );
+        assert( RevisedTrace( spaced, "Use 2 mV track gap" ).empty() );
+        assert( RevisedTrace( spaced, "Use 0.3 mm minimum width" ) ==
+                RevisedTrace( full, "Use 0.3 mm" ) + ", track gap 0.2 mm" );
+        assert( RevisedTrace( spaced, "What about 15 mV?" ) ==
+                RevisedTrace( full, "Use 15 mV" ) + ", track gap 0.2 mm" );
+        assert( !TraceQuestion( spaced + " and widen" ) && !TraceQuestion( full + ", track gap 0 mm" ) );
         for( const auto bad : { "Use 1 MV", "Use 1 MOhm/sq", "Try 0 mm", "Use -2 mV", "Use 2 mV and apply",
                                  "Use 2 mV and 0.2 A", "Use 1.1.1 A", "Don't use 0.1 A" } )
             assert( RevisedTrace( full, bad ).empty() );

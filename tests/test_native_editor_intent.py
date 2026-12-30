@@ -3362,6 +3362,87 @@ class ControlledAssistantJob(unittest.TestCase):
             with self.assertRaisesRegex(ValueError, 'library tables'):
                 installed_worker.source_files(self.document, net_reading=True)
 
+    def test_trace_plan_keeps_gap_width_and_permission_distinct_across_interpretations(self):
+        from tests.test_native_pcb_route_worker import uid, line
+        from experiments.native_editor_v1 import pcb_route_worker as paths
+        self.select_test_net()
+        def pad(ref,i,x,y):
+            return (f'(footprint "L" (layer "F.Cu")(at 0 0)(uuid "{uid(i)}")(property "Reference" "{ref}")'
+                    f'(pad "1" smd rect(size 0.4 0.4)(at {x} {y})(layers "F.Cu")(net "/signal")(uuid "{uid(i+1)}")))')
+        header = '(kicad_pcb (version 20260206)(layers (0 "F.Cu" signal)(2 "B.Cu" signal)(25 "Edge.Cuts" user))'
+        circuit = (header+pad('J1',10,0,0)+pad('U8',12,6,4)
+                   +line(3,(0,0),(3,4),width='0.5')+line(4,(3,4),(6,4)))
+        board = (circuit + line(5,(4.5,4.52),(6.5,4.52),'"/other"') + ')').encode()
+        canonical = ('Check trace at 0.2 A and 0.5 mOhm/sq, minimum width 0.25 mm, '
+                     'maximum drop 1.8 mV, track gap 0.2 mm')
+        request = ('Could you assess the selected path for maximum voltage drop 1.8 mV, '
+                   '200 mA DC, width at least 250 um, 500 uOhm/sq and minimum track gap 0.2 mm?')
+        self.assertEqual(native.requested_trace_review(request), native.trace_limits(canonical))
+        for bad in ('Never '+request, request+' then widen',request.replace('200 mA','-200 mA'),
+                    request.replace('1.8 mV','1.8 MV'),request.replace('500 uOhm','500 MOhm'),
+                    request.replace('at least','at most'),request.replace('200 mA','0.1 mA'),
+                    request.replace('500 uOhm/sq','1 mA')):
+            self.assertIsNone(native.requested_trace_review(bad))
+        self.operation=native.NET_INFO
+        def direct(snapshot):
+            return self.step('inspect',canonical,snapshot=snapshot)[1]['trace_review']
+        plan = direct(board)
+        self.assertEqual(plan['steps'], ['measure_width','inspect_path','estimate_drop','size_trial','measure_track_gap'])
+        self.assertEqual(plan['state'],'above')
+        self.assertEqual(plan['room']['state'],'trial_blocked')
+        self.assertEqual(plan['room']['drawn']['gap_floor_nm'],220000)
+        self.assertEqual(plan['room']['trial']['gap_floor_nm'],182500)
+        self.assertEqual(plan['room']['max_floor_nm'],340000)
+        self.assertEqual(plan['neighbour']['path_nm'], [[4500000,4520000],[6500000,4520000]])
+        self.assertEqual(direct(board.replace(b'4.52',b'4.5375'))['room']['state'],'within')
+        odd=direct(board.replace(b'4.52',b'4.5375').replace(b'(width 0.3) (layer "F.Cu") (net "/other")',
+                                                          b'(width 0.300001) (layer "F.Cu") (net "/other")'))
+        self.assertEqual(odd['room']['state'],'trial_blocked')
+        self.assertEqual(odd['room']['trial']['gap_floor_nm'],199999)
+        self.assertEqual(direct(board.replace(b'4.52',b'4.45'))['room']['state'],'drawn_blocked')
+        self.assertEqual(direct(board.replace(b'F.Cu") (net "/other"',b'B.Cu") (net "/other"'))['room']['state'],'none')
+        self.assertEqual(direct(board.replace(b'F.Cu") (net "/other"',b'X.Cu") (net "/other"'))['room']['state'],'held')
+        self.assertEqual(direct(board.replace(b'(segment (start 4.5',b'(arc (start 4.5'))['room']['state'],'held')
+        self.assertNotIn('room',direct(board[:-1]+b'(zone (net "/signal")))'))
+        measure = paths._track_room
+        job = self.jobs/f'{self.job_number + 1:032x}'
+        def interrupt(*args):
+            result=measure(*args)
+            (job/'cancel').touch()
+            return result
+        with patch.object(paths,'_track_room',side_effect=interrupt), self.assertRaisesRegex(
+                native_action.SelectionRefusal,'the turn stopped'):
+            direct(board)
+        self.assertTrue((job/'cancel').is_file())
+        self.assertFalse((job/'checked-result.json').exists())
+        self.operation=native.GAP
+        opts=dict(snapshot=board,board_work=dict(open_pad_connections=1,footprint_mode='available'))
+        with patch.object(native,'prepare',side_effect=self.fail):
+            _,local=self.step('prepare',request,allow_interpretation=False,**opts)
+        self.assertEqual(local['board_step']['trace_analysis'],plan)
+        self.assertIsNone(local['board_step']['command'])
+        fixture=self.root/'controlled-replies.json'
+        fixture.write_text(json.dumps([dict(tool='inspect_selected_net',arguments=dict(net='/signal'))]))
+        prep,offer=self.step('prepare',request,allow_interpretation=True,**opts)
+        self.assertEqual(offer['provider'],'controlled')
+        with patch.object(paths,'_track_room',wraps=paths._track_room) as measured:
+            previous,result=self.step('send',request,prep=prep,allow_interpretation=True,**opts)
+        measured.assert_called_once()
+        self.assertEqual(result['trace_analysis'],plan)
+        self.assertEqual(result['metrics']['request_count'],0)
+        self.assertIn('Trial blocked',result['decision']['summary'])
+        self.assertFalse(result['decision']['requires_editor_approval'])
+        self.assertIsNone(result['decision']['command'])
+        _,follow=self.step('prepare','Repair the gap using that width.',previous=previous,
+                           observation=previous,allow_interpretation=True,**opts)
+        self.assertEqual(json.loads(follow['disclosure'])['editor_facts']['reviewed_net_observation'],{'status':'stale'})
+        with self.assertRaisesRegex(ValueError,'changed'):
+            self.step('send',request,prep=prep,allow_interpretation=True,**dict(opts,snapshot=board+b' '))
+        fixture.write_text(json.dumps([dict(tool='check_selected_gap',arguments=dict(net='/signal'))]))
+        with self.assertRaisesRegex(ValueError,'only inspect'):
+            self.step('send',request,prep=prep,allow_interpretation=True,**opts)
+        self.assertEqual(self.document.read_bytes(),self.board)
+
     def test_trace_review_chooses_the_next_check_from_topology_and_explicit_limits(self):
         from tests.test_native_pcb_route_worker import tapped_board, uid, line
         from experiments.native_editor_v1 import pcb_route_worker as paths

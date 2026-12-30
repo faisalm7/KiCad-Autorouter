@@ -101,7 +101,8 @@ def reviewed_net_width(session, link, identity, previous, pins, saved, document)
         measured = inspect_net(tree, earlier['target'], earlier['reference'])
         if native_intent._digest(measured) != native_intent._digest(decision['parameters']):
             raise ValueError(refusal)
-        if native_intent.requested_width_floor(original['message']) is not None:
+        if (native_intent.requested_width_floor(original['message']) is not None
+                or native_intent.requested_trace_review(original['message']) is not None):
             # A comparison names at least two quantities. "That width" is not unambiguous.
             return {'status':'stale'}
         # The pane adds readiness only on conversational prepare/send. The reading
@@ -565,6 +566,7 @@ def _run(job, config, document, lane, worker_python, *, stock_cli):
     length = native_intent.length_target(request['message'])
     dc = native_intent.dc_target(request['message'])
     trace_limits = native_intent.trace_limits(request['message'])
+    trace_objective = native_intent.requested_trace_review(request['message']) if config['editor']=='pcbnew' else None
     if trace_limits and (config['editor'] != 'pcbnew' or not local_net_request(request)):
         raise native_action.SelectionRefusal('Select the current net for a fresh local trace check.')
     minimum = native_intent.width_minimum(request['message'])
@@ -831,12 +833,26 @@ def _run(job, config, document, lane, worker_python, *, stock_cli):
                     raise native_action.SelectionRefusal('The earlier preview or conversation record changed during this turn. Review a fresh preview.')
             return context
 
-        narrowest = [] if minimum is not None or trace_limits else None
+        narrowest = [] if minimum is not None or trace_limits or trace_objective else None
 
         def inspect_net():
             from .pcb_route_worker import inspect_net as read_geometry
             return read_geometry(tree, request['identity']['target'], context['selection']['name'],
                                  narrowest=narrowest)
+
+        def run_trace_plan(decision, limits):
+            from .pcb_route_worker import trace_review
+            if (decision['status'] != 'answered' or decision['operation'] != native_intent.NET_INFO
+                    or decision['command'] is not None or decision['requires_editor_approval'] is not False
+                    or decision['parameters']['net'] != request['identity']['reference']):
+                raise native_action.SelectionRefusal('Select the trace and repeat the inspection without edits.')
+            state, answer, rows = trace_review(tree, decision['parameters'], request['identity']['target'],
+                                               limits, current)
+            if narrowest and state['below']:
+                rows.insert(0, 'One narrowest section · '+narrowest[0][1])
+            decision['facts'][:0] = [*rows,decision['summary']]
+            decision['summary'] = decision['parameters']['net']+' · '+answer
+            return state
 
         prior_reading = None
         resistor_proof = {}
@@ -890,6 +906,8 @@ def _run(job, config, document, lane, worker_python, *, stock_cli):
                     tree, decision['parameters'], request['identity']['target'], saved_inputs(), document,
                     minimum=minimum)
                 decision['facts'].extend(rows)
+                if trace_objective:
+                    result['trace_analysis'] = run_trace_plan(decision,trace_objective)
             if (minimum is not None and decision.get('operation') == native_intent.NET_INFO
                     and decision.get('status') == 'answered'):
                 result['comparison_minimum_nm'] = minimum
@@ -973,6 +991,24 @@ def _run(job, config, document, lane, worker_python, *, stock_cli):
                         metrics=dict(request_count=0, cost_nano_usd=0, transport='local')))
         if 'allow_interpretation' in request:
             message = request['message']
+            if trace_objective and not request['allow_interpretation']:
+                if phase != 'prepare':
+                    raise native_action.SelectionRefusal('A local inspection cannot use a model allowance.')
+                if native_intent.NET_INFO not in context['offered']:
+                    step = dict(status='clarification', summary='Select a pad or track to check its path.',
+                                parameters={}, command=None)
+                else:
+                    decision = native_intent.receive(context,message,native_intent.TOOLS[native_intent.NET_INFO],
+                                                     {'net':selected['name']},inspect_net=inspect_net)
+                    step = {key:decision[key] for key in ('status','summary','parameters','command')}
+                    if decision['status']=='answered':
+                        decision['summary'], _, rows = _net_evidence(
+                            tree, decision['parameters'], request['identity']['target'], saved_inputs(), document)
+                        decision['facts'].extend(rows)
+                        state = run_trace_plan(decision,trace_objective)
+                        step.update(summary=decision['summary'],trace_analysis=state,details=decision['facts'])
+                return publish(dict(result,provider='local',board_step=step,
+                                    metrics=dict(request_count=0,cost_nano_usd=0,transport='local')))
             trial = native_action.component_trial(message)
             if trial or native_action.written_limits_question(message):
                 if phase != 'prepare' or config['editor'] != 'pcbnew' or project_outputs or net_reader or stock_cli is None:
@@ -1437,14 +1473,7 @@ def _run(job, config, document, lane, worker_python, *, stock_cli):
                     compare_snapshot = None
                 highlights = []
                 if trace_limits:
-                    from .pcb_route_worker import trace_review
-                    state, answer, rows = trace_review(tree,decision['parameters'],request['identity']['target'],
-                                                       trace_limits,current)
-                    result['trace_review'] = state
-                    if narrowest and state['below']:
-                        rows.insert(0, 'One narrowest section · '+narrowest[0][1])
-                    decision['facts'][:0] = [*rows,decision['summary']]
-                    decision['summary'] = decision['parameters']['net']+' · '+answer
+                    result['trace_review'] = run_trace_plan(decision,trace_limits)
                 if contacts or via_peer is not None or spacing is not None or length is not None or dc is not None:
                     from .pcb_route_worker import named_spacing, named_length
                     net = decision['parameters']['net']

@@ -714,6 +714,7 @@ struct FABRICATION_LOCATION
     wxString label, target;
     std::optional<REPORTED_PAD_PAIR> padPair;
     std::vector<std::array<int, 2>> path;
+    std::vector<std::array<int, 2>> neighbour;
     bool showNeighbours = false;
     bool measuredSelection = false;
 };
@@ -4441,6 +4442,17 @@ private:
         if( !IsSchematic() && m_localReadTurn && m_turn == m_localReadTurn && m_thread->IsLatest( m_localReadTurn ) )
         {
             const auto revised = RevisedDcStrip( m_localReadMessage, request );
+            if( auto plan = TraceQuestion( m_localReadMessage ); plan && !plan->gap.empty()
+                && RevisedTrace( m_localReadMessage, request ).empty() )
+            {
+                auto single = *plan;
+                single.gap.clear();
+                if( !RevisedTrace( single.Question(), request ).empty() )
+                {
+                    ShowEntryNotice( wxS( "Which measurement? Say “Use 0.2 mm track gap” or “Use 0.2 mm minimum width” with your value." ) );
+                    return;
+                }
+            }
             if( !revised.empty() || !RevisedLength( m_localReadMessage, request ).empty()
                 || !RevisedTrace( m_localReadMessage, request ).empty() )
             {
@@ -4455,7 +4467,7 @@ private:
             && !TraceQuestion( request ) && !IsPcbNetInspectionRequest( request ) )
         {
             ShowEntryNotice( wxS( "Use your own limits. Example only\n"
-                                  "Check this trace at 0.2 A, minimum width 0.25 mm, maximum drop 2 mV\n"
+                                  "Check this trace at 0.2 A, minimum width 0.25 mm, maximum drop 2 mV, track gap 0.2 mm\n"
                                   "I’ll ask for sheet resistance if needed." ) );
             return;
         }
@@ -5832,8 +5844,20 @@ private:
                 || receipt.at( "snapshot_sha256" ) != reading.identity.at( "revision_sha256" )
                 || receipt.at( "decision" ).at( "operation" ) != "pcb.net.inspect" )
                 throw std::runtime_error( "selection changed" );
-            auto frame = ReadFabricationLocation( receipt.at( "trace_review" ).at( "location" ), true );
+            const auto& review = receipt.at( "trace_review" );
+            auto frame = ReadFabricationLocation( review.at( "location" ), true );
             frame.measuredSelection = true;
+            if( review.contains( "neighbour" ) )
+            {
+                const auto peer = ReadFabricationLocation( review.at( "neighbour" ), true );
+                if( peer.path.size() != 2 ) throw std::runtime_error( "neighbour unavailable" );
+                frame.neighbour = peer.path;
+                for( size_t i : { 0u, 1u } )
+                {
+                    frame.bounds[i] = std::min( frame.bounds[i], peer.bounds[i] );
+                    frame.bounds[i+2] = std::max( frame.bounds[i+2], peer.bounds[i+2] );
+                }
+            }
             if( frame.path.empty() || !m_traceReading || id != m_turn || !m_thread->HasAction( id, action )
                 || !m_focusFinding( frame ) )
                 throw std::runtime_error( "path unavailable" );
@@ -7086,7 +7110,15 @@ private:
             CONVERSATION_VIEW::ACTION_MASK actions = CONVERSATION_VIEW::REVISE;
             ClearBoardAdvice();
             wxString findings = m_intentDetails;
-            if( localIdentity && m_previous.is_null() && !m_projectFootprints )
+            if( step.contains( "trace_analysis" ) )
+            {
+                if( !localIdentity || status != "answered" || !m_hasRouteSelection
+                    || params.at( "net" ) != fresh.reference || !step.at( "details" ).is_array() )
+                    throw std::runtime_error( "the trace check no longer matches the selection" );
+                for( const auto& row : step.at( "details" ) )
+                    findings += wxS( "\n" ) + wxString::FromUTF8( row.get<std::string>() );
+            }
+            else if( localIdentity && m_previous.is_null() && !m_projectFootprints )
             {
                 const auto option = ReviewShortcut( step, *localIdentity );
                 if( params.contains( "trial_pad" ) )
@@ -7119,10 +7151,13 @@ private:
                     actions |= *option;
                 }
             }
-            m_thread->Reply( m_turn, m_trialPad ? wxS( "What if · saved limits" ) :
+            m_thread->Reply( m_turn, step.contains( "trace_analysis" ) ? wxS( "Width and drop · ideal DC model" ) :
+                    m_trialPad ? wxS( "What if · saved limits" ) :
                     status == "answered" ? wxS( "Current PCB" ) : status == "unsupported"
                     ? wxS( "Outside current support" ) : wxS( "One detail needed" ), message, findings,
                     actions );
+            if( step.contains( "trace_analysis" ) && step.at( "trace_analysis" ).contains( "comparison" ) )
+                m_thread->SetComparison( m_turn, step.at( "trace_analysis" ).at( "comparison" ) );
             if( m_trialPad )
                 m_thread->SetFindingTarget( m_turn, wxString::FromUTF8( m_trialPad->reference ),
                                             CONVERSATION_VIEW::SELECT_TRIAL_PAD );
@@ -7639,7 +7674,8 @@ private:
             else
             {
                 const auto& message = dispatched.at( "message" ).get_ref<const std::string&>();
-                const bool comparingWidth = value.contains( "comparison_minimum_nm" );
+                const bool interpretedTrace = !localRead && value.contains( "trace_analysis" );
+                const bool comparingWidth = value.contains( "comparison_minimum_nm" ) || interpretedTrace;
                 if( !comparingWidth && ( !localRead || message == PCB_NET_INSPECTION ) )
                 {
                     m_netRead = link;
@@ -7710,7 +7746,7 @@ private:
                 if( navigate )
                     m_supplyReading = SUPPLY_READING{ m_turn, dispatched.at( "identity" ),
                                 std::filesystem::path( m_job.ToStdString( wxConvUTF8 ) ), hash, pads };
-                m_thread->Reply( m_turn, trace ? wxS( "Width and drop · ideal DC model" )
+                m_thread->Reply( m_turn, ( trace || interpretedTrace ) ? wxS( "Width and drop · ideal DC model" )
                                  : dispatched.at( "message" ).get_ref<const std::string&>().starts_with( "Check pull-ups R" )
                                  ? wxS( "Pull-up estimate" )
                                  : dispatched.at( "message" ).get_ref<const std::string&>().starts_with( "Estimate DC drop " ) ? wxS( "Trace drop · ideal DC estimate" )
@@ -7750,11 +7786,16 @@ private:
                     m_thread->SetFindingTarget( m_turn, pads.front().Label(), CONVERSATION_VIEW::SELECT_POWER_PAD );
                 if( trace && value.at( "trace_review" ).contains( "comparison" ) )
                     m_thread->SetComparison( m_turn, value.at( "trace_review" ).at( "comparison" ) );
+                if( interpretedTrace && value.at( "trace_analysis" ).contains( "comparison" ) )
+                    m_thread->SetComparison( m_turn, value.at( "trace_analysis" ).at( "comparison" ) );
                 if( showTrace )
                 {
-                    m_thread->SetFindingTarget( m_turn, wxS( "trace" ) );
+                    m_thread->SetFindingTarget( m_turn, value.at( "trace_review" ).contains( "neighbour" )
+                                                         ? wxS( "both tracks" ) : wxS( "trace" ) );
                     m_thread->SetActionTip( m_turn, CONVERSATION_VIEW::LOCATE_FINDING,
-                            wxS( "Highlight the measured centreline. No copper will change." ) );
+                            value.at( "trace_review" ).contains( "neighbour" )
+                            ? wxS( "Cyan follows your trace. Amber marks its closest neighbour in the comparison. No copper will change." )
+                            : wxS( "Highlight the measured centreline. No copper will change." ) );
                 }
             }
             UpdateComposer();

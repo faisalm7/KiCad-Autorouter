@@ -51,7 +51,7 @@ TOOLS = {INDICATOR: 'check_indicator', GAP: 'check_selected_gap', PCB_MOVE: 'che
          FABRICATION_REVIEW: 'review_fabrication_files'}
 RESISTORS = ((2700, 'CRCW06032K70FKEA'), (3300, 'CRCW06033K30FKEA'))
 SCHEMA = 'copperpath.native-intent/1'
-EDITOR_CONTRACT_VERSION = 12
+EDITOR_CONTRACT_VERSION = 13
 REVISE_CURRENT = 'revise_indicator_current'
 READ_INDICATOR = 'inspect_checked_indicator'
 TRACE_RESISTOR_PEER = 'trace_resistor_peer'
@@ -516,6 +516,11 @@ def contract(offered, *, version=1, checked_current=False, reviewed_resistor=Fal
             description = ('Measure selected net widths and layers or count pads, traces, arcs and vias. For a minimum '
                            'width question give only the net. The tool reads the limit from the request. No copper '
                            'thickness, electrical rating, connectivity or rule claims. No edits.')
+            if version >= 13:
+                description += (' Also use this for a selected trace DC review. Give only the net. Copperpath '
+                                'checks stated current, sheet resistance, minimum width, maximum voltage drop and '
+                                'optional minimum track gap. It measures the path, sizes a trial if needed and '
+                                'checks neighbouring tracks locally. Never supply missing values or route the trial.')
         tools.append(_tool(TOOLS[NET_INFO], description, dict(net=dict(type='string'))))
     if ROUTE_FINDINGS in offered:
         tools.append(_tool(TOOLS[ROUTE_FINDINGS], 'Explain why the last proposed track on the selected net was refused. '
@@ -2336,13 +2341,58 @@ def trace_limits(message):
         return None
     number = r'((?:0|[1-9][0-9]{0,2})(?:\.[0-9]{1,3})?)'
     match = re.fullmatch(rf'Check trace at {number} A(?: and {number} mOhm/sq)?, '
-                         rf'minimum width {number} mm, maximum drop {number} mV', message)
+                         rf'minimum width {number} mm, maximum drop {number} mV(?:, track gap {number} mm)?', message)
     if not match:
         return None
     from .pcb_route_worker import TraceLimits
     values = [sexpr.coordinate_units(s,unit) if s is not None else None
-              for s,unit in zip(match.groups(),(1000,1000,1_000_000,1000),strict=True)]
+              for s,unit in zip(match.groups(),(1000,1000,1_000_000,1000,1_000_000),strict=True)]
     return TraceLimits(*values) if all(v is None or v > 0 for v in values) else None
+
+
+def requested_trace_review(text):
+    """A model may select inspection. Only complete, unambiguous user clauses set the limits."""
+    if not isinstance(text, str) or len(text) > 256:
+        return None
+    request = re.fullmatch(r'(?i:(?:please |can you |could you )?(?:assess|check|review|evaluate) '
+                           r'(?:this|the selected) (?:trace|track|path)(?:: | for | at | with ))(.+?)[?.]?',
+                           ' '.join(text.split()))
+    if not request:
+        return None
+    # Require every word and unit to be accounted for. No inferred polarity,
+    # dropped qualifiers, duplicate requirements or edits in the same request.
+    terms = re.split(r', (?:and )?| and ',request[1])
+    if not 3 <= len(terms) <= 5:
+        return None
+    number = r'((?:0|[1-9][0-9]{0,2})(?:\.[0-9]{1,3})?) ?'
+    length = {'mm':1_000_000,'um':1000,'µm':1000,'μm':1000}
+    fields = (
+        ('current_ma',r'(?:current )?',{'A':1000,'mA':1},r'(?: DC)?'),
+        ('sheet_uohm',r'(?:sheet resistance )?',{'mOhm/sq':1000,'mΩ/sq':1000,'uOhm/sq':1,'µΩ/sq':1},''),
+        ('max_drop_uv',r'(?:maximum (?:voltage )?drop |drop (?:at most |up to ))',{'mV':1000,'uV':1,'µV':1},''),
+        ('min_width_nm',r'(?:minimum width |width at least )',length,''),
+        ('track_gap_nm',r'(?:minimum track gap |track gap at least )',length,''),
+    )
+    values = {}
+    for term in terms:
+        for key, prefix, units, suffix in fields:
+            m = re.fullmatch('(?i:'+prefix+')'+number+'('+'|'.join(units)+')'+suffix, term)
+            if m:
+                try:
+                    value = sexpr.coordinate_units(m[1],units[m[2]])
+                except ValueError:
+                    return None
+                if not value or key in values:
+                    return None
+                values[key] = value
+                break
+        else:
+            return None
+    if {'current_ma','max_drop_uv','min_width_nm'} <= values.keys():
+        from .pcb_route_worker import TraceLimits
+        values.setdefault('sheet_uohm',None)
+        return TraceLimits(**values)
+    return None
 
 
 def dc_target(message):
@@ -2460,6 +2510,9 @@ def receive(context, text, name, args, previous=None, *, inspect_net=None, local
     if type(args) is not dict or type(name) is not str:
         raise IntentError('The assistant returned an unsupported decision.')
     op = next((op for op in facts['offered'] if TOOLS[op] == name), None)
+    objective = requested_trace_review(text) if NET_INFO in facts['offered'] and not local_net_read else None
+    if objective and name not in (TOOLS[NET_INFO],'clarify_native_request','unsupported_native_request'):
+        raise IntentError('A trace check can only inspect the selected net. No routing was requested.')
     if name == TRACE_RESISTOR_PEER:
         if not facts.get('reviewed_resistor_available'):
             raise ContextChanged('Select the resistor and choose Resistor details before tracing its connections.')
@@ -2812,7 +2865,7 @@ def receive(context, text, name, args, previous=None, *, inspect_net=None, local
             status, pending = 'clarification', 'intent'
             summary = ('Track width is measured across a trace. Copper thickness needs stackup or fabrication data. '
                        'Did you mean the drawn track width?')
-        elif not local_net_read and not requested_width_floor(text) and not _net_read_request(net_request, net):
+        elif not local_net_read and not objective and not requested_width_floor(text) and not _net_read_request(net_request, net):
             status, pending = 'clarification', 'intent'
             summary = ('Net details reads the selected pads, tracks, layers and widths. Which measurement do you want? '
                        'Routing or placement needs its own reviewed proposal.')

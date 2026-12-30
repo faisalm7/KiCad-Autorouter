@@ -1099,12 +1099,13 @@ inline constexpr std::string_view DC_LOAD_PREFIX = "Estimate DC drop with ";
 // case-sensitive. A missing sheet resistance is a question, never a default.
 struct TRACE_LIMITS
 {
-    std::string amps, sheet, width, drop;
+    std::string amps, sheet, width, drop, gap;
 
     std::string Question() const
     {
         return "Check trace at " + amps + " A" + ( sheet.empty() ? "" : " and " + sheet + " mOhm/sq" )
-                + ", minimum width " + width + " mm, maximum drop " + drop + " mV";
+                + ", minimum width " + width + " mm, maximum drop " + drop + " mV"
+                + ( gap.empty() ? "" : ", track gap " + gap + " mm" );
     }
 };
 
@@ -1124,14 +1125,15 @@ inline std::optional<TRACE_LIMITS> TraceQuestion( const std::string& request )
     static const std::regex spec(
         "([0-9.]{1,7}) ?A(?: and ([0-9.]{1,7}) ?mOhm/sq)?(?:, | with )"
         "(?:minimum width |width at least |at least )([0-9.]{1,7}) ?mm(?:, | and )"
-        "(?:maximum drop |drop at most |at most )([0-9.]{1,7}) ?mV[?.]?" );
+        "(?:maximum drop |drop at most |at most )([0-9.]{1,7}) ?mV"
+        "(?:(?:, | and )(?:minimum )?track gap (?:of )?([0-9.]{1,7}) ?mm)?[?.]?" );
     std::smatch fields;
     const auto tail = request.substr( split + 4 );
     if( !std::regex_match( tail, fields, spec ) ) return {};
-    for( int i : { 1, 2, 3, 4 } )
+    for( int i : { 1, 2, 3, 4, 5 } )
         if( fields[i].matched && LengthLimit( fields[i].str(), "", "" ).find_first_of( "123456789" ) == std::string::npos )
             return {};
-    return TRACE_LIMITS{ fields[1], fields[2], fields[3], fields[4] };
+    return TRACE_LIMITS{ fields[1], fields[2], fields[3], fields[4], fields[5] };
 }
 
 inline std::string RevisedTrace( const std::string& previous, const std::string& request )
@@ -1139,10 +1141,14 @@ inline std::string RevisedTrace( const std::string& previous, const std::string&
     auto plan = TraceQuestion( previous );
     if( !plan || previous != plan->Question() || request.size() > 96 ) return {};
     static const std::regex revise(
-        "(?:Use |use |What about |what about |Try |try |And at |and at )([0-9.]{1,7}) ?(A|mOhm/sq|mm|mV)(?: instead)?[?.]?" );
+        "(?:Use |use |What about |what about |Try |try |And at |and at )([0-9.]{1,7}) ?"
+        "(A|mOhm/sq|mm|mV)(?: (track gap|minimum width))?(?: instead)?[?.]?" );
     std::smatch fields;
     if( !std::regex_match( request, fields, revise ) ) return {};
-    if( fields[2] == "A" ) plan->amps = fields[1];
+    if( fields[3].matched && fields[2] != "mm" ) return {};
+    if( fields[2] == "mm" && !fields[3].matched && !plan->gap.empty() ) return {};
+    if( fields[3] == "track gap" ) plan->gap = fields[1];
+    else if( fields[2] == "A" ) plan->amps = fields[1];
     else if( fields[2] == "mOhm/sq" ) plan->sheet = fields[1];
     else if( fields[2] == "mm" ) plan->width = fields[1];
     else plan->drop = fields[1];
