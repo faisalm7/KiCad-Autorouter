@@ -1880,6 +1880,55 @@ def _segment_drop_bound(lines, caps, limits):
     return total
 
 
+def _section_trial(lines, caps, limits, path, current):
+    """Size a read-only alternative under the same straight-track spacing test.
+
+    At a given widening target, using all available room up to that target
+    minimizes series loss. Clip each increase to its own 1 µm grid ceiling,
+    never round a retained width down. An unresolved bound is not a refusal
+    of all possible widths or a reason to change the user's requirements.
+    """
+    sections = {}
+    length_pm = 0
+    for (_, a, b, drawn), cap in zip(lines, caps, strict=True):
+        ceiling = max(drawn, cap//1000*1000)
+        if drawn > cap or ceiling < limits.min_width_nm:
+            return None
+        square = ((a[0]-b[0])**2 + (a[1]-b[1])**2) * 1_000_000
+        pm = isqrt(square)
+        length_pm += pm
+        sections[tuple(sorted((a,b)))] = (drawn, ceiling, cap, pm + (pm*pm != square))
+    # Always present the widths along the highlighted path, never file order.
+    ordered = [sections[tuple(sorted(edge))] for edge in zip(path, path[1:])]
+    left = (limits.min_width_nm+999)//1000
+    right = min(999_999, max(w for _,w,_,_ in ordered)//1000, length_pm//1_000_000)
+    limit = limits.max_drop_uv * 1_000_000
+    def assess(target):
+        widths = [max(old, min(target*1000, high)) for old,high,_,_ in ordered]
+        # Round each length and each division up (pm and pV). A rounded
+        # display number can never turn an over-budget result into a fit.
+        upper = sum((pm*limits.current_ma*limits.sheet_uohm + w-1)//w
+                    for (*_,pm),w in zip(ordered,widths,strict=True))
+        return widths,upper
+
+    if left > right or assess(right)[1] > limit:
+        return None
+    while left < right:
+        current()
+        mid = (left+right)//2
+        if assess(mid)[1] <= limit:
+            right = mid
+        else:
+            left = mid+1
+    widths,upper = assess(left)
+    # cap is floor(2*distance - peer width - 2*required gap), in nm.
+    spare = min(cap-w for (_,_,cap,_),w in zip(ordered,widths,strict=True))
+    if spare < 0 or upper > limit or min(widths) < limits.min_width_nm:
+        raise REFUSE('Recheck the section widths against the requested limits.')
+    return dict(widths_nm=widths, upper_pv=upper, gap_floor_nm=limits.track_gap_nm+spare//2,
+                short_sections=sum(pm <= w*1000 for (*_,pm),w in zip(ordered,widths,strict=True)))
+
+
 def _spacing_report(room, gap, comparison):
     target = _mm(gap)+' mm'
     if room['state'] == 'held':
@@ -2025,6 +2074,8 @@ def trace_review(tree, reading, target, limits, current):
             record['steps'].append('measure_track_gap')
             if 'optimistic_pv' in state['room']:
                 record['steps'].append('bound_segment_drop')
+            if 'section_trial' in state['room']:
+                record['steps'].append('size_sections')
         elif limits.track_gap_nm is not None:
             message += ' Track spacing not checked.'
         return dict(record, **state), assumed+'\n'+width+'\n'+message, [*rows,*details]
@@ -2089,8 +2140,29 @@ def trace_review(tree, reading, target, limits, current):
                 message += f'\nEven varying segment widths gives {bound} mV in this model. Revisit the path.'
                 details.append('One width per existing straight segment, each as wide as the track gap allows. '
                                'This lower bound on ideal strip loss does not cover splitting segments or rerouting.')
+            elif 'section_trial' in room:
+                section = room['section_trial']
+                widths = section['widths_nm']
+                nv = (section['upper_pv']+999)//1000
+                loss = f'≤ {nv//1_000_000}.{nv%1_000_000:06d}'.rstrip('0').rstrip('.')+' mV'
+                gap = _mm(section['gap_floor_nm'])+' mm'
+                details.append('Uniform trial · '+' · '.join(state['comparison'][1][1:])+
+                               f" beside {room['trial']['peer'] or 'unassigned copper'} on {room['layer']}.")
+                state['comparison'][1] = ['By section',f'{_mm(min(widths))}–{_mm(max(widths))} mm', loss, gap+' gap']
+                message = (f"Trial blocked at a uniform {_mm(state['trial_min_nm'])} mm minimum.\n"
+                           f"Different widths meet the {limits.max_drop_uv/1000:g} mV model limit "
+                           f"and {_mm(limits.track_gap_nm)} mm track gap. Full fit unchecked.")
+                if section['upper_pv'] > (limits.max_drop_uv-1)*1_000_000:
+                    message += ' No 1 µV margin verified.'
+                x,y = state['location']['path_nm'][0]
+                details.append(f'From ({_mm(x)}, {_mm(y)}) mm along the existing path, one width per section in mm.')
+                details.extend(' · '.join(map(_mm,widths[i:i+8])) for i in range(0,len(widths),8))
+                details.append('Existing widths retained or increased on a 1 µm grid. '
+                               'Check bends, pad entries and current spreading before editing.')
+                if section['short_sections']:
+                    message += ' Short sections need a closer electrical check.'
             else:
-                details.append('This uniform trial fails. Individual segment widths have not been ruled out or verified.')
+                details.append('No verified combination at 1 µm resolution. Other widths may still work.')
     elif 'comparison' in state:
         details.append(message)
         verdict = 'Above' if state['state']=='above' else 'Within'
@@ -2554,6 +2626,11 @@ def _path_review(tree, selected, peer, limit_nm, selected_id, dc, *, parallel=Fa
                             caps = room.pop('section_caps_nm')
                             if room['max_floor_nm'] >= budget.min_width_nm:
                                 room['optimistic_pv'] = _segment_drop_bound(lines,caps,budget)
+                                if room['optimistic_pv'] <= budget.max_drop_uv * 1_000_000 and 'location' in state:
+                                    recheck()
+                                    trial = _section_trial(lines,caps,budget,state['location']['path_nm'],recheck)
+                                    if trial:
+                                        room['section_trial'] = trial
                     except REFUSE as error:
                         room = dict(state='held', reason=str(error))
                     state['room'] = room

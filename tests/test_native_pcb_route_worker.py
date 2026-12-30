@@ -1659,6 +1659,28 @@ class NativeRoutePolicy(unittest.TestCase):
             with self.subTest(peer=peer), self.assertRaises(ValueError):
                 ask(text,peer)
 
+    def test_section_widths_follow_the_path_and_include_the_exact_length_boundary(self):
+        path = [(0,0),(1_000_000,0),(2_000_000,0)]
+        # Reversed drawing order and direction. Two identical 1 mm lengths
+        # can just meet 1.5 mV at widths of 1 mm and the full path length.
+        lines = [('F.Cu',path[2],path[1],200000), ('F.Cu',path[0],path[1],200000)]
+        limits = route.TraceLimits(1000,1000,200000,1500,200000)
+        def search(current=lambda:None):
+            return route._section_trial(lines,[2000000,1000000],limits,path,current)
+        trial = search()
+        self.assertEqual(trial,dict(widths_nm=[1000000,2000000],upper_pv=1_500_000_000,
+                                    gap_floor_nm=200000, short_sections=2))
+        def stop():
+            raise InterruptedError('cancelled')
+        with self.assertRaises(InterruptedError):
+            search(stop)
+        # Retain a non-grid existing section, even if the grid cap is smaller.
+        lines[0] = (*lines[0][:3],1_999_999)
+        limits = route.TraceLimits(1000,1000,200000,1600,200000)
+        trial = route._section_trial(lines,[1999999,1000000],limits,path,lambda:None)
+        self.assertEqual(trial['widths_nm'],[910000,1999999])
+        self.assertLessEqual(trial['upper_pv'],1_600_000_000)
+
     def test_parallel_length_merges_overlaps_and_tests_exact_physical_edge_gap(self):
         def line(x,u,y=0,w=200000,layer='F.Cu'):
             return layer,(x,y),(u,y),w

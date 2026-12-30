@@ -3388,13 +3388,22 @@ class ControlledAssistantJob(unittest.TestCase):
             return self.step('inspect',canonical,snapshot=snapshot)[1]['trace_review']
         plan = direct(board)
         self.assertEqual(plan['steps'], ['measure_width','inspect_path','estimate_drop','size_trial','measure_track_gap',
-                                         'bound_segment_drop'])
+                                         'bound_segment_drop','size_sections'])
         self.assertEqual(plan['state'],'above')
         self.assertEqual(plan['room']['state'],'trial_blocked')
         self.assertEqual(plan['room']['drawn']['gap_floor_nm'],220000)
         self.assertEqual(plan['room']['trial']['gap_floor_nm'],182500)
         self.assertEqual(plan['room']['max_floor_nm'],340000)
         self.assertEqual(plan['neighbour']['path_nm'], [[4500000,4520000],[6500000,4520000]])
+        # The blocked uniform trial remains in the receipt. Widening the first
+        # 5 mm to 545 µm instead allows the 3 mm section to stay at 340 µm.
+        alternative = plan['room']['section_trial']
+        self.assertEqual(alternative['widths_nm'], [545000,340000])
+        self.assertEqual(alternative['gap_floor_nm'],200000)
+        self.assertLessEqual(500/545 + 300/340,alternative['upper_pv']/1e9)
+        self.assertLessEqual(alternative['upper_pv'],1_800_000_000)
+        self.assertGreater(500/544 + 300/340,1.8)
+        self.assertEqual(plan['comparison'][1],['By section','0.34–0.545 mm','≤ 1.799785 mV','0.2 mm gap'])
         self.assertEqual(direct(board.replace(b'4.52',b'4.5375'))['room']['state'],'within')
         odd=direct(board.replace(b'4.52',b'4.5375').replace(b'(width 0.3) (layer "F.Cu") (net "/other")',
                                                           b'(width 0.300001) (layer "F.Cu") (net "/other")'))
@@ -3472,9 +3481,20 @@ class ControlledAssistantJob(unittest.TestCase):
         room, text = check('1.250')
         self.assertEqual(room['state'],'trial_blocked')
         self.assertEqual(room['optimistic_pv'],1_250_000_000)
+        self.assertEqual(room['section_trial'],dict(widths_nm=[600000,400000], upper_pv=1_250_000_000,
+                                                   gap_floor_nm=200000,short_sections=0))
         self.assertNotIn('Even varying',text)
+        self.assertIn('No 1 µV margin verified',text)
         self.assertIn('≥1.250 mV',check('1.249')[1])
         self.assertIn('>1.250 mV',check('1.250','0.549999')[1])
+        for args in [('1.249',), ('1.250','0.549999'), ('1.25','0.55','0.401')]:
+            self.assertNotIn('section_trial',check(*args)[0])
+        # 400.998 µm is enough in continuous arithmetic but the next grid
+        # point violates spacing. Neither success nor impossibility is proven.
+        held, message = check('1.249','0.550499')
+        self.assertLess(held['optimistic_pv'],1_249_000_000)
+        self.assertNotIn('section_trial',held)
+        self.assertNotIn('Even varying',message)
         self.assertIn('required minimum width cannot fit',check('1.25',width='0.401')[1])
         self.assertNotIn('optimistic_pv',check('1.25','0.48')[0])
         self.assertNotIn('optimistic_pv',check('2.001')[0])
