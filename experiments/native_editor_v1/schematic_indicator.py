@@ -1167,7 +1167,9 @@ def _supply_parts(raw, document):
     parts, flags = hierarchy._symbols(*closure[:4], document.stem, inspected_global_power=power,
                                       electrical_read=True, virtual_flags=bool(power))
     require(all(row['path']=='/'+closure[3] and
-                fields._single(items[row['uuid']], 'lib_id')=='power:PWR_FLAG' for row in flags)
+                fields._single(items[row['uuid']], 'lib_id')=='power:PWR_FLAG'
+                and sexpr.one(items[row['uuid']], 'on_board') == ['on_board','no']
+                and sexpr.one(items[row['uuid']], 'in_bom') == ['in_bom','no'] for row in flags)
             and all(not p['ids'] and not p['alias'] and set(p['units']) == {1} for p in parts.values()),
             _CHANGE_PART)
     return closure[1], parts, power

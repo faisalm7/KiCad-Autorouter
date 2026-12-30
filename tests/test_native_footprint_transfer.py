@@ -210,6 +210,33 @@ class FirstLayoutAreas(unittest.TestCase):
 
 
 class FirstBoardLabels(unittest.TestCase):
+    def test_reference_pair_is_resolved_once_in_rotated_board_coordinates(self):
+        board = sexpr.parse('''(kicad_pcb
+          (gr_rect (start 0 0) (end 30 20) (layer "Edge.Cuts") (uuid "edge"))
+          (footprint "A" (uuid "new") (layer "F.Cu") (at 12 10 90)
+            (property "Reference" "R1" (at 0 -2 90) (layer "F.SilkS") (uuid "a")
+              (effects (font (size 1 1) (thickness 0.15))))
+            (fp_line (start -1 -1) (end 1 1) (layer "F.SilkS") (stroke (width 0.12))))
+          (footprint "B" (uuid "other") (layer "F.Cu") (at 8 10 -90)
+            (property "Reference" "R2" (at 0 -2 270) (layer "F.SilkS") (uuid "b")
+              (effects (font (size 1 1) (thickness 0.15))))))''')
+        issue = dict(type='silk_overlap',severity='warning',items=[dict(uuid='a'),dict(uuid='b')])
+        envelopes = dict(R1=[11000000,9000000,13000000,11000000],R2=[7000000,9000000,9000000,11000000])
+        def trial():
+            return transfer._legend_alternative(board,self.new,dict(self.report,violations=[issue]),
+                                                 envelopes=envelopes,silk_rule=0.2)
+        raw, moves, resolved = trial()
+        self.assertEqual(resolved,[issue])
+        self.assertEqual(len(moves),1)
+        result = sexpr.parse(raw.decode())
+        at = sexpr.one(sexpr.one(result[2],'property'),'at')
+        self.assertEqual(at[3],'90')
+        self.assertGreater(float(at[2]),0)
+        at[1:3] = ['0','-2']
+        self.assertEqual(board,result)
+        issue['excluded']=True
+        self.assertIsNone(trial())
+
     def setUp(self):
         self.board = sexpr.parse('''(kicad_pcb
           (footprint "A" (uuid "new") (at 20 30 90) (layer "F.Cu")
@@ -306,6 +333,28 @@ class FirstBoardLabels(unittest.TestCase):
 
 
 class Transfer(unittest.TestCase):
+    def test_flagged_layout_preserves_assembly_exclusions_sheet_and_pin_function(self):
+        board = sexpr.parse(BOARD)
+        fp = sexpr.one(board,'footprint')
+        fp.append(['path','"/aa"'])
+        parts = dict(R1=dict(PART,sheet='Board.kicad_sch'))
+        raw = b'''(kicad_sch (uuid "root")
+          (symbol (lib_id "Device:R") (unit 1) (in_bom yes) (on_board yes) (in_pos_files yes) (dnp no)
+            (property "Reference" "R1") (property "Value" "10k")
+            (property "Footprint" "Resistor_SMD:R_0603_1608Metric")
+            (instances (project "Board" (path "/root" (reference "R1") (unit 1))))))'''
+        transfer.check_flagged_layout(board,raw,parts)
+        for flag in (b'in_bom',b'in_pos_files'):
+            with self.assertRaises(ValueError):
+                transfer.check_flagged_layout(board,raw.replace(flag+b' yes',flag+b' no'),parts)
+        fp.append(['sheetfile','"Other.kicad_sch"'])
+        with self.assertRaisesRegex(ValueError,'sheet linked'):
+            transfer.check_flagged_layout(board,raw,parts)
+        fp.pop()
+        sexpr.children(fp,'pad')[0].append(['pinfunction','"wrong"'])
+        with self.assertRaisesRegex(ValueError,'pin label'):
+            transfer.check_flagged_layout(board,raw,parts)
+
     def test_router_census_requires_the_exact_set_of_verified_locators(self):
         board=sexpr.parse(BOARD)
         fp=sexpr.one(board,'footprint')

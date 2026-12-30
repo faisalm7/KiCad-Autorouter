@@ -384,7 +384,9 @@ class CombinedRouteTest(unittest.TestCase):
         for fp in sexpr.children(clip,'footprint'):
             fp[2:2] = clip[1:4]
         capture = sexpr.dump(clip).encode()
-        files = {'Board.kicad_pro':json.dumps(self.project).encode()}
+        # The electrical export is controlled below. Still include the
+        # schematic identity in the same source set as a real PCB request.
+        files = {'Board.kicad_pro':json.dumps(self.project).encode(), 'Board.kicad_sch':b'(kicad_sch)'}
         pins = {k:batch.validation._digest(v) for k,v in {**files,'Board.kicad_pcb':saved}.items()}
         ctx = dict(self.ctx,scope='selected_net',selection=[uid(1)],nets=['A'],layer='B.Cu',
                    revision_sha256=batch.validation._digest(capture),saved_sha256=pins)

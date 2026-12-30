@@ -771,8 +771,32 @@ class GroupSearchTests(unittest.TestCase):
             right = [pads[r]['1'] for r in moving]+[pads['J2']['1']]
             self.assertEqual(row['wirelength_nm'],sum(abs(a-b) for p,q in zip(left,right)
                                                        for a,b in zip(p,q)))
+        # The coupled first-board frontier must not silently drop distances
+        # or replace them with lengths of the corresponding nets.
+        req['distances'] = [dict(a=['R2','1'], b=[ref,'2'], max_nm=9*NM)
+                            for ref in ('R1','R3','R4')]
+        constrained = solve()
+        self.assertEqual(len(constrained), 3)
+        for row in constrained:
+            self.assertTrue(row['sampled'])
+            a = row['pads_nm']['R2']['1']
+            actual = [sum((x-y)**2 for x,y in zip(a,row['pads_nm'][ref]['2'])) for ref in ('R1','R3','R4')]
+            self.assertEqual(actual, row['distances_squared_nm2'])
+            self.assertTrue(all(0 < v <= (9*NM)**2 for v in actual))
         with patch.object(placement,'SEARCH_BUDGET',1000), self.assertRaisesRegex(ValueError,'Narrow'):
             solve()
+        req['distances'] = []
+        with patch.object(placement,'SEARCH_BUDGET',1000), self.assertRaisesRegex(ValueError,'Narrow'):
+            solve()
+
+    def test_large_first_board_still_places_the_singleton_before_coupled_neighbours(self):
+        def at(x, radius=1):
+            return placement._Placed((x,0,0), (x-radius,-1,x+radius,1), {'1':(x,0),'2':(x+1,0)})
+        domains = [[at(24,25)], [at(x) for x in range(100)], [at(x) for x in range(200,300)]]
+        results = placement._joint_choices('ABC', domains, {}, [(('B','2'),('C','2'),400**2)], 0,
+                                            [[('A','1'),('B','1')]], 3, sampled=True)
+        self.assertEqual(len(results), 3)
+        self.assertTrue(all(layout['B'].pose[0] >= 50 for _,layout in results))
 
     def test_first_board_counts_movers_separately_and_returns_complete_legal_choices(self):
         from itertools import combinations

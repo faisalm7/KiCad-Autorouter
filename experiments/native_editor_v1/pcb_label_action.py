@@ -123,8 +123,9 @@ def checked_label(snapshot, disk_pcb, context, intent, *, clipboard=True):
     return action, before, candidate
 
 
-def _legend_bounds(fp, field, clearance):
-    """Keep measured text outside the unrotated, stroked printed outline."""
+def _legend_bounds(fp, field, clearance, *, rotation=0):
+    """Bound stroked print in board coordinates, including a new part's cardinal pose."""
+    from .footprint_placement import _rotate
     from .pcb_route_worker import _box
 
     unsupported = 'This marking needs a footprint with straight front silkscreen lines. Use KiCad Properties.'
@@ -146,7 +147,8 @@ def _legend_bounds(fp, field, clearance):
         width = sexpr.one(stroke, 'width', [])
         if len(start) != 3 or len(end) != 3 or len(width) != 2 or _units(width[1]) <= 0:
             raise native_action.SelectionRefusal(unsupported)
-        a, b = ([base + _units(v) for base, v in zip(origin, node[1:])] for node in (start, end))
+        a, b = ([base + v for base, v in zip(origin, _rotate(tuple(map(_units, node[1:])), rotation))]
+                for node in (start, end))
         # A small working margin also separates the boxes when the project allows zero clearance.
         boxes.append(_box(a, b, (_units(width[1]) + 1) // 2 + max(clearance, 100_000)))
     if not boxes:
@@ -173,11 +175,11 @@ def _clear_footprint_legend(fp, field, ink, outline, inward, clearance):
     raise native_action.SelectionRefusal('The marking cannot clear this footprint on either side inside the outline.')
 
 
-def _fit_beside_part(fp, field, ink, material, clearance, *, occupied=(), envelope=None):
+def _fit_beside_part(fp, field, ink, material, clearance, *, occupied=(), envelope=None, rotation=0):
     """Try four nearby sides. Final native checks must clear only the selected warning."""
     from . import footprint_placement as place
     gap = max(200_000, clearance)
-    body = _legend_bounds(fp, field, gap)
+    body = _legend_bounds(fp, field, gap, rotation=rotation)
     if not body:
         raise native_action.SelectionRefusal('The printed outline could not be measured. Position the label in KiCad.')
     if envelope is not None:

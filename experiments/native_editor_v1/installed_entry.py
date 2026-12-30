@@ -1289,10 +1289,11 @@ def start(selection=None, *, snapshot=False, blank=False, controlled_replies=Non
                     raise ValueError('The saved source changed before its new PCB opened.')
             sheet=document.with_suffix('.kicad_sch')
             try:
-                _,parts,_=transfer.sheet_parts(source[sheet.name],sheet)
+                board_tree=transfer.sx.parse(source[document.name].decode())
+                inventory = transfer.sheet_parts if transfer.sx.children(board_tree,'footprint') else transfer.layout_parts
+                _,parts,_=inventory(source[sheet.name],sheet)
                 refs={ref:sorted(part['definition']['pins']) for ref,part in parts.items()}
                 if refs and len(refs)<=32:
-                    board_tree=transfer.sx.parse(source[document.name].decode())
                     write_record(session/'footprint-input.json',transfer.placement_input(board_tree,refs))
             except (ValueError,KeyError,TypeError,IndexError):
                 pass  # Existing operations stay available if physical transfer is unsupported.

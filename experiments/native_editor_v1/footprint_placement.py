@@ -853,7 +853,7 @@ def _fits_exact_budget(options, distances, nets):
     return (work if len(sizes)>2 else leaves*cost) <= SEARCH_BUDGET
 
 
-def _broad_first_grid(moving, options, nets):
+def _broad_first_grid(moving, options, nets, distances=()):
     """Use the frontier for a large, coupled search on a new board.
 
     A worst-case work estimate alone is insufficient. Pruning can still
@@ -861,32 +861,33 @@ def _broad_first_grid(moving, options, nets):
     with a later package. Keep the exact path for up to four free parts.
     """
     varying = {ref for ref, domain in zip(moving, options, strict=True) if len(domain) > 1}
-    if len(varying) < 5 or _fits_exact_budget(options, (), nets):
+    if len(varying) < 5 or _fits_exact_budget(options, distances, nets):
         return False
     coupled = [{ref for ref, _ in members if ref in varying} for members in nets]
     shared = [refs for refs in coupled if len(refs) > 1]
     return len(shared) >= 2 and len(set().union(*shared)) >= 5
 
 
-def _coupled_placements(domains, baseline, distances, gap, project, fits, budget):
-    """Try off-grid neighbours only after the ordinary grid missed every layout.
-
-    Grow from the most connected movable package. Project each neighbour
-    against actual earlier poses, never the union of independently expanded
-    domains. A failed prefix consumes budget just like a successful one.
-    """
+def _constraint_order(domains, distances):
+    """Place a shared distance endpoint before ranking its neighbours independently."""
     adjacent = {ref:set() for ref in domains}
     for (a,_),(b,_),_ in distances:
         if a != b and a in domains and b in domains:
             adjacent[a].add(b)
             adjacent[b].add(a)
-    if not any(adjacent.values()):
-        return
     order = []
     while len(order)<len(domains):
         def priority(ref):
             return (-len(adjacent[ref].intersection(order)), -len(adjacent[ref]), len(domains[ref]), ref)
         order.append(min(domains.keys()-set(order), key=priority))
+    return adjacent, order
+
+
+def _coupled_placements(domains, baseline, distances, gap, project, fits, budget):
+    """Project neighbours against actual earlier poses after a complete grid miss."""
+    adjacent, order = _constraint_order(domains, distances)
+    if not any(adjacent.values()):
+        return
 
     placed = baseline.copy()
     def extend(depth):
@@ -1004,6 +1005,8 @@ def _joint_choices(moving, options, baseline, distances, gap, nets, limit, *, sa
         # Each prefix extends exactly once across its entire domain. Size
         # the frontier before search, including failed clearance checks.
         from heapq import nsmallest
+        if recover_empty and distances:
+            _, order = _constraint_order(domains, distances)
         expansion = sum(len(domains[r]) * (cost + depth) for depth, r in enumerate(order))
         width = min(48, remaining // expansion) if expansion else 0
         _require(width >= limit, SEARCH_HELD)
@@ -1252,9 +1255,9 @@ def solve_placement(footprints, mechanics, *, board, limit=3):
     # Even a small first board can have billions of pose combinations.
     # Multiple nets between free parts leave the exact span bound loose
     # until late in the search. Choose the bounded frontier *before* any
-    # search, never as a retry on exhaustion. Keep direct and single-net
-    # ranking, existing-board edits and off-grid distance recovery intact.
-    broad = not (sampled or existing or copper or distances) and _broad_first_grid(moving, options, active_nets)
+    # search, never as a retry on exhaustion. Include hard distance checks
+    # in the work estimate and in every prefix. Existing boards stay exact.
+    broad = not (sampled or existing or copper) and _broad_first_grid(moving, options, active_nets, distances)
     sampled = sampled or broad
 
     def recover_pair(budget):

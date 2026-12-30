@@ -2866,8 +2866,14 @@ def check_route(job, project_files, board_name, captured, saved_pcb, request, *,
     # and retain all ERC findings, including its project-ignored checks.
     erc = {}
     pins = {}
+    sheet_bytes = project_files.get(Path(board_name).with_suffix('.kicad_sch').name)
+    if not sheet_bytes:
+        raise REFUSE('Open the saved schematic with this PCB before routing.')
+    flagged = transfer.has_power_flags(sheet_bytes)
     parts = transfer.read_parts(job/'schematic', project_files, board_name, cli, fresh, source_erc=erc,
-                                **({'evidence_pins': pins} if planes else {}))
+                                for_layout=flagged, evidence_pins=pins if planes or flagged else None)
+    if flagged:
+        transfer.check_flagged_layout(board, sheet_bytes, parts)
     locators = {uid for uid, item in objects.items() if item.kind == 'locator'}
     rows, _ = transfer.census(board, parts, routing_locators=locators)
     if any(rows[k] for k in transfer.CATEGORIES):
@@ -3089,6 +3095,10 @@ def check_route(job, project_files, board_name, captured, saved_pcb, request, *,
                 schematic_erc=counts, **proposal['stats'])
     if planes:
         plan['surface_copy'] = _surface_copy(job, native, pins, counts, proposal['candidate'])
+    if flagged:
+        from autorouter import provenance
+        if any(provenance.file_digest(path, limit)[0] != pin for path, (limit, pin) in pins.items()):
+            raise REFUSE('The power symbols or schematic checks changed. Check this route again.')
     action = dict(schema=SCHEMA, **ctx, state='proposed', status='proposed', segments=segments, requires_editor_approval=True)
     if drill:
         action['via'] = via

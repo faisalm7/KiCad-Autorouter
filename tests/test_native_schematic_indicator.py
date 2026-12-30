@@ -139,14 +139,23 @@ class IndicatorTests(unittest.TestCase):
                 (path "/{UID}"(reference "#FLG01")(unit 1)))))'''))
         raw=sexpr.dump(tree).encode()
         self.assertEqual(set(indicator._supply_parts(raw,DOC)[1]),{'J1','R1','D1'})
+        from experiments.native_editor_v1 import footprint_transfer as transfer
+        _, inventory, power = transfer.layout_parts(raw, DOC)
+        self.assertEqual(set(inventory), {'J1','R1','D1'})
+        self.assertEqual(power, {'power:PWR_FLAG'})
         with self.assertRaises(ValueError):
             indicator._sheet_components(raw,DOC)
+        with self.assertRaises(ValueError):
+            transfer.sheet_parts(raw,DOC)
         for start,end in [(b'(on_board yes)',b'(on_board no)'),(b'(in_bom no)',b'(in_bom yes)'),
+                          (b'(on_board no)',b'(on_board yes)'),
                           (b'(dnp no)',b'(dnp yes)'),(b'pin power_out',b'pin input'),(b'"PWR_FLAG"',b'"VDD"')]:
             with self.subTest(start=start):
                 self.assertIn(start,raw)
                 with self.assertRaises(ValueError):
                     indicator._supply_parts(raw.replace(start,end),DOC)
+                with self.assertRaises(ValueError):
+                    transfer.layout_parts(raw.replace(start,end),DOC)
 
     def test_nominal_change_preserves_every_terminal_and_does_not_inherit_an_erc_exception(self):
         plan = dict(reference='R7', old='8.2k', new='6k8', symbol_uuid=UID)

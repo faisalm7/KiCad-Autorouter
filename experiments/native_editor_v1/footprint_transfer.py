@@ -50,6 +50,30 @@ def sheet_parts(raw, document):
     return instances, parts, set()
 
 
+def has_power_flags(raw):
+    return b'power:PWR_FLAG' in raw and any(
+        single(row, 'lib_id') == 'power:PWR_FLAG'
+        for row in sx.children(fields._tree(raw, 'saved schematic', 'kicad_sch'), 'symbol'))
+
+
+def layout_parts(raw, document):
+    """Physical inventory only. A virtual ERC flag never substitutes for a physical part."""
+    from . import schematic_indicator as indicator
+    if not has_power_flags(raw):
+        return sheet_parts(raw, document)
+    instances, parts, power = indicator._supply_parts(raw, document)
+    if power != {'power:PWR_FLAG'} or not parts or any(not p['footprint'] for p in parts.values()):
+        raise ValueError('Assign a footprint to every physical part before starting this board.')
+    return instances, parts, power
+
+
+def check_flagged_layout(board, raw, parts):
+    """Check actual symbol and footprint assembly intentions before previewing a flagged layout."""
+    from .fabrication_readback import _part_data
+    _check_output_packages(board, parts)
+    _part_data(board, fields._tree(raw, 'saved schematic', 'kicad_sch'))
+
+
 def value_conflict(ref, actual, expected):
     """Show a short literal marking only. Never expand expressions or arbitrary annotations."""
     detail = ''
@@ -68,7 +92,7 @@ def link_advice(board, sheet, raw, *, confirmed_only=False):
         # Independent native parity and census checks remain mandatory.
         unknown = ''
     try:
-        _, parts, _ = sheet_parts(raw, sheet)
+        _, parts, _ = layout_parts(raw, sheet)
         schematic = sx.parse(raw.decode())
         values = {single(sym, 'uuid'): fields._properties(sym)['Value']
                   for sym in sx.children(schematic, 'symbol')}
@@ -247,12 +271,15 @@ def _check_output_packages(board, parts):
 
 
 def read_parts(folder, project_files, board_name, cli, current, *, source_erc=None, fabrication_footprints=None,
-               evidence_pins=None, output_board=None, inspect_pad=False):
+               evidence_pins=None, output_board=None, inspect_pad=False, for_layout=False):
     from experiments.native_editor_v1 import schematic_check_worker as sch, schematic_indicator as indicator
     sheet = Path(board_name).with_suffix('.kicad_sch')
     raw = project_files[sheet.name]
     package_read = None
-    if inspect_pad:
+    if for_layout:
+        if (source_erc is None or inspect_pad or output_board is not None or fabrication_footprints is not None):
+            raise ValueError('Board review requires a new electrical check on the saved sheet.')
+    elif inspect_pad:
         if source_erc is None or evidence_pins is None or output_board is not None or fabrication_footprints is not None:
             raise ValueError('Compare pads with a fresh saved schematic, netlist and ERC.')
         package_read = _output_packages(raw, sheet)
@@ -260,7 +287,7 @@ def read_parts(folder, project_files, board_name, cli, current, *, source_erc=No
         if source_erc is None:
             raise ValueError('Outputs requires a current electrical check.')
         package_read = _output_packages(raw, sheet)
-    instances, parts, power = package_read or sheet_parts(raw, sheet)
+    instances, parts, power = package_read or (layout_parts if for_layout else sheet_parts)(raw, sheet)
     tools = sch.signed_tools(cli)
     library_pins = indicator._inspection_power_pins(cli, power)
     if evidence_pins is not None:
@@ -973,14 +1000,14 @@ def _measured_limits(constraints, planned, pads):
 
 
 def _beside_new_part(fp, field, pose, material, occupied, envelopes, silk_rule):
-    """Estimate space for a stock, upright reference. Only KiCad can clear the warning."""
+    """Estimate space for a new reference. Only KiCad can clear the warning."""
     from . import footprint_placement as place, pcb_label_action as labels
     effects = sx.one(field, 'effects', [])
     font = sx.one(effects, 'font', [])
     size = sx.one(font, 'size', [])
     text = sx.unquote(field[2])
     x, y, angle = place._point(field, 'at', angle=True)
-    if (pose[2] or angle or not text.isascii() or text not in envelopes or len(size) != 3
+    if (not text.isascii() or text not in envelopes or len(size) != 3
             or type(silk_rule) not in (int, float)
             or any(v[0] not in ('size', 'thickness') for v in font[1:])):
         return None
@@ -996,16 +1023,21 @@ def _beside_new_part(fp, field, pose, material, occupied, envelopes, silk_rule):
         return None
     # Size the search in font units, never resize the actual lettering.
     rx, ry = (len(text)*w + pen + 1)//2, h
-    cx, cy = pose[0]+x, pose[1]+y
+    # KiCad stores the field's centre relative to the package, but its
+    # angle on the board. Do all obstruction checks in board space.
+    if angle % 180:
+        rx, ry = ry, rx
+    cx, cy = place._translated((x, y), pose)
     box = (cx-rx, cy-ry, cx+rx, cy+ry)
     try:
         others = [b for ref, b in envelopes.items() if ref != text]
         dx, dy = labels._fit_beside_part(fp, field, box, material, clearance,
-                                           occupied=others + occupied, envelope=envelopes[text])
+                                           occupied=others + occupied, envelope=envelopes[text], rotation=pose[2])
     except native_action.SelectionRefusal:
         return None
     occupied.append((box[0]+dx, box[1]+dy, box[2]+dx, box[3]+dy))
-    return x+dx, y+dy
+    u, v = place._rotate((dx, dy), -pose[2])
+    return x+u, y+v
 
 
 def _legend_alternative(board, additions, report, *, envelopes=None, silk_rule=None):
@@ -1020,6 +1052,8 @@ def _legend_alternative(board, additions, report, *, envelopes=None, silk_rule=N
             or {single(fp, 'uuid') for fp in parts} != {a['uuid'] for a in additions}):
         return None
     pads = {single(pad, 'uuid') for fp in parts for pad in sx.children(fp, 'pad')}
+    references = {single(f, 'uuid') for fp in parts for f in sx.children(fp, 'property')
+                  if f[1] == '"Reference"' and single(f, 'layer') == 'F.SilkS'} - {''}
     offsets, resolved = [], []
     edges = _layout_edges(board)
     targets = {'silk_over_copper': pads,
@@ -1034,10 +1068,17 @@ def _legend_alternative(board, additions, report, *, envelopes=None, silk_rule=N
             continue
         field, = fields
         uid = single(field, 'uuid')
-        issues = [row for row in report['violations'] if any(i['uuid'] == uid for i in row['items'])]
+        # Two newly placed labels can collide. Move one of them first,
+        # count the conflict once, then require its actual disappearance.
+        issues = [row for row in report['violations'] if row not in resolved
+                  and any(i['uuid'] == uid for i in row['items'])]
+        def known_peer(row):
+            peers = [i['uuid'] for i in row['items'] if i['uuid'] != uid]
+            return len(peers) == 1 and (peers[0] in targets[row['type']]
+                    or row['type'] == 'silk_overlap' and peers[0] in references)
         if not issues or any(row['type'] not in targets or row['severity'] != 'warning'
                              or row.get('excluded') or len(row['items']) != 2
-                             or sum(i['uuid'] in targets[row['type']] for i in row['items']) != 1 for row in issues):
+                             or not known_peer(row) for row in issues):
             continue
         effects = sx.one(field, 'effects', [])
         if (single(fp, 'layer') != 'F.Cu' or single(field, 'layer') != 'F.SilkS'
@@ -1124,7 +1165,16 @@ def prepare(job, files, name, captured, request, cli, current, *, saved=None):
     board = route._standard_board(captured)
     before=(sx.dump(board)+'\n').encode()
     source_erc = {}
-    parts=read_parts(job/'schematic',files,name,cli,current,source_erc=source_erc)
+    first = not sx.children(board,'footprint')
+    sheet = Path(name).with_suffix('.kicad_sch')
+    flagged = first and has_power_flags(files[sheet.name])
+    evidence_pins = {}
+    if flagged:
+        original = fields._tree(saved, 'saved PCB', 'kicad_pcb') if saved is not None else None
+        if not original or any(sx.children(original, k) for k in ('footprint', 'segment', 'via', 'arc')):
+            raise ValueError('Start with a new board. Check the original footprints and copper before placing.')
+    parts=read_parts(job/'schematic',files,name,cli,current,source_erc=source_erc,
+                     **(dict(for_layout=True, evidence_pins=evidence_pins) if flagged else {}))
     rows,existing=census(board,parts)
     extension=admissible(rows,existing,board=board,parts=parts)
     after=association_candidate(board,rows)
@@ -1200,7 +1250,9 @@ def prepare(job, files, name, captured, request, cli, current, *, saved=None):
     checked_rows,_=census(after,parts)
     if any(checked_rows[k] for k in CATEGORIES):
         raise ValueError('The proposed board still differs from the schematic.\n'+summary(checked_rows))
-    _,symbols,_=sheet_parts(files[Path(name).with_suffix('.kicad_sch').name],Path(name).with_suffix('.kicad_sch'))
+    _, symbols, _ = (layout_parts if flagged else sheet_parts)(files[sheet.name], sheet)
+    if flagged:
+        check_flagged_layout(after, files[sheet.name], parts)
     four = bool(rows['additions'] and existing and (sx.children(board,'segment') or sx.children(board,'via'))
                 and len(footprint_placement._protected_layers(board)) == 4)
     nets,pins,extra=schematic_hierarchy._board(after,symbols,four_layer_addition=four)
@@ -1243,7 +1295,8 @@ def prepare(job, files, name, captured, request, cli, current, *, saved=None):
                                'All parts stay on the front.\n' + '\n'.join(legend))
             else:
                 legend_note = 'An alternate reference layout did not clear the warnings cleanly. Review the original positions.'
-    if any(provenance.file_digest(p,validation.LIBRARY_LIMIT)[0]!=h for p,h in library_pins.items()) or current() is False:
+    if (any(provenance.file_digest(p, limit)[0] != h for p, (limit, h) in evidence_pins.items())
+            or any(provenance.file_digest(p,validation.LIBRARY_LIMIT)[0]!=h for p,h in library_pins.items()) or current() is False):
         raise ValueError('The project or a footprint library changed before the preview was ready.')
     delta['candidate_sha256']=validation._digest(candidate)
     count=len(delta['additions'])
