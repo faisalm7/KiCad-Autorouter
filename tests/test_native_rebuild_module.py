@@ -12,6 +12,35 @@ from experiments.native_editor_v1 import rebuild_module as rebuild
 
 
 class NativeDependencies(unittest.TestCase):
+    def test_frame_prefix_is_byte_exact_and_specific_to_the_pinned_unit(self):
+        prefix=b'/* example */\n\n#include <vector>\n#include <wx/log.h>\n'
+        tail=b'#include <widgets/copperpath_native_pane.h>\nint main();\n'
+        raw=prefix+tail
+        self.assertEqual(rebuild.pcb_prefix(raw),prefix)
+        for bad in (b'int f();\n',b'#define A 3\n',b'#include "local.h"\n',b'#if A\n',b'// trick\\\n'):
+            with self.assertRaises(ValueError):
+                rebuild.pcb_prefix(prefix+bad+tail)
+        with tempfile.TemporaryDirectory() as t:
+            d=Path(t).resolve()
+            source=d/'pcbnew/pcb_edit_frame.cpp'
+            source.parent.mkdir()
+            source.write_bytes(raw)
+            rebuild.write(d/'overlay.json',dict(roots=[]))
+            use=['clang','-Xclang','-include-pch','-Xclang','fresh.pch','-Xclang','-include',
+                 '-Xclang','cmake_pch.hxx','-o','frame.o','-c',str(source)]
+            with patch.object(rebuild,'SOURCE',d):
+                emit,cmd,stamp,verify=rebuild.pcb_frame_header(['clang','stub'],use,d,hashlib.sha256(raw).hexdigest())
+                self.assertEqual(cmd,use[:-8]+['-Xclang',f'-preamble-bytes={len(prefix)},1']+use[-4:])
+                self.assertEqual(Path(emit[-1]).read_bytes(),prefix)
+                self.assertEqual(stamp['sha256'],hashlib.sha256(prefix).hexdigest())
+                verify()
+                for path in (source,Path(emit[-1]),d/'overlay.json'):
+                    before=path.read_bytes()
+                    path.write_bytes(before+b' ')
+                    with self.assertRaises(ValueError):
+                        verify()
+                    path.write_bytes(before)
+
     def test_dependency_batch_keeps_order_boundaries_stamps_and_proof(self):
         with tempfile.TemporaryDirectory() as tmp:
             build = Path(tmp).resolve()

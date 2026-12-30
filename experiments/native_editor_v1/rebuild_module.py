@@ -324,6 +324,53 @@ def frame_header(args, directory, out):
     return emit, use
 
 
+def pcb_prefix(raw):
+    """Only move the initial unconditional system includes into the fresh PCH."""
+    marker = b'#include <widgets/copperpath_native_pane.h>\n'
+    prefix, found, _ = raw.partition(marker)
+    if not found or not prefix.startswith(b'/*') or len(prefix) > 32768:
+        raise ValueError('Unrecognized PCB frame include boundary.')
+    comment, end, directives = prefix.partition(b'*/')
+    lines = [line for line in directives.split(b'\n') if line.strip()]
+    if (not end or b'\\' in comment or not prefix.endswith(b'\n') or not lines
+            or any(not re.fullmatch(rb'#include <[a-zA-Z0-9_./-]+>', line) for line in lines)):
+        raise ValueError('Only the pinned leading angle includes can be precompiled.')
+    return prefix
+
+
+def pcb_frame_header(emit, use, out, expected):
+    # -preamble-bytes applies to this translation unit alone. Keep the entire
+    # original source in the VFS. Recheck the exact prefix on both sides of
+    # compilation so a stale PCH cannot cause source bytes to be skipped.
+    name = 'pcbnew/pcb_edit_frame.cpp'
+    source = SOURCE/name
+    if use[-1] != str(source) or use[-8:-5] != ['-Xclang','-include','-Xclang']:
+        raise ValueError('PCB frame input changed.')
+    overlay = out/'overlay.json'
+    vfs = provenance.read_bytes(overlay)
+    entries = [Path(row['external-contents']) for row in json.loads(vfs)['roots'] if row['name']==str(source)]
+    if entries and entries != [out/'source'/name]:
+        raise ValueError('Unexpected PCB frame overlay.')
+    effective = entries[0] if entries else source
+    raw = provenance.read_bytes(effective)
+    prefix = pcb_prefix(raw)
+    header = out/'pcb-prefix.h'
+    with header.open('xb') as f:
+        f.write(prefix)
+
+    def verify():
+        if (hashlib.sha256(raw).hexdigest() != expected or provenance.read_bytes(effective) != raw
+                or provenance.read_bytes(header) != prefix or provenance.read_bytes(overlay) != vfs):
+            raise ValueError('PCB frame source or preamble changed.')
+
+    verify()
+    # The generated CMake header is already in the PCH ahead of the prefix.
+    # Keep the compiler's own PCH validation enabled and start at the next line.
+    use = use[:-8] + ['-Xclang', f'-preamble-bytes={len(prefix)},1'] + use[-4:]
+    stamp = dict(bytes=len(prefix), sha256=hashlib.sha256(prefix).hexdigest(), frame=expected)
+    return emit[:-1]+[str(header)], use, stamp, verify
+
+
 def rebuild(role, out, *, plan_only=False, refresh_sdk=False, development=False):
     provenance.canonical(out)
     if not out.is_relative_to(ROOT/'.runs') or out.is_relative_to(BUILD) or not out.parent.is_dir():
@@ -357,13 +404,17 @@ def rebuild(role, out, *, plan_only=False, refresh_sdk=False, development=False)
                                   compiler=subprocess.check_output([CLANG,'--version'], text=True, timeout=10).splitlines()[0],
                                   headers={arg:provenance.file_digest(Path(arg))[0]
                                            for args,_ in selected.values() for arg in args if arg.endswith('/cmake_pch.hxx')})
-    preamble = None
+    preamble = verify_prefix = None
     if development:
         selected, frame = development_frame(role, selected)
         plan['development_frame'] = dict(object=frame, original='-O3', effective='-O1')
         if refresh_sdk:
             args, reasons = selected[frame]
             preamble, use = frame_header(args, cwd, out)
+            if role == 'pcbnew':
+                preamble, use, prefix, verify_prefix = pcb_frame_header(
+                    preamble, use, out, inputs['effective_sources']['pcbnew/pcb_edit_frame.cpp'])
+                plan['development_frame']['prefix'] = prefix
             selected[frame] = use, reasons
             plan['sdk_refresh']['precompiled_headers'] = 'fresh frame only'
     write(out/'plan.json',plan)
@@ -378,8 +429,12 @@ def rebuild(role, out, *, plan_only=False, refresh_sdk=False, development=False)
         write(out/'forecast.json',resources.headroom(out,PEAK,'Build a detached native editor module'))
         files = {}
         if preamble:
+            if verify_prefix:
+                verify_prefix()
             preamble[1:1] = ['-ivfsoverlay',str(out/'overlay.json'),'-MD','-MF',str(out/'frame.d')]
             run('frame-header', preamble)
+            if verify_prefix:
+                verify_prefix()
             header_hash = provenance.file_digest(out/'frame.pch', PEAK)[0]
         for obj,(args,_) in selected.items():
             target = out/'objects'/obj
@@ -389,6 +444,8 @@ def rebuild(role, out, *, plan_only=False, refresh_sdk=False, development=False)
             run('compile-'+str(len(files)+1),args,BUILD/'common' if obj in PCB_ARCHIVE_OBJECTS.values() else cwd)
             if preamble and obj == frame and provenance.file_digest(out/'frame.pch', PEAK)[0] != header_hash:
                 raise ValueError('Frame preamble changed during compilation.')
+            if verify_prefix and obj == frame:
+                verify_prefix()
             files[obj] = str(target)
         replaced = {Path(key).name:Path(files[key]) for key in PCB_ARCHIVE_OBJECTS.values() if key in files}
         if replaced:
