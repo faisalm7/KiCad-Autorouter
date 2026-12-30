@@ -299,6 +299,18 @@ public:
         }
     }
 
+    void SetCloseReading( ID aId, const wxString& label )
+    {
+        if( auto* button = ActionButton( aId, DISCARD ) )
+        {
+            const auto position = Remember();
+            button->SetLabelText( label );
+            button->SetToolTip( wxS( "Close this comparison without changing the board" ) );
+            m_turns.back().actionWidth = -1;
+            Reflow( position );
+        }
+    }
+
     int ChoosePin( ID aId, const std::vector<wxString>& labels )
     {
         if( labels.size() < 2 || labels.size() > 8 || !HasAction( aId, CHOOSE_PIN ) )

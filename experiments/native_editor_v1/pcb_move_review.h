@@ -707,6 +707,7 @@ struct FABRICATION_LOCATION
     std::array<int, 4> bounds{};
     wxString label, target;
     std::optional<REPORTED_PAD_PAIR> padPair;
+    std::vector<std::array<int, 2>> path;
 };
 
 inline std::string ReportedPadName( const REPORTED_PAD& pad )
@@ -1191,7 +1192,33 @@ inline FABRICATION_LOCATION ReadFabricationLocation( const nlohmann::json& findi
         throw std::runtime_error( "The reported PCB bounds are inverted." );
     const auto label = finding.at( "label" ).get<std::string>();
     location.label = wxString::FromUTF8( label );
-    if( ready ) return location;
+    if( ready )
+    {
+        if( finding.contains( "path_nm" ) )
+        {
+            const auto& path = finding.at( "path_nm" );
+            const auto invalid = []{ throw std::runtime_error( "Check the return path again on the current board." ); };
+            if( finding.size() != 3 || path.size() < 2 || path.size() > 257 || !path.is_array() ) invalid();
+            std::array<int, 4> extent{ right, bottom, left, top };
+            for( const auto& point : path )
+            {
+                if( !point.is_array() || point.size() != 2 ) invalid();
+                std::array<int, 2> xy;
+                for( size_t i : { 0u, 1u } )
+                {
+                    const auto& n = point.at( i );
+                    if( !n.is_number_integer() || n > 900000000u || n < -900000000 ) invalid();
+                    xy[i] = n.get<int>();
+                    extent[i] = std::min( extent[i], xy[i] );
+                    extent[i+2] = std::max( extent[i+2], xy[i] );
+                }
+                if( std::find( location.path.begin(), location.path.end(), xy ) != location.path.end() ) invalid();
+                location.path.push_back( xy );
+            }
+            if( extent != location.bounds ) invalid();
+        }
+        return location;
+    }
 
     if( !finding.is_object() || finding.size() != 3 || location.label.empty() || location.label.size() > 384
         || std::any_of( location.label.begin(), location.label.end(), []( wxUniChar c ){
@@ -1273,7 +1300,7 @@ public:
     using FOCUS_PIN = std::function<bool( const SCHEMATIC_PEER_PIN& )>;
     using TRANSFER_APPLY = std::function<APPLY_RESULT( const PCB_CAPTURE&, const CHECKED_PCB&, const nlohmann::json&, std::string& )>;
     using TRANSFER_PREVIEW = std::function<bool( const PCB_CAPTURE&, const CHECKED_PCB&, const nlohmann::json& )>;
-    using FOCUS_FINDING = std::function<bool( const std::array<int, 4>& )>;
+    using FOCUS_FINDING = std::function<bool( const FABRICATION_LOCATION& )>;
     using SELECT_FINDING_REFERENCE = std::function<bool( const std::string& fieldUuid, const std::string& parentUuid )>;
     using SCHEMATIC_PCB_GUIDANCE = std::function<wxString( bool requested )>;
     using FIND_GAP_START = std::function<std::optional<size_t>( const REPORTED_PAD_PAIR&, std::optional<size_t> )>;
@@ -2876,7 +2903,10 @@ private:
             else if( action == CONVERSATION_VIEW::DISCARD && m_planVisible )
             {
                 m_checkedIndicatorTurn = 0;
-                Retire( wxS( "Discarded" ), wxS( "The preview was removed. Your design is unchanged." ), false );
+                if( m_trackEffectTurn == id )
+                    Retire( wxS( "Comparison closed" ), wxS( "The board is unchanged." ), false );
+                else
+                    Retire( wxS( "Discarded" ), wxS( "The preview was removed. Your design is unchanged." ), false );
             }
             else if( action == CONVERSATION_VIEW::REVISE )
             {
@@ -3378,15 +3408,20 @@ private:
             m_appliedMessage += wxS( " Choose Outputs… here to check manufacturing files from the routed PCB." );
         if( transfer && !m_afterApply.empty() )
         {
-            if( m_beforeApply->boardFootprints.value_or( 0 ) && !m_transferMechanics.is_null() )
-                m_appliedMessage += wxS( " Preview remaining connections with Auto-route on this board. Copper needs separate approval." );
             const nlohmann::json receipt{ { "schema", 1 }, { "job", wxFileName( m_job ).GetFullName().ToStdString() },
                     { "result_sha256", transfer->resultHash }, { "snapshot_sha256", Sha256Hex( m_afterApply ) },
                     { "saved_sha256", nlohmann::json::parse( m_beforeApply->revision.saved ) },
                     { "instance", m_beforeApply->revision.document } };
             if( !Persist( m_job + wxS( "/applied.kicad_pcb" ), m_afterApply )
                 || !WriteHandoff( m_session + wxS( "/applied-footprints.json" ), receipt ) )
+            {
+                m_afterPlacement = 0;
                 m_appliedMessage += wxS( " The route checker could not retain this footprint readback." );
+            }
+            else if( m_afterPlacement == m_turn )
+                m_appliedMessage = wxS( "The footprints are in place. Preview remaining routes here, or save a copy to continue later. Copper needs separate approval." );
+            else if( m_beforeApply->boardFootprints.value_or( 0 ) && !m_transferMechanics.is_null() )
+                m_appliedMessage += wxS( " Check routing support in Auto-route before continuing." );
         }
         if( m_afterApply.empty() )
             ReadbackReply( wxS( "Check the editor" ),
@@ -3440,19 +3475,22 @@ private:
             if( m_trackEffectTurn == turn )
             {
                 if( ready || list.size() != 1 || !result.at( "members" ).empty()
-                    || finding.size() != 2 || result.at( "track_effects" ) != "checked" )
+                    || finding.size() != 3 || result.at( "track_effects" ) != "checked" )
                     throw std::runtime_error( "Review the return path again on this board." );
                 const auto frame = ReadFabricationLocation( finding, true );
-                if( !m_focusFinding( frame.bounds ) )
-                    throw std::runtime_error( "Could not frame the return path on the open board." );
-                ReleaseProposal();
-                m_thread->Reply( turn, wxS( "Return path in view" ), frame.label + wxS( "\n" )
-                                 + wxString::FromUTF8( result.at( "summary" ).get<std::string>() ), m_details );
+                if( frame.path.empty() || !m_focusFinding( frame ) )
+                    throw std::runtime_error( "Could not highlight the return path on the open board." );
+                // Keep the preview alive. Invalidation, dismissal and view changes
+                // must remove the overlay. No Apply or Save action is available.
+                m_thread->Reply( turn, wxS( "Return path highlighted" ), frame.label + wxS( "\n" )
+                                 + wxString::FromUTF8( result.at( "summary" ).get<std::string>() ), m_details,
+                                 CONVERSATION_VIEW::DISCARD );
+                m_thread->SetCloseReading( turn, wxS( "Hide path" ) );
                 UpdateComposer();
                 return;
             }
             const auto location = ReadFabricationLocation( finding, ready );
-            if( !m_focusFinding( location.bounds ) )
+            if( !location.path.empty() || !m_focusFinding( location ) )
                 throw std::runtime_error( "Copperpath could not frame this finding on the current board." );
             m_findingIndex = ( index + 1 ) % list.size();
             m_displayedFinding = index;
@@ -4794,14 +4832,19 @@ private:
                     if( ready || ( !measured && value.at( "track_effects" ) != "held" )
                         || locations.size() != ( measured ? 1u : 0u ) )
                         throw std::runtime_error( "Invalid track comparison." );
-                    if( measured ) ReadFabricationLocation( locations.front(), true );
+                    if( measured && ReadFabricationLocation( locations.front(), true ).path.empty() )
+                        throw std::runtime_error( "Missing return path." );
                     m_planVisible = measured && m_focusFinding;
                     m_fabricationHash = m_planVisible ? worker.substr( 8 ) : std::string();
                     m_findingIndex = 0;
                     m_thread->Reply( m_turn, measured ? wxS( "Ideal vs routed · open PCB" ) : wxS( "Track estimate unavailable" ),
                         wxString::FromUTF8( value.at( "summary" ).get<std::string>() ), m_details,
                         m_planVisible ? CONVERSATION_VIEW::LOCATE_FINDING | CONVERSATION_VIEW::DISCARD : EditRequestAction() );
-                    if( m_planVisible ) m_thread->SetFindingTarget( m_turn, wxS( "return path" ) );
+                    if( m_planVisible )
+                    {
+                        m_thread->SetFindingTarget( m_turn, wxS( "return path" ) );
+                        m_thread->SetCloseReading( m_turn, wxS( "Close" ) );
+                    }
                     UpdateComposer();
                     return;
                 }
@@ -4906,6 +4949,10 @@ private:
                 m_transferCount = count.get<int>();
                 if( !routeHold.empty() )
                     m_afterPlacement = 0;
+                else if( m_finish && fresh->boardFootprints == 0 && !m_transferMechanics.is_null()
+                         && count.get<int>() > 0 && value.at( "native" ).at( "candidate" )
+                                .at( "normalized" ).at( "opens" ).get<int>() > 0 )
+                    m_afterPlacement = m_turn;
                 m_details = details;
                 m_thread->SetApplyLabel( m_turn, wxS( "Apply footprints" ) );
                 m_thread->Reply( m_turn, m_transferCount > 1 ? wxString::Format( wxS( "Footprint layout %d of %d" ),

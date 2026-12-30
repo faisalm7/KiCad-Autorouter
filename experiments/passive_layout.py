@@ -249,12 +249,24 @@ def _shared_return(wires, pins, common, sense, *, path_points=None):
         path = _path(tree, node, common)
         if not path:
             raise ValueError('Check the saved path to the drive return.')
-        return set(path)
+        return path
 
     measured = walk(sense)
     if path_points is not None:
-        path_points.extend(point for i in measured for _, point in wires[i])
-    shared = {key: sum(lengths[i] for i in measured & walk(node))
+        # _path backtracks from common to sense. Its signs describe the
+        # opposite walk. Send only this connected branch, not every return.
+        here = common
+        path_points.append(here[1])
+        for i, sign in measured.items():
+            a, b = wires[i]
+            start, end = (b, a) if sign == 1 else (a, b)
+            if start != here or start == end:
+                raise ValueError('Check the continuity of the measured return.')
+            path_points.append(end[1])
+            here = end
+        if here != sense:
+            raise ValueError('Check the connector returns.')
+    shared = {key: sum(lengths[i] for i in measured.keys() & walk(node).keys())
               for key, node in pins.items() if node[0] == common[0] and node not in (common, sense)}
     return sum(lengths[i] for i in measured), shared
 
@@ -376,6 +388,8 @@ def layout_samples(sheet, drawing, netlist, raw_erc, *, verified, drive, output,
     return dict(samples=samples, near=near, segments=len(strips), nets=tuple(nodes),
                 path_pm=path, shared_pm=shared, common=common, load_return=load_return,
                 return_bounds_nm=[min(xs), min(ys), max(xs), max(ys)],
+                return_path_nm=[list(p) for p in path_points],
+                return_layer=sx.unquote(sx.one(sx.children(board, 'segment')[0], 'layer')[1]),
                 sheet_microohms=sheet_microohms,
                 retained_generator_fields=generators,
                 disabled_erc=ignored, disabled_drc=tuple(row['key'] for row in drc['ignored_checks']))
@@ -430,6 +444,6 @@ def present(result, scenario):
     summary.append(f"{len(result['disabled_drc'])} PCB and {len(result['disabled_erc'])} ERC checks disabled.")
     if result['near']:
         summary.append('Close bends. Check the copper model before relying on it.')
-    location = dict(label=f"Return between the two ports · {result['path_pm']/1e9:.3f} mm.",
-                    bounds_nm=result['return_bounds_nm'])
+    location = dict(label=f"{result['return_layer']} · return between ports · {result['path_pm']/1e9:.3f} mm.",
+                    bounds_nm=result['return_bounds_nm'], path_nm=result['return_path_nm'])
     return '\n'.join(summary), '\n'.join([intro, *rows]), location

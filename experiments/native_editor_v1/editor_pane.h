@@ -563,15 +563,33 @@ public:
                         Layout();
                         m_canvas.Refresh();
                         return true;
-                    }, [this]( const std::array<int, 4>& bounds ){
+                    }, [this]( const FABRICATION_LOCATION& location ){
                         wxString document;
                         m_read( document );
                         auto* view = m_view();
                         if( !view || document != m_document ) return false;
+                        const auto& bounds = location.bounds;
                         const BOX2I box( VECTOR2I( bounds[0], bounds[1] ),
                                          VECTOR2I( bounds[2] - bounds[0], bounds[3] - bounds[1] ) );
                         ClearHighlight();
-                        m_proposal = DrawOutline( *view, box, KIGFX::COLOR4D( 0.1, 0.8, 0.9, 1.0 ), 1000000.0 );
+                        if( location.path.empty() )
+                            m_proposal = DrawOutline( *view, box, KIGFX::COLOR4D( 0.1, 0.8, 0.9, 1.0 ), 1000000.0 );
+                        else
+                        {
+                            auto path = view->MakeOverlay();
+                            auto point = []( const auto& p ){ return VECTOR2D( p[0], p[1] ); };
+                            path->SetIsFill( false );
+                            path->SetIsStroke( true );
+                            path->SetLineWidth( 180000.0 );
+                            path->SetStrokeColor( KIGFX::COLOR4D( 0.1, 0.95, 1.0, 1.0 ) );
+                            for( size_t i = 1; i < location.path.size(); ++i )
+                                path->Line( point( location.path[i-1] ), point( location.path[i] ) );
+                            path->Circle( point( location.path.front() ), 1100000.0 );
+                            path->Circle( point( location.path.back() ), 1100000.0 );
+                            m_highlightView = view;
+                            m_proposal = std::move( path );
+                            view->Update( m_proposal.get() );
+                        }
                         FrameLayout( *view, BOX2D( VECTOR2D( box.GetOrigin() ), VECTOR2D( box.GetSize() ) ) );
                         m_canvas.Refresh();
                         return bool( m_proposal );

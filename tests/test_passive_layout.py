@@ -58,7 +58,12 @@ class SharedReturn(unittest.TestCase):
         tree = [(a, g), (s, a), (a, c), (c, r), (b, g)]
         frame = []
         length, shared = layout._shared_return(tree, dict(C=c, R=r, J=s, B=b, common=g), g, s, path_points=frame)
-        self.assertEqual(set(frame), {a[1], g[1], s[1]})
+        self.assertEqual(frame, [g[1], a[1], s[1]])
+        reversed_frame = []
+        reversed_tree = [(b, g), (c, r), (a, s), (g, a), (a, c)]
+        length2, shared2 = layout._shared_return(
+            reversed_tree, dict(C=c, R=r, J=s, B=b, common=g), g, s, path_points=reversed_frame)
+        self.assertEqual((reversed_frame, length2, shared2), (frame, length, shared))
         self.assertEqual(length, 60_000)
         self.assertEqual(shared, dict(C=40_000, R=40_000, B=0))
 

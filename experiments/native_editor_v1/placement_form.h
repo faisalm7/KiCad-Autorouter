@@ -452,10 +452,19 @@ inline std::optional<nlohmann::json> PromptFootprintPlacement(
         content->Add( label( wxS( "Fix the interfaces first. Up to eight parts can move. "
                                   "Larger layouts use a limited search." ) ), 0, wxLEFT | wxRIGHT | wxBOTTOM, pad );
     wxButton* fillMoves = nullptr;
+    wxButton* fillQuarter = nullptr;
     if( additions >= 3 )
     {
-        fillMoves = new wxButton( page, wxID_ANY, wxS( "Move unassigned parts in region · 0° or 90°" ) );
-        content->Add( fillMoves, 0, wxLEFT | wxRIGHT | wxBOTTOM, pad );
+        auto* shortcuts = new wxBoxSizer( wxHORIZONTAL );
+        shortcuts->Add( label( wxS( "Move unassigned parts in region" ) ), 0, wxALIGN_CENTER_VERTICAL | wxRIGHT, pad );
+        fillMoves = new wxButton( page, wxID_ANY, wxS( "0° or 90°" ) );
+        fillQuarter = new wxButton( page, wxID_ANY, wxS( "Any quarter turn" ) );
+        for( auto* button : { fillMoves, fillQuarter } )
+        {
+            button->SetToolTip( wxS( "Use these orientations for unassigned parts. Keep all current choices and anchors." ) );
+            shortcuts->Add( button, 0, wxRIGHT, pad / 2 );
+        }
+        content->Add( shortcuts, 0, wxLEFT | wxRIGHT | wxBOTTOM, pad );
     }
     auto* grid = new wxFlexGridSizer( 6, pad / 2, pad );
     for( auto name : { wxS( "Part" ), wxS( "Front-side placement" ), wxS( "Anchor pad" ),
@@ -638,8 +647,8 @@ inline std::optional<nlohmann::json> PromptFootprintPlacement(
         issue.field->SetFocus();
         if( auto* text = dynamic_cast<wxTextCtrl*>( issue.field ) ) text->SelectAll();
     };
-    if( fillMoves )
-        fillMoves->Bind( wxEVT_BUTTON, [&]( wxCommandEvent& ){
+    for( auto* batch : { fillMoves, fillQuarter } )
+        if( batch ) batch->Bind( wxEVT_BUTTON, [&, batch]( wxCommandEvent& ){
             std::vector<const PART*> unassigned;
             size_t movable = 0;
             for( const auto& row : parts )
@@ -656,7 +665,7 @@ inline std::optional<nlohmann::json> PromptFootprintPlacement(
             const int extra = static_cast<int>( movable + unassigned.size() ) - 8;
             if( extra > 0 )
             {
-                showError( { fillMoves, wxString::Format(
+                showError( { batch, wxString::Format(
                         wxS( "Up to eight parts can move. Choose fixed positions first (%d more needed)." ), extra ) } );
                 return;
             }
@@ -664,7 +673,8 @@ inline std::optional<nlohmann::json> PromptFootprintPlacement(
             {
                 row->mode->SetSelection( 2 );
                 row->Update();
-                row->orientation->SetSelection( AngleChoice( json::array( { 0, 90 } ) ) );
+                row->orientation->SetSelection( batch == fillQuarter ? AngleChoice( AllowedAngles( MOVE_ANGLES.size() ) )
+                                                                      : AngleChoice( json::array( { 0, 90 } ) ) );
             }
             message->SetLabel( unassigned.empty() ? wxS( "Every part already has a placement choice." )
                     : wxS( "Review the movable parts and angles below before previewing." ) );
