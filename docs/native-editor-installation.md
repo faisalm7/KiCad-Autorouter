@@ -183,6 +183,16 @@ Press **F6** on the canvas to focus **Message**. Press **F6** in the composer to
 
 ## Recreate an application from the prepared Mac
 
+### Before changing an existing installation
+
+Save open designs in their intended locations. Copy any unsent question somewhere private if you want to keep it. Close the Copperpath editor windows normally. If Copperpath still reports an open editor, leave the installation alone. Never remove lock files to start an update.
+
+For maintainers, a workspace update checks its input files again before signing. To bind an earlier review, supply `COPPERPATH_REVIEWED_SOURCES_SHA256` for that update invocation only. Use the digest from the approved revision. The installer computes SHA-256 of the sorted JSON map from package-relative name to file SHA-256, with no whitespace. The map covers `files()` plus the Finder launcher source when compiling the launcher for a module update. A Finder-only change uses its own source option. Without the review digest, the workspace check starts when the updater locks the app.
+
+If the source changes during the update, keep both the edited source and the original transaction directory. Check the recovery message. Only after the previous edition is verified should you review the revised inputs and start a new transaction in a fresh retention folder. When recovery needs inspection, use the affected installation’s own original host and edition hashes. The historical example below belongs to a different installation. [What was tested](../evidence/native-update-snapshot-001.json)
+
+### Historical conversation build
+
 The normal Mac edition used for physical delivery and its editor hashes appear in the [practice-board receipt](../evidence/native-practice-delivery-001.json). The table below identifies the earlier conversation reference used to reproduce the prepared Apple silicon installation. That reference used three rebuilt translation units per editor, 119 private native images, 805 verified files, worker Python 3.11.9 and the stock 10.0.8 validator. [Earlier conversation receipt](../evidence/installed-native-conversation-001.json)
 
 | Installed component | Installed SHA-256 |

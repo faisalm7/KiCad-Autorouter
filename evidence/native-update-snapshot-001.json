@@ -1,0 +1,42 @@
+{
+  "before": "Two isolated controls reproduced the problem. The old update accepted a changed worker and a changed Finder source after the module step began.",
+  "before_review_sha256": "630f51c87ad98a602b138a817e53305a0878617d4a46152932f3def5d10b9e55",
+  "change": "Bind shipped sources at the start of the locked transaction. Verify bytes as staged, compile a retained exact launcher snapshot, recheck the list before signing and use existing recovery on drift. Separate Finder-only mode still uses its explicit pin.",
+  "commands": "python -B -m unittest tests.test_native_finished_update tests.test_native_installed_host",
+  "earlier_tests": {
+    "cpu_seconds": 8.915858,
+    "exit_code": 0,
+    "log_sha256": "7d31910b0a7f98e1b80610f242fc007f2bb3ebe2abd460341ae4120662018e0a",
+    "sampled_peak_group_rss_bytes": 167428096,
+    "wall_seconds": 9.037219083984382
+  },
+  "first_control_sha256": "135b08fffaec36c3468f698eb10bb5b08bef9be31a908e971d58756b14093680",
+  "observed": "Both changes refused. On a miniature app with a real macOS launcher compiler and ad hoc signature, a save after copying restored the original entry and signature, retained the edit and allowed a deliberate new transaction. Restoring the prior generation passed.",
+  "preflight": {
+    "cpu_seconds": 1.576728,
+    "exit_code": 0,
+    "log_sha256": "f74d312def49b871ec403725463885b7821466013385026567e168c18c9ac7b5",
+    "sampled_peak_group_rss_bytes": 44236800,
+    "wall_seconds": 1.8117821660125628
+  },
+  "prepared_source": "6877d1ce327ffce444879dccfa03ded7477fcf60",
+  "question": "Can an ordinary checkout save during module installation silently become part of the signed edition?",
+  "readiness": "The check-only command verified the frozen pair before the extra guard. Recomputed the source list against the frozen Git objects after adding the guard. No actual installation yet.",
+  "review": "An independent source review identified a save between preflight and withdrawal as a separate gap. A disposable reproduction failed after the first fix. The corrected guard refused before retention, allowed the exact reviewed inputs and preserved successful rollback.",
+  "reviewed_sources_sha256": "cd9a483620b782fbd7628fa5edef43973cc261fe26754f26c2c1de67eb1414f7",
+  "scope": "Test app only. Controlled module switch in the finished-app fixture. Process and packaging guards exercised separately. No released binary, actual editor interaction or full app update. Does not protect against hostile local writers or replace prior source approval.",
+  "setup": "Initial test harness counted the checkout against the scratch quota and did not create a test log. A fixture under the source root triggered the destination guard (9 failures, 11 errors). Reused the existing tests in a system temporary directory. One preflight used a nested working directory, changing Git path resolution. Restored root invocation. No limit or destination exception.",
+  "source_sha256": {
+    "experiments/native_editor_v1/install_workspace.py": "20889ef8bb23a9abeb7b15a32d59bc9cde757c57763cd5668dd660f107bf17aa",
+    "tests/test_native_finished_update.py": "92f0bd32c761dc527cbd5a401aeba61becfb89ce37cf9ea1db40b2b1382df425"
+  },
+  "tests": {
+    "cpu_seconds": 9.35479,
+    "exit_code": 0,
+    "log_sha256": "3e60d913afe5a851492067a3586d0f3564c47832f56aac8c3ea6b63f443f0aa4",
+    "sampled_peak_group_rss_bytes": 186597376,
+    "wall_seconds": 9.917517957976088
+  },
+  "unchanged": "53 checkout entries and the launcher match the frozen commit. 23 changes relative to the existing installation. Both compiled modules retained. Only the checkout maintenance helper changed.",
+  "usage": "For the prepared update, set COPPERPATH_REVIEWED_SOURCES_SHA256 on that invocation to the independently checked digest of the frozen 54 entries. Default updates without that additional digest guard against changes during the transaction only. This pin includes the Finder source when compiled, and excludes the checkout-only installer."
+}

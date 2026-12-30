@@ -1,6 +1,7 @@
 """Finished-app lifecycle controls on disposable macOS bundles."""
 from contextlib import redirect_stdout
 import io
+import hashlib
 import json
 import os
 from pathlib import Path
@@ -109,6 +110,14 @@ class FinishedUpdate(unittest.TestCase):
     def update(self, **changes):
         args = dict(expected_manifest=self.old_host,expected_edition=self.old_edition,replacements=self.inputs,retained=self.retained)
         return install.update_finished(self.app,**(args|changes))
+
+    def checkout(self):
+        source = self.root/'updated edition'
+        for member in [*install.files(), install.LAUNCHER_SOURCE]:
+            target = source/member
+            target.parent.mkdir(parents=True,exist_ok=True)
+            shutil.copyfile(install.ROOT/member,target)
+        return source
 
     def restore(self):
         return install.restore_finished(self.app,expected_manifest=self.old_host,expected_edition=self.old_edition,retained=self.retained)
@@ -450,17 +459,97 @@ class FinishedUpdate(unittest.TestCase):
             self.real_run(['/usr/bin/codesign','--verify','--strict',self.app])
             self.assertEqual(before,{k:install._members(self.app/r) for k,r in install.ENTRY.items()})
 
+    def check_changed_source(self, member):
+        checkout = self.checkout()
+        edited = checkout/member
+        changed = edited.read_bytes() + b'\n'
+        # A save after preflight, while the old entry is retained and the
+        # native modules are being changed. Never modify the real checkout.
+        def save_during_replacement(*args, **kwargs):
+            result = self.replace_modules(*args, **kwargs)
+            edited.write_bytes(changed)
+            return result
+
+        self.host.replace_prepared_modules.side_effect = save_during_replacement
+        with patch.object(install, 'ROOT', checkout):
+            with self.assertRaisesRegex(ValueError, 'source changed'):
+                self.update()
+        self.assertEqual(self.update_calls, 1)
+        self.assertEqual(edited.read_bytes(), changed)
+        self.assertNotEqual(install._read_note(self.retained/'original.json')['update_inputs'][str(member)],
+                            self.host.digest(edited))
+        self.assertFalse((self.retained/'EditorLauncher.m').exists())
+        self.assertFalse((self.retained/'staging'/install.ENTRY['runtime']/member).exists())
+        self.assertFalse((self.retained/'updated.json').exists())
+        self.assertFalse((self.retained/'staged.json').exists())
+        self.assert_original()
+
+    def test_late_worker_change_cannot_enter_reviewed_module_update(self):
+        self.check_changed_source(Path('experiments/native_editor_v1/installed_worker.py'))
+
+    def test_late_launcher_change_cannot_enter_reviewed_module_update(self):
+        self.check_changed_source(install.LAUNCHER_SOURCE)
+
+    def test_frozen_preflight_source_change_refuses_before_withdrawal(self):
+        checkout = self.checkout()
+        worker = checkout/'experiments/native_editor_v1/installed_worker.py'
+        with patch.object(install, 'ROOT', checkout):
+            original = worker.read_bytes()
+            reviewed = install._update_inputs(False)
+            pin = hashlib.sha256(json.dumps(reviewed, sort_keys=True, separators=(',', ':')).encode()).hexdigest()
+            with patch.dict(os.environ, {'COPPERPATH_REVIEWED_SOURCES_SHA256':pin}):
+                worker.write_bytes(original + b'\n')
+                with self.assertRaisesRegex(ValueError, 'reviewed source'):
+                    self.update()
+                self.assert_original()
+                self.assertFalse(self.retained.exists())
+                self.assertEqual(self.update_calls, 0)
+                worker.write_bytes(original)
+                self.update()
+                note = install._read_note(self.retained/'original.json')
+                self.assertEqual(note['update_inputs'], reviewed)
+                self.assertEqual(note['reviewed_sources_sha256'], pin)
+                self.assertTrue(self.restore()['restored'])
+                self.assert_original()
+
+    def test_after_copy_edit_restores_signed_app_and_a_new_update_can_include_it(self):
+        checkout = self.checkout()
+        worker = Path('experiments/native_editor_v1/installed_worker.py')
+        changed = (checkout/worker).read_bytes() + b'\n# Later revision.\n'
+        compile_launcher = install._compile_launcher
+        def edit_after_compile(source, exe):
+            self.assertEqual(source, self.retained/'EditorLauncher.m')
+            self.assertEqual(source.read_bytes(), (checkout/install.LAUNCHER_SOURCE).read_bytes())
+            compile_launcher(source, exe)
+            (checkout/worker).write_bytes(changed)
+
+        with patch.object(self.host, 'run', side_effect=self.real_run):
+            self.prepare_signable_app()
+            before = {k:install._members(self.app/r) for k,r in install.ENTRY.items()}
+            with patch.object(install, 'ROOT', checkout):
+                with patch.object(install, '_compile_launcher', side_effect=edit_after_compile):
+                    with self.assertRaisesRegex(ValueError, 'source changed before signing'):
+                        self.update()
+                self.assertFalse((self.retained/'staged.json').exists())
+                self.assertEqual(before, {k:install._members(self.app/r) for k,r in install.ENTRY.items()})
+                self.assertEqual(self.host.digest(self.manifest), self.old_host)
+                self.real_run(['/usr/bin/codesign','--verify','--strict',self.app])
+                self.assertEqual((checkout/worker).read_bytes(), changed)
+                self.retained = self.root/'deliberate second update'
+                self.update()
+                self.real_run(['/usr/bin/codesign','--verify','--strict',self.app])
+                self.assertEqual((self.app/install.ENTRY['runtime']/worker).read_bytes(), changed)
+                self.assertTrue(self.restore()['restored'])
+                self.real_run(['/usr/bin/codesign','--verify','--strict',self.app])
+                self.assertEqual(before, {k:install._members(self.app/r) for k,r in install.ENTRY.items()})
+
     def test_edition_only_cli_changes_worker_and_restores_signed_entries_with_identical_native_host(self):
         with patch.object(self.host,'run',side_effect=self.real_run) as commands:
             self.prepare_signable_app()
             prior = {k:install._members(self.app/r) for k,r in install.ENTRY.items()}
             images = [*self.host.MODULES.values(),self.host.MANIFEST]
             originals = {p:install._members(self.app/p) for p in images}
-            source = self.root/'updated edition'
-            for member in install.files():
-                target = source/member
-                target.parent.mkdir(parents=True,exist_ok=True)
-                shutil.copyfile(install.ROOT/member,target)
+            source = self.checkout()
             worker = Path('experiments/native_editor_v1/installed_worker.py')
             with (source/worker).open('ab') as out:
                 out.write(b'\n# Updated worker diagnostic fixture.\n')

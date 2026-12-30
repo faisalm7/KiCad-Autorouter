@@ -10,7 +10,6 @@ import os
 from pathlib import Path
 import plistlib
 import re
-import shutil
 import stat
 import subprocess
 import tempfile
@@ -48,6 +47,30 @@ def files():
 def _compile_launcher(source, exe):
     host.run(['/usr/bin/clang','-fobjc-arc','-framework','Cocoa','-framework','UniformTypeIdentifiers',
               '-mmacosx-version-min=11.6',source,'-o',exe],timeout=45)
+
+
+def _update_inputs(reuse_launcher):
+    """Pin only the shipped checkout files before withdrawing a working edition."""
+    members = files()
+    if not reuse_launcher:
+        members.append(LAUNCHER_SOURCE)
+    return {str(member): provenance.file_digest(ROOT/member)[0] for member in members}
+
+
+def reviewed_sources_sha256(inputs):
+    """Digest the reviewed relative name → SHA-256 map independently of local paths."""
+    return hashlib.sha256(json.dumps(inputs, sort_keys=True, separators=(',', ':')).encode()).hexdigest()
+
+
+def _compile_snapshot(retained, source, pin, exe):
+    if hashlib.sha256(source).hexdigest() != pin:
+        raise ValueError('The Finder launcher source changed during the update.')
+    snapshot = retained/LAUNCHER_SOURCE.name
+    with snapshot.open('xb') as out:
+        out.write(source)
+    if host.digest(snapshot) != pin:
+        raise ValueError('The Finder launcher source changed during the update.')
+    _compile_launcher(snapshot, exe)
 
 
 def check_artwork_loads(app, image, manifest):
@@ -101,7 +124,8 @@ def _copy_artwork_cli(app, target, artwork_cli):
     _check_artwork_cli(app, target, pin)
 
 
-def finish(app, expected_manifest, *, verified=None, entry_stage=None, reuse_launcher=False, artwork_cli=None):
+def finish(app, expected_manifest, *, verified=None, entry_stage=None, reuse_launcher=False, artwork_cli=None,
+           update_inputs=None):
     app = app.absolute()
     if verified is None:
         verified=host.verify(app,expected_manifest=expected_manifest)
@@ -113,6 +137,8 @@ def finish(app, expected_manifest, *, verified=None, entry_stage=None, reuse_lau
         raise ValueError('This host already has an application entry. Verify the existing installation.')
     if reuse_launcher and entry_stage is None:
         raise ValueError('Reusing the installed launcher requires its retained entry transaction.')
+    if (entry_stage is not None) != (update_inputs is not None):
+        raise ValueError('An entry update requires the original source list.')
     if artwork_cli is not None:
         _check_artwork_cli(app, *artwork_cli)
     notices = {}
@@ -129,12 +155,15 @@ def finish(app, expected_manifest, *, verified=None, entry_stage=None, reuse_lau
     code.mkdir(mode=0o755, parents=True)
     pins={}
     for member in files():
-        source=host.regular(ROOT/member)
+        raw = provenance.read_bytes(ROOT/member)
+        pin = hashlib.sha256(raw).hexdigest()
+        if update_inputs is not None and update_inputs.get(str(member)) != pin:
+            raise ValueError(f'Workspace source changed during the update: {member}. Review the changes and try again.')
         target=code/member
         target.parent.mkdir(parents=True,exist_ok=True)
-        shutil.copyfile(source,target)
-        pin=host.digest(source)
-        if host.digest(target)!=pin:
+        with target.open('xb') as out:
+            out.write(raw)
+        if host.digest(target) != pin or (update_inputs is None and provenance.file_digest(ROOT/member)[0] != pin):
             raise ValueError('A workspace source changed during copying.')
         pins[str(member)]=pin
     for member, raw in notices.items():
@@ -162,7 +191,11 @@ def finish(app, expected_manifest, *, verified=None, entry_stage=None, reuse_lau
             if host.digest(target) != pin:
                 raise ValueError('The retained Finder entry changed before the edition update.')
     else:
-        _compile_launcher(ROOT/LAUNCHER_SOURCE, exe)
+        if entry_stage is None:
+            _compile_launcher(ROOT/LAUNCHER_SOURCE, exe)
+        else:
+            raw = provenance.read_bytes(ROOT/LAUNCHER_SOURCE, 128*1024)
+            _compile_snapshot(entry_stage.parent, raw, update_inputs[str(LAUNCHER_SOURCE)], exe)
         application=dict(CFBundleExecutable=exe.name,CFBundleIdentifier='org.copperpath.editors',
               CFBundleName='Copperpath Editors',CFBundleDisplayName='Copperpath Editors',CFBundlePackageType='APPL',
               CFBundleVersion='1',CFBundleShortVersionString='0.1',LSMinimumSystemVersion='11.6',
@@ -170,6 +203,8 @@ def finish(app, expected_manifest, *, verified=None, entry_stage=None, reuse_lau
               CFBundleDocumentTypes=[dict(CFBundleTypeName='KiCad design',CFBundleTypeRole='Viewer',
                                       LSHandlerRank='Alternate',CFBundleTypeExtensions=['kicad_pcb','kicad_pro','kicad_sch'])])
         info.write_bytes(plistlib.dumps(application))
+    if update_inputs is not None and _update_inputs(reuse_launcher) != update_inputs:
+        raise ValueError('Workspace source changed before signing. Review the changes and try again.')
     return _seal_entry(app, verified, entry_stage)
 
 
@@ -205,12 +240,7 @@ def _finish_launcher_only(app, proof, retained, note, source, artwork_cli=None):
     host.run(['/bin/cp','-cp',prior/'info',info])
     if host.digest(info) != note['entry']['info']['.'][-1]:
         raise ValueError('The retained Finder document associations changed.')
-    snapshot = retained/LAUNCHER_SOURCE.name
-    with snapshot.open('xb') as out:
-        out.write(source)
-    if host.digest(snapshot) != note['launcher_source_sha256']:
-        raise ValueError('The retained Finder launcher source differs from its pin.')
-    _compile_launcher(snapshot, exe)
+    _compile_snapshot(retained, source, note['launcher_source_sha256'], exe)
     if artwork_cli is not None:
         _copy_artwork_cli(app, stage/ARTWORK_CLI, artwork_cli)
     return _seal_entry(app, proof, stage)
@@ -455,6 +485,7 @@ def restore_finished(app, *, expected_manifest, expected_edition, retained):
 def update_finished(app, *, expected_manifest, expected_edition, replacements, retained, launcher_source_sha256=None,
                     artwork_cli=None):
     """Update a closed, signed edition and any requested native modules, retaining the original entry."""
+    reviewed = os.getenv('COPPERPATH_REVIEWED_SOURCES_SHA256')
     edition_only = not replacements
     source_text = None
     if launcher_source_sha256 is not None:
@@ -466,6 +497,9 @@ def update_finished(app, *, expected_manifest, expected_edition, replacements, r
     with _locked_app(app, retained, expected_manifest, expected_edition, lock_native=edition_only) as identity:
         if not replacements.keys() <= host.MODULES.keys() or os.path.lexists(retained):
             raise ValueError('Choose supported editor modules and a fresh private retention folder.')
+        inputs = _update_inputs(edition_only) if source_text is None else None
+        if reviewed is not None and (inputs is None or reviewed_sources_sha256(inputs) != reviewed):
+            raise ValueError('The checkout differs from the reviewed source set. The installation is unchanged.')
         original = _verify_entry(app, expected_manifest, expected_edition)
         if artwork_cli is not None:
             if artwork_cli[0].is_relative_to(app) or artwork_cli[0].is_relative_to(retained):
@@ -495,6 +529,10 @@ def update_finished(app, *, expected_manifest, expected_edition, replacements, r
                     modules=module_pins, entry=before, edition_only=edition_only)
         if source_text is not None:
             note['launcher_source_sha256'] = launcher_source_sha256
+        else:
+            note['update_inputs'] = inputs
+            if reviewed is not None:
+                note['reviewed_sources_sha256'] = reviewed
         _write_note(retained/'original.json', note)
         try:
             _closed(app, retained)
@@ -513,7 +551,7 @@ def update_finished(app, *, expected_manifest, expected_edition, replacements, r
                 result['launcher_source_sha256'] = launcher_source_sha256
             else:
                 result = finish(app, proof['manifest_sha256'], verified=proof, entry_stage=retained/'staging',
-                                reuse_launcher=edition_only, artwork_cli=artwork_cli)
+                                reuse_launcher=edition_only, artwork_cli=artwork_cli, update_inputs=inputs)
             _closed(app, retained)
             _verify_entry(app, proof['manifest_sha256'], result['edition_sha256'])
             _originals(app, retained, note)
