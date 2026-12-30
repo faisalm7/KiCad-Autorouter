@@ -356,6 +356,17 @@ def pcb_handoff(sheet, source, work):
     try:
         sheet_tree = indicator.fields._tree(source[sheet.name], 'saved schematic', 'kicad_sch')
         placed = indicator.sexpr.children(sheet_tree,'symbol')
+        if transfer.has_power_flags(source[sheet.name]):
+            # The general component transfer is still closed. A verified virtual
+            # flag can coexist with a selected-pad review or a sheet preview.
+            transfer.layout_parts(source[sheet.name],sheet)
+            tree = indicator.fields._tree(source[board.name], 'saved PCB', 'kicad_pcb')
+            note = transfer.link_advice(tree,sheet,source[sheet.name],confirmed_only=True)
+            target = board.name if re.fullmatch(r'[-A-Za-z0-9_ .]{1,70}', board.name) else 'the matching .kicad_pcb'
+            if note:
+                return f'Open {target} in Copperpath. ' + note
+            return ('Power flags stay on the sheet. Choose Check sheet to compare pad assignments or ask '
+                    f'about a regulator voltage. To review the board, open {target} in Copperpath.')
         instances, symbols, power = transfer.sheet_parts(source[sheet.name],sheet)
         values = {indicator.object_id(part): indicator.fields._properties(part).get('Value')
                   for part in placed}
@@ -843,7 +854,7 @@ def _pad_sheet_focus(session, board, source, checked, *, integrity_only=False, e
         return
     sheet_raw = source[sheet.name]
     packages = transfer._output_packages(sheet_raw, sheet)
-    instances, parts, _ = packages or transfer.sheet_parts(sheet_raw, sheet)
+    instances, parts, _ = packages or transfer.layout_parts(sheet_raw, sheet)
     observations = transfer.observations(netlist, staged/sheet.name, parts, instances,
                                          electrical_read=packages is not None)
     live_board = transfer.sx.parse(snapshot.decode())

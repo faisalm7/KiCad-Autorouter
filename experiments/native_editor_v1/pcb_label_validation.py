@@ -1147,7 +1147,8 @@ def checked_passive_value(job, files, document, captured, reading, cli, current,
                                  document.name, captured, candidate, cli=cli, current=current,
                                  original_project=document.parent)
     footprint = reading['pcb'].get('footprint')
-    extended = footprint not in ('Resistor_SMD:R_0603_1608Metric','Capacitor_SMD:C_0603_1608Metric')
+    paired = reading['pcb']['value'].endswith(' 1%')
+    extended = paired or footprint not in ('Resistor_SMD:R_0603_1608Metric','Capacitor_SMD:C_0603_1608Metric')
     if extended:
         from .fabrication import check_project_footprint_findings
         for role in report_roles(native):
@@ -1194,12 +1195,18 @@ def checked_passive_value(job, files, document, captured, reading, cli, current,
             raise native_action.SelectionRefusal('Compare the selected chip with the saved sheet again.')
         library, name = footprint.split(':')
         support = provenance.canonical(cli).parents[1] / 'SharedSupport'
-        # Only the selected part's fixed library resources travel with the
-        # review. No request-supplied filesystem path is accepted.
+        # A whole-board agreement check also depends on the other parts and
+        # power symbols. Carry every shipped resource used by that check.
         pins = {'template/' + k: native['shipped_tables_sha256'][k] for k in TABLES}
         for member in ('symbols/Device.kicad_sym', f'footprints/{library}.pretty/{name}.kicad_mod'):
             pins[member] = native['shipped_libraries_sha256'][member]
-        proof.update(schema='copperpath.pcb-value-preview/3', library_files_sha256=pins)
+        if paired:
+            pins.update(native['shipped_libraries_sha256'])
+            if any(path.is_relative_to(support) and pins.get(path.relative_to(support).as_posix()) != pin
+                   for path, (_, pin) in evidence_pins.items()):
+                raise native_action.SelectionRefusal('A schematic library changed between checks. Compare the pad again.')
+        proof.update(schema='copperpath.pcb-value-preview/4' if paired else 'copperpath.pcb-value-preview/3',
+                     library_files_sha256=pins)
         evidence_pins.update(indicator.handoff_library_pins(support, proof))
     current()
     return dict(value_preview=proof, value_findings=findings)

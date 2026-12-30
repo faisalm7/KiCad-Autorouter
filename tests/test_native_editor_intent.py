@@ -3041,8 +3041,9 @@ class ControlledAssistantJob(unittest.TestCase):
         (self.root/'unused-engineering-lane').touch(mode=0o600)
         changed_report = False
 
-        def source_read(folder, inputs, name, cli, current, *, source_erc, evidence_pins, inspect_pad):
+        def source_read(folder, inputs, name, cli, current, *, source_erc, evidence_pins, inspect_pad, for_layout):
             self.assertTrue(inspect_pad)
+            self.assertFalse(for_layout)  # An ordinary pin comparison stays in the inspection-only reader.
             self.assertEqual(name, self.document.name)
             current()
             folder.mkdir()

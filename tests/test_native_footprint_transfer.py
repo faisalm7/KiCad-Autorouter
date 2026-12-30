@@ -854,6 +854,28 @@ class SavedResistorValue(unittest.TestCase):
         self.assertEqual(candidate, raw.replace('(property "Value" "5K1"', '(property "Value" "4K7"').encode())
         self.assertEqual(candidate.count(b'\n'), raw.count('\n'))
 
+    def test_printed_tolerance_needs_exact_markings_and_complete_board_agreement(self):
+        from experiments.native_editor_v1.pcb_label_action import passive_value_candidate
+        self.assertTrue(transfer.one_percent_pair('5K1 1%', '4K7 1%'))
+        for new in ('4700 1%', '4K7', '4K7 2%', '4K7 1% ', '4.7k 1%', '0R 1%', '5k1 1%', '4K7 1%\n', None):
+            self.assertFalse(transfer.one_percent_pair('5K1 1%', new))
+        old = self.body.replace('"5K1"', '"5K1 1%"')
+        saved = self.raw_sheet.replace(b'"4K7"', b'"4K7 1%"')
+        observed = deepcopy(self.native)
+        observed['R1']['value'] = '4K7 1%'
+        # The test board omits two other footprints. Even a valid literal
+        # and two matching pads are insufficient for this new edit scope.
+        original, result = self.read(original=old,live=old,sheet=saved,native=observed,errors=0)
+        self.assertEqual(original, result)
+        _, proposal = self.read()
+        proposal['pcb']['value'] = '5K1 1%'
+        proposal['schematic']['value'] = '4K7 1%'
+        self.assertEqual(passive_value_candidate(old.encode(),proposal),old.replace('"5K1 1%"','"4K7 1%"').encode())
+        for new in ('4K7','4K7 5%','4K7 1% apply'):
+            proposal['schematic']['value'] = new
+            with self.assertRaises(ValueError):
+                passive_value_candidate(old.encode(),proposal)
+
     def test_selected_value_changes_one_literal_and_requires_the_original_marking(self):
         import json
         from experiments.native_editor_v1 import schematic_indicator as op

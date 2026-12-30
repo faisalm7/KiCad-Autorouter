@@ -1254,8 +1254,10 @@ def _run(job, config, document, lane, worker_python, *, stock_cli):
                     current()
                     erc = {}
                     sources = saved_inputs()
+                    flagged = transfer.has_power_flags(sources[document.with_suffix('.kicad_sch').name])
                     parts = transfer.read_parts(job/'native', sources, document.name, stock_cli, current,
-                                                source_erc=erc, evidence_pins=evidence_pins, inspect_pad=not preview_value)
+                                                source_erc=erc, evidence_pins=evidence_pins,
+                                                inspect_pad=not (preview_value or flagged), for_layout=flagged)
                     comparison = transfer.inspect_saved_pad(tree, parts, request['identity']['target'], selected['name'],
                                                             sources, document.name)
                     counts, findings = schematic.describe_erc(erc)

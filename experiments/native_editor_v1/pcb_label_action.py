@@ -347,13 +347,15 @@ def check_marking_position(job, support, board_name, captured, saved, context, c
 
 def passive_value_candidate(snapshot, reading):
     """Change the mandatory field from a checked stock-pad comparison. Preserve every other atom."""
-    from .footprint_transfer import capacitor_markings, single
+    from .footprint_transfer import capacitor_markings, one_percent_pair, single
     proof = reading.get('value_correction') or {}
     if (reading.get('schema') != 'copperpath.pad-schematic/2' or proof.get('library_id') not in ('Device:R', 'Device:C')
             or not proof.get('field_id')):
         raise native_action.SelectionRefusal('Compare a supported resistor or capacitor with two verified pads.')
     old, new = reading['pcb']['value'], reading['schematic']['value']
-    if old == new or not all(isinstance(v, str) and v.isascii() and v.replace('.', '').isalnum() for v in (old, new)):
+    annotated = proof['library_id'] == 'Device:R' and one_percent_pair(old,new)
+    if old == new or not (annotated or all(isinstance(v, str) and v.isascii() and v.replace('.', '').isalnum()
+                                           for v in (old, new))):
         raise native_action.SelectionRefusal('The part needs two distinct, literal value markings.')
 
     if proof['library_id'] == 'Device:C' and not capacitor_markings(old, new):

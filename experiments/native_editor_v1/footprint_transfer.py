@@ -77,8 +77,11 @@ def check_flagged_layout(board, raw, parts):
 def value_conflict(ref, actual, expected):
     """Show a short literal marking only. Never expand expressions or arbitrary annotations."""
     detail = ''
-    if all(isinstance(v,str) and re.fullmatch(r'[\w.+%/µΩ-]{1,24}',v) for v in (actual,expected)):
+    if all(isinstance(v,str) and re.fullmatch(r'[\w.+%/µΩ-]{1,24}(?: 1%)?',v) for v in (actual,expected)):
         detail = f' (PCB “{actual}”, schematic “{expected}”)'
+    if detail and one_percent_pair(actual, expected) and re.fullmatch(r'R[1-9][0-9]{0,5}',ref):
+        return (f'{ref} has different values{detail}. Select a pad on {ref} in PCB Editor and '
+                'compare it with the saved schematic. Check the part rating before updating.')
     return (f'{ref} has different values{detail}. Check the symbol and footprint before routing. '
             'No values have changed.')
 
@@ -599,6 +602,26 @@ CAPACITOR_BODIES = frozenset('Capacitor_SMD:C_' + name for name in CHIP_BODIES)
 RESISTOR_BODIES = frozenset('Resistor_SMD:R_' + name for name in CHIP_BODIES)
 
 
+def one_percent_pair(old, new):
+    """Preserve an exact printed tolerance. Never infer it from a nominal or a part number."""
+    from . import component_review, schematic_indicator as indicator
+    if not all(isinstance(v,str) and re.fullmatch(indicator._MARKING + r' 1%', v) for v in (old, new)):
+        return False
+    a, b = (component_review._ohms(v[:-3]) for v in (old, new))
+    return bool(a and b and a != b and len(new) <= len(old))
+
+
+def _paired_value_matches(raw, observations, reading, layouts):
+    """After replacing only this one literal, every saved and live assignment must agree."""
+    from .pcb_label_action import passive_value_candidate
+    for layout in layouts:
+        projected = passive_value_candidate(sx.dump(layout).encode(), reading)
+        bom, notes = check_flagged_layout(sx.parse(projected.decode()), raw, observations)
+        if set(bom) != set(observations) or any(notes.values()):
+            return False
+    return True
+
+
 def qualify_passive_value(reading, board, observations, source, board_name, *, sheet_model=None):
     """Extend only a stock comparison with complete evidence. Uncertainty leaves its original reading."""
     old, new = reading['pcb'], reading['schematic']
@@ -609,10 +632,11 @@ def qualify_passive_value(reading, board, observations, source, board_name, *, s
     footprint = new['footprint']
     if not isinstance(footprint, str):
         return
-    if (footprint != 'Resistor_SMD:R_0603_1608Metric'
+    annotated = one_percent_pair(old['value'], new['value'])
+    if ((annotated or footprint != 'Resistor_SMD:R_0603_1608Metric')
             and any(reading.get(key) != 0 for key in ('errors','warnings','exclusions'))):
         return
-    if footprint not in ('Resistor_SMD:R_0603_1608Metric','Capacitor_SMD:C_0603_1608Metric'):
+    if annotated or footprint not in ('Resistor_SMD:R_0603_1608Metric','Capacitor_SMD:C_0603_1608Metric'):
         disabled = reading.get('disabled_erc')
         if (not isinstance(disabled, list) or not all(isinstance(k, str) for k in disabled)
                 or {'lib_symbol_issues', 'lib_symbol_mismatch'}.intersection(disabled)):
@@ -624,7 +648,7 @@ def qualify_passive_value(reading, board, observations, source, board_name, *, s
     elif footprint in RESISTOR_BODIES:
         library = 'Device:R'
         mark = r'[0-9]{1,8}(?:[RrKkM][0-9]{0,5}|\.[0-9]{1,5}[RrKkM]?)?'
-        if not all(re.fullmatch(mark, value) for value in (old['value'],new['value'])):
+        if not annotated and not all(re.fullmatch(mark, value) for value in (old['value'],new['value'])):
             return
     else:
         return
@@ -635,7 +659,9 @@ def qualify_passive_value(reading, board, observations, source, board_name, *, s
         if reading['sheet'] != sheet.name or 'sym-lib-table' in source or 'fp-lib-table' in source:
             return
         raw = source[sheet.name]
-        models = sheet_model if sheet_model is not None else sheet_parts(raw, sheet)[1]
+        if has_power_flags(raw) and not annotated:
+            return
+        models = sheet_model if sheet_model is not None else layout_parts(raw, sheet)[1]
         model = models[reading['reference']]
         if (model['lib_id'] != library or model['alias'] or model['ids'] or set(model['units']) != {1}
                 or model['definition']['units'] != {1:{'1','2'}} or model['footprint'] != new['footprint']
@@ -673,6 +699,11 @@ def qualify_passive_value(reading, board, observations, source, board_name, *, s
             return
         witness = _passive_board_witness(board, reading, observed, library)
         if witness is not None and witness == _passive_board_witness(original, reading, observed, library):
+            if annotated:
+                proposed = dict(reading, schema='copperpath.pad-schematic/2', value_correction=witness[0])
+                if ('Effective tolerance' in props or not _paired_value_matches(
+                        raw, observations, proposed, (original, board))):
+                    return
             reading.update(schema='copperpath.pad-schematic/2', value_correction=witness[0])
     except (ValueError, KeyError, IndexError, TypeError, AttributeError, ArithmeticError):
         # This optional structural witness has no effect on a successfully authenticated pad reading.

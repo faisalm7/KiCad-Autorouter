@@ -985,16 +985,20 @@ inline bool StandardChipPackage( const std::string& footprint, bool capacitor )
     return footprint.starts_with( prefix ) && bodies.contains( footprint.substr( prefix.size() ) );
 }
 
-inline bool ExtendedChipPackage( const std::string& footprint )
+inline bool RequireValueLibraries( const std::string& footprint, const std::string& previous )
 {
-    return footprint != "Resistor_SMD:R_0603_1608Metric" && footprint != "Capacitor_SMD:C_0603_1608Metric";
+    return previous.ends_with( " 1%" ) ||
+           ( footprint != "Resistor_SMD:R_0603_1608Metric" && footprint != "Capacitor_SMD:C_0603_1608Metric" );
 }
 
 inline void VerifyValueLibraries( const std::string& footprint, const nlohmann::json& pins,
-                                  const std::function<void( const std::string&, const std::string& )>& read )
+                                  const std::function<void( const std::string&, const std::string& )>& read,
+                                  const std::string& previous = {} )
 {
+    const bool paired = previous.ends_with( " 1%" );
     if( !StandardChipPackage( footprint, footprint.starts_with( "Capacitor_SMD:" ) )
-        || !ExtendedChipPackage( footprint ) || !pins.is_object() || pins.size() != 4 )
+        || !RequireValueLibraries( footprint, previous ) || !pins.is_object()
+        || pins.size() < 4 || pins.size() > ( paired ? 258u : 4u ) )
         throw CAPTURE_REFUSAL( "Compare the selected chip with its library again." );
     const auto colon = footprint.find( ':' );
     const std::array<std::string, 4> names{
@@ -1002,6 +1006,16 @@ inline void VerifyValueLibraries( const std::string& footprint, const nlohmann::
         "footprints/" + footprint.substr( 0, colon ) + ".pretty/" + footprint.substr( colon + 1 ) + ".kicad_mod" };
     for( const auto& name : names )
         read( name, pins.at( name ).get<std::string>() );
+    if( paired )
+        for( const auto& [name, pin] : pins.items() )
+        {
+            if( std::find( names.begin(), names.end(), name ) != names.end() ) continue;
+            if( !( ( name.starts_with( "symbols/" ) && name.ends_with( ".kicad_sym" ) )
+                   || ( name.starts_with( "footprints/" ) && name.ends_with( ".kicad_mod" ) ) )
+                || name.find( ".." ) != name.npos || name.find( '\0' ) != name.npos )
+                throw CAPTURE_REFUSAL( "Recheck the original stock libraries for this board." );
+            read( name, pin.get<std::string>() );
+        }
 }
 
 struct PAD_COMPARISON_TEXT
@@ -1107,12 +1121,16 @@ inline PAD_COMPARISON_TEXT CheckedPadComparison( const PCB_CAPTURE& captured, co
         static const std::regex resistorRef( R"(R[1-9][0-9]{0,5})" ), capacitorRef( R"(C[1-9][0-9]{0,5})" );
         check( std::regex_match( pad.reference, capacitor ? capacitorRef : resistorRef )
                && StandardChipPackage( pad.footprint, capacitor ) );
-        if( capacitor || pad.footprint != "Resistor_SMD:R_0603_1608Metric" )
+        const bool annotated = !capacitor && pad.value.ends_with( " 1%" );
+        if( capacitor || RequireValueLibraries( pad.footprint, pad.value ) )
             check( result.at( "errors" ) == 0 && result.at( "warnings" ) == 0 && result.at( "exclusions" ) == 0 );
         const auto literal = [&]( const nlohmann::json& v ){
             const auto s = text( v, 32 ).ToStdString( wxConvUTF8 );
-            check( std::regex_match( s, capacitor ? capacitance : marking )
-                   && ( !capacitor || s.find_first_of( "123456789" ) != std::string::npos ) );
+            if( annotated )
+                check( TrialResistorMarking( s, true ) );
+            else
+                check( std::regex_match( s, capacitor ? capacitance : marking )
+                       && ( !capacitor || s.find_first_of( "123456789" ) != std::string::npos ) );
             return s;
         };
         PCB_VALUE_CHANGE change{ id, pad.footprintId, field, pad.reference, pad.footprint, path,
@@ -1211,7 +1229,7 @@ inline PAD_COMPARISON_TEXT CheckedPadComparison( const PCB_CAPTURE& captured, co
     {
         const auto name = text( entry, 128 );
         check( distinct.insert( name ).second );
-        if( out.valueChange && ExtendedChipPackage( out.valueChange->footprint ) )
+        if( out.valueChange && RequireValueLibraries( out.valueChange->footprint, out.valueChange->oldValue ) )
             check( name != wxS( "lib_symbol_issues" ) && name != wxS( "lib_symbol_mismatch" ) );
         if( !names.empty() ) names += wxS( ", " );
         names += name;
@@ -3346,8 +3364,9 @@ private:
     void ReadbackReply( const wxString& heading, const wxString& body, bool canSave )
     {
         const bool circuit = m_beforeApply && m_beforeApply->CanCopySheet( m_afterApply );
-        const bool supply = circuit && m_beforeApply->appliedValue
-                            && SupplyBandQuestion( m_beforeApply->appliedValue->rangeQuestion );
+        const bool unpairedSupply = circuit && m_beforeApply->appliedValue
+                            && SupplyBandQuestion( m_beforeApply->appliedValue->rangeQuestion )
+                            && !m_beforeApply->appliedValue->PairedSupply();
         const bool hasCopy = circuit ? bool( m_circuitSave ) : bool( m_save );
         wxString details = m_appliedDetails;
         if( !m_savedProject.empty() )
@@ -3364,7 +3383,7 @@ private:
                         ? CONVERSATION_VIEW::WORKING_COPY : CONVERSATION_VIEW::SAVE ) : 0 )
                 | ( canSave && m_afterPlacement == m_appliedTurn ? CONVERSATION_VIEW::ROUTE_PLACED : 0 )
                 | ( canSave && !m_savedFolderIdentity.empty() ? CONVERSATION_VIEW::SHOW_COPY : 0 )
-                | ( canSave && circuit && !supply && !m_savedFolderIdentity.empty() && !m_savedHandoffRequested ? CONVERSATION_VIEW::CONTINUE_PCB : 0 )
+                | ( canSave && circuit && !unpairedSupply && !m_savedFolderIdentity.empty() && !m_savedHandoffRequested ? CONVERSATION_VIEW::CONTINUE_PCB : 0 )
                 | ( !hasCopy && IsSchematic() ? CONVERSATION_VIEW::REVEAL : 0 ) );
     }
 
@@ -3435,7 +3454,7 @@ private:
                                                  wxString::FromUTF8( shortLocation.string() ) );
             if( applied.appliedValue && applied.appliedValue->PairedSupply() )
                 m_appliedMessage += wxString::FromUTF8( "\nThe PCB still shows " + applied.appliedValue->reference
-                    + " at " + applied.appliedValue->previous + ". Review its value in PCB Editor before making new parts or fabrication files." );
+                    + " at " + applied.appliedValue->previous + ". Continue to PCB and select one of its pads to review the value before making files." );
             else if( applied.appliedValue && !applied.appliedValue->pairedBoardHash.empty() )
                 m_appliedMessage += wxS( "\nThe new schematic and original PCB are in this copy. Continue to PCB and compare pad 1 of " )
                                     + wxString::FromUTF8( applied.appliedValue->reference ) + wxS( "." );
@@ -3463,7 +3482,8 @@ private:
     void ContinueSavedProject()
     {
         if( !m_beforeApply || m_savedProject.empty() || m_savedHandoffRequested || !VerifyCurrentBoard() ) return;
-        if( m_beforeApply->appliedValue && SupplyBandQuestion( m_beforeApply->appliedValue->rangeQuestion ) ) return;
+        if( m_beforeApply->appliedValue && SupplyBandQuestion( m_beforeApply->appliedValue->rangeQuestion )
+            && !m_beforeApply->appliedValue->PairedSupply() ) return;
         try
         {
             if( m_savedFolderIdentity.empty() || SavedFolderIdentity( m_savedProject, *m_beforeApply ) != m_savedFolderIdentity )
@@ -3488,7 +3508,10 @@ private:
                     throw CAPTURE_REFUSAL( "A saved design file differs from the verified output. Save a fresh project copy." );
                 files[name] = expected;
             }
-            if( m_beforeApply->appliedValue && m_beforeApply->CanCopySheet( m_afterApply ) )
+            // A supply revision carries only the saved file pins and conversation.
+            // Never turn it into a gain brief or authority to change the board.
+            if( m_beforeApply->appliedValue && !m_beforeApply->appliedValue->PairedSupply()
+                && m_beforeApply->CanCopySheet( m_afterApply ) )
             {
                 const auto& value = *m_beforeApply->appliedValue;
                 if( !value.rangeQuestion.empty() )
@@ -6171,9 +6194,10 @@ private:
         ValueInputs( m_valueSourceJob, source, change, m_padReading->identity, PCB_PAD_COMPARISON );
         ValueInputs( job, result, change, m_padReading->identity, PCB_VALUE_REVIEW );
         const auto& proof = result.at( "value_preview" );
-        const bool extended = ExtendedChipPackage( change.footprint );
+        const bool extended = RequireValueLibraries( change.footprint, change.oldValue );
         if( !proof.is_object() || proof.size() != ( extended ? 8u : 7u )
-            || proof.at( "schema" ) != ( extended ? "copperpath.pcb-value-preview/3" : "copperpath.pcb-value-preview/2" )
+            || proof.at( "schema" ) != ( change.oldValue.ends_with( " 1%" ) ? "copperpath.pcb-value-preview/4" :
+                                          extended ? "copperpath.pcb-value-preview/3" : "copperpath.pcb-value-preview/2" )
             || !proof.at( "verify_physical_partition" ).is_boolean()
             || proof.at( "source_sha256" ) != change.sourceHash || proof.at( "candidate_sha256" ) == change.sourceHash )
             throw CAPTURE_REFUSAL( "The checked PCB value preview is incomplete." );
@@ -6187,10 +6211,13 @@ private:
                 || self != contents / "Applications/pcbnew.app/Contents/MacOS/pcbnew" || fs::canonical( self ) != self )
                 throw CAPTURE_REFUSAL( "Review the part in the installed PCB Editor." );
             const auto stock = contents / "Resources/Validation/KiCad.app/Contents/SharedSupport";
+            size_t remaining = 96 * 1024 * 1024;
             VerifyValueLibraries( change.footprint, proof.at( "library_files_sha256" ),
                     [&]( const std::string& name, const std::string& pin ){
-                        ValueFile( stock / name, pin, name.starts_with( "symbols/" ) ? STOCK_LIBRARY_BYTES : 128 * 1024, HASH_INPUT::STOCK_LIBRARY );
-                    } );
+                        const size_t limit = name.starts_with( "symbols/" ) ? STOCK_LIBRARY_BYTES : 128 * 1024;
+                        remaining -= ValueFile( stock / name, pin, std::min( remaining, limit ),
+                                                HASH_INPUT::STOCK_LIBRARY ).size();
+                    }, change.oldValue );
         }
         const auto native = job / "value-review" / "native";
         const auto board = std::filesystem::path( m_padReading->identity.at( "document" ).get<std::string>() ).filename();
@@ -7402,6 +7429,7 @@ private:
                               + wxS( " body and repeat this comparison." );
             }
             const auto title = choosing ? wxS( "Compare part values · open sheet" )
+                    : supply ? wxS( "Output voltage · open sheet" )
                     : sizing ? wxS( "Cutoff estimate · open sheet" )
                     : m_sheetQuestion.starts_with( "Check sheet dc power " ) ? wxS( "DC power · open sheet" )
                     : connector ? wxS( "Pin assignments · open sheet" )

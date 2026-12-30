@@ -789,6 +789,55 @@ static void CheckPadComparison()
                                                { "net", "/RETURN" } } } ) } };
         const auto comparison = CheckedPadComparison( selection, capacitor );
         assert( comparison.valueChange && comparison.valueChange->newValue == "47nF" );
+        {
+            auto measured = live;
+            auto resistor = capacitor;
+            const std::string body = "Resistor_SMD:R_0603_1608Metric";
+            measured.selectedPad->footprint = body;
+            measured.selectedPad->value = "12k 1%";
+            resistor["reference"] = "R1";
+            resistor["pcb"]["footprint"] = resistor["schematic"]["footprint"] = body;
+            resistor["pcb"]["value"] = "12k 1%";
+            resistor["schematic"]["value"] = "10k 1%";
+            resistor["value_correction"]["library_id"] = "Device:R";
+            const auto proposal = CheckedPadComparison( measured, resistor );
+            assert( proposal.valueChange && proposal.valueChange->newValue == "10k 1%" );
+            assert( RequireValueLibraries( body, proposal.valueChange->oldValue ) );
+            assert( !RequireValueLibraries( body, "12k" ) );
+            json files = json::object();
+            for( const auto* file : { "template/fp-lib-table", "template/sym-lib-table", "symbols/Device.kicad_sym",
+                                     "footprints/Resistor_SMD.pretty/R_0603_1608Metric.kicad_mod",
+                                     "symbols/power.kicad_sym", "symbols/Regulator_Switching.kicad_sym" } )
+                files[file] = Sha256Hex( file );
+            size_t verified = 0;
+            auto verify = [&]( const std::string& file, const std::string& digest ){
+                if( digest != Sha256Hex( file ) ) throw std::runtime_error( "changed resource" );
+                ++verified;
+            };
+            VerifyValueLibraries( body, files, verify, "12k 1%" );
+            assert( verified == files.size() );
+            for( const auto* key : { "symbols/power.kicad_sym", "symbols/Regulator_Switching.kicad_sym",
+                                     "symbols/../outside.kicad_sym" } )
+            {
+                auto tampered = files;
+                tampered[key] = files.contains( key ) ? "changed" : Sha256Hex( key );
+                bool held = false;
+                try { VerifyValueLibraries( body, tampered, verify, "12k 1%" ); }
+                catch( const std::exception& ) { held = true; }
+                assert( held );
+            }
+            for( const auto& replacement : { "10k", "10k 5%", "10k1%", "0R 1%", "100k 1%" } )
+            {
+                auto bad = resistor;
+                bad["schematic"]["value"] = replacement;
+                assert( rejected( measured, bad ) );
+            }
+            auto disabled = resistor;
+            disabled["disabled_erc"] = json::array( { "lib_symbol_mismatch" } );
+            assert( rejected( measured, disabled ) );
+            resistor["warnings"] = 1;
+            assert( rejected( measured, resistor ) );
+        }
         for( const std::string body : { "0402_1005Metric", "0805_2012Metric", "1206_3216Metric",
                                         "0805_1608Metric", "0805_2012Metric_Pad1.15x1.40mm_HandSolder" } )
         {
