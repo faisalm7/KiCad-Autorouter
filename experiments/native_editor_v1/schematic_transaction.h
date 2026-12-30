@@ -10,6 +10,7 @@
 #include <fcntl.h>
 #include <filesystem>
 #include <memory>
+#include <set>
 #include <string_view>
 #include <sys/stat.h>
 #include <type_traits>
@@ -66,7 +67,8 @@ inline std::optional<int> RequestedOffset( std::string_view aRequest )
 class CAPTURE_CHECKS
 {
 public:
-    explicit CAPTURE_CHECKS( const char* aMessage ) : m_message( aMessage )
+    explicit CAPTURE_CHECKS( const char* aMessage, bool aInspectRules = false ) :
+            m_message( aMessage ), m_inspectRules( aInspectRules )
     {
         wxString writes, readback;
         m_trace = wxGetEnv( wxS( "COPPERPATH_NATIVE_PROOF_WRITES" ), &writes ) && writes == wxS( "1" )
@@ -79,6 +81,17 @@ public:
         if( m_trace )
             std::fprintf( stderr, "Copperpath schematic capture refused [%s] expected=%s observed=%s\n",
                           aKey.c_str(), aExpected.c_str(), aObserved.c_str() );
+        if( m_inspectRules )
+        {
+            if( aKey == "nets.patterns" )
+                throw CAPTURE_REFUSAL( "This project uses net class patterns. Trace its connections with KiCad’s Highlight Net." );
+            if( aKey.starts_with( "nets." ) || aKey == "baseline.net_settings" )
+                throw CAPTURE_REFUSAL( "The open net classes could not be verified. Check Net Classes in Schematic Setup and reopen the saved project." );
+            if( aKey.starts_with( "erc." ) || aKey == "baseline.erc" )
+                throw CAPTURE_REFUSAL( "The open electrical rules could not be verified. Check Schematic Setup and run KiCad’s Electrical Rules Checker." );
+            if( aKey.starts_with( "legacy." ) || aKey.starts_with( "project.root" ) || aKey == "baseline.root_count" )
+                throw CAPTURE_REFUSAL( "This sheet could not be matched to the saved root. Open a single-sheet project with its matching project file." );
+        }
         throw CAPTURE_REFUSAL( m_message );
     }
 
@@ -108,6 +121,7 @@ public:
 
 private:
     const char* m_message;
+    bool m_inspectRules;
     bool m_trace;
 };
 
@@ -350,7 +364,8 @@ inline void CheckRules( const SCHEMATIC& aSchematic, const nlohmann::json& aSave
                         const std::string& aRootUuid = SHEET_ID, bool* aInspectionOnly = nullptr )
 {
     const CAPTURE_CHECKS check( aInspectionOnly ? "Copperpath could not match this project's saved settings to the open sheet. Use KiCad’s Highlight Net to trace the pins directly."
-                                                : "The open schematic settings could not be matched to the saved project. Check its settings before proposing a change." );
+                                                : "The open schematic settings could not be matched to the saved project. Check its settings before proposing a change.",
+                                aInspectionOnly != nullptr );
     PROJECT_FILE expected( wxS( "owned-placement-ordinary.kicad_pro" ) );
     expected.SetReadOnly( true );
     for( const auto& [key, value] : aSaved.items() )
@@ -449,35 +464,73 @@ inline void CheckRules( const SCHEMATIC& aSchematic, const nlohmann::json& aSave
     const auto& storedNets = expected.m_NetSettings;
     check.Equal( "classes.by_sheet", storedClasses->GetEnableSheetComponentClasses(), classes->GetEnableSheetComponentClasses() );
     check.Equal( "classes.assignments", storedClasses->GetComponentClassAssignments(), classes->GetComponentClassAssignments() );
-    // The immutable fixture has no named classes or patterns. Compare counts without
-    // comparing unrelated native pointers from separately owned settings objects.
-    check.Require( storedNets->GetNetclasses().empty() && storedNets->GetNetclassPatternAssignments().empty(),
-                   "baseline.additional_netclasses" );
-    check.Equal( "nets.named_classes", storedNets->GetNetclasses().size(), nets->GetNetclasses().size() );
-    check.Equal( "nets.patterns", storedNets->GetNetclassPatternAssignments().size(), nets->GetNetclassPatternAssignments().size() );
+    const auto& named = storedNets->GetNetclasses();
+    const auto& current = nets->GetNetclasses();
+    check.Require( storedNets->GetNetclassPatternAssignments().empty()
+                   && nets->GetNetclassPatternAssignments().empty(), "nets.patterns" );
+    check.Equal( "nets.named_classes", named.size(), current.size() );
     check.Equal( "nets.label_assignments", storedNets->GetNetclassLabelAssignments(), nets->GetNetclassLabelAssignments() );
     check.Equal( "nets.color_assignments", storedNets->GetNetColorAssignments(), nets->GetNetColorAssignments() );
-    const auto base = storedNets->GetDefaultNetclass();
-    const auto live = nets->GetDefaultNetclass();
-    check.Require( base && live, "nets.default_available" );
-    check.Equal( "nets.name", base->GetName(), live->GetName() );
-    check.Equal( "nets.priority", base->GetPriority(), live->GetPriority() );
-    check.Equal( "nets.description", base->GetDescription(), live->GetDescription() );
-    check.Equal( "nets.tuning_profile", base->GetTuningProfile(), live->GetTuningProfile() );
-    check.Equal( "nets.clearance", base->GetClearanceOpt(), live->GetClearanceOpt() );
-    check.Equal( "nets.track_width", base->GetTrackWidthOpt(), live->GetTrackWidthOpt() );
-    check.Equal( "nets.via_size", base->GetViaDiameterOpt(), live->GetViaDiameterOpt() );
-    check.Equal( "nets.via_drill", base->GetViaDrillOpt(), live->GetViaDrillOpt() );
-    check.Equal( "nets.microvia_size", base->GetuViaDiameterOpt(), live->GetuViaDiameterOpt() );
-    check.Equal( "nets.microvia_drill", base->GetuViaDrillOpt(), live->GetuViaDrillOpt() );
-    check.Equal( "nets.diff_pair_width", base->GetDiffPairWidthOpt(), live->GetDiffPairWidthOpt() );
-    check.Equal( "nets.diff_pair_gap", base->GetDiffPairGapOpt(), live->GetDiffPairGapOpt() );
-    check.Equal( "nets.diff_pair_via_gap", base->GetDiffPairViaGapOpt(), live->GetDiffPairViaGapOpt() );
-    check.Equal( "nets.wire_width", base->GetWireWidthOpt(), live->GetWireWidthOpt() );
-    check.Equal( "nets.bus_width", base->GetBusWidthOpt(), live->GetBusWidthOpt() );
-    check.Equal( "nets.line_style", base->GetLineStyleOpt(), live->GetLineStyleOpt() );
-    check.Equal( "nets.pcb_color", base->GetPcbColor( true ), live->GetPcbColor( true ) );
-    check.Equal( "nets.schematic_color", base->GetSchematicColor( true ), live->GetSchematicColor( true ) );
+
+    // The native equality operator compares constituent pointers. Compare the explicit
+    // class definitions instead, independently loaded from the authenticated project.
+    auto compareClass = [&check]( const auto& base, const auto& live )
+    {
+        check.Require( base && live, "nets.available" );
+        check.Equal( "nets.default", base->IsDefault(), live->IsDefault() );
+        check.Equal( "nets.name", base->GetName(), live->GetName() );
+        check.Equal( "nets.priority", base->GetPriority(), live->GetPriority() );
+        check.Equal( "nets.description", base->GetDescription(), live->GetDescription() );
+        check.Equal( "nets.tuning_profile", base->GetTuningProfile(), live->GetTuningProfile() );
+        check.Equal( "nets.clearance", base->GetClearanceOpt(), live->GetClearanceOpt() );
+        check.Equal( "nets.track_width", base->GetTrackWidthOpt(), live->GetTrackWidthOpt() );
+        check.Equal( "nets.via_size", base->GetViaDiameterOpt(), live->GetViaDiameterOpt() );
+        check.Equal( "nets.via_drill", base->GetViaDrillOpt(), live->GetViaDrillOpt() );
+        check.Equal( "nets.microvia_size", base->GetuViaDiameterOpt(), live->GetuViaDiameterOpt() );
+        check.Equal( "nets.microvia_drill", base->GetuViaDrillOpt(), live->GetuViaDrillOpt() );
+        check.Equal( "nets.diff_pair_width", base->GetDiffPairWidthOpt(), live->GetDiffPairWidthOpt() );
+        check.Equal( "nets.diff_pair_gap", base->GetDiffPairGapOpt(), live->GetDiffPairGapOpt() );
+        check.Equal( "nets.diff_pair_via_gap", base->GetDiffPairViaGapOpt(), live->GetDiffPairViaGapOpt() );
+        check.Equal( "nets.wire_width", base->GetWireWidthOpt(), live->GetWireWidthOpt() );
+        check.Equal( "nets.bus_width", base->GetBusWidthOpt(), live->GetBusWidthOpt() );
+        check.Equal( "nets.line_style", base->GetLineStyleOpt(), live->GetLineStyleOpt() );
+        check.Equal( "nets.pcb_color", base->GetPcbColor( true ), live->GetPcbColor( true ) );
+        check.Equal( "nets.schematic_color", base->GetSchematicColor( true ), live->GetSchematicColor( true ) );
+    };
+
+    const auto& defaults = storedNets->GetDefaultNetclass();
+    compareClass( defaults, nets->GetDefaultNetclass() );
+    if( named.empty() )
+        return;
+
+    // Never use the extended match to grant edit authority. KiCad indexes classes by
+    // name and replaces earlier definitions. Account for each raw entry exactly once.
+    check.Require( aInspectionOnly && aSaved.contains( "net_settings" )
+                   && aSaved.at( "net_settings" ).contains( "classes" ), "nets.inspection_only" );
+    *aInspectionOnly = true;
+    const auto& definitions = aSaved.at( "net_settings" ).at( "classes" );
+    check.Require( definitions.is_array() && definitions.size() == named.size() + 1, "nets.definitions" );
+    std::set<std::string> names;
+    for( const auto& entry : definitions )
+        check.Require( entry.contains( "name" ) && entry.at( "name" ).is_string()
+                       && names.insert( entry.at( "name" ).get<std::string>() ).second, "nets.unique" );
+
+    auto explicitClass = []( const auto& cls )
+    {
+        return cls && cls->GetConstituentOwners().empty() && cls->GetConstituentNetclasses().size() == 1
+               && cls->GetConstituentNetclasses().front() == cls.get();
+    };
+    check.Require( defaults->IsDefault() && explicitClass( defaults ) && explicitClass( nets->GetDefaultNetclass() )
+                   && names.erase( defaults->GetName().ToStdString( wxConvUTF8 ) ), "nets.default_identity" );
+    for( const auto& [name, base] : named )
+    {
+        const auto found = current.find( name );
+        check.Require( !name.empty() && names.erase( name.ToStdString( wxConvUTF8 ) )
+                       && explicitClass( base ) && !base->IsDefault() && base->GetName() == name
+                       && found != current.end() && explicitClass( found->second ), "nets.identity" );
+        compareClass( base, found->second );
+    }
+    check.Require( names.empty(), "nets.coverage" );
 }
 
 inline std::optional<std::string> SheetBytes( const SCHEMATIC& aSchematic, const ROOT& aRoot )
