@@ -940,6 +940,53 @@ def snapshot_supply(sheets, staged, raw, baseline, tree, net, target, subject, o
     return summary, rows
 
 
+def _unlinked_differences(ref, part, declared, fields, numbers, expected, assigned, index):
+    """Compare literal records under one reference, never assign an owner to a pad."""
+    def text(value):
+        if not value:
+            return '(empty)'
+        return value if len(value)<=128 and value.isprintable() and '${' not in value else '(inspect in KiCad)'
+
+    rows = []
+    for key,label in (('value','Value'),('package','Footprint')):
+        if fields[key] != declared[key]:
+            rows.append(f'{ref} · {label} on PCB · {text(fields[key])}\n'
+                        f'On schematic · {text(declared[key])}')
+    # Prioritize conflicting labels on repeated lands and on assigned pads.
+    # A terminal may be absent from the export. That is different from a
+    # declared pin with a different net name, or a no-connect marker.
+    choices = []
+    pins = set(part['pins'])
+    marked = set(index.get('export_no_connect',{}).get(ref,()))
+    for pin in pins & numbers:
+        key = ref,pin
+        lands = assigned.get(key,())
+        labels = Counter(row[2] for row in lands)
+        sheet = expected.get(key)
+        if not lands or not sheet or set(labels)=={sheet}:
+            continue
+        choices.append((len(labels)==1, not any(labels), pin not in marked, -len(lands), pin, sheet, labels))
+    differences = []
+    for _,_,_,_,pin,sheet,labels in sorted(choices)[:5]:
+        def group(label):
+            n = labels[label]
+            return f'{n} PCB pad' + ('s' if n>1 else '') + (' on '+text(label) if label else ' unassigned')
+        land = ', '.join(group(name) for name in sorted(labels)[:3])
+        if len(labels)>3:
+            land += f' and {len(labels)-3} other labels'
+        count = len(index['nets'][sheet])
+        members = 'one pin' if count==1 else f'{count} pins'
+        mark = ' KiCad export marks this pin no-connect.' if pin in marked else ''
+        differences.append(f'{ref}.{text(pin)} · {land}.{mark} Sheet label · {text(sheet)} ({members} in export).')
+    if len(choices)>5:
+        differences.append(f'Check {len(choices)-5} more label differences on {ref} in KiCad.')
+    for absent,side in ((numbers-pins,'PCB'),(pins-numbers,'schematic')):
+        if absent:
+            shown = ', '.join(text(num) for num in sorted(absent)[:6])
+            rows.append(f'{ref} · {side} only · {shown}' + (' …' if len(absent)>6 else ''))
+    return differences + rows
+
+
 def _unlinked_labels(index, trees, pages, tree, baseline, missing):
     """Inspection leads only. Do not create, repair or return a footprint identity."""
     from . import pcb_route_worker as route
@@ -964,6 +1011,8 @@ def _unlinked_labels(index, trees, pages, tree, baseline, missing):
             suspect.add(expected.get(pin))
             suspect.update(live.get(pin, ()))
     groups = defaultdict(list)
+    examples = []
+    shown = 0
     agreed = 0
     for ref in missing:
         fp = current[ref]
@@ -973,7 +1022,9 @@ def _unlinked_labels(index, trees, pages, tree, baseline, missing):
         if (not fields or fields!=_assembly_fields(saved[ref])
                 or _uncertain_fit(fp)!=_uncertain_fit(saved[ref])):
             raise ValueError
-        if not part or not declared or declared.get('fit_review') or _uncertain_fit(fp):
+        comparable = (part and declared and not declared.get('fit_review') and not _uncertain_fit(fp)
+                      and declared['path']==part['path'] and declared['package']==part['footprint'])
+        if not comparable:
             reason = 'Check reference and assembly variant'
         elif fields['flags'] or declared['flags']:
             reason = 'Check population or output exclusions'
@@ -990,6 +1041,12 @@ def _unlinked_labels(index, trees, pages, tree, baseline, missing):
             reason = 'Compare by hand on '+part['sheet']
             agreed += 1
         groups[reason].append(ref)
+        if shown<3 and ref in actual and comparable and not fields['flags'] and not declared['flags']:
+            differences = _unlinked_differences(ref, part, declared, fields, actual[ref][1],
+                                                 expected, assigned, index)
+            if differences:
+                examples.extend(differences)
+                shown += 1
     rows = [f'{agreed} of {len(missing)} share reference, value, package, numbered pads and named pin groups. '
             'No schematic identity verified.']
     for reason,refs in sorted(groups.items())[:12]:
@@ -997,7 +1054,11 @@ def _unlinked_labels(index, trees, pages, tree, baseline, missing):
         rows.append(f'{reason} · {len(refs)} · '+', '.join(sorted(refs)[:6])+more)
     if len(groups)>12:
         rows.append('More groups omitted. Inspect all sheets in KiCad.')
-    return rows
+    if examples:
+        rows.extend(examples)
+        rows.append('Examples from up to three references. A name alone cannot establish a connection, no-connect '
+                    'mark or intended wiring. Confirm the symbol, footprint and pin numbers before updating.')
+    return rows, examples
 
 
 def sheet_review(sources, root_name, tree, baseline, *, index=None):
@@ -1110,9 +1171,11 @@ def sheet_review(sources, root_name, tree, baseline, *, index=None):
     if shared:
         details.append(f'{len(shared)} with multiple project entries · {describe(shared)}. '
                        'Only the current instance path was compared. Some part calculations require a single project entry.')
+    examples = []
     if missing:
         try:
-            details.extend(_unlinked_labels(index, trees, pages, tree, baseline, missing))
+            labels, examples = _unlinked_labels(index, trees, pages, tree, baseline, missing)
+            details.extend(labels)
         except (ValueError, LookupError, TypeError, AttributeError, RecursionError):
             details.append('Label comparison unavailable. Reopen the complete saved project and check pad assignments.')
         details.append('Before synchronizing, save a copy. Compare parts and their pins in both editors. '
@@ -1135,7 +1198,12 @@ def sheet_review(sources, root_name, tree, baseline, *, index=None):
         count = len(missing)
         issue = (f'{count} footprints have no schematic path' if count>1 else f'{missing[0]} has no schematic path')
         details.insert(0, issue+(' · '+describe(missing) if count>1 else '.'))
-        headline = issue+'. Check links before updating the PCB.' + (' '+headline if members else '')
+        if examples:
+            headline = (issue+'. Compared by reference only.\n'+examples[0]
+                        +'\nCheck the part and pad assignments before updating the PCB.'
+                        + (' '+headline if affected else ''))
+        else:
+            headline = issue+'. Check links before updating the PCB.' + (' '+headline if members else '')
     if unresolved:
         count = len(unresolved)
         headline += f' {count} ' + ('link' if count==1 else 'links') + ' unchecked.'
@@ -1574,6 +1642,7 @@ def _index(staged, raw, closure, *, drawing=False, setting=None, drawing_contact
                                footprint=None if unassigned else single(comp, 'footprint'), pins=sorted(set(pins)))
 
     nets, seen = {}, set()
+    no_connect = defaultdict(list)
     for net in sx.children(sx.one(doc, 'nets'), 'net'):
         label = single(net, 'name')
         if not label or label in nets or not label.isprintable() or len(label) > 200:
@@ -1585,6 +1654,10 @@ def _index(staged, raw, closure, *, drawing=False, setting=None, drawing_contact
                 raise ValueError(UNAVAILABLE)
             seen.add((ref, pin))
             terminals.append([ref, pin])
+            # Keep the export's explicit electrical flag, never infer it
+            # from a generated name, one-pin group or missing PCB label.
+            if snapshot and sx.one(node,'pintype') and single(node,'pintype').endswith('+no_connect'):
+                no_connect[ref].append(pin)
             if export_pins is not None:
                 export_pins[ref,pin] = (single(node, 'pinfunction') if sx.one(node,'pinfunction') else '',
                                         single(node,'pintype'))
@@ -1721,6 +1794,8 @@ def _index(staged, raw, closure, *, drawing=False, setting=None, drawing_contact
                 root_paths=root_paths, dividers=dividers, two_pin=two_pin,
                 feedback=feedback, rails=dict(rails), assembly=assembly, capacitors=capacitors,
                 project_issues=project_issues, type_c=type_c, regulators=regulators, limited=sorted(limited))
+    if no_connect:
+        index['export_no_connect'] = dict(no_connect)
     if drawing and root_paths:
         from .wire_review import _verified_roles
         from .component_review import usb_sections
@@ -3139,7 +3214,7 @@ def _partitions(expected, live, *, issues=None, marked=(), marked_rows=None, joi
             if split:
                 rows.append(f'Schematic {name} splits on the PCB · {example(first)} and {example(other)}.')
             else:
-                rows.append(f'PCB {name} joins distinct schematic nets · {example(first)} and {example(other)}.')
+                rows.append(f'PCB {name} joins labels from distinct schematic nets · {example(first)} and {example(other)}.')
                 if joined is not None and first not in marked and other not in marked:
                     joined.append((name, parts[first]))
             if issues is not None:

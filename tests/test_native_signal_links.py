@@ -874,6 +874,27 @@ class SignalLinks(unittest.TestCase):
         self.assertIn('No pin match confirmed',links.compare(index,tree,tree,'BUS')[0])
         self.assertIn('1 of 3 share reference',str(read(raw.replace('net "BUS"','net "new"',1))))
         self.assertIn('Check package or value',str(read(raw.replace('"Demo"','"other"',1))))
+        # A different footprint and several lands on a single pin should
+        # surface a useful discrepancy, never substitute for a missing path.
+        repeated = raw.replace('(pad "1"', f'(pad "1"(net "BUS")(uuid "{uid(801)}"))(pad "1"',1)
+        repeated = repeated.replace('"Demo:Land"', '"Land"',1).replace('"Demo"','"other"',1)
+        index['nets']['BUS'].remove(['U1','1'])
+        index['nets']['unconnected-label'] = [['U1','1']]
+        summary,detail=read(repeated)
+        self.assertIn('U1.1 · 2 PCB pads on BUS',summary)
+        self.assertIn('unconnected-label (one pin in export)',summary)
+        self.assertNotIn('marks this pin no-connect',summary)
+        self.assertIn('Value on PCB · other\nOn schematic · Demo','\n'.join(detail))
+        self.assertIn('Footprint on PCB · Land\nOn schematic · Demo:Land','\n'.join(detail))
+        index['export_no_connect']={'U1':['1']}
+        self.assertIn('marks this pin no-connect',read(repeated)[0])
+        self.assertIn('No schematic identity verified',str(read(repeated)))
+        self.assertIn('1 PCB pad on BUS, 1 PCB pad on N',read(repeated.replace('net "BUS"','net "N"',1))[0])
+        self.assertNotIn('2 PCB pads',str(read(repeated,tree)))
+        self.assertNotIn('2 PCB pads',str(read(repeated.replace('(pad','(attr dnp)(pad',1))))
+        self.assertNotIn('2 PCB pads',str(read(repeated.replace(uid(801),uid(201)))))
+        del index['export_no_connect'],index['nets']['unconnected-label']
+        index['nets']['BUS'].append(['U1','1'])
         self.assertIn('2 of 3 share reference',str(read(raw.replace('(pad','(attr dnp)(pad',1))))
         for changed in (raw.replace('"Demo"','"other"',1),raw.replace('net "BUS"','net "N"',1),
                         raw.replace('(pad','(net_tie_pad_groups "1,2")(pad',1),
