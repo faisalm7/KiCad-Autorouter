@@ -345,6 +345,57 @@ def _handoff_terminals(tree, symbols, source, sheet):
     return schematic_hierarchy._board(tree, symbols, four_layer_addition=four, check_locator=check_locator)
 
 
+def _flagged_handoff(sheet, source, work):
+    """Allow navigation only. A virtual power flag cannot satisfy a terminal."""
+    from experiments.native_editor_v1 import fabrication
+    from autorouter import schematic_classes
+
+    board = sheet.with_suffix('.kicad_pcb')
+    raw = source[sheet.name]
+    target = board.name if re.fullmatch(r'[-A-Za-z0-9_ .]{1,70}', board.name) else 'the matching .kicad_pcb'
+    reason = 'Check that every power flag is excluded from both PCB and BOM. Assign each physical part a footprint.'
+    try:
+        _, physical, _ = transfer.layout_parts(raw, sheet)
+        reason = 'Check the footprint links and pad numbers in KiCad.'
+        tree = schematic_classes._tree(source[board.name], 'saved PCB', 'kicad_pcb')
+        if note := transfer.link_advice(tree, sheet, raw, confirmed_only=True):
+            return f'Open {target} in Copperpath. ' + note
+        assignments, terminals, extra = _handoff_terminals(tree, physical, source, sheet)
+        if extra:
+            return 'Review the extra PCB pads and their assignments before switching.'
+        reason = 'Choose Check sheet to review connections and electrical findings before switching.'
+        cli = CONTENTS/'Resources/Validation/KiCad.app/Contents/MacOS/kicad-cli'
+        pins, erc = {}, {}
+        def current():
+            return worker.schematic_files(sheet) == source and all(
+                provenance.file_digest(path, limit)[0] == expected for path, (limit, expected) in pins.items())
+        parts = transfer.read_parts(work, source, board.name, cli, current, source_erc=erc,
+                                    evidence_pins=pins, for_layout=True)
+        if fabrication.ambiguous_power_names(erc):
+            return 'Resolve the ambiguous power net names in KiCad before comparing this board.'
+        reason = 'Choose Check sheet to review footprint links, values and pad assignments.'
+        for ref, part in parts.items():
+            for pin, pad in part['pads'].items():
+                if (ref, pin) not in assignments.get(pad['net'], ()):
+                    if re.fullmatch(r'[A-Za-z]{1,12}[0-9]{1,8}', ref) and re.fullmatch(r'[0-9]{1,9}', pin):
+                        return f'PCB handoff paused. Check the net on {ref} pad {pin} against the schematic.'
+                    return 'PCB handoff paused. ' + reason
+        inventory, _ = transfer.check_flagged_layout(tree, raw, parts)
+        if (inventory.keys() != parts.keys() or parts.keys() != physical.keys()
+                or terminals != {(ref, pad) for ref, part in parts.items() for pad in part['pads']}):
+            return 'Check the assembly settings, physical parts and pad numbers before switching.'
+        if not pins or not current():
+            return 'The project or its checks changed. Reopen the saved schematic before switching.'
+        return 'available'
+    except transfer.PinLabelConflict as error:
+        if re.fullmatch(r'[A-Za-z]{1,12}[0-9]{1,8}', error.reference) and re.fullmatch(r'[0-9]{1,9}', error.pad):
+            return f'PCB handoff paused. The pin label on {error.reference} pad {error.pad} differs from the schematic.'
+        return 'PCB handoff paused. Check the saved pad labels against the schematic.'
+    except (ValueError, KeyError, TypeError, IndexError, OSError, subprocess.SubprocessError):
+        # Never fall through to a transfer, repair or addition on a failed flag check.
+        return 'PCB handoff paused. ' + reason + f' To inspect the board separately, open {target} in Copperpath.'
+
+
 def pcb_handoff(sheet, source, work):
     """Check saved symbol instances, footprint and pad identities, and the actual schematic connections."""
     from experiments.native_editor_v1 import schematic_indicator as indicator
@@ -357,16 +408,7 @@ def pcb_handoff(sheet, source, work):
         sheet_tree = indicator.fields._tree(source[sheet.name], 'saved schematic', 'kicad_sch')
         placed = indicator.sexpr.children(sheet_tree,'symbol')
         if transfer.has_power_flags(source[sheet.name]):
-            # The general component transfer is still closed. A verified virtual
-            # flag can coexist with a selected-pad review or a sheet preview.
-            transfer.layout_parts(source[sheet.name],sheet)
-            tree = indicator.fields._tree(source[board.name], 'saved PCB', 'kicad_pcb')
-            note = transfer.link_advice(tree,sheet,source[sheet.name],confirmed_only=True)
-            target = board.name if re.fullmatch(r'[-A-Za-z0-9_ .]{1,70}', board.name) else 'the matching .kicad_pcb'
-            if note:
-                return f'Open {target} in Copperpath. ' + note
-            return ('Power flags stay on the sheet. Choose Check sheet to compare pad assignments or ask '
-                    f'about a regulator voltage. To review the board, open {target} in Copperpath.')
+            return _flagged_handoff(sheet, source, work)
         instances, symbols, power = transfer.sheet_parts(source[sheet.name],sheet)
         values = {indicator.object_id(part): indicator.fields._properties(part).get('Value')
                   for part in placed}

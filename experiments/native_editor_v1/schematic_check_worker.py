@@ -1953,6 +1953,12 @@ def sheet_diagnosis(sheet, captured, netlist, raw_erc, board_bytes=None, *, focu
                 elif gain[0]!='dc_loss':
                     rows.append('Ideal parts only. Other ports open. See findings for assumptions.')
             summary = '\n'.join(rows)
+            if difference:
+                # The first group is already visible above Show findings.
+                # Start with the alternatives, or the limiting corners when
+                # there are none. Keep every assumption and power finding.
+                summary_group, *supporting, comparison = groups
+                groups = [comparison, dict(summary_group, rows=[]), *supporting]
             details = '\n\n'.join('\n'.join([group['title'], *([group['note']] if compare or difference else []),
                                                *group['rows']]) for group in groups)
         scope = ('Open schematic only. Confirm operating limits, fitted parts and the PCB separately.'

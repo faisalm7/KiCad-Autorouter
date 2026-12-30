@@ -152,7 +152,7 @@ class WorkerTests(unittest.TestCase):
         graph = sexpr.dump(export).encode()
         return sheet, captured, graph
 
-    def test_virtual_power_marker_never_stands_in_for_a_saved_component(self):
+    def flagged_diode_project(self):
         from tests.test_native_schematic_indicator import add_virtual_flag
         sheet, drawing, graph = self.application_sheet([
             ('D7','Device:D','LED',[('SENSE','K','passive'),('CELL','A','passive')],'Demo:Two')])
@@ -172,6 +172,40 @@ class WorkerTests(unittest.TestCase):
            (property "Reference" "D7")(property "Value" "LED")(path "/{identity}")
            (pad "1" smd rect (net "SENSE")(pintype "passive")(pinfunction "K"))
            (pad "2" smd rect (net "CELL")(pintype "passive")(pinfunction "A"))))'''.encode()
+        return sheet, raw, graph, pcb, identity
+
+    def test_matched_virtual_flag_allows_board_navigation_but_never_repair(self):
+        from experiments.native_editor_v1 import footprint_transfer as transfer, installed_entry as entry
+        sheet, raw, graph, pcb, _ = self.flagged_diode_project()
+        path = sheet.with_suffix('.kicad_pcb')
+        instances, parts, _ = transfer.layout_parts(raw, sheet)
+        verified = transfer.observations(graph, sheet, parts, instances)
+        nets = {'SENSE':{('D7','1')}, 'CELL':{('D7','2')}}
+        def check(sheet_bytes=raw, board=pcb, *, stale=False, ambiguous=False):
+            files = {sheet.name:sheet_bytes, path.name:board}
+            def read(work, source, name, cli, current, *, source_erc, evidence_pins, for_layout):
+                self.assertTrue(for_layout)
+                source_erc.update(sheets=[dict(violations=[])], ignored_checks=(
+                    [dict(key='multiple_net_names')] if ambiguous else []))
+                evidence_pins[sheet] = (65536, entry.worker.digest(sheet.read_bytes()))
+                return verified
+            with (patch.object(entry, '_handoff_terminals', return_value=(nets,set.union(*nets.values()),[])),
+                  patch.object(entry.worker, 'schematic_files', return_value={} if stale else files),
+                  patch.object(transfer,'read_parts',side_effect=read),
+                  patch.object(transfer,'admissible',side_effect=AssertionError('no general repair'))):
+                return entry.pcb_handoff(sheet, files, self.source/'check')
+        self.assertEqual(check(), 'available')
+        self.assertIn('ambiguous', check(ambiguous=True))
+        self.assertIn('changed', check(stale=True))
+        self.assertIn('power flag', check(raw.replace(b'(in_bom no)',b'(in_bom yes)')))
+        self.assertIn('power flag', check(raw.replace(b'(on_board no)',b'(on_board yes)')))
+        self.assertIn('D7 pad 1', check(board=pcb.replace(b'pinfunction "K"',b'pinfunction "A"')))
+        self.assertIn('different values', check(board=pcb.replace(b'"LED"',b'"Diode"')))
+        nets['CELL'],nets['SENSE'] = nets['SENSE'],nets['CELL']
+        self.assertIn('Check the net', check())
+
+    def test_virtual_power_marker_never_stands_in_for_a_saved_component(self):
+        sheet, raw, graph, pcb, identity = self.flagged_diode_project()
 
         def check(live=raw, board=pcb, focus=None):
             return worker.sheet_diagnosis(sheet,live,graph,json.dumps(export_erc()).encode(),board,focus=focus)
