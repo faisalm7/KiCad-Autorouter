@@ -2359,6 +2359,62 @@ def gate_bias_ratio(pull, series):
     return weights['IN']
 
 
+def feedback_pair(terminals, parts):
+    """Resolve a passive sense point from roles and both ends, independent of net names.
+
+    Each input is one exported contact on the selected node. The caller
+    still has to match the affected contacts to both PCB snapshots.
+    """
+    if len(terminals) != 3 or len({r for r, pin in terminals}) != 3:
+        raise ValueError
+    control, = [(ref, pin) for ref, pin in terminals
+                if parts[ref]['pins'][pin][1:] in (['FB','input'], ['VFB','input'])]
+    ref, sense = control
+    device = parts[ref]
+    pins = device['pins']
+    node = pins[sense][0]
+    ground, = [net for net, name, kind in pins.values()
+               if name == 'GND' and kind == 'power_in']
+    if not ground or not node or ground == node:
+        raise ValueError
+    ends = {}
+    for r, contact in terminals:
+        if r == ref:
+            continue
+        p = parts[r]
+        pair = p['pins']
+        if (set(pair) != {'1','2'} or pair[contact][0] != node or not re.fullmatch(r'R[0-9]+', r)
+                or any(kind != 'passive' or fn for _, fn, kind in pair.values())
+                or not (p['kind'] in ('Device:R','Device:R_US','Device:R_Small')
+                        or p['kind'].startswith('SparkFun-Resistor:'+p['value']+'_'))):
+            raise ValueError
+        opposite = pair['2' if contact=='1' else '1'][0]
+        if not opposite or opposite == node or opposite in ends:
+            raise ValueError
+        ends[opposite] = r
+    bottom = ends.pop(ground)
+    (rail, top), = ends.items()
+    high, low = (parts[r]['value'] for r in (top,bottom))
+    h, _ = _marked_resistance(high)
+    l, _ = _marked_resistance(low)
+    factor = 1+h/l
+    if not 1 < factor <= 1000:
+        raise ValueError
+    # An unfamiliar device still has a passive divider, not a known reference.
+    target = None
+    if device['kind'] == 'SparkFun-IC-Power:AP3012' and device['value'] == 'AP3012':
+        # Diodes DS44577 Rev 2-2 pp. 1–2. Table limits on p. 4 have
+        # different operating conditions and are NOT bounds for this board.
+        roles = {n:(name,kind) for n,(_,name,kind) in pins.items()}
+        if (roles != {'1':('SW','passive'), '2':('GND','power_in'), '3':('FB','input'),
+                      '4':('~{SHDN}','input'), '5':('IN','power_in')}
+                or len({net for net, fn, kind in pins.values()} | {rail}) != 6):
+            raise ValueError
+        target = factor*Fraction(5,4)
+    return dict(controller=ref, sense=sense, top=top, bottom=bottom, rail=rail,
+                ground=ground, node=node, factor=factor, nominal=target)
+
+
 def _fixed_divider(upper, lower, reference, minimum, maximum):
     """Independent endpoint limits only. Require both tolerance markings for a range."""
     top, a = _marked_resistance(upper)

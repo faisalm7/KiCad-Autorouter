@@ -34,7 +34,13 @@ def _capture(sheet, raw, *, copper_snapshot=False):
     while len(trees) < len(sheets):
         name = next(k for k in sheets if k not in trees)
         tree = sx.parse(sheets[name].decode())
-        if copper_snapshot and not trees and sx.one(tree,'version')==['version','20211123']:
+        if copper_snapshot and not trees and sx.one(tree,'version')==['version','20231120']:
+            # KiCad 8, one sheet. Only freeze() may expose the detached
+            # terminal report. It is not a project or assembly index.
+            if sx.children(tree,'sheet'):
+                raise ValueError(UNAVAILABLE)
+            versions = ('20231120',)
+        elif copper_snapshot and not trees and sx.one(tree,'version')==['version','20211123']:
             if sx.children(tree,'sheet'):
                 raise ValueError(UNAVAILABLE)
             versions = ('20211123',)
@@ -2258,6 +2264,239 @@ def imported_contacts(packages, board, baseline, *, selected=None, net=None):
         return 'Package link unverified. Reopen the snapshot and check sheet paths and pad identities.',[limits]
 
 
+def _terminal_marking(item, package, *, exported=False):
+    """Keep literal part identities local, rejecting shadow fields and conflicting copies."""
+    result = None
+    fields = ('Reference','Value','Footprint','PROD_ID')
+    for parent, tag in ([(item,'property'),(sx.one(item,'fields',[]),'field')] if exported else [(item,'property')]):
+        seen = set()
+        for row in sx.children(parent,tag):
+            key = single(row,'name') if exported else sx.unquote(row[1])
+            if key.strip().casefold() not in {k.casefold() for k in fields}:
+                continue
+            if key not in fields or key in seen or (exported and key in ('Reference','Value')):
+                raise ValueError
+            seen.add(key)
+            value = single(row,'value') if exported and tag=='property' else sx.unquote(row[2])
+            if key == 'Footprint' and value != package:
+                raise ValueError
+            if key == 'PROD_ID':
+                if not value or value.strip()!=value or not value.isprintable() or '${' in value:
+                    raise ValueError
+                pin = check.digest(value.encode())
+                if result is not None and result!=pin:
+                    raise ValueError
+                result = pin
+    return result
+
+
+def _export_annotation(symbol, root_id, ref):
+    """One unit under exactly one root, including case variants of the UUID."""
+    matches = [row for proj in sx.children(sx.one(symbol,'instances'),'project')
+               for row in sx.children(proj,'path') if sx.unquote(row[1]).casefold()=='/'+root_id.casefold()]
+    return (len(matches)==1 and sx.unquote(matches[0][1])=='/'+root_id
+            and single(matches[0],'reference')==ref and single(matches[0],'unit')=='1')
+
+
+def _terminal_export(staged, raw, closure):
+    """Observe literal exported contacts without granting ownership to a foreign annotation."""
+    roles = {}
+    index = _index(staged, raw, closure, snapshot=True, export_pins=roles)
+    root = closure[0][staged.name]
+    if (len(closure[0]) != 1 or len(closure[1]) != 1 or sx.children(root,'sheet')
+            or single(root,'version') != '20231120' or sx.children(root,'variant')):
+        raise ValueError(UNAVAILABLE)
+    ids = _identities(root)
+    if ids[closure[3].casefold()]!=1 or not uuid.UUID(closure[3]).int:
+        raise ValueError(UNAVAILABLE)
+    symbols = {single(obj,'uuid'):obj for obj in sx.children(root,'symbol')}
+    doc, _ = _export_sheets(staged, raw, closure[1])
+    pins = defaultdict(dict)
+    for name, terminals in index['nets'].items():
+        for ref, n in terminals:
+            fn, kind = roles[ref,n]
+            pins[ref][n] = [name, fn.removesuffix('_'+n), kind]
+    parts, differences, paths = {}, [], set()
+    for comp in sx.children(sx.one(doc,'components'),'comp'):
+        ref = single(comp,'ref')
+        record = index['assembly'].get(ref)
+        if not record or ref not in pins:
+            continue
+        stamp, = hierarchy._atoms(comp,'tstamps')
+        if (stamp in paths or not uuid.UUID(stamp).int or ids[stamp.casefold()] != 1
+                or record['path'] != '/'+stamp):
+            raise ValueError(UNAVAILABLE)
+        paths.add(stamp)
+        symbol = symbols[stamp]
+        fields = hierarchy.flat._properties(symbol)
+        displayed = hierarchy._ref(fields['Reference'])
+        if displayed != ref:
+            differences.append([displayed,ref])
+        # A displayed reference alone is never a lookup key. Require a
+        # unique matching root instance even for a drawing-only equation.
+        marking = _terminal_marking(comp,record['package'],exported=True)
+        usable = (_export_annotation(symbol,closure[3],ref)
+                  and _terminal_marking(symbol,record['package'])==marking
+                  and not record['flags'] and not record.get('fit_review') and record['order_fields'] is not None
+                  and not sx.children(symbol,'lib_name') and not sx.children(symbol,'variant')
+                  and fields.get('Footprint') == record['package'] and _populated_part(comp,symbol,displayed)
+                  and sorted(sx.unquote(p[1]) for p in sx.children(symbol,'pin'))==sorted(pins[ref])
+                  and not any(sx.children(p,'alternate') for p in sx.children(symbol,'pin')))
+        parts[ref] = dict(path='/'+stamp, package=record['package'], value=record['value'],
+                          order_fields=record['order_fields'], marking=marking, pins=pins[ref],
+                          kind=single(symbol,'lib_id') if usable else '')
+    return dict(parts=parts, nets=index['nets'], filename=staged.name, differences=differences,
+                unresolved=sorted(index['unresolved']), count=len(index['assembly']))
+
+
+def terminal_cautions(view):
+    count = len(view['unresolved'])
+    lead = (f'Check project links · {count} of {view["count"]} exported parts lack a verified project link.'
+            if count else 'Saved contacts only. Project links and assembly are not verified.')
+    rows = [f'Drawing label {a} · exported as {b}.' for a,b in view['differences'][:6]]
+    return [lead, *rows, 'Check annotation in a copy before updating the PCB. No changes made.']
+
+
+def _contact_inventory(board):
+    from . import pcb_route_worker as route
+    refs, paths, count = Counter(), Counter(), Counter()
+    for fp in sx.children(board,'footprint'):
+        ref = route._footprint_reference(fp).casefold()
+        refs[ref] += 1
+        if sx.one(fp,'path'):
+            paths[single(fp,'path').casefold()] += 1
+        count.update((ref,sx.unquote(p[1])) for p in sx.children(fp,'pad'))
+    return refs,paths,count,_identities(board)
+
+
+def _contact_match(view, board, net, inventory):
+    """Direct pad census. Match the whole group, including other branches, on each read."""
+    from . import pcb_route_worker as route
+    contacts = route._net_sheet_links(board, net)
+    if (not contacts or set(contacts) != set(map(tuple,view['nets'][net]))
+            or sx.children(board,'variant')):
+        raise ValueError
+    refs,paths,count,ids = inventory
+    for (ref,n), (owner,uid,path,page,file) in contacts.items():
+        item = view['parts'][ref]
+        if (refs[ref.casefold()] != 1 or paths[path.casefold()] != 1 or path != item['path']
+                or count[ref.casefold(),n]!=1 or file != view['filename'] or page not in ('Root','/')
+                or ids[owner.casefold()] != 1 or ids[uid.casefold()] != 1
+                or item['pins'][n][0] != net):
+            raise ValueError
+    return contacts
+
+
+def _divider_match(view, case, board, baseline, inventories):
+    from . import pcb_route_worker as route
+    refs = (case['controller'],case['top'],case['bottom'])
+    if len(view['nets'][case['rail']]) < 2:
+        raise ValueError
+    if case['nominal'] is not None:
+        # A disconnected sense resistor or one tied to a different rail
+        # cannot establish the boosted output. Trace SW -> anode -> cathode.
+        switch = view['parts'][case['controller']]['pins']['1'][0]
+        diode, = [ref for ref,n in view['nets'][switch]
+                  if re.fullmatch('D[0-9]+',ref) and view['parts'][ref]['kind']
+                  and sorted(view['parts'][ref]['pins'].values()) ==
+                      sorted([[switch,'A','passive'],[case['rail'],'K','passive']])]
+        refs += (diode,)
+    names = {label for ref in refs for label,fn,role in view['parts'][ref]['pins'].values()}
+    if len(names)>10:
+        raise ValueError
+    for name in names:
+        if _contact_match(view,board,name,inventories[0]) != _contact_match(view,baseline,name,inventories[1]):
+            raise ValueError
+    for tree in (board,baseline):
+        by_ref = {route._footprint_reference(fp):fp for fp in sx.children(tree,'footprint')}
+        codes = route._net_codes(tree)
+        for ref in refs:
+            item, fp = view['parts'][ref], by_ref[ref]
+            fields = _assembly_fields(fp)
+            pads = sx.children(fp,'pad')
+            if (not item['kind'] or not fields or fields['flags'] or _uncertain_fit(fp)
+                    or _terminal_marking(fp,item['package']) != item.get('marking')
+                    or sx.children(fp,'net_tie_pad_groups')
+                    or any(item[k]!=fields[k] for k in ('path','package','value','order_fields'))
+                    or sorted(sx.unquote(pad[1]) for pad in pads)!=sorted(item['pins'])):
+                raise ValueError
+            for pad in pads:
+                number = sx.unquote(pad[1])
+                name,fn,kind = item['pins'][number]
+                actual = single(pad,'pinfunction') if sx.one(pad,'pinfunction') else ''
+                if (not name or route._net_assignment(pad,codes)[0]!=name
+                        or 'no_connect' in kind or kind!=single(pad,'pintype')
+                        or actual not in (fn,fn+'_'+number)):
+                    raise ValueError
+
+
+def terminal_overview(view, board, baseline):
+    """Offer one addressable next question only after the whole proposed branch checks out."""
+    from .component_review import feedback_pair
+    notes = terminal_cautions(view)
+    lead = notes[:2]
+    candidates = [(r,n,net) for r,item in view['parts'].items() for n,(net,fn,kind) in item['pins'].items()
+                  if fn in ('FB','VFB') and kind=='input' and re.fullmatch(r'[A-Z][A-Z0-9]{0,6}[0-9]+',r)
+                  and re.fullmatch('[1-9][0-9]{0,3}',n)]
+    if len(candidates)==1:
+        ref, number, net = candidates[0]
+        try:
+            case = feedback_pair(view['nets'][net],view['parts'])
+            _divider_match(view,case,board,baseline,(_contact_inventory(board),_contact_inventory(baseline)))
+        except (ValueError, LookupError, TypeError, AttributeError, ArithmeticError):
+            pass
+        else:
+            lead.append(f'For the feedback divider, ask “What connects to {ref}.{number}?”')
+    return '\n'.join(lead), [*notes,'Saved KiCad 8 contacts only. Select one pad and ask “Check pin assignments”.']
+
+
+def terminal_review(view, board, baseline, net, *, setting=False, selected=None):
+    """Select the next check from actual evidence. Stop at the last verified claim."""
+    from .component_review import feedback_pair
+    warning, *notes = terminal_cautions(view)
+    try:
+        inventories = _contact_inventory(board), _contact_inventory(baseline)
+        contacts = _contact_match(view,board,net,inventories[0])
+        if contacts != _contact_match(view,baseline,net,inventories[1]):
+            raise ValueError
+        if selected is not None:
+            picked, = [k for k,entry in contacts.items() if entry[1]==selected]
+    except (ValueError, LookupError, TypeError, AttributeError):
+        return ['Check this net’s pad numbers and footprint paths against the KiCad export.',warning,*notes]
+    terminals = view['nets'][net]
+    inventory = ', '.join(f'{r}.{n}' for r,n in terminals[:8])
+    census = f'{len(terminals)} pad assignments match the export · {inventory}'+(' …' if len(terminals)>8 else '.')
+    if selected is not None:
+        census = f'{picked[0]}.{picked[1]} · saved root sheet. '+census
+    parts = view['parts']
+    try:
+        case = feedback_pair(terminals,parts)
+        _divider_match(view,case,board,baseline,inventories)
+    except (ValueError, LookupError, TypeError, AttributeError, ArithmeticError):
+        if not setting:
+            return [census+' '+warning,*notes,'Matching assignments do not prove copper continuity.']
+        return ['Select the feedback pin with two verified resistors. Check part values, links and any other branches. '+warning,
+                census,*notes]
+    ref, a, b = case['controller'], case['top'], case['bottom']
+    if not setting:
+        return [census+f'\n{a} and {b} form a divider. Ask “What sets this voltage?”\n'+warning,
+                *notes,'Matching assignments do not prove copper continuity.']
+    target = case['nominal']
+    factor = f"{float(case['factor']):.5g}"
+    lead = (f'Ideal divider setting · {float(target):.4f} V at 1.25 V feedback.' if target is not None
+            else f'Passive ratio only · the upper node is {factor} × the feedback voltage. Reference unknown.')
+    lead += f"\n{ref}.{case['sense']} · {a} {parts[a]['value']} above, {b} {parts[b]['value']} below."
+    if target is not None:
+        lead += ' Actual voltage depends on operating conditions.'
+    rows = [census, f"From {case['rail']} through {a} to {net}, then {b} to {case['ground']}.",
+            f'With negligible input current, 1 + {a}/{b} = {factor}.']
+    if target is not None:
+        rows.extend(['AP3012 · Diodes DS44577 Rev 2-2 pp. 1–2. The feedback limits on p. 4 use 5 V input, 24 V output and 30 mA.',
+                     'No guaranteed range here. Check tolerances, feedback bias and operating conditions.'])
+    return [lead+'\n'+warning, *notes, *rows,
+            'Conditional on the marked parts and pin assignments. No check of continuity, regulation or load capacity.']
+
+
 def freeze(session, board, files, cli, child_pins):
     """One detached export, optional only in explicit measurement mode."""
     sheet = board.with_suffix('.kicad_sch')
@@ -2296,6 +2535,8 @@ def freeze(session, board, files, cli, child_pins):
     artifacts = {}
     def observe(path, raw):
         try:
+            if single(closure[0][sheet.name],'version')=='20231120':
+                return dict(terminal_export=_terminal_export(path,raw,closure))
             return _index(path, raw, closure, snapshot=True)
         except (ValueError, LookupError, TypeError, RecursionError):
             return None

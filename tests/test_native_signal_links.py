@@ -21,6 +21,95 @@ def footprint(n, net, shared=''):
 class SignalLinks(unittest.TestCase):
 
     @staticmethod
+    def divider_fixture():
+        # Different references, pin order and non-electrical net labels.
+        spec = (
+            ('U8','AP3012','SparkFun-IC-Power:AP3012',[
+                ['A','SW','passive'], ['B','GND','power_in'], ['S','FB','input'],
+                ['C','~{SHDN}','input'], ['D','IN','power_in']]),
+            ('R22','2k','Device:R',[['O','','passive'],['S','','passive']]),
+            ('R11','1k','Device:R',[['B','','passive'],['S','','passive']]),
+            ('D9','Test','Device:D',[['O','K','passive'],['A','A','passive']]))
+        parts, nets, fps = {}, {}, []
+        for i,(ref,value,kind,rows) in enumerate(spec,1):
+            pins, pads = {}, []
+            for j,(net,fn,role) in enumerate(rows,1):
+                pins[str(j)] = [net,fn,role]
+                nets.setdefault(net,[]).append([ref,str(j)])
+                label = f'(pinfunction "{fn}")' if fn else ''
+                pads.append(f'(pad "{j}" (uuid "{uid(100*i+j)}")(net "{net}")(pintype "{role}"){label})')
+            path = '/'+uid(i)
+            parts[ref] = dict(kind=kind,value=value,package='Example:Test',pins=pins,path=path,order_fields={})
+            fps.append(f'(footprint "Example:Test"(uuid "{uid(i+20)}")(path "{path}")'
+                       f'(sheetname "Root")(sheetfile "A.kicad_sch")(property "Reference" "{ref}")'
+                       f'(property "Value" "{value}"){"".join(pads)})')
+        return (dict(parts=parts,nets=nets,filename='A.kicad_sch',differences=[['U1','U8']],
+                     unresolved=['U8'],count=4),'(kicad_pcb '+''.join(fps)+')')
+
+    def test_detached_divider_has_no_ownership_or_operating_guarantee(self):
+        view, text = self.divider_fixture()
+        b = sx.parse(text)
+        def answer(**kwargs):
+            return '\n'.join(links.terminal_review(view,b,b,'S',**kwargs))
+        self.assertIn('What connects to U8.3?', links.terminal_overview(view,b,b)[0])
+        self.assertIn('What sets this voltage?', answer(selected=uid(103)))
+        self.assertNotIn('form a divider', answer(selected=uid(104)))
+        report = answer(setting=True)
+        for note in ['3.7500 V','R22 2k above','R11 1k below','1 of 4','Drawing label U1',
+                     'No guaranteed range', 'No check of continuity']:
+            self.assertIn(note, report)
+        view['parts']['U8']['kind'] = 'Unknown:other'
+        self.assertIn('Reference unknown',answer(setting=True))
+        self.assertNotIn('3.7500',answer(setting=True))
+        view['parts']['U8']['kind'] = ''
+        self.assertNotIn('Passive ratio', answer(setting=True))
+
+    def test_detached_divider_refuses_unverified_contacts_and_added_branches(self):
+        view, text = self.divider_fixture()
+        b = sx.parse(text)
+        for old, new in [('2k','2M'), ('"R11"','"R22"'), ('"O"','"B"'), ('"FB"','"SW"'),
+                         ('"GND"','"Z"'), (uid(3),uid(1)), (uid(103),uid(102)), (uid(301),uid(311)),
+                         ('"AP3012")','"AP3012")(property "value" "AP3019")'),
+                         ('"AP3012")','"AP3012")(property "PROD_ID" "other")'),
+                         ('"K"','"A"'),
+                         ('"1k")','"1k")(attr dnp)'), ('"A.kicad_sch"', '"B.kicad_sch"'),
+                         ('"2k")','"2k")(net_tie_pad_groups "1,2")')]:
+            with self.subTest(change=new):
+                self.assertIn(old,text)
+                edited = sx.parse(text.replace(old,new,1))
+                self.assertNotIn('3.7500',str(links.terminal_review(view,edited,b,'S',setting=True)))
+        split = sx.parse(text.replace('(pad "3"',f'(pad "3"(net "O")(uuid "{uid(911)}"))(pad "3"',1))
+        self.assertNotIn('match the export',str(links.terminal_review(view,split,b,'S',selected=uid(103))))
+        view['nets']['S'].append(['R44','1'])
+        self.assertNotIn('3.7500',str(links.terminal_review(view,b,b,'S',setting=True)))
+        view, text = self.divider_fixture()
+        view['nets']['OPEN'] = [view['nets']['O'].pop(0)]
+        view['parts']['R22']['pins']['1'][0]='OPEN'
+        isolated = sx.parse(text.replace('(net "O")','(net "OPEN")',1))
+        self.assertNotIn('3.7500',str(links.terminal_review(view,isolated,isolated,'S',setting=True)))
+        self.assertNotIn('What connects',links.terminal_overview(view,isolated,isolated)[0])
+
+    def test_export_annotation_rejects_ambiguous_root_spelling(self):
+        root = 'a'+uid(1)[1:]
+        def matches(other):
+            return links._export_annotation(sx.parse(
+                f'(symbol(instances(project "old"(path "/{root}"(reference "U8")(unit 1)))'
+                f'(project "another"(path "/{other}"(reference "U2")(unit 1)))))'),root,'U8')
+        self.assertTrue(matches(uid(2)))
+        self.assertFalse(matches(root.upper()))
+        self.assertFalse(matches(root))
+
+    def test_kicad8_census_is_detached_one_sheet_only(self):
+        p = Path('A.kicad_sch')
+        root = f'(kicad_sch (version 20231120)(uuid "{uid(1)}")'
+        with self.assertRaises(ValueError):
+            links._capture(p,(root+')').encode())
+        self.assertIn(p.name,links._capture(p,(root+')').encode(),copper_snapshot=True)[0])
+        for extra in ('(variant "V")','(sheet (property "Sheetfile" "B.kicad_sch"))'):
+            with self.assertRaises(ValueError):
+                links._capture(p,(root+extra+')').encode(),copper_snapshot=True)
+
+    @staticmethod
     def _gate_board():
         def part(n, ref, value, nets):
             lib = 'Package_SO:SOIC-8_3.9x4.9mm_P1.27mm' if n==1 else 'Test:Passive'

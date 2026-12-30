@@ -1279,7 +1279,7 @@ def _run(job, config, document, lane, worker_python, *, stock_cli):
 
                 from . import signal_links
 
-                def read_signal_snapshot():
+                def read_signal_snapshot(*, include_terminals=False):
                     index = None
                     if config['signal_snapshot']:
                         proof = pinned_bytes(session/'signal-links.json', MAX_REVIEW, config['signal_snapshot'],
@@ -1293,6 +1293,8 @@ def _run(job, config, document, lane, worker_python, *, stock_cli):
                                 raise native_action.SelectionRefusal(signal_links.UNAVAILABLE)
                             evidence_pins[session/'signals'/name] = (MAX_REVIEW, pin)
                         current()
+                        if not include_terminals and 'terminal_export' in index:
+                            return None  # Never a schematic or PCB authority for other tools.
                     return index
 
                 if context['offered'] in ([native_intent.SNAPSHOT_REVIEW], [native_intent.LIVE_DISTANCES]):
@@ -1319,7 +1321,16 @@ def _run(job, config, document, lane, worker_python, *, stock_cli):
                     return publish(dict(result,provider='local',decision=decision,
                                         metrics=dict(request_count=0,cost_nano_usd=0,transport='local')))
                 if net_reader and 'signal_snapshot' in config:
-                    index = read_signal_snapshot()
+                    index = read_signal_snapshot(include_terminals=True)
+                    terminals = index.get('terminal_export') if index else None
+                    if terminals is not None:
+                        index = None
+                        if first_review or request['message'] == native_intent.SHEET_LINKS:
+                            baseline = sexpr.parse(saved_inputs()[document.name].decode())
+                            decision['summary'], decision['facts'] = signal_links.terminal_overview(
+                                terminals,tree,baseline)
+                            return publish(dict(result,provider='local',decision=decision,
+                                                metrics=dict(request_count=0,cost_nano_usd=0,transport='local')))
                     if index and 'imported_packages' in index:
                         if request['message'] in (native_intent.SHEET_LINKS, native_intent.PIN_SHEETS):
                             baseline = sexpr.parse(saved_inputs()[document.name].decode())
@@ -1395,7 +1406,13 @@ def _run(job, config, document, lane, worker_python, *, stock_cli):
                     if request['message'] == native_intent.PIN_SHEETS:
                         # The ordinary net inventory uses only the root sheet. A
                         # page answer needs the full opening export and exact links.
-                        if index is None:
+                        if terminals is not None:
+                            baseline = sexpr.parse(saved_inputs()[document.name].decode())
+                            pages = signal_links.terminal_review(terminals,tree,baseline,decision['parameters']['net'],
+                                                                 selected=request['identity']['target'])
+                            decision['summary'] = pages[0]
+                            decision['facts'][:0] = pages
+                        elif index is None:
                             decision['summary'] = signal_links.UNAVAILABLE
                         else:
                             baseline = sexpr.parse(saved_inputs()[document.name].decode())
@@ -1414,6 +1431,13 @@ def _run(job, config, document, lane, worker_python, *, stock_cli):
                         return publish(dict(result, provider='local', decision=decision,
                                             metrics=dict(request_count=0, cost_nano_usd=0, transport='local')))
                     def compare_snapshot(baseline):
+                        if (terminals is not None and baseline is not None and request['message'] in (
+                                native_intent.RAIL_SETTING, native_intent.NET_LINKS, 'Inspect the selected net')):
+                            details = signal_links.terminal_review(
+                                terminals,tree,baseline,decision['parameters']['net'],
+                                setting=request['message']==native_intent.RAIL_SETTING)
+                            highlights.append(details[0])
+                            return details
                         if index is None or baseline is None:
                             if focused:
                                 highlights.append(signal_links.UNAVAILABLE)
