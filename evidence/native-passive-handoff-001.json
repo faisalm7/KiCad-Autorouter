@@ -1,0 +1,54 @@
+{
+  "checkpoint": "664dba2fc212ed1f260aa67e181c34690ada5f4a",
+  "installed": "a9b7d732d99573579ba377e6ffe369575431484bc47abb5f902a3f383fddc8da",
+  "qualification": "Owned exercise, software-test approvals, ordinary locally built macOS editors 10.0.8. No inference or cost. No physical measurements.",
+  "result": {
+    "hardware": false,
+    "limits": "9.868 to 10.049 dB, 4.427 percent maximum port error, 0.911 mW power bound. Ideal 600 ohm terminations and independent 1 percent resistor tolerance. No active findings. Two PCB and four ERC checks disabled. Verify both headers separately from the SMD placement list. Check part sources, ratings, bandwidth and orientation.",
+    "live_board": "c527bf3b78a9584f80a4d85164349934eaf06781db9e5180166dbb2c5a0d2d9e",
+    "output_receipt": "ff7ef23a341a1b3f17828159019e8d7bbb5b8082209f3fba6de246fd07422ffe",
+    "project": {
+      "LineMatch.kicad_pcb": "429ca081d638cd7d7760feed9a0661263fccccb9b34147cfd86b089808da05ef",
+      "LineMatch.kicad_pro": "f84c286d7e21714e6df633508f516229f1eb6796aa1e6892b0522ad7d6c36796",
+      "LineMatch.kicad_sch": "576c20ba56d3f89ddb546c497c2f580ca097b6330c0dd7752a633de1fed250aa"
+    },
+    "readback": "18 files. The new compact sheet was byte-identical to the checked candidate. Every parsed element matched the separately saved native version. The original .kicad_pro stayed byte-identical. PCB changed only R1 from 300R to 330R, keeping 17 segments and ten pad links. Nine Gerbers, the layer job, two drill files and both rule reports match before the revision except dates. Only the R1 value changed in BOM and positions."
+  },
+  "retained": [
+    "Original build stopped at ambiguous wxString. Corrected conditional. No installation of failed edition.",
+    "Linked test initially lacked two inputs. Held admission reuse. Identical binary and original fixture pair passed 16 cases in a fresh admission.",
+    "Load held first invalid dispatch and later memory pressure held output checks. Closed only proved duplicate windows with all changes saved.",
+    "The automation read startup before the window was ready and expected a test-copy path. Continued with the same open document. The history title Applied in this editor is ambiguous when carried across editors."
+  ],
+  "scope": "Previously checked flat stock passive sheets only. Requires full source and dependency pins, direct installed STEP references, native selection and approval, a fresh separate folder and independent PCB review. No automatic synchronization, live-model result, private-board upload or broad support claim.",
+  "source": "Retained tighter loss brief from native-written-limits-001, no inputs changed. The earlier native-passive-revision-001 result needed an operator copy. This test used the installed pane from opening the same saved sheet to delivering outputs.",
+  "time_seconds": {
+    "actions": {
+      "apply": 0.612,
+      "compare": 3.947,
+      "invalid": 5.156,
+      "limits": 4.245,
+      "lookup": 0.956,
+      "outputs": 7.195,
+      "pcb-current": 3.374,
+      "pcb-preview": 7.986,
+      "preview": 5.047,
+      "redo": 0.684,
+      "reopen": 3.432,
+      "sheet_copy": 4.224,
+      "undo": 0.679
+    },
+    "basis": "Direct sheet launch to saved files. Includes imposed Undo checks, software automation delays, setup checks, dispatch holds and navigation. Launch record precedes a usable editor. No human timings or manual CAD fixes.",
+    "handoff_observed_by": 25.868,
+    "launch_record": 0.771,
+    "wall": 258.014
+  },
+  "workflow": [
+    "Select R2, Set R2 to 390R. The port resistance refusal gives a reason and no apply.",
+    "Select R1, Set R1 to 330R. Apply the checked value on the sheet. Verify Undo with save withheld and Redo with save restored.",
+    "Save project copy, confirm folder, Continue to PCB. The checked sheet and byte-identical original PCB and project settings were together without locating the PCB manually.",
+    "Two prior conversation entries and editable Find pad R1.1 arrived with zero jobs. Send selected R1 pad 1. Compare pin showed 300R versus 330R on /INPUT.",
+    "Review PCB value, check /INPUT and /TAP, apply and confirm separately. Compare again. The two PCB snapshots match the earlier native Undo and Redo by hash. No repeat PCB history credit.",
+    "Save a Copy, open it from the dialog. Ask Can you check our written limits? Outputs, Save reviewed files and choose destination."
+  ]
+}

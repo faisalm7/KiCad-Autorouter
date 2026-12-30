@@ -1,5 +1,7 @@
 # Requirements and release gates
 
+[Guided revision](evidence/native-passive-handoff-001.json) · Carry only checked sheet bytes, original project settings, PCB, stock dependencies and notices. Keep conversation inert, preserve a draft and require explicit selection, verification and authorization on the receiving side. Do not turn a sheet decision into PCB approval.
+
 [Value revision across editors](evidence/native-passive-revision-001.json) · Keep read-only linked inspection and the original files. Verify both snapshots, protected layout, an independent PCB value decision, both native histories and fresh delivery. A private working save is a fallback. A direct handoff needs its own source, dependency, edit and destination checks.
 
 [Carry explicit limits into PCB review](evidence/native-written-limits-001.json) · Re-read the saved schematic and the active board. Require stock definitions, matching parts and pins, population and operating tolerances. Verify every limit before proposing a substitution. Hold outputs on a recognized unchecked or missed requirement. A separate user decision, current native checks and reversible verification are required on each side of a value revision.

@@ -1,5 +1,7 @@
 # Current state
 
+[In-pane sheet to PCB](evidence/native-passive-handoff-001.json) · The normal Mac app showed why the alternative failed, carried the approved schematic and original PCB directly into a separate project, and suggested a local pad lookup. A distinct PCB review updated the board, BOM and positions. Independent comparison found unchanged fabrication geometry. No added model calls.
+
 [Existing board revision](evidence/native-passive-revision-001.json) · The installed schematic and PCB editors now carry the checked 330 Ω choice through separate approvals, native Undo/Redo and 18 outputs. The board kept every track and the BOM changed only R1. The test operator still had to reopen a protected copy. A port mismatch stopped safely with a generic explanation.
 
 [Written limits in PCB Editor](evidence/native-written-limits-001.json) · Ask “Does this board still meet the brief?” The installed app checked the saved terminal assignments and operating ranges for a divider and an attenuator. A tighter loss requirement held output despite a passing nominal value. It suggested one resistor change. The native schematic refused that step before dispatch in the paired view and then in a direct opening. Both drafts and the unchanged designs were preserved.

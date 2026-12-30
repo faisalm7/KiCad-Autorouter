@@ -12,8 +12,8 @@ The checked indicator repair and full preview framing passed. The first sensor s
 
 **Active order.** [Contextual tolerance choices](evidence/native-tolerance-guidance-001.json), [current-board checks](evidence/native-checked-followup-001.json) and [linked requirements](evidence/native-linked-gain-001.json) passed for the stated cases. Keep the typing failure, failed compile, earlier holds and disabled checks visible. Continue through checkpoints to the full product goal. No new inference allowance.
 
-1. [Existing layout revision](evidence/native-passive-revision-001.json) passed the manual cross-editor handoff. Replace the generic limit refusal with the verified failing condition. Carry an approved revision into the saved PCB through the native pane with its original project settings, no manual file copying and no automatic changes to copper or PCB markings. Verify the installed path and fail closed for unrelated files or stale context.
-2. Broaden the agent beyond single tool choices. Bind the upstream facts needed for each next tool, recover from missing inputs and expose only checked local actions. Keep the task distinct from edit permission through a design revision and the saved handoff.
+1. [Native passive handoff](evidence/native-passive-handoff-001.json) replaced the operator handoff in [the earlier revision](evidence/native-passive-revision-001.json). Next, make restored history identify its editor and distinguish suggested action, completed sheet change and pending PCB approval.
+2. Give the agent a reusable read-only decision path across engineering tools. Test an unfamiliar alternative against actual limits and connectivity, show why a nominal result fails and evaluate an alternative only when needed. Rebind each follow-up to the current document. Keep decisions and evidence distinct from model spending and edit approval.
 3. Expand the shared design engines and measured coverage. Keep the full brief-to-delivery path, sourcing, simulation, platform support, independent review and physical validation visible across milestones.
 
 ### Earlier queue and retained checks
