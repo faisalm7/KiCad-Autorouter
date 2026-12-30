@@ -1,5 +1,7 @@
 # Requirements and release gates
 
+**Linked feedback edit** · [Installed feedback revision](evidence/native-linked-supply-001.json) for one supported stock supply with verified embedded symbols, assembly, pins, on-disk layout and model files. Only the sheet marking changed. The 5 V, 25 °C estimate does not establish operating performance. The private PCB lock is rechecked around commit. A lock injected during the native push remains untested.
+
 **Shown pin context** · [Installed](evidence/native-live-switch-branch-001.json) for a verified physical pin and a single supported upstream switch path. Two successive references and the unchanged nominal value were checked. Neither an inductor nor a virtual marker constitutes a directly connected output.
 
 **Post-layout proposal** · [Installed read-only coverage](evidence/native-output-revision-pins-001.json). A disagreeing pin label or infeasible value does not offer the pin list. The suggested driver question failed on a complete sheet. Applying a change to an existing regulator board still requires separate schematic, layout, parts and recovery evidence.

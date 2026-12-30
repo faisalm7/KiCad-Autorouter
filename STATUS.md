@@ -1,5 +1,7 @@
 # Current state
 
+[Installed feedback revision](evidence/native-linked-supply-001.json) · At 1024 × 680 the open routed design accepted both wordings for 1.5 V ±4%. The checked R8 was discarded once, then changed to 15k 1%, undone, redone and saved separately. Independent ERC and the five nets matched with four checks disabled. The original 20k 1% PCB is deliberately pending. No new fabrication approval.
+
 **From output to input** · The [corrected four-turn walkthrough](evidence/native-live-switch-branch-001.json) showed J2.1, explained the separate switch net through L3, located U7.4 and distinguished its power flag from a source. No drawing change. 43.147 s including observation pauses and 14.662 s of reply waits. The earlier refusal stands.
 
 **Revision impact** · On [the installed 2.5 V review](evidence/native-output-revision-pins-001.json), changing just the band from 3% to 5% yielded a modeled alternative and seven navigable pins. The follow-up about J2.1 resolved correctly but the contact reader refused it. Both tests retained the earlier layout. No new inference.

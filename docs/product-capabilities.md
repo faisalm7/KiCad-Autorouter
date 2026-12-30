@@ -1,5 +1,7 @@
 # Copperpath from design brief to delivery
 
+**Revise the divider** · Select the upper resistor on an eligible single-sheet supply. Ask “Can U7 stay within 4% of 1.5 V?” using your controller and target. Preview the value and check the assumptions before applying. Save a separate copy. Its PCB still needs a separate value review before output. [Installed feedback revision](../evidence/native-linked-supply-001.json).
+
 **Follow the source** · After choosing a pin, ask “What drives it?” A supported switch path can identify the inductor and show the controller input pin for a second question. A power flag means someone declared the net driven. Check the actual external source separately. [Installed example](../evidence/native-live-switch-branch-001.json).
 
 **What a different voltage would affect** · On a supported routed project, ask “Can U7 stay within 3% of 2.5 V?” and refine the tolerance in a follow-up. If a candidate fits and the linked layout agrees, **Show findings** groups its output and feedback pins. Use **Show a pin** to find one on the open sheet. The calculation leaves the board and parts list alone. [Installed scope and failed follow-up](../evidence/native-output-revision-pins-001.json).

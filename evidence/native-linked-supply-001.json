@@ -1,0 +1,128 @@
+{
+  "actions": [
+    "View \u2192 Zoom to All Objects",
+    "Select upper feedback resistor R8",
+    "Enter request or refine setting",
+    "Send",
+    "Preview value",
+    "Discard",
+    "Enter request or refine setting",
+    "Send",
+    "Preview value",
+    "Apply value",
+    "Edit \u2192 Undo Copperpath resistor value",
+    "Verify after Undo or Redo",
+    "Edit \u2192 Redo Copperpath resistor value",
+    "Verify after Undo or Redo",
+    "Save project copy\u2026",
+    "Open"
+  ],
+  "analytical": "1.5 V \u00b14%, extrema of eight corners at 5 V input and 25 \u00b0C junction only. No load, ripple, thermal, hardware or regulation guarantee.",
+  "authority": "Explicit discard, new preview and approval. Verified Undo and Redo, separate save, then restored initial working state before exiting. No automatic board change.",
+  "build": {
+    "eeschema-checked-compiled": {
+      "cpu_seconds": 32.856,
+      "steps": 6
+    },
+    "pcbnew-prefix-compiled": {
+      "cpu_seconds": 50.024,
+      "steps": 9
+    }
+  },
+  "controls": "Editor gate and pane tests, independent worker, package and lock controls, 18 linked native PCB checks. Mid-commit lock race defended in code, not an injected editor race.",
+  "corrections": 0,
+  "edition": "1dd5a7863e4ce453eaacdb0866b675f41c8563b184f24885210d36d52043fd3a",
+  "editor_points": [
+    1024,
+    680
+  ],
+  "friction": "Initial handoff text overstates a power-symbol restriction. Voltage questions use a generic pin heading. PCB value remains deliberately pending in the saved copy. No fabrication approval.",
+  "independent_kiCad": {
+    "elapsed": 2.33428692817688,
+    "files": {
+      "RailStudy.kicad_pcb": "e12b28e3f3c192278c1afb5757ded887570420f1798ce0b6babfe38652836a4a",
+      "RailStudy.kicad_pro": "e48ef920854675ffdd57f5c361272921f0ec7111458c1f8b55b2e7aeb58fbcc6",
+      "RailStudy.kicad_sch": "95947c8a8cb51f2b80256eec8f0d0f7a0e583f8e1d359d1637943805d50248b4"
+    },
+    "observation": {
+      "count": 8,
+      "disabled": [
+        "single_global_label",
+        "four_way_junction",
+        "simulation_model_issue",
+        "footprint_filter"
+      ],
+      "max_v": 1.5485454545454544,
+      "min_v": 1.4525346534653465,
+      "netlist": {
+        "/INPUT": [
+          "C1.1",
+          "J1.1",
+          "U7.1",
+          "U7.4"
+        ],
+        "/OUTPUT": [
+          "C2.1",
+          "J2.1",
+          "L3.2",
+          "R8.1"
+        ],
+        "/RETURN": [
+          "C1.2",
+          "C2.2",
+          "J1.2",
+          "J2.2",
+          "R9.2",
+          "U7.2"
+        ],
+        "Net-(U7-FB)": [
+          "R8.2",
+          "R9.1",
+          "U7.5"
+        ],
+        "Net-(U7-SW)": [
+          "L3.1",
+          "U7.3"
+        ]
+      }
+    },
+    "sha": {
+      "erc": "f931a3656658223b7931c64e6565c68afef47561391b4cdd54270ba249f9a5e1",
+      "netlist": "5d2f15d43306a236a333c8ab48b911122ef2db51158963e4312602a70ac097d9"
+    }
+  },
+  "minimum_free_bytes": 23241916416,
+  "model_requests": 0,
+  "observed_wait_s": 25.644,
+  "operator": "Automated using ordinary controls on an owned board. Open via app file association and output-folder entry are additional setup. Save opened a modal despite an Accessibility error. The same dialog was completed once.",
+  "original": {
+    "RailStudy.kicad_pcb": "e12b28e3f3c192278c1afb5757ded887570420f1798ce0b6babfe38652836a4a",
+    "RailStudy.kicad_pro": "e48ef920854675ffdd57f5c361272921f0ec7111458c1f8b55b2e7aeb58fbcc6",
+    "RailStudy.kicad_sch": "a944333fd6a489e2cd520185fee894ac514ab60cb473b4db07444ce51c9cddc8"
+  },
+  "prior": "native-live-switch-branch-001",
+  "proof": "3d809ccb03eea9d3c513af5b06ba316afb1753b803c2e8a7fb89821cdd8f5dbe",
+  "refusals": {
+    "excluded": "_AssemblyConflict",
+    "model": "no model certificate",
+    "only-copper-geometry": "no model certificate",
+    "pin-changed": "PinLabelConflict",
+    "title-var": "no model certificate",
+    "wrong-value": "ValueError"
+  },
+  "requests": [
+    "Can U7 stay within 4% of 1.5 V?",
+    "Which resistor would set U7 to 1.5 V within 4%?"
+  ],
+  "review": "R8 upper feedback resistor 20k 1% to 15k 1%. Lower R9 10k 1% untouched. All seven related output or feedback pins available. The two wordings reached the same proposed marking.",
+  "saved": {
+    "RailStudy.kicad_pcb": "e12b28e3f3c192278c1afb5757ded887570420f1798ce0b6babfe38652836a4a",
+    "RailStudy.kicad_pro": "e48ef920854675ffdd57f5c361272921f0ec7111458c1f8b55b2e7aeb58fbcc6",
+    "RailStudy.kicad_sch": "95947c8a8cb51f2b80256eec8f0d0f7a0e583f8e1d359d1637943805d50248b4"
+  },
+  "scope": "Installed Copperpath Schematic Editor on macOS, KiCad 10.0.8. Owned flat RailStudy with a previously routed title-block revision, no live model.",
+  "setup_to_saved_seconds": 68.919,
+  "source": "514cba87a5a778ed95b3ea889bf2f4ed0f01d267",
+  "spend_usd": 0,
+  "timing": "Elapsed includes operator inspection. Action waits from dispatch through observations, including automation delays. Launch, selection, native menus and subsequent independent readback outside action wait."
+}

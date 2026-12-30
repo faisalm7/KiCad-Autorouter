@@ -1,8 +1,10 @@
 # Current product plan
 
-**Current work** · Extend the selected resistor preview to a linked, routed stock design. Require the exact voltage question and tolerance, full physical agreement, fresh electrical and pin checks, unchanged board bytes, pinned stock dependencies, no board lock and native recovery. Save the schematic revision separately and call out pending board and parts changes. No automatic sync or output approval.
+**Current work** · Follow a reviewed sheet change into PCB Editor. Compare the selected pad, allow only the specific nominal change with the original literal tolerance and complete remaining agreement. Show an explicit preview, preserve every routing and title item and verify Apply, Undo, Redo, the delivered pair and actual DRC. Correct misleading handoff and question headings.
 
-**Following** · Reconcile the specific changed value with a separate native PCB approval and independent DRC, then verify the BOM and unchanged copper. Keep unqualified transfers closed. Take the same mechanisms to another topology.
+**Following** · Refresh the BOM and compare copper, drill and assembly against this exact board revision. Extend to a different electrical topology, exposing every unverified assumption.
+
+**Completed** · [Installed linked revision](evidence/native-linked-supply-001.json). The 15k 1% schematic and unchanged PCB are together in a separate project. Its voltage calculation is conditional. PCB reconciliation is open.
 
 **Completed** · [Installed output trace](evidence/native-live-switch-branch-001.json). Both “What drives it?” questions followed the shown pin. The source branch and virtual declaration remained distinct, and the unchanged sheet still modeled the original setpoint.
 
