@@ -1,5 +1,7 @@
 # Current state
 
+[LineMatch through manufacturing review](evidence/native-attenuator-pcb-001.json) · With the same design and physical inputs the installed solver found three layouts. Six gaps closed with 17 front segments. Verified native history, the reviewed copy and 18 output files. A stock KiCad round trip explained the three implicit text strokes on hidden tolerance fields. The initial search refusal stands. Real parts, assembly, hardware and electrical effects of routing are unverified.
+
 [Design from requirements](evidence/native-attenuator-brief-001.json) · The new Mac launcher creates checked T or pi resistive attenuators. LineMatch opened as a new project. Its initial placement exhausted the search limit. A fixed-destination lower bound now recovers three proposals on the same grid in the worker. Installed PCB recovery remains to check.
 
 [Interactive tolerance decisions](evidence/native-tolerance-guidance-001.json) · The installed PCB pane accepts a short frequency answer, highlights the contributing parts, then tests narrower ranges when the nominal result fits but a realizable combination fails. The FilterPractice walkthrough took 29.65 seconds from open to the answer. C1 at ±5% in use met the requested sample. The offline ToneTrap control found no sufficient single-part change among 18 trials. Independently checked 184 operating points. No part edit, ordering or model call. The prior typed answer failure is fixed. Splitting the verified compiler input kept the final PCB frame below the unchanged 2 GiB guard.

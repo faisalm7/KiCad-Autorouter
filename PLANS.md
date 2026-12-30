@@ -12,7 +12,7 @@ The checked indicator repair and full preview framing passed. The first sensor s
 
 **Active order.** [Contextual tolerance choices](evidence/native-tolerance-guidance-001.json), [current-board checks](evidence/native-checked-followup-001.json) and [linked requirements](evidence/native-linked-gain-001.json) passed for the stated cases. Keep the typing failure, failed compile, earlier holds and disabled checks visible. Continue through checkpoints to the full product goal. No new inference allowance.
 
-1. [LineMatch](evidence/native-attenuator-brief-001.json) reached the installed schematic. Keep the first placement refusal. Deploy the checked exact search bound, use the identical saved circuit and physical inputs, verify approval and native history, then require actual checked copper and read back the separate output.
+1. [LineMatch](evidence/native-attenuator-pcb-001.json) reached the checked 18-file output with the unchanged mechanical inputs. Keep the initial refusal. Next, carry written electrical requirements into PCB review with specific failed limits, evidence for the checked operating envelope and an actionable next step. Verify through both a satisfying board and a revised requirement that no longer fits.
 2. Broaden the agent beyond single tool choices. Bind the upstream facts needed for each next tool, recover from missing inputs and expose only checked local actions. Keep the task distinct from edit permission through a design revision and the saved handoff.
 3. Expand the shared design engines and measured coverage. Keep the full brief-to-delivery path, sourcing, simulation, platform support, independent review and physical validation visible across milestones.
 

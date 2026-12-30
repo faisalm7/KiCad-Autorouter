@@ -1,0 +1,77 @@
+{
+  "design": "LineMatch",
+  "initial": "evidence/native-attenuator-brief-001.json",
+  "inputs_unchanged": true,
+  "installed": {
+    "after": 0,
+    "before": 6,
+    "controls": {
+      "AX reported a control error; observe state before action": 3,
+      "Choose the separate destination": 1,
+      "Keyboard entry": 13,
+      "control attempted": 25
+    },
+    "copper": "0.3 mm front, no via or existing copper. Printed R2 reference moved by the application. Original inputs preserved. No manual board corrections.",
+    "effort": "13 number entries, six connector choices and one group orientation action. AX error notices recorded after dialogs appeared. The tester initially checked the PCB before the window became visible. Component values and trace overlays crowd each other. Project title truncated at laptop size. No human cleanup measurement.",
+    "measured": {
+      "bom": 5,
+      "copper": 17,
+      "drills": 4,
+      "edges": 4,
+      "positions": 3,
+      "sha": "50846793643939c836d05d61e28362614a4acd25f8ab5adaaf645ddab8768f3b",
+      "source": {
+        "LineMatch.kicad_pcb": "55bf9c94f41817844b281fc1bc85641f917c2a05af8cd2763bfdef0b27e66241",
+        "LineMatch.kicad_pro": "f84c286d7e21714e6df633508f516229f1eb6796aa1e6892b0522ad7d6c36796",
+        "LineMatch.kicad_sch": "abbe792a28bf086dd000a903458202485eb6eb1018e5772177283229bf253133"
+      },
+      "summary": "9 Gerber layers \u00b7 4 drill hits \u00b7 5 BOM parts. 0 PCB findings, 2 PCB checks disabled. Schematic: 0 errors \u00b7 0 warnings \u00b7 0 exclusions \u00b7 4 ERC checks disabled in project.\nSMD positions \u00b7 3 top, 0 bottom. Check rotation before assembly. 2 footprints omitted. See Details.\nReview extra assembly fields for 3 BOM parts before ordering.\nCheck sourcing for 5 BOM parts before ordering."
+    },
+    "net_names": [
+      "/INPUT",
+      "/OUTPUT",
+      "/RETURN",
+      "/TAP"
+    ],
+    "outputs": 18,
+    "path": "Open saved schematic, Start PCB, Auto-place, apply, Undo, Redo, preview remaining routes, apply copper, Undo, Redo, save a separate copy, reopen it, review and export. Software operator, no inference.",
+    "readback": "All 18 output hashes, Gerber front traces and outline, no back traces, drill centres, parts and SMD poses, original rules and observations checked separately. No fabrication approval.",
+    "segments": 17,
+    "serialization": "Saved matches route proposal. First placement raw comparison held. A separate load and save by pinned KiCad on the proposal made the three hidden Effective tolerance field strokes explicit at 0.15 mm, matching the project default. The reserialized board matched the entire post-Redo route input. All other data identical. Raw difference preserved.",
+    "time_seconds": {
+      "breakdown": {
+        "extend-saved": 3.818,
+        "finish-review": 7.441,
+        "layout-preview": 10.278,
+        "reopen": 3.375,
+        "route-review": 10.733
+      },
+      "elapsed_open_to_reviewed_files": 117.027,
+      "scope": "Wall time after reopening the same schematic through output delivery. Includes screen checks, history, operator automation pauses and folder selection. Original design and failed placement separately recorded. Excludes development, installation and independent output verification."
+    }
+  },
+  "installed_entry": "adcd8a31ef9eac2d2701a6bb80ceb3057cf493558a12b05a2c59aafcc357d6ec",
+  "limitations": "Conditional ideal model, single topology task with a simple rectangle and no existing copper. Measured hardware behavior, return effects on attenuation, component sourcing and assembly still need review. No new live model evidence.",
+  "policy": "Charge for sorting poses by their cost to fixed destinations. Prune a suffix only if its best possible full span strictly exceeds the incumbent. Retain equal scores. Same 4,000,000 work limit and geometry checks.",
+  "ranking": {
+    "confirmation": {
+      "actual_grid": 11543176,
+      "arm_costs": 343068,
+      "complete_checks": 54,
+      "elapsed": 0.12776833400130272,
+      "median_locations": 506,
+      "span_nm": 59160000,
+      "three_match": true,
+      "through_cutoff": 31
+    },
+    "method": "Independent three-terminal median enumeration. Priced every arm at all possible coordinate medians on this grid, checked the combinations through the cutoff with Euclidean envelope clearance. First audit used a stricter axis test. Corrected result unchanged. No physical optimality claim.",
+    "poses_each": [
+      226,
+      226,
+      226
+    ],
+    "worker_seconds": 0.596
+  },
+  "scope": "Owned new resistive design from explicit, exercise-only limits. Continued the initial failed placement prospectively on a worker-only update. Original five parts, positions, constraints, schematic and project settings unchanged.",
+  "source": "6353abc7425f3cec1cbeced76507f7f423ec4fdd"
+}

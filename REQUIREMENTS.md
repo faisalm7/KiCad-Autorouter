@@ -1,5 +1,7 @@
 # Requirements and release gates
 
+[Exact rigid placement pruning](evidence/native-attenuator-pcb-001.json) · Preserve domain coverage, ties, search cap, geometry and installed approval. All three first layouts matched the independent median check. One delivery confirms the exercised mechanism. Recheck written operating limits at the PCB handoff as a separate requirement from parity or ERC.
+
 [Brief to editable schematic](evidence/native-attenuator-brief-001.json) · Require all source, load, loss, port, operating tolerance, drive and peak power terms. Verify the selected topology in KiCad before creation, preserve explicit approval and recheck actual connected parts. Use only the declared local phrases and ideal resistive model. RF, sourcing, drift and real assembly checks remain separate.
 
 [Read-only tolerance search](evidence/native-tolerance-guidance-001.json) · A short answer is valid only for its open question. A different selection, design or task retires it. Offer a search only after checking a nominal pass and a realizable miss. Keep all linked goals, operating assumptions and other uncertainties. Test exact bounds before displaying an option. Preserve input values, procurement decisions and edit authority. Installed controls, offline independent calculations and hardware qualification are separate.
