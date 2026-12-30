@@ -72,6 +72,45 @@ def usb_board():
 
 
 class SeriesMeasurementTest(unittest.TestCase):
+    def test_net_details_locate_only_the_selected_complete_pad_centres(self):
+        header = '(kicad_pcb(version 20260206)(layers(0 "F.Cu" signal)(2 "B.Cu" signal)(25 "Edge.Cuts" user))'
+        def terminal(i, x, y):
+            return (f'(footprint "Demo"(layer "F.Cu")(at {x} {y})(property "Reference" "J{i}")'
+                    f'(uuid "{uid(i+30)}")(pad "1" smd rect(size 0.7 0.6)(at 0 0)'
+                    f'(layers "F.Cu")(net "/signal")(uuid "{uid(i)}")))')
+        source = terminal(1, 1, 1)
+        far = terminal(2, 6, 3)
+        start = line(5,(1,1),(6,1))
+        end = line(6,(6,3),(6,1))
+        raw = header + source + far + end + start
+        def inspect(partial, selected=1):
+            tree = sexpr.parse(partial + ')')
+            reading = route.inspect_net(tree,uid(selected),'/signal')
+            before = copy.deepcopy(reading)
+            path = {}
+            findings = route.local_net_pad_findings(tree, reading, selected_id=uid(selected), net_path=path)
+            self.assertEqual(reading,before)
+            self.assertEqual(findings,route.local_net_pad_findings(tree, reading, selected_id=uid(selected)))
+            return path
+        points = [tuple(point(x,y)) for x,y in [(1,1),(6,1),(6,3)]]
+        self.assertEqual(inspect(raw)['location']['path_nm'],points)
+        self.assertEqual(inspect(raw,2)['location']['path_nm'],points[::-1])
+        self.assertEqual(inspect(raw,2)['caption'],'J2.1 → J1.1 · 7.000 mm on F.Cu')
+        self.assertFalse(inspect(raw,5))
+        self.assertFalse(inspect(raw.replace('J1','輸'*32).replace('J2','出'*32).replace('pad "1"','pad "'+'端'*32+'"')))
+        for altered in (raw + terminal(3,2,1), raw + line(7,(4,1),(4,2)),
+                        raw + line(7,(9,4),(10,4)), raw + line(7,(2,1),(3,1)),
+                        raw.replace('(at 6 3)','(at 6.1 3)'), raw.replace('J2','J1'),
+                        raw.replace('(at 6 3)',f'(at 6 3)(pad "1" smd rect(net "other")(uuid "{uid(100)}"))'),
+                        raw.replace('(at 6 3)','(at 6 3)(net_tie_pad_groups "1,2")'),
+                        raw + '(zone (net "/signal")(layer "F.Cu"))',
+                        raw.replace('F.Cu','B.Cu').replace('(0 "B.Cu"','(0 "F.Cu"'),
+                        raw.replace('(start 6 3)','(start 6 3.01)'),
+                        raw.replace('(end 6 1)','(end 6 1.01)',1),
+                        raw.replace('(at 6 3)','(at 6 3)(variant "Other")')):
+            with self.subTest(altered=altered):
+                self.assertFalse(inspect(altered))
+
     def test_usb_polarity_is_independent_of_length_and_net_names(self):
         raw = usb_board()
         def check(text):

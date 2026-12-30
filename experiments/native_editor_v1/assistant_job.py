@@ -64,12 +64,12 @@ def pinned_bytes(path, limit, expected, pins, refusal):
     return data
 
 
-def _net_evidence(tree, measured, target, saved, document, *, minimum=None):
+def _net_evidence(tree, measured, target, saved, document, *, minimum=None, net_path=None):
     """Local-only evidence for a general net question, also replayed on a width follow-up."""
     from .pcb_route_worker import local_net_pad_findings
     summary, widths = native_intent._net_observations(measured, minimum)
     highlights = []
-    rows = local_net_pad_findings(tree, measured, selected_id=target, highlights=highlights, project_fill=True,
+    rows = local_net_pad_findings(tree, measured, selected_id=target, highlights=highlights, project_fill=True, net_path=net_path,
                                   sheet_context=lambda: (saved, document.with_suffix('.kicad_sch').name))
     if minimum is None:
         return ' '.join([*highlights, summary]), widths, rows
@@ -904,10 +904,13 @@ def _run(job, config, document, lane, worker_python, *, stock_cli):
                     and not net_reader and (phase == 'send' or request['message'] == 'Inspect the selected net')):
                 # Add local details after interpretation. Only the width observation
                 # may enter a later consent preview, never these findings or pad labels.
+                net_path = {} if phase == 'inspect' else None
                 decision['summary'], _, rows = _net_evidence(
                     tree, decision['parameters'], request['identity']['target'], saved_inputs(), document,
-                    minimum=minimum)
+                    minimum=minimum, net_path=net_path)
                 decision['facts'].extend(rows)
+                if net_path:
+                    result['net_path'] = net_path
                 if trace_objective:
                     result['trace_analysis'] = run_trace_plan(decision,trace_objective)
             if (minimum is not None and decision.get('operation') == native_intent.NET_INFO

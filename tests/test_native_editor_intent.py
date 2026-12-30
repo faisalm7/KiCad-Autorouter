@@ -4609,6 +4609,31 @@ class ControlledAssistantJob(unittest.TestCase):
         empty = dict(data,segments=0,arcs=0,widths=[])
         self.assertIn('Cannot compare',native._net_observations(empty,250000)[0])
 
+    def test_pad_centreline_is_local_and_keeps_width_followup_bound(self):
+        from tests.test_native_pcb_route_worker import uid
+        self.select_test_net()
+        self.operation, self.target = native.NET_INFO, uid(21)
+        pads = ''.join(f'(footprint "Example"(layer "F.Cu")(at {x} 1)(property "Reference" "X{i}")'
+                       f'(uuid "{uid(i+30)}")(pad "1" smd rect(size 0.7 0.5)(at 0 0)'
+                       f'(layers "F.Cu")(net "/signal")(uuid "{uid(i)}")))'
+                       for i,x in [(21,1),(22,3)])
+        snapshot = self.board[:-1]+pads.encode()+b')'
+        link,result = self.step('inspect','Inspect the selected net',snapshot=snapshot)
+        self.assertEqual(result['net_path']['caption'],'X21.1 → X22.1 · 2.000 mm on F.Cu')
+        self.assertNotIn('path_nm',json.dumps(result['decision']))
+        self.assertIsNone(result['decision']['command'])
+        self.operation = native.GAP
+        for current,expected in [(snapshot,300000),(snapshot+b'\n',None)]:
+            _,checked = self.step('prepare','Finish the selected gap at the width you just measured on F.Cu.',snapshot=current,observation=link,
+                                  board_work=dict(open_pad_connections=1,footprint_mode='available'),allow_interpretation=True)
+            seen = json.loads(checked['disclosure'])['editor_facts']['reviewed_net_observation']
+            if expected:
+                self.assertEqual(seen['width_nm'],expected)
+            else:
+                self.assertEqual(seen,{'status':'stale'})
+            for local in ('path_nm','bounds_nm','X21.1',uid(21)):
+                self.assertNotIn(local,checked['disclosure'])
+
     def test_native_width_followup_carries_local_findings_without_sharing(self):
         from tests.test_native_pcb_route_worker import uid
         self.select_test_net()

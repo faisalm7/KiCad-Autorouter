@@ -6007,14 +6007,16 @@ private:
         {
             const auto reading = *m_traceReading;
             const auto receipt = PinnedPadReceipt( reading.job, reading.hash, 128 * 1024 );
+            const bool fromNet = receipt.contains( "net_path" );
             const auto current = m_capture( PCB_NET_INSPECTION );
             if( !current || !current->refusal.empty() || !m_focusFinding || IsSchematic()
-                || !m_phase.empty() || m_command != PCB_NET_INSPECTION || m_localReadTurn != id
+                || !m_phase.empty() || m_command != PCB_NET_INSPECTION
+                || ( fromNet ? !current->selectedPad || m_netReadTurn != id : m_localReadTurn != id )
                 || AssistantIdentity( current->revision, "pcb.net.inspect", current->reference ) != reading.identity
                 || receipt.at( "snapshot_sha256" ) != reading.identity.at( "revision_sha256" )
                 || receipt.at( "decision" ).at( "operation" ) != "pcb.net.inspect" )
                 throw std::runtime_error( "selection changed" );
-            const auto& review = receipt.at( "trace_review" );
+            const auto& review = receipt.at( fromNet ? "net_path" : "trace_review" );
             auto frame = ReadFabricationLocation( review.at( "location" ), true );
             frame.measuredSelection = true;
             if( review.contains( "neighbour" ) )
@@ -6038,7 +6040,7 @@ private:
             {
                 m_thread->RemoveAction( id, action );
                 m_traceReading.reset();
-                ShowEntryNotice( wxS( "I can’t verify that path now. Select a track and repeat your check." ) );
+                ShowEntryNotice( wxS( "I can’t verify that path now. Select the pad or track again and repeat the check." ) );
             }
         }
     }
@@ -7720,6 +7722,19 @@ private:
         const bool answered = decision.at( "status" ) == "answered";
         const auto opName = decision.at( "operation" );
         const auto trace = TraceQuestion( dispatched.at( "message" ).get_ref<const std::string&>() );
+        const bool netPath = value.contains( "net_path" );
+        if( netPath )
+        {
+            const auto& path = value.at( "net_path" );
+            const auto metrics = nlohmann::json{ { "request_count", 0 }, { "cost_nano_usd", 0 }, { "transport", "local" } };
+            if( !localRead || !answered || IsSchematic() || !fresh.selectedPad || m_netReader
+                || m_command != PCB_NET_INSPECTION || dispatched.at( "message" ) != PCB_NET_INSPECTION
+                || opName != "pcb.net.inspect" || dispatched != AssistantRecord( fresh )
+                || metrics != value.at( "metrics" ) || path.size() != 2
+                || path.at( "caption" ).get_ref<const std::string&>().size() > 384
+                || ReadFabricationLocation( path.at( "location" ), true ).path.empty() )
+                throw std::runtime_error( "Select the pad again and check Net details." );
+        }
         if( trace || value.contains( "trace_review" ) )
         {
             const auto metrics = nlohmann::json{ { "request_count", 0 }, { "cost_nano_usd", 0 }, { "transport", "local" } };
@@ -7961,8 +7976,11 @@ private:
                         && message == PullupRequest( m_pullups->references, m_pullups->fields );
                 if( compare ) m_padReading = PAD_READING{ m_turn, dispatched.at( "identity" ), {} };
                 const bool navigate = ( snapshotReview || bypassPad ) && localRead && m_findPad && !pads.empty();
-                const bool showTrace = trace && m_focusFinding && m_localReadTurn == m_turn
-                                       && value.at( "trace_review" ).contains( "location" );
+                const bool showTrace = m_focusFinding && ( ( netPath && m_netReadTurn == m_turn )
+                        || ( trace && m_localReadTurn == m_turn && value.at( "trace_review" ).contains( "location" ) ) );
+                if( netPath )
+                    m_understood.Prepend( wxString::FromUTF8( value.at( "net_path" ).at( "caption" ).get<std::string>() )
+                                          + wxS( "\n" ) );
                 if( showTrace )
                     m_traceReading = PAD_READING{ m_turn, dispatched.at( "identity" ), {},
                                         std::filesystem::path( m_job.ToStdString( wxConvUTF8 ) ), hash };
@@ -8004,9 +8022,9 @@ private:
                                  : dispatched.at( "message" ) == PCB_NET_LINKS ? wxS( "Saved pin assignments" )
                                  : dispatched.at( "message" ) == PCB_PIN_SHEETS ? wxS( "Saved schematic sheets" )
                                  : wxS( "Selected net details" ), m_understood, m_intentDetails,
-                                 showTrace ? CONVERSATION_VIEW::LOCATE_FINDING :
-                                 navigate ? CONVERSATION_VIEW::SELECT_POWER_PAD :
-                                 adjust ? CONVERSATION_VIEW::ADJUST_PULLUPS : compare ? CONVERSATION_VIEW::COMPARE_PAD : 0 );
+                                 ( showTrace ? CONVERSATION_VIEW::LOCATE_FINDING : 0 ) |
+                                 ( navigate ? CONVERSATION_VIEW::SELECT_POWER_PAD :
+                                   adjust ? CONVERSATION_VIEW::ADJUST_PULLUPS : compare ? CONVERSATION_VIEW::COMPARE_PAD : 0 ) );
                 if( navigate )
                     m_thread->SetFindingTarget( m_turn, pads.front().Label(), CONVERSATION_VIEW::SELECT_POWER_PAD );
                 if( trace && value.at( "trace_review" ).contains( "comparison" ) )
@@ -8015,10 +8033,11 @@ private:
                     m_thread->SetComparison( m_turn, value.at( "trace_analysis" ).at( "comparison" ) );
                 if( showTrace )
                 {
-                    m_thread->SetFindingTarget( m_turn, value.at( "trace_review" ).contains( "neighbour" )
-                                                         ? wxS( "both tracks" ) : wxS( "trace" ) );
+                    const bool neighbour = !netPath && value.at( "trace_review" ).contains( "neighbour" );
+                    m_thread->SetFindingTarget( m_turn, netPath ? wxS( "path" ) :
+                                                       neighbour ? wxS( "both tracks" ) : wxS( "trace" ) );
                     m_thread->SetActionTip( m_turn, CONVERSATION_VIEW::LOCATE_FINDING,
-                            value.at( "trace_review" ).contains( "neighbour" )
+                            neighbour
                             ? wxS( "Cyan follows your trace. Amber marks its closest neighbour in the comparison. No copper will change." )
                             : wxS( "Highlight the measured centreline. No copper will change." ) );
                 }

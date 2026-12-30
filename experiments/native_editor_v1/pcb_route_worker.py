@@ -3942,8 +3942,39 @@ def pad_route_spans(tree, pairs, *, detours=None, path_bounds=None):
     return spans
 
 
+def _simple_pad_path(tree, codes, net, pads, lines, source, edges, labels, centers):
+    """Optional canvas focus on exactly the two named pad centres in this ruler reading."""
+    if (centers or len(pads) != 2 or len(labels) != 2 or source not in labels
+            or not 1 <= len(lines) <= 256 or any(row[0] != 'F.Cu' for row in lines)
+            or _zone_on_net(tree, codes, net)):
+        return None
+    owners = Counter(ref.casefold() for fp in sexpr.children(tree, 'footprint')
+                     for ref in _inspection_references(fp))
+    for fp, pad, name in pads:
+        if (owners[name.split('.')[0].casefold()] != 1 or pad[2] != 'smd'
+                or sum(sexpr.unquote(k[1]) == sexpr.unquote(pad[1]) for k in sexpr.children(fp,'pad')) != 1
+                or pad[3] not in ('rect', 'roundrect', 'circle', 'oval')
+                or any(sexpr.children(fp, k) for k in ('net_tie_pad_groups','variant','variants','zone'))
+                or any(len(sexpr.children(item,key)) != 1 for item,key in
+                       ((fp,'at'),(pad,'at'),(pad,'uuid'),(pad,'layers')))
+                or labels[name] != ('F.Cu', _anchor_position(fp, pad))):
+            return None
+    length = _surface_tree_length(net, edges, labels, centers, lines, minimum_pads=2)
+    location = _measured_stroke(lines)
+    if not length or not location:
+        return None
+    other, = labels.keys() - {source}
+    points = location['path_nm']
+    if points[-1] == labels[source][1]:
+        points.reverse()
+    if (points[0], points[-1]) != (labels[source][1], labels[other][1]):
+        return None
+    caption = f'{source} → {other} · {_span_mm(length)} on F.Cu'
+    return dict(location=location, caption=caption) if len(caption.encode('utf-8')) <= 384 else None
+
+
 def _drawn_lengths(tree, reading, codes, selected, pads, *, continuous=None, measurements=None, strokes=None, via_nodes=None,
-                   contact_highlights=None):
+                   contact_highlights=None, net_path=None):
     """Local measurements only. Keep the checked width record and provider payload unchanged."""
     from . import component_review as measure
     net = reading['net']
@@ -3988,6 +4019,14 @@ def _drawn_lengths(tree, reading, codes, selected, pads, *, continuous=None, mea
             rows = _drawn_itinerary(tree, net, source, pads, tracks, lines, edges, labels, centers)
             if rows and contact_highlights is not None:
                 contact_highlights.append(rows[0])
+        if net_path is not None and not vias and not arcs:
+            try:
+                path = _simple_pad_path(tree, codes, net, pads, lines, source, edges, labels, centers)
+            except (ValueError, TypeError, AttributeError, KeyError, IndexError):
+                # Optional focus must leave the original findings and their replay intact.
+                path = None
+            if path:
+                net_path.update(path)
         return rows
 
     try:
@@ -5224,7 +5263,7 @@ def _tie_bridges(tree, fp, selected, codes, highlights=None):
 
 
 def local_net_pad_findings(tree, reading, *, selected_id=None, sheet_context=None, highlights=None, compare_snapshot=None,
-                           pullups=None, supply_reply=None, project_fill=False, fill_reply=None):
+                           pullups=None, supply_reply=None, project_fill=False, fill_reply=None, net_path=None):
     """Display the captured pad labels locally, without adding fields to the shared geometry result."""
     codes,pads,labels,count,unnamed = _reading_pads(tree,reading)
     findings = []
@@ -5375,6 +5414,7 @@ def local_net_pad_findings(tree, reading, *, selected_id=None, sheet_context=Non
             findings.extend(_drawn_lengths(tree, reading, codes, selected_id, pads if count == len(labels) else [],
                                            continuous=paths, via_nodes=via_nodes if project_fill else None,
                                            contact_highlights=highlights,
+                                           net_path=net_path if linked else None,
                                            strokes=strokes))
             overlap = _face_overlap(tree, reading, codes, pads, strokes)
             if overlap:
