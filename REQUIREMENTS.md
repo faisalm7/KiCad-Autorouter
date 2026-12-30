@@ -1,5 +1,7 @@
 # Requirements and release gates
 
+**Post-layout proposal** · [Installed read-only coverage](evidence/native-output-revision-pins-001.json). A disagreeing pin label or infeasible value does not offer the pin list. The suggested driver question failed on a complete sheet. Applying a change to an existing regulator board still requires separate schematic, layout, parts and recovery evidence.
+
 **Power markers and physical identity** · [Installed](evidence/native-flagged-comparison-001.json) on a supported flat root sheet with two excluded power markers. The open schematic was checked against the saved PCB. A deliberately inconsistent feedback pin label failed comparison despite clean ERC with four checks disabled. Current PCB buffers, supply behavior and routing remain separate checks.
 
 **Revise one limit** · [Installed](evidence/native-path-revision-001.json) on the open PCB. Ambiguity and changed document identity resulted in no dispatch. The draft survived. Recovery and an independent saved-content check passed. The project’s saved-pad comparison was unavailable when reopening the sheet. No manufacturing approval follows from a working copy.

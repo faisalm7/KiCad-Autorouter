@@ -1,5 +1,7 @@
 # Copperpath from design brief to delivery
 
+**What a different voltage would affect** · On a supported routed project, ask “Can U7 stay within 3% of 2.5 V?” and refine the tolerance in a follow-up. If a candidate fits and the linked layout agrees, **Show findings** groups its output and feedback pins. Use **Show a pin** to find one on the open sheet. The calculation leaves the board and parts list alone. [Installed scope and failed follow-up](../evidence/native-output-revision-pins-001.json).
+
 **Compare a schematic with the saved layout** · Ask about the regulator in the open schematic. On supported single sheets, the reply can compare physical pad assignments even when the sheet includes virtual power flags. Expand **Show findings** to check a mismatch. A flag tells KiCad about a supply but cannot prove that the supply exists. The check reads the saved board and cannot see unsaved edits in PCB Editor. [Matched and changed boards](../evidence/native-flagged-comparison-001.json).
 
 **Try another limit** · Right after a pad measurement, ask “What about 12.2 mm?” If you checked several pairs, name one endpoint, for example “Use 12 mm for J4.2”. Copperpath measures again and keeps the other limits. This works for separate named pairs in the latest local answer. If the board changes, repeat the full check. The trial leaves design rules and copper unchanged. [Installed walkthrough](../evidence/native-path-revision-001.json).

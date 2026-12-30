@@ -1,0 +1,58 @@
+{
+  "actions": "Open, fit canvas, enter and send three messages, expand findings, show a pin and select J2 pin 1. Size change from 1160 \u00d7 720 to 1024 \u00d7 680 for assessment. The smaller view clipped edge connectors until focusing a pin. No design correction.",
+  "case": "Same owned saved layout as native-flagged-comparison-001. Controlled copy has one changed pad label.",
+  "defect": "What drives it? resolved the correct reference but failed on the fully assigned, flagged sheet. Retained pending a separate correction.",
+  "edition": "50d0daf7f46b7616da7749f44335008955514a5c4ed1e2401343f3c3d6c9c3d0",
+  "elapsed": 45.658,
+  "fault_elapsed": 14.534,
+  "inconsistent_pin": {
+    "answer": "0 errors \u00b7 0 warnings \u00b7 0 exclusions \u00b7 4 ERC checks disabled in project U7 \u00b7 2.5 V \u00b15% \u00b7 keep R9 at 10 k\u03a9. R8 at 20 k\u03a9 misses by up to 635 mV. No E24 fit. E96 \u00b7 R8 at 31.6 k\u03a9 \u00b7 2.4092\u20132.5850 V. 34 mV minimum margin before other errors. Divider estimate only \u00b7 5 V in, 25 \u00b0C junction. No verified load range. Check regulation, ripple and wiring. Saved PCB \u00b7 Check U7 pad 5. The saved pin label differs from the schematic.",
+    "live_sha256": "a944333fd6a489e2cd520185fee894ac514ab60cb473b4db07444ce51c9cddc8",
+    "question": "Can U7 stay within 5% of 2.5 V?",
+    "resolved": "Check sheet U7.setting 2.5V within 5%",
+    "result": "47bf8848ef9127b1c9e7785b928b34d4dbbe2e3d15841498934dcd8f794700c6",
+    "wait_s": 3.768
+  },
+  "model_calls": 0,
+  "original": "e12b28e3f3c192278c1afb5757ded887570420f1798ce0b6babfe38652836a4a",
+  "result": "The 3% target is infeasible in the current divider model. An explicit follow-up at 5% gave a theoretical choice and exposed both groups of physical pads. J2 pin 1 was highlighted on the canvas. No new rating or hardware validation.",
+  "scope": "Installed macOS schematic pane. Local interpretation on an existing project, exact-window operations. Four project-disabled ERC checks shown. No edit or automatic synchronization.",
+  "source": "2295e56c18bcec6f32c792998f51da4f1829db8a",
+  "timing": "Seconds in the interface including automation and observation. No human comparison. The pin menu opened despite an Accessibility timeout. Read its items before continuing without a second click.",
+  "turns": [
+    {
+      "answer": "0 errors \u00b7 0 warnings \u00b7 0 exclusions \u00b7 4 ERC checks disabled in project U7 \u00b7 2.5 V \u00b13% \u00b7 keep R9 at 10 k\u03a9. R8 at 20 k\u03a9 misses by up to 685 mV. No R8 value alone can meet these limits. Review the reference and resistor tolerances. Divider estimate only \u00b7 5 V in, 25 \u00b0C junction. No verified load range. Check regulation, ripple and wiring. Saved PCB \u00b7 19 pad assignments match.",
+      "live_sha256": "a944333fd6a489e2cd520185fee894ac514ab60cb473b4db07444ce51c9cddc8",
+      "question": "Can U7 stay within 3% of 2.5 V?",
+      "resolved": "Check sheet U7.setting 2.5V within 3%",
+      "result": "aeda858665b612026cf5f48f585aebb3c15683a58653c323524ae6058a993f68",
+      "wait_s": 3.732
+    },
+    {
+      "answer": "0 errors \u00b7 0 warnings \u00b7 0 exclusions \u00b7 4 ERC checks disabled in project U7 \u00b7 2.5 V \u00b15% \u00b7 keep R9 at 10 k\u03a9. R8 at 20 k\u03a9 misses by up to 635 mV. No E24 fit. E96 \u00b7 R8 at 31.6 k\u03a9 \u00b7 2.4092\u20132.5850 V. 34 mV minimum margin before other errors. Divider estimate only \u00b7 5 V in, 25 \u00b0C junction. No verified load range. Check regulation, ripple and wiring. Saved PCB \u00b7 19 pad assignments match. Output \u00b7 C2.1, J2.1, L3.2, R8.1 Inspect the pins before editing R8.",
+      "live_sha256": "a944333fd6a489e2cd520185fee894ac514ab60cb473b4db07444ce51c9cddc8",
+      "question": "What about within 5%?",
+      "resolved": "Check sheet U7.setting 2.5V within 5%",
+      "result": "49ef789e494a6d84b1ba1dde94a0f5bc2cf9f41be7bd5806e4ea6e31868801a8",
+      "wait_s": 3.489
+    },
+    {
+      "answer": "J2.1 could not be verified. Check the sheet and symbol links. 0 errors \u00b7 0 warnings \u00b7 0 exclusions \u00b7 4 ERC checks disabled in project KiCad found no active electrical issues under the current checks. Saved PCB \u00b7 19 pad assignments match.",
+      "live_sha256": "a944333fd6a489e2cd520185fee894ac514ab60cb473b4db07444ce51c9cddc8",
+      "question": "What drives it?",
+      "resolved": "Check sheet J2.1 drivers",
+      "result": "e3fa2f0602d711c0c342ff37c989e6f4c7a000be28b3d364834848814d6c5943",
+      "wait_s": 3.991
+    }
+  ],
+  "usd": 0,
+  "verified_menu": [
+    "C2 pin 1",
+    "J2 pin 1",
+    "L3 pin 2",
+    "R8 pin 1",
+    "R8 pin 2",
+    "R9 pin 1",
+    "U7 pin 5"
+  ]
+}

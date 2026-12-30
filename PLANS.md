@@ -1,8 +1,10 @@
 # Current product plan
 
-**Current work** · When a user changes a regulator target after layout, show the affected parts and downstream checks in the existing conversation. Surface the first concrete PCB mismatch in the reply. Bind impact to verified component identities and the open and saved revisions. Check a changed target, a failed match and the no-change case. Preserve separate approval for each editor and output.
+**Current work** · Follow the installed “What drives it?” prompt from a verified physical output pin through the drawn supply branch. Distinguish the declared switch output from a measured source. Test the real unselected output, unrelated and uncertain paths, and the controller follow-up.
 
-**Following** · Qualify the smallest safe post-layout revision path using the existing selected-part review, linked project checks and separate save. Keep unverified changes held. Then carry the same mechanisms to another topology.
+**Following** · Qualify a separately saved post-layout revision with the full tolerance retained, original PCB bytes unchanged, all stock dependencies checked, new ERC and netlists. Hold routing, automatic sync and new outputs until the PCB value is separately approved and verified. Then generalize to another circuit.
+
+**Completed** · [Post-layout voltage review](evidence/native-output-revision-pins-001.json). The real editor held the tighter request, identified output and feedback contacts for the revised target and highlighted the chosen output connector. The suggested driver question unexpectedly refused. The deliberately wrong label now appears in the main answer and blocks navigation.
 
 **Completed** · [Physical pad comparison](evidence/native-flagged-comparison-001.json) on the saved copy from the previous title test. The editor now recognizes virtual power declarations separately from the eight physical components. A changed pin label on a test copy prevented agreement. The reason was available in the expanded details only.
 

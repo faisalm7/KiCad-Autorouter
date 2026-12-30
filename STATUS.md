@@ -1,5 +1,7 @@
 # Current state
 
+**Revision impact** · On [the installed 2.5 V review](evidence/native-output-revision-pins-001.json), changing just the band from 3% to 5% yielded a modeled alternative and seven navigable pins. The follow-up about J2.1 resolved correctly but the contact reader refused it. Both tests retained the earlier layout. No new inference.
+
 **Schematic and saved board** · [Installed physical comparison](evidence/native-flagged-comparison-001.json) restored the check on the same project that was unavailable in the last edition. Eight fitted components and 19 pad assignments matched. A changed feedback label on a separate copy was held. The reason identified U7 pad 5 in the expanded findings. Both replies took about 3.9 s including interface handling. A first load hold led to no launch. No edits or inference.
 
 **Change just one limit** · [Installed conversation](evidence/native-path-revision-001.json) matched the 12.133 mm trace against 12 and 12.2 mm, with the other pair still at 15 mm. An unrelated title edit invalidated the next request. A complete question succeeded. The separate working copy retained that edit. Opening the saved schematic confirmed the divider estimate but refused the full saved PCB comparison. Both originals and that refusal are retained.
