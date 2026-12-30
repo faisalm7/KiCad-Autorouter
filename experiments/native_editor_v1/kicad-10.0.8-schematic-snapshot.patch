@@ -22,11 +22,11 @@ diff --git a/eeschema/sch_io/kicad_sexpr/sch_io_kicad_sexpr.cpp b/eeschema/sch_i
  #include <schematic.h>
  #include <schematic_lexer.h>
  #include <sch_bitmap.h>
-@@ -402,15 +405,285 @@ void SCH_IO_KICAD_SEXPR::FormatSchematicToFormatter( OUTPUTFORMATTER* aOut, SCH_
+@@ -402,15 +405,288 @@ void SCH_IO_KICAD_SEXPR::FormatSchematicToFormatter( OUTPUTFORMATTER* aOut, SCH_
  }
 
 
-+static bool supportsSnapshotDefinition( const LIB_SYMBOL& aSymbol, bool aInspection )
++static bool supportsSnapshotDefinition( const LIB_SYMBOL& aSymbol, bool aInspection, bool aCoil )
 +{
 +    if( !aSymbol.IsRoot() || aSymbol.GetAreFontsEmbedded() || !aSymbol.EmbeddedFileMap().empty()
 +        || aSymbol.GetDrawItems().size() > 256 )
@@ -53,8 +53,9 @@ diff --git a/eeschema/sch_io/kicad_sexpr/sch_io_kicad_sexpr.cpp b/eeschema/sch_i
 +            if( shape.GetShape() == SHAPE_T::RECTANGLE || shape.GetShape() == SHAPE_T::POLY )
 +                break;
 +
-+            // Extra cached graphics are supported solely for observation of this root sheet.
-+            if( !aInspection || ( shape.GetShape() != SHAPE_T::ARC && shape.GetShape() != SHAPE_T::CIRCLE )
++            // A value-only regulator check can preserve stock inductor arcs.
++            // The inspection-only shapes and insertion path remain separate.
++            if( ( !aInspection && !( aCoil && shape.GetShape() == SHAPE_T::ARC ) ) || ( shape.GetShape() != SHAPE_T::ARC && shape.GetShape() != SHAPE_T::CIRCLE )
 +                || shape.IsPrivate() || shape.GetParentGroup() || shape.GetLayer() != LAYER_DEVICE
 +                || shape.GetUnit() < 0 || shape.GetUnit() > 1
 +                || shape.GetBodyStyle() < 0 || shape.GetBodyStyle() > 1
@@ -102,8 +103,9 @@ diff --git a/eeschema/sch_io/kicad_sexpr/sch_io_kicad_sexpr.cpp b/eeschema/sch_i
 +
 +bool SCH_IO_KICAD_SEXPR::writeSheetSnapshot( OUTPUTFORMATTER& aOut, const SCH_SHEET& aSheet,
 +                                              const SCHEMATIC& aSchematic,
-+                                              const std::vector<SCH_ITEM*>& aAdditions, bool aInspection, bool aValueOnly )
++                                              const std::vector<SCH_ITEM*>& aAdditions, bool aInspection, bool aValueOnly, bool aSupply )
 +{
++    if( aSupply && ( !aValueOnly || aInspection || !aAdditions.empty() ) ) return false;
 +    if( !wxIsMainThread() || !aSchematic.IsValid() || !aSchematic.HasHierarchy()
 +        || aSchematic.GetTopLevelSheet( 0 ) != &aSheet || aSchematic.GetTopLevelSheet( 1 )
 +        || aSchematic.CurrentSheet().Last() != &aSheet || aSheet.m_Uuid == niluuid )
@@ -140,7 +142,7 @@ diff --git a/eeschema/sch_io/kicad_sexpr/sch_io_kicad_sexpr.cpp b/eeschema/sch_i
 +
 +    for( const auto& [name, lib] : screen->GetLibSymbols() )
 +    {
-+        if( !lib || !supportsSnapshotDefinition( *lib, aInspection ) )
++        if( !lib || !supportsSnapshotDefinition( *lib, aInspection, aSupply && name == wxS( "Device:L" ) ) )
 +            return false;
 +    }
 +
@@ -228,7 +230,8 @@ diff --git a/eeschema/sch_io/kicad_sexpr/sch_io_kicad_sexpr.cpp b/eeschema/sch_i
 +        const auto* symbol = static_cast<const SCH_SYMBOL*>( item );
 +        const SCH_FIELD* reference = symbol->GetField( FIELD_T::REFERENCE );
 +        const LIB_SYMBOL* lib = symbol->GetLibSymbolRef().get();
-+        if( !reference || !lib || !supportsSnapshotDefinition( *lib, aInspection )
++        if( !reference || !lib || !supportsSnapshotDefinition( *lib, aInspection,
++                aSupply && symbol->GetSchSymbolLibraryName() == wxS( "Device:L" ) )
 +            || symbol->GetUnitCount() < 1 || ( !aInspection && symbol->GetUnitCount() != 1 )
 +            || ( !screen->GetLibSymbols().contains( symbol->GetSchSymbolLibraryName() )
 +                 && std::find( aAdditions.begin(), aAdditions.end(), item ) == aAdditions.end() )
@@ -312,7 +315,7 @@ diff --git a/eeschema/sch_io/kicad_sexpr/sch_io_kicad_sexpr.cpp b/eeschema/sch_i
 
      // If we've requested to embed the fonts in the schematic, do so.
      // Otherwise, clear the embedded fonts from the schematic.  Embedded
-@@ -420,6 +693,16 @@ void SCH_IO_KICAD_SEXPR::Format( SCH_SHEET* aSheet )
+@@ -420,6 +696,16 @@ void SCH_IO_KICAD_SEXPR::Format( SCH_SHEET* aSheet )
      else
          m_schematic->GetEmbeddedFiles()->ClearEmbeddedFonts();
 
@@ -329,7 +332,7 @@ diff --git a/eeschema/sch_io/kicad_sexpr/sch_io_kicad_sexpr.cpp b/eeschema/sch_i
      m_out->Print( "(kicad_sch (version %d) (generator \"eeschema\") (generator_version %s)",
                    SEXPR_SCHEMATIC_FILE_VERSION,
                    m_out->Quotew( GetMajorMinorVersion() ).c_str() );
-@@ -432,8 +715,30 @@ void SCH_IO_KICAD_SEXPR::Format( SCH_SHEET* aSheet )
+@@ -432,8 +718,30 @@ void SCH_IO_KICAD_SEXPR::Format( SCH_SHEET* aSheet )
      // Save cache library.
      m_out->Print( "(lib_symbols" );
 
@@ -362,7 +365,7 @@ diff --git a/eeschema/sch_io/kicad_sexpr/sch_io_kicad_sexpr.cpp b/eeschema/sch_i
 
      m_out->Print( ")" );
 
-@@ -456,12 +761,14 @@ void SCH_IO_KICAD_SEXPR::Format( SCH_SHEET* aSheet )
+@@ -456,12 +764,14 @@ void SCH_IO_KICAD_SEXPR::Format( SCH_SHEET* aSheet )
              save_map.insert( item );
      }
 
@@ -378,7 +381,7 @@ diff --git a/eeschema/sch_io/kicad_sexpr/sch_io_kicad_sexpr.cpp b/eeschema/sch_i
              break;
 
          case SCH_BITMAP_T:
-@@ -522,11 +829,11 @@ void SCH_IO_KICAD_SEXPR::Format( SCH_SHEET* aSheet )
+@@ -522,11 +832,11 @@ void SCH_IO_KICAD_SEXPR::Format( SCH_SHEET* aSheet )
          }
      }
 
@@ -392,7 +395,7 @@ diff --git a/eeschema/sch_io/kicad_sexpr/sch_io_kicad_sexpr.cpp b/eeschema/sch_i
          saveInstances( instances );
      }
 
-@@ -534,12 +841,12 @@ void SCH_IO_KICAD_SEXPR::Format( SCH_SHEET* aSheet )
+@@ -534,12 +844,12 @@ void SCH_IO_KICAD_SEXPR::Format( SCH_SHEET* aSheet )
      // must round-trip independently of per-sheet root-instance bookkeeping (which can legitimately
      // be missing for some top-level sheets in flat hierarchies).  Anchor the write to the
      // schematic's first top-level sheet so a single, predictable file owns the data.
@@ -409,7 +412,7 @@ diff --git a/eeschema/sch_io/kicad_sexpr/sch_io_kicad_sexpr.cpp b/eeschema/sch_i
      }
 
      m_out->Print( ")" );
-@@ -744,10 +1051,9 @@ void SCH_IO_KICAD_SEXPR::saveSymbol( SCH_SYMBOL* aSymbol, const SCHEMATIC& aSche
+@@ -744,10 +1054,9 @@ void SCH_IO_KICAD_SEXPR::saveSymbol( SCH_SYMBOL* aSymbol, const SCHEMATIC& aSche
 
      wxASSERT( parentScreen );
 
@@ -422,7 +425,7 @@ diff --git a/eeschema/sch_io/kicad_sexpr/sch_io_kicad_sexpr.cpp b/eeschema/sch_i
 
          // Design blocks are saved from a temporary sheet & screen which will not be found in
          // the schematic, and will therefore have no ordinal path.
-@@ -790,6 +1096,12 @@ void SCH_IO_KICAD_SEXPR::saveSymbol( SCH_SYMBOL* aSymbol, const SCHEMATIC& aSche
+@@ -790,6 +1099,12 @@ void SCH_IO_KICAD_SEXPR::saveSymbol( SCH_SYMBOL* aSymbol, const SCHEMATIC& aSche
 
      for( SCH_FIELD* field : orderedFields )
      {
@@ -435,7 +438,7 @@ diff --git a/eeschema/sch_io/kicad_sexpr/sch_io_kicad_sexpr.cpp b/eeschema/sch_i
          FIELD_T  id = field->GetId();
          wxString value = field->GetText();
 
-@@ -936,7 +1248,7 @@ void SCH_IO_KICAD_SEXPR::saveSymbol( SCH_SYMBOL* aSymbol, const SCHEMATIC& aSche
+@@ -936,7 +1251,7 @@ void SCH_IO_KICAD_SEXPR::saveSymbol( SCH_SYMBOL* aSymbol, const SCHEMATIC& aSche
                         } );
 
              if( currentProjectKeys.count( uuid ) )
@@ -444,7 +447,7 @@ diff --git a/eeschema/sch_io/kicad_sexpr/sch_io_kicad_sexpr.cpp b/eeschema/sch_i
              else
                  projectName = instances[0].m_ProjectName;
 
-@@ -1006,7 +1318,7 @@ void SCH_IO_KICAD_SEXPR::saveSymbol( SCH_SYMBOL* aSymbol, const SCHEMATIC& aSche
+@@ -1006,7 +1321,7 @@ void SCH_IO_KICAD_SEXPR::saveSymbol( SCH_SYMBOL* aSymbol, const SCHEMATIC& aSche
  }
 
 
@@ -453,7 +456,7 @@ diff --git a/eeschema/sch_io/kicad_sexpr/sch_io_kicad_sexpr.cpp b/eeschema/sch_i
  {
      wxCHECK_RET( aField != nullptr && m_out != nullptr, "" );
 
-@@ -1033,7 +1345,14 @@ void SCH_IO_KICAD_SEXPR::saveField( SCH_FIELD* aField )
+@@ -1033,7 +1348,14 @@ void SCH_IO_KICAD_SEXPR::saveField( SCH_FIELD* aField )
 
      KICAD_FORMAT::FormatBool( m_out, "do_not_autoplace", !aField->CanAutoplace() );
 
@@ -469,7 +472,7 @@ diff --git a/eeschema/sch_io/kicad_sexpr/sch_io_kicad_sexpr.cpp b/eeschema/sch_i
              || ( aField->GetTextHeight() != schIUScale.MilsToIU( DEFAULT_SIZE_TEXT ) ) )
      {
          aField->Format( m_out, 0 );
-@@ -1261,7 +1580,7 @@ void SCH_IO_KICAD_SEXPR::saveSheet( SCH_SHEET* aSheet, const SCH_SHEET_LIST& aSh
+@@ -1261,7 +1583,7 @@ void SCH_IO_KICAD_SEXPR::saveSheet( SCH_SHEET* aSheet, const SCH_SHEET_LIST& aSh
  }
 
 
@@ -494,9 +497,9 @@ diff --git a/eeschema/sch_io/kicad_sexpr/sch_io_kicad_sexpr.h b/eeschema/sch_io/
 +
 +    /** Preserve ordinary junctions for a value-only change. No new items or inspection extensions. */
 +    static bool WriteValueSnapshot( OUTPUTFORMATTER& aOut, const SCH_SHEET& aSheet,
-+                                    const SCHEMATIC& aSchematic )
++                                    const SCHEMATIC& aSchematic, bool aSupply = false )
 +    {
-+        return writeSheetSnapshot( aOut, aSheet, aSchematic, {}, false, true );
++        return writeSheetSnapshot( aOut, aSheet, aSchematic, {}, false, true, aSupply );
 +    }
 +
 +    /** Read-only inspection. This snapshot cannot authorize editing or Undo. */
@@ -516,7 +519,7 @@ diff --git a/eeschema/sch_io/kicad_sexpr/sch_io_kicad_sexpr.h b/eeschema/sch_io/
 
 +    static bool writeSheetSnapshot( OUTPUTFORMATTER& aOut, const SCH_SHEET& aSheet,
 +                                    const SCHEMATIC& aSchematic,
-+                                    const std::vector<SCH_ITEM*>& aAdditions, bool aInspection, bool aValueOnly = false );
++                                    const std::vector<SCH_ITEM*>& aAdditions, bool aInspection, bool aValueOnly = false, bool aSupply = false );
 +    bool m_readOnlySnapshot = false;
 +    void formatSheet( const SCH_SHEET& aSheet, const SCHEMATIC& aSchematic,
 +                      const std::vector<SCH_ITEM*>& aAdditions = {} );

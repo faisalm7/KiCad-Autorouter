@@ -2724,7 +2724,21 @@ def _divider_alternative(target, upper, lower, feedback, loads):
     return nearest, len(fits), len(series)
 
 
-def _divider_window(target, percent, top, bottom, upper, lower, feedback, loads):
+@dataclass(frozen=True)
+class DividerFit:
+    """One exact modeled result. No marking, object identity or write authority."""
+    top: str
+    bottom: str
+    fixed: tuple
+    existing: Fraction
+    proposed: Fraction
+    tolerance: Fraction
+    limits: tuple
+    span: tuple
+    margin: Fraction
+
+
+def _divider_window(target, percent, top, bottom, upper, lower, feedback, loads, *, fits_out=None):
     """Intersect the requested output band with every verified load, before rounding.
 
     For fixed positive lower resistance, both corner voltages increase with
@@ -2822,6 +2836,9 @@ def _divider_window(target, percent, top, bottom, upper, lower, feedback, loads)
             head.append('Neither E24 nor E96 fits.' if fine else 'No E24 fit.')
     if keep or allowed:
         head.append(f'{floor(1000*margin)} mV minimum margin before other errors.')
+        if fits_out is not None:
+            fits_out.append(DividerFit(top, bottom, lower, existing, existing if keep else choice,
+                                       spread, (low,high), drawn if keep else span, margin))
     # Round the resistance limits inward. Do not present an invalid endpoint
     # even if the set happens to collapse to a fraction of an ohm.
     first = ceil(max(least,series[0])*1000)
@@ -2842,7 +2859,7 @@ def _divider_window(target, percent, top, bottom, upper, lower, feedback, loads)
     return '\n'.join(head), result + rows
 
 
-def _switch_target(target_v, top, bottom, upper, lower, feedback, loads):
+def _switch_target(target_v, top, bottom, upper, lower, feedback, loads, *, fits_out=None):
     """Compare one top-resistor change at the stated reference conditions. No part or edit authority."""
     reference, minimum, maximum = feedback
     match = isinstance(target_v, str) and re.fullmatch(
@@ -2859,7 +2876,8 @@ def _switch_target(target_v, top, bottom, upper, lower, feedback, loads):
     if match[2]:
         if not Fraction(match[2]):
             raise ValueError('Give a positive percentage for the permitted output deviation.')
-        return _divider_window(target, match[2], top, bottom, (existing,spread), (fixed,tolerance), feedback, loads)
+        return _divider_window(target, match[2], top, bottom, (existing,spread), (fixed,tolerance), feedback, loads,
+                               fits_out=fits_out)
     ideal = fixed*(target/reference-1)
     options = _divider_choices(ideal)
     if not options:
@@ -2929,7 +2947,7 @@ def _switch_target(target_v, top, bottom, upper, lower, feedback, loads):
     return '\n'.join([head,*summaries]), lines
 
 
-def switch_divider(ref, parts, pins, nets, roles, assembly, *, target_v=None, required_load=None):
+def switch_divider(ref, parts, pins, nets, roles, assembly, *, target_v=None, required_load=None, fits_out=None):
     """Read the drawn SW → L → divider path. Never infer a reference voltage from a net label."""
     def stop():
         raise ValueError(f'Check {ref} in KiCad. Need one fitted switching regulator, a single switch inductor, '
@@ -3088,7 +3106,8 @@ def switch_divider(ref, parts, pins, nets, roles, assembly, *, target_v=None, re
                 extra_checks.append(missing)
                 rows.append(missing)
             try:
-                proposal, trial = _switch_target(target_v, top, bottom, upper, lower, feedback, confirmed)
+                proposal, trial = _switch_target(target_v, top, bottom, upper, lower, feedback, confirmed,
+                        fits_out=None if unverified or uncovered or len(loads)>4 else fits_out)
             except ValueError as error:
                 title = str(error)+'\nAs drawn · '+title
             else:

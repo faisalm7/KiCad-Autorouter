@@ -1544,7 +1544,7 @@ def _setting_query(focus):
     return None
 
 
-def _application_reviews(sheet, root, netlist, erc, focus, board_bytes):
+def _application_reviews(sheet, root, netlist, erc, focus, board_bytes, *, fits_out=None):
     """Read one export for all supported parts. Never treat a snapshot as live PCB state."""
     from . import component_review, fabrication, signal_links
     setting = _setting_query(focus)
@@ -1599,7 +1599,8 @@ def _application_reviews(sheet, root, netlist, erc, focus, board_bytes):
                     for r, n in ends:
                         pins.setdefault(r, {})[n] = (net, *functions[r,n])
                 try:
-                    group = wire_review.switch_setting(index, parts, pins, closure[0], ref, target_v=setting[1])
+                    group = wire_review.switch_setting(index, parts, pins, closure[0], ref, target_v=setting[1],
+                                                       fits_out=fits_out if window and board_bytes is None else None)
                 except ValueError as exc:
                     return [('Switching regulator', [str(exc)])]
                 return [('Switching regulator', [group['note'], *group['rows'],
@@ -1835,7 +1836,9 @@ def sheet_diagnosis(sheet, captured, netlist, raw_erc, board_bytes=None, *, focu
     def explain(notes, extra=()):
         return '\n\n'.join(filter(None, (peers, *extra, wire, inventory, comparison, *notes, finding['details'],
             'This check uses the open schematic and project rules. Circuit operation and external wiring require separate verification.')))
-    reviews = [] if pair or conflict else _application_reviews(sheet, root, netlist, erc, focus, board_bytes)
+    fits = []
+    reviews = [] if pair or conflict else _application_reviews(
+        sheet, root, netlist, erc, focus, board_bytes, fits_out=fits)
     range_review = range_request and bool(reviews)
     summaries = {}
     for title, rows in reviews:
@@ -1879,6 +1882,7 @@ def sheet_diagnosis(sheet, captured, netlist, raw_erc, board_bytes=None, *, focu
     if startup and (not reviews or len(details.encode()) > 24000):
         pin = f'No verified startup estimate for {focus[0]}. Review sheet findings, fitted module and pin assignments.'
     if setting and (not reviews or len(details.encode()) > 24000):
+        fits.clear()
         pin = (f'No verified adjustment network for {focus[0]}. Check the part, feedback connections '
                'and sheet findings. No voltage inferred.')
     show_tables = 'Pin tables' in summaries and len(details.encode()) <= 24000
@@ -1925,6 +1929,11 @@ def sheet_diagnosis(sheet, captured, netlist, raw_erc, board_bytes=None, *, focu
             details = expanded
             pin += '\nSee pin types and possible drivers in Show findings.'
     result = dict(summary='\n'.join(filter(None, (pin, finding['summary'], advice, board))), details=details)
+    if (locate and range_review and len(fits)==1 and len(details.encode()) <= 24000
+            and not any(counts[k] for k in ('error','warning','exclusion'))
+            and not {'lib_symbol_issues','lib_symbol_mismatch'}.intersection(r['key'] for r in erc['ignored_checks'])):
+        from . import schematic_indicator as indicator
+        indicator.offer_divider_trial(result, sheet, captured, root, fits[0])
     if choices and not conflict:
         result['pin_choices'] = choices
     if terminals and not conflict:

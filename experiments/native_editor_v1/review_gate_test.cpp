@@ -8,6 +8,37 @@ using namespace COPPERPATH_NATIVE;
 int main()
 {
     {
+        REVISION sheet{ "sheet", "id@selected", "before", "saved", "Change R7 from 30k 1% to 20k 1%" };
+        PASSIVE_CHANGE change{ sheet.selection, "R7", "268d02db-3154-4686-a540-3c0a73218faa", "30k 1%", "20k 1%",
+                               Sha256Hex( sheet.live ), Sha256Hex( "after" ), Sha256Hex( "receipt" ) };
+        assert( !change.Matches( sheet ) );
+        change.rangeQuestion = "U8.setting 1.8V within 4%";
+        assert( change.Matches( sheet ) && change.MatchesRangeCopy( sheet, "after" ) );
+        for( const auto& q : { "U8.setting 1.8V", "U8.setting 1.8V within 0%", "selected.setting 1.8V within 4%",
+                               "U8.setting 1.8V within 4% then apply", "gain choose r7" } )
+        {
+            auto fake = change;
+            fake.rangeQuestion = q;
+            assert( !fake.Matches( sheet ) );
+        }
+        auto stale = sheet;
+        stale.selection = "id@another";
+        assert( !change.Matches( stale ) );
+        stale = sheet;
+        stale.live += "unrelated edit";
+        assert( !change.Matches( stale ) );
+        for( const auto& next : { "20k", "20k 2%", "20k 1% ", "20k1 1%", "0R 1%" } )
+        {
+            auto forged = change;
+            forged.proposed = next;
+            sheet.request = "Change R7 from 30k 1% to " + forged.proposed;
+            assert( !forged.Matches( sheet ) );
+        }
+        change.pairedBoardHash = std::string( 64, 'a' );
+        sheet.request = "Change R7 from 30k 1% to 20k 1%";
+        assert( !change.Matches( sheet ) );
+    }
+    {
         REVISION sheet{ "sheet", "id@selected", "before", "saved", "Change R7 from 8.2k to 6k8" };
         PASSIVE_CHANGE change{ sheet.selection, "R7", "268d02db-3154-4686-a540-3c0a73218faa", "8.2k", "6k8",
                                Sha256Hex( sheet.live ), Sha256Hex( "after" ), Sha256Hex( "receipt" ) };

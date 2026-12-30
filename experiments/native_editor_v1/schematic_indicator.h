@@ -107,6 +107,8 @@ inline json Saved( const ROOT& root, SCH_EDIT_FRAME& frame, bool* inspectionOnly
         if( name.starts_with( "~" ) && name.ends_with( ".lck" ) && name.size() > 5
             && allowed.contains( name.substr( 1, name.size()-5 ) ) )
         {
+            Require( name != "~" + stem + ".kicad_pcb.lck" || saved.contains( stem + ".kicad_pcb" ),
+                     "A board editor lock appeared. Close the board and check the schematic again." );
             struct stat lock{};
             Require( !fstatat( fd, name.c_str(), &lock, AT_SYMLINK_NOFOLLOW ) && S_ISREG( lock.st_mode ),
                      "A project lock does not identify an ordinary file." );
@@ -654,7 +656,9 @@ inline std::optional<PCB_CAPTURE> CaptureSchematicIndicator( SCH_EDIT_FRAME& fra
             if( nominal || passiveRead )
             {
                 SCHEMATIC_CAPTURE_DETAIL::SHEET_OUTPUT output;
-                if( SCH_IO_KICAD_SEXPR::WriteValueSnapshot( output, *root.sheet, frame.Schematic() )
+                const bool supply = request == INSPECT_RESISTOR
+                                    || ( nominal && !capacitor && request.ends_with( " 1%" ) );
+                if( SCH_IO_KICAD_SEXPR::WriteValueSnapshot( output, *root.sheet, frame.Schematic(), supply )
                     && !output.bytes.empty() )
                     live = std::move( output.bytes );
             }
@@ -1136,6 +1140,13 @@ inline APPLY_RESULT ApplySchematicCircuitEdit( SCH_EDIT_FRAME& frame, const EDIT
             || now->sourceNotices != captured.sourceNotices || now->selectedResistor != change->reference )
             return APPLY_RESULT::REFUSED;
         const auto root = Root( frame );
+        if( SupplyBandQuestion( change->rangeQuestion ) )
+        {
+            namespace copy = SCHEMATIC_PROJECT_COPY;
+            const std::filesystem::path sheet( root.document.ToStdString( wxConvUTF8 ) );
+            copy::FD dir( open( sheet.parent_path().c_str(), O_DIRECTORY | O_RDONLY | O_NOFOLLOW | O_CLOEXEC ) );
+            copy::CheckDependencies( root, sheet, copy::PinnedFiles( dir.fd, nlohmann::json::parse( now->revision.saved ) ), change );
+        }
         auto* tool = frame.GetToolManager()->GetTool<SCH_SELECTION_TOOL>();
         if( !tool || SelectedPassive( *tool, IsCapacitorChange( captured.revision.request ) ).ToStdString( wxConvUTF8 ) != change->reference )
             return APPLY_RESULT::REFUSED;

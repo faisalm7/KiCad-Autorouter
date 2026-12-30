@@ -3304,6 +3304,8 @@ private:
     void ReadbackReply( const wxString& heading, const wxString& body, bool canSave )
     {
         const bool circuit = m_beforeApply && m_beforeApply->CanCopySheet( m_afterApply );
+        const bool supply = circuit && m_beforeApply->appliedValue
+                            && SupplyBandQuestion( m_beforeApply->appliedValue->rangeQuestion );
         const bool hasCopy = circuit ? bool( m_circuitSave ) : bool( m_save );
         wxString details = m_appliedDetails;
         if( !m_savedProject.empty() )
@@ -3320,7 +3322,7 @@ private:
                         ? CONVERSATION_VIEW::WORKING_COPY : CONVERSATION_VIEW::SAVE ) : 0 )
                 | ( canSave && m_afterPlacement == m_appliedTurn ? CONVERSATION_VIEW::ROUTE_PLACED : 0 )
                 | ( canSave && !m_savedFolderIdentity.empty() ? CONVERSATION_VIEW::SHOW_COPY : 0 )
-                | ( canSave && circuit && !m_savedFolderIdentity.empty() && !m_savedHandoffRequested ? CONVERSATION_VIEW::CONTINUE_PCB : 0 )
+                | ( canSave && circuit && !supply && !m_savedFolderIdentity.empty() && !m_savedHandoffRequested ? CONVERSATION_VIEW::CONTINUE_PCB : 0 )
                 | ( !hasCopy && IsSchematic() ? CONVERSATION_VIEW::REVEAL : 0 ) );
     }
 
@@ -3392,6 +3394,8 @@ private:
             if( applied.appliedValue && !applied.appliedValue->pairedBoardHash.empty() )
                 m_appliedMessage += wxS( "\nThe new schematic and original PCB are in this copy. Continue to PCB and compare pad 1 of " )
                                     + wxString::FromUTF8( applied.appliedValue->reference ) + wxS( "." );
+            else if( applied.appliedValue && SupplyBandQuestion( applied.appliedValue->rangeQuestion ) )
+                m_appliedMessage += wxS( "\nThe revised schematic and original settings are saved. Check the actual supply and loads before layout." );
             else if( applied.appliedValue )
                 m_appliedMessage += wxS( "\nYour new value and original project settings are saved. Continue to place the parts." );
             else if( nlohmann::json::parse( applied.revision.saved ).contains( stem + ".kicad_pcb" ) )
@@ -3414,6 +3418,7 @@ private:
     void ContinueSavedProject()
     {
         if( !m_beforeApply || m_savedProject.empty() || m_savedHandoffRequested || !VerifyCurrentBoard() ) return;
+        if( m_beforeApply->appliedValue && SupplyBandQuestion( m_beforeApply->appliedValue->rangeQuestion ) ) return;
         try
         {
             if( m_savedFolderIdentity.empty() || SavedFolderIdentity( m_savedProject, *m_beforeApply ) != m_savedFolderIdentity )
@@ -3628,6 +3633,8 @@ private:
                 : wxString::Format( wxS( "%s moved to X %s, Y %s mm. " ), m_target,
                 Millimetres( move->to[0], scale ), Millimetres( move->to[1], scale ) ) )
                 + ( route && route->combined && route->remainingOpens ? wxS( "Save a working copy to keep these changes." ) :
+                    preLayout && SupplyBandQuestion( nominal->rangeQuestion ) ?
+                        wxS( "Save a project copy to keep this schematic. Undo and Redo stay available here. PCB transfer is separate." ) :
                     preLayout ? wxS( "Save a project copy to keep your settings and continue to PCB. Undo and Redo stay available here." ) :
                     copyLayout ? wxS( "Save a project copy to compare the PCB. Undo and Redo stay available here." ) :
                     nominal ? wxS( "Verify Undo or Redo before saving. Use KiCad Save in this working copy, then reopen the project to compare its PCB." ) :
@@ -4695,15 +4702,18 @@ private:
         try
         {
             if( m_peerReceipts.size() != 1 || m_lastSheet.is_null() || m_peerLocations.size() != 2
-                || !m_sheetQuestion.starts_with( "Check sheet gain " ) )
+                || !m_sheetQuestion.starts_with( "Check sheet " ) )
                 throw std::runtime_error( "missing comparison" );
+            const auto question = m_sheetQuestion.substr( std::string( "Check sheet " ).size() );
+            const bool supply = SupplyBandQuestion( question );
+            if( !supply && !question.starts_with( "gain " ) ) throw std::runtime_error( "unsupported comparison" );
             const auto [job, hash] = m_peerReceipts.front();
             const auto result = PinnedPadReceipt( job, hash, 2 * 1024 * 1024 );
             VerifyPadReports( job / "native", result );
             const auto& review = result.at( "sheet_review" );
             const auto marking = review.at( "trial_marking" ).get<std::string>();
             const auto fresh = m_capture( SHEET_CHECK );
-            if( !fresh || !fresh->refusal.empty() || !fresh->selectedSheetSymbol || !ResistorMarking( marking )
+            if( !fresh || !fresh->refusal.empty() || !fresh->selectedSheetSymbol || !TrialResistorMarking( marking, supply )
                 || AssistantIdentity( fresh->revision, "schematic.electrical.inspect", "" ) != m_lastSheet
                 || SheetPinLocations( review ) != m_peerLocations || id != m_electricalTurn )
                 throw std::runtime_error( "comparison changed" );
@@ -4717,10 +4727,9 @@ private:
                 || part->selectedResistor != m_peerLocations.front().reference
                 || part->revision.selection != fresh->revision.selection || part->revision.saved != fresh->revision.saved
                 || part->revision.document != fresh->revision.document || part->sourceNotices != fresh->sourceNotices
-                || !ResistorMarking( part->resistorMarking ) || marking.size() > part->resistorMarking.size() )
+                || !TrialResistorMarking( part->resistorMarking, supply ) || marking.size() > part->resistorMarking.size() )
                 throw std::runtime_error( "wrong selected component" );
             const auto change = "Change " + part->selectedResistor + " from " + part->resistorMarking + " to " + marking;
-            const auto question = m_sheetQuestion.substr( std::string( "Check sheet " ).size() );
             Begin( wxString::FromUTF8( "Preview " + part->selectedResistor + " at " + marking ),
                    nullptr, IndicatorSourceHash( *part ), change, nullptr, false, false, question );
         }
@@ -7302,9 +7311,11 @@ private:
             const bool sizing = gain && ( m_sheetQuestion.find( " size " ) != std::string::npos
                                           || m_sheetQuestion.find( " estimate " ) != std::string::npos );
             const bool choosing = gain && m_sheetQuestion.find( " choose " ) != std::string::npos;
+            const bool supply = m_sheetQuestion.starts_with( "Check sheet " )
+                    && SupplyBandQuestion( m_sheetQuestion.substr( std::string( "Check sheet " ).size() ) );
             wxString rangeHint;
-            if( choosing && show && review.contains( "trial_marking" ) && m_peerLocations.size() == 2
-                && m_circuitApply && ResistorMarking( review.at( "trial_marking" ).get<std::string>() ) )
+            if( ( choosing || supply ) && show && review.contains( "trial_marking" ) && m_peerLocations.size() == 2
+                && m_circuitApply && TrialResistorMarking( review.at( "trial_marking" ).get<std::string>(), supply ) )
             {
                 const auto& pin = m_peerLocations.front();
                 const auto& part = pin.reference;

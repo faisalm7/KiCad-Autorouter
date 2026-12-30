@@ -528,6 +528,11 @@ class WorkerTests(unittest.TestCase):
         review = check(mark(sheet_raw),mark(graph))
         self.assertIn('Keep R8',review['summary'])
         self.assertIn('11 mV minimum',review['summary'])
+        for field in ('Tolerance', 'Effective tolerance'):
+            conflict = mark(sheet_raw).replace(b'(property "Value" "10k 1%")',
+                f'(property "Value" "10k 1%")(property "{field}" "10%")'.encode())
+            self.assertNotEqual(mark(sheet_raw),conflict)
+            self.assertNotIn('Keep R8',check(conflict,mark(graph))['summary'])
         self.assertIn('Example inherited finding',review['summary'])
         self.assertLess(review['details'].index('Requested output'),review['details'].index('Keep R8'))
         self.assertIn('Example inherited finding',review['details'])

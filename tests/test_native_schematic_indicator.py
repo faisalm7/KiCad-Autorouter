@@ -80,6 +80,74 @@ def owned_power_sheet(raw):
 
 
 class IndicatorTests(unittest.TestCase):
+    def test_supply_trial_preserves_marked_tolerance_and_refuses_other_edit_paths(self):
+        from fractions import Fraction as F
+        from experiments.native_editor_v1 import component_review as review
+        root = sexpr.parse(candidate(BLANK)[0].decode())
+        for note in sexpr.children(root, 'text'):
+            root.remove(note)
+        sym = next(r for r in sexpr.children(root,'symbol') if indicator.fields._properties(r)['Reference']=='R1')
+        for field in sexpr.children(sym,'property'):
+            key = sexpr.unquote(field[1])
+            if key in ('Manufacturer','Manufacturer Part Number','Tolerance'):
+                sym.remove(field)
+            elif key in ('Description','Datasheet','Value'):
+                field[2] = '"30k 1%"' if key=='Value' else '""'
+        plain = sexpr.dump(root).encode()
+        uid = indicator.object_id(sym)
+        selected = UID+'@'+indicator.sha(json.dumps([uid]).encode())
+        def trial(new='20k 1%', *, raw=plain, target=selected, guarded=True):
+            return indicator._passive_revision(raw,DOC,'Change R1 from 30k 1% to '+new,
+                                               target,indicator.RESISTOR_CHANGE,supply=guarded)
+        result, plan = trial()
+        self.assertEqual(result,plain.replace(b'"30k 1%"',b'"20k 1%"'))
+        self.assertEqual((plan['old_ohms'],plan['new_ohms']),('30000','20000'))
+        for wrong in ('20k', '20k 2%', '31k6 1%', '20k 1% apply', '30K 1%'):
+            with self.subTest(wrong=wrong), self.assertRaises(ValueError):
+                trial(wrong)
+        for args in (dict(guarded=False),dict(target=UID),dict(raw=plain.replace(b'"30k 1%"',b'"33k 1%"'))):
+            with self.assertRaises(ValueError):
+                trial(**args)
+        for question,want in [('1.8V within 4%','20k 1%'),('2.5V within 5%',None),('1.8V within 3%',None)]:
+            fits=[]
+            review._switch_target(question,'R1','R2','30k 1%','10k 1%',
+                                  (F('0.6'),F('.588'),F('.612')),{},fits_out=fits)
+            self.assertEqual(indicator._supply_marking(fits[0],'30k 1%') if fits else None,want)
+        sym.append(sexpr.parse('(property "Manufacturer Part Number" "fixed")'))
+        with self.assertRaises(ValueError):
+            trial(raw=sexpr.dump(root).encode())
+
+    def test_virtual_power_flag_does_not_excuse_an_omitted_physical_part(self):
+        tree = sexpr.parse(candidate(BLANK)[0].decode())
+        for note in sexpr.children(tree,'text'):
+            tree.remove(note)
+        with self.assertRaisesRegex(ValueError,'order code'):
+            indicator._supply_parts(sexpr.dump(tree).encode(),DOC)
+        resistor = next(s for s in sexpr.children(tree,'symbol') if indicator.fields._properties(s)['Reference']=='R1')
+        for field in sexpr.children(resistor,'property'):
+            if sexpr.unquote(field[1]) in ('Manufacturer','Manufacturer Part Number','Tolerance'):
+                resistor.remove(field)
+        lib = sexpr.one(tree,'lib_symbols')
+        lib.append(sexpr.parse('''(symbol "power:PWR_FLAG" (power global) (property "Reference" "#FLG")
+            (property "Value" "PWR_FLAG")(property "Footprint" "")
+            (symbol "PWR_FLAG_0_0" (pin power_out line (at 0 0 90)(length 0)(name "")(number "1")))
+            (symbol "PWR_FLAG_0_1" (polyline)))'''))
+        tree.append(sexpr.parse(f'''(symbol (lib_id "power:PWR_FLAG")(at 4 5 0)(unit 1)(on_board no)
+            (in_bom no)(dnp no)(uuid "{indicator.fresh_id('trial','flag')}")
+            (property "Reference" "#FLG01")(property "Value" "PWR_FLAG")(property "Footprint" "")
+            (pin "1" (uuid "{indicator.fresh_id('trial','pin')}"))(instances(project "{DOC.stem}"
+                (path "/{UID}"(reference "#FLG01")(unit 1)))))'''))
+        raw=sexpr.dump(tree).encode()
+        self.assertEqual(set(indicator._supply_parts(raw,DOC)[1]),{'J1','R1','D1'})
+        with self.assertRaises(ValueError):
+            indicator._sheet_components(raw,DOC)
+        for start,end in [(b'(on_board yes)',b'(on_board no)'),(b'(in_bom no)',b'(in_bom yes)'),
+                          (b'(dnp no)',b'(dnp yes)'),(b'pin power_out',b'pin input'),(b'"PWR_FLAG"',b'"VDD"')]:
+            with self.subTest(start=start):
+                self.assertIn(start,raw)
+                with self.assertRaises(ValueError):
+                    indicator._supply_parts(raw.replace(start,end),DOC)
+
     def test_nominal_change_preserves_every_terminal_and_does_not_inherit_an_erc_exception(self):
         plan = dict(reference='R7', old='8.2k', new='6k8', symbol_uuid=UID)
         pins = {'1': {'net':'SIG'}, '2': {'net':'REF'}}

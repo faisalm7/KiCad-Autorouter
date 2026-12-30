@@ -2943,7 +2943,7 @@ def _saved_feed(index, parts, pins, roles, net):
     return notes, rows, checks
 
 
-def _verified_roles(index, parts, pins, trees, *, supply_ref=None, verify_fit=False):
+def _verified_roles(index, parts, pins, trees, *, supply_ref=None, verify_fit=False, divider=False):
     """Compare placed, embedded and exported pin declarations once per requested part."""
     from autorouter import schematic_hierarchy as hierarchy
     instances, libraries = defaultdict(list), defaultdict(list)
@@ -2967,6 +2967,13 @@ def _verified_roles(index, parts, pins, trees, *, supply_ref=None, verify_fit=Fa
             if verify_fit:
                 from . import signal_links
                 fields_on_sheet = signal_links._order_fields(symbol,exported=False)
+                if divider and library == 'Device:R':
+                    props = fields._properties(symbol)
+                    # Do not treat a literal suffix as the sole specification
+                    # when a second field also carries tolerance information.
+                    if any('toler' in name.casefold() or name.strip().casefold()=='tol'
+                           for name in props if props[name]):
+                        raise ValueError
                 if (not declared or fields_on_sheet is None or fields_on_sheet!=declared['order_fields']
                         or not part['footprint'] or fields._properties(symbol)['Footprint']!=part['footprint']
                         or part['footprint']!=declared['package'] or sx.one(symbol,'convert')
@@ -3795,14 +3802,14 @@ def pin_pair_review(staged, report, closure, question, *, expected=None, flat_dr
     return groups,series
 
 
-def switch_setting(index, parts, pins, trees, ref, *, target_v=None, required_load=None):
+def switch_setting(index, parts, pins, trees, ref, *, target_v=None, required_load=None, fits_out=None):
     """Both the open capture and the closed map need calculation-grade instance bindings."""
     if (ref in index['unresolved'] or ref not in parts
             or not parts[ref][0].startswith('Regulator_Switching:')):
         raise ValueError(f'Check the project, pin numbers and symbol assignment for {ref}.')
-    roles = _verified_roles(index,parts,pins,trees,verify_fit=target_v is not None)
+    roles = _verified_roles(index,parts,pins,trees,verify_fit=target_v is not None,divider=target_v is not None)
     return components.switch_divider(ref, parts, pins, index['nets'], roles, index['assembly'],
-                                     target_v=target_v, required_load=required_load)
+                                     target_v=target_v, required_load=required_load, fits_out=fits_out)
 
 
 def _supply_target(index, parts, pins, trees, ref, pin, target):

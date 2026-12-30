@@ -297,10 +297,13 @@ def _instance_index(trees, root_name):
     return trees, instances, paths, root_uuid, project
 
 
-def _symbols(trees, instances, paths, root_uuid, project, *, inspected_global_power=None, electrical_read=False):
+def _symbols(trees, instances, paths, root_uuid, project, *, inspected_global_power=None, electrical_read=False,
+             virtual_flags=False):
     """The optional flat inspection supplies separately verified global power definitions."""
     if electrical_read and (len(trees) != 1 or len(instances) != 1 or inspected_global_power is None):
         _fail('electrical inspection requires one root with verified power definitions')
+    if virtual_flags and (not electrical_read or inspected_global_power != {'power:PWR_FLAG'}):
+        _fail('virtual flags require a single root with verified flag definitions')
     components = {}; powers = []; refs = set()
     definitions_seen = 0; library_pins = 0; placed_units = 0; expanded_pins = 0
     for name, tree in trees.items():
@@ -331,7 +334,13 @@ def _symbols(trees, instances, paths, root_uuid, project, *, inspected_global_po
             if unit_text not in ({'1', '2', '3'} if electrical_read else {'1', '2'}) or int(unit_text) not in definition['units']:
                 _fail('placed unit differs from embedded definition')
             unit = int(unit_text)
-            if (sx.one(symbol, 'on_board') != ['on_board', 'yes']
+            # A KiCad power flag is a virtual ERC marker. It cannot excuse
+            # any missing physical component, DNP part or footprint.
+            flag = (virtual_flags and definition['power'] and lib_id == 'power:PWR_FLAG'
+                    and alias is None and props.get('Value') == 'PWR_FLAG'
+                    and sx.one(symbol, 'in_bom') == ['in_bom', 'no']
+                    and sx.one(symbol, 'on_board') == ['on_board', 'no'])
+            if (not flag and sx.one(symbol, 'on_board') != ['on_board', 'yes']
                     or sx.one(symbol, 'dnp') not in (None, ['dnp', 'no'])):
                 _fail('off-board/DNP source unit unsupported')
             pins = [_pin(flat._atom(row[1], 'placed pin')) for row in sx.children(symbol, 'pin') if len(row) == 3]

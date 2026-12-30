@@ -2204,6 +2204,25 @@ inline std::string BindResistorDraft( const std::string& text, const std::string
     return "Change " + reference + " from " + previous + " to " + value;
 }
 
+// Only a fully resolved, round-trippable output requirement may carry a
+// literal tolerance into a pre-layout value preview. Never accept a shorthand
+// follow-up or an ordinary "Change R..." instruction as this proof.
+inline bool SupplyBandQuestion( const std::string& question )
+{
+    const auto split = question.find( ".setting " );
+    if( split == std::string::npos || split < 2 || split > 12 || question.size() > 64
+        || question.find( " within " ) == std::string::npos ) return false;
+    const auto ref = question.substr( 0, split );
+    if( ref == "selected" ) return false;
+    return SheetPinQuery( "Which resistor would set " + ref + " to " + question.substr( split + 9 ) ) == question;
+}
+
+inline bool TrialResistorMarking( const std::string& marking, bool supply )
+{
+    if( !supply ) return ResistorMarking( marking );
+    return marking.ends_with( " 1%" ) && ResistorMarking( marking.substr( 0, marking.size()-3 ) );
+}
+
 struct PASSIVE_CHANGE
 {
     std::string selection, reference, symbol, previous, proposed, sourceHash, candidateHash, resultHash;
@@ -2216,8 +2235,12 @@ struct PASSIVE_CHANGE
     {
         const auto& text = state.request;
         const bool cap = IsCapacitorChange( text );
+        const bool supply = SupplyBandQuestion( rangeQuestion );
         if( !rangeQuestion.empty() && ( cap || checkedDivider || rangeQuestion.size() > 128
-            || !rangeQuestion.starts_with( "gain " ) || rangeQuestion.find( " choose " ) == std::string::npos ) )
+            || ( !supply && ( !rangeQuestion.starts_with( "gain " )
+                              || rangeQuestion.find( " choose " ) == std::string::npos ) ) ) )
+            return false;
+        if( supply && ( !text.starts_with( "Change R" ) || !pairedBoardHash.empty() || !stockModels.empty() ) )
             return false;
         return IsPassiveChange( text ) && reference.size() >= 2 && reference.size() <= 7
             && reference.front() == ( cap ? 'C' : 'R' ) && reference[1] != '0'
@@ -2225,8 +2248,8 @@ struct PASSIVE_CHANGE
             && proposed.size() <= previous.size()
             && ( cap ? CapacitorUnits( previous ) && CapacitorUnits( proposed )
                        && CapacitorUnits( previous ) != CapacitorUnits( proposed )
-                     : ( ResistorMarking( previous ) || ( checkedDivider && WholeOhmSource( previous ) ) )
-                       && ResistorMarking( proposed ) )
+                     : ( TrialResistorMarking( previous, supply ) || ( checkedDivider && WholeOhmSource( previous ) ) )
+                       && TrialResistorMarking( proposed, supply ) )
             && previous != proposed && symbol.size() == 36 && !selection.empty() && selection == state.selection
             && text.substr( text.find( ' ' ) + 1 ) == reference + " from " + previous + " to " + proposed
             && DigestMatches( state.live, sourceHash ) && candidateHash.size() == 64

@@ -270,6 +270,14 @@ inline void CheckDependencies( const SCHEMATIC_TRANSACTION_DETAIL::ROOT& root,
         { wxS("Connector_Generic:Conn_01x02"), wxS("Connector_PinHeader_2.54mm:PinHeader_1x02_P2.54mm_Vertical") },
         { wxS("Device:R"), wxS("Resistor_SMD:R_0603_1608Metric") },
         { wxS("Device:LED"), wxS("LED_SMD:LED_0603_1608Metric") } };
+    // Limited to the exact pre-layout value review. These dependencies
+    // are pinned by the worker and rechecked before the native transaction.
+    const bool supply = value && !layout && !files.count( pcb ) && SupplyBandQuestion( value->rangeQuestion );
+    const std::map<wxString, wxString> regulator{
+        { wxS("Regulator_Switching:TLV62569DBV"), wxS("Package_TO_SOT_SMD:SOT-23-5") },
+        { wxS("Device:L"), wxS("Inductor_SMD:L_0805_2012Metric") },
+        { wxS("Device:C"), wxS("Capacitor_SMD:C_0805_2012Metric") },
+        { wxS("power:PWR_FLAG"), wxEmptyString } };
     for( SCH_ITEM* item : root.screen->Items() )
     {
         auto* symbol = dynamic_cast<SCH_SYMBOL*>( item );
@@ -286,9 +294,14 @@ inline void CheckDependencies( const SCHEMATIC_TRANSACTION_DETAIL::ROOT& root,
         // assigned stock packages against the installed libraries.
         const bool rangedCap = value && footprint
                 && lib == wxS("Device:C") && footprint->GetText() == wxS("Capacitor_SMD:C_0603_1608Metric");
-        Require( ( stockPart && ( !layout || ( !footprint->GetText().empty() && lib != wxS("Device:LED") ) ) )
-                 || ownedPart || rangedCap,
-                 "This symbol or footprint has an unverified library dependency. Keep the original libraries with this project." );
+        if( supply )
+            Require( footprint && ( ( regulator.contains( lib ) && regulator.at( lib ) == footprint->GetText() )
+                                    || ( stockPart && !footprint->GetText().empty() ) || rangedCap ),
+                     "This regulator review needs the verified stock symbols and packages. No copy was made." );
+        else
+            Require( ( stockPart && ( !layout || ( !footprint->GetText().empty() && lib != wxS("Device:LED") ) ) )
+                     || ownedPart || rangedCap,
+                     "This symbol or footprint has an unverified library dependency. Keep the original libraries with this project." );
         for( const auto& field : symbol->GetFields() )
         {
             const auto name = field.GetName( false );

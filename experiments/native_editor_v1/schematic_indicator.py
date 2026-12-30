@@ -1086,6 +1086,9 @@ _MARKING = r'[0-9]{1,6}(?:[RkKM][0-9]{0,4}|\.[0-9]{1,4}[RkKM])'
 # source side and only with the checked sheet contract below.
 _CHANGE = re.compile(r'(?:Change|change|Set|set) (R[1-9][0-9]{0,5}) from (' + _MARKING
                      + r'|[1-9][0-9]{0,5}) to (' + _MARKING + ')')
+_SUPPLY_CHANGE = re.compile(r'Change (R[1-9][0-9]{0,5}) from (' + _MARKING + r' 1%) to (' + _MARKING + r' 1%)')
+_SUPPLY_QUESTION = re.compile(
+    r'([A-Z]{1,6}[1-9][0-9]{0,5})[.](setting [0-9]{1,3}(?:[.][0-9]{1,3})?V within (?:[1-9][0-9]?|0)(?:[.][0-9]{1,2})?%)')
 _CHANGE_HELP = 'Select one resistor and use its exact marking, for example “Change R1 from 4k7 to 2k2”.'
 _CHANGE_PCB = 'Check the saved PCB first. All parts, values, symbol links and pad nets must match this sheet.'
 _CHANGE_PART = ('Select a stock chip resistor with a visible value and no order code. '
@@ -1147,7 +1150,65 @@ def value_draft(drawing, document, choice):
     return dict(message=message, focus=focus)
 
 
-def _passive_revision(before, document, instruction, selection, operation, *, exercise=None):
+def _supply_parts(raw, document):
+    """Only the value snapshot of a stock, single-unit root with no renamed power symbols."""
+    closure = hierarchy._closure({document.name: raw}, document.name, read_only_current_flat=True)
+    tree = closure[0][document.name]
+    require(fields._single(tree,'version') == '20260306' and len(closure[1]) == 1
+            and not any(sexpr.children(tree,k) for k in ('sheet','variant','text','text_box')), _CHANGE_PART)
+    items, libraries, _ = members(tree, inspect_junctions=True)
+    power, names, renamed = _power_labels(items, libraries, document, electrical_read=True)
+    require(not renamed and power <= {'power:PWR_FLAG'} and names == {document.stem}, POWER_READ)
+    for sym in sexpr.children(tree,'symbol'):
+        if fields._single(sym,'lib_id') == 'Device:R':
+            props = fields._properties(sym)
+            require(set(props) <= {'Reference','Value','Footprint','Datasheet','Description'},
+                    'Review the resistor fields. A separate tolerance or order code needs an independent check.')
+    parts, flags = hierarchy._symbols(*closure[:4], document.stem, inspected_global_power=power,
+                                      electrical_read=True, virtual_flags=bool(power))
+    require(all(row['path']=='/'+closure[3] and
+                fields._single(items[row['uuid']], 'lib_id')=='power:PWR_FLAG' for row in flags)
+            and all(not p['ids'] and not p['alias'] and set(p['units']) == {1} for p in parts.values()),
+            _CHANGE_PART)
+    return closure[1], parts, power
+
+
+def _supply_marking(fit, old):
+    """Format the exact choice without dropping or changing the existing tolerance."""
+    from . import component_review
+    if (not re.fullmatch(_MARKING + r' 1%',old) or not re.fullmatch(r'R[1-9][0-9]{0,5}',fit.top)
+            or fit.tolerance * 100 != 1 or fit.existing == fit.proposed
+            or component_review._ohms(old[:-3]) != fit.existing):
+        return None
+    literal = _nominal_label('R',fit.proposed,len(old)-3)
+    return literal+' 1%' if literal else None
+
+
+def offer_divider_trial(result, sheet, captured, root, fit):
+    """An optional location and draft only. The edit worker must derive it again."""
+    if fit.existing == fit.proposed:
+        return
+    try:
+        locations = reading_locations(root, sheet, [(fit.top,'1'),(fit.top,'2')])
+        if len(locations)!=2 or locations[0]['symbol_uuid'] != locations[1]['symbol_uuid']:
+            return
+        _, parts, _ = _supply_parts(captured, sheet)
+        uid = locations[0]['symbol_uuid']
+        require(parts[fit.top]['units'][1]['uuid']==uid, RESISTOR_SELECTION)
+        selected = object_id(root)+'@'+sha(json.dumps([uid]).encode())
+        old = fields._properties(next(s for s in sexpr.children(root,'symbol') if object_id(s)==uid))['Value']
+        new = _supply_marking(fit, old)
+        if not new:
+            result['summary'] += '\nReview the new label and tolerance in KiCad before editing.'
+            return
+        _passive_revision(captured, sheet, f'Change {fit.top} from {old} to {new}', selected,
+                          RESISTOR_CHANGE, supply=True)
+        result.update(locations=locations,trial_marking=new)
+    except (native_action.SelectionRefusal, ValueError, KeyError, StopIteration, TypeError, IndexError):
+        return
+
+
+def _passive_revision(before, document, instruction, selection, operation, *, exercise=None, supply=False):
     """Patch only the selected literal, preserving KiCad's exact serialization for Undo/readback."""
     from . import component_review, filtered_sheet, footprint_transfer as transfer
     require(operation in (RESISTOR_CHANGE, CAPACITOR_CHANGE), 'Choose a supported value change.')
@@ -1155,17 +1216,21 @@ def _passive_revision(before, document, instruction, selection, operation, *, ex
     library = 'Device:C' if cap else 'Device:R'
     bodies = transfer.CAPACITOR_BODIES if cap else transfer.RESISTOR_BODIES
     help_text = _CAP_HELP if cap else _CHANGE_HELP
-    match = (_CAP_CHANGE if cap else _CHANGE).fullmatch(instruction)
+    require(not supply or (not cap and exercise is None), _CHANGE_HELP)
+    match = (_SUPPLY_CHANGE if supply else _CAP_CHANGE if cap else _CHANGE).fullmatch(instruction)
     require(match and 0 < len(before) <= worker.SHEET_LIMIT, help_text)
     ref, old, new = match.groups()
     if cap:
         require(transfer.capacitor_markings(old, new), help_text)
-    a, b = map(component_review.picofarads if cap else component_review._ohms, (old, new))
+    if supply:
+        a,b = (component_review._marked_resistance(value)[0] for value in (old,new))
+    else:
+        a, b = map(component_review.picofarads if cap else component_review._ohms, (old, new))
     require(a and b and a != b and len(new) <= len(old),
             'Use two different positive values. Keep the new marking within the existing label length.')
     tree = fields._tree(before, 'live schematic', 'kicad_sch')
     root = object_id(tree)
-    _, models, _ = transfer.sheet_parts(before, document)
+    _, models, _ = (_supply_parts if supply else transfer.sheet_parts)(before, document)
     part = models.get(ref)
     require(part and part['lib_id'] == library and not part['alias'] and not part['ids']
             and set(part['units']) == {1}, _CAP_HELP if cap else RESISTOR_SELECTION)
@@ -1174,6 +1239,7 @@ def _passive_revision(before, document, instruction, selection, operation, *, ex
     items, _, _ = members(tree, inspect_junctions=True)
     symbol = items[uid]
     props = fields._properties(symbol)
+    require(not supply or 'Effective tolerance' not in props, _CHANGE_PART)
     require(props.get('Reference') == ref and props.get('Value') == old,
             'The old marking does not match the selected part. Check its current Value.')
     require(b'${' not in before and b'@{' not in before,
@@ -1407,6 +1473,51 @@ def _range_revision(before, candidate, plan, question, current):
     return observe, verify
 
 
+def _supply_revision(before, candidate, plan, focus, current):
+    """Check the requested band twice, from separate KiCad exports, never from the displayed answer."""
+    from dataclasses import replace
+    from . import footprint_transfer as transfer, component_review
+    readings = []
+    reason = 'The same resistor and supply limits must match both exports. Check the voltage again.'
+
+    def observe(raw, sheet, netlist, erc):
+        current()
+        require(len(readings)<2 and raw==(candidate if readings else before), reason)
+        instances, parts, _ = _supply_parts(raw, sheet)
+        tree = fields._tree(raw,'supply revision','kicad_sch')
+        report = reference.read_erc(sheet, erc, '/'+object_id(tree))
+        worker._complete_erc(report)
+        observed = transfer.observations(netlist, sheet, parts, instances)
+        fits = []
+        reviews = worker._application_reviews(sheet, tree, netlist, report, focus, None, fits_out=fits)
+        require(len(reviews)==1 and len(fits)==1,reason)
+        fit, = fits
+        require(fit.top==plan['reference'] and fit.margin>=0 and
+                observed[fit.top]['value']==plan['new' if readings else 'old'],reason)
+        if readings:
+            first = readings[0][0]
+            require(fit==replace(first, existing=first.proposed),reason)
+        else:
+            require(_supply_marking(fit,plan['old'])==plan['new'],reason)
+        readings.append((fit,reviews[0][1]))
+        return dict(parts=observed,erc=report)
+
+    def verify(old, new):
+        links, disabled, finding = _verify_terminals(old, new, plan)
+        require(len(readings)==2,reason)
+        fit, rows = readings[1]
+        return dict(before_layout=True,
+            summary=(f"{fit.top} · {plan['old']} → {plan['new']}\n"
+                     f"{focus[0]} · {focus[1].removeprefix('setting ')} · {component_review._voltage_interval(fit.span)}\n"
+                     f"Divider estimate at 5 V in, 25 °C junction. Check loads, stability and regulation. "
+                     f"{len(disabled)} ERC checks disabled."),
+            details='\n'.join(['Unchanged connections · pin 1 '+links[0]+' · pin 2 '+links[1],
+                'Same footprint · '+new['parts'][fit.top]['library'],
+                'Before · '+readings[0][1][0], 'Proposed · '+rows[0], *rows[1:], finding['details']]))
+
+    return observe, verify
+
+
 def check_passive_change(job, config, document, cli, lane):
     """Return evidence for a single explicit nominal change. No schematic or PCB write authority."""
     job, document = _sheet_job(job, document, INPUTS - {'proposed.kicad_sch'})
@@ -1420,15 +1531,17 @@ def check_passive_change(job, config, document, cli, lane):
             and re.fullmatch(re.escape(str(document)) + r'@[1-9][0-9]{0,19}', str(ctx.get('instance')))
             and ctx.get('revision_sha256') == sha(before) and ctx.get('saved_sha256') == pins,
             'Select the part on the current root sheet of a saved PCB project.')
-    exercise = None
+    exercise = supply = None
     if before_layout:
         from .. import passive_tolerance as rc
         require(ctx['operation'] == RESISTOR_CHANGE and not config.get('sheet_reading_only')
                 and not first_board_issue(document, files), _CHANGE_PCB)
-        exercise = rc.comparison_request(ctx['range_question'])
-        require(exercise is not None, 'Start with a comparison of effective resistor and capacitor limits.')
+        supply = _SUPPLY_QUESTION.fullmatch(ctx['range_question'])
+        if not supply:
+            exercise = rc.comparison_request(ctx['range_question'])
+            require(exercise is not None, 'Start with a comparison of effective resistor and capacitor limits.')
     candidate, plan = _passive_revision(before, document, request['request'], ctx['selection'], ctx['operation'],
-                                       exercise=exercise)
+                                       exercise=exercise, supply=bool(supply))
     require(ctx['selected_ids'] == [plan['symbol_uuid']] and ctx['sheet_uuid'] == plan['selection'].split('@')[0]
             and object_id(fields._tree(files[document.name], 'saved sheet', 'kicad_sch')) == ctx['sheet_uuid'],
             'The selected part or sheet changed. Check the current selection before continuing.')
@@ -1448,13 +1561,19 @@ def check_passive_change(job, config, document, cli, lane):
         support = cli.parents[1]/'SharedSupport'
         if before_layout:
             from . import footprint_transfer
-            _, models, power = footprint_transfer.sheet_parts(before, document)
+            _, models, power = (_supply_parts if supply else footprint_transfer.sheet_parts)(before, document)
             packages = {ref:part['footprint'] for ref,part in models.items()}
             resources_used, paths = {}, {}
             stock = existing_library_review(support, packages, models, library_pins=resources_used)
-            require(not power and all(packages.values()) and not any(stock.values()),
+            require((supply or not power) and all(packages.values()) and not any(stock.values()),
                     'Verify the stock parts and footprint assignments before starting the layout.')
-            observe, review = _range_revision(before, candidate, plan, exercise, current)
+            if supply:
+                for path, (limit, pin) in _inspection_power_pins(cli, power).items():
+                    require(provenance.file_digest(path, limit)[0] == pin, POWER_READ)
+                    resources_used[str(path.relative_to(support))] = pin
+                observe, review = _supply_revision(before, candidate, plan, supply.groups(), current)
+            else:
+                observe, review = _range_revision(before, candidate, plan, exercise, current)
         else:
             tables, paths, libraries = pcb_label_validation._resource_files(support, board, before, document.stem)
             resources_used = {**libraries, **{'template/'+name:sha(raw) for name,raw in tables.items()}}
