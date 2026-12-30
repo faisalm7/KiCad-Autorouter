@@ -1808,6 +1808,27 @@ class TraceLimits:
     max_drop_uv: int
 
 
+def _measured_stroke(lines):
+    """Frame the actual centreline of an already checked, one-layer series path."""
+    neighbours = defaultdict(list)
+    for _, a, b, _ in lines:
+        neighbours[a].append(b)
+        neighbours[b].append(a)
+    ends = sorted(k for k, adj in neighbours.items() if len(adj) == 1)
+    if len(ends) != 2 or len(neighbours) != len(lines) + 1 or any(len(v) > 2 for v in neighbours.values()):
+        return None
+    if any(abs(x) > 900_000_000 or abs(y) > 900_000_000 for x, y in neighbours):
+        return None
+    points = [ends[0]]
+    for _ in lines:
+        step = [p for p in neighbours[points[-1]] if p not in points]
+        if len(step) != 1:
+            return None
+        points.extend(step)
+    xs, ys = zip(*points)
+    return dict(label='Measured trace', path_nm=points, bounds_nm=[min(xs), min(ys), max(xs), max(ys)])
+
+
 def _strip_range(lines, limits, *, crossings):
     """Bound ideal DC loss from the same verified path. Keep all wider strokes.
 
@@ -1834,6 +1855,9 @@ def _strip_range(lines, limits, *, crossings):
     reading = f'{float((low+high)/2000):.6g} mV'
     if crossings:
         return dict(evidence, state='via', vias=crossings), f'Traces ≈ {reading}. Via resistance needed for the path.'
+    location = _measured_stroke(lines)
+    if location:
+        evidence['location'] = location
     if low <= limit < high:
         return dict(evidence, state='boundary'), f'≈ {reading}. Too close to the limit to resolve.'
     missed = low > limit
@@ -1858,8 +1882,15 @@ def _strip_range(lines, limits, *, crossings):
     if floor > sum(spans.values())//1000:
         return dict(evidence, state=state), line+'\nRequired width exceeds path length. Review the strip assumption.'
     trial = bound(True,floor)
+    evidence['comparison'] = [['As drawn', f'{_mm(min(spans))} mm min', f'≈ {reading}'],
+                              ['Trial only', f'{_mm(floor)} mm min', f'≈ {float(trial/1000):.6g} mV']]
     return (dict(evidence, state=state, trial_min_nm=floor, trial_upper_uv=str(trial)),
             line+f'\nTry a {_mm(floor)} mm minimum · ≈ {float(trial/1000):.6g} mV. Fit unchecked.')
+
+
+def _zone_on_net(tree, codes, net):
+    return any(not sexpr.children(zone,'keepout') and _net_assignment(zone,codes)[0] == net
+               for zone in sexpr.children(tree,'zone'))
 
 
 def trace_review(tree, reading, target, limits, current):
@@ -1884,9 +1915,29 @@ def trace_review(tree, reading, target, limits, current):
         current()
         return dict(record, **state), assumed+'\n'+width+'\n'+message, [*rows,*details]
 
+    # Ask for missing quantities only if this topology can use them. A zone
+    # assignment is enough to hold the estimate, not proof it conducts.
+    blockers = []
+    codes = _net_codes(tree)
+    if _zone_on_net(tree, codes, net):
+        blockers.append('a zone on this net')
     if reading['pads'] > 2:
-        return finish(dict(state='loads'),f"{reading['pads']} pads. Which supplies the current and how much goes to each load? "
-                      'One current cannot determine branch drops.')
+        if reading['vias']:
+            blockers.append(f"{reading['vias']} via" + ('s' if reading['vias'] != 1 else ''))
+        if reading['arcs']:
+            blockers.append('curved copper')
+        if reading['pads'] > 16:
+            blockers.append('more than 16 pads')
+        if not reading['segments']:
+            blockers.append('no straight tracks')
+    if blockers:
+        return finish(dict(state='held'), 'Drop unavailable · '+', '.join(blockers)+'. '
+                      'Check how current divides in the actual copper before using a strip model.')
+    if reading['pads'] > 2:
+        return finish(dict(state='loads'),f"{reading['pads']} pads. Select the supply pad and specify each load current. "
+                      'One current cannot determine branch drops.',
+                      ['For a single-layer tree, give every other pad and current. Example only · '
+                       'Estimate DC drop with R2.1 0.1 A, U2.4 0.2 A at 0.5 mOhm/sq'])
     if reading['pads'] != 2 or not reading['segments'] or reading['arcs']:
         return finish(dict(state='geometry'),'Drop unavailable. Select a two-pad path of straight tracks.')
     if limits.sheet_uohm is None:
@@ -1897,6 +1948,11 @@ def trace_review(tree, reading, target, limits, current):
                 (limits.current_ma,limits.sheet_uohm), budget=limits)
     except REFUSE as error:
         return finish(dict(state='held'), 'Drop unavailable. '+str(error))
+    if 'comparison' in state:
+        details.append(message)
+        verdict = 'Above' if state['state']=='above' else 'Within'
+        message = f'{verdict} {limits.max_drop_uv/1000:g} mV · fit unchecked'
+        width = f"{_mm(limits.min_width_nm)} mm minimum · " + (f'{thin} below' if thin else 'met')
     return finish(state,message,details)
 
 
@@ -2263,10 +2319,9 @@ def _path_review(tree, selected, peer, limit_nm, selected_id, dc, *, parallel=Fa
         if budget:
             _check_tree_ids(pads, tracks, vias, identities,
                             'Check terminal, footprint and track identities or variants before estimating drop.')
-            if any(not sexpr.children(zone,'keepout') and _net_assignment(zone,codes)[0] == name
-                   for zone in sexpr.children(tree,'zone')):
-                raise REFUSE('A zone may carry current on this net. Review the filled copper and current paths.')
         if dc is not None:
+            if not budget and _zone_on_net(tree, codes, name):
+                raise REFUSE('A zone on this net may share current. Review the filled copper before estimating drop.')
             if any(sexpr.children(fp,'net_tie_pad_groups') for fp,_,_ in pads):
                 raise REFUSE('This path reaches a net tie. Inspect the tie pad and check connected loads before estimating drop.')
             if vias:

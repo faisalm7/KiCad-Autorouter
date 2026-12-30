@@ -1,6 +1,7 @@
 // SPDX-License-Identifier: GPL-3.0-or-later
 // Run in the pinned PCB test runtime, which owns the KiCad settings and wx context.
 #include <widgets/copperpath_pcb_footprint_transaction.h>
+#include <generators/pcb_tuning_pattern.h>
 
 #include <boost/test/unit_test.hpp>
 
@@ -130,6 +131,54 @@ PAD& AddReadbackPad( BOARD& board, const wxString& reference, const KIID* id = n
     board.Add( footprint.release(), ADD_MODE::BULK_APPEND, true );
     return result;
 }
+}
+
+BOOST_AUTO_TEST_CASE( OnlySnapshotReadsCanResolvePadsAroundIndexedTuningTraces )
+{
+    using namespace COPPERPATH_NATIVE;
+    BOARD board;
+    PAD& pad = AddReadbackPad( board, "R7" );
+    auto* pattern = new PCB_TUNING_PATTERN( &board );
+    auto* track = new PCB_TRACK( &board );
+    board.Add( pattern, ADD_MODE::BULK_APPEND, true );
+    board.Add( track, ADD_MODE::BULK_APPEND, true );
+    wxString reason;
+    const auto lookup = [&]{
+        return SnapshotPad( board, "R7", "1", reason, pad.m_Uuid.AsStdString(), PAD_SCAN::COPPER_SNAPSHOT );
+    };
+    BOOST_CHECK( !lookup() ); // no members
+    pattern->AddItem( track );
+    BOOST_REQUIRE( lookup() == &pad );
+    BOOST_CHECK( !SnapshotPad( board, "R7", "1", reason, {}, PAD_SCAN::STANDARD ) );
+    BOOST_CHECK( !ReadablePcbPad( board, pad, true ) );
+    PCB_TRACK outside( &board );
+    pattern->AddItem( &outside );
+    BOOST_CHECK( !lookup() );
+    pattern->RemoveItem( &outside );
+    pattern->AddItem( &pad );
+    BOOST_CHECK( !lookup() );
+    pattern->RemoveItem( &pad );
+    track->SetParentGroup( nullptr );
+    BOOST_CHECK( !lookup() );
+    track->SetParentGroup( pattern );
+    BOOST_REQUIRE( lookup() == &pad );
+    board.UncacheItemById( track->m_Uuid );
+    BOOST_CHECK( !lookup() );
+    pattern->RemoveItem( track );
+
+    BOARD collision;
+    auto* ambiguous = new PCB_TUNING_PATTERN( &collision );
+    auto* member = new PCB_TRACK( &collision );
+    collision.Add( ambiguous, ADD_MODE::BULK_APPEND, true );
+    collision.Add( member, ADD_MODE::BULK_APPEND, true );
+    ambiguous->AddItem( member );
+    // The setter rejects duplicates after attachment. Construct the conflicting
+    // pad before insertion, as a malformed imported footprint could do.
+    PAD& another = AddReadbackPad( collision, "U3", &ambiguous->m_Uuid );
+    BOOST_REQUIRE( ambiguous->m_Uuid == another.m_Uuid );
+    BOOST_REQUIRE( collision.GetCachedItemById( another.m_Uuid ) == &another );
+    BOOST_CHECK( !ReadablePcbPad( collision, another, true, PAD_SCAN::COPPER_SNAPSHOT ) );
+    ambiguous->RemoveItem( member );
 }
 
 BOOST_AUTO_TEST_CASE( AddressLookupRequiresUniqueFootprintAndPhysicalPad )

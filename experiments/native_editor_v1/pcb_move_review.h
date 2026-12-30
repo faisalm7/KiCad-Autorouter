@@ -715,6 +715,7 @@ struct FABRICATION_LOCATION
     std::optional<REPORTED_PAD_PAIR> padPair;
     std::vector<std::array<int, 2>> path;
     bool showNeighbours = false;
+    bool measuredSelection = false;
 };
 
 inline std::string ReportedPadName( const REPORTED_PAD& pad )
@@ -2315,6 +2316,11 @@ public:
                      bool restoreDraft = true, bool composing = false )
     {
         ClearBoardAdvice();
+        if( !composing && m_traceReading )
+        {
+            m_thread->RemoveAction( m_traceReading->turn, CONVERSATION_VIEW::LOCATE_FINDING );
+            m_traceReading.reset();
+        }
         if( !composing ) m_offerToleranceStudy = false;
         if( !composing && !m_frequencyChoice.question.empty() )
         {
@@ -2817,6 +2823,9 @@ private:
         else if( action == CONVERSATION_VIEW::OPEN_GERBVIEW && id == m_savedFabricationTurn && id == m_turn
                  && m_savedFabrication && !m_pid )
             OpenFabrication( id );
+        else if( action == CONVERSATION_VIEW::LOCATE_FINDING && id == m_turn && !m_planVisible && !m_pid
+                 && m_traceReading && m_traceReading->turn == id )
+            ShowMeasuredTrace( id );
         else if( action == CONVERSATION_VIEW::LOCATE_FINDING && id == m_turn && m_planVisible && !m_pid )
             LocateFinding( id );
         else if( action == CONVERSATION_VIEW::PIN_LAYOUT && id == m_turn && id == m_trackEffectTurn
@@ -5809,6 +5818,37 @@ private:
         size_t next = 0;
     };
 
+    void ShowMeasuredTrace( CONVERSATION_VIEW::ID id )
+    {
+        constexpr auto action = CONVERSATION_VIEW::LOCATE_FINDING;
+        try
+        {
+            const auto reading = *m_traceReading;
+            const auto receipt = PinnedPadReceipt( reading.job, reading.hash, 128 * 1024 );
+            const auto current = m_capture( PCB_NET_INSPECTION );
+            if( !current || !current->refusal.empty() || !m_focusFinding || IsSchematic()
+                || !m_phase.empty() || m_command != PCB_NET_INSPECTION || m_localReadTurn != id
+                || AssistantIdentity( current->revision, "pcb.net.inspect", current->reference ) != reading.identity
+                || receipt.at( "snapshot_sha256" ) != reading.identity.at( "revision_sha256" )
+                || receipt.at( "decision" ).at( "operation" ) != "pcb.net.inspect" )
+                throw std::runtime_error( "selection changed" );
+            auto frame = ReadFabricationLocation( receipt.at( "trace_review" ).at( "location" ), true );
+            frame.measuredSelection = true;
+            if( frame.path.empty() || !m_traceReading || id != m_turn || !m_thread->HasAction( id, action )
+                || !m_focusFinding( frame ) )
+                throw std::runtime_error( "path unavailable" );
+        }
+        catch( const std::exception& )
+        {
+            if( id == m_turn )
+            {
+                m_thread->RemoveAction( id, action );
+                m_traceReading.reset();
+                ShowEntryNotice( wxS( "I can’t verify that path now. Select a track and repeat your check." ) );
+            }
+        }
+    }
+
     void ShowSupplyPad( CONVERSATION_VIEW::ID id )
     {
         constexpr auto action = CONVERSATION_VIEW::SELECT_POWER_PAD;
@@ -7662,6 +7702,11 @@ private:
                         && message == PullupRequest( m_pullups->references, m_pullups->fields );
                 if( compare ) m_padReading = PAD_READING{ m_turn, dispatched.at( "identity" ), {} };
                 const bool navigate = ( snapshotReview || bypassPad ) && localRead && m_findPad && !pads.empty();
+                const bool showTrace = trace && m_focusFinding && m_localReadTurn == m_turn
+                                       && value.at( "trace_review" ).contains( "location" );
+                if( showTrace )
+                    m_traceReading = PAD_READING{ m_turn, dispatched.at( "identity" ), {},
+                                        std::filesystem::path( m_job.ToStdString( wxConvUTF8 ) ), hash };
                 if( navigate )
                     m_supplyReading = SUPPLY_READING{ m_turn, dispatched.at( "identity" ),
                                 std::filesystem::path( m_job.ToStdString( wxConvUTF8 ) ), hash, pads };
@@ -7698,10 +7743,19 @@ private:
                                  : dispatched.at( "message" ) == PCB_NET_LINKS ? wxS( "Saved pin assignments" )
                                  : dispatched.at( "message" ) == PCB_PIN_SHEETS ? wxS( "Saved schematic sheets" )
                                  : wxS( "Selected net details" ), m_understood, m_intentDetails,
+                                 showTrace ? CONVERSATION_VIEW::LOCATE_FINDING :
                                  navigate ? CONVERSATION_VIEW::SELECT_POWER_PAD :
                                  adjust ? CONVERSATION_VIEW::ADJUST_PULLUPS : compare ? CONVERSATION_VIEW::COMPARE_PAD : 0 );
                 if( navigate )
                     m_thread->SetFindingTarget( m_turn, pads.front().Label(), CONVERSATION_VIEW::SELECT_POWER_PAD );
+                if( trace && value.at( "trace_review" ).contains( "comparison" ) )
+                    m_thread->SetComparison( m_turn, value.at( "trace_review" ).at( "comparison" ) );
+                if( showTrace )
+                {
+                    m_thread->SetFindingTarget( m_turn, wxS( "trace" ) );
+                    m_thread->SetActionTip( m_turn, CONVERSATION_VIEW::LOCATE_FINDING,
+                            wxS( "Highlight the measured centreline. No copper will change." ) );
+                }
             }
             UpdateComposer();
             return;
@@ -7982,6 +8036,7 @@ private:
         std::string footprint{};
     };
     std::optional<SUPPLY_READING> m_supplyReading;
+    std::optional<PAD_READING> m_traceReading;
     std::optional<PAD_READING> m_padReading;
     std::optional<PCB_VALUE_CHANGE> m_expectedValue;
     CONVERSATION_VIEW::ID m_valueReviewTurn = 0, m_valueReadyTurn = 0;

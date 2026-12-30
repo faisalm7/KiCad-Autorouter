@@ -1387,6 +1387,22 @@ struct PAD_QUESTION
 inline PAD_QUESTION AddressedPadQuestion( const std::string& request )
 {
     if( request.size() > 128 ) return {};
+    // Keep the original units. Normalise only the part of the sentence
+    // that identifies the pad. The same limit parser handles a clicked pad.
+    const auto at = request.find( " at " );
+    if( at != request.npos )
+    {
+        const auto lead = LocalRequestPhrase( request.substr( 0, at ) );
+        for( std::string_view prefix : { "check trace from ", "check the trace from ", "check the path from ",
+                                         "check width and drop from ", "review the trace from " } )
+        {
+            if( !lead.starts_with( prefix ) ) continue;
+            auto terminal = SheetTerminal( std::string_view( lead ).substr( prefix.size() ), false, false );
+            const auto check = TraceQuestion( "Check trace" + request.substr( at ) );
+            if( !terminal.empty() && check ) return { std::move( terminal ), check->Question() };
+            return {};
+        }
+    }
     const auto words = LocalRequestPhrase( request );
     struct FORM { std::string_view prefix, suffix; const char* operation; };
     constexpr FORM forms[] = {

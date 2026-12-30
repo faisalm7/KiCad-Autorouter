@@ -3390,12 +3390,25 @@ class ControlledAssistantJob(unittest.TestCase):
         self.assertEqual(review['state'],'above')
         # 5 mm stays 0.5 mm. The remaining 3 mm need 0.375 mm.
         self.assertEqual((review['trial_min_nm'],review['trial_upper_uv']),(375000,'1800'))
+        self.assertEqual(review['comparison'],[['As drawn','0.3 mm min','≈ 2 mV'],
+                                               ['Trial only','0.375 mm min','≈ 1.8 mV']])
+        self.assertEqual(review['location']['path_nm'],[[0,0],[3000000,4000000],[6000000,4000000]])
+        self.assertEqual(review['location']['bounds_nm'],[0,0,6000000,4000000])
         exact=inspect(text.replace('1.8','2'))
         self.assertEqual(exact['state'],'within')
         self.assertNotIn('trial_min_nm',exact)
+        self.assertNotIn('comparison',exact)
+        self.assertEqual(exact['location'],review['location'])
         thin=inspect(text.replace('1.8','2').replace('0.25','0.4'))
         self.assertEqual((thin['below'],thin['trial_min_nm']),(1,400000))
-        self.assertEqual(inspect(snapshot=board[:-1]+b'(zone (net "/signal")))')['state'],'held')
+        zone = board[:-1]+b'(zone (net "/signal")))'
+        self.assertEqual(inspect(snapshot=zone)['state'],'held')
+        held = inspect(text.replace(' and 0.5 mOhm/sq',''),zone)
+        self.assertEqual(held['state'],'held')
+        self.assertNotIn('location',held)
+        self.assertNotIn('drop_uv',held)
+        with self.assertRaisesRegex(ValueError,'zone on this net'):
+            self.step('inspect','Estimate DC drop at 0.2 A and 0.5 mOhm/sq',snapshot=zone)
         self.assertEqual(inspect(snapshot=board.replace(uid(10).encode(),uid(12).encode()))['state'],'held')
         original = paths._strip_range
         for changed in ('cancel','snapshot.kicad_pcb'):
@@ -3474,6 +3487,13 @@ class ControlledAssistantJob(unittest.TestCase):
                             snapshot=board(a,b,via))
         self.assertEqual(partial['trace_review']['state'],'via')
         self.assertNotIn('trial_min_nm',partial['trace_review'])
+        self.assertNotIn('location',partial['trace_review'])
+        _,branch=self.step('inspect','Check trace at 0.2 A, minimum width 0.4 mm, maximum drop 2 mV',
+                            snapshot=board(a,b,via,land(14,'U2','F',3,4)))
+        self.assertEqual(branch['trace_review']['state'],'held')
+        self.assertIn('1 via',branch['decision']['summary'])
+        self.assertNotIn('Which supplies',branch['decision']['summary'])
+        self.assertNotIn('sheet resistance',branch['decision']['summary'])
         for amps, value in [('0.2','1.5 mV, 7.5 mΩ and 0.3 mW'),('0.4','3 mV, 7.5 mΩ and 1.2 mW')]:
             _,result = self.step('inspect',message.replace('0.2',amps),snapshot=board(a,b,via))
             answer = result['decision']

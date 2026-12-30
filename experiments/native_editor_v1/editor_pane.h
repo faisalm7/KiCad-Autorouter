@@ -591,14 +591,25 @@ public:
                             path->Circle( point( location.path.front() ), 1100000.0 );
                             path->Circle( point( location.path.back() ), 1100000.0 );
                             m_highlightView = view;
-                            m_proposal = std::move( path );
-                            view->Update( m_proposal.get() );
+                            if( location.measuredSelection )
+                            {
+                                // Only the existing centreline. Share the selection's
+                                // clearing and invalidation, never the proposal slot.
+                                m_overlay = std::move( path );
+                                view->Update( m_overlay.get() );
+                                m_locate->SetLabel( wxS( "Clear highlight" ) );
+                            }
+                            else
+                            {
+                                m_proposal = std::move( path );
+                                view->Update( m_proposal.get() );
+                            }
                         }
                         BOX2D viewport( VECTOR2D( box.GetOrigin() ), VECTOR2D( box.GetSize() ) );
                         if( location.showNeighbours ) viewport.Inflate( 5500000.0 );
                         FrameLayout( *view, viewport );
                         m_canvas.Refresh();
-                        return bool( m_proposal );
+                        return location.measuredSelection ? bool( m_overlay ) : bool( m_proposal );
                     }, projectFootprints, std::move( selectMarking ), std::move( pcbGuidance ),
                     std::move( gapStart ), std::move( aPadProperties ), projectSymbols, std::move( aPadValue ), std::move( aShowValue ),
                     std::move( focusPad ) );

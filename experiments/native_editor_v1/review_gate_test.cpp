@@ -162,6 +162,16 @@ int main()
             assert( RevisedTrace( full, bad ).empty() );
         assert( !IsPcbNetInspectionRequest( full + " and apply" ) );
         assert( !TraceQuestion( "Do not " + full ) );
+        const auto addressed = AddressedPadQuestion(
+                "Check the trace from C17.2 at 0.2 A and 0.5 mOhm/sq with at least 0.25 mm and at most 2 mV" );
+        assert( addressed.terminal == "C17.2" && addressed.operation == full );
+        assert( AddressedPadQuestion( "Review the trace from R3 pin 1 at 0.2 A, minimum width 0.25 mm, maximum drop 2 mV" )
+                        .operation == partial );
+        for( const char* subject : { "Do not check the trace from C17.2", "Check the trace from C17",
+                                    "Check the trace from C17.2 and U1.8", "Move C17.2" } )
+            assert( AddressedPadQuestion( std::string( subject ) + partial.substr( 11 ) ).terminal.empty() );
+        assert( AddressedPadQuestion( "Check trace from C17.2 at 0.2 A, minimum width 0.25 mm, maximum drop 2 MV" )
+                        .terminal.empty() );
     }
     assert( GainLimitTrial( "What if the maximum gain is 0.008?" ) );
     assert( GainLimitTrial( "Check a minimum gain of 0.5 at 120 Hz" ) );

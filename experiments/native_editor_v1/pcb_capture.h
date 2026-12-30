@@ -8,6 +8,7 @@
 #include <iterator>
 #include <memory>
 #include <string_view>
+#include <unordered_map>
 #include <sys/stat.h>
 
 #include <google/protobuf/any.pb.h>
@@ -20,6 +21,7 @@
 #include <kicad_clipboard.h>
 #include <pad.h>
 #include <pcb_edit_frame.h>
+#include <pcb_generator.h>
 #include <pcb_track.h>
 #include <pcb_io/kicad_sexpr/pcb_io_kicad_sexpr.h>
 #include <project.h>
@@ -125,7 +127,10 @@ inline bool ReadablePcbPad( const BOARD& board, const PAD& pad, bool verifyIdent
     const auto indexed = index.find( pad.m_Uuid );
     const BOARD_ITEM* cached = indexed == index.end() ? nullptr : indexed->second;
     const bool inspectOwners = verifyIdentity || cached != &pad;
-    if( inspectOwners && ( !board.Generators().empty() || board.Footprints().size() > limit
+    const bool generated = !board.Generators().empty();
+    if( inspectOwners && ( ( generated && ( !verifyIdentity || scope != PAD_SCAN::COPPER_SNAPSHOT
+                                           || cached != &pad || board.Generators().size() > limit ) )
+                           || board.Footprints().size() > limit
                            || owner->Pads().size() > limit || board.GetNetCount() > limit ) )
         return false;
 
@@ -151,19 +156,48 @@ inline bool ReadablePcbPad( const BOARD& board, const PAD& pad, bool verifyIdent
     // uniquely across live owners. RunOnChildren omits nets and generators.
     size_t visited = 0;
     struct UNVERIFIED {};
+    // In KiCad 10.0.8 the board owns the generator AND each trace.
+    // The generator holds non-owning links. Never dereference a link to
+    // prove its identity. Resolve it against the ordinary owner walk.
+    std::unordered_map<const EDA_ITEM*, const PCB_GENERATOR*> members;
+    const auto indexedHere = [&]( const BOARD_ITEM* item ){
+        const auto it = index.find( item->m_Uuid );
+        return item->m_Uuid != niluuid && it != index.end() && it->second == item;
+    };
     const auto check = [&]( const BOARD_ITEM* item ){
         if( ++visited > visits || !item
             || ( item->m_Uuid == pad.m_Uuid && item != &pad )
             || ( item->m_Uuid == owner->m_Uuid && item != owner )
             || ( cached != &pad && cached == item ) )
             throw UNVERIFIED{};
+        if( !members.empty() )
+        {
+            const auto it = members.find( item );
+            if( it == members.end() ) return;
+            if( ( item->Type() != PCB_TRACE_T && item->Type() != PCB_ARC_T )
+                || item->GetParent() != &board || item->GetParentGroup() != it->second
+                || !indexedHere( item ) )
+                throw UNVERIFIED{};
+            members.erase( it );
+        }
     };
     try
     {
         check( &board );
         for( const auto* net : board.GetNetInfo() )
             check( net );
+        for( const auto* pattern : board.Generators() )
+        {
+            check( pattern );
+            if( pattern->GetParent() != &board || pattern->GetParentGroup() || !indexedHere( pattern )
+                || pattern->GetGeneratorType() != wxS( "tuning_pattern" ) || pattern->GetItems().empty() )
+                return false;
+            for( const auto* member : pattern->GetItems() )
+                if( !member || members.size() >= visits || !members.emplace( member, pattern ).second )
+                    return false;
+        }
         board.RunOnChildren( check, RECURSE_MODE::RECURSE );
+        if( !members.empty() ) return false;
     }
     catch( const UNVERIFIED& )
     {
@@ -221,9 +255,14 @@ inline PAD* SnapshotPad( BOARD& board, const wxString& reference, const wxString
         error = wxS( "The pad identity changed. Repeat the check before selecting this pad." );
         return nullptr;
     }
-    if( board.GetCachedItemById( match->m_Uuid ) != match
-        || !ReadablePcbPad( board, *match, true, scope ) )
+    const auto& index = board.GetItemByIdCache();
+    const auto indexed = index.find( match->m_Uuid );
+    if( indexed == index.end() || indexed->second != match || !ReadablePcbPad( board, *match, true, scope ) )
+    {
+        if( !board.Generators().empty() )
+            error = wxS( "I can’t verify the pad and generated copper together. Select a straight track on the same net." );
         return nullptr;
+    }
     error.clear();
     return match;
 }
