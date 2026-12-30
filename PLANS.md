@@ -1,8 +1,10 @@
 # Current product plan
 
-**Current work** · Compare straight pad separation with routed length on the actual checked board. Preserve the difference between an explicit track path and electrical performance. Reuse the existing graph and surface an actionable explanation when a chain cannot be measured. Verify the installed reader against an independent calculation.
+**Current work** · Test whether a local change to one newly drawn branch can remove a large detour when a full direct route is blocked. Keep the same search budget, no longer path for any pair, protected copper, placements, layers, native checks and incumbent fallback. One measured comparison on the studied case plus a separate control. Adopt only on an actual improvement.
 
 **Following** · Improve the native placement review where long orientation choices clipped. Keep the board and conversation visible. Extend the shared revision and handoff tools to an unfamiliar design. Preserve the provider-independent model boundary and zero new hosted spending.
+
+**Completed** · [Spacing and paths](evidence/native-pad-route-comparison-001.json) in the installed conversation and preview. The comparison uses the exact approved artwork and discloses geometric limits.
 
 **Completed** · [First-board brief](evidence/native-first-board-brief-001.json) replaced 32 manual setup events with a 276-character request, Send, a group orientation choice and Preview. No human speedup claim. Both fixed positions and all three pad limits reached the existing preview. Tested invalid input, conflicting settings, discard and ordinary cancellation.
 

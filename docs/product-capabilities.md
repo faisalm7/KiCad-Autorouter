@@ -1,5 +1,7 @@
 # Copperpath from design brief to delivery
 
+**Compare spacing and routing** · Clear the selection on an open board and ask “Is R8.2 within 4 mm of R9.1?” using your own pads and limit. Copperpath checks centre spacing and shows the track distance when it can follow an explicit path on one surface. **Show findings** in Auto-route compares the measurable joins in the preview. A straight line may cross obstacles. [See the example](../evidence/native-pad-route-comparison-001.json).
+
 **Start a layout from a message** · In PCB Editor after **Start PCB**, enter your own measurements in this format. The numbers here are an exercise.
 
 > Auto-place on a 40 x 25 mm board at 20,20 mm, placement clearance 0.5 mm, fix J1.1 at 23,31 mm rotated 0 deg, use movement region 27,23 to 53,42 mm, keep U7.1 within 8 mm of C1.1

@@ -1,0 +1,166 @@
+{
+  "applied": false,
+  "changed_workers": [
+    "experiments/native_editor_v1/pcb_multi_route.py",
+    "experiments/native_editor_v1/pcb_route_worker.py",
+    "experiments/native_editor_v1/signal_links.py"
+  ],
+  "controls": [
+    "View \u2192 Zoom to All Objects",
+    "Enter request or refine setting",
+    "Send",
+    "Enter request or refine setting",
+    "Send",
+    "Enter request or refine setting",
+    "Send",
+    "View \u2192 Zoom to All Objects",
+    "Auto-route\u2026",
+    "Auto-route\u2026",
+    "OK",
+    "Show findings",
+    "Hide findings",
+    "Discard"
+  ],
+  "corrections": [
+    "A negative test initially expected a spacing answer for an ambiguous reference. The existing identity checker correctly refused the entire measurement. Kept the refusal.",
+    "Independent reader initially printed 7.112 for 7.1125 via nearest even. Checked raw distances and also verified half-up display 7.113. No changed design or threshold."
+  ],
+  "decision": "Opened findings, checked 14 comparisons, discarded and closed. No drawing, approval or original changed.",
+  "earlier_layout": "native-flagged-layout-001.json",
+  "earlier_outputs": "native-flagged-outputs-001.json",
+  "edition": "49383abb99133d4b8962bd62e4dc9caa1564edaed31aae3cea999a1dc458728f",
+  "geometry": [
+    {
+      "a": "U7.1",
+      "b": "U7.4",
+      "direct": "2.964055",
+      "path": "3.823528"
+    },
+    {
+      "a": "C1.1",
+      "b": "U7.1",
+      "direct": "3.691840",
+      "path": "4.868896"
+    },
+    {
+      "a": "J1.1",
+      "b": "C1.1",
+      "direct": "5.035129",
+      "path": "5.393909"
+    },
+    {
+      "a": "R8.1",
+      "b": "L3.2",
+      "direct": "2.218565",
+      "path": "2.484359"
+    },
+    {
+      "a": "L3.2",
+      "b": "C2.1",
+      "direct": "7.000904",
+      "path": "7.112500"
+    },
+    {
+      "a": "C2.1",
+      "b": "J2.1",
+      "direct": "10.015114",
+      "path": "10.550000"
+    },
+    {
+      "a": "C1.2",
+      "b": "U7.2",
+      "direct": "3.999398",
+      "path": "6.056028"
+    },
+    {
+      "a": "J1.2",
+      "b": "C1.2",
+      "direct": "5.005809",
+      "path": "5.068640"
+    },
+    {
+      "a": "C2.2",
+      "b": "J2.2",
+      "direct": "10.000405",
+      "path": "10.063640"
+    },
+    {
+      "a": "C1.2",
+      "b": "R9.2",
+      "direct": "9.941574",
+      "path": "27.479569"
+    },
+    {
+      "a": "R9.2",
+      "b": "J2.2",
+      "direct": "19.230502",
+      "path": "20.459264"
+    },
+    {
+      "a": "U7.3",
+      "b": "L3.1",
+      "direct": "7.050399",
+      "path": "7.103033"
+    },
+    {
+      "a": "R8.2",
+      "b": "R9.1",
+      "direct": "4.000000",
+      "path": "13.681317"
+    },
+    {
+      "a": "U7.5",
+      "b": "R8.2",
+      "direct": "5.137804",
+      "path": "6.723896"
+    }
+  ],
+  "gerber": "6c7fa8753a167a77476ee24cef155e5d6190c0c1341748aa6196878b727166c3",
+  "independent": "Reconstructed every measured path from flashes and strokes of the previously approved F.Cu Gerber. All 65 new segments and 14 endpoint pairs match the prior checked candidate. Compared before display rounding, within the sub-picometre per-edge rounding bound.",
+  "limits": [
+    "Proposed copper only. Disabled source checks remain two PCB and four ERC. No new application or manufacturing claim.",
+    "Individual paths with incomplete, offset, ambiguous, cyclic or unsupported copper can be unavailable. Direct lines may cross obstacles."
+  ],
+  "measurement": "Millimetres, single-surface drawn centrelines including any on-path retained copper. Sums may count shared segments repeatedly. No projection across pads or assumed via travel. The spacing limit applies solely to pad centres. Review cue is descriptive, never a DRC or signal-performance decision.",
+  "opens": [
+    14,
+    0
+  ],
+  "preview": "This preview would close every requested gap. The board would go from 14 open connections to 0. The route would add 65 front-layer segments on /INPUT, /OUTPUT, /RETURN, Net-(U7-FB), Net-(U7-SW) and preserve 0 existing tracks. 0 inherited PCB warnings. Saved schematic: 0 errors \u00b7 0 warnings \u00b7 0 exclusions \u00b7 4 ERC checks disabled in project. Review C1.2 to R9.2 \u00b7 9.942 mm apart, 27.480 mm along tracks.",
+  "preview_hash": "0981b2430f224a83eb67a4f31a14dcb607b81cf1d6dfeb2210d2fdb30a449b54",
+  "questions": [
+    {
+      "elapsed_s": 2.022,
+      "receipt": "3fefb91244c735939e2a8449b60b96d4fd605d9d271f94bf4987f3f86fe7a74c",
+      "request": "Is R8.2 within 4 mm of R9.1?",
+      "visible": "1 of 1 pad distances within your limits. Within limit \u00b7 R8.2 to R9.1 \u00b7 4.000 mm apart (limit 4 mm) \u00b7 F.Cu to F.Cu \u00b7 Drawn path \u2248 13.681 mm",
+      "wait_s": 1.377
+    },
+    {
+      "elapsed_s": 1.945,
+      "receipt": "11458cfbb37d42bc5ad7ccb3261efd1c48646a11762264683955684269da4e17",
+      "request": "Is C1.2 within 9 mm of R9.2?",
+      "visible": "0 of 1 pad distances within your limits. Over limit \u00b7 C1.2 to R9.2 \u2264 9 mm requested, more than 9.941574 mm apart \u00b7 F.Cu to F.Cu \u00b7 Drawn path \u2248 27.480 mm",
+      "wait_s": 1.376
+    },
+    {
+      "elapsed_s": 1.879,
+      "receipt": "7f139991dc2032e19fc079f65491a57ccdfb87ef866456bb8902bb13aeb664b0",
+      "request": "Is R8.1 within 3 mm of R8.2?",
+      "visible": "1 of 1 pad distances within your limits. Within limit \u00b7 R8.1 to R8.2 \u00b7 1.650 mm apart (limit 3 mm) \u00b7 F.Cu to F.Cu",
+      "wait_s": 1.356
+    }
+  ],
+  "scope": "Installed Apple silicon PCB Editor, KiCad 10.0.8, 1160 by 720, ordinary Copperpath application. Earlier owned RailStudy before and after routing. No independent design coverage.",
+  "segments": 65,
+  "source": "7ababc9f17ae6dc53684a85f7f392b4ce02b14a8",
+  "timing": {
+    "automation": "Driver and observation time included. Auto-route returned an accessibility error while its modal was open. Verified the presented scope before preview.",
+    "cost_usd": 0,
+    "hosted_calls": 0,
+    "manual_design_corrections": 0,
+    "placed_launch_to_close_s": 47.584,
+    "preview_wait_s": 8.785,
+    "routed_launch_to_close_s": 40.34
+  }
+}

@@ -1,5 +1,7 @@
 # Current state
 
+**Pad spacing and drawn paths** · [Installed comparison](evidence/native-pad-route-comparison-001.json). The PCB pane distinguished 4.000 mm between pads from 13.681 mm along the routed trace. All 14 joins were checked against the earlier plot. The fresh preview preserved the same 65 segments. Discard left the input untouched.
+
 **First layout in the native pane** · [Installed walkthrough](evidence/native-first-board-brief-001.json). Enter a complete placement request, check the editable fields, choose remaining rotations and preview. The 276-character local request reproduced all earlier constraints and eight poses. Missing pad and anchor conflict messages, Discard and cancellation recovery passed. The earlier applied board and its outputs stand separately.
 
 **Installed output review** · [RailStudy](evidence/native-flagged-outputs-001.json) reached 18 independently checked files from the saved routed PCB in 23.09 seconds including automation and review pauses. Both schematic power flags remained in the electrical checks. Eight physical parts appeared in the BOM, six in surface-mount positions. Review sourcing, rotation and plots. Two PCB and four schematic checks were disabled in the project.
