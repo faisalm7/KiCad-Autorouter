@@ -1,0 +1,96 @@
+{
+  "schema": 1,
+  "source": "4e5eb441123cbd0d945ed6693f95b4d3645a6aa2",
+  "edition": "cd1ded151c581e771eb9a53c81fd78449199596c9aa477cad6baf738aa675073",
+  "modules": {
+    "eeschema": "040aea7eaf2656fdd12584d570e66ca691241f47cf6e3fa20ff0a79d29cde8ce",
+    "pcbnew": "7b4afb9442c777944b5c61f32b3a26b19f827c6470e070d1feaee8c340c399f2"
+  },
+  "mac": "KiCad 10.0.8 Copperpath local build on Apple silicon",
+  "scope": "Two previously studied, project-owned examples. Installed ordinary board conversation and real selection via exact-window automation. No inference, model spend, design changes, output authority or hardware measurement.",
+  "history": {
+    "source": "36d29afe6dbb18ce5e21d26773d8f9d566fb11e0",
+    "mode": "Earlier installed build. Replayed only the inert conversation from the completed schematic handoff with the installed editor entry point on a protected copy. No ticket reused. No command until Send. Schematic change distinguished from pending PCB review.",
+    "screen": "29f488b69254142d2035c00b85f5cee20cacf69c0df82447c6bfea5733508c72"
+  },
+  "failures": [
+    "Initial maintenance preflight correctly held a launcher pin from the wrong edition. Matched against the actual previous signed installation record.",
+    "The first ordinary editor declined a verified pad because its lookup accepted recorded IDs only in snapshots. Corrected and exercised ordinary R/C pad 1 selection with full identity checks. Changing selection had already retired the earlier shortcut.",
+    "System Events could not type a Greek unit. Used kohm instead. Sending an empty string left an inert test draft intact. Exercised the intended pad lookup. Test import name collided before dispatch. No design corrections.",
+    "A secondary test footprint lacked a unique ID and sheet link. Fixed only the fixture. Duplicated identities and wrong nets still refused."
+  ],
+  "controls": "16 native linked cases including ordinary IDs, replaced target, stacked pads and Undo. Source tests cover ambiguous units, duplicate identities, mixed directives, net and tolerance changes. 1160 × 720 and 1024 × 680. Headings and controls readable. Dense numerical replies and truncated title at small width remain.",
+  "timing": "Open document through last observed action, including test sleeps and intervening analysis. No build, test fixture preparation, credential or model time. Each Send includes one message entry. One deliberately omitted unit required clarification. One click to locate each part. No manual CAD correction.",
+  "line_match": {
+    "open_s": 5.318,
+    "elapsed_s": 28.017,
+    "sources": {
+      "LineMatch.kicad_pcb": "55bf9c94f41817844b281fc1bc85641f917c2a05af8cd2763bfdef0b27e66241",
+      "LineMatch.kicad_pro": "f84c286d7e21714e6df633508f516229f1eb6796aa1e6892b0522ad7d6c36796",
+      "LineMatch.kicad_sch": "793cef991aff5e2c2403a212456a3baf1b6631e3a872083fb072b5bc83e2cde3"
+    },
+    "steps": [
+      {
+        "action": "Send",
+        "wait_s": 3.999,
+        "screen": "4d14459641622fc4a3a5b2900376801bc7607a40e5b7528987de904ce0500bca",
+        "message": "Would 390 ohms work for R2? If not, what would work?",
+        "result": "answered",
+        "receipt": "6bcad1daef1705ff63106374f8456658bbfd07bad0ba4836495e2c9d5699b4bc",
+        "summary": "R2 at 390 Ω · Misses port resistance\nPort error rises from 4.652% nominal to 5.514% at tolerance extremes. Limit 5%.\nNow · 430 Ω · misses insertion loss\nFrom the original circuit, change only R1 330 Ω to meet the limits.\nIdeal circuit only. Check parts and copper separately.\n0 errors · 0 warnings · 0 exclusions · 4 ERC checks disabled in project. No changes made."
+      },
+      {
+        "action": "Find R2 on board",
+        "wait_s": 0.635,
+        "screen": "2812dd09c49a946335c241d2cd08e23a19298a4e6504c8685dc1e765788f9fe3",
+        "selected": "R2 pad 1 · /TAP"
+      },
+      {
+        "action": "Send",
+        "wait_s": 3.44,
+        "screen": "4b1837087d0d7a56475135ec71c81f873a6757562d2aba0fe358ac617635cbb9",
+        "message": "Would 430 work here?",
+        "result": "clarification",
+        "receipt": "19093ae8e413bbdf0163ad0d6af06899888f7d69e37de2baa19b6834cae7bb15",
+        "summary": "What value should I check for R2? Use whole Ω from 1 to 10000000 and include the unit."
+      },
+      {
+        "action": "Send",
+        "wait_s": 3.336,
+        "screen": "397d30c0492046df0f033e83e90b9f3159c60b5208cbdd1628ba6e6e683870a9",
+        "message": "What about .43 kohm here instead?",
+        "result": "answered",
+        "receipt": "6c13f46f681469a51233d39b38d509b2d0fe0d5efc3f7e64238ae399e6bd7e70",
+        "summary": "R2 at 430 Ω · Misses insertion loss\n9.654–9.831 dB · port error ≤ 2.385% · ≤ 0.871 mW each\nLimits · Loss 10 ±0.3 dB at 600 Ω · port error ≤ 5% · ≤ 50 mW each\nNow · 430 Ω · misses insertion loss\nFrom the original circuit, change only R1 330 Ω to meet the limits.\nIdeal circuit only. Check parts and copper separately.\n0 errors · 0 warnings · 0 exclusions · 4 ERC checks disabled in project. No changes made."
+      }
+    ]
+  },
+  "filter": {
+    "open_s": 4.624,
+    "elapsed_s": 12.606,
+    "sources": {
+      "FilterPractice.kicad_pcb": "9cbd5c657d4584c000ed3d6fc31db95628db891c5c0dcd99de9639a7dc3c71e1",
+      "FilterPractice.kicad_pro": "15a1a3ab6daf0e1cc4f8b8fdea27a387ef7b1ffcf394712ee17ce417b77cc0ba",
+      "FilterPractice.kicad_sch": "d591fc82ab250098a26ba1d823c36b2f7c5e916a969d5021a480da6a0135b9c5"
+    },
+    "steps": [
+      {
+        "action": "Send",
+        "wait_s": 3.55,
+        "screen": "38b29fe1e3db2dc2da65e3c88295ac707c2911ae7f24a15f56fece5a1a85fa46",
+        "message": "Could we use 0.1 uF for C1 instead?",
+        "result": "answered",
+        "receipt": "3424da6cb8a7ac7784fc933f200e538f1b4906b92ce6e683629b4172687e7caa",
+        "summary": "C1 at 100 nF · Misses pole frequency\nGain 0.459–0.476 · pole 487.023–614.752 Hz · ≤ 285.53 µA\nLimits · Gain 0.45–0.5 · pole 800–1200 Hz · draw ≤ 450 µA\nNow · 54 nF · within limits\nKeep the existing C1 to meet all written limits.\nIdeal circuit only. Check parts and copper separately.\n0 errors · 0 warnings · 0 exclusions · 4 ERC checks disabled in project. No changes made."
+      },
+      {
+        "action": "Find C1 on board",
+        "wait_s": 0.643,
+        "screen": "7e0608517dd4fa096b98d075594d4e0a5ce986223b144f361c5f5f147920b9cd",
+        "selected": "C1 pad 1 · /FILTERED"
+      }
+    ]
+  },
+  "crosscheck": "Independent two-port ABCD calculation and load admittance at interval corners. 390 ohm shunt port error 4.65116% nominal to 5.51370% at an allowed extreme. 330 ohm input arm with original 430 ohm shunt reaches 4.4262% maximum. Trial 100 nF upper pole 614.7516 Hz against 800 Hz minimum. Ideal models only. No strip, real component or manufacturing verdict.",
+  "method": "Select copper only from the verified PCB identity. Check the saved KiCad netlist, ERC and actual terminal mapping. Apply a single hypothetical value in memory. Branch to an independent repair from the actual values only if both circuits miss the saved limits. No automatic edits."
+}

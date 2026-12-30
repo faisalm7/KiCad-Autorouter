@@ -1,5 +1,7 @@
 # Current state
 
+[Compare a selected part](evidence/native-part-selection-001.json) · In the installed PCB Editor, “Would 390 ohms work for R2?” explained the nominal and tolerance outcomes, suggested a separate one-part correction and selected R2 on the canvas. A follow-up used the actual selected pad. The same local tools advised keeping C1 on a different filter. Both originals stayed intact. The two walkthroughs took 28.0 and 12.6 seconds including automation delays. No new model evidence.
+
 [In-pane sheet to PCB](evidence/native-passive-handoff-001.json) · The normal Mac app showed why the alternative failed, carried the approved schematic and original PCB directly into a separate project, and suggested a local pad lookup. A distinct PCB review updated the board, BOM and positions. Independent comparison found unchanged fabrication geometry. No added model calls.
 
 [Existing board revision](evidence/native-passive-revision-001.json) · The installed schematic and PCB editors now carry the checked 330 Ω choice through separate approvals, native Undo/Redo and 18 outputs. The board kept every track and the BOM changed only R1. The test operator still had to reopen a protected copy. A port mismatch stopped safely with a generic explanation.

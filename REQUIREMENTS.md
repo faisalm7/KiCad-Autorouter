@@ -1,5 +1,7 @@
 # Requirements and release gates
 
+[Component alternatives](evidence/native-part-selection-001.json) · Require a verified saved brief, matching terminals, actual tolerances and a fresh editor capture. Name a part or select its pad. Never infer a component from the shared net. A hypothetical marking, clarified unit or earlier schematic approval grants no PCB edit. Two installed examples cover limited ideal passive networks.
+
 [Guided revision](evidence/native-passive-handoff-001.json) · Carry only checked sheet bytes, original project settings, PCB, stock dependencies and notices. Keep conversation inert, preserve a draft and require explicit selection, verification and authorization on the receiving side. Do not turn a sheet decision into PCB approval.
 
 [Value revision across editors](evidence/native-passive-revision-001.json) · Keep read-only linked inspection and the original files. Verify both snapshots, protected layout, an independent PCB value decision, both native histories and fresh delivery. A private working save is a fallback. A direct handoff needs its own source, dependency, edit and destination checks.

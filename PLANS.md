@@ -12,9 +12,11 @@ The checked indicator repair and full preview framing passed. The first sensor s
 
 **Active order.** [Contextual tolerance choices](evidence/native-tolerance-guidance-001.json), [current-board checks](evidence/native-checked-followup-001.json) and [linked requirements](evidence/native-linked-gain-001.json) passed for the stated cases. Keep the typing failure, failed compile, earlier holds and disabled checks visible. Continue through checkpoints to the full product goal. No new inference allowance.
 
-1. [Native passive handoff](evidence/native-passive-handoff-001.json) replaced the operator handoff in [the earlier revision](evidence/native-passive-revision-001.json). Next, make restored history identify its editor and distinguish suggested action, completed sheet change and pending PCB approval.
-2. Give the agent a reusable read-only decision path across engineering tools. Test an unfamiliar alternative against actual limits and connectivity, show why a nominal result fails and evaluate an alternative only when needed. Rebind each follow-up to the current document. Keep decisions and evidence distinct from model spending and edit approval.
-3. Expand the shared design engines and measured coverage. Keep the full brief-to-delivery path, sourcing, simulation, platform support, independent review and physical validation visible across milestones.
+[Native passive handoff](evidence/native-passive-handoff-001.json) replaced the operator handoff in [the earlier revision](evidence/native-passive-revision-001.json). [Component comparisons](evidence/native-part-selection-001.json) now use the active pad or a named part. The prior sheet change is labeled separately from PCB approval.
+
+1. Extend a checked track comparison into a component tradeoff on the measured copper. Keep the original ports, operating inputs, tolerance ranges and both linked limits. Reproduce the starting result, compare the proposed value and refuse stale evidence. Check on the installed board and keep the proposal read-only.
+2. Make electrical alternatives easier to read in the pane. Keep the decision and the next action visible, with full assumptions and warnings accessible. Check a second topology and a narrow window.
+3. Continue to physical alternatives and broader brief-to-delivery coverage. Reuse earlier verified routes. Preserve sourcing, simulation, platform, independent review and physical validation as separate requirements.
 
 ### Earlier queue and retained checks
 
