@@ -1,5 +1,11 @@
 # Copperpath from design brief to delivery
 
+**Start a layout from a message** · In PCB Editor after **Start PCB**, enter your own measurements in this format. The numbers here are an exercise.
+
+> Auto-place on a 40 x 25 mm board at 20,20 mm, placement clearance 0.5 mm, fix J1.1 at 23,31 mm rotated 0 deg, use movement region 27,23 to 53,42 mm, keep U7.1 within 8 mm of C1.1
+
+The board origin is the top left. An anchor fixes the numbered pad at that point, with the specified part rotation. Use a separate clause for each anchor. A new outline is rectangular. Existing edges stay intact. Check all fields and set rotations for the remaining parts, then choose **Preview placement**. Review the drawing before **Apply footprints**. Use **Auto-place…** to edit a retained anchor. This [local command](../evidence/native-first-board-brief-001.json) works without AI.
+
 **Review a routed board** · Open the saved board in PCB Editor. Choose **Outputs…** and read **Show findings** before **Save reviewed files…**. Verified virtual power flags stay in schematic verification and do not become orderable parts. Check the parts list, package orientation, drill positions and plots before ordering. [Installed example](../evidence/native-flagged-outputs-001.json).
 
 **Change an upper feedback resistor before layout** · Select it on a supported sheet and ask whether the regulator can meet your voltage and tolerance. When a suitable value fits, choose **Preview value**. Review the range, assumptions and findings, then **Discard** or **Apply value**. Use **Save project copy…** to keep the original intact. [See the installed example](../evidence/native-supply-revision-001.json). Sourcing, load performance and layout require further checks.

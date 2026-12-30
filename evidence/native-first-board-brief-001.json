@@ -1,0 +1,123 @@
+{
+  "actions": {
+    "initial": [
+      "Choose a design",
+      "Navigate to the owned project",
+      "Open project",
+      "Open schematic",
+      "Zoom to all objects",
+      "Start PCB"
+    ],
+    "method": "Exact-window automation of ordinary controls. Not human timing. No manual design corrections.",
+    "negative_controls": [
+      "Enter and send nonexistent pad",
+      "Discard the successful proposal",
+      "Send conflicting anchor",
+      "Open Auto-place, edit, cancel, reopen, cancel"
+    ],
+    "new": [
+      "Enter the supplied request",
+      "Send",
+      "Any quarter turn",
+      "Preview placement"
+    ],
+    "previous_setup_events": 32
+  },
+  "build": {
+    "contact-reading": {
+      "cpu_s": 6.627,
+      "max_sampled_process_group_bytes": 1298956288,
+      "peak_sampled_workspace_bytes": 5030753,
+      "steps": 2,
+      "wall_s": 7.15
+    },
+    "eeschema-checked-compiled": {
+      "cpu_s": 31.853,
+      "max_sampled_process_group_bytes": 1727119360,
+      "peak_sampled_workspace_bytes": 153475463,
+      "steps": 6,
+      "wall_s": 32.388
+    },
+    "linked-tests": {
+      "cpu_s": 11.678,
+      "max_sampled_process_group_bytes": 1827045376,
+      "peak_sampled_workspace_bytes": 47725503,
+      "steps": 3,
+      "wall_s": 12.233
+    },
+    "pcbnew-prefix-compiled": {
+      "cpu_s": 48.222,
+      "max_sampled_process_group_bytes": 2041937920,
+      "peak_sampled_workspace_bytes": 228493522,
+      "steps": 9,
+      "wall_s": 49.384
+    }
+  },
+  "case": "Owned RailStudy, same earlier declared exercise. No new board coverage.",
+  "characters": 276,
+  "comparison": "native-flagged-layout-001.json",
+  "installed": "b31f26ee856a564a34037e99492221dd619567f681d5337862a90c044c6e1ec2",
+  "local_only": true,
+  "model_calls": 0,
+  "modules": {
+    "eeschema": "25f58795dba6ff5cde6756a43e9bab889e38fd41386067bb27692bb4cdfaceec",
+    "pcbnew": "4f08a6276b5b2d9b5cb9944083231b25e061e788d7ff7d1cbfb79d7b644d5064"
+  },
+  "observations": [
+    "Wall times include operator automation pauses, a load admission hold before handoff, an intentional bad pad and a screenshot pause. The send-to-form and placement waits are separate. No human speedup inference.",
+    "The driver initially observed the PCB before its window was visible. The form capture initially filtered out the modal layer. Both were resolved against the same session without another search.",
+    "1160 by 720. The form clipped the long quarter-turn labels and referred to rows above as below. The full group button is visible. Typed constraints require explicit language."
+  ],
+  "programmed_negative": [
+    "Check this request",
+    "This placement has no matching pad J1.9. Open Auto-place and check the pad names.",
+    "Edit request",
+    "Message",
+    "",
+    "Move controls\u2026",
+    "Auto-route\u2026",
+    "Send",
+    "",
+    "",
+    "",
+    "RailStudy [Read Only] \u2014 PCB Editor"
+  ],
+  "proof": "dc6cde7287b6ae709790af8cfe85ea0717a8f3d7e23e27134188ccbb591f16a9",
+  "recovery": "Discard cleared Apply and the board stayed byte-identical. Changed J1 anchor X from 23 to 26 mm in Auto-place, cancelled, reopened and verified the original 23 mm and every other choice. No new search.",
+  "request": "Auto-place on a 40 x 25 mm board at 20,20 mm; placement clearance 0.5 mm; fix J1.1 at 23,31 mm rotated 0 deg; fix J2.1 at 57,31 mm rotated 0 deg; use movement region 27,23 to 53,42 mm; keep U7.1 within 8 mm of C1.1; keep U7.3 within 8 mm of L3.1; keep U7.5 within 8 mm of R8.2",
+  "retained_conflict": [
+    "Check this request",
+    "J1 has another placement setting. Open Auto-place to edit it.",
+    "Edit request",
+    "",
+    "",
+    "",
+    "",
+    "Message",
+    "",
+    "Move controls\u2026",
+    "Auto-route\u2026",
+    "Send",
+    "",
+    "",
+    "",
+    "RailStudy [Read Only] \u2014 PCB Editor"
+  ],
+  "scope": "Complete explicit local clauses, top-left coordinates, board bounds, placement clearance and fixed pad with angle. Existing edges remain. Partial choices stay unassigned. Existing anchors cannot be overridden in conversation.",
+  "seconds": {
+    "brief_entry_to_preview": 29.891,
+    "deliberate_bad_pad": 1.523,
+    "entry_to_discard": 39.741,
+    "launcher_to_preview": 78.668,
+    "preview_wait": 11.07,
+    "send_to_form": 0.857
+  },
+  "source": "a270ccf3b8a802d0cab29b7cccd84c9ba86e4452",
+  "spend_usd": 0,
+  "task": "Enter first layout constraints in the PCB Editor conversation, check the ordinary settings, preview, discard and recover. Apple silicon KiCad 10.0.8.",
+  "verified": "New handoff with the same revised project hashes, every editable field and choice equal to the manual setup after a single group orientation choice. Same eight poses, three limits met, two fixed connectors, 14 gaps remain. Two PCB and four schematic checks disabled. No new application or route was needed.",
+  "workers": [
+    "autorouter/native_action.py",
+    "experiments/native_editor_v1/native_intent.py"
+  ]
+}

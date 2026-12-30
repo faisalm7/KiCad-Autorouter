@@ -1,5 +1,7 @@
 # Requirements and release gates
 
+**Review first-layout mechanics in conversation** · [Installed](evidence/native-first-board-brief-001.json) with both editors and a fresh handoff. Bind board bounds, clearance, pad coordinates and orientation to the exact first-layout pad list. Resolve the movement region and pair distances in the same form. Keep unassigned parts explicit. No model or edit permission comes from interpreting the message.
+
 **Manufacturing review with virtual power markers** · [Installed readback](evidence/native-flagged-outputs-001.json) verified the original board, sheet and settings, physical part values and packages, six SMD placements, four plated holes, artwork for 65 segments and the outline. Applies only to verified flat stock flags. Manufacturing readiness and circuit performance require independent review.
 
 **Virtual power markers** · [Installed constrained handoff](evidence/native-flagged-layout-001.json) covers a saved flat root, stock flags explicitly off-board and outside the BOM, no omitted physical parts, eight mapped packages, 19 pads, assembly parity, 14 completed connections and no new vias. The sheet and board copies have identical project settings. Power-integrity checks, manufacturing handoff and general multi-sheet transfer are separate gates.

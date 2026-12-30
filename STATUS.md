@@ -1,5 +1,7 @@
 # Current state
 
+**First layout in the native pane** · [Installed walkthrough](evidence/native-first-board-brief-001.json). Enter a complete placement request, check the editable fields, choose remaining rotations and preview. The 276-character local request reproduced all earlier constraints and eight poses. Missing pad and anchor conflict messages, Discard and cancellation recovery passed. The earlier applied board and its outputs stand separately.
+
 **Installed output review** · [RailStudy](evidence/native-flagged-outputs-001.json) reached 18 independently checked files from the saved routed PCB in 23.09 seconds including automation and review pauses. Both schematic power flags remained in the electrical checks. Eight physical parts appeared in the BOM, six in surface-mount positions. Review sourcing, rotation and plots. Two PCB and four schematic checks were disabled in the project.
 
 **From a revised sheet to a routed board** · [Installed constrained handoff](evidence/native-flagged-layout-001.json). Open the separately saved schematic, choose Start PCB, then Auto-place. KiCad verified two fixed connectors, six movable components, all three pad limits and separate placement and copper histories. A front-only route closed 14 gaps. No engineering sign-off. Outputs on this build refused the power flags.
