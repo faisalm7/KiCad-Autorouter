@@ -1,5 +1,7 @@
 # Current state
 
+[Pin and compare layouts](evidence/native-compare-layouts-001.json) · Two editor sessions retained the same operating inputs. The shorter return had greater predicted shift at 1,600 Hz. The open board took 13.66 seconds through comparison and showed its own return path. An unrelated project could not use this reference. Both load holds and the full wall time remain recorded.
+
 [Measured component alternatives](evidence/native-routed-alternative-001.json) · The installed PCB pane compares the fitted part and a proposed value on the same tracks. The 4.7 kΩ alternative missed at tolerance. The 68 nF alternative passed the requested gains but could fall below the saved pole requirement. Two existing projects took 22.58 and 20.27 seconds through review. Both remained unchanged.
 
 [Compare a selected part](evidence/native-part-selection-001.json) · In the installed PCB Editor, “Would 390 ohms work for R2?” explained the nominal and tolerance outcomes, suggested a separate one-part correction and selected R2 on the canvas. A follow-up used the actual selected pad. The same local tools advised keeping C1 on a different filter. Both originals stayed intact. The two walkthroughs took 28.0 and 12.6 seconds including automation delays. No new model evidence.

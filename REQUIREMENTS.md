@@ -1,5 +1,7 @@
 # Requirements and release gates
 
+[Layout memory](evidence/native-compare-layouts-001.json) · Pin only at the user’s request on a verified root measurement. Recheck the pinned receipt and snapshot, the entire active board and the common circuit, ports and rules. Use only current locations. An older snapshot cannot approve edits or release outputs. Recheck changes separately.
+
 [What-if analysis on measured copper](evidence/native-routed-alternative-001.json) · Reproduce the starting response and witnesses before changing one value. Keep ports, copper, tolerances and all linked limits. Separate verified misses from unresolved bounds and check saved operating requirements independently. Keep the trial read-only and expire it on context changes.
 
 [Component alternatives](evidence/native-part-selection-001.json) · Require a verified saved brief, matching terminals, actual tolerances and a fresh editor capture. Name a part or select its pad. Never infer a component from the shared net. A hypothetical marking, clarified unit or earlier schematic approval grants no PCB edit. Two installed examples cover limited ideal passive networks.

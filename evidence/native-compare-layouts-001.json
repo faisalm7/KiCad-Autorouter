@@ -1,0 +1,60 @@
+{
+  "comparison": [
+    [
+      "Pinned",
+      "41.369 mm return",
+      "100 Hz \u00b7 0.53788 \u00b5V/V",
+      "0.812070\u20130.813206",
+      "1600 Hz \u00b7 0.0035731 \u00b5V/V",
+      "0.000681\u20130.010325"
+    ],
+    [
+      "Open PCB",
+      "39.217 mm return",
+      "100 Hz \u00b7 0.76613 \u00b5V/V",
+      "0.812070\u20130.813206",
+      "1600 Hz \u00b7 3.7473 \u00b5V/V",
+      "0.000678\u20130.010322"
+    ]
+  ],
+  "controls": "Wrong project refused with pin guidance. Absent and corrupted references, rule mismatch, cancellation, changed content, changed layer, changed devices and replay failure covered locally. No user path or document selects an external file. Fresh DRC and ERC receipts match the internal reviewed artifacts. All original copies unchanged.",
+  "edition": "e61fbc15b3c0a6fbfe039f7c2cf520f831707f6a665b4859c7d229ede6a5a80d",
+  "elapsed_seconds": {
+    "compare": 13.661,
+    "first_to_pin": 16.438,
+    "other_project": 5.823,
+    "total_wall_with_holds_and_control": 135.354
+  },
+  "implementation": "The local preference contains a private pointer to a checked job and its hash. It can be replaced by pinning a checked root again. It does not preserve design history on its own. Same-user host compromise outside scope.",
+  "interaction": "Open the first PCB, compose and send, choose Pin layout. Close and open the second version. Compose and send \u201cCompare this board with the pinned layout\u201d. Choose Show return path. No re-entry of settings. No manual CAD corrections.",
+  "limitation": "An explicit port model for the same project, circuit, stock libraries and rules. Matrix of fixed centreline resistances and effective RC limits. Point contacts and close bends. No inductance, measured hardware or electrical sign-off. Both report two disabled PCB and four disabled ERC checks.",
+  "load_holds": [
+    11.36474609375,
+    9.03515625
+  ],
+  "notes": "Exact-window automation. Installed app opened the protected copies from the local harness. Elapsed times include sizing and zoom. Full wall includes diagnostic pauses, two load holds, close and re-open, and the negative control. A helper import conflict was fixed before launch. The smaller pane wrapped one unit and scrolled the headline after highlighting.",
+  "preference_bytes": 292,
+  "private_local_captures": {
+    "first-measure": "ac331e811b1fc35af183a6a7585146a5fbbac40cef137e96e79a4a49243d9ce7",
+    "other-sheet": "ac87940aba731fb2d4ebebf160e4dc0aeab3e78bd4691365bfbb8bbb39c7da41",
+    "pair": "dcc9f4da914d40648f0faada2d70959ddecd22a0f5a5a1e29f457987ce38835c",
+    "path": "b8563fc4bd6757ff5434034c2d8668886f8357476a141eee6a081a079ecbff15",
+    "reference": "f800d0426fe47184a1e81b7b869b05abf4570470918b2a60044d78590ba3b194"
+  },
+  "prompt": "Compare track effects J1.1/J1.2 to J2.1/J2.2 at 100 and 1600 Hz source 50ohm load 100kohm R0.1% C1% 480uohm/sq",
+  "result": "At 1600 Hz the shorter return has higher predicted nominal return shift. Segment count alone could not determine this. The earlier board is a snapshot. Only the current return is highlighted.",
+  "schema": "copperpath.pinned-layout-walkthrough/1",
+  "scope": "Normal installed Copperpath on macOS. Two studied layouts, fresh native review on each. Prior independent model checks in native-loaded-route-001.json. No new inference. Read-only.",
+  "shared": "Return shared with each terminal \u00b7 pinned \u2192 open\nC3.2 \u00b7 0.000 \u2192 16.634 mm\nR3.2 \u00b7 0.000 \u2192 16.634 mm\nDistances can overlap. Nominal return shift per volt of input. Gain ranges vary fitted parts only. No physical sign-off.",
+  "source": "cc659ef325c1afc6ca19acd8f0e15ca41a9b61ec",
+  "verified_receipt": "a3b54ef702ae7538a22966092f6ba859504f4078e67f1e0c47ac03b9631c5105",
+  "waiting_seconds": {
+    "measure_pin_compare_highlight_and_unrelated_refusal": [
+      7.979,
+      0.778,
+      7.866,
+      0.699,
+      0.775
+    ]
+  }
+}

@@ -16,9 +16,11 @@ The checked indicator repair and full preview framing passed. The first sensor s
 
 [The routed component comparison](evidence/native-routed-alternative-001.json) now checks both sampled gain and saved operating limits before showing the two columns. The tested 4.7 kΩ and 68 nF values each failed for a different reason.
 
-1. Compare two real layout alternatives with identical requirements. Require fresh authenticated measurements, equal ports, electrical content and assumptions, and clear separation of historic and active copper. Show the tradeoff inside the editor.
-2. Make the checked results useful for choosing the next operation. Keep distinct evidence for local reasoning, model interpretation, physical models and real editing authority. Preserve deliberate refusals and keep important decisions visible in narrow panes.
-3. Continue through the full product objective with broader brief-to-output coverage, avoiding another isolated example. Keep sourcing, simulation, deployment, independent engineer review and hardware validation explicit.
+[Physical alternatives](evidence/native-compare-layouts-001.json) now carry explicitly pinned inputs across two editor sessions. The read-only comparison reproduced the shorter return with worse predicted shift. Keep the original analysis and both admission holds.
+
+1. Help decide what to do when a trial fails. Use the actual fitted part, both sampled goals and all saved operating limits. Keep a passing part. Otherwise find a checked single-component target within an explicit finite scope or explain the unresolved requirement. Verify the decision in the installed pane.
+2. Preserve the critical conclusion while highlighting. Improve narrow comparison labels without hiding disabled checks or turning read-only analysis into approval.
+3. Continue through the broader product objective. Connect checked decisions to ordinary schematic revisions, PCB changes and complete output review. Extend the shared tool path across representative projects. Keep sourcing, simulation, deployment, human review and hardware validation explicit.
 
 ### Earlier queue and retained checks
 
