@@ -1,5 +1,9 @@
 # Current product plan
 
+## Active delivery queue
+
+The installed regulator, supply path and variable-width checks [are recorded](evidence/native-installed-supply-review-001.json). Preserve the warnings, negative cases and review-only boundary. Next reduce duplicate storage during verified updates and record space alongside job cost and resources. Then connect a follow-up to the current engineering question and its actual editor revision, with a visible answer and refusal when context changes. Keep physical validation and any applied edit as distinct gates. Continue into checked cross-editor revisions and output recovery after those checks.
+
 ## Current delivery milestone
 
 The normal native indicator journey now runs from its saved schematic through an editable first PCB, reviewed placement, seven routed segments and checked manufacturing files. The operator moved one silkscreen reference to clear the last three warnings. Keep the originally routed output, the resource-held opening and the corrected deliverable distinct. [First-board handoff](evidence/native-first-board-open-001.json) · [Placement and routing](evidence/native-first-board-region-delivery-001.json) · [Final artwork readback](evidence/native-first-board-marking-delivery-001.json)

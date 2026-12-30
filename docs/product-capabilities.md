@@ -1,5 +1,7 @@
 # Copperpath from design brief to delivery
 
+**In the installed editors** · [Review a regulator target or compare trace widths](../evidence/native-installed-supply-review-001.json). Ask “Which resistor would set U7 to 1.8 V?” for a supported feedback network. The check holds the verified lower resistor fixed. PCB Editor can show the limiting track pair. Results describe the modeled path only. The saved hierarchy lookup is separate from these open-document checks.
+
 **Read-only development check.** [Follow a switched supply](../evidence/native-switched-supply-001.json) answers questions like “What drives pin 6 on U4?” A verified three-pin FET on that input can lead to its gate, a gate resistor, a second FET and an attached control pin. This explains which connections to investigate. Switching state, firmware, voltages and actual current still need separate evidence. Installed checks remain pending.
 
 **Awaiting installation.** [Follow a supply and compare trace widths](../evidence/native-loaded-path-001.json) adds two local checks. In the saved schematic map, “Check a 3.5 V supply target for U5.2” starts at the specified load and looks for its regulator. The initial supported case pairs the ESP32-S3-WROOM-1-N16R8 with the TLV62569DBV. In the PCB width and drop review, a blocked uniform width can lead to a second calculation along the existing path. Both checks leave the design untouched. Use your actual requirements in place of the example values.

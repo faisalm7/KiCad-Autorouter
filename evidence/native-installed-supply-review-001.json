@@ -1,0 +1,229 @@
+{
+  "changed": [
+    "experiments/native_editor_v1/component_review.py",
+    "experiments/native_editor_v1/pcb_route_worker.py",
+    "experiments/native_editor_v1/schematic_check_worker.py",
+    "experiments/native_editor_v1/signal_links.py",
+    "experiments/native_editor_v1/wire_review.py"
+  ],
+  "cost_usd": 0,
+  "edition": "9c4c849b8c84928440f8fad5b1358f1c5a474b87fe4fd34771a5966634b929fa",
+  "independent_check": "0dcd4c589c21c73ad7c270e7bb2515b782423c13c0f8af683bae56bb83eebecf",
+  "limits": [
+    "Agentpad pin lookup uses the saved netlist without ERC. Evaluating the U3 divider does not verify switch state or every attached load. R10 at 150 k\u03a9 leaves a nominal shortfall of 172.73 mV at the 3.5 V target.",
+    "The boost design was refused before calculation on both questions. No ERC substitution.",
+    "RailStudy uses a test-generated schematic with stock symbols. Two explicit U7 questions, no conversational carry or applied change. 30 k\u03a9 over 10 k\u03a9 as drawn. Held R9 at 10 k\u03a9, \u00b11%. The 20 k\u03a9 option gives 1.8 V nominal. No verified load margin.",
+    "STM32 uses a selected trace model, 200 mA and 0.5 m\u03a9 per square. 10 mV blocked on this path. 15 mV fits the modeled pairwise track gap. At 12 mV uniform width misses the gap. The split trial has less than 1 \u00b5V verified headroom, two short sections and no full-board clearance proof. Highlight and clear only."
+  ],
+  "modules": {
+    "eeschema": "b656bab7725592b9e1a1003f0ea43ee31d05ca49fbc6e6f307f1c5128bb7bd75",
+    "pcbnew": "57294845c8b93e9b8c23ad64016e3593285bd43f7208a1f76ce0e63cdf2a732b"
+  },
+  "open_board": [
+    {
+      "controls": [
+        "Clear highlight",
+        "Show findings",
+        "Show both tracks",
+        "Inspect\u2026",
+        "Net details"
+      ],
+      "goal_uv": 10000,
+      "proof": "d075f06895f39f061dda4427368ae02b7e80c0d0764470881a0c2fca218a2c4f",
+      "question": "Check trace from J5.2 at 0.2 A and 0.5 mOhm/sq, minimum width 0.25 mm, maximum drop 10 mV, track gap 0.2 mm",
+      "screen": "827cb3af31e41829ca182e0b027b884c439e8fd71a83e744813fa2428e77969f",
+      "wait": 1.1096599102020264
+    },
+    {
+      "controls": [
+        "Clear highlight",
+        "Show findings",
+        "Show findings",
+        "Show both tracks",
+        "Inspect\u2026",
+        "Net details"
+      ],
+      "goal_uv": 15000,
+      "proof": "a9a376a161a59d406288e10de9ab93a4408b28f5e8941f769e3bb5ca1e2c5319",
+      "question": "What about 15 mV?",
+      "screen": "9318c0b8e46ecb4b8203f2733b44ed80048f57ed55d2f4852004f5feefce514a",
+      "wait": 1.078624963760376
+    },
+    {
+      "controls": [
+        "Clear highlight",
+        "Show findings",
+        "Show findings",
+        "Show findings",
+        "Show both tracks",
+        "Inspect\u2026",
+        "Net details"
+      ],
+      "goal_uv": 12000,
+      "proof": "c7735555dff75a1602f5a2f8d6b86d813e4f4fc03f0f9c4c2c6dce23e4bbde30",
+      "question": "What about 12 mV?",
+      "screen": "de44d3d918276fd8cf88f1ae2ef344e5e8eb407cf3482adde6a056cb47568075",
+      "wait": 0.9795022010803223
+    }
+  ],
+  "open_schematic": [
+    {
+      "captured": "c69ca8c5b6aecb620f6b3728b0c1d80026536df517362acc3fb15e3363b002fd",
+      "disabled": [
+        "single_global_label",
+        "four_way_junction",
+        "simulation_model_issue",
+        "footprint_filter"
+      ],
+      "engine_seconds": 2.470925499976147,
+      "ideal_kohm": "95/3",
+      "ink": "421aa8a117ce4848b8bf8c01e18dc9f6bef9aaef60876ab4de055b87640d2da8",
+      "nominal": "12/5",
+      "question": "What resistance would set U7 to 2.5 V?",
+      "result": "f73985cd3820f9579162f61686bbefdafb28b05aafe93327da5d9a66f33747e8",
+      "rss_peak": 1227374592,
+      "seconds": 4.845855951309204,
+      "wait": 3.6563351154327393
+    },
+    {
+      "captured": "c69ca8c5b6aecb620f6b3728b0c1d80026536df517362acc3fb15e3363b002fd",
+      "disabled": [
+        "single_global_label",
+        "four_way_junction",
+        "simulation_model_issue",
+        "footprint_filter"
+      ],
+      "engine_seconds": 2.4526703750016168,
+      "ideal_kohm": "20",
+      "ink": "8a7946d84482c100eb6336fe3f03ea3a6362d86c2837c3b8bcb1da40531360f1",
+      "nominal": "12/5",
+      "question": "Which resistor would set U7 to 1.8 V?",
+      "result": "0c73ab4e7c54a33cfb5a9bf7d10bb37edd6df7fdbe5d34d711a231c8bc0f39dd",
+      "rss_peak": 1197015040,
+      "seconds": 4.727635860443115,
+      "wait": 3.5096230506896973
+    }
+  ],
+  "receipts": {
+    "agent": {
+      "chooser_sha256": "6772bd63cc7267192e13c3bac406a41729b81abac5792c61b592d3553d003fd0",
+      "preserved_files": 8
+    },
+    "boost": {
+      "chooser_sha256": "c2074333a8747e6e942a88a5c8052e917ce0a1f12f981bf7b1906ed0be5742d7",
+      "preserved_files": 4
+    },
+    "rail": {
+      "chooser_sha256": "e1e3f18a963a66d9268f7c9a0183351fa2a1e4ad86b234b8b43db116a9992054",
+      "preserved_files": 2
+    },
+    "trace": {
+      "chooser_sha256": "fc3bd17f2ab0d00883091672d0848a531797478908abc9454c4ca6c64bd05036",
+      "preserved_files": 3
+    }
+  },
+  "requests": 0,
+  "saved": {
+    "AP3012K": [
+      {
+        "checks": [
+          "No calculation",
+          "4 errors \u00b7 94 warnings \u00b7 0 exclusions \u00b7 4 ERC checks disabled",
+          "power_pin_not_driven"
+        ],
+        "question": "Would 91 kohm work for R1?",
+        "result": "152b0874700d01e948ee02ebe9a7dc80f837b467117c65add8ddc916cf5d23fe",
+        "screen": "21cc3a6098ece31fe9609ac1b594a2340473732127c1984feac53ebeae5d75a8",
+        "wait": 2.754
+      },
+      {
+        "checks": [
+          "No calculation",
+          "4 errors \u00b7 94 warnings \u00b7 0 exclusions \u00b7 4 ERC checks disabled",
+          "power_pin_not_driven"
+        ],
+        "question": "Which resistor would set U5 to 4.7 V?",
+        "result": "c2a9eb5b80cbceb5c0c05a0b61c9ab3c1f8a19254b494a9d452c34410c7941a4",
+        "screen": "ea2ded10c5b52c2699e30189eeeada81817e15b30a613705973745acfd0c088c",
+        "wait": 2.749
+      }
+    ],
+    "Agentpad": [
+      {
+        "checks": [
+          "0 errors \u00b7 38 warnings \u00b7 0 exclusions \u00b7 4 ERC checks disabled",
+          "keep R11 at 33k",
+          "J3.1",
+          "Supply range unchecked at U4.1",
+          "159.5 k\u03a9",
+          "30 mV"
+        ],
+        "question": "Which resistor would set U3 to 3.5 V?",
+        "result": "ab25f64f9ab5baccc8dcaef264d8f7ebb836aa9e3bad894015100b21a315441f",
+        "screen": "fc7b1ceeb4cc6833199e81a2c9dad29a315c2119be0152ddc27ba4e675dfe5ae",
+        "wait": 4.205
+      },
+      {
+        "checks": [
+          "0 errors \u00b7 38 warnings \u00b7 0 exclusions \u00b7 4 ERC checks disabled",
+          "keep R11 at 33k",
+          "J3.1",
+          "Supply range unchecked at U4.1",
+          "159.5 k\u03a9",
+          "30 mV",
+          "U5.2 via L1 \u00b7 U3"
+        ],
+        "question": "Check a 3.5 V supply target for U5.2",
+        "result": "012037e06a7f6825b3de4deb3df5baceae7bd60f8c3f26093ba834899e832f04",
+        "screen": "62b547616aebb52c61780e99edad9d33da1c865424df369e3a8eacf139ff5ceb",
+        "wait": 3.92
+      },
+      {
+        "checks": [
+          "0 errors \u00b7 38 warnings \u00b7 0 exclusions \u00b7 4 ERC checks disabled",
+          "keep R11 at 33k",
+          "J3.1",
+          "Supply range unchecked at U4.1",
+          "132 k\u03a9",
+          "107 mV",
+          "U5.2 via L1 \u00b7 U3"
+        ],
+        "question": "Which resistor would set the supply for U5 to 3.0 V?",
+        "result": "330544be19d30bc9b1724fdd4d81bc007b1b5a6edcdadbcd5c113915659083b2",
+        "screen": "b68972f1620b5cdc1fcb8e0916453092fff3a9f205f287012ac284409e935679",
+        "wait": 3.934
+      },
+      {
+        "checks": [
+          "Switch state unknown",
+          "Q2.1",
+          "R13.1",
+          "U5.35",
+          "Separate nets"
+        ],
+        "question": "What drives pin 6 on U4?",
+        "result": "b952c8312672092d87819aaf011e9e39782d6869d38f9ba1341b1f0101333f4d",
+        "screen": "b6b4791b7260c041490bb86d334e8ad8974d07e748db33e9b8344b2980c3873c",
+        "wait": 1.529
+      }
+    ]
+  },
+  "scope": "Installed Copperpath on macOS arm64 with KiCad 10.0.8. Local, exact-window software controls. Development cases. Inspection only. No hardware or performance certification.",
+  "source": "45e55087ebda76170f217e8f9126a6811de14598",
+  "split_width": {
+    "gap_floor_nm": 200000,
+    "short_sections": 2,
+    "upper_pv": 11999445619,
+    "widths_nm": [
+      400000,
+      400000,
+      400000,
+      400000,
+      815000,
+      815000,
+      815000
+    ]
+  },
+  "timing": "Seconds waiting in the interface from submitting a question until its result was visible, excluding setup and reading. No human effort estimate.",
+  "verified_files": 56
+}
