@@ -1,0 +1,379 @@
+"""Conditional centreline model for a verified, saved RC assembly.
+
+Do not run text from the project as simulator input. Only the KiCad-verified
+components and explicit port choices enter the model. This research reader
+has no edit, ordering or approval action. No claim about actual copper loss.
+"""
+from collections import Counter, defaultdict
+from dataclasses import dataclass
+from fractions import Fraction
+from itertools import combinations, product
+from math import lcm
+
+from autorouter import schematic_classes as fields, sexpr as sx, thermal_geometry as geo
+from . import passive_tolerance as rc
+from .native_editor_v1 import component_review, footprint_placement, pcb_route_worker as route
+
+
+def _path(tree, start, finish):
+    """Signed edge IDs for the one walk in an undirected forest."""
+    previous = {start: None}
+    pending = [start]
+    while pending and finish not in previous:
+        here = pending.pop()
+        for there, index, sign in tree[here]:
+            if there not in previous:
+                previous[there] = here, index, sign
+                pending.append(there)
+    if finish not in previous:
+        return None
+    result = {}
+    while finish != start:
+        finish, index, sign = previous[finish]
+        result[index] = sign
+    return result
+
+
+def _basis(wires, devices, sense, common):
+    """Keep all conductors in the spanning tree. A chord closes one current loop.
+
+    Each row of the returned incidence matrix expresses one physical current
+    in terms of the independent loop currents. In particular a shared track
+    gets the signed SUM. Never insert that resistance independently per path.
+    """
+    tree = defaultdict(list)
+    for index, (a, b) in enumerate(wires):
+        if _path(tree, a, b) is not None:
+            raise ValueError('A loop or duplicated copper prevents identifying one path.')
+        tree[a].append((b, index, 1))
+        tree[b].append((a, index, -1))
+    pickup = _path(tree, sense, common)
+    if not pickup:
+        raise ValueError('Identify two separate return pads on one routed net.')
+    loops = []
+    for index, (a, b) in enumerate(devices, len(wires)):
+        walk = _path(tree, b, a)
+        if walk is None:
+            tree[a].append((b, index, 1))
+            tree[b].append((a, index, -1))
+        else:
+            loops.append({**walk, index: 1})
+    if not 1 <= len(loops) <= 8:
+        raise ValueError('Use a connected circuit with one to eight independent loops.')
+    return ([tuple(loop.get(i, 0) for loop in loops) for i in range(len(wires)+len(devices))],
+            pickup)
+
+
+@dataclass(frozen=True)
+class Response:
+    output: complex                 # voltage across the load per volt of open-circuit stimulus
+    return_shift: complex           # load return relative to source return
+    gain_squared: tuple[Fraction, Fraction]
+    return_squared: tuple[Fraction, Fraction]
+
+
+def _solve(rows, pickup, strips, parts, source, load, hz, current):
+    """Solve KVL for both nominal outputs and enclose the component box.
+
+    Zmesh = sum z_i b_i b_i^T, where b_i is a branch's signed incidence.
+    Each uncertain impedance is rank one. The denominator determinant and
+    both bordered numerator determinants are multi-affine in the SAME
+    branch coordinates because source, load and copper are fixed. The
+    existing matched projection proof therefore applies. Impedances here
+    are not the admittances used in the ideal nodal calculation.
+    """
+    one = Fraction(1)
+    pi = Fraction(3141592653589793, 10**15)
+    choices, nominal = [], []
+    for kind, value, ppm in parts:
+        delta = Fraction(ppm, 10**6)
+        lo, hi = value*(1-delta), value*(1+delta)
+        if kind == 'R':
+            pair = (lo, hi)
+            center = value
+        elif kind == 'C':
+            pair = (-one/(2*hz*pi*lo), -one/(2*hz*(pi+Fraction(1, 10**15))*hi))
+            center = -one/(2*hz*pi*value)
+        else:
+            raise ValueError('Only resistors and capacitors are supported.')
+        choices.append(tuple(dict.fromkeys(pair)))
+        nominal.append(center)
+    size = len(rows[0])
+    scale = lcm(*(z.denominator for z in [*strips, source, load, *nominal]),
+                *(z.denominator for pair in choices for z in pair))
+
+    def stamp(matrix, row, value, axis):
+        z = int(scale*value)
+        for i, x in enumerate(row):
+            if x:
+                for j, y in enumerate(row):
+                    matrix[i][j][axis] += x*y*z
+
+    fixed = [[[0, 0] for _ in range(size)] for _ in range(size)]
+    for row, value in zip(rows[:len(strips)], strips, strict=True):
+        stamp(fixed, row, value, 0)
+    stamp(fixed, rows[-2], source, 0)
+    stamp(fixed, rows[-1], load, 0)
+    # Drive current runs from input positive to input return. Its branch
+    # drop includes a +1 V source, hence the negative sign on the RHS.
+    rhs = [(-scale*x, 0) for x in rows[-2]]
+    load_row = [(-int(scale*load)*x, 0) for x in rows[-1]]
+    return_row = [(-sum(int(scale*strips[t])*sign*rows[t][i] for t, sign in pickup.items()), 0)
+                  for i in range(size)]
+
+    def determinants(values):
+        matrix = [[cell.copy() for cell in row] for row in fixed]
+        for row, (kind, _, _), z in zip(rows[len(strips):-2], parts, values, strict=True):
+            stamp(matrix, row, z, int(kind == 'C'))
+        # The border adds one extra power of the common scale.
+        denominator = tuple(v*scale for v in rc._det(matrix))
+        if denominator == (0, 0):
+            raise ValueError('The route model is singular. Check the ports and connectivity.')
+        cols = [r+[v] for r, v in zip(matrix, rhs)]
+        return tuple((rc._det(cols+[reading+[(0, 0)]]), denominator)
+                     for reading in (load_row, return_row))
+
+    def phasor(n, d):
+        norm = rc._dot(d, d)
+        return complex(rc._dot(n, d)/norm, (n[1]*d[0] - n[0]*d[1])/norm)
+
+    voltages = tuple(phasor(*v) for v in determinants(nominal))
+    vertices = []
+    for i, values in enumerate(product(*choices)):
+        if i % 8 == 0:
+            _fresh(current)
+        vertices.append(determinants(values))
+    intervals = tuple(rc._project_bounds(column)[0] for column in zip(*vertices))
+    return Response(*voltages, *intervals)
+
+
+def _fresh(current):
+    if current() is not True:
+        raise ValueError('Layout comparison stopped. Check the project and request again.')
+
+
+def _local_bend(a, b, c, d, width, bridges):
+    """Only allow a single short step, without any foldback, at one width."""
+    for start, x in ((a, b), (b, a)):
+        for y, end in ((c, d), (d, c)):
+            if (x, y, width) not in bridges:
+                continue
+            vectors = [(q[0]-p[0], q[1]-p[1]) for p, q in ((start, x), (x, y), (y, end))]
+            if all(rc._dot(u, v) >= 0 for u, v in combinations(vectors, 2)):
+                return True
+    return False
+
+
+def _walk_net(net, lines, terminals):
+    """Require explicit tree vertices. No guessing connections through a pad."""
+    if not lines or len(terminals) < 2 or route._repeated_length(lines, component_review):
+        raise ValueError(f'Check missing or overlapping segments on {net}.')
+    degree = Counter(v for _, a, b, _ in lines for v in (a, b))
+    if not terminals <= degree.keys() or any(k not in terminals and n == 1 for k, n in degree.items()):
+        raise ValueError(f'Check terminal centres and unconnected tips on {net}.')
+    if len(degree) != len(lines)+1:
+        raise ValueError(f'{net} must be a single tree of drawn segments.')
+    # A centreline model can approximate a short local bend, but not a
+    # second return path. Keep these cases explicit in the report. This
+    # is separate from the stricter strip-loss check for individual nets.
+    bridges = {(x, y, w) for _, a, b, w in lines if degree[a] == degree[b] == 2
+               for x, y in ((a, b), (b, a))}
+    close = 0
+    for (_, a, b, w), (_, c, d, other) in combinations(lines, 2):
+        if {a, b}.intersection((c, d)):
+            continue
+        if geo.intersects(a, b, c, d):
+            raise ValueError(f'Split the crossing on {net} into explicit junctions.')
+        if not geo.farther_segments(a, b, c, d, (w+other+1)//2):
+            if w != other or not _local_bend(a, b, c, d, w, bridges):
+                raise ValueError(f'Possible alternate copper path on {net}.')
+            close += 1
+    return close
+
+
+def _supported_copper(board):
+    for item in route._walk(board):
+        if item[0] in ('zone', 'via', 'arc', 'net_tie_pad_groups'):
+            raise ValueError('Use one face of straight tracks without vias, pours or net ties.')
+        if item[0] in ('segment', 'footprint', 'pad', 'kicad_pcb', 'stackup'):
+            continue
+        for key in ('layer', 'layers'):
+            for row in sx.children(item, key):
+                if any(isinstance(v, str) and sx.unquote(v).endswith('.Cu') for v in row[1:]):
+                    raise ValueError('Check additional graphics or features on a copper layer.')
+
+
+def _shared_return(wires, pins, common, sense):
+    """Measure the common portion with each *other* terminal on the return tree.
+
+    These are intersections, not exclusive contributions. Two pins can
+    legitimately share the same stretch with the output. Never add the rows.
+    """
+    tree = defaultdict(list)
+    lengths = {}
+    for i, (a, b) in enumerate(wires):
+        if a[0] == common[0]:
+            tree[a].append((b, i, 1))
+            tree[b].append((a, i, -1))
+            lengths[i] = component_review.length_pm(a[1], b[1])
+
+    def walk(node):
+        path = _path(tree, node, common)
+        if not path:
+            raise ValueError('Check the saved path to the drive return.')
+        return set(path)
+
+    measured = walk(sense)
+    shared = {key: sum(lengths[i] for i in measured & walk(node))
+              for key, node in pins.items() if node[0] == common[0] and node not in (common, sense)}
+    return sum(lengths[i] for i in measured), shared
+
+
+def _network(board, parts, footprints, edges, ports):
+    """Match the pad map from the saved assembly to one physical circuit."""
+    if (len(set(ports)) != 4 or any(ref in edges or pin not in parts.get(ref, {}).get('pads', {})
+                                   for ref, pin in ports)):
+        raise ValueError('Give separate input and output connector pins and both return pins.')
+    if set(ports) != {(ref, p) for ref in parts.keys()-edges.keys() for p in parts[ref]['pads']}:
+        raise ValueError('Check every connector pin. Additional external loads are unknown.')
+    _supported_copper(board)
+    codes = route._net_codes(board)
+    points, terminals = {}, defaultdict(set)
+    for ref, fp in footprints.items():
+        centers = footprint_placement.saved_pads(fp)
+        for pin, pad in parts[ref]['pads'].items():
+            net = pad['net']
+            if not net or pin not in centers or centers[pin] in terminals[net]:
+                raise ValueError(f'Check the net and distinct centre of {ref}.{pin}.')
+            terminals[net].add(centers[pin])
+            points[ref, pin] = net, centers[pin]
+    if points[ports[2]][0] != points[ports[3]][0]:
+        raise ValueError('The two connector returns must be on the same routed net.')
+    tracks = sx.children(board, 'segment')
+    if not 1 <= len(tracks) <= 256 or {route._net_assignment(s, codes)[0] for s in tracks} != terminals.keys():
+        raise ValueError('Use a fully routed assembly with up to 256 named segments.')
+    layer = sx.unquote(sx.one(tracks[0], 'layer')[1])
+    for fp in footprints.values():
+        for pad in sx.children(fp, 'pad'):
+            layers = {sx.unquote(name) for name in sx.one(pad, 'layers')[1:]}
+            if pad[2] not in ('smd', 'thru_hole') or not layers.intersection((layer, '*.Cu')):
+                raise ValueError('Use fitted pads in contact with the modelled copper face.')
+    wires, squares, faces, near = [], [], set(), {}
+    for net, ids in sorted(terminals.items()):
+        *_, lines = route._track_geometry(board, net, codes)
+        faces.update(side for side, *_ in lines)
+        if len(faces) != 1 or not faces <= {'F.Cu', 'B.Cu'}:
+            raise ValueError('This estimate needs one outer copper layer.')
+        count = _walk_net(net, lines, ids)
+        if count:
+            near[net] = count
+        for _, a, b, width in lines:
+            wires.append(((net, a), (net, b)))
+            squares.append(Fraction(component_review.length_pm(a, b), width*1000))
+    devices = []
+    for ref, (a, b, *_) in edges.items():
+        pair = points[ref, '1'], points[ref, '2']
+        if (pair[0][0], pair[1][0]) != (a, b):
+            raise ValueError(f'Check the terminal order at {ref}.')
+        devices.append(pair)
+    drive, output, common, sense = (points[p] for p in ports)
+    devices.extend(((drive, common), (output, sense)))
+    rows, pickup = _basis(wires, devices, sense, common)
+    path, shared = _shared_return(wires, points, common, sense)
+    return rows, pickup, squares, near, tuple(a[0] for a, _ in wires), path, shared
+
+
+def layout_samples(sheet, drawing, netlist, raw_erc, *, verified, drive, output, common,
+                    load_return, source, load, frequencies, tolerances_ppm, sheet_microohms,
+                    assembly, current):
+    """Compare a saved layout with ideal wiring at one or two frequencies.
+
+    The assembly, input hashes and freshness callback come from the trusted
+    review, never from a model. Fixed sheet resistance is an explicit scenario.
+    All gains are normalized to the open-circuit source. No edit or verdict.
+    """
+    _fresh(current)
+    if type(sheet_microohms) is not int or not 0 < sheet_microohms < 1_000_000:
+        raise ValueError('Provide positive sheet resistance in µΩ per square.')
+    if type(load_return) is not tuple or len(load_return) != 2 or any(type(p) is not str for p in load_return):
+        raise ValueError('Identify the physical output return by connector and pin.')
+    if (type(frequencies) is not tuple or not 1 <= len(frequencies) <= 2
+            or not all(1 <= rc._positive(v) <= 10**6 for v in frequencies)
+            or len(set(frequencies)) != len(frequencies)):
+        raise ValueError('Choose one or two different samples from 1 Hz to 1 MHz.')
+    hz = frequencies[0]
+    ports = drive, output, common
+    edges, nodes, _, ignored, _ = rc._read_network(sheet, drawing, netlist, raw_erc, verified,
+                                                  ports, source, load, hz, tolerances_ppm)
+    rc._validated_stamps(tuple(edges.values()), *nodes, hz)
+    board, parts, placed, bom, changes, drc = rc._checked_assembly(sheet, drawing, netlist, raw_erc, **assembly)
+    if any(drc[k] for k in ('violations', 'unconnected_items', 'schematic_parity')):
+        raise ValueError('Resolve board findings, exclusions and open connections before calculating.')
+    # The stock generator field describes footprint provenance. Count its
+    # occurrences structurally. Any additional retained field or pad-label
+    # difference still needs inspection, including on a generated footprint.
+    generators = sum(1 for ref, fp in placed.items() if 'KiLib_Generator' not in parts[ref]['fields']
+                     and 'KiLib_Generator' in fields._properties(fp))
+    if (len(changes['retained_labels']) != generators or set(bom['references']) != parts.keys()
+            or any(bom[k] for k in ('board_only', 'dnp', 'excluded_from_board', 'excluded_from_bom'))):
+        raise ValueError('Check assembly options and retained fields before using this model.')
+    _fresh(current)
+    rows, pickup, squares, near, nets, path, shared = _network(
+        board, parts, placed, edges, (*ports, load_return))
+    if {net for net in nets} != {p for edge in edges.values() for p in edge[:2]}:
+        raise ValueError('Check the parts on each routed net.')
+    strips = [n*sheet_microohms/10**6 for n in squares]
+    returns = [z if net == nodes[2] else Fraction(0) for z, net in zip(strips, nets)]
+    elements = [edge[2:] for edge in edges.values()]
+    samples = {}
+    for frequency in frequencies:
+        def solve(values):
+            _fresh(current)
+            return _solve(rows, pickup, values, elements, rc._positive(source), rc._positive(load),
+                          rc._positive(frequency), current)
+
+        layout = solve(strips)
+        # Include an explicit counterfactual with only the return resistive.
+        # Its difference from the whole is not an additive loss budget.
+        return_only = solve(returns)
+        ideal = component_review._ac_ratio(
+            [(a, b, kind, float(v)) for a, b, kind, v, _ in edges.values()], *nodes,
+            float(source), float(load), float(frequency))
+        samples[frequency] = dict(ideal=ideal, layout=layout, return_only=return_only)
+    _fresh(current)
+    return dict(samples=samples, near=near, segments=len(strips), nets=tuple(nodes),
+                path_pm=path, shared_pm=shared, common=common, load_return=load_return,
+                sheet_microohms=sheet_microohms,
+                retained_generator_fields=generators,
+                disabled_erc=ignored, disabled_drc=tuple(row['key'] for row in drc['ignored_checks']))
+
+
+def review_card(result):
+    """Give the voltage reference and approximation alongside each result."""
+    common, load_return = result['common'], result['load_return']
+    sheet_microohms = result['sheet_microohms']
+    lines = [
+        f"Return at {'.'.join(load_return)} relative to {'.'.join(common)}. "
+        f"{result['segments']} track segments at an assumed {sheet_microohms} µΩ per square.",
+        f"Return path {result['path_pm']/1e9:.3f} mm. Shared distances can overlap. Do not add them."]
+    for terminal, distance in sorted(result['shared_pm'].items()):
+        lines.append(f"{'.'.join(terminal)} · {distance/1e9:.3f} mm in common with the output return.")
+    lines.append("Per volt of open-circuit input. Ranges vary only fitted R and C.")
+    for hz, sample in result['samples'].items():
+        layout = sample['layout']
+        lines += [
+            f"{rc._number(hz)} Hz · nominal gain {abs(sample['ideal']):.9g} ideal → "
+            f"{abs(layout.output):.9g} with tracks · range {rc._range_text(layout.gain_squared)}",
+            f"Return shift {abs(layout.return_shift)*1e6:.5g} µV/V nominal. "
+            f"With only the return resistive, gain {abs(sample['return_only'].output):.9g}."]
+    if result['near']:
+        lines.append("Close bends · " + ", ".join(f"{n} × {v}" for n, v in result['near'].items())
+                     + ". The strip-loss check remains blocked.")
+    lines += [
+        "Point contacts and fixed centreline resistance only. Check actual copper, pads, junctions, "
+        "temperature, coupling and reactive effects separately.",
+        f"Retained footprint generator fields · {result['retained_generator_fields']}",
+        "Disabled PCB checks · " + (", ".join(result['disabled_drc']) or "none"),
+        "Disabled ERC checks · " + (", ".join(result['disabled_erc']) or "none")]
+    return dict(title="Saved layout · drawing only", note="Sensitivity estimate · no physical sign-off",
+                rows=lines, joined=False)

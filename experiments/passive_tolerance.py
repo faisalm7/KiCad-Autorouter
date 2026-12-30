@@ -50,24 +50,8 @@ def squared_bounds(edges, drive, output, common, source, load, hz):
     return _enclosure(edges, drive, output, common, source, load, hz)[0]
 
 
-def _enclosure(edges, drive, output, common, source, load, hz):
-    """Return conservative squared V/V bounds for a 1 V open-circuit source.
-
-    Each edge is (node, node, R or C, SI value, effective tolerance ppm).
-    Source and load are fixed resistances. Parallel branches are independent.
-    Flip each resistor interval to conductance. Enclose each capacitor's
-    susceptance independently, including pi rounding. Each contribution to
-    the nodal matrix has rank at most one, even after replacing the output column by
-    the excitation. Thus each determinant is affine in each edge separately.
-    Numerator N and denominator D at any interior point are convex sums of
-    their complex vertex values with *the same* interpolation weights.
-
-    With a fixed unit vector u and positive projections D_i.u, the triangle
-    inequality gives |sum N| <= max_i(|N_i| / (D_i.u)) * |sum D| for
-    weighted sums. Reverse roles for the lower bound. All computations use
-    integers or rational numbers. Refuse a denominator box crossing the
-    chosen projection plane. A zero lower bound makes no positive claim.
-    """
+def _validated_stamps(edges, drive, output, common, hz):
+    """Shared limits and admittance endpoints for the small RC network."""
     def valid(node):
         return type(node) is str and 0 < len(node) <= 1024 and node.isprintable() and node == node.strip()
 
@@ -77,7 +61,7 @@ def _enclosure(edges, drive, output, common, source, load, hz):
     if any(type(e) not in (list, tuple) or len(e) != 5 or not valid(e[0]) or not valid(e[1])
            or type(e[2]) is not str for e in edges):
         raise ValueError('Supply two named nodes, kind, value and tolerance for every part.')
-    hz, source, load = map(_positive, (hz, source, load))
+    hz = _positive(hz)
     nodes = {n for a, b, *_ in edges for n in (a, b)}
     if not {drive, output, common} <= nodes or len(nodes) > 7:
         raise ValueError('Use connected ports and at most seven nodes including return.')
@@ -99,6 +83,29 @@ def _enclosure(edges, drive, output, common, source, load, hz):
                 reaches.update((a, b))
     if reaches != nodes:
         raise ValueError('Check the full network including the return connection.')
+    return order, choices
+
+
+def _enclosure(edges, drive, output, common, source, load, hz):
+    """Return conservative squared V/V bounds for a 1 V open-circuit source.
+
+    Each edge is (node, node, R or C, SI value, effective tolerance ppm).
+    Source and load are fixed resistances. Parallel branches are independent.
+    Flip each resistor interval to conductance. Enclose each capacitor's
+    susceptance independently, including pi rounding. Each contribution to
+    the nodal matrix has rank at most one, even after replacing the output column by
+    the excitation. Thus each determinant is affine in each edge separately.
+    Numerator N and denominator D at any interior point are convex sums of
+    their complex vertex values with *the same* interpolation weights.
+
+    With a fixed unit vector u and positive projections D_i.u, the triangle
+    inequality gives |sum N| <= max_i(|N_i| / (D_i.u)) * |sum D| for
+    weighted sums. Reverse roles for the lower bound. All computations use
+    integers or rational numbers. Refuse a denominator box crossing the
+    chosen projection plane. A zero lower bound makes no positive claim.
+    """
+    order, choices = _validated_stamps(edges, drive, output, common, hz)
+    source, load = map(_positive, (source, load))
 
     def determinants(values):
         # One common scale for all stamps, both determinants and every vertex.
@@ -123,6 +130,17 @@ def _enclosure(edges, drive, output, common, source, load, hz):
     ys, yl = int(scale/source), int(scale/load)
     points = list(product(*choices))
     vertices = [determinants(values) for values in points]
+    bounds, low_index, high_index = _project_bounds(vertices)
+    # These vertices drive the projection bounds. Neither is necessarily
+    # an actual extreme, as each capacitor independently encloses pi.
+    def directions(index):
+        return tuple((-1 if point == pair[0] else 1) * (-1 if edge[2] == 'R' else 1)
+                     for point, pair, edge in zip(points[index], choices, edges))
+    return bounds, directions(low_index), directions(high_index)
+
+
+def _project_bounds(vertices):
+    """Enclose |N/D|² from matched, equally scaled multi-affine vertex pairs."""
     def axis(index):
         return tuple(sum(v) for v in zip(*(pair[index] for pair in vertices)))
     n, d = axis(0), axis(1)
@@ -132,12 +150,7 @@ def _enclosure(edges, drive, output, common, source, load, hz):
                             for i, (a, b) in enumerate(vertices))
     lower, low_index = min((Fraction(max(0, _dot(a, n))**2, _dot(n, n)*_dot(b, b)), i)
                            for i, (a, b) in enumerate(vertices)) if _dot(n, n) else (Fraction(0), 0)
-    # These vertices drive the projection bounds. Neither is necessarily
-    # an actual extreme, as each capacitor independently encloses pi.
-    def directions(index):
-        return tuple((-1 if point == pair[0] else 1) * (-1 if edge[2] == 'R' else 1)
-                     for point, pair, edge in zip(points[index], choices, edges))
-    return (lower, upper), directions(low_index), directions(high_index)
+    return (lower, upper), low_index, high_index
 
 
 @dataclass(frozen=True)
@@ -481,8 +494,7 @@ def _catalog_rows(drawn, footprint, catalog):
     return lines
 
 
-def _assembly_card(sheet, drawing, netlist, raw_erc, tolerances, *, source, reviewed, members,
-                   drawn=None, catalog=()):
+def _checked_assembly(sheet, drawing, netlist, raw_erc, *, source, reviewed, members):
     """Join a prior checked output to the *as-drawn* sample, never an option.
 
     Caller supplies the trusted output worker's member pins and current project
@@ -513,13 +525,21 @@ def _assembly_card(sheet, drawing, netlist, raw_erc, tolerances, *, source, revi
     board = sx.parse(board_bytes.decode())
     instances, models, power = transfer.sheet_parts(drawing, sheet)
     parts = transfer.observations(netlist, sheet, models, instances)
-    changes, _ = transfer.census(board, parts)
+    changes, footprints = transfer.census(board, parts)
     if power or any(changes[k] for k in transfer.CATEGORIES):
         raise ValueError('Check the symbol links, pad assignments and values before comparing the parts list.')
     inventory = fabrication.fabrication_readback._bom(board, sx.parse(drawing.decode()), reviewed / 'BOM.csv')
     if inventory != proof['outputs']['bom'] or digest(read('BOM.csv')) != proof['output_sha256']['BOM.csv']:
         raise ValueError('The saved parts list changed. Review outputs again.')
-    report = json.loads(drc)
+    return board, parts, footprints, inventory, changes, json.loads(drc)
+
+
+def _assembly_card(sheet, drawing, netlist, raw_erc, tolerances, *, source, reviewed, members,
+                   drawn=None, catalog=()):
+    import json
+    from .native_editor_v1 import fabrication
+    _, parts, _, inventory, changes, report = _checked_assembly(
+        sheet, drawing, netlist, raw_erc, source=source, reviewed=reviewed, members=members)
     summary, details = fabrication._handoff_questions(inventory, report, json.loads(raw_erc))
     lines = _assembly_rows(parts, inventory, tolerances)
     if catalog != ():
@@ -538,7 +558,7 @@ def _assembly_card(sheet, drawing, netlist, raw_erc, tolerances, *, source, revi
                 joined=False, rows=lines)
 
 
-def comparison_groups(sheet, drawing, netlist, raw_erc, *, assembly=None, catalog=(), **request):
+def comparison_groups(sheet, drawing, netlist, raw_erc, *, assembly=None, catalog=(), layout=None, **request):
     """Read-only review in the schematic pane's group format. No pending command."""
     rows, ignored = compare_drawing(sheet, drawing, netlist, raw_erc, **request)
     # The sample result and the remaining holds must stay on the same card.
@@ -577,10 +597,21 @@ def comparison_groups(sheet, drawing, netlist, raw_erc, *, assembly=None, catalo
             *('Hold · ' + reason for reason in row.holds)]))
     if catalog != () and assembly is None:
         raise ValueError('Review the saved board and parts list before comparing order codes.')
+    if layout is not None and (assembly is None or type(layout) is not dict
+                               or layout.keys() != {'sheet_microohms', 'load_return'}):
+        raise ValueError('Provide a reviewed assembly, output return and assumed sheet resistance.')
     if assembly is not None:
         try:
             groups.append(_assembly_card(sheet, drawing, netlist, raw_erc, request['tolerances_ppm'],
                                          drawn=rows[0], catalog=catalog, **assembly))
+            if layout is not None:
+                from . import passive_layout
+                keys = ('drive', 'output', 'common', 'source', 'load', 'tolerances_ppm', 'verified', 'current')
+                samples = passive_layout.layout_samples(
+                    sheet, drawing, netlist, raw_erc, assembly=assembly, **layout,
+                    frequencies=(request['minimum_hz'], request['maximum_hz']),
+                    **{k: request[k] for k in keys})
+                groups.append(passive_layout.review_card(samples))
         except (OSError, KeyError, TypeError, IndexError, AttributeError) as error:
             raise ValueError('The parts review is incomplete. Review outputs for the saved design again.') from error
     if request['current']() is not True:

@@ -1,0 +1,511 @@
+{
+  "assumption": "480 microohms/square. One face. Track centreline lengths floored to pm, explicit point junctions, no pads or bend correction. Actual sheet resistance, temperature and part tolerances not established. No parasitic, coupling or physical verdict.",
+  "availability": "Board archives and raw numerical inputs remain local. The public regression uses analytical fixtures. No desktop session, hardware, user steps or manual corrections measured.",
+  "comparison": {
+    "cpu_seconds": 1.093829,
+    "peak_bytes": 69648384,
+    "scope": "Three checks plus combined read-only cards and refusals. Worker CPU includes startup. Separate simulator children reported individually. Excludes prior validation and development.",
+    "seconds": 0.8216124590253457
+  },
+  "control_correction": "An initial cross-run receipt assertion stopped on unequal export hashes. Kept both original pins and required byte-identical drawing, verified source location, identical exported network apart from path/date and identical ERC apart from date. Freshness checks unchanged.",
+  "first_review": "Held retained PCB-only labels. Classified KiLib_Generator by exact property role and count. Continue to refuse other retained fields and labels. The stricter DC strip check remains held on close bends.",
+  "followup": "4714b05060a7c7a5f4a1237b78ba2db937757bd5637693ca45e15da990dc1b24",
+  "holds": {
+    "cancelled": "Layout comparison stopped. Check the project and request again.",
+    "changed_pcb": "The project and parts list are from different reviews. Review outputs for the saved design.",
+    "different_drc": "DRC.json changed. Review outputs again.",
+    "duplicated_pin": "Give separate input and output connector pins and both return pins.",
+    "negative_sheet_resistance": "Provide positive sheet resistance in \u00b5\u03a9 per square.",
+    "stale_after_start": "Layout comparison stopped. Check the project and request again.",
+    "unbounded_tolerance": "Check RC identities, endpoints and explicit tolerance in ppm.",
+    "unspecified_material": "Provide positive sheet resistance in \u00b5\u03a9 per square.",
+    "unverified_network": "The sheet or its checks changed. Refresh the electrical review.",
+    "wrong_return_net": "Input, output and return must be three different nets."
+  },
+  "independent": {
+    "attempts": [
+      {
+        "cpu_seconds": 0.047143,
+        "deck": "dba2eb87b09469be71be1a49ba52e0432091382be79f59359349de89fa8a50e5",
+        "exit_code": -11,
+        "max_rss_bytes": 21168128,
+        "role": "oracle",
+        "wall_seconds": 0.16704395902343094
+      },
+      {
+        "cpu_seconds": 0.049483,
+        "deck": "dba2eb87b09469be71be1a49ba52e0432091382be79f59359349de89fa8a50e5",
+        "exit_code": 1,
+        "max_rss_bytes": 24166400,
+        "role": "oracle2",
+        "wall_seconds": 0.05206195800565183
+      },
+      {
+        "cpu_seconds": 0.048535999999999996,
+        "deck": "dba2eb87b09469be71be1a49ba52e0432091382be79f59359349de89fa8a50e5",
+        "exit_code": 1,
+        "max_rss_bytes": 24231936,
+        "role": "oracle3",
+        "wall_seconds": 0.05137970799114555
+      },
+      {
+        "cpu_seconds": 0.049310999999999994,
+        "deck": "dba2eb87b09469be71be1a49ba52e0432091382be79f59359349de89fa8a50e5",
+        "exit_code": 0,
+        "max_rss_bytes": 24526848,
+        "role": "oracle4",
+        "wall_seconds": 0.05214791704202071
+      },
+      {
+        "cpu_seconds": 0.050677,
+        "deck": "1c15658e40022ecb4a47d76394b7715d2693fc534baefcfaae3ecc55608243d8",
+        "exit_code": 0,
+        "max_rss_bytes": 23740416,
+        "role": "reduction",
+        "wall_seconds": 0.08126854099100456
+      }
+    ],
+    "criterion": 1e-08,
+    "decks": "On this Mac, separate orientation and coordinate reader with explicit two-terminal values and one line per trace. No imported directives. Compare the differential output and the pin-to-pin return against a common 1 V source, using the two checked endpoints of an AC sweep. A separate 55-digit direct nodal calculation used the same decks. Reduce only series pairs between unoccupied vertices with degree two.",
+    "diagnosis": "55-digit real block nodal calculation on identical numeric decks. Then join only track pairs in series on nodes with degree two and no device. All reduced ngspice comparisons within unchanged criterion. Consistent with numerical sensitivity, no replacement of original result.",
+    "direct": "Did not meet criterion. One resistor per segment, 11/12 phasors inside. 451 at 100 Hz gain missed.",
+    "direct_max": 1.0632511544549464e-08,
+    "library": "250054ecb62f93c869e976d428f84acc34dd4daabfe42b875c702f3077ef6be3",
+    "nodal": {
+      "cpu": 0.666403,
+      "peak": 68993024,
+      "wall": 0.392027624999173
+    },
+    "nodal55_max": 1.088881379708343e-15,
+    "ordering": "Phasors [real, imaginary]. Absolute complex errors [differential gain, return shift].",
+    "series_max": 1.0379713326008783e-10,
+    "stages": [
+      "Pre-init switch variant exited -11, precise cause unknown.",
+      "Prior init in private empty home. Two-point linear sweep yielded one sample.",
+      "Second sample in three-point sweep was midpoint.",
+      "Used endpoints and verified values.",
+      "Same solver and endpoints after series reduction."
+    ],
+    "version": "ngspice 45.2",
+    "warnings": [
+      "No spinit found in the isolated setup. Passive R, C and voltage source only. No imported models."
+    ]
+  },
+  "meaning": "Owned earlier development assemblies, reused output proofs. Checkout review only. No editor, fabrication, model request or spend.",
+  "measurements": [
+    {
+      "board": "c321a307bd18c236f916b9a3d593b96f76d1080cfa750251021029db8bd3d318",
+      "close_pairs": {
+        "/INPUT": 1,
+        "/LOWER": 3,
+        "/OUTPUT": 2,
+        "/RETURN": 1
+      },
+      "combined_review_seconds": 0.16402349999407306,
+      "disabled_drc": [
+        "track_not_centered_on_via",
+        "tuning_profile_track_geometries"
+      ],
+      "disabled_erc": [
+        "footprint_filter",
+        "four_way_junction",
+        "single_global_label",
+        "simulation_model_issue"
+      ],
+      "effective_ppm": {
+        "C1": 10000,
+        "C2": 10000,
+        "C3": 10000,
+        "R1": 1000,
+        "R2": 1000,
+        "R3": 1000
+      },
+      "load_ohms": 100000,
+      "model_seconds": 0.2402629159623757,
+      "retained": 8,
+      "return_path_mm": 41.368528136,
+      "sample": "first",
+      "samples": [
+        {
+          "comparison": "minimum",
+          "definite_miss": false,
+          "enclosed": true,
+          "error_nodal55": [
+            1.1443916996305594e-16,
+            1.8513140202194978e-17
+          ],
+          "error_segments": [
+            1.0632511544549464e-08,
+            7.0193317313244084e-15
+          ],
+          "error_series": [
+            1.0379713326008783e-10,
+            5.05122546375246e-17
+          ],
+          "gain_bounds": "0.812070\u20130.813206 V/V",
+          "hz": 100,
+          "ideal": [
+            0.7933774959117298,
+            -0.1758847628956049
+          ],
+          "magnitude": 0.8126385774878772,
+          "return_bounds": "0.537506\u20130.538259 \u00b5V/V",
+          "return_only_gain": [
+            0.7933768867368035,
+            -0.17588461223523558
+          ],
+          "return_only_voltage": [
+            5.251333449827766e-07,
+            -1.1641740047908469e-07
+          ],
+          "return_uV_V": 0.5378825897153002,
+          "return_voltage": [
+            5.251329789216748e-07,
+            -1.1641750198181497e-07
+          ],
+          "target": 0.76,
+          "with_tracks": [
+            0.7933763336879062,
+            -0.1758847655866099
+          ]
+        },
+        {
+          "comparison": "maximum",
+          "definite_miss": false,
+          "enclosed": true,
+          "error_nodal55": [
+            6.829322614410597e-16,
+            1.2340341677890994e-19
+          ],
+          "error_segments": [
+            3.703599517485835e-10,
+            2.452576375980081e-16
+          ],
+          "error_series": [
+            1.4167565194671307e-11,
+            9.262173361850577e-18
+          ],
+          "gain_bounds": "0.000681\u20130.010325 V/V",
+          "hz": 1600,
+          "ideal": [
+            0.0021772687906853744,
+            0.00493363224931978
+          ],
+          "magnitude": 0.0053983062056964844,
+          "return_bounds": "0.000451\u20130.006834 \u00b5V/V",
+          "return_only_gain": [
+            0.0021807659736529468,
+            0.004937386031540309
+          ],
+          "return_only_voltage": [
+            1.443441256625494e-09,
+            3.2680382874250983e-09
+          ],
+          "return_uV_V": 0.0035731197145135746,
+          "return_voltage": [
+            1.4440490567072785e-09,
+            3.268318652773684e-09
+          ],
+          "target": 0.012,
+          "with_tracks": [
+            0.002181684244300301,
+            0.004937809610407533
+          ]
+        }
+      ],
+      "segments": 56,
+      "shared_mm": {
+        "C3.2": 0.0,
+        "R3.2": 0.0
+      },
+      "source_ohms": 50,
+      "verification": "e2ceb39f59ebb5fcc4f502bc6e6e153ee4ff4606975986abc2234ab5335d4a4d",
+      "verified": {
+        "erc": "31cd9e4dbea8002783e34ac3f0fefaedb4e3bf744c385f95e351b15f3b584a66",
+        "netlist": "7e87b3db3261e2d7c1fd3fe4e4bf25cafc3e286011a85f7a554e7ba548859b59",
+        "sheet": "80c16aef0645d618d0e7fa2cc7b5b4e961aa6c40fb7ad96bf5cf424d6b24513e"
+      }
+    },
+    {
+      "board": "7deb5cd0459f7c2b3d0bdbb6f3760946891db9fe86d0b17ff53b4bc95700768b",
+      "close_pairs": {
+        "/INPUT": 1,
+        "/LOWER": 3,
+        "/OUTPUT": 2,
+        "/RETURN": 1
+      },
+      "combined_review_seconds": 0.14183674997184426,
+      "disabled_drc": [
+        "track_not_centered_on_via",
+        "tuning_profile_track_geometries"
+      ],
+      "disabled_erc": [
+        "footprint_filter",
+        "four_way_junction",
+        "single_global_label",
+        "simulation_model_issue"
+      ],
+      "effective_ppm": {
+        "C1": 10000,
+        "C2": 10000,
+        "C3": 10000,
+        "R1": 1000,
+        "R2": 1000,
+        "R3": 1000
+      },
+      "load_ohms": 100000,
+      "model_seconds": 0.1052392499987036,
+      "retained": 8,
+      "return_path_mm": 39.217056272,
+      "sample": "second",
+      "samples": [
+        {
+          "comparison": "minimum",
+          "definite_miss": false,
+          "enclosed": true,
+          "error_nodal55": [
+            1.2412670766236366e-16,
+            6.168652239824797e-17
+          ],
+          "error_segments": [
+            8.323096245464421e-09,
+            6.259204703129123e-15
+          ],
+          "error_series": [
+            4.3538951876967135e-11,
+            6.79521741989547e-17
+          ],
+          "gain_bounds": "0.812070\u20130.813206 V/V",
+          "hz": 100,
+          "ideal": [
+            0.7933774959117298,
+            -0.1758847628956049
+          ],
+          "magnitude": 0.812638654196582,
+          "return_bounds": "0.762030\u20130.770244 \u00b5V/V",
+          "return_only_gain": [
+            0.7933768624945996,
+            -0.1758850760031516
+          ],
+          "return_only_voltage": [
+            5.946480930994229e-07,
+            4.830699862430895e-07
+          ],
+          "return_uV_V": 0.7661348504027865,
+          "return_voltage": [
+            5.946479889722553e-07,
+            4.83069744667323e-07
+          ],
+          "target": 0.76,
+          "with_tracks": [
+            0.7933763094455666,
+            -0.1758852293541572
+          ]
+        },
+        {
+          "comparison": "maximum",
+          "definite_miss": false,
+          "enclosed": true,
+          "error_nodal55": [
+            3.780901349177767e-16,
+            3.2072773328889547e-16
+          ],
+          "error_segments": [
+            4.552269713345684e-10,
+            4.787523894080211e-15
+          ],
+          "error_series": [
+            4.568940834015387e-11,
+            1.902100498449734e-16
+          ],
+          "gain_bounds": "0.000678\u20130.010322 V/V",
+          "hz": 1600,
+          "ideal": [
+            0.0021772687906853744,
+            0.00493363224931978
+          ],
+          "magnitude": 0.0053949380356555394,
+          "return_bounds": "3.721768\u20133.772683 \u00b5V/V",
+          "return_only_gain": [
+            0.002178350625919957,
+            0.0049347707822495635
+          ],
+          "return_only_voltage": [
+            2.668850119091074e-06,
+            2.630435263608006e-06
+          ],
+          "return_uV_V": 3.7472539718289424,
+          "return_voltage": [
+            2.6688526902403864e-06,
+            2.6304253738101826e-06
+          ],
+          "target": 0.012,
+          "with_tracks": [
+            0.002179268895464784,
+            0.004935194372040735
+          ]
+        }
+      ],
+      "segments": 54,
+      "shared_mm": {
+        "C3.2": 16.633528136,
+        "R3.2": 16.633528136
+      },
+      "source_ohms": 50,
+      "verification": "3a5e519b5e0daf7e7d785c223d3e29e7ca8d2b6b06410482a7eb9280df967a64",
+      "verified": {
+        "erc": "540e6b119ddfb04ef0724e0877c0e1da39db4dcb590c5f65090ebd6e79b95f2d",
+        "netlist": "f6a253fe69dbcb0b03bcdd47c18689cfe3483a69f53e1241168bb09ced5e7fd5",
+        "sheet": "80c16aef0645d618d0e7fa2cc7b5b4e961aa6c40fb7ad96bf5cf424d6b24513e"
+      }
+    },
+    {
+      "board": "9cbd5c657d4584c000ed3d6fc31db95628db891c5c0dcd99de9639a7dc3c71e1",
+      "close_pairs": {
+        "/FILTERED": 1,
+        "/INPUT": 1,
+        "/RETURN": 3
+      },
+      "combined_review_seconds": 0.04798879200825468,
+      "disabled_drc": [
+        "track_not_centered_on_via",
+        "tuning_profile_track_geometries"
+      ],
+      "disabled_erc": [
+        "footprint_filter",
+        "four_way_junction",
+        "single_global_label",
+        "simulation_model_issue"
+      ],
+      "effective_ppm": {
+        "C1": 100000,
+        "R1": 10000,
+        "R2": 10000
+      },
+      "load_ohms": 300000,
+      "model_seconds": 0.026895957998931408,
+      "retained": 5,
+      "return_path_mm": 33.668528136,
+      "sample": "divider",
+      "samples": [
+        {
+          "comparison": "minimum",
+          "definite_miss": false,
+          "enclosed": true,
+          "error_nodal55": [
+            1.1295700899707568e-16,
+            1.9630527709965207e-16
+          ],
+          "error_segments": [
+            9.271350075937414e-10,
+            9.437634741658109e-15
+          ],
+          "error_series": [
+            7.490559322731633e-11,
+            9.422098031142e-16
+          ],
+          "gain_bounds": "0.460323\u20130.471024 V/V",
+          "hz": 100,
+          "ideal": [
+            0.46340309657601375,
+            -0.04598618797243448
+          ],
+          "magnitude": 0.46567794676905416,
+          "return_bounds": "4.586467\u20134.698813 \u00b5V/V",
+          "return_only_gain": [
+            0.46340281909508524,
+            -0.04598578997765981
+          ],
+          "return_only_voltage": [
+            4.624968081184624e-06,
+            3.963546928742137e-07
+          ],
+          "return_uV_V": 4.641907427437916,
+          "return_voltage": [
+            4.624955006104352e-06,
+            3.963530703975797e-07
+          ],
+          "target": 0.44,
+          "with_tracks": [
+            0.4634018027400327,
+            -0.045986077505369725
+          ]
+        },
+        {
+          "comparison": "maximum",
+          "definite_miss": true,
+          "enclosed": false,
+          "error_nodal55": [
+            1.088881379708343e-15,
+            3.631608630401645e-16
+          ],
+          "error_segments": [
+            4.039095149103617e-12,
+            8.301847589963198e-16
+          ],
+          "error_series": [
+            6.340403420233444e-13,
+            3.9337344221638e-16
+          ],
+          "gain_bounds": "0.042270\u20130.052595 V/V",
+          "hz": 10000,
+          "ideal": [
+            0.004704246037023528,
+            -0.04668297301540765
+          ],
+          "magnitude": 0.04691770770493344,
+          "return_bounds": "8.496331\u20138.679499 \u00b5V/V",
+          "return_only_gain": [
+            0.00471940773530766,
+            -0.04668023378365907
+          ],
+          "return_only_voltage": [
+            8.578392013323693e-06,
+            4.0234015189490143e-07
+          ],
+          "return_uV_V": 8.587759728101494,
+          "return_voltage": [
+            8.57833003767037e-06,
+            4.023318436366837e-07
+          ],
+          "target": 0.04,
+          "with_tracks": [
+            0.00471931940005113,
+            -0.04667975279161054
+          ]
+        }
+      ],
+      "segments": 43,
+      "shared_mm": {
+        "C1.2": 33.668528136,
+        "R2.2": 33.668528136
+      },
+      "source_ohms": 50,
+      "verification": "73d90c9d8583185a39740b7df793cdb8f2293dd01a469a2135d0984a46eeaed3",
+      "verified": {
+        "erc": "a293743b32e8ab461334e4f6b4fc1571d6586e9ee08d31a200f3f661e0d72b73",
+        "netlist": "ada851b7078be951815e341198e8794a7cd40de44f131aa9d2bece4fe099e98d",
+        "sheet": "d591fc82ab250098a26ba1d823c36b2f7c5e916a969d5021a480da6a0135b9c5"
+      }
+    }
+  ],
+  "pins": {
+    "experiments/passive_layout.py": "86cdbb0a345eecdf79288b59fe3372253b41484932474e8bd75d91fb336376f8",
+    "experiments/passive_tolerance.py": "17901fce67d706bfaff895159ec1d5c728f5d5223a1b3df9c1bc4901439c6a8d",
+    "tests/test_passive_layout.py": "91fd2c4f5cc4cae8e3a8d06680711e32a90b8ae3c8c1978f04f695f999d1e2a1"
+  },
+  "ports": "One volt open circuit at J1.1 relative to J1.2. Load and differential output J2.1 to J2.2. Return voltage J2.2 minus J1.2.",
+  "regression": "python -m unittest tests.test_passive_layout tests.test_passive_tolerance",
+  "related": [
+    "native-tonetrap-output-001.json",
+    "native-bevel-junction-001.json",
+    "native-revised-artwork-001.json",
+    "native-initial-tolerance-001.json",
+    "native-passive-sync-001.json"
+  ],
+  "review_drawing": "1e5ae24a5fee7e448b4a120faf5ad3671fa43599f24d39466f7841ad1c6d5eaa",
+  "schema": "copperpath.loaded-layout/1",
+  "scope": "49be8196be81a885899d55d177cf86bf4cbc03a83ddb825210187721337ead25",
+  "source": "https://www.analog.com/media/en/training-seminars/design-handbooks/Basic-Linear-Design/Chapter12.pdf#page=7",
+  "verdict": "A shorter branch shared by R3.2 and C3.2 increases predicted return shift while the two gain samples still fit. Do not use length as a proxy for electrical performance. No preference without a requirement. FilterPractice misses 10 kHz in this model."
+}
