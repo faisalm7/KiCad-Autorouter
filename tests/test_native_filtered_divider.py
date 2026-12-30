@@ -444,6 +444,23 @@ class FilterSheet(unittest.TestCase):
                 with self.assertRaises(ValueError):
                     review(**kw)
 
+    def test_routed_target_becomes_an_exact_draft_only_for_matching_editable_parts(self):
+        from experiments.native_editor_v1 import schematic_indicator as op
+        n = Fraction(1, 10**9)
+        target = dict(reference='C1', original=33*n, candidate=39*n)
+        result = op.value_draft(self.raw, self.doc, target)
+        self.assertEqual(result['message'], 'Change C1 from 33n to 39n')
+        self.assertEqual(result['focus']['value'], '33n')
+        self.assertEqual(result['focus']['sheet_sha256'], op.sha(self.raw))
+        self.assertEqual(set(result), {'focus','message'})
+        for change in [dict(original=30*n), dict(candidate=Fraction(1,3)*n),
+                       dict(candidate=33*n), dict(candidate=100*n), dict(reference='J1')]:
+            with self.subTest(change=change), self.assertRaises(ValueError):
+                op.value_draft(self.raw, self.doc, dict(target, **change))
+        self.assertEqual(op._nominal_label('R', Fraction(5100), 3), '5k1')
+        self.assertEqual(op._nominal_label('C', Fraction(47,10**7), 4), '4.7u')
+        self.assertIsNone(op._nominal_label('C', Fraction(1,3), 8))
+
     def test_selected_capacitor_revision_preserves_the_brief_and_prepares_separate_board_review(self):
         from experiments.native_editor_v1 import schematic_indicator as op
         import json

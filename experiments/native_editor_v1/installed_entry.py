@@ -530,6 +530,58 @@ class _PcbChannel(channel.NativeJobChannel):
         return code, status
 
 
+def _target_draft(session, board, source, checked, measured):
+    """After a clean PCB close, use the last authenticated target, never a supplied command."""
+    from experiments.native_editor_v1 import assistant_job, fabrication
+    issue = 'The component review changed. Reopen the saved PCB and compare the value again.'
+    if not checked or not measured or checked == measured:
+        raise ValueError(issue)
+    ticket, packet = _private_record(session/'part-switch.json', 192*1024)
+    if (_owned_bytes(session/'open-part-sheet', 64) != worker.digest(ticket).encode()
+            or type(packet) is not dict or set(packet) != {'job','sha256','history'}
+            or (packet['job'],packet['sha256']) != checked[:2]):
+        raise ValueError(issue)
+
+    def proof(key, identity):
+        path = assistant_job.linked_file(session, key)
+        job = path.parent
+        channel.private(job)
+        info = job.stat()
+        if identity and (job.name, key['sha256'], (info.st_dev, info.st_ino)) != identity:
+            raise ValueError(issue)
+        raw, result = _private_record(path, 2*1024*1024)
+        request, record = _private_record(job/'request.json', 8192)
+        context = record['context']
+        snapshot = _owned_bytes(job/'snapshot.kicad_pcb', worker.MAX_INPUT)
+        if (worker.digest(raw) != key['sha256'] or result['schema'] != fabrication.SCHEMA
+                or result.get('track_effects') != 'checked' or result['can_save'] is not False or result['members'] != {}
+                or result['request_sha256'] != worker.digest(request)
+                or result['snapshot_sha256'] != worker.digest(snapshot)
+                or context['revision_sha256'] != result['snapshot_sha256'] or context['document'] != str(board)
+                or context['saved_sha256'] != worker.source_pins(source) or os.path.lexists(job/'cancel')
+                or _owned_bytes(session/channel.DISPATCHES/job.name, 2) != b'1\n'):
+            raise ValueError(issue)
+        return result, context.pop('track_effects'), record
+
+    result, request, base = proof(dict(job=checked[0], sha256=checked[1]), checked)
+    _, _, original = proof(request['reading'], measured)
+    question = request['question']
+    if 'fit_for' in question:
+        _, trial, prev = proof(question['fit_for'], None)
+        if prev != base or trial['reading'] != request['reading']:
+            raise ValueError(issue)
+    draft = result['sheet_draft']
+    focus = draft['focus']
+    sheet = board.with_suffix('.kicad_sch')
+    if (base != original or result['assessment']['Trial']['verified'] is not True
+            or result['assessment']['Fitted']['verified'] is not False or focus['sheet'] != sheet.name
+            or focus['sheet_sha256'] != worker.digest(source[sheet.name])
+            or focus['reference'] != result['fitted_parts'][0]['component']['reference']):
+        raise ValueError(issue)
+    context = transfer.checked_context(dict(history=packet['history'], draft=draft['message'], requirements={}))
+    return focus, context
+
+
 def _pcb_locks(board):
     """Only this supervised PCB's two initially absent lock files may be present."""
     owner = pwd.getpwuid(os.getuid()).pw_name
@@ -1092,11 +1144,14 @@ def _stage_copper_snapshot(original, document, files):
 
 
 def start(selection=None, *, snapshot=False, blank=False, controlled_replies=None, trial_readback=False, expected_source=None,
-          continued=None, origin=None, _pad_sheet=None, _saved_pcb=None, _reviewed_gain=None):
+          continued=None, origin=None, _pad_sheet=None, _saved_pcb=None, _reviewed_gain=None, _part_draft=None):
     picked = provenance.canonical(Path(selection)) if selection is not None else None
     original = project_document(picked) if picked is not None else None
     role='eeschema' if original is None or original.suffix=='.kicad_sch' else 'pcbnew'
     project_sheet = role == 'eeschema' and picked is not None and picked.suffix == '.kicad_pro'
+    if _part_draft is not None and (not original or role != 'eeschema' or original != picked or expected_source is None
+            or blank or _pad_sheet or _saved_pcb or trial_readback or controlled_replies is not None or continued or origin):
+        raise ValueError('A value draft needs the original closed project and a fresh sheet.')
     gate_view = _pad_sheet is not None and 'unit' in _pad_sheet.focus
     net_reader = (role == 'pcbnew' and not blank and expected_source is None and continued is None
                   and origin is None and _saved_pcb is None and _pad_sheet is None
@@ -1186,13 +1241,19 @@ def start(selection=None, *, snapshot=False, blank=False, controlled_replies=Non
                                          base_names=design, for_pin_reading=True)
             if source_folder and read_original()!=source:
                 raise ValueError('The original project changed while its working copy was opening.')
-            if _pad_sheet:
+            if _pad_sheet or _part_draft:
                 focus_file = session/'saved-symbol-focus.json'
-                focus_raw = (json.dumps(_pad_sheet.focus, ensure_ascii=False, allow_nan=False)+'\n').encode()
+                focus = _pad_sheet.focus if _pad_sheet else _part_draft[0]
+                focus_raw = (json.dumps(focus, ensure_ascii=False, allow_nan=False)+'\n').encode()
                 if len(focus_raw) > 2048:
                     raise ValueError('The saved symbol identity exceeds the Schematic Editor reading limit.')
                 fresh(focus_file, focus_raw)
                 focus_sha = worker.digest(focus_raw)
+                if _part_draft:
+                    draft = transfer.checked_context(_part_draft[1])
+                    encoded = json.dumps(draft, ensure_ascii=False).encode()
+                    fresh(session/'continued-context.json', encoded)
+                    draft_sha = worker.digest(encoded)
             elif sheet_reader:
                 handoff = ('Local inspection only. Use Check sheet or ask about a pin. '
                            'For this larger PCB, open a copper snapshot separately.')
@@ -1281,7 +1342,12 @@ def start(selection=None, *, snapshot=False, blank=False, controlled_replies=Non
     if origin is not None:
         env['COPPERPATH_NATIVE_ORIGIN_SHA256']=record['origin_sha256']
     saved_copy_enabled = role == 'pcbnew' and _saved_pcb is None and not net_reader
+    can_switch = (role == 'pcbnew' and not net_reader and not origin and not footprint_package_sha256
+                  and controlled_replies is None and not trial_readback and not _reviewed_gain
+                  and original.with_suffix('.kicad_sch').name in source)
     if role=='pcbnew':
+        if can_switch:
+            env['COPPERPATH_NATIVE_PART_SWITCH'] = '1'
         if saved_copy_enabled:
             env['COPPERPATH_NATIVE_SAVED_COPY_HANDOFF'] = '1'
         elif _saved_pcb is not None:
@@ -1298,9 +1364,11 @@ def start(selection=None, *, snapshot=False, blank=False, controlled_replies=Non
         env.update(COPPERPATH_NATIVE_OPEN_BOARD=str(document),COPPERPATH_NATIVE_INSPECT_SOURCE=str(document),
                    COPPERPATH_NATIVE_OPERATION='pcb.reference.translate')
     else:
-        if _pad_sheet:
+        if _pad_sheet or _part_draft:
             env['COPPERPATH_NATIVE_SAVED_SYMBOL_FOCUS_SHA256'] = focus_sha
-            if not gate_view and _pad_sheet.pad_context is not None:
+            if _part_draft:
+                env['COPPERPATH_NATIVE_DRAFT_SHA256'] = draft_sha
+            elif not gate_view and _pad_sheet.pad_context is not None:
                 env['COPPERPATH_NATIVE_PAD_PARENT'] = json.dumps(_pad_sheet.pad_context)
         if source_folder:
             # Keep the original identity with the native publisher. Model context
@@ -1470,6 +1538,14 @@ def start(selection=None, *, snapshot=False, blank=False, controlled_replies=Non
                          layout_saved=layout_saved))
             if status:
                 raise ValueError('The editor stopped unexpectedly. Its session and checked work have been kept.')
+    if can_switch and os.path.lexists(session/'open-part-sheet'):
+        try:
+            if not preserved or read_original() != source:
+                raise ValueError('Saved source changed.')
+            draft = _target_draft(session, document, source, link.checked, link.measured)
+        except (OSError, ValueError, LookupError, TypeError, AttributeError) as error:
+            raise ValueError('The checked target or project changed. Reopen the PCB and compare the part again.') from error
+        return start(original.with_suffix('.kicad_sch'), expected_source=source, _part_draft=draft)
     ticket = session/'open-saved-pcb'
     if os.path.lexists(ticket):
         if (handoff not in ('available','prepare','repair','extend') or not preserved or provenance.read_bytes(ticket, 32) != b'open saved PCB'

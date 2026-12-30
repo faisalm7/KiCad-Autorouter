@@ -1196,6 +1196,14 @@ def _checked_limit(job, context, raw, check, *, drawing=None):
                           value_trial=choice['results'], comparison=choice['columns'],
                           summary=choice['summary']+'\n'+saved['model_limits'],
                           details=choice['details']+'\n\nOriginal check\n'+saved['details'])
+            if drawing and assessed['verified'] and not fitted_ok:
+                from . import schematic_indicator
+                try:
+                    sheet = Path(context['document']).with_suffix('.kicad_sch')
+                    packet['sheet_draft'] = schematic_indicator.value_draft(drawing, sheet, choice)
+                except (ValueError, LookupError, ArithmeticError):
+                    packet['details'] += ('\n\nCheck the marking and stock symbol on the schematic. '
+                                          'A matching editable draft could not be prepared.')
         return _publish_review(job, _json(packet), inspect)
     explore = type(question) is dict and set(question) == {'test_tolerances'}
     if explore:

@@ -46,7 +46,8 @@ public:
                              SAVE_ROUTE_COPY = ACTION_MASK{ 1 } << 44, PREVIEW_RANGE = ACTION_MASK{ 1 } << 45,
                              SHOW_MODEL_PART = ACTION_MASK{ 1 } << 46, FIRST_SAMPLE = ACTION_MASK{ 1 } << 47,
                              SECOND_SAMPLE = ACTION_MASK{ 1 } << 48, TRY_TOLERANCES = ACTION_MASK{ 1 } << 49,
-                             SELECT_TRIAL_PAD = ACTION_MASK{ 1 } << 50, PIN_LAYOUT = ACTION_MASK{ 1 } << 51, FIND_FIT = ACTION_MASK{ 1 } << 52 };
+                             SELECT_TRIAL_PAD = ACTION_MASK{ 1 } << 50, PIN_LAYOUT = ACTION_MASK{ 1 } << 51, FIND_FIT = ACTION_MASK{ 1 } << 52,
+                             DRAFT_ON_SHEET = ACTION_MASK{ 1 } << 53 };
     using HANDLER = std::function<void( ID, ACTION )>;
 
     CONVERSATION_VIEW( wxWindow* aParent, HANDLER aHandler ) :
@@ -203,7 +204,7 @@ public:
         return history;
     }
 
-    void RestoreHistory( const nlohmann::json& history )
+    void RestoreHistory( const nlohmann::json& history, bool fromBoard = false )
     {
         if( !history.is_array() || history.size() > 64 || history.dump().size() > 180 * 1024 )
             throw std::runtime_error( "The earlier conversation exceeds the editor handoff limit." );
@@ -214,18 +215,21 @@ public:
         for( const auto& row : history )
         {
             auto text = [&]( const char* key ){ return wxString::FromUTF8( row.at( key ).get<std::string>() ); };
-            const auto id = Append( text( "request" ), wxS( "Earlier schematic" ) );
+            const auto id = Append( text( "request" ), fromBoard ? wxS( "Earlier PCB" ) : wxS( "Earlier schematic" ) );
             m_turns.back().user->Text( text( "context" ) );
             // Keep findings accessible. An earlier card never regains action buttons.
             wxString title = text( "title" ), body = text( "body" ), details = text( "details" );
             if( title == wxS( "Applied in this editor" ) ) title = wxS( "Change applied" );
-            if( body.Contains( wxS( "Continue to PCB" ) ) )
+            if( !fromBoard && body.Contains( wxS( "Continue to PCB" ) ) )
             {
                 // Keep the old instructions available as history, never as a current PCB action.
                 details = wxS( "Earlier schematic message\n" ) + body + wxS( "\n" ) + details;
                 body = wxS( "Now in the PCB editor. Board changes need a separate review." );
             }
-            Reply( id, wxS( "Schematic · " ) + title, body, details, 0 );
+            // A return trip must retain the original speaker, without double labelling.
+            if( !title.StartsWith( wxS( "PCB · " ) ) && !title.StartsWith( wxS( "Schematic · " ) ) )
+                title = ( fromBoard ? wxS( "PCB · " ) : wxS( "Schematic · " ) ) + title;
+            Reply( id, title, body, details, 0 );
         }
     }
 
@@ -543,10 +547,10 @@ private:
         int      m_width = -1;
     };
 
-    inline static constexpr std::array<ACTION, 53> ACTIONS{
-        APPLY, FIRST_SAMPLE, SECOND_SAMPLE, TRY_TOLERANCES, FIND_FIT, PREVIEW_RANGE, SAVE_ROUTE_COPY, ROUTE_BOTH, ROUTE_FRONT, ROUTE_BACK, RETRY_CIRCUIT, REVIEW_LIMITS, ROUTE_OPTIONS, PLACE_OPTIONS, REVIEW_LINKS, REVIEW_OUTPUTS, ADJUST_PULLUPS, REVISE, WORKING_COPY, DISCARD, SHOW_COPY, SAVE, VERIFY, CONSENT, REVEAL, READ_NET, RECHECK_INDICATOR, LOCATE_PIN, CHOOSE_PIN, CONTINUE_PCB, NEXT_LAYOUT, ROUTE_PLACED, SAVE_OUTPUTS, LOCATE_FINDING, SHOW_MODEL_PART, SELECT_FINDING_REFERENCE, SELECT_GAP_PAD, OPEN_GERBVIEW, COMPARE_PAD, OPEN_PAD_SHEET, PAD_PROPERTIES, OPEN_POWER_SYMBOL, CHECK_CURRENT_PCB, OPEN_PROJECT_SHEET, SHOW_PCB_VALUE, REVIEW_PCB_VALUE, APPLY_PCB_VALUE, CANCEL_PCB_VALUE, PREVIEW_MARKING, SELECT_POWER_PAD, TRACE_PIN, SELECT_TRIAL_PAD, PIN_LAYOUT };
+    inline static constexpr std::array<ACTION, 54> ACTIONS{
+        APPLY, FIRST_SAMPLE, SECOND_SAMPLE, TRY_TOLERANCES, FIND_FIT, DRAFT_ON_SHEET, PREVIEW_RANGE, SAVE_ROUTE_COPY, ROUTE_BOTH, ROUTE_FRONT, ROUTE_BACK, RETRY_CIRCUIT, REVIEW_LIMITS, ROUTE_OPTIONS, PLACE_OPTIONS, REVIEW_LINKS, REVIEW_OUTPUTS, ADJUST_PULLUPS, REVISE, WORKING_COPY, DISCARD, SHOW_COPY, SAVE, VERIFY, CONSENT, REVEAL, READ_NET, RECHECK_INDICATOR, LOCATE_PIN, CHOOSE_PIN, CONTINUE_PCB, NEXT_LAYOUT, ROUTE_PLACED, SAVE_OUTPUTS, LOCATE_FINDING, SHOW_MODEL_PART, SELECT_FINDING_REFERENCE, SELECT_GAP_PAD, OPEN_GERBVIEW, COMPARE_PAD, OPEN_PAD_SHEET, PAD_PROPERTIES, OPEN_POWER_SYMBOL, CHECK_CURRENT_PCB, OPEN_PROJECT_SHEET, SHOW_PCB_VALUE, REVIEW_PCB_VALUE, APPLY_PCB_VALUE, CANCEL_PCB_VALUE, PREVIEW_MARKING, SELECT_POWER_PAD, TRACE_PIN, SELECT_TRIAL_PAD, PIN_LAYOUT };
     inline static constexpr std::array<const char*, ACTIONS.size()> LABELS{
-        "Apply move", "First frequency", "Second frequency", "Compare tolerances", "Find a fit", "Preview value", "Save routed copy…", "Show both", "Inspect front", "Inspect back", "Check circuit locally", "Review my limits…", "Auto-route…", "Auto-place…", "Review footprints", "Review outputs", "Adjust inputs…", "Edit request", "Save working copy…", "Discard", "Show in Finder", "Save project copy…",
+        "Apply move", "First frequency", "Second frequency", "Compare tolerances", "Find a fit", "Switch to sheet…", "Preview value", "Save routed copy…", "Show both", "Inspect front", "Inspect back", "Check circuit locally", "Review my limits…", "Auto-route…", "Auto-place…", "Review footprints", "Review outputs", "Adjust inputs…", "Edit request", "Save working copy…", "Discard", "Show in Finder", "Save project copy…",
         "Verify after Undo or Redo", "Review request…", "Show working folder", "Inspect selected net", "Preview circuit again",
         "Show on schematic", "Show a pin…", "Continue to PCB", "Next layout", "Preview remaining routes", "Save reviewed files…", "Show finding on board", "Show component", "Select reference text", "Select start pad on F.Cu", "View Gerbers and drills", "Compare with schematic", "Show on saved schematic", "Footprint Properties…", "Show power symbol…", "Check current PCB", "Open saved schematic", "Show value on board", "Review PCB value…", "Apply PCB value…", "Cancel value change", "Preview marking position", "Select supply pad", "Trace a pin…", "Locate part", "Pin layout" };
 

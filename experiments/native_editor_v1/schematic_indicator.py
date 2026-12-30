@@ -1096,6 +1096,57 @@ def resistor_revision(before, document, instruction, selection):
     return _passive_revision(before, document, instruction, selection, RESISTOR_CHANGE)
 
 
+def _nominal_label(kind, target, width):
+    """Shortest exact editable marking within the existing label. No rounding."""
+    from .. import passive_tolerance as rc
+    from . import component_review as parts
+    scales = (('n', 10**9), ('p', 10**12), ('u', 10**6)) if kind == 'C' else (
+        ('R', 1), ('k', 1000), ('M', 10**6))
+    labels = []
+    for unit, scale in scales:
+        number = rc._number(target * scale if kind == 'C' else target / scale)
+        if kind == 'C':
+            label = number + unit
+            if parts.picofarads(label) == target * 10**12:
+                labels.append(label)
+        else:
+            label = number.replace('.', unit) if '.' in number else number + unit
+            if re.fullmatch(_MARKING, label) and parts._ohms(label) == target:
+                labels.append(label)
+    return min((s for s in labels if len(s) <= width), key=len, default=None)
+
+
+def value_draft(drawing, document, choice):
+    """Turn a calculated SI target into an inert draft for the same saved symbol.
+
+    The current editor must still select the symbol and run the entire revision
+    check. Never parse the rounded display columns or transfer a candidate.
+    """
+    from . import footprint_transfer
+    ref = choice['reference']
+    tree = fields._tree(drawing, 'saved sheet', 'kicad_sch')
+    root = object_id(tree)
+    _, models, _ = footprint_transfer.sheet_parts(drawing, document)
+    part = models[ref]
+    kind = ref[0]
+    require(kind in ('C', 'R') and part['lib_id'] == 'Device:' + kind, _CHANGE_PART)
+    uid = part['units'][1]['uuid']
+    symbol, = (s for s in sexpr.children(tree, 'symbol') if object_id(s) == uid)
+    old = fields._properties(symbol)['Value']
+    new = _nominal_label(kind, choice['candidate'], len(old))
+    require(new is not None, 'The new value needs a longer marking. Review it in the schematic.')
+    message = f'Change {ref} from {old} to {new}'
+    selection = root + '@' + sha(json.dumps([uid]).encode())
+    operation = CAPACITOR_CHANGE if kind == 'C' else RESISTOR_CHANGE
+    _, plan = _passive_revision(drawing, document, message, selection, operation)
+    factor, units = (10**12, 'pf') if kind == 'C' else (1, 'ohms')
+    require(plan['symbol_uuid'] == uid and str(choice['original'] * factor) == plan['old_' + units]
+            and str(choice['candidate'] * factor) == plan['new_' + units], _CHANGE_PCB)
+    focus = dict(sheet=document.name, sheet_sha256=sha(drawing), root_uuid=root,
+                 symbol_uuid=uid, reference=ref, value=old, lib_id=part['lib_id'])
+    return dict(message=message, focus=focus)
+
+
 def _passive_revision(before, document, instruction, selection, operation, *, exercise=None):
     """Patch only the selected literal, preserving KiCad's exact serialization for Undo/readback."""
     from . import component_review, filtered_sheet, footprint_transfer as transfer

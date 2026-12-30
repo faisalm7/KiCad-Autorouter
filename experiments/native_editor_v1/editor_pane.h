@@ -602,6 +602,13 @@ public:
                     }, projectFootprints, std::move( selectMarking ), std::move( pcbGuidance ),
                     std::move( gapStart ), std::move( aPadProperties ), projectSymbols, std::move( aPadValue ), std::move( aShowValue ),
                     std::move( focusPad ) );
+            if( !sheet && !netReader && !projectFootprints && wxGetEnv( wxS( "COPPERPATH_NATIVE_PART_SWITCH" ), nullptr ) )
+                m_move->SetCleanBoardSwitch( [this]( bool close ){
+                    auto* frame = dynamic_cast<EDA_BASE_FRAME*>( GetParent() );
+                    return frame && !frame->IsBeingDeleted() && frame->GetCurrentFileName() == m_document
+                           && !frame->IsContentModified() && frame->GetUndoCommandCount() == 0
+                           && frame->GetRedoCommandCount() == 0 && ( !close || frame->Close() );
+                } );
             layout->Add( m_move, 1, wxEXPAND );
         }
         else if( projectView )

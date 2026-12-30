@@ -1823,6 +1823,8 @@ public:
 
     ~PCB_MOVE_REVIEW() override { Stop(); }
 
+    void SetCleanBoardSwitch( std::function<bool( bool )> check ) { m_cleanSwitch = std::move( check ); }
+
     bool HasPendingWork() const
     {
         return m_pid || m_planVisible;
@@ -2237,6 +2239,33 @@ public:
 
     void OpenedSavedSchematic( const wxString& reference, std::function<std::string()> readPin )
     {
+        wxString pin;
+        if( IsSchematic() && wxGetEnv( wxS( "COPPERPATH_NATIVE_DRAFT_SHA256" ), &pin ) )
+        {
+            try
+            {
+                const auto bytes = ReadResult( m_session + wxS( "/continued-context.json" ), 192 * 1024 );
+                if( reference.empty() || !m_request->IsEmpty() || m_pid || m_planVisible
+                    || !DigestMatches( bytes, pin.ToStdString() ) )
+                    throw std::runtime_error( "No current value draft." );
+                const auto data = nlohmann::json::parse( bytes );
+                const auto message = data.at( "draft" ).get<std::string>();
+                if( !IsPassiveChange( message ) || !data.at( "requirements" ).empty()
+                    || !message.starts_with( "Change " + reference.ToStdString() + " from " ) )
+                    throw std::runtime_error( "Check the draft against the selected part." );
+                m_thread->RestoreHistory( data.at( "history" ), true );
+                m_request->ChangeValue( wxString::FromUTF8( message ) );
+                m_request->SetInsertionPointEnd();
+                ShowEntryNotice( wxS( "Select the highlighted " ) + reference
+                        + wxS( " body. Review the draft and send it for a fresh preview. Nothing has changed." ) );
+                UpdateComposer();
+            }
+            catch( const std::exception& )
+            {
+                ShowEntryNotice( wxS( "Could not restore this target. Check the saved symbol and your message before continuing." ) );
+            }
+            return;
+        }
         const auto turn = m_thread->Append( wxS( "Show component on saved schematic" ), m_context );
         wxString hint;
         // The parent PCB supplied a terminal, never an answer, a prompt
@@ -2791,6 +2820,9 @@ private:
             }
             Begin( wxS( "Pin this layout on this Mac" ), nullptr, {}, PCB_FABRICATION, nullptr, false, true );
         }
+        else if( action == CONVERSATION_VIEW::DRAFT_ON_SHEET && id == m_turn && id == m_limitTurn
+                 && id == m_partTrialTurn && m_planVisible && !m_pid )
+            SwitchToPart( id );
         else if( action == CONVERSATION_VIEW::SHOW_MODEL_PART && id == m_turn && id == m_limitTurn
                  && m_planVisible && !m_pid )
             LocateFinding( id, true );
@@ -3618,8 +3650,57 @@ private:
         return m_findGapStart && m_enabled && m_finish && m_finish->IsEnabled();
     }
 
+    void SwitchToPart( CONVERSATION_VIEW::ID turn )
+    {
+        wxWeakRef<PCB_MOVE_REVIEW> alive( this );
+        try
+        {
+            const auto hash = m_fabricationHash;
+            const auto gate = m_ticket;
+            const auto close = m_cleanSwitch;
+            auto draft = [&]() {
+                if( !m_request->IsEmpty() )
+                    throw CAPTURE_REFUSAL( "Keep your message before switching. Send it or clear the draft first." );
+                if( !close || !close( false ) || m_padHandoffTurn || m_changedDocument )
+                    throw CAPTURE_REFUSAL( "Keep this PCB open to preserve its edits and Undo history. Save a copy and compare the target there." );
+                return CurrentFabrication( turn, hash, gate ).at( "sheet_draft" ).at( "message" ).get<std::string>();
+            };
+            const auto message = draft();
+            if( !IsPassiveChange( message ) ) throw CAPTURE_REFUSAL( "Review this value directly on the schematic." );
+            wxMessageDialog confirm( this, wxString::FromUTF8( message ) +
+                    wxS( "\n\nClose this unchanged PCB and open a working copy of its saved schematic? "
+                         "You can edit the draft before sending. Neither design will change." ),
+                    wxS( "Review on the schematic" ), wxYES_NO | wxNO_DEFAULT | wxICON_QUESTION );
+            confirm.SetYesNoLabels( wxS( "Switch to schematic" ), wxS( "Stay on PCB" ) );
+            if( confirm.ShowModal() != wxID_YES || !alive || IsBeingDeleted() ) return;
+            if( draft() != message ) throw CAPTURE_REFUSAL( "Check the part again. The target changed." );
+            // The receiving supervisor recovers the value and symbol from its own
+            // checked worker. No command or design authority is in this ticket.
+            const nlohmann::json packet{ { "job", wxFileName( m_job ).GetFullName().ToStdString() },
+                                         { "sha256", hash }, { "history", m_thread->History() } };
+            const wxString marker = m_session + wxS( "/open-part-sheet" );
+            const auto pin = Sha256Hex( packet.dump() );
+            if( packet.at( "history" ).size() > 64 || packet.at( "history" ).dump().size() > 180 * 1024
+                || wxFileExists( marker ) || !WriteHandoff( m_session + wxS( "/part-switch.json" ), packet ) )
+                throw CAPTURE_REFUSAL( "The conversation could not be carried safely. Keep this PCB open." );
+            if( !close( true ) )
+                throw CAPTURE_REFUSAL( "KiCad kept the board open. Finish the current operation before switching." );
+            // Only the native frame may authorize a clean close. A veto leaves no launch marker.
+            if( !Persist( marker, pin ) )
+                wxLogError( wxS( "Could not carry the draft. Open the saved schematic in Copperpath." ) );
+        }
+        catch( const CAPTURE_REFUSAL& error )
+        {
+            if( alive ) ShowEntryNotice( wxString::FromUTF8( error.what() ) );
+        }
+        catch( const std::exception& )
+        {
+            if( alive ) Invalidate( wxS( "This target is out of date. Check the tracks again on the current board." ), false );
+        }
+    }
+
     void ShowTrackReading( const nlohmann::json& result, const wxString& title,
-                           const wxString& note, const wxString& close )
+                           const wxString& note, const wxString& close, bool showingPart = false )
     {
         using VIEW = CONVERSATION_VIEW;
         VIEW::ACTION_MASK actions = VIEW::LOCATE_FINDING | VIEW::DISCARD;
@@ -3637,12 +3718,14 @@ private:
             }
             const auto& part = parts.at( m_findingIndex % parts.size() );
             next = wxString::FromUTF8( part.at( "component" ).at( "reference" ).get<std::string>() );
-            actions |= VIEW::SHOW_MODEL_PART;
+            if( !showingPart || parts.size() > 1 ) actions |= VIEW::SHOW_MODEL_PART;
         }
         const bool canPin = result.value( "can_pin_layout", false ) && !m_gainBasis
                             && m_limitTurn != m_turn && !m_gainReading.is_null();
         if( canPin ) actions |= VIEW::PIN_LAYOUT;
         if( result.value( "can_find_fit", false ) && m_fitReading.Available() ) actions |= VIEW::FIND_FIT;
+        if( m_cleanSwitch && !m_padHandoffTurn && m_partTrialTurn == m_turn && result.contains( "sheet_draft" ) )
+            actions |= VIEW::DRAFT_ON_SHEET;
         // Keep the finding in view while framing a part or the return path.
         const bool table = result.contains( "comparison" );
         m_thread->Reply( m_turn, title, table ? m_trackAnswer : note + m_trackAnswer,
@@ -3650,6 +3733,9 @@ private:
         if( actions & VIEW::FIND_FIT )
             m_thread->SetActionTip( m_turn, VIEW::FIND_FIT,
                     wxS( "Check one target value against the same requirements. No design changes." ) );
+        if( actions & VIEW::DRAFT_ON_SHEET )
+            m_thread->SetActionTip( m_turn, VIEW::DRAFT_ON_SHEET,
+                    wxS( "Switch from an unchanged PCB to review the target in an editable schematic draft." ) );
         if( canPin )
             m_thread->SetActionTip( m_turn, VIEW::PIN_LAYOUT,
                     wxS( "Set this project's local comparison reference. Replaces the earlier pin. No CAD edits." ) );
@@ -3696,7 +3782,7 @@ private:
                                       : m_toleranceTurn == turn
                                       ? wxS( "One option, with the other parts unchanged.\n" )
                                       : wxS( "One part of the failing combination. No edits.\n" ),
-                                      wxS( "Hide" ) );
+                                      wxS( "Hide" ), true );
                     UpdateComposer();
                     return;
                 }
@@ -7789,6 +7875,7 @@ private:
     FOCUS_FINDING       m_focusFinding;
     SELECT_FINDING_REFERENCE m_selectFindingReference;
     SCHEMATIC_PCB_GUIDANCE m_schematicPcbGuidance;
+    std::function<bool( bool )> m_cleanSwitch;
     FIND_GAP_START      m_findGapStart;
     PAD_PROPERTIES      m_padProperties;
     PAD_VALUE           m_padValue;

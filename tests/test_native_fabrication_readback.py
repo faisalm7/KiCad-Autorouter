@@ -169,6 +169,52 @@ class CheckedLimitFollowup(unittest.TestCase):
         self.assertEqual(list(self.current.iterdir()),[self.current/'checked-result.json'])
         return json.loads(result)
 
+    def test_sheet_switch_uses_the_checked_target_and_carries_no_approval(self):
+        from experiments.native_editor_v1 import installed_entry as entry
+        dispatch = self.session/entry.channel.DISPATCHES
+        dispatch.mkdir(mode=0o700)
+        board = self.session/'Stage.kicad_pcb'
+        source = {'Stage.kicad_sch':b'drawing',board.name:self.board}
+        ctx = dict(self.context, document=str(board), saved_sha256=entry.worker.source_pins(source))
+        focus = dict(sheet='Stage.kicad_sch',sheet_sha256=self.digest(b'drawing'),reference='R7')
+        draft = dict(focus=focus,message='Change R7 from 3k3 to 4k7')
+        def checked(job, query, **extra):
+            req = json.dumps(dict(request=self.command, context=dict(ctx,track_effects=query))).encode()
+            (job/'request.json').write_bytes(req)
+            (job/'snapshot.kicad_pcb').write_bytes(self.board)
+            (dispatch/job.name).write_bytes(b'1\n')
+            raw = json.dumps(dict(schema=fabrication.SCHEMA,track_effects='checked',members={},can_save=False,
+                                  request_sha256=self.digest(req),snapshot_sha256=self.digest(self.board),**extra)).encode()
+            (job/'checked-result.json').write_bytes(raw)
+            st=job.stat()
+            return job.name,self.digest(raw),(st.st_dev,st.st_ino)
+        root=checked(self.previous,'Measure')
+        final=checked(self.current,dict(reading=dict(job=root[0],sha256=root[1]),question=dict(test_value='Try')),
+                      sheet_draft=draft, assessment=dict(Fitted=dict(verified=False),Trial=dict(verified=True)),
+                      fitted_parts=[dict(component=dict(reference='R7'))])
+        history=[dict(request='Why?',context='Board',title='Analysis',body='Review',details='Do not apply')]
+        def read(identity=final, files=source, **extra):
+            packet=json.dumps(dict(job=final[0],sha256=final[1],history=history,**extra)).encode()
+            (self.session/'part-switch.json').write_bytes(packet)
+            (self.session/'open-part-sheet').write_text(self.digest(packet))
+            return entry._target_draft(self.session,board,files,identity,root)
+        self.assertEqual(read(),(focus,dict(history=history,requirements={},draft=draft['message'])))
+        for bad in [dict(identity=root),dict(files={**source,board.name:b'other'}),
+                    dict(draft='Apply'),dict(approval=True)]:
+            with self.subTest(bad=bad),self.assertRaises(ValueError):
+                read(**bad)
+        for job in (self.current,self.previous):
+            for name in ('request.json','snapshot.kicad_pcb','checked-result.json'):
+                path=job/name
+                raw=path.read_bytes()
+                path.write_bytes(raw+b' ')
+                with self.subTest(name=name),self.assertRaises(ValueError):
+                    read()
+                path.write_bytes(raw)
+        (self.previous/'cancel').touch()
+        with self.assertRaises(ValueError):
+            read()
+
     def test_local_reference_is_scoped_to_one_sheet_and_one_unchanged_receipt(self):
         with tempfile.TemporaryDirectory() as area:
             root=Path(area).resolve()
