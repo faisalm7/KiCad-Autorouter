@@ -1845,11 +1845,15 @@ public:
                 Retire( wxS( "Stopped" ), wxS( "The check stopped. Your design is unchanged." ), false );
         } );
         Bind( wxEVT_END_PROCESS, &PCB_MOVE_REVIEW::Finished, this );
-        if( m_pcbLabel && wxFileExists( m_session + wxS( "/continued-context.json" ) ) )
+        wxString continuedDigest;
+        if( m_pcbLabel && wxGetEnv( wxS( "COPPERPATH_NATIVE_DRAFT_SHA256" ), &continuedDigest ) )
         {
             try
             {
-                const auto context = nlohmann::json::parse( ReadResult( m_session + wxS( "/continued-context.json" ), 192 * 1024 ) );
+                const auto bytes = ReadResult( m_session + wxS( "/continued-context.json" ), 192 * 1024 );
+                if( !DigestMatches( bytes, continuedDigest.ToStdString() ) )
+                    throw std::runtime_error( "changed board conversation" );
+                const auto context = nlohmann::json::parse( bytes );
                 const auto draft = wxString::FromUTF8( context.at( "draft" ).get<std::string>() );
                 const auto& limits = context.at( "requirements" );
                 if( context.size() != 3 || draft.utf8_str().length() > 8192 || WithheldMessageDraft( draft ).has_value()
@@ -1894,7 +1898,24 @@ public:
         return m_pid || m_planVisible;
     }
 
-    nlohmann::json HandoffContext()
+    // The last explicitly located pin, not any highlighted word or prior
+    // suggestion. Both a conversational follow-up and a board draft require
+    // the same intact evidence and current location.
+    std::string CheckedShownPin()
+    {
+        const auto action = m_peerLocations.size() == 1 ? CONVERSATION_VIEW::LOCATE_PIN
+                                                        : CONVERSATION_VIEW::CHOOSE_PIN;
+        if( !m_shownSheetPin || m_peerReceipts.size() != 1 || m_lastSheet.is_null()
+            || !m_electricalTurn || m_electricalTurn != m_turn || !m_thread->IsLatest( m_turn )
+            || !m_thread->HasAction( m_turn, action ) || m_planVisible )
+            throw std::runtime_error( "missing location" );
+        const auto& [job, digest] = m_peerReceipts.front();
+        const auto result = PinnedPadReceipt( job, digest, 2 * 1024 * 1024 );
+        VerifyPadReports( job / "native", result );
+        return ShownPinContext( result.at( "sheet_review" ), m_peerLocations, *m_shownSheetPin );
+    }
+
+    nlohmann::json HandoffContext( bool pairedEditor = false )
     {
         const wxString draft = m_request->GetValue();
         if( HasPendingWork() || draft.utf8_str().length() > 8192 || WithheldMessageDraft( draft ).has_value() )
@@ -1913,6 +1934,25 @@ public:
         }
         nlohmann::json context{ { "history", m_thread->History() }, { "draft", draft.ToStdString( wxConvUTF8 ) },
                                 { "requirements", std::move( limits ) } };
+        // The caller has checked a clean sheet and the matching saved PCB.
+        // Carry only the editable address. No values, approval or action.
+        if( pairedEditor && draft.empty() && context.at( "requirements" ).empty()
+            && m_shownSheetPin && m_turn == m_electricalTurn && m_thread->IsLatest( m_turn ) )
+        {
+            try
+            {
+                const auto fresh = m_capture( SHEET_CHECK );
+                if( fresh && fresh->refusal.empty() && fresh->schematicInspectionOnly
+                    && ( !m_sheetQuestion.starts_with( "Check sheet selected." ) || fresh->selectedSheetSymbol )
+                    && AssistantIdentity( fresh->revision, "schematic.electrical.inspect", "" ) == m_lastSheet
+                    && !CheckedShownPin().empty() && m_request->GetValue().empty() )
+                    context["draft"] = PadComparisonDraft( "", m_shownSheetPin->reference, m_shownSheetPin->number );
+            }
+            catch( const std::exception& )
+            {
+                throw CAPTURE_REFUSAL( "The pin reading changed. Check the sheet again before taking this pin to the PCB." );
+            }
+        }
         if( context.at( "history" ).size() > 64 || context.at( "history" ).dump().size() > 180 * 1024
             || context.dump().size() > 192 * 1024 )
             throw CAPTURE_REFUSAL( "The conversation exceeds the size this editor can carry to the PCB." );
@@ -5885,10 +5925,15 @@ private:
                 if( id != m_turn || id != m_electricalTurn || m_peerLocations != offered
                     || m_peerReceipts != receipts ) return;
                 m_shownSheetPin = pin;
-                const auto hint = ShownPinContext( review, offered, pin ).empty()
+                const bool named = !ShownPinContext( review, offered, pin ).empty();
+                wxString hint = !named
                         ? wxString( wxS( "Location only. Select a part for a new question." ) )
                         : wxS( "Ask “What drives it?” to check " ) + wxString::FromUTF8( pin.reference + "." + pin.number )
                           + wxS( ". Selection unchanged." );
+                wxString handoff;
+                if( named && m_request->GetValue().empty() && !PadComparisonDraft( "", pin.reference, pin.number ).empty()
+                    && wxGetEnv( wxS( "COPPERPATH_NATIVE_PCB_HANDOFF" ), &handoff ) && handoff == wxS( "available" ) )
+                    hint += wxS( "\nOpen PCB to draft a check of the matching pad. The design stays unchanged." );
                 m_thread->Reply( id, wxS( "Showing " ) + wxString::FromUTF8( pin.reference ) + wxS( " pin " )
                                 + wxString::FromUTF8( pin.number ), hint + wxS( "\n\nEarlier check · " )
                                 + wxString::FromUTF8( review.at( "summary" ).get<std::string>() ),
@@ -6945,15 +6990,7 @@ private:
                 {
                     try
                     {
-                        const auto action = m_peerLocations.size() == 1 ? CONVERSATION_VIEW::LOCATE_PIN
-                                                                       : CONVERSATION_VIEW::CHOOSE_PIN;
-                        if( m_peerReceipts.size() != 1 || !m_thread->HasAction( m_turn, action ) || m_planVisible )
-                            throw std::runtime_error( "missing location" );
-                        const auto& [job, digest] = m_peerReceipts.front();
-                        const auto result = PinnedPadReceipt( job, digest, 2 * 1024 * 1024 );
-                        VerifyPadReports( job / "native", result );
-                        const auto shown = ShownPinContext( result.at( "sheet_review" ), m_peerLocations, *m_shownSheetPin );
-                        followup = SheetReadingFollowup( shown, question );
+                        followup = SheetReadingFollowup( CheckedShownPin(), question );
                     }
                     catch( const std::exception& )
                     {

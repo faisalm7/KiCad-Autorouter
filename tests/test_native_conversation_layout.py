@@ -29,6 +29,22 @@ class EditorLayout(unittest.TestCase):
         path.mkdir(mode=0o700)
         return path
 
+    def test_switch_requires_the_exact_context_even_for_a_valid_alternate_pin(self):
+        context = dict(draft='Compare pad U8.9', history=[], requirements={})
+        raw = json.dumps(context).encode()
+        packet = self.session/'board-context.json'
+        packet.write_bytes(raw)
+        ticket = self.session/'open-saved-pcb'
+        ticket.write_bytes(entry.worker.digest(raw).encode())
+        self.assertEqual(entry._board_conversation(self.session), context)
+        packet.write_bytes(raw.replace(b'U8.9', b'U8.7'))
+        with self.assertRaisesRegex(ValueError, 'conversation changed'):
+            entry._board_conversation(self.session)
+        packet.write_bytes(raw)
+        ticket.write_bytes(b'open saved PCB')
+        with self.assertRaisesRegex(ValueError, 'conversation changed'):
+            entry._board_conversation(self.session)
+
     def closed_profile(self, number, role='pcbnew', exit_code=0, preserved=True):
         session = self.make_session(number)
         config = session/'config/10.0'

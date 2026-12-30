@@ -180,6 +180,48 @@ class ComponentReview(unittest.TestCase):
         with self.assertRaisesRegex(ValueError,'distinct'):
             probe(('x','x'))
 
+    def test_minimum_tolerance_changes_keep_both_parts_of_a_pair_together(self):
+        from fractions import Fraction as F
+        parts = {r:('Device:R','10k 1%',r) for r in ('R4','R19')}
+        pins = {'R4':{'1':('drive',),'2':('mid',)},'R19':{'1':('mid',),'2':('return',)}}
+        roles = {r:{'1':('','passive'),'2':('','passive')} for r in parts}
+        def check(limit, current=None):
+            targets = []
+            groups = review.dc_power(dict(complete_drawing=True,components=parts),parts,pins,roles.get,
+                                     ('R4','1'),('R19','2'),F(1),sense=(('R4','2'),('R19','2'),limit,F(1,1000),2),
+                                     current=current,focus_pins=targets)
+            return str(groups[0]),targets,groups[-1]['rows']
+        two = F(1001,2000)
+        verdict,targets,rows = check(two)
+        self.assertIn('Need two at 0.1% · R19 + R4',verdict)
+        self.assertCountEqual(targets,[('R4','1'),('R19','1')])
+        self.assertEqual(sum('over limit' in row for row in rows),2)
+        self.assertIn('500.5 mV · within limit',rows[-1])
+        self.assertIn('No change of up to two',check(two-F(1,10**12))[0])
+        verdict,_,rows = check(F(503,1000))
+        self.assertIn('One at 0.1% suffices',verdict)
+        self.assertEqual(len(rows),2)
+        self.assertIn('No tighter parts needed',check(F(505,1000))[0])
+        visits = iter([True]*6+[False])
+        with self.assertRaisesRegex(ValueError,'stopped'):
+            check(two,lambda: next(visits))
+        parts['R19'] = ('Device:R','10k 0.05%','R19')
+        verdict,targets,rows = check(two)
+        self.assertEqual(targets,[('R4','1')])
+        self.assertEqual(len(rows),1)
+
+    def test_pair_budget_never_returns_a_partial_ranking(self):
+        from fractions import Fraction as F
+        self.assertTrue(review._pair_budget(7,7))
+        self.assertFalse(review._pair_budget(8,8))
+        attempted = []
+        def over_limit(values):
+            attempted.append(values)
+            return (-2,()),(3,())
+        with self.assertRaisesRegex(ValueError,'Too many paired'):
+            review._sense_trials(dict.fromkeys('abcdefgh',F(1,100)),F(1,1000),2,F(1),over_limit)
+        self.assertEqual(len(attempted),8)
+
     def test_sense_refuses_missing_tolerances_and_uses_exact_limit(self):
         from fractions import Fraction as F
         parts = {r:('Device:R','10k 1%',r) for r in ('R2','R7')}

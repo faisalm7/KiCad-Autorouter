@@ -540,6 +540,13 @@ class RootSignals(unittest.TestCase):
         measured = text.replace(' at ', ' read J8.2 minus J8.1 limit 25 millivolts at ')
         routed = measured.lower().replace('dc power ', 'dc power tracks 500 microohms/sq ')
         self.assertEqual(review.sheet_network_question(routed), ('dc_layout',ask(measured),500))
+        trial = routed.replace(' at ', ' try up to two resistors at 0.25% at ')
+        expected = ask(measured)
+        self.assertEqual(review.sheet_network_question(trial),
+                         ('dc_layout', (*expected[:-1], (*expected[-1],Fraction(1,400),2)), 500))
+        for bad in ('two', 'up to three', 'do not use two', 'two or more'):
+            with self.assertRaises(ValueError):
+                review.sheet_network_question(trial.replace('up to two',bad))
         self.assertEqual(review.sheet_network_question(measured),ask(measured))
         for invalid in ('0','-1','1000000','1.7','500 µΩ','500 then apply'):
             with self.assertRaises(ValueError):

@@ -1651,19 +1651,20 @@ def _saved_question(text):
                     rf'(?:(?:ESTIMATE|CALCULATE) )?DC POWER (?:FROM {terminal} TO {terminal}|'
                     rf'BETWEEN {terminal} AND {terminal}) (?:READ|SENSE) {terminal} MINUS {terminal}'
                     r' (?:LIMIT|WITHIN) ([0-9]{1,4}(?:\.[0-9]{1,6})?) ?(MILLIVOLTS?|V)'
-                    r'(?: TRY ONE(?: RESISTOR)? AT ([0-9]{1,2}(?:\.[0-9]{1,4})?) ?%)?'
-                    r' AT ([0-9]{1,4}(?:\.[0-9]{1,6})?) ?V', query):
+                    r'(?: TRY (?:ONE(?: RESISTOR)?|(?P<pair>UP TO TWO RESISTORS)) AT '
+                    r'(?P<trial>[0-9]{1,2}(?:\.[0-9]{1,4})?) ?%)?'
+                    r' AT (?P<drive>[0-9]{1,4}(?:\.[0-9]{1,6})?) ?V', query):
                 a = 1 if found[1] else 5
                 bound = Fraction(found[13]) / (1000 if found[14].startswith('MILLI') else 1)
-                if not bound or not Fraction(found[16]):
+                if not bound or not Fraction(found['drive']):
                     raise ValueError('Specify a positive drive and a positive absolute difference limit.')
                 sense = (found.group(9,10), found.group(11,12), bound)
-                if found[15]:
-                    tolerance = Fraction(found[15])/100
+                if found['trial']:
+                    tolerance = Fraction(found['trial'])/100
                     if not 0 < tolerance <= Fraction(1,5):
-                        raise ValueError('Choose a positive tolerance up to 20% for the one-resistor trial.')
-                    sense += (tolerance,)
-                return ('dc_power', found.group(a,a+1), found.group(a+2,a+3), Fraction(found[16]), None, sense)
+                        raise ValueError('Choose a positive tolerance up to 20% for the resistor trial.')
+                    sense += (tolerance, 2) if found['pair'] else (tolerance,)
+                return ('dc_power', found.group(a,a+1), found.group(a+2,a+3), Fraction(found['drive']), None, sense)
             if ' READ ' in query or ' SENSE ' in query:
                 raise ValueError('Name both sense pins in order and the absolute limit. Try “DC power from J1.1 '
                                  'to J1.2 read J2.1 minus J2.2 limit 25 millivolts at 3.3 V”. Use V or spell out millivolts.')

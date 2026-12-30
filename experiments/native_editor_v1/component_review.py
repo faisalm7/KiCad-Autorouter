@@ -1922,6 +1922,33 @@ def _sense_window(branches, drive, common, voltage, sense, tolerances, current=N
     return min(rows),max(rows)
 
 
+def _pair_budget(eligible, total):
+    return (eligible * (eligible+1) // 2) * (1 << total) <= 4096
+
+
+def _sense_trials(tolerances, trial, maximum, limit, window):
+    """Complete each cardinality before stopping. A partial layer is not a result."""
+    from itertools import combinations
+    if not isinstance(trial, Fraction) or not 0 < trial <= Fraction(1, 5) or maximum not in (1, 2):
+        raise ValueError('Choose a positive tolerance up to 20% for one or at most two resistors.')
+    eligible = sorted(k for k, marked in tolerances.items() if marked > trial)
+    tested = []
+    for count in range(1, maximum+1):
+        choices = list(combinations(eligible, count))
+        if count == 2 and not _pair_budget(len(eligible), len(tolerances)):
+            raise ValueError('Too many paired tolerance corners for this check. Try one resistor at a time.')
+        passing = []
+        for refs in choices:
+            low, high = window({**tolerances, **dict.fromkeys(refs, trial)})
+            peak = max(abs(low[0]), abs(high[0]))
+            tested.append((peak, refs))
+            if peak <= limit:
+                passing.append(refs)
+        if passing:
+            return tested, passing
+    return tested, []
+
+
 def dc_power(index, parts, pins, roles, positive, negative, voltage, external=None, sense=None, *,
              current=None, focus_pins=None, copper=None):
     """An explicit ideal two-terminal DC test, independent of component power ratings."""
@@ -2017,6 +2044,8 @@ def dc_power(index, parts, pins, roles, positive, negative, voltage, external=No
               dict(title='Dissipation per resistor', note='Nominal values. Current and power balance checked.', joined=False,
                    rows=[*rows, 'Check rated power, tolerances and thermal derating separately. No operating limit verified.'])]
     if sense is not None:
+        if len(sense) not in (3, 4, 5) or (len(sense) == 5 and sense[4] != 2):
+            raise ValueError('Specify a limit and optionally one or at most two resistors.')
         plus, minus, limit = sense[:3]
         if not isinstance(limit, Fraction) or limit <= 0:
             raise ValueError('Give a positive absolute voltage limit.')
@@ -2045,18 +2074,20 @@ def dc_power(index, parts, pins, roles, positive, negative, voltage, external=No
         verdict = ('Within the limit' if passes else
                    'Nominal fits, tolerance range exceeds the limit' if abs(nominal) <= limit else
                    'Nominal exceeds the limit')
-        # Keep nominal power and dissipation in findings. A trial compares
-        # independent single changes, never a simultaneous replacement.
+        # Keep nominal power and dissipation in findings. Make it clear which
+        # verdict belongs to the drawing even during a hypothetical trial.
+        small = 0 < abs(nominal) < Fraction(1,1000)
+        nominal_label = f'{float(nominal*10**6):.5g} µV' if small else f'{float(nominal*1000):.5g} mV'
         summary = [
-            f'{verdict}.',
-            f'{".".join(plus)} minus {".".join(minus)} · nominal {float(nominal*1000):.5g} mV',
+            f'Current parts · {verdict}.',
+            f'{".".join(plus)} minus {".".join(minus)} · nominal {nominal_label}',
             f'{edge(lo[0],floor)} to {edge(hi[0],ceil)} mV · limit ±{float(limit*1000):.10g} mV',
             summary[0],
             'Ideal source, open probe and independent marked tolerances.']
         targets = [plus, minus]
         if read_voltage is not None:
             offset = float((nominal-ideal[0])*1_000_000)
-            summary[0] = 'PCB estimate · ' + summary[0]
+            summary[0] = f'Current parts on PCB · {verdict}.'
             summary.insert(3, f'Ideal · {edge(ideal[1],floor)} to {edge(ideal[2],ceil)} mV')
             summary.insert(4, f'Nominal shift {offset:+.4g} µV at {rho} µΩ/sq')
             summary[-1] = 'Centreline model only. Check actual copper and contacts.'
@@ -2078,23 +2109,41 @@ def dc_power(index, parts, pins, roles, positive, negative, voltage, external=No
                                  ('Includes drawn resistors. No probe load, drift, input offset'
                                   + (' or PCB losses. ' if read_voltage is None else '. Includes modeled strip losses. ')) +
                                  'Power values are nominal. Limits compared before rounding.']))
-        if len(sense) == 4:
+        if len(sense) >= 4:
             trial = sense[3]
-            if not isinstance(trial, Fraction) or not 0 < trial <= Fraction(1,5):
-                raise ValueError('Choose a positive tolerance up to 20% for the one-resistor trial.')
-            trials = []
-            for ref in sorted(tolerances):
-                if trial >= tolerances[ref]:
-                    continue
-                lower, upper = _sense_window(branches,drive,common,voltage,nodes,
-                                             {**tolerances,ref:trial},current,read_voltage=read_voltage)
-                peak = max(abs(lower[0]),abs(upper[0]))
-                trials.append((peak,ref))
+            pairs = len(sense) == 5
+            def window(values):
+                return _sense_window(branches,drive,common,voltage,nodes,values,current,read_voltage=read_voltage)
+            tested, passing = _sense_trials(tolerances, trial, 2 if pairs else 1, limit, window)
             label = f'{float(trial*100):.7g}%'
-            if not trials:
+            if not tested:
                 summary.insert(4,f'No marked tolerance is looser than {label}. Nothing to tighten.')
+            elif pairs:
+                def names(refs):
+                    return ' + '.join(refs)
+                if passes:
+                    outcome = 'No tighter parts needed for this modeled limit.'
+                elif passing:
+                    targets = [(ref,'1') for ref in sorted({r for group in passing for r in group})]
+                    count = len(passing[0])
+                    if count == 1:
+                        outcome = f'One at {label} suffices · ' + ', '.join(names(group) for group in passing)
+                    else:
+                        choices = ' or '.join(names(group) for group in passing[:2])
+                        outcome = f'Need two at {label} · {choices}'
+                        if len(passing) > 2:
+                            outcome += f'\n{len(passing)} pairs fit. See all in findings.'
+                else:
+                    outcome = f'No change of up to two resistors to {label} meets the limit.'
+                summary.insert(3, outcome)
+                groups.append(dict(title=f'Tighten up to two resistors to {label}', joined=False,
+                                   note='Each row is a separate alternative. A plus sign requires both parts. '
+                                        'Nominal values stay fixed. No parts or specifications changed.',
+                                   rows=[f'{names(refs)} · maximum magnitude ≤ {edge(peak,ceil)} mV · '
+                                         + ('within limit' if peak<=limit else 'over limit')
+                                         for peak, refs in tested]))
             else:
-                trials.sort()
+                trials = sorted((peak, refs[0]) for peak, refs in tested)
                 best = trials[0][0]
                 options = [ref for peak,ref in trials if peak == best]
                 if read_voltage is not None:
@@ -2105,13 +2154,17 @@ def dc_power(index, parts, pins, roles, positive, negative, voltage, external=No
                 # the symbol and drawn pin by the sheet reader before offering it.
                 if options:
                     targets = [(ref, '1') for ref in options]
-                if read_voltage is not None:
+                if passes:
+                    summary.insert(3, 'No tighter parts needed for this modeled limit. See individual trials in findings.')
+                elif read_voltage is not None:
                     summary.insert(3, (f'{label} on any one fits the model · '+', '.join(options)) if options else
                                    f'No single change to {label} meets this modeled limit.')
                 else:
                     refs = options[0] if len(options) == 1 else 'one of ' + ', '.join(options)
                     outcome = 'within limit' if best <= limit else 'still outside limit'
                     summary.insert(3, f'Try {label} on {refs}\nWorst magnitude ≤ {edge(best,ceil)} mV · {outcome}.')
+                if best > limit and len(trials) > 1 and _pair_budget(len(trials), len(tolerances)):
+                    summary.insert(4, f'Ask “Try up to two resistors at {label}”.')
                 groups.append(dict(title=f'Tighten one resistor to {label}', joined=False,
                                    note='Same nominal resistances. No part change or sourcing decision.',
                                    rows=[f'{ref} · {parts[ref][1]} · maximum magnitude ≤ {edge(peak,ceil)} mV · '

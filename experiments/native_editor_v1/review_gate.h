@@ -702,7 +702,7 @@ inline bool IsDifferenceCheck( const std::string& checked )
 // question. Recompute from the editor capture, never from reply text.
 struct DIFFERENCE_CHANGE
 {
-    enum FIELD { TRIAL, LIMIT, TRACKS } field;
+    enum FIELD { TRIAL, LIMIT, TRACKS, UP_TO_TWO } field;
     std::string value;
 };
 
@@ -711,6 +711,8 @@ inline std::optional<DIFFERENCE_CHANGE> DifferenceChange( const std::string& req
     const auto words = DifferenceWords( request );
     static const std::regex trial(
             R"((?:try one resistor at |(?:what if i )?tighten one resistor to )([0-9]{1,2}(?:[.][0-9]{1,4})?) ?%)" );
+    static const std::regex pair(
+            R"((?:try up to |can (?:we|i) meet (?:it|the limit) with (?:at most |up to ))(?:two|2) resistors at ([0-9]{1,2}(?:[.][0-9]{1,4})?) ?%)" );
     static const std::regex limit(
             R"((?:set (?:the )?difference limit to |(?:can it stay |keep it )within )([0-9]{1,4}(?:[.][0-9]{1,6})?) ?(millivolts?|v))" );
     static const std::regex tracks(
@@ -719,6 +721,7 @@ inline std::optional<DIFFERENCE_CHANGE> DifferenceChange( const std::string& req
     if( std::regex_match( words, match, tracks ) )
         return DIFFERENCE_CHANGE{ DIFFERENCE_CHANGE::TRACKS, match.str( 1 ) };
     if( std::regex_match( words, match, trial ) ) return DIFFERENCE_CHANGE{ DIFFERENCE_CHANGE::TRIAL, match.str( 1 ) + "%" };
+    if( std::regex_match( words, match, pair ) ) return DIFFERENCE_CHANGE{ DIFFERENCE_CHANGE::UP_TO_TWO, match.str( 1 ) + "%" };
     if( std::regex_match( words, match, limit ) )
         return DIFFERENCE_CHANGE{ DIFFERENCE_CHANGE::LIMIT, match.str( 1 ) + " " + match.str( 2 ) };
     return std::nullopt;
@@ -728,7 +731,7 @@ inline std::string RevisedDifference( const std::string& checked, const DIFFEREN
 {
     if( !IsDifferenceCheck( checked ) ) return {};
     static const std::regex end(
-            R"( (?:limit|within) ([0-9]{1,4}(?:[.][0-9]{1,6})? ?(?:millivolts?|v))( try one(?: resistor)? at [0-9]{1,2}(?:[.][0-9]{1,4})? ?%)?( at [0-9]{1,4}(?:[.][0-9]{1,6})? ?[Vv])$)" );
+            R"( (?:limit|within) ([0-9]{1,4}(?:[.][0-9]{1,6})? ?(?:millivolts?|v))( try (?:one(?: resistor)?|up to two resistors) at [0-9]{1,2}(?:[.][0-9]{1,4})? ?%)?( at [0-9]{1,4}(?:[.][0-9]{1,6})? ?[Vv])$)" );
     std::smatch parts;
     if( !std::regex_search( checked, parts, end ) ) return {};
     if( revision.field == DIFFERENCE_CHANGE::TRACKS )
@@ -737,11 +740,13 @@ inline std::string RevisedDifference( const std::string& checked, const DIFFEREN
         const auto command = "dc power tracks " + revision.value + " microohms/sq ";
         return std::regex_replace( checked, prefix, command, std::regex_constants::format_first_only );
     }
-    const bool trial = revision.field == DIFFERENCE_CHANGE::TRIAL;
+    const bool pairs = revision.field == DIFFERENCE_CHANGE::UP_TO_TWO;
+    const bool trial = pairs || revision.field == DIFFERENCE_CHANGE::TRIAL;
     const auto offset = std::string_view( SHEET_CHECK ).size() + 1;
     return checked.substr( offset, parts.position() - offset ) + " limit "
          + ( trial ? parts.str( 1 ) : revision.value )
-         + ( trial ? " try one resistor at " + revision.value : parts.str( 2 ) ) + parts.str( 3 );
+         + ( pairs ? " try up to two resistors at " + revision.value
+                   : trial ? " try one resistor at " + revision.value : parts.str( 2 ) ) + parts.str( 3 );
 }
 
 inline std::string SheetNetworkQuery( const std::string& request )
@@ -1803,9 +1808,10 @@ inline std::optional<std::string> AddressedComparison( const std::string& reques
     return SheetTerminal( std::string_view( phrase ).substr( prefix.size() ), false, false );
 }
 
-inline std::string PadComparisonDraft( const std::string& draft, const std::string& reference )
+inline std::string PadComparisonDraft( const std::string& draft, const std::string& reference,
+                                      const std::string& number = "1" )
 {
-    const auto address = reference + ".1";
+    const auto address = reference + "." + number;
     const auto message = "Compare pad " + address;
     return draft.empty() && AddressedComparison( message ) == address ? message : draft;
 }

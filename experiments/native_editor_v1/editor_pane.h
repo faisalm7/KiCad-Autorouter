@@ -356,11 +356,15 @@ public:
                 wxString session;
                 auto* frame = dynamic_cast<EDA_BASE_FRAME*>( GetParent() );
                 wxString problem = PcbSwitchIssue( handoff, frame, session );
+                std::string reviewed;
                 if( problem.empty() )
                 {
                     try
                     {
-                        if( !PCB_MOVE_REVIEW::WriteHandoff( session + wxS( "/board-context.json" ), m_move->HandoffContext() ) )
+                        const auto context = m_move->HandoffContext( handoff == wxS( "available" ) );
+                        reviewed = Sha256Hex( context.dump() );
+                        if( reviewed.size() != 64
+                            || !PCB_MOVE_REVIEW::WriteHandoff( session + wxS( "/board-context.json" ), context ) )
                             problem = wxS( "The checked project context could not be saved for the PCB editor." );
                     }
                     catch( const std::exception& reason ) { problem = wxString::FromUTF8( reason.what() ); }
@@ -375,7 +379,8 @@ public:
                 if( frame->Close() )
                 {
                     wxFile file( ticket, wxFile::write_excl );
-                    if( !file.IsOpened() || !file.Write( wxS( "open saved PCB" ) ) || !file.Close() )
+                    if( !file.IsOpened() || file.Write( reviewed.data(), reviewed.size() ) != reviewed.size()
+                        || !file.Close() )
                         wxLogError( wxS( "Could not switch editors. Open the saved PCB in Copperpath." ) );
                 }
             } );

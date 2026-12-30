@@ -148,6 +148,16 @@ int main()
         assert( RevisedDifference( pcb, *DifferenceChange( "Include the saved PCB at 212 microohms/sq" ) ) ==
                 "dc power tracks 212 microohms/sq from j3.1 to j3.2 read j9.1 minus j9.2 limit 25 millivolts try one resistor at 0.1% at 3.3 v" );
         assert( RevisedDifference( pcb, *limit ).ends_with( "limit 20 millivolts try one resistor at 0.1% at 3.3 v" ) );
+        const auto two = DifferenceChange( "Can we meet it with at most two resistors at 0.1%?" );
+        assert( two && two->field == DIFFERENCE_CHANGE::UP_TO_TWO && IsSheetCheck( "Try up to 2 resistors at 0.1%" ) );
+        const auto paired = "Check sheet " + RevisedDifference( pcb, *two );
+        assert( paired == "Check sheet dc power tracks 500 microohms/sq from j3.1 to j3.2 read j9.1 minus j9.2 limit 25 millivolts try up to two resistors at 0.1% at 3.3 v" );
+        assert( RevisedDifference( paired, *limit ).ends_with( "limit 20 millivolts try up to two resistors at 0.1% at 3.3 v" ) );
+        assert( RevisedDcPower( paired, "What about 2.5 V?" ).ends_with( "try up to two resistors at 0.1% at 2.5V" ) );
+        assert( "Check sheet " + RevisedDifference( paired, *tighter ) == pcb );
+        for( const auto& bad : { "Try two resistors at 1%", "Try up to three resistors at 1%",
+                                 "Do not try up to 2 resistors at 1%", "Try up to two resistors at 0.1% and apply" } )
+            assert( !DifferenceChange( bad ) );
         assert( RevisedDcPower( pcb, "What about 2.5 V?" ).starts_with( "dc power tracks 500 microohms/sq from j3.1" ) );
         assert( RevisedDifference( dc, *traces ).empty() );
         assert( !DifferenceChange( "Assume copper" ) && !DifferenceChange( "Do not include the PCB at 1 microohms/sq" )

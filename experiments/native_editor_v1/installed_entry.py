@@ -431,6 +431,14 @@ def pcb_handoff(sheet, source, work):
     return 'available'
 
 
+def _board_conversation(session):
+    """Consume exactly the conversation the clean schematic editor closed with."""
+    raw = provenance.read_bytes(session/'board-context.json', 192*1024)
+    if provenance.read_bytes(session/'open-saved-pcb', 64) != worker.digest(raw).encode('ascii'):
+        raise ValueError('The conversation changed before the PCB opened. Reopen the saved project and check the pin again.')
+    return json.loads(raw, object_pairs_hook=provenance._strict_object)
+
+
 def open_reviewed_board(sheet, source, context, *, reviewed_gain=None):
     """Open the board or stage a first, empty PCB privately beside exact project files."""
     sheet=provenance.canonical(sheet)
@@ -1293,7 +1301,11 @@ def start(selection=None, *, snapshot=False, blank=False, controlled_replies=Non
                 handoff = pcb_handoff(original, source, session/'handoff-netlist')
         if role=='pcbnew' and not net_reader:
             if continued is not None:
-                write_record(session/'continued-context.json',transfer.checked_context(continued))
+                encoded = json.dumps(transfer.checked_context(continued), ensure_ascii=False, allow_nan=False).encode()
+                if len(encoded) > 192*1024:
+                    raise ValueError('The verified conversation exceeds the PCB editor limit.')
+                fresh(session/'continued-context.json', encoded)
+                draft_sha = worker.digest(encoded)
             if origin is not None:
                 write_record(session/'footprint-origin.json',origin)
                 if not transfer.origin_current(session):
@@ -1379,6 +1391,8 @@ def start(selection=None, *, snapshot=False, blank=False, controlled_replies=Non
                   and controlled_replies is None and not trial_readback and not _reviewed_gain
                   and original.with_suffix('.kicad_sch').name in source)
     if role=='pcbnew':
+        if continued is not None and not net_reader:
+            env['COPPERPATH_NATIVE_DRAFT_SHA256'] = draft_sha
         if can_switch:
             env['COPPERPATH_NATIVE_PART_SWITCH'] = '1'
         if saved_copy_enabled:
@@ -1585,13 +1599,12 @@ def start(selection=None, *, snapshot=False, blank=False, controlled_replies=Non
         return start(original.with_suffix('.kicad_sch'), expected_source=source, _part_draft=draft)
     ticket = session/'open-saved-pcb'
     if os.path.lexists(ticket):
-        if (handoff not in ('available','prepare','repair','extend') or not preserved or provenance.read_bytes(ticket, 32) != b'open saved PCB'
+        if (handoff not in ('available','prepare','repair','extend') or not preserved
                 or provenance.read_bytes(document, worker.MAX_INPUT) != source[document.name]):
             raise ValueError('The reviewed sheet or saved project changed. Reopen the intended saved project in Copperpath.')
         # No path, credentials or engineering approval travels from the editor. The
         # normal PCB entry has its own locks, resource check, checker and session.
-        data=json.loads(provenance.read_bytes(session/'board-context.json',192*1024),object_pairs_hook=provenance._strict_object)
-        open_reviewed_board(original,source,data)
+        open_reviewed_board(original,source,_board_conversation(session))
 
 
 def print_sheet_map(project, trace=None, *, estimate=False, voltage=False, sensing=False, part=False):

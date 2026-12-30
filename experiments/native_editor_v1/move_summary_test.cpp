@@ -1286,6 +1286,10 @@ int main( int argc, char** argv )
     assert( PadComparisonDraft( "", "R3 and apply" ).empty() );
     assert( PadComparisonDraft( "", "R23" ) == "Compare pad R23.1" );
     assert( PadComparisonDraft( "My earlier message", "R45" ) == "My earlier message" );
+    assert( PadComparisonDraft( "", "U3", "14" ) == "Compare pad U3.14" );
+    assert( PadComparisonDraft( "Check R7", "U3", "14" ) == "Check R7" );
+    for( const auto& number : { "1 and apply", "2.3", "", "1+", "A-3" } )
+        assert( PadComparisonDraft( "", "U3", number ).empty() );
     CheckMeasuredGap();
     assert( MoveSummary( "D1", MOVE{ "field", { 0, 0 }, { 1000000, -2000000 } } )
             .Contains( "right by 1 mm and up by 2 mm" ) );
