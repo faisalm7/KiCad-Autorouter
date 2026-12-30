@@ -1718,9 +1718,29 @@ inline bool IsPcbNetInspectionRequest( const std::string& request )
 
 enum class PAD_COMPARISON_REQUEST { OTHER, COMPARE, SEPARATE };
 
+// Explicit local inspection only. Recognize the prefix even on a malformed
+// address so a compound instruction cannot leak into a different operation.
+inline std::optional<std::string> AddressedComparison( const std::string& request )
+{
+    const auto phrase = LocalRequestPhrase( request );
+    constexpr std::string_view prefix = "compare pad ";
+    if( phrase == "compare pad" ) return std::string{};
+    if( !phrase.starts_with( prefix ) ) return std::nullopt;
+    return SheetTerminal( std::string_view( phrase ).substr( prefix.size() ), false, false );
+}
+
+inline std::string PadComparisonDraft( const std::string& draft, const std::string& reference )
+{
+    const auto address = reference + ".1";
+    const auto message = "Compare pad " + address;
+    return draft.empty() && AddressedComparison( message ) == address ? message : draft;
+}
+
 inline PAD_COMPARISON_REQUEST PadComparisonRequest( const std::string& request )
 {
     if( request.size() > 2048 ) return PAD_COMPARISON_REQUEST::OTHER;
+    if( const auto pad = AddressedComparison( request ) )
+        return pad->empty() ? PAD_COMPARISON_REQUEST::SEPARATE : PAD_COMPARISON_REQUEST::COMPARE;
     const auto phrase = LocalRequestPhrase( request );
     for( std::string_view question : { "compare the selected pad with the saved schematic",
                                       "compare the selected pad with the schematic",

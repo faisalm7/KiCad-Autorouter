@@ -1864,6 +1864,9 @@ public:
                 if( limits.empty() && m_findPad && m_routeApply && !m_netReader && !m_projectFootprints
                     && SnapshotPadRequest( draft.ToStdString( wxConvUTF8 ) ) )
                     notice = wxS( "Send to locate the pad. Choose Compare pin to check its value against the saved schematic." );
+                if( limits.empty() && m_findPad && m_routeApply && !m_netReader && !m_projectFootprints
+                    && !AddressedComparison( draft.ToStdString( wxConvUTF8 ) ).value_or( "" ).empty() )
+                    notice = wxS( "Send to locate the pad and compare with the saved schematic. This won’t change the PCB." );
                 if( !limits.empty() )
                 {
                     const auto inputs = CheckedIndicatorInputs( limits );
@@ -3454,7 +3457,8 @@ private:
                                                  wxString::FromUTF8( shortLocation.string() ) );
             if( applied.appliedValue && applied.appliedValue->PairedSupply() )
                 m_appliedMessage += wxString::FromUTF8( "\nThe PCB still shows " + applied.appliedValue->reference
-                    + " at " + applied.appliedValue->previous + ". Continue to PCB and select one of its pads to review the value before making files." );
+                    + " at " + applied.appliedValue->previous + ". Continue to PCB and send “Compare pad "
+                    + applied.appliedValue->reference + ".1” to review it before making files." );
             else if( applied.appliedValue && !applied.appliedValue->pairedBoardHash.empty() )
                 m_appliedMessage += wxS( "\nThe new schematic and original PCB are in this copy. Continue to PCB and compare pad 1 of " )
                                     + wxString::FromUTF8( applied.appliedValue->reference ) + wxS( "." );
@@ -3508,8 +3512,11 @@ private:
                     throw CAPTURE_REFUSAL( "A saved design file differs from the verified output. Save a fresh project copy." );
                 files[name] = expected;
             }
-            // A supply revision carries only the saved file pins and conversation.
-            // Never turn it into a gain brief or authority to change the board.
+            // A suggested message, never an approval or an executable handoff.
+            if( m_beforeApply->appliedValue && m_beforeApply->appliedValue->PairedSupply()
+                && m_beforeApply->CanCopySheet( m_afterApply ) )
+                context["draft"] = PadComparisonDraft( context.at( "draft" ).get<std::string>(),
+                                                       m_beforeApply->appliedValue->reference );
             if( m_beforeApply->appliedValue && !m_beforeApply->appliedValue->PairedSupply()
                 && m_beforeApply->CanCopySheet( m_afterApply ) )
             {
@@ -4451,6 +4458,28 @@ private:
             else
                 Begin( {}, nullptr, {}, PCB_FABRICATION, nullptr, false, true, {}, gainReply );
             return;
+        }
+        if( !IsSchematic() )
+        {
+            if( const auto pad = AddressedComparison( request ) )
+            {
+                std::string id;
+                const auto dot = pad->find( '.' );
+                if( dot == pad->npos || request.size() > 2048 )
+                    ShowEntryNotice( wxS( "Name one pad, for example “Compare pad R4.1”. Request any edit separately." ) );
+                else if( !m_findPad || !m_routeApply || m_netReader || m_projectFootprints || m_projectSymbols )
+                    ShowEntryNotice( wxS( "Open a linked board with standard libraries to compare a pad by name." ) );
+                else if( m_planVisible )
+                    ShowEntryNotice( wxS( "Finish or cancel this review before comparing another pad." ) );
+                else if( const auto error = m_findPad( wxString::FromUTF8( pad->substr( 0, dot ) ),
+                                                       wxString::FromUTF8( pad->substr( dot + 1 ) ), {}, id ); !error.empty() )
+                    ShowEntryNotice( error );
+                else if( !m_hasRouteSelection || !CanonicalPcbId( id ) )
+                    ShowEntryNotice( wxS( "Choose a numbered pad on a named net, then select Compare pin." ) );
+                else
+                    StartAssistant( true, nullptr, text, true, id );
+                return;
+            }
         }
         const auto lookup = IsSchematic() ? PAD_QUESTION{} : AddressedPadQuestion( request );
         const auto& question = lookup.terminal;
@@ -6741,6 +6770,12 @@ private:
         else if( m_phase == "inspect" && !IsSchematic() && !message.starts_with( "Check pull-ups R" ) )
         {
             auto question = m_netReader ? SnapshotQuestion( message ) : std::string{};
+            if( const auto pad = AddressedComparison( message ) )
+            {
+                if( m_netReader || pad->empty() || !captured.selectedPad
+                    || *pad != captured.selectedPad->reference + "." + captured.selectedPad->number )
+                    throw CAPTURE_REFUSAL( "The selected pad changed. Send the comparison again." );
+            }
             const auto lookup = AddressedPadQuestion( message );
             const auto& target = lookup.terminal;
             if( !target.empty() )

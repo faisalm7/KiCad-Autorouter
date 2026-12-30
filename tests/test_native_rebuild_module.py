@@ -5,6 +5,7 @@ import os
 from pathlib import Path
 import shlex
 import subprocess
+import sys
 import tempfile
 import unittest
 from unittest.mock import patch
@@ -13,6 +14,61 @@ from experiments.native_editor_v1 import rebuild_module as rebuild
 
 
 class NativeDependencies(unittest.TestCase):
+    @unittest.skipUnless(sys.platform == 'darwin', 'macOS scratch metadata')
+    def test_compact_only_new_closed_verified_development_preamble(self):
+        from scripts import verification_scratch
+        raw = b'compiler input' * 8000
+        for fault in ('', 'changed', 'other owner', 'busy', 'late reader', 'torn', 'alias', 'data', 'capacity'):
+            with self.subTest(fault=fault), tempfile.TemporaryDirectory() as td:
+                root = Path(td).resolve()
+                out = root/'.runs'/'test'
+                out.mkdir(mode=0o700, parents=True)
+                header = out/'frame.pch'
+                with os.fdopen(os.open(header, os.O_CREAT | os.O_EXCL | os.O_WRONLY, 0o600), 'wb') as handle:
+                    handle.write(raw)
+                with self.assertRaises(ValueError):
+                    rebuild._fresh_frame(header, header.stat().st_birthtime)
+                digest, _ = rebuild._fresh_frame(header, header.stat().st_birthtime - 1)
+                self.assertEqual(digest, hashlib.sha256(raw).hexdigest())
+                if fault == 'alias':
+                    os.link(header, out/'alias')
+                if fault == 'data':
+                    subprocess.run(['/usr/bin/xattr', '-w', 'org.copperpath.test', 'preserve me', header], check=True)
+                owner = (os.getpid() + int(fault == 'other owner'),
+                         (out.stat().st_dev, out.stat().st_ino), header.lstat())
+                result = dict(frame_header_sha256=hashlib.sha256(raw).hexdigest())
+                rebuild.write(out/'result.json', result)
+                if fault == 'changed':
+                    header.write_bytes(b'later work')
+
+                queries = []
+
+                def inspect(path):
+                    self.assertEqual(path, header)
+                    queries.append(path)
+                    if fault == 'torn':
+                        (out/'frame.pch.gz').write_bytes(b'corrupt')
+                    return [123] if fault == 'busy' or (fault == 'late reader' and len(queries) > 1) else []
+
+                with (patch.object(rebuild, 'ROOT', root),
+                      patch.object(verification_scratch, 'active_users', side_effect=inspect),
+                      patch.object(rebuild.runner, '_workdir_bytes',
+                                   return_value=rebuild.PEAK if fault == 'capacity' else len(raw))):
+                    if fault in ('', 'capacity'):
+                        rebuild._compact_fresh_frame(out, owner, result)
+                    else:
+                        with self.assertRaises(ValueError):
+                            rebuild._compact_fresh_frame(out, owner, result)
+                if fault:
+                    self.assertEqual(header.read_bytes(), b'later work' if fault == 'changed' else raw)
+                else:
+                    self.assertFalse(header.exists())
+                    self.assertEqual(rebuild.verified_frame_hash(out), result['frame_header_sha256'])
+                    self.assertEqual(json.loads((out/'frame-storage.json').read_bytes())['bytes'], len(raw))
+                    (out/'frame.pch.gz').write_bytes(b'torn')
+                    with self.assertRaises(ValueError):
+                        rebuild.verified_frame_hash(out)
+
     def test_compiler_rechecks_remaining_directory_cap_and_volume_reserve(self):
         with tempfile.TemporaryDirectory() as t:
             out = Path(t).resolve()

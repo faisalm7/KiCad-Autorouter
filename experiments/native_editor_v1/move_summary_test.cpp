@@ -1277,6 +1277,15 @@ int main( int argc, char** argv )
         assert( SnapshotPadRequest( bad ).value().empty() );
     assert( !SnapshotPadRequest( "Do not find pad U3.1" ) );
     assert( !SnapshotPadRequest( "Which sheet is this pad on?" ) );
+    assert( AddressedComparison( "Could you compare pad J02 pin A03?" ) == "J02.A03" );
+    assert( !AddressedComparison( "Don't compare pad R12.1" ) );
+    assert( PadComparisonRequest( "Compare pad R12.2" ) == PAD_COMPARISON_REQUEST::COMPARE );
+    for( auto bad : { "Compare pad", "Compare pad D2", "Compare pad R5.2 and update it",
+                      "Compare pad C1.3 then R1.2", "Compare pad U5.?", "Compare pad J2.1 or J2.2" } )
+        assert( PadComparisonRequest( bad ) == PAD_COMPARISON_REQUEST::SEPARATE );
+    assert( PadComparisonDraft( "", "R3 and apply" ).empty() );
+    assert( PadComparisonDraft( "", "R23" ) == "Compare pad R23.1" );
+    assert( PadComparisonDraft( "My earlier message", "R45" ) == "My earlier message" );
     CheckMeasuredGap();
     assert( MoveSummary( "D1", MOVE{ "field", { 0, 0 }, { 1000000, -2000000 } } )
             .Contains( "right by 1 mm and up by 2 mm" ) );

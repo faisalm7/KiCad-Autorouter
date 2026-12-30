@@ -1,7 +1,9 @@
 """Rebuild one native editor module in fresh output from the provisioned KiCad 10.0.8 CMake tree."""
 import argparse
 from functools import lru_cache
+import gzip
 import hashlib
+import io
 import json
 import os
 from pathlib import Path
@@ -10,6 +12,7 @@ import shlex
 import shutil
 import subprocess
 import sys
+import time
 
 from autorouter import provenance, runner
 from . import resources
@@ -388,7 +391,107 @@ def pcb_frame_header(emit, use, out, expected):
     return emit[:-1]+[str(header)], use, stamp, verify
 
 
-def rebuild(role, out, *, plan_only=False, refresh_sdk=False, development=False):
+def verified_frame_hash(out):
+    """Check either generation of the build proof. Never use a compact PCH to compile."""
+    header = out/'frame.pch'
+    if os.path.lexists(header):
+        return provenance.file_digest(header, PEAK)[0]
+    return _compressed_frame_hash(out)
+
+
+def _compressed_frame_hash(out):
+    proof = json.loads(provenance.read_bytes(out/'frame-storage.json', 16384))
+    packed = provenance.read_bytes(out/'frame.pch.gz', PEAK)
+    if hashlib.sha256(packed).hexdigest() != proof['gzip_sha256']:
+        raise ValueError('Stored preamble changed.')
+    with gzip.GzipFile(fileobj=io.BytesIO(packed), mode='rb') as stream:
+        value = hashlib.sha256()
+        size = 0
+        for chunk in iter(lambda: stream.read(1024**2), b''):
+            size += len(chunk)
+            if size > PEAK:
+                raise ValueError('Stored preamble exceeds build limit.')
+            value.update(chunk)
+    if size != proof['bytes'] or value.hexdigest() != proof['sha256']:
+        raise ValueError('Stored preamble differs from the verified compiler input.')
+    return value.hexdigest()
+
+
+def _fresh_frame(header, started):
+    with provenance._regular(header, PEAK) as (stream, size):
+        identity = os.fstat(stream.fileno())
+        if identity.st_birthtime <= started or identity.st_birthtime > time.time():
+            raise ValueError('The compiler header predates its creating step.')
+        digest = hashlib.sha256()
+        for data in iter(lambda: stream.read(1024**2), b''):
+            digest.update(data)
+        if stream.tell() != size:
+            raise ValueError('Incomplete compiler header.')
+    return digest.hexdigest(), identity
+
+
+def _compact_fresh_frame(out, owner, result):
+    """Only the creating build can retire its one compiler scratch file, after link."""
+    from scripts import retirement_metadata as meta, verification_scratch as scratch
+    header = out/'frame.pch'
+    pid, parent, identity = owner
+    if (pid != os.getpid() or not out.is_relative_to(ROOT/'.runs') or out.is_relative_to(BUILD)
+            or out.stat().st_mode & 0o077 or out.stat().st_uid != os.getuid()
+            or (out.stat().st_dev, out.stat().st_ino) != parent
+            or identity.st_nlink != 1 or identity.st_uid != os.getuid()
+            or identity.st_flags or identity.st_mode & 0o077):
+        raise ValueError('Compiler scratch ownership changed.')
+    with meta._directory(out) as fd:
+        def unchanged():
+            if (os.fstat(fd).st_dev, os.fstat(fd).st_ino) != parent or not os.path.samestat(out.stat(), os.fstat(fd)):
+                raise ValueError('Build directory changed.')
+            with meta._member(fd, header.name, 'file', header) as file:
+                info = meta._metadata(file, header)
+            if (info['identity'] != meta._identity(identity) or info['acl'] is not None
+                    or set(info['xattrs_base64']) - {meta.PROVENANCE}
+                    or not os.access(out, os.W_OK | os.X_OK)
+                    or json.loads(provenance.read_bytes(out/'result.json')) != result
+                    or provenance.file_digest(header, PEAK) != (result['frame_header_sha256'], identity.st_size)):
+                raise ValueError('Retain changed or protected compiler input.')
+            return info
+
+        info = unchanged()
+        with provenance._regular(header, PEAK) as (source, _):
+            buffer = io.BytesIO()
+            with gzip.GzipFile(fileobj=buffer, mode='wb', compresslevel=4, mtime=0) as dest:
+                shutil.copyfileobj(source, dest, 1024**2)
+            packed = buffer.getvalue()
+        budget = len(packed)+16384
+        if budget >= identity.st_size or budget + runner._workdir_bytes(out, PEAK) > PEAK:
+            return 'retained for space'
+        resources.headroom(out, budget, 'Preserve compiled preamble')
+        proof = dict(sha256=result['frame_header_sha256'], bytes=identity.st_size,
+                     gzip_sha256=hashlib.sha256(packed).hexdigest(), gzip_bytes=len(packed),
+                     metadata=info, creator=pid)
+        with (out/'frame.pch.gz').open('xb') as dest:
+            dest.write(packed)
+            dest.flush()
+            os.fsync(dest.fileno())
+        with (out/'frame-storage.json').open('x') as stream:
+            json.dump(proof, stream, sort_keys=True)
+            stream.flush()
+            os.fsync(stream.fileno())
+        os.fsync(fd)
+        if (scratch.active_users(header) or unchanged() != info
+                or json.loads(provenance.read_bytes(out/'frame-storage.json', 16384)) != proof
+                or _compressed_frame_hash(out) != result['frame_header_sha256']
+                or scratch.active_users(header)
+                or out.stat().st_flags or not os.access(out, os.W_OK | os.X_OK)
+                or not os.path.samestat(out.stat(), os.fstat(fd))
+                or meta._identity(os.stat(header.name, dir_fd=fd, follow_symlinks=False)) != info['identity']):
+            raise ValueError('Compiler input still in use or preservation not verified.')
+        os.unlink(header.name, dir_fd=fd)
+    if verified_frame_hash(out) != result['frame_header_sha256']:
+        raise ValueError('Stored preamble failed final readback.')
+    return 'verified compressed copy'
+
+
+def rebuild(role, out, *, plan_only=False, refresh_sdk=False, development=False, compact_frame=False):
     provenance.canonical(out)
     if not out.is_relative_to(ROOT/'.runs') or out.is_relative_to(BUILD) or not out.parent.is_dir():
         raise ValueError('Choose a fresh output under .runs and outside the provisioned CMake build.')
@@ -397,7 +500,10 @@ def rebuild(role, out, *, plan_only=False, refresh_sdk=False, development=False)
     originals = _build_files(BUILD,role)
     if {k:v['sha256'] for k,v in originals.items()} != BUILD_HASHES[role]:
         raise ValueError('The provisioned editor binaries or resources differ from the pinned baseline.')
+    if compact_frame and (sys.platform != 'darwin' or not (development and refresh_sdk)):
+        raise ValueError('Compact only fresh macOS development headers.')
     out.mkdir(mode=0o700)
+    created = out.stat()
     watched, required, inputs = stage_overlay(out,role)
     cwd = BUILD/role
     raw = provenance.read_bytes(cwd/f'CMakeFiles/{role}_kiface.dir/link.txt')
@@ -449,10 +555,17 @@ def rebuild(role, out, *, plan_only=False, refresh_sdk=False, development=False)
             if verify_prefix:
                 verify_prefix()
             preamble[1:1] = ['-ivfsoverlay',str(out/'overlay.json'),'-MD','-MF',str(out/'frame.d')]
+            if os.path.lexists(out/'frame.pch'):
+                raise ValueError('Fresh compiler output path required.')
+            started = time.time()
             run('frame-header', preamble)
             if verify_prefix:
                 verify_prefix()
-            header_hash = provenance.file_digest(out/'frame.pch', PEAK)[0]
+            if compact_frame:
+                header_hash, identity = _fresh_frame(out/'frame.pch', started)
+                owner = (os.getpid(), (created.st_dev, created.st_ino), identity)
+            else:
+                header_hash = provenance.file_digest(out/'frame.pch', PEAK)[0]
         for obj,(args,_) in selected.items():
             target = out/'objects'/obj
             target.parent.mkdir(parents=True,exist_ok=True)
@@ -506,6 +619,9 @@ def rebuild(role, out, *, plan_only=False, refresh_sdk=False, development=False)
             for key, member, symbol in link_proofs:
                 result[key] = dict(symbol=symbol, member=member, link_map_sha256=map_hash)
         write(out/'result.json',result)
+        if compact_frame:
+            state = _compact_fresh_frame(out, owner, result)
+            write(out/'retention.json', dict(frame=state, free_bytes=shutil.disk_usage(out).free))
         return result
 
 
@@ -516,6 +632,8 @@ if __name__ == '__main__':
     parser.add_argument('--plan-only',action='store_true')
     parser.add_argument('--refresh-sdk',action='store_true')
     parser.add_argument('--development-frame', action='store_true', help='Compile the main editor frame first at -O1 with a fresh PCH on SDK refresh')
+    parser.add_argument('--compact-frame', action='store_true', help='Verify and keep a lossless compressed preamble after a successful development link')
     args = parser.parse_args()
     print(json.dumps(rebuild(args.role,args.out.absolute(),plan_only=args.plan_only,
-                             refresh_sdk=args.refresh_sdk,development=args.development_frame),indent=2))
+                             refresh_sdk=args.refresh_sdk,development=args.development_frame,
+                             compact_frame=args.compact_frame),indent=2))
