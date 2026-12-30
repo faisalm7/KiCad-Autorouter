@@ -1892,6 +1892,41 @@ class CombinedRouteTest(unittest.TestCase):
         objects[uid(4)] = batch.replace(objects[uid(4)], layers=front | rear)
         self.assertIsNone(shorten(left, right))
 
+    def test_new_branch_can_rejoin_an_unchanged_shared_pad_approach(self):
+        for swap, sx, sy in batch.product((False, True), (-1, 1), (-1, 1)):
+            def pt(x, y):
+                x, y = (y, x) if swap else (x, y)
+                return (80+x*sx)*100_000, (80+y*sy)*100_000
+
+            start, end = pt(0, 0), pt(26, 4)
+            lead = [pt(-30, 0), start, pt(2, -2), pt(2, -22)]
+            link = [lead[0], pt(-30, -8), pt(-43, -8), pt(-43, 12),
+                    pt(-41, 14), pt(24, 14), pt(26, 12), end]
+            expected = [start, pt(0, 12), pt(2, 14), *link[-3:]]
+            bounds = (0, 0, 16_000_000, 16_000_000)
+            width = 200_000
+            def segments(points, first):
+                return [dict(start=p, end=q, net='A', uuid=uid(first+i))
+                        for i, (p, q) in enumerate(zip(points, points[1:]))]
+            def attempt(path=link, adjacent=pt(46, 4), extra=(), current=lambda: True):
+                kept = segments(lead, 1) + segments([end, adjacent], 4)
+                walls = [batch._track_wall(s['start'], s['end'], 2*width, s['uuid'], 'A') for s in kept]
+                walls.append(batch.Obstacle(batch.route._box(end, end, 900_000), uid(5), 'A'))
+                return batch._corner_fork(start, end, uid(5), kept, walls+list(extra), bounds, 'A',
+                                          width, batch.SearchBudget(current), branch=segments(path, 6))
+            self.assertEqual(attempt(), expected)
+            self.assertEqual(attempt(path=link[::-1]), expected)
+            self.assertIsNone(attempt(adjacent=pt(36, 14)))  # acute at shared pad
+            self.assertIsNone(attempt(path=link[:-1]+[pt(26, 5)]))
+            self.assertIsNone(attempt(path=link[:4]+[pt(4, 14)]+link[-3:]))
+            for net in ('A', 'B'):
+                for p, q in [(pt(-8, 7), pt(6, 7)), (end, pt(46, 4))]:
+                    self.assertIsNone(attempt(extra=[batch._track_wall(p, q, 2*width, uid(40), net)]))
+            self.assertIsNone(attempt(extra=[batch.Obstacle(batch.route._box(pt(0, 9), pt(1, 9), width),
+                                                           'keepout:1', '')]))
+            with self.assertRaisesRegex(batch.REFUSE, 'cancelled'):
+                attempt(current=lambda: False)
+
     def test_new_branch_can_leave_its_own_bevel_in_all_orientations(self):
         # A three-terminal tree with the grid exit trapped in its new neighbor's box.
         for swap, sx, sy in batch.product((False, True), (-1, 1), (-1, 1)):

@@ -1748,10 +1748,41 @@ def _via_branch(geometry, ctx, solution, budget, stop, eligible):
     return None
 
 
-def _corner_fork(start, end, target, remaining, walls, bounds, net, width, budget):
+def _rejoin_approach(branch, start, end, axis, step, width):
+    """Cut across to a detouring branch's final straight, bevel and pad run.
+
+    Only shorten the straight. Keep both terminal approach edges intact.
+    The normal tree check still decides whether the change helps every pad.
+    """
+    if len(branch) <= 5:
+        return None
+    pts = [tuple(branch[0]['start'])]
+    for s in branch:
+        if tuple(s['start']) != pts[-1]:
+            return None
+        pts.append(tuple(s['end']))
+    if pts[0] == end:
+        pts.reverse()
+    p, q, r, terminal = pts[-4:]
+    cross = 1-axis
+    toward = r[cross] - q[cross]
+    if (terminal != end or p[axis] != q[axis] or abs(toward) != width
+            or q[axis]-r[axis] != step or r[cross] != end[cross]
+            or (r[axis]-end[axis])*step <= 0
+            or (p[axis]-start[axis])*step < 2*width**2
+            or (start[cross]-p[cross])*toward <= 0
+            or (q[cross]-start[cross])*toward < 2*width**2):
+        return None
+    a, b = list(start), list(start)
+    a[axis] = p[axis]-step
+    b[axis], b[cross] = p[axis], start[cross]+toward
+    return [start, tuple(a), tuple(b), q, r, end]
+
+
+def _corner_fork(start, end, target, remaining, walls, bounds, net, width, budget, *, branch=()):
     """Branch at a new 45° bend when its own preceding run blocks the grid.
 
-    Mirror the bevel, continue the run and turn once into a free terminal.
+    Mirror the bevel into a free terminal or rejoin the old pad approach.
     Only the local junction can meet itself. No exception for retained copper.
     """
     neighbors = defaultdict(list)
@@ -1760,7 +1791,7 @@ def _corner_fork(start, end, target, remaining, walls, bounds, net, width, budge
             a, b = tuple(s['start']), tuple(s['end'])
             neighbors[a].append((b, s['uuid']))
             neighbors[b].append((a, s['uuid']))
-    if end in neighbors or len(neighbors[start]) != 2:
+    if len(neighbors[start]) != 2:
         return None
     for (corner, bevel), (stem, upright) in permutations(neighbors[start]):
         if len(neighbors[corner]) != 2 or any(abs(x-y) != width for x, y in zip(start, corner)):
@@ -1773,30 +1804,43 @@ def _corner_fork(start, end, target, remaining, walls, bounds, net, width, budge
         previous, run = next(item for item in neighbors[corner] if item[1] != bevel)
         step = start[axis] - corner[axis]
         turn = start[cross] - corner[cross]
-        if (previous[cross] != corner[cross] or (corner[axis]-previous[axis])*step <= 0
-                or (end[axis]-start[axis])*step < 3*width**2
-                or (end[cross]-start[cross])*turn <= 0):
+        if previous[cross] != corner[cross] or (corner[axis]-previous[axis])*step <= 0:
             continue
         if not any(ob.uid == run and ob.blocks(start, start) for ob in walls):
             continue
 
-        budget.check()
-        budget.paths += 1
         def point(x, y):
             return (x, y) if axis == 0 else (y, x)
-        path = [start, point(start[axis]+step, corner[cross]),
-                point(end[axis]-step, corner[cross]), point(end[axis], start[cross]), end]
+        contacts = set()
+        if (end not in neighbors and (end[axis]-start[axis])*step >= 3*width**2
+                and (end[cross]-start[cross])*turn > 0):
+            path = [start, point(start[axis]+step, corner[cross]),
+                    point(end[axis]-step, corner[cross]), point(end[axis], start[cross]), end]
+        else:
+            path = _rejoin_approach(branch, start, end, axis, step, width)
+            if not path:
+                continue
+            # At a shared pad only the identical last leg can meet a new
+            # adjacent trace. Reject acute departures and doubling back.
+            for other, uid in neighbors.get(end, ()):
+                if (other[axis]-end[axis])*step > 0:
+                    return None
+                contacts.add(uid)
+        budget.check()
+        budget.paths += 1
         if any(not (bounds[0] <= x <= bounds[2] and bounds[1] <= y <= bounds[3]) for x, y in path):
             return None
         for i, (a, b) in enumerate(zip(path, path[1:])):
             for ob in walls:
                 if not ob.blocks(a, b):
                     continue
-                if i == 3 and ob.uid == target:
+                if i >= 3 and ob.uid == target:
+                    continue
+                if i == 4 and ob.net == net and ob.uid in contacts and end in ob.ends:
                     continue
                 if i < 2 and ob.net == net and ob.ends:
-                    # The first leg leaves the stem at 135° and the bevel
-                    # at 90°. Beyond that joint require separated copper,
+                    # The first leg meets the stem and bevel at 90°/135°
+                    # in either order. Beyond that require separated copper,
                     # even for the preceding run of this same new trace.
                     if i == 0 and ob.uid in (upright, bevel):
                         continue
@@ -1893,7 +1937,8 @@ def _shorten_tree(geometry, ctx, solution, budget, *, eligible=()):
         if (not path and len(branch) > 4 and (u in pads) != (v in pads)
                 and budget.paths < stop and budget.visits < MAX_VISITS):
             joint, pad = (v, u) if u in pads else (u, v)
-            path = _corner_fork(joint, pad, pads[pad], remaining, walls, bounds, net, width, budget)
+            path = _corner_fork(joint, pad, pads[pad], remaining, walls, bounds, net, width, budget,
+                                branch=branch)
             if path:
                 retained = [t for t in objects.values() if t.kind == 'track' and ctx['layer'] not in t.layers]
                 prior_legs = [(tuple(t['start']), tuple(t['end'])) for t in branch]
