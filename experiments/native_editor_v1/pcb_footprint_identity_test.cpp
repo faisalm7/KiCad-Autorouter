@@ -142,6 +142,7 @@ BOOST_AUTO_TEST_CASE( AddressLookupRequiresUniqueFootprintAndPhysicalPad )
     fp->SetLocked( true );
     pad.SetNumber( wxS( "A06" ) );
     BOOST_CHECK( SnapshotPad( board, "j8", "a06", error ) == &pad && error.empty() );
+    BOOST_CHECK( SnapshotPad( board, "j8", "a06", error, {}, PAD_SCAN::STANDARD ) == &pad && error.empty() );
     BOOST_CHECK( fp->IsLocked() );
     BOOST_CHECK( SnapshotPad( board, "J8", "A06", error, pad.m_Uuid.AsStdString() ) == &pad && error.empty() );
     BOOST_CHECK( !SnapshotPad( board, "J8", "A06", error, pad.GetParentFootprint()->m_Uuid.AsStdString() )
@@ -152,6 +153,7 @@ BOOST_AUTO_TEST_CASE( AddressLookupRequiresUniqueFootprintAndPhysicalPad )
     stacked->SetNumber( "a06" );
     fp->Add( stacked.release(), ADD_MODE::BULK_APPEND );
     BOOST_CHECK( !SnapshotPad( board, "J8", "A06", error ) && error.Contains( "Several" ) );
+    BOOST_CHECK( !SnapshotPad( board, "J8", "A06", error, {}, PAD_SCAN::STANDARD ) && error.Contains( "Several" ) );
     AddReadbackPad( board, "j8" );
     BOOST_CHECK( !SnapshotPad( board, "J8", "1", error ) && error.Contains( "more than once" ) );
     BOARD collision;
@@ -159,6 +161,7 @@ BOOST_AUTO_TEST_CASE( AddressLookupRequiresUniqueFootprintAndPhysicalPad )
     AddReadbackPad( collision, "R2", &first.m_Uuid );
     BOOST_CHECK( !SnapshotPad( collision, "R1", "1", error ) && !error.empty() );
     BOOST_CHECK( !SnapshotPad( collision, "R2", "1", error ) && !error.empty() );
+    BOOST_CHECK( !SnapshotPad( collision, "R2", "1", error, {}, PAD_SCAN::STANDARD ) && !error.empty() );
 }
 
 BOOST_AUTO_TEST_CASE( ReadOnlyPadSelectionFollowsAttachedOwnerAfterFootprintUndoImage )

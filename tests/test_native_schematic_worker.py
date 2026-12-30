@@ -72,6 +72,26 @@ def export_erc():
 
 
 class WorkerTests(unittest.TestCase):
+    def test_comparison_does_not_override_an_erc_hold_or_document_change(self):
+        from autorouter.native_action import SelectionRefusal
+        from experiments.passive_tolerance import comparison_request
+        sheet = self.source / worker.SHEET
+        choice = comparison_request('gain j1.1 to j2.1 return j1.2 choose r3 4k7,5k1 r0.1% c1% for min 0.76 '
+                                    'at 100hz max 0.012 at 1600hz source 50ohm load 100kohm')
+        def examine(current):
+            return worker.sheet_diagnosis(sheet, self.raw, export_netlist(sheet), json.dumps(export_erc()).encode(),
+                                          gain=('gain_ranges', choice), current=current, locate=True)
+        held = examine(lambda: True)
+        self.assertIn('No gain estimate', held['summary'])
+        self.assertIn('Example inherited finding', held['details'])
+        self.assertEqual(set(held), {'summary', 'details'})
+        with self.assertRaisesRegex(ValueError, 'current sheet'):
+            examine(None)
+        def cancelled():
+            raise SelectionRefusal('cancelled')
+        with self.assertRaisesRegex(SelectionRefusal, 'cancelled'):
+            examine(cancelled)
+
     def test_dense_sheet_keeps_every_term_comment_and_exclusion_or_refuses(self):
         sheet, raw, graph = self.application_sheet([
             ('J7','Connector:Conn_01x02_Pin','Port',[('Tx','Pin_1','passive'),('Rx','Pin_2','passive')],'Demo:Port'),

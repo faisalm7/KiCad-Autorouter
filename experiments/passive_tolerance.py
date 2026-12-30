@@ -10,6 +10,85 @@ from fractions import Fraction
 from functools import lru_cache
 from itertools import product
 from math import isqrt, lcm
+import re
+
+
+@dataclass(frozen=True)
+class _EffectiveRanges:
+    """Explicit symmetric operating limits for every fitted R and C and their alternatives."""
+    resistor_ppm: int
+    capacitor_ppm: int
+
+
+def comparison_request(text):
+    """Parse the pane's full explicit shortlist, including a revised source or load.
+
+    The editor rebuilds that question on a follow-up. Keep all other fields
+    before source and load. Nominal questions still use wire_review. This
+    parser cannot set the drawing, verification hashes, approvals or callbacks.
+    """
+    from .native_editor_v1 import component_review as review
+
+    if type(text) is not str or not text.lower().startswith('gain ') or ' choose ' not in text.lower():
+        return None
+    if not text.isprintable() or not text.replace('Ω', '').replace('ω', '').isascii() or len(text.encode()) > 128:
+        raise ValueError('Use a gain question up to 128 bytes with plain units such as Hz and kohm.')
+    query = ' '.join(text.upper().split()).removesuffix('?')
+    ref = r'[A-Z]{1,6}[0-9]{1,6}'
+    if re.search(rf' CHOOSE {ref} FOR ', query) and '%' not in query:
+        return None  # Existing nominal shortlist. No implicit tolerance here.
+    pin = ref + r'[.:](?:[0-9]{1,6}|[A-Z]{1,2}[0-9]{1,4})'
+    number = r'[0-9]{1,10}(?:[.][0-9]{1,6})?'
+    quantity = rf'({number}) ?(K?)'
+    goal = rf'({number})(?: V/V)? AT {quantity}HZ'
+    resistance = quantity + r'(?:OHMS?|Ω)'
+    found = re.fullmatch(
+        rf'GAIN (?:FROM )?({pin}) TO ({pin}) RETURN ({pin}) CHOOSE ({ref}) ([^%]+?) '
+        rf'R ?({number})% C ?({number})% FOR (?:MIN|AT LEAST) {goal} '
+        rf'(?:AND )?(?:MAX|AT MOST) {goal} SOURCE {resistance} LOAD {resistance}', query)
+    if not found:
+        raise ValueError('Include alternatives and effective limits for all resistors and capacitors. '
+                         'Try “Gain J1.1 to J2.1 return J1.2 choose R1 2k,3k R1% C5% for min 0.4 '
+                         'at 100Hz max 0.1 at 10kHz source 50ohm load 10kohm”.')
+    (start, stop, zero, reference, alternatives, r, c, low, first, first_k, high, second, second_k,
+     source, source_k, load, load_k) = found.groups()
+
+    def ppm(amount):
+        value = Fraction(amount) * 10000
+        if value.denominator != 1 or value >= 10**6:
+            raise ValueError('Give effective tolerances below 100% in steps of 0.0001% or larger.')
+        return int(value)
+
+    ranges = _EffectiveRanges(ppm(r), ppm(c))
+    # A compact list like 4k7,5k1 is unambiguous. A comma after bare
+    # digits may be a decimal or thousands separator, even mid-list.
+    if re.search(r'(?:^|,| OR ) *[0-9]+ *,[^ ]', alternatives):
+        raise ValueError('Use a decimal point or write 4700 without a thousands separator. '
+                         'Separate alternatives with “or” or a comma followed by a space.')
+    options = []
+    for item in re.split(' *, *| OR ', alternatives):
+        # The pane folds case. Never interpret M as mega or milli.
+        marking = item.lower().replace('r', 'R').replace('f', 'F').replace('ω', 'Ω')
+        if review._ohms(marking):
+            options.append((marking, ranges.resistor_ppm))
+        elif review.picofarads(marking):
+            options.append((marking, ranges.capacitor_ppm))
+        else:
+            raise ValueError('Give values such as 4k7 or 68nF. Avoid ambiguous m or M prefixes.')
+    if not 1 <= len(options) <= 6:
+        raise ValueError('Compare one to six alternative values at a time.')
+
+    def scaled(value, prefix):
+        return Fraction(value) * (1000 if prefix else 1)
+
+    def port(value):
+        return tuple(value.replace(':', '.').split('.'))
+
+    return dict(reference=reference, options=tuple(options), tolerances_ppm=ranges,
+                drive=port(start), output=port(stop), common=port(zero),
+                minimum=Fraction(low), minimum_hz=scaled(first, first_k),
+                maximum=Fraction(high), maximum_hz=scaled(second, second_k),
+                source=scaled(source, source_k), load=scaled(load, load_k))
 
 
 def _det(matrix):
@@ -265,6 +344,9 @@ def _named_rc(parts, pins, tolerances):
     """Translate the shared nominal reader's validated symbols without reference or unit heuristics."""
     from .native_editor_v1 import component_review as review
 
+    if isinstance(tolerances, _EffectiveRanges):
+        per_type = {'Device:R': tolerances.resistor_ppm, 'Device:C': tolerances.capacitor_ppm}
+        tolerances = {ref: per_type[lib] for ref, (lib, _, _) in parts.items() if lib in per_type}
     if type(tolerances) is not dict:
         raise ValueError('Supply effective tolerances for each resistor and capacitor.')
     edges = {}
@@ -560,6 +642,9 @@ def _assembly_card(sheet, drawing, netlist, raw_erc, tolerances, *, source, revi
 
 def comparison_groups(sheet, drawing, netlist, raw_erc, *, assembly=None, catalog=(), layout=None, **request):
     """Read-only review in the schematic pane's group format. No pending command."""
+    ranges = request['tolerances_ppm']
+    if isinstance(ranges, _EffectiveRanges) and assembly is not None:
+        raise ValueError('Provide part-by-part effective tolerances for the assembly review.')
     rows, ignored = compare_drawing(sheet, drawing, netlist, raw_erc, **request)
     # The sample result and the remaining holds must stay on the same card.
     def group(title, note, lines):
@@ -580,10 +665,14 @@ def comparison_groups(sheet, drawing, netlist, raw_erc, *, assembly=None, catalo
     ports = ['.'.join(request[k]) for k in ('drive', 'output', 'common')]
     ref = rows[0].reference
     groups = [group(f'Compare {ref}', 'Ideal RC model · no changes', [
-        f'{ports[0]} through {_number(request["source"])} Ω to {ports[1]} with '
-        f'{_number(request["load"])} Ω load. Return {ports[2]}.',
+        f'Fixed source {_number(request["source"])} Ω at {ports[0]} · '
+        f'fixed load {_number(request["load"])} Ω at {ports[1]} · return {ports[2]}',
         'Gain relative to the unloaded source. Two frequencies only. Check actual parts and operating conditions.',
         'Disabled ERC checks · ' + (', '.join(ignored) or 'none')])]
+    if isinstance(ranges, _EffectiveRanges):
+        groups[0]['rows'].insert(1, 'Assumed in use for fitted parts and alternatives · '
+                                 f'resistors ±{_number(Fraction(ranges.resistor_ppm,10000))}% · '
+                                 f'capacitors ±{_number(Fraction(ranges.capacitor_ppm,10000))}%')
     for index, row in enumerate(rows):
         value = marking(row.value, row.kind)
         title = ('Drawing' if index == 0 else f'Option {index}') + f' · {value} ±{_number(Fraction(row.tolerance_ppm, 10000))}%'

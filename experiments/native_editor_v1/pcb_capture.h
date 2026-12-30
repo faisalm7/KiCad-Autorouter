@@ -175,7 +175,7 @@ inline bool ReadablePcbPad( const BOARD& board, const PAD& pad, bool verifyIdent
 // A designator is a navigation hint, never an identity for editing. Resolve
 // it against the visible document, including duplicate stacked pad numbers.
 inline PAD* SnapshotPad( BOARD& board, const wxString& reference, const wxString& number, wxString& error,
-                         const std::string& expected = {} )
+                         const std::string& expected = {}, PAD_SCAN scope = PAD_SCAN::COPPER_SNAPSHOT )
 {
     error = wxS( "I can’t verify a unique pad here. Select it on the board." );
     if( board.Footprints().size() > 8192 || number.empty() || reference.empty() ) return nullptr;
@@ -193,7 +193,7 @@ inline PAD* SnapshotPad( BOARD& board, const wxString& reference, const wxString
     }
     if( !owner )
     {
-        error = wxS( "No such component in this snapshot. Check its reference." );
+        error = wxS( "No such component on this board. Check its reference." );
         return nullptr;
     }
     if( owner->Pads().size() > 8192 ) return nullptr;
@@ -222,7 +222,7 @@ inline PAD* SnapshotPad( BOARD& board, const wxString& reference, const wxString
         return nullptr;
     }
     if( board.GetCachedItemById( match->m_Uuid ) != match
-        || !ReadablePcbPad( board, *match, true, PAD_SCAN::COPPER_SNAPSHOT ) )
+        || !ReadablePcbPad( board, *match, true, scope ) )
         return nullptr;
     error.clear();
     return match;

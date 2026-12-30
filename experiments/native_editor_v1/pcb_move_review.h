@@ -2507,7 +2507,8 @@ private:
         if( m_pcbLabel )
         {
             if( m_routeApply )
-                return wxS( "Select a pad or track to inspect its net. If KiCad shows unrouted connections, choose Auto-route… to preview copper. Choose Outputs… to check the PCB and its saved schematic before fabrication." );
+                return wxS( "Select a pad or type “Find pad U1.2”. Compare pin checks the saved schematic. "
+                            "Auto-route previews missing connections. Outputs checks the board and assembly files." );
             return wxS( "Select front reference text on the canvas. Try “Move selected left by 0.25 mm”, or choose Move controls. The component and copper stay in place." );
         }
         if( IsSchematic() )
@@ -3863,7 +3864,10 @@ private:
         const auto request = text.ToStdString( wxConvUTF8 );
         const auto lookup = IsSchematic() ? PAD_QUESTION{} : AddressedPadQuestion( request );
         const auto& question = lookup.terminal;
-        if( m_findPad && m_netReader && wxGetEnv( wxS( "COPPERPATH_NATIVE_COPPER_SNAPSHOT" ), nullptr ) )
+        const bool snapshot = m_netReader && wxGetEnv( wxS( "COPPERPATH_NATIVE_COPPER_SNAPSHOT" ), nullptr );
+        // A direct lookup changes only the selection. Snapshot-only questions
+        // must not silently substitute a saved design for the current PCB.
+        if( m_findPad && ( snapshot || ( m_routeApply && !m_netReader && !m_projectFootprints && question.empty() ) ) )
         {
             auto address = SnapshotPadRequest( request );
             if( !question.empty() ) address = question;
@@ -3892,7 +3896,8 @@ private:
                     UpdateComposer();
                     m_turn = m_thread->Append( text, m_context );
                     m_thread->Reply( m_turn, wxString::FromUTF8( *address ) + wxS( " selected" ),
-                                     wxS( "Choose Net details or ask “Which sheet is this pad on?”" ) );
+                                     snapshot ? wxS( "Choose Net details or ask “Which sheet is this pad on?”" )
+                                              : wxS( "Choose Compare pin to check the saved schematic, or Net details to inspect the connection." ) );
                 }
                 return;
             }
@@ -6480,7 +6485,7 @@ private:
             // part the implicit subject of a later command.
             const bool overview = m_sheetQuestion == SHEET_CHECK;
             const bool pair = SheetPairNavigation( m_sheetQuestion );
-            const bool show = m_focusPin && ( overview || pair || connector || !m_lastPart.empty() ) && review.contains( "locations" );
+            const bool show = m_focusPin && ( overview || pair || connector || gain || !m_lastPart.empty() ) && review.contains( "locations" );
             if( gain || m_sheetQuestion.starts_with( "Check sheet dc power " )
                 || show || !m_lastPart.empty() || !m_lastLoad.empty() )
                 m_lastSheet = dispatched.at( "identity" );

@@ -22,7 +22,7 @@ diff --git a/eeschema/sch_io/kicad_sexpr/sch_io_kicad_sexpr.cpp b/eeschema/sch_i
  #include <schematic.h>
  #include <schematic_lexer.h>
  #include <sch_bitmap.h>
-@@ -402,15 +405,247 @@ void SCH_IO_KICAD_SEXPR::FormatSchematicToFormatter( OUTPUTFORMATTER* aOut, SCH_
+@@ -402,15 +405,285 @@ void SCH_IO_KICAD_SEXPR::FormatSchematicToFormatter( OUTPUTFORMATTER* aOut, SCH_
  }
 
 
@@ -166,6 +166,16 @@ diff --git a/eeschema/sch_io/kicad_sexpr/sch_io_kicad_sexpr.cpp b/eeschema/sch_i
 +        items.push_back( item );
 +    }
 +
++    // Read-only flat-sheet capture may include all sections of one package.
++    // Do not merge them. Keep every instance, symbol UUID and raw pin record.
++    struct PACKAGE
++    {
++        wxString      name;
++        int           count;
++        std::set<int> seen;
++    };
++    std::map<wxString, PACKAGE> packages;
++
 +    for( SCH_ITEM* item : items )
 +    {
 +        if( !item || item->GetParent() != screen || item->GetParentGroup() )
@@ -218,7 +228,8 @@ diff --git a/eeschema/sch_io/kicad_sexpr/sch_io_kicad_sexpr.cpp b/eeschema/sch_i
 +        const auto* symbol = static_cast<const SCH_SYMBOL*>( item );
 +        const SCH_FIELD* reference = symbol->GetField( FIELD_T::REFERENCE );
 +        const LIB_SYMBOL* lib = symbol->GetLibSymbolRef().get();
-+        if( !reference || !lib || !supportsSnapshotDefinition( *lib, aInspection ) || symbol->GetUnitCount() != 1
++        if( !reference || !lib || !supportsSnapshotDefinition( *lib, aInspection )
++            || symbol->GetUnitCount() < 1 || ( !aInspection && symbol->GetUnitCount() != 1 )
 +            || ( !screen->GetLibSymbols().contains( symbol->GetSchSymbolLibraryName() )
 +                 && std::find( aAdditions.begin(), aAdditions.end(), item ) == aAdditions.end() )
 +            || symbol->GetFields().size() > 64 || symbol->GetInstances().size() != 1
@@ -233,8 +244,31 @@ diff --git a/eeschema/sch_io/kicad_sexpr/sch_io_kicad_sexpr.cpp b/eeschema/sch_i
 +        if( !symbol->GetInstance( instance, path ) || instance.m_Path != path
 +            || instance.m_Reference.empty() || instance.m_Reference != reference->GetText()
 +            || instance.m_Unit != symbol->GetUnit() || reference->HasTextVars()
-+            || instance.m_Reference != reference->GetShownText( &ordinal, true ) )
++            || instance.m_Unit < 1 || instance.m_Unit > symbol->GetUnitCount() )
 +            return false;
++
++        // The stored reference is e.g. U2, while KiCad displays U2C. Check
++        // the ordinal's literal and unit-qualified identities independently.
++        const bool split = symbol->GetUnitCount() > 1;
++        if( split && ( instance.m_Reference != symbol->GetRef( &ordinal, false )
++                       || instance.m_Unit != symbol->GetUnitSelection( &ordinal )
++                       || !lib->GetUnitDisplayNames().empty() ) )
++            return false;
++
++        const wxString shown = split ? symbol->GetRef( &ordinal, true ) : instance.m_Reference;
++        if( shown != reference->GetShownText( &ordinal, true )
++            || ( split && shown == instance.m_Reference ) )
++            return false;
++
++        if( aInspection )
++        {
++            const auto name = symbol->GetSchSymbolLibraryName();
++            auto& group = packages.try_emplace( instance.m_Reference,
++                                                PACKAGE{ name, symbol->GetUnitCount(), {} } ).first->second;
++            if( group.count != symbol->GetUnitCount() || group.name != name
++                || !group.seen.insert( instance.m_Unit ).second )
++                return false;
++        }
 +
 +        // KiCad writes the current project name for an instance on its root UUID.
 +        // An unnamed stored instance may be inspected only when native resolution agrees.
@@ -244,6 +278,10 @@ diff --git a/eeschema/sch_io/kicad_sexpr/sch_io_kicad_sexpr.cpp b/eeschema/sch_i
 +                  && instance.m_Unit == symbol->GetUnitSelection( &ordinal ) ) )
 +            return false;
 +    }
++
++    for( const auto& [ref, group] : packages )
++        if( group.seen.size() != static_cast<size_t>( group.count ) )
++            return false;
 +
 +    SCH_IO_KICAD_SEXPR writer;
 +    writer.m_readOnlySnapshot = true;
@@ -274,7 +312,7 @@ diff --git a/eeschema/sch_io/kicad_sexpr/sch_io_kicad_sexpr.cpp b/eeschema/sch_i
 
      // If we've requested to embed the fonts in the schematic, do so.
      // Otherwise, clear the embedded fonts from the schematic.  Embedded
-@@ -420,6 +655,16 @@ void SCH_IO_KICAD_SEXPR::Format( SCH_SHEET* aSheet )
+@@ -420,6 +693,16 @@ void SCH_IO_KICAD_SEXPR::Format( SCH_SHEET* aSheet )
      else
          m_schematic->GetEmbeddedFiles()->ClearEmbeddedFonts();
 
@@ -291,7 +329,7 @@ diff --git a/eeschema/sch_io/kicad_sexpr/sch_io_kicad_sexpr.cpp b/eeschema/sch_i
      m_out->Print( "(kicad_sch (version %d) (generator \"eeschema\") (generator_version %s)",
                    SEXPR_SCHEMATIC_FILE_VERSION,
                    m_out->Quotew( GetMajorMinorVersion() ).c_str() );
-@@ -432,8 +677,30 @@ void SCH_IO_KICAD_SEXPR::Format( SCH_SHEET* aSheet )
+@@ -432,8 +715,30 @@ void SCH_IO_KICAD_SEXPR::Format( SCH_SHEET* aSheet )
      // Save cache library.
      m_out->Print( "(lib_symbols" );
 
@@ -324,7 +362,7 @@ diff --git a/eeschema/sch_io/kicad_sexpr/sch_io_kicad_sexpr.cpp b/eeschema/sch_i
 
      m_out->Print( ")" );
 
-@@ -456,12 +723,14 @@ void SCH_IO_KICAD_SEXPR::Format( SCH_SHEET* aSheet )
+@@ -456,12 +761,14 @@ void SCH_IO_KICAD_SEXPR::Format( SCH_SHEET* aSheet )
              save_map.insert( item );
      }
 
@@ -340,7 +378,7 @@ diff --git a/eeschema/sch_io/kicad_sexpr/sch_io_kicad_sexpr.cpp b/eeschema/sch_i
              break;
 
          case SCH_BITMAP_T:
-@@ -522,11 +791,11 @@ void SCH_IO_KICAD_SEXPR::Format( SCH_SHEET* aSheet )
+@@ -522,11 +829,11 @@ void SCH_IO_KICAD_SEXPR::Format( SCH_SHEET* aSheet )
          }
      }
 
@@ -354,7 +392,7 @@ diff --git a/eeschema/sch_io/kicad_sexpr/sch_io_kicad_sexpr.cpp b/eeschema/sch_i
          saveInstances( instances );
      }
 
-@@ -534,12 +803,12 @@ void SCH_IO_KICAD_SEXPR::Format( SCH_SHEET* aSheet )
+@@ -534,12 +841,12 @@ void SCH_IO_KICAD_SEXPR::Format( SCH_SHEET* aSheet )
      // must round-trip independently of per-sheet root-instance bookkeeping (which can legitimately
      // be missing for some top-level sheets in flat hierarchies).  Anchor the write to the
      // schematic's first top-level sheet so a single, predictable file owns the data.
@@ -371,7 +409,7 @@ diff --git a/eeschema/sch_io/kicad_sexpr/sch_io_kicad_sexpr.cpp b/eeschema/sch_i
      }
 
      m_out->Print( ")" );
-@@ -744,10 +1013,9 @@ void SCH_IO_KICAD_SEXPR::saveSymbol( SCH_SYMBOL* aSymbol, const SCHEMATIC& aSche
+@@ -744,10 +1051,9 @@ void SCH_IO_KICAD_SEXPR::saveSymbol( SCH_SYMBOL* aSymbol, const SCHEMATIC& aSche
 
      wxASSERT( parentScreen );
 
@@ -384,7 +422,7 @@ diff --git a/eeschema/sch_io/kicad_sexpr/sch_io_kicad_sexpr.cpp b/eeschema/sch_i
 
          // Design blocks are saved from a temporary sheet & screen which will not be found in
          // the schematic, and will therefore have no ordinal path.
-@@ -790,6 +1058,12 @@ void SCH_IO_KICAD_SEXPR::saveSymbol( SCH_SYMBOL* aSymbol, const SCHEMATIC& aSche
+@@ -790,6 +1096,12 @@ void SCH_IO_KICAD_SEXPR::saveSymbol( SCH_SYMBOL* aSymbol, const SCHEMATIC& aSche
 
      for( SCH_FIELD* field : orderedFields )
      {
@@ -397,7 +435,7 @@ diff --git a/eeschema/sch_io/kicad_sexpr/sch_io_kicad_sexpr.cpp b/eeschema/sch_i
          FIELD_T  id = field->GetId();
          wxString value = field->GetText();
 
-@@ -936,7 +1210,7 @@ void SCH_IO_KICAD_SEXPR::saveSymbol( SCH_SYMBOL* aSymbol, const SCHEMATIC& aSche
+@@ -936,7 +1248,7 @@ void SCH_IO_KICAD_SEXPR::saveSymbol( SCH_SYMBOL* aSymbol, const SCHEMATIC& aSche
                         } );
 
              if( currentProjectKeys.count( uuid ) )
@@ -406,7 +444,7 @@ diff --git a/eeschema/sch_io/kicad_sexpr/sch_io_kicad_sexpr.cpp b/eeschema/sch_i
              else
                  projectName = instances[0].m_ProjectName;
 
-@@ -1006,7 +1280,7 @@ void SCH_IO_KICAD_SEXPR::saveSymbol( SCH_SYMBOL* aSymbol, const SCHEMATIC& aSche
+@@ -1006,7 +1318,7 @@ void SCH_IO_KICAD_SEXPR::saveSymbol( SCH_SYMBOL* aSymbol, const SCHEMATIC& aSche
  }
 
 
@@ -415,7 +453,7 @@ diff --git a/eeschema/sch_io/kicad_sexpr/sch_io_kicad_sexpr.cpp b/eeschema/sch_i
  {
      wxCHECK_RET( aField != nullptr && m_out != nullptr, "" );
 
-@@ -1033,7 +1307,14 @@ void SCH_IO_KICAD_SEXPR::saveField( SCH_FIELD* aField )
+@@ -1033,7 +1345,14 @@ void SCH_IO_KICAD_SEXPR::saveField( SCH_FIELD* aField )
 
      KICAD_FORMAT::FormatBool( m_out, "do_not_autoplace", !aField->CanAutoplace() );
 
@@ -431,7 +469,7 @@ diff --git a/eeschema/sch_io/kicad_sexpr/sch_io_kicad_sexpr.cpp b/eeschema/sch_i
              || ( aField->GetTextHeight() != schIUScale.MilsToIU( DEFAULT_SIZE_TEXT ) ) )
      {
          aField->Format( m_out, 0 );
-@@ -1261,7 +1542,7 @@ void SCH_IO_KICAD_SEXPR::saveSheet( SCH_SHEET* aSheet, const SCH_SHEET_LIST& aSh
+@@ -1261,7 +1580,7 @@ void SCH_IO_KICAD_SEXPR::saveSheet( SCH_SHEET* aSheet, const SCH_SHEET_LIST& aSh
  }
 
 

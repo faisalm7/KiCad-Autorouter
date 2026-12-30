@@ -37,6 +37,7 @@ LAUNCHER_SOURCE = Path('experiments/native_editor_v1/EditorLauncher.m')
 def files():
     modules = [Path('autorouter',name+'.py') for name in CORE]
     modules.extend(Path('experiments/native_editor_v1',name+'.py') for name in NATIVE)
+    modules.append(Path('experiments/passive_tolerance.py'))
     for suffix in ('.kicad_pcb','.kicad_sch','.kicad_pro'):
         modules.append(Path('examples/owned-placement-routing/source','owned-placement-ordinary'+suffix))
     examples=Path('examples/indicator-design-block')

@@ -1706,7 +1706,7 @@ def _connector_check(sheet, root, report, erc, board_bytes, question, targets):
     return headline, '\n'.join(group['rows'])
 
 
-def sheet_diagnosis(sheet, captured, netlist, raw_erc, board_bytes=None, *, focus=None, pair=None, load=None, drivers=False, locate=False, gain=None, connector=None):
+def sheet_diagnosis(sheet, captured, netlist, raw_erc, board_bytes=None, *, focus=None, pair=None, load=None, drivers=False, locate=False, gain=None, connector=None, current=None):
     """Keep the complete ERC visible even when topology cannot support a diagnosis."""
     root = field.schematic_classes._tree(captured, 'live schematic', 'kicad_sch')
     sheet_id = field.schematic_classes._uuid(field.schematic_classes._single(root, 'uuid'))
@@ -1735,27 +1735,55 @@ def sheet_diagnosis(sheet, captured, netlist, raw_erc, board_bytes=None, *, focu
                 result['locations'] = locations
         return result
     if gain:
+        from autorouter import native_action
         from . import signal_links, wire_review
         if focus or pair or load or drivers:
             raise ValueError('Ask for one circuit estimate at a time.')
-        closure = signal_links.hierarchy._instance_index({sheet.name:root},sheet.name)
+        locations = []
+        compare = gain[0] == 'gain_ranges'
+        if compare and not callable(current):
+            raise ValueError('Recheck the current sheet and requirements before comparing parts.')
         try:
-            groups = wire_review.passive_groups(sheet,netlist,closure,erc,gain)
+            if compare:
+                from ..passive_tolerance import comparison_groups
+                # The native read callback pins these three inputs. The comparison also
+                # checks the live job and requirement revision between alternatives.
+                groups = comparison_groups(sheet, captured, netlist, raw_erc, **gain[1],
+                        verified=dict(sheet=digest(captured), netlist=digest(netlist), erc=digest(raw_erc)),
+                        current=lambda: bool(current()))
+            else:
+                closure = signal_links.hierarchy._instance_index({sheet.name:root},sheet.name)
+                groups = wire_review.passive_groups(sheet,netlist,closure,erc,gain)
+        except native_action.SelectionRefusal:
+            raise  # Cancellation and stale inputs invalidate the entire turn.
         except ValueError as error:
             # No estimate is preferable to hiding the ERC that prevented one.
             summary = ('No DC estimate. ' if gain[0] in ('dc_power','dc_loss') else 'No gain estimate. ') + str(error)
             details = ''
         else:
-            rows = list(groups[0]['rows'])
-            if gain[0]!='dc_loss':
-                rows.append('Ideal parts only. Other ports open. See findings for assumptions.')
+            if compare:
+                rows = [groups[0]['title'] + ' · ' + groups[0]['note'],
+                        *(g['title'] + ' · ' + g['note'] for g in groups[1:]),
+                        'Two frequencies only. See findings for assumptions and limits.']
+                if locate:
+                    from .schematic_indicator import reading_locations
+                    ref = gain[1]['reference']
+                    locations = reading_locations(root, sheet, [(ref, '1'), (ref, '2')])
+            else:
+                rows = list(groups[0]['rows'])
+                if gain[0]!='dc_loss':
+                    rows.append('Ideal parts only. Other ports open. See findings for assumptions.')
             summary = '\n'.join(rows)
-            details = '\n\n'.join('\n'.join([group['title'],*group['rows']]) for group in groups)
+            details = '\n\n'.join('\n'.join([group['title'], *([group['note']] if compare else []),
+                                               *group['rows']]) for group in groups)
         details = '\n\n'.join(filter(None,(details, finding['details'],
                   'Open schematic only. Confirm operating limits, fitted parts and the PCB separately.')))
         if len(details.encode()) > 24000:
             raise ValueError('Open the Electrical Rules Checker for the full report. Too many findings for the pane.')
-        return dict(summary=summary+'\n'+finding['summary'],details=details)
+        result = dict(summary=summary+'\n'+finding['summary'],details=details)
+        if locations:
+            result['locations'] = locations
+        return result
     assignment_notes, sections, supply_links, footprint_notes = [], [], {}, []
     setting = _setting_query(focus)
     startup = focus and focus[1]=='startup'
@@ -1896,7 +1924,8 @@ def inspect_sheet(job, files, document, captured, cli, current, pins, *, focus=N
 
     def read(sheet, netlist, read_erc):
         return sheet_diagnosis(sheet, captured, netlist, read_erc(), files.get(document.with_suffix('.kicad_pcb').name),
-                               focus=focus, pair=pair, load=load, drivers=drivers, locate=True, gain=gain, connector=connector)
+                               focus=focus, pair=pair, load=load, drivers=drivers, locate=True, gain=gain, connector=connector,
+                               current=current)
 
     checked = _native(job/'native', files, captured, None, current, cli=cli, installed_profile=True,
                       sheet_name=document.name, read_source_netlist=read, allow_source_erc=True)['source']

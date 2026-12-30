@@ -516,7 +516,9 @@ inline std::optional<nlohmann::json> PromptFootprintPlacement(
             row.orientation->SetSelection( AngleChoice( previous.at( "movable" ).at( ref ) ) );
         }
         row.mode->Bind( wxEVT_CHOICE, [row]( wxCommandEvent& ){ row.Update(); } );
-        grid->Add( row.mode );
+        row.mode->SetMinSize( wxSize( row.mode->GetTextExtent( wxS( "Move in region" ) ).x
+                                     + dialog.FromDIP( 48 ), -1 ) );
+        grid->Add( row.mode, 0, wxEXPAND );
         grid->Add( row.pad, 0, wxEXPAND );
         grid->Add( row.x );
         grid->Add( row.y );

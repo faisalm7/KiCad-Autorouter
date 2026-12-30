@@ -8,12 +8,87 @@ from fractions import Fraction as F
 from experiments.passive_tolerance import (
     CatalogPart, GainOption, _catalog_rows, _drift_budget,
     _assembly_card, _assembly_rows, _named_rc, _range_text, compare_drawing, comparison_groups,
-    diagnose_gain, drawing_gain, squared_bounds,
+    comparison_request, diagnose_gain, drawing_gain, squared_bounds,
 )
 from experiments.native_editor_v1.component_review import _ac_ratio
 
 
 class PassiveBounds(unittest.TestCase):
+    def test_editor_shortlist_retains_every_requirement_except_revised_load(self):
+        # The pane normalizes the request and replaces just the last load on
+        # “What if the load is 50 kohm?”. Verify its complete worker input.
+        stem = ('gain j1.1 to j2.1 return j1.2 choose r3 4k7,5k1 r0.1% c1% for min 0.76 '
+                'at 100hz max 0.012 at 1600hz source 50ohm load ')
+        initial, revised = (stem + value for value in ('100kohm', '50 kohm'))
+        self.assertLessEqual(max(map(len, (initial.encode(), revised.encode()))), 128)
+        request = comparison_request(initial)
+        self.assertEqual((request['drive'], request['output'], request['common']),
+                         (('J1', '1'), ('J2', '1'), ('J1', '2')))
+        self.assertEqual((request['reference'], request['options']), ('R3', (('4k7', 1000), ('5k1', 1000))))
+        self.assertEqual((request['minimum'], request['minimum_hz'], request['maximum'], request['maximum_hz'],
+                          request['source'], request['load']), (F('0.76'), 100, F('0.012'), 1600, 50, 100000))
+        self.assertEqual(comparison_request(revised), dict(request, load=50000))
+        self.assertEqual(comparison_request(revised.replace('50ohm', '0.1kohm')),
+                         dict(request, source=100, load=50000))
+        for symbol in ('Ω', 'ω'):
+            self.assertEqual(comparison_request(initial.replace('ohm', symbol)), request)
+            self.assertEqual(comparison_request(revised.replace('ohm', symbol)), dict(request, load=50000))
+        self.assertIsNone(comparison_request(initial.replace('4k7,5k1 r0.1% c1% ', '')))
+        self.assertIsNone(comparison_request('gain j1.1 to j2.1 return j1.2 at 10hz source 50ohm load 5kohm'))
+
+    def test_shortlist_distinguishes_decimal_and_thousands_commas_from_options(self):
+        question = ('Gain J1.1 to J2.1 return J1.2 choose R1 {} R1% C5% for min 0.4 '
+                    'at 100Hz max 0.1 at 10kHz source 50ohm load 10kohm')
+        for values in ('4,7k', '4,700', '2k,4,7k', '1k or 4,700', '3, 4,7k', '4 ,7k'):
+            with self.subTest(values=values), self.assertRaisesRegex(ValueError, 'comma followed by a space'):
+                comparison_request(question.format(values))
+        for values in ('4700 or 5100', '4700, 5100'):
+            self.assertEqual(comparison_request(question.format(values))['options'],
+                             (('4700', 10000), ('5100', 10000)))
+
+    def test_explicit_class_limits_follow_symbols_and_control_loaded_results(self):
+        from pathlib import Path
+        from unittest.mock import patch
+        from autorouter import sexpr
+        parts = {'X1': ('Device:R','4k7','a'), 'X2': ('Device:C','10n','b')}
+        pins = {'X1': {'1':('a',),'2':('b',)}, 'X2': {'1':('b',),'2':('c',)}}
+        stem = ('Gain X1.1 to X1.2 return X2.2 choose X1 5k1,5k6 R1% C5% for min 0.85 at 1kHz '
+                'max 0.31 at 10kHz source 50ohm load ')
+        def run(text):
+            request = comparison_request(text)
+            net = _named_rc(parts, pins, request['tolerances_ppm'])
+            self.assertEqual((net['X1'][4], net['X2'][4]), (10000, 50000))
+            capture = net, ['a','b','c'], None, ('lib_symbol_issues',), ({'test':sexpr.parse('(kicad_sch)')},)
+            with patch('experiments.passive_tolerance._read_network', return_value=capture):
+                return comparison_groups(Path('test'), b'', b'', b'', verified={}, current=lambda:True, **request)
+        header, drawing, first, second = run(stem + '100kohm')
+        self.assertEqual(header['rows'][0], 'Fixed source 50 Ω at X1.1 · fixed load 100000 Ω at X1.2 · return X2.2')
+        self.assertIn('fitted parts and alternatives · resistors ±1% · capacitors ±5%', header['rows'][1])
+        self.assertIn('lib_symbol_issues', str(header))
+        self.assertIn('misses at nominal', drawing['rows'][1])
+        self.assertIn('misses at X1 5049 Ω, X2 9.5 nF', first['rows'][1])
+        self.assertEqual(second['note'], 'Both samples within limits')
+        self.assertIn('misses at nominal', run(stem + '5 kohm')[3]['rows'][0])
+        for values in ('5k1,5100', '4k7', '2n2', '5k1,2n2'):
+            with self.subTest(values=values), self.assertRaises(ValueError):
+                run(stem.replace('5k1,5k6', values) + '5kohm')
+
+    def test_alternative_phrasing_and_incomplete_or_ambiguous_choices(self):
+        other = ('Gain Y1.1 to Y1.2 return Y1.3 choose X4 6n8 or 2n2 R1% C2% for at least 1 at 1Hz '
+                 'at most 0.1 at 1kHz source 1ohm load 5kohm')
+        parsed = comparison_request(other)
+        self.assertEqual(parsed['options'], (('6n8', 20000), ('2n2', 20000)))
+        self.assertEqual(parsed['maximum_hz'], 1000)
+        self.assertEqual(comparison_request(other.replace('6n8 or 2n2', '6.8nF, 2.2nF'))['options'],
+                         (('6.8nF', 20000), ('2.2nF', 20000)))
+        short = other.replace('at least', 'min').replace('at most', 'max')
+        for old, new in (('6n8 or 2n2','1M'), ('6n8 or 2n2','1,2,3,4,5,6,7'), ('R1%', ''),
+                         ('C2%',''), ('C2%','C100%'), ('R1%', 'R0.00001%'), ('C2%', 'C-1%'),
+                         ('1Hz','1MHz'), ('load 5kohm',''), ('1ohm','1mohm'), ('0.1','not 0.1'),
+                         ('min','max'), ('load 5kohm','load 5kohm apply')):
+            with self.subTest(change=(old,new)), self.assertRaises(ValueError):
+                comparison_request(short.replace(old,new))
+
     def test_drift_is_relative_to_actual_initial_value(self):
         self.assertEqual(_drift_budget(1000, 500), 499)
         self.assertIsNone(_drift_budget(1000, 1001))
