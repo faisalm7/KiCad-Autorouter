@@ -1,5 +1,7 @@
 # Requirements and release gates
 
+[Explain infeasible targets](evidence/native-design-recovery-001.json) · Keep electrical targets, checked ranges, missing inputs and the unchanged design visible. Rank only alternatives within every confirmed supply interval. Keep evidence of missed targets. Use the saved legacy contact reader only with the supported identities and KiCad checks. A straight-segment spacing bound can rule out one class of width changes, never every route. Controlled and retained-capture checks passed. New integrated display and real ERC are pending.
+
 [Compare a new regulator setting](evidence/native-setpoint-target-001.json) · Ground the feedback path, controller, load pins and shared return independently. Keep the as-drawn estimate separate from ideal and E24 trials. Preserve ignored checks, warnings and unresolved peers. Hold ambiguous identities, conflicting drivers or blocking ERC. Controlled evidence only. No edit, sourcing, PCB match, hardware or live inference claim.
 
 [Read explicit net classes safely](evidence/native-named-classes-001.json) · Match the saved and open definitions, identities, properties, assignments and colors before dispatch. Refuse ambiguity, unsupported patterns or edit requests. An extra unused class passed in the installed editor. Assignment pattern interpretation and general editing remain outside this check.
@@ -78,7 +80,7 @@
 
 [Cross-editor revision coverage](docs/product-capabilities.md#what-the-assistant-can-do-at-each-step) · Distinguish declared actions from usable operations. Require an unfamiliar phrasing, matching plan and normal controls, no authorization transfer, separate apply decisions, active revision readback and fresh delivery. The [worker comparison](evidence/native-editor-capability-scope-001.json) establishes only local preparation.
 
-[Open a separate PCB](evidence/native-unconfirmed-open-001.json) or [inspect a saved symbol](evidence/native-sheet-launch-check-001.json) · Confirm the receiving editor, current source and request before serving it. Preserve the open editor through a failed transfer. Require [visible recovery](evidence/native-saved-window-recovery-001.json), no stale approval, and actual exit before recording closure. Installed verification pending.
+[Open a separate PCB](evidence/native-unconfirmed-open-001.json) or [inspect a saved symbol](evidence/native-sheet-launch-check-001.json) · Confirm the receiving editor, current source and request before serving it. Preserve the open editor through a failed transfer. Require [visible recovery](evidence/native-saved-window-recovery-001.json), no stale approval, and actual exit before recording closure. [Installed PCB confirmation and changed membership passed](evidence/native-installed-four-layer-001.json). Parent loss before confirmation and the separate symbol launch still need actual interruption checks.
 
 [One selected surface net](evidence/native-back-scope-001.json) · Require every new segment on the approved face and net, existing copper unchanged and identical outstanding endpoints elsewhere. Verify native application, Undo, Redo and separate readback.
 

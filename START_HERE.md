@@ -2,7 +2,7 @@
 
 On the prepared Apple silicon Mac, open **Copperpath.app** from your Applications folder. Its KiCad 10.0.8 editors put the conversation beside the drawing. The ordinary controls work offline. [Installation and first use](docs/native-editor-installation.md)
 
-**Reopening a PCB copy.** In the current Mac installation, skip **Open saved PCB in Copperpath**. An interrupted launch could close the new window and lose unsaved edits. Use [Finder and Choose a design…](docs/native-editor-installation.md#open-a-design) to reopen the copy.
+**Continue after saving.** The tested Mac edition offers **Open saved PCB in Copperpath**. Keep the first window open and wait for **Continue in your saved copy** in the second. It has its own Undo history. On older editions or after a warning, use [the recovery instructions](docs/native-editor-installation.md#open-a-design).
 
 ## Start a design
 

@@ -1,0 +1,179 @@
+{
+  "cost_usd": 0,
+  "datasets": "Existing development cases only. Source boards, full netlists, native session contents and AX screenshots retained locally. No unseen family, new release, human or hardware claim.",
+  "feedback": {
+    "checks": [
+      {
+        "controlled_error": false,
+        "outcome": "As drawn \u00b7 5.0379 V ideal at 1.25 V feedback.\nOnly R1 changes in this calculation. Suitability and operating range unknown.\nR1 at 91 k\u03a9 \u2192 4.6970 V ideal (-0.3409 V from the drawing).",
+        "question": "Would 91 kohm work for R1?",
+        "title": "U5.3 \u00b7 R1 100k above, R2 33k below"
+      },
+      {
+        "controlled_error": false,
+        "outcome": "As drawn \u00b7 5.0379 V ideal at 1.25 V feedback.\nFor 4.7V, ideal R1 \u2248 91.08 k\u03a9 with R2 unchanged. E24 comparison follows.\nR1 at 91 k\u03a9 \u2192 4.6970 V ideal (-0.3409 V from the drawing).\nR1 at 100 k\u03a9 \u2192 5.0379 V ideal (+0.0000 V from the drawing).",
+        "question": "Which resistor would set U5 to 4.7 V?",
+        "title": "U5.3 \u00b7 R1 100k above, R2 33k below"
+      },
+      {
+        "controlled_error": false,
+        "outcome": "As drawn \u00b7 5.0379 V ideal at 1.25 V feedback.",
+        "question": "How is the output of U5 set?",
+        "title": "U5.3 \u00b7 R1 100k above, R2 33k below"
+      },
+      {
+        "controlled_error": true,
+        "outcome": "Review ERC errors, exclusions and conflicting net names.",
+        "question": "Would 91 kohm work for R1?",
+        "title": "No calculation"
+      },
+      {
+        "controlled_error": false,
+        "outcome": "Check the exported reference and the drawing label before comparing this part.",
+        "question": "Which resistor would set U1 to 4.7 V?",
+        "title": "No calculation"
+      }
+    ],
+    "first_control": "The first harness tried to test an alias while the blocking ERC error was still active. Separated the controls and verified that each one withheld numbers.",
+    "input": "Retained 491 KiCad 10.0.8 netlist with simulated ERC, not an installed result.",
+    "limits": "Saved only. Compare exported roles and terminal assignments to the saved PCB. Drawing label U1 differs from the exported U5. 30 of 34 project links unresolved. No inferred operating range, regulation, fit, authority to edit or connectivity approval.",
+    "netlist_sha256": "f7df0d0541b5dc1285aa75f897ccff598868ca16071f4e7829b989f627bc7d26",
+    "origins_unchanged": true,
+    "previous": "native-boost-setting-001",
+    "source": "0c9976dfc7f270c6124bf730229d51edbf7cd584"
+  },
+  "install": {
+    "available_bytes": 4231286784,
+    "delta": [
+      "component_review.py",
+      "pcb_route_worker.py",
+      "schematic_check_worker.py",
+      "signal_links.py",
+      "wire_review.py"
+    ],
+    "edition_before": "11f9510d78e3a33f343deffa3079e2ddda952645a57e6b1d200e45d11c03cfad",
+    "estimated_update_and_session_bytes": 100663296,
+    "launched": false,
+    "native_floor_bytes": 4294967296,
+    "reviewed": 56
+  },
+  "local_digests": {
+    "connected.log": "3160c617bec0b8c76036ddc9046039f30e2283a4c556094075718e0d26db40d5",
+    "final-readback.json": "c4ef31f8c591c450608bcf8a0c7257e197121b0d7a477bb424b31fdbca18ab59",
+    "map-readback.json": "7cae5054356a9080c559196b6389f712653fc26282dc9694eb700b901ff392cd",
+    "rechecked.json": "65b56521870fed68c5e7d6c8e0b1ed55803a942f33695730f26b0eb5fb79d381",
+    "recovery.json": "579f35c003816499ada99a87ad1789811b79953f17ebe395b14e482041f1e361",
+    "risk.log": "385a32975dc5f7cc2a146eea743348e31ce1bf9cd507d49b3ba4574d03692bb1",
+    "route.log": "0b92ebd4f2ee7d8820cb49f30ffc3ff4ceb78e2ae582a6e297e8bb1ba21a5820",
+    "trace-check.json": "972089f1a97a339e67b818a3570b3aade150c81365efad5eede958a85f368d57"
+  },
+  "model_requests": 0,
+  "receiver": {
+    "controlled": [
+      "lost_parent_closes_channel_and_preserves_live_editor_until_its_own_exit",
+      "editor_exited_before_lock_acquisition_records_real_status_and_changed_output",
+      "changed_opening_cannot_gain_a_closure_receipt",
+      "same_bytes_new_opening_cannot_gain_a_closure_receipt",
+      "replaced_child_manifest_refuses_opening_before_service",
+      "replaced_child_manifest_cannot_gain_a_closure_receipt",
+      "confirmed_editor_serves_after_receipt_and_saves_layout_on_clean_exit",
+      "receiver_reports_failure_if_parent_closes_before_child_appears"
+    ],
+    "edition": "11f9510d78e3a33f343deffa3079e2ddda952645a57e6b1d200e45d11c03cfad",
+    "entry": "7f24c11677fdb8de024abc1f8fd067fde826de938745fe31ee71c23a3793d72d",
+    "prior_native_source": "365f0011d4535dcbdca01644663f232ce87f28e2",
+    "prior_screen": "b90371f92649f0755bdc2e0e9e5ab5f7e60030063eaf1da65ab94e71211e008d",
+    "status": "Installed launcher module with controlled editor/locks and real pipe. Retained earlier native screens and receipts. No new editor run.",
+    "unchanged": "finish_unconfirmed through the PCB lock and receiver confirmation block"
+  },
+  "regulator": {
+    "blocked_erc": "No value proposed.",
+    "cases": [
+      {
+        "corners": 8,
+        "feasible": [
+          150000
+        ],
+        "grid": 169,
+        "nominal_mv_error": -172.72727272727272,
+        "request": "Which resistor would set U3 to 3.5 V?",
+        "seconds": 0.13020241603953764
+      },
+      {
+        "corners": 8,
+        "feasible": [
+          150000
+        ],
+        "grid": 169,
+        "nominal_mv_error": 327.27272727272725,
+        "request": "What resistance would set U3 to 3.0V?",
+        "seconds": 0.0892822080058977
+      },
+      {
+        "corners": 8,
+        "feasible": [
+          150000
+        ],
+        "grid": 169,
+        "nominal_mv_error": -472.72727272727275,
+        "request": "What resistor would set U3 to 3.8 V?",
+        "seconds": 0.0894517499837093
+      }
+    ],
+    "previous": "native-setpoint-target-001",
+    "scope": "Agentpad S3 saved hierarchy, controlled graph, export and ERC. Compare only U5.2 at the assumed 5 V and 25 \u00b0C conditions. J3.1 remains unverified. No part recommendation, sourcing, ripple, regulation or wiring check.",
+    "solver": "Evaluate each E24 nominal from 1 ohm to 10 Mohm plus the drawn value. Compare worst modeled corners against all confirmed supply pins before ranking by absolute nominal error, minimum margin and keeping the drawing. Independent decimal enumeration of eight endpoint combinations per candidate.",
+    "source": "59e13c1b07e0efeeceb03931141169de143940d2",
+    "stale_held": true
+  },
+  "source": "b365a69085f256b079265b81c56ccf738ac59531",
+  "status": "Development. The five-worker update passed the installation input check on the Mac. It did not launch. No qualification of the new answers in the installed UI yet.",
+  "tests": [
+    "tests.test_native_schematic_worker",
+    "tests.test_native_component_review",
+    "tests.test_native_wire_review",
+    "tests.test_native_signal_links",
+    "tests.test_native_editor_intent",
+    "tests.test_native_pcb_route_worker"
+  ],
+  "timing": "Seconds measure individual checkout worker queries under bundled Python. No new native or operator timing. The old installed timings remain separate.",
+  "trace": {
+    "cases": [
+      {
+        "answer": "0.2 A DC \u00b7 0.5 m\u03a9/sq\n0.2 mm narrowest \u00b7 7 below 0.25 mm minimum\nAbove 10 mV\nTrial blocked \u00b7 0.2 mm needed. This gap limits the width floor to 0.4 mm.\nF.Cu to +3.3V \u00b7 0.136 mm. Tracks only.\nEven varying segment widths gives \u226511.298 mV in this model. Revisit the path.",
+        "seconds": 0.08749725000234321,
+        "steps": [
+          "measure_width",
+          "inspect_path",
+          "estimate_drop",
+          "size_trial",
+          "measure_track_gap",
+          "bound_segment_drop"
+        ],
+        "test": "direct"
+      },
+      {
+        "answer": "0.2 A DC \u00b7 0.5 m\u03a9/sq\n0.2 mm narrowest \u00b7 7 below 0.25 mm minimum\nAbove 15 mV\nTrial meets 0.2 mm track gap.\nF.Cu to +3.3V \u00b7 0.224 mm. Tracks only.",
+        "seconds": 0.024871292000170797,
+        "steps": [
+          "measure_width",
+          "inspect_path",
+          "estimate_drop",
+          "size_trial",
+          "measure_track_gap"
+        ],
+        "test": "revised"
+      }
+    ],
+    "independent_continuous_width_mv": "11.298545289883996769597193848271194047455265770700",
+    "independent_nm_width_mv": "11.298545329530460319384190421226597725189989743514",
+    "kind": "retained actual native snapshot with source worker, no editor delivery",
+    "lower_pv": 11298545328,
+    "matched": true,
+    "old_receipt": "eeae6beb96828715d531c92eb619cac1e54a225f20de13b9f651b4ffbe210091",
+    "previous": "native-copper-plan-001",
+    "scope": "Read-only. Seven existing straight sections and 373 same-layer straight sections on other nets. Hold each centreline, gap and neighbours fixed. Relax every segment up to its individual integer-nm ceiling and round loss down. Only strict excess proves the original strip objective impossible with those widths. Splits, changed centrelines, vias, fill, other obstacles and real current distribution need separate analysis.",
+    "seconds": 0.15076466702157632,
+    "source": "5f3d717365ed6f77bf7d70d06184def6b44d2664893d005b5cf2b9b4f1566c7f"
+  }
+}

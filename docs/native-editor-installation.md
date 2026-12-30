@@ -4,7 +4,11 @@ To connect the remaining pads of one net, select a pad on that net and choose **
 
 ## Open a design
 
-**Reopen a saved PCB safely.** In the current Mac installation, avoid **Open saved PCB in Copperpath**. If the handoff fails while the new editor starts, it can close with unsaved changes. [What was observed](../evidence/native-unconfirmed-open-001.json)
+**Continue in a saved PCB.** After saving a separate project in the tested Mac edition, choose **Open saved PCB in Copperpath** when offered. Keep the first window open. Wait for **Continue in your saved copy** in the new editor before editing. Check the board and selection again. The original window keeps its conversation and Undo history.
+
+**If you see “This copy couldn’t be verified,”** Copperpath checks are off in that window. Save any edits to a separate folder and keep a copy of unsent text before closing it. Check that the right project files are together, then reopen with the chooser below. [Installed success and interruption](../evidence/native-installed-four-layer-001.json) · [Checked supervisor and limits](../evidence/native-design-recovery-001.json)
+
+**For an older or unknown build**, go directly to Finder and the chooser. An [earlier launcher](../evidence/native-unconfirmed-open-001.json) could request termination of a window that already had edits.
 
 1. In the PCB Editor, choose **File → Save a Copy…** and a new folder. Choose **Show saved project in Finder**. Confirm that you can see the copy’s `.kicad_pcb`.
 2. Save any further work and keep any unsent message separately before closing the original editor normally. A new window starts with its own conversation and Undo history.

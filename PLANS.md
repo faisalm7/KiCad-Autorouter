@@ -40,9 +40,12 @@ The checked indicator repair and full preview framing passed. The first sensor s
 
 [Target revision](evidence/native-setpoint-target-001.json) reached the shared controlled open and saved workflows. Both profiles require real ERC before an installed comparison. Keep the refused duplicate, unsupported contacts and disabled checks visible.
 
-1. Verify the three changed workers in the normal installation when the 4 GiB admission check and measured growth allow. Use Agentpad U3 at 3.5 V then 3.0 V. Keep any real native hold separate from projected contacts. Preserve the existing signed modules.
-2. Address the converter’s saved review where live capture is unavailable. Bind read-only questions to the original exported annotation and corresponding PCB. Check a target and explicit replacement without guessing a tolerance, assuming a rail is driven or granting edit authority.
-3. Continue through the full brief-to-manufacturing objective. Prioritize qualified planning across editors, alternatives, revision recovery and output verification. Require measured headroom before rebuilding the native modules. Keep provider tests separate from deterministic results.
+[When the requested limits conflict](evidence/native-design-recovery-001.json) now covers two schematic readers and an automatic PCB follow-up. The installed supervisor was checked separately. The local continuation is in `.runs/native-regulator-options-497/continuation.json`. Preserve all prior resource holds and earlier installed trials.
+
+1. Once space is available, install the five reviewed workers from `b365a6908` together with the original signed editor modules. Verify the worker hashes, application signature and retained prior edition. Use the combined procedure only. No editor rebuild or intermediate deployment.
+2. Check the saved Agentpad U3 at 3.5 V then 3.0 V and the legacy SparkFun R1 at 91 kΩ then U5 at 4.7 V. Use the chooser and actual ERC. Retain a legitimate refusal, all warnings, disabled checks and original file identities. Confirm that using the drawing alias U1 never yields a U5 calculation.
+3. On the STM32 snapshot confirm the original ten millivolt target, per-segment bound, highlighted limiting track and the separate 15 mV revision in the PCB pane. Preserve the shield discrepancy. Record actual actions, waits and both laptop layouts. Keep read-only results separate from changes and approval.
+4. Continue through the complete product objective. Use verified conflicts to drive the next editor action. Keep the requested target across revisions, validate the effect on the loaded path and require fresh approvals for any schematic, copper and output changes. Verify parent loss during opening and the separate saved-symbol transfer on disposable projects. Require adequate space for native work. Keep provider results separate from deterministic decisions.
 
 ### Earlier queue and retained checks
 

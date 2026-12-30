@@ -2,7 +2,7 @@
 
 Copperpath is a local, open-source design assistant for KiCad. Its native schematic and PCB panes keep the drawing beside the conversation, constraints and review. Ordinary controls work without an AI account. An optional interpreter can request inspections and propose work. The operator approves changes, and the engineering tools check them. [Current capabilities](docs/product-capabilities.md)
 
-**Reopening a PCB copy.** In the current Mac installation, skip **Open saved PCB in Copperpath**. An interrupted launch could close the new window and lose unsaved edits. Use [Finder and Choose a design…](docs/native-editor-installation.md#open-a-design) to reopen the copy.
+**Reopening a PCB copy.** In the tested Mac edition, choose **Open saved PCB in Copperpath** after saving. Wait for **Continue in your saved copy** before editing. If verification fails, save any changes separately and [reopen through the design chooser](docs/native-editor-installation.md#open-a-design). Use the chooser directly on older or unidentified editions.
 
 **Open the native workspace.** On the prepared Apple silicon Mac, open **Copperpath.app** in your home Applications folder. Choose **New schematic** for a blank design or **Choose a design…** for a saved project. The tested app includes KiCad 10.0.8. [Installation and first use](docs/native-editor-installation.md)
 
