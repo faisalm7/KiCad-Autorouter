@@ -36,6 +36,33 @@ def two_port(kind, values, z, volts):
 
 
 class PadDesign(unittest.TestCase):
+    def test_local_reading_does_not_swallow_instructions(self):
+        from autorouter.native_action import written_limits_question
+        for text in ('Does this board still meet the brief?', 'Check my saved electrical requirements',
+                     'Could you check the PCB against the original limits?', 'Do these parts match our design targets?'):
+            self.assertTrue(written_limits_question(text))
+        for text in ('Do not check the brief', 'Check the brief and apply it', 'Check a new limit of 0.1 dB',
+                     'Does this board meet my EMC requirements?', 'Check my written requirements except power'):
+            self.assertFalse(written_limits_question(text))
+
+    def test_one_value_repair_preserves_both_ports_and_wiring(self):
+        brief = replace(REQUIREMENTS, spread_cdb=30)
+        initial = pad.evaluate(brief, 'T', (300,430,300))
+        self.assertAlmostEqual(float(pad.nominal_loss(brief, initial)), two_port('T', initial.ohms, F(600), 2000)[0])
+        self.assertEqual(initial.missed, ('insertion loss',))
+        self.assertEqual(pad.evaluate(brief, 'T', (300,390,300)).missed, ('port resistance',))
+        repaired = pad.repair(brief, initial)
+        self.assertEqual((repaired.circuit, repaired.ohms, repaired.missed), ('T',(330,430,300),()))
+        self.assertIsNone(pad.repair(brief, repaired))
+        strict = replace(brief, limit_uw=1)
+        self.assertIsNone(pad.repair(strict, pad.evaluate(strict, 'T', initial.ohms)))
+        for factors in product((99,100,101), repeat=3):
+            values = [F(k*r,100) for k,r in zip(factors,repaired.ohms)]
+            loss, zi, zo, heat = two_port('T', values, F(600), 2000)
+            self.assertLessEqual(abs(loss-10), .3)
+            self.assertLessEqual(max(abs(zi-600),abs(zo-600)), 30)
+            self.assertLessEqual(max(heat), brief.limit_uw)
+
     def test_complete_and_unfamiliar_wording(self):
         self.assertEqual(pad.parse(TEXT), REQUIREMENTS)
         self.assertEqual(pad.parse('Both ports 1000 ohms; open circuit peak 3.6 V; attenuation of 12 dB; '

@@ -177,12 +177,39 @@ def evaluate(brief, circuit, ohms):
     return Choice(circuit, tuple(ohms), losses, errors, power, score, tuple(missed))
 
 
+_SERIES = sorted({n*k//100 for k in (1, 10, 100, 1000, 10000) for n in E24_1K_10K})
+
+
+def nominal_loss(brief, present):
+    ratio, *_ = _point(present.circuit, tuple(map(F, present.ohms)), F(brief.ohm), F(brief.peak_mv))
+    return _loss_decimal(ratio)
+
+
+def repair(brief, present):
+    """Prefer one substitution over a new design. Keep both terminations and the wiring."""
+    if not present.missed:
+        return None
+    options = []
+    for index, original in enumerate(present.ohms):
+        for value in _SERIES:
+            if value == original:
+                continue
+            candidate = list(present.ohms)
+            candidate[index] = value
+            trial = evaluate(brief, present.circuit, candidate)
+            if not trial.missed:
+                options.append((F(abs(value-original), original), trial.normalized, index, value, trial))
+    if options:
+        return min(options)[-1]
+    symmetric = alternatives(brief)[present.circuit]
+    return None if symmetric.missed else symmetric
+
+
 def alternatives(brief):
     """One choice per topology from a bounded neighborhood of the ideal solution."""
-    series = sorted({n*k//100 for k in (1, 10, 100, 1000, 10000) for n in E24_1K_10K})
     def nearby(x):
-        index = bisect_left(series, x)
-        return series[max(0, index-3):index+3]
+        index = bisect_left(_SERIES, x)
+        return _SERIES[max(0, index-3):index+3]
     k, z = 10**(brief.loss_cdb/2000), brief.ohm
     options = {}
     for circuit, outer, center in (

@@ -214,6 +214,15 @@ def remaining_connections_question(text):
         r"|(?:still )?need (?:routing|connecting|to be connected)))", _board_words(text)))
 
 
+def written_limits_question(text):
+    """A whole local question about recorded targets, never permission to edit."""
+    return bool(re.fullmatch(
+        r"(?:(?:does (?:this|the|my|our) (?:board|pcb|design|circuit)|does it|do (?:we|these parts)) "
+        r"(?:still )?(?:meet|satisfy|match)|check(?: (?:this|the) (?:pcb|board) against)?|verify) "
+        r"(?:(?:the|my|our|its) )?(?:(?:saved|original|written|schematic|electrical) ){0,2}"
+        r"(?:brief|requirements|limits|design targets)", _board_words(text)))
+
+
 def board_task(text):
     """Resolve complete local requests. A partial match can never dispatch engineering."""
     words = _board_words(text)

@@ -867,6 +867,28 @@ def inspect_connections(job, inputs, board_name, captured, cli, current, evidenc
     return note, matched
 
 
+def inspect_limits(job, inputs, board_name, captured, board, cli, current, evidence_pins):
+    """One local question. Read, verify, calculate and only then look for a correction."""
+    from . import filtered_sheet
+    sheet = Path(board_name).with_suffix('.kicad_sch')
+    raw = inputs.get(sheet.name)
+    if not raw:
+        raise native_action.SelectionRefusal('Save the matching schematic beside this PCB, then check the brief again.')
+    erc = {}
+    parts = footprint_transfer.read_parts(job/'schematic', inputs, board_name, cli, current, source_erc=erc,
+                                          output_board=captured, evidence_pins=evidence_pins)
+    counts, finding = schematic.describe_erc(erc)
+    if counts['error'] or counts['exclusion']:
+        raise native_action.SelectionRefusal(f"{finding['summary']}. Review the schematic findings before checking limits.")
+    review = filtered_sheet.written_limits(raw, sheet, board, parts, cli.parents[1]/'SharedSupport')
+    if review is None:
+        raise native_action.SelectionRefusal('I can check written targets on a resistive attenuator or filtered '
+                                            'divider sheet. I found no supported brief in this saved schematic.')
+    current()
+    return (review.summary() + '\nSaved schematic and PCB terminals match. ' + finding['summary']
+            + '.\nCopper effects and part ratings need separate checks. No changes made.')
+
+
 def _track_comparison(job, sheet, files, captured, evidence, members, check, scenario, *, observations=None):
     """Consume this job's pinned outputs, never a user-specified previous report."""
     from .. import passive_layout
@@ -1074,11 +1096,11 @@ def review(job, support, board_name, captured, raw, request, cli, current, *, sa
         root_sheet = (job / 'schematic/source' / board_name).with_suffix('.kicad_sch')
         if schematic.field.read_erc(root_sheet, erc_bytes, erc['sheets'][0]['uuid_path']) != erc:
             raise ValueError('The electrical-rule report changed before file review.')
+        sheet_bytes = support[root_sheet.name]
+        if (type(context['saved_sha256']) is not dict or context['saved_sha256'].get(root_sheet.name) != pcb._digest(sheet_bytes)
+                or provenance.read_bytes(root_sheet, MEMBER_LIMIT) != sheet_bytes):
+            raise ValueError('The saved schematic changed before file review. Choose Outputs again.')
         if counts['error'] or counts['exclusion']:
-            sheet_bytes = support[root_sheet.name]
-            if (type(context['saved_sha256']) is not dict or context['saved_sha256'].get(root_sheet.name) != pcb._digest(sheet_bytes)
-                    or provenance.read_bytes(root_sheet, MEMBER_LIMIT) != sheet_bytes):
-                raise ValueError('The saved schematic changed before file review. Choose Outputs again.')
             targets = _power_pin_targets(erc, counts, root_sheet.name, sheet_bytes)
             document = Path(context['document'])
             if (targets and not footprint_files and document.with_suffix('.kicad_dru').name not in support
@@ -1093,6 +1115,13 @@ def review(job, support, board_name, captured, raw, request, cli, current, *, sa
                     pin_details = _power_net_details(targets, parts, captured, root_sheet, sheet_bytes,
                                                      evidence, power_library)
             raise ValueError(_electrical_refusal(counts, root_sheet.name, targets))
+        from . import filtered_sheet
+        limits = filtered_sheet.written_limits(sheet_bytes, root_sheet, captured, parts, cli.parents[1]/'SharedSupport')
+        if limits:
+            observations.insert(0, 'Saved electrical requirements\n' + limits.summary() + '\n' + limits.details
+                                + '\nCheck copper effects and actual part ratings separately.')
+            if limits.missed and not comparing:
+                raise ValueError('Output paused. ' + limits.summary())
         plotted, inventory = _export(job, cli, board_name, support, captured, check, footprint_files, original_project)
         pcb.verify_report_tools(cli, native)
         shared = cli.parents[1] / 'SharedSupport'
@@ -1116,6 +1145,8 @@ def review(job, support, board_name, captured, raw, request, cli, current, *, sa
                    f"{len(result['violations'])} PCB finding{'s' if len(result['violations']) != 1 else ''}, "
                    f"{len(result['ignored_checks'])} PCB checks disabled. "
                    f"Schematic: {finding['summary']}.")
+        if limits:
+            summary += '\n' + limits.summary()
         locations = finding_locations(result, captured)
         marking_guidance = common_marking_guidance(result['violations'], locations)
         if marking_guidance:

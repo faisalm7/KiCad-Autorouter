@@ -189,16 +189,16 @@ class FilterSheet(unittest.TestCase):
         note[1] = note[1].replace('Hz', 'kHz')
         self.assertIn('unchecked', inspect()[0])
 
-    def passive_board(self, focus='C1', previous='100nF'):
+    def passive_board(self, focus='C1', previous='100nF', *, source=None, design=None):
         from autorouter import sexpr as sx
         from experiments.native_editor_v1 import footprint_transfer as tr
         from tests.test_native_pcb_route_worker import uid
         parts = {}
-        for symbol in sx.children(sx.parse(self.raw.decode()), 'symbol'):
+        for symbol in sx.children(sx.parse((source or self.raw).decode()), 'symbol'):
             fields = tr.fields._properties(symbol)
             ref = fields['Reference']
             pads = {num: dict(net=net, type='passive', function='Pin_'+num if ref[0]=='J' else '')
-                    for net, pins in self.sheet.NETS.items() for r, num in pins if r == ref}
+                    for net, pins in self.sheet.nets(design).items() for r, num in pins if r == ref}
             parts[ref] = dict(value=fields['Value'], library=fields['Footprint'], path='/'+tr.single(symbol, 'uuid'),
                               pads=pads, sheet=self.doc.name,
                               fields={k:v for k,v in fields.items() if k == 'Effective tolerance'})
@@ -226,6 +226,72 @@ class FilterSheet(unittest.TestCase):
                            ['uuid','"'+uid(10*index+int(num))+'"']])
             tree.append(fp)
         return name, sx.dump(tree), parts
+
+    def populated_board(self, text, parts):
+        from autorouter import sexpr as sx
+        tree = sx.parse(text)
+        for fp in sx.children(tree, 'footprint'):
+            ref = self.sheet.indicator.fields._properties(fp)['Reference']
+            if not sx.one(fp, 'attr'):
+                fp.append(['attr', 'through_hole' if ref.startswith('J') else 'smd'])
+            for pad in sx.children(fp, 'pad'):
+                fn = parts[ref]['pads'][sx.unquote(pad[1])]['function']
+                if fn:
+                    pad.append(['pinfunction', '"'+fn+'"'])
+        return sx.dump(tree)
+
+    def test_attenuator_repair_requires_checked_ports_and_an_explicit_marking(self):
+        import json
+        from autorouter import sexpr as sx
+        from experiments.native_editor_v1 import schematic_indicator as op
+        from tests.test_native_resistive_pad import REQUIREMENTS
+        files, choice, _ = self.sheet.propose(self.doc,self.template,self.support,REQUIREMENTS,(),(),topology='T')
+        raw = files[self.doc.name].replace('±0.5 dB'.encode(),'±0.3 dB'.encode())
+        name, text, parts = self.passive_board('R1','300R',source=raw,design=choice)
+        board = self.populated_board(text,parts)
+        tree = sx.parse(raw.decode())
+        check = self.sheet.written_limits(raw,self.doc,sx.parse(board),parts,self.support)
+        self.assertEqual(check.missed, ('insertion loss',))
+        self.assertIn('Set R1 to 330R',check.summary())
+        erc = dict(sheets=[dict(path='/',uuid_path='/',violations=[])], ignored_checks=[])
+        sign = op.object_id(tree)+'@'+op.sha(json.dumps([parts['R1']['path'][1:]]).encode())
+        def review(marking, pcb=board, selection=sign, source=raw):
+            updated, plan = op.resistor_revision(source,self.doc,'Change R1 from 300R to '+marking,selection)
+            changed = {**parts,'R1':dict(parts['R1'],value=marking)}
+            return op._revision_pair(dict(parts=parts,erc=erc),dict(parts=changed,erc=erc),plan,
+                                     {name:pcb.encode()},self.doc,updated)
+        accepted = review('330R')
+        self.assertNotIn('checked_divider',accepted)
+        self.assertIn('9.868–10.049 dB',accepted['details'])
+        for kw in (dict(selection=sign+'x'),dict(pcb=board.replace('/INPUT','/OTHER')),
+                   dict(pcb=board.replace('attr through_hole','attr through_hole dnp')),
+                   dict(source=raw.replace(b'10000 ppm',b'20000 ppm')),
+                   dict(source=raw.replace(b'10 ',b'20 '))):
+            with self.assertRaises(ValueError):
+                review('330R',**kw)
+        with self.assertRaisesRegex(ValueError,'misses the written limits'):
+            review('390R')
+
+    def test_pcb_brief_requires_both_connectors_and_all_unchanged_tolerances(self):
+        from autorouter import sexpr as sx
+        _, text, parts = self.passive_board()
+        board = self.populated_board(text.replace('100nF', parts['C1']['value']),parts)
+        def check(raw=self.raw, pcb=board):
+            return self.sheet.written_limits(raw,self.doc,sx.parse(pcb),parts,self.support)
+        self.assertFalse(check().missed)
+        self.assertIn('DC gain', check().summary())
+        self.assertIsNone(check(b'(kicad_sch)'))
+        tighter = self.raw.replace(b'up to 600', b'up to 100')
+        self.assertIn('DC draw', check(tighter).missed)
+        for before, after in [('Pin_1','Pin_4'), ('/FILTERED','/OTHER'), ('attr smd','attr smd dnp'),
+                              ('50000 ppm','51000 ppm'), ('J1','J7')]:
+            self.assertIn(before,board)
+            with self.subTest(field=before), self.assertRaisesRegex(ValueError, 'limits unverified'):
+                check(pcb=board.replace(before, after, 1))
+        for before, after in [(b'up to', b'at least'), (b'Hz', b'kHz'), (b'(dnp no)', b'(dnp yes)')]:
+            self.assertIn(before, self.raw)
+            with self.assertRaisesRegex(ValueError, 'limits unverified'):
+                check(self.raw.replace(before,after,1))
 
     def test_repair_each_divider_leg_from_its_checked_whole_ohm_field(self):
         from experiments.native_editor_v1 import schematic_indicator as op

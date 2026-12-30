@@ -970,6 +970,21 @@ def _run(job, config, document, lane, worker_python, *, stock_cli):
                         metrics=dict(request_count=0, cost_nano_usd=0, transport='local')))
         if 'allow_interpretation' in request:
             message = request['message']
+            if native_action.written_limits_question(message):
+                if phase != 'prepare' or config['editor'] != 'pcbnew' or project_outputs or net_reader or stock_cli is None:
+                    raise native_action.SelectionRefusal('Open a PCB with a saved flat schematic and stock libraries. '
+                                                        'This check runs locally in the installed editor.')
+                from . import fabrication
+                with resources.review_lane(job, lane, lambda: resources.measure(job)):
+                    try:
+                        note = fabrication.inspect_limits(job, saved_inputs(), document.name, captured, tree,
+                                                         stock_cli, current, evidence_pins)
+                    except ValueError as error:
+                        current()
+                        raise native_action.SelectionRefusal(str(error)) from error
+                step = dict(status='answered', summary=note, parameters={}, command=None)
+                return publish(dict(result, provider='local', board_step=step,
+                                    metrics=dict(request_count=0, cost_nano_usd=0, transport='local')))
             if minimum is not None:
                 if phase != 'prepare':
                     raise native_action.SelectionRefusal('A local width comparison cannot use a model allowance.')

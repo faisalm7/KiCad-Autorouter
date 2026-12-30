@@ -1142,7 +1142,12 @@ def _passive_revision(before, document, instruction, selection, operation, *, ex
     elif notes or 'Effective tolerance' in props:
         require('Effective tolerance' in props, _CHANGE_PART if not cap else _CAP_HELP)
         try:
-            filtered_sheet._operating_brief(notes)
+            if any(n.startswith(filtered_sheet.pad.TITLE) for n in notes):
+                if cap or old.isdigit() or sexpr.children(tree, 'text_box'):
+                    raise ValueError()
+                filtered_sheet.pad.from_notes(notes)
+            else:
+                filtered_sheet._operating_brief(notes)
         except (ValueError, ArithmeticError, IndexError):
             raise native_action.SelectionRefusal('Review the operating notes and effective tolerance in KiCad.') from None
     part_help = 'Check the plain chip capacitor, package, visible marking and specifications in KiCad.' if cap else _CHANGE_PART
@@ -1230,10 +1235,22 @@ def _revision_pair(old, new, plan, files, document, candidate):
     quantity = (f"Nominal capacitance · {plan['old_pf']} → {plan['new_pf']} pF" if cap else
                 f"Nominal resistance · {plan['old_ohms']} → {plan['new_ohms']} Ω")
     constrained = bool(sexpr.children(tree, 'text'))
-    if constrained:
+    notes = [sexpr.unquote(t[1]) for t in sexpr.children(tree,'text')]
+    attenuator = any(n.startswith(filtered_sheet.pad.TITLE) for n in notes)
+    if attenuator:
         placed, _, _ = members(tree, inspect_junctions=True)
         try:
-            brief = filtered_sheet._operating_brief([sexpr.unquote(t[1]) for t in sexpr.children(tree,'text')])
+            _, refs, choice = filtered_sheet.pad_revision(notes, placed, new['parts'], models, libraries)
+        except (ValueError, KeyError, TypeError, IndexError, AttributeError, ArithmeticError):
+            raise native_action.SelectionRefusal('Check the attenuator wiring, symbols and operating notes in KiCad.') from None
+        require(not cap and ref in refs and not plan['old'].isdigit(), graph)
+        require(not choice.missed, f"{ref} at {plan['new']} misses the written limits · " + ', '.join(choice.missed))
+        review = filtered_sheet._pad_limits(notes, placed, new['parts'], models, libraries)
+        effect = '\n'.join((f"Proposed {ref} · {plan['new']}", review.summary(), review.details))
+    elif constrained:
+        placed, _, _ = members(tree, inspect_junctions=True)
+        try:
+            brief = filtered_sheet._operating_brief(notes)
             refs, vals, assessment = filtered_sheet.evaluate_limits(brief, new['parts'], models, libraries, placed)
         except (ValueError, TypeError, IndexError, KeyError, AttributeError, ArithmeticError):
             units = 'nF' if cap else 'ohms'
@@ -1262,7 +1279,9 @@ def _revision_pair(old, new, plan, files, document, candidate):
             _CAP_HELP if cap else _CHANGE_PART)
     extra = {}
     title = f"{ref} · {plan['old']} → {plan['new']} · schematic only"
-    if constrained and not cap:
+    if attenuator:
+        title += f"\n{quantity} · meets the written loss, port and power limits in the ideal circuit."
+    elif constrained and not cap:
         extra['checked_divider'] = True
         title += f"\n{quantity} · within the written gain, pole and draw limits."
     return dict(summary=title, **extra,

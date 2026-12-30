@@ -522,13 +522,28 @@ def _within_sheet_limits(reading, observations, models, placed, definitions, sym
         return False
     if not constrained:
         return not notes
-    brief = filtered_sheet._operating_brief(notes)
-    refs, _, (_, _, _, missed) = filtered_sheet.evaluate_limits(brief, observations, models, definitions, placed)
+    attenuator = any(n.startswith(filtered_sheet.pad.TITLE) for n in notes)
+    if attenuator:
+        if (library != 'Device:R' or not filtered_sheet.indicator._CHANGE.fullmatch(
+                f"Change {reading['reference']} from {reading['pcb']['value']} to {reading['schematic']['value']}")
+                or reading['pcb']['value'].isdigit()):
+            return False
+        _, refs, choice = filtered_sheet.pad_revision(notes, placed, observations, models, definitions)
+        missed = choice.missed
+    else:
+        brief = filtered_sheet._operating_brief(notes)
+        refs, _, (_, _, _, missed) = filtered_sheet.evaluate_limits(brief, observations, models, definitions, placed)
     ref = reading['reference']
     if missed or ref not in refs:
         return False
     expected = {**observations, ref: dict(observations[ref], value=reading['pcb']['value'])}
     for board in boards:
+        if attenuator:
+            _check_output_packages(board, expected)
+            if any(sx.one(fp, 'attr') not in (['attr','smd'], ['attr','through_hole'])
+                   for fp in sx.children(board, 'footprint')):
+                return False
+            continue
         differences, _ = census(board, expected)
         if any(differences[key] for key in CATEGORIES):
             return False
@@ -587,6 +602,8 @@ def qualify_passive_value(reading, board, observations, source, board_name, *, s
         from . import schematic_indicator as indicator
         sheet_tree = sx.parse(raw.decode())
         if sx.children(sheet_tree, 'variant') or sx.children(sheet_tree, 'variants'):
+            return
+        if sx.children(sheet_tree, 'text_box') and 'Effective tolerance' in observations[reading['reference']]['fields']:
             return
         placed, definitions, _ = indicator.members(sheet_tree, inspect_junctions=True)
         # The pinned native parser turns "~" into the empty pin name only before 20250318.

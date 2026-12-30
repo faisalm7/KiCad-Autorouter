@@ -2,6 +2,7 @@
 from __future__ import annotations
 
 from collections import defaultdict
+from dataclasses import dataclass
 from decimal import Decimal
 from fractions import Fraction
 import json
@@ -317,6 +318,26 @@ def pad_observation(notes, items, parts, physical, libraries):
     return brief, refs, pad.evaluate(brief, circuit, ohms)
 
 
+# SHA-256 of sx.dump on the two pinned 10.0.8 declarations from _symbols.
+# The detached pad reader can replay this proof without a live library resolver.
+_PAD_DEFINITIONS = {
+    'Connector_Generic:Conn_01x02': '02e8d38f70604bb94f83c7c516ff70e189e31b39954cbe282bfba0946efe2f86',
+    'Device:R': '79258be7a89a80c7a6a6b96bfb88ceaa34b9a719a2bc14f37836e7a19ff9d805',
+}
+
+
+def pad_revision(notes, items, parts, physical, libraries):
+    """Additional proof for a value-only change. No package, variant or population changes."""
+    require({key: indicator.sha(sx.dump(lib).encode()) for key, lib in libraries.items()} == _PAD_DEFINITIONS,
+            'Check both stock connector and resistor definitions before changing a value.')
+    for model in physical.values():
+        obj = items[model['units'][1]['uuid']]
+        require(set(model['units']) == {1} and not sx.children(obj, 'variant')
+                and sx.one(obj, 'exclude_from_sim') == ['exclude_from_sim', 'no'],
+                'Check all five components and their inclusion settings before updating the network.')
+    return pad_observation(notes, items, parts, physical, libraries)
+
+
 def pad_report(notes, items, parts, physical, libraries):
     b, refs, result = pad_observation(notes, items, parts, physical, libraries)
     lo, hi = result.loss_db
@@ -329,6 +350,118 @@ def pad_report(notes, items, parts, physical, libraries):
                      f'Peak power bounds · {limits}.\n'
                      f'Independent ±{b.resistor_ppm/10000:g}% variation with resistive terminations. '
                      'Ideal common return. Confirm part ratings, drive, drift and bandwidth.')
+
+
+@dataclass(frozen=True)
+class LimitsReview:
+    missed: tuple[str, ...]
+    measurement: str
+    advice: str
+    details: str
+
+    def summary(self):
+        verdict = 'Outside the saved limits · ' + ', '.join(self.missed) if self.missed else 'Meets the saved limits'
+        return f'{verdict} in the ideal circuit.\n{self.measurement}' + ('\n'+self.advice if self.advice else '')
+
+
+def _pad_limits(notes, items, parts, physical, libraries):
+    b, refs, trial = pad_observation(notes, items, parts, physical, libraries)
+
+    def measured(result):
+        lo, hi = result.loss_db
+        return (f'{pad.bound(Fraction(lo), False)}–{pad.bound(Fraction(hi))} dB · '
+                f'port error ≤ {pad.bound(max(result.port_error)*100)}% · '
+                f'≤ {pad.bound(max(result.power_uw)/1000)} mW each')
+
+    target = (f'{trial.circuit} · {b.loss_cdb/100:g} ±{b.spread_cdb/100:g} dB at {b.ohm} Ω · '
+              f'{b.match_ppm/10000:g}% port limit · {b.limit_uw/1000:g} mW each\n'
+              f'Nominal {pad.nominal_loss(b, trial):.3f} dB. With ±{b.resistor_ppm/10000:g}% resistors')
+    current = ', '.join(f'{ref} {ohm} Ω' for ref, ohm in zip(refs, trial.ohms))
+    repair = pad.repair(b, trial)
+    advice = ''
+    if repair:
+        changes = ', '.join(f'{ref} from {v} to {new} Ω'
+                            for ref, v, new in zip(refs, trial.ohms, repair.ohms) if v != new)
+        advice = f'Review {changes} on the schematic. Same wiring, {measured(repair)}.'
+        changed = [(ref, str(new)+'R') for ref, a, new in zip(refs, trial.ohms, repair.ohms) if a != new]
+        if len(changed) == 1:
+            ref, value = changed[0]
+            prior = parts[ref]['value']
+            if (indicator._CHANGE.fullmatch(f'Change {ref} from {prior} to {value}') and not prior.isdigit()
+                    and len(value) <= len(prior) and parts[ref]['library'] in transfer.RESISTOR_BODIES
+                    and transfer._generic_passive_fields(parts[ref]['fields'], 'Device:R')):
+                advice += f' Select {ref} there and ask “Set {ref} to {value}” to preview.'
+    elif trial.missed:
+        advice = 'No fit from one E24 substitution or nearby symmetric sets. Review the network on the schematic.'
+    details = '\n'.join([current, *(text for _, text in pad.notes(b, trial.circuit)[2:])])
+    return LimitsReview(trial.missed, target + ' · ' + measured(trial), advice, details)
+
+
+def _divider_limits(notes, items, parts, physical, libraries):
+    b = _operating_brief(notes)
+    refs, values, (gain, pole, draw, missed) = evaluate_limits(b, parts, physical, libraries, items)
+    bound = filtered_divider.bound
+    measured = (f'DC gain {bound(gain[0], False)}–{bound(gain[1])} '
+                f'(target {b.gain_min_permille/1000:g}–{b.gain_max_permille/1000:g}) · '
+                f'pole {bound(pole[0], False)}–{bound(pole[1])} Hz '
+                f'(target {b.pole_min_hz}–{b.pole_max_hz}) · draw ≤ {bound(draw)} µA (limit {b.draw_max_ua} µA)')
+    advice = ''
+    if missed:
+        option = filtered_divider.substitution(b, values)
+        if option:
+            i, new = option
+            unit = 'nF' if i == 2 else 'Ω'
+            advice = (f'Review {refs[i]} from {values[i]} to {new} {unit} on the schematic. '
+                      'This meets all three limits at the same tolerances.')
+        else:
+            advice = 'No single substitution in the checked E24 and E12 ranges fits. Review the divider on the schematic.'
+    current = f'{refs[0]} {values[0]} Ω in series, {refs[1]} {values[1]} Ω and {refs[2]} {values[2]} nF to return.'
+    return LimitsReview(tuple(missed), measured, advice,
+                        '\n'.join([current, *(text for _, text in operating_notes(b)[1:])]))
+
+
+_BRIEF_MARKERS = ('Resistive attenuator  /', 'Input divider and low-pass filter',
+                  'Operating tolerances: resistors', 'Loss relative to a direct connection')
+
+
+def written_limits(raw, sheet, board, parts, support):
+    """Match a saved brief to fresh KiCad terminals and the captured board. No edits or inference."""
+    # Cheap negative path for arbitrary projects. Only distinctive brief
+    # markers on the sheet can identify a supported set of design targets.
+    if not any(marker.encode() in raw for marker in _BRIEF_MARKERS):
+        return None
+    tree = indicator.fields._tree(raw, 'saved schematic', 'kicad_sch')
+    notes = [sx.unquote(obj[1]) for obj in sx.children(tree, 'text')]
+    if not any(line.startswith(_BRIEF_MARKERS) for line in notes):
+        return None
+    try:
+        if isinstance(board, bytes):
+            board = indicator.fields._tree(board, 'open PCB', 'kicad_pcb')
+        _, physical, power = transfer.sheet_parts(raw, sheet)
+        identifiers = {p['lib_id'] for p in physical.values()}
+        if (power or sx.children(tree, 'text_box') or len(physical) != 5 or set(physical) != set(parts)
+                or not identifiers <= {'Connector_Generic:Conn_01x02','Device:R','Device:C'}):
+            raise ValueError()
+        items, libraries, _ = indicator.members(tree, inspect_junctions=True)
+        stock = {sx.unquote(lib[1]): lib for lib in _symbols(support, identifiers)}
+        if libraries != stock:
+            raise ValueError()
+        transfer._check_output_packages(board, parts)
+        for fp in sx.children(board, 'footprint'):
+            attr = sx.one(fp, 'attr')
+            if attr not in (['attr','smd'], ['attr','through_hole']):
+                raise ValueError()
+        for ref, model in physical.items():
+            obj = items[model['units'][1]['uuid']]
+            if (set(model['units']) != {1} or sx.children(obj, 'variant')
+                    or sx.one(obj, 'exclude_from_sim') != ['exclude_from_sim','no']
+                    or indicator.fields._properties(obj)['Footprint'] != parts[ref]['library']):
+                raise ValueError()
+        calculate = _pad_limits if any(n.startswith(pad.TITLE) for n in notes) else _divider_limits
+        return calculate(notes, items, parts, physical, libraries)
+    except (ValueError, OSError, KeyError, IndexError, TypeError, AttributeError, ArithmeticError) as error:
+        raise ValueError('Saved limits unverified. Check the complete operating notes, component values, '
+                         'tolerances and terminal links in the schematic and PCB.') from error
 
 
 def check_operating_notes(items, parts, physical, libraries):
