@@ -1,5 +1,7 @@
 # Requirements and release gates
 
+**Selection and retention** · [Installed check](evidence/native-revision-focus-001.json) for addressed pad comparison in an eligible linked project. Only selection changes. Tested development builds used `--compact-frame` with fresh SDK headers. Verify later via `rebuild_module.verified_frame_hash`. Both compiler inputs were retained losslessly in 125,552,202 fewer logical bytes before receipt overhead. This is independent of archival recovery.
+
 **Saved pair and deliverables** · [Verified](evidence/native-linked-board-001.json) on one owned single-sheet design with virtual supply markers, eight stock parts and 59 retained tracks. One 1% resistor, same explicit tolerance, full remaining agreement, original sheet and PCB preserved. The PCB commit separately checks published library evidence. No general synchronization, unsaved cross-editor merge, regulation or fabrication qualification.
 
 **Linked feedback edit** · [Installed feedback revision](evidence/native-linked-supply-001.json) for one supported stock supply with verified embedded symbols, assembly, pins, on-disk layout and model files. Only the sheet marking changed. The 5 V, 25 °C estimate does not establish operating performance. The private PCB lock is rechecked around commit. A lock injected during the native push remains untested.

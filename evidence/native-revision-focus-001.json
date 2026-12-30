@@ -1,0 +1,56 @@
+{
+  "builds": {
+    "eeschema": {
+      "cpu_seconds": 32.118,
+      "header": "e0feb78af4144fb4bcd56b9ea8b0b74202af34f3850f41afd1a20e295d5f4c3a",
+      "peak_sampled_process_group_bytes": 1810825216,
+      "post_build_free_bytes": 22045990912,
+      "raw": 107293176,
+      "stored": 55000837
+    },
+    "pcbnew": {
+      "cpu_seconds": 49.795,
+      "header": "31d22fac417256be1f9ccdac132a27ad739ba259087aae7623f3ad9022619f27",
+      "peak_sampled_process_group_bytes": 2055110656,
+      "post_build_free_bytes": 22148620288,
+      "raw": 136704664,
+      "stored": 63444801
+    }
+  },
+  "cost_usd": 0,
+  "development": "Initial native check compile failed on a misplaced JSON type. Corrected to a plain string. A stale local verification path was fixed before install. A macOS help tag was identified separately from real windows when confirming the preserved sheet before close.",
+  "edition": "d531ae2ae911e6c74969b68102a14860d315b1024f812428810d20b895794502",
+  "elapsed_seconds": 40.372,
+  "inspections": [
+    {
+      "board": "c62601124e1284f74e20e9fce1d1332c97c6b51f4b2087f5df926aeb15e6912e",
+      "draft": "Compare pad R8.1",
+      "visible": [
+        "R8 pad 1 \u00b7 saved schematic",
+        "PCB \u00b7 net /OUTPUT \u00b7 passive Saved schematic \u00b7 net /OUTPUT \u00b7 passive Value differs \u00b7 PCB 20k 1% \u00b7 schematic 15k 1%"
+      ],
+      "wait": 3.988
+    },
+    {
+      "board": "c62601124e1284f74e20e9fce1d1332c97c6b51f4b2087f5df926aeb15e6912e",
+      "draft": "Could you compare pad r9 pin 2?",
+      "visible": [
+        "R9 pad 2 \u00b7 saved schematic",
+        "PCB \u00b7 net /RETURN \u00b7 passive Saved schematic \u00b7 net /RETURN \u00b7 passive Value 10k 1% in both."
+      ],
+      "wait": 3.971
+    }
+  ],
+  "interaction": "One Send after handoff instead of manually selecting the covered pad and choosing Compare pin. Earlier software run needed two selection attempts. No correction here.",
+  "limits": "No second PCB edit or new export. Use prior linked delivery for that earlier edition. User draft retention and malformed requests checked by native local controls. No test of concurrent editor mutation.",
+  "logical_header_reduction_bytes": 125552202,
+  "model_requests": 0,
+  "prior": "native-linked-board-001",
+  "question": "Can U7 stay within 4% of 1.5 V?",
+  "retention": "New compiler intermediates only. Includes a lossless verified representation. Receipt overhead excluded. No equivalent claim for APFS free space. No previous files retired.",
+  "scope": "Owned RailStudy on the installed Mac edition using ordinary controls and local commands at 1024 by 680. No hosted model or hardware evaluation.",
+  "source": "58c4e30b8769a3888fa12b2c6364874f25a84fd9",
+  "stale": "Selecting the feedback trace made the earlier answer historical and removed the change action. The next addressed question found a matching value. Same whole board captured twice.",
+  "task": "Asked on the routed project, reviewed the upper resistor, applied on the sheet, saved separately and continued to the PCB. An editable pad comparison draft appeared with an empty composer. One Send found the pad and compared it. No PCB approval transferred.",
+  "timing": "Launch through first difference shown including save, alignment, inspection and automation pauses. The second check and cleanup are separate."
+}

@@ -1,8 +1,10 @@
 # Current product plan
 
-**Current work** · Reduce the repeated development header allocation without changing compiler safety limits or touching retained artifacts. Check the lifecycle on an actual build. Then help people locate the changed PCB part from a checked schematic handoff, even where a trace obscures the pad. No inferred approval.
+**Current work** · Check differential voltages across arbitrary contact pairs in a verified passive network. Start with a separate balanced bridge exercise, compare an explicit limit across resistor tolerances and change the excitation. Require actual editor use, independent equations, preserved endpoints, visible assumptions and a refusal when evidence is missing.
 
-**Following** · Use a different electrical topology. Exercise a real requirement, the source of each assumption and the change to affected decisions in the native conversation. Hold unsupported claims. Keep the lifecycle and continuous execution rules in AGENTS.md active.
+**Following** · Use the verified limit to explain which changes matter, carry the reasoning to a revision without transferring approval and advance the next practical design gap. Keep the lifecycle and continuous execution rules in AGENTS.md active.
+
+**Completed** · [Installed direct comparison](evidence/native-revision-focus-001.json). The assistant locates the requested pad despite overlap, drops the stale action and can inspect another part. Both new build preambles passed lossless readback.
 
 **Completed** · [Schematic to PCB to outputs](evidence/native-linked-board-001.json). A separate value review reconciled both editors. Native Undo, Redo, independent file checks and all 18 newly generated outputs passed within the exercise scope. A first click hit overlapping copper.
 

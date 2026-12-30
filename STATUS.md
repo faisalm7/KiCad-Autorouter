@@ -1,5 +1,7 @@
 # Current state
 
+[Installed direct pad comparison](evidence/native-revision-focus-001.json) · At 1024 × 680 one Send found the covered pad and showed both values. Selecting a trace removed the old review action. A differently worded comparison worked on another pad. The board remained unchanged. No paid inference.
+
 [Installed linked delivery](evidence/native-linked-board-001.json) · **Continue to PCB** transferred the saved revision and conversation. Reviewing the same resistor separately changed only its board value. Undo, Redo, independent readback and fresh manufacturing outputs agreed. The 147.7 s software walkthrough includes pauses. A click hit the overlapping track first. The conditional voltage calculation, disabled checks and sourcing limits remain.
 
 [Installed feedback revision](evidence/native-linked-supply-001.json) · At 1024 × 680 the open routed design accepted both wordings for 1.5 V ±4%. The checked R8 was discarded once, then changed to 15k 1%, undone, redone and saved separately. Independent ERC and the five nets matched with four checks disabled. The original 20k 1% PCB is deliberately pending. No new fabrication approval.
