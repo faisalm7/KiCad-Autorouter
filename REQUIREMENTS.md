@@ -1,5 +1,7 @@
 # Requirements and release gates
 
+**Loaded resistor network** · [Installed](evidence/native-differential-window-001.json) for two distinct sense contacts in a verified passive network of up to eight resistors with explicit tolerances. Signed bounds checked against independent circuit equations in one owned exercise. Conditional DC estimates only. Time response, correlated errors, offset, operating voltages, physical performance and part qualification remain open.
+
 **Selection and retention** · [Installed check](evidence/native-revision-focus-001.json) for addressed pad comparison in an eligible linked project. Only selection changes. Tested development builds used `--compact-frame` with fresh SDK headers. Verify later via `rebuild_module.verified_frame_hash`. Both compiler inputs were retained losslessly in 125,552,202 fewer logical bytes before receipt overhead. This is independent of archival recovery.
 
 **Saved pair and deliverables** · [Verified](evidence/native-linked-board-001.json) on one owned single-sheet design with virtual supply markers, eight stock parts and 59 retained tracks. One 1% resistor, same explicit tolerance, full remaining agreement, original sheet and PCB preserved. The PCB commit separately checks published library evidence. No general synchronization, unsaved cross-editor merge, regulation or fabrication qualification.

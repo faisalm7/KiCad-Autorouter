@@ -1,5 +1,7 @@
 # Current state
 
+[Installed differential check](evidence/native-differential-window-001.json) · In 26.7 s from open through four checks, the editor found the 3.3 V case outside ±25 mV despite perfect nominal balance. One 0.1% arm brought worst magnitude to 23.314 mV or less. A 2.5 V follow-up preserved the contacts, trial and limit. Same-net input was refused. Four ERC checks disabled. No edits or inference.
+
 [Installed direct pad comparison](evidence/native-revision-focus-001.json) · At 1024 × 680 one Send found the covered pad and showed both values. Selecting a trace removed the old review action. A differently worded comparison worked on another pad. The board remained unchanged. No paid inference.
 
 [Installed linked delivery](evidence/native-linked-board-001.json) · **Continue to PCB** transferred the saved revision and conversation. Reviewing the same resistor separately changed only its board value. Undo, Redo, independent readback and fresh manufacturing outputs agreed. The 147.7 s software walkthrough includes pauses. A click hit the overlapping track first. The conditional voltage calculation, disabled checks and sourcing limits remain.

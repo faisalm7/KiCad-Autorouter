@@ -929,3 +929,7 @@ Checked 2026-12-25 against the [saved design](https://github.com/embeddedci-com/
 ### TI INA228 address straps
 
 [TI SLYS021A](https://www.ti.com/lit/ds/symlink/ina228.pdf#page=19) · Reviewed the DGS terminal functions on page 3, address selection in Table 7-2, the SDA timing condition on page 19 and the INA228AIDGSR package addendum. Used the pin ordering and numerical relationship only. No downloaded document redistributed. No inference of fitted part or package fit.
+
+### Differential measurements with a drawn termination
+
+[Analog Devices, Resistive Bridge Basics, Part One](https://www.analog.com/en/resources/technical-articles/resistive-bridge-basics-part-one--maxim-integrated.html) describes differential bridge readout. [MIT 6.071J, linear circuit analysis](https://ocw.mit.edu/courses/6-071j-introduction-to-electronics-signals-and-measurement-spring-2006/004de24dd40e3938b0393a6a2bd91788_linear_crct_ana.pdf#page=8) covers circuit reduction. Background only. Copperpath uses its own general nodal calculation and corner argument. A privately generated loaded bridge was checked separately using two equivalent sources. These references establish neither part ratings nor hardware performance.

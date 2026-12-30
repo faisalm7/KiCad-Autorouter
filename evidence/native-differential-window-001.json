@@ -1,0 +1,63 @@
+{
+  "edition": "730f73eb0f5064d7b56c7c1ed99aa62d620d385e17b2d1271980cbc653165d52",
+  "files": {
+    "DifferentialPickup.kicad_pro": "30f8c47c297530692dac8cb47a83ec821d96772618f591d43e236e8da4e7b76e",
+    "DifferentialPickup.kicad_sch": "9af982046998f1c3763ef4baf7e5ce263f51fc5daed91b888ca4f11c9b702ad8"
+  },
+  "friction": "Request repetition, secondary power figures fill the answer and ranked parts cannot be located directly from this check.",
+  "independent_check": "Both signed extrema and all ten trial magnitudes and limit decisions matched. Four arms qualify individually at 3.3 V. R35 alone does not. Original marked tolerances already meet the example limit at 2.5 V.",
+  "negative_direct_control": "No DC estimate. R11 has another tolerance specification. Resolve it against Value before comparing limits.\n0 errors \u00b7 0 warnings \u00b7 0 exclusions \u00b7 4 ERC checks disabled in project",
+  "negative_scope": "Disposable sheet with contradictory second tolerance. Direct installed KiCad CLI and source worker, separate from installed pane.",
+  "new_workers": [
+    "experiments/native_editor_v1/component_review.py",
+    "experiments/native_editor_v1/schematic_check_worker.py",
+    "experiments/native_editor_v1/wire_review.py"
+  ],
+  "observations": [
+    {
+      "answer": "3.3 V DC from J3.1 to J3.2 J9.1 minus J9.2 \u00b7 nominal 0 mV -30.027298 to 30.027298 mV \u00b7 limit \u00b125 mV Nominal fits, tolerance range exceeds the limit. Ideal source and open probe. Independent marked tolerances only. Nominal power 10000 \u03a9 \u00b7 0.33 mA \u00b7 1.089 mW total Highest dissipation \u00b7 R11, R12, R21, R22 \u00b7 0.27225 mW each Ideal parts only. Other ports open. See findings for assumptions. 0 errors \u00b7 0 warnings \u00b7 0 exclusions \u00b7 4 ERC checks disabled in project",
+      "live_sha256": "02e8ec71562596b18dc0ce67159a3047f0193da41e927db3191f2bbc1db738a0",
+      "question": "DC power from J3.1 to J3.2 read J9.1 minus J9.2 limit 25 millivolts at 3.3 V",
+      "resolved": "Check sheet dc power from j3.1 to j3.2 read j9.1 minus j9.2 limit 25 millivolts at 3.3 v",
+      "result": "d07cb11d165ebea13256005d7e90bceae50e5ab3504c75aadee5d757340b1390",
+      "wait_s": 3.574
+    },
+    {
+      "answer": "3.3 V DC from J3.1 to J3.2 J9.1 minus J9.2 \u00b7 nominal 0 mV -30.027298 to 30.027298 mV \u00b7 limit \u00b125 mV Nominal fits, tolerance range exceeds the limit. Ideal source and open probe. Independent marked tolerances only. What if \u00b7 0.1% on one of R11, R12, R21, R22 \u00b7 worst |difference| \u2264 23.313135 mV \u00b7 within limit. Nominal power 10000 \u03a9 \u00b7 0.33 mA \u00b7 1.089 mW total Highest dissipation \u00b7 R11, R12, R21, R22 \u00b7 0.27225 mW each Ideal parts only. Other ports open. See findings for assumptions. 0 errors \u00b7 0 warnings \u00b7 0 exclusions \u00b7 4 ERC checks disabled in project",
+      "live_sha256": "02e8ec71562596b18dc0ce67159a3047f0193da41e927db3191f2bbc1db738a0",
+      "question": "DC power from J3.1 to J3.2 read J9.1 minus J9.2 limit 25 millivolts try one resistor at 0.1% at 3.3 V",
+      "resolved": "Check sheet dc power from j3.1 to j3.2 read j9.1 minus j9.2 limit 25 millivolts try one resistor at 0.1% at 3.3 v",
+      "result": "2853143ffb33f0338f3660e9b01effac5a6bfd2f9065a6e25890fc891279f0ce",
+      "wait_s": 3.337
+    },
+    {
+      "answer": "2.5 V DC from J3.1 to J3.2 J9.1 minus J9.2 \u00b7 nominal 0 mV -22.747953 to 22.747953 mV \u00b7 limit \u00b125 mV Within the limit. Ideal source and open probe. Independent marked tolerances only. What if \u00b7 0.1% on one of R11, R12, R21, R22 \u00b7 worst |difference| \u2264 17.661466 mV \u00b7 within limit. Nominal power 10000 \u03a9 \u00b7 0.25 mA \u00b7 0.625 mW total Highest dissipation \u00b7 R11, R12, R21, R22 \u00b7 0.15625 mW each Ideal parts only. Other ports open. See findings for assumptions. 0 errors \u00b7 0 warnings \u00b7 0 exclusions \u00b7 4 ERC checks disabled in project",
+      "live_sha256": "02e8ec71562596b18dc0ce67159a3047f0193da41e927db3191f2bbc1db738a0",
+      "question": "What about 2.5 V?",
+      "resolved": "Check sheet dc power from j3.1 to j3.2 read j9.1 minus j9.2 limit 25 millivolts try one resistor at 0.1% at 2.5V",
+      "result": "5b09cb7452afcedc88533d856a631f1b4bfe9c67d46cb522659574ceaa6465ac",
+      "wait_s": 3.364
+    },
+    {
+      "answer": "No DC estimate. Choose two distinct sense nets on the resistor network. 0 errors \u00b7 0 warnings \u00b7 0 exclusions \u00b7 4 ERC checks disabled in project",
+      "live_sha256": "02e8ec71562596b18dc0ce67159a3047f0193da41e927db3191f2bbc1db738a0",
+      "question": "DC power from J3.1 to J3.2 read J9.1 minus R12.1 limit 25 millivolts at 3.3 V",
+      "resolved": "Check sheet dc power from j3.1 to j3.2 read j9.1 minus r12.1 limit 25 millivolts at 3.3 v",
+      "result": "62cf8abbefd84c44ef6c9ea66d90c057604b6bf6d947ab694b54afcc95f550e2",
+      "wait_s": 3.387
+    }
+  ],
+  "plan_sha256": "69e2c2c26fa75e247d963b78785e53284643a279491b45e2d52afc04bab40c5d",
+  "procedure": "Use each question in order, local interpretation in the installed schematic pane. Review without applying. The second needed a full restatement. Read back each exact request, capture, KiCad ERC and exported netlist. All 7 references, markings and 4 nets matched. Compare results with the two separate dividers loaded by R35 using exact fractions. For each supply use all 32 corners for baseline and for each individual 0.1% trial. Outward display precision 1 nV. No schematic mutation, no edit offer.",
+  "scope": "Owned synthetic DifferentialPickup, script-created exercise with installed library symbols. Read-only. Native macOS schematic pane, 1024 \u00d7 680. No model, design change, fabrication or hardware test.",
+  "scope_limits": "Ideal source and open probe. Includes R35. Steady-state independent 1% marked resistance only. No drift, covariance, ratings, component availability, sensor performance, PCB loss or recommendation to change supply.",
+  "setup": "An automation import was missing before invoking open. Corrected the test helper. No editor or request had started. Same pinned files.",
+  "source": "5dff52c355784a6b45fb2ab6575c0b36cfd5facf",
+  "walkthrough": {
+    "actions": "Open, fit view, four request entries and four Sends by exact-window automation. Test resize, setup before launch, screenshots after last answer and close excluded from elapsed. No manual design correction.",
+    "model_calls": 0,
+    "model_usd": 0,
+    "seconds": 26.671,
+    "sum_observed_send_seconds": 13.662
+  }
+}

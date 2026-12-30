@@ -1,8 +1,10 @@
 # Current product plan
 
-**Current work** · Check differential voltages across arbitrary contact pairs in a verified passive network. Start with a separate balanced bridge exercise, compare an explicit limit across resistor tolerances and change the excitation. Require actual editor use, independent equations, preserved endpoints, visible assumptions and a refusal when evidence is missing.
+**Current work** · Revise a differential requirement without repeating terminal names. Show the decision first and let the user find the checked alternatives on the schematic. Require unchanged engineering results, fresh state, no permission to edit and a laptop-size walkthrough.
 
-**Following** · Use the verified limit to explain which changes matter, carry the reasoning to a revision without transferring approval and advance the next practical design gap. Keep the lifecycle and continuous execution rules in AGENTS.md active.
+**Following** · Advance from the checked options to a practical part revision or layout. Keep the lifecycle and continuous execution rules in AGENTS.md active.
+
+**Completed** · [Differential check](evidence/native-differential-window-001.json). Actual schematic editor on a new owned loaded bridge. Four individual resistor alternatives met the example limit, changing the termination alone did not. Repeated input and long answers cost space.
 
 **Completed** · [Installed direct comparison](evidence/native-revision-focus-001.json). The assistant locates the requested pad despite overlap, drops the stale action and can inspect another part. Both new build preambles passed lossless readback.
 
