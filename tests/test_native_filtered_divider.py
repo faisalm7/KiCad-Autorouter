@@ -2,6 +2,7 @@ import itertools
 import math
 import unittest
 from dataclasses import replace
+from fractions import Fraction
 
 from experiments.native_editor_v1 import filtered_divider as design
 
@@ -320,6 +321,10 @@ class FilterSheet(unittest.TestCase):
         check = self.sheet.written_limits(raw,self.doc,sx.parse(board),parts,self.support)
         self.assertEqual(check.missed, ('insertion loss',))
         self.assertIn('Set R1 to 330R',check.summary())
+        devices = [(ref,'R',str(value),10000) for ref,value in zip(check.basis['refs'],check.basis['values'])]
+        missed, ranges = self.sheet.trial_on_brief(check.basis,devices,'R1',Fraction(330))
+        self.assertFalse(missed)
+        self.assertIn('9.868–10.049 dB',ranges)
         erc = dict(sheets=[dict(path='/',uuid_path='/',violations=[])], ignored_checks=[])
         sign = op.object_id(tree)+'@'+op.sha(json.dumps([parts['R1']['path'][1:]]).encode())
         def review(marking, pcb=board, selection=sign, source=raw):
@@ -373,6 +378,18 @@ class FilterSheet(unittest.TestCase):
             return self.sheet.written_limits(raw,self.doc,sx.parse(pcb),parts,self.support)
         self.assertFalse(check().missed)
         self.assertIn('DC gain', check().summary())
+        basis = check().basis
+        devices = [(ref,'R',str(v),BRIEF.resistor_ppm) if i < 2 else
+                   (ref,'C',str(Fraction(v,10**9)),BRIEF.capacitor_ppm)
+                   for i,(ref,v) in enumerate(zip(basis['refs'],basis['values']))]
+        trial = Fraction(100,10**9)
+        missed,_ = self.sheet.trial_on_brief(basis,devices,'C1',trial)
+        self.assertEqual(missed,('pole frequency',))
+        for field, value in [(2,'1'), (3,0)]:
+            bad = [list(row) for row in devices]
+            bad[0][field] = value
+            with self.assertRaisesRegex(ValueError,'saved circuit'):
+                self.sheet.trial_on_brief(basis,bad,'C1',trial)
         self.assertIsNone(check(b'(kicad_sch)'))
         tighter = self.raw.replace(b'up to 600', b'up to 100')
         self.assertIn('DC draw', check(tighter).missed)

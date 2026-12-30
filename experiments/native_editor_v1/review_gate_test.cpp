@@ -112,6 +112,11 @@ int main()
     assert( revise( response, "Set the minimum gain to 0.75" ).empty() );
     assert( TrackEffectQuestion( "Compare track effects J4.1/J4.2 to J3.1/J3.2" ) );
     assert( !TrackEffectQuestion( "Do not compare track effects" ) );
+    assert( OnMeasuredTracks( "What if R12 were 4.7 kohm on these tracks?" ) );
+    assert( OnMeasuredTracks( "Could I use 10 nF for C8 on this layout for min 0.4 at 10 Hz and max 0.1 at 1000 Hz?" ) );
+    assert( !OnMeasuredTracks( "What if R12 were 4.7 kohm?" ) );
+    assert( !OnMeasuredTracks( "Don't check C8 on this layout" ) );
+    assert( !OnMeasuredTracks( "Compare R3 at 2 ohm on this layout " + std::string( 128, 'a' ) ) );
     assert( GainCheck( "Do the tracks meet my gain limits?", true ) == GAIN_CHECK::ASK );
     assert( GainCheck( "Please check my limits", false ) == GAIN_CHECK::ASK );
     assert( GainCheck( "Check gain limits with return P3.2 and 515 uohm/sq", true ) == GAIN_CHECK::INPUTS );

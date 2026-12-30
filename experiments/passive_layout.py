@@ -625,12 +625,8 @@ def recheck_limit(text, samples, scenario, *, fitted=None, decision=None):
         f"Same RC model · {scenario['sheet_microohms']} µΩ/square. Original requirements unchanged.") if s)
 
 
-def tolerance_options(mesh, samples, scenario, decision, current):
-    """Read-only sensitivity study. Test one effective tolerance at a time.
-
-    The mesh comes only from the authenticated measurement. Reproduce all
-    relevant bounds before varying it. Never treat this as a catalog rating.
-    """
+def _checked_network(mesh, current):
+    """Recover only the closed network in the authenticated measurement."""
     _fresh(current)
     rows = mesh['rows']
     pickup = dict(mesh['pickup'])
@@ -648,13 +644,142 @@ def tolerance_options(mesh, samples, scenario, decision, current):
                    for _,kind,_,ppm in devices)):
         raise ValueError('Recheck the current component and copper model.')
     parts = [(kind,rc._positive(Fraction(v)),ppm) for _,kind,v,ppm in devices]
+    return rows, pickup, strips, devices, parts
+
+
+def _sample_goals(scenario):
+    if 'reviewed' not in scenario:
+        return []
+    _, _, minimum, maximum = scenario['reviewed']
+    low, high = scenario['frequencies']
+    return [(low, minimum, True), (high, maximum, False)]
+
+
+def _part_request(text, scenario):
+    from autorouter import native_action
+    usage = ('Name one fitted part and value, for example “Compare R3 at 4.7 kohm on these tracks”. '
+             'Optional gain limits use “for min 0.76 at 100 Hz and max 0.012 at 1600 Hz”.')
+    if type(text) is not str or not 1 <= len(text.encode()) <= 128:
+        raise ValueError(usage)
+    number = r'([0-9]{1,9}(?:\.[0-9]{1,6})?)'
+    match = re.fullmatch(r'(.+) on (?:these tracks|this layout)'
+                         rf'(?: for min(?:imum)? {number} at {number} ?(k?)hz'
+                         rf' and max(?:imum)? {number} at {number} ?(k?)hz)?[?.]?',
+                         ' '.join(text.lower().split()))
+    if not match or '?' in match[1]:
+        raise ValueError(usage)
+    change = native_action.component_trial(match[1])
+    if not change or not change[0]:
+        raise ValueError(usage)
+    targets = _sample_goals(scenario)
+    if match[2]:
+        for i in (2, 5):
+            hz = Fraction(match[i+1]) * (1000 if match[i+2] else 1)
+            if hz not in scenario['frequencies'] or not Fraction(match[i]):
+                raise ValueError('Use positive gain limits at the two measured frequencies.')
+            targets.append((hz, Fraction(match[i]), i == 2))
+        if len({hz for hz, _, _ in targets[-2:]}) != 2:
+            raise ValueError('Use a different measured frequency for each limit.')
+    return change, list(dict.fromkeys(targets))
+
+
+def value_option(mesh, samples, scenario, question, current):
+    """Re-solve each original sample, then change only one nominal SI value.
+
+    Never use an enclosure crossing as a witness. Recompute fixed admissible
+    combinations before reporting a miss. No departure from the drawn topology.
+    """
+    trial, targets = _part_request(question, scenario)
+    rows, pickup, strips, devices, fitted = _checked_network(mesh, current)
+    refs = tuple(ref for ref, *_ in devices)
+    ref = trial[0]
+    if ref not in refs:
+        raise ValueError('Name a fitted resistor or capacitor from this track comparison.')
+    position = refs.index(ref)
+    kind, original, ppm = fitted[position]
+    mark = component_review._trial_value(trial, kind)
+    candidate = rc._positive(component_review._ohms(mark) if kind == 'R'
+                             else component_review.picofarads(mark) / 10**12)
+    if candidate == original:
+        raise ValueError(f'{ref} already has that value. Try a different value with units.')
+    changed = fitted.copy()
+    changed[position] = kind, candidate, ppm
+    def label(x):
+        if kind == 'C':
+            return rc._number(x*10**9) + ' nF'
+        return rc._number(x/1000) + ' kΩ' if x >= 1000 else rc._number(x) + ' Ω'
+
+    hz_list = scenario['frequencies']
+    if set(samples) != {rc._number(h) for h in hz_list} or not 1 <= len(hz_list) <= 2:
+        raise ValueError('Recheck the measurement frequencies on this layout.')
+    details = [f'{ref} · {label(original)} → {label(candidate)} · same ±{rc._number(Fraction(ppm,10000))}% in use.',
+               'All other parts, ports and traces unchanged. Gain in V/V. Return shift in µV per volt.']
+    results, columns, nominal_misses = {}, [], []
+    for name, value, parts in (('Fitted', original, fitted), ('Trial', candidate, changed)):
+        column = [f'{name} · {label(value)}']
+        details.append(column[0])
+        results[name] = {}
+        for hz in hz_list:
+            _fresh(current)
+            result = _solve(rows, pickup, strips, parts, scenario['source'], scenario['load'], hz,
+                            current, probe=True)
+            key = rc._number(hz)
+            box = result.gain_squared
+            probes = list(_witnesses(dict(parts=refs), dict(layout=result)))
+            if name == 'Fitted' and (box != tuple(map(Fraction, samples[key]['box'])) or
+                    probes != [(text, tuple(map(Fraction, values))) for text, values in samples[key]['probes']]):
+                raise ValueError('The original response did not reproduce. Compare track effects again.')
+            span = rc._range_text(box)
+            details.append(f'{key} Hz · nominal {abs(result.output):.8g} · {span} · '
+                           f'nominal return shift {abs(result.return_shift)*10**6:.6g} µV/V')
+            item = dict(box=list(map(str,box)), nominal=abs(result.output),
+                        shift_uv=abs(result.return_shift)*10**6, checks=[])
+            results[name][key] = item
+            outcomes = []
+            for frequency, target, lower in targets:
+                if frequency != hz:
+                    continue
+                verdict, reason, witness = _assessment(box, probes, target, lower)
+                passed = _limit_status(box, target, lower)
+                status = 'Fits' if passed=='within' else 'Miss' if passed=='outside' or witness is not None else 'Unresolved'
+                direction = '≥' if lower else '≤'
+                outcomes.append(f'{direction} {rc._number(target)} · {status}')
+                details.append(outcomes[-1] + ' · ' + verdict)
+                if reason:
+                    details.append(reason)
+                if (name == 'Trial' and witness and probes[0][0] == 'nominal values'
+                        and _limit_status(probes[0][1], target, lower) == 'within'):
+                    nominal_misses.append(key)
+                item['checks'].append(dict(limit=rc._number(target), lower=lower, outcome=status,
+                                           witness=probes[witness][0] if witness is not None else None))
+            column.extend([f'{key} Hz', span.removesuffix(' V/V'), *outcomes])
+        columns.append(column)
+    _fresh(current)
+    outcomes = [c['outcome'] for item in results['Trial'].values() for c in item['checks']]
+    verdict = ('No gain limits supplied' if not outcomes else 'Misses a gain limit' if 'Miss' in outcomes else
+               'Unresolved gain limit' if 'Unresolved' in outcomes else 'Fits the sampled gain limits')
+    if nominal_misses:
+        verdict = f'{nominal_misses[0]} Hz · Nominal gain fits. A tolerance case misses.'
+    summary = (f'{ref} · {verdict}\nSame traces · {scenario["sheet_microohms"]} µΩ/square assumed. '
+               'Gain in V/V only. No edits.')
+    if 'reviewed' in scenario:
+        summary += ' Both linked limits retained.'
+    return dict(reference=ref, candidate=candidate, label=details[0], columns=columns, results=results, summary=summary,
+                details='\n'.join(details))
+
+
+def tolerance_options(mesh, samples, scenario, decision, current):
+    """Read-only sensitivity study. Test one effective tolerance at a time.
+
+    The mesh comes only from the authenticated measurement. Reproduce all
+    relevant bounds before varying it. Never treat this as a catalog rating.
+    """
+    rows, pickup, strips, devices, parts = _checked_network(mesh, current)
     goals = [(decision['hz'], decision['target'], decision['lower'])]
     if 'reviewed' in scenario:
         # A what-if never removes the earlier lower or upper specification,
         # even when both apply at the same frequency.
-        _,_,minimum,maximum = scenario['reviewed']
-        low, high = scenario['frequencies']
-        goals.extend(((low,minimum,True),(high,maximum,False)))
+        goals.extend(_sample_goals(scenario))
     goals = list(dict.fromkeys(goals))
 
     def evaluate(values):

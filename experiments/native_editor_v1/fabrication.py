@@ -970,7 +970,7 @@ def _tolerance_frames(locations, fitted):
 
 
 def _checked_limit(job, context, raw, check):
-    """A threshold-only question can reuse one verified measurement in this editor.
+    """An electrical follow-up can reuse one verified measurement in this editor.
 
     No continuation can become its own source, export a file or apply a change.
     The supervisor also authenticates the root link before starting the worker.
@@ -1014,6 +1014,31 @@ def _checked_limit(job, context, raw, check):
                   details=saved['details'])
     fitted, decision = {}, {}
     question = query['question']
+    if type(question) is dict and set(question) == {'test_value'}:
+        from . import filtered_sheet
+        if 'operating_basis' not in saved:
+            raise ValueError('Compare track effects again to include the saved operating notes.')
+        current()
+        try:
+            choice = passive_layout.value_option(saved['mesh'],saved['measurements'],scenario,
+                                                  question['test_value'],lambda:bool(check()))
+            if saved['operating_basis'] is not None:
+                missed, note = filtered_sheet.trial_on_brief(saved['operating_basis'], saved['mesh']['devices'],
+                                                            choice['reference'], choice['candidate'])
+                verdict = ('Misses saved ' + ', '.join(missed)) if missed else 'Fits the saved ideal circuit limits'
+                choice['summary'] = verdict + '.\n' + choice['summary']
+                choice['details'] += '\n\nTrial at the saved operating limits · ideal wiring\n' + note
+        except ValueError as error:
+            packet['summary'] = str(error)
+        else:
+            frames = _tolerance_frames(saved['model_parts'], {choice['reference']:choice['label']})
+            if len(frames) != 1:
+                raise ValueError('Compare the tracks again to identify this component.')
+            packet.update(track_effects='checked',locations=saved['locations'],fitted_parts=frames,
+                          value_trial=choice['results'], comparison=choice['columns'],
+                          summary=choice['summary']+'\n'+saved['model_limits'],
+                          details=choice['details']+'\n\nOriginal check\n'+saved['details'])
+        return _publish_review(job, _json(packet), current)
     explore = type(question) is dict and set(question) == {'test_tolerances'}
     if explore:
         question = question['test_tolerances']
@@ -1290,6 +1315,7 @@ def review(job, support, board_name, captured, raw, request, cli, current, *, sa
             else:
                 receipt.update(track_effects='checked', summary=brief, locations=[frame],
                                measurements=observations['samples'], model_limits=observations['model_limits'],
+                               operating_basis=limits.basis if limits is not None else None,
                                model_parts=observations['model_parts'], mesh=observations['mesh'],
                                details='\n\n'.join([explanation, summary, *details]))
     if power is not None and not members:

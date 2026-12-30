@@ -3128,7 +3128,9 @@ private:
                 if( m_limitTurn && m_limitTurn == m_turn && !m_gainReading.is_null() )
                 {
                     effects = { { "reading", m_gainReading }, { "question", question } };
-                    if( m_toleranceTurn == m_turn )
+                    if( m_partTrialTurn == m_turn )
+                        effects["question"] = { { "test_value", question } };
+                    else if( m_toleranceTurn == m_turn )
                         effects["question"] = { { "test_tolerances", question } };
                 }
                 else if( GainCheck( question, m_gainBasis.has_value() ) == GAIN_CHECK::INPUTS && m_gainBasis )
@@ -3610,6 +3612,8 @@ private:
             actions |= VIEW::SHOW_MODEL_PART;
         }
         m_thread->Reply( m_turn, title, note + m_trackAnswer, m_details, actions );
+        if( m_partTrialTurn == m_turn )
+            m_thread->SetComparison( m_turn, result.at( "comparison" ) );
         if( m_offerToleranceStudy )
             m_thread->SetActionTip( m_turn, VIEW::TRY_TOLERANCES,
                     wxS( "Test a narrower range for one part at a time. No changes to the design." ) );
@@ -3646,7 +3650,9 @@ private:
                     if( !record.contains( "component" ) || !m_focusFinding( part ) )
                         throw std::runtime_error( "Could not highlight this part on the current board." );
                     m_findingIndex = ( m_findingIndex + 1 ) % parts.size();
-                    ShowTrackReading( result, part.label, m_toleranceTurn == turn
+                    ShowTrackReading( result, part.label, m_partTrialTurn == turn
+                                      ? wxS( "Fitted part highlighted. No design changes.\n" )
+                                      : m_toleranceTurn == turn
                                       ? wxS( "One option, with the other parts unchanged.\n" )
                                       : wxS( "One part of the failing combination. No edits.\n" ),
                                       wxS( "Hide" ) );
@@ -4152,13 +4158,16 @@ private:
                                   "about a minimum or maximum gain." ) );
             return;
         }
-        const bool trial = !IsSchematic() && ( GainLimitTrial( request ) || !gainReply.empty() );
+        const bool partTrial = !IsSchematic() && OnMeasuredTracks( request );
+        const bool trial = !IsSchematic() && ( partTrial || GainLimitTrial( request ) || !gainReply.empty() );
         if( !IsSchematic() && ( TrackEffectQuestion( request ) || gain != GAIN_CHECK::OTHER || trial ) )
         {
             if( !m_routeApply || m_projectFootprints || m_netReader )
                 ShowEntryNotice( wxS( "Open a complete saved PCB project in Copperpath to compare the tracks." ) );
             else if( m_planVisible && !( trial && m_trackEffectTurn == m_turn && !m_gainReading.is_null() ) )
                 ShowEntryNotice( wxS( "Finish or dismiss this review first." ) );
+            else if( partTrial && m_gainReading.is_null() )
+                ShowEntryNotice( wxS( "Compare track effects on this PCB first, then ask about the part again. Your draft is still here." ) );
             else if( trial && m_gainReading.is_null() )
                 ShowEntryNotice( wxS( "Run Compare track effects on this board first. Then ask about a minimum or maximum "
                                       "gain at a checked frequency." ) );
@@ -4549,7 +4558,9 @@ private:
         // read use the complete, standalone question, never a bare frequency.
         if( trackEffects && !gainFollowup.empty() ) m_displayRequest = wxString::FromUTF8( gainFollowup );
         m_trackEffectTurn = trackEffects ? m_turn : 0;
-        m_limitTurn = trackEffects && GainLimitTrial( m_displayRequest.ToStdString( wxConvUTF8 ) ) ? m_turn : 0;
+        m_partTrialTurn = trackEffects && OnMeasuredTracks( m_displayRequest.ToStdString( wxConvUTF8 ) ) ? m_turn : 0;
+        m_limitTurn = trackEffects && ( m_partTrialTurn || GainLimitTrial( m_displayRequest.ToStdString( wxConvUTF8 ) ) )
+                      ? m_turn : 0;
         m_toleranceTurn = m_limitTurn && ToleranceQuestion( typed.ToStdString( wxConvUTF8 ) ) ? m_turn : 0;
         if( !m_limitTurn ) m_gainReading = nullptr;
         m_trackAnswer.clear();
@@ -4788,6 +4799,8 @@ private:
                                                          ? wxS( "Checking the selected pad against the saved schematic and its electrical findings." )
                                                          : wxS( "Reading pads, track widths and layers from the open PCB." ) )
                 : m_phase == "prepare" ? wxS( "Inspecting the current design and its available tools." )
+                : m_partTrialTurn && m_partTrialTurn == m_jobTurn
+                ? wxS( "Rechecking the original response, then testing one alternative with the same traces and tolerances." )
                 : m_toleranceTurn && m_toleranceTurn == m_jobTurn
                 ? wxS( "Testing narrower tolerances one part at a time against the same circuit and limits." )
                 : m_limitTurn && m_limitTurn == m_jobTurn
@@ -5065,6 +5078,12 @@ private:
                     m_findingIndex = 0;
                     const bool limit = m_limitTurn == m_turn;
                     const bool study = m_toleranceTurn == m_turn;
+                    const bool part = m_partTrialTurn == m_turn;
+                    if( ( measured && part ) != value.contains( "comparison" )
+                        || ( measured && part ) != value.contains( "value_trial" )
+                        || ( measured && part && ( !limit || study || value.at( "fitted_parts" ).size() != 1
+                                                   || value.contains( "can_test_tolerances" ) ) ) )
+                        throw std::runtime_error( "Recheck the part on the measured board." );
                     if( measured && study != value.contains( "tolerance_trials" ) )
                         throw std::runtime_error( "Recheck the limit before reviewing component options." );
                     m_offerToleranceStudy = measured && limit && !study && value.value( "can_test_tolerances", false );
@@ -5088,11 +5107,13 @@ private:
                         FocusComposer();
                     }
                     else if( m_planVisible )
-                        ShowTrackReading( value, study ? wxS( "Tighter tolerance options" )
+                        ShowTrackReading( value, part ? wxS( "Gain on these tracks" )
+                                                 : study ? wxS( "Tighter tolerance options" )
                                                  : limit ? wxS( "What if · same checked PCB" )
                                                       : wxS( "Ideal vs routed · open PCB" ), {}, wxS( "Close" ) );
                     else
-                        m_thread->Reply( m_turn, limit ? wxS( "Check the limit" ) : wxS( "Track estimate unavailable" ),
+                        m_thread->Reply( m_turn, part ? wxS( "Check the part or units" ) :
+                                         limit ? wxS( "Check the limit" ) : wxS( "Track estimate unavailable" ),
                                          m_trackAnswer, m_details, EditRequestAction() );
                     UpdateComposer();
                     return;
@@ -7776,6 +7797,7 @@ private:
     CONVERSATION_VIEW::ID m_trackEffectTurn = 0;
     CONVERSATION_VIEW::ID m_limitTurn = 0;
     CONVERSATION_VIEW::ID m_toleranceTurn = 0;
+    CONVERSATION_VIEW::ID m_partTrialTurn = 0;
     bool m_offerToleranceStudy = false;
     GAIN_FREQUENCY_CHOICE m_frequencyChoice;
     nlohmann::json m_gainReading;

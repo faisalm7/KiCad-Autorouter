@@ -358,6 +358,8 @@ class LimitsReview:
     measurement: str
     advice: str
     details: str
+    # Only populated after resolving these roles from both checked terminals.
+    basis: dict
 
     def summary(self):
         verdict = 'Outside the saved limits · ' + ', '.join(self.missed) if self.missed else 'Meets the saved limits'
@@ -394,17 +396,22 @@ def _pad_limits(notes, items, parts, physical, libraries):
     elif trial.missed:
         advice = 'No fit from one E24 substitution or nearby symmetric sets. Review the network on the schematic.'
     details = '\n'.join([current, *(text for _, text in pad.notes(b, trial.circuit)[2:])])
-    return LimitsReview(trial.missed, target + ' · ' + _pad_ranges(trial), advice, details)
+    return LimitsReview(trial.missed, target + ' · ' + _pad_ranges(trial), advice, details,
+                        dict(notes=notes, refs=refs, values=trial.ohms))
+
+
+def _divider_ranges(b, gain, pole, draw):
+    bound = filtered_divider.bound
+    return (f'DC gain {bound(gain[0], False)}–{bound(gain[1])} '
+                f'(target {b.gain_min_permille/1000:g}–{b.gain_max_permille/1000:g}) · '
+                f'pole {bound(pole[0], False)}–{bound(pole[1])} Hz '
+                f'(target {b.pole_min_hz}–{b.pole_max_hz}) · draw ≤ {bound(draw)} µA (limit {b.draw_max_ua} µA)')
 
 
 def _divider_limits(notes, items, parts, physical, libraries):
     b = _operating_brief(notes)
     refs, values, (gain, pole, draw, missed) = evaluate_limits(b, parts, physical, libraries, items)
-    bound = filtered_divider.bound
-    measured = (f'DC gain {bound(gain[0], False)}–{bound(gain[1])} '
-                f'(target {b.gain_min_permille/1000:g}–{b.gain_max_permille/1000:g}) · '
-                f'pole {bound(pole[0], False)}–{bound(pole[1])} Hz '
-                f'(target {b.pole_min_hz}–{b.pole_max_hz}) · draw ≤ {bound(draw)} µA (limit {b.draw_max_ua} µA)')
+    measured = _divider_ranges(b, gain, pole, draw)
     advice = ''
     if missed:
         option = filtered_divider.substitution(b, values)
@@ -417,7 +424,36 @@ def _divider_limits(notes, items, parts, physical, libraries):
             advice = 'No single substitution in the checked E24 and E12 ranges fits. Review the divider on the schematic.'
     current = f'{refs[0]} {values[0]} Ω in series, {refs[1]} {values[1]} Ω and {refs[2]} {values[2]} nF to return.'
     return LimitsReview(tuple(missed), measured, advice,
-                        '\n'.join([current, *(text for _, text in operating_notes(b)[1:])]))
+                        '\n'.join([current, *(text for _, text in operating_notes(b)[1:])]),
+                        dict(notes=notes, refs=refs, values=values))
+
+
+def trial_on_brief(basis, devices, ref, candidate):
+    """Apply the same SI substitution to the original, independently specified operating ranges."""
+    notes, refs, values = basis['notes'], basis['refs'], list(basis['values'])
+    attenuator = any(line.startswith(pad.TITLE) for line in notes)
+    if len(set(refs)) != 3 or len(refs) != 3 or len(devices) != 3 or ref not in refs:
+        raise ValueError('Recheck the operating requirements and all three fitted parts.')
+    if attenuator:
+        b, topology = pad.from_notes(notes)
+    else:
+        b = _operating_brief(notes)
+    lookup = {name:(kind,Fraction(value),ppm) for name,kind,value,ppm in devices}
+    for i, (name, value) in enumerate(zip(refs, values, strict=True)):
+        kind, scale = ('R',1) if attenuator or i < 2 else ('C',10**9)
+        ppm = b.resistor_ppm if kind == 'R' else b.capacitor_ppm
+        if type(value) is not int or lookup.get(name) != (kind,Fraction(value,scale),ppm):
+            raise ValueError('The fitted values or tolerances differ from the saved circuit. Compare track effects again.')
+        if name == ref:
+            quantity = candidate*scale
+            if quantity.denominator != 1:
+                raise ValueError('The saved operating check requires whole ohms and whole nF.')
+            values[i] = int(quantity)
+    if attenuator:
+        result = pad.evaluate(b,topology,tuple(values))
+        return result.missed, _pad_ranges(result)
+    gain, pole, draw, missed = filtered_divider.assess(b,*values)
+    return tuple(missed), _divider_ranges(b,gain,pole,draw)
 
 
 class TrialClarification(ValueError):

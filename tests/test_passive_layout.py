@@ -144,6 +144,46 @@ class SharedReturn(unittest.TestCase):
             self.assertEqual(v.gain_squared, (F(100, 210)**2,)*2)
             self.assertEqual(v.return_squared, (F(10, 210)**2,)*2)
 
+    def test_component_trial_reproduces_both_loaded_samples_and_keeps_linked_limits(self):
+        rows,pickup = layout._basis([('sense','ground')],[('input','output'),('output','sense'),
+                                      ('input','ground'),('output','sense')],'sense','ground')
+        mesh = dict(rows=rows,pickup=list(pickup.items()),strips=['10'],
+                    devices=[['R21','R','70',100000],['R24','R','150',0]])
+        context = dict(frequencies=(100,1000),source=F(30),load=F(300),sheet_microohms=500,
+                       reviewed=('R21','70R',F('0.45'),F('0.50')))
+        # Load 300 || 150 = 100. Gain is 100/(140+R21). Generate the exact
+        # authenticated samples with the original circuit, then check independently.
+        parts = [('R',F(70),100000),('R',F(150),0)]
+        response = layout._solve(rows,pickup,[F(10)],parts,F(30),F(300),100,lambda:True,probe=True)
+        probes = layout._witnesses(dict(parts=('R21','R24')),dict(layout=response))
+        sample = dict(box=[str(F(100,217)**2),str(F(100,203)**2)],
+                      probes=[[label,list(map(str,limits))] for label,limits in probes])
+        samples = {'100':sample,'1000':sample.copy()}
+        def run(question='What if R21 were 80 ohm on these tracks?', current=lambda:True):
+            return layout.value_option(mesh,samples,context,question,current)
+        answer = run('Check R21 at 0.08 kOhm on this layout for min 0.35 at 100 Hz and max 0.9 at 1 kHz')
+        low = answer['results']['Trial']['100']
+        self.assertEqual(list(map(F,low['box'])),[F(100,228)**2,F(100,212)**2])
+        self.assertGreater(low['nominal'],.45)
+        self.assertEqual([x['outcome'] for x in low['checks']],['Miss','Fits'])
+        self.assertEqual(low['checks'][0]['witness'],'R21 high')
+        self.assertIn('Nominal gain fits. A tolerance case misses.',answer['summary'])
+        self.assertIn('Both linked limits retained',answer['summary'])
+        self.assertEqual(mesh['devices'][0][2],'70')
+        for question in ['Compare R21 at 2 nF on these tracks', 'Check R21 at 60 on these tracks',
+                         'Try R21 with 70 Ω on these tracks', 'Do not use 100 ohms on this layout',
+                         'What if R1 were 80 ohms on these tracks?', 'Compare R21 at 80 ohm on this layout and save',
+                         'Check R21 at 60 ohm on these tracks for min 0.2 at 30 Hz and max 0.7 at 1 kHz']:
+            with self.subTest(question=question),self.assertRaises(ValueError):
+                run(question)
+        with self.assertRaisesRegex(ValueError,'stopped'):
+            run(current=lambda:False)
+        del context['reviewed']
+        self.assertIn('No gain limits',run()['summary'])
+        samples['1000']['box']=['0','1']
+        with self.assertRaisesRegex(ValueError,'did not reproduce'):
+            run()
+
     def test_single_tolerance_search_replays_the_same_circuit_and_preserves_other_limits(self):
         # Gain = 100/(140+R). R=70 ±10% gives 100/203 > 0.49.
         rows,pickup=layout._basis([('sense','ground')],[('input','output'),('output','sense'),

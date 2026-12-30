@@ -765,6 +765,20 @@ inline bool TrackEffectQuestion( const std::string& request )
     return words == "compare track effects" || words.starts_with( "compare track effects " );
 }
 
+// Dispatch only to the read-only comparison. The worker resolves the exact
+// quantity, part, operating points and limits from the pinned measurement.
+inline bool OnMeasuredTracks( const std::string& request )
+{
+    if( request.size() > 128 ) return false;
+    const auto words = LocalRequestPhrase( request );
+    if( words.find( " on these tracks" ) == std::string::npos
+        && words.find( " on this layout" ) == std::string::npos ) return false;
+    for( const auto* start : { "compare ", "what if ", "what about ", "how about ", "check ", "would ",
+                               "could ", "should ", "can ", "try ", "will ", "does " } )
+        if( words.starts_with( start ) ) return true;
+    return false;
+}
+
 // A read-only continuation needs both of these facts from the operator.
 // An unmatched or compound answer still goes through the strict engineering parser.
 enum class GAIN_CHECK { OTHER, ASK, INPUTS };

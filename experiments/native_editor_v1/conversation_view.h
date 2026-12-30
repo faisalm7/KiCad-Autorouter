@@ -166,6 +166,7 @@ public:
 
         const auto position = Remember();
         TURN& turn = m_turns[aId - 1];
+        if( turn.comparison ) turn.comparison->Hide();
         turn.heading->Text( aHeading );
         turn.body->Text( aBody );
         // Some reports begin with the exact summary already visible above the disclosure.
@@ -226,6 +227,53 @@ public:
             }
             Reply( id, wxS( "Schematic · " ) + title, body, details, 0 );
         }
+    }
+
+    // Optional read-only table, built only for a measured comparison. Keep
+    // paired rows aligned when one of the labels wraps in a narrow pane.
+    void SetComparison( ID aId, const nlohmann::json& columns )
+    {
+        if( !aId || aId != m_turns.size() || !columns.is_array() || columns.size() != 2
+            || !columns[0].is_array() || !columns[1].is_array()
+            || columns[0].size() != columns[1].size() || columns[0].size() < 2 || columns[0].size() > 10 )
+            throw std::runtime_error( "Incomplete comparison." );
+        std::vector<wxString> labels;
+        for( size_t i = 0; i < columns[0].size(); ++i )
+            for( const auto& column : columns )
+            {
+                const auto& label = column.at( i ).get_ref<const std::string&>();
+                if( label.empty() || label.size() > 120 || label.find_first_of( "\r\n" ) != std::string::npos )
+                    throw std::runtime_error( "Invalid comparison row." );
+                labels.push_back( wxString::FromUTF8( label ) );
+            }
+        const auto position = Remember();
+        TURN& turn = m_turns.back();
+        if( !turn.comparison )
+        {
+            turn.comparison = new wxPanel( turn.box );
+            turn.comparison->SetName( wxS( "Fitted and trial values" ) );
+            auto* grid = new wxFlexGridSizer( 2, FromDIP( 2 ), FromDIP( 8 ) );
+            for( int column : { 0, 1 } ) grid->AddGrowableCol( column, 1 );
+            for( size_t i = 0; i < labels.size(); ++i )
+            {
+                auto* cell = new TEXT( turn.comparison );
+                cell->SetFont( i < 2 ? GetFont().Bold() : GetFont().Smaller() );
+                cell->SetMinSize( wxSize( 1, 1 ) );
+                grid->Add( cell, 0, wxEXPAND );
+                turn.cells.push_back( cell );
+            }
+            auto* panel = new wxBoxSizer( wxVERTICAL );
+            panel->Add( grid, 0, wxEXPAND | wxALL, FromDIP( 7 ) );
+            turn.comparison->SetSizer( panel );
+            // Question, speaker, heading and answer precede the table.
+            turn.box->GetSizer()->Insert( 4, turn.comparison, 0, wxEXPAND | wxTOP, FromDIP( 5 ) );
+            StyleQuestion( turn );
+        }
+        if( labels.size() != turn.cells.size() ) throw std::runtime_error( "Changed comparison." );
+        for( size_t i = 0; i < labels.size(); ++i ) turn.cells[i]->Text( labels[i] );
+        turn.comparison->Show();
+        turn.box->InvalidateBestSize();
+        Reflow( position );
     }
 
     void SetApplyLabel( ID aId, const wxString& aLabel )
@@ -511,6 +559,8 @@ private:
         wxStaticText*            speaker = nullptr;
         TEXT*                    heading = nullptr;
         TEXT*                    body = nullptr;
+        wxPanel*                 comparison = nullptr;
+        std::vector<TEXT*>       cells;
         TEXT*                    detail = nullptr;
         wxButton*                disclose = nullptr;
         wxBoxSizer*              actions = nullptr;
@@ -558,6 +608,7 @@ private:
         const auto tint = []( int base, int colour ){ return ( base * 7 + colour ) / 8; };
         aTurn.question->SetBackgroundColour( wxColour( tint( background.Red(), accent.Red() ),
                     tint( background.Green(), accent.Green() ), tint( background.Blue(), accent.Blue() ) ) );
+        if( aTurn.comparison ) aTurn.comparison->SetBackgroundColour( aTurn.question->GetBackgroundColour() );
     }
 
     void ShowActions( TURN& aTurn, ACTION_MASK aMask )
@@ -693,6 +744,12 @@ private:
                 turn.request->Rewrap();
                 turn.heading->Rewrap();
                 turn.body->Rewrap();
+                if( turn.comparison && turn.comparison->IsShown() )
+                {
+                    turn.comparison->Layout();
+                    for( auto* cell : turn.cells ) cell->Rewrap();
+                    turn.comparison->InvalidateBestSize();
+                }
                 if( turn.detail->IsShown() )
                     turn.detail->Rewrap();
                 WrapActions( turn, turn.box->GetClientSize().x );
