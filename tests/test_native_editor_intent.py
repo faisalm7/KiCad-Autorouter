@@ -3387,7 +3387,8 @@ class ControlledAssistantJob(unittest.TestCase):
         def direct(snapshot):
             return self.step('inspect',canonical,snapshot=snapshot)[1]['trace_review']
         plan = direct(board)
-        self.assertEqual(plan['steps'], ['measure_width','inspect_path','estimate_drop','size_trial','measure_track_gap'])
+        self.assertEqual(plan['steps'], ['measure_width','inspect_path','estimate_drop','size_trial','measure_track_gap',
+                                         'bound_segment_drop'])
         self.assertEqual(plan['state'],'above')
         self.assertEqual(plan['room']['state'],'trial_blocked')
         self.assertEqual(plan['room']['drawn']['gap_floor_nm'],220000)
@@ -3442,6 +3443,41 @@ class ControlledAssistantJob(unittest.TestCase):
         with self.assertRaisesRegex(ValueError,'only inspect'):
             self.step('send',request,prep=prep,allow_interpretation=True,**opts)
         self.assertEqual(self.document.read_bytes(),self.board)
+
+    def test_width_recovery_distinguishes_one_trial_from_a_proved_segment_limit(self):
+        from tests.test_native_pcb_route_worker import uid, line
+        self.select_test_net()
+        self.operation = native.NET_INFO
+        def pad(ref,i,x):
+            return (f'(footprint "L" (layer "F.Cu")(at 0 0)(uuid "{uid(i)}")(property "Reference" "{ref}")'
+                    f'(pad "1" smd rect(size 0.4 0.4)(at {x} 0)(layers "F.Cu")(net "/signal")(uuid "{uid(i+1)}")))')
+        header = '(kicad_pcb (version 20260206)(layers (0 "F.Cu" signal)(2 "B.Cu" signal)(25 "Edge.Cuts" user))'
+        circuit = (header + pad('J1',10,0) + pad('U8',12,6)
+                   + line(3,(0,0),(3,0)) + line(4,(3,0),(6,0))
+                   + line(5,(0.5,0.65),(2.5,0.65),'"/other"'))
+
+        def check(drop, spacing='0.55', width='0.25'):
+            board = (circuit+line(6,(3.5,spacing),(5.5,spacing),'"/other"')+')').encode()
+            text = (f'Check trace at 0.2 A and 0.5 mOhm/sq, minimum width {width} mm, '
+                    f'maximum drop {drop} mV, track gap 0.2 mm')
+            result = self.step('inspect',text,snapshot=board)[1]
+            self.assertIsNone(result['decision']['command'])
+            self.assertFalse(result['decision']['requires_editor_approval'])
+            room = result['trace_review']['room']
+            self.assertNotIn('section_caps_nm',room)
+            return room,result['decision']['summary']
+
+        # Different neighbours bind 3 mm sections to 0.6 and 0.4 mm.
+        # 0.1 × (3/0.6 + 3/0.4) = 1.25 mV. Equality proves no failure.
+        room, text = check('1.250')
+        self.assertEqual(room['state'],'trial_blocked')
+        self.assertEqual(room['optimistic_pv'],1_250_000_000)
+        self.assertNotIn('Even varying',text)
+        self.assertIn('≥1.250 mV',check('1.249')[1])
+        self.assertIn('>1.250 mV',check('1.250','0.549999')[1])
+        self.assertIn('required minimum width cannot fit',check('1.25',width='0.401')[1])
+        self.assertNotIn('optimistic_pv',check('1.25','0.48')[0])
+        self.assertNotIn('optimistic_pv',check('2.001')[0])
 
     def test_trace_review_chooses_the_next_check_from_topology_and_explicit_limits(self):
         from tests.test_native_pcb_route_worker import tapped_board, uid, line

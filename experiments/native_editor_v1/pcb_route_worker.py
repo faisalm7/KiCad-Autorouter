@@ -1820,7 +1820,7 @@ def _track_room(lines, neighbours, layers, gap, trial):
     from .pcb_multi_route import _straight_track
     layer, = {s[0] for s in lines}
     minima = {}
-    ceiling = None
+    ceilings = [None] * len(lines)
     count = 0
     for net, item in neighbours:
         face = pcb._value(item, 'layer')
@@ -1836,11 +1836,12 @@ def _track_room(lines, neighbours, layers, gap, trial):
         _, c, d, other = _straight_track(item, layers)
         if len(net) > 80 or (net and not net.isprintable()):
             raise REFUSE('Review long or nonprinting neighbouring net labels in KiCad.')
-        for _, a, b, width in lines:
+        for i, (_, a, b, width) in enumerate(lines):
             distances = (point_segment_sq(p,u,v) for p,u,v in ((a,c,d),(b,c,d),(c,a,b),(d,a,b)))
             twice = 0 if intersects(a,b,c,d) else min(isqrt(4*n//den) for n,den in distances)
             allowed = twice - other - 2*gap
-            ceiling = allowed if ceiling is None else min(allowed, ceiling)
+            if ceilings[i] is None or allowed < ceilings[i]:
+                ceilings[i] = allowed
             for key, diameter in (('drawn',width), ('trial',max(width, trial or 0))):
                 if key == 'trial' and not trial:
                     continue
@@ -1856,9 +1857,27 @@ def _track_room(lines, neighbours, layers, gap, trial):
     if not result['drawn']['meets']:
         result['state'] = 'drawn_blocked'
     else:
-        result['max_floor_nm'] = ceiling
+        result['max_floor_nm'] = min(ceilings)
         result['state'] = 'trial_blocked' if trial and not result['trial']['meets'] else 'within'
+        if result['state'] == 'trial_blocked':
+            result['section_caps_nm'] = ceilings
     return result
+
+
+def _segment_drop_bound(lines, caps, limits):
+    """Optimistic strip loss, one integer-nm width per existing segment.
+
+    Even treating every segment as independently widenable up to the
+    other-net gap ceiling cannot beat this bound. Ignore other obstacles.
+    Round both length (pm) and loss (pV) down. Equality proves no failure.
+    """
+    total = 0
+    for (_, (x, y), (u, v), width), cap in zip(lines, caps, strict=True):
+        if not 0 < width <= cap:
+            raise REFUSE('Recheck the as-drawn track spacing before sizing individual sections.')
+        pm = isqrt(((x-u)**2 + (y-v)**2) * 1_000_000)
+        total += pm * limits.current_ma * limits.sheet_uohm // cap
+    return total
 
 
 def _spacing_report(room, gap, comparison):
@@ -2004,6 +2023,8 @@ def trace_review(tree, reading, target, limits, current):
             record['steps'].append('size_trial')
         if 'room' in state:
             record['steps'].append('measure_track_gap')
+            if 'optimistic_pv' in state['room']:
+                record['steps'].append('bound_segment_drop')
         elif limits.track_gap_nm is not None:
             message += ' Track spacing not checked.'
         return dict(record, **state), assumed+'\n'+width+'\n'+message, [*rows,*details]
@@ -2059,6 +2080,17 @@ def trace_review(tree, reading, target, limits, current):
         if 'max_floor_nm' in room and room['state'] == 'trial_blocked':
             details.append(f"At this spacing the same path allows at most a {_mm(room['max_floor_nm'])} mm "
                            'uniform minimum. Review the path or component placement before changing copper.')
+            if room['max_floor_nm'] < limits.min_width_nm:
+                message += '\nThe required minimum width cannot fit. Revisit the path.'
+            elif room['optimistic_pv'] > limits.max_drop_uv * 1_000_000:
+                # Display a conservative floor, even just beyond the requested limit.
+                uv = room['optimistic_pv'] // 1_000_000
+                bound = ('≥' if uv > limits.max_drop_uv else '>') + f'{uv//1000}.{uv%1000:03d}'
+                message += f'\nEven varying segment widths gives {bound} mV in this model. Revisit the path.'
+                details.append('One width per existing straight segment, each as wide as the track gap allows. '
+                               'This lower bound on ideal strip loss does not cover splitting segments or rerouting.')
+            else:
+                details.append('This uniform trial fails. Individual segment widths have not been ruled out or verified.')
     elif 'comparison' in state:
         details.append(message)
         verdict = 'Above' if state['state']=='above' else 'Within'
@@ -2518,6 +2550,10 @@ def _path_review(tree, selected, peer, limit_nm, selected_id, dc, *, parallel=Fa
                     recheck()
                     try:
                         room = _track_room(lines, neighbours, layers, budget.track_gap_nm, state.get('trial_min_nm'))
+                        if room['state'] == 'trial_blocked':
+                            caps = room.pop('section_caps_nm')
+                            if room['max_floor_nm'] >= budget.min_width_nm:
+                                room['optimistic_pv'] = _segment_drop_bound(lines,caps,budget)
                     except REFUSE as error:
                         room = dict(state='held', reason=str(error))
                     state['room'] = room
