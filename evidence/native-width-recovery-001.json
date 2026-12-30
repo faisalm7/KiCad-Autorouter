@@ -1,0 +1,223 @@
+{
+  "actions_after_open": [
+    "View \u2192 Zoom to All Objects",
+    "Enter request or refine setting",
+    "Send",
+    "Enter request or refine setting",
+    "Send",
+    "Check fit in KiCad",
+    "Show trial",
+    "Enter request or refine setting",
+    "Send",
+    "Check fit in KiCad",
+    "Show trial",
+    "Show findings",
+    "Enter request or refine setting",
+    "Send"
+  ],
+  "available_ram_bytes_min": 4802150400,
+  "cost_usd": 0,
+  "edition": "9160443b6c6f70f29b0db9fc9e08a4453b32f57f50dc60f5ba1ceff819ee4d1c",
+  "free_bytes_min": 18330750976,
+  "ignored_checks": [
+    "track_not_centered_on_via",
+    "tuning_profile_track_geometries"
+  ],
+  "inputs_unchanged": true,
+  "interval": "From open through U7.4 switch including automation pauses. Wait sum includes control overhead. Zero manual edits.",
+  "limits": "Assumed 0.2 A and 500 microohms per square. No conclusion about splitting or moving segments, applied copper, switching waveforms, return, heat, hardware or manufacturing fitness. Two DRC checks disabled. No editing command.",
+  "method": "The other-net tracks in actual short reports were matched by identity to six unchanged feedback sections. Project endpoints onto each other segment, take the minimum distances and floor in nm after doubling. Give each of the three original sections its own maximum width ignoring all other obstacles and rules. Floor length in pm and ideal strip loss in pV. Even these optimistic widths miss 0.5 mV. Only the drawings in detached copies changed.",
+  "model_requests": 0,
+  "native_build": {
+    "eeschema": {
+      "build_steps_seconds": 34.341098372940905,
+      "cpu_seconds": 33.369257999999995,
+      "frame_bytes": 107293176,
+      "peak_sampled_group_bytes": 1824374784,
+      "verified_compact_bytes": 55000830
+    },
+    "pcbnew": {
+      "build_steps_seconds": 51.44441320898477,
+      "cpu_seconds": 50.432584999999996,
+      "frame_bytes": 136704664,
+      "peak_sampled_group_bytes": 2112323584,
+      "verified_compact_bytes": 63444830
+    }
+  },
+  "observations": {
+    "changed_selection": "U7 pad 4 \u00b7 /INPUT",
+    "elapsed": 40.88312220573425,
+    "scenario": {
+      "blocked": {
+        "steps": [
+          "measure_width",
+          "inspect_path",
+          "estimate_drop",
+          "size_trial",
+          "check_trial_drc"
+        ],
+        "summary": "Net-(U7-SW) \u00b7 0.2 A DC \u00b7 0.5 m\u03a9/sq \u00b7 0.5 mV limit Trial blocked. 19 findings \u00b7 9 shorts, 7 clearance, 3 mask bridges. Check U7 pad 2 and track Net-(U7-FB). Ideal DC \u00b7 one width per existing segment gives \u22650.780 mV. Revisit the path. 2 checks disabled. No copper changed.",
+        "wait": 5.411987066268921
+      },
+      "fit": {
+        "steps": [
+          "measure_width",
+          "inspect_path",
+          "estimate_drop",
+          "size_trial",
+          "check_trial_drc"
+        ],
+        "summary": "Net-(U7-SW) \u00b7 0.2 A DC \u00b7 0.5 m\u03a9/sq \u00b7 2 mV limit No reported DRC or schematic conflicts in either copy. 2 checks disabled. No copper changed.",
+        "wait": 6.181890964508057
+      },
+      "math": {
+        "steps": [
+          "measure_width",
+          "inspect_path",
+          "estimate_drop",
+          "size_trial"
+        ],
+        "summary": "Net-(U7-SW) \u00b7 0.2 A DC \u00b7 0.5 m\u03a9/sq 0.25 mm minimum \u00b7 met Above 2 mV \u00b7 fit unchecked",
+        "wait": 1.5340850353240967
+      },
+      "revised": {
+        "steps": [
+          "measure_width",
+          "inspect_path",
+          "estimate_drop",
+          "size_trial"
+        ],
+        "summary": "Net-(U7-SW) \u00b7 0.2 A DC \u00b7 0.5 m\u03a9/sq 0.25 mm minimum \u00b7 met Above 0.5 mV \u00b7 fit unchecked",
+        "wait": 1.6597790718078613
+      }
+    },
+    "source": {
+      "RailStudy.kicad_pcb": "1dcaa0c538f1a1fa308ac9ea380a31568c9af1495eb7ca882466a689f7f4f315",
+      "RailStudy.kicad_pro": "e48ef920854675ffdd57f5c361272921f0ec7111458c1f8b55b2e7aeb58fbcc6",
+      "RailStudy.kicad_sch": "95947c8a8cb51f2b80256eec8f0d0f7a0e583f8e1d359d1637943805d50248b4"
+    },
+    "verified_bound": {
+      "candidate": "dd18b3224d97fa15b99ea54b6aa01b11d94118da7be2f77a8babaa38e04f700d",
+      "independent_terms": [
+        {
+          "cap_nm": 900000,
+          "continuous_ideal_mv": "0.779166666666666666666666666666666666666666666666666666666667",
+          "pm": 7012500000,
+          "pv": 779166666
+        },
+        {
+          "cap_nm": 6357702,
+          "continuous_ideal_mv": "0.000589835732990135979727003806438964596043441735124478858977713",
+          "pm": 37500000,
+          "pv": 589835
+        },
+        {
+          "cap_nm": 6324245,
+          "continuous_ideal_mv": "0.000838566604807651997256882788633097213421231377028228733288722",
+          "pm": 53033008,
+          "pv": 838566
+        }
+      ],
+      "items": {
+        "lower_pv": 780595067,
+        "pads": [
+          "U7 pad 2"
+        ],
+        "tracks": [
+          "Net-(U7-FB)"
+        ]
+      },
+      "pv": 780595067
+    },
+    "wait": 23.503912210464478
+  },
+  "observed": "Red copper remains visible through amber edges. Cyan follows the existing centreline. Nearby outlines can overlap. Changed selection cleared the trial.",
+  "private_image_sha256": {
+    "blocked-overlay.png": "60334fb164f2ab059f392d0d4536fa63812bdb950dc07a54c93d459efe657d81",
+    "findings.png": "6828a5423db807eeb0625963ebe0f90812386eb64a18d802d96979a9b54e6882",
+    "fit-overlay.png": "7a5b346411cca0b1a9e4b4f40344ee92854d532b46e56477e6c9d7b71118d984",
+    "input.png": "70366c100c9a0dc73e816735102294fd3155ff4eff4555d7ab517554a16c75f2"
+  },
+  "results": {
+    "blocked": {
+      "changed_in_trial": 3,
+      "checked_result": "648afa1bc2b4b0d7c034296b6757941c058a56d0daf1dc3e432752aae1307683",
+      "counters": {
+        "candidate": {
+          "clearance": 7,
+          "shorting_items": 9,
+          "solder_mask_bridge": 3
+        },
+        "source": {}
+      },
+      "drop_mV": "0.4998615769591126716629178977",
+      "length_mm": "7.103033008588991064330063327",
+      "reports": {
+        "candidate": {
+          "board": "ff9df982253024017feb66b941b83ee9afa5947f532eb5ed67e3484058d5a665",
+          "drc": "dd18b3224d97fa15b99ea54b6aa01b11d94118da7be2f77a8babaa38e04f700d"
+        },
+        "source": {
+          "board": "6e888364d67acaa9c0a1affeccf5c3613c783aa6d0d753bcfdddaf8a20e73177",
+          "drc": "54755395d59178f7a218e5b7569c067f3e7590f81099a531c025dcbdaed27eb0"
+        }
+      },
+      "resources": {
+        "candidate": {
+          "cpu_seconds": 4.929371,
+          "sampled_peak_group_rss_bytes": 1631485952,
+          "wall_seconds": 1.6830062909284607
+        },
+        "source": {
+          "cpu_seconds": 5.220916,
+          "sampled_peak_group_rss_bytes": 1126465536,
+          "wall_seconds": 1.5845824169227853
+        }
+      },
+      "unchanged_tracks": 56,
+      "verdict": "trial",
+      "width_mm": "1.421"
+    },
+    "fit": {
+      "changed_in_trial": 3,
+      "checked_result": "430a53884b6b8fdc0b4a3e5a86d6906f226cdb58a31f169d3148446cd61e91fc",
+      "counters": {
+        "candidate": {},
+        "source": {}
+      },
+      "drop_mV": "1.995233991176682883238781833",
+      "length_mm": "7.103033008588991064330063327",
+      "reports": {
+        "candidate": {
+          "board": "820c56dc726619ae4ce570e3aaf7ee9bad36e3264ab86efca58a650d90603ac9",
+          "drc": "418eea4b3b5bfa9d382e2abf0eeb6a81ab5592e1fab145809e2a20c3b955ac42"
+        },
+        "source": {
+          "board": "6e888364d67acaa9c0a1affeccf5c3613c783aa6d0d753bcfdddaf8a20e73177",
+          "drc": "54e616b40228cf6014ae908877dc32279626c3e6ef4a4715b4251d636e395d3d"
+        }
+      },
+      "resources": {
+        "candidate": {
+          "cpu_seconds": 5.186885999999999,
+          "sampled_peak_group_rss_bytes": 1625128960,
+          "wall_seconds": 1.7398314580786973
+        },
+        "source": {
+          "cpu_seconds": 4.827609,
+          "sampled_peak_group_rss_bytes": 1186906112,
+          "wall_seconds": 2.212996375048533
+        }
+      },
+      "unchanged_tracks": 56,
+      "verdict": "clear",
+      "width_mm": "0.356"
+    }
+  },
+  "scope": "Installed Copperpath PCB Editor, macOS arm64. Owned exposed RailStudy. Follow-up to native-width-fit-001. Reused cancellation and real report tests. Remeasured both trials, findings and selection change.",
+  "source": "805fa77166c949f2b603c3d83352db19d855cf5b",
+  "working_window_points": [
+    1136,
+    720
+  ]
+}

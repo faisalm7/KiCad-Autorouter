@@ -1,8 +1,10 @@
 # Current product plan
 
-**Current work** · The solid trial obscures the conflict it is meant to explain. Keep actual copper visible, relate the conflicting items to the trial and show whether varying widths alone can still help. Verify against both real installed outcomes and changed selection.
+**Current work** · Follow both headphone outputs on a previously unstudied MIT design through the ordinary pane. Check passive components and exact assignments against a KiCad netlist. Existing library warnings and a failed zone refill comparison limit conclusions. Retain the upstream files untouched.
 
-**Following** · Carry the same requirements into one unfamiliar licensed design. Check a meaningful task, preserve any support refusal and close the most consequential gap. Keep independent approval, native recovery and delivery distinct from inspection.
+**Following** · Close the most consequential gap in the inspection using the shared conversation and checked tools. Keep independent approval, native recovery and delivery distinct from inspection. Continue the wider brief-to-delivery priorities below.
+
+**Completed** · [Width diagnosis and outlines](evidence/native-width-recovery-001.json). The two trial widths leave original copper visible. The blocked comparison identifies a conflicting pad and track and shows why varying the existing widths cannot reach the target in the strip model.
 
 **Completed** · [Installed width check](evidence/native-width-fit-001.json). Edited the stopped request, checked the trial, revised only the limit and saw the new conflicts. Changed selection cleared the preview. No drawing changes.
 

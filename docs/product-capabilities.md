@@ -1,5 +1,7 @@
 # Copperpath from design brief to delivery
 
+**Where does it short?** · Amber outlines mark the trial width. The cyan line follows the existing path. When KiCad identifies a short, look for the nearby pad or trace in the reply. **Show findings** keeps the individual reports. [This example](../evidence/native-width-recovery-001.json) explains when changing widths alone cannot meet the limit. Splitting or moving a segment needs a fresh check.
+
 **Will a wider trace fit?** · Select a pad on a simple two-pad front path. Try “Check this trace at 0.2 A and 0.5 mOhm/sq, minimum width 0.25 mm, maximum drop 2 mV” with your own operating values. Choose **Check fit in KiCad** to compare the current board and a wider trial under the same rules. **Show trial** and **Clear trial** switch the preview. Ask “What about 0.5 mV?” to change only that limit. After **Stop**, **Edit request** brings back the numbers. [One worked example](../evidence/native-width-fit-001.json) showed why a width that meets an ideal DC estimate can short the board. All changes stay in private copies.
 
 **See the path between two pads** · On a supported front trace select a pad, choose **Net details**, then **Show path**. Two cyan rings mark the centres. Use **Clear highlight** to return to the original view at the current zoom. **Compare with schematic** remains available on matched projects. [See the installed walkthrough](../evidence/native-net-focus-001.json). The line follows the drawn segments. It says nothing about current capacity or return paths.
