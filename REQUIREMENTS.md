@@ -1,5 +1,7 @@
 # Requirements and release gates
 
+[After a failed trial](evidence/native-fit-decision-001.json) · Retain the actual part if it passes. Otherwise check a bounded set of single-part alternatives against both sampled goals and all written operating limits. Keep unresolved ranges distinct from a witnessed miss. Bind the answer and highlights to the original measurement and latest trial. Never treat an electrical target as an available part, a wider qualification or approval to edit.
+
 [Layout memory](evidence/native-compare-layouts-001.json) · Pin only at the user’s request on a verified root measurement. Recheck the pinned receipt and snapshot, the entire active board and the common circuit, ports and rules. Use only current locations. An older snapshot cannot approve edits or release outputs. Recheck changes separately.
 
 [What-if analysis on measured copper](evidence/native-routed-alternative-001.json) · Reproduce the starting response and witnesses before changing one value. Keep ports, copper, tolerances and all linked limits. Separate verified misses from unresolved bounds and check saved operating requirements independently. Keep the trial read-only and expire it on context changes.

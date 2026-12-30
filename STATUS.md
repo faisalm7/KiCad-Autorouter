@@ -1,5 +1,7 @@
 # Current state
 
+[Find a fit](evidence/native-fit-decision-001.json) · On the routed divider, a 68 nF trial met both sampled gains but missed the saved pole limit. The installed PCB Editor found a conditional 57 nF target in 0.94 seconds after the follow-up. Its first highlight failed. The corrected pane highlighted C1 and the return path without another analysis. On ToneTrap, keeping the fitted resistor was the supported decision. Both designs stayed intact.
+
 [Pin and compare layouts](evidence/native-compare-layouts-001.json) · Two editor sessions retained the same operating inputs. The shorter return had greater predicted shift at 1,600 Hz. The open board took 13.66 seconds through comparison and showed its own return path. An unrelated project could not use this reference. Both load holds and the full wall time remain recorded.
 
 [Measured component alternatives](evidence/native-routed-alternative-001.json) · The installed PCB pane compares the fitted part and a proposed value on the same tracks. The 4.7 kΩ alternative missed at tolerance. The 68 nF alternative passed the requested gains but could fall below the saved pole requirement. Two existing projects took 22.58 and 20.27 seconds through review. Both remained unchanged.

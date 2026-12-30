@@ -1,0 +1,110 @@
+{
+  "artifacts": {
+    "audit.json": "70045b6f9d061a0276455177f97d6968cb4e12f131b07a4861cf140a77269665",
+    "fit.png": "2e4b079ae60d46ee2873ae91ab69fee3b44a41bcd7afdde62c99cc9a48c93966",
+    "highlight-return.png": "541f9385a9cbe55005a734629d987e605e3cf71533846146a71fc0ddaed730b7",
+    "highlight.png": "e3b294ed869a8e1fa11fcdfb9c3bd6414e8898682f1b260df9f0cb14445bed01",
+    "linked-tests/result.json": "b3cc90765c66fbf14290bda04b6e57a5180d8e38e1ce13324ba0ce22c8cee7cb",
+    "second-option.png": "6f90bbc764d830f956a0760a5924e3996690282c682f744b8f70d6fcc3d18a74"
+  },
+  "filter": {
+    "job_receipts": [
+      "4bb6cec7d3a4ca3dc647ef0c510c12407caacbdfc1606be6ecacb15e45d41059",
+      "f9e457d3949906615a19ab775ad89aeb472f62eeeb5d07d167c2a9a0449cc0cb",
+      "b49af47db73a51819a7c44305fd3457206c6f53345c5ab1d039d9d96806aa941"
+    ],
+    "observed_wait_seconds": [
+      7.875,
+      0.927,
+      0.944,
+      0.72,
+      0.716
+    ],
+    "queries": [
+      "Compare track effects J1.1/J1.2 to J2.1/J2.2 at 100 and 10000 Hz source 50ohm load 300kohm R1% C10% 480uohm/sq",
+      "What if C1 were 68 nF on this layout for min 0.44 at 100 Hz and max 0.05 at 10 kHz",
+      "What would work instead?",
+      "Show C1",
+      "Show return path"
+    ],
+    "through_answer_seconds": 19.798,
+    "through_close_seconds": 35.816
+  },
+  "filter_result": {
+    "calculation_sha256": "21191b919b8547d11efb44d40fb7810922bd6b3ae88e8fe37fe775bb9c964a29",
+    "conditions": "Saved limits permit 52\u201360 nF in whole steps before the routed gain check.",
+    "conservative_gain_v_v": [
+      "0.460014\u20130.470813",
+      "0.040062\u20130.049858"
+    ],
+    "endpoints": {
+      "meets_at_checked_endpoints": true,
+      "sampled": [
+        [
+          0.46001473149992145,
+          0.47079258977630656
+        ],
+        [
+          0.04006253175471472,
+          0.04985508073828376
+        ]
+      ],
+      "saved_ranges": [
+        [
+          0.459828778938844,
+          0.47574524183329087
+        ],
+        [
+          854.4279359030461,
+          1078.5115193375198
+        ],
+        [
+          276.619724160762,
+          285.5297316910112
+        ]
+      ]
+    },
+    "explanation": "54 nF can exceed the 10 kHz gain limit. 68 nF meets both sampled gains but can fall below the 800 Hz minimum pole. 57 nF within the same effective tolerance met all checked limits. No supplier part verified.",
+    "independent_ac_samples": 112,
+    "independent_dc_endpoints": 224,
+    "oracle": "5673fe39a370b88afeb705bdabb9d370c424cf12866141759ee5146eb3c6a88c",
+    "tested": [
+      "53 nF",
+      "55 nF",
+      "52 nF",
+      "56 nF",
+      "57 nF"
+    ]
+  },
+  "install": "57d015f5a7cbbc9247d2f5766d27e019036c420bcf6809618afe91a2a4073fe6",
+  "limitations": "Two PCB and four ERC checks disabled. Close bends flag a copper approximation. DC/pole use written operating ranges, routed AC uses the specified source and load at two frequencies. No sweep, parasitic extraction or physical validation.",
+  "notch": {
+    "job_receipts": [
+      "add3a2f8db176500214e2b8f0f5085774d547cbaea0fd92e9844211269c17a99",
+      "792218622f6197fb6ee35652f1d4b850150641843b2c0bc90df19839ec854d86"
+    ],
+    "observed_wait_seconds": [
+      8.057,
+      0.928
+    ],
+    "queries": [
+      "Compare track effects J1.1/J1.2 to J2.1/J2.2 at 100 and 1600 Hz source 50ohm load 100kohm R0.1% C1% 480uohm/sq",
+      "Compare R3 at 4.7 kohm on these tracks for min 0.76 at 100 Hz and max 0.012 at 1600 Hz"
+    ],
+    "through_answer_seconds": 16.994,
+    "through_close_seconds": 20.186
+  },
+  "notch_result": "Keep the fitted 5.1 k\u03a9. 4.7 k\u03a9 nominal passes but fails at tolerance.",
+  "prior": {
+    "edition": "801ee59117fcbd0210a9527f3c26823f720136ce80e1c19bf2e00ff4188d154d",
+    "failure": [
+      "Review the current board",
+      "The board, saved project or selection changed. Choose Outputs to review it again."
+    ],
+    "reason": "Find a fit dropped its consumed trial identity before the highlight. Retain the binding without restoring execution authority. A previously incomplete negative fixture also needed the operating basis field.",
+    "receipt": "09544d5806aa232c10690a136c34eddab3837eddd5b033acecfd7ef8cecb662a"
+  },
+  "scope": "Installed PCB Editor. Two previously studied owned projects. Local deterministic requests via exact-window UI automation. Read-only. No hosted requests, substitutions or electrical sign-off.",
+  "source": "de31c6f308624c8e46b20be26f69cf4a07f5bcf3",
+  "timing": "Wall times including automation and observation. First filter answer is measured through the replacement, then highlights at 1024 \u00d7 680. No manual edits to either design."
+}

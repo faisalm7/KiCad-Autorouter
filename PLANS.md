@@ -18,8 +18,10 @@ The checked indicator repair and full preview framing passed. The first sensor s
 
 [Physical alternatives](evidence/native-compare-layouts-001.json) now carry explicitly pinned inputs across two editor sessions. The read-only comparison reproduced the shorter return with worse predicted shift. Keep the original analysis and both admission holds.
 
-1. Help decide what to do when a trial fails. Use the actual fitted part, both sampled goals and all saved operating limits. Keep a passing part. Otherwise find a checked single-component target within an explicit finite scope or explain the unresolved requirement. Verify the decision in the installed pane.
-2. Preserve the critical conclusion while highlighting. Improve narrow comparison labels without hiding disabled checks or turning read-only analysis into approval.
+[Find a fit](evidence/native-fit-decision-001.json) passed on the divider and the preserve-current control after correcting a lost trial reference. Keep the first false refusal.
+
+1. Carry the checked capacitor value through separately approved schematic and PCB changes with native Undo/Redo. Verify the same measured gains after reopening and check parts, positions and manufacturing files.
+2. Remove the jump from an electrical target to manual sheet reopening and value transcription. Keep user review and the two distinct editor approvals. Preserve stale-context refusal and the saved-project fallback.
 3. Continue through the broader product objective. Connect checked decisions to ordinary schematic revisions, PCB changes and complete output review. Extend the shared tool path across representative projects. Keep sourcing, simulation, deployment, human review and hardware validation explicit.
 
 ### Earlier queue and retained checks
