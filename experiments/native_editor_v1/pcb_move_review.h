@@ -2077,7 +2077,8 @@ public:
 
     void ReviewFootprints( bool fromMessage = false, bool currentTurn = false, const nlohmann::json& region = nullptr,
                            const nlohmann::json& distancesAsked = nlohmann::json::array(),
-                           std::string expectedHandoff = {}, CONVERSATION_VIEW::ID continuedLayout = 0 )
+                           std::string expectedHandoff = {}, CONVERSATION_VIEW::ID continuedLayout = 0,
+                           const nlohmann::json& setup = nlohmann::json::object() )
     {
         if( !m_enabled || !IsEnabled() || m_pid || !m_transferApply || !m_transferPreview ) return;
         try
@@ -2102,7 +2103,7 @@ public:
             {
                 wxWeakRef<PCB_MOVE_REVIEW> alive( this );
                 const auto choice = PromptFootprintPlacement( *this, input.at( "pins" ), m_lastMechanics, region,
-                                                              extend ? input : nlohmann::json( nullptr ), distancesAsked );
+                                                              extend ? input : nlohmann::json( nullptr ), distancesAsked, setup );
                 if( !alive || IsBeingDeleted() ) return;
                 if( !choice )
                 {
@@ -2116,7 +2117,7 @@ public:
                 }
                 mechanics = *choice;
             }
-            else if( !region.is_null() || !distancesAsked.empty() )
+            else if( !region.is_null() || !distancesAsked.empty() || !setup.empty() )
                 throw CAPTURE_REFUSAL( "Set placement limits only for new parts. Existing footprints stay fixed." );
             const auto now = m_capture( command );
             if( !now || !( now->revision == before->revision ) || !now->refusal.empty()
@@ -7192,7 +7193,8 @@ private:
         {
             for( const auto& item : params.items() )
                 if( item.key() != "region_nm" && item.key() != "after_scope"
-                    && item.key() != "pad_limit" && item.key() != "revise_limit" && item.key() != "pad_limits" )
+                    && item.key() != "pad_limit" && item.key() != "revise_limit" && item.key() != "pad_limits"
+                    && item.key() != "first_board" )
                     throw std::runtime_error( "unsupported placement requirement" );
             if( params.contains( "after_scope" ) && params.at( "after_scope" ) != "all_missing" )
                 throw std::runtime_error( "unsupported subsequent route" );
@@ -7213,7 +7215,7 @@ private:
                                        { "revise_limit", params.at( "revise_limit" ) } } );
             m_afterPlacement = params.contains( "after_scope" ) ? m_turn : 0;
             ReviewFootprints( false, true, params.value( "region_nm", nlohmann::json( nullptr ) ),
-                              distances, m_turnFootprintInput );
+                              distances, m_turnFootprintInput, 0, params.value( "first_board", nlohmann::json::object() ) );
             return;
         }
         if( command == PCB_FABRICATION && params.empty() && m_pcbLabel )

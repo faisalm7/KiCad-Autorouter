@@ -2213,12 +2213,15 @@ def board_step(facts, task):
                     'repair': 'Check the flagged schematic links in Review footprints before adding parts.',
                     'available': 'Adding parts is unavailable here. Choose Review footprints to compare this board with the saved schematic.',
                 }.get(mode, 'Open the matching saved schematic and check its footprint assignments first.'))
-        if (params.keys() - {'region_nm', 'after_scope', 'pad_limit', 'revise_limit', 'pad_limits'}
+        if (params.keys() - {'region_nm', 'after_scope', 'pad_limit', 'revise_limit', 'pad_limits', 'first_board'}
                 or 'after_scope' in params and params['after_scope'] != 'all_missing'
                 or 'pad_limits' in params and ('pad_limit' in params or type(params['pad_limits']) is not list
                                                or not 2 <= len(params['pad_limits']) <= 16)
                 or ('pad_limit' in params) != ('revise_limit' in params)):
             raise IntentError('Unrecognized placement requirement.')
+        if 'first_board' in params and work['footprint_mode'] != 'prepare':
+            return reply('unsupported', 'Board size, anchor positions and placement clearance in a message '
+                         'require an empty first PCB. Open Auto-place to review the current board.')
         if params and work['footprint_mode'] not in ('prepare', 'extend'):
             return reply('unsupported', 'Placement limits apply only when adding new parts. Existing placements stay fixed.')
         if work['footprint_mode'] == 'repair':
@@ -2228,6 +2231,18 @@ def board_step(facts, task):
                    'Keep existing parts, edges and copper in place.'
                    if work['footprint_mode'] == 'extend' else
                    'Review the footprint targets and mechanical requirements before checking alternatives.')
+        if 'first_board' in params:
+            setup = params['first_board']
+            message = 'Review the first layout. Choose how the other parts can move.'
+            if 'outline_nm' in setup:
+                x, y, right, bottom = (Decimal(n) / 1_000_000 for n in setup['outline_nm'])
+                message += (f' Board bounds {right - x:f} × {bottom - y:f} mm from ({x:f}, {y:f}) mm.'
+                            ' Keep existing edges. Create a rectangle only if there is no outline.')
+            if 'clearance_nm' in setup:
+                message += f" Placement clearance {Decimal(setup['clearance_nm']) / 1_000_000:f} mm."
+            for ref, anchor in setup.get('fixed', {}).items():
+                x, y = (Decimal(n) / 1_000_000 for n in anchor['at_nm'])
+                message += f" Fix {ref}.{anchor['pad']} at ({x:f}, {y:f}) mm, {anchor['rotation_deg']}°."
         if 'region_nm' in params:
             left, top, right, bottom = (Decimal(n) / 1_000_000 for n in params['region_nm'])
             message += f' Movement region ({left:f}, {top:f}) to ({right:f}, {bottom:f}) mm.'

@@ -109,6 +109,24 @@ struct LIMIT_ERROR : std::runtime_error
     using std::runtime_error::runtime_error;
 };
 
+inline void CheckTerminal( const json& pins, const json& terminal )
+{
+    const auto ref = terminal.at( 0 ).get<std::string>();
+    // Local requests normalize ordinary reference prefixes to uppercase.
+    // Do not let case folding choose between distinct schematic objects.
+    const auto name = wxString::FromUTF8( ref );
+    size_t matches = 0;
+    for( const auto& entry : pins.items() )
+        if( name.CmpNoCase( wxString::FromUTF8( entry.key() ) ) == 0 ) ++matches;
+    if( matches > 1 )
+        throw LIMIT_ERROR( "More than one reference matches " + ref + ". Choose the exact pads in Auto-place." );
+    auto it = pins.find( ref );
+    if( it == pins.end() || !it->is_array()
+        || std::count( it->begin(), it->end(), terminal.at( 1 ) ) != 1 )
+        throw LIMIT_ERROR( "This placement has no matching pad " + ref + "." + terminal.at( 1 ).get<std::string>()
+                           + ". Open Auto-place and check the pad names." );
+}
+
 inline json ProposedLimits( const json& pins, json rows, const json& proposal, bool revise )
 {
     Require( rows.is_array() && rows.size() <= MAX_DISTANCES && proposal.is_object()
@@ -119,20 +137,7 @@ inline json ProposedLimits( const json& pins, json rows, const json& proposal, b
     for( const auto* pad : { &a, &b } )
     {
         Require( pad->is_array() && pad->size() == 2 && pad->at( 0 ).is_string() && pad->at( 1 ).is_string() );
-        const auto ref = pad->at( 0 ).get<std::string>();
-        // Local requests normalize ordinary reference prefixes to uppercase.
-        // Do not let case folding choose between distinct schematic objects.
-        const auto name = wxString::FromUTF8( ref );
-        size_t matches = 0;
-        for( const auto& entry : pins.items() )
-            if( name.CmpNoCase( wxString::FromUTF8( entry.key() ) ) == 0 ) ++matches;
-        if( matches > 1 )
-            throw LIMIT_ERROR( "More than one reference matches " + ref + ". Choose the exact pads in Auto-place." );
-        auto it = pins.find( ref );
-        if( it == pins.end() || !it->is_array()
-            || std::count( it->begin(), it->end(), pad->at( 1 ) ) != 1 )
-            throw LIMIT_ERROR( "This placement has no matching pad " + ref + "." + pad->at( 1 ).get<std::string>()
-                               + ". Open Auto-place and check the pad names." );
+        CheckTerminal( pins, *pad );
     }
     for( auto& row : rows )
     {
@@ -289,6 +294,50 @@ inline bool NeedsAnchor( const json& pads, bool firstBoard, size_t& count, bool 
 }
 
 inline constexpr std::array<int, 4> FIXED_ANGLES{ 0, 90, -90, 180 };
+
+// Only seed visible controls. A brief cannot override any retained mechanical
+// choice, pick a substitute pad, or initialize an already populated board.
+inline json FirstBoardFields( const json& pins, const json& previous, const json& setup, bool first )
+{
+    Require( setup.is_object() );
+    if( !first && !setup.empty() )
+        throw LIMIT_ERROR( "Set board size and anchors only on an empty first PCB." );
+    json draft = previous.is_null() ? json::object() : previous;
+    for( const auto& [key, value] : setup.items() )
+    {
+        if( key == "fixed" )
+        {
+            Require( value.is_object() && !value.empty() && value.size() <= 16 );
+            for( const auto& [ref, anchor] : value.items() )
+            {
+                Require( Identifier( ref ) && anchor.is_object() && anchor.size() == 3
+                         && anchor.at( "pad" ).is_string() && anchor.at( "at_nm" ).is_array()
+                         && anchor.at( "at_nm" ).size() == 2 );
+                CheckTerminal( pins, json::array( { ref, anchor.at( "pad" ) } ) );
+                for( const auto& v : anchor.at( "at_nm" ) ) Stored( v );
+                const auto angle = Stored( anchor.at( "rotation_deg" ) );
+                Require( std::find( FIXED_ANGLES.begin(), FIXED_ANGLES.end(), angle ) != FIXED_ANGLES.end() );
+                if( !previous.is_null() && ( !previous.at( "fixed" ).contains( ref )
+                                              || previous.at( "fixed" ).at( ref ) != anchor ) )
+                    throw LIMIT_ERROR( ref + " has another placement setting. Open Auto-place to edit it." );
+                draft["fixed"][ref] = anchor;
+            }
+            continue;
+        }
+        if( key == "outline_nm" )
+        {
+            Require( value.is_array() && value.size() == 4 );
+            for( size_t i = 0; i < 2; ++i )
+                Require( Stored( value[i] ) < Stored( value[i+2] ) );
+        }
+        else
+            Require( key == "clearance_nm" && Stored( value ) >= 0 );
+        if( !previous.is_null() && previous.at( key ) != value )
+            throw LIMIT_ERROR( "That would replace the board size or clearance. Open Auto-place to edit it." );
+        draft[key] = value;
+    }
+    return draft;
+}
 } // namespace PLACEMENT_FORM
 
 // The caller binds the inspected pin map and the returned mechanics to the current
@@ -296,7 +345,8 @@ inline constexpr std::array<int, 4> FIXED_ANGLES{ 0, 90, -90, 180 };
 inline std::optional<nlohmann::json> PromptFootprintPlacement(
         wxWindow& owner, const nlohmann::json& pinsByReference, const nlohmann::json& previous = nullptr,
         const nlohmann::json& proposedRegion = nullptr, const nlohmann::json& extension = nullptr,
-        const nlohmann::json& distancesAsked = nlohmann::json::array() )
+        const nlohmann::json& distancesAsked = nlohmann::json::array(),
+        const nlohmann::json& setup = nlohmann::json::object() )
 {
     using namespace PLACEMENT_FORM;
     Require( pinsByReference.is_object() && !pinsByReference.empty() && pinsByReference.size() <= 16 );
@@ -331,6 +381,7 @@ inline std::optional<nlohmann::json> PromptFootprintPlacement(
                  && previous.at( "fixed" ).size() + previous.at( "movable" ).size() == additions
                  && previous.at( "distances" ).is_array() && previous.at( "distances" ).size() <= MAX_DISTANCES );
 
+    const auto fields = FirstBoardFields( pinsByReference, previous, setup, extension.is_null() );
     const auto limitsToReview = ReviewDistances( pinsByReference,
             restore ? previous.at( "distances" ) : json::array(), distancesAsked );
 
@@ -345,6 +396,12 @@ inline std::optional<nlohmann::json> PromptFootprintPlacement(
     auto* content = new wxBoxSizer( wxVERTICAL );
     page->SetScrollRate( pad, pad );
     auto label = [&]( const wxString& text ){ return new wxStaticText( page, wxID_ANY, text ); };
+    if( !setup.empty() )
+    {
+        auto* note = label( wxS( "From your message · Check positions, then choose how remaining parts can move." ) );
+        note->Wrap( dialog.FromDIP( 540 ) );
+        content->Add( note, 0, wxLEFT | wxTOP, pad );
+    }
     if( distancesAsked.size() > 2 )
     {
         auto* note = label( wxString::FromUTF8( std::to_string( distancesAsked.size() ) )
@@ -417,19 +474,24 @@ inline std::optional<nlohmann::json> PromptFootprintPlacement(
     auto* clearance = field( wxS( "Minimum clearance (mm)" ) );
     gapRow->Add( clearance );
     content->Add( gapRow, 0, wxLEFT | wxRIGHT | wxBOTTOM, pad );
-    if( restore )
+    if( fields.contains( "outline_nm" ) )
     {
-        const auto& box = previous.at( "outline_nm" );
-        const auto& area = previous.at( "region_nm" );
-        Require( box.is_array() && box.size() == 4 && area.is_array() && area.size() == 4 );
+        const auto& box = fields.at( "outline_nm" );
+        Require( box.is_array() && box.size() == 4 );
         for( size_t i = 0; i < 4; ++i )
         {
             auto n = Stored( box[i] );
             outline[i]->SetValue( Millimetres( i < 2 ? n : n - Stored( box[i-2] ) ) );
-            region[i]->SetValue( Millimetres( Stored( area[i] ) ) );
         }
-        clearance->SetValue( Millimetres( Stored( previous.at( "clearance_nm" ) ) ) );
     }
+    if( restore )
+    {
+        const auto& area = previous.at( "region_nm" );
+        Require( area.is_array() && area.size() == 4 );
+        for( size_t i = 0; i < 4; ++i ) region[i]->SetValue( Millimetres( Stored( area[i] ) ) );
+    }
+    if( fields.contains( "clearance_nm" ) )
+        clearance->SetValue( Millimetres( Stored( fields.at( "clearance_nm" ) ) ) );
     if( !kept.empty() )
     {
         const auto& box = extension.at( "outline" );
@@ -498,16 +560,18 @@ inline std::optional<nlohmann::json> PromptFootprintPlacement(
         row.mode->SetSelection( needsAnchor ? 1 : 0 );
         row.mode->Enable( !needsAnchor );
         row.pad->SetSelection( wxNOT_FOUND );
+        const bool fixed = fields.contains( "fixed" ) && fields.at( "fixed" ).contains( ref );
         if( restore )
         {
-            const bool fixed = previous.at( "fixed" ).contains( ref );
             Require( fixed != previous.at( "movable" ).contains( ref ) && ( fixed || !needsAnchor ) );
             row.mode->SetSelection( fixed ? 1 : 2 );
         }
+        else if( fixed )
+            row.mode->SetSelection( 1 );
         row.Update();
-        if( restore && row.mode->GetSelection() == 1 )
+        if( fixed )
         {
-            const auto& item = previous.at( "fixed" ).at( ref );
+            const auto& item = fields.at( "fixed" ).at( ref );
             Require( item.is_object() && item.size() == 3 && item.at( "pad" ).is_string()
                      && item.at( "at_nm" ).is_array() && item.at( "at_nm" ).size() == 2
                      && item.at( "rotation_deg" ).is_number_integer() );

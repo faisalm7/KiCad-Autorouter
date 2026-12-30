@@ -77,6 +77,51 @@ class NativeIntent(unittest.TestCase):
                        'and keep existing components and tracks locked', 'without changing existing tracks or rules'):
             self.assertIsNone(native_action.board_task('Route the board '+clause),clause)
 
+    def test_first_board_brief_is_an_editable_proposal_bound_to_the_new_layout(self):
+        from autorouter import native_action
+        board = dict(editor='pcb', document='/example/Owned.kicad_pcb', instance='initial',
+                     revision_sha256='b' * 64, offered=[native.BOARD_WORK,native.PLACEMENT,native.AUTO_ROUTE],
+                     selection=None, board_work=dict(open_pad_connections=0, footprint_mode='prepare'))
+        message = ('Please use a PCB 35.25 × 22 mm at -3,4 mm; set placement clearance to 0.45 mm; '
+                   'anchor P12.3 at 0.125,14 mm rotated -90°; use movement region 4,6 to 29,24 mm; '
+                   'keep C2.1 within 2 mm of U3.7 then route the remaining connections')
+        plan = native.receive(board, message, native.TOOLS[native.PLACEMENT], {})
+        self.assertEqual(plan['command'], 'Review footprints')
+        self.assertTrue(plan['requires_editor_approval'])
+        setup = dict(outline_nm=[-3000000,4000000,32250000,26000000], clearance_nm=450000,
+                     fixed={'P12':dict(pad='3',at_nm=[125000,14000000],rotation_deg=-90)})
+        self.assertEqual(plan['parameters'],dict(first_board=setup,region_nm=[4000000,6000000,29000000,24000000],
+                         pad_limit=dict(a=['C2','1'],b=['U3','7'],max_nm=2000000),revise_limit=False,
+                         after_scope='all_missing'))
+        self.assertIn('P12.3', plan['summary'])
+        self.assertIn('separate approval', plan['summary'])
+        for mode in ('available','repair','extend'):
+            context = dict(board, board_work=dict(open_pad_connections=1,footprint_mode=mode))
+            self.assertIsNone(native.board_step(context,native_action.board_task(message))['command'])
+        shorter = 'Fix J2.1 at 9,4 mm at 180 degrees, and fix J4.2 at 2,3 mm rotated 0 deg'
+        fields = native_action.board_task(shorter)['first_board']
+        self.assertEqual(set(fields), {'fixed'})
+        self.assertEqual(set(fields['fixed']), {'J2','J4'})
+
+    def test_first_layout_never_guesses_the_angle_or_drops_the_extra_instruction(self):
+        from autorouter import native_action
+        fixed = 'Fix J1.2 at 3,8 mm rotated 90 deg'
+        box = 'Board 20 by 30 mm starting at 5,10 mm'
+        self.assertEqual(native_action.board_task(box)['first_board']['outline_nm'],
+                         [5000000,10000000,25000000,40000000])
+        for intro in ('Auto-place, use a 20 x 30 mm board at 5,10 mm', 'Auto-place on a 20 by 30 mm PCB at 5,10 mm'):
+            self.assertEqual(native_action.board_task(intro + ' and ' + fixed),
+                             native_action.board_task(box + '; ' + fixed))
+        for msg in ('Do not ' + fixed, fixed + ', except for J2', fixed + ' and lock every part',
+                    'Fix J1 at 0,0 mm', 'anchor J3.2 at 2,3 mm', 'Fix J1.1 at 2,3 mm rotated 45 deg',
+                    fixed + ' and fix J1.3 at 4,4 mm rotated 0 deg', box + ', ' + box,
+                    'Use a rectangular board 40 x 30 mm at 0,0 mm', 'PCB 50 x 30 mm at 1980,40 mm',
+                    'placement clearance -0.2 mm', 'board 10 x 4 mm', box + ' with a 2 mm slot',
+                    'placement clearance 0.4 mm; placement clearance 0.6 mm',
+                    fixed + ' and add missing parts', fixed + ', then delete the existing copper'):
+            with self.subTest(msg=msg):
+                self.assertNotIn('operation', native_action.board_task(msg) or {})
+
     def test_planner_offers_a_step_from_current_facts_and_carries_a_region_to_the_form(self):
         from autorouter import native_action
         board = dict(editor='pcb', document='/example/Owned.kicad_pcb', instance='test-board',

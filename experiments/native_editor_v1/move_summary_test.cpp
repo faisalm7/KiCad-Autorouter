@@ -59,6 +59,36 @@ static void CheckProposedPlacementLimit()
         assert( refused );
     }
     const json pins = { { "C18", { "1", "2" } }, { "U5", { "3", "4" } } };
+    const json fixed{ { "C18", { { "pad", "2" }, { "at_nm", { 1500000, 12000000 } },
+                                  { "rotation_deg", -90 } } } };
+    const json draft{ { "fixed", fixed }, { "clearance_nm", 750000 },
+                      { "outline_nm", { -1000000, 0, 20000000, 25000000 } } };
+    assert( FirstBoardFields( pins, nullptr, draft, true ) == draft );
+    const json partial{ { "fixed", fixed } };
+    assert( FirstBoardFields( pins, nullptr, partial, true ) == partial );
+    assert( FirstBoardFields( pins, draft, partial, true ) == draft );
+    assert( FirstBoardFields( pins, draft, json::object(), false ) == draft );
+    auto rejectSetup = [&]( json source, json setup, json old = nullptr, bool first = true ){
+        try { FirstBoardFields( source, old, setup, first ); }
+        catch( const std::exception& ) { return true; }
+        return false;
+    };
+    assert( rejectSetup( pins, draft, nullptr, false ) );
+    auto altered = pins;
+    altered["c18"] = { "2" };
+    assert( rejectSetup( altered, draft ) );
+    altered = pins;
+    altered["C18"] = { "1" };
+    assert( rejectSetup( altered, partial ) );
+    altered = draft;
+    altered["fixed"]["C18"]["rotation_deg"] = 45;
+    assert( rejectSetup( pins, altered ) );
+    altered["fixed"]["C18"]["rotation_deg"] = 90;
+    assert( rejectSetup( pins, altered, draft ) );
+    assert( rejectSetup( pins, { { "clearance_nm", 0 } }, draft ) );
+    assert( rejectSetup( pins, { { "approved", true } } ) );
+    assert( rejectSetup( pins, { { "outline_nm", { 1, 2, 3, 2 } } } ) );
+    assert( rejectSetup( pins, { { "clearance_nm", false } } ) );
     const json pair = { { "a", { "C18", "2" } }, { "b", { "U5", "3" } }, { "max_nm", 2300000 } };
     const json prior = json::array( { { { "a", { "U5", "4" } }, { "b", { "C18", "1" } }, { "max_nm", 9500000 } } } );
     auto added = ProposedLimits( pins, prior, pair, false );

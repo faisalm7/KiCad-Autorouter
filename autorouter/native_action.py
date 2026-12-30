@@ -54,6 +54,15 @@ _MM = r'(-?(?:0|[1-9]\d{0,3})(?:\.\d{1,6})?)'
 _REGION = re.compile(r'(?:set|change|revise|use|using)\s+(?:the\s+)?(?:movement|placement)\s+region\s+(?:to\s+)?'
                      + _MM + r'\s*,\s*' + _MM + r'\s+(?:to|through)\s+' + _MM + r'\s*,\s*' + _MM + r'\s*mm')
 _PAD = r'(?:pad )?([a-z]{1,12}[0-9]{1,9})\.([0-9]{1,9})'
+_ORIGIN = _MM + r' *, *' + _MM + r' *mm'
+_SIZE = _MM + r' *(?:x|×|by) *' + _MM + r' *mm'
+_FIRST_BOX = re.compile(r'(?:use (?:a )?)?(?:board|pcb) (?:bounds |of )?'
+                        + _SIZE + r' (?:at|starting at) ' + _ORIGIN, re.ASCII)
+_ON_BOARD = re.compile(r'(?:auto[- ]?place on|use) (?:a )?' + _SIZE
+                       + r' (?:board|pcb) (?:at|starting at) ' + _ORIGIN, re.ASCII)
+_FIRST_GAP = re.compile(r'(?:set (?:the )?)?placement clearance (?:to )?' + _MM + r' *mm', re.ASCII)
+_FIRST_FIXED = re.compile(r'(?:fix|anchor) ' + _PAD + r' at ' + _ORIGIN
+                          + r' *,? *(?:rotated|at) (0|90|-90|180) *(?:degrees?|deg|°)', re.ASCII)
 _NEAR = re.compile(r'(?:keep|place|position) ' + _PAD + r' within ' + _MM + r' *mm of ' + _PAD, re.ASCII)
 _MAXIMUM = re.compile(r'(set|change|revise) (?:the )?(?:maximum|max) (?:pad )?distance (?:from|between) '
                       + _PAD + r' (?:to|and) ' + _PAD + r' to ' + _MM + r' *mm', re.ASCII)
@@ -142,11 +151,38 @@ def _placement_limits(words):
     task = dict(operation=FOOTPRINT_TRANSFER)
     protected = False
     limits = {}
+    setup = {}
     while words:
         area = _REGION.match(words)
         group = _SHARED_LIMITS[0].match(words) or _SHARED_LIMITS[1].match(words)
         distance = group or _NEAR.match(words) or _MAXIMUM.match(words)
-        if area:
+        if box := _FIRST_BOX.match(words) or _ON_BOARD.match(words):
+            if 'outline_nm' in setup:
+                return {'question': 'Which one board size and top left corner should I use?'}
+            w, h, x, y = (int(Decimal(n) * 1_000_000) for n in box.groups())
+            outline = [x, y, x + w, y + h]
+            if w <= 0 or h <= 0 or any(abs(n) > 2_000_000_000 for n in outline):
+                return {'question': 'Enter a positive board size with both corners within ±2000 mm.'}
+            setup['outline_nm'] = outline
+            end = box.end()
+        elif gap := _FIRST_GAP.match(words):
+            clearance = int(Decimal(gap[1]) * 1_000_000)
+            if 'clearance_nm' in setup or not 0 <= clearance <= 2_000_000_000:
+                return {'question': 'What single placement clearance from 0 to 2000 mm should I use?'}
+            setup['clearance_nm'] = clearance
+            end = gap.end()
+        elif anchor := _FIRST_FIXED.match(words):
+            ref, pad, x, y, angle = anchor.groups()
+            ref = ref.upper()
+            points = [int(Decimal(n) * 1_000_000) for n in (x, y)]
+            fixed = setup.setdefault('fixed', {})
+            if ref in fixed:
+                return {'question': f'Which one pad and fixed position should I use for {ref}?'}
+            if len(fixed) >= 16 or any(abs(n) > 2_000_000_000 for n in points):
+                return {'question': 'Use at most 16 fixed parts with coordinates within ±2000 mm.'}
+            fixed[ref] = dict(pad=pad, at_nm=points, rotation_deg=int(angle))
+            end = anchor.end()
+        elif area:
             if 'region_nm' in task:
                 return None
             region = [int(Decimal(n) * 1_000_000) for n in area.groups()]
@@ -171,6 +207,9 @@ def _placement_limits(words):
             sep = _JOIN.search(words)
             end = sep.start() if sep else len(words)
             clause = words[:end]
+            if re.match(r'(?:fix|anchor) (?:pad )?[a-z]+[0-9]', clause, re.ASCII):
+                return {'question': 'Which pad, coordinates and rotation should I fix? '
+                                    'For example, “Fix J1.1 at 10,20 mm rotated 90 degrees”.'}
             if _ADD_MISSING.fullmatch(clause):
                 if 'requires_extension' in task:
                     return None
@@ -191,6 +230,11 @@ def _placement_limits(words):
         words = words[join.end():]
     if protected and 'requires_extension' not in task:
         return None
+    if setup:
+        if 'requires_extension' in task:
+            return {'question': 'Board dimensions and fixed anchors are for a first layout. '
+                                'For additions, which movement region and pad limits should I use?'}
+        task['first_board'] = setup
     if len(limits) == 1:
         task.update(next(iter(limits.values())))
     elif limits:
@@ -265,12 +309,12 @@ def board_task(text):
         return {'operation': PCB_AUTO_ROUTE, 'scope': 'all_missing', 'if_open': True}
     if ' then ' in words:
         first, second = words.split(' then ', 1)
-        first = first.rstrip(',').removesuffix(' and')
+        first = first.removesuffix(' and').rstrip(',;')
         if ' then ' in second and not _CONDITIONAL_ROUTE.fullmatch(second):
             return None
         place, route = board_task(first), board_task(second)
         if place and route and route.get('operation') == PCB_AUTO_ROUTE and route['scope'] == 'all_missing':
-            if not text.isascii():
+            if not text.replace('×', '').replace('°', '').isascii():
                 return None
             if place.get('operation') == FOOTPRINT_TRANSFER:
                 return dict(place, after_scope=route['scope'])
@@ -289,7 +333,8 @@ def board_task(text):
                  'review the footprint assignments'):
         return {'operation': FOOTPRINT_TRANSFER}
     words = _preserved_clauses(words)
-    if text.isascii() and (limit := _placement_limits(words)):
+    placement_words = re.sub(r'^auto[- ]?place *[,;:] *', '', words)
+    if text.replace('×', '').replace('°', '').isascii() and (limit := _placement_limits(placement_words)):
         return limit
     parts = re.split(r'\s*(?:[,;]|\s+and\s+|\s+while\s+)\s*', words)
     legacy = {'finish gaps', 'finish gaps on selected net', 'finish gaps on the selected net'}
