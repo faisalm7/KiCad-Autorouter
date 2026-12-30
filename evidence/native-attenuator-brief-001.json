@@ -1,0 +1,74 @@
+{
+  "actions": "Open app, choose design and circuit, enter name and brief, compare, acknowledge missing drive, complete brief and compare, choose folder, select location and approve creation, zoom to objects, check sheet.",
+  "checked_files": {
+    "LineMatch.kicad_pro": "f84c286d7e21714e6df633508f516229f1eb6796aa1e6892b0522ad7d6c36796",
+    "LineMatch.kicad_sch": "abbe792a28bf086dd000a903458202485eb6eb1018e5772177283229bf253133"
+  },
+  "checks": "Both topologies passed stock-library, net and ERC checks in separate development preflights. The ordinary app verified and created only T. Four ignored checks retained. Independent matrix tests include both directions and interior values. No actual part or physical bandwidth validation.",
+  "editor": "0 errors \u00b7 0 warnings \u00b7 0 exclusions \u00b7 4 ERC checks disabled in project T attenuator \u00b7 Within written limits. Loss 9.654\u20139.831 dB at 600 \u03a9. No saved PCB in this check. Pad assignments were not compared.",
+  "exercise": {
+    "brief": "Design a 10 dB attenuator for 600 ohm source and load. Loss tolerance 0.5 dB. Match both ports within 5%. Use 1% resistors. 2 V peak open circuit. Limit each resistor to 50 mW.",
+    "name": "LineMatch",
+    "protocol": "Withhold drive first to test clarification. Supply the complete unchanged brief. Compare symmetric T and pi locally, using the most balanced normalized worst margin, or retain refusal. Require native review, new project, ERC and exported terminals, check actual saved design against brief independently. Preserve missing inputs and prior results. No model calls.",
+    "scope": "Owned, new single-ended resistive design. Paper requirements, no hardware."
+  },
+  "first_placement": {
+    "applied": false,
+    "launch": "0187cc367fd6b4f4c1021152185d655b4bcee32497e5938c151a83ab30f1c2db",
+    "outcome": "This placement needs more search than the bounded grid permits. Narrow the movement region, fix another part or choose fewer orientations.",
+    "seconds": 4.664,
+    "unchanged": true
+  },
+  "installed_entry": "0187cc367fd6b4f4c1021152185d655b4bcee32497e5938c151a83ab30f1c2db",
+  "launcher": "9b55d7d1ba670aca050630346fddc8aba2a77b232203c9a936410c91258039f0",
+  "path": "Ordinary installed macOS app, Design from requirements, Resistive attenuator. Deliberately withheld drive, checked clarification, supplied exact complete task in the intact draft, reviewed both options, approved a new project, used Check sheet in its native inspection window. No model requests or manual circuit edits.",
+  "pcb": {
+    "accept": "Six gaps to zero, no errors, warnings, parity discrepancies, copper outside the scope, or exclusions. Declare ignored checks. Review intent, explicit native Undo and Redo. Save separate and read back. Fabrication outputs for review only.",
+    "clearance_mm": 0.5,
+    "design": "LineMatch",
+    "fixed_pad1": {
+      "J1": [
+        23,
+        30,
+        0
+      ],
+      "J2": [
+        53,
+        30,
+        0
+      ]
+    },
+    "keep_inside_mm": [
+      27,
+      23,
+      49,
+      39
+    ],
+    "movable_any_quarter": [
+      "R1",
+      "R2",
+      "R3"
+    ],
+    "outline_mm": [
+      20,
+      20,
+      36,
+      22
+    ],
+    "placement": "First native proposal. No manual moves to obtain a pass.",
+    "route": "All missing connections. Preserve existing copper. F.Cu, 0.3 mm, no vias. Keep original rules. Default bounded preview.",
+    "scope": "Owned learning exercise only. New mechanical inputs, no user product dimensions or hardware assumptions."
+  },
+  "question": "What peak voltage in volts with the source open circuit?",
+  "review": "10 \u00b10.5 dB \u00b7 600 \u03a9 source and load \u00b7 port error \u2264 5%\n2 V peak open circuit \u00b7 \u00b11% in use \u00b7 50 mW each\n\nProposed T \u00b7 R1 300 \u03a9, R2 430 \u03a9, R3 300 \u03a9\n9.654\u20139.831 dB \u00b7 port error \u2264 2.385% \u00b7 \u2264 0.871 mW each\n\nAlso fits \u00b7 Pi \u00b7 R1 1200 \u03a9, R2 820 \u03a9, R3 1200 \u03a9\n9.563\u20139.739 dB \u00b7 port error \u2264 1.725% \u00b7 \u2264 0.857 mW each\n\nKiCad checked the proposed T only. 5 symbols, 10 pins and 4 nets. No ERC findings. Disabled checks: Assigned footprint doesn't match footprint filters, Four connection points are joined together, Global label only appears once in the schematic, SPICE model issue.\n\nInsertion loss vs a direct connection. Ideal common return. Verify 0603 ratings, bandwidth and header fit.",
+  "source": "5d6db0e9b91e94359238428fbdfd3c66386a4c97",
+  "timing": {
+    "approved_to_open": 2.641,
+    "comparison": 2.963,
+    "in_pane": 3.652,
+    "interpretation": "Elapsed includes test-tool corrections. The native alert used layer 8 and the text area omitted the enabled attribute. The operator initially expected direct editing instead of an inspection copy. Both files in both locations matched. No redelivery or repeat.",
+    "launch_to_editor": 49.212,
+    "launch_to_recheck": 82.207,
+    "unit": "seconds"
+  }
+}

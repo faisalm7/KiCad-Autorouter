@@ -669,6 +669,36 @@ class FootprintPlacementTests(unittest.TestCase):
 
 
 class GroupSearchTests(unittest.TestCase):
+    def test_anchored_domain_cutoff_keeps_equal_scores_clearance_and_distance(self):
+        from itertools import combinations, product
+        from unittest.mock import patch
+        def pose(x, y):
+            return placement._Placed((x, y, 0), (x-1, y-1, x+1, y+1),
+                                     {'1': (x-1, y), '2': (x+1, y)})
+        fixed = {'P': pose(-5, 0), 'Q': pose(40, 0), 'S': pose(12, 6)}
+        moving = ['B', 'A', 'D']
+        domains = [[pose(x, y) for x in range(30, 0, -3) for y in (2, 0)] for _ in moving]
+        nets = [[('A','1'),('P','2')], [('D','2'),('Q','1')], [('B','2'),('S','1')],
+                [('A','2'),('B','1'),('D','1')]]
+        distances = [(('B','1'),('D','1'),19**2)]
+        possible = []
+        for values in product(*domains):
+            if any(not placement._separated(a.box, b.box, 1) for a,b in combinations(values,2)):
+                continue
+            trial = fixed | dict(zip(moving,values))
+            if placement._distance_ok(trial,distances):
+                possible.append((placement._hpwl(trial,nets), tuple(v.pose for v in values)))
+        expected = sorted(possible)[:3]
+        self.assertEqual(len(expected),3)
+        self.assertGreater(sum(t[0]==expected[-1][0] for t in possible),3)
+        args = (moving, domains, fixed, distances, 1, nets, 3)
+        with patch.object(placement, 'SEARCH_BUDGET', 29000):
+            self.assertFalse(placement._fits_exact_budget(domains, distances, nets))
+            self.assertEqual([k for k,_ in placement._joint_choices(*args)], expected)
+        with patch.object(placement, 'SEARCH_BUDGET', 900):
+            with self.assertRaisesRegex(ValueError,'Narrow'):
+                placement._joint_choices(*args)
+
     def test_worst_case_cost_alone_cannot_force_sampling(self):
         # Occupying the left row first leaves no room for the wide part.
         # A limited frontier can discard every feasible prefix on this grid.

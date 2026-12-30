@@ -1,5 +1,7 @@
 # Requirements and release gates
 
+[Brief to editable schematic](evidence/native-attenuator-brief-001.json) · Require all source, load, loss, port, operating tolerance, drive and peak power terms. Verify the selected topology in KiCad before creation, preserve explicit approval and recheck actual connected parts. Use only the declared local phrases and ideal resistive model. RF, sourcing, drift and real assembly checks remain separate.
+
 [Read-only tolerance search](evidence/native-tolerance-guidance-001.json) · A short answer is valid only for its open question. A different selection, design or task retires it. Offer a search only after checking a nominal pass and a realizable miss. Keep all linked goals, operating assumptions and other uncertainties. Test exact bounds before displaying an option. Preserve input values, procurement decisions and edit authority. Installed controls, offline independent calculations and hardware qualification are separate.
 
 [Numerical follow-ups](evidence/native-checked-followup-001.json) · A range crossing a limit alone is inconclusive. Report a miss only with a certified bound or a realizable component combination checked through the circuit model. Bind each follow-up to the same verified measurement, physical assumptions, files and editor context. Require fresh output review independently.

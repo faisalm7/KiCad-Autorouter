@@ -1037,10 +1037,35 @@ def _joint_choices(moving, options, baseline, distances, gap, nets, limit, *, sa
     def competitive(key):
         return len(best) < limit or key < best[-1][0]
 
-    def visit(depth):
+    # A free package may have both a shared net and one or more fixed
+    # destinations. Once a prefix is placed the reach bound can only go
+    # up. Its rigid fixed-destination term can be replaced with the actual
+    # cost of this pose, independently of all later parts. Try cheap poses
+    # first so a single strict bound can rule out a whole expensive suffix.
+    ordered = {}
+    if not sampled and not _fits_exact_budget(options, distances, nets):
+        for ref in order[1:]:
+            if ref in costs:
+                n = len(domains[ref])
+                charge(n * (1 + n.bit_length()))
+                ordered[ref] = sorted(((costs[ref][item.pose], item) for item in domains[ref]),
+                                      key=lambda row: row[0])
+
+    def visit(depth, prefix=0):
         ref = order[depth]
         ranked = []
-        for choice in domains[ref]:
+        if ref in ordered:
+            floor = prefix - minima[ref]
+            def candidates():
+                for fixed_cost, item in ordered[ref]:
+                    charge(1)
+                    if len(best) == limit and floor + fixed_cost > best[-1][0][0]:
+                        break
+                    yield item
+            choices = candidates()
+        else:
+            choices = domains[ref]
+        for choice in choices:
             # Count failed branches as well. Never return a partial ranking on exhaustion.
             charge(cost + depth)
             if any(not _separated(placed[other].box, choice.box, gap) for other in order[:depth]):
@@ -1060,7 +1085,7 @@ def _joint_choices(moving, options, baseline, distances, gap, nets, limit, *, sa
                 best.sort(key=lambda item: item[0])
                 del best[limit:]
             else:
-                visit(depth + 1)
+                visit(depth + 1, key[0])
             del placed[ref]
 
     visit(0)
