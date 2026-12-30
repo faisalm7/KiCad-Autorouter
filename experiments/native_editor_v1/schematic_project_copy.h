@@ -201,12 +201,42 @@ inline void CheckSheetProfile( const std::string& profile, const std::string& sa
                  "Checked schematic export supports the stock flat-project settings profile. This project has additional settings or a dependency that has not been verified." );
 }
 
+inline void CheckLayoutModels( const fs::path& stock, const PASSIVE_CHANGE& change )
+{
+    const char* changed = "The reviewed stock 3D models changed. Recheck the value before saving this copy.";
+    Require( stock.is_absolute() && fs::canonical( stock ) == stock
+             && change.stockModels.size() >= 2 && change.stockModels.size() <= 3, changed );
+    for( const auto& [name, pin] : change.stockModels )
+    {
+        Require( name.starts_with( "3dmodels/" ) && name.ends_with( ".step" ), changed );
+        const auto suffix = PROJECT_COPY::StockModelSuffix( "${KICAD10_3DMODEL_DIR}/" + name.substr( 9 ) );
+        const auto file = stock / suffix;
+        Require( suffix.string() == name.substr( 9 ) && fs::canonical( file ) == file, changed );
+        FD dir( open( file.parent_path().c_str(), O_DIRECTORY | O_RDONLY | O_NOFOLLOW | O_CLOEXEC ) );
+        Require( dir.fd >= 0 && DigestMatches( PROJECT_COPY::Read( dir.fd, file.filename().string() ), pin )
+                 && fs::canonical( file ) == file, changed );
+    }
+}
+
 #ifndef COPPERPATH_SCHEMATIC_COPY_FILES_ONLY
 inline void CheckDependencies( const SCHEMATIC_TRANSACTION_DETAIL::ROOT& root,
-                               const fs::path& sheet, const FILES& files, bool checkedRange = false )
+                               const fs::path& sheet, const FILES& files,
+                               const PASSIVE_CHANGE* value = nullptr )
 {
     const std::string stem = sheet.stem().string(), pcb = stem + ".kicad_pcb", project = stem + ".kicad_pro";
-    if( files.count( pcb ) )
+    const bool layout = value && !value->pairedBoardHash.empty();
+    if( value )
+        Require( layout == bool( files.count( pcb ) ) && layout == value->rangeQuestion.empty(),
+                 "The saved PCB no longer matches this value review." );
+    if( layout )
+    {
+        wxString models;
+        Require( DigestMatches( files.at( pcb ), value->pairedBoardHash )
+                 && wxGetEnv( wxS( "KICAD10_3DMODEL_DIR" ), &models ),
+                 "The saved layout or installed model directory changed. Check the value again." );
+        CheckLayoutModels( fs::path( models.ToStdString( wxConvUTF8 ) ), *value );
+    }
+    if( files.count( pcb ) && !layout )
     {
         // This PCB's original embedded footprint geometry and absence of
         // linked artwork, models or custom rule files have been audited.
@@ -249,14 +279,15 @@ inline void CheckDependencies( const SCHEMATIC_TRANSACTION_DETAIL::ROOT& root,
         const auto found = stock.find( lib );
         const bool stockPart = found != stock.end() && footprint
                                && ( footprint->GetText().empty() || footprint->GetText() == found->second );
-        const bool ownedPart = files.count( pcb ) && footprint
+        const bool ownedPart = files.count( pcb ) && !layout && footprint
                         && ( ( lib == wxS("OwnedPlacement:Dual") && footprint->GetText() == wxS("owned_placement_dual") )
                              || ( lib == wxS("OwnedTransport:Terminal") && footprint->GetText() == wxS("owned1007_transport_terminal") ) );
         // The range worker has verified the embedded definitions and the
         // assigned stock packages against the installed libraries.
-        const bool rangedCap = checkedRange && !files.count( pcb ) && footprint
+        const bool rangedCap = value && footprint
                 && lib == wxS("Device:C") && footprint->GetText() == wxS("Capacitor_SMD:C_0603_1608Metric");
-        Require( stockPart || ownedPart || rangedCap,
+        Require( ( stockPart && ( !layout || ( !footprint->GetText().empty() && lib != wxS("Device:LED") ) ) )
+                 || ownedPart || rangedCap,
                  "This symbol or footprint has an unverified library dependency. Keep the original libraries with this project." );
         for( const auto& field : symbol->GetFields() )
         {

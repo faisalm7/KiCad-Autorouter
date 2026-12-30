@@ -424,6 +424,90 @@ _BRIEF_MARKERS = ('Resistive attenuator  /', 'Input divider and low-pass filter'
                   'Operating tolerances: resistors', 'Loss relative to a direct connection')
 
 
+def _verified_parts(raw, sheet, tree, board, parts, support):
+    """Pin the actual populated PCB to this sheet before evaluating or copying it."""
+    _, physical, power = transfer.sheet_parts(raw, sheet)
+    identifiers = {p['lib_id'] for p in physical.values()}
+    if (power or sx.children(tree, 'text_box') or len(physical) != 5 or set(physical) != set(parts)
+            or not identifiers <= {'Connector_Generic:Conn_01x02','Device:R','Device:C'}):
+        raise ValueError()
+    items, libraries, _ = indicator.members(tree, inspect_junctions=True)
+    stock = {sx.unquote(lib[1]): lib for lib in _symbols(support, identifiers)}
+    if libraries != stock:
+        raise ValueError()
+    transfer._check_output_packages(board, parts)
+    for fp in sx.children(board, 'footprint'):
+        attr = sx.one(fp, 'attr')
+        if attr not in (['attr','smd'], ['attr','through_hole']):
+            raise ValueError()
+    for ref, model in physical.items():
+        obj = items[model['units'][1]['uuid']]
+        if (set(model['units']) != {1} or sx.children(obj, 'variant')
+                or sx.one(obj, 'exclude_from_sim') != ['exclude_from_sim','no']
+                or indicator.fields._properties(obj)['Footprint'] != parts[ref]['library']):
+            raise ValueError()
+    return items, physical, libraries
+
+
+def layout_copy_models(raw, sheet, board_bytes, parts, support):
+    """Optional handoff after a checked passive change. Never relink a footprint.
+
+    Keep the original PCB bytes. Only the flat stock exercises with ordinary
+    copper and direct, installed model references qualify. The editor checks
+    project settings, directory membership, notices and file pins separately.
+    """
+    try:
+        tree = indicator.fields._tree(raw, 'open schematic', 'kicad_sch')
+        if not any(sx.unquote(n[1]).startswith(_BRIEF_MARKERS) for n in sx.children(tree, 'text')):
+            return {}
+        board = indicator.fields._tree(board_bytes, 'saved PCB', 'kicad_pcb')
+        _verified_parts(raw, sheet, tree, board, parts, support)
+        return _model_dependencies(board, support)
+    except (ValueError, OSError, KeyError, IndexError, TypeError, AttributeError):
+        return {}
+
+
+def _model_dependencies(board, support):
+    from .pcb_route_worker import _walk
+    records = {'version', 'generator', 'generator_version', 'layers', 'general', 'paper', 'setup',
+               'gr_rect', 'gr_line', 'segment', 'via', 'footprint', 'embedded_fonts'}
+    if (any(not isinstance(x, list) or x[0] not in records for x in board[1:])
+            or sx.one(board, 'embedded_fonts') != ['embedded_fonts', 'no']):
+        return {}
+    # Require the complete stock model record, including orientation, in each
+    # footprint. Never use a project string to construct a library path.
+    models, pins = {}, {}
+    for fp in sx.children(board, 'footprint'):
+        key = sx.unquote(fp[1])
+        if key not in (HEADER, RESISTOR, CAPACITOR):
+            return {}
+        if key not in models:
+            lib, name = key.split(':')
+            path = support / 'footprints' / (lib + '.pretty') / (name + '.kicad_mod')
+            stock = sx.parse(_stock(path, key).decode())
+            model, = sx.children(stock, 'model')
+            suffix = f'{lib}.3dshapes/{name}.step'
+            if sx.unquote(model[1]) != '${KICAD10_3DMODEL_DIR}/' + suffix:
+                return {}
+            member = '3dmodels/' + suffix
+            path = support / member
+            if path.resolve(strict=True) != path:
+                return {}
+            pins[member] = provenance.file_digest(path, validation.LIBRARY_LIMIT)[0]
+            models[key] = model
+        if sx.children(fp, 'model') != [models[key]]:
+            return {}
+    seen = 0
+    for row in _walk(board):
+        if row[0] == 'model':
+            seen += 1
+        if row[0] == 'embedded_fonts' and row != ['embedded_fonts', 'no']:
+            return {}
+        if row[0] in ('embedded_files', 'image', 'group', 'font_file', 'face', 'file', 'data'):
+            return {}
+    return pins if seen == len(sx.children(board, 'footprint')) else {}
+
+
 def written_limits(raw, sheet, board, parts, support):
     """Match a saved brief to fresh KiCad terminals and the captured board. No edits or inference."""
     # Cheap negative path for arbitrary projects. Only distinctive brief
@@ -437,26 +521,7 @@ def written_limits(raw, sheet, board, parts, support):
     try:
         if isinstance(board, bytes):
             board = indicator.fields._tree(board, 'open PCB', 'kicad_pcb')
-        _, physical, power = transfer.sheet_parts(raw, sheet)
-        identifiers = {p['lib_id'] for p in physical.values()}
-        if (power or sx.children(tree, 'text_box') or len(physical) != 5 or set(physical) != set(parts)
-                or not identifiers <= {'Connector_Generic:Conn_01x02','Device:R','Device:C'}):
-            raise ValueError()
-        items, libraries, _ = indicator.members(tree, inspect_junctions=True)
-        stock = {sx.unquote(lib[1]): lib for lib in _symbols(support, identifiers)}
-        if libraries != stock:
-            raise ValueError()
-        transfer._check_output_packages(board, parts)
-        for fp in sx.children(board, 'footprint'):
-            attr = sx.one(fp, 'attr')
-            if attr not in (['attr','smd'], ['attr','through_hole']):
-                raise ValueError()
-        for ref, model in physical.items():
-            obj = items[model['units'][1]['uuid']]
-            if (set(model['units']) != {1} or sx.children(obj, 'variant')
-                    or sx.one(obj, 'exclude_from_sim') != ['exclude_from_sim','no']
-                    or indicator.fields._properties(obj)['Footprint'] != parts[ref]['library']):
-                raise ValueError()
+        items, physical, libraries = _verified_parts(raw, sheet, tree, board, parts, support)
         calculate = _pad_limits if any(n.startswith(pad.TITLE) for n in notes) else _divider_limits
         return calculate(notes, items, parts, physical, libraries)
     except (ValueError, OSError, KeyError, IndexError, TypeError, AttributeError, ArithmeticError) as error:

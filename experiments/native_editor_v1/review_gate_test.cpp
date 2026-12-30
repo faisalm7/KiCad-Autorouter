@@ -19,6 +19,17 @@ int main()
         auto ordinary = change;
         ordinary.rangeQuestion.clear();
         assert( ordinary.Matches( sheet ) && !ordinary.MatchesRangeCopy( sheet, "after" ) );
+        const auto boardHash = Sha256Hex( "board" );
+        assert( !ordinary.MatchesLayoutCopy( sheet, "after", boardHash ) );
+        ordinary.pairedBoardHash = boardHash;
+        assert( !ordinary.MatchesLayoutCopy( sheet, "after", boardHash ) );
+        ordinary.stockModels = { { "r", Sha256Hex( "resistor" ) }, { "j", Sha256Hex( "header" ) } };
+        assert( ordinary.MatchesLayoutCopy( sheet, "after", boardHash ) );
+        assert( !ordinary.MatchesLayoutCopy( sheet, "after", Sha256Hex( "changed" ) ) );
+        assert( !ordinary.MatchesLayoutCopy( sheet, "other edit", boardHash ) );
+        ordinary.rangeQuestion = change.rangeQuestion;
+        assert( !ordinary.MatchesLayoutCopy( sheet, "after", boardHash ) );
+        assert( !ordinary.MatchesRangeCopy( sheet, "after" ) );
         REVIEW_GATE gate;
         auto ticket = gate.Begin( sheet );
         assert( gate.Receive( ticket, sheet, change ) );

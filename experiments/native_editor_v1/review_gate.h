@@ -2012,6 +2012,8 @@ struct PASSIVE_CHANGE
     std::string selection, reference, symbol, previous, proposed, sourceHash, candidateHash, resultHash;
     bool checkedDivider = false;
     std::string rangeQuestion{};
+    std::string pairedBoardHash{};
+    std::map<std::string, std::string> stockModels{};
 
     bool Matches( const REVISION& state ) const
     {
@@ -2038,8 +2040,17 @@ struct PASSIVE_CHANGE
     // readback. Existing-board edits require their own synchronization path.
     bool MatchesRangeCopy( const REVISION& state, const std::string& after ) const
     {
-        return !rangeQuestion.empty() && Matches( state ) && !after.empty()
+        return !rangeQuestion.empty() && pairedBoardHash.empty() && stockModels.empty()
+               && Matches( state ) && !after.empty()
                && DigestMatches( after, candidateHash );
+    }
+
+    bool MatchesLayoutCopy( const REVISION& state, const std::string& after,
+                            const std::string& boardHash ) const
+    {
+        return rangeQuestion.empty() && boardHash.size() == 64 && pairedBoardHash == boardHash
+               && stockModels.size() >= 2 && stockModels.size() <= 3
+               && Matches( state ) && !after.empty() && DigestMatches( after, candidateHash );
     }
 };
 

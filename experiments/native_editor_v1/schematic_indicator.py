@@ -1211,6 +1211,15 @@ def _verify_terminals(old, new, plan):
     return links, disabled, findings
 
 
+def _require_operating_limits(plan, missed):
+    # Only validated markings and the calculator's fixed categories cross the
+    # worker's printable-ASCII refusal channel. Don't lose the failing test.
+    if missed:
+        raise native_action.SelectionRefusal(
+            f"{plan['reference']} at {plan['new']} misses the written limits for "
+            + ', '.join(missed) + '. Try another value or review the operating notes.')
+
+
 def _revision_pair(old, new, plan, files, document, candidate):
     from . import component_review, filtered_sheet, footprint_transfer as transfer
     links, disabled, findings = _verify_terminals(old, new, plan)
@@ -1244,7 +1253,7 @@ def _revision_pair(old, new, plan, files, document, candidate):
         except (ValueError, KeyError, TypeError, IndexError, AttributeError, ArithmeticError):
             raise native_action.SelectionRefusal('Check the attenuator wiring, symbols and operating notes in KiCad.') from None
         require(not cap and ref in refs and not plan['old'].isdigit(), graph)
-        require(not choice.missed, f"{ref} at {plan['new']} misses the written limits · " + ', '.join(choice.missed))
+        _require_operating_limits(plan, choice.missed)
         review = filtered_sheet._pad_limits(notes, placed, new['parts'], models, libraries)
         effect = '\n'.join((f"Proposed {ref} · {plan['new']}", review.summary(), review.details))
     elif constrained:
@@ -1259,7 +1268,7 @@ def _revision_pair(old, new, plan, files, document, candidate):
                 'operating notes and effective tolerances in KiCad.') from None
         require(ref in (refs[2:] if cap else refs[:2]), graph)
         missed = assessment[3]
-        require(not missed, f"{ref} at {plan['new']} misses the written limits · " + ', '.join(missed))
+        _require_operating_limits(plan, missed)
         effect = '\n'.join((f"Current {ref} · {plan['old']}", *filtered_sheet.operating_report(
             brief, refs, vals, assessment, proposed=True)))
     elif cap:
@@ -1400,7 +1409,14 @@ def check_passive_change(job, config, document, cli, lane):
             resources_used = {**libraries, **{'template/'+name:sha(raw) for name,raw in tables.items()}}
             observe = _revision_observation
             def review(old, new):
-                return _revision_pair(old, new, plan, files, document, candidate)
+                result = _revision_pair(old, new, plan, files, document, candidate)
+                # A checked sheet edit does not imply its PCB is portable.
+                from . import filtered_sheet
+                models = filtered_sheet.layout_copy_models(before, document, board, old['parts'], support)
+                if models:
+                    result['layout_copy'] = dict(board=sha(board), models=models)
+                    resources_used.update(models)
+                return result
         findings = {}
         def verify(old, new):
             findings.update(review(old, new))

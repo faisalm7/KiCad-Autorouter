@@ -65,6 +65,12 @@ int main(int argc, char** argv)
         }
 #endif
 #ifdef TEST_SCHEMATIC_COPY
+        if (mode == "stock-companion") {
+            COPPERPATH_NATIVE::PASSIVE_CHANGE value;
+            value.stockModels = nlohmann::json::parse(std::cin).get<decltype(value.stockModels)>();
+            COPPERPATH_NATIVE::SCHEMATIC_PROJECT_COPY::CheckLayoutModels(source, value);
+            return 0;
+        }
         if (mode == "profile") {
             FD directory(open(source.parent_path().c_str(), O_DIRECTORY | O_RDONLY));
             std::string saved(std::istreambuf_iterator<char>(std::cin), {});
@@ -363,6 +369,27 @@ class CompleteProjectCopy(unittest.TestCase):
         rules.symlink_to(self.manual)
         self.assertEqual(self.call().returncode, 1)
         self.assertEqual(list(self.parent.iterdir()), [])
+
+    def test_companion_rechecks_both_installed_models_and_refuses_redirection(self):
+        if not self.has_schematic_headers:
+            self.skipTest('Requires the KiCad JSON headers')
+        folder = self.root / 'Device.3dshapes'
+        folder.mkdir()
+        files = [folder / name for name in ('J.step', 'R.step')]
+        for file in files:
+            file.write_bytes(file.name.encode())
+        pins = {'3dmodels/Device.3dshapes/'+f.name: sha256(f.read_bytes()).hexdigest() for f in files}
+        def check(data):
+            return subprocess.run([self.exe, 'stock-companion', self.root, '', ''],
+                                  input=json.dumps(data), capture_output=True, text=True, timeout=5).returncode
+        self.assertEqual(check(pins), 0)
+        self.assertEqual(check({k.replace('Device.', '../Device.'): p for k,p in pins.items()}), 1)
+        self.assertEqual(check(dict(list(pins.items())[:1])), 1)
+        files[0].write_bytes(b'changed')
+        self.assertEqual(check(pins), 1)
+        files[0].unlink()
+        files[0].symlink_to(files[1])
+        self.assertEqual(check(dict.fromkeys(pins, sha256(files[1].read_bytes()).hexdigest())), 1)
 
     def test_new_sheet_profile_round_trip_and_dependency_limits(self):
         if not self.has_schematic_headers:

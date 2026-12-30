@@ -101,14 +101,20 @@ struct PCB_CAPTURE
     bool offerSelectedBridge = false;
     std::function<bool( const wxString&, const ROUTE&, const CHECKED_PCB&,
                         const std::function<bool()>& )> saveSurface{};
-    std::optional<PASSIVE_CHANGE> appliedRange{};
+    std::optional<PASSIVE_CHANGE> appliedValue{};
 
     bool CanCopySheet( const std::string& after ) const
     {
         if( schematicInspectionOnly || !refusal.empty() || after.empty() ) return false;
         if( IsIndicatorRequest( revision.request ) ) return proposedSheet == after;
-        return appliedRange && appliedRange->reference == selectedResistor
-               && appliedRange->MatchesRangeCopy( revision, after );
+        if( !appliedValue || appliedValue->reference != selectedResistor ) return false;
+        if( appliedValue->MatchesRangeCopy( revision, after ) ) return true;
+        const auto pins = nlohmann::json::parse( revision.saved, nullptr, false );
+        if( !pins.is_object() ) return false;
+        for( const auto& [name, hash] : pins.items() )
+            if( name.ends_with( ".kicad_pcb" ) && hash.is_string() )
+                return appliedValue->MatchesLayoutCopy( revision, after, hash.get<std::string>() );
+        return false;
     }
 };
 
@@ -1794,6 +1800,9 @@ public:
                 m_request->SetInsertionPointEnd();
                 // Restored conversation rows hide the introduction. Keep the first PCB action visible beside them.
                 wxString notice = context.at( "history" ).empty() ? wxString() : firstBoardGuidance;
+                if( limits.empty() && m_findPad && m_routeApply && !m_netReader && !m_projectFootprints
+                    && SnapshotPadRequest( draft.ToStdString( wxConvUTF8 ) ) )
+                    notice = wxS( "Send to locate the pad. Choose Compare pin to check its value against the saved schematic." );
                 if( !limits.empty() )
                 {
                     const auto inputs = CheckedIndicatorInputs( limits );
@@ -3202,7 +3211,9 @@ private:
         if( !m_savedProject.empty() )
         {
             details += wxS( "\n\nLast saved project\n" ) + wxString::FromUTF8( m_savedProject.string() );
-            if( m_beforeApply && nlohmann::json::parse( m_beforeApply->revision.saved ).contains(
+            if( m_beforeApply && m_beforeApply->appliedValue && !m_beforeApply->appliedValue->pairedBoardHash.empty() )
+                details += wxS( "\nThe layout and copper are unchanged. Compare the pad before approving a separate PCB value change." );
+            else if( m_beforeApply && nlohmann::json::parse( m_beforeApply->revision.saved ).contains(
                                       m_savedProject.stem().string() + ".kicad_pcb" ) )
                 details += wxS( "\nExisting custom symbols come from the sheet cache. The saved PCB includes its original embedded footprints." );
         }
@@ -3280,7 +3291,10 @@ private:
             const auto stem = m_savedProject.stem().string();
             m_appliedMessage = wxString::Format( wxS( "Saved %s in %s." ), wxString::FromUTF8( stem ),
                                                  wxString::FromUTF8( shortLocation.string() ) )
-                             + ( applied.appliedRange
+                             + ( applied.appliedValue && !applied.appliedValue->pairedBoardHash.empty()
+                                ? wxS( "\nThe new schematic and original PCB are in this copy. Continue to PCB and compare pad 1 of " )
+                                  + wxString::FromUTF8( applied.appliedValue->reference ) + wxS( "." )
+                                : applied.appliedValue
                                 ? wxS( "\nYour new value and original project settings are saved. Continue to place the parts." )
                                 : nlohmann::json::parse( applied.revision.saved ).contains( stem + ".kicad_pcb" )
                                 ? wxS( "\nThe indicator is on the schematic. The existing PCB was copied unchanged." )
@@ -3325,14 +3339,18 @@ private:
                     throw CAPTURE_REFUSAL( "A saved design file differs from the verified output. Save a fresh project copy." );
                 files[name] = expected;
             }
-            if( m_beforeApply->appliedRange && m_beforeApply->CanCopySheet( m_afterApply ) )
+            if( m_beforeApply->appliedValue && m_beforeApply->CanCopySheet( m_afterApply ) )
             {
-                const auto& range = *m_beforeApply->appliedRange;
-                context["reviewed_gain"] = {
-                    { "range_question", range.rangeQuestion }, { "reference", range.reference },
-                    { "value", range.proposed }, { "sheet", range.candidateHash },
-                    { "project", files.at( m_savedProject.filename().string() ) }
-                };
+                const auto& value = *m_beforeApply->appliedValue;
+                if( !value.rangeQuestion.empty() )
+                    context["reviewed_gain"] = {
+                        { "range_question", value.rangeQuestion }, { "reference", value.reference },
+                        { "value", value.proposed }, { "sheet", value.candidateHash },
+                        { "project", files.at( m_savedProject.filename().string() ) }
+                    };
+                else if( context.at( "draft" ) == "" )
+                    // A selection suggestion only. Never send, edit or replace a user's draft.
+                    context["draft"] = "Find pad " + value.reference + ".1";
             }
             context["project"] = m_savedProject.string();
             context["files"] = std::move( files );
@@ -3479,8 +3497,9 @@ private:
         catch( const std::exception& ) {}
         const double scale = IsSchematic() ? 10000.0 : 1e6;
         const bool preLayout = nominal && !nominal->rangeQuestion.empty();
-        if( preLayout && nominal->MatchesRangeCopy( m_beforeApply->revision, m_afterApply ) )
-            m_beforeApply->appliedRange = *nominal;
+        if( nominal && ( preLayout || !nominal->pairedBoardHash.empty() ) )
+            m_beforeApply->appliedValue = *nominal;
+        const bool copyLayout = nominal && !preLayout && m_beforeApply->CanCopySheet( m_afterApply );
         m_appliedMessage = ( route && route->combined ? CombinedRouteText( *route, m_beforeApply->revision.request ).applied + wxS( " " ) :
                 transfer ? wxString( wxS( "The checked footprint changes are on this PCB. " ) ) :
                 preLayout ? wxString::FromUTF8( nominal->reference + " now reads " + nominal->proposed + ". " ) :
@@ -3490,6 +3509,7 @@ private:
                 Millimetres( move->to[0], scale ), Millimetres( move->to[1], scale ) ) )
                 + ( route && route->combined && route->remainingOpens ? wxS( "Save a working copy to keep these changes." ) :
                     preLayout ? wxS( "Save a project copy to keep your settings and continue to PCB. Undo and Redo stay available here." ) :
+                    copyLayout ? wxS( "Save a project copy to compare the PCB. Undo and Redo stay available here." ) :
                     nominal ? wxS( "Verify Undo or Redo before saving. Use KiCad Save in this working copy, then reopen the project to compare its PCB." ) :
                     circuit && m_circuitSave ? wxS( "Save a project copy to keep this checked sheet with its original project settings." )
                     : m_save ? wxS( "Save a project copy to keep your changes." )
@@ -5108,6 +5128,18 @@ private:
                         value.at( "checked_candidate_sha256" ), worker.substr( 8 ),
                         findings.value( "checked_divider", false ), m_rangeTurn == m_turn ? m_rangeQuestion : "" };
                 const bool preLayout = !change.rangeQuestion.empty();
+                if( findings.contains( "layout_copy" ) )
+                {
+                    const auto& layout = findings.at( "layout_copy" );
+                    change.pairedBoardHash = layout.at( "board" ).get<std::string>();
+                    change.stockModels = layout.at( "models" ).get<decltype( change.stockModels )>();
+                    const auto& context = value.at( "request" ).at( "context" );
+                    auto name = std::filesystem::path( context.at( "document" ).get<std::string>() );
+                    name.replace_extension( ".kicad_pcb" );
+                    if( !change.MatchesLayoutCopy( fresh->revision, checked.after,
+                                context.at( "saved_sha256" ).at( name.filename().string() ).get<std::string>() ) )
+                        throw CAPTURE_REFUSAL( "Recheck the saved PCB and schematic before continuing." );
+                }
                 if( findings.value( "before_layout", false ) != preLayout
                     || !m_circuitApply || fresh->schematicInspectionOnly || fresh->selectedResistor != change.reference
                     || value.at( "request" ).at( "context" ).at( "operation" ) !=
@@ -5731,9 +5763,14 @@ private:
             || !pins.contains( "template/fp-lib-table" ) || !pins.contains( "template/sym-lib-table" ) )
             throw CAPTURE_REFUSAL( "Recheck the selected part in the installed Schematic Editor." );
         const auto stock = contents / "Resources/Validation/KiCad.app/Contents/SharedSupport";
+        for( const auto& [name, pin] : change.stockModels )
+            if( !name.starts_with( "3dmodels/" ) || pins.at( name ) != pin
+                || PROJECT_COPY::StockModelSuffix( "${KICAD10_3DMODEL_DIR}/" + name.substr( 9 ) ).string() != name.substr( 9 ) )
+                throw CAPTURE_REFUSAL( "Recheck the installed 3D models for this project." );
         for( const auto& [name, pin] : pins.items() )
         {
-            if( !( name.starts_with( "symbols/" ) || name.starts_with( "footprints/" ) || name.starts_with( "template/" ) )
+            if( !( name.starts_with( "symbols/" ) || name.starts_with( "footprints/" ) || name.starts_with( "template/" )
+                   || change.stockModels.count( name ) )
                 || name.find( ".." ) != std::string::npos )
                 throw CAPTURE_REFUSAL( "Unsupported library location." );
             ValueFile( stock / name, pin.get<std::string>(), STOCK_LIBRARY_BYTES, HASH_INPUT::STOCK_LIBRARY );

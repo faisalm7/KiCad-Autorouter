@@ -269,8 +269,34 @@ class FilterSheet(unittest.TestCase):
                    dict(source=raw.replace(b'10 ',b'20 '))):
             with self.assertRaises(ValueError):
                 review('330R',**kw)
-        with self.assertRaisesRegex(ValueError,'misses the written limits'):
+        from experiments.native_editor_v1.installed_worker import refusal_message
+        with self.assertRaisesRegex(ValueError,'misses the written limits') as problem:
             review('390R')
+        self.assertIn('R1 at 390R misses the written limits for', refusal_message(problem.exception))
+
+    def test_copy_uses_real_stock_models_and_the_exact_terminal_map(self):
+        from autorouter import sexpr as sx
+        if not (self.support/'3dmodels').is_dir():
+            self.skipTest('Requires the pinned 3D libraries')
+        _, text, parts = self.passive_board()
+        text = self.populated_board(text.replace('100nF', parts['C1']['value']),parts)
+        board = sx.parse(text)
+        board.append(['embedded_fonts', 'no'])
+        for fp in sx.children(board,'footprint'):
+            lib, name = sx.unquote(fp[1]).split(':')
+            package = self.support/'footprints'/(lib+'.pretty')/(name+'.kicad_mod')
+            fp.extend(sx.children(sx.read(package),'model'))
+        def models(layout):
+            return self.sheet.layout_copy_models(self.raw,self.doc,layout.encode(),parts,self.support)
+        valid = sx.dump(board)
+        pins = models(valid)
+        self.assertEqual(len(pins),3)
+        self.assertTrue(all(name.startswith('3dmodels/') and name.endswith('.step') for name in pins))
+        for before, after in [('${KICAD10_3DMODEL_DIR}/','../'), ('(model ', '(model "local")(model '),
+                              ('(embedded_fonts no)','(embedded_fonts yes)'), ('/FILTERED','/CHANGED'),
+                              ('(footprint ', '(image)(footprint ')]:
+            self.assertIn(before, valid)
+            self.assertFalse(models(valid.replace(before, after, 1)))
 
     def test_pcb_brief_requires_both_connectors_and_all_unchanged_tolerances(self):
         from autorouter import sexpr as sx
@@ -313,8 +339,10 @@ class FilterSheet(unittest.TestCase):
             self.assertIn(f'4700 → {target} Ω',answer['summary'])
             self.assertIn('Proposed sheet',answer['details'])
             self.assertEqual(change()[0],old.replace(b'"4700"',f'"{marking}"'.encode()))
-            with self.assertRaisesRegex(ValueError,'misses the written limits'):
+            with self.assertRaisesRegex(ValueError,'misses the written limits') as rejected:
                 review('2k2')
+            from experiments.native_editor_v1.installed_worker import refusal_message
+            self.assertIn('DC gain',refusal_message(rejected.exception))
             with self.assertRaisesRegex(ValueError,'whole number of ohms'):
                 review('2R2')
             for value in (target, '4K7', '01', '1m', '2k2 and apply'):
