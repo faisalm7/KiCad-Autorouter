@@ -54,6 +54,14 @@ class RootSignals(unittest.TestCase):
         for request in ('Which resistor would set the supply for A14 to 3.5 V?',
                         'Would a 3.5V supply target work for A14?'):
             self.assertEqual(review._saved_question(request),('supply_target','A14','3.5V',None))
+        for words in ('Check a 3.5 V supply target for A14.2 within 4%',
+                      'Which resistor would set the supply for A14 pin 2 to 3.5 V within 4%?'):
+            self.assertEqual(review._saved_question(words),('supply_target','A14','3.5V within 4%','2'))
+        for words in ('Can IC7 stay within 4.25% of 3.3V?', 'What resistance would set IC7 to 3.3 V within 4.25%?'):
+            self.assertEqual(review._saved_question(words),('setpoint','IC7','3.3V within 4.25%'))
+        for suffix in ('within 4% then replace', 'within -4%', 'within 4.005%', 'unless unsafe', 'within 4% or 5%'):
+            with self.assertRaises(ValueError):
+                review._saved_question('Check a 3.5 V supply target for A14.2 '+suffix)
         for words in ('not 3.5V','3.5 mV','3.5V and edit A14','3.5V or 3.3V','3,5V','3.5V if unloaded'):
             with self.assertRaises(ValueError):
                 review._saved_question('Which resistor would set the supply for A14 to '+words)
@@ -75,7 +83,7 @@ class RootSignals(unittest.TestCase):
         assembly = dict(IC7=dict(package='Package_TO_SOT_SMD:SOT-23-5',order_fields={}),
                         A14=dict(package=module,value=marking,flags=[],order_fields={}))
 
-        def ask(pin=None, erc=None):
+        def ask(pin=None, erc=None, target='3.5V'):
             nets = {}
             for r,pads in pins.items():
                 for n,(net,_,_) in pads.items():
@@ -85,7 +93,7 @@ class RootSignals(unittest.TestCase):
             def roles(r):
                 return {n:(fn,t) for n,(_,fn,t) in pins[r].items()}
             with patch.object(review,'_verified_roles',return_value=roles):
-                return review._switch_review(index,parts,pins,{},'A14','3.5V',
+                return review._switch_review(index,parts,pins,{},'A14',target,
                     erc or dict(sheets=[],ignored_checks=[]), from_load=True,pin=pin)
 
         answer = ask()
@@ -94,11 +102,19 @@ class RootSignals(unittest.TestCase):
         self.assertIn('Ideal R17 ≈ 159.5 kΩ',answer['note'])
         self.assertIn('outside range by up to 40 mV',answer['note'])
         self.assertIn('Supply range unchecked at A5.1',answer['note'])
+        strict = ask('2',target='3.5V within 4%')
+        self.assertIn('A14.2 allows at most 3600 mV',strict['note'])
+        self.assertIn('No R17 value alone',strict['note'])
+        self.assertIn('Supply range unchecked at A5.1',strict['note'])
+        gap = ask('2',target='3.3V within 4%')
+        self.assertIn('Neither E24 nor E96 fits',gap['note'])
+        self.assertIn('rounded inward',str(gap['rows']))
         def refused(**kwargs):
             result = ask(**kwargs)
             self.assertEqual(result['note'],'No value proposed.')
             self.assertNotIn('kΩ',str(result))
         refused(pin='1')
+        refused(pin='1',target='3.3V within 4%')
         refused(erc=dict(sheets=[],ignored_checks=[dict(key='multiple_net_names')]))
         with patch.dict(contacts,{'40':('another','GND','passive')}):
             refused()

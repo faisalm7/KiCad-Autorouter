@@ -1813,6 +1813,7 @@ def sheet_diagnosis(sheet, captured, netlist, raw_erc, board_bytes=None, *, focu
         footprint_notes=None if application or drivers else footprint_notes,choices=choices,driver_notes=driver_notes)
     if board_bytes is None and not (focus or pair or load or drivers):
         board = 'No saved PCB in this check. Pad assignments were not compared.'
+    range_request = bool(setting and setting[1] and ' within ' in setting[1])
     if not advice:
         active = [row for row in erc['sheets'][0]['violations']
                   if not row.get('excluded') and row['severity'] != 'exclusion']
@@ -1824,7 +1825,7 @@ def sheet_diagnosis(sheet, captured, netlist, raw_erc, board_bytes=None, *, focu
             advice = (label if label.isprintable() and len(label) <= 230 else 'See the individual findings.')
             if first['type'] == 'power_pin_not_driven':
                 advice += ' Verify the power source and wiring before declaring a driver.'
-        else:
+        elif not range_request:
             advice = 'KiCad found no active electrical issues under the current checks.'
     from . import wire_review
     conflict = wire_review.label_conflict(root, erc)
@@ -1835,9 +1836,13 @@ def sheet_diagnosis(sheet, captured, netlist, raw_erc, board_bytes=None, *, focu
         return '\n\n'.join(filter(None, (peers, *extra, wire, inventory, comparison, *notes, finding['details'],
             'This check uses the open schematic and project rules. Circuit operation and external wiring require separate verification.')))
     reviews = [] if pair or conflict else _application_reviews(sheet, root, netlist, erc, focus, board_bytes)
+    range_review = range_request and bool(reviews)
     summaries = {}
     for title, rows in reviews:
-        sections.append(f'Open schematic · {title}\n' + '\n'.join(rows))
+        # Start the expanded view with the calculation behind the answer.
+        # Keep the verdict too, including single-line refusal reasons.
+        expanded = rows[1:] + rows[:1] if range_review else rows
+        sections.append(f'Open schematic · {title}\n' + '\n'.join(expanded))
         summaries.setdefault(title, rows[0])
     details = explain(assignment_notes, sections)
     show_headers = False
@@ -1878,12 +1883,12 @@ def sheet_diagnosis(sheet, captured, netlist, raw_erc, board_bytes=None, *, focu
                'and sheet findings. No voltage inferred.')
     show_tables = 'Pin tables' in summaries and len(details.encode()) <= 24000
     if reviews and len(details.encode()) <= 24000:
-        advice += '\n' + '\n'.join(summaries.values())
+        advice = '\n'.join(filter(None, (advice, *summaries.values())))
         if show_tables:
             if 'Show findings' not in pin:
                 advice += ('\nShow findings for header contacts and package references.' if show_headers else
                            '\nShow findings for the affected pins and package references.')
-        elif (not supply_links or focus and not drivers) and 'Show findings' not in pin:
+        elif not range_review and (not supply_links or focus and not drivers) and 'Show findings' not in pin:
             advice += ' Choose Show findings for the open sheet.'
     if len(details.encode()) <= 24000 and any(row.startswith('Unloaded DC estimate') for row in sections if row):
         pin += '\nChoose Show findings for an unloaded DC estimate and its assumptions.'

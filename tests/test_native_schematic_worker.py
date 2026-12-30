@@ -528,6 +528,8 @@ class WorkerTests(unittest.TestCase):
         review = check(mark(sheet_raw),mark(graph))
         self.assertIn('Keep R8',review['summary'])
         self.assertIn('11 mV minimum',review['summary'])
+        self.assertIn('Example inherited finding',review['summary'])
+        self.assertLess(review['details'].index('Requested output'),review['details'].index('Keep R8'))
         self.assertIn('Example inherited finding',review['details'])
         report['sheets'][0]['violations'][0]['severity']='error'
         blocked = check(mark(sheet_raw),mark(graph))

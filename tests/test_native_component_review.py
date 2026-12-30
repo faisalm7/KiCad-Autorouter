@@ -1306,6 +1306,19 @@ class ComponentReview(unittest.TestCase):
         with self.assertRaisesRegex(ValueError,'200 kΩ'):
             compare(bottom='200k 1%')
 
+    def test_fine_grid_rounds_each_decade_and_includes_the_upper_boundary_once(self):
+        values = review._fine_divider_series()
+        self.assertEqual(len(values), 7*96 + 1)
+        self.assertEqual(values, sorted(set(values)))
+        self.assertEqual((values[0],values[-1]), (1,10**7))
+        for i,r in enumerate(values[:-1]):
+            decade, pos = divmod(i,96)
+            n = r*100/(10**decade)
+            self.assertEqual(n.denominator,1)
+            # Integer inequalities prove the rounding independent of float pow.
+            self.assertLess((2*n-1)**96, 200**96 * 10**pos)
+            self.assertGreater((2*n+1)**96, 200**96 * 10**pos)
+
     def test_requested_window_distinguishes_grid_gap_from_infeasibility(self):
         from fractions import Fraction as F
         model = F(3,5), F(588,1000), F(612,1000)
@@ -1313,6 +1326,12 @@ class ComponentReview(unittest.TestCase):
             return review._switch_target(goal, 'R8','R9',top,'10k 1%',model,loads or {})
         nominal, rows = compare('2.5V within 5%')
         self.assertIn('No E24 fit', nominal)
+        self.assertIn('E96 · R8 at 31.6 kΩ · 2.4092–2.5850 V', nominal)
+        self.assertIn('34 mV minimum',nominal)
+        self.assertIn('2.4960 V nominal',str(rows))
+        self.assertIn('1 of 673',str(rows))
+        self.assertNotIn('E96',str(compare('2.5V within 5%',top='30k 2%')))
+        self.assertNotIn('E96',str(compare('2.5V within 5%',top='31.234k 1%')))
         self.assertIn('31005.120–32240.827 Ω',str(rows))
         impossible, reason = compare('2.5V within 3%')
         self.assertIn('No R8 value alone',impossible)
@@ -1323,6 +1342,7 @@ class ComponentReview(unittest.TestCase):
         self.assertNotIn('Keep R8',compare('3.3V within 4%',top='45165.990Ω 1%')[0])
         revised, more = compare('1.8V within 4%')
         self.assertIn('20 kΩ · 1.7407–1.8608 V',revised)
+        self.assertNotIn('E96',str((revised,more)))
         self.assertIn('1 of 169',str(more))
         self.assertIn('No verified load range',revised)
         self.assertIn('No R8 value alone',compare('1.8V within 3%')[0])

@@ -1,5 +1,7 @@
 # Source and provenance ledger
 
+2026-12-30 · [IEC 60063](https://webstore.iec.ch/en/publication/22011) and [Vishay preferred values, document 31001](https://www.vishay.com/docs/31001/dectable.pdf). All 96 E96 markings in one decade matched independent geometric generation rounded to three significant digits. No table bundled. The voltage comparison uses these values only for a marked 1% upper resistor when no existing or E24 value fits. Component availability, fit and operating performance require separate checks.
+
 2026-12-30 · [TI SN74LVC1T45, SCES515N](https://www.ti.com/lit/ds/symlink/sn74lvc1t45.pdf#page=2), table 4-1 and §§5.3, 7.4, plus [the DBVR orderable](https://www.ti.com/product/SN74LVC1T45/part-details/SN74LVC1T45DBVR) and [LCSC C7843](https://www.lcsc.com/product-detail/C7843.html). In the [Agentpad wiring review](evidence/native-switched-supply-001.json), pins 1 and 6 are separate supply inputs. Both have a recommended range of 1.65–5.5 V. Only pin 1 shares the modeled regulator output. No conclusion about pin 6 voltage, logic levels, fitted parts or PCB parity. No new device data bundled.
 
 2026-12-30 · Rechecked [Texas Instruments TLV62569, SLVSDG1C](https://www.ti.com/lit/ds/symlink/tlv62569.pdf), §6.5 and §8.2.2.2. For a conditional comparison at 5 V input and 25 °C junction, use 0.588/0.600/0.612 V and the 200 kΩ lower resistor maximum, including the stated tolerance in our conservative screen. The feed-forward branch still needs a separate stability check. [Controlled comparison](evidence/native-setpoint-target-001.json).

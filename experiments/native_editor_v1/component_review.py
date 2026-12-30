@@ -2649,6 +2649,12 @@ def _divider_series():
     return sorted({Fraction(n,1000)*10**d for n in E24_1K_10K for d in range(7)})
 
 
+def _fine_divider_series():
+    """E96 preferred markings, 1 Ω through 10 MΩ. No inventory inference."""
+    decade = [Fraction(round(100 * 10**(i/96)), 100) for i in range(96)]
+    return [r * 10**d for d in range(7) for r in decade] + [Fraction(10**7)]
+
+
 def _divider_choices(ideal):
     """Adjacent E24 markings, never round the target before comparing."""
     series = _divider_series()
@@ -2742,12 +2748,15 @@ def _divider_window(target, percent, top, bottom, upper, lower, feedback, loads)
         slack = min(span[0]-low, high-span[1])
         return nominal, span, slack, slack >= 0 and span[1] < 5
 
+    def candidates(values):
+        for r in values:
+            if least <= r <= most:
+                value, _, slack, fits = examine(r)
+                if fits:
+                    yield abs(value-target), -slack, r
+
     series = _divider_series()
-    allowed = []
-    for r in series:
-        value, _, slack, fits = examine(r)
-        if fits:
-            allowed.append((abs(value-target), -slack, r))
+    allowed = list(candidates(series))
     _, drawn, margin, keep = examine(existing)
 
     def drawn_marking(r):
@@ -2768,24 +2777,38 @@ def _divider_window(target, percent, top, bottom, upper, lower, feedback, loads)
     parts = ', '.join(sorted(loads))
     subject = f'{float(target):g} V ±{percent}%'
     head = [f'{subject} · keep {bottom} at {drawn_marking(fixed)}.']
+    result = []
     rows = [f'Requested output · {_voltage_interval(requested)} (rounded outward for display).',
             f'Fixed {bottom} ±{float(tolerance*100):g}%. Each {top} trial uses ±{float(spread*100):g}%.',
             f'{len(allowed)} of {len(series)} E24 values fit. Keep a working value first, then prefer '
             'smaller nominal error and more margin.']
     if loads:
-        head.append('Also checked the supply limits at '+parts+'.')
+        limiting = [f'{name} requires at least {spec.recommended_mv[0]} mV.' for name,spec in sorted(loads.items())
+                    if low > requested[0] and low*1000 == spec.recommended_mv[0]]
+        limiting += [f'{name} allows at most {spec.recommended_mv[1]} mV.' for name,spec in sorted(loads.items())
+                     if high < requested[1] and high*1000 == spec.recommended_mv[1]]
+        head.extend(limiting or ['Includes supply limits at '+parts+'.'])
         rows.extend(f'{name} · {s.recommended_mv[0]}–{s.recommended_mv[1]} mV before wiring loss.'
                     for name,s in sorted(loads.items()))
     if keep:
-        head.append(f'Keep {top} at {drawn_marking(existing)} · {_voltage_interval(drawn)} across modeled limits.')
+        head.append(f'Keep {top} at {drawn_marking(existing)} · {_voltage_interval(drawn)}.')
     else:
         miss = f'misses by up to {ceil(-1000*margin)} mV' if margin < 0 else 'reaches the 5 V input'
-        head.append(f'{top} as drawn at {drawn_marking(existing)} · {_voltage_interval(drawn)} · {miss}.')
+        head.append(f'{top} at {drawn_marking(existing)} {miss}.')
+        result.append(f'As drawn · {top} at {drawn_marking(existing)} · {_voltage_interval(drawn)}.')
+        # Never switch the tolerance or displace a valid existing or E24 value.
+        fine = not allowed and spread == Fraction(1,100) and max(least,series[0]) <= min(most,series[-1])
+        if fine:
+            precision = _fine_divider_series()
+            allowed = list(candidates(precision))
+            rows.append(f'{len(allowed)} of {len(precision)} E96 values fit with the same ±1% marking. '
+                        'Verify availability, ratings and footprint separately.')
         if allowed:
             choice = min(allowed)[2]
             value, span, margin, _ = examine(choice)
-            head.append(f'{top} at {_trial_resistance(choice)} · {_voltage_interval(span)} across modeled limits.')
-            rows.append(f'{_trial_resistance(choice)} gives {float(value):.4f} V nominal.')
+            family = 'No E24 fit. E96' if fine else 'E24'
+            head.append(f'{family} · {top} at {_trial_resistance(choice)} · {_voltage_interval(span)}.')
+            result.append(f'{_trial_resistance(choice)} gives {float(value):.4f} V nominal.')
         elif most <= 0:
             head.append(f'No positive {top} can fit. The maximum reference alone reaches or exceeds the upper limit.')
         elif least > most or (least == most and high == 5):
@@ -2796,25 +2819,27 @@ def _divider_window(target, percent, top, bottom, upper, lower, feedback, loads)
         elif most < series[0] or least > series[-1] or (most == series[0] and high == 5):
             head.append(f'The theoretical {top} range lies outside the supported 1 Ω to 10 MΩ.')
         else:
-            head.append(f'No E24 fit from 1 Ω to 10 MΩ. See the {top} limits in Show findings.')
+            head.append('Neither E24 nor E96 fits.' if fine else 'No E24 fit.')
     if keep or allowed:
-        head.append(f'{floor(1000*margin)} mV minimum modeled margin before other errors.')
+        head.append(f'{floor(1000*margin)} mV minimum margin before other errors.')
     # Round the resistance limits inward. Do not present an invalid endpoint
     # even if the set happens to collapse to a fraction of an ohm.
     first = ceil(max(least,series[0])*1000)
     last = min(int(series[-1]*1000),ceil(most*1000)-1 if high == 5 else floor(most*1000))
     if first <= last:
-        rows.append(f'{top} within 1 Ω to 10 MΩ, rounded inward · {ohms(first)}–{ohms(last)} Ω at the same tolerance.')
+        result.append(f'{top} within 1 Ω to 10 MΩ, rounded inward · {ohms(first)}–{ohms(last)} Ω at the same tolerance.')
+        if not (keep or allowed):
+            head.append(f'{top} needs {ohms(first)}–{ohms(last)} Ω at ±{float(spread*100):g}% (rounded inward).')
     elif least <= most and most >= series[0] and least <= series[-1] and not (max(least,series[0]) == most and high == 5):
         rows.append(f'The {top} range contains no whole milliohm. No rounded value offered.')
     rows.append('Lower corner uses minimum reference, low upper resistor and high lower resistor. '
                 'The upper corner reverses all three. Full precision decides each comparison.')
-    head.append('5 V input · 25 °C junction. Divider and reference limits only.')
+    head.append('Divider estimate only · 5 V in, 25 °C junction.')
     if not loads:
-        head.append('No verified load range. Check all connected parts.')
+        head.append('No verified load range.')
     rows.append('Verify actual regulation, feed-forward compensation, stability, ripple and every other load. '
                 'TI SLVSDG1C §8.2.2.2. No change made.')
-    return '\n'.join(head), rows
+    return '\n'.join(head), result + rows
 
 
 def _switch_target(target_v, top, bottom, upper, lower, feedback, loads):
@@ -3068,7 +3093,12 @@ def switch_divider(ref, parts, pins, nets, roles, assembly, *, target_v=None, re
                 title = str(error)+'\nAs drawn · '+title
             else:
                 rows = trial + ['Existing network', title, *rows]
-                title = proposal + f'\nAs drawn · {ref} requests {float(nominal):.4f} V nominal.'
+                if ' within ' in target_v:
+                    title = f'{ref} · {proposal}'
+                    rows.append(hold)
+                    hold = 'Check regulation, ripple and wiring.'
+                else:
+                    title = proposal + f'\nAs drawn · {ref} requests {float(nominal):.4f} V nominal.'
                 if unverified:
                     title += '\n'+note
                 if uncovered:

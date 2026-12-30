@@ -1570,12 +1570,16 @@ def _saved_question(text):
         pin_id = r'([0-9]{1,6}|[A-Z]{1,2}[0-9]{1,4})'
         load = ref + rf'(?:(?:[.]| PIN ){pin_id})?'
         voltage = r'([0-9]{1,3}(?:[.][0-9]{1,3})?) ?V'
-        if found := (re.fullmatch(rf'(?:CHECK|REVIEW) (?:A |THE )?{voltage} SUPPLY TARGET FOR {load}',query)
-                     or re.fullmatch(rf'WOULD (?:A |THE )?{voltage} SUPPLY TARGET WORK FOR {load}',query)):
-            return ('supply_target',found[2],found[1]+'V',found[3])
-        if found := (re.fullmatch(rf'(?:CHECK|REVIEW) {load} WITH (?:A |THE )?{voltage} SUPPLY TARGET',query)
-                     or re.fullmatch(rf'(?:WHICH|WHAT) RESISTOR WOULD SET THE SUPPLY FOR {load} TO {voltage}',query)):
-            return ('supply_target',found[1],found[3]+'V',found[2])
+        accuracy = r'((?:[1-9][0-9]?|0)(?:[.][0-9]{1,2})?)%'
+        band = rf'(?: WITHIN {accuracy})?'
+        def voltage_target(value, deviation):
+            return value+'V'+(' within '+deviation+'%' if deviation else '')
+        if found := (re.fullmatch(rf'(?:CHECK|REVIEW) (?:A |THE )?{voltage} SUPPLY TARGET FOR {load}{band}',query)
+                     or re.fullmatch(rf'WOULD (?:A |THE )?{voltage} SUPPLY TARGET WORK FOR {load}{band}',query)):
+            return ('supply_target',found[2],voltage_target(found[1],found[4]),found[3])
+        if found := (re.fullmatch(rf'(?:CHECK|REVIEW) {load} WITH (?:A |THE )?{voltage} SUPPLY TARGET{band}',query)
+                     or re.fullmatch(rf'(?:WHICH|WHAT) RESISTOR WOULD SET THE SUPPLY FOR {load} TO {voltage}{band}',query)):
+            return ('supply_target',found[1],voltage_target(found[3],found[4]),found[2])
         if found := re.fullmatch(r'WOULD ([0-9]{1,7}(?:[.][0-9]{1,4})?) ?(K?OHMS?|K?Ω) WORK FOR (R[0-9]{1,6})',query):
             return ('resistor_trial',found[3],found[1]+('k' if found[2].startswith('K') else 'R'))
         if found := re.fullmatch(rf'(?:CHECK STARTUP ON|CHECK RESET AND BOOT ON|EXPLAIN THE RESET CIRCUIT ON|REVIEW STARTUP FOR) {ref}', query):
@@ -1694,9 +1698,10 @@ def _saved_question(text):
             if 'COMPARE' in query:
                 raise ValueError('Compare one part before the frequency, for example “compare C1 with 82 nF at 1 kHz”. Use ohm, kOhm, nF, uF or uH.')
             raise ValueError('Specify pins, frequency and both resistances. Try “Gain J1.1 to J2.1 return J1.2 at 1500 Hz source 50 ohm load 100000 ohm”.')
-        if found := re.fullmatch(rf"(?:WHICH RESISTOR|WHAT RESISTOR|WHAT RESISTANCE) WOULD SET {ref} TO "
-                                 r"([0-9]{1,3}(?:[.][0-9]{1,3})?) ?V",query):
-            return ('setpoint',found[1],found[2]+'V')
+        if found := re.fullmatch(rf"(?:WHICH RESISTOR|WHAT RESISTOR|WHAT RESISTANCE) WOULD SET {ref} TO {voltage}{band}",query):
+            return ('setpoint',found[1],voltage_target(found[2],found[3]))
+        if found := re.fullmatch(rf"CAN {ref} STAY WITHIN {accuracy} OF {voltage}",query):
+            return ('setpoint',found[1],voltage_target(found[3],found[2]))
         if found := (re.fullmatch(rf"HOW IS THE OUTPUT OF {ref} SET",query)
                      or re.fullmatch(rf"WHAT SETS {ref}(?:'S)? (?:OUTPUT )?VOLTAGE",query)
                      or re.fullmatch(rf"HOW IS {ref}(?:'S)? (?:OUTPUT )?VOLTAGE SET",query)
