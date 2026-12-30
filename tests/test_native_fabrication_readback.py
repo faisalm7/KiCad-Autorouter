@@ -114,6 +114,16 @@ def artwork(layer, body):
 
 
 class CheckedLimitFollowup(unittest.TestCase):
+    def test_unmatched_ambiguous_and_different_assignments_have_no_frames(self):
+        location = lambda ref:dict(component=dict(reference=ref),label='Modelled passive')
+        a,b,c = map(location,['C2','R4','R7'])
+        fitted = {'C2':'C2 low','R7':'R7 high'}
+        project = lambda rows:fabrication._tolerance_frames(rows,fitted)
+        self.assertEqual(project([a,b,c]),[dict(a,label='C2 low'),dict(c,label='R7 high')])
+        for rows in ([a,b],[a,a,c],[a,dict(c,label='Footprint mismatch')],[]):
+            self.assertEqual(project(rows),[])
+        self.assertEqual(a['label'],'Modelled passive')
+
     def setUp(self):
         from experiments.native_editor_v1.installed_entry import _PcbChannel
         area = tempfile.TemporaryDirectory()

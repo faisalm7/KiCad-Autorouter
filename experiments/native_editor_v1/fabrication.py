@@ -893,7 +893,24 @@ def _track_comparison(job, sheet, files, captured, evidence, members, check, sce
     intact()
     if observations is not None:
         observations.update(passive_layout.measurement(model))
+        observations['model_parts'] = _component_locations(
+            captured, files[sheet.name], sheet.name, model['parts'], 'Modelled passive')
+        intact()
     return passive_layout.present(model, scenario)
+
+
+def _tolerance_frames(locations, fitted):
+    """Limit navigation to identified parts in this particular counterexample."""
+    if not fitted:
+        return []
+    frames = []
+    for location in locations:
+        ref = location['component']['reference']
+        if ref in fitted and location['label'] == 'Modelled passive':
+            frames.append(dict(location, label=fitted[ref]))
+    if {p['component']['reference'] for p in frames} != set(fitted) or len(frames) != len(fitted):
+        return []
+    return frames
 
 
 def _checked_limit(job, context, raw, check):
@@ -939,13 +956,21 @@ def _checked_limit(job, context, raw, check):
     packet = dict(schema=SCHEMA,can_save=False,members={},locations=[],track_effects='held',
                   request_sha256=pcb._digest(raw),snapshot_sha256=context['revision_sha256'],
                   details=saved['details'])
+    fitted = {}
     try:
-        assessment = passive_layout.recheck_limit(query['question'],saved['measurements'],scenario)
+        assessment = passive_layout.recheck_limit(query['question'],saved['measurements'],scenario,fitted=fitted)
+    except passive_layout.FrequencyChoice as choice:
+        packet.update(summary=str(choice), frequency_choice=dict(question=choice.question, options=choice.options))
     except ValueError as error:
         packet['summary'] = str(error)
     else:
         packet.update(track_effects='checked',locations=saved['locations'],
                       summary=assessment+'\n'+saved['model_limits'])
+        frames = _tolerance_frames(saved.get('model_parts', []), fitted)
+        if frames:
+            packet['fitted_parts'] = frames
+            packet['details'] = ('One combination outside the limit\n' + '\n'.join(p['label'] for p in frames)
+                                 + '\nThese values act together. No parts were changed.\n\n' + saved['details'])
     return _publish_review(job, _json(packet), current)
 
 
@@ -1179,6 +1204,7 @@ def review(job, support, board_name, captured, raw, request, cli, current, *, sa
             else:
                 receipt.update(track_effects='checked', summary=brief, locations=[frame],
                                measurements=observations['samples'], model_limits=observations['model_limits'],
+                               model_parts=observations['model_parts'],
                                details='\n\n'.join([explanation, summary, *details]))
     if power is not None and not members:
         receipt['power_inputs'] = power

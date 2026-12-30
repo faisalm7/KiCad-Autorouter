@@ -82,6 +82,36 @@ class SharedReturn(unittest.TestCase):
         self.assertIn('100 Hz',trial('What if the minimum gain is 0.32?'))
         self.assertEqual(context['reviewed'][-1],F('0.11'))
 
+    def test_one_slot_is_bound_only_after_validating_the_rest_of_the_limit(self):
+        samples={'2400':dict(box=['0','1/4'],probes=[])}
+        def check(msg):
+            return layout.recheck_limit(msg,samples,dict(frequencies=(F('2.625'),2400),sheet_microohms=530))
+        for message in ('What about a minimum gain of 0.080?', 'Check minimum gain 0.08 at 3 kHz'):
+            with self.assertRaises(layout.FrequencyChoice) as error:
+                check(message)
+            choice=error.exception
+            self.assertEqual(choice.options,['2.625 Hz','2400 Hz'])
+            self.assertEqual(choice.question,'Check minimum gain 0.08')
+            self.assertIn('2400 Hz · gain ≥ 0.08',check(choice.question+' at 2.4 kHz'))
+        for message in ('Check minimum gain 0 and route', 'Do not check maximum gain 0.2',
+                        'Check minimum gain 0.08 at 0.3', 'What about a maximum gain of 0.08 and save?'):
+            with self.assertRaises(ValueError) as invalid:
+                check(message)
+            self.assertNotIsInstance(invalid.exception,layout.FrequencyChoice)
+
+    def test_parts_are_derived_from_the_failing_solve_only(self):
+        model=dict(parts=('R11','C4','C9'),elements=(('R',F(2500),5000),('C',F(9,10**9),100000),
+                                                    ('C',F(2,10**12),20000)))
+        example=layout._fitted_parts(model,(-1,1,0))
+        self.assertEqual(example,{'R11':'R11 · 2.5 kΩ → 2.4875 kΩ (−0.5%)','C4':'C4 · 9 nF → 9.9 nF (+10%)'})
+        samples={'10':dict(box=['0','1'],probes=[['nominal values',['0','0']],['untrusted label',['1','1']]],
+                                  fitted=[{},example])}
+        for target, expected in [('0.5',example),('1',{})]:
+            result={}
+            layout.recheck_limit('Check maximum gain '+target,samples,
+                                 dict(frequencies=(10,),sheet_microohms=500),fitted=result)
+            self.assertEqual(result,expected)
+
     def test_track_effects_are_explicit_and_cannot_be_compounded(self):
         message = ('Compare track effects J7.1/J7.2 to J9.1/J9.2 at 100 and 1600 Hz '
                    'source 50ohm load 100kohm R0.1% C1% 480uohm/sq')

@@ -110,6 +110,17 @@ int main()
     assert( GainLimitTrial( "What if the maximum gain is 0.008?" ) );
     assert( GainLimitTrial( "Check a minimum gain of 0.5 at 120 Hz" ) );
     assert( !GainLimitTrial( "Do not check maximum gain at 1 kHz" ) );
+    const GAIN_FREQUENCY_CHOICE bound{ "Check maximum gain 0.05", { "100 Hz", "10000 Hz" } };
+    assert( bound.Answer( "10 kHz" ) == "Check maximum gain 0.05 at 10 kHz" );
+    assert( bound.Answer( "at 100Hz?" ) == "Check maximum gain 0.05 at 100Hz" );
+    assert( bound.Answer( "Use 2.5 KHz." ) == "Check maximum gain 0.05 at 2.5 KHz" );
+    assert( GAIN_FREQUENCY_CHOICE{}.Answer( "10 kHz" ).empty() );
+    for( const auto* invalid : { "10", "10 Hz, save", "5.0.3Hz", "no 100 Hz", "10MHz",
+                                 "10 Hz and 5 kHz", "at 10 kHz with 20 Ω", "1\n0 kHz" } )
+        assert( bound.Answer( invalid ).empty() );
+    auto invalidChoice = bound;
+    invalidChoice.question += " and plot";
+    assert( invalidChoice.Answer( "100 Hz" ).empty() );
     assert( revise( goals, "What if C1 were 22 nF?" ).empty() );
     assert( revise( response, revision )
             == "gain from j7.1 to j8.1 return j7.2 at 1500 hz source 220 ohms load 4700 ohms" );

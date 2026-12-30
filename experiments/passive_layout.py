@@ -467,7 +467,8 @@ def layout_samples(sheet, drawing, netlist, raw_erc, *, verified, drive, output,
             ideal_box = rc._enclosure(tuple(edges.values()), *nodes, source, load, frequency)[0]
             samples[frequency]['ideal_box'] = ideal_box
     _fresh(current)
-    return dict(samples=samples, parts=tuple(edges), near=near, segments=len(strips), nets=tuple(nodes),
+    return dict(samples=samples, parts=tuple(edges), elements=tuple(elements),
+                near=near, segments=len(strips), nets=tuple(nodes),
                 path_pm=path, shared_pm=shared, common=common, load_return=load_return,
                 return_bounds_nm=[min(xs), min(ys), max(xs), max(ys)],
                 return_path_nm=[list(p) for p in path_points],
@@ -524,11 +525,29 @@ def _witnesses(result, sample):
         yield directions or 'nominal values', box
 
 
+def _fitted_parts(result, signs):
+    """Describe the exact inputs to the fixed solve, never infer parts from a caption."""
+    fitted = {}
+    for ref, (kind, value, ppm), sign in zip(result['parts'], result['elements'], signs, strict=True):
+        if not sign:
+            continue
+        factor = Fraction(sign * ppm, 10**6)
+        items = ((10**9,'nF'),(10**12,'pF')) if kind == 'C' else ((Fraction(1,1000),'kΩ'),(1,'Ω'))
+        scale, unit = next((pair for pair in items if value * pair[0] >= 1), items[-1])
+        base = value * scale
+        actual = base * (1 + factor)
+        sign_text = '+' if sign > 0 else '−'
+        fitted[ref] = (f"{ref} · {rc._number(base)} {unit} → {rc._number(actual)} {unit}"
+                       f" ({sign_text}{rc._number(abs(factor)*100)}%)")
+    return fitted
+
+
 def measurement(result):
     """Only the local checked-result record holds these exact squared intervals."""
     samples = {rc._number(hz):dict(
                 box=[str(v) for v in sample['layout'].gain_squared],
-                probes=[[name,[str(v) for v in box]] for name,box in _witnesses(result,sample)])
+                probes=[[name,[str(v) for v in box]] for name,box in _witnesses(result,sample)],
+                fitted=[_fitted_parts(result, signs) for signs,_ in sample['layout'].probes])
             for hz,sample in result['samples'].items()}
     return dict(samples=samples,model_limits=_limitations(result))
 
@@ -541,16 +560,26 @@ def _limitations(result):
 def _assessment(box, probes, target, lower):
     verdict = _limit_status(box, target, lower)
     if verdict == 'within':
-        return 'Entire calculated range fits', ''
-    for name, fixed in probes:
+        return 'Entire calculated range fits', '', None
+    for index, (name, fixed) in enumerate(probes):
         if _limit_status(fixed, target, lower) == 'outside':
-            return 'Calculated miss', f'{name} · {rc._range_text(fixed)}'
+            return 'Calculated miss', f'{name} · {rc._range_text(fixed)}', index
     if verdict == 'outside':
-        return 'Entire calculated range misses', ''
-    return 'Unresolved', 'The bound crosses the limit. The tested values did not establish a miss.'
+        return 'Entire calculated range misses', '', None
+    return 'Unresolved', 'The bound crosses the limit. The tested values did not establish a miss.', None
 
 
-def recheck_limit(text, samples, scenario):
+class FrequencyChoice(ValueError):
+    """A checked limit with exactly one unbound input."""
+    def __init__(self, direction, value, hz, *, unmeasured=False):
+        self.question = f'Check {direction} gain {rc._number(value)}'
+        self.options = [rc._number(x) + ' Hz' for x in hz]
+        notice = 'That frequency was not checked. ' if unmeasured else ''
+        super().__init__(notice + f'Which frequency for the {direction} gain of {rc._number(value)}? '
+                         'Choose a sample or reply with its frequency and unit.')
+
+
+def recheck_limit(text, samples, scenario, *, fitted=None):
     """One hypothetical threshold only. No operating-point or component changes."""
     number = r'([0-9]{1,10}(?:[.][0-9]{1,6})?)'
     found = (type(text) is str and text.isascii() and len(text) <= 128 and re.fullmatch(
@@ -568,14 +597,17 @@ def recheck_limit(text, samples, scenario):
     elif len(hz)==1:
         selected = hz[0]
     else:
-        raise ValueError('Which checked frequency? Add “at” and one of these values: '
-                         + ' or '.join(rc._number(x)+' Hz' for x in hz) + '.')
+        raise FrequencyChoice(found[1], target, hz)
     if selected not in hz:
+        if len(hz) == 2:
+            raise FrequencyChoice(found[1], target, hz, unmeasured=True)
         raise ValueError('That frequency was not checked. Run Compare track effects at the new frequency first.')
     sample = samples[rc._number(selected)]
     box = tuple(map(Fraction,sample['box']))
     probes = [(name,tuple(map(Fraction,pair))) for name,pair in sample['probes']]
-    verdict, reason = _assessment(box, probes, target, lower)
+    verdict, reason, index = _assessment(box, probes, target, lower)
+    if fitted is not None and index is not None:
+        fitted.update(sample['fitted'][index])
     return '\n'.join(s for s in (
         f"{rc._number(selected)} Hz · gain {'≥' if lower else '≤'} {rc._number(target)}",
         verdict + ' · ' + rc._range_text(box), reason,
@@ -604,7 +636,7 @@ def present(result, scenario):
             target = minimum if lower else maximum
             goal = f"{rc._number(hz)} Hz · gain {'≥' if lower else '≤'} {rc._number(target)}"
             ideal = _limit_status(sample['ideal_box'], target, lower)
-            routed, reason = _assessment(actual.gain_squared, _witnesses(result,sample), target, lower)
+            routed, reason, _ = _assessment(actual.gain_squared, _witnesses(result,sample), target, lower)
             summary.append(f"{goal}\n{routed} · {rc._range_text(actual.gain_squared)}")
             if reason:
                 summary.append(reason)

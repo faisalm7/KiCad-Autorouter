@@ -780,6 +780,34 @@ inline bool GainLimitTrial( const std::string& request )
     return false;
 }
 
+// The checked worker returns a single unbound slot. Never replay a transcript
+// or interpret a numeric reply outside that question. The worker still checks
+// units, the chosen frequency and the original measurement independently.
+struct GAIN_FREQUENCY_CHOICE
+{
+    std::string question;
+    std::array<std::string, 2> options;
+
+    static std::string Frequency( const std::string& text )
+    {
+        if( text.size() > 36 ) return {};
+        static const std::regex reply(
+                "[ \\t]*(?:(?:at|use) +)?([0-9]{1,10}(?:[.][0-9]{1,6})? *k?hz)[?.]?[ \\t]*",
+                std::regex::icase );
+        std::smatch match;
+        return std::regex_match( text, match, reply ) ? match[1].str() : std::string();
+    }
+
+    std::string Answer( const std::string& text ) const
+    {
+        if( question.empty() || question.size() > 48 ) return {};
+        static const std::regex limit( "Check (minimum|maximum) gain [0-9]{1,10}([.][0-9]{1,6})?" );
+        const auto hz = Frequency( text );
+        if( hz.empty() || !std::regex_match( question, limit ) ) return {};
+        return question + " at " + hz;
+    }
+};
+
 inline GAIN_CHECK GainCheck( const std::string& request, bool haveBasis )
 {
     if( request.size() > 128 ) return GAIN_CHECK::OTHER;
