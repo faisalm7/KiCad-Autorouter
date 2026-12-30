@@ -1,5 +1,7 @@
 # Requirements and release gates
 
+**Follow an exact route on canvas** · [Installed](evidence/native-path-focus-001.json) at 1160 × 720 and 1024 × 680. Same proposal and checked delivery with the visual cue. The read-only accent requires a complete proposed path on the front. After narrowing, Zoom to All Objects may be needed to fit both board edges.
+
 **Shorten a new branch with the same effort limit** · [Installed evidence](evidence/native-branch-rejoin-001.json) covers the single-face, new-tree case with a shared terminal. Fixed placement, no new holes, unchanged rules, no longer terminal path, intact earlier outputs. One exposed case says nothing about population success or electrical performance.
 
 **Spacing and track review** · [Installed evidence](evidence/native-pad-route-comparison-001.json) covers exact spacing decisions plus independently measured single-surface paths. Never turn a pad limit into a routing constraint. Do not infer timing, conductivity through pours or legal direct connections.

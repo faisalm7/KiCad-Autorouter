@@ -1,8 +1,10 @@
 # Current product plan
 
-**Current work** · Make routing decisions legible beside the board. Show scope, remaining work, validation limits and the largest detour in a compact review. Fix clipped placement choices in the same change. Verify normal native controls and a narrow editor view.
+**Current work** · Distinguish pad spacing limits from actual routed length limits in conversation. Verify a stated path limit, boundary and refusal on live geometry. Use a pinned, licensed unfamiliar sensor breakout with a predeclared read-only task. Keep calculations and all design authority local.
 
-**Following** · Carry verified requirements and results through the shared editor workflow, then test transfer on an unfamiliar design. Keep hosted permissions separate from tool approval and no new hosted spending.
+**Following** · Connect design review to the next checked step across editors. Carry explicit requirements with their units, scope, source and revision. Never convert an observation or earlier approval into permission to edit.
+
+**Completed** · [Native visual review](evidence/native-path-focus-001.json). The actual PCB shows the path discussed by the pane. The same checked layout survived Apply, Undo, Redo and separate save. The placement form now displays every allowed orientation. No new inference.
 
 **Completed** · [Branch rejoin](evidence/native-branch-rejoin-001.json) closed the same 14 gaps with 19.606 mm less proposed copper. Nine of 31 pair paths improved. The stage took longer. Undo, Redo and independent saved checks passed. Preserve the earlier artwork separately.
 

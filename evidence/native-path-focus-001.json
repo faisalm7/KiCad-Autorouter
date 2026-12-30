@@ -1,0 +1,78 @@
+{
+  "actions": [
+    "View \u2192 Zoom to All Objects",
+    "Auto-route\u2026",
+    "OK",
+    "Show findings",
+    "Hide findings",
+    "View \u2192 Zoom to All Objects",
+    "Apply copper",
+    "Edit \u2192 Undo Copperpath Auto-route",
+    "Edit \u2192 Redo Copperpath Auto-route",
+    "Save project copy\u2026",
+    "Save",
+    "Done",
+    "Verify after Undo or Redo",
+    "Discard Changes"
+  ],
+  "calls": 0,
+  "corrections": [
+    "One suite name was incorrect and an isolated fixture omitted the disabled checks. Used the existing ERC formatter and populated the missing report fields. Corrected an expected stroke order from pad positions.",
+    "ExportReplay lacked both fixture files in the first linked execution. Restored matching live and staged inputs from earlier verified controls. Identical test executable passed all 18 cases. Original failure and inherited missing font warning retained.",
+    "Bound the same PCB after the window became visible. Used the modal layer for its form capture. Two accessibility actions reported errors while their dialogs were open. Verified their state before continuing."
+  ],
+  "cost_usd": 0,
+  "edition": "dd2585daf2cd8540c6731c372bc7b690cfb1e299892703b06f48b4d53670f459",
+  "intent": "Automated installed Mac controls, owned RailStudy regression. Read-only cue, normal explicit application approval and ordinary Undo and Redo. No model request, no manual design fixes.",
+  "limits": "Front-only proposal, explicit unsplit segments on one unambiguous tree. One scaled Mac display. Colour is supplemented by labels and numbers. No task-speed, electrical or hardware claim. Earlier output files are from a different routing revision.",
+  "modules": {
+    "eeschema": "d1ea94472904fad7319870386fe96f6b6636fd553a5076aebe35756f332b2cd2",
+    "pcbnew": "657b939886a488aa34a5a0d57a445aefd3a07f330fb2bef880a28dcd1ab4fe7e"
+  },
+  "native": {
+    "disabled_erc": 4,
+    "disabled_pcb": 2,
+    "fresh_checks": {
+      "native/source/drc.json": "0b61f5bf71c278f0fc2f08afc32b8d650bea194fbd5104fb1c8015c40c6fe9c1",
+      "schematic/source-erc.json": "3f04bfdf09d3b92dea2337af86fe1500b9b695c927a090979dfa1ad76a473a3d",
+      "schematic/source-netlist.net": "def447152fa31c560d1509f9a41c5528a0bb85c481c0202bed36d5f14f7252a7"
+    },
+    "identical_to_prior_separate_project": true,
+    "originals_unchanged": true,
+    "saved": {
+      "RailStudy.kicad_pcb": "79ad633630720bc99068d232e6aa52a33b00ea13e540cb1b2525c24cdbdee664",
+      "RailStudy.kicad_pro": "e48ef920854675ffdd57f5c361272921f0ec7111458c1f8b55b2e7aeb58fbcc6",
+      "RailStudy.kicad_sch": "a944333fd6a489e2cd520185fee894ac514ab60cb473b4db07444ce51c9cddc8"
+    },
+    "sha": "edccbea000ed17d6b6a28172f10bbf1a7374c0caca2679fa66dcbb048ec20801"
+  },
+  "path": {
+    "ends": [
+      "R8.2",
+      "R9.1"
+    ],
+    "length_mm": "13.68131696257752884216906736",
+    "readback": "Walked the 12 ordered IDs between independently plotted pad centres. The only highlighted segments are in the checked new plan. No mixed or retained path accent.",
+    "segments": 12
+  },
+  "peak_build_group_rss_bytes": 2056830976,
+  "previous": "native-branch-rejoin-001.json",
+  "seconds": {
+    "build_and_controls_including_failed_execution": 105.242,
+    "cpu": 101.441,
+    "delivery": 46.808,
+    "form": 2.829,
+    "preview": 12.347,
+    "saved_check": 6.053
+  },
+  "source": "06119391a1c1c676ba80d1dbc257a15f9ca36d6c",
+  "summary": "Open connections \u00b7 14 \u2192 0\nFront \u00b7 59 new segments on 5 nets\nNo PCB or saved schematic warnings.\nDisabled checks \u00b7 2 PCB, 4 ERC\nNew copper \u00b7 130.869 mm \u2192 111.263 mm\nCheck electrical performance separately.\n\nViolet path \u00b7 R8.2 to R9.1\n4.000 mm apart \u00b7 13.681 mm routed",
+  "views": [
+    "1160 \u00d7 720 and 1024 \u00d7 680. Visible primary actions and coloured path. Zoom to All Objects after shrinking to fit both edge connectors again.",
+    "Schematic open, Start PCB, previous mechanical request, Any quarter turn. Six complete untruncated labels, two fixed anchors, same placement and three pair limits. Cancel preserved message and blank document. No placement search needed."
+  ],
+  "workers": [
+    "experiments/native_editor_v1/pcb_multi_route.py",
+    "experiments/native_editor_v1/pcb_route_worker.py"
+  ]
+}
