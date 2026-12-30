@@ -1,5 +1,7 @@
 # Requirements and release gates
 
+[Linked numerical requirements](evidence/native-linked-gain-001.json) · Reuse requirements only for the exact supervised first-board handoff and resulting saved copy. Bind the approved sheet, project, value and samples. Require new physical inputs explicitly. Compare unrounded conservative gain bounds and report a limit crossing as unresolved. Never turn a read-only comparison into delivery authority. Retain the saved-board review, independent verification and all existing checks.
+
 [Path overlays and task transitions](evidence/native-return-overlay-001.json) · Identify only the branch used in the calculation. Clear its highlight on a context change. Keep a shortcut to the next preview distinct from approval. Require explicit orientation choices, including group choices, and keep fixed anchors unchanged.
 
 [Change propagation before layout](evidence/native-reviewed-revision-001.json) · The approved alternative must still meet both requested ideal samples across the specified ranges. Recheck the current component, whole sheet, pin assignments, original dependencies and project bytes. Verify the actual exported schematic, PCB, BOM, positions, routed segments and drills. A nominal layout estimate alone cannot qualify tolerances, sourcing, EMI or a manufactured product.

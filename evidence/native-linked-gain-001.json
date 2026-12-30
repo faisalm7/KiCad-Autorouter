@@ -1,0 +1,100 @@
+{
+  "board": {
+    "history": "Schematic value, group placement and copper each had distinct preview, approval and verified Undo and Redo. Reopened the separate saved copy before closing the verified duplicates.",
+    "result": "This preview would close every requested gap. The board would go from 11 open connections to 0. The route would add 54 front-layer segments on /INPUT, /LOWER, /OUTPUT, /RETURN, /UPPER and preserve 0 existing tracks. 0 inherited PCB warnings. Saved schematic: 0 errors \u00b7 0 warnings \u00b7 0 exclusions \u00b7 4 ERC checks disabled in project. A shorter path reduced the proposed track length from 143.449 mm to 124.664 mm. Electrical performance needs separate review.",
+    "source": {
+      "ToneTrap.kicad_pcb": "e1d5c749dc9640bd249744748701c71e11cd0b1c9da219a306b5a1031f1c75c3",
+      "ToneTrap.kicad_pro": "bd026ff9f221e166e41e74856794018350befcd16ad288ef26eac2d86e7f1519",
+      "ToneTrap.kicad_sch": "dd98526de07b7cc7407e368d1c41edeed49a9a9f03c82beecb50d6a009f0f77f"
+    }
+  },
+  "control": {
+    "kind": "Different previously studied FilterPractice topology. Offline exercise only, synthetic gain limits on the verified loaded board. No new installed delivery or proof of applicability of prelayout value editing.",
+    "result": "R1 \u00b7 6200 \u00b7 schematic \u2192 routed model\n100 Hz \u00b7 gain \u2265 0.44\nwithin \u2192 within \u00b7 0.460323\u20130.471024 V/V\n10000 Hz \u00b7 gain \u2264 0.05\nunresolved \u2192 unresolved \u00b7 0.042270\u20130.052595 V/V\nR and C ranges \u00b7 480 \u00b5\u03a9/square assumed. Open PCB and saved schematic. See findings for ranges and limitations.\n2 PCB and 4 ERC checks disabled.\nClose bends. Check the copper model before relying on it."
+  },
+  "delivery": {
+    "action": "Separate Outputs and Save reviewed files controls",
+    "independent": {
+      "bom": 8,
+      "copper": 54,
+      "drills": 4,
+      "edges": 4,
+      "positions": 6,
+      "sha": "44ae88208daee06f9d67769555ca956d9978fa015fcfe81b7b83ce3ce2f0a2eb",
+      "source": {
+        "ToneTrap.kicad_pcb": "e1d5c749dc9640bd249744748701c71e11cd0b1c9da219a306b5a1031f1c75c3",
+        "ToneTrap.kicad_pro": "bd026ff9f221e166e41e74856794018350befcd16ad288ef26eac2d86e7f1519",
+        "ToneTrap.kicad_sch": "dd98526de07b7cc7407e368d1c41edeed49a9a9f03c82beecb50d6a009f0f77f"
+      },
+      "summary": "9 Gerber layers \u00b7 4 drill hits \u00b7 8 BOM parts. 0 PCB findings, 2 PCB checks disabled. Schematic: 0 errors \u00b7 0 warnings \u00b7 0 exclusions \u00b7 4 ERC checks disabled in project.\nSMD positions \u00b7 6 top, 0 bottom. Check rotation before assembly. 2 footprints omitted. See Details.\nCheck sourcing for 8 BOM parts before ordering."
+    },
+    "number": 18,
+    "omissions": "Two through-hole connectors absent from SMD positions as expected. Check rotation, sourcing, electrical performance and manufacturing requirements independently."
+  },
+  "effort": {
+    "automation": "The PCB opening receipt preceded window visibility. Attached to the already launched window. One macOS memory warning before the clarification. No request sent during the hold.",
+    "automation_events_through_export": {
+      "AX reported a control error; observe state before action": 4,
+      "Choose the separate destination": 1,
+      "Keyboard entry": 16,
+      "Select R3": 1,
+      "control attempted": 41
+    },
+    "counting": "Action-level events include independent verification controls, history, closing duplicates and directory choices. The four AX errors are extra error notices after controls that opened their dialogs. No click-per-keystroke count.",
+    "friction": "Overlapping exercise drawing title block. Some component values overlap at board scale. Closing a path replaces the concise result with a closed notice. Long delivery path at laptop width.",
+    "mechanics": "13 numeric entries plus two fixed connector setups and one group orientation control. No manual CAD correction. Added one optional clarifying question and two explicit inputs in one reply."
+  },
+  "follow_up": {
+    "analysis": "R3 \u00b7 5k1 \u00b7 schematic \u2192 routed model\n100 Hz \u00b7 gain \u2265 0.76\nwithin \u2192 within \u00b7 0.812070\u20130.813206 V/V\n1600 Hz \u00b7 gain \u2264 0.012\nwithin \u2192 within \u00b7 0.000678\u20130.010322 V/V\nR and C ranges \u00b7 480 \u00b5\u03a9/square assumed. Open PCB and saved schematic. See findings for ranges and limitations.\n2 PCB and 4 ERC checks disabled.\nClose bends. Check the copper model before relying on it.",
+    "authority": "No worker for the question. One verified read-only comparison on the answer. No file delivery or edit action from the result. Show and hide the return path on the canvas.",
+    "clarification": [
+      "Two inputs for the routed model",
+      "Which pad is the return at the load, and what sheet resistance should I use? Example only: \u201cReturn J2.2, 480 uohm/sq\u201d. I\u2019ll reuse the signal pins, source, load, tolerances and limits from the reviewed schematic."
+    ],
+    "location": "F.Cu \u00b7 return between ports \u00b7 39.217 mm.",
+    "question": "Do the tracks meet my gain limits?",
+    "reply": "Use return pad J2.2 and 480 uohm/sq",
+    "review": "fc5b5704010e350fb6fc5dc31c27d6f33f1caefe6e5a72884fbd2e682d68a3ab"
+  },
+  "installed": {
+    "changed_workers": [
+      "experiments/native_editor_v1/fabrication.py",
+      "experiments/native_editor_v1/installed_entry.py",
+      "experiments/passive_layout.py"
+    ],
+    "edition": "4baa8e1b3afeeadf7bbf5e28f9b76825242788bdbb6480667357e3408f946896",
+    "entry_files": 55,
+    "frozen_suite_edition_unchanged": true,
+    "host": "d412ce04df84f274b8be48d8e78e89bb5b3a5f0d26f9fd9573c22aee5c9e8b79",
+    "modules": {
+      "eeschema": "b1b54c89946ab7364cb18e1494d4f82e30e4ef2076c3b7974feaa63e1fafb4ce",
+      "pcbnew": "19a3c0e9962dcbc9476fa77ef55344242ce0026af231158d07d1ce11d8f34a1a"
+    },
+    "pcb_source": "c3baa392b269d585b6e6511bcf020327e142f91f",
+    "source": "c3baa392b269d585b6e6511bcf020327e142f91f",
+    "source_of_startup_picker": "7576d85da8b253e628f03f94300a54e953f219b563015e22f3c8de8cf1624886",
+    "workers_unchanged": 52
+  },
+  "limits": "Two fixed RC frequencies, explicit effective tolerances and assumed sheet resistance, centreline approximation only. No full-band or physical performance claim. Disabled checks retained. Local tools, no general model qualification.",
+  "schematic": {
+    "approved": "Only R3 changed from 6.2k to 5k1. Checked 8 parts, 16 terminals and 5 junctions with unchanged settings.",
+    "message": "gain j1.1 to j2.1 return j1.2 choose r3 4k7,5k1 r0.1% c1% for min 0.76 at 100hz max 0.012 at 1600hz source 50ohm load 100kohm",
+    "reading": "R3 \u00b7 fixed load 100000 \u03a9 100 Hz \u2265 0.76 \u00b7 1600 Hz \u2264 0.012 V/V Now 6200 \u03a9 \u00b7 nominal miss 4700 \u03a9 \u00b7 nominal fits, range fails 5100 \u03a9 \u00b7 both limits met Two ideal RC samples only. No changes. 0 errors \u00b7 0 warnings \u00b7 0 exclusions \u00b7 4 ERC checks disabled in project Preview R3 at 5k1 before applying.",
+    "review": "2252ee8f6da52477e82b7fe73fcb9c88c220215d6b4816c503f901f13eeea298"
+  },
+  "scope": "Owned ToneTrap, previously exposed exercise. Ordinary signed Mac application, exact-window software test. Same tight requirement and mechanics as prior delivery. Automated decisions and timings include tool administration. No credential, model or paid call. No human effort claim.",
+  "timings_seconds": {
+    "launch_to_files_including_admin_and_hold": 171.315,
+    "resource_hold_to_resume": 26.846,
+    "selected_waits_not_additive": {
+      "clarification": 1.034,
+      "finish-review": 6.908,
+      "gain-answer": 8.514,
+      "layout-preview": 9.193,
+      "preview-elapsed": 5.163,
+      "revised": 3.626,
+      "route-review": 11.035,
+      "verified-drawing/verified": 2.123
+    }
+  }
+}

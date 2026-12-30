@@ -1,5 +1,7 @@
 # Copperpath from design brief to delivery
 
+[Check the saved board against the schematic](../evidence/native-linked-gain-001.json). After a supported RC revision, follow **Continue to PCB** and open the routed copy from the save confirmation. Ask “Do the tracks meet my gain limits?” Copperpath asks for the load return pad and assumed sheet resistance. A sample reply for the exercise is “Use return pad J2.2 and 480 uohm/sq”. Use your own known values. The comparison checks two sample frequencies against ranges of R and C. Close bends, real copper, parasitics and intermediate frequencies need separate review. A separately opened project has no linked limits.
+
 Use **Any quarter turn** for the remaining movable passives only if all four orientations are acceptable. Review the proposed poses, then choose **Preview remaining routes** after applying the footprints. Copper still requires approval. In a supported track comparison, **Show return path** follows the measured branch on the PCB. **Hide path** removes the overlay. [Installed walkthrough](../evidence/native-return-overlay-001.json)
 
 ## From a question to evidence

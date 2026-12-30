@@ -10,11 +10,11 @@ The checked indicator repair and full preview framing passed. The first sensor s
 
 [The approved four-layer editor save and output handoff](evidence/native-installed-four-layer-001.json) are verified in the ordinary Mac build. Keep the interrupted session, first refused save, and independent proposal-only readback. The measured change was KiCad sorting segments across vias on reload. Compare entire records by unique identity. The fix does not change clearance or acceptance.
 
-**Active order.** The [electrical revision and delivery](evidence/native-reviewed-revision-001.json) and [conductor highlight and placement handoff](evidence/native-return-overlay-001.json) passed in the ordinary app. Keep the earlier holds, saved output and distinct preview-only rerun. Continue the complete lifecycle through checkpoints. No new inference allowance.
+**Active order.** [Linked requirements in both editors](evidence/native-linked-gain-001.json) and the [measured conductor overlay](evidence/native-return-overlay-001.json) passed in ordinary Copperpath. Keep the first opening delay, memory hold, disabled checks and earlier refusals. Continue the complete lifecycle through checkpoints. No new inference allowance.
 
-1. Carry reviewed sample limits from schematic to PCB. Ask only for missing physical inputs. Show ideal and routed performance against those limits, with explicit unknowns. Prove that stale context cannot run or authorize a change.
-2. Apply this handoff to a different topology or document why its data cannot support the calculation. Verify unfamiliar requests, recovery and costs in the installed editors.
-3. Use the next uncovered engineering limit to expand the shared tools and multi-step planning. Keep sourcing, simulation, independent review, manufacturing, performance and hardware claims separate.
+1. Keep a useful checked answer in the conversation after hiding its overlay. Support a numerical what-if and distinguish a proved miss from an inconclusive range. Reuse only checked facts with matching inputs, preserve the original requirements and invalidate stale operations. Verify on both an ordinary board and a different network.
+2. Broaden the agent beyond single tool choices. Bind the upstream facts needed for each next tool, recover from missing inputs and expose only checked local actions. Evaluate on a materially different design before claiming broader usefulness.
+3. Expand the shared design engines and measured coverage. Keep the full brief-to-delivery path, sourcing, simulation, platform support, independent review and physical validation visible across milestones.
 
 ### Earlier queue and retained checks
 
