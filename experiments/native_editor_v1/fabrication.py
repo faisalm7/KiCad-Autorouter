@@ -916,12 +916,12 @@ def review(job, support, board_name, captured, raw, request, cli, current, *, sa
     check()
     if comparing:
         from .. import passive_layout
-        scenario = passive_layout.track_question(context['track_effects'])
         allowed = {Path(board_name).with_suffix(ext).name
                    for ext in ('.kicad_pro', '.kicad_sch', '.kicad_dru', '.kicad_prl')}
         if (not saved_board or not set(support) <= allowed or
                 context['saved_sha256'] != {k:pcb._digest(v) for k,v in {**support,board_name:saved_board}.items()}):
             raise ValueError('Compare a saved board, project and flat sheet using stock libraries.')
+        scenario = passive_layout.review_scenario(context['track_effects'], context['saved_sha256'])
     observations = []
     files = {}
     locations = []

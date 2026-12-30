@@ -13,6 +13,23 @@ from experiments.native_editor_v1 import installed_entry as entry
 
 
 class SavedPcbHandoff(unittest.TestCase):
+    def test_supervisor_binds_non_text_track_questions_to_this_exact_review(self):
+        from experiments.native_editor_v1 import installed_entry as entry
+        import json
+        supervisor = object.__new__(entry._PcbChannel)
+        supervisor.allow_credentials = True
+        issued = {'range_question':'gain J7.1', 'value':'2k7', 'sheet':'a'*64}
+        def submit(basis):
+            payload = dict(context=dict(track_effects=dict(question='return J9.2 415uohm/sq',basis=basis)))
+            return supervisor.snapshot_limit(json.dumps(payload).encode())
+        with self.assertRaises(ValueError):
+            submit(issued)
+        supervisor.reviewed_gain = issued
+        self.assertEqual(submit(issued),supervisor.snapshot_limit(b'{"context":{"track_effects":"explicit"}}'))
+        for wrong in (dict(value='3k3'),dict(range_question='gain J4.2'),dict(approve=True)):
+            with self.assertRaises(ValueError):
+                submit({**issued,**wrong})
+
     def setUp(self):
         tmp = tempfile.TemporaryDirectory()
         self.addCleanup(tmp.cleanup)

@@ -43,6 +43,60 @@ def track_question(text):
                 sheet_microohms=int(square), frequencies=samples, tolerances_ppm=rc.effective_ranges(r,c))
 
 
+def reviewed_gain(basis, pins):
+    """Reconstruct inputs, never a verdict or an approval, from a checked schematic revision."""
+    if (type(basis) is not dict or set(basis) != {'range_question','reference','value','sheet','project'}
+            or any(type(s) is not str for s in basis.values())):
+        raise ValueError('Review the gain requirements on the schematic again.')
+    for key, ext in (('sheet', '.kicad_sch'), ('project', '.kicad_pro')):
+        if (not re.fullmatch('[a-f0-9]{64}', basis[key])
+                or [v for k,v in pins.items() if k.endswith(ext)] != [basis[key]]):
+            raise ValueError('The schematic or project changed. Review the current gain limits again.')
+    request = rc.comparison_request(basis['range_question'])
+    if (not request or request['reference'] != basis['reference']
+            or not component_review._ohms(basis['value'])
+            or basis['value'] not in {v for v,_ in request['options']}
+            or not request['minimum'] or not request['maximum']):
+        raise ValueError('The fitted value or limits differ from the reviewed alternatives.')
+    return request
+
+
+def gain_context(basis, pins):
+    q = reviewed_gain(basis, pins)
+    ranges = q['tolerances_ppm']
+    label = (f"{basis['reference']} · {basis['value']} · {'.'.join(q['drive'])} → {'.'.join(q['output'])}\n"
+             f"Gain ≥ {rc._number(q['minimum'])} at {rc._number(q['minimum_hz'])} Hz · "
+             f"≤ {rc._number(q['maximum'])} at {rc._number(q['maximum_hz'])} Hz\n"
+             f"Source {rc._number(q['source'])} Ω · load {rc._number(q['load'])} Ω\n"
+             f"R ±{rc._number(Fraction(ranges.resistor_ppm,10000))}% · "
+             f"C ±{rc._number(Fraction(ranges.capacitor_ppm,10000))}% · return {'.'.join(q['common'])}")
+    return dict(basis=basis, label=label)
+
+
+def review_scenario(text, pins):
+    """Reuse all electrical inputs. The two missing physical inputs must be explicit."""
+    if type(text) is not dict:
+        return track_question(text)
+    if set(text) != {'basis', 'question'} or type(text['question']) is not str:
+        raise ValueError('Check the saved limits and the physical inputs separately.')
+    basis = text['basis']
+    q = reviewed_gain(basis, pins)
+    raw = text['question']
+    found = (len(raw.encode()) <= 128 and raw.isprintable() and re.fullmatch(
+        r'(?:(?:CAN YOU |COULD YOU )?(?:PLEASE )?(?:CHECK|COMPARE) (?:MY |THE |SCHEMATIC )?(?:GAIN )?LIMITS (?:WITH )?)?'
+        r'(?:USE )?RETURN (?:PAD )?([A-Z]{1,6}[0-9]{1,6})[.]([0-9]{1,6}|[A-Z]{1,2}[0-9]{1,4})'
+        r'(?:,| AND)? ([1-9][0-9]{0,5}) ?(?:U|Μ)OHM/SQ[.?]?', ' '.join(raw.upper().split())))
+    if not found:
+        raise ValueError('Give the output return pad and assumed sheet resistance, for example “Return J2.2, 480 uohm/sq”.')
+    ref, pin, resistance = found.groups()
+    if len({q['common'], q['drive'], q['output'], (ref,pin)}) != 4:
+        raise ValueError('Choose a distinct physical return pad at the load.')
+    hz = q['minimum_hz'], q['maximum_hz']
+    return {**{k:q[k] for k in ('drive','common','output','source','load','tolerances_ppm')},
+            'load_return': (ref,pin), 'sheet_microohms': int(resistance), 'frequencies': hz,
+            'reviewed': (q['reference'], basis['value'], q['minimum'], q['maximum'])}
+
+
 def _path(tree, start, finish):
     """Signed edge IDs for the one walk in an undirected forest."""
     previous = {start: None}
@@ -327,7 +381,7 @@ def _network(board, parts, footprints, edges, ports, *, path_points=None):
 
 def layout_samples(sheet, drawing, netlist, raw_erc, *, verified, drive, output, common,
                     load_return, source, load, frequencies, tolerances_ppm, sheet_microohms,
-                    assembly, current):
+                    assembly, current, reviewed=None):
     """Compare a saved layout with ideal wiring at one or two frequencies.
 
     The assembly, input hashes and freshness callback come from the trusted
@@ -349,6 +403,11 @@ def layout_samples(sheet, drawing, netlist, raw_erc, *, verified, drive, output,
                                                   ports, source, load, hz, tolerances_ppm)
     rc._validated_stamps(tuple(edges.values()), *nodes, hz)
     board, parts, placed, bom, changes, drc = rc._checked_assembly(sheet, drawing, netlist, raw_erc, **assembly)
+    if reviewed is not None:
+        ref, marking, minimum, maximum = reviewed
+        if (ref not in edges or edges[ref][2:4] != ('R', component_review._ohms(marking))
+                or parts[ref]['value'] != marking or len(frequencies) != 2):
+            raise ValueError('The reviewed resistor or samples changed. Check the current drawing first.')
     if any(drc[k] for k in ('violations', 'unconnected_items', 'schematic_parity')):
         raise ValueError('Resolve board findings, exclusions and open connections before calculating.')
     # The stock generator field describes footprint provenance. Count its
@@ -384,6 +443,11 @@ def layout_samples(sheet, drawing, netlist, raw_erc, *, verified, drive, output,
             [(a, b, kind, float(v)) for a, b, kind, v, _ in edges.values()], *nodes,
             float(source), float(load), float(frequency))
         samples[frequency] = dict(ideal=ideal, layout=layout, return_only=return_only)
+        if reviewed is not None:
+            # Re-evaluate the fitted circuit. Neither a previous nominal pass
+            # nor a rounded on-screen interval establishes a limit.
+            ideal_box = rc._enclosure(tuple(edges.values()), *nodes, source, load, frequency)[0]
+            samples[frequency]['ideal_box'] = ideal_box
     _fresh(current)
     return dict(samples=samples, near=near, segments=len(strips), nets=tuple(nodes),
                 path_pm=path, shared_pm=shared, common=common, load_return=load_return,
@@ -426,6 +490,15 @@ def review_card(result):
                 rows=lines, joined=False)
 
 
+def _limit_status(box, target, lower):
+    bound = target**2
+    if (box[0] >= bound if lower else box[1] <= bound):
+        return 'within'
+    if (box[1] < bound if lower else box[0] > bound):
+        return 'outside'
+    return 'unresolved'
+
+
 def present(result, scenario):
     """One comparison in the PCB pane. The location is the traced path, not a DRC violation."""
     rows = review_card(result)['rows']
@@ -435,11 +508,28 @@ def present(result, scenario):
              f"In use · R ±{rc._number(Fraction(ranges.resistor_ppm,10000))}% · "
              f"C ±{rc._number(Fraction(ranges.capacitor_ppm,10000))}%")
     summary = [f"Return shift · {'.'.join(result['load_return'])} vs {'.'.join(result['common'])}"]
+    reviewed = scenario.get('reviewed')
+    if reviewed:
+        ref, marking, minimum, maximum = reviewed
+        summary = [f'{ref} · {marking} · schematic → routed model']
+        rows.insert(0, 'Compared with the saved schematic limits. Within requires the entire calculated range. '
+                    'A range crossing a limit remains unresolved.')
     for hz, sample in result['samples'].items():
         actual = sample['layout']
+        if reviewed:
+            lower = hz == scenario['frequencies'][0]
+            target = minimum if lower else maximum
+            goal = f"{rc._number(hz)} Hz · gain {'≥' if lower else '≤'} {rc._number(target)}"
+            ideal = _limit_status(sample['ideal_box'], target, lower)
+            routed = _limit_status(actual.gain_squared, target, lower)
+            summary.append(f"{goal}\n{ideal} → {routed} · {rc._range_text(actual.gain_squared)}")
+            rows.append(f"{goal}. Ideal {rc._range_text(sample['ideal_box'])} ({ideal}). "
+                        f"Routed {rc._range_text(actual.gain_squared)} ({routed}).")
+            continue
         summary.append(f"{rc._number(hz)} Hz · {abs(actual.return_shift)*1e6:.5g} µV/V\n"
                        f"Gain {abs(sample['ideal']):.8g} → {abs(actual.output):.8g}")
-    summary.append(f"Nominal RC model · {result['sheet_microohms']} µΩ/square assumed. "
+    title = 'R and C ranges' if reviewed else 'Nominal RC model'
+    summary.append(f"{title} · {result['sheet_microohms']} µΩ/square assumed. "
                    "Open PCB and saved schematic. See findings for ranges and limitations.")
     summary.append(f"{len(result['disabled_drc'])} PCB and {len(result['disabled_erc'])} ERC checks disabled.")
     if result['near']:

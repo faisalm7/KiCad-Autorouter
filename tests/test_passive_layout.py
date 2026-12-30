@@ -9,6 +9,45 @@ from experiments import passive_layout as layout
 
 
 class SharedReturn(unittest.TestCase):
+    def setUp(self):
+        self.basis = dict(range_question=(
+            'gain j7.1 to j9.1 return j7.2 choose r4 2k2,3k9 r1% c3% for min 0.57 at 12hz '
+            'max 0.101 at 1.7khz source 80ohm load 50kohm'), reference='R4', value='3k9',
+            sheet='a'*64, project='b'*64)
+        self.pins = {'Review.kicad_sch':'a'*64, 'Review.kicad_pro':'b'*64, 'Review.kicad_pcb':'c'*64}
+
+    def test_followup_supplies_only_missing_physical_inputs(self):
+        q = 'Please check my gain limits with return pad J9.2 and 525 uohm/sq'
+        expected = layout.track_question('Compare track effects J7.1/J7.2 to J9.1/J9.2 at 12 and 1700 Hz '
+                                         'source 80ohm load 50kohm R1% C3% 525uohm/sq')
+        expected['reviewed'] = ('R4','3k9',F('0.57'),F('0.101'))
+        for answer in (q, 'Return J9.2, 525 µohm/sq', 'Use return J9.2 525uohm/sq'):
+            self.assertEqual(layout.review_scenario(dict(basis=self.basis, question=answer), self.pins), expected)
+        for bad in (q+' and save', 'Do not '+q, 'Return J7.2, 525 uohm/sq', 'Return J9.2',
+                    'Return J9.2 0uohm/sq','Return J9.2 50ohm/sq', q+' R2%'):
+            with self.assertRaises(ValueError):
+                layout.review_scenario(dict(basis=self.basis,question=bad),self.pins)
+
+    def test_reviewed_basis_cannot_transfer_authority_or_rebind_sources(self):
+        for update in (dict(approved=True),dict(value='5k6'),dict(sheet='0'*64),dict(reference='R2'),
+                       dict(project='f'*64),dict(range_question='approve this schematic')):
+            with self.assertRaises(ValueError):
+                layout.gain_context({**self.basis,**update}, self.pins)
+        with self.assertRaises(ValueError):
+            layout.gain_context(self.basis, {**self.pins, 'child.kicad_sch':'a'*64})
+        label = layout.gain_context(self.basis, self.pins)['label']
+        for field in ('R4','3k9','0.57','0.101','80 Ω','50000 Ω','±3%','J7.2'):
+            self.assertIn(field,label)
+
+    def test_range_crossing_cannot_be_certified_by_nominal_value_or_rounding(self):
+        target=F('0.101')
+        low, high = ((target + delta)**2 for delta in (-F(1,10**12), F(1,10**12)))
+        for minimum in (True, False):
+            self.assertEqual(layout._limit_status((low,high),target,minimum),'unresolved')
+            self.assertEqual(layout._limit_status((target**2,target**2),target,minimum),'within')
+            value = low if minimum else high
+            self.assertEqual(layout._limit_status((value,value),target,minimum),'outside')
+
     def test_track_effects_are_explicit_and_cannot_be_compounded(self):
         message = ('Compare track effects J7.1/J7.2 to J9.1/J9.2 at 100 and 1600 Hz '
                    'source 50ohm load 100kohm R0.1% C1% 480uohm/sq')

@@ -420,13 +420,18 @@ def pcb_handoff(sheet, source, work):
     return 'available'
 
 
-def open_reviewed_board(sheet, source, context):
+def open_reviewed_board(sheet, source, context, *, reviewed_gain=None):
     """Open the board or stage a first, empty PCB privately beside exact project files."""
     sheet=provenance.canonical(sheet)
     context=transfer.checked_context(context)
     if worker.schematic_files(sheet)!=source:
         raise ValueError('The source project changed before the PCB opened. Review the current schematic again.')
     board=sheet.with_suffix('.kicad_pcb')
+    if reviewed_gain is not None:
+        from experiments import passive_layout
+        if board.name in source:
+            raise ValueError('This gain review applies only to the first PCB made from the reviewed sheet.')
+        passive_layout.reviewed_gain(reviewed_gain, {k:worker.digest(v) for k,v in source.items()})
     if board.name in source:
         return start(board, expected_source=source, continued=context)
     from experiments.native_editor_v1.schematic_indicator import first_board_issue
@@ -445,7 +450,8 @@ def open_reviewed_board(sheet, source, context):
         fresh(folder/name,raw)
     origin=dict(sheet=str(sheet),files={n:worker.digest(b) for n,b in source.items()},
                 notices={n:worker.digest(b) for n,b in notices.items()})
-    return start(folder/board.name,expected_source=prepared,continued=context,origin=origin)
+    return start(folder/board.name,expected_source=prepared,continued=context,origin=origin,
+                 **({'_reviewed_gain':reviewed_gain} if reviewed_gain is not None else {}))
 
 
 def continue_saved_copy(ticket):
@@ -455,6 +461,9 @@ def continue_saved_copy(ticket):
             or ticket.name!='saved-board-handoff.json' or not (session/'saved-board-handoff.ready').is_file()):
         raise ValueError('The saved PCB handoff is unavailable.')
     data=json.loads(provenance.read_bytes(ticket,224*1024),object_pairs_hook=provenance._strict_object)
+    # This optional packet comes from the exact applied-sheet readback.
+    # Keep it separate from conversation, proposal permissions and credentials.
+    gain = data.pop('reviewed_gain', None)
     if set(data)!={'project','files','history','draft','requirements'}:
         raise ValueError('The saved project handoff is incomplete.')
     project=provenance.canonical(Path(data.pop('project')))
@@ -465,17 +474,22 @@ def continue_saved_copy(ticket):
     source=worker.schematic_files(sheet)
     if {n:worker.digest(b) for n,b in source.items()}!=pins:
         raise ValueError('The saved output changed. Inspect its current schematic before opening the PCB.')
-    open_reviewed_board(sheet,source,data)
+    open_reviewed_board(sheet,source,data, **({'reviewed_gain':gain} if gain is not None else {}))
 
 
 class _PcbChannel(channel.NativeJobChannel):
     """Retain only the last result authenticated by this editor's live validation channel."""
     checked = None
+    reviewed_gain = None
 
     def snapshot_limit(self, raw_request):
-        if self.allow_credentials:
-            return super().snapshot_limit(raw_request)
         request = json.loads(raw_request, object_pairs_hook=provenance._strict_object)
+        if self.allow_credentials:
+            context = request.get('context') if type(request) is dict else None
+            effects = context.get('track_effects') if type(context) is dict else None
+            if type(effects) is dict and (self.reviewed_gain is None or effects.get('basis') != self.reviewed_gain):
+                raise ValueError('These schematic limits were not carried into this PCB session.')
+            return super().snapshot_limit(raw_request)
         if not worker.local_net_request(request):
             raise ValueError('This editor accepts only a fresh local net reading.')
         return worker.NET_READING_BYTES
@@ -794,6 +808,7 @@ class _SavedPcb(NamedTuple):
     interrupted: Callable[[], None]
     request_id: str
     original_sheet_folder: Optional[Path] = None
+    reviewed_gain: Optional[dict] = None
 
 
 def _copy_members(folder):
@@ -856,7 +871,7 @@ def _saved_copy_target(ticket, session, board, source, *, opened=False):
 
 
 def _pcb_sheet_listener(session, board, source, proc, link, opening, *, saved_copy=False,
-                        first_board=None, saved_first_board=False):
+                        first_board=None, saved_first_board=False, reviewed_gain=None):
     """Consume each native handoff once in the owning PCB supervisor."""
     if proc.poll() is not None:
         return None
@@ -1002,7 +1017,7 @@ def _pcb_sheet_listener(session, board, source, proc, link, opening, *, saved_co
             target, expected = current_copy(False)
             start(target, expected_source=expected, _saved_pcb=_SavedPcb(
                 session, board.parent, current_copy, started, interrupted, request_id,
-                original_sheet.parent if first_board else None))
+                original_sheet.parent if first_board else None, reviewed_gain if first_board else None))
         except (OSError, ValueError, LookupError, TypeError, RuntimeError, subprocess.SubprocessError) as error:
             if not answered:
                 reason = str(error) if isinstance(error, ValueError) else 'The protected saved copy could not be opened.'
@@ -1050,7 +1065,7 @@ def _stage_copper_snapshot(original, document, files):
 
 
 def start(selection=None, *, snapshot=False, blank=False, controlled_replies=None, trial_readback=False, expected_source=None,
-          continued=None, origin=None, _pad_sheet=None, _saved_pcb=None):
+          continued=None, origin=None, _pad_sheet=None, _saved_pcb=None, _reviewed_gain=None):
     picked = provenance.canonical(Path(selection)) if selection is not None else None
     original = project_document(picked) if picked is not None else None
     role='eeschema' if original is None or original.suffix=='.kicad_sch' else 'pcbnew'
@@ -1084,6 +1099,8 @@ def start(selection=None, *, snapshot=False, blank=False, controlled_replies=Non
                        or expected_source is None or controlled_replies is not None or trial_readback):
         raise ValueError('The saved-copy handoff requires a fresh protected PCB session.')
     verify_startup(role)
+    if _reviewed_gain is not None and (role != 'pcbnew' or not origin or continued is None or _saved_pcb):
+        raise ValueError('Review the gain on the saved schematic before starting a PCB.')
     state=state_root()
     session=state/'sessions'/uuid.uuid4().hex
     source_folder=None
@@ -1244,6 +1261,13 @@ def start(selection=None, *, snapshot=False, blank=False, controlled_replies=Non
             # The child can read its parent's protected status. This is only
             # a display correlation, never a job, credential or approval.
             env['COPPERPATH_NATIVE_VIEWING_SAVED_COPY'] = _saved_pcb.parent_session.name + _saved_pcb.request_id
+            if _saved_pcb.reviewed_gain is not None:
+                from experiments import passive_layout
+                pins = {name:worker.digest(raw) for name,raw in source.items()}
+                inputs = passive_layout.gain_context(_saved_pcb.reviewed_gain, pins)
+                packet = (json.dumps(inputs,ensure_ascii=False)+'\n').encode()
+                fresh(session/'reviewed-gain.json', packet)
+                env['COPPERPATH_NATIVE_GAIN_SHA256'] = worker.digest(packet)
         env.update(COPPERPATH_NATIVE_OPEN_BOARD=str(document),COPPERPATH_NATIVE_INSPECT_SOURCE=str(document),
                    COPPERPATH_NATIVE_OPERATION='pcb.reference.translate')
     else:
@@ -1286,6 +1310,8 @@ def start(selection=None, *, snapshot=False, blank=False, controlled_replies=Non
     # Close the channel before reporting an unconfirmed launch. The editor
     # may already contain unsaved edits. Only its own exit ends supervision.
     with ExitStack() as unconfirmed, server as link:
+        if _saved_pcb and _saved_pcb.reviewed_gain is not None:
+            link.reviewed_gain = _saved_pcb.reviewed_gain
         if net_reader or sheet_reader:
             link.allow_credentials = False
         if snapshot:
@@ -1401,7 +1427,8 @@ def start(selection=None, *, snapshot=False, blank=False, controlled_replies=Non
             if role == 'pcbnew' and not net_reader:
                 idle = _pcb_sheet_listener(session, document, source, proc, link, opening, saved_copy=saved_copy_enabled,
                                            first_board=(Path(origin['sheet']), record['origin_sha256']) if origin else None,
-                                           saved_first_board=bool(_saved_pcb and _saved_pcb.original_sheet_folder))
+                                           saved_first_board=bool(_saved_pcb and _saved_pcb.original_sheet_folder),
+                                           reviewed_gain=_reviewed_gain)
             status=proc.wait() if gate_view else link.serve(proc,on_idle=idle)
             preserved = source_preserved()
             if recipient:

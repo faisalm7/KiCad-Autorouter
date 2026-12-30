@@ -101,6 +101,12 @@ int main()
     assert( revise( response, "Set the minimum gain to 0.75" ).empty() );
     assert( TrackEffectQuestion( "Compare track effects J4.1/J4.2 to J3.1/J3.2" ) );
     assert( !TrackEffectQuestion( "Do not compare track effects" ) );
+    assert( GainCheck( "Do the tracks meet my gain limits?", true ) == GAIN_CHECK::ASK );
+    assert( GainCheck( "Please check my limits", false ) == GAIN_CHECK::ASK );
+    assert( GainCheck( "Check gain limits with return P3.2 and 515 uohm/sq", true ) == GAIN_CHECK::INPUTS );
+    assert( GainCheck( "Return pad J3.2, 471 uohm/sq", true ) == GAIN_CHECK::INPUTS );
+    assert( GainCheck( "Return J3.2, 471 uohm/sq", false ) == GAIN_CHECK::OTHER );
+    assert( GainCheck( "Don't check my limits", true ) == GAIN_CHECK::OTHER );
     assert( revise( goals, "What if C1 were 22 nF?" ).empty() );
     assert( revise( response, revision )
             == "gain from j7.1 to j8.1 return j7.2 at 1500 hz source 220 ohms load 4700 ohms" );

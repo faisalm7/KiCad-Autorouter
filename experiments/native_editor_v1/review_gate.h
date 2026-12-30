@@ -765,6 +765,34 @@ inline bool TrackEffectQuestion( const std::string& request )
     return words == "compare track effects" || words.starts_with( "compare track effects " );
 }
 
+// A read-only continuation needs both of these facts from the operator.
+// An unmatched or compound answer still goes through the strict engineering parser.
+enum class GAIN_CHECK { OTHER, ASK, INPUTS };
+
+inline GAIN_CHECK GainCheck( const std::string& request, bool haveBasis )
+{
+    if( request.size() > 128 ) return GAIN_CHECK::OTHER;
+    const auto words = LocalRequestPhrase( request );
+    if( words == "do the tracks meet my gain limits" || words == "does the layout meet my limits"
+        || words == "check the routed gain" || words == "compare with schematic limits" )
+        return GAIN_CHECK::ASK;
+    for( const auto prefix : { "check ", "compare " } )
+    {
+        if( !words.starts_with( prefix ) ) continue;
+        const auto rest = words.substr( std::string_view( prefix ).size() );
+        for( const auto noun : { "limits", "my limits", "the limits", "gain limits", "my gain limits",
+                                  "the gain limits", "schematic limits", "schematic gain limits" } )
+        {
+            if( rest == noun ) return GAIN_CHECK::ASK;
+            if( rest.starts_with( std::string( noun ) + " " ) ) return GAIN_CHECK::INPUTS;
+        }
+    }
+    if( haveBasis && ( words.starts_with( "return " ) || words.starts_with( "use return " ) )
+        && words.find( '.' ) != std::string::npos )
+        return GAIN_CHECK::INPUTS;
+    return GAIN_CHECK::OTHER;
+}
+
 inline bool IsSheetCheck( const std::string& request )
 {
     if( request.size() > 128 ) return false;

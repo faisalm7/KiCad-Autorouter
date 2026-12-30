@@ -2342,8 +2342,32 @@ public:
         m_openingCopy.reset();
         m_enabled = now < m_savedCopyDeadline && ready.value_or( false );
         if( m_enabled )
+        {
+            wxString pin;
+            if( wxGetEnv( wxS( "COPPERPATH_NATIVE_GAIN_SHA256" ), &pin ) )
+            {
+                try
+                {
+                    const auto bytes = ReadResult( m_session + wxS( "/reviewed-gain.json" ), 4096 );
+                    if( !DigestMatches( bytes, pin.ToStdString() ) ) throw std::runtime_error( "changed review" );
+                    const auto data = nlohmann::json::parse( bytes );
+                    const auto label = wxString::FromUTF8( data.at( "label" ).get<std::string>() );
+                    if( data.size() != 2 || !data.at( "basis" ).is_object() || label.size() > 256 )
+                        throw std::runtime_error( "incomplete review" );
+                    m_gainBasis = data.at( "basis" );
+                    m_openingGuidance = wxS( "\n\nFrom the reviewed schematic\n" ) + label
+                        + wxS( "\n\nTo compare with this layout, give the load return pad and assumed sheet resistance. "
+                               "Example only: “Return J2.2, 480 uohm/sq”.\n\nChoose Outputs… to check the manufacturing files." );
+                }
+                catch( const std::exception& )
+                {
+                    m_gainBasis.reset();
+                    m_openingGuidance = wxS( "The schematic limits could not be restored. Review them again on the schematic." );
+                }
+            }
             m_thread->SetIntroduction( wxS( "Continue in your saved copy" ),
                     wxS( "This PCB has its own Undo history. " ) + m_openingGuidance );
+        }
         else
             m_thread->SetIntroduction( wxS( "This copy couldn’t be verified" ),
                     wxS( "Copperpath checks are off in this window. Save any changes separately before closing it. "
@@ -3028,7 +3052,12 @@ private:
             if( m_trackEffectTurn && m_trackEffectTurn == m_turn && aState.revision.request == PCB_FABRICATION )
             {
                 auto request = nlohmann::json::parse( aState.structuredRequest );
-                request.at( "context" )["track_effects"] = m_displayRequest.ToStdString( wxConvUTF8 );
+                const auto question = m_displayRequest.ToStdString( wxConvUTF8 );
+                auto& effects = request.at( "context" )["track_effects"];
+                if( GainCheck( question, m_gainBasis.has_value() ) == GAIN_CHECK::INPUTS && m_gainBasis )
+                    effects = { { "basis", *m_gainBasis }, { "question", question } };
+                else
+                    effects = question;
                 return request.dump();
             }
             if( IsFootprintTransferRequest( aState.revision.request ) )
@@ -3243,6 +3272,15 @@ private:
                     || !DigestMatches( ReadResult( wxString::FromUTF8( member.string() ), 512 * 1024 ), expected ) )
                     throw CAPTURE_REFUSAL( "A saved design file differs from the verified output. Save a fresh project copy." );
                 files[name] = expected;
+            }
+            if( m_beforeApply->appliedRange && m_beforeApply->CanCopySheet( m_afterApply ) )
+            {
+                const auto& range = *m_beforeApply->appliedRange;
+                context["reviewed_gain"] = {
+                    { "range_question", range.rangeQuestion }, { "reference", range.reference },
+                    { "value", range.proposed }, { "sheet", range.candidateHash },
+                    { "project", files.at( m_savedProject.filename().string() ) }
+                };
             }
             context["project"] = m_savedProject.string();
             context["files"] = std::move( files );
@@ -3957,12 +3995,28 @@ private:
             return;
         }
         const auto request = text.ToStdString( wxConvUTF8 );
-        if( !IsSchematic() && TrackEffectQuestion( request ) )
+        const auto gain = GainCheck( request, m_gainBasis.has_value() );
+        if( !IsSchematic() && ( TrackEffectQuestion( request ) || gain != GAIN_CHECK::OTHER ) )
         {
             if( !m_routeApply || m_projectFootprints || m_netReader )
                 ShowEntryNotice( wxS( "Open a complete saved PCB project in Copperpath to compare the tracks." ) );
             else if( m_planVisible )
                 ShowEntryNotice( wxS( "Finish or dismiss this review first." ) );
+            else if( gain != GAIN_CHECK::OTHER && !m_gainBasis )
+                ShowEntryNotice( wxS( "No linked gain limits in this session. Open the PCB copy from the reviewed schematic, "
+                                      "or send “Compare track effects” for the full inputs." ) );
+            else if( gain == GAIN_CHECK::ASK )
+            {
+                m_request->ChangeValue( {} );
+                m_notice->Hide();
+                m_turn = m_thread->Append( text, m_context );
+                m_thread->Reply( m_turn, wxS( "Two inputs for the routed model" ),
+                        wxS( "Which pad is the return at the load, and what sheet resistance should I use? "
+                             "Example only: “Return J2.2, 480 uohm/sq”. I’ll reuse the signal pins, source, load, "
+                             "tolerances and limits from the reviewed schematic." ) );
+                m_request->SetFocus();
+                UpdateComposer();
+            }
             else if( LocalRequestPhrase( request ) == "compare track effects" || request.size() > 128 )
                 ShowEntryNotice( wxS( "Include signal/return pins, source and load, effective tolerances and sheet resistance. "
                                       "Example only: Compare track effects J1.1/J1.2 to J2.1/J2.2 at 100 and 1600 Hz "
@@ -7457,6 +7511,7 @@ private:
     CONVERSATION_VIEW::ID m_padHandoffTurn = 0;
     std::optional<std::string> m_openingCopy;
     wxString m_openingGuidance;
+    std::optional<nlohmann::json> m_gainBasis;
     std::chrono::steady_clock::time_point m_savedCopyDeadline{}, m_nextSavedCopyCheck{};
     std::chrono::steady_clock::time_point m_padHandoffDeadline{};
     CONVERSATION_VIEW::ID m_refusalTurn = 0;
