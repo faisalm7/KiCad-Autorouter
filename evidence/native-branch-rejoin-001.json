@@ -1,0 +1,202 @@
+{
+  "checks": {
+    "applied": true,
+    "approved": "281fbd65cde9c159d43feec2932ee0b3e37a6a545a6e0d815b84b1d5ce961d04",
+    "contacts": 19,
+    "drc": {
+      "disabled": [
+        {
+          "description": "Track endpoint not centered on via",
+          "key": "track_not_centered_on_via"
+        },
+        {
+          "description": "Tuning profile track geometries",
+          "key": "tuning_profile_track_geometries"
+        }
+      ],
+      "opens": 0,
+      "parity": 0,
+      "violations": 0,
+      "warnings": 0
+    },
+    "erc": {
+      "error": 0,
+      "exclusion": 0,
+      "warning": 0
+    },
+    "erc_disabled": 4,
+    "native": {
+      "native/source/drc.json": "fe819301b93e2e1f0c32e5836507c1a8de3d7c2047e036d7c434299c7c869240",
+      "schematic/source-erc.json": "d8bf1597157647f198a2fa3a129db70aa00c953b1b3e2f05eabe328ab736c338",
+      "schematic/source-netlist.net": "5f57dcc48ef26ce3e911aa0517db4159513550bb6ba956f3561392cadb0b0dd1"
+    },
+    "prior": true,
+    "separate_saved": {
+      "RailStudy.kicad_pcb": "79ad633630720bc99068d232e6aa52a33b00ea13e540cb1b2525c24cdbdee664",
+      "RailStudy.kicad_pro": "e48ef920854675ffdd57f5c361272921f0ec7111458c1f8b55b2e7aeb58fbcc6",
+      "RailStudy.kicad_sch": "a944333fd6a489e2cd520185fee894ac514ab60cb473b4db07444ce51c9cddc8"
+    },
+    "source": {
+      "RailStudy.kicad_pcb": "b7b1605cff17dcc7452dc2d471a4f34293aaf2f7c5a7881911b318821c4ac43f",
+      "RailStudy.kicad_pro": "e48ef920854675ffdd57f5c361272921f0ec7111458c1f8b55b2e7aeb58fbcc6",
+      "RailStudy.kicad_sch": "a944333fd6a489e2cd520185fee894ac514ab60cb473b4db07444ce51c9cddc8"
+    },
+    "source_preserved": true,
+    "undo_redo": true
+  },
+  "compare": {
+    "before_after_segments": [
+      65,
+      59
+    ],
+    "changes": [
+      {
+        "after_mm": 43.2156958851545,
+        "before_mm": 58.00247258045114,
+        "pads": [
+          "C1.2",
+          "C2.2"
+        ]
+      },
+      {
+        "after_mm": 33.152056274847716,
+        "before_mm": 47.938832970144354,
+        "pads": [
+          "C1.2",
+          "J2.2"
+        ]
+      },
+      {
+        "after_mm": 12.692792206135785,
+        "before_mm": 27.479568901432422,
+        "pads": [
+          "C1.2",
+          "R9.2"
+        ]
+      },
+      {
+        "after_mm": 48.28433549546129,
+        "before_mm": 63.07111219075793,
+        "pads": [
+          "C2.2",
+          "J1.2"
+        ]
+      },
+      {
+        "after_mm": 39.63319588515451,
+        "before_mm": 64.05850071787499,
+        "pads": [
+          "C2.2",
+          "U7.2"
+        ]
+      },
+      {
+        "after_mm": 38.220695885154505,
+        "before_mm": 53.00747258045114,
+        "pads": [
+          "J1.2",
+          "J2.2"
+        ]
+      },
+      {
+        "after_mm": 17.761431816442574,
+        "before_mm": 32.54820851173921,
+        "pads": [
+          "J1.2",
+          "R9.2"
+        ]
+      },
+      {
+        "after_mm": 29.569556274847713,
+        "before_mm": 53.994861107568205,
+        "pads": [
+          "J2.2",
+          "U7.2"
+        ]
+      },
+      {
+        "after_mm": 9.110292206135785,
+        "before_mm": 33.53559703885628,
+        "pads": [
+          "R9.2",
+          "U7.2"
+        ]
+      }
+    ],
+    "held": "R8.2 to R9.1 remains 13.681 mm for a 4 mm span.",
+    "lengths_after_mm": {
+      "/INPUT": 14.08633297014435,
+      "/OUTPUT": 20.146859216769116,
+      "/RETURN": 49.52109956417322,
+      "Net-(U7-FB)": 20.405213065645423,
+      "Net-(U7-SW)": 7.103033008588991
+    },
+    "longer": 0,
+    "optional_paths": [
+      12,
+      3
+    ],
+    "original_gerber": "6c7fa8753a167a77476ee24cef155e5d6190c0c1341748aa6196878b727166c3",
+    "pad_pairs": 31,
+    "physical_readback": "All same-net path lengths from prior plotted F.Cu Gerber and new saved PCB using explicit undirected segment endpoints independently of the solver. Every placed pad and all other board items checked.",
+    "search_paths": [
+      121,
+      112
+    ],
+    "total_mm": [
+      130.868578575,
+      111.262537813
+    ],
+    "unchanged": 22,
+    "visits": [
+      59318,
+      59108
+    ]
+  },
+  "edition": "709c27f1344e96978e90ccba0b559a616c786e66e06f135f02a9501f19a369e3",
+  "interaction": {
+    "controls": [
+      "View \u2192 Zoom to All Objects",
+      "Auto-route\u2026",
+      "OK",
+      "Apply copper",
+      "Edit \u2192 Undo Copperpath Auto-route",
+      "Edit \u2192 Redo Copperpath Auto-route",
+      "Save project copy\u2026",
+      "Save",
+      "Done",
+      "Verify after Undo or Redo",
+      "Discard Changes"
+    ],
+    "friction": "The long preview paragraph makes the path and decision hard to scan.",
+    "hosted_requests": 0,
+    "intent": "Operator automation in the installed editor. Software test only. Timing in seconds includes driver and review pauses. Two modal controls opened despite an accessibility event error. No duplicate job. After saving and independently confirming identity the redundant test buffer was closed.",
+    "manual_design_corrections": 0,
+    "times": {
+      "apply": 0.137,
+      "independent_checks_s": 5.441,
+      "launch_to_close_s": 101.243,
+      "launch_to_saved_copy_s": 60.535,
+      "preview_s": [
+        8.785,
+        13.268
+      ],
+      "redo": 0.527,
+      "save_s": 3.684,
+      "undo": 0.632
+    },
+    "usd": 0
+  },
+  "limits": "Earlier artwork describes the earlier 65-segment project only. No product safety, transient behavior, thermal, manufacturing or efficiency inference. No claim about a larger population.",
+  "mechanism": "A new bend can rejoin its own final approach to the pad. Try only in the existing optional search. Preserve rules, clearance, all placed items and every other route. Require no longer pad path and at least 10% shorter net. No use on retained same-net copper.",
+  "only_change": [
+    "experiments/native_editor_v1/pcb_multi_route.py"
+  ],
+  "resource": {
+    "before_install_free_bytes": 25355776000,
+    "available_ram_before_install": 5033558016,
+    "now_free_bytes": 25278390272
+  },
+  "scope": "RailStudy, owned development case from native-flagged-layout-001. Same placed source as native-pad-route-comparison-001, fixed mechanics and placement, 14 gaps, 5 nets. No existing routes in this exercise. Native single-face engine. No new board, benchmark, Freerouting comparison or inference.",
+  "source": "f6fbb70b26846ff926fe808de079bd674959f466"
+}

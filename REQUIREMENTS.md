@@ -1,5 +1,7 @@
 # Requirements and release gates
 
+**Shorten a new branch with the same effort limit** · [Installed evidence](evidence/native-branch-rejoin-001.json) covers the single-face, new-tree case with a shared terminal. Fixed placement, no new holes, unchanged rules, no longer terminal path, intact earlier outputs. One exposed case says nothing about population success or electrical performance.
+
 **Spacing and track review** · [Installed evidence](evidence/native-pad-route-comparison-001.json) covers exact spacing decisions plus independently measured single-surface paths. Never turn a pad limit into a routing constraint. Do not infer timing, conductivity through pours or legal direct connections.
 
 **Review first-layout mechanics in conversation** · [Installed](evidence/native-first-board-brief-001.json) with both editors and a fresh handoff. Bind board bounds, clearance, pad coordinates and orientation to the exact first-layout pad list. Resolve the movement region and pair distances in the same form. Keep unassigned parts explicit. No model or edit permission comes from interpreting the message.

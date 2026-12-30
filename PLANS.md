@@ -1,8 +1,10 @@
 # Current product plan
 
-**Current work** · Test whether a local change to one newly drawn branch can remove a large detour when a full direct route is blocked. Keep the same search budget, no longer path for any pair, protected copper, placements, layers, native checks and incumbent fallback. One measured comparison on the studied case plus a separate control. Adopt only on an actual improvement.
+**Current work** · Make routing decisions legible beside the board. Show scope, remaining work, validation limits and the largest detour in a compact review. Fix clipped placement choices in the same change. Verify normal native controls and a narrow editor view.
 
-**Following** · Improve the native placement review where long orientation choices clipped. Keep the board and conversation visible. Extend the shared revision and handoff tools to an unfamiliar design. Preserve the provider-independent model boundary and zero new hosted spending.
+**Following** · Carry verified requirements and results through the shared editor workflow, then test transfer on an unfamiliar design. Keep hosted permissions separate from tool approval and no new hosted spending.
+
+**Completed** · [Branch rejoin](evidence/native-branch-rejoin-001.json) closed the same 14 gaps with 19.606 mm less proposed copper. Nine of 31 pair paths improved. The stage took longer. Undo, Redo and independent saved checks passed. Preserve the earlier artwork separately.
 
 **Completed** · [Spacing and paths](evidence/native-pad-route-comparison-001.json) in the installed conversation and preview. The comparison uses the exact approved artwork and discloses geometric limits.
 

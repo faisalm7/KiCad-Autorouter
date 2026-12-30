@@ -1,5 +1,7 @@
 # Current state
 
+**Shorter checked route** · [Installed comparison](evidence/native-branch-rejoin-001.json). On the same placed RailStudy exercise, 14 gaps closed with 59 front tracks instead of 65. Nine paths became shorter and 22 stayed equal. Apply, native Undo, Redo, separate save and independent KiCad readback passed. Preview increased from 8.785 to 13.268 seconds. Earlier manufacturing files still represent the 65-segment revision.
+
 **Pad spacing and drawn paths** · [Installed comparison](evidence/native-pad-route-comparison-001.json). The PCB pane distinguished 4.000 mm between pads from 13.681 mm along the routed trace. All 14 joins were checked against the earlier plot. The fresh preview preserved the same 65 segments. Discard left the input untouched.
 
 **First layout in the native pane** · [Installed walkthrough](evidence/native-first-board-brief-001.json). Enter a complete placement request, check the editable fields, choose remaining rotations and preview. The 276-character local request reproduced all earlier constraints and eight poses. Missing pad and anchor conflict messages, Discard and cancellation recovery passed. The earlier applied board and its outputs stand separately.

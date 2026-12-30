@@ -1,5 +1,7 @@
 # Copperpath from design brief to delivery
 
+**Review routing alternatives** · Auto-route can shorten a proposed branch by rejoining its original approach to a pad. It keeps the same search limits and checks every pad path on that tree before proposing the change. [See the measured result](../evidence/native-branch-rejoin-001.json). Check the remaining detours and electrical behavior before approving.
+
 **Compare spacing and routing** · Clear the selection on an open board and ask “Is R8.2 within 4 mm of R9.1?” using your own pads and limit. Copperpath checks centre spacing and shows the track distance when it can follow an explicit path on one surface. **Show findings** in Auto-route compares the measurable joins in the preview. A straight line may cross obstacles. [See the example](../evidence/native-pad-route-comparison-001.json).
 
 **Start a layout from a message** · In PCB Editor after **Start PCB**, enter your own measurements in this format. The numbers here are an exercise.
