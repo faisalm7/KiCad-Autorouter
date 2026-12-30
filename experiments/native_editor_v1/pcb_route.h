@@ -2233,6 +2233,27 @@ inline bool VerifyRouteContacts( const CHECKED_PCB& checked, const ROUTE& route,
     // Only small multi-pad tasks need this extra readback of KiCad's actual airwire anchors.
     auto before = ReadBoard( checked.before );
     auto after = ReadBoard( checked.after );
+    if( checked.accent )
+    {
+        const auto& path = *checked.accent;
+        std::array<std::array<int, 2>, 2> ends{};
+        std::array<bool, 2> found{};
+        for( const PAD* pad : before->GetPads() )
+        {
+            const auto id = pad->m_Uuid.AsStdString();
+            for( size_t i = 0; i < ends.size(); ++i )
+            {
+                if( path.pads[i] != id ) continue;
+                if( found[i] || !pad->IsOnLayer( F_Cu ) || pad->GetNetname().ToStdString( wxConvUTF8 ) != path.net )
+                    return false;
+                found[i] = true;
+                const auto pos = pad->GetPosition();
+                ends[i] = { pos.x, pos.y };
+            }
+        }
+        if( !found[0] || !found[1] || !path.Connects( route, ends[0], ends[1] ) )
+            return false;
+    }
     if( checked.retainedContacts )
     {
         const auto request = nlohmann::json::parse( checked.request );
@@ -2300,8 +2321,12 @@ inline std::shared_ptr<KIGFX::VIEW_OVERLAY> DrawPcbRoute( KIGFX::VIEW& view, con
     for( const auto& segment : route.segments )
     {
         if( !route.Shows( segment ) ) continue;
-        overlay->SetStrokeColor( segment.layer == "F.Cu" ? KIGFX::COLOR4D( 1.0, 0.66, 0.18, 1.0 )
-                                                          : KIGFX::COLOR4D( 0.20, 0.84, 1.0, 1.0 ) );
+        const auto* focus = contactCheck && contactCheck->accent ? &contactCheck->accent->segments : nullptr;
+        if( focus && std::find( focus->begin(), focus->end(), segment.uuid ) != focus->end() )
+            overlay->SetStrokeColor( KIGFX::COLOR4D( 0.82, 0.59, 1.0, 1.0 ) );
+        else
+            overlay->SetStrokeColor( segment.layer == "F.Cu" ? KIGFX::COLOR4D( 1.0, 0.66, 0.18, 1.0 )
+                                                              : KIGFX::COLOR4D( 0.20, 0.84, 1.0, 1.0 ) );
         overlay->Segment( VECTOR2D( segment.start[0], segment.start[1] ),
                           VECTOR2D( segment.end[0], segment.end[1] ), segment.width );
     }

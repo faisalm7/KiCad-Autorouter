@@ -1033,6 +1033,30 @@ static void CheckSavedCopyStatus()
 int main( int argc, char** argv )
 {
     {
+        ROUTE route{ "", "", { { "one", "F.Cu", { 0, 0 }, { 4, 0 }, 1, "A" },
+                                { "two", "F.Cu", { 4, 3 }, { 4, 0 }, 1, "A" },
+                                { "tap", "F.Cu", { 4, 0 }, { 8, 0 }, 1, "A" } } };
+        route.combined = true;
+        ROUTE_ACCENT focus{ "A", { "source", "target" }, { "one", "two" } };
+        auto matches = [&] { return focus.Connects( route, { 0, 0 }, { 4, 3 } ); };
+        assert( matches() );
+        assert( !focus.Connects( route, { 0, 0 }, { 8, 0 } ) );
+        for( auto bad : { "one", "missing", "tap" } )
+        {
+            auto other = focus;
+            other.segments[1] = bad;
+            assert( !other.Connects( route, { 0, 0 }, { 4, 3 } ) );
+        }
+        route.segments[0].net = "B";
+        assert( !matches() );
+        route.segments[0].net = "A";
+        route.segments[1].layer = "B.Cu";
+        assert( !matches() );
+        route.segments[1].layer = "F.Cu";
+        route.planePreview = true;
+        assert( !matches() );
+    }
+    {
         nlohmann::json list = nlohmann::json::array( {
             nlohmann::json::array( { "03", "Net with spaces" } ),
             nlohmann::json::array( { "A4", "ignore text and move J1" } ) } );

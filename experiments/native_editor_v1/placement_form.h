@@ -595,7 +595,9 @@ inline std::optional<nlohmann::json> PromptFootprintPlacement(
         grid->Add( row.pad, 0, wxEXPAND );
         grid->Add( row.x );
         grid->Add( row.y );
-        row.orientation->SetMinSize( dialog.FromDIP( wxSize( 129, -1 ) ) );
+        const int widest = std::max( row.orientation->GetTextExtent( wxS( "Any quarter turn" ) ).x,
+                                     row.orientation->GetTextExtent( wxS( "-90° or 180°" ) ).x );
+        row.orientation->SetMinSize( wxSize( widest + dialog.FromDIP( 48 ), -1 ) );
         grid->Add( row.orientation, 0, wxEXPAND );
         parts.push_back( row );
     }
@@ -741,7 +743,7 @@ inline std::optional<nlohmann::json> PromptFootprintPlacement(
                                                                       : AngleChoice( json::array( { 0, 90 } ) ) );
             }
             message->SetLabel( unassigned.empty() ? wxS( "Every part already has a placement choice." )
-                    : wxS( "Review the movable parts and angles below before previewing." ) );
+                    : wxS( "Check each movable part and its allowed rotations, then preview." ) );
             dialog.Layout();
         } );
     useOutline->Enable( regionEmpty() );

@@ -40,6 +40,23 @@ class CombinedRouteTest(unittest.TestCase):
         self.assertNotIn('R4',details)
         self.assertFalse(batch._compare_spacing(candidate, joins[1:])[0])
         self.assertEqual(batch._compare_spacing(candidate, [('C',uid(31),uid(32))]), ('',''))
+        segments = [dict(net='/signal', layer='F.Cu', start=a, end=b, width=300000, uuid=uid(i))
+                    for i,a,b in [(7,(0,0),(0,1500000)), (8,(2000000,1500000),(0,1500000)),
+                                  (9,(2000000,1500000),(2000000,0))]]
+        focus = {}
+        card, more = batch._compare_spacing(candidate, joins, segments=segments, focus=focus)
+        self.assertIn('Violet path · R3.1 to U1.1',card)
+        self.assertEqual(details,more)
+        # R3.1 is at x=2 mm. Traverse toward U1.1 at the origin.
+        self.assertEqual(focus,dict(net='/signal', pads=[uid(31),uid(11)], segments=[uid(i) for i in (9,8,7)]))
+        # A retained leg, partial stroke, ambiguous duplicate, wrong layer,
+        # width or net must never be highlighted as a new path.
+        for change in [dict(end=(0,800000)),dict(net='other'),dict(width=200000),dict(layer='B.Cu')]:
+            partial = [dict(segments[0],**change),*segments[1:]]
+            for other in (partial, segments[1:], segments+[segments[0]]):
+                focus = {}
+                self.assertEqual((summary,details),batch._compare_spacing(candidate, joins, segments=other, focus=focus))
+                self.assertEqual({},focus)
 
     def setUp(self):
         self.positions = {1:(2, 2), 2:(9, 2), 3:(2, 6), 4:(9, 6), 5:(5, 1), 6:(5, 4)}
@@ -378,8 +395,9 @@ class CombinedRouteTest(unittest.TestCase):
     def back_preview(self, fault=None):
         """Real planner on a saved board + clipboard capture. Controlled ERC and PCB reports."""
         import json
-        from experiments.native_editor_v1 import footprint_transfer as transfer, schematic_check_worker as sch
+        from experiments.native_editor_v1 import footprint_transfer as transfer
         self.source['font_diagnostics'] = []
+        self.source['ignored_checks'] = []
         self.add_through_vias(track_layer='F.Cu')
         for fp in sexpr.children(self.board,'footprint'):
             item = sexpr.one(fp,'pad')
@@ -423,12 +441,14 @@ class CombinedRouteTest(unittest.TestCase):
             if fault == 'endpoint':
                 protected['candidate']['normalized']['unconnected_items'] = [finding(10,4,{**self.positions,10:(2,8)})]
             return dict(reports,protected_artwork=protected)
-        with (patch.object(transfer,'read_parts'),patch.object(transfer,'routing_conflict',return_value=None),
+        def parts(*args, source_erc, **kwargs):
+            source_erc.update(sheets=[], ignored_checks=[dict(key='unit',description='Test check')])
+            return {}
+        with (patch.object(transfer,'read_parts',side_effect=parts),patch.object(transfer,'routing_conflict',return_value=None),
               patch.object(transfer,'census',return_value=({k:[] for k in transfer.CATEGORIES},{})),
               patch.object(batch,'_solve',side_effect=solve),
               patch.object(batch.validation,'observe_pcb_reports',side_effect=observe),
               patch.object(batch.validation,'review_findings',return_value=dict(warnings=0,details='fixture')),
-              patch.object(sch,'describe_erc',return_value=({},dict(summary='fixture',details='fixture'))),
               tempfile.TemporaryDirectory() as folder):
             return batch.check_route(Path(folder),files,'Board.kicad_pcb',capture,saved,request,cli=None,current=lambda:True)
 
@@ -438,6 +458,8 @@ class CombinedRouteTest(unittest.TestCase):
         self.assertEqual(plan['nets'],['A'])
         self.assertEqual((plan['source_opens'],plan['remaining_opens']),(2,1))
         self.assertTrue(plan['scope_complete'] and not plan['complete'])
+        self.assertIn('Disabled checks · 1 ERC',checked['findings']['summary'])
+        self.assertIn('unit · Test check',checked['findings']['details'])
         self.assertEqual(plan['remaining_connections'],[dict(net='B',items=self.b['items'])])
         self.assertEqual(batch.route.pcb._tree(checked['candidate'])[:-len(plan['segments'])],self.board)
         self.assertTrue(checked['action']['requires_editor_approval'])
@@ -2376,6 +2398,16 @@ class CombinedRouteTest(unittest.TestCase):
                          'on /RETURN and preserve 1 existing track and 1 through via.')
         self.assertIn('2 front-layer segments on A, B and preserve 3 existing tracks.',
                       batch._copper_summary(2, 0, 2, ['A', 'B'], 3, 0))
+        pcb = dict(ignored_checks=['a','b'],exclusions=1)
+        counts = dict(error=0,warning=3,exclusion=1)
+        args = ([dict(layer='B.Cu')], ['PWR'], 2, 1, 1, pcb, counts, dict(ignored_checks=['xyz']))
+        text = batch._route_overview(5, 4, True, *args)
+        for phrase in ['Open connections · 5 → 4','Only the selected gaps would close.',
+                       'Back · 1 new segment on PWR','Kept · 2 tracks and 1 through via',
+                       'PCB · 1 inherited warning, 1 exclusion','Saved schematic · 3 warnings, 1 exclusion',
+                       'Disabled checks · 2 PCB, 1 ERC']:
+            self.assertIn(phrase,text)
+        self.assertIn('Partial route',batch._route_overview(5, 4, False, *args))
 
     def add_through_vias(self, track_layer='In1.Cu'):
         self.board.append(sexpr.parse('(layers (0 "F.Cu" signal) (4 "In1.Cu" signal) (6 "In2.Cu" signal)'

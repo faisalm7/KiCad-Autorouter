@@ -140,6 +140,34 @@ struct SELECTED_GAP_WITNESS
     std::array<std::string, 2> reportedItems{};
 };
 
+// A view of an already checked proposal. It cannot add, omit, or move copper.
+struct ROUTE_ACCENT
+{
+    std::string net;
+    std::array<std::string, 2> pads;
+    std::vector<std::string> segments;
+
+    bool Connects( const ROUTE& route, std::array<int, 2> point, std::array<int, 2> end ) const
+    {
+        if( !route.combined || route.outerFaces || route.planePreview || route.via || route.returnVia
+            || segments.empty() || segments.size() > route.segments.size() || net.empty()
+            || pads[0].empty() || pads[1].empty() || pads[0] == pads[1] || point == end )
+            return false;
+        std::set<std::array<int, 2>> visited{ point };
+        for( const auto& id : segments )
+        {
+            const auto it = std::find_if( route.segments.begin(), route.segments.end(),
+                                          [&]( const auto& leg ){ return leg.uuid == id; } );
+            if( it == route.segments.end() || it->net != net || it->layer != "F.Cu"
+                || ( point != it->start && point != it->end ) )
+                return false;
+            point = point == it->start ? it->end : it->start;
+            if( !visited.insert( point ).second ) return false;
+        }
+        return point == end;
+    }
+};
+
 struct CHECKED_PCB
 {
     std::string before;
@@ -148,6 +176,7 @@ struct CHECKED_PCB
     std::optional<SELECTED_GAP_WITNESS> retainedContacts{};
     bool verifyValuePartition = false;
     std::string surfaceReceipt{};
+    std::optional<ROUTE_ACCENT> accent{};
 };
 
 struct SCHEMATIC_PEER_PIN
@@ -7965,6 +7994,16 @@ private:
                     Position( segment.at( "end" ) ), width.get<int>(), combined ? segment.at( "net" ).get<std::string>() : std::string() } );
         }
         auto summary = wxString::FromUTF8( aResult.at( "findings" ).at( "summary" ).get<std::string>() );
+        if( combined && plan.contains( "review_path" ) )
+        {
+            const auto& path = plan.at( "review_path" );
+            if( !path.at( "pads" ).is_array() || path.at( "pads" ).size() != 2
+                || !path.at( "segments" ).is_array() || path.at( "segments" ).size() > segments.size() )
+                throw std::runtime_error( "invalid route review path" );
+            aChecked.accent = ROUTE_ACCENT{ path.at( "net" ).get<std::string>(),
+                    path.at( "pads" ).get<std::array<std::string, 2>>(),
+                    path.at( "segments" ).get<std::vector<std::string>>() };
+        }
         const bool throughVias = !combined && context.at( "target_kind" ) == "via";
         const bool checkContacts = throughVias || plan.value( "verify_contact_anchors", false );
         if( throughVias || plan.contains( "verify_retained_contacts" ) )

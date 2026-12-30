@@ -2843,12 +2843,62 @@ def _copper_summary(start, remaining, added, nets, tracks, vias, layer='F.Cu'):
             f"and preserve {retained}.")
 
 
-def _compare_spacing(candidate, joins):
+def _route_overview(start, remaining, complete, segments, nets, tracks, vias, warnings, pcb, counts, erc):
+    """Keep the decision, protection and scope of the checks above the disclosure."""
+    def quantity(n, noun):
+        return f'{n} {noun}' + ('' if n == 1 else 's')
+
+    rows = [f'Open connections · {start} → {remaining}']
+    if not complete:
+        rows.append('Partial route · use a separate working copy.')
+    elif remaining:
+        rows.append('Only the selected gaps would close.')
+    sides = {s['layer'] for s in segments}
+    side = 'Front' if sides == {'F.Cu'} else 'Back' if sides == {'B.Cu'} else 'Both faces'
+    scope = nets[0] if len(nets) == 1 else quantity(len(nets), 'net')
+    rows.append(f"{side} · {quantity(len(segments), 'new segment')} on {scope}")
+    kept = [quantity(n, key) for n, key in ((tracks,'track'), (vias,'through via')) if n]
+    if kept:
+        rows.append('Kept · ' + ' and '.join(kept))
+    problems = [quantity(n, kind) for kind, n in counts.items() if n]
+    board = [quantity(n, kind) for n, kind in ((warnings, 'inherited warning'),
+             (pcb['exclusions'], 'exclusion')) if n]
+    if board or problems:
+        rows.append('PCB · ' + (', '.join(board) or 'no warnings'))
+        rows.append('Saved schematic · ' + (', '.join(problems) or 'no findings'))
+    else:
+        rows.append('No PCB or saved schematic warnings.')
+    ignored = [f"{len(report['ignored_checks'])} {kind}" for report, kind in ((pcb,'PCB'), (erc,'ERC'))
+               if report['ignored_checks']]
+    if ignored:
+        rows.append('Disabled checks · ' + ', '.join(ignored))
+    return '\n'.join(rows)
+
+
+def _review_path(strokes, segments, net):
+    """Only colour whole, newly proposed strokes. A tap can split an old track."""
+    def edge(a, b, width):
+        return min(a, b), max(a, b), width
+    index = defaultdict(list)
+    for s in segments:
+        if s['net'] == net and s['layer'] == 'F.Cu':
+            index[edge(tuple(s['start']), tuple(s['end']), s['width'])].append(s['uuid'])
+    ids = []
+    for face, a, b, width in strokes:
+        matches = index[edge(a, b, width)]
+        if face != 'F.Cu' or len(matches) != 1 or matches[0] in ids:
+            return []
+        ids.append(matches[0])
+    return ids
+
+
+def _compare_spacing(candidate, joins, *, segments=(), focus=None):
     """Show what the checked routing does between real pads, including retained branches."""
     if not joins:
         return '', ''
     board = route.pcb._tree(candidate)
-    spans = route.pad_route_spans(board, [(a, b) for _, a, b in joins])
+    detours = {} if focus is not None else None
+    spans = route.pad_route_spans(board, [(a, b) for _, a, b in joins], detours=detours)
     if not spans:
         return '', ''
     ranked = sorted(spans.values(), key=lambda row: (row[2] - row[3], row[:2]))
@@ -2860,6 +2910,13 @@ def _compare_spacing(candidate, joins):
     # The display threshold is not a design requirement or a quality score.
     first = ranked[0]
     summary = ('\nReview ' + describe(first) + '.' if first[3] >= 2 * first[2] else '')
+    if summary and detours:
+        net, a, b = next(row for row in joins if spans.get(row[1:]) == first)
+        ids = _review_path(detours.get((a,b), ()), segments, net)
+        if ids:
+            focus.update(pads=[a, b], segments=ids, net=net)
+            summary = (f'\n\nViolet path · {first[0]} to {first[1]}\n'
+                       f'{route._span_mm(first[2])} apart · {route._span_mm(first[3])} routed')
     details = (f'\n\nPad spacing and proposed paths · {len(spans)} of {len(joins)} joins measured\n'
                + '\n'.join(map(describe, ranked))
                + '\nApproximate centreline lengths on one surface, including any retained tracks on '
@@ -3069,12 +3126,10 @@ def check_route(job, project_files, board_name, captured, saved_pcb, request, *,
     vias = sum(o.kind == 'via' for o in objects.values())
     selected = ctx['nets'] or list(groups)
     scope_complete = not any(len(groups[n]) > 1 for n in selected)
-    status = 'This preview would close every requested gap.' if scope_complete else 'Partial preview for a separate working copy.'
     findings = validation.review_findings(native)
     finished = sorted({n for n, _, _ in joins})
-    warning_word = 'warning' if findings['warnings'] == 1 else 'warnings'
-    findings['summary'] = (f'{status} {_copper_summary(start, remaining, len(segments), finished, tracks, vias, ctx["layer"])} '
-                           f'{findings["warnings"]} inherited PCB {warning_word}. Saved schematic: {sheet["summary"]}.')
+    findings['summary'] = _route_overview(start, remaining, scope_complete, segments, finished, tracks, vias,
+                                          findings['warnings'], after, counts, erc)
     findings['summary'] += _short_corner(segments)
     if any(sx.one(row, 'layer') == ['layer', '"Edge.Cuts"'] for row in sx.children(board, 'gr_arc')):
         findings['summary'] += '\nRounded corners preserved. New tracks stay inside the lines joining their endpoints.'
@@ -3120,10 +3175,10 @@ def check_route(job, project_files, board_name, captured, saved_pcb, request, *,
                                 + ctx['layer'] + '.')
     if 'new_copper_pm' in proposal['stats']:
         initial, final = proposal['stats']['new_copper_pm']
-        alternative_note = (f'A shorter path reduced the proposed track length from {route._span_mm(initial)} '
-                            f'to {route._span_mm(final)}. Electrical performance needs separate review.')
+        alternative_note = (f'New copper · {route._span_mm(initial)} → {route._span_mm(final)}\n'
+                            'Check electrical performance separately.')
     if alternative_note:
-        findings['summary'] += ' ' + alternative_note
+        findings['summary'] += '\n' + alternative_note
     for uid in sorted(via_taps):
         via = objects[uid]
         x,y = via.points[0]
@@ -3152,11 +3207,13 @@ def check_route(job, project_files, board_name, captured, saved_pcb, request, *,
                   'Check fastener and enclosure clearance separately.' if locators else '')
     findings['details'] = ('Requested routing: '+(', '.join(ctx['nets']) or 'all missing connections')
                            +'\nChanged nets: '+', '.join(finished)
+                           +'\n'+_copper_summary(start, remaining, len(segments), finished, tracks, vias, ctx['layer'])
                            +'\n'+via_note+' Existing copper, footprint positions and design rules are preserved.'
                            +holes_note
                            +'\n\nBoard check\n'+findings['details']
-                           +'\n\nElectrical checks on the saved schematic\n'+sheet['details'])
-    spacing, paths = _compare_spacing(proposal['candidate'], joins)
+                           +'\n\nElectrical checks on the saved schematic\n'+sheet['summary']+'\n'+sheet['details'])
+    focus = {} if not outer and ctx['layer']=='F.Cu' and not planes else None
+    spacing, paths = _compare_spacing(proposal['candidate'], joins, segments=segments, focus=focus)
     findings['summary'] += spacing
     findings['details'] += paths
     if fresh() is False:
@@ -3168,6 +3225,8 @@ def check_route(job, project_files, board_name, captured, saved_pcb, request, *,
                 remaining_connections=proposal['remaining_connections'],
                 joined_pads=[dict(net=n, from_pad=a, to_pad=b) for n, a, b in joins],
                 schematic_erc=counts, **proposal['stats'])
+    if focus:
+        plan['review_path'] = focus
     if planes:
         plan['surface_copy'] = _surface_copy(job, native, pins, counts, proposal['candidate'])
     if flagged:

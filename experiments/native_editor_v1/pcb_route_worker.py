@@ -3830,7 +3830,7 @@ def _track_geometry(tree, net, codes):
     return tracks, vias, curves, layers, lines
 
 
-def pad_route_spans(tree, pairs):
+def pad_route_spans(tree, pairs, *, detours=None):
     """Compare pad separation and explicit drawn paths, without inferring current flow.
 
     One graph per requested net. A branch elsewhere on the net contributes
@@ -3886,10 +3886,17 @@ def pad_route_spans(tree, pairs):
                 for a, b in links:
                     start, end = terminals[names[a]], terminals[names[b]]
                     direct = measure.length_pm(start[1], end[1])
-                    path = measure._chain(edges, net, _vertex(*start, centers), _vertex(*end, centers))
+                    u, v = _vertex(*start, centers), _vertex(*end, centers)
+                    path = measure._chain(edges, net, u, v)
                     # Each centreline step is rounded down by less than 1 pm.
                     if path and direct >= 1_000_000 and path[0] + path[1] >= direct:
                         spans[a, b] = names[a], names[b], direct, path[0]
+                        if detours is not None and path[0] >= 2 * direct:
+                            # The existing ruler walks back from the destination.
+                            # Return only its checked strokes, in pad order.
+                            strokes = _main_strokes(net, edges, u, v, lines, path)
+                            if strokes:
+                                detours[a, b] = list(reversed(strokes))
                 return []
 
             _pad_paths(net, ids[0], pads, lines, (), contact_report=compare)
