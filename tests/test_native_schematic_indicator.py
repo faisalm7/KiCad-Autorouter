@@ -20,6 +20,19 @@ DOC = Path('/owned/IndicatorPractice.kicad_sch')
 BLANK = f'(kicad_sch (version 20260306)(generator "eeschema")(generator_version "10.0")(uuid "{UID}")(paper "A5")(lib_symbols)(sheet_instances(path "/"(page "1")))(embedded_fonts no))'.encode()
 
 
+def add_virtual_flag(tree, document, root_uuid):
+    lib = sexpr.one(tree,'lib_symbols')
+    lib.append(sexpr.parse('''(symbol "power:PWR_FLAG" (power global) (property "Reference" "#FLG")
+        (property "Value" "PWR_FLAG")(property "Footprint" "")
+        (symbol "PWR_FLAG_0_0" (pin power_out line (at 0 0 90)(length 0)(name "")(number "1")))
+        (symbol "PWR_FLAG_0_1" (polyline)))'''))
+    tree.append(sexpr.parse(f'''(symbol (lib_id "power:PWR_FLAG")(at 4 5 0)(unit 1)(on_board no)
+        (in_bom no)(dnp no)(uuid "{indicator.fresh_id('trial','flag')}")
+        (property "Reference" "#FLG01")(property "Value" "PWR_FLAG")(property "Footprint" "")
+        (pin "1" (uuid "{indicator.fresh_id('trial','pin')}"))(instances(project "{document.stem}"
+            (path "/{root_uuid}"(reference "#FLG01")(unit 1)))))'''))
+
+
 def candidate(source, cap=2000, low=4750, high=5250):
     tree = sexpr.parse(source.decode())
     template = sexpr.parse(BLOCK.decode())
@@ -127,16 +140,7 @@ class IndicatorTests(unittest.TestCase):
         for field in sexpr.children(resistor,'property'):
             if sexpr.unquote(field[1]) in ('Manufacturer','Manufacturer Part Number','Tolerance'):
                 resistor.remove(field)
-        lib = sexpr.one(tree,'lib_symbols')
-        lib.append(sexpr.parse('''(symbol "power:PWR_FLAG" (power global) (property "Reference" "#FLG")
-            (property "Value" "PWR_FLAG")(property "Footprint" "")
-            (symbol "PWR_FLAG_0_0" (pin power_out line (at 0 0 90)(length 0)(name "")(number "1")))
-            (symbol "PWR_FLAG_0_1" (polyline)))'''))
-        tree.append(sexpr.parse(f'''(symbol (lib_id "power:PWR_FLAG")(at 4 5 0)(unit 1)(on_board no)
-            (in_bom no)(dnp no)(uuid "{indicator.fresh_id('trial','flag')}")
-            (property "Reference" "#FLG01")(property "Value" "PWR_FLAG")(property "Footprint" "")
-            (pin "1" (uuid "{indicator.fresh_id('trial','pin')}"))(instances(project "{DOC.stem}"
-                (path "/{UID}"(reference "#FLG01")(unit 1)))))'''))
+        add_virtual_flag(tree, DOC, UID)
         raw=sexpr.dump(tree).encode()
         self.assertEqual(set(indicator._supply_parts(raw,DOC)[1]),{'J1','R1','D1'})
         from experiments.native_editor_v1 import footprint_transfer as transfer

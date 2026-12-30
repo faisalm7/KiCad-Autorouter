@@ -152,6 +152,55 @@ class WorkerTests(unittest.TestCase):
         graph = sexpr.dump(export).encode()
         return sheet, captured, graph
 
+    def test_virtual_power_marker_never_stands_in_for_a_saved_component(self):
+        from tests.test_native_schematic_indicator import add_virtual_flag
+        sheet, drawing, graph = self.application_sheet([
+            ('D7','Device:D','LED',[('SENSE','K','passive'),('CELL','A','passive')],'Demo:Two')])
+        tree = sexpr.parse(drawing.decode())
+        tree.append(['generator_version','"10.0"'])
+        symbol = sexpr.one(tree,'symbol')
+        identity = sexpr.unquote(sexpr.one(symbol,'uuid')[1])
+        add_virtual_flag(tree, sheet, field.SHEET_UUID)
+        raw = sexpr.dump(tree).encode()
+        export = sexpr.parse(graph.decode())
+        sexpr.one(sexpr.one(export,'components'),'comp').append(['fields'])
+        for code,node in enumerate(sexpr.children(sexpr.one(export,'nets'),'net'),1):
+            node.extend([['code',str(code)],['class','"Default"']])
+        graph = sexpr.dump(export).encode()
+        pcb = f'''(kicad_pcb (version 20260206)
+          (footprint "Demo:Two" (uuid "fea92481-1f29-40aa-84c3-1978c20569bc")
+           (property "Reference" "D7")(property "Value" "LED")(path "/{identity}")
+           (pad "1" smd rect (net "SENSE")(pintype "passive")(pinfunction "K"))
+           (pad "2" smd rect (net "CELL")(pintype "passive")(pinfunction "A"))))'''.encode()
+
+        def check(live=raw, board=pcb, focus=None):
+            return worker.sheet_diagnosis(sheet,live,graph,json.dumps(export_erc()).encode(),board,focus=focus)
+
+        for focus in (None, ('D7','pins')):
+            result = check(focus=focus)
+            self.assertIn('2 pad assignments match',result['summary'])
+            self.assertIn('do not prove that a supply is present',result['details'])
+            self.assertIn('Example inherited finding',result['details'])
+        for field_name in (b'on_board', b'in_bom'):
+            marker = b'('+field_name+b' no)'
+            self.assertEqual(raw.count(marker),1)
+            changed = check(live=raw.replace(marker,b'('+field_name+b' yes)'))
+            self.assertNotIn('assignments match',str(changed))
+            self.assertIn(worker._FULL_COMPARISON_HELD,changed['summary'])
+        for old,new in ((b'pinfunction "K"',b'pinfunction "A"'), (b'net "CELL"',b'net "SENSE"'),
+                        (b'"LED"',b'"Diode"'), (identity.encode(),field.SHEET_UUID.encode()),
+                        (b'"Demo:Two" (uuid',b'"Demo:Two" (attr exclude_from_bom) (uuid')):
+            with self.subTest(old=old):
+                self.assertIn(old,pcb)
+                answer = check(board=pcb.replace(old,new))
+                self.assertNotIn('pad assignments match',str(answer))
+                self.assertNotIn('pad assignments agree',str(answer))
+                if old.startswith(b'pinfunction'):
+                    self.assertIn('D7 pad 1',answer['details'])
+                if old == b'"LED"':
+                    self.assertIn('PCB “Diode”, schematic “LED”',answer['details'])
+        self.assertNotIn('Saved PCB',str(check(board=None)))
+
     def test_renamed_global_preserves_verified_pin_question_only(self):
         from experiments.native_editor_v1 import schematic_indicator as indicator
         from tests.test_native_schematic_indicator import owned_power_sheet, UID

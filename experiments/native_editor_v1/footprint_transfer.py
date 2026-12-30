@@ -252,6 +252,12 @@ def package_review_hint(board, sheet, raw):
                   'The section pin numbers match the PCB.')
 
 
+class PinLabelConflict(ValueError):
+    def __init__(self, reference, pad):
+        self.reference, self.pad = reference, pad
+        super().__init__(f'Check the pin label for {reference} pad {pad} before creating files.')
+
+
 def _check_output_packages(board, parts):
     """Require all sheet units and their PCB identities, including every pin label."""
     from . import schematic_check_worker as sch
@@ -266,7 +272,7 @@ def _check_output_packages(board, parts):
         for pad in sx.children(fp, 'pad'):
             pin = sx.unquote(pad[1])
             if single(pad, 'pinfunction') != parts[ref]['pads'][pin]['function']:
-                raise ValueError(f'Check the pin label for {ref} pad {pin} before creating files.')
+                raise PinLabelConflict(ref, pin)
     return linked
 
 
