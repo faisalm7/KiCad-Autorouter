@@ -1,0 +1,86 @@
+{
+  "cases": [
+    {
+      "note": "Saved schematic \u00b7 For 3.5V \u00b7 keep R11 at 33k 1%. Ideal R10 \u2248 159.5 k\u03a9.\nEven the ideal value can miss U5.2\u2019s supply range by 30 mV.\n5 V input \u00b7 25 \u00b0C junction \u00b7 same tolerance assumed\n150 k\u03a9 (current) \u2192 3.3273 V nominal \u00b7 149 mV minimum modeled margin at U5.2\n160 k\u03a9 \u2192 3.5091 V nominal \u00b7 U5.2 outside range by up to 40 mV\nAs drawn \u00b7 U3 requests 3.3273 V nominal.\nCheck the output separately at J3.1. Pin identity or fit unverified.\nSetpoint only. Input power, leakage, ripple, regulation, wiring and actual voltage unverified.",
+      "seconds": 0.13307312497636303,
+      "simulated_error": false,
+      "test": "Which resistor would set U3 to 3.5 V?"
+    },
+    {
+      "note": "Saved schematic \u00b7 For 3.0V \u00b7 keep R11 at 33k 1%. Ideal R10 \u2248 132 k\u03a9.\nEven the ideal value can miss U5.2\u2019s supply range by 107 mV.\n5 V input \u00b7 25 \u00b0C junction \u00b7 same tolerance assumed\n130 k\u03a9 \u2192 2.9636 V nominal \u00b7 U5.2 outside range by up to 142 mV\n150 k\u03a9 (current) \u2192 3.3273 V nominal \u00b7 149 mV minimum modeled margin at U5.2\nAs drawn \u00b7 U3 requests 3.3273 V nominal.\nCheck the output separately at J3.1. Pin identity or fit unverified.\nSetpoint only. Input power, leakage, ripple, regulation, wiring and actual voltage unverified.",
+      "seconds": 0.08766441699117422,
+      "simulated_error": false,
+      "test": "What resistance would set U3 to 3.0V?"
+    },
+    {
+      "note": "No value proposed.",
+      "seconds": 0.08183616696624085,
+      "simulated_error": true,
+      "test": "Which resistor would set U3 to 3.5 V?"
+    }
+  ],
+  "checks": {
+    "connected.log": "a367e046669cf8d264700eea92bf6bb57f1268f29f99619317642765ad68bb57",
+    "map-readback.json": "5380f79c2f60e226927a447749de12919c125d31c15461aff49efa9ee6e3dea3",
+    "plan.txt": "9a0c3266db955978bc6ca031e6c445a53a016806115001d57317b5015d7eb733",
+    "rechecked.json": "7e40da8bcbd0887a5493c263dfa1419ef60f9d58fc2c3dc3ab3cfe2bad1b7c2e"
+  },
+  "commands": [
+    "python -B -m unittest tests.test_native_schematic_worker tests.test_native_wire_review tests.test_native_component_review tests.test_native_editor_intent"
+  ],
+  "commit": "bb12d2ffde96bf4639a8a60984505115c283aa07",
+  "events": [
+    "controlled export",
+    "controlled ERC",
+    "controlled export",
+    "controlled ERC",
+    "controlled export",
+    "controlled ERC"
+  ],
+  "independent_decimal": [
+    [
+      {
+        "high_v": "3.45001652892561983471074380165289256",
+        "low_v": "3.20780198019801980198019801980198020",
+        "margin_mv": 149,
+        "upper_ohm": 150000
+      },
+      {
+        "high_v": "3.63921763085399449035812672176308540",
+        "low_v": "3.38245544554455445544554455445544554",
+        "margin_mv": -40,
+        "upper_ohm": 160000
+      }
+    ],
+    [
+      {
+        "high_v": "3.07161432506887052341597796143250689",
+        "low_v": "2.85849504950495049504950495049504950",
+        "margin_mv": -142,
+        "upper_ohm": 130000
+      },
+      {
+        "high_v": "3.45001652892561983471074380165289256",
+        "low_v": "3.20780198019801980198019801980198020",
+        "margin_mv": 149,
+        "upper_ohm": 150000
+      }
+    ]
+  ],
+  "measured": "Durations are seconds for local lookups with controlled data. No model calls, human timing or native delivery.",
+  "original_files_verified": true,
+  "preflight": {
+    "available_bytes": 4291559424,
+    "launched": false,
+    "operation": "new worker installation and in-editor verification",
+    "preserved_application": "11f9510d78e3a33f343deffa3079e2ddda952645a57e6b1d200e45d11c03cfad",
+    "required_bytes": 4294967296
+  },
+  "prior_edition_unchanged": true,
+  "project": "HiggsQi/agentpad-s3-hardware",
+  "scope": "Only a marked TLV62569DBV divider at the stated reference conditions. Same tolerance on each upper resistor trial. Verified supply pin comparisons exclude dropout, leakage, wiring, ripple, load dynamics and all unknown loads. J3.1 remains unresolved.",
+  "source": "ac074980a33c0cd7c29eef0aecb06db84f6d91d6",
+  "stale_lookup_before_dispatch": true,
+  "status": "Controlled only. Original Agentpad S3 hierarchy, projected pin graph, simulated KiCad export and ERC. No new installed result or hosted interaction.",
+  "verification": "Worker Python 3.11.9. Tests of open and saved flows include stale inputs, infeasible headroom, malformed requests, hidden findings and exclusions. A conflicting order code and an output marked power_out+no_connect initially got trial values. Both now block the estimate."
+}

@@ -1,5 +1,7 @@
 # Requirements and release gates
 
+[Compare a new regulator setting](evidence/native-setpoint-target-001.json) · Ground the feedback path, controller, load pins and shared return independently. Keep the as-drawn estimate separate from ideal and E24 trials. Preserve ignored checks, warnings and unresolved peers. Hold ambiguous identities, conflicting drivers or blocking ERC. Controlled evidence only. No edit, sourcing, PCB match, hardware or live inference claim.
+
 [Read explicit net classes safely](evidence/native-named-classes-001.json) · Match the saved and open definitions, identities, properties, assignments and colors before dispatch. Refuse ambiguity, unsupported patterns or edit requests. An extra unused class passed in the installed editor. Assignment pattern interpretation and general editing remain outside this check.
 
 [Read an older single sheet](evidence/native-boost-setting-001.json) · For a KiCad 8 contact question, compare the selected node against the pinned export and both PCB captures. A feedback calculation also needs the other branch contacts, roles, markings, identities and device-specific reference evidence. Keep unverified annotations separate from synchronization, ordering and edits. A setting calculation does not demonstrate regulation or copper continuity.

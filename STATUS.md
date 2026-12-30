@@ -1,5 +1,7 @@
 # Current state
 
+[Changing a regulator target](evidence/native-setpoint-target-001.json) · Controlled saved-project and open-sheet checks use the same divider and load comparison. The nearest E24 trial for 3.5 V crossed the modeled upper limit by up to 40 mV. A separate sheet error blocked the comparison. The installed build remains the named-class edition. The next installation was held below 4 GiB free.
+
 [Named net classes](evidence/native-named-classes-001.json) · The installed schematic pane traced C1.1 on a disposable filter with an additional explicit class. Ten saved pads agreed and four ERC checks remained disabled. It refused a value change and a duplicate class control. SparkFun’s original converter now passes the settings comparison but full live capture still refuses. Use its saved PCB inspection for the conditional estimate.
 
 [What sets the voltage?](evidence/native-boost-setting-001.json) · The installed PCB pane led from a general starting question to U5.3 on SparkFun’s AP3012 board. The drawing displays U1 and the export names U5. Under the ideal divider equation the marked 100 kΩ and 33 kΩ imply 5.0379 V. No guaranteed range or project ownership established. Asking about 91 kΩ in this view left a draft and generic advice. The original routing refusal stands.

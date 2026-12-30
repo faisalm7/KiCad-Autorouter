@@ -38,8 +38,10 @@ The checked indicator repair and full preview framing passed. The first sensor s
 
 [Read-only schematic net classes](evidence/native-named-classes-001.json) passed on a filter with one additional class. Duplicate names and an edit failed safely. The unchanged converter passes this gate but the editor still cannot capture its full sheet. Retain that refusal. Avoid repeating it until the snapshot writer can prove complete preservation of drawing objects and multiple project identities.
 
-1. Complete an ordinary design question about a changed supply target. Use a verified feedback network and explicit vendor conditions. Surface the ideal required resistance, existing and proposed tolerances, unknown load limits and refusal evidence. Retain all ERC checks. Do not use an incomplete sheet to authorize the calculation.
-2. Make the result useful across editors. Compare the reviewed passive setting to the saved board using verified contacts. Demonstrate how an unrelated or ambiguous pin invalidates the answer. Keep proposals separate from changes and procurement.
+[Target revision](evidence/native-setpoint-target-001.json) reached the shared controlled open and saved workflows. Both profiles require real ERC before an installed comparison. Keep the refused duplicate, unsupported contacts and disabled checks visible.
+
+1. Verify the three changed workers in the normal installation when the 4 GiB admission check and measured growth allow. Use Agentpad U3 at 3.5 V then 3.0 V. Keep any real native hold separate from projected contacts. Preserve the existing signed modules.
+2. Address the converter’s saved review where live capture is unavailable. Bind read-only questions to the original exported annotation and corresponding PCB. Check a target and explicit replacement without guessing a tolerance, assuming a rail is driven or granting edit authority.
 3. Continue through the full brief-to-manufacturing objective. Prioritize qualified planning across editors, alternatives, revision recovery and output verification. Require measured headroom before rebuilding the native modules. Keep provider tests separate from deterministic results.
 
 ### Earlier queue and retained checks
