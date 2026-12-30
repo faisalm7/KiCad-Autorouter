@@ -1,5 +1,7 @@
 # Current state
 
+[Installed measurement revisions](evidence/native-differential-conversation-001.json) · A 39-character follow-up replaced a 101-character restatement. The stricter ±20 mV limit correctly changed the simulated trial verdict. Four choices led to R21.1 and its verified net. After switching topics, a new limit kept the draft and launched no job. The four-turn walkthrough took 35 s including a test-script pause. No inference or component changes.
+
 [Installed differential check](evidence/native-differential-window-001.json) · In 26.7 s from open through four checks, the editor found the 3.3 V case outside ±25 mV despite perfect nominal balance. One 0.1% arm brought worst magnitude to 23.314 mV or less. A 2.5 V follow-up preserved the contacts, trial and limit. Same-net input was refused. Four ERC checks disabled. No edits or inference.
 
 [Installed direct pad comparison](evidence/native-revision-focus-001.json) · At 1024 × 680 one Send found the covered pad and showed both values. Selecting a trace removed the old review action. A differently worded comparison worked on another pad. The board remained unchanged. No paid inference.

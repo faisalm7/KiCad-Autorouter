@@ -1,0 +1,80 @@
+{
+  "checked_source": "dcbd6cfc9b32673aabda476be138e841749a06a6",
+  "edition": "65c6dfc727266e4e166d661ee744cfbe7631fe02b38a40d5970853e1c49653cb",
+  "jobs_after_context_change": 0,
+  "located": "Showing R21 pin 1",
+  "located_choices": [
+    "R11 pin 1",
+    "R12 pin 1",
+    "R21 pin 1",
+    "R22 pin 1"
+  ],
+  "measurements": [
+    {
+      "answer": "Nominal fits, tolerance range exceeds the limit. J9.1 minus J9.2 \u00b7 nominal 0 mV -30.027298 to 30.027298 mV \u00b7 limit \u00b125 mV 3.3 V DC from J3.1 to J3.2 Ideal source, open probe and independent marked tolerances. To compare, ask \u201cTry one resistor at 0.1%\u201d. 0 errors \u00b7 0 warnings \u00b7 0 exclusions \u00b7 4 ERC checks disabled in project",
+      "live_sha256": "02e8ec71562596b18dc0ce67159a3047f0193da41e927db3191f2bbc1db738a0",
+      "offered": [
+        "J9.1",
+        "J9.2"
+      ],
+      "question": "Is J9.1 minus J9.2 within 25 mV at 3.3 V from J3.1 to J3.2?",
+      "resolved": "Check sheet dc power from j3.1 to j3.2 read j9.1 minus j9.2 limit 25 millivolts at 3.3 v",
+      "result": "263bec713b95d14417e022d1b0cf40b551de88c56e4725dcddbca8559b25fc93",
+      "wait_s": 3.605
+    },
+    {
+      "answer": "Nominal fits, tolerance range exceeds the limit. J9.1 minus J9.2 \u00b7 nominal 0 mV -30.027298 to 30.027298 mV \u00b7 limit \u00b125 mV Try 0.1% on one of R11, R12, R21, R22 Worst magnitude \u2264 23.313135 mV \u00b7 within limit. 3.3 V DC from J3.1 to J3.2 Ideal source, open probe and independent marked tolerances. 0 errors \u00b7 0 warnings \u00b7 0 exclusions \u00b7 4 ERC checks disabled in project",
+      "live_sha256": "02e8ec71562596b18dc0ce67159a3047f0193da41e927db3191f2bbc1db738a0",
+      "offered": [
+        "R11.1",
+        "R12.1",
+        "R21.1",
+        "R22.1"
+      ],
+      "question": "What if I tighten one resistor to 0.1%?",
+      "resolved": "Check sheet dc power from j3.1 to j3.2 read j9.1 minus j9.2 limit 25 millivolts try one resistor at 0.1% at 3.3 v",
+      "result": "467ff2ac0ba71ece205aeb2e6c6efd4b3d132af292ddab510a70129f39ae0812",
+      "wait_s": 3.498
+    },
+    {
+      "answer": "Nominal fits, tolerance range exceeds the limit. J9.1 minus J9.2 \u00b7 nominal 0 mV -30.027298 to 30.027298 mV \u00b7 limit \u00b120 mV Try 0.1% on one of R11, R12, R21, R22 Worst magnitude \u2264 23.313135 mV \u00b7 still outside limit. 3.3 V DC from J3.1 to J3.2 Ideal source, open probe and independent marked tolerances. 0 errors \u00b7 0 warnings \u00b7 0 exclusions \u00b7 4 ERC checks disabled in project",
+      "live_sha256": "02e8ec71562596b18dc0ce67159a3047f0193da41e927db3191f2bbc1db738a0",
+      "offered": [
+        "R11.1",
+        "R12.1",
+        "R21.1",
+        "R22.1"
+      ],
+      "question": "Can it stay within 20 mV?",
+      "resolved": "Check sheet dc power from j3.1 to j3.2 read j9.1 minus j9.2 limit 20 millivolts try one resistor at 0.1% at 3.3 v",
+      "result": "ae156a13b1b0b227f8e6c25751b9f67b7ff32d94352b240e3f99a0739d74c6c7",
+      "wait_s": 3.43
+    },
+    {
+      "answer": "R21.1 \u00b7 /TEST_IN on the open sheet No explicit output pin in this physical pin list. Check the wiring and external sources. Symbol declarations only. Actual drive and power are unverified. 0 errors \u00b7 0 warnings \u00b7 0 exclusions \u00b7 4 ERC checks disabled in project",
+      "live_sha256": "02e8ec71562596b18dc0ce67159a3047f0193da41e927db3191f2bbc1db738a0",
+      "question": "What drives it?",
+      "resolved": "Check sheet R21.1 drivers",
+      "result": "a22972b0a269e470e07dd7c3faa0a0e18b528ce7c3f01a616b79acd83ed309e1",
+      "wait_s": 3.875
+    }
+  ],
+  "pinned_files": {
+    "DifferentialPickup.kicad_pro": "30f8c47c297530692dac8cb47a83ec821d96772618f591d43e236e8da4e7b76e",
+    "DifferentialPickup.kicad_sch": "9af982046998f1c3763ef4baf7e5ce263f51fc5daed91b888ca4f11c9b702ad8"
+  },
+  "refusal": "First check the difference with both pin pairs. Try \u201cIs J2.1 minus J2.2 within 25 mV at 3.3 V from J1.1 to J1.2?\u201d",
+  "retained_test_draft": true,
+  "scope": "Native 1024 \u00d7 680 macOS schematic editor. Existing owned 1% loaded-bridge schematic. Read-only, deterministic conversation. No update to stored values or permissions.",
+  "verification": "Checked every visible location against the unique drawn symbol and pin. Hash-checked capture, input and ERC and all netlist contacts. Independent two-divider reduction at 32 corners for every 0.1% alternative confirmed 25 mV attainable, 20 mV missed. Component fields stayed unchanged. Four ERC checks disabled. No model or physical qualification.",
+  "walkthrough": {
+    "automation": "Exact-window software exercise. An accessibility timeout on opening the popup left it visible. Inspected the actual four choices before using it. No chart or data entry substituted for the response.",
+    "design_corrections": 0,
+    "full_trial_characters": 101,
+    "interactions": "Open, fit to drawing, four entries, four Sends and a two-action pin choice. Includes resize and an operator pause to repair a readback script that looked for the old launch filename. After timing, a deliberate fifth entry and Send tested refusal, then the retained test draft was cleared.",
+    "model_usd": 0,
+    "sum_send_waits_s": 14.408,
+    "trial_request_characters": 39,
+    "window_to_driver_s": 34.994
+  }
+}

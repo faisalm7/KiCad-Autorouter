@@ -1,8 +1,10 @@
 # Current product plan
 
-**Current work** · Revise a differential requirement without repeating terminal names. Show the decision first and let the user find the checked alternatives on the schematic. Require unchanged engineering results, fresh state, no permission to edit and a laptop-size walkthrough.
+**Current work** · [Differential follow-ups](evidence/native-differential-conversation-001.json) led into the same saved example’s first PCB. Check the seven footprints with two fixed connectors, three pad-distance constraints and all ten front-layer gaps. Verify the saved result without conflating layout and a failed electrical target. Keep both disabled-check lists visible.
 
-**Following** · Advance from the checked options to a practical part revision or layout. Keep the lifecycle and continuous execution rules in AGENTS.md active.
+**Following** · Use the observed gap to advance the next practical cross-editor revision and design decision. Continuous execution from AGENTS.md applies.
+
+**Completed** · Native conversation can revise just a tolerance or differential limit, find a candidate on the drawing and resolve a question about that pin. A later change of subject retires the earlier calculation.
 
 **Completed** · [Differential check](evidence/native-differential-window-001.json). Actual schematic editor on a new owned loaded bridge. Four individual resistor alternatives met the example limit, changing the termination alone did not. Repeated input and long answers cost space.
 
