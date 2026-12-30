@@ -1,5 +1,7 @@
 # Requirements and release gates
 
+[Part comparison](evidence/native-initial-tolerance-001.json) · Compare catalog spread only against the current drawing, reviewed assembly and explicit effective bound. Account for subsequent drift relative to the actual part. Keep limits, sources and holds visible. No automatic assignment. A [copper-only revision](evidence/native-revised-artwork-001.json) invalidates artwork even when the BOM and placements match.
+
 [Optional route improvement](evidence/native-bevel-junction-001.json) · Only branch from a newly proposed bend. Preserve existing geometry and all other nets. Require fewer segments, no longer terminal paths, no increased projected overlap with retained traces on another layer and fresh native checks. Keep the original completed proposal on an ordinary trial rejection. Staleness and cancellation still end the operation.
 
 [Revision handoff](evidence/native-tonetrap-output-001.json) · Compare the saved board, netlist, bill and positions against the revised sheet. A matching package cannot excuse an old value. Include omitted through-hole parts and unresolved sourcing in the review. Keep electrical, assembly and physical limits separate.

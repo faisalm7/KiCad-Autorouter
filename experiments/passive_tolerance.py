@@ -418,7 +418,71 @@ def _assembly_rows(parts, inventory, tolerances):
     return lines
 
 
-def _assembly_card(sheet, drawing, netlist, raw_erc, tolerances, *, source, reviewed, members):
+@dataclass(frozen=True)
+class CatalogPart:
+    """Transcribed facts for one proposed order code. No retrieval or approval."""
+    manufacturer: str
+    code: str
+    source: str
+    kind: str
+    nominal: Fraction  # ohms or farads
+    proposed_footprint: str  # library mapping to check, not evidence of land-pattern fit
+    initial_ppm: int
+
+
+def _drift_budget(effective_ppm, initial_ppm):
+    """Whole ppm of symmetric subsequent drift relative to the actual initial value.
+
+    The upper endpoint (1+i)(1+d) controls. The lower endpoint (1-i)(1-d)
+    stays inside the same symmetric limit because i*d is nonnegative.
+    """
+    unit = 10**6
+    if any(type(n) is not int or not 0 <= n < unit for n in (effective_ppm, initial_ppm)):
+        raise ValueError('Supply initial and effective tolerances in whole ppm below 100%.')
+    if initial_ppm > effective_ppm:
+        return None
+    return (effective_ppm - initial_ppm) * unit // (unit + initial_ppm)
+
+
+def _catalog_rows(drawn, footprint, catalog):
+    """Compare with the saved value only. Never replace the effective tolerance."""
+    if type(catalog) is not tuple or not 1 <= len(catalog) <= 6:
+        raise ValueError('Compare one to six documented parts at a time.')
+    def percent(ppm):
+        return '±' + _number(Fraction(ppm, 10000)) + '%'
+
+    lines = [f'{drawn.reference} · The calculation assumes {percent(drawn.tolerance_ppm)} in use.',
+             'Drift is measured from the initial value in parts per million (ppm).']
+    seen = set()
+    for part in catalog:
+        if type(part) is not CatalogPart or any(
+                type(text) is not str or not text.strip() or not text.isprintable() or len(text) > size
+                for text, size in ((part.manufacturer, 80), (part.code, 96), (part.source, 400))):
+            raise ValueError('Include a manufacturer, order code and source for each part.')
+        identity = (part.manufacturer.strip().casefold(), part.code.strip().casefold())
+        if identity in seen:
+            raise ValueError('Resolve duplicate order codes before comparing parts.')
+        seen.add(identity)
+        if (part.kind != drawn.kind or _positive(part.nominal) != drawn.value
+                or not footprint or part.proposed_footprint != footprint):
+            raise ValueError(f'Check the type, value and footprint of {drawn.reference} against {part.code}.')
+        room = _drift_budget(drawn.tolerance_ppm, part.initial_ppm)
+        if room is None:
+            text = 'The specified spread already exceeds the design limit.'
+        elif part.initial_ppm == drawn.tolerance_ppm:
+            text = 'No margin for drift.'
+        elif not room:
+            text = 'Less than 1 ppm remains for drift.'
+        else:
+            text = f'{room} whole ppm available for drift from the initial value.'
+        lines.append(f'{part.manufacturer} {part.code} · {percent(part.initial_ppm)} initially. {text}')
+        lines.append('Source · ' + part.source)
+    lines.append('Check temperature, bias, self-heating, aging, ratings and land pattern. No part selected.')
+    return lines
+
+
+def _assembly_card(sheet, drawing, netlist, raw_erc, tolerances, *, source, reviewed, members,
+                   drawn=None, catalog=()):
     """Join a prior checked output to the *as-drawn* sample, never an option.
 
     Caller supplies the trusted output worker's member pins and current project
@@ -458,6 +522,10 @@ def _assembly_card(sheet, drawing, netlist, raw_erc, tolerances, *, source, revi
     report = json.loads(drc)
     summary, details = fabrication._handoff_questions(inventory, report, json.loads(raw_erc))
     lines = _assembly_rows(parts, inventory, tolerances)
+    if catalog != ():
+        if drawn is None or tolerances.get(drawn.reference) != drawn.tolerance_ppm:
+            raise ValueError('Check the effective limit on the saved drawing first.')
+        lines.extend(_catalog_rows(drawn, parts[drawn.reference]['library'], catalog))
     if any(report[k] for k in ('violations', 'unconnected_items', 'schematic_parity')):
         lines.append('Open the original PCB findings before using this list. This comparison does not resolve them.')
     lines.append('Disabled PCB checks · ' + (', '.join(row['key'] for row in report['ignored_checks']) or 'none'))
@@ -470,7 +538,7 @@ def _assembly_card(sheet, drawing, netlist, raw_erc, tolerances, *, source, revi
                 joined=False, rows=lines)
 
 
-def comparison_groups(sheet, drawing, netlist, raw_erc, *, assembly=None, **request):
+def comparison_groups(sheet, drawing, netlist, raw_erc, *, assembly=None, catalog=(), **request):
     """Read-only review in the schematic pane's group format. No pending command."""
     rows, ignored = compare_drawing(sheet, drawing, netlist, raw_erc, **request)
     # The sample result and the remaining holds must stay on the same card.
@@ -507,9 +575,12 @@ def comparison_groups(sheet, drawing, netlist, raw_erc, *, assembly=None, **requ
             measurement(row.floor, request['minimum_hz'], 'at least', request['minimum']),
             measurement(row.ceiling, request['maximum_hz'], 'at most', request['maximum']),
             *('Hold · ' + reason for reason in row.holds)]))
+    if catalog != () and assembly is None:
+        raise ValueError('Review the saved board and parts list before comparing order codes.')
     if assembly is not None:
         try:
-            groups.append(_assembly_card(sheet, drawing, netlist, raw_erc, request['tolerances_ppm'], **assembly))
+            groups.append(_assembly_card(sheet, drawing, netlist, raw_erc, request['tolerances_ppm'],
+                                         drawn=rows[0], catalog=catalog, **assembly))
         except (OSError, KeyError, TypeError, IndexError, AttributeError) as error:
             raise ValueError('The parts review is incomplete. Review outputs for the saved design again.') from error
     if request['current']() is not True:

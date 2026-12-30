@@ -1,5 +1,7 @@
 # Current state
 
+[Revised artwork](evidence/native-revised-artwork-001.json) · Separate worker review checked the 54-segment proposal through nine Gerber layers, four drill hits, eight BOM entries and six top-side positions. The two artwork sets were rejected against each other’s boards despite matching assembly files. [Candidate tolerances](evidence/native-initial-tolerance-001.json) · The read-only research comparison now distinguishes initial tolerance and drift. It checked five explicit part numbers. No assignments, editor deployment or production approval.
+
 [Return branch](evidence/native-bevel-junction-001.json) · The checkout router found a shorter branch on the unchanged filter placement. All 11 gaps closed. The board changed from 56 to 54 proposed segments with 50 unchanged. The six return paths stayed equal or got shorter. KiCad validated both the alternative and the final file. Routing took 9.39 s versus 6.45 s before. Keep the original fabrication evidence separate. The normal app still needs the combined update.
 
 [Checked filter outputs](evidence/native-tonetrap-output-001.json) · The revised 5.1 kΩ value reached the bill of materials and placement list. Readback checked all 56 plotted tracks, four edges, four holes and six surface-mount placements. The old value was rejected in each file. All eight sourcing identities remain unresolved. [Empty search recovery](evidence/native-placement-recovery-001.json) preserved the first layout on replay. No live editor claim.

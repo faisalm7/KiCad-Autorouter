@@ -1,0 +1,104 @@
+{
+  "current_netlist": "f6a253fe69dbcb0b03bcdd47c18689cfe3483a69f53e1241168bb09ced5e7fd5",
+  "earlier_netlist": "f473d3a8523d3e7062d53cda4f286aa6ab29057b1d0de2780906c3b9c091830c",
+  "local_review_sha256": "b98f50895b02bd9e65ba0da4c4d29d45666143aecdd594338d4f150c486c08f2",
+  "method": "The worst endpoint is (1+i)(1+d), with i the fractional initial tolerance and d the total subsequent drift relative to the actual initial value. Floor the permitted d in ppm. Null means the initial spread is already wider. A positive budget does not establish operating performance.",
+  "parent": "native-revised-artwork-001.json",
+  "parts": {
+    "C1608C0G1H103J080AE": {
+      "case": "EIA 0603",
+      "headroom_whole_ppm": null,
+      "initial_ppm": 50000,
+      "kind": "C",
+      "limit_ppm": 10000,
+      "nominal_SI": "1/100000000",
+      "proposed_footprint": "Capacitor_SMD:C_0603_1608Metric",
+      "references": [
+        "C1",
+        "C2"
+      ],
+      "source": "https://product.tdk.com/en/search/capacitor/ceramic/mlcc/info?part_no=C1608C0G1H103J080AE",
+      "vendor": "TDK"
+    },
+    "ERA3AEB103V": {
+      "case": "EIA 0603",
+      "headroom_whole_ppm": 0,
+      "initial_ppm": 1000,
+      "kind": "R",
+      "limit_ppm": 1000,
+      "nominal_SI": "10000",
+      "proposed_footprint": "Resistor_SMD:R_0603_1608Metric",
+      "references": [
+        "R1",
+        "R2"
+      ],
+      "source": "https://industrial.panasonic.com/ww/products/pt/high-precision-chip-resistors/models/ERA3AEB103V",
+      "tcr_ppm_per_K_abs": 25,
+      "vendor": "Panasonic"
+    },
+    "ERA3AEB512V": {
+      "case": "EIA 0603",
+      "headroom_whole_ppm": 0,
+      "initial_ppm": 1000,
+      "kind": "R",
+      "limit_ppm": 1000,
+      "nominal_SI": "5100",
+      "proposed_footprint": "Resistor_SMD:R_0603_1608Metric",
+      "references": [
+        "R3"
+      ],
+      "source": "https://industrial.panasonic.com/ww/products/pt/high-precision-chip-resistors/models/ERA3AEB512V",
+      "tcr_ppm_per_K_abs": 25,
+      "vendor": "Panasonic"
+    },
+    "ERA3ARW103V": {
+      "case": "EIA 0603",
+      "headroom_whole_ppm": 499,
+      "initial_ppm": 500,
+      "kind": "R",
+      "limit_ppm": 1000,
+      "nominal_SI": "10000",
+      "proposed_footprint": "Resistor_SMD:R_0603_1608Metric",
+      "references": [
+        "R1",
+        "R2"
+      ],
+      "source": "https://industrial.panasonic.com/ww/products/pt/high-precision-chip-resistors/models/ERA3ARW103V",
+      "tcr_ppm_per_K_abs": 10,
+      "vendor": "Panasonic"
+    },
+    "ERA3ARW512V": {
+      "case": "EIA 0603",
+      "headroom_whole_ppm": 499,
+      "initial_ppm": 500,
+      "kind": "R",
+      "limit_ppm": 1000,
+      "nominal_SI": "5100",
+      "proposed_footprint": "Resistor_SMD:R_0603_1608Metric",
+      "references": [
+        "R3"
+      ],
+      "source": "https://industrial.panasonic.com/ww/products/pt/high-precision-chip-resistors/models/ERA3ARW512V",
+      "tcr_ppm_per_K_abs": 10,
+      "vendor": "Panasonic"
+    }
+  },
+  "pcb": "7deb5cd0459f7c2b3d0bdbb6f3760946891db9fe86d0b17ff53b4bc95700768b",
+  "purpose": "Compare specific initial tolerances to assumed effective limits without changing the circuit or overriding the written constraints.",
+  "refused": {
+    "cancelled": "Comparison stopped. Recheck the drawing and requested limits.",
+    "changed_export": "The sheet or its checks changed. Refresh the electrical review.",
+    "old_board": "The project and parts list are from different reviews. Review outputs for the saved design.",
+    "wrong_mapping": "Check the type, value and footprint of R3 against ERA3AEB512V.",
+    "wrong_type": "Check the type, value and footprint of R3 against C1608C0G1H103J080AE.",
+    "wrong_value": "Check the type, value and footprint of R3 against ERA3AEB103V."
+  },
+  "scope": "Local research assistant using a saved reviewed assembly. No installed pane, provider, automatic parts assignment or release.",
+  "scope_sha256": "ad2af1beafa6d2cb21f72e3721ebb2f3a01545187288a1f979ddd40c7b006c49",
+  "seconds_for_five_reviews": 0.45157874998403713,
+  "source_checks": "Fresh local export differed from the previous file in exactly the document path and export timestamp. Verified each original path, schematic digest and timestamp format before comparing all other netlist nodes and pinning the new bytes. Mixing the previous bytes and the fresh hash was refused. A test script name error interrupted negative controls once. Corrected before recording results.",
+  "source_sha256": "61b45e68d40882b7c31e3ccfac2f89398364235d400f832fe10eb0c8f3dd0c6e",
+  "tests": "tests.test_passive_tolerance with application Python and checkout source. Includes both endpoints, quantization and a changed footprint.",
+  "unresolved": "No matching C3 confirmed. The tested TDK option alone is too wide to guarantee C1 or C2. All eight BOM identities remain unassigned. Temperature, ageing, bias, voltage, power, footprint fit and purchasing remain open.",
+  "verified_review": "2527076e36c4be2fcbec936505bf95718dd755ee1e699c28f4d839c28d6e0610"
+}

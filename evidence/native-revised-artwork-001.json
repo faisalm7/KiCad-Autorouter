@@ -1,0 +1,59 @@
+{
+  "ancestor": "c321a307bd18c236f916b9a3d593b96f76d1080cfa750251021029db8bd3d318",
+  "board_checks_ignored": [
+    "track_not_centered_on_via",
+    "tuning_profile_track_geometries"
+  ],
+  "caveat": "Old and new BOM and position files are byte-identical. Only the current project and the full reviewed set establish copper revision. No manufacturer identities or effective tolerances verified.",
+  "controls": {
+    "new_Gerber_against_old_board": "F.Cu has an unexpected straight copper track, net, position, width or duplicate.",
+    "old_Gerber_against_new_board": "F.Cu has an unexpected straight copper track, net, position, width or duplicate."
+  },
+  "frozen_sha": "ae636c2fd7169e7682f7de3a60b27ddc3469456d00381a564f930e042a818f0b",
+  "identical": [
+    "SMD-positions.csv",
+    "BOM.csv"
+  ],
+  "members": {
+    "BOM.csv": "06710d0c90db4482af4c863b58a26a5cc3c6138a3bcf3de4a947d9876d4f0293",
+    "DRC.json": "9f803a6f3fe85682fcd77bdcb800e8a1b8793c866fee473214f0422cb288fa17",
+    "ERC.json": "540e6b119ddfb04ef0724e0877c0e1da39db4dcb590c5f65090ebd6e79b95f2d",
+    "Review.txt": "971adb2ab71c19d6e68f5391ba988213ecb9e118462d277fa18d44e95ee703ab",
+    "SMD-positions.csv": "2eddbcae4d3c85e8d52bf0e450bbd26a05dd9f5f1d736a649a99be0d473c2587",
+    "ToneTrap-B_Cu.gbr": "d9851cec78e529436da1989dfd9d4d732ebb6af63cc476d2fe42a9662957dab1",
+    "ToneTrap-B_Mask.gbr": "127563098ac9ec245240c125a072dfe59946abd64a8ea52e8585a39d5da97dda",
+    "ToneTrap-B_Paste.gbr": "e183daf9e650edccf621279a9029a5de39e82cadb2295c091a1db40d8f798b34",
+    "ToneTrap-B_Silkscreen.gbr": "f010b1e7c444928b4eb9bd13ec54250492e404377d49c9b53d4b3098edf384e2",
+    "ToneTrap-Edge_Cuts.gbr": "45783928246a44bd387d6a9d9f479d7287a257e1c261109538628a082d11d0af",
+    "ToneTrap-F_Cu.gbr": "59c9bd62db26ef43c413cfe6a20ef2396e494511af678ea02ec62033d76917f2",
+    "ToneTrap-F_Mask.gbr": "651bc5564380380cbf6a8f0711602922a246894fa04d110caa7b3d1fabdab5bd",
+    "ToneTrap-F_Paste.gbr": "e675952f218981aef4e747b9dce2b7ac5ccfd5c86c3b1f11aa1c8308150dbb25",
+    "ToneTrap-F_Silkscreen.gbr": "00fd560f629fc33a2a2d798e011f9d074005ee980b99da862028f4053859568d",
+    "ToneTrap-NPTH.drl": "9d94bd68b65fc31381348952e1edde15541158a6a772d3978dde8abf39804ed1",
+    "ToneTrap-PTH.drl": "c8bb9560c31ce40c466f4eab0660e47824e44efa0541176f768d12fe99635242",
+    "ToneTrap-job.gbrjob": "9d5bb6cae9d603420920affd27b290b9f4efd6eca5fa2596deeefac8948c00f5",
+    "Verification.json": "3a5e519b5e0daf7e7d785c223d3e29e7ca8d2b6b06410482a7eb9280df967a64"
+  },
+  "previous": "native-tonetrap-output-001.json",
+  "project": "7deb5cd0459f7c2b3d0bdbb6f3760946891db9fe86d0b17ff53b4bc95700768b",
+  "proposal": "native-bevel-junction-001.json",
+  "scope": "Separate, owned non-release check with KiCad 10.0.8 after copper-only revision. No approval in editor, assembly order or performance claim.",
+  "seconds": 5.878439583000727,
+  "sheet_checks_ignored": [
+    "single_global_label",
+    "four_way_junction",
+    "simulation_model_issue",
+    "footprint_filter"
+  ],
+  "unchanged_sheet": "80c16aef0645d618d0e7fa2cc7b5b4e961aa6c40fb7ad96bf5cf424d6b24513e",
+  "verified": {
+    "bom": 8,
+    "copper": 54,
+    "drills": 4,
+    "edges": 4,
+    "positions": 6,
+    "sha": "2527076e36c4be2fcbec936505bf95718dd755ee1e699c28f4d839c28d6e0610",
+    "source": "6877d1ce327ffce444879dccfa03ded7477fcf60",
+    "summary": "9 Gerber layers \u00b7 4 drill hits \u00b7 8 BOM parts. 0 PCB findings, 2 PCB checks disabled. Schematic: 0 errors \u00b7 0 warnings \u00b7 0 exclusions \u00b7 4 ERC checks disabled in project.\nSMD positions \u00b7 6 top, 0 bottom. Check rotation before assembly. 2 footprints omitted. See Details.\nCheck sourcing for 8 BOM parts before ordering."
+  }
+}

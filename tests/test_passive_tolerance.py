@@ -2,9 +2,11 @@
 import itertools
 import math
 import unittest
+from dataclasses import replace
 from fractions import Fraction as F
 
 from experiments.passive_tolerance import (
+    CatalogPart, GainOption, _catalog_rows, _drift_budget,
     _assembly_card, _assembly_rows, _named_rc, _range_text, compare_drawing, comparison_groups,
     diagnose_gain, drawing_gain, squared_bounds,
 )
@@ -12,6 +14,36 @@ from experiments.native_editor_v1.component_review import _ac_ratio
 
 
 class PassiveBounds(unittest.TestCase):
+    def test_drift_is_relative_to_actual_initial_value(self):
+        self.assertEqual(_drift_budget(1000, 500), 499)
+        self.assertIsNone(_drift_budget(1000, 1001))
+        self.assertEqual(_drift_budget(1000, 1000), 0)
+        for effective, initial in [(0, 0), (1, 0), (1000, 999), (10000, 5000), (999999, 650000)]:
+            room = _drift_budget(effective, initial)
+            for a, b in itertools.product((-1, 1), repeat=2):
+                ratio = (1 + a*F(initial, 10**6)) * (1 + b*F(room, 10**6))
+                self.assertLessEqual(abs(ratio - 1), F(effective, 10**6))
+            self.assertGreater((1 + F(initial, 10**6)) * (1 + F(room + 1, 10**6)),
+                               1 + F(effective, 10**6))
+        for invalid in (False, 2.5, None, -1, 1_000_000):
+            with self.assertRaises(ValueError):
+                _drift_budget(1000, invalid)
+
+    def test_catalog_is_bound_to_drawn_value_type_and_package(self):
+        drawn = GainOption('CX', 'C', F(1, 10**8), 10000, None, None, ())
+        entry = CatalogPart('Fixture', 'C10', 'Synthetic example', 'C', drawn.value, 'Lib:C', 5000)
+        def review(*rows):
+            return ' '.join(_catalog_rows(drawn, 'Lib:C', rows))
+        self.assertIn('4975 whole ppm', review(entry))
+        self.assertIn('No margin', review(replace(entry, initial_ppm=10000)))
+        self.assertIn('exceeds', review(replace(entry, initial_ppm=50000)))
+        for fields in (dict(kind='R'), dict(nominal=drawn.value*2), dict(proposed_footprint='Lib:C2'),
+                       dict(code='\nR2'), dict(source=' '), dict(initial_ppm=True)):
+            with self.assertRaises(ValueError):
+                review(replace(entry, **fields))
+        with self.assertRaisesRegex(ValueError, 'duplicate'):
+            review(entry, replace(entry, code='c10', initial_ppm=8000))
+
     def test_old_board_or_bill_refused_before_comparing_components(self):
         import json
         from pathlib import Path
