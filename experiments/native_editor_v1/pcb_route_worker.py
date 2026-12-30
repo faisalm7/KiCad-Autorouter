@@ -3562,8 +3562,30 @@ def _drawn_itinerary(tree, net, source, pads, tracks, lines, edges, labels, cent
             'No fills, pad shortcuts, delay or impedance included.']
 
 
+def _kept_end_ring(pad, lines):
+    """KiCad 10 PAD::FlashLayer keeps both outside rings in REMOVE_EXCEPT_START_AND_END.
+
+    Read-only, centre-terminated measurements on one outer foil only. The
+    empty zone override isn't evidence of any contact. No zone is followed.
+    """
+    if (pad[2:4] != ['thru_hole', 'circle'] or not lines
+            or lines[0][0] not in ('F.Cu', 'B.Cu') or any(row[0] != lines[0][0] for row in lines)):
+        return False
+    remove = ['remove_unused_layers','yes']
+    keep = ['keep_end_layers','yes']
+    if (sexpr.children(pad, remove[0]) != [remove] or sexpr.children(pad, keep[0]) != [keep]
+            or pad.index(remove) >= pad.index(keep)
+            or sexpr.children(pad, 'zone_layer_connections') not in ([], [['zone_layer_connections']])
+            or any(sexpr.children(pad, key) for key in ('padstack','offset','teardrops'))
+            or any(len(sexpr.children(pad,key)) != 1 for key in ('drill','size','layers'))):
+        return False
+    drill, size = sexpr.one(pad,'drill'), sexpr.one(pad,'size')
+    return (len(drill) == 2 and len(size) == 3 and _nm(size[1]) == _nm(size[2]) > _nm(drill[1]) > 0
+            and [sexpr.unquote(x) for x in sexpr.one(pad,'layers')[1:]] == ['*.Cu','*.Mask'])
+
+
 def _pad_paths(net, selected, pads, lines, vias, arcs=(), *, continuous=None, measurements=None, drawn_ends=None, rounded_ends=False,
-               contact_report=None, tap_readings=None, via_strips=False):
+               contact_report=None, tap_readings=None, via_strips=False, read_end_rings=False):
     """Walk drawn centre lines through known joins. Ignore widths, pours and airwires."""
     from . import component_review as measure
     # Bound the point/line split and number of shortest-path queries on the UI's read path.
@@ -3600,8 +3622,14 @@ def _pad_paths(net, selected, pads, lines, vias, arcs=(), *, continuous=None, me
         elif pad[3] not in ('rect', 'circle', 'roundrect', 'oval'):
             return [f'Check the shape of {label} in KiCad before measuring paths.']
         if pad[2] == 'thru_hole' and copper == {'*.Cu'}:
-            if (len(drill) != (3 if offset_land else 2) or _nm(drill[1]) <= 0 or sexpr.one(pad, 'zone_layer_connections')
-                    or sexpr.one(pad, 'remove_unused_layers') not in (None, ['remove_unused_layers', 'no'])):
+            fixed = (not sexpr.one(pad, 'zone_layer_connections')
+                     and sexpr.one(pad, 'remove_unused_layers') in (None, ['remove_unused_layers', 'no']))
+            if read_end_rings and (sexpr.children(pad, 'keep_end_layers')
+                                   or len(sexpr.children(pad, 'remove_unused_layers')) > 1):
+                fixed = False
+            outside = (not fixed and read_end_rings and contact_report and not vias and not arcs
+                       and _kept_end_ring(pad, lines) and ends[lines[0][0]][point] == 1)
+            if len(drill) != (3 if offset_land else 2) or _nm(drill[1]) <= 0 or not (fixed or outside):
                 return [f'Check the drill and layer connections of {label} in KiCad.']
             centers.add(point)
         elif pad[2] != 'smd' or copper != {side}:
@@ -3830,7 +3858,7 @@ def _track_geometry(tree, net, codes):
     return tracks, vias, curves, layers, lines
 
 
-def pad_route_spans(tree, pairs, *, detours=None):
+def pad_route_spans(tree, pairs, *, detours=None, path_bounds=None):
     """Compare pad separation and explicit drawn paths, without inferring current flow.
 
     One graph per requested net. A branch elsewhere on the net contributes
@@ -3891,15 +3919,23 @@ def pad_route_spans(tree, pairs, *, detours=None):
                     # Each centreline step is rounded down by less than 1 pm.
                     if path and direct >= 1_000_000 and path[0] + path[1] >= direct:
                         spans[a, b] = names[a], names[b], direct, path[0]
-                        if detours is not None and path[0] >= 2 * direct:
+                        if path_bounds is not None or (detours is not None and path[0] >= 2 * direct):
                             # The existing ruler walks back from the destination.
                             # Return only its checked strokes, in pad order.
                             strokes = _main_strokes(net, edges, u, v, lines, path)
-                            if strokes:
+                            if strokes and detours is not None:
                                 detours[a, b] = list(reversed(strokes))
+                            if strokes and path_bounds is not None:
+                                # length_pm rounds each segment down. Only irrational
+                                # lengths need the extra picometre on the upper side.
+                                fractional = sum(measure.length_pm(p,q)**2 !=
+                                                 ((p[0]-q[0])**2+(p[1]-q[1])**2)*1_000_000
+                                                 for _,p,q,_ in strokes)
+                                path_bounds[a, b] = path[0], path[0]+fractional
                 return []
 
-            _pad_paths(net, ids[0], pads, lines, (), contact_report=compare)
+            _pad_paths(net, ids[0], pads, lines, (), contact_report=compare,
+                       read_end_rings=path_bounds is not None and pcb._value(tree,'version') == '20260206')
         except (ValueError, IndexError, TypeError, KeyError, AttributeError):
             # Optional geometric context must never replace a spacing verdict.
             continue

@@ -2472,10 +2472,13 @@ def bypass_assignment(message):
 
 
 def placement_check(message):
-    """An observation of named pads never requests a transfer or changes a saved limit."""
+    """Keep observations out of editing commands. A path limit must be explicit."""
     if not isinstance(message, str) or len(message.encode()) > 128 or not message.isascii():
         return None
     words = re.sub(r'^(?:(?:can|could) you )?(?:please )?', '', ' '.join(message.lower().split()).rstrip('.?!'))
+    routed = re.search(r' (?:along (?:the )?(?:tracks|traces|copper)|by routed length)$', words)
+    if routed:
+        words = words[:routed.start()]
     if words.startswith('is ') and ' within ' in words:
         words = 'keep ' + words[3:]
     elif words.startswith('check placement: '):
@@ -2493,6 +2496,8 @@ def placement_check(message):
         return None
     if any(row['revise_limit'] for row in rows):
         return None
+    if routed:
+        return [dict(row['pad_limit'], measure='track_path') for row in rows]
     return [row['pad_limit'] for row in rows]
 
 

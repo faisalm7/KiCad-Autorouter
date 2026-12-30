@@ -3976,6 +3976,19 @@ class ControlledAssistantJob(unittest.TestCase):
         self.assertIn('Within limit',measured['summary'])
         self.assertIn('Drawn path ≈ 5.000 mm',measured['summary'])
         self.assertIn('pad centres only',str(measured['facts']))
+        routed='Is U1.1 within 2 mm of R3.1 along the tracks?'
+        observed=ask(routed,longer)
+        self.assertIn('Over limit',observed['summary'])
+        self.assertIn('5.000 mm along tracks',observed['summary'])
+        self.assertIn('Within limit',ask('Is U1.1 within 5 mm of R3.1 by routed length?',longer)['summary'])
+        self.assertIn('Over limit',ask(routed.replace('2 mm','4.999999 mm'),longer)['summary'])
+        self.assertIn('different nets',ask(routed.replace('R3.1','J2.1'),longer)['summary'])
+        combined=ask(question.replace('2.9 mm','3 mm')+' along the traces',longer)
+        self.assertIn('1 over, 1 within limit',combined['summary'])
+        self.assertIn('Over limit',combined['facts'][0])
+        for suffix in (' except near J2', ' and apply it', ' unless already approved', ' or by pad spacing'):
+            self.assertIsNone(native.placement_check(routed[:-1]+suffix))
+        self.assertIsNone(native.placement_check('Is U1.1 not within 2 mm of R3.1 along the tracks?'))
         self.assertIn('Over limit',ask(one.replace('2 mm','1.99 mm'),longer)['summary'])
         self.assertNotIn('Drawn path',ask('Is U1.1 within 9 mm of J2.1?',longer)['summary'])
         for broken in (longer.replace(line(8,(0,1.5),(2,1.5)), ''),
@@ -3985,6 +3998,7 @@ class ControlledAssistantJob(unittest.TestCase):
             held = ask(one,broken)
             self.assertIn('Within limit',held['summary'])
             self.assertNotIn('Drawn path',held['summary'])
+            self.assertIn('no verified single-face path',ask(routed,broken)['summary'])
         # One nanometre off axis is already too far. Do not round it to a pass.
         shifted=raw.replace('(at 2 0)','(at 2 0.000001)')
         rear = raw.replace('(layer "F.Cu")(at 0 0)', '(layer "B.Cu")(at 0 0 90)', 1).replace(

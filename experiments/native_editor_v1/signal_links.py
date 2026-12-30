@@ -3749,6 +3749,49 @@ def _contact_identity(board, key, other):
     return identity
 
 
+def _path_limit(lower, upper, maximum):
+    """Integer picometres. A nonzero interval has two strictly open ends."""
+    if upper <= maximum:
+        return 'Within limit'
+    if lower >= maximum:
+        return 'Over limit'
+    return 'Too close to call'
+
+
+def _routed_limits(limits, pairs, spans, bounds, assignments):
+    from . import pcb_route_worker as route
+    rows, unknown, missed = [], [], []
+    brief = []
+    for limit, pair in zip(limits, pairs, strict=True):
+        a, b = pair
+        title = ' to '.join('.'.join(limit[k]) for k in ('a', 'b'))
+        cap = limit['max_nm']
+        if not assignments[a] or not assignments[b]:
+            unknown.append(f'{title} · check the pad net assignments.')
+        elif assignments[a] != assignments[b]:
+            unknown.append(f'{title} · different nets. Choose two pads on one net.')
+        elif pair not in bounds or pair not in spans:
+            unknown.append(f'{title} · no verified single-face path. Check the contacts, gaps, vias and pours.')
+        else:
+            low, high = bounds[pair]
+            verdict = _path_limit(low, high, cap * 1000)
+            group = {'Within limit':rows, 'Over limit':missed, 'Too close to call':unknown}[verdict]
+            line = f'{verdict} · {title}\n≈ {route._span_mm(low)} along tracks · maximum {route._mm(cap)} mm'
+            if abs(low-cap*1000) <= 500_000 and (high != low or low != cap*1000):
+                line += '\nClose to limit. Compared before display rounding.'
+            else:
+                brief.append(f'{title} · ≈ {route._span_mm(low)} of {route._mm(cap)} mm')
+            group.append(line + f'\nStraight line · {route._span_mm(spans[pair][2])}')
+    answers = missed + unknown + rows
+    counts = [f'{len(group)} {name}' for group,name in ((missed,'over'), (unknown,'unverified'),
+                                                         (rows,'within limit')) if group]
+    heading = 'Track lengths · ' + ', '.join(counts) + '\n' if len(answers) > 1 else ''
+    summary = '\n'.join(brief) if len(brief) == len(rows) == 2 and len(answers) == 2 else answers[0]
+    return heading + summary, [*answers,
+        'Measured between pad centres along one surface, including track inside the pads. '
+        'No allowance for via travel, package delay or timing. This review changes no design rule or copper.']
+
+
 def check_pad_distances(board, limits):
     """Measure named pads on an existing PCB without constructing an editable placement model."""
     from . import footprint_transfer as transfer, footprint_placement as placement, pcb_route_worker as route
@@ -3760,7 +3803,12 @@ def check_pad_distances(board, limits):
     for limit in limits:
         for ref, number in (limit['a'], limit['b']):
             requested[ref].add(number)
-    positions, faces, pad_ids = {}, {}, {}
+    modes = {row.get('measure', 'spacing') for row in limits}
+    if modes not in ({'spacing'}, {'track_path'}):
+        raise ValueError('Check either routed length or pad spacing in one request.')
+    routed = modes == {'track_path'}
+    codes = route._net_codes(board) if routed else None
+    positions, faces, pad_ids, assignments = {}, {}, {}, {}
     for fp in sx.children(board, 'footprint'):
         reference = route._footprint_reference(fp)
         if not reference:
@@ -3782,6 +3830,8 @@ def check_pad_distances(board, limits):
             if number in positions[ref] or len(sx.children(pad,'at')) != 1:
                 raise ValueError(f'{ref}.{number} needs one identifiable pad centre.')
             pad_ids[ref,number] = identity(pad)
+            if routed:
+                assignments[pad_ids[ref,number]] = route._net_assignment(pad, codes)[0]
             positions[ref][number] = route._pad_position(fp, pad, both_faces=True)
             copper = [sx.unquote(x) for x in sx.one(pad, 'layers', [])[1:]
                       if isinstance(x, str) and sx.unquote(x).endswith('.Cu')]
@@ -3793,6 +3843,10 @@ def check_pad_distances(board, limits):
             if number not in positions.get(ref, {}):
                 raise ValueError(f'No pad {ref}.{number} on this PCB. Check the reference and pad number.')
     pairs = [(pad_ids[tuple(row['a'])], pad_ids[tuple(row['b'])]) for row in limits]
+    if routed:
+        bounds = {}
+        spans = route.pad_route_spans(board, pairs, path_bounds=bounds)
+        return _routed_limits(limits, pairs, spans, bounds, assignments)
     spans = route.pad_route_spans(board, pairs)
     missed, met = [], []
     for limit in limits:

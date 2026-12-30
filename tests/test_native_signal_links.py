@@ -19,6 +19,41 @@ def footprint(n, net, shared=''):
 
 
 class SignalLinks(unittest.TestCase):
+    def test_path_limit_uses_the_open_interval_before_rounding(self):
+        for lo, hi, result in ((999, 1000, 'Within limit'), (1000, 1000, 'Within limit'),
+                               (1000, 1001, 'Over limit'), (999, 1001, 'Too close to call')):
+            self.assertEqual(links._path_limit(lo, hi, 1000), result)
+
+    def test_routed_limit_to_an_explicit_kept_outer_ring_is_read_only(self):
+        from tests.test_native_pcb_route_worker import series_board, uid as segment_id
+        from experiments.native_editor_v1 import pcb_route_worker as route
+        raw = series_board()
+        tree = sx.parse(raw)
+        pad = sx.children(sx.children(tree,'footprint')[2], 'pad')[0]
+        self.assertEqual(sx.one(pad,'at'),['at','2','0'])
+        pad[2:4] = ['thru_hole','circle']
+        sx.one(pad,'size')[2] = '0.8'
+        sx.one(pad,'layers')[1:] = ['"*.Cu"','"*.Mask"']
+        pad.extend([['drill','0.4'],['remove_unused_layers','yes'],['keep_end_layers','yes'],
+                    ['zone_layer_connections']])
+        text = sx.dump(tree)
+        pair = segment_id(31),segment_id(11)
+        self.assertFalse(route.pad_route_spans(tree, [pair]))  # no routing eligibility change
+        limit = dict(a=['R3','1'],b=['U1','1'],max_nm=2_000_000,measure='track_path')
+        def answer(source):
+            return links.check_pad_distances(sx.parse(source),[limit])[0]
+        self.assertIn('Within limit',answer(text))
+        for old,new in [('keep_end_layers yes','keep_end_layers no'),
+                        ('zone_layer_connections','zone_layer_connections "F.Cu"'),
+                        ('(keep_end_layers yes)',''),
+                        ('(keep_end_layers yes)','(keep_end_layers yes)(keep_end_layers yes)'),
+                        ('(remove_unused_layers yes) (keep_end_layers yes)',
+                         '(keep_end_layers yes) (remove_unused_layers yes)'),
+                        ('drill 0.4','drill 0.8'),('size 0.8 0.8','size 0.8 0.6'),
+                        ('20260206','20241229'),('(end 2 0)','(end 1.9 0)')]:
+            self.assertIn(old,text)
+            self.assertIn('no verified single-face path',answer(text.replace(old,new)))
+        self.assertEqual(sx.dump(tree),text)
 
     @staticmethod
     def divider_fixture():
