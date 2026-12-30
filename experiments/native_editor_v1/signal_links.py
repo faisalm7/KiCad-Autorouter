@@ -2388,7 +2388,14 @@ def _contact_match(view, board, net, inventory):
 
 
 def _divider_match(view, case, board, baseline, inventories):
+    return _matched_branch(view,case,((board,inventories[0]),(baseline,inventories[1])))
+
+
+def _matched_branch(view, case, snapshots):
+    """For each required board check the whole group. Also bind contacts across PCB captures."""
     from . import pcb_route_worker as route
+    if not snapshots or any(not tree for tree, _ in snapshots):
+        raise ValueError
     refs = (case['controller'],case['top'],case['bottom'])
     if len(view['nets'][case['rail']]) < 2:
         raise ValueError
@@ -2396,6 +2403,12 @@ def _divider_match(view, case, board, baseline, inventories):
         # A disconnected sense resistor or one tied to a different rail
         # cannot establish the boosted output. Trace SW -> anode -> cathode.
         switch = view['parts'][case['controller']]['pins']['1'][0]
+        # A conflicting driver, unresolved terminal or deliberate open
+        # makes this comparison ambiguous even with a correctly wired FB.
+        for net in (switch,case['rail']):
+            for ref, number in view['nets'][net]:
+                if view['parts'][ref]['pins'][number][2] not in ('input','power_in','passive'):
+                    raise ValueError
         diode, = [ref for ref,n in view['nets'][switch]
                   if re.fullmatch('D[0-9]+',ref) and view['parts'][ref]['kind']
                   and sorted(view['parts'][ref]['pins'].values()) ==
@@ -2405,9 +2418,10 @@ def _divider_match(view, case, board, baseline, inventories):
     if len(names)>10:
         raise ValueError
     for name in names:
-        if _contact_match(view,board,name,inventories[0]) != _contact_match(view,baseline,name,inventories[1]):
+        first, *rest = [_contact_match(view,tree,name,inventory) for tree,inventory in snapshots]
+        if any(contacts != first for contacts in rest):
             raise ValueError
-    for tree in (board,baseline):
+    for tree,_ in snapshots:
         by_ref = {route._footprint_reference(fp):fp for fp in sx.children(tree,'footprint')}
         codes = route._net_codes(tree)
         for ref in refs:
@@ -2428,6 +2442,58 @@ def _divider_match(view, case, board, baseline, inventories):
                         or 'no_connect' in kind or kind!=single(pad,'pintype')
                         or actual not in (fn,fn+'_'+number)):
                     raise ValueError
+
+
+def saved_feedback_trial(view, board, question):
+    """One saved board, unlike the opening and current snapshots in the PCB editor."""
+    from .component_review import feedback_pair, feedback_trial
+    caution, *notes = terminal_cautions(view)
+    op, ref = question[:2]
+    if op not in ('setpoint','divider','resistor_trial') or not board:
+        raise ValueError('A saved board and one feedback question are required.')
+    parts = view['parts']
+    # A displayed alias must never select a different exported instance.
+    if ref not in parts or any(before.casefold() == ref.casefold() for before, _ in view['differences']):
+        aliases = [f'Drawing label {a} · exported as {b}.' for a,b in view['differences']
+                   if a.casefold()==ref.casefold()]
+        return dict(title='No calculation',note='Check the exported reference and the drawing label before comparing this part.',
+                    rows=aliases[:6] or ['Look up the reference in the saved pin list.'], checks=[caution],joined=False)
+    candidates = []
+    for net in {label for label,_,_ in parts[ref]['pins'].values()}:
+        try:
+            case = feedback_pair(view['nets'][net],parts)
+        except (ValueError,LookupError,TypeError,ArithmeticError):
+            continue
+        subjects = (case['top'],case['bottom']) if op == 'resistor_trial' else (case['controller'],)
+        if ref in subjects:
+            candidates.append(case)
+    if len(candidates)!=1:
+        raise ValueError('Check the exported reference, feedback pin and both divider branches.')
+    case, = candidates
+    device, top, bottom = case['controller'], case['top'], case['bottom']
+    if (case['nominal'] is None or parts[device]['package'] != 'SparkFun-Semiconductor-Standard:SOT23-5'
+            or any(parts[device]['order_fields'].values())):
+        raise ValueError('Check the controller marking, ordering code, package and feedback reference.')
+    try:
+        _matched_branch(view, case, ((board,_contact_inventory(board)),))
+    except (ValueError,LookupError,TypeError,AttributeError):
+        raise ValueError('The feedback branch could not be matched to the saved PCB. Check pad assignments and values.') from None
+    title = f'{device}.{case["sense"]} · {top} {parts[top]["value"]} above, {bottom} {parts[bottom]["value"]} below'
+    if not 0 < case['nominal'] < 29:
+        raise ValueError('Check the 29 V ceiling and switch stress in the AP3012 data sheet.')
+    lines = [f'As drawn · {float(case["nominal"]):.4f} V ideal at 1.25 V feedback.']
+    if op != 'divider':
+        change = dict(target=question[2]) if op=='setpoint' else dict(replacement=(ref,question[2]))
+        intro, trials = feedback_trial(case,parts,**change)
+        if any(not 0 < v < 29 for v,_ in trials):
+            raise ValueError('No comparison. Check the 29 V ceiling and switch stress in the AP3012 data sheet.')
+        lines.extend([intro, *(description for _,description in trials)])
+    notes.extend([f'{case["rail"]} → {top} → {case["node"]} → {bottom} → {case["ground"]}.',
+                  f'Diodes AP3012 DS44577 pp. 1–2 · 1.25 V × (1 + {top}/{bottom}).',
+                  'Only saved pad assignments checked. Verify input below output, enable, tolerance, load, switch stress and stability.',
+                  'The feedback limits on p. 4 assume 5 V input, 24 V output and 30 mA. No range inferred here.'])
+    return dict(title=title,note='\n'.join(lines),rows=notes,
+                checks=[caution,'Not a regulation or assembly check. No design changes.'],joined=False)
 
 
 def terminal_overview(view, board, baseline):

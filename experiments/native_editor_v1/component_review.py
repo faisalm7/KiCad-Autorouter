@@ -2401,7 +2401,7 @@ def feedback_pair(terminals, parts):
     if not 1 < factor <= 1000:
         raise ValueError
     # An unfamiliar device still has a passive divider, not a known reference.
-    target = None
+    reference = None
     if device['kind'] == 'SparkFun-IC-Power:AP3012' and device['value'] == 'AP3012':
         # Diodes DS44577 Rev 2-2 pp. 1–2. Table limits on p. 4 have
         # different operating conditions and are NOT bounds for this board.
@@ -2410,9 +2410,10 @@ def feedback_pair(terminals, parts):
                       '4':('~{SHDN}','input'), '5':('IN','power_in')}
                 or len({net for net, fn, kind in pins.values()} | {rail}) != 6):
             raise ValueError
-        target = factor*Fraction(5,4)
+        reference = Fraction(5,4)
     return dict(controller=ref, sense=sense, top=top, bottom=bottom, rail=rail,
-                ground=ground, node=node, factor=factor, nominal=target)
+                ground=ground, node=node, factor=factor, reference=reference,
+                nominal=factor*reference if reference else None)
 
 
 def _fixed_divider(upper, lower, reference, minimum, maximum):
@@ -2652,6 +2653,44 @@ def _divider_choices(ideal):
     return []
 
 
+def _trial_resistance(r):
+    return f'{float(r/1000):.7g} kΩ' if r >= 1000 else f'{float(r):.7g} Ω'
+
+
+def feedback_trial(case, parts, *, target=None, replacement=None):
+    """A hypothetical change on the verified passive branch. No component or edit selection."""
+    reference = case['reference']
+    if not reference or (target is None) == (replacement is None):
+        raise ValueError('Verify the feedback reference before comparing a change.')
+    high, low = case['top'], case['bottom']
+    a, b = [_marked_resistance(parts[r]['value'])[0] for r in (high,low)]
+    if not (reference > 0 and case['nominal'] == reference*(1+a/b)):
+        raise ValueError('Check the divider identity and its feedback reference.')
+    if target is not None:
+        if not re.fullmatch(r'[0-9]{1,3}(?:[.][0-9]{1,3})?V', target):
+            raise ValueError('Give one output target in volts.')
+        voltage = Fraction(target[:-1])
+        ideal = b*(voltage/reference-1)
+        options = _divider_choices(ideal)
+        if not options:
+            raise ValueError('No comparison. Check the target against the reference and the 1 Ω to 10 MΩ grid.')
+        intro = f'For {target}, ideal {high} ≈ {_trial_resistance(ideal)} with {low} unchanged. E24 comparison follows.'
+        trials = [(high,r) for r in options]
+    else:
+        part, marking = replacement
+        if part not in (high,low):
+            raise ValueError('The selected resistor is outside the checked feedback pair.')
+        value, _ = _marked_resistance(marking)
+        trials = [(part,value)]
+        intro = f'Only {part} changes in this calculation. Suitability and operating range unknown.'
+    rows = []
+    for part, r in trials:
+        new = reference*(1+(r/b if part == high else a/r))
+        rows.append((new, f'{part} at {_trial_resistance(r)} → {float(new):.4f} V ideal '
+                          f'({float(new-case["nominal"]):+.4f} V from the drawing).'))
+    return intro, rows
+
+
 def _switch_target(target_v, top, bottom, upper, lower, feedback, loads):
     """Compare one top-resistor change at the stated reference conditions. No part or edit authority."""
     reference, minimum, maximum = feedback
@@ -2668,13 +2707,10 @@ def _switch_target(target_v, top, bottom, upper, lower, feedback, loads):
     options = _divider_choices(ideal)
     if not options:
         raise ValueError('No resistor proposed. The calculated value lies outside the 1 Ω to 10 MΩ comparison.')
-    def resistance(r):
-        return f'{float(r/1000):.7g} kΩ' if r >= 1000 else f'{float(r):.7g} Ω'
-
     def worst(bounds):
         return min((_supply_margin(bounds, spec), name) for name, spec in loads.items())
 
-    head = f'For {target_v} · keep {bottom} at {lower}. Ideal {top} ≈ {resistance(ideal)}.'
+    head = f'For {target_v} · keep {bottom} at {lower}. Ideal {top} ≈ {_trial_resistance(ideal)}.'
     lines = [f'{top} = {bottom} × (target / {float(reference):g} V − 1). E24 comparisons keep the other parts fixed.']
     if spread and tolerance:
         lines.append(f'Each trial assumes ±{float(spread*100):g}% on {top}. Includes both resistor limits and feedback limits only.')
@@ -2692,7 +2728,7 @@ def _switch_target(target_v, top, bottom, upper, lower, feedback, loads):
     summaries = []
     for candidate in options:
         value, _, bounds = _divider_estimate((candidate, spread), (fixed, tolerance), reference, minimum, maximum)
-        label = resistance(candidate) + (' (current)' if candidate == existing else '')
+        label = _trial_resistance(candidate) + (' (current)' if candidate == existing else '')
         summary = f'{label} → {float(value):.4f} V nominal'
         if value >= 5 or (bounds and (bounds[0] < reference or bounds[1] >= 5)):
             summary += ' · outside the comparison headroom'

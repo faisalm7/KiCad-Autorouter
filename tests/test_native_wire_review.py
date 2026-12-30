@@ -17,6 +17,20 @@ def uid(n):
 
 
 class RootSignals(unittest.TestCase):
+    def test_legacy_pin_reader_needs_native_export_and_only_allows_explicit_units(self):
+        self.assertEqual(review._saved_question('Would 91000 Ω work for R41?'), ('resistor_trial','R41','91000R'))
+        self.assertEqual(review._saved_question('Would 91.1 kOhms work for r41?'), ('resistor_trial','R41','91.1k'))
+        for text in ('Would 91 work for R41?', 'Would 91 mΩ work for R41?', 'Would 91 MΩ work for R41?',
+                     'Change R41 to 91 kΩ', 'Would 91kΩ work for R41 and apply it?', 'Would 91 kΩ work for U4?'):
+            with self.subTest(text=text),self.assertRaises(ValueError):
+                review._saved_question(text)
+        raw = b'(kicad_sch (version 20231120))'
+        with self.assertRaises(ValueError):
+            review.root_ports(raw,'older')
+        for feature in (b'(sheet)', b'(variant "alternate")'):
+            with self.subTest(feature=feature),self.assertRaises(ValueError):
+                review.root_ports(raw[:-1]+feature+b')','older',read_contacts=lambda _: self.fail('legacy map'))
+
     def test_switch_target_cannot_change_the_sheet_or_ignore_a_different_page(self):
         for phrase in ('Which resistor would set U2 to 3.4 V?', 'What resistance would set u2 to 3.4v'):
             self.assertEqual(review._saved_question(phrase),('setpoint','U2','3.4V'))

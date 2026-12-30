@@ -64,6 +64,53 @@ class SignalLinks(unittest.TestCase):
         view['parts']['U8']['kind'] = ''
         self.assertNotIn('Passive ratio', answer(setting=True))
 
+    def test_saved_comparison_traces_both_branches_and_refuses_ambiguous_labels(self):
+        from experiments.native_editor_v1.wire_review import _saved_question
+        view, text = self.divider_fixture()
+        package = 'SparkFun-Semiconductor-Standard:SOT23-5'
+        view['parts']['U8']['package'] = package
+        text = text.replace('"Example:Test"',f'"{package}"',1)
+        def trial(q, board=text):
+            return links.saved_feedback_trial(view,sx.parse(board),_saved_question(q))
+        for phrase in ('Would 1 kohm work for R22?', 'Would 2 kΩ work for R11?', 'Which resistor would set U8 to 2.5V?'):
+            with self.subTest(phrase=phrase):
+                result = trial(phrase)
+                self.assertEqual(set(result), {'title','note','rows','checks','joined'})
+                self.assertFalse(result['joined'])
+                self.assertIn('3.7500 V',result['note'])
+                self.assertIn('2.5000 V ideal',result['note'])
+                self.assertIn('Drawing label U1 · exported as U8.',result['rows'])
+                self.assertIn('1 of 4',str(result['checks']))
+                self.assertIn('No design changes',str(result['checks']))
+        wrong = trial('Which resistor would set U1 to 2.5 V?')
+        self.assertEqual(wrong['title'],'No calculation')
+        self.assertIn('exported as U8',str(wrong))
+        self.assertNotIn(' V ideal',str(wrong))
+        for q in ('Would 100 kΩ work for R22?', 'Would 0 ohm work for R22?',
+                  'Which resistor would set U8 to 1 V?', 'Which resistor would set U8 to 29 V?'):
+            with self.subTest(q=q),self.assertRaises(ValueError):
+                trial(q)
+        for old,new in [(package,'Example:Test'), ('(pad "3"','(pad "6"'), ('"2k"','"20k"'),
+                        ('"1k")','"1k")(attr dnp)'),('"K"','"A"'),(uid(101),uid(103))]:
+            with self.subTest(old=old),self.assertRaises(ValueError):
+                trial(phrase,text.replace(old,new,1))
+        order = view['parts']['U8']['order_fields']
+        order['MPN'] = 'other'
+        with self.assertRaisesRegex(ValueError,'ordering code'):
+            trial(phrase)
+        order.clear()
+        view['nets']['O'].append(['U9','4'])
+        for role in ('power_in','power_out','power_out+no_connect','unspecified'):
+            view['parts']['U9'] = dict(pins={'4':['O','OUT',role]})
+            view['parts']['U9']['path'] = '/'+uid(9)
+            peer = footprint(9,'O').replace('pad "1"', 'pad "4"')
+            board = text[:-1]+peer+')'
+            if role=='power_in':
+                self.assertIn('2.5000 V',trial(phrase,board)['note'])
+                continue
+            with self.subTest(role=role),self.assertRaises(ValueError):
+                trial(phrase,board)
+
     def test_detached_divider_refuses_unverified_contacts_and_added_branches(self):
         view, text = self.divider_fixture()
         b = sx.parse(text)
