@@ -573,7 +573,11 @@ public:
                                          VECTOR2I( bounds[2] - bounds[0], bounds[3] - bounds[1] ) );
                         ClearHighlight();
                         if( location.path.empty() )
-                            m_proposal = DrawOutline( *view, box, KIGFX::COLOR4D( 0.1, 0.8, 0.9, 1.0 ), 1000000.0 );
+                        {
+                            auto outline = box;
+                            if( location.showNeighbours ) outline.Inflate( 650000 );
+                            m_proposal = DrawOutline( *view, outline, KIGFX::COLOR4D( 0.1, 0.8, 0.9, 1.0 ), 1000000.0 );
+                        }
                         else
                         {
                             auto path = view->MakeOverlay();
@@ -590,7 +594,9 @@ public:
                             m_proposal = std::move( path );
                             view->Update( m_proposal.get() );
                         }
-                        FrameLayout( *view, BOX2D( VECTOR2D( box.GetOrigin() ), VECTOR2D( box.GetSize() ) ) );
+                        BOX2D viewport( VECTOR2D( box.GetOrigin() ), VECTOR2D( box.GetSize() ) );
+                        if( location.showNeighbours ) viewport.Inflate( 5500000.0 );
+                        FrameLayout( *view, viewport );
                         m_canvas.Refresh();
                         return bool( m_proposal );
                     }, projectFootprints, std::move( selectMarking ), std::move( pcbGuidance ),

@@ -808,6 +808,15 @@ struct GAIN_FREQUENCY_CHOICE
     }
 };
 
+inline bool ToleranceQuestion( const std::string& request )
+{
+    if( request.size() > 128 ) return false;
+    const auto words = LocalRequestPhrase( request );
+    return words == "compare tolerances" || words == "try tighter tolerances"
+           || words == "which tolerance should i tighten" || words == "which tolerance would help"
+           || words == "would a tighter tolerance help" || words == "which part needs a tighter tolerance";
+}
+
 inline GAIN_CHECK GainCheck( const std::string& request, bool haveBasis )
 {
     if( request.size() > 128 ) return GAIN_CHECK::OTHER;

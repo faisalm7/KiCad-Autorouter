@@ -956,19 +956,40 @@ def _checked_limit(job, context, raw, check):
     packet = dict(schema=SCHEMA,can_save=False,members={},locations=[],track_effects='held',
                   request_sha256=pcb._digest(raw),snapshot_sha256=context['revision_sha256'],
                   details=saved['details'])
-    fitted = {}
+    fitted, decision = {}, {}
+    question = query['question']
+    explore = type(question) is dict and set(question) == {'test_tolerances'}
+    if explore:
+        question = question['test_tolerances']
     try:
-        assessment = passive_layout.recheck_limit(query['question'],saved['measurements'],scenario,fitted=fitted)
+        assessment = passive_layout.recheck_limit(question,saved['measurements'],scenario,
+                                                   fitted=fitted,decision=decision)
     except passive_layout.FrequencyChoice as choice:
+        if explore:
+            raise ValueError('Choose a frequency before comparing tolerances.') from choice
         packet.update(summary=str(choice), frequency_choice=dict(question=choice.question, options=choice.options))
     except ValueError as error:
         packet['summary'] = str(error)
     else:
+        if explore:
+            if not decision or 'mesh' not in saved:
+                raise ValueError('Check a limit with a passing nominal value and a verified tolerance miss first.')
+            current()
+            study = passive_layout.tolerance_options(saved['mesh'],saved['measurements'],scenario,decision,
+                                                      lambda:bool(check()))
+            current()
+            fitted = study['options']
+            packet['tolerance_trials'] = study['attempts']
+            packet['details'] = study['details']+'\n\nOriginal check\n'+assessment+'\n\n'+saved['details']
+            assessment = study['summary']
+        elif decision and 'mesh' in saved:
+            packet['can_test_tolerances'] = True
         packet.update(track_effects='checked',locations=saved['locations'],
                       summary=assessment+'\n'+saved['model_limits'])
         frames = _tolerance_frames(saved.get('model_parts', []), fitted)
         if frames:
             packet['fitted_parts'] = frames
+        if frames and not explore:
             packet['details'] = ('One combination outside the limit\n' + '\n'.join(p['label'] for p in frames)
                                  + '\nThese values act together. No parts were changed.\n\n' + saved['details'])
     return _publish_review(job, _json(packet), current)
@@ -1204,7 +1225,7 @@ def review(job, support, board_name, captured, raw, request, cli, current, *, sa
             else:
                 receipt.update(track_effects='checked', summary=brief, locations=[frame],
                                measurements=observations['samples'], model_limits=observations['model_limits'],
-                               model_parts=observations['model_parts'],
+                               model_parts=observations['model_parts'], mesh=observations['mesh'],
                                details='\n\n'.join([explanation, summary, *details]))
     if power is not None and not members:
         receipt['power_inputs'] = power

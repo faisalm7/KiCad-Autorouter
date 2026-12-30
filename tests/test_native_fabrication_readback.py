@@ -184,6 +184,16 @@ class CheckedLimitFollowup(unittest.TestCase):
         self.assertEqual(result['locations'],[])
         self.assertFalse(result['can_save'])
 
+    def test_no_search_when_no_miss_or_ambiguous_intent(self):
+        self.effects['question']={'test_tolerances':'Check minimum gain 0.5'}
+        with self.assertRaisesRegex(ValueError,'passing nominal'):
+            self.answer()
+        self.effects['question']['save']=True
+        held=self.answer()
+        self.assertEqual(held['track_effects'],'held')
+        self.assertFalse(held['can_save'])
+        self.assertNotIn('tolerance_trials',held)
+
     def test_selection_instance_cancellation_and_replaced_proof_refused(self):
         from autorouter.native_action import SelectionRefusal
         for update in (dict(selection=[]),dict(instance='test@2')):

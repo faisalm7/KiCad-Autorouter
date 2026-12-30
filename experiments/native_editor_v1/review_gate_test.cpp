@@ -121,6 +121,10 @@ int main()
     auto invalidChoice = bound;
     invalidChoice.question += " and plot";
     assert( invalidChoice.Answer( "100 Hz" ).empty() );
+    assert( ToleranceQuestion( "Which part needs a tighter tolerance?" ) );
+    assert( ToleranceQuestion( "Could you try tighter tolerances?" ) );
+    assert( !ToleranceQuestion( "Don't compare tolerances" ) );
+    assert( !ToleranceQuestion( "Compare tolerances and replace R7" ) );
     assert( revise( goals, "What if C1 were 22 nF?" ).empty() );
     assert( revise( response, revision )
             == "gain from j7.1 to j8.1 return j7.2 at 1500 hz source 220 ohms load 4700 ohms" );

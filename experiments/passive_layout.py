@@ -468,6 +468,9 @@ def layout_samples(sheet, drawing, netlist, raw_erc, *, verified, drive, output,
             samples[frequency]['ideal_box'] = ideal_box
     _fresh(current)
     return dict(samples=samples, parts=tuple(edges), elements=tuple(elements),
+                mesh=dict(rows=rows, pickup=list(pickup.items()), strips=list(map(str,strips)),
+                          devices=[[ref,kind,str(value),ppm] for ref,(kind,value,ppm)
+                                   in zip(edges,elements,strict=True)]),
                 near=near, segments=len(strips), nets=tuple(nodes),
                 path_pm=path, shared_pm=shared, common=common, load_return=load_return,
                 return_bounds_nm=[min(xs), min(ys), max(xs), max(ys)],
@@ -549,7 +552,7 @@ def measurement(result):
                 probes=[[name,[str(v) for v in box]] for name,box in _witnesses(result,sample)],
                 fitted=[_fitted_parts(result, signs) for signs,_ in sample['layout'].probes])
             for hz,sample in result['samples'].items()}
-    return dict(samples=samples,model_limits=_limitations(result))
+    return dict(samples=samples,model_limits=_limitations(result),mesh=result['mesh'])
 
 
 def _limitations(result):
@@ -575,11 +578,11 @@ class FrequencyChoice(ValueError):
         self.question = f'Check {direction} gain {rc._number(value)}'
         self.options = [rc._number(x) + ' Hz' for x in hz]
         notice = 'That frequency was not checked. ' if unmeasured else ''
-        super().__init__(notice + f'Which frequency for the {direction} gain of {rc._number(value)}? '
-                         'Choose a sample or reply with its frequency and unit.')
+        super().__init__(notice + f'Check the {direction} gain of {rc._number(value)} at which frequency? '
+                         'Choose below or type a frequency with units.')
 
 
-def recheck_limit(text, samples, scenario, *, fitted=None):
+def recheck_limit(text, samples, scenario, *, fitted=None, decision=None):
     """One hypothetical threshold only. No operating-point or component changes."""
     number = r'([0-9]{1,10}(?:[.][0-9]{1,6})?)'
     found = (type(text) is str and text.isascii() and len(text) <= 128 and re.fullmatch(
@@ -608,10 +611,105 @@ def recheck_limit(text, samples, scenario, *, fitted=None):
     verdict, reason, index = _assessment(box, probes, target, lower)
     if fitted is not None and index is not None:
         fitted.update(sample['fitted'][index])
+    if decision is not None:
+        # Only a checked counterexample with passing nominal values warrants
+        # spending more computation on narrower tolerances.
+        nominal = probes[0] if probes and probes[0][0] == 'nominal values' else None
+        if nominal and _limit_status(nominal[1], target, lower) == 'outside':
+            reason += '\nNominal values already miss. Tightening tolerances alone cannot fix this.'
+        elif nominal and index and _limit_status(nominal[1], target, lower) == 'within':
+            decision.update(hz=selected, target=target, lower=lower)
     return '\n'.join(s for s in (
         f"{rc._number(selected)} Hz · gain {'≥' if lower else '≤'} {rc._number(target)}",
         verdict + ' · ' + rc._range_text(box), reason,
         f"Same RC model · {scenario['sheet_microohms']} µΩ/square. Original requirements unchanged.") if s)
+
+
+def tolerance_options(mesh, samples, scenario, decision, current):
+    """Read-only sensitivity study. Test one effective tolerance at a time.
+
+    The mesh comes only from the authenticated measurement. Reproduce all
+    relevant bounds before varying it. Never treat this as a catalog rating.
+    """
+    _fresh(current)
+    rows = mesh['rows']
+    pickup = dict(mesh['pickup'])
+    strips = list(map(Fraction, mesh['strips']))
+    devices = mesh['devices']
+    count = len(strips)
+    references = [ref for ref, *_ in devices]
+    if (not 1 <= len(devices) <= 8 or len(set(references)) != len(devices)
+            or not 1 <= count <= 256 or len(rows) != count + len(devices) + 2
+            or not 1 <= len(rows[0]) <= 8 or any(len(row) != len(rows[0]) for row in rows)
+            or any(type(x) is not int or x not in (-1,0,1) for row in rows for x in row)
+            or any(z <= 0 for z in strips) or len(pickup) != len(mesh['pickup'])
+            or any(type(i) is not int or not 0 <= i < count or sign not in (-1,1) for i,sign in pickup.items())
+            or any(kind not in ('R','C') or type(ppm) is not int or not 0 <= ppm < 10**6
+                   for _,kind,_,ppm in devices)):
+        raise ValueError('Recheck the current component and copper model.')
+    parts = [(kind,rc._positive(Fraction(v)),ppm) for _,kind,v,ppm in devices]
+    goals = [(decision['hz'], decision['target'], decision['lower'])]
+    if 'reviewed' in scenario:
+        # A what-if never removes the earlier lower or upper specification,
+        # even when both apply at the same frequency.
+        _,_,minimum,maximum = scenario['reviewed']
+        low, high = scenario['frequencies']
+        goals.extend(((low,minimum,True),(high,maximum,False)))
+    goals = list(dict.fromkeys(goals))
+
+    def evaluate(values):
+        boxes = {}
+        for hz,_,_ in goals:
+            if hz not in boxes:
+                boxes[hz] = _solve(rows, pickup, strips, values, scenario['source'], scenario['load'],
+                                   hz, current).gain_squared
+        return boxes
+
+    baseline = evaluate(parts)
+    if any(box != tuple(map(Fraction,samples[rc._number(hz)]['box'])) for hz,box in baseline.items()):
+        raise ValueError('The stored circuit no longer reproduces this result. Compare track effects again.')
+
+    def targets(boxes):
+        return [f"{rc._number(hz)} Hz {'≥' if lower else '≤'} {rc._number(bound)} · "
+                f"{rc._range_text(boxes[hz])} · {_limit_status(boxes[hz],bound,lower)}"
+                for hz,bound,lower in goals]
+
+    details = ['Existing calculated ranges', *targets(baseline),
+               'Trials · one effective in-use tolerance changed at a time']
+    percent = lambda ppm: '±'+rc._number(Fraction(ppm,10000))+'%'
+    options, attempts = {}, []
+    for divisor in (2,4,10):
+        for i,(ref,kind,_,old) in enumerate(devices):
+            if ref in options or old // divisor == 0:
+                continue
+            ppm = old // divisor
+            if any(t['ref']==ref and t['ppm']==ppm for t in attempts):
+                continue
+            values = parts.copy()
+            values[i] = (kind,parts[i][1],ppm)
+            boxes = evaluate(values)
+            fits = all(_limit_status(boxes[hz],bound,lower)=='within' for hz,bound,lower in goals)
+            label = f'{ref} · {percent(old)} → {percent(ppm)}'
+            details.extend([label, *targets(boxes)])
+            attempts.append(dict(ref=ref, ppm=ppm, fits=fits, bounds={
+                rc._number(hz):list(map(str,box)) for hz,box in boxes.items()}))
+            if fits:
+                options[ref] = label
+    _fresh(current)
+    scope = ('Includes both linked limits.' if 'reviewed' in scenario else 'Only this sample has a target.')
+    if options:
+        best = next(t for t in attempts if t['fits'])
+        box = best['bounds'][rc._number(decision['hz'])]
+        summary = (options[best['ref']] + ' in use\n' + rc._range_text(tuple(map(Fraction,box)))
+                   + ' fits at ' + rc._number(decision['hz']) + ' Hz.')
+        if len(options)>1:
+            summary += f' {len(options)} separate options.'
+    else:
+        summary = 'No tested single-part option verified all limits. Review the nominal values and topology.'
+    return dict(options=options,attempts=attempts,
+                summary=summary+' '+scope+'\nNo parts changed. Check drift and availability.',
+                details='\n'.join(details + ['Widest tested band retained per part. Other tolerances, source, load and tracks fixed.',
+                                             'Effective tolerances include operating conditions. No orderable part verified.']))
 
 
 def present(result, scenario):

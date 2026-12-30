@@ -144,6 +144,46 @@ class SharedReturn(unittest.TestCase):
             self.assertEqual(v.gain_squared, (F(100, 210)**2,)*2)
             self.assertEqual(v.return_squared, (F(10, 210)**2,)*2)
 
+    def test_single_tolerance_search_replays_the_same_circuit_and_preserves_other_limits(self):
+        # Gain = 100/(140+R). R=70 ±10% gives 100/203 > 0.49.
+        rows,pickup=layout._basis([('sense','ground')],[('input','output'),('output','sense'),
+                                  ('input','ground'),('output','sense')],'sense','ground')
+        mesh=dict(rows=rows,pickup=list(pickup.items()),strips=['10'],
+                  devices=[['R21','R','70',100000],['R24','R','150',0]])
+        context=dict(frequencies=(100,1000),source=F(30),load=F(300),sheet_microohms=500)
+        sample=dict(box=[str(F(100,217)**2),str(F(100,203)**2)], fitted=[{},dict(R21='R21 low')],
+                    probes=[['nominal values',[str(F(100,210)**2)]*2],['R21 low',[str(F(100,203)**2)]*2]])
+        samples={'100':sample,'1000':sample}
+        def decide(value):
+            step={}
+            answer=layout.recheck_limit('Check maximum gain '+value+' at 1 kHz',samples,context,decision=step)
+            return answer,step
+        self.assertFalse(decide('0.55')[1])
+        answer,step=decide('0.47')
+        self.assertFalse(step)
+        self.assertIn('Nominal values already miss',answer)
+        _,task=decide('0.49')
+        self.assertEqual(task,dict(hz=1000,target=F('0.49'),lower=False))
+        def study(current=lambda:True):
+            return layout.tolerance_options(mesh,samples,context,task,current)
+        report=study()
+        self.assertEqual(report['options'],{'R21':'R21 · ±10% → ±5%'})
+        self.assertEqual(report['attempts'][0]['bounds']['1000'],
+                         [str(F(200,427)**2),str(F(200,413)**2)])
+        for minimum,maximum in [(F('0.48'),F('0.55')),(F('0.4'),F('0.47'))]:
+            context['reviewed']=('R21','70',minimum,maximum)
+            refused=study()
+            self.assertFalse(refused['options'])
+            self.assertEqual([a['ppm'] for a in refused['attempts']],[50000,25000,10000])
+            self.assertTrue(all(set(a['bounds'])==set(samples) for a in refused['attempts']))
+        self.assertEqual(mesh['devices'][0][-1],100000)
+        remaining=iter([True,True,True,False])
+        with self.assertRaisesRegex(ValueError,'stopped'):
+            study(lambda:next(remaining))
+        mesh['strips']=['12']
+        with self.assertRaisesRegex(ValueError,'no longer reproduces'):
+            study()
+
     def test_capacitor_is_an_impedance_and_interior_samples_are_enclosed(self):
         v = self.response(shunt=('C', F(1, 10**6), 100000), series=('R', F(70), 10000))
         for c, r in product((.9, .935, 1, 1.1), (.99, 1, 1.002, 1.01)):
