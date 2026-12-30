@@ -825,6 +825,10 @@ def handoff_libraries_current(support, handoff):
 
 def first_board_issue(document, files):
     """Check the inspection copy. The native pane separately authenticates its external source."""
+    return _board_issue(document, files, paired=False)
+
+
+def _board_issue(document, files, *, paired):
     try:
         settings = json.loads(files[document.with_suffix('.kicad_pro').name], object_pairs_hook=provenance._strict_object)
     except (ValueError, KeyError):
@@ -834,8 +838,15 @@ def first_board_issue(document, files):
     for board in (document.with_suffix('.kicad_pcb'), document.with_suffix('.brd')):
         for entry in (board, board.with_name('~' + board.name + '.lck')):
             try:
+                if paired and entry == document.with_suffix('.kicad_pcb'):
+                    from .installed_worker import MAX_INPUT
+                    if provenance.read_bytes(entry, MAX_INPUT) != files.get(entry.name):
+                        return 'The saved PCB changed. Check both files again.'
+                    continue
                 entry.lstat()
             except FileNotFoundError:
+                if paired and entry == document.with_suffix('.kicad_pcb'):
+                    return 'Reopen this schematic with the original saved layout.'
                 continue
             except OSError:
                 return 'The PCB or its editor lock could not be checked. Review the saved project in KiCad.'
@@ -1186,7 +1197,7 @@ def _supply_marking(fit, old):
     return literal+' 1%' if literal else None
 
 
-def offer_divider_trial(result, sheet, captured, root, fit):
+def offer_divider_trial(result, sheet, captured, root, fit, *, linked=None):
     """An optional location and draft only. The edit worker must derive it again."""
     if fit.existing == fit.proposed:
         return
@@ -1195,6 +1206,16 @@ def offer_divider_trial(result, sheet, captured, root, fit):
         if len(locations)!=2 or locations[0]['symbol_uuid'] != locations[1]['symbol_uuid']:
             return
         _, parts, _ = _supply_parts(captured, sheet)
+        if linked is not None:
+            from .filtered_sheet import SUPPLY_PACKAGES
+            contacts = result.get('locations', ())
+            if (not all(p in contacts for p in locations) or set(parts) != set(linked)
+                    or any(p['footprint'] not in SUPPLY_PACKAGES.get(p['lib_id'], ())
+                           or linked[ref]['library'] != p['footprint'] for ref,p in parts.items())):
+                return
+            # Keep every verified branch accessible. The first two pins identify
+            # the only resistor that can be previewed, in either orientation.
+            locations.extend(p for p in contacts if p not in locations)
         uid = locations[0]['symbol_uuid']
         require(parts[fit.top]['units'][1]['uuid']==uid, RESISTOR_SELECTION)
         selected = object_id(root)+'@'+sha(json.dumps([uid]).encode())
@@ -1525,8 +1546,9 @@ def check_passive_change(job, config, document, cli, lane):
     job, document = _sheet_job(job, document, INPUTS - {'proposed.kicad_sch'})
     source_files, files, pins, board, request_raw, request, before = _sheet_inputs(job, document, config)
     ctx = request['context']
-    before_layout = 'range_question' in ctx
-    require((board is None and before_layout or board and not before_layout)
+    ranged = 'range_question' in ctx
+    paired = ranged and board is not None
+    require((ranged or board)
             and set(request) == {'schema','request','context'}
             and request['schema'] == 'copperpath.editor-request/1' and ctx.get('operation') in (RESISTOR_CHANGE, CAPACITOR_CHANGE)
             and ctx.get('document') == str(document) and ctx.get('project') == document.stem
@@ -1534,11 +1556,14 @@ def check_passive_change(job, config, document, cli, lane):
             and ctx.get('revision_sha256') == sha(before) and ctx.get('saved_sha256') == pins,
             'Select the part on the current root sheet of a saved PCB project.')
     exercise = supply = None
-    if before_layout:
+    if ranged:
         from .. import passive_tolerance as rc
         require(ctx['operation'] == RESISTOR_CHANGE and not config.get('sheet_reading_only')
-                and not first_board_issue(document, files), _CHANGE_PCB)
+                and isinstance(ctx['range_question'], str), _CHANGE_PCB)
         supply = _SUPPLY_QUESTION.fullmatch(ctx['range_question'])
+        require(not paired or supply, _CHANGE_PCB)
+        issue = _board_issue(document, files, paired=paired)
+        require(not issue, 'Close the other PCB editor and recheck the linked project.' if paired else _CHANGE_PCB)
         if not supply:
             exercise = rc.comparison_request(ctx['range_question'])
             require(exercise is not None, 'Start with a comparison of effective resistor and capacitor limits.')
@@ -1550,8 +1575,9 @@ def check_passive_change(job, config, document, cli, lane):
 
     def current():
         require(not os.path.lexists(job/'cancel'), 'The value check was cancelled.')
-        if before_layout:
-            require(not first_board_issue(document, files), _CHANGE_PCB)
+        if ranged:
+            require(not _board_issue(document, files, paired=paired),
+                    'The saved board or its editor lock changed. Recheck the project.' if paired else _CHANGE_PCB)
         require(source_files() == files and provenance.read_bytes(job/'snapshot.kicad_sch', worker.SHEET_LIMIT) == before
                 and provenance.read_bytes(job/'request.json', 32*1024) == request_raw,
                 'The captured design or the request changed. Review the new value again.')
@@ -1561,7 +1587,7 @@ def check_passive_change(job, config, document, cli, lane):
         current()
         tools = worker.signed_tools(cli)
         support = cli.parents[1]/'SharedSupport'
-        if before_layout:
+        if ranged:
             from . import footprint_transfer
             _, models, power = (_supply_parts if supply else footprint_transfer.sheet_parts)(before, document)
             packages = {ref:part['footprint'] for ref,part in models.items()}
@@ -1592,6 +1618,19 @@ def check_passive_change(job, config, document, cli, lane):
         findings = {}
         def verify(old, new):
             findings.update(review(old, new))
+            if paired:
+                from . import filtered_sheet
+                message = ('Review the PCB links, stock packages and installed models. '
+                           'This sheet change needs the matching saved layout.')
+                try:
+                    pins3d = filtered_sheet.supply_layout_models(before, document, board, old['parts'], support)
+                except (ValueError, KeyError, IndexError, TypeError, OSError, AttributeError) as exc:
+                    raise native_action.SelectionRefusal(message) from exc
+                require(pins3d, message)
+                resources_used.update(pins3d)
+                findings.update(before_layout=False, layout_copy=dict(board=sha(board), models=pins3d))
+                findings['details'] = (f"Sheet only. The PCB will still show {plan['reference']} at {plan['old']}. "
+                    "Review the PCB update before regenerating parts or manufacturing files.\n" + findings['details'])
         native = worker._native(job/'native', files, before, candidate, current, cli=cli, installed_profile=True,
                                 sheet_name=document.name, observe=observe, verify_pair=verify)
         payload = worker._json(dict(schema=1, status='checked', request=request, request_sha256=sha(request_raw),

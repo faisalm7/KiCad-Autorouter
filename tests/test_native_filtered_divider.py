@@ -370,6 +370,34 @@ class FilterSheet(unittest.TestCase):
             self.assertIn(before, valid)
             self.assertFalse(models(valid.replace(before, after, 1)))
 
+    def test_linked_supply_keeps_only_a_literal_title_and_stock_models(self):
+        from autorouter import sexpr as sx
+        library = self.sheet._supply_symbols(self.support, {self.sheet.SWITCHER})
+        alias = library[self.sheet.SWITCHER]
+        self.assertIsNone(sx.one(alias, 'extends'))
+        self.assertTrue(sx.children(alias, 'symbol'))
+        self.assertTrue(all(sx.unquote(u[1]).startswith('TLV62569DBV_') for u in sx.children(alias,'symbol')))
+        if not (self.support/'3dmodels').is_dir():
+            self.skipTest('Requires the pinned 3D libraries')
+        layout = sx.parse('(kicad_pcb (embedded_fonts no) (title_block (title "Keep this title")))')
+        def models(supply=True):
+            return self.sheet._model_dependencies(layout,self.support,supply=supply)
+        for key in (self.sheet.CONVERTER, self.sheet.INDUCTOR, self.sheet.LARGE_CAP):
+            lib, name = key.split(':')
+            package = sx.read(self.support/'footprints'/(lib+'.pretty')/(name+'.kicad_mod'))
+            layout.append(['footprint', '"'+key+'"', *sx.children(package,'model')])
+        self.assertEqual(len(models()),3)
+        self.assertFalse(models(False))
+        title = sx.one(layout, 'title_block')
+        title[1][1] = '"${PROJECTNAME}"'
+        self.assertFalse(models())
+        title[1][1] = '"Literal"'
+        title.append(['comment','1','"external"'])
+        self.assertFalse(models())
+        title.pop()
+        sx.one(layout[-1],'model')[1] = '"../other.step"'
+        self.assertFalse(models())
+
     def test_pcb_brief_requires_both_connectors_and_all_unchanged_tolerances(self):
         from autorouter import sexpr as sx
         _, text, parts = self.passive_board()

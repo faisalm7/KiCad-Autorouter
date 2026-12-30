@@ -2095,11 +2095,11 @@ def sheet_diagnosis(sheet, captured, netlist, raw_erc, board_bytes=None, *, focu
     if (locate and range_review and len(fits)==1 and len(details.encode()) <= 24000
             and not any(counts[k] for k in ('error','warning','exclusion'))
             and not {'lib_symbol_issues','lib_symbol_mismatch'}.intersection(r['key'] for r in erc['ignored_checks'])):
-        if board_bytes is None:
-            from . import schematic_indicator as indicator
-            indicator.offer_divider_trial(result, sheet, captured, root, fits[0])
-        elif linked:
+        from . import schematic_indicator as indicator
+        if linked:
             _divider_impact(result, sheet, root, setting[0], fits[0], linked)
+        if board_bytes is None or (linked and result.get('locations')):
+            indicator.offer_divider_trial(result, sheet, captured, root, fits[0], linked=linked)
     if choices and not conflict:
         result['pin_choices'] = choices
     if terminals and not conflict:

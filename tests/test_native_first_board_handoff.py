@@ -150,6 +150,22 @@ class FirstBoardHandoff(unittest.TestCase):
         self.assertIn('conflicting PCB', indicator.first_board_issue(
             doc, {doc.with_suffix('.kicad_pro').name: b'{"boards":["other"]}'}))
 
+    def test_paired_sheet_review_requires_the_same_single_closed_board(self):
+        doc = self.session.document
+        board = doc.with_suffix('.kicad_pcb')
+        inputs = {doc.with_suffix('.kicad_pro').name: b'{"boards":[]}', board.name: b'layout'}
+        issue = lambda: indicator._board_issue(doc, inputs, paired=True)
+        self.assertTrue(issue())
+        board.write_bytes(inputs[board.name])
+        self.assertIsNone(issue())
+        self.assertTrue(indicator.first_board_issue(doc, inputs))
+        for extra in (board.with_name('~'+board.name+'.lck'), board.with_suffix('.brd')):
+            extra.touch()
+            self.assertTrue(issue())
+            extra.unlink()
+        board.write_bytes(b'different layout')
+        self.assertTrue(issue())
+
     def test_ordinary_preview_rechecks_board_state_before_publishing(self):
         footprint = self.add_pad_evidence()
         footprint_source = footprint.read_bytes()

@@ -2277,7 +2277,7 @@ inline std::string BindResistorDraft( const std::string& text, const std::string
 }
 
 // Only a fully resolved, round-trippable output requirement may carry a
-// literal tolerance into a pre-layout value preview. Never accept a shorthand
+// literal tolerance into a value preview. Never accept a shorthand
 // follow-up or an ordinary "Change R..." instruction as this proof.
 inline bool SupplyBandQuestion( const std::string& question )
 {
@@ -2303,6 +2303,22 @@ struct PASSIVE_CHANGE
     std::string pairedBoardHash{};
     std::map<std::string, std::string> stockModels{};
 
+    bool PairedSupply() const
+    {
+        auto digest = []( const auto& pin ){
+            return pin.size() == 64 && pin.find_first_not_of( "0123456789abcdef" ) == pin.npos;
+        };
+        return SupplyBandQuestion( rangeQuestion ) && digest( pairedBoardHash )
+            && stockModels.size() >= 3 && stockModels.size() <= 6
+            && stockModels.contains( "3dmodels/Resistor_SMD.3dshapes/R_0603_1608Metric.step" )
+            && stockModels.contains( "3dmodels/Inductor_SMD.3dshapes/L_0805_2012Metric.step" )
+            && stockModels.contains( "3dmodels/Package_TO_SOT_SMD.3dshapes/SOT-23-5.step" )
+            && std::all_of( stockModels.begin(), stockModels.end(), [&]( const auto& m ){
+                    return m.first.starts_with( "3dmodels/" ) && m.first.ends_with( ".step" )
+                           && m.first.find( ".." ) == m.first.npos && digest( m.second );
+               } );
+    }
+
     bool Matches( const REVISION& state ) const
     {
         const auto& text = state.request;
@@ -2312,7 +2328,8 @@ struct PASSIVE_CHANGE
             || ( !supply && ( !rangeQuestion.starts_with( "gain " )
                               || rangeQuestion.find( " choose " ) == std::string::npos ) ) ) )
             return false;
-        if( supply && ( !text.starts_with( "Change R" ) || !pairedBoardHash.empty() || !stockModels.empty() ) )
+        if( supply && ( !text.starts_with( "Change R" )
+                        || ( ( !pairedBoardHash.empty() || !stockModels.empty() ) && !PairedSupply() ) ) )
             return false;
         return IsPassiveChange( text ) && reference.size() >= 2 && reference.size() <= 7
             && reference.front() == ( cap ? 'C' : 'R' ) && reference[1] != '0'
@@ -2340,8 +2357,8 @@ struct PASSIVE_CHANGE
     bool MatchesLayoutCopy( const REVISION& state, const std::string& after,
                             const std::string& boardHash ) const
     {
-        return rangeQuestion.empty() && boardHash.size() == 64 && pairedBoardHash == boardHash
-               && stockModels.size() >= 2 && stockModels.size() <= 3
+        return boardHash.size() == 64 && pairedBoardHash == boardHash
+               && ( PairedSupply() || ( rangeQuestion.empty() && stockModels.size() >= 2 && stockModels.size() <= 3 ) )
                && Matches( state ) && !after.empty() && DigestMatches( after, candidateHash );
     }
 };

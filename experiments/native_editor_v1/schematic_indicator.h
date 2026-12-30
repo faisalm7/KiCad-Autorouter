@@ -60,7 +60,7 @@ inline ROOT Root( SCH_EDIT_FRAME& frame, bool checkDisk = true )
 }
 
 inline json Saved( const ROOT& root, SCH_EDIT_FRAME& frame, bool* inspectionOnly = nullptr,
-                   bool* electricalCompanion = nullptr )
+                   bool* electricalCompanion = nullptr, bool changingValue = false )
 {
     namespace fs = std::filesystem;
     const fs::path file( root.document.ToStdString( wxConvUTF8 ) );
@@ -107,7 +107,9 @@ inline json Saved( const ROOT& root, SCH_EDIT_FRAME& frame, bool* inspectionOnly
         if( name.starts_with( "~" ) && name.ends_with( ".lck" ) && name.size() > 5
             && allowed.contains( name.substr( 1, name.size()-5 ) ) )
         {
-            Require( name != "~" + stem + ".kicad_pcb.lck" || saved.contains( stem + ".kicad_pcb" ),
+            // Capture again on both sides of the native commit, and at copy time.
+            Require( name != "~" + stem + ".kicad_pcb.lck"
+                     || ( !changingValue && saved.contains( stem + ".kicad_pcb" ) ),
                      "A board editor lock appeared. Close the board and check the schematic again." );
             struct stat lock{};
             Require( !fstatat( fd, name.c_str(), &lock, AT_SYMLINK_NOFOLLOW ) && S_ISREG( lock.st_mode ),
@@ -646,7 +648,7 @@ inline std::optional<PCB_CAPTURE> CaptureSchematicIndicator( SCH_EDIT_FRAME& fra
         bool inspectionOnly = electrical;
         bool largeCompanion = false;
         auto saved = Saved( root, frame, passiveRead || electrical ? &inspectionOnly : nullptr,
-                            electrical ? &largeCompanion : nullptr );
+                            electrical ? &largeCompanion : nullptr, nominal );
         std::optional<std::string> live;
         if( !inspectionOnly )
         {

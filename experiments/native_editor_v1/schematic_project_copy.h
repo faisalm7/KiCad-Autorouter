@@ -205,7 +205,8 @@ inline void CheckLayoutModels( const fs::path& stock, const PASSIVE_CHANGE& chan
 {
     const char* changed = "The reviewed stock 3D models changed. Recheck the value before saving this copy.";
     Require( stock.is_absolute() && fs::canonical( stock ) == stock
-             && change.stockModels.size() >= 2 && change.stockModels.size() <= 3, changed );
+             && ( change.PairedSupply() || ( change.rangeQuestion.empty()
+                    && change.stockModels.size() >= 2 && change.stockModels.size() <= 3 ) ), changed );
     for( const auto& [name, pin] : change.stockModels )
     {
         Require( name.starts_with( "3dmodels/" ) && name.ends_with( ".step" ), changed );
@@ -226,7 +227,8 @@ inline void CheckDependencies( const SCHEMATIC_TRANSACTION_DETAIL::ROOT& root,
     const std::string stem = sheet.stem().string(), pcb = stem + ".kicad_pcb", project = stem + ".kicad_pro";
     const bool layout = value && !value->pairedBoardHash.empty();
     if( value )
-        Require( layout == bool( files.count( pcb ) ) && layout == value->rangeQuestion.empty(),
+        Require( layout == bool( files.count( pcb ) )
+                 && ( value->PairedSupply() || layout == value->rangeQuestion.empty() ),
                  "The saved PCB no longer matches this value review." );
     if( layout )
     {
@@ -270,9 +272,16 @@ inline void CheckDependencies( const SCHEMATIC_TRANSACTION_DETAIL::ROOT& root,
         { wxS("Connector_Generic:Conn_01x02"), wxS("Connector_PinHeader_2.54mm:PinHeader_1x02_P2.54mm_Vertical") },
         { wxS("Device:R"), wxS("Resistor_SMD:R_0603_1608Metric") },
         { wxS("Device:LED"), wxS("LED_SMD:LED_0603_1608Metric") } };
-    // Limited to the exact pre-layout value review. These dependencies
+    // Limited to the exact supply value review. These dependencies
     // are pinned by the worker and rechecked before the native transaction.
-    const bool supply = value && !layout && !files.count( pcb ) && SupplyBandQuestion( value->rangeQuestion );
+    const bool supply = value && SupplyBandQuestion( value->rangeQuestion );
+    std::set<std::string> expectedModels;
+    if( supply && layout )
+    {
+        FD dir( open( sheet.parent_path().c_str(), O_DIRECTORY | O_RDONLY | O_NOFOLLOW | O_CLOEXEC ) );
+        Require( dir.fd >= 0 && !PROJECT_COPY::Names( dir.fd ).count( "~" + pcb + ".lck" ),
+                 "Close the PCB editor and recheck this value before continuing." );
+    }
     const std::map<wxString, wxString> regulator{
         { wxS("Regulator_Switching:TLV62569DBV"), wxS("Package_TO_SOT_SMD:SOT-23-5") },
         { wxS("Device:L"), wxS("Inductor_SMD:L_0805_2012Metric") },
@@ -295,9 +304,19 @@ inline void CheckDependencies( const SCHEMATIC_TRANSACTION_DETAIL::ROOT& root,
         const bool rangedCap = value && footprint
                 && lib == wxS("Device:C") && footprint->GetText() == wxS("Capacitor_SMD:C_0603_1608Metric");
         if( supply )
+        {
             Require( footprint && ( ( regulator.contains( lib ) && regulator.at( lib ) == footprint->GetText() )
-                                    || ( stockPart && !footprint->GetText().empty() ) || rangedCap ),
+                                    || ( stockPart && !footprint->GetText().empty()
+                                         && ( !layout || lib != wxS("Device:LED") ) ) || rangedCap ),
                      "This regulator review needs the verified stock symbols and packages. No copy was made." );
+            if( layout && !footprint->GetText().empty() )
+            {
+                const auto package = footprint->GetText().ToStdString( wxConvUTF8 );
+                const auto split = package.find( ':' );
+                expectedModels.insert( "3dmodels/" + package.substr( 0, split ) + ".3dshapes/"
+                                       + package.substr( split + 1 ) + ".step" );
+            }
+        }
         else
             Require( ( stockPart && ( !layout || ( !footprint->GetText().empty() && lib != wxS("Device:LED") ) ) )
                      || ownedPart || rangedCap,
@@ -309,6 +328,11 @@ inline void CheckDependencies( const SCHEMATIC_TRANSACTION_DETAIL::ROOT& root,
                      "A symbol uses an external simulation library. Its transfer has not been verified." );
         }
     }
+    if( supply && layout )
+        Require( expectedModels.size() == value->stockModels.size()
+                 && std::all_of( expectedModels.begin(), expectedModels.end(),
+                                 [&]( const auto& name ){ return value->stockModels.contains( name ); } ),
+                 "The board packages no longer match the reviewed models. Compare the sheet again." );
 }
 #endif
 }

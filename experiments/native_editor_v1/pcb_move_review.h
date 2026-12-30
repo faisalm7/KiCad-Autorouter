@@ -126,7 +126,8 @@ inline std::string ValueRequest( const PCB_CAPTURE& state, const std::string& qu
     auto request = nlohmann::json::parse( state.structuredRequest );
     auto& context = request.at( "context" );
     if( context.at( "operation" ) != "schematic.resistor.value" || context.contains( "range_question" )
-        || context.at( "saved_sha256" ).contains( context.at( "project" ).get<std::string>() + ".kicad_pcb" ) )
+        || ( context.at( "saved_sha256" ).contains( context.at( "project" ).get<std::string>() + ".kicad_pcb" )
+             && !SupplyBandQuestion( question ) ) )
         throw std::runtime_error( "Compare the current schematic before starting its PCB." );
     context["range_question"] = question;
     return request.dump();
@@ -888,6 +889,17 @@ inline std::vector<SCHEMATIC_PEER_PIN> SheetPinLocations( const nlohmann::json& 
         result.push_back( std::move( pin ) );
     }
     return result;
+}
+
+inline bool ValueTrialPins( const std::vector<SCHEMATIC_PEER_PIN>& pins, bool supply )
+{
+    // Other accessible terminals are context only, never additional edit targets.
+    return ( pins.size() == 2 || ( supply && pins.size() > 2 && pins.size() <= 8 ) )
+           && pins[0].reference == pins[1].reference && pins[0].symbolUuid == pins[1].symbolUuid
+           && pins[0].pinUuid != pins[1].pinUuid && pins[0].number == "1" && pins[1].number == "2"
+           && std::none_of( pins.begin()+2, pins.end(), [&]( const auto& pin ){
+                    return pin.reference == pins[0].reference || pin.symbolUuid == pins[0].symbolUuid;
+              } );
 }
 
 // Only a successful, explicit canvas location can change the subject.
@@ -3421,7 +3433,10 @@ private:
             const auto stem = m_savedProject.stem().string();
             m_appliedMessage = wxString::Format( wxS( "Saved %s in %s." ), wxString::FromUTF8( stem ),
                                                  wxString::FromUTF8( shortLocation.string() ) );
-            if( applied.appliedValue && !applied.appliedValue->pairedBoardHash.empty() )
+            if( applied.appliedValue && applied.appliedValue->PairedSupply() )
+                m_appliedMessage += wxString::FromUTF8( "\nThe PCB still shows " + applied.appliedValue->reference
+                    + " at " + applied.appliedValue->previous + ". Review its value in PCB Editor before making new parts or fabrication files." );
+            else if( applied.appliedValue && !applied.appliedValue->pairedBoardHash.empty() )
                 m_appliedMessage += wxS( "\nThe new schematic and original PCB are in this copy. Continue to PCB and compare pad 1 of " )
                                     + wxString::FromUTF8( applied.appliedValue->reference ) + wxS( "." );
             else if( applied.appliedValue && SupplyBandQuestion( applied.appliedValue->rangeQuestion ) )
@@ -3651,7 +3666,7 @@ private:
         }
         catch( const std::exception& ) {}
         const double scale = IsSchematic() ? 10000.0 : 1e6;
-        const bool preLayout = nominal && !nominal->rangeQuestion.empty();
+        const bool preLayout = nominal && !nominal->rangeQuestion.empty() && nominal->pairedBoardHash.empty();
         if( nominal && ( preLayout || !nominal->pairedBoardHash.empty() ) )
             m_beforeApply->appliedValue = *nominal;
         const bool copyLayout = nominal && !preLayout && m_beforeApply->CanCopySheet( m_afterApply );
@@ -4746,12 +4761,13 @@ private:
         }
         try
         {
-            if( m_peerReceipts.size() != 1 || m_lastSheet.is_null() || m_peerLocations.size() != 2
+            if( m_peerReceipts.size() != 1 || m_lastSheet.is_null()
                 || !m_sheetQuestion.starts_with( "Check sheet " ) )
                 throw std::runtime_error( "missing comparison" );
             const auto question = m_sheetQuestion.substr( std::string( "Check sheet " ).size() );
             const bool supply = SupplyBandQuestion( question );
-            if( !supply && !question.starts_with( "gain " ) ) throw std::runtime_error( "unsupported comparison" );
+            if( ( !supply && !question.starts_with( "gain " ) ) || !ValueTrialPins( m_peerLocations, supply ) )
+                throw std::runtime_error( "unsupported comparison" );
             const auto [job, hash] = m_peerReceipts.front();
             const auto result = PinnedPadReceipt( job, hash, 2 * 1024 * 1024 );
             VerifyPadReports( job / "native", result );
@@ -5447,15 +5463,18 @@ private:
                         plan.at( "old" ), plan.at( "new" ), value.at( "snapshot_sha256" ),
                         value.at( "checked_candidate_sha256" ), worker.substr( 8 ),
                         findings.value( "checked_divider", false ), m_rangeTurn == m_turn ? m_rangeQuestion : "" };
-                const bool preLayout = !change.rangeQuestion.empty();
+                const auto& context = value.at( "request" ).at( "context" );
+                auto name = std::filesystem::path( context.at( "document" ).get<std::string>() );
+                name.replace_extension( ".kicad_pcb" );
+                const bool hasBoard = context.at( "saved_sha256" ).contains( name.filename().string() );
+                const bool preLayout = !change.rangeQuestion.empty() && !hasBoard;
+                if( hasBoard && !change.rangeQuestion.empty() && !findings.contains( "layout_copy" ) )
+                    throw CAPTURE_REFUSAL( "The PCB was not verified. Compare the saved parts and try again." );
                 if( findings.contains( "layout_copy" ) )
                 {
                     const auto& layout = findings.at( "layout_copy" );
                     change.pairedBoardHash = layout.at( "board" ).get<std::string>();
                     change.stockModels = layout.at( "models" ).get<decltype( change.stockModels )>();
-                    const auto& context = value.at( "request" ).at( "context" );
-                    auto name = std::filesystem::path( context.at( "document" ).get<std::string>() );
-                    name.replace_extension( ".kicad_pcb" );
                     if( !change.MatchesLayoutCopy( fresh->revision, checked.after,
                                 context.at( "saved_sha256" ).at( name.filename().string() ).get<std::string>() ) )
                         throw CAPTURE_REFUSAL( "Recheck the saved PCB and schematic before continuing." );
@@ -7366,7 +7385,7 @@ private:
             const bool supply = m_sheetQuestion.starts_with( "Check sheet " )
                     && SupplyBandQuestion( m_sheetQuestion.substr( std::string( "Check sheet " ).size() ) );
             wxString rangeHint;
-            if( ( choosing || supply ) && show && review.contains( "trial_marking" ) && m_peerLocations.size() == 2
+            if( ( choosing || supply ) && show && review.contains( "trial_marking" ) && ValueTrialPins( m_peerLocations, supply )
                 && m_circuitApply && TrialResistorMarking( review.at( "trial_marking" ).get<std::string>(), supply ) )
             {
                 const auto& pin = m_peerLocations.front();

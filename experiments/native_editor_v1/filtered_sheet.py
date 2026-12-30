@@ -17,7 +17,20 @@ from . import schematic_indicator as indicator, pcb_label_validation as validati
 HEADER = 'Connector_PinHeader_2.54mm:PinHeader_1x02_P2.54mm_Vertical'
 RESISTOR = 'Resistor_SMD:R_0603_1608Metric'
 CAPACITOR = 'Capacitor_SMD:C_0603_1608Metric'
+LARGE_CAP = 'Capacitor_SMD:C_0805_2012Metric'
+INDUCTOR = 'Inductor_SMD:L_0805_2012Metric'
+CONVERTER = 'Package_TO_SOT_SMD:SOT-23-5'
+SWITCHER = 'Regulator_Switching:TLV62569DBV'
+SUPPLY_PACKAGES = {
+    'Connector_Generic:Conn_01x02': (HEADER,), 'Device:R': (RESISTOR,),
+    'Device:C': (CAPACITOR, LARGE_CAP), 'Device:L': (INDUCTOR,), SWITCHER: (CONVERTER,),
+}
 STOCK = {
+    'Regulator_Switching': '5ed99614cda09a88b90f3140d18d0cd088d530a936ec7c8474307c8c2660de49',
+    'power': 'dfd086b4029e347d7a0041744b684ba8dda351ba8d8f7838cc0cbaeb06c87b54',
+    LARGE_CAP: '62775a51fe74ba7f1b572de327bdbd3fc92582721b2abcaa47787865590d89cb',
+    CONVERTER: '455a3f7c3e5eb5b8847eaa5df23e18651e78ab9f75afd09a0883758a0d901761',
+    INDUCTOR: '22f5100d304229ddc07ba8218e3b631d6db4f8fe0b5c310b078c7e41ad56517d',
     'Device': 'd8cd2847723eef0397104b8647872c80147795358312230604a502750f87023d',
     'Connector_Generic': 'b40057d620867e58e8c3d1be9ab822bba6955e76ccfc566fd0945eedcf527fd3',
     RESISTOR: '7190ac4a00125b807e54129ef0d87d87f2a658eeb74d025a7028203419b09f23',
@@ -638,10 +651,59 @@ def layout_copy_models(raw, sheet, board_bytes, parts, support):
         return {}
 
 
-def _model_dependencies(board, support):
+def _supply_symbols(support, identifiers):
+    """KiCad embeds this one pinned library alias as its resolved definition."""
+    base = 'Regulator_Switching:TLV62568DBV'
+    stock = {sx.unquote(row[1]): row for row in _symbols(support, identifiers | {base})}
+    parent, alias = stock.pop(base), stock[SWITCHER]
+    if sx.one(parent, 'extends') or sx.one(alias, 'extends') != ['extends', '"TLV62568DBV"']:
+        raise ValueError()
+    fields = {row[1]: row for row in sx.children(alias, 'property')}
+    resolved = [*alias[:2], *(fields.pop(r[1], r) if r[0] == 'property' else r for r in parent[2:]),
+                *fields.values()]
+    for unit in sx.children(resolved, 'symbol'):
+        unit[1] = unit[1].replace('TLV62568DBV', 'TLV62569DBV')
+    stock[SWITCHER] = resolved
+    return stock
+
+
+def supply_layout_models(raw, sheet, board_bytes, parts, support):
+    """Only copy the unchanged, fully paired layout. No new PCB value or output authority."""
+    tree = indicator.fields._tree(raw, 'open schematic', 'kicad_sch')
+    board = indicator.fields._tree(board_bytes, 'saved PCB', 'kicad_pcb')
+    _, physical, flags = indicator._supply_parts(raw, sheet)
+    items, libraries, _ = indicator.members(tree, inspect_junctions=True)
+    identifiers = {p['lib_id'] for p in physical.values()}
+    if (set(physical) != set(parts) or not {'Device:R','Device:L',SWITCHER} <= identifiers
+            or not identifiers <= SUPPLY_PACKAGES.keys()
+            or libraries != _supply_symbols(support, identifiers | flags)):
+        return {}
+    for ref, model in physical.items():
+        obj = items[model['units'][1]['uuid']]
+        if (model['footprint'] not in SUPPLY_PACKAGES[model['lib_id']]
+                or model['footprint'] != parts[ref]['library']
+                or sx.one(obj,'exclude_from_sim') != ['exclude_from_sim','no']):
+            return {}
+    bom, notes = transfer.check_flagged_layout(board, raw, parts)
+    if (set(bom) != set(parts) or any(notes.values())
+            or any(sx.one(fp,'attr') not in (['attr','smd'], ['attr','through_hole'])
+                   for fp in sx.children(board,'footprint'))):
+        return {}
+    return _model_dependencies(board, support, supply=True)
+
+
+def _model_dependencies(board, support, *, supply=False):
     from .pcb_route_worker import _walk
     records = {'version', 'generator', 'generator_version', 'layers', 'general', 'paper', 'setup',
                'gr_rect', 'gr_line', 'segment', 'via', 'footprint', 'embedded_fonts'}
+    packages = {HEADER, RESISTOR, CAPACITOR}
+    if supply:
+        packages.update((LARGE_CAP, INDUCTOR, CONVERTER))
+        records.add('title_block')
+        title = sx.one(board,'title_block')
+        if title is not None and (len(title) != 2 or title[1][:1] != ['title'] or len(title[1]) != 2
+                or not re.fullmatch(r'[- A-Za-z0-9.,:()/+_]{1,120}', sx.unquote(title[1][1]))):
+            return {}
     if (any(not isinstance(x, list) or x[0] not in records for x in board[1:])
             or sx.one(board, 'embedded_fonts') != ['embedded_fonts', 'no']):
         return {}
@@ -650,7 +712,7 @@ def _model_dependencies(board, support):
     models, pins = {}, {}
     for fp in sx.children(board, 'footprint'):
         key = sx.unquote(fp[1])
-        if key not in (HEADER, RESISTOR, CAPACITOR):
+        if key not in packages:
             return {}
         if key not in models:
             lib, name = key.split(':')
@@ -664,7 +726,8 @@ def _model_dependencies(board, support):
             path = support / member
             if path.resolve(strict=True) != path:
                 return {}
-            pins[member] = provenance.file_digest(path, validation.LIBRARY_LIMIT)[0]
+            # CheckLayoutModels reads each stored STEP with PROJECT_COPY::LIMIT.
+            pins[member] = provenance.file_digest(path, min(validation.LIBRARY_LIMIT, 512 * 1024))[0]
             models[key] = model
         if sx.children(fp, 'model') != [models[key]]:
             return {}

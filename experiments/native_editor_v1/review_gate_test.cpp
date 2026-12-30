@@ -37,6 +37,29 @@ int main()
         change.pairedBoardHash = std::string( 64, 'a' );
         sheet.request = "Change R7 from 30k 1% to 20k 1%";
         assert( !change.Matches( sheet ) );
+        for( const auto& name : { "Resistor_SMD.3dshapes/R_0603_1608Metric.step",
+                                  "Inductor_SMD.3dshapes/L_0805_2012Metric.step",
+                                  "Package_TO_SOT_SMD.3dshapes/SOT-23-5.step" } )
+            change.stockModels.emplace( std::string( "3dmodels/" ) + name, Sha256Hex( name ) );
+        assert( change.MatchesLayoutCopy( sheet, "after", change.pairedBoardHash ) );
+        assert( !change.MatchesRangeCopy( sheet, "after" ) );
+        assert( !change.MatchesLayoutCopy( sheet, "after", Sha256Hex( "another board" ) ) );
+        assert( !change.MatchesLayoutCopy( sheet, "other edit", change.pairedBoardHash ) );
+        auto staleFiles = sheet;
+        staleFiles.saved += "board revision";
+        REVIEW_GATE gate;
+        auto ticket = gate.Begin( sheet );
+        assert( gate.Receive( ticket, sheet, change ) );
+        assert( !gate.ApproveEdit( staleFiles ) && !gate.ApproveEdit( sheet ) );
+        auto broken = change;
+        broken.stockModels.begin()->second = "missing";
+        assert( !broken.Matches( sheet ) );
+        broken = change;
+        broken.stockModels.erase( broken.stockModels.begin() );
+        assert( !broken.Matches( sheet ) );
+        broken = change;
+        broken.pairedBoardHash.clear();
+        assert( !broken.Matches( sheet ) );
     }
     {
         REVISION sheet{ "sheet", "id@selected", "before", "saved", "Change R7 from 8.2k to 6k8" };

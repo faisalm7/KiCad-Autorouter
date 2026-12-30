@@ -628,6 +628,18 @@ static void CheckPowerSymbolChoices()
         assert( refused );
     }
     assert( SheetPinLocations( sheet ).size() == 2 );
+    {
+        auto pins = SheetPinLocations( sheet );
+        pins[0].reference = pins[1].reference = "R8";
+        assert( ValueTrialPins( pins, true ) && ValueTrialPins( pins, false ) );
+        pins.push_back( { {}, {}, "U6", "5", "another symbol", "other pin", true } );
+        assert( ValueTrialPins( pins, true ) && !ValueTrialPins( pins, false ) );
+        std::swap( pins[1], pins[2] );
+        assert( !ValueTrialPins( pins, true ) );
+        std::swap( pins[1], pins[2] );
+        pins[1].pinUuid = pins[0].pinUuid;
+        assert( !ValueTrialPins( pins, true ) && !ValueTrialPins( {}, true ) );
+    }
     for( const auto& [key, bad] : std::vector<std::pair<std::string, json>>{
             { "number", "1" }, { "number", "2\n" }, { "reference", "U2" }, { "reference", "&U8" },
             { "pin_uuid", pin.at( "pin_uuid" ) }, { "pin_uuid", pin.at( "symbol_uuid" ) },
