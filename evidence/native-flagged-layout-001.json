@@ -1,0 +1,306 @@
+{
+  "approved_placements": {
+    "C1": {
+      "at_nm": [
+        28005000,
+        32500000
+      ],
+      "rotation_deg": -90
+    },
+    "C2": {
+      "at_nm": [
+        47000000,
+        32500000
+      ],
+      "rotation_deg": -90
+    },
+    "J1": {
+      "at_nm": [
+        23000000,
+        31000000
+      ],
+      "rotation_deg": 0
+    },
+    "J2": {
+      "at_nm": [
+        57000000,
+        31000000
+      ],
+      "rotation_deg": 0
+    },
+    "L3": {
+      "at_nm": [
+        40000000,
+        32500000
+      ],
+      "rotation_deg": 90
+    },
+    "R8": {
+      "at_nm": [
+        37000000,
+        31000000
+      ],
+      "rotation_deg": 180
+    },
+    "R9": {
+      "at_nm": [
+        37000000,
+        35000000
+      ],
+      "rotation_deg": 0
+    },
+    "U7": {
+      "at_nm": [
+        32000000,
+        32500000
+      ],
+      "rotation_deg": 90
+    }
+  },
+  "clearance_mm": 0.2,
+  "cost_usd": 0,
+  "design": "The two validated virtual ERC markers have no pads. Eight real footprints, 19 numbered pads and the revised R8 at 20k 1% verified. Nothing created in the original project.",
+  "distances_mm": [
+    3.6918398191145836,
+    7.050398924883613,
+    5.137804127251252
+  ],
+  "earlier": [
+    "Original board inventory could not handle KiCad power flags. After the mapping correction, the exact placement search reached its work limit.",
+    "Development harness incorrectly added the input board to the sidecars. A separate recorder attempted to serialize binary content after the candidate. Retained both errors.",
+    "Initial layout had four reference collisions. KiCad confirmed the exact four disappeared after moving C1, L3 and R8 lettering only."
+  ],
+  "edition": "1b38262903a8810348a825dce1a61360e0ff77e84c9777b1e9cb16d0ffb2edf0",
+  "effort": "53 logged GUI events to save, including 32 field, option and constraint actions, one zoom and four history actions. Three duplicate button observations from modal automation. No manual drawing, wiring or label fixes. The operator used an existing example prepared by software. No independent human timing.",
+  "elapsed_seconds": {
+    "launcher_to_saved_pcb_including_operator_automation_pauses": 155.113,
+    "placement": 11.264,
+    "reopen": 3.336,
+    "routing": 9.013,
+    "save": 3.733
+  },
+  "existing_tracks": 0,
+  "hosted_calls": 0,
+  "inputs": {
+    "RailStudy.kicad_pro": "e48ef920854675ffdd57f5c361272921f0ec7111458c1f8b55b2e7aeb58fbcc6",
+    "RailStudy.kicad_sch": "a944333fd6a489e2cd520185fee894ac514ab60cb473b4db07444ce51c9cddc8"
+  },
+  "mechanics": {
+    "clearance_nm": 500000,
+    "distances": [
+      {
+        "a": [
+          "U7",
+          "1"
+        ],
+        "b": [
+          "C1",
+          "1"
+        ],
+        "max_nm": 8000000
+      },
+      {
+        "a": [
+          "U7",
+          "3"
+        ],
+        "b": [
+          "L3",
+          "1"
+        ],
+        "max_nm": 8000000
+      },
+      {
+        "a": [
+          "U7",
+          "5"
+        ],
+        "b": [
+          "R8",
+          "2"
+        ],
+        "max_nm": 8000000
+      }
+    ],
+    "fixed": {
+      "J1": {
+        "at_nm": [
+          23000000,
+          31000000
+        ],
+        "pad": "1",
+        "rotation_deg": 0
+      },
+      "J2": {
+        "at_nm": [
+          57000000,
+          31000000
+        ],
+        "pad": "1",
+        "rotation_deg": 0
+      }
+    },
+    "movable": {
+      "C1": [
+        0,
+        90,
+        180,
+        -90
+      ],
+      "C2": [
+        0,
+        90,
+        180,
+        -90
+      ],
+      "L3": [
+        0,
+        90,
+        180,
+        -90
+      ],
+      "R8": [
+        0,
+        90,
+        180,
+        -90
+      ],
+      "R9": [
+        0,
+        90,
+        180,
+        -90
+      ],
+      "U7": [
+        0,
+        90,
+        180,
+        -90
+      ]
+    },
+    "outline_nm": [
+      20000000,
+      20000000,
+      60000000,
+      45000000
+    ],
+    "region_nm": [
+      27000000,
+      23000000,
+      53000000,
+      42000000
+    ]
+  },
+  "new_drills": 0,
+  "readback": {
+    "centres_mm": [
+      3.6918398191145836,
+      7.050398924883613,
+      5.137804127251252
+    ],
+    "drc": {
+      "blocking": 0,
+      "exclusions": 0,
+      "font_diagnostics": [],
+      "ignored_checks": [
+        {
+          "description": "Track endpoint not centered on via",
+          "key": "track_not_centered_on_via"
+        },
+        {
+          "description": "Tuning profile track geometries",
+          "key": "tuning_profile_track_geometries"
+        }
+      ],
+      "included_severities": [
+        "error",
+        "exclusion",
+        "warning"
+      ],
+      "opens": 0,
+      "schematic_parity": [],
+      "unconnected_items": [],
+      "violations": [],
+      "warnings": 0
+    },
+    "erc": {
+      "error": 0,
+      "exclusion": 0,
+      "warning": 0
+    },
+    "files": {
+      "RailStudy.kicad_pcb": "797ff53607858edc3829a0235d0c4529101eff8a30faddc416baa9d85efc0b82",
+      "RailStudy.kicad_pro": "e48ef920854675ffdd57f5c361272921f0ec7111458c1f8b55b2e7aeb58fbcc6",
+      "RailStudy.kicad_sch": "a944333fd6a489e2cd520185fee894ac514ab60cb473b4db07444ce51c9cddc8"
+    },
+    "hashes": {
+      "native/source/drc.json": "a5b1945b8f351df2e2b947a55f8a7b4685e91efdc067cdc62776b091f1d12741",
+      "schematic/source-erc.json": "3fe339ddd822a0bb0cb0ff6571dc85a1a50589051b5b528c1dc3e0fe844c6ce9",
+      "schematic/source-netlist.net": "409902db5c5e39f5f7112202a4d76104bc9ffb18cf3821df415b6b1d398627b7"
+    },
+    "lengths_mm": {
+      "/INPUT": 14.08633297014435,
+      "/OUTPUT": 20.146859216769116,
+      "/RETURN": 69.1271403281818,
+      "Net-(U7-FB)": 20.405213065645423,
+      "Net-(U7-SW)": 7.103033008588991
+    },
+    "pads": {
+      "C1.1": "/INPUT",
+      "C1.2": "/RETURN",
+      "C2.1": "/OUTPUT",
+      "C2.2": "/RETURN",
+      "J1.1": "/INPUT",
+      "J1.2": "/RETURN",
+      "J2.1": "/OUTPUT",
+      "J2.2": "/RETURN",
+      "L3.1": "Net-(U7-SW)",
+      "L3.2": "/OUTPUT",
+      "R8.1": "/OUTPUT",
+      "R8.2": "Net-(U7-FB)",
+      "R9.1": "Net-(U7-FB)",
+      "R9.2": "/RETURN",
+      "U7.1": "/INPUT",
+      "U7.2": "/RETURN",
+      "U7.3": "Net-(U7-SW)",
+      "U7.4": "/INPUT",
+      "U7.5": "Net-(U7-FB)"
+    },
+    "seconds": 5.224089499970432
+  },
+  "remaining": {
+    "/INPUT": 0,
+    "/OUTPUT": 0,
+    "/RETURN": 0,
+    "Net-(U7-FB)": 0,
+    "Net-(U7-SW)": 0
+  },
+  "requested": {
+    "/INPUT": 3,
+    "/OUTPUT": 3,
+    "/RETURN": 5,
+    "Net-(U7-FB)": 2,
+    "Net-(U7-SW)": 1
+  },
+  "saved": {
+    "RailStudy.kicad_pcb": "797ff53607858edc3829a0235d0c4529101eff8a30faddc416baa9d85efc0b82",
+    "RailStudy.kicad_pro": "e48ef920854675ffdd57f5c361272921f0ec7111458c1f8b55b2e7aeb58fbcc6",
+    "RailStudy.kicad_sch": "a944333fd6a489e2cd520185fee894ac514ab60cb473b4db07444ce51c9cddc8"
+  },
+  "scope": "Owned RailStudy exercise. The dimensions, anchors and three 8 mm proximity limits are test conditions. No electrical, power integrity, return path, thermal or manufacturing qualification.",
+  "segments": 65,
+  "source": "da55156cd35f96290a7e43ac368818bffcbe39b9",
+  "test_limits": [
+    "Dialog screenshot unavailable. Saved field values, actual request and rendered editor canvases retained. Editor creation preceded window readiness. The automation initially expected a sampled key removed before serialization. Checked the visible sampled message and every proposed pose instead.",
+    "The independent reader initially requested a nonempty zone proof on a board with no zones. Verified absence and ran normal KiCad refill, DRC, parity, ERC and netlist checks on the saved candidate. No product rule change.",
+    "The output observer expected an older title. Inspected the actual held result and disabled save action. Manufacturing files still require a separate passing check."
+  ],
+  "track_width_mm": 0.3,
+  "walkthrough": [
+    "Open the saved schematic revision as a separate project from the Copperpath launcher. Start PCB on the verified working copy.",
+    "Set two pad anchors, six free parts and three pad limits in Auto-place. Inspect the first of three sampled layouts.",
+    "Apply footprints, Undo and Redo. The two-face option was unavailable on this front-accessible board.",
+    "Prospectively select the only offered scope, remaining connections on F.Cu. Apply copper separately, Undo and Redo. Save a separate PCB project.",
+    "Open the newly saved project from the editor. Outputs withheld files due to the power-symbol definition. Keep this export refusal separate from the routed project."
+  ]
+}

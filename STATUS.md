@@ -1,5 +1,7 @@
 # Current state
 
+**From a revised sheet to a routed board** · [Installed constrained handoff](evidence/native-flagged-layout-001.json). Open the separately saved schematic, choose Start PCB, then Auto-place. KiCad verified two fixed connectors, six movable components, all three pad limits and separate placement and copper histories. A front-only route closed 14 gaps. No engineering sign-off. Outputs on this build refused the power flags.
+
 **Installed schematic revision** · [RailStudy](evidence/native-supply-revision-001.json) refused 1.8 V ±3% with a fixed lower resistor. On a deliberate revision to ±4%, the user could discard or approve the checked upper resistor change. The separate project passed fresh ERC and netlist readback, as did the native Undo and Redo state checks. Four ERC checks were disabled. This is a before-layout change on a supported sheet. Load and stability remain unverified.
 
 **Regulator choices** · [Installed review](evidence/native-regulator-preferred-001.json). In the open schematic, ask “Which resistor would set U7 to 2.5 V within 5%?” and revise the percentage. A valid existing value stays first. If E24 misses, a marked 1% upper resistor can also be compared with E96. In Map sheet signals, ask “Check a 3.3 V supply target for U5.2 within 4%”. The module limit can rule out every value. No automatic edit or hardware claim.

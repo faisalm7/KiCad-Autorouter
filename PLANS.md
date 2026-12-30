@@ -1,6 +1,6 @@
 # Current product plan
 
-**Current work** · Connect a checked electrical requirement to physical board work. First verify which inputs the existing cross-editor workflow can preserve. Reject inconsistent mappings and keep a regulator estimate distinct from wiring loss. Use the installed entry point and retain both native histories.
+**Current work** · [Revised sheet to checked PCB](evidence/native-flagged-layout-001.json) reached 14 to zero gaps with an explicit front-only scope. The subsequent Outputs operation held the matching virtual power markers. Reuse the strict physical inventory for output verification on this saved board. Require an independent parts list, position, drill and Gerber readback. No reroute or physical-performance claim.
 
 **Following** · Carry supported revisions through checked board and output review. Keep load, component suitability and manufacturing evidence separate. Continue the shared local tools and optional copilot with no new hosted allowance. Reuse verified builds until a source change needs a replacement.
 
