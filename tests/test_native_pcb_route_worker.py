@@ -87,6 +87,39 @@ class SeriesMeasurementTest(unittest.TestCase):
         end = line(6,(6,3),(6,1))
         return header + source + far + end + start
 
+    def test_width_diagnosis_needs_a_real_widened_segment_and_a_distinct_peer(self):
+        other = line(7,(3,1.5),(2,1.5),'"/other"',width='0.2')
+        pad = self.terminal(3,4,1.6).replace('/signal','/third')
+        raw = self.two_pad_path() + other + pad + ')'
+        limits = route.TraceLimits(200,500,250000,500)
+        def short(a,b):
+            return dict(pair(a,b),type='shorting_items',description='wrong text U1234')
+        def explain(*rows,source=raw,budget=limits):
+            # Only the first 5 mm segment is wider.
+            trial = source.replace(line(5,(1,1),(6,1)),line(5,(1,1),(6,1),width='1.6'))
+            return route._trial_shorts(source.encode(),trial.encode(),'/signal',rows,budget)
+        conflict = explain(short(7,5),short(5,3))
+        self.assertEqual((conflict['pads'],conflict['tracks']),(['J3 pad 1'],['/other']))
+        # The long section alone needs 0.625 mV at its no-overlap ceiling of 0.8 mm.
+        self.assertGreater(conflict['lower_pv'],625000000)
+        self.assertEqual(explain(short(5,3)),{'pads':['J3 pad 1'],'tracks':[]})
+        for row in (short(6,7),short(5,6),short(7,3),short(5,77),pair(5,7),
+                    dict(short(5,7),excluded=True),dict(short(5,7),severity='warning')):
+            self.assertIsNone(explain(row))
+        self.assertIsNone(explain(short(5,7),source=raw.replace(uid(3),uid(7))))
+        self.assertIsNone(explain(short(5,3),source=raw.replace('J2','J3')))
+        self.assertIsNone(explain(short(5,7),source=raw.replace('/other','/signal')))
+
+    def test_non_overlap_lower_bound_does_not_reject_equality(self):
+        raw = self.two_pad_path() + line(7,(1,1.5),(5.5,1.5),'"/other"',width='0.2') + ')'
+        trial = raw.replace('(width 0.3)','(width 1.2)')
+        # Both sections have a ceiling of 0.8 mm. 7 mm at 0.1 mV/square is 875 uV.
+        for uv in (874,875,876):
+            observed = route._trial_shorts(raw.encode(),trial.encode(),'/signal',
+                    [dict(pair(5,7),type='shorting_items')],route.TraceLimits(200,500,250000,uv))
+            self.assertEqual(observed.get('lower_pv'),875000000 if uv<875 else None)
+        self.assertEqual(route._lower_drop_text(875000001,875),'>0.875 mV')
+
     def test_width_fit_uses_measured_path_order_and_preserves_other_copper(self):
         from experiments.native_editor_v1.native_intent import trace_limits
         text = 'Check trace fit at 0.2 A and 0.5 mOhm/sq, minimum width 0.25 mm, maximum drop 1.5 mV, track gap 0.2 mm'

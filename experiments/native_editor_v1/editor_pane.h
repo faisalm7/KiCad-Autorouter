@@ -590,17 +590,36 @@ public:
                             path->SetIsFill( false );
                             path->SetIsStroke( true );
                             const auto span = std::max( box.GetWidth(), box.GetHeight() );
-                            const double stroke = location.measuredSelection
+                            double stroke = location.measuredSelection
                                     ? std::clamp( span / 205.0, 35000.0, 160000.0 ) : 180000.0;
+                            if( !location.trialWidths.empty() )
+                            {
+                                if( location.trialWidths.size() + 1 != location.path.size() ) return false;
+                                const auto narrowest = *std::min_element( location.trialWidths.begin(), location.trialWidths.end() );
+                                if( narrowest <= 0 ) return false;
+                                stroke = std::min( stroke, narrowest / 5.0 );
+                            }
                             const double radius = location.measuredSelection ? 4.0 * stroke : 1100000.0;
                             path->SetLineWidth( stroke );
                             if( !location.trialWidths.empty() )
                             {
-                                if( location.trialWidths.size() + 1 != location.path.size() ) return false;
+                                // VIEW_OVERLAY::Segment is a solid stroke and changes the pen
+                                // for later commands. Keep the copper and collisions visible.
+                                path->SetLineWidth( stroke * 0.75 );
                                 path->SetStrokeColor( KIGFX::COLOR4D( 1.0, 0.75, 0.08, 1.0 ) );
                                 for( size_t i = 1; i < location.path.size(); ++i )
-                                    path->Segment( point( location.path[i-1] ), point( location.path[i] ),
-                                                   location.trialWidths[i-1] );
+                                {
+                                    const auto a = point( location.path[i-1] ), b = point( location.path[i] );
+                                    const double r = location.trialWidths[i-1] / 2.0;
+                                    if( a == b ) return false;
+                                    const auto n = ( b - a ).Perpendicular().Resize( r );
+                                    const EDA_ANGLE angle( n );
+                                    path->Line( a + n, b + n );
+                                    path->Line( a - n, b - n );
+                                    path->Arc( a, r, angle, angle + ANGLE_180 );
+                                    path->Arc( b, r, angle - ANGLE_180, angle );
+                                }
+                                path->SetLineWidth( stroke );
                             }
                             path->SetStrokeColor( KIGFX::COLOR4D( 0.1, 0.95, 1.0, 1.0 ) );
                             for( size_t i = 1; i < location.path.size(); ++i )
@@ -618,7 +637,7 @@ public:
                                     path->Line( a, b );
                                     path->Circle( ( a + b ) * 0.5, radius );
                                 }
-                                // Only the existing centreline. Share the selection's
+                                // Measurements and width outlines share the selection's
                                 // clearing and invalidation, never the proposal slot.
                                 m_overlay = std::move( path );
                                 view->Update( m_overlay.get() );
@@ -633,6 +652,8 @@ public:
                             }
                         }
                         BOX2D viewport( VECTOR2D( box.GetOrigin() ), VECTOR2D( box.GetSize() ) );
+                        if( !location.trialWidths.empty() )
+                            viewport.Inflate( *std::max_element( location.trialWidths.begin(), location.trialWidths.end() ) / 2.0 );
                         if( location.showNeighbours ) viewport.Inflate( 5500000.0 );
                         FrameLayout( *view, viewport );
                         m_canvas.Refresh();

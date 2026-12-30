@@ -1880,6 +1880,12 @@ def _segment_drop_bound(lines, caps, limits):
     return total
 
 
+def _lower_drop_text(pv, limit_uv):
+    # Only called for a strict miss. Equality at display precision still needs a strict sign.
+    uv = pv // 1_000_000
+    return ('≥' if uv > limit_uv else '>') + f'{uv//1000}.{uv%1000:03d} mV'
+
+
 def _section_trial(lines, caps, limits, path, current):
     """Size a read-only alternative under the same straight-track spacing test.
 
@@ -2130,6 +2136,63 @@ def width_trial(captured, saved, net, target, limits, state, current):
     return before,candidate,len(original),list(changes.values())
 
 
+def _trial_shorts(before, candidate, net, violations, limits):
+    """Explain witnessed shorts only. Unknown objects stay in the full KiCad findings.
+
+    A pad can explain a short but never supplies a width bound here. For affected
+    straight tracks, use a deliberately optimistic no-overlap test. Even if every
+    other rule vanished, these other-net strokes would still occupy their copper.
+    """
+    pairs = [tuple(item['uuid'] for item in row['items']) for row in violations
+             if row['type']=='shorting_items' and row['severity']=='error'
+             and not row.get('excluded') and len(row['items'])==2]
+    if not pairs:
+        return
+    tree = pcb._tree(before)
+    codes = _net_codes(tree)
+    ids = Counter(sexpr.unquote(k[1]).lower() for k in _walk(tree)
+                  if len(k)==2 and k[0]=='uuid' and isinstance(k[1],str))
+    tracks, _, _, layers, lines = _track_geometry(tree, net, codes)
+    original = {pcb._value(row,'uuid'): width for row,(_,_,_,width) in zip(tracks,lines,strict=True)}
+    widened = {key:width for row in sexpr.children(pcb._tree(candidate),'segment')
+               if (key := pcb._value(row,'uuid')) in original and (width := _nm(pcb._value(row,'width'))) > original[key]}
+    peers = {other for pair in pairs for selected,other in (pair,pair[::-1])
+             if selected in widened and other not in original and ids[selected.lower()]==ids[other.lower()]==1
+             and validation.UUID.fullmatch(other) and uuid.UUID(other).int}
+    if not peers:
+        return
+    def relevant(row):
+        name = _net_assignment(row,codes)[0]
+        return name if (name and name != net and pcb._value(row,'uuid') in peers) else ''
+
+    names, neighbours = set(), []
+    for row in sexpr.children(tree,'segment'):
+        name = relevant(row)
+        if name and pcb._value(row,'layer')=='F.Cu':
+            neighbours.append((name,row))
+            if re.fullmatch(r'[\w.+/#():-]{1,40}',name):
+                names.add(name)
+    pads = []
+    pad_counts = Counter()
+    for fp in sexpr.children(tree,'footprint'):
+        refs = _inspection_references(fp)
+        for pad in sexpr.children(fp,'pad'):
+            number = sexpr.unquote(pad[1])
+            for ref in refs:
+                pad_counts[(ref.casefold(),number.casefold())] += 1
+            if len(refs)==1 and all(re.fullmatch(r'[\w+#/-]{1,24}',x) for x in (refs[0],number)) and relevant(pad):
+                pads.append((refs[0],number))
+    labels = sorted(f'{ref} pad {num}' for ref,num in pads if pad_counts[ref.casefold(),num.casefold()]==1)
+    result = dict(pads=labels, tracks=sorted(names))
+    if neighbours and limits.sheet_uohm:
+        room = _track_room(lines,neighbours,layers,0,max(widened.values()))
+        if 'section_caps_nm' in room:
+            pv = _segment_drop_bound(lines, room['section_caps_nm'], limits)
+            if pv > limits.max_drop_uv * 1_000_000:
+                result['lower_pv'] = pv
+    return result if any(result.values()) else None
+
+
 def check_width_fit(job, inputs, document, captured, net, target, limits, state, *, cli, current, pins):
     """Compare detached source and trial under the same rules. No editable command or allowance."""
     from . import footprint_transfer
@@ -2161,7 +2224,9 @@ def check_width_fit(job, inputs, document, captured, net, target, limits, state,
                 issues.setdefault(phase,'Review the project rules, libraries and disabled checks.')
             counts = Counter(row['type'] for k in validation.SECTIONS for row in findings[k])
             if counts:
-                labels = {'shorting_items':'shorts', 'clearance':'clearance', 'track_width':'track width'}
+                labels = {'shorting_items':'short' if counts['shorting_items']==1 else 'shorts',
+                          'clearance':'clearance', 'track_width':'track width',
+                          'solder_mask_bridge':'mask bridge' if counts['solder_mask_bridge']==1 else 'mask bridges'}
                 groups = sorted(counts,key=lambda k:(k != 'shorting_items',-counts[k],k))
                 number = sum(counts.values())
                 main = ', '.join(f'{counts[k]} {labels.get(k,k.replace("_"," "))}' for k in groups[:3])
@@ -2172,16 +2237,36 @@ def check_width_fit(job, inputs, document, captured, net, target, limits, state,
                for k in ('ignored_checks','included_severities')):
             raise REFUSE('KiCad reported different check coverage. Compare the project rules again.')
     ignored = len(result['source']['normalized']['ignored_checks'])
+    diagnosis = {}
     if 'source' in issues:
         verdict,summary = 'source','Check the original first. '+issues['source']
     elif 'candidate' in issues:
-        verdict,summary = 'trial','Trial blocked. '+issues['candidate']+' Change the path or review the requirement.'
+        verdict,summary = 'trial','Trial blocked. '+issues['candidate']
+        current()
+        try:
+            shorts = _trial_shorts(before,candidate,net,result['candidate']['normalized']['violations'],limits)
+        except REFUSE:
+            shorts = None
+        if shorts:
+            diagnosis['shorts'] = shorts
+            items = [*shorts['pads'], *('track '+name for name in shorts['tracks'])]
+            if items:
+                summary += '\nCheck '+ ' and '.join(items[:2]) + '.'
+            if 'lower_pv' in shorts:
+                bound = _lower_drop_text(shorts['lower_pv'],limits.max_drop_uv)
+                summary += f'\nIdeal DC · one width per existing segment gives {bound}. Revisit the path.'
+                details.insert(0,'Ideal DC lower bound with one width per existing segment. Even ignoring all '
+                                 'clearances, pads and other obstacles, the tracks in the shorts limit the available '
+                                 'width. Splitting segments or rerouting needs a new check.')
+        if 'lower_pv' not in (shorts or {}):
+            summary += ' Review the path and nearby copper.'
     else:
         verdict,summary = 'clear','No reported DRC or schematic conflicts in either copy.'
     current()
-    return (dict(state=verdict,changed=count,reports=reports,ignored=ignored,widths_nm=widths),
+    return (dict(state=verdict,changed=count,reports=reports,ignored=ignored,widths_nm=widths,**diagnosis),
             summary + f' {ignored} checks disabled. No copper changed.',
-            [f'Wider segments in private copy · {count}. The ideal DC strip model does not verify switching, heat or return current.',
+            [f'Wider segments in private copy · {count}. Amber outlines show trial widths. Cyan follows the original path.',
+             'The ideal DC strip model does not verify switching, heat or return current.',
              *details])
 
 
@@ -2275,9 +2360,8 @@ def trace_review(tree, reading, target, limits, current):
                 message += '\nThe required minimum width cannot fit. Revisit the path.'
             elif room['optimistic_pv'] > limits.max_drop_uv * 1_000_000:
                 # Display a conservative floor, even just beyond the requested limit.
-                uv = room['optimistic_pv'] // 1_000_000
-                bound = ('≥' if uv > limits.max_drop_uv else '>') + f'{uv//1000}.{uv%1000:03d}'
-                message += f'\nEven varying segment widths gives {bound} mV in this model. Revisit the path.'
+                bound = _lower_drop_text(room['optimistic_pv'],limits.max_drop_uv)
+                message += f'\nEven varying segment widths gives {bound} in this model. Revisit the path.'
                 details.append('One width per existing straight segment, each as wide as the track gap allows. '
                                'This lower bound on ideal strip loss does not cover splitting segments or rerouting.')
             elif 'section_trial' in room:
