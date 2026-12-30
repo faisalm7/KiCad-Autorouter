@@ -429,11 +429,12 @@ def open_reviewed_board(sheet, source, context, *, reviewed_gain=None):
     board=sheet.with_suffix('.kicad_pcb')
     if reviewed_gain is not None:
         from experiments import passive_layout
-        if board.name in source:
+        if (board.name in source) != (type(reviewed_gain) is dict and 'track_question' in reviewed_gain):
             raise ValueError('This gain review applies only to the first PCB made from the reviewed sheet.')
         passive_layout.reviewed_gain(reviewed_gain, {k:worker.digest(v) for k,v in source.items()})
     if board.name in source:
-        return start(board, expected_source=source, continued=context)
+        return start(board, expected_source=source, continued=context,
+                     **({'_reviewed_gain':reviewed_gain} if reviewed_gain is not None else {}))
     from experiments.native_editor_v1.schematic_indicator import first_board_issue
     issue=first_board_issue(sheet,source)
     if issue:
@@ -460,7 +461,10 @@ def continue_saved_copy(ticket):
     if (session.parent!=state_root()/'sessions' or not re.fullmatch(r'[a-f0-9]{32}',session.name)
             or ticket.name!='saved-board-handoff.json' or not (session/'saved-board-handoff.ready').is_file()):
         raise ValueError('The saved PCB handoff is unavailable.')
-    data=json.loads(provenance.read_bytes(ticket,224*1024),object_pairs_hook=provenance._strict_object)
+    raw = _owned_bytes(ticket,224*1024)
+    if _owned_bytes(session/'saved-board-handoff.ready',64) != worker.digest(raw).encode():
+        raise ValueError('The saved handoff changed. Review the saved project again.')
+    data=json.loads(raw,object_pairs_hook=provenance._strict_object)
     # This optional packet comes from the exact applied-sheet readback.
     # Keep it separate from conversation, proposal permissions and credentials.
     gain = data.pop('reviewed_gain', None)
@@ -564,12 +568,13 @@ def _target_draft(session, board, source, checked, measured):
         return result, context.pop('track_effects'), record
 
     result, request, base = proof(dict(job=checked[0], sha256=checked[1]), checked)
-    _, _, original = proof(request['reading'], measured)
+    _, measurement, original = proof(request['reading'], measured)
     question = request['question']
     if 'fit_for' in question:
         _, trial, prev = proof(question['fit_for'], None)
         if prev != base or trial['reading'] != request['reading']:
             raise ValueError(issue)
+        question = trial['question']
     draft = result['sheet_draft']
     focus = draft['focus']
     sheet = board.with_suffix('.kicad_sch')
@@ -579,6 +584,13 @@ def _target_draft(session, board, source, checked, measured):
             or focus['reference'] != result['fitted_parts'][0]['component']['reference']):
         raise ValueError(issue)
     context = transfer.checked_context(dict(history=packet['history'], draft=draft['message'], requirements={}))
+    if type(measurement) is str and result['assessment']['Trial'].get('sampled') is True:
+        from experiments import passive_layout
+        change, goals = passive_layout._part_request(question['test_value'], passive_layout.track_question(measurement))
+        if len(goals) != 2 or change[0] != focus['reference']:
+            raise ValueError(issue)
+        return focus, context, dict(track_question=measurement, trial_question=question['test_value'],
+                                    symbol=focus['symbol_uuid'], draft=draft['message'], board=worker.digest(source[board.name]))
     return focus, context
 
 
@@ -1094,9 +1106,17 @@ def _pcb_sheet_listener(session, board, source, proc, link, opening, *, saved_co
                     'If it opened, save any edits separately and close it. Reopen the saved copy from Copperpath.'))
 
             target, expected = current_copy(False)
+            # A synchronized PCB gets its own verified bytes. The sheet and
+            # project pins must still match the approved value revision.
+            inputs = reviewed_gain
+            if inputs is not None and not first_board:
+                from experiments import passive_layout
+                passive_layout.reviewed_gain(inputs, worker.source_pins(source))
+                inputs = dict(inputs, board=worker.digest(expected[target.name]))
+                passive_layout.reviewed_gain(inputs, worker.source_pins(expected))
             start(target, expected_source=expected, _saved_pcb=_SavedPcb(
                 session, board.parent, current_copy, started, interrupted, request_id,
-                original_sheet.parent if first_board else None, reviewed_gain if first_board else None))
+                original_sheet.parent if first_board else None, inputs))
         except (OSError, ValueError, LookupError, TypeError, RuntimeError, subprocess.SubprocessError) as error:
             if not answered:
                 reason = str(error) if isinstance(error, ValueError) else 'The protected saved copy could not be opened.'
@@ -1181,7 +1201,8 @@ def start(selection=None, *, snapshot=False, blank=False, controlled_replies=Non
                        or expected_source is None or controlled_replies is not None or trial_readback):
         raise ValueError('The saved-copy handoff requires a fresh protected PCB session.')
     verify_startup(role)
-    if _reviewed_gain is not None and (role != 'pcbnew' or not origin or continued is None or _saved_pcb):
+    if _reviewed_gain is not None and (role != 'pcbnew' or continued is None or _saved_pcb or expected_source is None
+            or type(_reviewed_gain) is not dict or bool(origin) == ('track_question' in _reviewed_gain)):
         raise ValueError('Review the gain on the saved schematic before starting a PCB.')
     state=state_root()
     session=state/'sessions'/uuid.uuid4().hex
@@ -1368,6 +1389,10 @@ def start(selection=None, *, snapshot=False, blank=False, controlled_replies=Non
             env['COPPERPATH_NATIVE_SAVED_SYMBOL_FOCUS_SHA256'] = focus_sha
             if _part_draft:
                 env['COPPERPATH_NATIVE_DRAFT_SHA256'] = draft_sha
+                if len(_part_draft) == 3:
+                    packet = json.dumps(_part_draft[2], ensure_ascii=False).encode()
+                    fresh(session/'sample-conditions.json', packet)
+                    env['COPPERPATH_NATIVE_SAMPLE_SHA256'] = worker.digest(packet)
             elif not gate_view and _pad_sheet.pad_context is not None:
                 env['COPPERPATH_NATIVE_PAD_PARENT'] = json.dumps(_pad_sheet.pad_context)
         if source_folder:

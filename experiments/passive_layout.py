@@ -47,13 +47,28 @@ def track_question(text):
 
 def reviewed_gain(basis, pins):
     """Reconstruct inputs, never a verdict or an approval, from a checked schematic revision."""
-    if (type(basis) is not dict or set(basis) != {'range_question','reference','value','sheet','project'}
+    revision = type(basis) is dict and 'track_question' in basis
+    inputs = {'track_question','trial_question','board'} if revision else {'range_question'}
+    if (type(basis) is not dict or set(basis) != inputs | {'reference','value','sheet','project'}
             or any(type(s) is not str for s in basis.values())):
         raise ValueError('Review the gain requirements on the schematic again.')
-    for key, ext in (('sheet', '.kicad_sch'), ('project', '.kicad_pro')):
+    members = [('sheet', '.kicad_sch'), ('project', '.kicad_pro')]
+    if revision:
+        members.append(('board', '.kicad_pcb'))
+    for key, ext in members:
         if (not re.fullmatch('[a-f0-9]{64}', basis[key])
                 or [v for k,v in pins.items() if k.endswith(ext)] != [basis[key]]):
-            raise ValueError('The schematic or project changed. Review the current gain limits again.')
+            raise ValueError('The saved design changed. Review the current gain limits again.')
+    if revision:
+        # The original trial may have failed. Only its two explicit limits
+        # survive. The actual approved marking comes from the revised drawing.
+        scenario = track_question(basis['track_question'])
+        trial, targets = _part_request(basis['trial_question'], scenario)
+        ref = basis['reference']
+        if (trial[0] != ref or len(targets) != 2 or not _marked_part(ref, basis['value'])[1]):
+            raise ValueError('Check the revised part and both gain limits on this board.')
+        (low, minimum, _), (high, maximum, _) = targets
+        return dict(scenario, reference=ref, minimum=minimum, maximum=maximum, minimum_hz=low, maximum_hz=high)
     request = rc.comparison_request(basis['range_question'])
     if (not request or request['reference'] != basis['reference']
             or not component_review._ohms(basis['value'])
@@ -61,6 +76,13 @@ def reviewed_gain(basis, pins):
             or not request['minimum'] or not request['maximum']):
         raise ValueError('The fitted value or limits differ from the reviewed alternatives.')
     return request
+
+
+def _marked_part(reference, marking):
+    if reference.startswith('C'):
+        pf = component_review.picofarads(marking)
+        return 'C', pf and pf / 10**12
+    return 'R', component_review._ohms(marking)
 
 
 def gain_context(basis, pins):
@@ -72,6 +94,8 @@ def gain_context(basis, pins):
              f"Source {rc._number(q['source'])} Ω · load {rc._number(q['load'])} Ω\n"
              f"R ±{rc._number(Fraction(ranges.resistor_ppm,10000))}% · "
              f"C ±{rc._number(Fraction(ranges.capacitor_ppm,10000))}% · return {'.'.join(q['common'])}")
+    if 'track_question' in basis:
+        label += f" / {'.'.join(q['load_return'])} · {q['sheet_microohms']} µΩ/sq"
     return dict(basis=basis, label=label)
 
 
@@ -84,6 +108,15 @@ def review_scenario(text, pins):
     basis = text['basis']
     q = reviewed_gain(basis, pins)
     raw = text['question']
+    if 'track_question' in basis:
+        if not re.fullmatch(r'(?:please )?(?:check (?:this revision|my limits|the limits)|'
+                            r'does the layout meet my limits|do the tracks meet my gain limits)[?.]?',
+                            ' '.join(raw.lower().split())) or len(raw.encode()) > 128 or not raw.isprintable():
+            raise ValueError('Send “Check this revision” to reuse both limits. For new inputs, compare track effects again.')
+        return {**{k:q[k] for k in ('drive','common','output','source','load','tolerances_ppm',
+                                      'load_return','sheet_microohms')},
+                'frequencies': (q['minimum_hz'], q['maximum_hz']),
+                'reviewed': (q['reference'], basis['value'], q['minimum'], q['maximum'])}
     found = (len(raw.encode()) <= 128 and raw.isprintable() and re.fullmatch(
         r'(?:(?:CAN YOU |COULD YOU )?(?:PLEASE )?(?:CHECK|COMPARE) (?:MY |THE |SCHEMATIC )?(?:GAIN )?LIMITS (?:WITH )?)?'
         r'(?:USE )?RETURN (?:PAD )?([A-Z]{1,6}[0-9]{1,6})[.]([0-9]{1,6}|[A-Z]{1,2}[0-9]{1,4})'
@@ -425,9 +458,9 @@ def layout_samples(sheet, drawing, netlist, raw_erc, *, verified, drive, output,
     board, parts, placed, bom, changes, drc = rc._checked_assembly(sheet, drawing, netlist, raw_erc, **assembly)
     if reviewed is not None:
         ref, marking, minimum, maximum = reviewed
-        if (ref not in edges or edges[ref][2:4] != ('R', component_review._ohms(marking))
+        if (ref not in edges or edges[ref][2:4] != _marked_part(ref, marking)
                 or parts[ref]['value'] != marking or len(frequencies) != 2):
-            raise ValueError('The reviewed resistor or samples changed. Check the current drawing first.')
+            raise ValueError('The reviewed component or samples changed. Check the current drawing first.')
     if any(drc[k] for k in ('violations', 'unconnected_items', 'schematic_parity')):
         raise ValueError('Resolve board findings, exclusions and open connections before calculating.')
     # The stock generator field describes footprint provenance. Count its
@@ -983,7 +1016,7 @@ def present(result, scenario):
     if reviewed:
         ref, marking, minimum, maximum = reviewed
         summary = [f'{ref} · {marking} · schematic → routed model']
-        rows.insert(0, 'Compared with the saved schematic limits. Within requires the entire calculated range. '
+        rows.insert(0, 'Compared with the two reviewed gain limits. Within requires the entire calculated range. '
                     'A range crossing a limit remains unresolved.')
     for hz, sample in result['samples'].items():
         actual = sample['layout']

@@ -2409,12 +2409,21 @@ public:
                     if( !DigestMatches( bytes, pin.ToStdString() ) ) throw std::runtime_error( "changed review" );
                     const auto data = nlohmann::json::parse( bytes );
                     const auto label = wxString::FromUTF8( data.at( "label" ).get<std::string>() );
-                    if( data.size() != 2 || !data.at( "basis" ).is_object() || label.size() > 256 )
+                    if( data.size() != 2 || !data.at( "basis" ).is_object() || label.size() > 384 )
                         throw std::runtime_error( "incomplete review" );
                     m_gainBasis = data.at( "basis" );
-                    m_openingGuidance = wxS( "\n\nFrom the reviewed schematic\n" ) + label
-                        + wxS( "\n\nTo compare with this layout, give the load return pad and assumed sheet resistance. "
-                               "Example only: “Return J2.2, 480 uohm/sq”.\n\nChoose Outputs… to check the manufacturing files." );
+                    if( m_gainBasis->contains( "track_question" ) )
+                    {
+                        m_openingGuidance = wxS( "\n\nFrom your earlier comparison\n" ) + label
+                            + wxS( "\n\nSend “Check this revision” to measure this board against both limits. "
+                                   "No result has carried over." );
+                        if( m_request->IsEmpty() )
+                            m_request->ChangeValue( wxS( "Check this revision" ) );
+                    }
+                    else
+                        m_openingGuidance = wxS( "\n\nFrom the reviewed schematic\n" ) + label
+                            + wxS( "\n\nTo compare with this layout, give the load return pad and assumed sheet resistance. "
+                                   "Example only: “Return J2.2, 480 uohm/sq”.\n\nChoose Outputs… to check the manufacturing files." );
                 }
                 catch( const std::exception& )
                 {
@@ -3193,7 +3202,8 @@ private:
                 }
                 else if( CompareLayouts( question ) )
                     effects = "Compare layouts";
-                else if( GainCheck( question, m_gainBasis.has_value() ) == GAIN_CHECK::INPUTS && m_gainBasis )
+                else if( m_gainBasis && GainCheck( question, true, m_gainBasis->contains( "track_question" ) )
+                         == GAIN_CHECK::INPUTS )
                     effects = { { "basis", *m_gainBasis }, { "question", question } };
                 else
                     effects = question;
@@ -3427,15 +3437,36 @@ private:
                         { "value", value.proposed }, { "sheet", value.candidateHash },
                         { "project", files.at( m_savedProject.filename().string() ) }
                     };
-                else if( context.at( "draft" ) == "" )
-                    // A selection suggestion only. Never send, edit or replace a user's draft.
-                    context["draft"] = "Find pad " + value.reference + ".1";
+                else
+                {
+                    wxString pin;
+                    if( wxGetEnv( wxS( "COPPERPATH_NATIVE_SAMPLE_SHA256" ), &pin ) )
+                    {
+                        const auto bytes = ReadResult( m_session + wxS( "/sample-conditions.json" ), 2048 );
+                        if( !DigestMatches( bytes, pin.ToStdString() ) )
+                            throw CAPTURE_REFUSAL( "The test conditions changed. Open the saved copy and check it directly." );
+                        const auto samples = nlohmann::json::parse( bytes );
+                        // An edited draft is still allowed. Carry input conditions
+                        // only for the exact symbol and originally proposed edit.
+                        if( samples.at( "symbol" ) == value.symbol && samples.at( "board" ) == value.pairedBoardHash
+                            && samples.at( "draft" ) == m_beforeApply->revision.request )
+                            context["reviewed_gain"] = {
+                                { "track_question", samples.at( "track_question" ) },
+                                { "trial_question", samples.at( "trial_question" ) },
+                                { "reference", value.reference }, { "value", value.proposed },
+                                { "board", value.pairedBoardHash }, { "sheet", value.candidateHash },
+                                { "project", files.at( m_savedProject.filename().string() ) }
+                            };
+                    }
+                    if( context.at( "draft" ) == "" )
+                        context["draft"] = "Find pad " + value.reference + ".1";
+                }
             }
             context["project"] = m_savedProject.string();
             context["files"] = std::move( files );
             if( !VerifyCurrentBoard() || wxFileExists( m_session + wxS( "/saved-board-handoff.ready" ) )
                 || !WriteHandoff( m_session + wxS( "/saved-board-handoff.json" ), context )
-                || !Persist( m_session + wxS( "/saved-board-handoff.ready" ), "open saved PCB" ) )
+                || !Persist( m_session + wxS( "/saved-board-handoff.ready" ), Sha256Hex( context.dump() ) ) )
                 throw CAPTURE_REFUSAL( "The saved project could not be handed to the PCB editor. This schematic remains open." );
             m_savedHandoffRequested = true;
             ReadbackReply( wxS( "Opening saved project in PCB Editor" ), m_appliedMessage, true );
@@ -4267,7 +4298,8 @@ private:
             return;
         }
         const auto request = text.ToStdString( wxConvUTF8 );
-        const auto gain = GainCheck( request, m_gainBasis.has_value() );
+        const bool haveSamples = m_gainBasis && m_gainBasis->contains( "track_question" );
+        const auto gain = GainCheck( request, m_gainBasis.has_value(), haveSamples );
         const bool linked = m_limitTurn && m_limitTurn == m_turn && m_thread->IsLatest( m_turn )
                             && !m_gainReading.is_null();
         const bool study = !IsSchematic() && ToleranceQuestion( request );
@@ -4313,6 +4345,8 @@ private:
             else if( gain != GAIN_CHECK::OTHER && !m_gainBasis )
                 ShowEntryNotice( wxS( "No linked gain limits in this session. Open the PCB copy from the reviewed schematic, "
                                       "or send “Compare track effects” for the full inputs." ) );
+            else if( haveSamples && gain == GAIN_CHECK::ASK )
+                ShowEntryNotice( wxS( "Send “Check this revision” for the earlier limits or compare track effects with new inputs." ) );
             else if( gain == GAIN_CHECK::ASK )
             {
                 m_request->ChangeValue( {} );

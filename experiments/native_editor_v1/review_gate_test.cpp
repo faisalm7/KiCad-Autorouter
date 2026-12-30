@@ -141,6 +141,12 @@ int main()
     assert( GainCheck( "Return pad J3.2, 471 uohm/sq", true ) == GAIN_CHECK::INPUTS );
     assert( GainCheck( "Return J3.2, 471 uohm/sq", false ) == GAIN_CHECK::OTHER );
     assert( GainCheck( "Don't check my limits", true ) == GAIN_CHECK::OTHER );
+    assert( GainCheck( "Check this revision", true, true ) == GAIN_CHECK::INPUTS );
+    assert( GainCheck( "Does the layout meet my limits?", true, true ) == GAIN_CHECK::INPUTS );
+    assert( GainCheck( "Check this revision", true ) == GAIN_CHECK::OTHER );
+    assert( GainCheck( "Check this revision", false, true ) == GAIN_CHECK::OTHER );
+    assert( GainCheck( "Do not check this revision", true, true ) == GAIN_CHECK::OTHER );
+    assert( GainCheck( "Check this revision and save", true, true ) == GAIN_CHECK::OTHER );
     assert( GainLimitTrial( "What if the maximum gain is 0.008?" ) );
     assert( GainLimitTrial( "Check a minimum gain of 0.5 at 120 Hz" ) );
     assert( !GainLimitTrial( "Do not check maximum gain at 1 kHz" ) );

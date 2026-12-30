@@ -13,6 +13,33 @@ from experiments.native_editor_v1 import installed_entry as entry
 
 
 class SavedPcbHandoff(unittest.TestCase):
+    def test_only_matched_saved_revision_can_offer_a_recheck(self):
+        ticket = self.session/'saved-board-handoff.json'
+        pins = entry.worker.source_pins(self.source)
+        basis = dict(track_question='Compare track effects J1.1/J1.2 to J2.1/J2.2 at 18 and 2500 Hz '
+                     'source 80ohm load 50kohm R1% C3% 525uohm/sq',
+                     trial_question='Try R1 at 4 kohm on these tracks for min 0.65 at 18 Hz and max 0.14 at 2500 Hz',
+                     reference='R1', value='3k9', sheet=pins['Panel.kicad_sch'],
+                     project=pins['Panel.kicad_pro'], board=pins[self.board.name])
+        context = dict(draft='Find pad R1.1', history=[], requirements={})
+        packet = dict(context, project=str(self.board.with_suffix('.kicad_pro')),files=pins,reviewed_gain=basis)
+        def write():
+            raw = json.dumps(packet).encode()
+            ticket.write_bytes(raw)
+            (self.session/'saved-board-handoff.ready').write_text(entry.worker.digest(raw))
+        write()
+        with patch.object(entry.worker,'schematic_files',return_value=self.source), patch.object(entry,'start') as start:
+            entry.continue_saved_copy(ticket)
+            start.assert_called_once_with(self.board, expected_source=self.source, continued=context, _reviewed_gain=basis)
+            ticket.write_bytes(ticket.read_bytes()+b' ')
+            with self.assertRaisesRegex(ValueError, 'handoff changed'):
+                entry.continue_saved_copy(ticket)
+            basis['board'] = 'a'*64
+            write()
+            with self.assertRaisesRegex(ValueError, 'saved design changed'):
+                entry.continue_saved_copy(ticket)
+            self.assertEqual(start.call_count, 1)
+
     def test_supervisor_binds_non_text_track_questions_to_this_exact_review(self):
         from experiments.native_editor_v1 import installed_entry as entry
         import json
@@ -37,7 +64,7 @@ class SavedPcbHandoff(unittest.TestCase):
         self.board = root/'original'/'Panel.kicad_pcb'
         self.target = root/'output'/'Panel'/'Panel.kicad_pcb'
         self.session = root/'state'/'sessions'/('c'*32)
-        self.session.mkdir(parents=True)
+        self.session.mkdir(mode=0o700, parents=True)
         self.board.parent.mkdir()
         self.target.parent.mkdir(parents=True, mode=0o700)
         self.source = {self.board.name: b'original pcb','Panel.kicad_pro':b'{}','Panel.kicad_sch':b'(kicad_sch (version 20250114))'}
@@ -112,7 +139,6 @@ class SavedPcbHandoff(unittest.TestCase):
         return sheet, entry.worker.digest((self.session/'footprint-origin.json').read_bytes())
 
     def listener(self, callback, *, first_board=None, expect_launch=True):
-        self.session.chmod(0o700)
         self.session.parent.chmod(0o700)
         parent = Mock(pid=4321)
         parent.poll.return_value = None

@@ -39,6 +39,31 @@ class SharedReturn(unittest.TestCase):
         for field in ('R4','3k9','0.57','0.101','80 Ω','50000 Ω','±3%','J7.2'):
             self.assertIn(field,label)
 
+    def test_revision_reuses_the_limits_not_the_failed_trial_or_the_frequency_order(self):
+        basis = dict(track_question='Compare track effects J7.1/J7.2 to J9.1/J9.2 at 1700 and 12 Hz '
+                     'source 80ohm load 50kohm R1% C3% 525uohm/sq',
+                     trial_question='How about 15 nF for C3 on this layout for min 0.57 at 12 Hz and max 0.101 at 1.7 kHz',
+                     reference='C3', value='12n', sheet='a'*64, project='b'*64, board='c'*64)
+        def ask(message='Check this revision', inputs=basis):
+            return layout.review_scenario(dict(basis=inputs, question=message), self.pins)
+        q = ask()
+        self.assertEqual(q['frequencies'], (12,1700))
+        self.assertEqual(q['reviewed'], ('C3','12n',F('0.57'),F('0.101')))
+        self.assertEqual(layout._marked_part(*q['reviewed'][:2]), ('C',F(12,10**9)))
+        self.assertEqual(q, ask('Does the layout meet my limits?'))
+        self.assertEqual(layout._sample_goals(q), [(12,F('0.57'),True),(1700,F('0.101'),False)])
+        label = layout.gain_context(basis, self.pins)['label']
+        for field in ('J7.1','J9.1','J7.2','J9.2','525 µΩ/sq','C3','12n'):
+            self.assertIn(field, label)
+        for wrong in (dict(approval=True),dict(value='12k'),dict(reference='C4'),dict(board='f'*64),
+                      dict(project='f'*64),dict(sheet='f'*64),dict(trial_question='Try C3 at 10 nF on these tracks'),
+                      dict(trial_question=basis['trial_question'].replace('1.7','17'))):
+            with self.subTest(wrong=wrong),self.assertRaises(ValueError):
+                ask(inputs={**basis,**wrong})
+        for bad in ('Do not check this revision','Check this revision and save','Return J9.2, 400 uohm/sq'):
+            with self.assertRaises(ValueError):
+                ask(bad)
+
     def test_range_crossing_cannot_be_certified_by_nominal_value_or_rounding(self):
         target=F('0.101')
         low, high = ((target + delta)**2 for delta in (-F(1,10**12), F(1,10**12)))

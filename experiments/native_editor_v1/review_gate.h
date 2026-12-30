@@ -863,10 +863,14 @@ inline bool ToleranceQuestion( const std::string& request )
            || words == "would a tighter tolerance help" || words == "which part needs a tighter tolerance";
 }
 
-inline GAIN_CHECK GainCheck( const std::string& request, bool haveBasis )
+inline GAIN_CHECK GainCheck( const std::string& request, bool haveBasis, bool haveSamples = false )
 {
     if( request.size() > 128 ) return GAIN_CHECK::OTHER;
     const auto words = LocalRequestPhrase( request );
+    if( haveBasis && haveSamples && ( words == "check this revision" || words == "check my limits"
+        || words == "check the limits" || words == "do the tracks meet my gain limits"
+        || words == "does the layout meet my limits" ) )
+        return GAIN_CHECK::INPUTS;
     if( words == "do the tracks meet my gain limits" || words == "does the layout meet my limits"
         || words == "check the routed gain" || words == "compare with schematic limits" )
         return GAIN_CHECK::ASK;
