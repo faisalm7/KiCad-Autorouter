@@ -1,5 +1,7 @@
 # Requirements and release gates
 
+[Installed approval and independent file checks](evidence/native-installed-four-layer-001.json) · A normal open must not approve edits. An interrupted handoff must leave an unsupervised copy unable to run checks. Both verified on the PCB handoff. The saved layout must match the approved copper and unrelated edits even if KiCad renumbers nets.
+
 [Four-layer output evidence](evidence/native-four-layer-artwork-001.json) · Keep the proposed file set distinct from the approved editor save. A matching terminal name cannot establish a path between layers. A modelled loss of continuity cannot locate a physical fault without independent evidence.
 
 [Update consistency](evidence/native-update-snapshot-001.json) · Keep the approved source revision distinct from the updater’s transaction. Preserve later edits, refuse a mixed edition and verify recovery of the previous signed app. Require normal session closure before maintenance and separate readback of the deployed files.

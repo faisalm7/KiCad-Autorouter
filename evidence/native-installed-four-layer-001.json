@@ -1,0 +1,81 @@
+{
+  "base_edition": "810590962eb57ca73513a6f4aa9d03aed40e909d6a97da0f40e1d83bce280832",
+  "confirmation": "The first close arrived 0.300 s after successful receiver confirmation. It verifies normal handoff only. In a separate disposable project an extra member was added while opening. The receiver disabled operations and explained recovery. No jobs or layout promotion. Both parent and receiver preserved sources. The original observation script expected the opposite label in each run. Verified the actual screens and receipts before closing.",
+  "disabled": [
+    "track_not_centered_on_via",
+    "tuning_profile_track_geometries",
+    "footprint_filter",
+    "four_way_junction",
+    "single_global_label",
+    "simulation_model_issue"
+  ],
+  "held": "The first Save a Copy stopped before publication. A stock reload moved a segment past two vias. Full segment and via records now compared by unique identifier. Other bytes remain ordered. The same captured pair passes. Original signed app and failed stage retained.",
+  "installed": {
+    "changed_workers": [],
+    "edition": "7ba847bfd9da5af2651e05df2d63b32f42772d890a2b4b5f0a2fa3b1d7e45a3a",
+    "entry_files": 53,
+    "frozen_suite_edition_unchanged": true,
+    "host": "cc36be2f905a1e56f930e07228faef09326d8720a36884487cd3b6b675d5cbd8",
+    "modules": {
+      "eeschema": "67064beaae2218987b74bf139d0bc5fe5cd0257029c680371822ecc9bf3df648",
+      "pcbnew": "11466010fc70468831610c269c29e5ad35824d6f85dc5c15ae9dcf4ad7000741"
+    },
+    "pcb_source": "365f0011d4535dcbdca01644663f232ce87f28e2",
+    "source": "365f0011d4535dcbdca01644663f232ce87f28e2",
+    "source_of_startup_picker": "7576d85da8b253e628f03f94300a54e953f219b563015e22f3c8de8cf1624886",
+    "workers_unchanged": 53
+  },
+  "members": 20,
+  "method": "Elapsed time includes operator pauses, AX and proof inspection. 12 explicit form entries, add a limit, one cancellation, one selection change and restoration, two sends with the same text, two distinct design approvals, two Undo/Redo pairs, project and output saves. Zero manual PCB corrections. Not a human speed benchmark. The add-parts form clips the movement label. Modal button acknowledgement timed out even though the dialog opened. Dialog capture needed the modal window level.",
+  "original": {
+    "Breakout.kicad_pcb": "6dfcc2ee5f9ab82a07c9945302402a7de60ed65e2727fd8cde0bcbfb7397e0ed",
+    "Breakout.kicad_pro": "51881811f8675ba8f5edddd3db8002fdc4007f948bf7c2a8b2b9365cdb762233",
+    "Breakout.kicad_sch": "8a1ae23b51675ca3cfa0ec2fb02d3909f97854ddd7c8a314b44ab486c00e74b3"
+  },
+  "output": "11 Gerber layers \u00b7 3 drill hits \u00b7 4 BOM parts. 0 PCB findings, 2 PCB checks disabled. Schematic: 0 errors \u00b7 0 warnings \u00b7 0 exclusions \u00b7 4 ERC checks disabled in project.\nSMD positions \u00b7 3 top, 1 bottom. Check rotation before assembly.\nCheck sourcing for 4 BOM parts before ordering.",
+  "pins": {
+    "/LINE": [
+      "R1.1",
+      "R2.1",
+      "R3.1"
+    ],
+    "/MID": [
+      "R3.2",
+      "R4.1"
+    ],
+    "/RETURN": [
+      "R1.2",
+      "R2.2",
+      "R4.2"
+    ]
+  },
+  "placement": "Form and text gave identical settings, 0.30 mm clearance, 0 degrees, R3.2 to R4.1 at 1.66 mm. Stopped one active job. Selecting the existing via invalidated the next proposal. Edit request recovered the exact instruction. Explicit first-layout approval, Undo, Redo. Two added parts, 3 opens.",
+  "receipt": "7ac75286b85c9f39117055f01779b713e49c054e0112f7284ab8290cdb5f0cfb",
+  "routing": "Separate preview, approval, Undo, Redo. All three gaps closed with eleven new F.Cu segments. All 12 existing segments, three vias, fixed footprints, rules and the unsaved page title preserved. Geometry agrees with 414, fresh IDs on new records allowed only across independent runs.",
+  "saved": {
+    "Breakout.kicad_pcb": "4a9dcc8b617ed258d35ad61eccbab899d646d28712fa4aba05e86852ec6680a6",
+    "Breakout.kicad_pro": "51881811f8675ba8f5edddd3db8002fdc4007f948bf7c2a8b2b9365cdb762233",
+    "Breakout.kicad_sch": "8a1ae23b51675ca3cfa0ec2fb02d3909f97854ddd7c8a314b44ab486c00e74b3"
+  },
+  "seconds": {
+    "extend-saved": 3.676,
+    "output_review": 7.008,
+    "recovered": 8.046,
+    "reopen": 3.411,
+    "route-review": 11.313,
+    "stop": 0.926,
+    "typed": 8.855,
+    "wall_open_to_export": 282.67
+  },
+  "source": "365f0011d4535dcbdca01644663f232ce87f28e2",
+  "task": "Add the missing parts, keep existing footprints, tracks and vias fixed, use placement region 32,24 to 46,28.75 mm and keep R3.2 within 5 mm of R4.1 then connect all remaining nets without adding any vias",
+  "test": {
+    "cases": 16,
+    "changes": "Net, UUID including collision, record contents, via drill and diameter, location, layer span, trace width and unrelated title changes refused.",
+    "log": "acdddb06b786685c83dbe39e2b7dfacb69f572b53d0e8159d5099c098a7406ba",
+    "report": "The post-run reporter expected 15, omitting the extra replay. All 16 checked in the same log by name."
+  },
+  "update": "Frozen launcher and all 53 worker files verified. Both prepared modules installed, then only PCB module rebuilt. Qualification edition unchanged. Original interrupted test session was no longer running. No normal closure record for that session. Separate preservation and inactivity verified locally.",
+  "verification": "Separate save reparsed against the actual approved result. Reopened through the normal editor, native checks with actual saved schematic. Each repeated footprint writer header checked against the main header, track order independent. Original back footprint has signed zero and graphical record order differences relative to input. Final saved objects equal approved objects. Matched BOM, positions and Gerber centreline connectivity against the current sheet export. No claim of SI, assembly, fabrication or physical testing.",
+  "workflow": "Owned four-layer development input. Installed Copperpath on macOS arm64, KiCad 10.0.8. Normal app, UI automation confined to these editors. No inference, no human or electrical approval."
+}
