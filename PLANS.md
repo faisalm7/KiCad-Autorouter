@@ -1,8 +1,10 @@
 # Current product plan
 
-**Current work** · [Revised sheet to checked PCB](evidence/native-flagged-layout-001.json) reached 14 to zero gaps with an explicit front-only scope. The subsequent Outputs operation held the matching virtual power markers. Reuse the strict physical inventory for output verification on this saved board. Require an independent parts list, position, drill and Gerber readback. No reroute or physical-performance claim.
+**Current work** · Reduce repeated input in Auto-place. The installed [constrained handoff](evidence/native-flagged-layout-001.json) required 32 placement setup events. Reuse ordinary editable controls, preserve explicit fixed positions, rotations and pad limits and verify the reviewed plan on screen. Keep stale inputs unable to authorize changes.
 
-**Following** · Carry supported revisions through checked board and output review. Keep load, component suitability and manufacturing evidence separate. Continue the shared local tools and optional copilot with no new hosted allowance. Reuse verified builds until a source change needs a replacement.
+**Following** · Surface geometric detours on important connections using actual routed paths. Keep electrical interpretation conditional on known operating conditions. Extend the common revision and handoff tools to an unfamiliar design. Preserve the provider-independent model boundary and zero new hosted spending.
+
+**Completed** · [RailStudy output review](evidence/native-flagged-outputs-001.json) passed on the exact routed revision that previously refused virtual flags. The unchanged electrical inventory includes two virtual markers. Only the eight physical parts belong in the BOM.
 
 **Completed** · [Supply and variable-width inspection](evidence/native-installed-supply-review-001.json), [incremental storage](evidence/native-development-capacity-001.json), [follow-up and stale selection](evidence/native-accuracy-review-001.json), [preferred values](evidence/native-regulator-preferred-001.json) and [the reversible sheet edit](evidence/native-supply-revision-001.json). No automatic transfer of this edit to a board.
 

@@ -1,5 +1,7 @@
 # Current state
 
+**Installed output review** · [RailStudy](evidence/native-flagged-outputs-001.json) reached 18 independently checked files from the saved routed PCB in 23.09 seconds including automation and review pauses. Both schematic power flags remained in the electrical checks. Eight physical parts appeared in the BOM, six in surface-mount positions. Review sourcing, rotation and plots. Two PCB and four schematic checks were disabled in the project.
+
 **From a revised sheet to a routed board** · [Installed constrained handoff](evidence/native-flagged-layout-001.json). Open the separately saved schematic, choose Start PCB, then Auto-place. KiCad verified two fixed connectors, six movable components, all three pad limits and separate placement and copper histories. A front-only route closed 14 gaps. No engineering sign-off. Outputs on this build refused the power flags.
 
 **Installed schematic revision** · [RailStudy](evidence/native-supply-revision-001.json) refused 1.8 V ±3% with a fixed lower resistor. On a deliberate revision to ±4%, the user could discard or approve the checked upper resistor change. The separate project passed fresh ERC and netlist readback, as did the native Undo and Redo state checks. Four ERC checks were disabled. This is a before-layout change on a supported sheet. Load and stability remain unverified.

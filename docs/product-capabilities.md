@@ -1,5 +1,7 @@
 # Copperpath from design brief to delivery
 
+**Review a routed board** · Open the saved board in PCB Editor. Choose **Outputs…** and read **Show findings** before **Save reviewed files…**. Verified virtual power flags stay in schematic verification and do not become orderable parts. Check the parts list, package orientation, drill positions and plots before ordering. [Installed example](../evidence/native-flagged-outputs-001.json).
+
 **Change an upper feedback resistor before layout** · Select it on a supported sheet and ask whether the regulator can meet your voltage and tolerance. When a suitable value fits, choose **Preview value**. Review the range, assumptions and findings, then **Discard** or **Apply value**. Use **Save project copy…** to keep the original intact. [See the installed example](../evidence/native-supply-revision-001.json). Sourcing, load performance and layout require further checks.
 
 **Revise a voltage requirement** · For a supported TLV62569 circuit, ask “Can U7 stay within 4% of 1.8 V?” in Schematic Editor. Then ask “Can it stay within 3%?” or “What about 2.5 V?” The latest question changes one limit. [See the installed checks](../evidence/native-accuracy-review-001.json). Select another part and Copperpath will ask you to restate the target. These are local calculations on the open sheet.

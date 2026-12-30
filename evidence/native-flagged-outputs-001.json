@@ -1,0 +1,108 @@
+{
+  "case": "RailStudy \u00b7 installed read-only PCB Editor \u00b7 owned exercise \u00b7 KiCad 10.0.8 on Apple silicon",
+  "changed_workers": [
+    "experiments/native_editor_v1/fabrication.py",
+    "experiments/native_editor_v1/footprint_transfer.py"
+  ],
+  "checks": {
+    "assembly_rows": 8,
+    "board": "797ff53607858edc3829a0235d0c4529101eff8a30faddc416baa9d85efc0b82",
+    "disabled_drc": [
+      {
+        "description": "Track endpoint not centered on via",
+        "key": "track_not_centered_on_via"
+      },
+      {
+        "description": "Tuning profile track geometries",
+        "key": "tuning_profile_track_geometries"
+      }
+    ],
+    "disabled_erc": [
+      {
+        "description": "Global label only appears once in the schematic",
+        "key": "single_global_label"
+      },
+      {
+        "description": "Four connection points are joined together",
+        "key": "four_way_junction"
+      },
+      {
+        "description": "SPICE model issue",
+        "key": "simulation_model_issue"
+      },
+      {
+        "description": "Assigned footprint doesn't match footprint filters",
+        "key": "footprint_filter"
+      }
+    ],
+    "drc": 0,
+    "edge_segments": 4,
+    "erc": 0,
+    "files": 18,
+    "opens": 0,
+    "parity": 0,
+    "pth_hits": 4,
+    "receipt": "f0797a3c48147fa48c892951502c660a2655c79eb5e0fa10a673aaa052b7eb7c",
+    "segment_net_endpoints_width": 65,
+    "smd_top": 6,
+    "verification": "628b19389a240b0d1ac4a683e7254e69c14715c95567a524bf2c959eb56e7df4",
+    "virtual_flags": 2,
+    "width_mm": 0.3
+  },
+  "input": "Saved revision from native-supply-revision-001.json. Original example prepared by a developer. Exercise dimensions and positions only.",
+  "installed_edition": "c8773905d78a5a80143bf3011e2ac3f36b7c34cbd73169209b850b6d4bce6716",
+  "limits": [
+    "Software-test approval. No order or manufacturing release.",
+    "Check all eight sourcing selections, rotations, mechanical fit, mask and paste before fabrication. Through-hole connectors excluded from SMD positions.",
+    "No load, thermal, stability, loop area, emissions or measured-voltage qualification. No multi-sheet, arbitrary virtual component or commercial deployment claim."
+  ],
+  "measurement": {
+    "control_interruption": "Accessibility returned an error on Save. The folder dialog was already open. Observed it before continuing without a second save request.",
+    "includes": "Driver, review and decision pauses. Export only. Reopening and save location supplied by the test harness.",
+    "launch_to_saved_s": 23.086,
+    "manual_design_corrections": 0,
+    "model_calls": 0,
+    "operator_controls": [
+      "View \u2192 Zoom to All Objects",
+      "Outputs\u2026",
+      "Save reviewed files\u2026",
+      "Open"
+    ],
+    "review_observed_s": 7.6,
+    "spend_usd": 0
+  },
+  "previous_refusal": "The output checker rejected the two schematic power flags. Kept the refused job and opened a fresh byte-identical saved project without changing the schematic or rerouting.",
+  "prior": "native-flagged-layout-001.json",
+  "published": {
+    "BOM.csv": "1c608a0596fa2772bfa8e7ba835429193f7af3a73231684bb471bc747e9b7fe8",
+    "DRC.json": "8f315e77a6fa03ddee2890538bc2509378a59e469c595690ee3885067eed0704",
+    "ERC.json": "41e5d782e45ec274627edb289610818aabb061238f9efc7a162ce25ebb630729",
+    "RailStudy-B_Cu.gbr": "8eb3908429307f1cb52c861ec9cdc8e029ef6818b88e8923df6f44dc8495d12f",
+    "RailStudy-B_Mask.gbr": "613f916edd1a4c20fa10b410447bc65a1d15dd63b1a854dc76513fe8fd9971a2",
+    "RailStudy-B_Paste.gbr": "cf5c625431b3c1e319917895da4ed67ffefab6c279a920a3cc85ab69898bb74e",
+    "RailStudy-B_Silkscreen.gbr": "6291b9424419d9fee6e91829f861924a44406c3b5be11c9347ac2090d7412fbb",
+    "RailStudy-Edge_Cuts.gbr": "221009b8c6fa3c81e30e6ba014318c74cf7824ed53dd45929241f09cb1b93004",
+    "RailStudy-F_Cu.gbr": "6c7fa8753a167a77476ee24cef155e5d6190c0c1341748aa6196878b727166c3",
+    "RailStudy-F_Mask.gbr": "7cf8402c05a27b9530b96520467acff5721b16c3e9443a60cb09e51957d2782c",
+    "RailStudy-F_Paste.gbr": "f853baee0818f2244799a560d65b7ee0d150bdbf0e98b8432dc336dc495c8b6d",
+    "RailStudy-F_Silkscreen.gbr": "0fe19a3dd94f071e053e2f2da43e53cc4b12879f616e08ee86d533f8bd7fede5",
+    "RailStudy-NPTH.drl": "f3481d58c2dc79335a533cdefeb7288156f9e4a58221d01a39862f1dfef9031b",
+    "RailStudy-PTH.drl": "9f1d98ae47b970c64321d3287d30ac6d6406571ffc82252d1e73c22ee8c8ac19",
+    "RailStudy-job.gbrjob": "d5764a774cfae3215489d5f95f4440d12e8328bc8a8d4c28313896291f1c7505",
+    "Review.txt": "2edfc4da97028bea3d23301b644c9ce9eaecf2ab9c2b7ca98e489fd5d5095a3f",
+    "SMD-positions.csv": "177c613d8e32ea17e9bb28da3de544a2ab0382ec1ccc970f013a8905d85c558c",
+    "Verification.json": "628b19389a240b0d1ac4a683e7254e69c14715c95567a524bf2c959eb56e7df4"
+  },
+  "scope": "Flat sheet with verified stock off-board PWR_FLAG markers, physical parts mapped to a saved board. Only the physical inventory contributes to assembly. Retain all electrical connections and run both rule checkers.",
+  "settings": "20 k\u03a9 upper with 10 k\u03a9 lower, both marked 1%. No change to project rules.",
+  "shown": "9 Gerber layers \u00b7 4 drill hits \u00b7 8 BOM parts. 0 PCB findings, 2 PCB checks disabled. Schematic: 0 errors \u00b7 0 warnings \u00b7 0 exclusions \u00b7 4 ERC checks disabled in project.\nSMD positions \u00b7 6 top, 0 bottom. Check rotation before assembly. 2 footprints omitted. See Details.\nCheck sourcing for 8 BOM parts before ordering.",
+  "snapshot": "6431ad40a4efacf7683202a156d5d55e013a14afe08667f32b650f4e5247447e",
+  "source": "00436f4268330a96e8e2644360e27be252c28ce5",
+  "source_pins": {
+    "RailStudy.kicad_pcb": "797ff53607858edc3829a0235d0c4529101eff8a30faddc416baa9d85efc0b82",
+    "RailStudy.kicad_pro": "e48ef920854675ffdd57f5c361272921f0ec7111458c1f8b55b2e7aeb58fbcc6",
+    "RailStudy.kicad_sch": "a944333fd6a489e2cd520185fee894ac514ab60cb473b4db07444ce51c9cddc8"
+  },
+  "unchanged": 54,
+  "verified": "All saved bytes and source hashes rechecked. Board equals the independently approved routing candidate by parsed items. Snapshot differs only by per-footprint header repetition. Compared physical references, values and footprints with BOM, SMD coordinates and angles with PCB, plotted stroke nets, endpoints and apertures with the 65 tracks, perimeter with the exercise dimensions and plated hits with both connectors."
+}

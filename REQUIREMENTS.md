@@ -1,5 +1,7 @@
 # Requirements and release gates
 
+**Manufacturing review with virtual power markers** · [Installed readback](evidence/native-flagged-outputs-001.json) verified the original board, sheet and settings, physical part values and packages, six SMD placements, four plated holes, artwork for 65 segments and the outline. Applies only to verified flat stock flags. Manufacturing readiness and circuit performance require independent review.
+
 **Virtual power markers** · [Installed constrained handoff](evidence/native-flagged-layout-001.json) covers a saved flat root, stock flags explicitly off-board and outside the BOM, no omitted physical parts, eight mapped packages, 19 pads, assembly parity, 14 completed connections and no new vias. The sheet and board copies have identical project settings. Power-integrity checks, manufacturing handoff and general multi-sheet transfer are separate gates.
 
 **Apply a divider choice** · [Before-layout evidence](evidence/native-supply-revision-001.json) covers the selected upper resistor, one literal change with the tolerance preserved, fresh electrical checks, explicit discard and approval, Undo, Redo, and a separate saved project. Reject unsupported part fields, stale proofs, changed connections and board projects in this operation. A checked sheet alone cannot authorize changes on a PCB.
