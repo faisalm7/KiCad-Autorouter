@@ -1,5 +1,7 @@
 # Current state
 
+[Written limits in PCB Editor](evidence/native-written-limits-001.json) · Ask “Does this board still meet the brief?” The installed app checked the saved terminal assignments and operating ranges for a divider and an attenuator. A tighter loss requirement held output despite a passing nominal value. It suggested one resistor change. The native schematic refused that step before dispatch in the paired view and then in a direct opening. Both drafts and the unchanged designs were preserved.
+
 [LineMatch through manufacturing review](evidence/native-attenuator-pcb-001.json) · With the same design and physical inputs the installed solver found three layouts. Six gaps closed with 17 front segments. Verified native history, the reviewed copy and 18 output files. A stock KiCad round trip explained the three implicit text strokes on hidden tolerance fields. The initial search refusal stands. Real parts, assembly, hardware and electrical effects of routing are unverified.
 
 [Design from requirements](evidence/native-attenuator-brief-001.json) · The new Mac launcher creates checked T or pi resistive attenuators. LineMatch opened as a new project. Its initial placement exhausted the search limit. A fixed-destination lower bound now recovers three proposals on the same grid in the worker. Installed PCB recovery remains to check.

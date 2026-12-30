@@ -1,5 +1,7 @@
 # Requirements and release gates
 
+[Carry explicit limits into PCB review](evidence/native-written-limits-001.json) · Re-read the saved schematic and the active board. Require stock definitions, matching parts and pins, population and operating tolerances. Verify every limit before proposing a substitution. Hold outputs on a recognized unchecked or missed requirement. A separate user decision, current native checks and reversible verification are required on each side of a value revision.
+
 [Exact rigid placement pruning](evidence/native-attenuator-pcb-001.json) · Preserve domain coverage, ties, search cap, geometry and installed approval. All three first layouts matched the independent median check. One delivery confirms the exercised mechanism. Recheck written operating limits at the PCB handoff as a separate requirement from parity or ERC.
 
 [Brief to editable schematic](evidence/native-attenuator-brief-001.json) · Require all source, load, loss, port, operating tolerance, drive and peak power terms. Verify the selected topology in KiCad before creation, preserve explicit approval and recheck actual connected parts. Use only the declared local phrases and ideal resistive model. RF, sourcing, drift and real assembly checks remain separate.

@@ -1,0 +1,43 @@
+{
+  "attempt": "R1 pad comparison opened the saved schematic. R2 390R test could not start under the protected parent lock. A direct opening also refused before dispatch. The installed editor limits the junction-aware value writer to pre-layout resistors. Both failed attempts and the test draft were retained. No candidate or save.",
+  "basis": "Ordinary installed Mac app. Disposable copies of previously checked designs. Each PCB question used the same installed local inspector. No inference or edits. Loss control changed only the saved note before opening.",
+  "edition": "ce4c95896d7bfc2e9c11a65225dfedb8fe4cc7d8353049aac4b4afdd1286f46c",
+  "limits": "Terminated ideal network and loaded low-pass divider only. Component availability, actual part ratings, RF behavior, copper losses and hardware performance not established. Controls exercised 318 relevant checks. Earlier qualifications remain separate.",
+  "screen": "1160 by 720. One question and Send per board after opening. One Outputs click for each attenuator. The changed case worker finished before an outdated GUI helper timed out waiting for an older refusal heading. Verified the actual hold and its receipt in place without reissuing.",
+  "source": "99406664180f08c30ab0e761dcf96c40285bb406",
+  "trials": {
+    "divider": {
+      "measure_seconds": 3.952,
+      "prompt": "Do these parts match our design targets?",
+      "question_and_measure_seconds": 4.593,
+      "receipt": "785b5deeac13ed42ec6f10759906a0e2b7288b9fab63103602825eea8c15c1ea",
+      "reply": "Meets the saved limits in the ideal circuit.\nDC gain 0.459\u20130.476 (target 0.45\u20130.5) \u00b7 pole 901.896\u20131138.429 Hz (target 800\u20131200) \u00b7 draw \u2264 285.53 \u00b5A (limit 450 \u00b5A)\nSaved schematic and PCB terminals match. 0 errors \u00b7 0 warnings \u00b7 0 exclusions \u00b7 4 ERC checks disabled in project.\nCopper effects and part ratings need separate checks. No changes made."
+    },
+    "fits": {
+      "measure_seconds": 4.135,
+      "outputs": {
+        "check_seconds": 7.67,
+        "files": 18,
+        "receipt": "fda9ab09923982be25a953dc9af34a48148dd9e00d8302de6b6971e7b2be82b6",
+        "save_available": true
+      },
+      "prompt": "Does this board still meet the brief?",
+      "question_and_measure_seconds": 4.873,
+      "receipt": "9434c8573324cf5d47ac984a8b37bd4909feedec07d751cd60cce3b270935eb0",
+      "reply": "Meets the saved limits in the ideal circuit.\nT \u00b7 10 \u00b10.5 dB at 600 \u03a9 \u00b7 5% port limit \u00b7 50 mW each\nNominal 9.742 dB. With \u00b11% resistors \u00b7 9.654\u20139.831 dB \u00b7 port error \u2264 2.385% \u00b7 \u2264 0.871 mW each\nSaved schematic and PCB terminals match. 0 errors \u00b7 0 warnings \u00b7 0 exclusions \u00b7 4 ERC checks disabled in project.\nCopper effects and part ratings need separate checks. No changes made."
+    },
+    "miss": {
+      "measure_seconds": 4.04,
+      "outputs": {
+        "check_seconds": 5.437,
+        "files": 0,
+        "receipt": "63ee7bd7b2539b3075a5a961f4be8e5115b5bbcc9f714b3436cf1a17991cb416",
+        "save_available": false
+      },
+      "prompt": "Check my saved electrical requirements",
+      "question_and_measure_seconds": 4.702,
+      "receipt": "0df843e14e7c2044bf4d4ca15d82eb5ae0b03bd589e155e06aabfdae6e4d84b8",
+      "reply": "Outside the saved limits \u00b7 insertion loss in the ideal circuit.\nT \u00b7 10 \u00b10.3 dB at 600 \u03a9 \u00b7 5% port limit \u00b7 50 mW each\nNominal 9.742 dB. With \u00b11% resistors \u00b7 9.654\u20139.831 dB \u00b7 port error \u2264 2.385% \u00b7 \u2264 0.871 mW each\nReview R1 from 300 to 330 \u03a9 on the schematic. Same wiring, 9.868\u201310.049 dB \u00b7 port error \u2264 4.427% \u00b7 \u2264 0.911 mW each. Select R1 there and ask \u201cSet R1 to 330R\u201d to preview.\nSaved schematic and PCB terminals match. 0 errors \u00b7 0 warnings \u00b7 0 exclusions \u00b7 4 ERC checks disabled in project.\nCopper effects and part ratings need separate checks. No changes made."
+    }
+  }
+}
