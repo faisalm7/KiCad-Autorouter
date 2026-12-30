@@ -1,14 +1,15 @@
-"""Propose a new loaded-divider sheet in memory. Never open or replace a user project."""
+"""Propose a new passive network sheet in memory. Never open or replace a user project."""
 from __future__ import annotations
 
 from collections import defaultdict
 from decimal import Decimal
+from fractions import Fraction
 import json
 from pathlib import Path
 import re
 
 from autorouter import provenance, sexpr as sx
-from . import filtered_divider, footprint_transfer as transfer, installed_entry
+from . import filtered_divider, resistive_pad as pad, footprint_transfer as transfer, installed_entry
 from . import schematic_indicator as indicator, pcb_label_validation as validation
 
 # Pinned KiCad 10.0.8 libraries. See examples/indicator-design-block/KiCad-library-notice.md.
@@ -30,10 +31,28 @@ NETS = {
 require = indicator.require
 
 
+def nets(choice):
+    if not isinstance(choice, pad.Choice):
+        return NETS
+    result = defaultdict(set)
+    for index, pair in enumerate(pad.ports(choice.circuit), 1):
+        for i, node in enumerate(pair, 1):
+            result[node].add((f'R{index}', str(i)))
+    for ref, label in (('J1', '/INPUT'), ('J2', '/OUTPUT')):
+        result[label].add((ref, '1'))
+        result['/RETURN'].add((ref, '2'))
+    return dict(result)
+
+
 def components(choice):
-    return {
+    terminals = {
         'J1': ('Connector_Generic:Conn_01x02', 'Input', HEADER),
         'J2': ('Connector_Generic:Conn_01x02', 'Output', HEADER),
+    }
+    if isinstance(choice, pad.Choice):
+        return terminals | {f'R{i}': ('Device:R', f'{value}R', RESISTOR)
+                            for i, value in enumerate(choice.ohms, 1)}
+    return terminals | {
         'R1': ('Device:R', str(choice.r1_ohm), RESISTOR),
         'R2': ('Device:R', str(choice.r2_ohm), RESISTOR),
         'C1': ('Device:C', f'{choice.c_nf}n', CAPACITOR),
@@ -70,7 +89,7 @@ def footprints(support, choice):
     for ref, (_, _, key) in components(choice).items():
         _, path = resolve(key)
         template = sx.parse(_stock(path, key).decode())
-        pins = {pin: dict(net=net) for net, pairs in NETS.items() for r, pin in pairs if r == ref}
+        pins = {pin: dict(net=net) for net, pairs in nets(choice).items() for r, pin in pairs if r == ref}
         parts[ref] = transfer._named_pad_tree(template, dict(pads=pins))
     return parts
 
@@ -93,7 +112,6 @@ def operating_notes(brief):
 
 def _operating_brief(notes):
     """Read only the explicit on-sheet limits. Text has no authority to request edits."""
-    from fractions import Fraction
     # Re-render to check the complete grammar, including units, direction and any extra notes.
     numbers = []
     for prefix in ('Source ', 'Required gain ', 'Operating tolerances:'):
@@ -146,7 +164,7 @@ def _outside_ranges(b, source, load, *, target_hz=None, trial_hz=None, dc_volts=
     return ''
 
 
-def _measured(brief, parts, physical, libraries, items):
+def _passive_branches(brief, parts, physical, libraries, items):
     """Match roles by both verified terminals, independent of reference and symbol position."""
     from . import component_review as reader
     ports, devices = {}, []
@@ -168,7 +186,7 @@ def _measured(brief, parts, physical, libraries, items):
         if header:
             ports[part['value']] = pins
             continue
-        if key not in ('Device:R', 'Device:C'):
+        if key not in ('Device:R', 'Device:C') or (isinstance(brief, pad.Brief) and key != 'Device:R'):
             raise ValueError('Unexpected circuit element.')
         ppm = brief.resistor_ppm if key == 'Device:R' else brief.capacitor_ppm
         tolerance = f'+/-{ppm} ppm'
@@ -183,6 +201,11 @@ def _measured(brief, parts, physical, libraries, items):
     output, other = ports['Output']
     if common != other or common != '/RETURN' or len({source, common, output}) != 3:
         raise ValueError('Check the connector assignments.')
+    return source, common, output, devices
+
+
+def _measured(brief, parts, physical, libraries, items):
+    source, common, output, devices = _passive_branches(brief, parts, physical, libraries, items)
     matched = []
     for kind, first, last in [('Device:R',source,output), ('Device:R',output,common), ('Device:C',output,common)]:
         row, = ((ref, value) for key, ends, ref, value in devices if key == kind and ends == {first, last})
@@ -282,9 +305,40 @@ def trial_limits(staged, netlist, closure, question, **frequencies):
             _window_text(brief, refs[2], values)]
 
 
+def pad_observation(notes, items, parts, physical, libraries):
+    brief, circuit = pad.from_notes(notes)
+    source, common, output, devices = _passive_branches(brief, parts, physical, libraries, items)
+    require((source, common, output) == ('/INPUT', '/RETURN', '/OUTPUT'), 'Check both port labels.')
+    matched = []
+    for pair in pad.ports(circuit):
+        row, = ((ref, value) for _, ends, ref, value in devices if ends == set(pair))
+        matched.append(row)
+    refs, ohms = zip(*matched)
+    return brief, refs, pad.evaluate(brief, circuit, ohms)
+
+
+def pad_report(notes, items, parts, physical, libraries):
+    b, refs, result = pad_observation(notes, items, parts, physical, libraries)
+    lo, hi = result.loss_db
+    loss = f'{pad.bound(Fraction(lo), False)}–{pad.bound(Fraction(hi))} dB'
+    status = 'Outside limits · '+', '.join(result.missed) if result.missed else 'Within written limits'
+    summary = f'{result.circuit} attenuator · {status}. Loss {loss} at {b.ohm} Ω.'
+    limits = ' · '.join(f'{ref} ≤ {pad.bound(p/1000)} mW' for ref, p in zip(refs, result.power_uw))
+    terms = ' and '.join(f'{pad.bound(x*100)}%' for x in result.port_error)
+    return summary, (f'{summary}\nMaximum resistance errors at input and output ≤ {terms}.\n'
+                     f'Peak power bounds · {limits}.\n'
+                     f'Independent ±{b.resistor_ppm/10000:g}% variation with resistive terminations. '
+                     'Ideal common return. Confirm part ratings, drive, drift and bandwidth.')
+
+
 def check_operating_notes(items, parts, physical, libraries):
     """An optional local explanation. Never treat clean ERC as compliance with the brief."""
     notes = [sx.unquote(obj[1]) for obj in items.values() if obj[0] == 'text']
+    if any(note.startswith(pad.TITLE) for note in notes):
+        try:
+            return pad_report(notes, items, parts, physical, libraries)
+        except (ValueError, TypeError, IndexError, KeyError, AttributeError, ArithmeticError):
+            return 'Attenuator limits unchecked. Review notes, terminals, population and tolerances.', ''
     if 'Input divider and low-pass filter  /  design proposal' not in notes:
         return '', ''
     try:
@@ -339,6 +393,29 @@ def operating_report(brief, refs, vals, assessment, *, proposed=False, parts=Non
     return headline, '\n'.join(details)
 
 
+def _ladder(circuit):
+    # Lay out a three-branch ladder left to right on KiCad's 50 mil grid.
+    poses, nodes, taps = {}, [['66.04 60.96']], []
+    labels = ['INPUT']
+    for i, ((_, end), x) in enumerate(zip(pad.ports(circuit), ('85.09', '105.41', '125.73')), 1):
+        center = Decimal(x)
+        if end == '/RETURN':
+            poses[f'R{i}'] = (f'{x} 73.66 0', '', f'{center+Decimal("7.62")} 72.39',
+                              f'{center+Decimal("7.62")} 74.93')
+            nodes[-1].append(f'{x} 60.96')
+            taps.append(x)
+        else:
+            poses[f'R{i}'] = (f'{x} 60.96 90', '', f'{x} 54.61', f'{x} 57.15')
+            nodes[-1].append(f'{center-Decimal("3.81")} 60.96')
+            nodes.append([f'{center+Decimal("3.81")} 60.96'])
+            labels.append(end[1:])
+    nodes[-1].append('143.51 60.96')
+    labels.append('RETURN')
+    nodes.append(['66.04 63.5', '71.12 63.5', '71.12 86.36', *(f'{x} 86.36' for x in taps),
+                  '138.43 86.36', '138.43 63.5', '143.51 63.5'])
+    return poses, nodes, labels, [row[0] for row in nodes[:-1]] + ['71.12 86.36'], taps
+
+
 def _body(root, project, brief, choice):
     def uid(name):
         return f'(uuid "{indicator.fresh_id(root, name)}")'
@@ -352,6 +429,22 @@ def _body(root, project, brief, choice):
         'R2': ('105.41 73.66 0', '', '111.76 72.39', '111.76 74.93'),
         'C1': ('125.73 73.66 0', '', '132.08 72.39', '132.08 74.93'),
     }
+    lines = (
+        ('66.04 60.96', '82.55 60.96'),
+        ('90.17 60.96', '105.41 60.96', '125.73 60.96', '143.51 60.96'),
+        ('66.04 63.5', '71.12 63.5', '71.12 86.36', '105.41 86.36', '125.73 86.36',
+         '138.43 86.36', '138.43 63.5', '143.51 63.5'),
+    )
+    labels = ('INPUT', 'FILTERED', 'RETURN')
+    anchors = ('66.04 60.96', '105.41 60.96', '71.12 86.36')
+    taps = ('105.41', '125.73')
+    if isinstance(choice, pad.Choice):
+        ladder, lines, labels, anchors, taps = _ladder(choice.circuit)
+        poses.update(ladder)
+        notes = pad.notes(brief, choice.circuit)
+    else:
+        notes = operating_notes(brief)
+
     for ref, (key, value, footprint) in components(choice).items():
         at, mirror, refpos, valpos = poses[ref]
         # KiCad applies the symbol's quarter turn to its text fields.
@@ -368,33 +461,27 @@ def _body(root, project, brief, choice):
           (pin "1" {uid(ref+'.1')}) (pin "2" {uid(ref+'.2')})
           (instances (project "{project}" (path "/{root}" (reference "{ref}") (unit 1)))))''')
 
-    lines = (
-        ('66.04 60.96', '82.55 60.96'),
-        ('90.17 60.96', '105.41 60.96', '125.73 60.96', '143.51 60.96'),
-        ('66.04 63.5', '71.12 63.5', '71.12 86.36', '105.41 86.36', '125.73 86.36',
-         '138.43 86.36', '138.43 63.5', '143.51 63.5'),
-    )
-    for label, line, pos in zip(('INPUT', 'FILTERED', 'RETURN'), lines,
-                                ('66.04 60.96', '105.41 60.96', '71.12 86.36')):
+    for label, line, pos in zip(labels, lines, anchors, strict=True):
         yield sx.parse(f'''(label "{label}" (at {pos} 0) (effects (font (size 1.27 1.27))
                            (justify left bottom)) {uid(label)})''')
         for a, b in zip(line, line[1:]):
             yield sx.parse(f'(wire (pts (xy {a})(xy {b})) (stroke (width 0)(type default)) {uid(a+b)})')
-    for x in ('105.41', '125.73'):
+    for x in taps:
         for rail, tap in (('60.96', '69.85'), ('86.36', '77.47')):
             p = f'{x} {rail}'
             yield sx.parse(f'(junction (at {p})(diameter 0)(color 0 0 0 0){uid(p)})')
             yield sx.parse(f'(wire (pts (xy {p})(xy {x} {tap})) (stroke (width 0)(type default)) {uid(p+tap)})')
 
-    for y, note in operating_notes(brief):
+    for y, note in notes:
         yield sx.parse(f'(text "{note}" (exclude_from_sim no) (at 105 {y} 0) {font} {uid(str(y))})')
 
 
-def propose(document: Path, template: bytes, support: Path, brief, resistors, capacitors):
+def propose(document: Path, template: bytes, support: Path, brief, resistors, capacitors, *, topology=None):
     """The project exists only as a proposed set of bytes. It grants no edit authority."""
     require(re.fullmatch(r'[A-Za-z][A-Za-z0-9_-]{0,47}\.kicad_sch', document.name),
-            'Choose a simple project name for the new filter.')
-    choice, count = filtered_divider.select(brief, resistors, capacitors)
+            'Choose a simple name for the new project.')
+    choice, count = (pad.select(brief, topology) if isinstance(brief, pad.Brief) else
+                     filtered_divider.select(brief, resistors, capacitors))
     files = installed_entry.blank_project(document, template)
     tree = sx.parse(files[document.name].decode())
     root = indicator.object_id(tree)
@@ -411,21 +498,22 @@ def propose(document: Path, template: bytes, support: Path, brief, resistors, ca
 def check_export(parts, choice):
     """Require an actual read through footprint_transfer.observations before transfer."""
     expected = components(choice)
-    require(set(parts) == set(expected), 'The exported part list differs from the divider.')
-    nets = defaultdict(set)
+    require(set(parts) == set(expected), 'The exported part list differs from the proposal.')
+    observed = defaultdict(set)
     for ref, row in parts.items():
         _, value, library = expected[ref]
         require((row['value'], row['library']) == (value, library)
                 and set(row['pads']) == {'1', '2'}, f'Check {ref} value, footprint and pins.')
         for pin, props in row['pads'].items():
             require(props['type'] == 'passive', f'Unexpected terminal type on {ref}.{pin}.')
-            nets[props['net']].add((ref, pin))
-    require(nets == NETS, 'The exported connections differ from the loaded divider. Inspect every terminal.')
+            observed[props['net']].add((ref, pin))
+    require(observed == nets(choice), 'The exported connections differ from the proposed network. Inspect every terminal.')
 
 
-def readback(document, raw, netlist, erc, brief, resistors, capacitors, support):
+def readback(document, raw, netlist, erc, brief, resistors, capacitors, support, *, topology=None):
     """Recompute against the original brief, never infer ratings from symbols or a clean ERC."""
-    choice, _ = filtered_divider.select(brief, resistors, capacitors)
+    choice, _ = (pad.select(brief, topology) if isinstance(brief, pad.Brief) else
+                 filtered_divider.select(brief, resistors, capacitors))
     root, instances, parts = indicator._sheet_components(raw, document)
     tree = sx.parse(raw.decode())
     items, libraries, _ = indicator.members(tree, inspect_junctions=True)
@@ -449,6 +537,11 @@ def readback(document, raw, netlist, erc, brief, resistors, capacitors, support)
                     f'Review the effective tolerance for {ref}.')
     observed = transfer.observations(netlist, document, parts, instances)
     check_export(observed, choice)
+    if isinstance(choice, pad.Choice):
+        notes = [sx.unquote(obj[1]) for obj in items.values() if obj[0] == 'text']
+        actual, refs, result = pad_observation(notes, items, observed, parts, libraries)
+        require(actual == brief and refs == ('R1', 'R2', 'R3') and result == choice and not result.missed,
+                'The actual attenuator does not match the reviewed brief.')
     report = indicator.reference.read_erc(document, erc, '/'+root)
     indicator.worker._complete_erc(report)
     return dict(parts=observed, erc=report)

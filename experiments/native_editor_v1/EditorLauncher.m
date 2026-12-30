@@ -20,7 +20,7 @@ static BOOL IsRegularDesignFile(NSURL *url)
 @property(nonatomic, weak) NSButton *traceButton;
 @property(nonatomic, weak) NSButton *questionButton;
 @property(nonatomic) NSUInteger traceIndex;
-@property(nonatomic) BOOL choosingFilter;
+@property(nonatomic) BOOL choosingCircuit;
 @property(nonatomic) BOOL opening;
 @property(nonatomic) BOOL busyNoticePending;
 @end
@@ -111,7 +111,7 @@ static BOOL IsRegularDesignFile(NSURL *url)
     return [pipe writeData:data error:nil];
 }
 
-- (BOOL)checkFilter:(NSDictionary *)request
+- (BOOL)checkDesign:(NSDictionary *)request
 {
     NSURL *contents = [NSBundle.mainBundle.bundleURL URLByAppendingPathComponent:@"Contents"];
     NSTask *worker = [NSTask new];
@@ -130,7 +130,7 @@ static BOOL IsRegularDesignFile(NSURL *url)
     }
     self.session = worker;
     NSAlert *wait = [NSAlert new];
-    wait.messageText = @"Checking your filter";
+    wait.messageText = request[@"attenuator"] ? @"Checking your attenuator" : @"Checking your filter";
     wait.informativeText = @"Comparing standard values, then checking connections and electrical rules in KiCad. No project has been saved.";
     NSProgressIndicator *bar = [[NSProgressIndicator alloc] initWithFrame:NSMakeRect(0, 0, 320, 14)];
     bar.indeterminate = YES;
@@ -171,7 +171,16 @@ static BOOL IsRegularDesignFile(NSURL *url)
     } else if (status == NSModalResponseOK) {
         NSAlert *decision = [NSAlert new];
         decision.messageText = [@"Review " stringByAppendingString:review[@"name"]];
-        decision.informativeText = review[@"detail"];
+        if (request[@"attenuator"]) {
+            NSTextField *body = [NSTextField wrappingLabelWithString:review[@"detail"]];
+            body.preferredMaxLayoutWidth = 462;
+            body.font = [NSFont systemFontOfSize:13];
+            body.frame = NSMakeRect(0, 0, 462, ceil(body.intrinsicContentSize.height) + 6);
+            body.selectable = YES;
+            decision.accessoryView = body;
+        } else {
+            decision.informativeText = review[@"detail"];
+        }
         [decision addButtonWithTitle:@"Choose folder…"];
         [decision addButtonWithTitle:@"Edit requirements"].keyEquivalent = @"\033";
         if ([decision runModal] == NSAlertFirstButtonReturn) {
@@ -241,6 +250,87 @@ static BOOL IsRegularDesignFile(NSURL *url)
     return form;
 }
 
+- (void)designAttenuator
+{
+    // Keep the same editable draft after clarification, cancel and review.
+    NSView *form = [[NSView alloc] initWithFrame:NSMakeRect(0, 0, 442, 286)];
+    NSTextField *caption = [NSTextField labelWithString:@"Project name"];
+    caption.frame = NSMakeRect(0, 258, 116, 20);
+    [form addSubview:caption];
+    NSTextField *name = [[NSTextField alloc] initWithFrame:NSMakeRect(124, 256, 318, 24)];
+    name.accessibilityLabel = caption.stringValue;
+    [form addSubview:name];
+
+    NSTextField *label = [NSTextField labelWithString:@"Requirements"];
+    label.font = [NSFont boldSystemFontOfSize:13];
+    label.frame = NSMakeRect(0, 225, 180, 20);
+    [form addSubview:label];
+    NSTextField *hint = [NSTextField labelWithString:@"One instruction per line"];
+    hint.alignment = NSTextAlignmentRight;
+    hint.textColor = NSColor.secondaryLabelColor;
+    hint.frame = NSMakeRect(190, 225, 252, 20);
+    [form addSubview:hint];
+
+    NSScrollView *scroll = [[NSScrollView alloc] initWithFrame:NSMakeRect(0, 88, 442, 134)];
+    scroll.hasVerticalScroller = YES;
+    scroll.autohidesScrollers = YES;
+    scroll.borderType = NSBezelBorder;
+    NSTextView *brief = [[NSTextView alloc] initWithFrame:NSMakeRect(0, 0, scroll.contentSize.width, 128)];
+    brief.font = [NSFont systemFontOfSize:14];
+    brief.textContainerInset = NSMakeSize(6, 6);
+    brief.textContainer.widthTracksTextView = YES;
+    brief.autoresizingMask = NSViewWidthSizable;
+    brief.richText = NO;
+    brief.importsGraphics = NO;
+    brief.automaticTextReplacementEnabled = NO;
+    brief.automaticSpellingCorrectionEnabled = NO;
+    brief.automaticDataDetectionEnabled = NO;
+    brief.accessibilityLabel = @"Attenuator requirements";
+    scroll.documentView = brief;
+    [form addSubview:scroll];
+    NSPopUpButton *topology = [[NSPopUpButton alloc] initWithFrame:NSMakeRect(-3, 48, 448, 28) pullsDown:NO];
+    [topology addItemsWithTitles:@[@"Compare both and balance margins", @"T  ·  two series resistors", @"Pi  ·  two shunts to return"]];
+    topology.accessibilityLabel = @"Circuit choice";
+    [form addSubview:topology];
+    NSTextField *note = [NSTextField wrappingLabelWithString:
+        @"Compare nearby E24 values for loss, port resistance and peak power. Only a circuit meeting all three limits can be created."];
+    note.textColor = NSColor.secondaryLabelColor;
+    note.frame = NSMakeRect(0, 0, 442, 42);
+    [form addSubview:note];
+    name.nextKeyView = brief;
+    brief.nextKeyView = topology;
+
+    for (;;) {
+        NSAlert *editor = [NSAlert new];
+        editor.messageText = @"Design a resistive attenuator";
+        editor.informativeText = @"Use an equal resistive source and load with a shared return. This local tool reads the phrases in the example. No AI or network.";
+        editor.accessoryView = form;
+        [editor addButtonWithTitle:@"Compare designs"];
+        [editor addButtonWithTitle:@"Use example"];
+        [editor addButtonWithTitle:@"Cancel"].keyEquivalent = @"\033";
+        editor.window.initialFirstResponder = name.stringValue.length ? brief : name;
+        NSModalResponse action = [editor runModal];
+        if (action == NSAlertSecondButtonReturn) {
+            if (brief.string.length) {
+                NSAlert *ask = [NSAlert new];
+                ask.messageText = @"Replace the requirements in this draft?";
+                [ask addButtonWithTitle:@"Keep writing"];
+                [ask addButtonWithTitle:@"Use example"];
+                if ([ask runModal] != NSAlertSecondButtonReturn) continue;
+            }
+            brief.string = @"Make a 6 dB pad for 50 Ω source and load.\nLoss tolerance 0.5 dB.\nMatch both ports within 5%.\nUse 1% resistors.\n1 V peak open circuit.\nLimit each resistor to 25 mW.";
+            if (!name.stringValue.length) name.stringValue = @"BenchPad";
+        } else if (action == NSAlertFirstButtonReturn) {
+            NSString *project = [name.stringValue stringByTrimmingCharactersInSet:NSCharacterSet.whitespaceAndNewlineCharacterSet];
+            NSString *choice = @[@"Balanced", @"T", @"Pi"][topology.indexOfSelectedItem];
+            if ([self checkDesign:@{@"name":project, @"attenuator":brief.string, @"topology":choice}]) return;
+        } else {
+            [NSApp terminate:nil];
+            return;
+        }
+    }
+}
+
 - (void)designFilter
 {
     NSArray *fields = @[
@@ -284,7 +374,7 @@ static BOOL IsRegularDesignFile(NSURL *url)
             NSMutableDictionary *request = [NSMutableDictionary dictionary];
             for (NSString *key in inputs)
                 request[key] = [[inputs[key] stringValue] stringByTrimmingCharactersInSet:NSCharacterSet.whitespaceAndNewlineCharacterSet];
-            if ([self checkFilter:request]) return;
+            if ([self checkDesign:request]) return;
         } else {
             [NSApp terminate:nil];
             return;
@@ -294,7 +384,7 @@ static BOOL IsRegularDesignFile(NSURL *url)
 
 - (void)application:(NSApplication *)application openFiles:(NSArray<NSString *> *)names
 {
-    if (self.session || self.choosingFilter || self.sheetGroups) {
+    if (self.session || self.choosingCircuit || self.sheetGroups) {
         [self showBusyNotice];
         [application replyToOpenOrPrint:NSApplicationDelegateReplyFailure];
         return;
@@ -924,11 +1014,11 @@ static BOOL IsRegularDesignFile(NSURL *url)
         [NSApp activateIgnoringOtherApps:YES];
         NSAlert *welcome = [NSAlert new];
         welcome.messageText = @"Open a design in Copperpath";
-        welcome.informativeText = @"Choose an existing KiCad project to open its board or schematic. Start with a blank sheet or design a filtered input from your requirements.";
+        welcome.informativeText = @"Choose an existing KiCad project to open its board or schematic. Start from a blank sheet or design a filter or attenuator from your requirements.";
         [welcome addButtonWithTitle:@"Choose a design…"];
         [welcome addButtonWithTitle:@"New schematic"];
         [welcome addButtonWithTitle:@"Try the example"];
-        [welcome addButtonWithTitle:@"Design a filtered input…"];
+        [welcome addButtonWithTitle:@"Design from requirements…"];
         [welcome addButtonWithTitle:@"Cancel"].keyEquivalent = @"\033";
         NSModalResponse choice = [welcome runModal];
         if (choice == NSAlertFirstButtonReturn) {
@@ -946,9 +1036,18 @@ static BOOL IsRegularDesignFile(NSURL *url)
         } else if (choice == NSAlertThirdButtonReturn) {
             [self launch:nil blankSheet:NO];
         } else if (choice == NSAlertThirdButtonReturn + 1) {
-            self.choosingFilter = YES;
-            [self designFilter];
-            self.choosingFilter = NO;
+            self.choosingCircuit = YES;
+            NSAlert *kind = [NSAlert new];
+            kind.messageText = @"What should the circuit do?";
+            kind.informativeText = @"Reduce a signal between matched ports, or scale and filter a voltage. Both options create a new schematic after you review the result.";
+            [kind addButtonWithTitle:@"Resistive attenuator…"];
+            [kind addButtonWithTitle:@"Filtered input…"];
+            [kind addButtonWithTitle:@"Cancel"].keyEquivalent = @"\033";
+            NSModalResponse circuit = [kind runModal];
+            if (circuit == NSAlertFirstButtonReturn) [self designAttenuator];
+            else if (circuit == NSAlertSecondButtonReturn) [self designFilter];
+            else [NSApp terminate:nil];
+            self.choosingCircuit = NO;
         } else {
             [NSApp terminate:nil];
         }

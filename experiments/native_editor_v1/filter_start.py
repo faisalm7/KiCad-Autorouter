@@ -14,7 +14,7 @@ import uuid
 
 from autorouter import provenance
 from . import filtered_divider as divider, filtered_sheet as sheet, installed_entry as entry
-from . import resources, schematic_check_worker as checker
+from . import resources, resistive_pad as pad, schematic_check_worker as checker
 
 RESISTORS, CAPS = divider.E24_1K_10K, divider.E12_10N_100N
 # Conversion to the solver's integer units is exact, with no locale-dependent rounding.
@@ -35,11 +35,15 @@ FIELDS = {
 
 
 def parse(request):
-    if type(request) is not dict or request.keys() != FIELDS.keys() | {'name'}:
-        raise ValueError('Review the full set of filter requirements.')
+    if type(request) is not dict or request.keys() not in (FIELDS.keys() | {'name'}, {'name', 'attenuator', 'topology'}):
+        raise ValueError('Review the full set of design requirements.')
     name = request['name']
     if type(name) is not str or not re.fullmatch(r'[A-Za-z][A-Za-z0-9_-]{0,47}', name):
         raise ValueError('Start the name with a letter. Use up to 48 English letters, numbers, underscores or hyphens.')
+    if 'attenuator' in request:
+        if request['topology'] not in ('T', 'Pi', 'Balanced'):
+            raise ValueError('Choose a topology or compare both automatically.')
+        return Path(name+'.kicad_sch'), pad.parse(request['attenuator'])
     values = []
     for key, (label, scale, low, high) in FIELDS.items():
         text = request[key]
@@ -58,6 +62,16 @@ def summary(choice, count, erc, brief):
         raise ValueError('KiCad reported a finding on this new sheet. Creation stopped. ' +
                          next(f['description'] for s in erc['sheets'] for f in s['violations']))
     skipped = ', '.join(r['description'] for r in erc['ignored_checks']) or 'none'
+    if isinstance(brief, pad.Brief):
+        b = brief
+        other, = [item for item in count.values() if item != choice]
+        why = 'Misses ' + ', '.join(other.missed) if other.missed else 'Also fits'
+        return (f'{b.loss_cdb/100:g} ±{b.spread_cdb/100:g} dB · {b.ohm} Ω source and load · port error ≤ {b.match_ppm/10000:g}%\n'
+                f'{b.peak_mv/1000:g} V peak open circuit · ±{b.resistor_ppm/10000:g}% in use · {b.limit_uw/1000:g} mW each\n\n'
+                f'Proposed {pad.description(choice)}\n\n{why} · {pad.description(other)}\n\n'
+                f'KiCad checked the proposed {choice.circuit} only. 5 symbols, 10 pins and {len(sheet.nets(choice))} nets. '
+                f'No ERC findings. Disabled checks: {skipped}.\n\n'
+                'Insertion loss vs a direct connection. Ideal common return. Verify 0603 ratings, bandwidth and header fit.')
     g, p = choice.gain, choice.pole_hz
     return (f'{brief.source_max_mv/1000:g} V max · source {brief.series_min_ohm}–{brief.series_max_ohm} Ω · '
             f'load {brief.load_min_ohm/1000:.9g}–{brief.load_max_ohm/1000:.9g} kΩ\n'
@@ -82,10 +96,11 @@ def prepare(request, job, cli, current):
     support = cli.parents[1]/'SharedSupport'
     tools = checker.signed_tools(cli)
     current()
-    files, choice, count = sheet.propose(doc, template, support, brief, RESISTORS, CAPS)
+    topology = request.get('topology')
+    files, choice, count = sheet.propose(doc, template, support, brief, RESISTORS, CAPS, topology=topology)
     sheet.footprints(support, choice)
     def read(staged, netlist, read_erc):
-        return sheet.readback(staged, files[doc.name], netlist, read_erc(), brief, RESISTORS, CAPS, support)
+        return sheet.readback(staged, files[doc.name], netlist, read_erc(), brief, RESISTORS, CAPS, support, topology=topology)
     checked = checker._native(job/'check', files, files[doc.name], None, current, cli=cli,
                               installed_profile=True, sheet_name=doc.name,
                               read_source_netlist=read, allow_source_erc=True)['source']
@@ -112,7 +127,8 @@ def still_current(job, files, review, cli):
         if provenance.file_digest(support/'template'/name, 128*1024)[0] != pin:
             raise ValueError('A library table changed during review.')
     doc, brief = parse(record['inputs'])
-    choice, _ = divider.select(brief, RESISTORS, CAPS)
+    choice, _ = (pad.select(brief, record['inputs']['topology']) if isinstance(brief, pad.Brief)
+                 else divider.select(brief, RESISTORS, CAPS))
     sheet.footprints(support, choice)
     tuple(sheet._symbols(support, {s for s, _, _ in sheet.components(choice).values()}))
     if doc.stem != review['name']:
@@ -176,7 +192,7 @@ def _receive():
     if not raw:
         return None
     if len(raw) > 8192 or not raw.endswith(b'\n'):
-        raise ValueError('Could not read this filter request.')
+        raise ValueError('Could not read this design request.')
     return json.loads(raw, object_pairs_hook=provenance._strict_object)
 
 

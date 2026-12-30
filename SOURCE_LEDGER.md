@@ -1,5 +1,7 @@
 # Source and provenance ledger
 
+2026-12-30 · The [UC Irvine attenuation equations](https://hie.eng.uci.edu/rf-toolbox/formula-reference/) informed the initial matched T estimates. Derived the dual pi network and checked both against circuit equations across component tolerances. Reused the existing preferred resistor series and pinned stock libraries. [IEC 60063](https://webstore.iec.ch/en/publication/22011) describes preferred value series. No ratings, sourcing or fabrication approval implied.
+
 2026-12-30 · [Clang precompiled preambles](https://clang.llvm.org/docs/PCHInternals.html#chained-precompiled-headers) and the installed Apple Clang front end informed a bounded build fix. Checked the exact byte boundary on a small source with an unguarded include, then used the pinned KiCad editor source. [Compiler measurements and installed checks](evidence/native-tolerance-guidance-001.json). No compiler, SDK or KiCad binaries redistributed.
 
 2026-12-30 · [Figma change comparison](https://help.figma.com/hc/en-us/articles/15023193382935-Compare-changes-in-Dev-Mode) and [Linear issue context](https://linear.app/docs/creating-issues) informed a narrow interaction choice. Leave the checked answer readable when an overlay closes and invalidate actions independently when context changes. No third-party UI assets or code imported.
