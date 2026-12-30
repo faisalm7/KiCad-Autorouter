@@ -2639,7 +2639,7 @@ private:
             return wxS( "Choose Inspect for a local review. Select a pad for part questions, or type “What powers U1?” "
                         "Reopen this saved snapshot after changes." );
         if( m_netReader )
-            return wxS( "Select a pad and choose Net details to see paths to other pads. Select a track for widths and layer totals. "
+            return wxS( "Select a pad or track for Net details. Ask “Check this trace” to compare width and voltage drop. "
                         "This project exceeds Copperpath’s editing limit. These local readings include unsaved PCB changes." );
         if( m_projectSymbols )
             return wxS( "Select a numbered pad and choose Compare pin to check it against its linked project symbol. "
@@ -4432,7 +4432,8 @@ private:
         if( !IsSchematic() && m_localReadTurn && m_turn == m_localReadTurn && m_thread->IsLatest( m_localReadTurn ) )
         {
             const auto revised = RevisedDcStrip( m_localReadMessage, request );
-            if( !revised.empty() || !RevisedLength( m_localReadMessage, request ).empty() )
+            if( !revised.empty() || !RevisedLength( m_localReadMessage, request ).empty()
+                || !RevisedTrace( m_localReadMessage, request ).empty() )
             {
                 if( m_planVisible || !m_hasRouteSelection || !m_localReadSelection.is_object() )
                     ShowEntryNotice( wxS( "Finish the current review, select the pad or track and repeat the full question." ) );
@@ -4440,6 +4441,14 @@ private:
                     StartAssistant( true, m_localReadSelection, text );
                 return;
             }
+        }
+        if( !IsSchematic() && TraceTopic( request.substr( 0, request.find( " at " ) ) )
+            && !TraceQuestion( request ) && !IsPcbNetInspectionRequest( request ) )
+        {
+            ShowEntryNotice( wxS( "Use your own limits. Example only\n"
+                                  "Check this trace at 0.2 A, minimum width 0.25 mm, maximum drop 2 mV\n"
+                                  "I’ll ask for sheet resistance if needed." ) );
+            return;
         }
         if( !IsSchematic() && DcStripTopic( request ) )
         {
@@ -6788,6 +6797,7 @@ private:
         }
         const auto revisedLength = sameRead && follow.empty() ? RevisedLength( m_localReadMessage, prompt ) : std::string{};
         const auto revisedDc = sameRead && follow.empty() ? RevisedDcStrip( m_localReadMessage, prompt ) : std::string{};
+        const auto revisedTrace = sameRead && follow.empty() ? RevisedTrace( m_localReadMessage, prompt ) : std::string{};
         m_localReadTurn = 0;
         m_pullups.reset();
         // Only the immediately preceding visible answer can supply "the width you just showed".
@@ -6811,6 +6821,7 @@ private:
         }
         m_requiredCopper = nlohmann::json::object();
         m_displayRequest = !follow.empty() ? wxString::FromUTF8( follow )
+                           : !revisedTrace.empty() ? wxString::FromUTF8( revisedTrace )
                            : !revisedLength.empty() ? wxString::FromUTF8( revisedLength )
                            : revisedDc.empty() ? text : wxString::FromUTF8( revisedDc );
         m_turn = m_thread->Append( text.Left( 2048 ), m_context );
@@ -6890,6 +6901,8 @@ private:
                                         ? wxS( "The board or selection changed. Ask about the part again by name or select its pad." )
                                         : !revisedLength.empty()
                                         ? wxS( "The board or selection changed. Repeat the full path comparison with your limit." )
+                                        : !revisedTrace.empty()
+                                        ? wxS( "The board or selection changed. Give the current, minimum width and drop limit for this path." )
                                         : !revisedDc.empty()
                                         ? wxS( "The board or selection changed. Ask again with both current and sheet resistance." )
                                         : sheetCheck && SheetGainRevision( submitted.ToStdString( wxConvUTF8 ) )
@@ -7411,6 +7424,15 @@ private:
         const auto& decision = value.at( "decision" );
         const bool answered = decision.at( "status" ) == "answered";
         const auto opName = decision.at( "operation" );
+        const auto trace = TraceQuestion( dispatched.at( "message" ).get_ref<const std::string&>() );
+        if( trace || value.contains( "trace_review" ) )
+        {
+            const auto metrics = nlohmann::json{ { "request_count", 0 }, { "cost_nano_usd", 0 }, { "transport", "local" } };
+            if( !trace || !localRead || !answered || m_command != PCB_NET_INSPECTION
+                || !value.contains( "trace_review" ) || dispatched.at( "message" ) != trace->Question()
+                || dispatched != AssistantRecord( fresh ) || metrics != value.at( "metrics" ) )
+                throw std::runtime_error( "The local trace limits changed. Check this selection again." );
+        }
         const bool liveDistances = m_command == PCB_LIVE_DISTANCES;
         const bool snapshotReview = m_command == PCB_SNAPSHOT_REVIEW || liveDistances;
         const auto pads = SupplyPads( value );
@@ -7589,13 +7611,16 @@ private:
                     m_localReadMessage = message;
                     m_localReadTurn = m_turn;
                 }
-                else if( m_command == PCB_NET_INSPECTION && ( IsLengthRead( message ) || !DcStripQuestion( message ).empty() )
+                else if( m_command == PCB_NET_INSPECTION && ( trace || IsLengthRead( message ) || !DcStripQuestion( message ).empty() )
                          && AssistantIdentity( fresh.revision, "pcb.net.inspect", fresh.reference ) == dispatched.at( "identity" ) )
                 {
                     m_localReadSelection = dispatched.at( "identity" );
                     m_localReadMessage = message;
                     m_localReadTurn = m_turn;
-                    if( IsLengthRead( message ) )
+                    if( trace )
+                        m_intentDetails += wxS( "\nKeep this selection to change one input. Try “Use 3 mV instead” "
+                                                 "with your limit. All other inputs stay the same." );
+                    else if( IsLengthRead( message ) )
                         m_intentDetails += wxS( "\nKeep this selection and ask “Are they within 0.2 mm?” using your limit. "
                                                  "This compares planar length only." );
                     else if( message.starts_with( DC_LOAD_PREFIX ) )
@@ -7640,7 +7665,8 @@ private:
                 if( navigate )
                     m_supplyReading = SUPPLY_READING{ m_turn, dispatched.at( "identity" ),
                                 std::filesystem::path( m_job.ToStdString( wxConvUTF8 ) ), hash, pads };
-                m_thread->Reply( m_turn, dispatched.at( "message" ).get_ref<const std::string&>().starts_with( "Check pull-ups R" )
+                m_thread->Reply( m_turn, trace ? wxS( "Width and drop · ideal DC model" )
+                                 : dispatched.at( "message" ).get_ref<const std::string&>().starts_with( "Check pull-ups R" )
                                  ? wxS( "Pull-up estimate" )
                                  : dispatched.at( "message" ).get_ref<const std::string&>().starts_with( "Estimate DC drop " ) ? wxS( "Trace drop · ideal DC estimate" )
                                  : dispatched.at( "message" ).get_ref<const std::string&>().starts_with( "Check direct paths within " ) ? wxS( "Direct path lengths" )

@@ -564,6 +564,9 @@ def _run(job, config, document, lane, worker_python, *, stock_cli):
         raise ValueError('Check pad assignments in a fresh local inspection only.')
     length = native_intent.length_target(request['message'])
     dc = native_intent.dc_target(request['message'])
+    trace_limits = native_intent.trace_limits(request['message'])
+    if trace_limits and (config['editor'] != 'pcbnew' or not local_net_request(request)):
+        raise native_action.SelectionRefusal('Select the current net for a fresh local trace check.')
     minimum = native_intent.width_minimum(request['message'])
     if minimum is not None and (config['editor'] != 'pcbnew' or not local_net_request(request)):
         raise native_action.SelectionRefusal('Select a pad or track for a fresh local width comparison.')
@@ -828,7 +831,7 @@ def _run(job, config, document, lane, worker_python, *, stock_cli):
                     raise native_action.SelectionRefusal('The earlier preview or conversation record changed during this turn. Review a fresh preview.')
             return context
 
-        narrowest = [] if minimum is not None else None
+        narrowest = [] if minimum is not None or trace_limits else None
 
         def inspect_net():
             from .pcb_route_worker import inspect_net as read_geometry
@@ -1433,6 +1436,15 @@ def _run(job, config, document, lane, worker_python, *, stock_cli):
                 else:
                     compare_snapshot = None
                 highlights = []
+                if trace_limits:
+                    from .pcb_route_worker import trace_review
+                    state, answer, rows = trace_review(tree,decision['parameters'],request['identity']['target'],
+                                                       trace_limits,current)
+                    result['trace_review'] = state
+                    if narrowest and state['below']:
+                        rows.insert(0, 'One narrowest section · '+narrowest[0][1])
+                    decision['facts'][:0] = [*rows,decision['summary']]
+                    decision['summary'] = decision['parameters']['net']+' · '+answer
                 if contacts or via_peer is not None or spacing is not None or length is not None or dc is not None:
                     from .pcb_route_worker import named_spacing, named_length
                     net = decision['parameters']['net']
@@ -1460,7 +1472,7 @@ def _run(job, config, document, lane, worker_python, *, stock_cli):
                     highlights=highlights, compare_snapshot=compare_snapshot,
                     pullups=pullup_budget(request['message']), supply_reply=supply_reply,
                     fill_reply=fill_reply, project_fill=fill or request['message'] in ('Inspect the selected net', native_intent.NET_LINKS)))
-                if minimum is not None:
+                if minimum is not None or trace_limits:
                     if highlights:
                         decision['summary'] += '\n' + ' '.join(highlights)
                 elif via_areas:

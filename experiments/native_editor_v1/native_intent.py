@@ -2330,6 +2330,21 @@ def length_target(message):
     return None
 
 
+def trace_limits(message):
+    """The local editor supplies a complete question, including a declared missing input."""
+    if type(message) is not str or len(message)>128 or not message.startswith('Check trace at '):
+        return None
+    number = r'((?:0|[1-9][0-9]{0,2})(?:\.[0-9]{1,3})?)'
+    match = re.fullmatch(rf'Check trace at {number} A(?: and {number} mOhm/sq)?, '
+                         rf'minimum width {number} mm, maximum drop {number} mV', message)
+    if not match:
+        return None
+    from .pcb_route_worker import TraceLimits
+    values = [sexpr.coordinate_units(s,unit) if s is not None else None
+              for s,unit in zip(match.groups(),(1000,1000,1_000_000,1000),strict=True)]
+    return TraceLimits(*values) if all(v is None or v > 0 for v in values) else None
+
+
 def dc_target(message):
     """Explicit DC current in mA and sheet resistance in µΩ per square."""
     value = r'((?:0|[1-9][0-9]{0,2})(?:\.[0-9]{1,3})?)'
@@ -2429,7 +2444,7 @@ def local_net_question(message):
             or (power := snapshot_supply_task(message)) is not None and power[1] == 'selected'
             or width_minimum(message) is not None or via_distance_target(message) is not None
             or spacing_target(message) is not None or parallel_target(message) is not None
-            or length_target(message) is not None or dc_target(message) is not None
+            or length_target(message) is not None or dc_target(message) is not None or trace_limits(message) is not None
             or contact_target(message) is not None or pullup_budget(message) is not None)
 
 

@@ -3362,6 +3362,56 @@ class ControlledAssistantJob(unittest.TestCase):
             with self.assertRaisesRegex(ValueError, 'library tables'):
                 installed_worker.source_files(self.document, net_reading=True)
 
+    def test_trace_review_chooses_the_next_check_from_topology_and_explicit_limits(self):
+        from tests.test_native_pcb_route_worker import tapped_board, uid, line
+        from experiments.native_editor_v1 import pcb_route_worker as paths
+        self.select_test_net()
+        self.operation = native.NET_INFO
+        def pad(ref,i,x,y):
+            return (f'(footprint "L" (layer "F.Cu")(at 0 0)(uuid "{uid(i)}")(property "Reference" "{ref}")'
+                    f'(pad "1" smd rect(size 0.4 0.4)(at {x} {y})(layers "F.Cu")(net "/signal")(uuid "{uid(i+1)}")))')
+        header = '(kicad_pcb (version 20260206)(layers (0 "F.Cu" signal)(2 "B.Cu" signal)(25 "Edge.Cuts" user))'
+        board = (header+pad('J1',10,0,0)+pad('U8',12,6,4)
+                 +line(3,(0,0),(3,4),width='0.5')+line(4,(3,4),(6,4))+')').encode()
+        text = 'Check trace at 0.2 A and 0.5 mOhm/sq, minimum width 0.25 mm, maximum drop 1.8 mV'
+        def inspect(msg=text,snapshot=board):
+            _,result=self.step('inspect',msg,snapshot=snapshot)
+            self.assertEqual(result['metrics'],dict(request_count=0,cost_nano_usd=0,transport='local'))
+            self.assertIsNone(result['decision']['command'])
+            self.assertFalse(result['decision']['requires_editor_approval'])
+            return result['trace_review']
+        for bad in (text+' and route',text.replace('0.2 A','0.2 mA'),text.replace('mOhm','MOhm'),
+                    text.replace('mV','MV'),text.replace('0.25','0'),text.replace('0.5','0.0005'),'Never '+text):
+            self.assertFalse(native.local_net_question(bad))
+        with self.assertRaisesRegex(ValueError,'fresh local'):
+            self.step('prepare',text,snapshot=board)
+        review=inspect()
+        self.assertEqual(review['drop_uv'], ['2000','2000'])
+        self.assertEqual(review['state'],'above')
+        # 5 mm stays 0.5 mm. The remaining 3 mm need 0.375 mm.
+        self.assertEqual((review['trial_min_nm'],review['trial_upper_uv']),(375000,'1800'))
+        exact=inspect(text.replace('1.8','2'))
+        self.assertEqual(exact['state'],'within')
+        self.assertNotIn('trial_min_nm',exact)
+        thin=inspect(text.replace('1.8','2').replace('0.25','0.4'))
+        self.assertEqual((thin['below'],thin['trial_min_nm']),(1,400000))
+        self.assertEqual(inspect(snapshot=board[:-1]+b'(zone (net "/signal")))')['state'],'held')
+        self.assertEqual(inspect(snapshot=board.replace(uid(10).encode(),uid(12).encode()))['state'],'held')
+        original = paths._strip_range
+        for changed in ('cancel','snapshot.kicad_pcb'):
+            job = self.jobs/f'{self.job_number + 1:032x}'
+            def interrupted(*args, **kwargs):
+                result = original(*args, **kwargs)
+                (job/changed).write_bytes(b'changed')
+                return result
+            with patch.object(paths,'_strip_range',side_effect=interrupted), self.assertRaisesRegex(ValueError,'changed'):
+                self.step('inspect',text,snapshot=board)
+            self.assertFalse((job/'checked-result.json').exists())
+        with patch.object(paths,'_strip_loss',side_effect=AssertionError('no applicable DC model')):
+            self.assertEqual(inspect(text.replace(' and 0.5 mOhm/sq',''))['state'],'sheet')
+            self.reference,self.target='A',uid(1)
+            self.assertEqual(inspect(snapshot=tapped_board().encode())['state'],'loads')
+
     def test_loaded_tree_requires_every_load_and_counts_the_common_stroke_once(self):
         from tests.test_native_pcb_route_worker import tapped_board, uid, line
         self.select_test_net()
@@ -3420,6 +3470,10 @@ class ControlledAssistantJob(unittest.TestCase):
         via = f'(via (at 3 4)(size 0.8)(drill 0.4)(layers "F.Cu" "B.Cu")(net "/signal")(uuid "{uid(6)}"))'
         a = line(3,(0,0),(3,4),width='0.5')
         b = line(4,(3,4),(6,4),width='0.6').replace('F.Cu','B.Cu')
+        _,partial=self.step('inspect','Check trace at 0.2 A and 0.5 mOhm/sq, minimum width 0.4 mm, maximum drop 2 mV',
+                            snapshot=board(a,b,via))
+        self.assertEqual(partial['trace_review']['state'],'via')
+        self.assertNotIn('trial_min_nm',partial['trace_review'])
         for amps, value in [('0.2','1.5 mV, 7.5 mΩ and 0.3 mW'),('0.4','3 mV, 7.5 mΩ and 1.2 mW')]:
             _,result = self.step('inspect',message.replace('0.2',amps),snapshot=board(a,b,via))
             answer = result['decision']

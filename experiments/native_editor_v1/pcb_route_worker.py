@@ -1800,6 +1800,106 @@ def _check_strip_crossings(tree, codes, net, lines, vias, pads):
             raise REFUSE(f'A via is close to {label}. Review its connection to the land first.')
 
 
+@dataclass(frozen=True)
+class TraceLimits:
+    current_ma: int
+    sheet_uohm: int | None
+    min_width_nm: int
+    max_drop_uv: int
+
+
+def _strip_range(lines, limits, *, crossings):
+    """Bound ideal DC loss from the same verified path. Keep all wider strokes.
+
+    Lengths are enclosed in pm before any division. The comparison uses
+    rational microvolts, including for a threshold exactly on the boundary.
+    """
+    from fractions import Fraction
+    spans = defaultdict(int)
+    uncertainty = Counter()
+    for _, (x,y), (u,v), width in lines:
+        square = ((x-u)**2+(y-v)**2) * 1_000_000
+        length = isqrt(square)
+        spans[width] += length
+        uncertainty[width] += length*length != square
+
+    def bound(upper, floor=0):
+        # pm / (nm × 1000) gives squares. mA × µΩ / 1000 gives µV.
+        return sum(Fraction((pm + (uncertainty[w] if upper else 0))*limits.current_ma*limits.sheet_uohm,
+                            max(w,floor)*1_000_000) for w,pm in spans.items())
+
+    low, high = bound(False), bound(True)
+    limit = limits.max_drop_uv
+    evidence = dict(drop_uv=[str(low),str(high)])
+    reading = f'{float((low+high)/2000):.6g} mV'
+    if crossings:
+        return dict(evidence, state='via', vias=crossings), f'Traces ≈ {reading}. Via resistance needed for the path.'
+    if low <= limit < high:
+        return dict(evidence, state='boundary'), f'≈ {reading}. Too close to the limit to resolve.'
+    missed = low > limit
+    state = 'above' if missed else 'within'
+    line = f'≈ {reading} · {state} {limit/1000:g} mV'
+    if not missed and min(spans) >= limits.min_width_nm:
+        return dict(evidence, state=state), line
+    # Find a sufficient section width on a 1 µm grid. This is a
+    # counterfactual on the existing centreline, never a routing rule.
+    left, right = (limits.min_width_nm+999)//1000, 999_999
+    if bound(True,right*1000)>limit:
+        return dict(evidence, state=state), line+'\nNo supported width target. Review the route or operating inputs.'
+    # At most 20 pure bisections on the captured path (<=256 strokes).
+    # trace_review checks cancellation and pins on entry and on return.
+    while left < right:
+        mid = (left+right)//2
+        if bound(True,mid*1000) <= limit:
+            right = mid
+        else:
+            left = mid+1
+    floor = left*1000
+    if floor > sum(spans.values())//1000:
+        return dict(evidence, state=state), line+'\nRequired width exceeds path length. Review the strip assumption.'
+    trial = bound(True,floor)
+    return (dict(evidence, state=state, trial_min_nm=floor, trial_upper_uv=str(trial)),
+            line+f'\nTry a {_mm(floor)} mm minimum · ≈ {float(trial/1000):.6g} mV. Fit unchecked.')
+
+
+def trace_review(tree, reading, target, limits, current):
+    """Compose local observations. A topological hold must not erase a width finding."""
+    current()
+    widths = reading['widths']
+    minimum = min((r['width_nm'] for r in widths),default=None)
+    thin = sum(r['count'] for r in widths if r['width_nm'] < limits.min_width_nm)
+    width = 'No trace width found.' if minimum is None else (
+        f'{_mm(minimum)} mm narrowest · ' +
+        (f'{thin} below' if thin else 'meets') + f' {_mm(limits.min_width_nm)} mm minimum')
+    net = reading['net']
+    record = dict(inputs=vars(limits), minimum_nm=minimum, below=thin)
+    rows = [f"{net} · {limits.current_ma/1000:g} A DC · maximum {limits.max_drop_uv/1000:g} mV",
+            width, 'Read only. No rule, current rating, return path or thermal check.']
+
+    assumed = f'{limits.current_ma/1000:g} A DC'
+    if limits.sheet_uohm is not None:
+        assumed += f' · {limits.sheet_uohm/1000:g} mΩ/sq'
+
+    def finish(state, message, details=()):
+        current()
+        return dict(record, **state), assumed+'\n'+width+'\n'+message, [*rows,*details]
+
+    if reading['pads'] > 2:
+        return finish(dict(state='loads'),f"{reading['pads']} pads. Which supplies the current and how much goes to each load? "
+                      'One current cannot determine branch drops.')
+    if reading['pads'] != 2 or not reading['segments'] or reading['arcs']:
+        return finish(dict(state='geometry'),'Drop unavailable. Select a two-pad path of straight tracks.')
+    if limits.sheet_uohm is None:
+        return finish(dict(state='sheet'), 'What sheet resistance should I use at operating temperature? '
+                      'Reply “Use … mOhm/sq” with your value.')
+    try:
+        state, message, details = _path_review(tree, net, None, 0, target,
+                (limits.current_ma,limits.sheet_uohm), budget=limits)
+    except REFUSE as error:
+        return finish(dict(state='held'), 'Drop unavailable. '+str(error))
+    return finish(state,message,details)
+
+
 def _strip_loss(lines, pair, path_description, *, crossings=0):
     """Ideal DC strips in series. No assumed stack thickness, resistivity or temperature."""
     from math import fsum
@@ -2057,7 +2157,7 @@ def named_length(tree, selected, peer, limit_nm, *, selected_id=None, dc=None):
     return _path_review(tree, selected, peer, limit_nm, selected_id, dc)
 
 
-def _path_review(tree, selected, peer, limit_nm, selected_id, dc, *, parallel=False, series=None):
+def _path_review(tree, selected, peer, limit_nm, selected_id, dc, *, parallel=False, series=None, budget=None):
     """Share pin, topology and identity checks across comparisons."""
     from . import component_review as measure, pcb_multi_route as multi
     discovery = series == () and peer is None and dc is None
@@ -2160,6 +2260,12 @@ def _path_review(tree, selected, peer, limit_nm, selected_id, dc, *, parallel=Fa
         if routes[name]['arc'] or not 1 <= len(tracks) <= 256 or len(vias) > 64:
             raise REFUSE('Use Net details. This check needs straight tracks and ordinary through vias.')
         lines = [multi._straight_track(t,layers) for t in tracks]
+        if budget:
+            _check_tree_ids(pads, tracks, vias, identities,
+                            'Check terminal, footprint and track identities or variants before estimating drop.')
+            if any(not sexpr.children(zone,'keepout') and _net_assignment(zone,codes)[0] == name
+                   for zone in sexpr.children(tree,'zone')):
+                raise REFUSE('A zone may carry current on this net. Review the filled copper and current paths.')
         if dc is not None:
             if any(sexpr.children(fp,'net_tie_pad_groups') for fp,_,_ in pads):
                 raise REFUSE('This path reaches a net tie. Inspect the tie pad and check connected loads before estimating drop.')
@@ -2235,6 +2341,12 @@ def _path_review(tree, selected, peer, limit_nm, selected_id, dc, *, parallel=Fa
             strokes[name] = lines
             layer_totals[name] = per_layer
         if dc is not None:
+            if budget:
+                model, details = _strip_loss(lines, dc, row, crossings=count)
+                state, summary = _strip_range(lines, budget, crossings=count)
+                return state, summary, [model, *details,
+                    'A trial widens only narrower sections in the calculation. Keep the same length. '
+                    'Check clearance, pad entries, other nets and routing rules before editing.']
             return _strip_loss(lines, dc, row, crossings=count)
         links = _vertical_links(lines, vias, pads, spans)
         transitions[name] = count, sum(edge[2] for edge in links) if links is not None else None

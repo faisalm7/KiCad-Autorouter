@@ -768,7 +768,17 @@ private:
         const int last = std::max( 0, ( GetVirtualSize().y - GetClientSize().y + unit - 1 ) / unit );
         int target = aPosition.scroll;
         if( aPosition.follow )
+        {
             target = last;
+            // Leave the latest answer's title intact when only the extra
+            // bottom inset would push it just above the viewport.
+            if( last > 0 && !m_turns.empty() )
+            {
+                const int top = GetViewStart().y * unit + Offset( m_turns.back().heading );
+                if( top >= ( last - 1 ) * unit && top < last * unit )
+                    --target;
+            }
+        }
         else if( aPosition.anchor )
             target = GetViewStart().y + ( Offset( aPosition.anchor ) - aPosition.clientY ) / unit;
         Scroll( -1, std::clamp( target, 0, last ) );
