@@ -44,14 +44,31 @@ def write(path, value):
 
 def run_build_step(out, directory, tag, command, env, timeout):
     """Run one compiler or packaging command in the bounded, offline native build lane."""
+    # Earlier steps already consume part of this one directory's cap. Recheck
+    # remaining space before the next tool, even on a long-running rebuild.
+    before = runner._workdir_bytes(out, PEAK)
+    if before > PEAK:
+        raise resources.ReviewHeld('The editor build directory already exceeds its storage budget.')
+    space = resources.headroom(out, PEAK - before, tag)
     policy = '(version 1)(allow default)(deny network*)(deny file-write*)(allow file-write* (subpath (param "OUTPUT")) (literal "/dev/null"))'
     argv = ['/usr/bin/sandbox-exec', '-D', 'OUTPUT='+str(out), '-p', policy, sys.executable, '-I', '-B', '-c',
             'import os,sys;os.chdir(sys.argv[1]);os.execv(sys.argv[2],sys.argv[2:])', str(directory), *map(str, command)]
     receipt = runner.run(argv, cwd=out, log=out/(tag+'.log'), env=env, timeout=timeout,
                          max_group_rss_bytes=2*1024**3, max_workdir_bytes=PEAK)
+    receipt['cost_nano_usd'] = 0  # Offline build, no inference or remote worker.
+    receipt['storage'] = dict(before_logical_bytes=before, forecast=space)
+    try:
+        after = runner._workdir_bytes(out, PEAK)
+        available = shutil.disk_usage(out).free
+        receipt['storage'].update(after_logical_bytes=after, free_after_bytes=available,
+                                  within_limits=after <= PEAK and available >= resources.SPACE_RESERVE)
+    except (OSError, RuntimeError) as error:
+        receipt['storage'].update(within_limits=False, measurement_error=type(error).__name__)
     write(out/(tag+'.json'), receipt)
     if receipt['status'] != 'success' or not receipt['cleanup_complete']:
         raise ValueError(f'{tag} failed. Its full log and runner receipt are retained at {out}.')
+    if not receipt['storage']['within_limits']:
+        raise resources.ReviewHeld(f'{tag} finished but storage headroom could not be confirmed. Inspect its receipt.')
     return receipt
 
 

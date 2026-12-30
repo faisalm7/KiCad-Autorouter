@@ -1,0 +1,15 @@
+{
+  "build_scope": "A sandboxed Clang object probe and held dispatch controls. Existing memory, time, work directory and volume limits retained.",
+  "checks": [
+    "tests.test_native_finished_update",
+    "tests.test_native_rebuild_module"
+  ],
+  "cost_nano_usd": 0,
+  "installer_tests": "Real signed disposable update and rollback. Additional metadata, identity mismatch, occupied target and fallback controls. Signed application unchanged.",
+  "logical_clone_bytes": 3089863,
+  "probe_sha256": "abacab6feade9857a63c9bad4c008adce5ddf43ff0d12ef8272da154c1a1671a",
+  "retired": true,
+  "scope": "macOS APFS, verified prior and independent inode for every application worker in a small local exercise. No previous editions removed. No physical free-space claim.",
+  "suite_sha256": "f2b567eb817d442ba7fcf06fcbca752c699990595285d7c059a85adf0dba1189",
+  "verified_files": 56
+}

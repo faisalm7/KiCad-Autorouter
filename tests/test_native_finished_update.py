@@ -290,8 +290,37 @@ class FinishedUpdate(unittest.TestCase):
             self.assertTrue((self.retained/'modules'/gen/'_pcbnew.kiface').is_file())
         self.assertTrue(self.restore()['restored'])
         self.assert_original()
+
         self.assertEqual(self.host.digest(self.retained/'withdrawn/runtime/edition.json'),new['edition_sha256'])
         self.assertTrue(self.restore()['restored'])
+
+    def test_clone_uses_an_independent_inode_and_declines_extra_metadata(self):
+        source = self.root/'prior worker'
+        source.write_bytes(b'old')
+        source.chmod(0o600)
+        target = self.root/'new worker'
+        row = install._members(source)['.']
+        self.assertTrue(install._clone_worker(source, target, row))
+        self.assertFalse(target.samefile(source))
+        self.assertEqual(target.read_bytes(), source.read_bytes())
+        target.write_bytes(b'new')
+        self.assertEqual(source.read_bytes(), b'old')
+        with self.assertRaises(FileExistsError):
+            install._clone_worker(source, target, row)
+        self.assertEqual(target.read_bytes(), b'new')
+        self.real_run(['/usr/bin/xattr','-w','org.copperpath.test','unique', source])
+        self.assertFalse(install._clone_worker(source, self.root/'other', row))
+        self.assertFalse((self.root/'other').exists())
+        with self.assertRaisesRegex(ValueError, 'identity'):
+            install._clone_worker(target, self.root/'other', row)
+
+    def test_worker_copy_fallback_and_rollback(self):
+        with patch.object(install, '_clone_worker', return_value=False):
+            result = self.update(replacements={})
+        self.assertEqual(result['worker_storage']['cloned_files'], 0)
+        self.assertEqual(result['worker_storage']['written_files'], len(install.files()))
+        self.assertTrue(self.restore()['restored'])
+        self.assert_original()
 
     def test_wrong_pins_and_refused_original_signature_leave_outer_entry_in_place(self):
         for key in ('expected_manifest','expected_edition'):
@@ -560,6 +589,12 @@ class FinishedUpdate(unittest.TestCase):
                 install.main()
             updated = json.loads(response.getvalue())
             self.assertNotEqual(updated['edition_sha256'],self.old_edition)
+            storage = updated['worker_storage']
+            self.assertEqual(storage['cloned_files'] + storage['written_files'], len(install.files()))
+            self.assertEqual(storage['cloned_logical_bytes'] + storage['written_bytes'],
+                             sum((source/m).stat().st_size for m in install.files()))
+            self.assertGreaterEqual(storage['written_bytes'], (source/worker).stat().st_size)
+            self.assertGreater(updated['storage']['free_after_bytes'], 0)
             self.assertEqual(updated['stage']['manifest_sha256'],self.old_host)
             self.assertEqual((self.app/install.ENTRY['runtime']/worker).read_bytes(),(source/worker).read_bytes())
             self.assertEqual((self.retained/'prior/runtime'/worker).read_bytes(),(install.ROOT/worker).read_bytes())

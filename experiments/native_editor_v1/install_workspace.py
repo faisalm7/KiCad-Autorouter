@@ -3,6 +3,8 @@ from __future__ import annotations
 
 import argparse
 from contextlib import contextmanager
+import ctypes
+import errno
 import fcntl
 import hashlib
 import json
@@ -10,8 +12,10 @@ import os
 from pathlib import Path
 import plistlib
 import re
+import shutil
 import stat
 import subprocess
+import sys
 import tempfile
 
 from . import indicator_block, installed_host as host
@@ -126,6 +130,43 @@ def _copy_artwork_cli(app, target, artwork_cli):
     _check_artwork_cli(app, target, pin)
 
 
+def _clone_worker(source, target, row):
+    """Reuse only a verified private data file, never an alias to rollback."""
+    if sys.platform != 'darwin' or row[2] != stat.S_IFREG | 0o600 or row[5]:
+        return False
+    from scripts import retirement_metadata
+    clone = ctypes.CDLL('/usr/lib/libSystem.B.dylib', use_errno=True).fclonefileat
+    clone.argtypes = (ctypes.c_int, ctypes.c_int, ctypes.c_char_p, ctypes.c_uint32)
+    clone.restype = ctypes.c_int
+    source = provenance.canonical(source)
+    fd = os.open(source, os.O_RDONLY | os.O_NOFOLLOW | os.O_NONBLOCK)
+    try:
+        st = os.fstat(fd)
+        if (st.st_nlink != 1 or row[:6] != [st.st_dev, st.st_ino, st.st_mode, st.st_uid, st.st_gid, st.st_flags]):
+            raise ValueError('A retained worker changed identity before reuse.')
+        # Do not propagate additional attributes, resource forks or explicit ACLs.
+        metadata = retirement_metadata._metadata(fd, source)
+        if metadata['acl'] or metadata['xattrs_base64'].keys() - {'com.apple.provenance'}:
+            return False
+        directory = os.open(provenance.canonical(target.parent), os.O_DIRECTORY | os.O_RDONLY | os.O_NOFOLLOW)
+        try:
+            # The single filename must be absent. CLONE_NOOWNERCOPY, no CLONE_ACL.
+            if clone(fd, directory, os.fsencode(target.name), 0x0002):
+                error = ctypes.get_errno()
+                if error in (errno.ENOTSUP, errno.EXDEV, errno.ENOSYS) and not os.path.lexists(target):
+                    return False
+                raise OSError(error, os.strerror(error), target)
+            actual = os.stat(target.name, dir_fd=directory, follow_symlinks=False)
+            if (actual.st_nlink != 1 or os.path.samestat(actual, st) or actual.st_mode != st.st_mode
+                    or actual.st_uid != os.getuid() or actual.st_flags):
+                raise ValueError('The workspace needs an independent private worker copy.')
+        finally:
+            os.close(directory)
+    finally:
+        os.close(fd)
+    return True
+
+
 def finish(app, expected_manifest, *, verified=None, entry_stage=None, reuse_launcher=False, artwork_cli=None,
            update_inputs=None):
     app = app.absolute()
@@ -156,6 +197,8 @@ def finish(app, expected_manifest, *, verified=None, entry_stage=None, reuse_lau
     code, exe, info = (target_root / p for p in (ENTRY['runtime'], EXE, ENTRY['info']))
     code.mkdir(mode=0o755, parents=True)
     pins={}
+    saved = _read_note(entry_stage.parent/'original.json')['entry'] if entry_stage is not None else {}
+    storage = dict(cloned_files=0, cloned_logical_bytes=0, written_files=0, written_bytes=0)
     for member in files():
         raw = provenance.read_bytes(ROOT/member)
         pin = hashlib.sha256(raw).hexdigest()
@@ -163,8 +206,15 @@ def finish(app, expected_manifest, *, verified=None, entry_stage=None, reuse_lau
             raise ValueError(f'Workspace source changed during the update: {member}. Review the changes and try again.')
         target=code/member
         target.parent.mkdir(parents=True,exist_ok=True)
-        with target.open('xb') as out:
-            out.write(raw)
+        row = saved.get('runtime', {}).get(str(member))
+        if row and row[-1] == pin and _clone_worker(entry_stage.parent/'prior/runtime'/member, target, row):
+            storage['cloned_files'] += 1
+            storage['cloned_logical_bytes'] += len(raw)
+        else:
+            with target.open('xb') as out:
+                out.write(raw)
+            storage['written_files'] += 1
+            storage['written_bytes'] += len(raw)
         if host.digest(target) != pin or (update_inputs is None and provenance.file_digest(ROOT/member)[0] != pin):
             raise ValueError('A workspace source changed during copying.')
         pins[str(member)]=pin
@@ -186,7 +236,6 @@ def finish(app, expected_manifest, *, verified=None, entry_stage=None, reuse_lau
         # The new resource seal needs its own signature-bearing launcher inode.
         # Clone only these two small outer entry files from the pinned, signed edition.
         prior = entry_stage.parent/'prior'
-        saved = _read_note(entry_stage.parent/'original.json')['entry']
         for source, target, pin in ((prior/'launcher'/EXE.name, exe, saved['launcher'][EXE.name][-1]),
                                     (prior/'info', info, saved['info']['.'][-1])):
             host.run(['/bin/cp','-cp',host.regular(provenance.canonical(source)),target])
@@ -207,7 +256,7 @@ def finish(app, expected_manifest, *, verified=None, entry_stage=None, reuse_lau
         info.write_bytes(plistlib.dumps(application))
     if update_inputs is not None and _update_inputs(reuse_launcher) != update_inputs:
         raise ValueError('Workspace source changed before signing. Review the changes and try again.')
-    return _seal_entry(app, verified, entry_stage)
+    return dict(_seal_entry(app, verified, entry_stage), worker_storage=storage)
 
 
 def _seal_entry(app, verified, entry_stage):
@@ -522,8 +571,8 @@ def update_finished(app, *, expected_manifest, expected_edition, replacements, r
             module_bytes += max(source.stat().st_size, (app/path).stat().st_size)
         before = {key:_members(app/rel) for key,rel in ENTRY.items()}
         artwork_bytes = (16*1024**2 if artwork_cli is not None else 0)
-        host.require_headroom(retained.parent, 4*module_bytes + artwork_bytes + 112*1024**2,
-                              'Retain the Copperpath modules, entry and signature')
+        space = host.require_headroom(retained.parent, 4*module_bytes + artwork_bytes + 112*1024**2,
+                                      'Retain the Copperpath modules, entry and signature')
         retained.mkdir(mode=0o700)
         for name in ('prior', 'staging', 'withdrawn'):
             (retained/name).mkdir(mode=0o700)
@@ -559,7 +608,9 @@ def update_finished(app, *, expected_manifest, expected_edition, replacements, r
             _originals(app, retained, note)
             _write_note(retained/'updated.json', dict(entry={k:_members(app/r) for k,r in ENTRY.items()},
                                                      host=proof['manifest_sha256'], edition=result['edition_sha256']))
-            return dict(**result, retained=str(retained), original_host_sha256=expected_manifest,
+            return dict(**result, retained=str(retained),
+                        storage=dict(forecast=space, free_after_bytes=shutil.disk_usage(retained).free),
+                        original_host_sha256=expected_manifest,
                         original_edition_sha256=expected_edition)
         except BaseException as error:
             try:

@@ -1,5 +1,7 @@
 # Current product plan
 
+**Next native task** · Update storage checks are in place. A target and its requested accuracy should survive a follow-up on the same sheet. Compare the current divider and practical alternatives over the actual marked tolerances. Explain infeasible limits without changing the circuit. Qualify the new request through the editor with a stale-context control and preserve the current edition.
+
 ## Active delivery queue
 
 The installed regulator, supply path and variable-width checks [are recorded](evidence/native-installed-supply-review-001.json). Preserve the warnings, negative cases and review-only boundary. Next reduce duplicate storage during verified updates and record space alongside job cost and resources. Then connect a follow-up to the current engineering question and its actual editor revision, with a visible answer and refusal when context changes. Keep physical validation and any applied edit as distinct gates. Continue into checked cross-editor revisions and output recovery after those checks.

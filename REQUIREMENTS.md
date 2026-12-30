@@ -1,5 +1,7 @@
 # Requirements and release gates
 
+**Incremental development** · [Storage controls](evidence/native-development-capacity-001.json) retain full growth forecasts even with APFS clones. Retain clean rollback and independently hash every installed file. A sampled volume delta includes unrelated use and cannot establish physical savings.
+
 **Supply and width questions** · [Installed evidence](evidence/native-installed-supply-review-001.json) covers an open-sheet regulator, saved supply diagnosis and an open-board split-width comparison. Expose unresolved loads, disabled checks, blocked ERC and gap limits. These answers do not authorize edits or establish electrical performance.
 
 [Switched supplies](evidence/native-switched-supply-001.json) · A trace to a gate or configurable pin must preserve separate nets and cannot trigger divider sizing. Withhold the second gate on an ambiguous branch. Controlled questions, refusal, stale lookup and crowded results checked. Verify the normal saved-project reader on the installed editor build.

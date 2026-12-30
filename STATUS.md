@@ -1,5 +1,7 @@
 # Current state
 
+**Development storage** · [Verified copy-on-write reuse](evidence/native-development-capacity-001.json) of 56 unchanged private files on the development Mac. Build receipts now include remaining space and job growth alongside memory and CPU. Historical installations and rollback data are intact.
+
 **Installed supply and trace review.** [Verified in the ordinary Mac application](evidence/native-installed-supply-review-001.json). Two U7 questions in the open schematic kept R9 fixed and recalculated the ideal R8 from 31.667 kΩ to 20 kΩ. The saved hierarchy exposed the uncertain switch state and load limits. Both boost questions stopped on four real ERC errors. In PCB Editor, the 12 mV comparison met the modeled 0.2 mm track gap only with split widths and had less than 1 µV headroom. Inspection and highlighting only. The earlier source-only and installation holds below are historical.
 
 [Find the control pin for a switched supply](evidence/native-switched-supply-001.json) · Two forms of the U4.6 question now lead to the Q2 gate, the R13 connection to Q3 and the pin shared with U5.35. Both the rail voltage and the state of IO42 remain unknown. Separate drawing checks confirmed that J3.1 stays on the supply despite J3 being marked do not populate. The PCB has no footprint paths. Retain the identity warning.

@@ -1,5 +1,6 @@
 """The schematic pane must be compiled consistently across all CMake consumers."""
 import hashlib
+import json
 import os
 from pathlib import Path
 import shlex
@@ -12,6 +13,30 @@ from experiments.native_editor_v1 import rebuild_module as rebuild
 
 
 class NativeDependencies(unittest.TestCase):
+    def test_compiler_rechecks_remaining_directory_cap_and_volume_reserve(self):
+        with tempfile.TemporaryDirectory() as t:
+            out = Path(t).resolve()
+            (out/'existing').write_bytes(b'abc')
+            limit = rebuild.resources.SPACE_RESERVE
+            usage = rebuild.shutil.disk_usage(out)
+            def invoke():
+                return rebuild.run_build_step(out, out, 'compile', ['cc'], {}, 5)
+            with patch.object(rebuild.runner, 'run', return_value=dict(status='success', cleanup_complete=True)) as run:
+                first = limit + rebuild.PEAK - 3
+                with patch.object(rebuild.shutil, 'disk_usage', return_value=usage._replace(free=first - 1)):
+                    with self.assertRaisesRegex(ValueError, 'Insufficient headroom'):
+                        invoke()
+                    run.assert_not_called()
+                with patch.object(rebuild.shutil, 'disk_usage', side_effect=[
+                        usage._replace(free=first), usage._replace(free=limit - 1)]):
+                    with self.assertRaisesRegex(rebuild.resources.ReviewHeld, 'storage headroom'):
+                        invoke()
+                run.assert_called_once()
+            result = json.loads((out/'compile.json').read_text())
+            self.assertFalse(result['storage']['within_limits'])
+            self.assertEqual(result['storage']['forecast']['peak_temporary_bytes'], rebuild.PEAK - 3)
+            self.assertEqual(result['status'], 'success')
+
     def test_frame_prefix_is_byte_exact_and_specific_to_the_pinned_unit(self):
         prefix=b'/* example */\n\n#include <vector>\n#include <wx/log.h>\n'
         tail=b'#include <widgets/copperpath_native_pane.h>\nint main();\n'
