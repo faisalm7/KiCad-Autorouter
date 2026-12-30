@@ -2313,7 +2313,7 @@ public:
         if( restoreDraft )
         {
             m_gainReading = nullptr;
-            m_fitReading = nullptr;
+            m_fitReading = {};
             RetirePadReading();
             RetireResistorReading();
             m_checkedIndicatorTurn = 0;
@@ -2807,7 +2807,7 @@ private:
             }
             if( action == CONVERSATION_VIEW::FIND_FIT )
             {
-                if( m_fitReading.is_null() || !m_planVisible ) return;
+                if( !m_fitReading.Available() || !m_planVisible ) return;
                 m_request->ChangeValue( wxS( "Find a fit" ) );
             }
             else if( action == CONVERSATION_VIEW::TRY_TOLERANCES )
@@ -3148,7 +3148,12 @@ private:
                     if( m_pinLayoutTurn == m_turn )
                         effects["question"] = { { "pin_layout", true } };
                     else if( m_fitTurn == m_turn )
-                        effects["question"] = { { "fit_for", m_fitReading } };
+                    {
+                        if( !m_fitReading.consumed )
+                            throw std::runtime_error( "Review the trial again before looking for a fit." );
+                        effects["question"] = { { "fit_for", { { "job", m_fitReading.job },
+                                                                  { "sha256", m_fitReading.digest } } } };
+                    }
                     else if( m_partTrialTurn == m_turn )
                         effects["question"] = { { "test_value", question } };
                     else if( m_toleranceTurn == m_turn )
@@ -3637,7 +3642,7 @@ private:
         const bool canPin = result.value( "can_pin_layout", false ) && !m_gainBasis
                             && m_limitTurn != m_turn && !m_gainReading.is_null();
         if( canPin ) actions |= VIEW::PIN_LAYOUT;
-        if( result.value( "can_find_fit", false ) && !m_fitReading.is_null() ) actions |= VIEW::FIND_FIT;
+        if( result.value( "can_find_fit", false ) && m_fitReading.Available() ) actions |= VIEW::FIND_FIT;
         // Keep the finding in view while framing a part or the return path.
         const bool table = result.contains( "comparison" );
         m_thread->Reply( m_turn, title, table ? m_trackAnswer : note + m_trackAnswer,
@@ -4197,7 +4202,7 @@ private:
         const bool seek = !IsSchematic() && FitAlternative( request );
         // Typing retires the canvas overlay, while its checked, read-only
         // observation stays available until the design or selection changes.
-        if( seek && ( !linked || m_fitReading.is_null() ) )
+        if( seek && ( !linked || !m_fitReading.Available() ) )
         {
             ShowEntryNotice( wxS( "Compare a replacement on these tracks first. Find a fit is available "
                                   "when neither value meets all the checked limits." ) );
@@ -4608,7 +4613,7 @@ private:
         m_trackEffectTurn = trackEffects ? m_turn : 0;
         m_pinLayoutTurn = trackEffects && !fromMessage && typed == wxS( "Pin this layout on this Mac" ) ? m_turn : 0;
         m_fitTurn = trackEffects && FitAlternative( m_displayRequest.ToStdString( wxConvUTF8 ) ) ? m_turn : 0;
-        if( !m_fitTurn ) m_fitReading = nullptr;
+        m_fitReading.Begin( m_fitTurn != 0 );
         m_partTrialTurn = trackEffects && ( m_fitTurn || OnMeasuredTracks( m_displayRequest.ToStdString( wxConvUTF8 ) ) ) ? m_turn : 0;
         m_limitTurn = trackEffects && ( m_pinLayoutTurn || m_partTrialTurn || GainLimitTrial( m_displayRequest.ToStdString( wxConvUTF8 ) ) )
                       ? m_turn : 0;
@@ -5147,12 +5152,11 @@ private:
                         throw std::runtime_error( "Recheck the part on the measured board." );
                     if( measured && study != value.contains( "tolerance_trials" ) )
                         throw std::runtime_error( "Recheck the limit before reviewing component options." );
-                    m_fitReading = nullptr;
                     if( value.value( "can_find_fit", false ) )
                     {
                         if( !measured || !part || m_fitTurn || m_gainReading.is_null() )
                             throw std::runtime_error( "Recheck the part before seeking an alternative." );
-                        m_fitReading = { { "job", m_job.AfterLast( '/' ).ToStdString() }, { "sha256", worker.substr( 8 ) } };
+                        m_fitReading = { m_job.AfterLast( '/' ).ToStdString(), worker.substr( 8 ) };
                     }
                     if( measured && m_fitTurn && !value.contains( "fit_search" ) )
                         throw std::runtime_error( "No verified alternative." );
@@ -7874,7 +7878,7 @@ private:
     CONVERSATION_VIEW::ID m_toleranceTurn = 0;
     CONVERSATION_VIEW::ID m_partTrialTurn = 0;
     CONVERSATION_VIEW::ID m_fitTurn = 0;
-    nlohmann::json m_fitReading;
+    PART_FOLLOWUP m_fitReading;
     bool m_offerToleranceStudy = false;
     GAIN_FREQUENCY_CHOICE m_frequencyChoice;
     nlohmann::json m_gainReading;

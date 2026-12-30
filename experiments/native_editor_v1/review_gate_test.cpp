@@ -118,6 +118,17 @@ int main()
     assert( !CompareLayouts( "Compare layouts and apply the shorter one" ) );
     assert( !TrackEffectQuestion( "Pin layout" ) );
     assert( FitAlternative( "What would work instead?" ) && FitAlternative( "Find a fit" ) );
+    {
+        PART_FOLLOWUP part{ "comparison", "pinned" };
+        assert( part.Available() );
+        part.Begin( true );
+        assert( !part.Available() && part.consumed && part.job == "comparison" && part.digest == "pinned" );
+        part.Begin( true );
+        assert( !part.consumed && !part.Available() && part.job.empty() );
+        part = { "changed", "other" };
+        part.Begin( false );
+        assert( !part.Available() && !part.consumed && part.digest.empty() );
+    }
     assert( !FitAlternative( "Find a fit, ignoring the pole" ) && !FitAlternative( "Don't find a fit" ) );
     assert( OnMeasuredTracks( "What if R12 were 4.7 kohm on these tracks?" ) );
     assert( OnMeasuredTracks( "Could I use 10 nF for C8 on this layout for min 0.4 at 10 Hz and max 0.1 at 1000 Hz?" ) );

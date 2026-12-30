@@ -774,6 +774,23 @@ inline bool TrackEffectQuestion( const std::string& request )
 
 // Dispatch only to the read-only comparison. The worker resolves the exact
 // quantity, part, operating points and limits from the pinned measurement.
+// Consuming an offer must not change the parent of a displayed result.
+// The same job and digest are needed when rechecking its canvas locations.
+struct PART_FOLLOWUP
+{
+    std::string job, digest;
+    bool consumed = false;
+
+    bool Available() const { return !consumed && !job.empty() && !digest.empty(); }
+    void Begin( bool usingOffer )
+    {
+        if( usingOffer && Available() )
+            consumed = true;
+        else
+            *this = {};
+    }
+};
+
 inline bool FitAlternative( const std::string& request )
 {
     const auto words = LocalRequestPhrase( request );
