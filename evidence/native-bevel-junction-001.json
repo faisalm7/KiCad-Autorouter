@@ -1,0 +1,110 @@
+{
+  "controls": "New three-pad tree across eight orientations, walls on either net, exclusion, limits, cancellation and opposing trace. The first test expected no path with a back-layer obstacle. The search found a different route without increased overlap. The corrected assertion compares projected lengths. Existing rejection and stale-state controls retained.",
+  "correction": "After a grid miss, a new same-net bevel can continue into one free terminal. Only its three local new edges may form the joint. Check outward departure, no retrace or new overlap with a retained opposite trace, fewer segments, >=10% less on the net, all terminal pair paths non-increasing, same 12-path optional budget. The original complete route survives if native alternative checks fail.",
+  "diagnosis": {
+    "cause": "The preceding new run puts its clearance box over a bend. The grid cannot leave that point. A manually constructed 45-degree junction passed native checks on a separate copy.",
+    "first_vertex_only": 10,
+    "isolated_seconds": 0.04842191602801904,
+    "probes": 12,
+    "trial_native_seconds": 4.378898957977071,
+    "trial_sha256": "7deb5cd0459f7c2b3d0bdbb6f3760946891db9fe86d0b17ff53b4bc95700768b"
+  },
+  "limitations": "A shared return could worsen common impedance. No claim on signal integrity. The reviewed production outputs from the first routing do not apply to this proposal. No live approval or editor performance measured.",
+  "original": "native-tonetrap-layout-001.json",
+  "prior_outputs": "native-tonetrap-output-001.json",
+  "proposal_only": true,
+  "readback_sha256": "e4649cbe35bbf3616c7ce97b2a276c6b13bc53760ed19fcea95ec4357f6e6d56",
+  "results": {
+    "active_Erc_Drc_and_parity": 0,
+    "after": "7deb5cd0459f7c2b3d0bdbb6f3760946891db9fe86d0b17ff53b4bc95700768b",
+    "all_mm": [
+      143.44912607362383,
+      124.66412607362383
+    ],
+    "drc_disabled": [
+      "track_not_centered_on_via",
+      "tuning_profile_track_geometries"
+    ],
+    "duration": [
+      6.447997667011805,
+      9.385467708983924
+    ],
+    "erc_disabled": [
+      "single_global_label",
+      "four_way_junction",
+      "simulation_model_issue",
+      "footprint_filter"
+    ],
+    "final_open": 0,
+    "hosted_calls": 0,
+    "layer": "F.Cu",
+    "manual_edits_in_worker_run": 0,
+    "native_children": [
+      {
+        "child_cpu_seconds": 14.9012,
+        "child_reports": 4,
+        "highest_sampled_child_group_RSS_bytes": 1598259200
+      },
+      {
+        "child_cpu_seconds": 24.5343,
+        "child_reports": 6,
+        "highest_sampled_child_group_RSS_bytes": 1637269504
+      }
+    ],
+    "nets": 5,
+    "new_vias": 0,
+    "pairs_mm": {
+      "C3.2 to J1.2": [
+        30.043147545195115,
+        30.043147545195115
+      ],
+      "C3.2 to J2.2": [
+        71.41167568261896,
+        35.99314754519511
+      ],
+      "C3.2 to R3.2": [
+        8.035355339059327,
+        8.035355339059327
+      ],
+      "J1.2 to J2.2": [
+        41.36852813742386,
+        39.217056274847714
+      ],
+      "J1.2 to R3.2": [
+        22.007792206135786,
+        22.007792206135786
+      ],
+      "J2.2 to R3.2": [
+        63.37632034355965,
+        27.957792206135785
+      ]
+    },
+    "prior": "c321a307bd18c236f916b9a3d593b96f76d1080cfa750251021029db8bd3d318",
+    "return_mm": [
+      71.41167568261896,
+      52.626675682618966
+    ],
+    "same_other_nets": 4,
+    "same_segments": 50,
+    "segments": [
+      56,
+      54
+    ],
+    "source_open": 11,
+    "summary": "e006a46402d815d2c5444f719f960c5b40def5aaeb965892565f8a4b3896a80d",
+    "terminals": 16,
+    "unchanged_placement": true,
+    "used": {
+      "paths": 82,
+      "visits": 46672
+    },
+    "width_mm": 0.3
+  },
+  "review_copy_sha256": "33e657f8d29818b60e286261ff7cd6b7b4a7f6bd3de9e7b67f11b4e14d6500f8",
+  "scope": "Owned ToneTrap 5.1 k\u03a9 R3 exercise. Direct checkout workers with application Python and KiCad 10.0.8. Exposed layout. No installed UI, human, procurement, physics or new coverage claim.",
+  "scope_sha256": "3505c88ada8803109061a57d4bd8f8f3adf8f78e8b50227d4a0810c342746ed7",
+  "verification": "Application Python with checkout tests.test_native_pcb_multi_route and tests.test_native_pcb_route_worker. Checked native trial and final files against the source, 50 unmodified segments and six independently traversed pad pairs. Wall time includes proposal generation and native validation only.",
+  "workers": {
+    "pcb_multi_route": "bbee17e4a60749963f9a9ca3d0c4c15241d86f4aa84746b8985ee87217b44e85"
+  }
+}

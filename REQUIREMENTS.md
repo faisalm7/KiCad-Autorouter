@@ -1,5 +1,7 @@
 # Requirements and release gates
 
+[Optional route improvement](evidence/native-bevel-junction-001.json) · Only branch from a newly proposed bend. Preserve existing geometry and all other nets. Require fewer segments, no longer terminal paths, no increased projected overlap with retained traces on another layer and fresh native checks. Keep the original completed proposal on an ordinary trial rejection. Staleness and cancellation still end the operation.
+
 [Revision handoff](evidence/native-tonetrap-output-001.json) · Compare the saved board, netlist, bill and positions against the revised sheet. A matching package cannot excuse an old value. Include omitted through-hole parts and unresolved sourcing in the review. Keep electrical, assembly and physical limits separate.
 
 [Placement search](evidence/native-tonetrap-layout-001.json) · Label limited comparisons in the proposal. Check complete poses against every hard constraint and the full pad census before routing. Never present exhaustion as physical infeasibility or a low estimated span as a routed design.

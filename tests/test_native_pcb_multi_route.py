@@ -1877,6 +1877,77 @@ class CombinedRouteTest(unittest.TestCase):
         objects[uid(4)] = batch.replace(objects[uid(4)], layers=front | rear)
         self.assertIsNone(shorten(left, right))
 
+    def test_new_branch_can_leave_its_own_bevel_in_all_orientations(self):
+        # A three-terminal tree with the grid exit trapped in its new neighbor's box.
+        for swap, sx, sy in batch.product((False, True), (-1, 1), (-1, 1)):
+            def pt(x, y):
+                x, y = (y, x) if swap else (x, y)
+                return (100 + x*sx)*100_000, (100 + y*sy)*100_000
+
+            width = 200_000
+            a, b, c, fork = pt(-60, -10), pt(-20, -40), pt(50, -30), pt(-20, 18)
+            obj = {uid(i):batch.route.Contact('pad', 'A', None, frozenset({'F.Cu'}), (p, ), None, '"A"', 0)
+                   for i, p in enumerate((a, b, c), 1)}
+            original = {'A':[[k] for k in obj]}
+            bounds = (0, 0, 20_000_000, 20_000_000)
+            walls = [batch.Obstacle(batch.route._box(o.points[0], o.points[0], 500_000), k, 'A')
+                     for k, o in obj.items()]
+            geometry = obj, set(obj), original, walls, bounds, width, width
+            kept, existing = [], dict(obj)
+            for path in ([a, pt(-60, 18), pt(-58, 20), pt(-22, 20), fork, b],
+                         [a, pt(-72, -10), pt(-74, -8), pt(-74, 34), pt(-72, 36), pt(48, 36), pt(50, 34), c]):
+                for s in batch.route._segments(path, width, existing, set(existing), dict(self.ctx, net='A')):
+                    s['net'] = 'A'
+                    kept.append(s)
+                    existing[s['uuid']] = replace(obj[uid(1)], kind='track', width=width,
+                                                   points=tuple(map(tuple, (s['start'], s['end']))))
+            trial = kept, [('A', uid(1), uid(i)) for i in (2, 3)], {'A':[list(obj)]}, existing
+            snapshot = deepcopy(trial)
+            budget = batch.SearchBudget(lambda: True)
+            result = batch._shorten_tree(geometry, self.ctx, trial, budget)
+            self.assertEqual(snapshot, trial)
+            self.assertEqual(result[1:3], trial[1:3])
+            self.assertLessEqual(budget.paths, 12)
+            self.assertLess(len(result[0]), len(kept))
+            self.assertEqual(result[0][:-4], kept[:5])
+            self.assertEqual(tuple(result[0][-4]['start']), fork)
+            self.assertEqual(tuple(result[0][-1]['end']), c)
+            self.assertEqual(set(result[3]), set(obj)|{s['uuid'] for s in result[0]})
+            if swap or sx<0 or sy<0:
+                continue
+
+            # The opposite face can rule out this shortcut without
+            # preventing a different, non-overlapping improvement.
+            obj[uid(4)] = replace(existing[kept[0]['uuid']], layers=frozenset({'B.Cu'}),
+                                  net='B', points=(pt(5, 20), pt(32, 20)))
+            existing[uid(4)] = obj[uid(4)]
+            geometry = obj, set(obj), original, walls, bounds, width, width
+            def overlap(items):
+                legs = [(tuple(t['start']), tuple(t['end'])) for t in items]
+                return batch._stacked_length(legs, [obj[uid(4)]])[0]
+            self.assertEqual(overlap(kept), 0)
+            self.assertEqual(overlap(result[0]), 2_700_000_000)
+            alternate = batch._shorten_tree(geometry, self.ctx, trial, batch.SearchBudget(lambda: True))
+            self.assertEqual(overlap(alternate[0] if alternate else kept), 0)
+            obj[uid(4)] = existing[uid(4)] = replace(obj[uid(4)], points=(pt(5, 42), pt(32, 42)))
+            later = batch._shorten_tree(geometry, self.ctx, trial, batch.SearchBudget(lambda: True))
+            self.assertEqual(later[0], result[0])
+            self.assertEqual(later[3][uid(4)], obj[uid(4)])
+            new = kept[:5]
+            walls.extend(batch._track_wall(tuple(s['start']), tuple(s['end']), 2*width, s['uuid'], 'A') for s in new)
+            def attempt(extra=(), limit=bounds, current=lambda: True):
+                return batch._corner_fork(fork, c, uid(3), new, walls+list(extra), limit, 'A', width,
+                                          batch.SearchBudget(current))
+            self.assertIsNotNone(attempt())
+            for net in ('A', 'B'):
+                # An unrelated wall can never claim the bevel's exception.
+                self.assertIsNone(attempt([batch._track_wall(pt(-22, 20), pt(-58, 20), 2*width, uid(10), net)]))
+                self.assertIsNone(attempt([batch._track_wall(pt(12, 15), pt(12, 28), 2*width, uid(10), net)]))
+            self.assertIsNone(attempt([batch.Obstacle((10_000_000, 11_700_000, 11_000_000, 12_100_000), 'keepout:x', '')]))
+            self.assertIsNone(attempt(limit=(0, 0, 20_000_000, 11_900_000)))
+            with self.assertRaisesRegex(batch.REFUSE, 'cancelled'):
+                attempt(current=lambda: False)
+
     def test_shorter_tree_preserves_groups_old_segments_and_every_pad_path(self):
         def pt(x, y):
             return x * 1_000_000, y * 1_000_000
