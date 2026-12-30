@@ -1,0 +1,139 @@
+{
+  "checks": "Live schematic capture and ERC on all four turns, same drawing. Last three turns rechecked the paired PCB, DRC, opens, parity, disabled checks, rules, file hashes, original unsplit layout and every resistor trial against independent equations. Four ERC and two PCB checks disabled, no findings reported by active checks. Show a pin presented five references, verified R21 pin 1 and retained the drawing. Original saved files matched on close.",
+  "edition": "2ac81981ac991f5c8f01575fdb5d1e8cc339a56a4ff2483fa368d618f2c6491d",
+  "geometry": {
+    "/SENSE_A": {
+      "counts": [
+        21,
+        21
+      ],
+      "new": 3,
+      "old": 3
+    },
+    "/SENSE_B": {
+      "counts": [
+        13,
+        13
+      ],
+      "new": 0,
+      "old": 0
+    },
+    "/TEST_IN": {
+      "counts": [
+        11,
+        10
+      ],
+      "new": 2,
+      "old": "Possible alternate copper path on /TEST_IN."
+    },
+    "/TEST_RETURN": {
+      "counts": [
+        6,
+        6
+      ],
+      "new": 1,
+      "old": 1
+    }
+  },
+  "independent": {
+    "checks": [
+      {
+        "comparisons": 198,
+        "error_V": "5.3790036007290623102761798605405106610368E-16",
+        "volts": "3.3"
+      },
+      {
+        "comparisons": 198,
+        "error_V": "4.0750027278250472047546817125306898947176E-16",
+        "volts": "2.5"
+      }
+    ],
+    "method": "Separate 55-digit nodal elimination using the 51 original segment lengths. Per voltage, nominal plus 32 tolerance corners on original and five single-change cases. Compare with the production resistance solver using one exact degree-two non-pad collinear join. Agreement describes these two calculations only.",
+    "receipt": "bc8402a690d30519ec61e1a47b60f78b77f29bb23a84834795c7db5f100a6f2e"
+  },
+  "limits": "Synthetic sheet resistance only. Simple one-face straight track trees, ideal source and open probe, independent marked resistor tolerances. Six local bend proximity flags. Centreline model excludes pad spreading, contact effects, temperature, drift, probe loading and production variation. Numerical agreement is not fabrication accuracy.",
+  "operator": {
+    "actions_after_open": [
+      "View \u2192 Zoom to All Objects",
+      "Enter request or refine setting",
+      "Send",
+      "Enter request or refine setting",
+      "Send",
+      "Enter request or refine setting",
+      "Send",
+      "Enter request or refine setting",
+      "Send",
+      "Show a pin\u2026",
+      "R21 pin 1"
+    ],
+    "elapsed_through_locate_s": 42.966,
+    "elapsed_through_revised_answer_s": 32.99,
+    "manual_design_corrections": 0,
+    "notes": "Automated normal controls, excludes setup of the owned example. Includes qualification pauses. One accessibility timeout after the open menu, verified before choosing. Some units and many leading zeroes crowd the pane. The 2.5 V answer still offers trials even though the original already fits. No automatic link from this shown pin to a pad yet.",
+    "summed_response_wait_s": 21.148
+  },
+  "plan": "4bf358f3936b6c04d266e402ad0a1b4af4d16905ec5907f4fb439887dcf4f131",
+  "resources": {
+    "disk_available_bytes_at_gates": [
+      20828430336,
+      20828368896,
+      20814082048,
+      20789137408,
+      20774174720,
+      20760150016
+    ],
+    "inference_cost_usd": 0,
+    "max_load": 2.9228515625,
+    "min_available_bytes": 4545806336
+  },
+  "result": "At 3.3 V and 500 microohms per square, +0.794 microvolts nominal shift does not resolve the missed \u00b125 mV target. Each of four individual arm trials fits. Changing only the termination tolerance fails. At a separate 2.5 V excitation the original parts already fit. No recommendation to lower excitation.",
+  "scope": "Local deterministic dialogue, ordinary installed macOS schematic editor at 1024 \u00d7 680. Previously used, owned 521 layout and original markings. No external inference, editing, manufacturing or hardware measurement.",
+  "separate_worker_refusals": {
+    "inconsistent": "No DC estimate. The PCB and schematic package links, values, fields or pins differ. Review Update PCB from Schematic in KiCad before creating files.\n0 errors \u00b7 0 warnings \u00b7 0 exclusions \u00b7 4 ERC checks disabled in project",
+    "no-board": "No DC estimate. Open the schematic of a saved, routed PCB project to compare copper.\n0 errors \u00b7 0 warnings \u00b7 0 exclusions \u00b7 4 ERC checks disabled in project"
+  },
+  "source": "b38e583adda604eb57aa412c1dfeabe163fd2335",
+  "sources": {
+    "DifferentialPickup.kicad_pcb": "d003e96b24cc12e9236e3616e251a6af93390ab9536bb164a79c09709d2cdc2d",
+    "DifferentialPickup.kicad_pro": "30f8c47c297530692dac8cb47a83ec821d96772618f591d43e236e8da4e7b76e",
+    "DifferentialPickup.kicad_sch": "9af982046998f1c3763ef4baf7e5ce263f51fc5daed91b888ca4f11c9b702ad8"
+  },
+  "turns": [
+    {
+      "answer": "Nominal fits, tolerance range exceeds the limit.\nJ9.1 minus J9.2 \u00b7 nominal 0 mV\n-30.027298 to 30.027298 mV \u00b7 limit \u00b125 mV\n3.3 V DC from J3.1 to J3.2\nIdeal source, open probe and independent marked tolerances.\nTo compare, ask \u201cTry one resistor at 0.1%\u201d.\n0 errors \u00b7 0 warnings \u00b7 0 exclusions \u00b7 4 ERC checks disabled in project",
+      "board_check": null,
+      "effective": "Check sheet dc power from j3.1 to j3.2 read j9.1 minus j9.2 limit 25 millivolts at 3.3 v",
+      "live": "02e8ec71562596b18dc0ce67159a3047f0193da41e927db3191f2bbc1db738a0",
+      "prompt": "Check J9.1 minus J9.2 within 25 mV with 3.3 V from J3.1 to J3.2",
+      "report": "ff8399973014998a0191c2d03e48d93b797aa0e53c40f531bba63ec6c27d155e",
+      "wait": 3.582
+    },
+    {
+      "answer": "PCB estimate \u00b7 Nominal fits, tolerance range exceeds the limit.\nJ9.1 minus J9.2 \u00b7 nominal 0.00079397 mV\n-30.026275 to 30.027861 mV \u00b7 limit \u00b125 mV\nIdeal \u00b7 -30.027298 to 30.027298 mV\nNominal shift +0.794 \u00b5V at 500 \u00b5\u03a9/sq\n3.3 V DC from J3.1 to J3.2\nCentreline model only. Check actual copper and contacts.\nTo compare, ask \u201cTry one resistor at 0.1%\u201d.\n0 errors \u00b7 0 warnings \u00b7 0 exclusions \u00b7 4 ERC checks disabled in project\nSaved PCB \u00b7 2 checks disabled",
+      "board_check": "829390cc62062bd175b756c59a624d9dc646b0fb8ef1a9474f9116cac840b5f7",
+      "effective": "Check sheet dc power tracks 500 microohms/sq from j3.1 to j3.2 read j9.1 minus j9.2 limit 25 millivolts at 3.3 v",
+      "live": "02e8ec71562596b18dc0ce67159a3047f0193da41e927db3191f2bbc1db738a0",
+      "prompt": "Include the saved PCB at 500 microohms per square",
+      "report": "488dd888893e2b0927cf047f21d7c84e3d7e31baeb920924132e7389af356aed",
+      "wait": 6.232
+    },
+    {
+      "answer": "PCB estimate \u00b7 Nominal fits, tolerance range exceeds the limit.\nJ9.1 minus J9.2 \u00b7 nominal 0.00079397 mV\n-30.026275 to 30.027861 mV \u00b7 limit \u00b125 mV\n0.1% on any one fits the model \u00b7 R11, R12, R21, R22\nIdeal \u00b7 -30.027298 to 30.027298 mV\nNominal shift +0.794 \u00b5V at 500 \u00b5\u03a9/sq\n3.3 V DC from J3.1 to J3.2\nCentreline model only. Check actual copper and contacts.\n0 errors \u00b7 0 warnings \u00b7 0 exclusions \u00b7 4 ERC checks disabled in project\nSaved PCB \u00b7 2 checks disabled",
+      "board_check": "58af43e846886b72087d2ccc008a35ae9719c46e1fb3af5021c73a5df3a1ad32",
+      "effective": "Check sheet dc power tracks 500 microohms/sq from j3.1 to j3.2 read j9.1 minus j9.2 limit 25 millivolts try one resistor at 0.1% at 3.3 v",
+      "live": "02e8ec71562596b18dc0ce67159a3047f0193da41e927db3191f2bbc1db738a0",
+      "prompt": "Try one resistor at 0.1%",
+      "report": "cb86983b42a62dbf96b4944f96b0c892cbcc74437bb7c7a1751313dd914852b5",
+      "wait": 5.695
+    },
+    {
+      "answer": "PCB estimate \u00b7 Within the limit.\nJ9.1 minus J9.2 \u00b7 nominal 0.00060149 mV\n-22.747178 to 22.748379 mV \u00b7 limit \u00b125 mV\n0.1% on any one fits the model \u00b7 R11, R12, R21, R22, R35\nIdeal \u00b7 -22.747953 to 22.747953 mV\nNominal shift +0.6015 \u00b5V at 500 \u00b5\u03a9/sq\n2.5 V DC from J3.1 to J3.2\nCentreline model only. Check actual copper and contacts.\n0 errors \u00b7 0 warnings \u00b7 0 exclusions \u00b7 4 ERC checks disabled in project\nSaved PCB \u00b7 2 checks disabled",
+      "board_check": "a63a6a55386436d64343448e7b6c9e3fb8f0f7d57698ba753ec64790dc6a75ef",
+      "effective": "Check sheet dc power tracks 500 microohms/sq from j3.1 to j3.2 read j9.1 minus j9.2 limit 25 millivolts try one resistor at 0.1% at 2.5V",
+      "live": "02e8ec71562596b18dc0ce67159a3047f0193da41e927db3191f2bbc1db738a0",
+      "prompt": "What about 2.5 V?",
+      "report": "7a501a5a7e8b5ec30f3a3a6d4a95374b750e184e2553d79c42fb5440e9842a26",
+      "wait": 5.639
+    }
+  ]
+}

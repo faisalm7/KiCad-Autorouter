@@ -1,8 +1,10 @@
 # Current product plan
 
-**Current work** · Quantify how a measured trace layout changes the open-probe DC difference under an explicit sheet-resistance assumption. First distinguish a harmless collinear split from ambiguous copper. Require native pairing, strict topology, independent electrical readback and visible limits. Never substitute a nominal result for missing geometry.
+**Current work** · Follow a shown schematic pin into its matching PCB. Offer an editable pad comparison only for a fresh reading, never overwrite a draft or transfer approval. Check the actual pad in the open editor. Keep the modeled alternative distinct from the installed value.
 
-**Following** · Use the observed outcome to improve how engineering requirements survive across editors. Continue through the practical workflow under AGENTS.md.
+**Following** · Make the consequence of a revised requirement clear in the pane and identify the smallest useful corrective change. Continue through the practical workflow under AGENTS.md.
+
+**Completed** · [Saved copper comparison](evidence/native-copper-sense-001.json). Reviewed measured trace geometry against an ideal circuit using a user-supplied resistance. The original voltage requirement still fails in the model.
 
 **Completed** · [Loaded bridge layout](evidence/native-loaded-bridge-001.json) in the same conversation. Two fixed parts, three pad bounds, five movable parts and ten connections. Original electrical target still missed.
 

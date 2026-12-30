@@ -1,5 +1,7 @@
 # Requirements and release gates
 
+**Electrical effect of routing** · [Installed readback](evidence/native-copper-sense-001.json) with unchanged rules and all 51 original segments. Only explicit sheet resistance, single-face track trees, an open differential probe and marked independent tolerances. Missing and mismatched projects refused by worker controls. No prediction of precision across temperature or real PCB manufacture.
+
 **First-board handoff** · [Installed check](evidence/native-loaded-bridge-001.json) from the differential conversation. Seven stock parts and all fourteen pin assignments preserved on a previously used synthetic design. Original simple rectangular mechanical exercise, no new licensed coverage. No measured board accuracy, automatic substitution or assembly sign-off.
 
 **Retain calculation context** · [Verified in both the original drawing and actual native pane](evidence/native-differential-conversation-001.json). A new bound preserves the sense polarity, drive and trial. Pin navigation is read-only. No editing authority follows the answer. This deterministic command subset does not qualify general circuit reasoning or a model.
