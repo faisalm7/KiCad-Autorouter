@@ -1,5 +1,7 @@
 # Current state
 
+**Routed length or spacing** · [Installed PCB check](evidence/native-track-limits-001.json) measured both interrupt paths on an unchanged SparkFun BMI330 in the local pane. Independent plotted copper matched at 10.982 and 12.133 mm. A wrong endpoint pair was refused. Five inherited DRC errors, ten disabled checks and an unavailable library footprint still prevent any release claim. Three observed response waits totalled 4.421 s. No inference or edits.
+
 **Native route review** · [Installed focus](evidence/native-path-focus-001.json) shows the largest excess path in violet when an exact new path can be traced. The 12 highlighted legs between R8.2 and R9.1 measured 13.681 mm for 4 mm spacing. Apply, Undo, Redo, separate save and independent readback matched the previous checked project. Full orientation labels now fit. A verified local increment covers 239 selected files from 507–510, excluding installations and third-party designs. No full recovery claim.
 
 **Shorter checked route** · [Installed comparison](evidence/native-branch-rejoin-001.json). On the same placed RailStudy exercise, 14 gaps closed with 59 front tracks instead of 65. Nine paths became shorter and 22 stayed equal. Apply, native Undo, Redo, separate save and independent KiCad readback passed. Preview increased from 8.785 to 13.268 seconds. Earlier manufacturing files still represent the 65-segment revision.

@@ -1,5 +1,7 @@
 # Requirements and release gates
 
+**Inspect routed lengths** · [Verified](evidence/native-track-limits-001.json) for explicit upper limits on simple outer-layer paths, including the tested circular through-hole lands with an explicit retained outer ring. No editing eligibility change. Missing paths and mixed nets cannot receive a passing verdict. Straight-line spacing remains a distinct constraint. Via traversal, timing and electrical qualification remain open.
+
 **Follow an exact route on canvas** · [Installed](evidence/native-path-focus-001.json) at 1160 × 720 and 1024 × 680. Same proposal and checked delivery with the visual cue. The read-only accent requires a complete proposed path on the front. After narrowing, Zoom to All Objects may be needed to fit both board edges.
 
 **Shorten a new branch with the same effort limit** · [Installed evidence](evidence/native-branch-rejoin-001.json) covers the single-face, new-tree case with a shared terminal. Fixed placement, no new holes, unchanged rules, no longer terminal path, intact earlier outputs. One exposed case says nothing about population success or electrical performance.

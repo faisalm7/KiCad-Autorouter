@@ -1,5 +1,7 @@
 # Copperpath from design brief to delivery
 
+**Check a routed length** · In the PCB Editor ask “Is U1.4 within 12 mm of J4.1 along the tracks?” Use your own pad numbers and limit. Without “along the tracks”, the limit applies to straight-line spacing. **Show findings** explains what was measured. This local question changes no copper or rule. Copperpath needs a clear path on one outer face. [Two interrupt outputs checked against plotted copper](../evidence/native-track-limits-001.json).
+
 **Find the path being discussed** · In the front-layer Auto-route preview, compare the labelled pad spacing and track length. Violet marks a conspicuous detour when its entire path consists of new, unambiguous segments. Orange remains the normal front preview. The colour is a review cue. **Apply copper** covers the entire proposal. **Show findings** lists the affected nets, checks and other measured paths. [Installed example](../evidence/native-path-focus-001.json).
 
 **Review routing alternatives** · Auto-route can shorten a proposed branch by rejoining its original approach to a pad. It keeps the same search limits and checks every pad path on that tree before proposing the change. [See the measured result](../evidence/native-branch-rejoin-001.json). Check the remaining detours and electrical behavior before approving.

@@ -1,8 +1,10 @@
 # Current product plan
 
-**Current work** · Distinguish pad spacing limits from actual routed length limits in conversation. Verify a stated path limit, boundary and refusal on live geometry. Use a pinned, licensed unfamiliar sensor breakout with a predeclared read-only task. Keep calculations and all design authority local.
+**Current work** · Let a user tighten a single, explicit track limit in the conversation without repeating pad names. Recheck the same revision and exact endpoints. Resolve ambiguous follow-ups without guessing. Distinguish track lengths from pad spacing and avoid repeating the answer in findings. Verify the installed editor and recovery at laptop size.
 
 **Following** · Connect design review to the next checked step across editors. Carry explicit requirements with their units, scope, source and revision. Never convert an observation or earlier approval into permission to edit.
+
+**Completed** · [Drawn track limits](evidence/native-track-limits-001.json). The local conversation checked two paths, a tighter limit and a mismatched pair against unmodified licensed hardware. Independent front copper readback confirmed the measurements. Design and library errors remain open.
 
 **Completed** · [Native visual review](evidence/native-path-focus-001.json). The actual PCB shows the path discussed by the pane. The same checked layout survived Apply, Undo, Redo and separate save. The placement form now displays every allowed orientation. No new inference.
 

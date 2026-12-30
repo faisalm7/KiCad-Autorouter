@@ -1,0 +1,96 @@
+{
+  "actions": "One document launch, three question entries and three Send clicks, one Show findings, two view commands, no manual design corrections. Test window resized through Accessibility. Verification and close separate.",
+  "administration": "First local check used the editing reader instead of the existing large net reader. Then passed a redundant board input to the validator. Neither performed a design operation. The desktop helper encountered an early process identity race. Bound again to the same launch after exact process and project verification.",
+  "board": "SparkFun Qwiic IMU BMI330",
+  "checks": [
+    {
+      "entry_and_reply_s": 2.543,
+      "prompt": "Check placement: keep U1.4 within 15 mm of J4.1 and keep U1.9 within 15 mm of J4.2 along the tracks",
+      "receipt": "39f97142fb1ce6444d8df15a838e96e186f70d9cc92b1c29014103222915f518",
+      "send_to_observed_s": 1.513,
+      "visible": "Track lengths \u00b7 2 within limit U1.4 to J4.1 \u00b7 \u2248 10.982 mm of 15 mm U1.9 to J4.2 \u00b7 \u2248 12.133 mm of 15 mm"
+    },
+    {
+      "entry_and_reply_s": 2.078,
+      "prompt": "Is U1.4 within 12 mm of J4.1 by routed length?",
+      "receipt": "d47b4afeb21afba8629b9bb137ec8c9f4a59457dcd59b03d4dd0ba64c11574fc",
+      "send_to_observed_s": 1.519,
+      "visible": "Within limit \u00b7 U1.4 to J4.1 \u2248 10.982 mm along tracks \u00b7 maximum 12 mm Straight line \u00b7 10.680 mm"
+    },
+    {
+      "entry_and_reply_s": 1.994,
+      "prompt": "Is U1.4 within 15 mm of J4.2 along the tracks?",
+      "receipt": "6fc7295934b9f0361da14aa26c8bdc3f2a209b182f53b1fb62e9162e5920d800",
+      "send_to_observed_s": 1.389,
+      "visible": "U1.4 to J4.2 \u00b7 different nets. Choose two pads on one net."
+    }
+  ],
+  "comparison": "Previously unrecorded licensed development input, not a blind test. Frozen after reading endpoints. Original reader refused the two header measurements before correction.",
+  "edition": "361050185fafe6c1414ecc86504368881727d543dd3ae1355680e537b44453c6",
+  "files": {
+    "LICENSE.md": "60ff0c64f197db99b0f4fe6fbcd2de308117cdd791d99a86edfcaa5c10a82bc6",
+    "SparkFun_Qwiic_IMU_BMI330.kicad_pcb": "201a7c086a6b54401fe7d6ffe79b12d251741251ae555969ce53eb57f7fead99",
+    "SparkFun_Qwiic_IMU_BMI330.kicad_pro": "ffe6d88a1c96e5fbe0e70a595a588b2f5c61f60d426716152750616def2e9c28",
+    "SparkFun_Qwiic_IMU_BMI330.kicad_sch": "01b78ac79fd698c330d995199dbb5fe681769e391f84ce61e35515214688331f"
+  },
+  "friction": "Zoom to All Objects included remote notes. Zoom to Fit centred the board. Details repeated the single result and tightening the limit required entering both pad names again.",
+  "license": "Hardware CC BY-SA 4.0, SparkFun Electronics. No layout, source files or plots included.",
+  "limits": "Synthetic path limits in mm. Count drawn tracks between centres on a single face, including track inside lands. No via travel, zone shortcuts, propagation timing, impedance or physical performance inferred.",
+  "live_snapshot": "cb6cbf38ce72accdc8ba59594b713e9530d3eec932beb3e1101ccbbc00916a35",
+  "method": "Isolated unchanged project opened as a document in the installed application. Native PCB Editor at 1160 \u00d7 720. Deterministic local responses on the open PCB. No inference, CAD edits or human rating.",
+  "model_calls": 0,
+  "new_cost_usd": 0,
+  "observed_s": 48.229,
+  "observed_scope": "Open to last answer, including review pauses and the controller recovery. Reply waits include desktop observation overhead. Not human completion time.",
+  "schema": "copperpath.native-track-limits/1",
+  "source": "aa9ba0cc8e9db08aec7895b7a2873ac44c652fed",
+  "upstream": "7391c03678bb8c54af22a84d608ae1b57c57e6d0",
+  "verification": {
+    "disabled": [
+      "missing_courtyard",
+      "track_not_centered_on_via",
+      "tuning_profile_track_geometries",
+      "footprint_filters_mismatch",
+      "silk_overlap",
+      "silk_over_copper",
+      "pth_inside_courtyard",
+      "npth_inside_courtyard",
+      "footprint_type_mismatch",
+      "lib_footprint_issues"
+    ],
+    "disposition": "Read only. Release gate refused missing SparkFun-Aesthetic:Creative_Commons_License on G4. Stock DRC returned 5 with zone refill and schematic parity. No manufacturing or delivery clearance.",
+    "drc": "dc4c4471e5a503411424dc309e033ce88483b8d6fa3795fa0afd9a34ae885663",
+    "inherited": {
+      "schematic_parity": {},
+      "unconnected_items": {},
+      "violations": {
+        "error-courtyards_overlap": 4,
+        "error-starved_thermal": 1
+      }
+    },
+    "measures": [
+      {
+        "direct_mm": "10.68042251036914737654249084",
+        "endpoints": [
+          "U1.4",
+          "J4.1"
+        ],
+        "length_mm": "10.98237590053235938562523277",
+        "net": "INT1",
+        "track_segments": 5
+      },
+      {
+        "direct_mm": "11.18040361525468363983276181",
+        "endpoints": [
+          "U1.9",
+          "J4.2"
+        ],
+        "length_mm": "12.13348502756709927178318633",
+        "net": "INT2",
+        "track_segments": 7
+      }
+    ],
+    "method": "Independent KiCad 10.0.8 front Gerber X2. Matched attributed flashes and walked connected D01 strokes, Decimal square roots. Both header flashes use the 1.8796 mm circular aperture. Source and disposable inputs rechecked after exit.",
+    "x2": "137a7120b8ea7594d77ffaf70fea63e9f25899b2afd5e0159cb5311abde81c8a"
+  }
+}
