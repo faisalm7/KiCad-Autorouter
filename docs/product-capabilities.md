@@ -1,5 +1,7 @@
 # Copperpath from design brief to delivery
 
+**Follow a difference to the schematic** · Select a differing pad, choose **Compare pin**, then **Show on saved schematic**. Ask “What drives it?” on the separate sheet copy. The inspected pin carries over. The expected labels stay in the PCB pane. [Installed interaction](../evidence/native-contact-diagnosis-001.json).
+
 **Check a connector** · Try “Check J1 against 1=VDD, 2=/SIG, 3=GND” with your own pad numbers and exact net names. Select a difference to see its location. Edit request corrects a typo without touching the board. A match verifies PCB labels only. [Installed walkthrough](../evidence/native-live-connector-002.json).
 
 **Before routing** · Ask “What should I fix before routing?” Copperpath checks both the open PCB and the saved schematic when the board and stock libraries qualify. On supported power errors, compare the named connector contacts with the actual wiring plan before declaring a supply. “Which pads are open?” checks PCB endpoints only. [Installed contrast](../evidence/native-before-routing-001.json).

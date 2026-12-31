@@ -1,5 +1,7 @@
 # Current state
 
+[From connector to supply](evidence/native-contact-diagnosis-001.json) · The installed PCB pane kept both contrary labels visible. Compare pin found GND on both sides of J1.3. The schematic follow-up identified the same pin, both undriven inputs and four disabled checks. No project changes. The user’s expected list stays in the original conversation.
+
 [Live connector comparison](evidence/native-live-connector-002.json) · Two contrary labels, a missing pad and a corrected list took 13 controls after setup and 59.2 seconds including observation. TwinTaps retired the answer after an unsaved track change and again after Undo. Selecting the second mismatch left only the first one in the short answer. Both original boards are intact.
 
 [PCB and saved schematic together](evidence/native-before-routing-001.json) · The unchanged ampnics sensor now shows five gaps, one PCB warning and both undriven power inputs. A fresh pin check found passive J1 pins 1 and 3 and asked about external power. On TwinTaps the worker offered routing options and answered a narrower follow-up in the same pane. No file changes or model calls.

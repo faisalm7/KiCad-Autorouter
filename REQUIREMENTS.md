@@ -1,5 +1,7 @@
 # Requirements and release gates
 
+[Compare and follow a specific pin](evidence/native-contact-diagnosis-001.json) · A reciprocal pair requires exact, unique requested labels. Repeated grounds and partial evidence must not trigger the diagnosis. The exact saved symbol was checked before opening the separate sheet copy. No electrical or cable approval.
+
 [Pad labels on the open board](evidence/native-live-connector-002.json) · The installed macOS editor checked explicit references, exact labels, currentness and native selection on two existing tasks. No changes authorized by a match. Electrical and mechanical suitability remain separate checks.
 
 [Early electrical findings](evidence/native-before-routing-001.json) · Verify stock PCB refill, sheet ERC, physical contact identities and library evidence before a connector question. Withhold the shortcut on electrical blocks. This checks the live PCB and saved sheet. Hardware and a separate unsaved drawing remain unknown.

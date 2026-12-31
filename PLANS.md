@@ -1,8 +1,10 @@
 # Current product plan
 
-**Current work** · Keep all small connector differences in view as the user highlights each affected pad. Follow one discrepancy to the saved schematic through the installed editor.
+**Current work** · From the PCB conversation, find differences against the saved schematic without selecting a suspect pad first. Distinguish a relabelled net from a change in its terminal group.
 
-**Following** · Use the result to narrow the next electrical decision. Preserve the distinction between external requirements, assigned labels, actual copper and verified supply sources.
+**Following** · Verify the installed answer on a real project and a deliberate discrepancy. Use checked identities and local KiCad evidence, preserve approvals and follow the most useful next design decision.
+
+**Installed** · [Follow a connector discrepancy](evidence/native-contact-diagnosis-001.json) · See both contrary labels, select a pad and follow it to the saved schematic. The pin survives the editor handoff.
 
 **Installed** · [Check a connector](evidence/native-live-connector-002.json) · Compare a pin list directly against the open board. Navigate mismatches and correct the list in the same conversation.
 

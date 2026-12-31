@@ -1,0 +1,84 @@
+{
+  "app": "Installed Copperpath on macOS arm64 with KiCad 10.0.8. Existing ampnics DS18B20 development case from native-live-connector-002.",
+  "changed_workers": [
+    "experiments/native_editor_v1/assistant_job.py",
+    "experiments/native_editor_v1/signal_links.py"
+  ],
+  "cost_usd": 0,
+  "disabled_erc": [
+    "footprint_filter",
+    "four_way_junction",
+    "single_global_label",
+    "simulation_model_issue"
+  ],
+  "earlier": "bc42afdc406b645f3ffac353329e43e8f78f5736bd926accf000f798413777c1",
+  "edition": "2b4e78693dd3c38b0c372e73690ec5d7b490f763a235d985c660d68bc55cf388",
+  "effort": {
+    "controls_after_launch_and_zoom_to_answer": 8,
+    "extra": "Show findings to expand the evidence after timing.",
+    "manual_design_corrections": 0,
+    "steps": [
+      "enter request",
+      "Send",
+      "Select J1.1",
+      "Next pad",
+      "Compare pin",
+      "Show on saved schematic",
+      "enter follow-up",
+      "Send"
+    ]
+  },
+  "evidence": {
+    "compare": {
+      "inspected_erc_sha256": "35fdf1ff3487e69a26188ea52631ca5844f673690ddd77ca401b435a9c8676bb",
+      "inspected_netlist_sha256": "88d3dbb47c45bc222e300499905fe0b2386892c425d1cbadb71f07a5449183a1",
+      "request_sha256": "0a15cdb0f6ccc8f5eae3a41ee16b7fdeb76160831793871da5957dcffaf16a64",
+      "result": "d18ba9964846f4fe917f9e166903a4016300da21c317a323c8b28f47ab4a1022",
+      "snapshot_sha256": "0c0437f39711bb5a72b8aeb04a537b39b458e719f68d11bd8d40d68a2499bbb2"
+    },
+    "question": {
+      "inspected_erc_sha256": "c275640260491f1c43f9d77415d1018dff5203b10b89a7aeacc9e6156b49e005",
+      "inspected_netlist_sha256": "684f91f3b0081c11f0b639580a0693fadc438ee104293d00b68ba6e66a3d40d3",
+      "request_sha256": "8d629eccf61103ef93491f99439ac1853b36277ff2b6183fd3edf494d8b41925",
+      "result": "a3cc895ad9d8296f9efab2065101019f3f80a5ac5632d94c64ff8d9f94191096",
+      "snapshot_sha256": "46a83979f69649a06f4c8157d16dbcfae5b01eac4720171bc13f4b7d346aec4c"
+    }
+  },
+  "inference_calls": 0,
+  "limitations": [
+    "1140 \u00d7 720, exact-window automation. Elapsed includes interruptions reviewing the screen and configuring the helper. An untitled accessibility surface held the helper before the question. It resumed against the same verified child without repeating any request.",
+    "The PCB comparison keeps ERC behind Show findings. The sheet follow-up displays the counts but its text still refers to Details. The saved sheet receives the pin, not the requested list. Power source, physical wiring, routed connectivity and safety are unverified.",
+    "No changes to power flags, components, copper or design requirements. No new board coverage or human trial. Prior matching tests on the same board and Undo evidence on TwinTaps remain separate."
+  ],
+  "local": true,
+  "observed": {
+    "1": "VDD",
+    "2": "/SIG",
+    "3": "GND"
+  },
+  "outcomes": [
+    "The two selections kept both contrary labels visible. The second selected J1.3. Compare pin reported GND and passive on both sides, against VDD requested.",
+    "Show on saved schematic opened the linked pin on a separate protected copy. \u201cWhat drives it?\u201d checked J1.3 on the open drawing. Both KiCad netlists assign it to GND with C1.2 and U1.1. All ten pin assignments and types agreed across exports.",
+    "Show findings contained the pin map. Two inherited power errors, zero warnings, zero exclusions and four disabled ERC checks. PCB gaps were outside this inspection. Both windows closed with all four source file hashes unchanged."
+  ],
+  "source": "9f3c6545d7303e775b7e1ad2f43165200d42698a",
+  "task": "Compare J1 against 1:GND, 2:/SIG, 3:VDD",
+  "time_seconds": {
+    "compare": 6.621,
+    "comparison_to_open_click": 26.563,
+    "elapsed": 92.383,
+    "handoff": 6.631,
+    "launch_to_board": 9.211,
+    "launch_to_checked_pin": 23.778,
+    "launch_to_selection": 15.838,
+    "opening_to_question": 26.942,
+    "pads": 1.318,
+    "question": 6.778,
+    "worker_wait": 14.717
+  },
+  "unchanged_modules": {
+    "eeschema": "57cd4303c5260a9d5f515f45ac86711b256ff9972bf2409524e062529a1d1ebf",
+    "pcbnew": "afebe7387e60940ce152ce31ee6d31c2defceba3084bffa2dc5edc1919dad1d8"
+  },
+  "visible": "J1.1 and J1.3 have each other\u2019s requested labels. J1.1 \u00b7 requested GND \u00b7 PCB VDD J1.3 \u00b7 requested VDD \u00b7 PCB GND PCB only. Check routing, schematic, mating face and voltages separately. Select a pad, then use Compare pin to check the saved schematic."
+}
