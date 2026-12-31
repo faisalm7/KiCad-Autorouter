@@ -1,5 +1,7 @@
 # Requirements and release gates
 
+[Passive contacts and pinout](evidence/native-supply-contacts-001.json) · Pair labels against both captures and the sheet export. Repeated excluded artwork requires identity, full unchanged assembly and zero terminals. The explicit list is checked against the PCB only on this edition.
+
 [Drawn path](evidence/native-supply-chain-001.json) · Require exact endpoint evidence between the named contacts. A broken chain suppresses route length independently of spacing. No electrical qualification.
 
 [Stale selection](evidence/native-assembly-recovery-001.json) · An unverified fit field must not turn a held link into a confirmed subject. Keep unrelated findings and original evidence. Source checks passed.

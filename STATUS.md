@@ -1,5 +1,7 @@
 # Current state
 
+[Contact review](evidence/native-supply-contacts-001.json) · Signed ordinary app updated. The installed worker distinguished reversed and matching labels and identified two exact J1 pads. Visible highlights remain pending.
+
 [Supply trace and assembly recovery](evidence/native-supply-chain-001.json) · Installed worker measured 3.436 mm across seven segments with two transitions. A C3 description change held opening, selection and ordering links. Screen verification pending.
 
 [Changed assembly](evidence/native-assembly-recovery-001.json) · On retained inputs, source checks identify C3, withhold navigation and recover the original result when unchanged. Installation pending.

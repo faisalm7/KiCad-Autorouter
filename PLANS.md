@@ -1,8 +1,10 @@
 # Current product plan
 
-**Current work** · Follow a selected power pin to matching supply and return contacts across both editors. Offer a useful next action while keeping actual source direction unresolved.
+**Current work** · Check the user’s requested pin labels against the PCB and the saved schematic together. Explain which document disagrees without treating shared names as continuity.
 
-**Following** · Finish the prepared installed walkthrough on unlock. Batch the next verified change with its user-facing follow-up and continue the wider design workflow.
+**Following** · Complete the prepared installed board interaction on unlock, then carry a verified engineering decision through the relevant circuit or physical workflow.
+
+**Installed worker** · [Supply contacts and pinout](evidence/native-supply-contacts-001.json) · The installed worker followed the IMU supply to three passive pairs and checked ordering and both requested lists. No new model call.
 
 **Installed worker** · [Through-via supply traces](evidence/native-supply-chain-001.json) · The ordinary worker measured the IMU path and held the length after a via was removed. Display locked at verification.
 

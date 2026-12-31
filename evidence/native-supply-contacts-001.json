@@ -1,0 +1,66 @@
+{
+  "before": "Resolve repeated or missing PCB references before comparing pads.",
+  "check_s_including_export": 8.12,
+  "edition": "8d7b9b9d6576f10a36d169a051cf4a65bc748abdc7b449b46751021f1f08cbe8",
+  "export_s": 2.181,
+  "held": "Repeated drawing labels required full saved assembly and exact unchanged padless objects. 11 such drawings in four repeated groups. Duplicate component references, altered drawings, added terminals, lost proof and identity conflicts refused in controls.",
+  "inputs": "201a7c086a6b54401fe7d6ffe79b12d251741251ae555969ce53eb57f7fead99",
+  "installation_maxrss_bytes": 85721088,
+  "installation_s": 77.43,
+  "limits": "Numbered passive pairs share exported net labels. No source direction, continuity, polarity or ordering suitability implied. Explicit list comparison remains PCB-only on this edition. No claims of new board coverage, visible highlights or live model evaluation.",
+  "peak_rss_bytes": 185188352,
+  "prior": "5b211362f102dd77e879a21ec69a93a248625108361b2e22336ec8d5e95f7fe3",
+  "procedure": "U1.8 supply question, Check sourcing for J1, Check J1 against 1=3.3V, 2=GND, then 1=GND, 2=3.3V. The reversed list was a deliberate negative control. Both exact J1 target identities checked. The matching list gave no targets.",
+  "readback": {
+    "contact_peers": [
+      "C3.1",
+      "C4.1",
+      "J1.2",
+      "J2.2",
+      "J3.2",
+      "JP1.2",
+      "JP2.2",
+      "R1.2",
+      "R2.2"
+    ],
+    "input_preserved": true,
+    "installed_worker_only": true,
+    "requests": 0,
+    "results": {
+      "matching": {
+        "checked": "checked 0e43642fa2ab613d6b54403437b72e7060437e7045ba5b2b6fba172e2a35b485",
+        "reply": "All 2 requested pad labels match on J1.\nPCB only. Check routing, schematic, mating face and voltages separately.",
+        "wall_s": 1.178
+      },
+      "order": {
+        "checked": "checked 60c71d588dd32b09cba519edaf0c8d4ba83b28925cf5976ae0b1471cbd6c69a9",
+        "reply": "J1 \u00b7 Missing manufacturer and part number. Choose Show findings to review project links.",
+        "wall_s": 1.276
+      },
+      "pad8": {
+        "checked": "checked edcdb4721f0aec3d5afccdf8e2202faa241e1f3100c95c84c9af773d3854b492",
+        "reply": "U1 \u00b7 saved schematic at opening. From pad U1.8 \u00b7 tracing saved connections.\n3.3V \u00b7 GND\nCurrent PCB \u00b7 C3 pad centres to U1.8 and U1.7\nSupply 2.148 mm \u00b7 return 1.645 mm. Distances only.\nSupply tracks 3.436 mm \u00b7 2 via transitions. Vertical travel excluded.\nSupply / return contacts \u00b7 J1.2 / J1.1, J2.2 / J2.1, J3.2 / J3.1\nShow findings for pins and checks. Actual drive unverified.",
+        "wall_s": 1.441
+      },
+      "reversed": {
+        "checked": "checked 28e433d786c4e48dff5d07e8209a3d5903acbf675289a782c57e12ce1641a682",
+        "reply": "J1.1 and J1.2 have each other\u2019s requested labels.\nJ1.1 \u00b7 requested 3.3V \u00b7 PCB GND\nJ1.2 \u00b7 requested GND \u00b7 PCB 3.3V\nPCB only. Check routing, schematic, mating face and voltages separately.",
+        "wall_s": 1.184
+      }
+    }
+  },
+  "regression": "703 tests passed in 15.200 s. Included mismatched pin functions in both captures, reversed pairs, altered counterpart, no authority. The first new fixture omitted the PCB version. After adding it the uncorrected worker reproduced the repeated reference refusal.",
+  "source": "0ff0246c2b4f049492c31bfdfca26b67b9e5c4f7",
+  "stage": "Ordinary installed bundle with pinned KiCad export and isolated board capture. Screen locked, no visible interaction measurement.",
+  "task": "SparkFun Qwiic IMU BMI330. Previously studied. Power pin to other contacts, part record and two different requested lists. Source PCB untouched.",
+  "worker_changes": [
+    "experiments/native_editor_v1/assistant_job.py",
+    "experiments/native_editor_v1/signal_links.py"
+  ],
+  "worker_storage": {
+    "cloned_files": 54,
+    "cloned_logical_bytes": 2988683,
+    "written_bytes": 485199,
+    "written_files": 2
+  }
+}
