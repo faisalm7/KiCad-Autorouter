@@ -662,6 +662,34 @@ static void CheckPowerSymbolChoices()
         const auto selection = "sheet@" + Sha256Hex( nlohmann::json::array( { pins[1].symbolUuid } ).dump() );
         assert( SelectedPowerTrial( pins, selection ) == "R7" );
         assert( SelectedPowerTrial( pins, "" ).empty() && SelectedPowerTrial( pins, selection+"stale" ).empty() );
+        PCB_CAPTURE capture{ { "design@editor", "sheet", "diagram", "{}", SHEET_CHECK }, {}, { 0, 0 } };
+        capture.schematicInspectionOnly = true;
+        const auto original = PowerQuestionSource( capture );
+        capture.revision.selection = selection;
+        assert( PowerQuestionSource( capture ) == original );
+        for( auto* field : { &capture.revision.document, &capture.revision.saved, &capture.revision.live,
+                             &capture.revision.selection, &capture.sourceNotices } )
+        {
+            const auto before = *field;
+            *field = "changed" + before;
+            assert( PowerQuestionSource( capture ) != original );
+            *field = before;
+        }
+        for( int error = 0; error < 4; ++error )
+        {
+            auto invalid = capture;
+            if( error == 0 ) invalid.schematicInspectionOnly = false;
+            if( error == 1 ) invalid.refusal = "held";
+            if( error == 2 ) invalid.revision.selection = "@missing";
+            if( error == 3 ) invalid.revision.request = "Preview value";
+            bool held = false;
+            try { PowerQuestionSource( invalid ); }
+            catch( const std::runtime_error& ) { held = true; }
+            assert( held );
+        }
+        const std::string trial = "dc power from j12.1 to j12.2 limit 10.4 milliwatts each try one resistor at 1% at 3.1 v";
+        assert( IsSheetCheck( trial ) && SheetNetworkQuery( trial ) == trial && PowerTrialPercent( trial ) == "1%" );
+        assert( PowerTrialPercent( trial + " and approve" ).empty() );
         pins[0].number = "2";
         assert( SelectedPowerTrial( pins, selection ).empty() );
         pins[0] = pins[1];

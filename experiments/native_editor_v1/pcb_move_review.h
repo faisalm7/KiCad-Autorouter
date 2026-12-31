@@ -994,6 +994,20 @@ inline std::string SelectedPowerTrial( const std::vector<SCHEMATIC_PEER_PIN>& pi
     return chosen;
 }
 
+// Only the question can follow a change of selection. This identity is
+// deliberately unsuitable for preview or application, which require the
+// complete selection and a new checked result for the selected symbol.
+inline std::string PowerQuestionSource( const PCB_CAPTURE& sheet )
+{
+    const auto& src = sheet.revision;
+    const auto root = src.selection.substr( 0, src.selection.find( '@' ) );
+    if( !sheet.schematicInspectionOnly || !sheet.refusal.empty() || src.request != SHEET_CHECK
+        || root.empty() || src.document.empty() || src.live.empty() || src.saved.empty() )
+        throw std::runtime_error( "missing sheet for power check" );
+    return Sha256Hex( nlohmann::json::array( { src.document, root, Sha256Hex( src.live ),
+                                               src.saved, sheet.sourceNotices } ).dump() );
+}
+
 // Only a successful, explicit canvas location can change the subject.
 // Keep the original check and the actual KiCad selection independent.
 inline std::string CheckedTerminalQuestion( const std::string& reference, const std::string& number )
@@ -2581,6 +2595,7 @@ public:
 
     void DocumentEdited()
     {
+        ClearPowerQuestion();
         RetireZoneReading();
         if( m_localReadMessage.starts_with( DC_EXTRA_PREFIX ) ) m_localReadTurn = 0;
         RetireResistorReading();
@@ -2752,6 +2767,7 @@ public:
 
     void DocumentChanging()
     {
+        ClearPowerQuestion();
         RetireResistorReading();
         m_checkedIndicatorTurn = 0;
         m_refusalTurn = 0;
@@ -2775,6 +2791,7 @@ public:
 
     void RulesChanged()
     {
+        ClearPowerQuestion();
         m_openingCopy.reset();
         RetireResistorReading();
         m_checkedIndicatorTurn = 0;
@@ -3233,6 +3250,8 @@ private:
                 DecideValueReview( id, action == CONVERSATION_VIEW::APPLY_PCB_VALUE );
             else if( action == CONVERSATION_VIEW::PREVIEW_RANGE )
                 PreviewRange( id );
+            else if( action == CONVERSATION_VIEW::RECHECK_CHOICE )
+                RecheckChoice( id );
             else if( action == CONVERSATION_VIEW::TRACE_PIN )
                 TraceSheetPin( id );
             else if( ( action == CONVERSATION_VIEW::LOCATE_PIN || action == CONVERSATION_VIEW::CHOOSE_PIN )
@@ -5047,6 +5066,65 @@ private:
         Begin( {}, &*choice, recovery ? recovery->sheet : std::string() );
     }
 
+    struct POWER_QUESTION
+    {
+        CONVERSATION_VIEW::ID turn;
+        std::string text, source;
+        std::pair<std::filesystem::path, std::string> receipt;
+    };
+
+    void ClearPowerQuestion()
+    {
+        if( m_powerQuestion )
+        {
+            m_thread->RemoveAction( m_powerQuestion->turn, CONVERSATION_VIEW::RECHECK_CHOICE );
+            m_powerQuestion.reset();
+        }
+    }
+
+    void RecheckChoice( CONVERSATION_VIEW::ID id )
+    {
+        if( !m_powerQuestion || !id || m_powerQuestion->turn != id || id != m_turn
+            || m_pid || m_planVisible || !IsSchematic() || !m_enabled || !IsEnabled()
+            || !m_thread->IsLatest( id ) || !m_phase.empty() ) return;
+        if( !m_request->IsEmpty() )
+        {
+            ShowEntryNotice( wxS( "Send or clear your draft first. The comparison is still here." ) );
+            return;
+        }
+        const auto prior = *m_powerQuestion;
+        try
+        {
+            const auto& [job, hash] = prior.receipt;
+            const auto result = PinnedPadReceipt( job, hash, 2 * 1024 * 1024 );
+            VerifyPadReports( job / "native", result );
+            const auto locations = SheetPinLocations( result.at( "sheet_review" ) );
+            const auto fresh = m_capture( SHEET_CHECK );
+            if( !fresh || PowerQuestionSource( *fresh ) != prior.source
+                || PowerTrialPercent( prior.text ).empty() || SheetNetworkQuery( prior.text ) != prior.text
+                || !m_powerQuestion || m_powerQuestion->turn != id || id != m_turn
+                || !m_thread->HasAction( id, CONVERSATION_VIEW::RECHECK_CHOICE ) )
+                throw std::runtime_error( "comparison changed" );
+            if( !fresh->selectedSheetSymbol || SelectedPowerTrial( locations, fresh->revision.selection ).empty() )
+            {
+                ShowEntryNotice( wxS( "Click the body of one suggested resistor on the sheet, then check it again." ) );
+                return;
+            }
+            // Start an ordinary local inspection. Require the entire new
+            // selection at dispatch and readback, even after pin navigation.
+            const auto expected = AssistantIdentity( fresh->revision, "schematic.electrical.inspect", "" );
+            ClearPowerQuestion();
+            StartAssistant( true, expected, wxString::FromUTF8( prior.text ) );
+        }
+        catch( const std::exception& )
+        {
+            if( id != m_turn ) return;
+            ClearPowerQuestion();
+            RetireResistorReading();
+            ShowEntryNotice( wxS( "The sheet or report changed. Check the power again with both pins and your limit." ) );
+        }
+    }
+
     void PreviewRange( CONVERSATION_VIEW::ID id )
     {
         if( !id || id != m_electricalTurn || id != m_turn || !IsSchematic() || !m_circuitApply
@@ -5966,7 +6044,12 @@ private:
         m_shownSheetPin.reset();
         if( m_electricalTurn )
         {
-            m_thread->MarkEarlierReading( m_electricalTurn, wxS( "Earlier electrical check" ) );
+            if( m_powerQuestion && m_powerQuestion->turn == m_electricalTurn
+                && m_thread->IsLatest( m_electricalTurn ) )
+                m_thread->SetActions( m_electricalTurn, CONVERSATION_VIEW::RECHECK_CHOICE,
+                                      wxS( "Earlier limits · check your selection" ) );
+            else
+                m_thread->MarkEarlierReading( m_electricalTurn, wxS( "Earlier electrical check" ) );
             m_electricalTurn = 0;
             m_lastPart.clear();
             m_lastLoad.clear();
@@ -6142,6 +6225,7 @@ private:
                     || m_peerReceipts != receipts ) return;
                 m_shownSheetPin = pin;
                 const bool named = !ShownPinContext( review, offered, pin ).empty();
+                const bool choosing = m_powerQuestion && m_powerQuestion->turn == id;
                 wxString hint = !named
                         ? wxString( wxS( "Location only. Select a part for a new question." ) )
                         : wxS( "Ask “What drives it?” to check " ) + wxString::FromUTF8( pin.reference + "." + pin.number )
@@ -6150,11 +6234,15 @@ private:
                 if( named && m_request->GetValue().empty() && !PadComparisonDraft( "", pin.reference, pin.number ).empty()
                     && wxGetEnv( wxS( "COPPERPATH_NATIVE_PCB_HANDOFF" ), &handoff ) && handoff == wxS( "available" ) )
                     hint += wxS( "\nOpen PCB to draft a check of the matching pad. The design stays unchanged." );
+                if( choosing )
+                    hint = wxS( "Click the body of " ) + wxString::FromUTF8( pin.reference )
+                         + wxS( ", then choose Check selected part to use the same limits." );
                 m_thread->Reply( id, wxS( "Showing " ) + wxString::FromUTF8( pin.reference ) + wxS( " pin " )
                                 + wxString::FromUTF8( pin.number ), hint + wxS( "\n\nEarlier check · " )
                                 + wxString::FromUTF8( review.at( "summary" ).get<std::string>() ),
                                 wxString::FromUTF8( review.at( "details" ).get<std::string>() ),
-                                action | ( review.contains( "pin_choices" ) ? CONVERSATION_VIEW::TRACE_PIN : 0ULL ) );
+                                action | ( review.contains( "pin_choices" ) ? CONVERSATION_VIEW::TRACE_PIN : 0ULL )
+                                       | ( choosing ? CONVERSATION_VIEW::RECHECK_CHOICE : 0ULL ) );
             }
             catch( const std::exception& )
             {
@@ -7640,6 +7728,7 @@ private:
         Invalidate( wxS( "A new message replaced the earlier preview." ), false );
         const bool followResistor = !localRead && m_hasResistor && m_resistorReading
                                     && m_resistorReadTurn && m_resistorReadTurn == m_turn;
+        ClearPowerQuestion();
         if( !followResistor ) RetireResistorReading();
         else
         {
@@ -7657,6 +7746,8 @@ private:
         // Offer the full editable limits, without retaining any result or starting a job.
         if( localRead && prompt == "Check trial fit" && !revisedTrace.empty() )
             m_inspectionDraft.Remember( wxString::FromUTF8( revisedTrace ) );
+        if( sheetCheck && !expectedSelection.is_null() && !PowerTrialPercent( sheetTarget ).empty() )
+            m_inspectionDraft.Remember( wxString::FromUTF8( sheetTarget ) );
         m_expectedValue = std::move( valueReview );
         m_valueReviewTurn = m_expectedValue ? m_turn : 0;
         m_resistorFollowupTurn = followResistor ? m_turn : 0;
@@ -8098,21 +8189,30 @@ private:
             wxString rangeHint;
             if( power && show && m_circuitApply && !wxGetEnv( wxS( "COPPERPATH_NATIVE_PAD_PARENT" ), nullptr ) )
             {
-                const auto percent = PowerTrialPercent( m_sheetQuestion.substr( std::string( "Check sheet " ).size() ) );
+                const auto text = m_sheetQuestion.substr( std::string( "Check sheet " ).size() );
+                const auto percent = PowerTrialPercent( text );
                 if( !percent.empty() )
                 {
                     const auto context = nlohmann::json::parse( fresh.structuredRequest ).at( "context" );
                     const auto target = SelectedPowerTrial( m_peerLocations, fresh.revision.selection );
                     if( context.at( "saved_sha256" ).contains( context.at( "project" ).get<std::string>() + ".kicad_pcb" ) )
                         rangeHint = wxS( "\nComparison only. Review the linked PCB before changing a marking." );
-                    else if( fresh.selectedSheetSymbol && !target.empty() )
-                    {
-                        actions |= CONVERSATION_VIEW::PREVIEW_RANGE;
-                        rangeHint = wxS( "\nPreview " ) + wxString::FromUTF8( target + " at " + percent )
-                                    + wxS( " with the same resistance." );
-                    }
                     else
-                        rangeHint = wxS( "\nFor a preview, first select a listed resistor on the sheet, then repeat the power comparison." );
+                    {
+                        m_powerQuestion = POWER_QUESTION{ m_turn, text, PowerQuestionSource( fresh ),
+                                                          m_peerReceipts.front() };
+                        if( fresh.selectedSheetSymbol && !target.empty() )
+                        {
+                            actions |= CONVERSATION_VIEW::PREVIEW_RANGE;
+                            rangeHint = wxS( "\nPreview " ) + wxString::FromUTF8( target + " at " + percent )
+                                        + wxS( " with the same resistance." );
+                        }
+                        else
+                        {
+                            actions |= CONVERSATION_VIEW::RECHECK_CHOICE;
+                            rangeHint = wxS( "\nClick a suggested resistor on the sheet, then choose Check selected part. The same limits will be checked again." );
+                        }
+                    }
                 }
             }
             if( ( choosing || supply ) && show && review.contains( "trial_marking" ) && ValueTrialPins( m_peerLocations, supply )
@@ -9058,6 +9158,7 @@ private:
     std::chrono::steady_clock::time_point m_padHandoffDeadline{};
     CONVERSATION_VIEW::ID m_refusalTurn = 0;
     CONVERSATION_VIEW::ID m_resistorReadTurn = 0, m_electricalTurn = 0;
+    std::optional<POWER_QUESTION> m_powerQuestion;
     CONVERSATION_VIEW::ID m_resistorFollowupTurn = 0;
     struct RESISTOR_READING
     {

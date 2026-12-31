@@ -48,7 +48,8 @@ public:
                              SECOND_SAMPLE = ACTION_MASK{ 1 } << 48, TRY_TOLERANCES = ACTION_MASK{ 1 } << 49,
                              SELECT_TRIAL_PAD = ACTION_MASK{ 1 } << 50, PIN_LAYOUT = ACTION_MASK{ 1 } << 51, FIND_FIT = ACTION_MASK{ 1 } << 52,
                              DRAFT_ON_SHEET = ACTION_MASK{ 1 } << 53, CHECK_WIDTH_FIT = ACTION_MASK{ 1 } << 54,
-                             REVIEW_PULLUPS = ACTION_MASK{ 1 } << 55 };
+                             REVIEW_PULLUPS = ACTION_MASK{ 1 } << 55,
+                             RECHECK_CHOICE = ACTION_MASK{ 1 } << 56 };
     using HANDLER = std::function<void( ID, ACTION )>;
 
     CONVERSATION_VIEW( wxWindow* aParent, HANDLER aHandler ) :
@@ -551,11 +552,11 @@ private:
         int      m_width = -1;
     };
 
-    inline static constexpr std::array<ACTION, 56> ACTIONS{
-        CHECK_WIDTH_FIT, REVIEW_PULLUPS,
+    inline static constexpr std::array<ACTION, 57> ACTIONS{
+        CHECK_WIDTH_FIT, REVIEW_PULLUPS, RECHECK_CHOICE,
         APPLY, FIRST_SAMPLE, SECOND_SAMPLE, TRY_TOLERANCES, FIND_FIT, DRAFT_ON_SHEET, PREVIEW_RANGE, SAVE_ROUTE_COPY, ROUTE_BOTH, ROUTE_FRONT, ROUTE_BACK, RETRY_CIRCUIT, REVIEW_LIMITS, ROUTE_OPTIONS, PLACE_OPTIONS, REVIEW_LINKS, REVIEW_OUTPUTS, ADJUST_PULLUPS, REVISE, WORKING_COPY, DISCARD, SHOW_COPY, SAVE, VERIFY, CONSENT, REVEAL, READ_NET, RECHECK_INDICATOR, LOCATE_PIN, CHOOSE_PIN, CONTINUE_PCB, NEXT_LAYOUT, ROUTE_PLACED, SAVE_OUTPUTS, LOCATE_FINDING, SHOW_MODEL_PART, SELECT_FINDING_REFERENCE, SELECT_GAP_PAD, OPEN_GERBVIEW, COMPARE_PAD, OPEN_PAD_SHEET, PAD_PROPERTIES, OPEN_POWER_SYMBOL, CHECK_CURRENT_PCB, OPEN_PROJECT_SHEET, SHOW_PCB_VALUE, REVIEW_PCB_VALUE, APPLY_PCB_VALUE, CANCEL_PCB_VALUE, PREVIEW_MARKING, SELECT_POWER_PAD, TRACE_PIN, SELECT_TRIAL_PAD, PIN_LAYOUT };
     inline static constexpr std::array<const char*, ACTIONS.size()> LABELS{
-        "Check fit in KiCad", "Check pull-ups…",
+        "Check fit in KiCad", "Check pull-ups…", "Check selected part",
         "Apply move", "First frequency", "Second frequency", "Compare tolerances", "Find a fit", "Switch to sheet…", "Preview value", "Save routed copy…", "Show both", "Inspect front", "Inspect back", "Check circuit locally", "Review my limits…", "Auto-route…", "Auto-place…", "Review footprints", "Review outputs", "Adjust inputs…", "Edit request", "Save working copy…", "Discard", "Show in Finder", "Save project copy…",
         "Verify after Undo or Redo", "Review request…", "Show working folder", "Inspect selected net", "Preview circuit again",
         "Show on schematic", "Show a pin…", "Continue to PCB", "Next layout", "Preview remaining routes", "Save reviewed files…", "Show finding on board", "Show component", "Select reference text", "Select start pad on F.Cu", "View Gerbers and drills", "Compare with schematic", "Show on saved schematic", "Footprint Properties…", "Show power symbol…", "Check current PCB", "Open saved schematic", "Show value on board", "Review PCB value…", "Apply PCB value…", "Cancel value change", "Preview marking position", "Select supply pad", "Trace a pin…", "Locate part", "Pin layout" };
