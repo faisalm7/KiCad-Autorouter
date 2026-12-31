@@ -1,5 +1,7 @@
 # Requirements and release gates
 
+[Two-terminal power](evidence/native-load-bound-001.json) · Removed the extra contact requirement for power only. Checked each peak and nominal source balance independently. Preserved the four-contact result. Both original files unchanged. Four electrical checks and two PCB checks disabled. The output set has no electrical approval.
+
 [Power check handoff](evidence/native-pcb-requirement-001.json) · Installed with explicit Send and no automatic edit, plot or export. Verified the current board against the saved schematic, blocked a missing report and held zero volts locally. A separate calculation distinguished 0.30 and 0.25 mm tracks even where the displayed bounds rounded together. No thermal certification.
 
 [Routed power](evidence/native-routed-power-001.json) · Verified locally on a complete, single-face passive board. R14 peaks inside its marked range. The fitted comparison takes no part-change authority. A sub-microwatt modeled margin requires independent review. Open-board interaction and full draft recovery remain separate checks.

@@ -1,0 +1,234 @@
+{
+  "actions": {
+    "automation_errors": 3,
+    "design_corrections": 0,
+    "recorded_control_attempts": 27,
+    "sequence": "Opened saved sheet, asked about DC power, started PCB, entered placement brief, chose remaining rotations together, previewed and applied first layout, Undo then Redo. Auto-route, confirm scope, apply, Undo and Redo. Save separate project. Reviewed and saved local outputs. Reopened board, checked power, located R6, expanded findings, edited full question and sent 0.45 V.",
+    "text_entries": 4
+  },
+  "analysis": {
+    "0.4": {
+      "display_upper_mw": {
+        "R11": "32.343",
+        "R6": "70.48",
+        "R9": "39.66"
+      },
+      "elapsed": 11.11716604232788,
+      "independent": {
+        "limit_mw": 73,
+        "ma": "355.5895317250144727287884984983628548404797043572685715",
+        "parts": {
+          "R11": {
+            "mW": "32.34263294142581317913845356470676891320035985148780796",
+            "model_Rth": "1.207659823322317588332785633879907958329526732320892024",
+            "nominal_mW": "31.51855061806839599041968607932899858833876812119571222",
+            "ohms": "1.05"
+          },
+          "R6": {
+            "mW": "70.47906866255909723513215824158603214174688583279851027",
+            "model_Rth": "0.02520567374799214919206186080981212263603461872820718796",
+            "nominal_mW": "69.747792933649210443626705240954680940809944793263266",
+            "ohms": "2.178"
+          },
+          "R9": {
+            "mW": "39.65924606056943954545283392271680469609042567870748838",
+            "model_Rth": "0.9816598233223175883327856338799079583295267323208921240",
+            "nominal_mW": "37.82226074168207518850362329519479830600652174543485952",
+            "ohms": "1.176"
+          }
+        },
+        "passes": true,
+        "resistor_mw": "139.0886042933996816225500146154784778351552346598938377",
+        "supplied_mw": "142.2358126900057890915153993993451419361918817429074286",
+        "track_mw": "3.147208396606107468965384783866664101036647083012880764"
+      },
+      "receipt": "f44c74c856a1a097c4219b8e1fac1314572b52bae90ff33e357610e48784300a",
+      "snapshot": "4a84dece4fbe70170063a36aff402bfb7a91a7869d32d39113fe044e4cdda658",
+      "summary": "Track estimate \u00b7 R6 below 73 mW.\nPeak \u00b7 tracks \u2264 70.48 mW \u00b7 ideal \u2264 73.462 mW.\nThe decision changes with track resistance. Verify the assumptions before relying on it.\n0.4 V from J5.1 to J5.2 \u00b7 500 \u00b5\u03a9/sq.\nOther contacts open. Check actual copper and thermal ratings.\n0 errors \u00b7 0 warnings \u00b7 0 exclusions \u00b7 4 ERC checks disabled in project\nOpen PCB \u00b7 2 checks disabled"
+    },
+    "0.45": {
+      "display_upper_mw": {
+        "R11": "40.934",
+        "R6": "89.201",
+        "R9": "50.194"
+      },
+      "elapsed": 9.146198987960815,
+      "independent": {
+        "limit_mw": 73,
+        "ma": "400.0382231906412818198870608106582116955396674019266287",
+        "parts": {
+          "R11": {
+            "mW": "40.93364481649204480484710529283200440576920543703925694",
+            "model_Rth": "1.207659823322317588332785633879907958329526732320892024",
+            "nominal_mW": "39.89066562599281367537491519415076383836625340338832331",
+            "ohms": "1.05"
+          },
+          "R6": {
+            "mW": "89.20007127605135743821413777450732192939840238213561446",
+            "model_Rth": "0.02520567374799214919206186080981212263603461872820718796",
+            "nominal_mW": "88.27455043164978196771504882058326806571258637897382109",
+            "ohms": "2.178"
+          },
+          "R9": {
+            "mW": "50.19373329540819692471374293343845594348944499961416507",
+            "model_Rth": "0.9816598233223175883327856338799079583295267323208921240",
+            "nominal_mW": "47.86879875119137641044989823298091660603950408406599416",
+            "ohms": "1.176"
+          }
+        },
+        "passes": false,
+        "resistor_mw": "176.0340148088339720535398622477149485101183438664281385",
+        "supplied_mw": "180.0172004357885768189491773647961952629928503308669829",
+        "track_mw": "3.983185626954604765409315117081246752874506464438177002"
+      },
+      "receipt": "efbad6ca7d92d849d9a6c266388b4bc62814b22e9d6dde87f011ecb368fc4521",
+      "snapshot": "4a84dece4fbe70170063a36aff402bfb7a91a7869d32d39113fe044e4cdda658",
+      "summary": "Track estimate \u00b7 R6 over 73 mW.\nPeak \u00b7 tracks \u2264 89.201 mW \u00b7 ideal \u2264 92.976 mW.\n0.45 V from J5.1 to J5.2 \u00b7 500 \u00b5\u03a9/sq.\nOther contacts open. Check actual copper and thermal ratings.\n0 errors \u00b7 0 warnings \u00b7 0 exclusions \u00b7 4 ERC checks disabled in project\nOpen PCB \u00b7 2 checks disabled"
+    }
+  },
+  "delivered": {
+    "alternatives": 3,
+    "checks": {
+      "native/source/drc.json": "e8f576aa04a3e2d72c8c8e388d58c709d771855a8d3f1579d9c3d21d2783ef1f",
+      "schematic/source-erc.json": "bf4e5b873abef601ae798d73f149824f89e5b1224181d18b3bd43ee785e715a5",
+      "schematic/source-netlist.net": "34b087d7fddc96d15966c152a8bace4dcac744e0bb3db35241c518a15aeda8ac"
+    },
+    "final_opens": 0,
+    "first_opens": 5,
+    "layout_index": 0,
+    "lengths_mm": {
+      "/MID": 3.0,
+      "/RETURN": 10.361170093578838,
+      "/SOURCE": 8.298007755419576
+    },
+    "new_front_segments": 14,
+    "output_files": 18,
+    "output_receipt": "03fe6110188761dc1690c50266a11a40f931f9d67036628b05d9dcca75b5b7e1",
+    "pads": {
+      "J5.1": "/SOURCE",
+      "J5.2": "/RETURN",
+      "R11.1": "/MID",
+      "R11.2": "/RETURN",
+      "R6.1": "/SOURCE",
+      "R6.2": "/RETURN",
+      "R9.1": "/SOURCE",
+      "R9.2": "/MID"
+    },
+    "placement": "6787c787cead95228ae9745bbbd3ef1750199df08b32798debcf711bbd903548",
+    "review": "9 Gerber layers \u00b7 2 drill hits \u00b7 4 BOM parts. 0 PCB findings, 2 PCB checks disabled. Schematic: 0 errors \u00b7 0 warnings \u00b7 0 exclusions \u00b7 4 ERC checks disabled in project.\nSMD positions \u00b7 3 top, 0 bottom. Check rotation before assembly. 1 footprint omitted. See Details.\nCheck sourcing for 4 BOM parts before ordering.",
+    "routing": "b1c424810d531eb8aed56122d68ff096ad24df19928984927492a51050c04adf",
+    "vias": 0,
+    "width_mm": 0.3
+  },
+  "edition": "b34f3db8b329b41090186a44bed67b0387aa8d0781ac70ec704c28b718221cff",
+  "elapsed_s": {
+    "entry_through_revision": 362.626,
+    "entry_to_local_outputs": 291.354,
+    "includes": "Resource pause, automation scripting, confirmation and readbacks. Not human timings."
+  },
+  "engineering_wait_s": {
+    "board": 11.117,
+    "brief": 3.455,
+    "folder_and_save": 2.817,
+    "handoff": 10.03,
+    "ideal": 5.072,
+    "outputs": 13.025,
+    "placement": 18.06,
+    "revised": 9.146,
+    "routing": 13.453,
+    "saved_check": 9.448
+  },
+  "files": {
+    "SplitLoad.kicad_pcb": "903e59d7bd440cc22b38088f870d04d103547f61aca4408a0d7d9c2552cee2d7",
+    "SplitLoad.kicad_pro": "d8db301c23ba3f9c973545e5a0966f21afdc3692ff489dcf592448184bd3132c",
+    "SplitLoad.kicad_sch": "ac6c77e108fe91e15afd15c22f90bbda527a63666a89f56499fd94509dd9fad9"
+  },
+  "inputs": {
+    "board_mm": [
+      32,
+      22
+    ],
+    "clearance_mm": 0.5,
+    "drive": [
+      "J5.1",
+      "J5.2"
+    ],
+    "fixed_j5_pad1_mm": [
+      23,
+      30
+    ],
+    "limit_mw": 73,
+    "parts": {
+      "J5": "DC LOAD",
+      "R11": "1R0 5%",
+      "R6": "2R2 1%",
+      "R9": "1R2 2%"
+    },
+    "region_mm": [
+      27,
+      23,
+      49,
+      39
+    ],
+    "sheet_uohms_per_square": 500
+  },
+  "installation": {
+    "after": {
+      "available_memory_bytes": 4264247296,
+      "load": 4.5546875,
+      "load_limit": 8,
+      "memory_pressure": "1",
+      "passed": true,
+      "space": {
+        "available_bytes": 7536984064,
+        "guarantee": "forecast, not filesystem reservation",
+        "operation": "In-editor KiCad review",
+        "peak_temporary_bytes": 1073741824,
+        "required_free_bytes": 4294967296,
+        "reserve_bytes": 3221225472
+      }
+    },
+    "before": {
+      "available_memory_bytes": 4682317824,
+      "load": 4.5771484375,
+      "load_limit": 8,
+      "memory_pressure": "1",
+      "passed": true,
+      "space": {
+        "available_bytes": 7557668864,
+        "guarantee": "forecast, not filesystem reservation",
+        "operation": "In-editor KiCad review",
+        "peak_temporary_bytes": 1073741824,
+        "required_free_bytes": 4294967296,
+        "reserve_bytes": 3221225472
+      }
+    },
+    "compiled_modules": 0,
+    "preserved": {
+      "eeschema": "e4ed1c877362c7139349e44206b6f2948f3abe756b9413d5d81a5f60e50893f6",
+      "pcbnew": "221b33ad1f49d198c9f8d54ebc69ba6b5161503c70dc876cb307d0b3e6ce33f0"
+    },
+    "seconds": 81.56916904449463,
+    "storage": {
+      "cloned_files": 54,
+      "cloned_logical_bytes": 3125455,
+      "written_bytes": 240641,
+      "written_files": 2
+    }
+  },
+  "limits": [
+    "Snapshot byte check differed. KiCad normalized decimal, pin order, field defaults, generator and one merged collinear wire at MID. The same symbols and all pin-net identities verified. No source write.",
+    "Helper initially expected different form order and extra blank coordinate. Dialog opens returned Accessibility errors. Used the already open dialogs. No task reset.",
+    "One face, straight tracks, three nearby bends. Track lengths and constant sheet resistance exclude metal variation, pad and corner effects, contacts and heating. No rating or safety claim. Voltage and gain probes keep separate requirements.",
+    "A checked fabrication set does not clear a power concern. Validate sourcing, actual copper, rotations, the silkscreen and fabrication text separately. Four electrical and two PCB checks disabled.",
+    "Reopening and revising the complete request took extra steps. No automatic propagation of a question to fabrication files."
+  ],
+  "model_cost_usd": 0,
+  "reference": "Independent 55-digit nodal solve using actual track endpoints, a separate open-circuit and test-current solve per branch and interval maxima including interior optima. All six displayed upward bounds and both nominal power balances matched.",
+  "resource_holds": [
+    "Review brief and inherited schematic"
+  ],
+  "scope": "Owned synthetic SplitLoad exercise. Prepared saved sheet using stock symbols. Native conversations and buttons operated by exact-window automation. Local calculations. No hosted calls or human PCB assessment.",
+  "source": "519c047fd0f47a774c7f3c0b9c9afd7ff0f07ffe",
+  "task": "4c58a3931f82d4332b1e5bc05ca377740d86f0c1ddf9982d26b7b17977beae18"
+}

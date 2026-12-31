@@ -1,5 +1,7 @@
 # Copperpath from design brief to delivery
 
+**Check a two-terminal load** · Use both supply pin names, voltage, per-resistor limit and sheet resistance. **Show findings** separates nominal current and copper loss from each resistor’s worst case. The [installed example](../evidence/native-load-bound-001.json) shows why a lower modelled peak depends on actual trace resistance. Confirm material, heating and ratings separately.
+
 **Inspect the open PCB** · After a supported saved-board power check, choose **Open PCB**, review the editable question and select **Send**. You can also type “DC power between J2.1 and J2.2 at 6.3 V, below 10.124 mW each, 510 microohms/sq” with your own terminals and assumptions. Select **Show findings** for the measured widths or show the limiting part on the board. The [installed walkthrough](evidence/native-pcb-requirement-001.json) used the saved schematic and included unsaved board changes. A new check is required after editing or Undo.
 
 **Check resistor power on the saved board** · After setting a per-resistor limit, ask “Compare the saved PCB at 500 microohms per square” using your own sheet resistance. Revise the limit or voltage. The [installed exercise](../evidence/native-routed-power-001.json) uses a two-pin supply and two unloaded contacts. Its result excludes unsaved PCB changes and thermal effects.

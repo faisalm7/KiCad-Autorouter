@@ -1,5 +1,7 @@
 # Current state
 
+[SplitLoad](evidence/native-load-bound-001.json) · Installed with unchanged editor binaries. Eight pin assignments, three nets, 14 front segments, no opens. Both native transactions passed Undo and Redo. The ideal 0.4 V calculation puts R6 above the 73 mW exercise limit. With the declared tracks, its peak drops to at most 70.48 mW. At 0.45 V the routed peak reaches up to 89.201 mW. Separate circuit calculations agree. Physical ratings remain unknown.
+
 [Check the open PCB](evidence/native-pcb-requirement-001.json) · At 1136–1140 × 720, Stop and Edit request restored the supply pins, limit, voltage and sheet resistance. The PCB waited for Send before running fresh checks. One changed track appeared in findings. Native Undo invalidated the result and restored the exact board capture. The saved schematic and PCB survived unchanged. A held report stopped navigation. Two additional open contacts are still required by the solver.
 
 [Power on saved copper](evidence/native-routed-power-001.json) · The installed schematic editor reached a first comparison in 39.97 seconds from opening the exercise. Changing the voltage raised the estimated peak to 11.451 mW. The pane found R37, rejected a hypothetical substitution and stopped on a changed selection. After Stop, Edit request restored only the last fragment. No physical performance claim.

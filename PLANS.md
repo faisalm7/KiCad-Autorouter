@@ -1,8 +1,10 @@
 # Current product plan
 
-**Current work** · Remove the unnecessary pair of test contacts from resistor power checks. Take the declared two-terminal SplitLoad design through placement, routing, an open-board comparison and independent verification. Reuse the unchanged editor binaries.
+**Current work** · Let the PCB assistant compare a revised voltage or limit with the last verified operating point. Keep the other inputs, recheck the current design and show the two conditions together. Block stale proof and avoid granting any design or export approval.
 
-**Following** · Show what changed between checked operating conditions without confusing historical estimates with the live design. Keep moving through the native brief-to-delivery roadmap after each checkpoint.
+**Following** · Carry verified design requirements closer to delivery so the user sees which assumptions are still open. Continue the native brief-to-delivery roadmap across checkpoints.
+
+**Installed** · [Two-terminal loads](evidence/native-load-bound-001.json) · SplitLoad went from a prepared sheet through placement and all five connections to a saved board and 18 local output files. Verified two operating points separately.
 
 **Installed** · [Power across editors](evidence/native-pcb-requirement-001.json) · Open PCB offered an editable power question. The fresh answer located R37 and reflected an unsaved width change. Native Undo and recheck restored the initial geometry.
 
