@@ -1,5 +1,7 @@
 # Requirements and release gates
 
+**Check a proposed widening against the board** · [Installed evidence](evidence/native-loop-fit-001.json). Check the original and paired trial in KiCad under matching rules and refuse a shorted alternative before displaying its predicted benefit. Retain disabled checks. No edit authority.
+
 **Connect voltage estimates to the saved schematic** · [Installed test](evidence/native-sense-loss-001.json). Require actual pin roles, links, nominal values, tolerances, physical taps and matching KiCad checks before reporting the coupled estimate. A width-only calculation does not establish clearance or operating performance.
 
 **Keep a blocked calculation actionable** · [Verified in the native editor](evidence/native-plane-handoff-001.json). Only offer both contacts when their physical identities agree with the submitted question and the current board. Recheck before selecting. Keep the unanswered calculation explicit.

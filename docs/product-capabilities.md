@@ -1,5 +1,7 @@
 # Copperpath from design brief to delivery
 
+**Will both paths fit?** · On a supported feed and return, ask “What about 0.415 mm?” after specifying a load and limit. Copperpath checks a temporary copy with both paths widened wherever narrower. [Installed walkthrough](../evidence/native-loop-fit-001.json). **Show both paths** marks the existing tracks. Only the combined change is checked for fit. Individual estimates remain hypothetical. Use **Show findings** for the original checks and the trial. The board stays unchanged.
+
 **Where does the regulator sense the load?** · For a supported TLV62569DBV divider, select the output side of the coil and ask for the extra DC drop with four explicit pads, current and sheet resistance. [See a complete example](../evidence/native-sense-loss-001.json). Compare track loss to the signed change if the feedback pin holds steady. A negative change means the load sees less voltage. **Show findings** explains how the return tap and both resistor tolerances affect the estimate. Ask “Compare 0.33 mm” after supplying a limit. The numbers assume an ideal DC response.
 
 **Follow a return across a pour** · When an extra drop request on an isolated board meets a plane, choose **Select** for the first pad and **Next pad** for the other. [See the locations KiCad selected](../evidence/native-plane-handoff-001.json). **Show findings** lists competing nearby vias. A new message clears the shortcuts. Use the original project to refill and check connectivity.

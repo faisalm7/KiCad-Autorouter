@@ -1,0 +1,119 @@
+{
+  "accounting": "10 automated actions through highlighting in one continuous run, including one requested recovery. No manual board corrections. Time includes automation and viewing delays. CLI timings and peak sampled group RSS describe subprocesses only. No model request or human rating.",
+  "charge_usd": 0,
+  "constraints": "Widen only narrower whole segments on two complete paths. Each trial changed 14 of 59 tracks. Independent path reconstruction, comparison by track ID and reversal of only those widths reproduced the complete starting board. Colours on the canvas show the original paths. Only the combined trial had a layout check. Track loss and ideal feedback are two incremental DC estimates. No clearance claim for individual options. No physical testing or assurance of regulation.",
+  "demonstration": {
+    "edition": "3a82c0f3be65974b8af92bcc58ae64fad8c8dcd96b9c6932705405844cfcad20",
+    "first_s": 19.697,
+    "shots": [
+      {
+        "canonical": "Estimate extra DC drop from L3.2 to J2.1 and back from J2.2 to U7.2 at 0.2 A and 0.5 mOhm/sq, limit 15 mV, compare 1.2 mm",
+        "cli_cpu_s": 15.501,
+        "cli_wall_s": 6.706,
+        "max_sampled_rss_bytes": 1632141312,
+        "observation": {
+          "board": [
+            "3c7047448bc2b264a967d0bf4b7f831b3496096be0c17c88382ab5a49d579699",
+            "2aae77828b93ef6ef388fadd9726cefb07e97c2f24739fc656cd5f0182beeef0"
+          ],
+          "changed": 14,
+          "reports": [
+            {
+              "ignored": [
+                "track_not_centered_on_via",
+                "tuning_profile_track_geometries"
+              ],
+              "issues": {},
+              "sha": "3ba24e06fc9f6ac8bb8defe1f8da473d182c3413a25fea9c96c38bdaf6cd3167"
+            },
+            {
+              "ignored": [
+                "track_not_centered_on_via",
+                "tuning_profile_track_geometries"
+              ],
+              "issues": {
+                "clearance": 11,
+                "shorting_items": 5,
+                "solder_mask_bridge": 1
+              },
+              "sha": "2e320ef4d47bebc02331d3115e435f99f635c496f4c3a714420898ab3e64012e"
+            }
+          ],
+          "um": 1200,
+          "unchanged": 45
+        },
+        "response": "1.2 mm blocked on the paired trial. 17 findings \u00b7 5 shorts, 11 clearance, 1 mask bridge. Check R9 pad 1 and track Net-(U7-FB). Try a smaller width or review the route. Board unchanged. F.Cu \u00b7 4 pad centres from L3.2. See individual sections in Details.",
+        "typed": "What is the extra DC drop from L3.2 to J2.1, return J2.2 to U7.2 at 0.2 A and 0.5 mOhm/sq, limit 15 mV, compare 1.2 mm?",
+        "wait": 9.827
+      },
+      {
+        "canonical": "Estimate extra DC drop from L3.2 to J2.1 and back from J2.2 to U7.2 at 0.2 A and 0.5 mOhm/sq, limit 15 mV, compare 0.415 mm",
+        "cli_cpu_s": 15.316,
+        "cli_wall_s": 5.378,
+        "max_sampled_rss_bytes": 1624408064,
+        "observation": {
+          "board": [
+            "3c7047448bc2b264a967d0bf4b7f831b3496096be0c17c88382ab5a49d579699",
+            "d55ce58570eff35e9b62526308dc889b2ad23dd58c3efe71b4220b1fc994f660"
+          ],
+          "changed": 14,
+          "reports": [
+            {
+              "ignored": [
+                "track_not_centered_on_via",
+                "tuning_profile_track_geometries"
+              ],
+              "issues": {},
+              "sha": "e2159f8a9b994060af6d1ca0ad2b9421a66aa70d5f62a108ecb47d0daced2b45"
+            },
+            {
+              "ignored": [
+                "track_not_centered_on_via",
+                "tuning_profile_track_geometries"
+              ],
+              "issues": {},
+              "sha": "319acfdfae8d5079cf47be3a6515a844c790c8d18219c74847d4cb595f9f0b54"
+            }
+          ],
+          "um": 415,
+          "unchanged": 45
+        },
+        "response": "0.415 mm where narrower \u00b7 limit 15 mV Track loss / load change with ideal feedback Feed only \u00b7 14.1125 mV / -18.668 mV Return only \u00b7 13.0127 mV / -16.306 mV Both \u00b7 11.3812 mV / -14.674 mV Both \u00b7 no DRC or parity findings. 2 PCB checks disabled. F.Cu \u00b7 4 pad centres from L3.2. See individual sections in Details.",
+        "typed": "What about 0.415 mm?",
+        "wait": 8.276
+      }
+    ],
+    "snapshot": "f8affebe080dac970abc94677241c3666e33647da0c2eea918f9140ea9634092",
+    "source": {
+      "RailStudy.kicad_pcb": "19a3dd8485f56b273d7d44aecb19f7151d5cf23f110f9f8eadfb9232ba157234",
+      "RailStudy.kicad_pro": "e48ef920854675ffdd57f5c361272921f0ec7111458c1f8b55b2e7aeb58fbcc6",
+      "RailStudy.kicad_sch": "95947c8a8cb51f2b80256eec8f0d0f7a0e583f8e1d359d1637943805d50248b4"
+    },
+    "through_canvas_s": 32.251,
+    "through_revision_s": 30.342
+  },
+  "development": "Owned RailStudy in ordinary Copperpath PCB Editor at 1136 by 720. Read-only original. Same exercised design. Installed local requests. KiCad 10.0.8 checked the sources and separate trials with the project rules. No edit command or approval.",
+  "findings": "The first development refusal still displayed hypothetical electrical numbers for a shorted layout. Fixed before installation. Installed refusal withheld them and identified the conflicting items. Two disabled DRC and four ignored ERC checks remain.",
+  "source": "d233a52764a26e82d6e691f3dce023c04a10049f",
+  "source_preserved": true,
+  "steps": [
+    "Open",
+    "Zoom to All Objects",
+    "Type Find pad L3.2",
+    "Send",
+    "Type oversized request",
+    "Send",
+    "Show findings",
+    "Type revised width",
+    "Send",
+    "Show both paths"
+  ],
+  "unchanged_editor_modules": {
+    "eeschema": "39e38a6bf7756e5c531c990876d07db7a2f34874b42c3edede0cfc2f201cbac8",
+    "pcbnew": "403d488781c9dd75580bc5730510f5f7d41e1c8fd869b046dee7c3b5020ab1a8"
+  },
+  "workers_changed": [
+    "experiments/native_editor_v1/assistant_job.py",
+    "experiments/native_editor_v1/pcb_route_worker.py"
+  ]
+}

@@ -1,8 +1,10 @@
 # Current product plan
 
-**Current work** · Check the physical fit of a paired width comparison in a detached copy with the actual KiCad rules. Preserve existing routes, locked objects, unrelated edits and disabled-check reporting. No edit authority.
+**Current work** · Given a drop limit, screen a bounded choice of paired widths against track loss and all applicable feedback corners. Test one choice in KiCad. Keep explicit widths authoritative, withhold invalid recommendations and leave the design unchanged.
 
-**Following** · Turn blocked comparisons into a clear next engineering decision. Reduce repeated analysis when the evidence remains independently verifiable.
+**Following** · Move from reviewing a width to a safe design decision. Extend the ordinary engineering workflow beyond the exercised regulator and keep recovery and independent readback part of delivery.
+
+**Installed** · [Check paired changes on the actual layout](evidence/native-loop-fit-001.json). Recovered from five trial shorts with a shorter follow-up question. Only the two analysis workers changed.
 
 **Installed** · [Regulator sensing and routed return](evidence/native-sense-loss-001.json). The normal pane compares the fixed-source estimate and ideal feedback response, including six hypothetical width options. A new pad invalidated the old question. Cancellation and recovery passed.
 
