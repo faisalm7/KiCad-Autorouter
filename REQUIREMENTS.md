@@ -1,5 +1,7 @@
 # Requirements and release gates
 
+[Pin census with excluded drawings](evidence/native-saved-pin-coverage-001.json) · The matched root, default assembly and exact drawing checks apply before extending the read. Changed graphics, mixed assignments and explicit no-connects retain distinct findings. This grants no edit or validation authority.
+
 [Linker evidence](evidence/native-compact-link-proof-001.json) · New build ownership, lossless readback, member identity and held-case checks passed with small inputs. Verify on the next complete editor build.
 
 [Named BOM questions](evidence/native-snapshot-questions-001.json) · The source uses the saved project and no selection authority. Named replies retain assembly and pin warnings. Pending full editor relink and installed verification.

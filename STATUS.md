@@ -1,5 +1,7 @@
 # Current state
 
+[Saved PCB with repeated graphics](evidence/native-saved-pin-coverage-001.json) · Source replay with a fresh native export counted 37 excluded drawings and 60 matching pin labels. The first review points to U1.5 and U1.8. Drive and physical continuity are unverified. Both opening and ordering replies await installed checks.
+
 [Development storage](evidence/native-compact-link-proof-001.json) · New compact development builds can preserve the PCB linker proof losslessly and recheck Undo and footprint attribution without a second expanded file. The original build and storage forecast are unchanged.
 
 [Saved ordering questions](evidence/native-snapshot-questions-001.json) · The corrected local worker answered the two previously held prompts on the frozen IMU capture. A schematic-only component was identified, an excluded part yielded no match and a changed native proof was refused. The C++ controls passed. The editor rebuild remains held for space.

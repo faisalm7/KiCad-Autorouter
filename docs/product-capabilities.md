@@ -1,5 +1,7 @@
 # Copperpath from design brief to delivery
 
+[Saved board and schematic](../evidence/native-saved-pin-coverage-001.json) · In source tests the first review and ordering question can compare labels on the full board even with repeated excluded artwork. Includes a fresh KiCad export. Existing installed limits still apply.
+
 [Compiler storage](../evidence/native-compact-link-proof-001.json) · Development builds can verify a compact linker map without changing the editor binaries or installation rollback set.
 
 [PCB snapshot ordering](../evidence/native-snapshot-questions-001.json) · In the installed pane use “Check parts before ordering”. Direct questions by reference and automatic suggestions were verified in source and worker replay only.

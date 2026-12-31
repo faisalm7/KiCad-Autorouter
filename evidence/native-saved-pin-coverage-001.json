@@ -1,0 +1,60 @@
+{
+  "final_readback": {
+    "assembly": {
+      "pin": "d9d4d5a1d03f471e7adc2741da10d5da43937b24c4cba1ae12b752661529f7dd",
+      "seconds": 0.232
+    },
+    "inspect": {
+      "pin": "6c39d5e07bc8aab249abcfd10c66b10b99b24bd96ab70ec4a9cd5075bc2b5894",
+      "seconds": 0.326
+    },
+    "request": {
+      "pin": "358716f1a68b8d7235ddd31d9cad11321a54a32cd49a73839a1c69fdceeeb64b",
+      "seconds": 0.164
+    }
+  },
+  "fresh_export_seconds": 1.731,
+  "inspection": {
+    "asks": {
+      "assembly": {
+        "proof": "d9d4d5a1d03f471e7adc2741da10d5da43937b24c4cba1ae12b752661529f7dd",
+        "summary": "PCB + schematic \u00b7 28 of 28 BOM entries lack a recognized manufacturer part number. Choose Show findings to review project links.",
+        "time_s": 0.417
+      },
+      "changed": {
+        "reason": "The snapshot evidence changed. Reopen the saved project and inspect a new snapshot.",
+        "time_s": 0.102
+      },
+      "inspect": {
+        "proof": "6c39d5e07bc8aab249abcfd10c66b10b99b24bd96ab70ec4a9cd5075bc2b5894",
+        "summary": "Start with the supply pins\nCheck the supply wiring \u00b7 saved schematic\n3.3V \u00b7 power input U1.5, U1.8. No output type among these exported pins. Trace the feed or return in KiCad.\nExported power pins \u00b7 1 of 26 parts. 1 reviewed. Run ERC in KiCad.\nSaved snapshot \u00b7 see findings for pin, power and parts coverage.",
+        "time_s": 0.417
+      },
+      "request": {
+        "proof": "358716f1a68b8d7235ddd31d9cad11321a54a32cd49a73839a1c69fdceeeb64b",
+        "summary": "U1 \u00b7 Missing manufacturer and part number. Choose Show findings to review project links.",
+        "time_s": 0.354
+      }
+    },
+    "editing": false,
+    "exported": 60,
+    "net_count": 22,
+    "network_requests": 0,
+    "snapshot_pin": "cb6cbf38ce72accdc8ba59594b713e9530d3eec932beb3e1101ccbbc00916a35"
+  },
+  "native": {
+    "cpu_seconds": 0.6176659999999999,
+    "max_rss_bytes": 186089472,
+    "sampled_peak_workdir_bytes": 329525,
+    "wall_seconds": 0.8333934169495478
+  },
+  "observations": [
+    "Full captured PCB and original, 26 references, 37 padless graphic records and 60 distinct exported contacts on 22 nets. Independent reference/pin/label comparison against the native export agreed.",
+    "Cloning the export into another session failed its bound source path. Kept the refusal and exported the same project natively in the test directory. Changed only that duplicate after positive checks, saved the exact original identified by its pre-test SHA256, and retained both.",
+    "The full worksheet bears 28 default BOM entries. Three position exclusions, missing ordering fields and the unverified power drive remain visible. The 3.3V question describes pin declarations only. No continuity, actual drive, ERC, DRC or physical pass.",
+    "An initial assertion assumed a stale sheet reaches pin inspection. The earlier BOM hold was correct. Independent review also identified variant guards, marked no-connects and field-only views reaching resistor calculations. Fixed and retained negative controls. All three final responses matched the native-backed results."
+  ],
+  "prior_edition": "088c935a7fed8900be883a3a7fec510211203b707d66acac756728f3d3864a4e",
+  "scope": "Previously studied SparkFun Qwiic IMU BMI330, KiCad 10.0.8 from Copperpath, source workers and retained capture. No new board or editor GUI qualification.",
+  "source": "40bac7b9ea38d016651800add51570bdd42e7a38"
+}

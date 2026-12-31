@@ -1,8 +1,10 @@
 # Current product plan
 
-**Current work** · Diagnose the saved pin review on the licensed IMU. Check the full board and the KiCad terminal export with all project exclusions and conflicts preserved.
+**Current work** · Connect a saved supply question to the actual input pads through the existing read-only navigation. Hold navigation for changed or ambiguous contacts.
 
-**Following** · Bundle the ready composer fixes for native verification when the editor-pair storage gate passes. Advance cross-editor design tasks in the meantime.
+**Following** · Verify the new composer, parts and power workflow in one editor build when its storage gate passes. Continue the native engineering roadmap with the current installation preserved.
+
+**Source checked** · [Saved pin labels](evidence/native-saved-pin-coverage-001.json) · The full IMU board and KiCad export agreed on 60 labels across 22 nets. Inspect now surfaces the unresolved supply question in worker replay.
 
 **Source checked** · [Build storage](evidence/native-compact-link-proof-001.json) · A fresh native linker proof reopened with verified Undo attribution. A read-only trial on a previous full report reduced 17.58 MB to 2.66 MB in memory. Full editor integration remains held for space.
 
