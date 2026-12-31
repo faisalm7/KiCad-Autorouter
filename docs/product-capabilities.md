@@ -1,5 +1,7 @@
 # Copperpath from design brief to delivery
 
+**What drives this pad?** Select a pad in PCB Editor, or type “Find pad J1.3” with your own reference. Ask about its driver. The [installed reader](../evidence/native-board-drivers-001.json) checks all pins on the assigned net against the saved sheet. Use Schematic Editor for unsaved sheet changes or power flags.
+
 [Readiness to pad](../evidence/native-readiness-bridge-001.json) · The installed PCB assistant can locate a single confirmed discrepancy before routing or fabrication and compare it on demand. This uses the open board and saved schematic. It grants no edit authority.
 
 **Follow a discrepancy** · Choose the [Compare action](../evidence/native-comparison-actions-001.json) to select its pad and compare again. This action is read-only. A supported PCB marking change requires its own preview and approval. After Undo, use Edit request and Send for an updated check.

@@ -1,8 +1,10 @@
 # Current product plan
 
-**Current work** · Answer a driver question about the selected board pad using the verified saved schematic and actual PCB pin group.
+**Current work** · Connect a component-level supply question to an actual board pad. Reuse the saved sheet pin checks and electrical findings and keep external supply claims conditional.
 
-**Following** · Verify on an undriven input and on contradictory wiring. Advance the next engineering decision from these results.
+**Following** · Check the full path from one question through pin selection on a licensed circuit, including a real mismatched-input control. Preserve the native design approval boundary.
+
+**Installed** · [What drives this pad?](evidence/native-board-drivers-001.json) · A current PCB selection now leads to saved schematic roles and pin-specific power findings in the board pane.
 
 **Installed** · [Check before routing](evidence/native-readiness-bridge-001.json) · A single matched discrepancy now offers Compare in the readiness answer. Both test designs stayed blocked and unchanged.
 
@@ -181,6 +183,10 @@ The checked indicator repair and full preview framing passed. The first sensor s
 [When the requested limits conflict](evidence/native-design-recovery-001.json) now covers two schematic readers and an automatic PCB follow-up. The installed supervisor was checked separately. The local continuation is in `.runs/native-regulator-options-497/continuation.json`. Preserve all prior resource holds and earlier installed trials.
 
 [Supply questions from the load and section widths](evidence/native-loaded-path-001.json) now use the same pending workers. A controlled output link exposed a false recommendation and an exact width endpoint exposed a false refusal. Both corrections have regressions. Keep the original installed gate and source controls distinct.
+
+### Historical installation instructions for 499
+
+The [installed outcome](evidence/native-installed-supply-review-001.json) and [preferred-value review](evidence/native-regulator-preferred-001.json) supersede the old freeze and launch instructions below. Use the current queue at the top.
 
 1. Use `.runs/native-supply-domains-499/continuation.json`. The [gate trace correction](evidence/native-switched-supply-001.json) at `45e55087e` fits in the same five workers. Freeze this update until installed qualification. Once space is available, run the preflight and 499 `deliver.py` only. Verify file hashes, signature and retained edition. Keep all earlier holds. No editor rebuild or intermediate deployment.
 2. In the prepared saved Agentpad project ask for U3 at 3.5 V, then a 3.5 V supply target for U5.2 and revise to 3.0 V. Check that only the supply target changes. Retain U4.1 and J3.1 warnings. Ask “What drives pin 6 on U4?” and verify that the answer names the two gates and U5.35 without reporting a voltage or switch state. Use the saved netlist for wiring and actual ERC for sizing. Check legacy SparkFun R1 at 91 kΩ then U5 at 4.7 V. Retain refusals, all findings, disabled checks and file identities. Using the drawing alias U1 must never yield a U5 calculation.

@@ -1,0 +1,120 @@
+{
+  "aim": "Answer a pin-drive question without leaving PCB Editor. Attribute electrical roles only when the selected pad, package links, full assigned peer group, functions and roles agree with the saved schematic.",
+  "controls": "394 worker, application, action and installation tests. Controlled exports include a declared output, a changed peer on a same-name net, a changed electrical type, board-only and DNP parts, cancellation and changed evidence. Physical output example is a controlled test only.",
+  "free_after": 4960030720,
+  "groups": {
+    "actions_after_view": 4,
+    "answers": {
+      "fault": {
+        "elapsed": 18.817,
+        "erc": "c5f60091374fea06c6d8be4c1b465a44fdae38c42167899b6b424a1962f1f3f2",
+        "message": "J18.1 \u00b7 PCB /VIN \u00b7 saved sheet /TAP.\nDriver unknown. Resolve the pad assignments before relying on the schematic.\nSheet ERC \u00b7 0 errors \u00b7 0 warnings \u00b7 0 exclusions \u00b7 4 ERC checks disabled in project",
+        "netlist": "d216e78c35f888c62f52222d81c078c21e81cc792f5905959c308f09f50b0c96",
+        "pad": "J18.1",
+        "pcb": [
+          "/VIN",
+          "passive"
+        ],
+        "receipt": "9a7f2b8cd5121af3617145f8d0909c21b05782dd4ffd1cd98668587666d48910",
+        "saved": [
+          "/TAP",
+          "passive"
+        ],
+        "snapshot": "70bf75161c2c69762737fbbecfdebfc4580e0d138ac7604c9fb6845c7ae11db2",
+        "turn": 7.544,
+        "wait": 6.437
+      }
+    },
+    "example": "Owned retained single-pin mismatch",
+    "launch_to_ready_s": 8.554,
+    "launch_to_result_s": 18.817,
+    "preserved": true,
+    "screen_sha256": {
+      "fault": "d5f0d6ad076018bfa774e290ee50585ae419d0740ab12ade2a1586b62de759a1"
+    },
+    "waits_s": 6.437
+  },
+  "install_free_before": 5015904256,
+  "installed": "59ee506a258745a4525572277b304067eba0bad452c37aa2cc046aa65f066e90",
+  "issues": "The follow-up requires selecting a pad and asking again. Next, resolve the component and inspect the supply pins together.",
+  "model_requests": 0,
+  "native": "Normal Copperpath PCB Editor 10.0.8 arm64 at 1140 by 720. Exact-window automation on preserved read-only projects.",
+  "operations": "A private test evidence directory was missing before the first resource check. No editor dispatched. Both subsequent launches were admitted. Each entered message and Send count separately. Time includes launch, waits and automation overhead. No human usability or newly exposed design claim.",
+  "protocol_sha256": "bdfc3f3beddc86917eda0a5ba910139acd5df23d61aa7c3a8f77b709dff154e8",
+  "scope": "Local deterministic tool, no model calls or design changes. The board is live and the schematic is the saved one. Physical drive, supply voltage and copper continuity are not established by symbol types.",
+  "sensor": {
+    "actions_after_view": 10,
+    "answers": {
+      "ask": {
+        "elapsed": 13.612,
+        "message": "Select one component pad on the PCB, then ask again. I\u2019ll check the pin roles on the saved schematic.",
+        "receipt": "f9ab0881f6dc1741c1e7c513fd5ea14ec3700761aff39cce5a94f053e45fd64c",
+        "snapshot": "0c0437f39711bb5a72b8aeb04a537b39b458e719f68d11bd8d40d68a2499bbb2",
+        "turn": 2.268,
+        "wait": 1.073
+      },
+      "signal": {
+        "elapsed": 34.278,
+        "erc": "9be3891298966bc6abe487cf2fe3b042354e6cf7635c1b0a988905b0ec6d2f8f",
+        "message": "J1.2 \u00b7 /SIG \u00b7 saved schematic\nMatching pins on the open PCB \u00b7 3\nDirection or state depends on the circuit \u00b7 U1.2 (bidirectional)\nPin roles only. Actual drive and copper continuity are unverified.\nSheet ERC \u00b7 2 errors \u00b7 0 warnings \u00b7 0 exclusions \u00b7 4 ERC checks disabled in project",
+        "netlist": "721601f016496680799ff1ca6f35e06c25b4b82257600c82bdadaffe1ba0488e",
+        "pad": "J1.2",
+        "pcb": [
+          "/SIG",
+          "passive"
+        ],
+        "receipt": "5ca7c1a3da881c9a9a1f6c2d6f4f146f86c41e84236f37022ca92b97dc394f02",
+        "saved": [
+          "/SIG",
+          "passive"
+        ],
+        "snapshot": "0c0437f39711bb5a72b8aeb04a537b39b458e719f68d11bd8d40d68a2499bbb2",
+        "turn": 7.095,
+        "wait": 5.98
+      },
+      "supply": {
+        "elapsed": 24.434,
+        "erc": "1e52a7048e804cde3b21e29bae3b0c883eec4ecf1be0f4841e510d9e9cc36d4d",
+        "message": "J1.3 \u00b7 GND \u00b7 saved schematic\nMatching pins on the open PCB \u00b7 3\nKiCad reports an undriven power input here. Check the source and return together.\nNo explicit output pin in this physical pin list. Check the wiring and external sources.\nInputs \u00b7 U1.1\nPin roles only. Actual drive and copper continuity are unverified.\nSheet ERC \u00b7 2 errors \u00b7 0 warnings \u00b7 0 exclusions \u00b7 4 ERC checks disabled in project",
+        "netlist": "c4143f6f6cc2981bc172ed189f4eb1745ce2d0172fd97121d74fca3216775a9b",
+        "pad": "J1.3",
+        "pcb": [
+          "GND",
+          "passive"
+        ],
+        "receipt": "7e84d2588a77db3e6b00342ba2d7163bbb7dadf187b8fbf6b138a9776ef2857b",
+        "saved": [
+          "GND",
+          "passive"
+        ],
+        "snapshot": "0c0437f39711bb5a72b8aeb04a537b39b458e719f68d11bd8d40d68a2499bbb2",
+        "turn": 8.166,
+        "wait": 7.054
+      }
+    },
+    "example": "Earlier ampnics DS18B20 example",
+    "launch_to_ready_s": 9.749,
+    "launch_to_result_s": 34.278,
+    "preserved": true,
+    "screen_sha256": {
+      "ask": "9ff0a7cd5b2d369007c29be17a310d25f7c2c10294e9ed5e948a60d9dc8e55f4",
+      "signal": "e588a5d84adae72104f1f4797749745ac3ac716e1de320f84d82a7b792e8b133",
+      "supply": "8831884fa523eb8dd30349e1f122dee1850bdaaeb4ebee5ebed222dfdce82b8b"
+    },
+    "waits_s": 14.107
+  },
+  "setup": "One View menu zoom and test window sizing before questions in each case. No manual corrections. No use of the schematic editor.",
+  "source": "adc9f9abb89697bce9f93cbb4af7429d7275c9f3",
+  "unchanged_modules": {
+    "eeschema": "b35cde059552b8476fa1f718e8c4a709f204f19fc5506673f6e7c1f99b7e58d5",
+    "pcbnew": "e478e810b9c6a36ceb58d0da9645f9a966f9ef8bf6f7751ddf9deb456c054a58"
+  },
+  "usd": 0,
+  "use": "Select a pad in a supported single-sheet stock project and ask What drives this pin? With no selection the pane asks for a pad. These controls used Find pad with the actual terminal numbers.",
+  "verified_changes": [
+    "autorouter/native_action.py",
+    "experiments/native_editor_v1/assistant_job.py",
+    "experiments/native_editor_v1/footprint_transfer.py",
+    "experiments/native_editor_v1/schematic_check_worker.py"
+  ]
+}
