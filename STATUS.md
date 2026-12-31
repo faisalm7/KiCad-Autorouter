@@ -1,5 +1,7 @@
 # Current state
 
+**Which part matters?** · [Installed tolerance comparison](evidence/native-power-choice-001.json). Both replies used the same live netlist. The pane offered two useful locations, held a follow-up after navigation and kept the draft. The test reached R22 in 30.14 s including screen review. No electrical edit or model call.
+
 [Network power from marked values](evidence/native-network-stress-001.json) · Installed on a new owned two-tap ladder. The 9 V case met the example ceiling. At 10 V, R17 reached 13.2212 mW against 13.2 mW even though all eight endpoint cases stayed below it. Both answers in 15.50 s including opening. The next question stopped after a selection change. Four ERC checks disabled. The affected pin was absent from navigation. No hardware test.
 
 [Resistors on a selected signal](evidence/native-signal-question-001.json) · Installed. Net details found R28 and R32. Switching pads then asking about pull-ups showed R29 and R49 with six blank limits. The automated walkthrough reached the local estimate in 25.99 s and completed the refusal controls in 42.14 s. An omitted leg was named. Cancel kept the draft. A changed selection blocked reuse. No edit or model request.

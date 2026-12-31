@@ -1,0 +1,49 @@
+{
+  "actions": "Open, Zoom to All, enter and send twice, show findings, open the pin menu and choose R22. Nine operator actions plus window setup. Timing includes automation, screen review and inspection pauses. The accessibility popup reported a timeout but the verified menu opened. No correction or re-send.",
+  "actual_preview": "The first reply offered Show on schematic. The second listed only R22 and R31. Choosing R22 pin 1 centred the canvas there without selecting it.",
+  "constraints": "Read-only. One to eight marked resistors, independent positive tolerance intervals up to 20%, ideal steady DC, unconnected ports open. The cap is a user assumption. No inferred ratings, thermal performance, stock, component substitution or PCB losses.",
+  "cost_usd": 0,
+  "edition": "39bdafa47c11d37d9ad5b82dc969807dfe2832caa9a429470c9b36a27f66a539",
+  "explanation": "Changing only R17 to 0.1% still exceeded the limit. Either other part at 0.1% individually kept all three resistors below it under the stated model.",
+  "limit_mW": 13.2,
+  "model_requests": 0,
+  "offered": [
+    "R22",
+    "R31"
+  ],
+  "open_to_pin_seconds": 30.14,
+  "original_peak_mW": 13.221217409699085,
+  "questions": [
+    "DC power from J4.1 to J4.2 limit 13.2 milliwatts each at 10 V",
+    "What if I tighten one resistor to 0.1%?"
+  ],
+  "recovery": "Two more actions. A follow-up after navigation launched no new job and kept its text. The owned window closed with the original files intact.",
+  "scope": "Ordinary installed Copperpath schematic editor, KiCad 10.0.8, Apple silicon Mac, 1136 \u00d7 720. Existing owned TapDivider exercise, automated controls, no human review.",
+  "selected_result_hashes": [
+    "f3711c7e8927cbec49c01663cc3b6e233e630557032a61b8a2978145a02aa8e9",
+    "ce37fdb9972e01a86ef2cf2af2b71cd6655e3db20a6bfdae13238bb0ce63dbfe"
+  ],
+  "source": "8be0242193c09111919b094d4877e53d1b5e8c3f",
+  "trial_worst_mW": {
+    "R17": {
+      "R17": 13.211189813501383,
+      "R22": 6.610164286922333,
+      "R31": 6.0207932257050585
+    },
+    "R22": {
+      "R17": 13.15858729406811,
+      "R22": 8.162563953678385,
+      "R31": 7.425854001144948
+    },
+    "R31": {
+      "R17": 13.164199695643703,
+      "R22": 8.155688423989044,
+      "R31": 7.432134787498189
+    }
+  },
+  "verification": "Recomputed all nine peaks by an independent series calculation on KiCad-exported connectivity. Verified component, pin and snapshot identities. Both runs found no active ERC violations and four project-disabled checks.",
+  "wait_seconds": [
+    3.581,
+    3.34
+  ]
+}

@@ -1,5 +1,7 @@
 # Requirements and release gates
 
+**Single-part alternatives** · [Installed example](evidence/native-power-choice-001.json). Recompute every resistor peak for each individually tightened tolerance. Require strict margin, verify the actual symbol and pin, and keep the result separate from editing authority. A blocked follow-up retains its text. No component qualification.
+
 **Per-resistor dissipation** · [Installed read-only check](evidence/native-network-stress-001.json). Require explicit marked intervals, unambiguous population and one verified passive network for the power ceiling. Reproduce each separately maximized value. Retain disabled checks, reject conflicting fields and refuse a stale revision. A calculated limit cannot establish a safe drive level.
 
 **From signal to calculation** · [Installed and verified](evidence/native-signal-question-001.json). Propose only unique resistors with explicit values and one shared endpoint. Leave function, population and all electrical limits with the user. Recheck the complete group on submission. Keep stored-fill and drill warnings visible.

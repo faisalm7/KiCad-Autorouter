@@ -1,8 +1,10 @@
 # Current product plan
 
-**Current work** · Connect a failed resistor power check to a local comparison of tighter tolerances. Show the affected pin and the alternatives on the schematic. Refuse stale or underspecified revisions.
+**Current work** · Follow a reviewed change through a working board. Use KiCad to change only the chosen marking in an owned copy, check the live circuit, preserve Undo and Redo, then review placement, route, save and inspect the output files. Record any handoff or manual intervention.
 
-**Following** · Carry a reviewed electrical decision forward to layout and outputs. Keep the editor current, reuse verified modules and compact the evidence. No paid calls.
+**Following** · Reduce the most consequential handoff friction revealed by the task. Preserve source identity, independent output checks and the existing backup chain.
+
+**Installed** · [Compare one tighter part](evidence/native-power-choice-001.json). The installed conversation located R22 on the sheet after identifying two options. Changing R17 alone would still miss the limit.
 
 **Installed** · [DC power through a supply revision](evidence/native-network-stress-001.json). The installed pane caught a peak inside the allowed resistance range. Showing its verified pin needs an interface correction.
 
