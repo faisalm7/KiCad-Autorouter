@@ -14,6 +14,65 @@ from experiments.native_editor_v1 import rebuild_module as rebuild
 
 
 class NativeDependencies(unittest.TestCase):
+    @unittest.skipUnless(sys.platform == 'darwin', 'macOS scratch metadata')
+    def test_linked_checks_retain_previous_changed_failed_or_unverified_programs(self):
+        from scripts import verification_scratch
+        binary = b'QA only\0' * 10000
+        for fault in ('', 'existing', 'symlink', 'busy', 'changed', 'partial', 'cancelled',
+                      'suite', 'input', 'report', 'path'):
+            with self.subTest(fault=fault), tempfile.TemporaryDirectory() as td:
+                root = Path(td).resolve()
+                out = root/'.runs'/('installed' if fault == 'path' else 'linked-tests')
+                out.mkdir(mode=0o700, parents=True)
+                source = root/'sample'
+                source.write_bytes(b'original')
+                pins = dict.fromkeys(('module', 'test_sha256', 'undo_test_sha256'), source)
+                image = out/'test'
+                if fault == 'existing':
+                    image.write_bytes(b'unrelated')
+                elif fault == 'symlink':
+                    image.symlink_to(source)
+                log = out/'regression.log'
+
+                def run(_out, _cwd, tag, *args):
+                    if tag == 'link':
+                        with os.fdopen(os.open(image, os.O_CREAT | os.O_EXCL | os.O_WRONLY, 0o700), 'wb') as f:
+                            f.write(binary)
+                    else:
+                        log.write_bytes(b'succeeded')
+                    return dict(status='cancelled' if fault == 'cancelled' else 'success',
+                                exit_code=0, cleanup_complete=True, log_truncated=fault == 'partial', log_bytes=9)
+
+                def verify(text):
+                    if fault == 'changed':
+                        image.write_bytes(b'later work')
+                    elif fault == 'input':
+                        source.write_bytes(b'new source')
+                    elif fault == 'report':
+                        log.write_bytes(b'changed')
+                    return fault != 'suite' and text == 'succeeded'
+
+                with (patch.object(rebuild, 'ROOT', root),
+                      patch.object(rebuild, 'run_build_step', side_effect=run) as step,
+                      patch.object(verification_scratch, 'active_users', return_value=[42] if fault == 'busy' else [])):
+                    args = (out, out, [rebuild.CLANG, '-o', image], {}, verify)
+                    if fault:
+                        with self.assertRaises(ValueError):
+                            rebuild.run_linked_checks(*args, inputs=pins)
+                        if fault in ('existing', 'symlink', 'path'):
+                            step.assert_not_called()
+                        if fault == 'symlink':
+                            self.assertTrue(image.is_symlink())
+                            self.assertEqual(source.read_bytes(), b'original')
+                        elif fault != 'path':
+                            self.assertEqual(image.read_bytes(), {'existing': b'unrelated',
+                                             'changed': b'later work'}.get(fault, binary))
+                    else:
+                        self.assertEqual(rebuild.run_linked_checks(*args, inputs=pins), 'verified compressed copy')
+                        self.assertFalse(image.exists())
+                        self.assertEqual(rebuild._compressed_hash(out, linked_test=True),
+                                         hashlib.sha256(binary).hexdigest())
+
     def test_serial_install_separates_signing_and_review_and_measures_rollback(self):
         from experiments.native_editor_v1 import install_workspace as workspace
         mib = 1024**2

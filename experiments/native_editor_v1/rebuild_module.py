@@ -521,8 +521,16 @@ def verified_frame_hash(out):
     return _compressed_hash(out)
 
 
-def _compressed_hash(out, *, link_map=False, sink=None):
-    name, record = ('pcb-link.map', 'pcb-link-storage.json') if link_map else ('frame.pch', 'frame-storage.json')
+def _proof_names(out, link_map, linked_test):
+    if linked_test:
+        if link_map or out.name != 'linked-tests':
+            raise ValueError('Unexpected location for the linked test image.')
+        return 'test', 'test-storage.json'
+    return ('pcb-link.map', 'pcb-link-storage.json') if link_map else ('frame.pch', 'frame-storage.json')
+
+
+def _compressed_hash(out, *, link_map=False, linked_test=False, sink=None):
+    name, record = _proof_names(out, link_map, linked_test)
     limit = 128 << 20 if link_map else PEAK
     proof = json.loads(provenance.read_bytes(out/record, 16384))
     codec = proof.get('encoding', 'gzip')
@@ -579,12 +587,55 @@ def _compact_fresh_frame(out, owner, result):
     return _compact_build_proof(out, owner, result, link_map=False)
 
 
-def _compact_build_proof(out, owner, result, *, link_map):
-    """Only the creating build may compact these two known artifacts after link."""
+def run_linked_checks(out, directory, link, env, verify_cases, *, inputs, timeout=75):
+    """Link a fresh native QA binary, run it once and preserve a replayable image.
+
+    The caller owns the existing review lane and supplies the suite-specific
+    checks. No retrospective compaction and no reuse of a previous verdict.
+    """
+    out = provenance.canonical(out)
+    image = out/'test'
+    entry = out.stat()
+    link = list(map(str, link))
+    if (out.name != 'linked-tests' or not out.is_relative_to(ROOT/'.runs') or out.is_relative_to(BUILD)
+            or entry.st_uid != os.getuid() or entry.st_mode & 0o077 or entry.st_flags
+            or not link or link[0] != CLANG or link.count('-o') != 1
+            or link[link.index('-o')+1:][:1] != [str(image)]
+            or set(inputs) != {'module', 'test_sha256', 'undo_test_sha256'}
+            or any(os.path.lexists(out/name) for name in ('test', 'test.xz', 'test.gz', 'test-storage.json',
+                     'result.json', 'regression.log', 'regression.json', 'link.log', 'link.json'))):
+        raise ValueError('Use a new private linked-tests directory and a fresh test image.')
+    def pins():
+        return {name: provenance.file_digest(path, PEAK)[0] for name, path in inputs.items()}
+
+    sources = pins()
+    started = time.time()
+    pid = os.getpid()
+    build = run_build_step(out, directory, 'link', link, env, timeout)
+    digest, identity = _fresh_frame(image, started)
+    if identity.st_nlink != 1 or identity.st_mode & 0o077 or identity.st_uid != os.getuid():
+        raise ValueError('Unexpected linked test image ownership.')
+    report = run_build_step(out, out, 'regression',
+                            [str(image), '--log_level=all', '--report_level=detailed', '--color_output=no'],
+                            env, timeout)
+    log = provenance.read_bytes(out/'regression.log', PEAK)
+    if (any(r['status'] != 'success' or r['exit_code'] != 0 or r['cleanup_complete'] is not True
+            for r in (build, report)) or report['log_truncated'] or len(log) != report['log_bytes'] or not log
+            or verify_cases(log.decode('utf-8')) is not True or pins() != sources):
+        raise ValueError('Keep the test image for investigation. The complete suite was not verified.')
+    result = dict(sources, native_passed=True, linked_image_sha256=digest, log_sha256=hashlib.sha256(log).hexdigest())
+    write(out/'result.json', result)
+    return _compact_build_proof(out, (pid, (entry.st_dev, entry.st_ino), identity), result,
+                                link_map=False, linked_test=True)
+
+
+def _compact_build_proof(out, owner, result, *, link_map, linked_test=False):
+    """Only the creating build may compact known artifacts after success."""
     from scripts import retirement_metadata as meta, verification_scratch as scratch
-    header = out/('pcb-link.map' if link_map else 'frame.pch')
-    record = out/('pcb-link-storage.json' if link_map else 'frame-storage.json')
-    expected = _map_pin(result) if link_map else result['frame_header_sha256']
+    raw, receipt = _proof_names(out, link_map, linked_test)
+    header, record = out/raw, out/receipt
+    expected = (_map_pin(result) if link_map else
+                result['linked_image_sha256'] if linked_test else result['frame_header_sha256'])
     pid, parent, identity = owner
     if (pid != os.getpid() or not out.is_relative_to(ROOT/'.runs') or out.is_relative_to(BUILD)
             or out.stat().st_mode & 0o077 or out.stat().st_uid != os.getuid()
@@ -598,6 +649,9 @@ def _compact_build_proof(out, owner, result, *, link_map):
                 raise ValueError('Build directory changed.')
             with meta._member(fd, header.name, 'file', header) as file:
                 info = meta._metadata(file, header)
+            if linked_test and (result.get('native_passed') is not True or
+                                provenance.file_digest(out/'regression.log', PEAK)[0] != result['log_sha256']):
+                raise ValueError('Retain the executable. Its regression evidence changed.')
             if (info['identity'] != meta._identity(identity) or info['acl'] is not None
                     or set(info['xattrs_base64']) - {meta.PROVENANCE}
                     or not os.access(out, os.W_OK | os.X_OK)
@@ -612,7 +666,7 @@ def _compact_build_proof(out, owner, result, *, link_map):
         room = PEAK - runner._workdir_bytes(out, PEAK) - 16384
         if room <= 0:
             return 'retained for space'
-        tight = 2 * room < identity.st_size or identity.st_size >= 64 * 1024**2
+        tight = linked_test or 2 * room < identity.st_size or identity.st_size >= 64 * 1024**2
         codec = 'xz' if tight else 'gzip'
         name = header.name + ('.xz' if tight else '.gz')
         if tight:
@@ -645,14 +699,14 @@ def _compact_build_proof(out, owner, result, *, link_map):
         os.fsync(fd)
         if (scratch.active_users(header) or unchanged() != info
                 or json.loads(provenance.read_bytes(record, 16384)) != proof
-                or _compressed_hash(out, link_map=link_map) != expected
+                or _compressed_hash(out, link_map=link_map, linked_test=linked_test) != expected
                 or scratch.active_users(header)
                 or out.stat().st_flags or not os.access(out, os.W_OK | os.X_OK)
                 or not os.path.samestat(out.stat(), os.fstat(fd))
                 or meta._identity(os.stat(header.name, dir_fd=fd, follow_symlinks=False)) != info['identity']):
             raise ValueError('Compiler input still in use or preservation not verified.')
         os.unlink(header.name, dir_fd=fd)
-    if os.path.lexists(header) or _compressed_hash(out, link_map=link_map) != expected:
+    if os.path.lexists(header) or _compressed_hash(out, link_map=link_map, linked_test=linked_test) != expected:
         raise ValueError('Stored compiler output failed final readback.')
     return 'verified compressed copy'
 
