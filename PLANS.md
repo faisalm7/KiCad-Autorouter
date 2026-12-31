@@ -1,8 +1,10 @@
 # Current product plan
 
-**Current work** · Measure actual drawn supply traces that cross to the opposite face and back. Start from the IMU’s unresolved front chain and compare the result independently against the original coordinates.
+**Current work** · Follow a selected power pin to matching supply and return contacts across both editors. Offer a useful next action while keeping actual source direction unresolved.
 
-**Following** · Batch the verified assembly and geometry corrections into the ordinary worker, then check the native pane when unlocked. Continue the broader integrated schematic and PCB workflow.
+**Following** · Finish the prepared installed walkthrough on unlock. Batch the next verified change with its user-facing follow-up and continue the wider design workflow.
+
+**Installed worker** · [Through-via supply traces](evidence/native-supply-chain-001.json) · The ordinary worker measured the IMU path and held the length after a via was removed. Display locked at verification.
 
 **Source checked** · [Assembly recovery](evidence/native-assembly-recovery-001.json) · C3 mismatch now identified in opening, supply and ordering checks. No links on a mismatch.
 

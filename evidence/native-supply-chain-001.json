@@ -1,0 +1,128 @@
+{
+  "batch_maxrss_bytes": 187203584,
+  "batch_s_including_export": 9.55,
+  "changed_workers": [
+    "experiments/native_editor_v1/pcb_route_worker.py",
+    "experiments/native_editor_v1/signal_links.py"
+  ],
+  "controls": "Initial general route graph refused unrelated ties. Check only exact two-face track endpoints and through-via transitions. Removed via on test copy. Additional cases for coincident foreign drill and unexpected track field initially failed, then passed after correction. Changed C3 description held all three entry points.",
+  "edition": "5b211362f102dd77e879a21ec69a93a248625108361b2e22336ec8d5e95f7fe3",
+  "export_s": 2.238,
+  "frozen_suite_edition_unchanged": true,
+  "independent_coordinate_read": {
+    "planar_mm": "3.436",
+    "segments": [
+      {
+        "face": "F.Cu",
+        "id": "b8023af5-936a-45fd-87ed-ee48175ea014",
+        "length": "0.425",
+        "width": "0.1524"
+      },
+      {
+        "face": "F.Cu",
+        "id": "821c87d7-7315-4331-aa9b-9199162cea98",
+        "length": "0.1343502884254440296361604288",
+        "width": "0.1524"
+      },
+      {
+        "face": "B.Cu",
+        "id": "c403c191-828a-40aa-b310-ebc318a9d339",
+        "length": "0.9525",
+        "width": "0.4064"
+      },
+      {
+        "face": "B.Cu",
+        "id": "36558068-b4f0-4880-9c62-1954d7e929a0",
+        "length": "0.4490128060534576779945361699",
+        "width": "0.4064"
+      },
+      {
+        "face": "B.Cu",
+        "id": "d30a0271-5945-4994-949b-6eb9a7f60468",
+        "length": "0.3175",
+        "width": "0.4064"
+      },
+      {
+        "face": "F.Cu",
+        "id": "68894478-9d85-4f72-805b-4eeb4f66ffce",
+        "length": "0.4575",
+        "width": "0.1524"
+      },
+      {
+        "face": "F.Cu",
+        "id": "648e1010-b850-49f5-8a3e-9f991da883df",
+        "length": "0.7000357133746820491568359185",
+        "width": "0.1524"
+      }
+    ],
+    "source": "201a7c086a6b54401fe7d6ffe79b12d251741251ae555969ce53eb57f7fead99",
+    "via_ids": [
+      "d8bdc1f1-2db5-4903-a231-7414f02d54fc",
+      "2aa81480-eb71-4102-8bda-57d4fc0a21ab"
+    ],
+    "widths": {
+      "0.1524": "1.717",
+      "0.4064": "1.719"
+    }
+  },
+  "install_maxrss_bytes": 85868544,
+  "install_s": 76.38,
+  "limits": "Planar centreline only. No vertical distance, pad or fill traversal, loop length, impedance, voltage drop, current capacity or proof of electrical continuity.",
+  "modules_retained": {
+    "eeschema": "0d8620918f40c2b2a74b43a51a600b74ab544a1fef6b193406649632451d1367",
+    "pcbnew": "73d3af821dbad89059f1109d08d0e92d2923cfcbaea468c91cd06a3d102f8743"
+  },
+  "readback": {
+    "contact_peers": [
+      "C3.1",
+      "C4.1",
+      "J1.2",
+      "J2.2",
+      "J3.2",
+      "JP1.2",
+      "JP2.2",
+      "R1.2",
+      "R2.2"
+    ],
+    "input_preserved": true,
+    "installed_worker_only": true,
+    "requests": 0,
+    "results": {
+      "broken_bridge": {
+        "checked": "checked 9c5b2db5708a98de6f31398d16372973717aad540ce359b789f4a9781b846c52",
+        "reply": "U1 \u00b7 saved schematic at opening. From pad U1.8 \u00b7 tracing saved connections.\n3.3V \u00b7 GND\nCurrent PCB \u00b7 C3 pad centres to U1.8 and U1.7\nSupply 2.148 mm \u00b7 return 1.645 mm. Distances only.\nShow findings for pins and checks. Actual drive unverified.",
+        "wall_s": 1.364
+      },
+      "changed_open": {
+        "checked": "checked d72320be12fe4de3f95284230c75bd93e9c78322b3be05bce68753aeb9b268f0",
+        "reply": "Changed since opening \u00b7 C3 description.\nReview the edit. Undo it if unintended, or reopen the updated saved project.\nAlso check the supply wiring.\nSaved snapshot \u00b7 see findings for pin, power and parts coverage.",
+        "wall_s": 1.226
+      },
+      "changed_order": {
+        "checked": "checked a694b86e1987a50ca4dc166ee0397faf109ef3d7f8417acc071e9442340d8be3",
+        "reply": "Changed since opening \u00b7 C3 description.\nOrdering check paused. Review the edit. Undo it if unintended, or reopen the updated saved project. Choose Show findings to review project links.",
+        "wall_s": 1.215
+      },
+      "changed_selection": {
+        "checked": "checked 26c1d27c13f9e3e38310484c90100a48d26bd8fe81ef32073c311493b31b4b83",
+        "reply": "Changed since opening \u00b7 C3 description.\nCannot verify the linked pad. Review the edit. Undo it if unintended, or reopen the updated saved project.",
+        "wall_s": 1.188
+      },
+      "pad8": {
+        "checked": "checked 66c7a988006e47c11688136fe389d531ad92c5a640e4494d5eb6d04139c19e3c",
+        "reply": "U1 \u00b7 saved schematic at opening. From pad U1.8 \u00b7 tracing saved connections.\n3.3V \u00b7 GND\nCurrent PCB \u00b7 C3 pad centres to U1.8 and U1.7\nSupply 2.148 mm \u00b7 return 1.645 mm. Distances only.\nSupply tracks 3.436 mm \u00b7 2 via transitions. Vertical travel excluded.\nShow findings for pins and checks. Actual drive unverified.",
+        "wall_s": 1.393
+      }
+    }
+  },
+  "regression": "700 controls passed in 15.313 s. Separate from installed evidence.",
+  "scope": "Ordinary installed worker, fresh native export and five reads. No editor writes. On-screen task held at locked display. No new design coverage.",
+  "source": "c8b087c7322345a1d76a5b3b25ff3f5f115a2ca7",
+  "task": "SparkFun Qwiic IMU BMI330, previously studied licensed board. Compare U1.8 to C3.1 from a saved drawing and isolated board capture.",
+  "worker_storage": {
+    "cloned_files": 54,
+    "cloned_logical_bytes": 2716855,
+    "written_bytes": 747318,
+    "written_files": 2
+  }
+}

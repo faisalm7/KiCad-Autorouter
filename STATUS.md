@@ -1,5 +1,7 @@
 # Current state
 
+[Supply trace and assembly recovery](evidence/native-supply-chain-001.json) · Installed worker measured 3.436 mm across seven segments with two transitions. A C3 description change held opening, selection and ordering links. Screen verification pending.
+
 [Changed assembly](evidence/native-assembly-recovery-001.json) · On retained inputs, source checks identify C3, withhold navigation and recover the original result when unchanged. Installation pending.
 
 [Validation storage](evidence/native-isolated-fonts-001.json) · Both fresh DRC reports and logs agreed with the reference. The development control shared 6,053,888 bytes. The installed product still builds independent private indexes.

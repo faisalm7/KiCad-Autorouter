@@ -1,5 +1,7 @@
 # Copperpath from design brief to delivery
 
+[Follow a supply across both faces](../evidence/native-supply-chain-001.json) · Installed worker can distinguish planar track length from straight pad spacing when an explicit trace crosses via centres. Vertical travel, zones and electrical performance remain outside the measurement.
+
 [Why a link is held](../evidence/native-assembly-recovery-001.json) · Source replay distinguishes changes to known assembly fields from a missing selection without displaying supplier text. Installation pending.
 
 [Storage and validation](../evidence/native-isolated-fonts-001.json) · Development-only APFS check. Different file identities and shared storage were verified. General reuse still needs a trusted source independent of any design.
