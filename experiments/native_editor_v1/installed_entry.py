@@ -548,6 +548,7 @@ class _PcbChannel(channel.NativeJobChannel):
     reviewed_gain = None
     measured = None
     taking_measurement = False
+    completing_inputs = False
 
     def snapshot_limit(self, raw_request):
         request = json.loads(raw_request, object_pairs_hook=provenance._strict_object)
@@ -583,6 +584,11 @@ class _PcbChannel(channel.NativeJobChannel):
             elif not power and type(effects) is dict and (self.reviewed_gain is None or effects.get('basis') != self.reviewed_gain):
                 raise ValueError('These schematic limits were not carried into this PCB session.')
             self.taking_measurement = effects is not None and not follow and not power
+            self.completing_inputs = (self.taking_measurement and type(effects) is dict
+                                      and 'range_question' in effects['basis'])
+            if self.taking_measurement and self.reviewed_gain is not None:
+                # A new root comparison supersedes old physical inputs even if stopped.
+                self.env.pop('COPPERPATH_OUTPUT_READING', None)
             if not follow:
                 self.measured = None
             return super().snapshot_limit(raw_request)
@@ -598,6 +604,9 @@ class _PcbChannel(channel.NativeJobChannel):
             self.checked = (job.name, status[8:-1].decode('ascii'), (info.st_dev, info.st_ino))
             if self.taking_measurement:
                 self.measured = self.checked
+                if self.completing_inputs:
+                    # Send a pin, never user text or a save decision.
+                    self.env['COPPERPATH_OUTPUT_READING'] = job.name + ':' + self.checked[1]
         return code, status
 
 
@@ -1524,6 +1533,10 @@ def start(selection=None, *, snapshot=False, blank=False, controlled_replies=Non
     with ExitStack() as unconfirmed, server as link:
         if _saved_pcb and _saved_pcb.reviewed_gain is not None:
             link.reviewed_gain = _saved_pcb.reviewed_gain
+            link.env['COPPERPATH_OUTPUT_GAIN'] = env['COPPERPATH_NATIVE_GAIN_SHA256']
+        elif _reviewed_gain is not None:
+            # The first PCB workspace still needs synchronization and an approved save.
+            link.env['COPPERPATH_OUTPUT_PENDING'] = '1'
         if net_reader or sheet_reader:
             link.allow_credentials = False
         if snapshot:

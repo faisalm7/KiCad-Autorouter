@@ -165,6 +165,34 @@ class SharedReturn(unittest.TestCase):
             sheet='a'*64, project='b'*64)
         self.pins = {'Review.kicad_sch':'a'*64, 'Review.kicad_pro':'b'*64, 'Review.kicad_pcb':'c'*64}
 
+    def test_delivery_rebuilds_only_reviewed_inputs_and_tests_each_unrounded_interval(self):
+        from types import SimpleNamespace
+        with self.assertRaisesRegex(ValueError, 'return pad'):
+            layout.revision_scenario(self.basis, self.pins)
+        answer = dict(basis=self.basis, question='Return J9.2, 525 uohm/sq')
+        scenario = layout.revision_scenario(self.basis, self.pins, answer)
+        self.assertEqual(scenario, layout.review_scenario(answer, self.pins))
+        with self.assertRaises(ValueError):
+            layout.revision_scenario(self.basis, self.pins, dict(answer, basis=dict(self.basis, value='2k7')))
+        samples = {}
+        for hz, target, _ in layout._sample_goals(scenario):
+            bound = target**2
+            samples[hz] = dict(ideal_box=(bound,bound), layout=SimpleNamespace(gain_squared=(bound,bound)))
+        tests = layout.revision_verdict(dict(samples=samples), scenario)
+        self.assertEqual([row['routed'] for row in tests], ['within','within'])
+        low, high = scenario['frequencies']
+        eps = F(1,10**20)
+        a,b = samples[low]['ideal_box']
+        samples[low]['ideal_box'] = (a-eps,b)
+        a,b = samples[high]['layout'].gain_squared
+        samples[high]['layout'].gain_squared = (a+eps,b+eps)
+        first,last = layout.revision_verdict(dict(samples=samples),scenario)
+        self.assertEqual((first['ideal'], first['routed']), ('unresolved','within'))
+        self.assertEqual((last['ideal'], last['routed']), ('within','outside'))
+        del samples[low]
+        with self.assertRaises(ValueError):
+            layout.revision_verdict(dict(samples=samples),scenario)
+
     def test_followup_supplies_only_missing_physical_inputs(self):
         q = 'Please check my gain limits with return pad J9.2 and 525 uohm/sq'
         expected = layout.track_question('Compare track effects J7.1/J7.2 to J9.1/J9.2 at 12 and 1700 Hz '
@@ -196,6 +224,9 @@ class SharedReturn(unittest.TestCase):
         def ask(message='Check this revision', inputs=basis):
             return layout.review_scenario(dict(basis=inputs, question=message), self.pins)
         q = ask()
+        self.assertEqual(layout.revision_scenario(basis, self.pins), q)
+        with self.assertRaises(ValueError):
+            layout.revision_scenario(basis, self.pins, {'question':'different inputs'})
         self.assertEqual(q['frequencies'], (12,1700))
         self.assertEqual(q['reviewed'], ('C3','12n',F('0.57'),F('0.101')))
         self.assertEqual(layout._marked_part(*q['reviewed'][:2]), ('C',F(12,10**9)))

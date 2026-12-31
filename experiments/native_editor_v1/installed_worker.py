@@ -323,6 +323,14 @@ def check_pcb(job, config, document, cli, lane):
             if 'track_effects' in context:
                 return fabrication.review(job, support, document.name, captured, raw, request, cli, current,
                                           saved_board=files[document.name])
+            if 'COPPERPATH_OUTPUT_PENDING' in os.environ:
+                raise native_action.SelectionRefusal(
+                    'Finish the PCB update, save a separate project and open that copy from the confirmation. '
+                    'Outputs needs the matching PCB and reviewed schematic.')
+            gain_pin = os.environ.get('COPPERPATH_OUTPUT_GAIN')
+            if gain_pin is not None or os.path.lexists(job.parents[1]/'reviewed-gain.json'):
+                return fabrication.review(job, support, document.name, captured, raw, request, cli, current,
+                        saved_board=files[document.name], revision=(gain_pin, os.environ.get('COPPERPATH_OUTPUT_READING')))
             return fabrication.review(job, support, document.name, captured, raw, request, cli, current)
         if operation == transfer.OPERATION:
             permitted = {'document','operation','instance','sheet','revision_sha256','saved_sha256','selection','mechanics','alternative'}

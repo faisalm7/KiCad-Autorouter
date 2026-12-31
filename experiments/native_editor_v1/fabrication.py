@@ -1260,7 +1260,8 @@ def inspect_limits(job, inputs, board_name, captured, board, cli, current, evide
             + '.\nCopper effects and part ratings need separate checks. No changes made.')
 
 
-def _track_comparison(job, sheet, files, captured, evidence, members, check, scenario, *, observations=None):
+def _track_comparison(job, sheet, files, captured, evidence, members, check, scenario, *, observations=None,
+                      revision_tests=None):
     """Consume this job's pinned outputs, never a user-specified previous report."""
     from .. import passive_layout
     netlist = job/'schematic/source-netlist.net'
@@ -1284,6 +1285,8 @@ def _track_comparison(job, sheet, files, captured, evidence, members, check, sce
         provenance.read_bytes(erc, evidence[erc][0]), verified=hashes, assembly=assembly,
         current=lambda: bool(check()), **scenario)
     intact()
+    if revision_tests is not None:
+        revision_tests.extend(passive_layout.revision_verdict(model, scenario))
     if observations is not None:
         observations.update(passive_layout.measurement(model))
         observations['layout'] = passive_layout.layout_record(model)
@@ -1398,18 +1401,9 @@ def _layout_reference(job, drawing, saved_files, check):
     return record, passive_layout.track_question(ctx['track_effects']), check_reference
 
 
-def _checked_limit(job, context, raw, check, *, drawing=None):
-    """An electrical follow-up can reuse one verified measurement in this editor.
-
-    No continuation can become its own source, export a file or apply a change.
-    The supervisor also authenticates the root link before starting the worker.
-    """
+def _measurement_inputs(job, context, link, check):
+    """Verify a supervisor-issued link against this exact editor and project state."""
     from . import assistant_job, installed_worker
-    from .. import passive_layout
-    query = context['track_effects']
-    if set(query) != {'reading','question'}:
-        raise ValueError('Ask about a single limit on the current board.')
-    link = query['reading']
     result = assistant_job.linked_file(job.parents[1],link)
     previous = result.parent
     installed_worker.private_dir(previous)
@@ -1419,10 +1413,11 @@ def _checked_limit(job, context, raw, check, *, drawing=None):
         data = assistant_job.pinned_bytes(path,limit,sha,pins,reason)
         return json.loads(data,object_pairs_hook=provenance._strict_object)
     def current():
-        check()
+        remaining = check()
         if (os.path.lexists(previous/'cancel') or
                 any(provenance.file_digest(path,limit)[0]!=sha for path,(limit,sha) in pins.items())):
             raise ValueError(reason)
+        return remaining
 
     saved = read(result,pcb.REPORT_LIMIT,link['sha256'])
     if (saved.get('schema')!=SCHEMA or saved.get('track_effects')!='checked'
@@ -1437,6 +1432,22 @@ def _checked_limit(job, context, raw, check, *, drawing=None):
         raise ValueError(reason)
     pins[previous/'snapshot.kicad_pcb']=(installed_worker.MAX_INPUT,context['revision_sha256'])
     current()
+    return saved, facts, current, pins, read, reason
+
+
+def _checked_limit(job, context, raw, check, *, drawing=None):
+    """An electrical follow-up can reuse one verified measurement in this editor.
+
+    No continuation can become its own source, export a file or apply a change.
+    The supervisor also authenticates the root link before starting the worker.
+    """
+    from . import assistant_job, installed_worker
+    from .. import passive_layout
+    query = context['track_effects']
+    if set(query) != {'reading','question'}:
+        raise ValueError('Ask about a single limit on the current board.')
+    link = query['reading']
+    saved, facts, current, pins, read, reason = _measurement_inputs(job, context, link, check)
     scenario = passive_layout.review_scenario(facts,context['saved_sha256'])
     packet = dict(schema=SCHEMA,can_save=False,members={},locations=[],track_effects='held',
                   request_sha256=pcb._digest(raw),snapshot_sha256=context['revision_sha256'],
@@ -1467,7 +1478,8 @@ def _checked_limit(job, context, raw, check, *, drawing=None):
             receipt = read(trial,pcb.REPORT_LIMIT,question['fit_for']['sha256'])
             preview = read(trial.parent/'request.json',8192,receipt['request_sha256'])
             target = preview['context'].pop('track_effects')
-            if (preview['context']!=before['context'] or preview['request']!=before['request']
+            if (preview['context'] != {k:v for k,v in context.items() if k!='track_effects'}
+                    or preview['request'] != native_action.FABRICATION_REVIEW_COMMAND
                     or type(target) is not dict or set(target)!={'reading','question'}
                     or target['reading']!=link or type(target['question']) is not dict
                     or set(target['question'])!={'test_value'} or receipt.get('schema')!=SCHEMA
@@ -1623,7 +1635,42 @@ def _power_on_board(job, support, board_name, captured, raw, effects, cli, check
     return _publish_review(job, _json(review), current)
 
 
-def review(job, support, board_name, captured, raw, request, cli, current, *, saved_board=None):
+def _revision_plan(job, context, revision, check):
+    """Join the authenticated schematic requirements to this board. Only inputs can carry over."""
+    from .. import passive_layout
+    pin, reading = revision
+    path = job.parents[1]/'reviewed-gain.json'
+    reason = 'The schematic handoff changed. Reopen the reviewed PCB from the schematic.'
+    try:
+        encoded = provenance.read_bytes(path, 4096)
+        packet = json.loads(encoded, object_pairs_hook=provenance._strict_object)
+        basis = packet['basis']
+        pins = context['saved_sha256']
+        if pcb._digest(encoded) != pin or packet != passive_layout.gain_context(basis, pins):
+            raise ValueError(reason)
+    except (ValueError, OSError, LookupError, TypeError) as error:
+        raise ValueError(reason) from error
+
+    physical = None
+    if reading is not None:
+        match = re.fullmatch(r'([0-9a-f]{32}):([0-9a-f]{64})', reading)
+        if not match:
+            raise ValueError(reason)
+        link = dict(job=match[1], sha256=match[2])
+        _, physical, check, *_ = _measurement_inputs(job, context, link, check)
+    scenario = passive_layout.revision_scenario(basis, pins, physical)
+
+    def guard():
+        remaining = check()
+        if provenance.read_bytes(path, 4096) != encoded:
+            raise ValueError(reason)
+        return remaining
+
+    guard()
+    return scenario, packet['label'], guard
+
+
+def review(job, support, board_name, captured, raw, request, cli, current, *, saved_board=None, revision=None):
     context = request['context']
     comparing = 'track_effects' in context
     extra = {'track_effects'} if comparing else set()
@@ -1679,6 +1726,12 @@ def review(job, support, board_name, captured, raw, request, cli, current, *, sa
     power = None
     pin_details = ''
     try:
+        if revision is not None:
+            if comparing or not saved_board or context['saved_sha256'] != {
+                    k:pcb._digest(v) for k,v in {**support,board_name:saved_board}.items()}:
+                raise ValueError('Reopen the matched schematic and PCB to check these limits.')
+            scenario, label, check = _revision_plan(job, context, revision, check)
+            observations.append('Requirements from the reviewed schematic\n' + label)
         support, footprint_files = project_footprints.split(support)
         original_project = Path(context['document']).parent if footprint_files else None
         native = pcb.observe_pcb_reports(job, support, board_name, captured, captured, cli=cli,
@@ -1708,7 +1761,7 @@ def review(job, support, board_name, captured, raw, request, cli, current, *, sa
         # Passive boards need the netlist and ERC pins even without a power
         # library. Only a matched library can support power symbol tracing.
         power_verified = power_digest == schematic_indicator.POWER_LIBRARY_SHA256
-        evidence = {} if not footprint_files and (comparing or power_verified) else None
+        evidence = {} if not footprint_files and (comparing or revision is not None or power_verified) else None
         parts = footprint_transfer.read_parts(job / 'schematic', support, board_name, cli, lambda: bool(check()),
                                               source_erc=erc, evidence_pins=evidence, output_board=captured,
                                               fabrication_footprints=(captured, footprint_files, original_project) if footprint_files else None)
@@ -1864,13 +1917,55 @@ def review(job, support, board_name, captured, raw, request, cli, current, *, sa
     if files:
         reviewed = job / 'reviewed-files'
         reviewed.mkdir(mode=0o700)
+        # The physical model requires the *new* verified BOM, ERC, DRC and plot pins.
+        # Publish the human review only once both the drawing and live copper have passed.
+        if revision is not None:
+            del files['Review.txt']
         for name, data in files.items():
             path = reviewed / name
             pcb._new(path, data)
             if provenance.read_bytes(path, MEMBER_LIMIT) != data:
                 raise ValueError('A reviewed output changed before publication.')
             members[name] = pcb._digest(data)
-        if set(os.listdir(reviewed)) != set(members):
+        if revision is not None:
+            tests = []
+            try:
+                brief, explanation, _ = _track_comparison(job, root_sheet, {**support,board_name:saved_board},
+                        captured, evidence, members, check, scenario, revision_tests=tests)
+                details[:0] = [brief, explanation]
+                if len(tests) != 2 or any(row[k] != 'within' for row in tests for k in ('ideal','routed')):
+                    raise ValueError('Outputs paused. Check the full R/C tolerance range at both frequencies. '
+                                     'Review the comparison and revise the part or layout.')
+                summary = ('Ideal and routed gain ranges meet both limits at the two sampled frequencies. '
+                           'Calculated estimates only.\n' + summary)
+                text = (summary + '\n\n' + '\n\n'.join(details) + '\n').encode()
+                operating = _json(dict(schema='copperpath.reviewed-gain/1',
+                        source_sha256=revision[0], verification_sha256=members['Verification.json'],
+                        board_sha256=pcb._digest(captured), review_sha256=pcb._digest(text),
+                        reference=scenario['reviewed'][0], value=scenario['reviewed'][1],
+                        ports={key:scenario[key] for key in ('drive','output','common','load_return')},
+                        source_ohms=str(scenario['source']), load_ohms=str(scenario['load']),
+                        sheet_microohms=scenario['sheet_microohms'],
+                        resistor_ppm=scenario['tolerances_ppm'].resistor_ppm,
+                        capacitor_ppm=scenario['tolerances_ppm'].capacitor_ppm,
+                        samples=tests, scope='Calculated sample bounds only. No sweep or hardware sign-off.'))
+                if (len(files) + 2 > 64 or max(len(text), len(operating)) > MEMBER_LIMIT
+                        or sum(map(len,files.values())) + len(text) + len(operating) > PACKAGE_LIMIT):
+                    raise ValueError('The combined checks exceed the reviewed-folder size limit.')
+                for name, data in [('OperatingLimits.json', operating), ('Review.txt', text)]:
+                    pcb._new(reviewed/name, data)
+                    members[name] = pcb._digest(data)
+                check()
+                if any(provenance.file_digest(reviewed/name, MEMBER_LIMIT)[0] != pin for name,pin in members.items()):
+                    raise ValueError('The reviewed files changed. Choose Outputs again.')
+            except (resources.ReviewHeld, pcb.PCBCheckDeadline):
+                raise
+            except (OSError, ValueError, ArithmeticError) as error:
+                check()
+                reason = str(error) if isinstance(error, ValueError) else 'The routed estimate could not be verified.'
+                details[:0] = [reason, summary]
+                summary, members = reason, {}
+        if members and set(os.listdir(reviewed)) != set(members):
             raise ValueError('An unexpected file appeared in the review.')
     receipt = dict(schema=SCHEMA, can_save=bool(members), members=members, summary=summary,
                    locations=locations,

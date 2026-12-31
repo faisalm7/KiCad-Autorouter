@@ -21,6 +21,23 @@ class SavedPcbHandoff(unittest.TestCase):
                      trial_question='Try R1 at 4 kohm on these tracks for min 0.65 at 18 Hz and max 0.14 at 2500 Hz',
                      reference='R1', value='3k9', sheet=pins['Panel.kicad_sch'],
                      project=pins['Panel.kicad_pro'], board=pins[self.board.name])
+        from experiments import passive_layout
+        from experiments.native_editor_v1 import fabrication
+        job = self.session/'native-jobs'/('a'*32)
+        handoff = self.session/'reviewed-gain.json'
+        handoff.write_bytes(json.dumps(passive_layout.gain_context(basis,pins)).encode())
+        review = (entry.worker.digest(handoff.read_bytes()),None)
+        scenario,label,guard = fabrication._revision_plan(job, dict(saved_sha256=pins), review, lambda: 19)
+        self.assertEqual(guard(),19)
+        self.assertIn('R1 · 3k9',label)
+        self.assertEqual(scenario['sheet_microohms'],525)
+        handoff.write_bytes(handoff.read_bytes()+b' ')
+        with self.assertRaises(ValueError):
+            guard()
+        with self.assertRaises(ValueError):
+            fabrication._revision_plan(job, dict(saved_sha256=pins), review, lambda:19)
+        with self.assertRaises(ValueError):
+            fabrication._revision_plan(job, dict(saved_sha256=pins), (None,None), lambda:19)
         context = dict(draft='Find pad R1.1', history=[], requirements={})
         packet = dict(context, project=str(self.board.with_suffix('.kicad_pro')),files=pins,reviewed_gain=basis)
         def write():
@@ -43,7 +60,8 @@ class SavedPcbHandoff(unittest.TestCase):
     def test_supervisor_binds_non_text_track_questions_to_this_exact_review(self):
         from experiments.native_editor_v1 import installed_entry as entry
         import json
-        supervisor = object.__new__(entry._PcbChannel)
+        supervisor = entry._PcbChannel(self.session, python=Path(sys.executable).resolve(),
+                                       worker=Path(entry.worker.__file__).resolve())
         supervisor.allow_credentials = True
         issued = {'range_question':'gain J7.1', 'value':'2k7', 'sheet':'a'*64}
         def submit(basis):
@@ -52,6 +70,12 @@ class SavedPcbHandoff(unittest.TestCase):
         with self.assertRaises(ValueError):
             submit(issued)
         supervisor.reviewed_gain = issued
+        supervisor.env['COPPERPATH_OUTPUT_READING'] = 'old'
+        submit(issued)
+        self.assertNotIn('COPPERPATH_OUTPUT_READING', supervisor.env)
+        supervisor.env['COPPERPATH_OUTPUT_READING'] = 'old'
+        supervisor.snapshot_limit(b'{"context":{"track_effects":"new operating point"}}')
+        self.assertNotIn('COPPERPATH_OUTPUT_READING', supervisor.env)
         self.assertEqual(submit(issued),supervisor.snapshot_limit(b'{"context":{"track_effects":"explicit"}}'))
         for wrong in (dict(value='3k3'),dict(range_question='gain J4.2'),dict(approve=True)):
             with self.assertRaises(ValueError):

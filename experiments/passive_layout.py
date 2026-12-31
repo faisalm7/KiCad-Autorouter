@@ -99,6 +99,43 @@ def gain_context(basis, pins):
     return dict(basis=basis, label=label)
 
 
+def _revision_inputs(q, basis):
+    return {**{k:q[k] for k in ('drive','common','output','source','load','tolerances_ppm',
+                               'load_return','sheet_microohms')},
+            'frequencies': (q['minimum_hz'], q['maximum_hz']),
+            'reviewed': (q['reference'], basis['value'], q['minimum'], q['maximum'])}
+
+
+def revision_scenario(basis, pins, physical=None):
+    """Resolve only explicit operating inputs. Never insert a prompt or inherit a verdict."""
+    q = reviewed_gain(basis, pins)
+    if 'track_question' in basis:
+        if physical is not None:
+            raise ValueError('The revised board already has both return pads and a sheet resistance.')
+        return _revision_inputs(q, basis)
+    if type(physical) is not dict or physical.get('basis') != basis:
+        raise ValueError('Before Outputs, check the schematic limits on this PCB. '
+                         'Give the load return pad and assumed sheet resistance in µΩ/square.')
+    return review_scenario(physical, pins)
+
+
+def revision_verdict(result, scenario):
+    """Require containment at each operating point, using exact squared intervals."""
+    goals = _sample_goals(scenario)
+    if len(goals) != 2 or tuple(result['samples']) != scenario['frequencies']:
+        raise ValueError('Check both reviewed frequencies again.')
+    tests = []
+    for hz, target, lower in goals:
+        sample = result['samples'][hz]
+        row = dict(frequency_hz=str(hz), relation='minimum' if lower else 'maximum', gain=str(target))
+        for name, box in [('ideal', sample['ideal_box']), ('routed', sample['layout'].gain_squared)]:
+            if len(box) != 2 or not 0 <= box[0] <= box[1]:
+                raise ValueError('The calculated bounds are inconsistent. Check the model again.')
+            row[name] = _limit_status(box, target, lower)
+        tests.append(row)
+    return tests
+
+
 def review_scenario(text, pins):
     """Reuse all electrical inputs. The two missing physical inputs must be explicit."""
     if type(text) is not dict:
@@ -113,10 +150,7 @@ def review_scenario(text, pins):
                             r'does the layout meet my limits|do the tracks meet my gain limits)[?.]?',
                             ' '.join(raw.lower().split())) or len(raw.encode()) > 128 or not raw.isprintable():
             raise ValueError('Send “Check this revision” to reuse both limits. For new inputs, compare track effects again.')
-        return {**{k:q[k] for k in ('drive','common','output','source','load','tolerances_ppm',
-                                      'load_return','sheet_microohms')},
-                'frequencies': (q['minimum_hz'], q['maximum_hz']),
-                'reviewed': (q['reference'], basis['value'], q['minimum'], q['maximum'])}
+        return _revision_inputs(q, basis)
     found = (len(raw.encode()) <= 128 and raw.isprintable() and re.fullmatch(
         r'(?:(?:CAN YOU |COULD YOU )?(?:PLEASE )?(?:CHECK|COMPARE) (?:MY |THE |SCHEMATIC )?(?:GAIN )?LIMITS (?:WITH )?)?'
         r'(?:USE )?RETURN (?:PAD )?([A-Z]{1,6}[0-9]{1,6})[.]([0-9]{1,6}|[A-Z]{1,2}[0-9]{1,4})'

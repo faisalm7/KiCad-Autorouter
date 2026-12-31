@@ -2855,7 +2855,7 @@ public:
                     if( m_gainBasis->contains( "track_question" ) )
                     {
                         m_openingGuidance = wxS( "\n\nFrom your earlier comparison\n" ) + label
-                            + wxS( "\n\nSend “Check this revision” to measure this board against both limits. "
+                            + wxS( "\n\nSend “Check this revision” to see both ranges. Outputs checks both limits again before saving files. "
                                    "No result has carried over." );
                         if( m_request->IsEmpty() )
                             m_request->ChangeValue( wxS( "Check this revision" ) );
@@ -2863,7 +2863,7 @@ public:
                     else
                         m_openingGuidance = wxS( "\n\nFrom the reviewed schematic\n" ) + label
                             + wxS( "\n\nTo compare with this layout, give the load return pad and assumed sheet resistance. "
-                                   "Example only: “Return J2.2, 480 uohm/sq”.\n\nChoose Outputs… to check the manufacturing files." );
+                                   "Example only: “Return J2.2, 480 uohm/sq”.\n\nChoose Outputs… after checking the return. It rechecks both limits and the manufacturing files." );
                 }
                 catch( const std::exception& )
                 {
@@ -4247,6 +4247,15 @@ private:
         if( !DigestMatches( raw, hash ) )
             throw std::runtime_error( "The file review changed. Choose Outputs to generate a fresh review." );
         auto result = nlohmann::json::parse( raw );
+        if( result.value( "can_save", false ) )
+        {
+            wxString pin;
+            const bool linked = wxGetEnv( wxS( "COPPERPATH_NATIVE_GAIN_SHA256" ), &pin );
+            if( linked != result.at( "members" ).contains( "OperatingLimits.json" )
+                || ( linked && ( !m_gainBasis || !DigestMatches(
+                     ReadResult( m_session + wxS( "/reviewed-gain.json" ), 4096 ), pin.ToStdString() ) ) ) )
+                throw std::runtime_error( "The schematic requirements changed. Reopen the reviewed PCB." );
+        }
         if( result.contains( "resistor_power" ) )
         {
             VerifyBoardPower( result );
