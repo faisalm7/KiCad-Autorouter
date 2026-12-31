@@ -1,5 +1,7 @@
 # Copperpath from design brief to delivery
 
+**Find possible pull-ups** · Select a signal pad or straight track. Ask “Are there any pull-ups on this line?” or use **Net details** for parallel resistors. [The pane shows the markings and both endpoints](../evidence/native-signal-question-001.json). Choose **Check pull-ups…** and confirm the fitted parts and rail function before supplying the load and driver limits. A changed signal needs a fresh check. This local estimate does not change the PCB.
+
 **Check a signal on the open board** · [Open PCB on Open Air Max](../evidence/native-bank-check-001.json) now supports finding a pad despite its two tuning patterns. Type “Check pull-ups” after selecting a signal. The reply can show a one-part alternative. Use **Show findings** to review the assumptions and **Adjust inputs** to correct them. A marked tolerance or uncertain population can prevent a calculation. No component changes automatically.
 
 **Compare two signal loads** · Choose a project and **Inspect copper snapshot**. Type “Find pad U1.6”, then “Check pull-ups”. Enter the fitted resistors and your driver and timing limits. Ask “What if the total load is 120 pF?” and check the revised values before running it. [Open Air Max example](../evidence/native-bus-revision-001.json). This estimate assumes a single ideal resistor network and a lumped load. Confirm population, other connections and the actual timing separately.

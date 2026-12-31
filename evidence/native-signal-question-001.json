@@ -1,0 +1,153 @@
+{
+  "controls": "The first unknown-marking regression exposed a None value. Refuse a suggestion instead. 454 Python cases passed after that correction. Native read and pane controls passed. Reused 23 linked cases for unchanged board functions. Prior warning about 36 legacy models, drills and both stored-fill notices retained.",
+  "corrected_build": {
+    "compact_bytes": 106514114,
+    "edition": "e60a305e6a9f4a6d87c3ecbce976ea633119e180677536c951f5c3275094742f",
+    "free_before_bytes": 12231352320,
+    "max_build_directory_bytes": 256752923,
+    "max_group_rss_bytes": 1937604608,
+    "precompiled_bytes": 271421668,
+    "step_seconds": 94.662
+  },
+  "correction": "Compare the reconstructed request before retiring its phase. Exact identity, revision, latest question and local-only cost checks remain mandatory. Editing the form triggers another complete group read.",
+  "cost_nano_usd": 0,
+  "edition": "e60a305e6a9f4a6d87c3ecbce976ea633119e180677536c951f5c3275094742f",
+  "fields_before_review": [
+    "R29 R49",
+    "",
+    "",
+    "",
+    "",
+    "",
+    ""
+  ],
+  "first_attempt": {
+    "preserved": true,
+    "proof": "20de01a873be16ccebff3c1cd3799a7b2a1d13b8f885abbc34951c3da2b47661",
+    "reason": "Capture started in inspect. The group compared against a reconstructed request after phase.clear(). That request cannot match the original phase.",
+    "reply": "The result could not be verified. Check the current design and selection, then ask again.",
+    "source": "7adff1a323ab49e89c79aef78771e09dd62b9044"
+  },
+  "first_build": {
+    "compact_bytes": 106513234,
+    "edition": "7e9ad7b9c6e6fcc7a88651473e63280f85bc3494c1eed52281f1eb9b788ca428",
+    "free_before_bytes": 11933483008,
+    "max_build_directory_bytes": 256749457,
+    "max_group_rss_bytes": 1887862784,
+    "precompiled_bytes": 271420440,
+    "step_seconds": 91.833
+  },
+  "free_at_readback_bytes": 11817754624,
+  "independent": {
+    "members": 12,
+    "netlist": "850afceda7cefb480cb192b2ffc7dd0e59fe3a7955908e42dabea30bd47a2482",
+    "records": {
+      "estimate": {
+        "mA": 0.5858585858585859,
+        "net": "/SDA",
+        "ns": 256.7312516973227,
+        "reply": "f65505fbd1997eaddc559662fd794739e8e6a5ae51cc4ac1dac3edfc89a9cc80",
+        "request": "8805ff18f06a059e3697bf2ba7a739a541f9181eb1aee0792e40eac5e9fde75c",
+        "snapshot": "65c1dc451f3229f3130205f290c35e2d725c54ce74a23722d4cf4ef7b034ec2c",
+        "target": "9d66b761-d08c-43f8-aaf9-852a4056de98",
+        "wait": 2.433
+      },
+      "group": {
+        "net": "/SDA",
+        "reply": "0cd3bf11efc1d2b5415609519322f537a6a851efc885ee3a5a18edc2f5c4f57a",
+        "request": "e54c7b6f41ead8c8b9404e0924e8cd9c4206ddd3b1ae21ad6f78fe910ff0c36f",
+        "snapshot": "65c1dc451f3229f3130205f290c35e2d725c54ce74a23722d4cf4ef7b034ec2c",
+        "target": "9d66b761-d08c-43f8-aaf9-852a4056de98",
+        "wait": 2.181
+      },
+      "partial": {
+        "net": "/SDA",
+        "reply": "a2c6987e0d6fd4aface7f7377ea506d3ae164eae9101d6993a1d6e871c2b8562",
+        "request": "7edd6ac2409732e3d00172efc76f7bfe3e59a11d17405056ed36279060e8d58b",
+        "snapshot": "65c1dc451f3229f3130205f290c35e2d725c54ce74a23722d4cf4ef7b034ec2c",
+        "target": "9d66b761-d08c-43f8-aaf9-852a4056de98",
+        "wait": 2.376
+      },
+      "plain": {
+        "net": "/SCL",
+        "reply": "4c04dbefcfb0d86f694cd93482c0d4fe92715b942e19616e5da70fb398ee3843",
+        "request": "a6c2816b5a2aaa947e8048e96d3d841816e2c76ac008c2a4a9046d28af125bcc",
+        "snapshot": "65c1dc451f3229f3130205f290c35e2d725c54ce74a23722d4cf4ef7b034ec2c",
+        "target": "19d08d19-9fbe-42ef-94fe-ae5f03557cd9",
+        "wait": 2.386
+      }
+    },
+    "source": "a577ba5e2b337c9b827f3c30256161a1893da8303d278fb7db10dba4f02ea810"
+  },
+  "manual_design_corrections": 0,
+  "measured_actions": [
+    "View \u2192 Zoom to All Objects",
+    "Enter request or refine setting",
+    "Send",
+    "Net details",
+    "Enter request or refine setting",
+    "Send",
+    "Enter request or refine setting",
+    "Send",
+    "Check pull-ups\u2026",
+    "Enter request or refine setting",
+    "Enter request or refine setting",
+    "Enter request or refine setting",
+    "Enter request or refine setting",
+    "Enter request or refine setting",
+    "Enter request or refine setting",
+    "Check locally",
+    "Adjust inputs\u2026",
+    "Enter request or refine setting",
+    "Check locally",
+    "Enter request or refine setting",
+    "Send",
+    "Cancel",
+    "Enter request or refine setting",
+    "Send",
+    "Enter request or refine setting",
+    "Send"
+  ],
+  "measurement": "26 automated controls including zoom, textual inputs, changed signals and negative tests. Open and window resizing separate. Three additional modal control reports were automation timeouts with visible working dialogs. Counts include only one action per modal. Times include automation and captures. Dense copper notices still crowd the reply. No human timing.",
+  "model_requests": 0,
+  "observations": [
+    "R28 (10K), R32 (10K) between /SCL and +3V3. Confirm which parts are fitted and whether they pull this signal up. Check via drills below the saved minimum. Check F.Cu near (142.11, 112.72) mm. 15.250 mm on one segment projects outside stored In1.Cu fill. Refill and inspect in KiCad. /SCL has 12 pads, 100 straight segments, 0 arcs and 11 vias. Widths vary from 0.15 mm to 0.25 mm.",
+    "R29 (10K), R49 (10K) between /SDA and +3V3. Confirm which parts are fitted and whether they pull this signal up. Check via drills below the saved minimum. Check the change in fill \u00b7 B.Cu over In2.Cu \u00b7 GND \u2194 PGND \u00b7 0.919 mm without stored fill from (164.21, 56.02) to (164.86, 56.67) mm. Check F.Cu near (158.11, 112.22) mm. 16.000 mm on one segment projects outside stored In1.Cu fill. Refill and inspect in KiCad. /SDA has 12 pads, 94 straight segments, 0 arcs and 10 vias. Widths vary from 0.15 mm to 0.25 mm.",
+    "/SDA \u00b7 assuming +3V3 is a 3.3 V pull-up. Within both supplied limits in the ideal model. Worst rise 256.7313 ns and 0.5858586 mA at the low-level limit. Check via drills below the saved minimum. Try another load, e.g. \u201cWhat about 85 pF?\u201d",
+    "Other resistor paths share these endpoints, including R49. Check which parts are fitted and include the full group. Check via drills below the saved minimum. Review the inputs before checking again.",
+    "The board or selection changed. Select the signal and choose Net details again."
+  ],
+  "prior": "native-bank-check-001.json",
+  "private_screens": {
+    "cancelled": "09a391a07f76beccba0a64b5e6ecfcde89259eb83b32c88e400cf66e0e1af854",
+    "cancelled-dialog": "59fa3e31e00520c22ec0a4c19c6f4b4a1fe3c56272b2b5145607e43ff8d5dbc3",
+    "change": "a86ed690af063f0d06a9d1d03a96cb0f66d2d880bbe0fdb256747ca9a13a682a",
+    "estimate": "011a1cf6212024bf09915d2f8ad5fa8f73306658b037998fdfe6bbbf8ea2c527",
+    "estimate-dialog": "652f7886c0498b2cd8c219a56c68842cc5af0e492a40f8776e82fb4c6541c49d",
+    "flip": "704b568c6865876f4d3c0a0ae5803bb6dd6becbd082b6ee90b3b8fe8678ad32a",
+    "group": "5b65b59df4de3ee1812eaa0e0c91928210231d9b442437184e6a4528de5a149a",
+    "opening": "2f4fe8cf1b5b75b88fa531d8a76ff7357d3a542ba74967f369a9209872d53df1",
+    "partial": "1db148c43a8676e040003fe5761785854fee57c88bf76e46410c2c6426b2bf06",
+    "partial-dialog": "017f1b3ad4231c9ebf559368f7d4c4a3e94cce31caf3ae0d959c017d447e79d3",
+    "plain": "c62949490db97e3a3122c9d2fef1da92056e8b15e95b6c62849751049d668199",
+    "signal": "80b0539093a3356863209ca58957433e698ad12101827e2aa4633844b34b1cab",
+    "stale": "92c8953d76babea53e65e09ea8bfea1d49cbb566904c8dbcb22f9a2416a281cd"
+  },
+  "recipe": "Find pad U1.6, Net details. Find pad U1.7. Ask \u201cAre there any pull-ups on this line?\u201d Check pull-ups. Review R29 R49. Assume 60 pF, 300 ns from 30 to 70%, 3.3 V, low 0.4 V at 3 mA and \u00b11%. No default ratings. Confirm locally. Remove R49 from the form. Cancel another proposed load. Change back to U1.6 and ask \u201cWhat about 71 pF?\u201d",
+  "scope": "Same licensed AirGradient Open Air Max development design. CC BY-SA 4.0. Native macOS arm64 PCB Editor at 1136 by 720 in the normal app. Local read-only checks only.",
+  "source": "5dcfacc629c86c6381446af51b3c19f8d2cc4337",
+  "timeline_s": {
+    "cancelled": 36.371,
+    "change": 14.115,
+    "estimate": 25.993,
+    "flip": 39.468,
+    "group": 17.527,
+    "partial": 31.761,
+    "plain": 11.583,
+    "proposed-review": 20.117,
+    "signal": 8.701,
+    "stale": 42.136,
+    "visible": 6.586
+  },
+  "verification": "Both 12-pad sets compared to a retained stock netlist, original board, four current snapshots and the selected UUIDs. Every job read only. One independent time and current calculation. Source and test copy rechecked. Assembly, driver ratings, actual signal loading, and physical performance unverified. Earlier schematic issues remain. No design change."
+}

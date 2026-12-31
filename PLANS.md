@@ -1,8 +1,10 @@
 # Current product plan
 
-**Current work** · Find the parts from an inspected signal before asking for driver and load requirements. Expose the proposed group for review in the native pane. Prevent stale or ambiguous answers.
+**Current work** · Check individual resistor heating under marked variation in a connected DC network. Find a maximum inside the allowed range when it exceeds every endpoint. Show the affected part in the schematic and recheck a changed supply.
 
-**Following** · Carry revised requirements across decisions, documents and outputs. Check another design, improve deployment and manage storage alongside the product work. No paid calls.
+**Following** · Follow a changed requirement from the drawing to its other affected decisions. Keep the installed native modules for worker changes and track temporary and retained storage. No paid calls.
+
+**Installed** · [Find resistor groups from the PCB](evidence/native-signal-question-001.json). A corrected build passed both direct and conversational checks on different signals. The first build refused its own verified result.
 
 **Installed** · [Direct signal review](evidence/native-bank-check-001.json). The installed editor found the original pad on a board with two tuning patterns. It retained the via warning and stopped on an incomplete resistor group.
 

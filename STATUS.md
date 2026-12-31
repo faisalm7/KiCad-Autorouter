@@ -1,5 +1,7 @@
 # Current state
 
+[Resistors on a selected signal](evidence/native-signal-question-001.json) · Installed. Net details found R28 and R32. Switching pads then asking about pull-ups showed R29 and R49 with six blank limits. The automated walkthrough reached the local estimate in 25.99 s and completed the refusal controls in 42.14 s. An omitted leg was named. Cancel kept the draft. A changed selection blocked reuse. No edit or model request.
+
 [Live signal review](evidence/native-bank-check-001.json) · Open PCB now found U1.6 on Open Air Max. At 70 pF the worst rise estimate was 299.52 ns. At 71 pF it exceeded 300 ns. The reply showed a one-part comparison in 24.44 seconds from launch. Missing R32 stopped the calculation. Drill, fill and saved-project concerns remain.
 
 [Signal load revision](evidence/native-bus-revision-001.json) · On Open Air Max the installed pane kept the six other entries and exposed a 300 ns limit crossing at 120 pF. A 2 kΩ alternative passed both numerical limits in the exercise. No board changes. The ordinary PCB view still refused the pad on generated copper. The snapshot path worked.

@@ -1,5 +1,7 @@
 # Requirements and release gates
 
+**From signal to calculation** · [Installed and verified](evidence/native-signal-question-001.json). Propose only unique resistors with explicit values and one shared endpoint. Leave function, population and all electrical limits with the user. Recheck the complete group on submission. Keep stored-fill and drill warnings visible.
+
 **Trust the component evidence** · [Installed and controlled cases](evidence/native-bank-check-001.json). Reject a missing parallel path, unexplained population field, other resistor endpoint or understated marked spread. Keep edits disabled during large-board reads. This cannot verify physical population.
 
 **Adjust one load** · [Installed on a copper snapshot](evidence/native-bus-revision-001.json). Recheck the selected net and document before showing the previous limits. Require confirmation after a change. Keep unverified assembly, possible extra paths, driver ratings and physical measurements separate.
