@@ -84,6 +84,73 @@ class CombinedRouteTest(unittest.TestCase):
         self.source = dict(unconnected_items=[self.a, self.b], violations=[], schematic_parity=[], ignored_checks=[],
                            included_severities=['error', 'exclusion', 'warning'], opens=2, blocking=0, warnings=0, exclusions=0)
 
+    def first_layout(self, *, pairs=1, fence=False):
+        pads = ''.join(pad(n, self.nets[n], *self.positions[n]) for n in range(1, 2*pairs+1))
+        perimeter = sexpr.dump(sexpr.one(self.board, 'gr_rect'))
+        wall = f'''(zone (layer "F.Cu") (uuid "{uid(840)}")
+            (keepout (tracks not_allowed)(vias not_allowed)(pads allowed)(copperpour allowed)(footprints allowed))
+            (polygon (pts (xy 6 0)(xy 7 0)(xy 7 10)(xy 6 10))))''' if fence else ''
+        raw = f'(kicad_pcb {self.headers} {perimeter} {pads} {wall})'.encode()
+        return raw, dict(candidate=dict(board_sha256=batch.validation._digest(raw),
+                         normalized=dict(self.source, opens=pairs, unconnected_items=[self.a,self.b][:pairs])))
+
+    def test_first_layout_estimate_uses_exact_checked_pads_without_applying_a_route(self):
+        raw, native = self.first_layout(pairs=2)
+        before = deepcopy(native)
+        title, info = batch.placement_paths(raw, self.project, native, lambda: True,
+                                            deadline=float('inf'), more_layouts=True)
+        self.assertIn('2 of 2', title)
+        self.assertIn('14.000 mm', info)
+        self.assertIn('0.2 mm tracks', info)
+        self.assertIn('Geometry estimate only', info)
+        self.assertNotIn('Apply', title)
+        self.assertEqual(before, native)
+        native['candidate']['normalized']['unconnected_items'][0]['items'][1]['pos']['x'] -= 0.001
+        title, info = batch.placement_paths(raw, self.project, native, lambda: True,
+                                            deadline=float('inf'), more_layouts=True)
+        self.assertIn('No front routing estimate', title)
+        self.assertIn('endpoint', info)
+
+    def test_placement_report_needs_all_terminals_even_when_the_count_matches(self):
+        raw, native = self.first_layout(pairs=2)
+        raw = raw.replace(b'(net "B")', b'(net "A")')
+        native['candidate']['board_sha256'] = batch.validation._digest(raw)
+        report = native['candidate']['normalized']
+        report.update(opens=3, unconnected_items=[self.a, self.b, finding(2, 3, self.positions)])
+        def run():
+            return batch.placement_paths(raw, self.project, native, lambda: True,
+                                         deadline=float('inf'), more_layouts=False)
+        self.assertIn('3 of 3', run()[0])
+        for ends in ((2,1), (1,3)):
+            report['unconnected_items'][1] = finding(*ends, self.positions)
+            title, details = run()
+            self.assertIn('No front routing estimate', title)
+            self.assertIn('span every pad', details)
+
+    def test_placement_trial_obeys_board_rules_keepouts_and_limits(self):
+        def trial(fence=False, deadline=float('inf')):
+            raw, native = self.first_layout(fence=fence)
+            return batch.placement_paths(raw, self.project, native, lambda: True, deadline=deadline, more_layouts=False)
+        self.assertIn('1 of 1', trial()[0])
+        self.assertIn('keepout', trial(fence=True)[0])
+        self.assertIn('time', trial(deadline=0)[1])
+        with patch.dict(self.project['net_settings'], netclass_assignments={'A':'Fast'}):
+            self.assertIn('No front routing estimate', trial()[0])
+        for name in ['min_copper_edge_clearance','min_hole_clearance']:
+            with patch.dict(self.project['board']['design_settings']['rules'], {name:0.1000001}):
+                self.assertIn('No front routing estimate', trial()[0])
+        with patch.dict(self.project['board']['design_settings']['rules'], min_track_width=0.4, min_clearance=0.3):
+            self.assertIn('0.4 mm tracks · 0.3 mm clearance', trial()[1])
+            with self.assertRaises(batch.REFUSE):
+                batch.route._rules(self.project, self.ctx)
+
+    def test_placement_trial_cannot_mask_a_changed_board_or_cancellation(self):
+        raw, native = self.first_layout()
+        for board, current in [(raw+b' ', lambda: True), (raw, lambda: False),
+                               (raw, iter((True,True,False)).__next__)]:
+            with self.assertRaisesRegex(ValueError, 'changed|cancelled'):
+                batch.placement_paths(board, self.project, native, current, deadline=float('inf'), more_layouts=False)
+
     def test_keepout_concavity_and_round_cap_on_slanted_edge(self):
         # From (0,0) to (3,4) the lower side of this triangle is a 3:4 slope.
         ring = ((0, 0), (3000, 4000), (0, 4000))

@@ -1858,9 +1858,6 @@ def prepare(job, files, name, captured, request, cli, current, *, saved=None):
                                'All parts stay on the front.\n' + '\n'.join(legend))
             else:
                 legend_note = 'An alternate reference layout did not clear the warnings cleanly. Review the original positions.'
-    if (any(provenance.file_digest(p, limit)[0] != h for p, (limit, h) in evidence_pins.items())
-            or any(provenance.file_digest(p,validation.LIBRARY_LIMIT)[0]!=h for p,h in library_pins.items()) or current() is False):
-        raise ValueError('The project or a footprint library changed before the preview was ready.')
     delta['candidate_sha256']=validation._digest(candidate)
     count=len(delta['additions'])
     route_hold = ''
@@ -1913,6 +1910,13 @@ def prepare(job, files, name, captured, request, cli, current, *, saved=None):
     if route_hold:
         title += ' ' + route_hold
     details=summary(rows)
+    if (placement and first and opens and not route_hold and not counts['error']
+            and not any(key.endswith('.kicad_dru') for key in files)):
+        trial, reasoning = pcb_multi_route.placement_paths(
+            candidate, project, native, current, deadline=min(started + 20, time.monotonic() + 1.5),
+            more_layouts=len(choices) > 1)
+        title += '\n' + trial
+        details = reasoning + '\n\n' + details
     if extension:
         details += '\n\nNew connections between added parts\n' + _new_connections(extension, parts)
     if placement and sx.children(board, 'gr_arc'):
@@ -1968,6 +1972,9 @@ def prepare(job, files, name, captured, request, cli, current, *, saved=None):
         details += validation._details(proposed, groups=groups)
     details += ('\n\nElectrical checks on the original saved schematic\n' + sheet_findings['summary']
                 + '\n' + sheet_findings['details'])
+    if (any(provenance.file_digest(p, limit)[0] != h for p, (limit, h) in evidence_pins.items())
+            or any(provenance.file_digest(p,validation.LIBRARY_LIMIT)[0]!=h for p,h in library_pins.items()) or current() is False):
+        raise ValueError('The project or a footprint library changed before the preview was ready.')
     return dict(before=before,candidate=candidate,plan=delta,native=native,
                 findings=dict(summary=title,details=details),change_categories=rows,placement=placement,
                 placement_count=len(choices),placement_index=pick,placement_route_hold=route_hold)

@@ -127,19 +127,23 @@ def _selected_rules(project, ctx):
     return table[ctx['netclass']]
 
 
+def _routing_dimensions(project, cls=None):
+    """Return saved dimensions in KiCad units. Live routing must still match them."""
+    if cls is None:
+        if netclass.qualify_project(project)['mode'] != 'single_default':
+            raise ValueError('multiple classes')
+        cls = project['net_settings']['classes'][0]
+    rules = project['board']['design_settings']['rules']
+    dimensions = {'width_iu': cls['track_width'], 'clearance_iu': cls['clearance'],
+                  'min_width_iu': rules['min_track_width'], 'min_clearance_iu': rules['min_clearance']}
+    return {key: netclass._millimetres_to_nm(raw, allow_zero=key.startswith('min_'))
+            for key, raw in dimensions.items()}
+
+
 def _rules(project, ctx):
     try:
-        if 'selected_classes' in ctx:
-            cls = _selected_rules(project, ctx)
-        else:
-            if netclass.qualify_project(project)['mode'] != 'single_default':
-                raise ValueError('multiple classes')
-            cls = project['net_settings']['classes'][0]
-        rules = project['board']['design_settings']['rules']
-        dimensions = {'width_iu': cls['track_width'], 'clearance_iu': cls['clearance'],
-                      'min_width_iu': rules['min_track_width'], 'min_clearance_iu': rules['min_clearance']}
-        for key, raw in dimensions.items():
-            nm = netclass._millimetres_to_nm(raw, allow_zero=key.startswith('min_'))
+        cls = _selected_rules(project, ctx) if 'selected_classes' in ctx else None
+        for key, nm in _routing_dimensions(project, cls).items():
             if type(ctx[key]) is not int or not 0 <= nm <= 2_000_000_000 or nm != ctx[key]:
                 raise ValueError('live and saved dimensions differ')
     except (KeyError, ValueError, TypeError) as error:

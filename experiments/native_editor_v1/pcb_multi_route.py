@@ -1103,12 +1103,17 @@ class _EndAlternateSearch(Exception):
 
 
 class SearchBudget:
-    def __init__(self, current):
+    def __init__(self, current, *, preview_deadline=None):
         self.current = current
+        self.preview_deadline = preview_deadline
         self.start = time.monotonic()
         self.visits = 0
         self.paths = 0
         self.optional = False
+
+    def check_preview_time(self):
+        if self.preview_deadline is not None and time.monotonic() >= self.preview_deadline:
+            raise _EndAlternateSearch
 
     def check(self):
         if self.current() is False:
@@ -1185,6 +1190,7 @@ def _diagonal_channel(source, target, walls, width, budget):
 
 def _grid_path(source, target, obstacles, bounds, net, endpoints, width, budget, *, interior=None, avoid=(), channel=False):
     """A* on neighboring free horizontal/vertical obstacle coordinates, with a bend cost."""
+    budget.check_preview_time()
     if source == target:
         return None
     budget.paths += 1
@@ -1266,6 +1272,8 @@ def _grid_path(source, target, obstacles, bounds, net, endpoints, width, budget,
         budget.visits += 1
         if budget.visits % 2048 == 0:
             budget.check()
+        elif budget.preview_deadline is not None and budget.visits % 256 == 0:
+            budget.check_preview_time()
         if (x, y) == destination:
             points = [(xs[x], ys[y])]
             while state in prev:
@@ -2747,6 +2755,100 @@ def _report(report, groups, objects):
     if counts != expected or report['opens'] != sum(counts.values()):
         raise REFUSE('KiCad’s reported gaps and actual connected pad groups disagree. Inspect connectivity before applying.')
     return remaining
+
+
+def _check_first_gaps(report, groups, objects):
+    """An unconnected first board needs a spanning tree of gap reports on each net."""
+    graph = defaultdict(list)
+    for row in _report(report, groups, objects):
+        a, b = (item['uuid'] for item in row['items'])
+        graph[row['net'], a].append((b, 0))
+        graph[row['net'], b].append((a, 0))
+    for net, parts in groups.items():
+        if _reachable(graph, net, parts[0][0]) != {p[0] for p in parts}:
+            raise REFUSE('KiCad’s gap reports do not span every pad on the new layout.')
+
+
+def placement_paths(candidate, project, native, current, *, deadline, more_layouts):
+    """Estimate front routing on this exact first placement. Never return a copper plan."""
+    def check():
+        if current() is False:
+            raise ValueError('Placement changed or cancelled during the routing trial. Preview the layout again.')
+        budget.check_preview_time()
+        return True
+
+    budget = SearchBudget(check, preview_deadline=deadline)
+
+    def unavailable(reason):
+        return ('No front routing estimate.', reason + ' Review routing separately before relying on this layout.')
+
+    try:
+        check()
+        if native['candidate']['board_sha256'] != validation._digest(candidate):
+            raise ValueError('The checked board changed before the routing trial. Preview the layout again.')
+        # prepare() already normalized the live capture. Its checked candidate
+        # has board-file footprints, without the clipboard's repeated headers.
+        board = _check_saved_routes(candidate)
+        if any(sx.children(board, k) for k in ('segment', 'arc', 'via')) or 'protected_artwork' in native:
+            return unavailable('The quick trial requires a new layout without existing copper or separate artwork checks.')
+        try:
+            dims = route._routing_dimensions(project)
+            rules = project['board']['design_settings']['rules']
+            for field in ('min_copper_edge_clearance', 'min_hole_clearance'):
+                netclass._millimetres_to_nm(rules[field], allow_zero=True)
+        except (KeyError, ValueError, TypeError, IndexError):
+            return unavailable('The quick trial needs a single Default class and supported width, edge and hole rules.')
+        if any(not 0 <= value <= 2_000_000_000 for value in dims.values()):
+            return unavailable('Check the saved track dimensions in Board Setup.')
+        # With no copper, each pad starts alone. Verify every reported gap
+        # against those partitions before sending them to the normal router.
+        groups = defaultdict(list)
+        codes = route._net_codes(board)
+        for fp in sx.children(board, 'footprint'):
+            for pad in sx.children(fp, 'pad'):
+                groups[route._net_assignment(pad, codes)[0]].append([route.pcb._value(pad, 'uuid')])
+        ctx = dict(dims, layer='F.Cu', scope='all_missing', nets=[], selection=[], allow_vias=False,
+                   pad_groups={n: sorted(g) for n, g in groups.items()}, inherit_connected_width=False,
+                   revision_sha256=native['candidate']['board_sha256'])
+        outline = _routing_outline(board, rules)
+        geometry = _geometry(board, project, ctx, outline=outline)
+        objects, _, original, _, _, width, gap = geometry
+        report = native['candidate']['normalized']
+        _check_first_gaps(report, original, objects)
+        barrier = _front_barrier(board, project, ctx, outline, original, objects)
+        check()
+        if barrier:
+            return 'A keepout blocks the front route.', barrier
+        # No optional candidate, materialization or second native job. The
+        # real routing request will capture live settings and run full DRC.
+        tracks, joins, remaining, _, _ = _solve(geometry, ctx, check, budget=budget)
+        outline.verify(tracks)
+        check()
+    except _EndAlternateSearch:
+        if current() is False:
+            raise ValueError('The placement changed or was cancelled. Preview it again.')
+        return unavailable('The quick trial ran out of time.')
+    except REFUSE as exc:
+        if current() is False:
+            raise ValueError('The placement changed or was cancelled. Preview it again.') from exc
+        return unavailable(str(exc))
+
+    from .component_review import length_pm
+    distance = route._span_mm(sum(length_pm(t['start'], t['end']) for t in tracks))
+    left = []
+    for net, groups in sorted(remaining.items()):
+        if len(groups) > 1:
+            label = net if re.fullmatch(r'/?[A-Za-z0-9_.+~-]{1,48}', net) else 'Other net'
+            left.append(f'{label} ({len(groups)-1})')
+    title = f'Front trial · paths for {len(joins)} of {report["opens"]} gaps.'
+    if left:
+        title += ' Try Next layout.' if more_layouts else ' Review placement before applying.'
+    info = (f'F.Cu · {route._mm(width)} mm tracks · {route._mm(gap)} mm clearance · no vias. '
+            f'About {distance} of trial tracks. Saved Default settings. '
+            'Geometry estimate only. Auto-route must check the open board before adding copper.')
+    if left:
+        info += '\nGaps without a trial path · ' + ', '.join(left)
+    return title, info
 
 
 def _candidate(before, objects, segments, layer='F.Cu'):
