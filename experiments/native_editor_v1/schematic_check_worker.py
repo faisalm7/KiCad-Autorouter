@@ -1400,12 +1400,17 @@ def _sheet_connections(sheet, captured, netlist, erc, counts, board_bytes, focus
                     path = []
                     groups, chain = wire_review.pin_pair_review(sheet, netlist, closure, pair, flat_drawing=drawing,
                                                                 waypoints=path)
-                    title = 'Drawing only · ' + groups[0]['title'] + '\n' + ' · '.join(groups[0]['rows'])
+                    # A separate wiring alert retains this first line. Keep
+                    # the answer and its scope together even in that view.
+                    title = 'Drawing only · ' + groups[0]['title']
                     if chain:
-                        title += '\n' + chain['title'] + '. Choose Show findings for the path.'
+                        title = chain['title'] + ' · drawing only. PCB unchecked.'
+                    title += '\n' + ' · '.join(groups[0]['rows'])
+                    if chain:
+                        title += '\n' + groups[0]['title'] + '. Choose Show findings for the path.'
                     elif len(groups[0]['rows'])==2:
                         title += '\nNo simple path verified. Check branches and other parts.'
-                    answer = (title + ' PCB unchecked.', '\n'.join([*chain['rows'], chain['note']]) if chain
+                    answer = (title if chain else title + ' PCB unchecked.', '\n'.join([*chain['rows'], chain['note']]) if chain
                               else 'Only net assignments were checked. Confirm fitted parts and continuity separately.')
                     if terminals is not None:
                         terminals.extend(dict.fromkeys([pair[0], *path, pair[1]]))
@@ -2310,40 +2315,123 @@ def _branch_at_pin(saved, opened, pin):
     return tap, axis
 
 
+def _lost_pin_point(current, original, hit):
+    from . import schematic_indicator as drawing
+    def findings(erc):
+        return [item for page in erc['sheets'] for v in page['violations']
+                if v['type']=='pin_not_connected' and v['severity'] in ('error','warning')
+                and not v.get('excluded') for item in v['items'] if item['uuid']==hit['pin_uuid']]
+    item, = findings(current)
+    if findings(original) or current['coordinate_units']!='mm':
+        return
+    return tuple(drawing._dimension(str(item['pos'][k])) for k in ('x','y'))
+
+
+def _drawing_contacts(tree, sheet, *, opened):
+    from . import wire_review as wire
+    classes = field.schematic_classes
+    if any(sexpr.children(tree,k) for k in ('bus','bus_entry','hierarchical_label','sheet')):
+        raise ValueError('Use flat wiring for this location.')
+    path = '/'+classes._single(tree,'uuid')
+    parts, marks, held = wire._page_symbols(tree,sheet.stem,path,flat_sheet=True)
+    if held:
+        # Older files can list only the pins in each split symbol section.
+        # Resolve their drawn positions solely to exclude a coincident pin.
+        if opened or '?' in held:
+            raise ValueError('Unresolved symbol at a possible overlap.')
+        libs = sexpr.children(sexpr.one(tree,'lib_symbols'),'symbol')
+        for symbol in sexpr.children(tree,'symbol'):
+            if classes._properties(symbol)['Reference'] in held:
+                lib, = [v for v in libs if sexpr.unquote(v[1])==classes._single(symbol,'lib_id')]
+                parts.append(wire._symbol_contacts(symbol,lib,sheet.stem,path,section_only=True))
+    return [c for group,_ in parts for c in group], marks
+
+
+def _overlap_hint(sheet, saved, opened, original, current, before, after, key):
+    """Locate a pin inside a merged stroke. Never infer which pin should be connected."""
+    from . import schematic_indicator as drawing, wire_review as wire
+    try:
+        if after[key] != {key}:
+            return
+        peer, = before[key] - {key}
+        other, = after[peer] - {peer}
+        if other in before[key]:
+            return
+        terminals = [key, peer, other]
+        hits = drawing.reading_locations(opened, sheet, terminals)
+        if len(hits) != 3 or hits != drawing.reading_locations(saved, sheet, terminals):
+            return
+        pin = _lost_pin_point(current, original, hits[0])
+        if pin is None:
+            return
+        positions = None
+        for tree in (saved, opened):
+            contacts, marks = _drawing_contacts(tree, sheet, opened=tree is opened)
+            points = []
+            for target in terminals:
+                point, = [c.point for c in contacts if (c.ref, c.pin) == target]
+                points.append(point)
+            if positions is not None and positions != points:
+                return
+            positions = points
+            lost, a, b = points
+            if lost != pin or lost in (a,b) or not drawing._on_span(lost, (a,b)):
+                return
+            axis, = [i for i in (0,1) if a[i] != b[i]]
+            def along(p):
+                return drawing._on_span(p, (a,b))
+            if (sum(along(c.point) for c in contacts) != 3 or any(along(p) for p,_ in marks)
+                    or any(along(wire._position(v)) for kind in ('junction','no_connect','label','global_label')
+                           for v in sexpr.children(tree,kind))):
+                return
+            # Require just the two partially overlapping strokes and one
+            # unchanged perpendicular arm. Reject even ambiguous crossings.
+            parallel, arms = [], []
+            for w in sexpr.children(tree, 'wire'):
+                x,y = drawing.wire_points(w)
+                if any(max(x[i],y[i]) < min(a[i],b[i]) or min(x[i],y[i]) > max(a[i],b[i])
+                       for i in (0,1)):
+                    continue
+                if along(x) and along(y) and x != y:
+                    parallel.append((x,y))
+                elif x[axis] == y[axis] and along(x) != along(y):
+                    arms.append((x,y) if along(x) else (y,x))
+                else:
+                    return
+            if tree is saved:
+                arm, = arms
+                split = arm[0]
+                if (split in (a,pin) or not drawing._on_span(split, (a,pin))
+                        or sorted(map(sorted,parallel)) != sorted([sorted((a,pin)),sorted((split,b))])):
+                    return
+            elif arms != [arm] or len(parallel) != 1 or set(parallel[0]) != {a,b}:
+                return
+        first, common, second = map('.'.join, terminals)
+        length = wire._mm(abs(split[axis]-pin[axis]))
+        return (f'{common} shares a net with {first} in the file, but {second} here.',
+                (f'Inspect {length} mm of overlapping wire at {first}.',
+                 f'From {wire._location(split)} to {wire._location(pin)}, two saved wires share a span. '
+                 f'One wire runs through {first} here. The open netlist leaves that pin isolated. '
+                 'Check which pins should connect before redrawing the wires in a copy.'), hits)
+    except (ValueError, TypeError, LookupError, AttributeError, RecursionError):
+        return  # The netlist comparison still stands without a location.
+
+
 def _branch_hint(sheet, saved, opened, original, current, key):
     """A location to inspect, never an inferred repair or an electrical connection."""
     from . import schematic_indicator as drawing, wire_review as wire
-    classes = field.schematic_classes
     try:
         hit, = drawing.reading_locations(opened,sheet,[key])
         if drawing.reading_locations(saved,sheet,[key])!=[hit]:
             return
-        def findings(erc):
-            return [item for page in erc['sheets'] for v in page['violations']
-                    if v['type']=='pin_not_connected' and v['severity'] in ('error','warning')
-                    and not v.get('excluded') for item in v['items'] if item['uuid']==hit['pin_uuid']]
-        item, = findings(current)
-        if findings(original) or current['coordinate_units']!='mm':
+        pin = _lost_pin_point(current, original, hit)
+        if pin is None:
             return
-        pin = tuple(drawing._dimension(str(item['pos'][k])) for k in ('x','y'))
         tap, axis = _branch_at_pin(saved,opened,pin)
         for tree in (opened,saved):
-            if any(sexpr.children(tree,k) for k in ('bus','bus_entry','hierarchical_label','sheet')):
-                return
-            path = '/'+classes._single(tree,'uuid')
-            parts, marks, held = wire._page_symbols(tree,sheet.stem,path,flat_sheet=True)
-            if held:
-                # Older files can list only the pins in each split symbol section.
-                # Resolve their drawn positions solely to exclude a coincident pin.
-                if tree is opened or '?' in held:
-                    return
-                libs = sexpr.children(sexpr.one(tree,'lib_symbols'),'symbol')
-                for symbol in sexpr.children(tree,'symbol'):
-                    if classes._properties(symbol)['Reference'] in held:
-                        lib, = [v for v in libs if sexpr.unquote(v[1])==classes._single(symbol,'lib_id')]
-                        parts.append(wire._symbol_contacts(symbol,lib,sheet.stem,path,section_only=True))
+            points, marks = _drawing_contacts(tree, sheet, opened=tree is opened)
             on_stub = lambda p: drawing._on_span(p,(pin,tap))
-            contacts = [(c.ref,c.pin,c.point) for group,_ in parts for c in group if on_stub(c.point)]
+            contacts = [(c.ref,c.pin,c.point) for c in points if on_stub(c.point)]
             if (contacts!=[(*key,pin)] or any(on_stub(p) for p,_ in marks)
                     or any(on_stub(wire._position(v)) for kind in ('no_connect','label','global_label')
                            for v in sexpr.children(tree,kind))):
@@ -2384,13 +2472,32 @@ def _compare_saved_wiring(result, job, files, sheet, tree, netlist, erc, cli, cu
                     hint = _branch_hint(sheet,saved,tree,rules,erc,key)
                     if hint:
                         break
-        return lead,rows,target,rules,hint
+        overlap = None
+        if target and hint is None:
+            for key in dict.fromkeys((target, *question)):
+                if key in before[1] and len(before[1][key]) == 2 and len(after[1][key]) == 1:
+                    overlap = _overlap_hint(sheet, saved, tree, rules, erc, before[1], after[1], key)
+                    if overlap:
+                        break
+        return lead,rows,target,rules,hint,overlap
     checked = _native(work,files,files[sheet.name],None,current,cli=cli,installed_profile=True,
                       sheet_name=sheet.name,read_source_netlist=baseline,allow_source_erc=True)['source']
     for kind, name in (('netlist','source-netlist.net'),('erc','source-erc.json')):
         pins[work/name] = (OUTPUT_LIMIT, checked['sha256'][kind])
     current()
-    lead,rows,target,rules,hint = checked['observation']
+    lead,rows,target,rules,hint,overlap = checked['observation']
+    preserve_answer = question and (target not in question or 'locations' not in result)
+    if overlap:
+        lead, hint, hits = overlap
+        # Add navigation to the discrepancy without replacing the user's
+        # requested path, granting edit authority or discarding a refusal.
+        if not question or result.get('locations'):
+            existing = result.get('locations', [])
+            extra = [hit for hit in hits if hit not in existing]
+            from .native_intent import RESISTOR_PEER_CHOICE_LIMIT
+            capacity = RESISTOR_PEER_CHOICE_LIMIT - len(existing)
+            if capacity > 0:
+                result['locations'] = existing + extra[:capacity]
     original,record = describe_erc(rules,pane=True)
     live,_ = describe_erc(erc,pane=True)
     def counts(data):
@@ -2401,7 +2508,7 @@ def _compare_saved_wiring(result, job, files, sheet, tree, netlist, erc, cli, cu
         note = hint[0]+' Keep the original.'
         rows.insert(0,' '.join(hint))
     # A warning on an unrelated pin must not displace a refusal on the requested one.
-    if question and (target not in question or 'locations' not in result):
+    if preserve_answer:
         lead = result['summary'].splitlines()[0]+'\n'+lead
     if not question and target and 'locations' not in result:
         from .schematic_indicator import reading_locations

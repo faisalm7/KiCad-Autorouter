@@ -72,6 +72,59 @@ def export_erc():
 
 
 class WorkerTests(unittest.TestCase):
+    def test_overlap_location_needs_a_checked_reassignment_and_matching_contact_geometry(self):
+        from copy import deepcopy
+        sheet, raw, _ = self.application_sheet([
+            (f'J{i}', 'Test:Socket', 'Link', [(name,'~','passive')], 'Test:Pad')
+            for i,name in enumerate(('SIG','SIG','OUT'),1)])
+        base = sexpr.parse(raw.decode())
+        symbols = sexpr.children(base,'symbol')
+        for sym,x in zip(symbols,('15','2','20')):
+            sym.append(['at',x,'10','0'])
+        lib = sexpr.one(sexpr.one(base,'lib_symbols'),'symbol')
+        sexpr.one(sexpr.one(lib,'symbol'),'pin').append(['at','0','0','0'])
+        def stroke(x,y,u,v):
+            return sexpr.parse(f'(wire(pts(xy {x} {y})(xy {u} {v})))')
+        arm = stroke(10,4,10,10)
+        saved = base+[arm,stroke(15,10,2,10),stroke(10,10,20,10)]
+        opened = base+[arm,stroke(2,10,20,10)]
+        key,peer,other = keys = [('J1','1'), ('J2','1'), ('J3','1')]
+        before = {key:{key,peer}, peer:{key,peer}, other:{other}}
+        after = {key:{key}, peer:{peer,other}, other:{peer,other}}
+        now = export_erc()
+        problem = now['sheets'][0]['violations'][0]
+        problem.update(type='pin_not_connected',severity='error')
+        problem['items'][0].update(uuid=sexpr.unquote(sexpr.one(sexpr.one(symbols[0],'pin'),'uuid')[1]),
+                                   pos=dict(x=15,y=10))
+        def hint(old=saved,live=opened,current=now,prior=None,original=before,active=after):
+            return worker._overlap_hint(sheet,old,live,prior or export_erc(),current,original,active,key)
+        title,(lead,detail),hits = hint()
+        self.assertIn('J2.1 shares a net with J1.1',title)
+        self.assertIn('J3.1',title)
+        self.assertIn('5 mm',lead)
+        self.assertIn('(10, 10) mm',detail)
+        self.assertEqual([(hit['reference'],hit['number']) for hit in hits], keys)
+        self.assertIsNone(hint(prior=now))
+        self.assertIsNone(hint(active=before))
+        self.assertIsNone(hint(original={**before,key:set(keys)}))
+        self.assertIsNone(hint(active={**after,peer:{peer}}))
+        self.assertIsNone(hint(live=base+[arm,stroke(2,10,19,10)]))
+        self.assertIsNone(hint(old=base+[stroke(15,10,2,10),stroke(15,10,20,10),arm]))
+        self.assertIsNone(hint(old=base+[stroke(15,10,2,10),stroke(10,10,20,10)]))
+        for extra in (arm, stroke(12,7,12,22), stroke(3,10,13,10),
+                      sexpr.parse('(label "SIG"(at 15 10 0))'), sexpr.parse('(junction(at 10 10))')):
+            self.assertIsNone(hint(live=opened+[extra]))
+            self.assertIsNone(hint(old=saved+[extra]))
+        for edit in (dict(pos=dict(x=14,y=10)),dict(uuid=field.SYMBOL_UUID)):
+            bad = deepcopy(now)
+            bad['sheets'][0]['violations'][0]['items'][0].update(edit)
+            self.assertIsNone(hint(current=bad))
+        moved = deepcopy(opened)
+        sexpr.one(sexpr.children(moved,'symbol')[2],'at')[1]='19'
+        self.assertIsNone(hint(live=moved))
+        problem['excluded']=True
+        self.assertIsNone(hint())
+
     def _wiring_pair(self):
         sheet,raw,graph = self.application_sheet([
             (f'J{i}', 'Test:Socket', 'Link', [('SIG','~','passive')], 'Test:Pad') for i in range(1,4)])
