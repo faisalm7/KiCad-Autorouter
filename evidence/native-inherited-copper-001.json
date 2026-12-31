@@ -1,0 +1,102 @@
+{
+  "agreed": {
+    "feedinfo": [
+      "Selected net details",
+      "VDD has 8 pads, 22 straight segments, 0 arcs and 0 vias. Widths vary from 0.3048 mm to 0.508 mm. No assigned copper zones. Check connections separately in KiCad."
+    ],
+    "loop": [
+      "Inspection unavailable",
+      "Feed has 0 zones and 0 vias. Return has 2 zones and 79 vias. No drop estimate. Check the filled copper and via connections. Tracks alone may miss parallel paths."
+    ],
+    "returninfo": [
+      "Selected net details",
+      "GNDPWR has 53 pads, 0 straight segments, 0 arcs and 79 vias. There are no drawn track segments or arcs on this net. 2 assigned copper zones. Check the fill and how it connects to pads before estimating resistance."
+    ]
+  },
+  "board": "https://github.com/OUXT-Polaris/plug-in-supply-distributor/tree/3a4fd41402a434b643d46dbe1242dba7e2918e95",
+  "board_sha256": "b7727db22a251a8dbec7dccbce1354f8dc4d915dd40b321797b1ee23ce7f4fca",
+  "comparison": "Parsed the original modules and net codes independently of the worker. Compared multisets of assigned reference/pad labels, footprint positions and local pad offsets, sizes and copper layers, segment endpoints, widths and layers, via sites, sizes, drills and layers, and zone outline edges by layer on the two nets in all three live captures. All matched. Does not compare fills, rules, all object fields or original schematic.",
+  "copper": {
+    "GNDPWR": {
+      "layers": [
+        "B.Cu",
+        "F.Cu"
+      ],
+      "physical_pads": 53,
+      "segments": 0,
+      "unique_labels": 40,
+      "via_count": 79
+    },
+    "VDD": {
+      "layers": [],
+      "physical_pads": 8,
+      "segments": 22,
+      "unique_labels": 8,
+      "via_count": 0
+    }
+  },
+  "edition": "c85c44a6979076dd850d49d337734f5979111c075c8855503f3090d95597dfed",
+  "estimate": "Refused. A track model cannot represent the return. Stored zone outlines do not establish connectivity.",
+  "experiment_sha256": "78a106ea20319ce52a36772f1025638a36a4f0c7879c635ee3ac55e5a320f10f",
+  "first_answer": 38.368,
+  "first_outcome": "Full project intake refused. The KiCad 5 board has a legacy project and schematic. Both preserved. The separate layout mode copied only the unchanged PCB.",
+  "inspection_sha256": "1e816e056e9e386ac00b09a8798589d0b13114cd749753cbe93763a39705d160",
+  "interaction": {
+    "actions": [
+      "Open PCB file in app",
+      "Zoom to All Objects",
+      "Type Find pad U4.3",
+      "Send",
+      "Net details",
+      "Type full loop question",
+      "Send",
+      "Type Find pad U5.2",
+      "Send",
+      "Net details"
+    ],
+    "editor_exit": 0,
+    "extra": [
+      "Show findings",
+      "Type Finish gaps",
+      "Send (retained draft, no dispatch)",
+      "Replace draft with Find pad U4.2",
+      "Send (selection recovered)"
+    ],
+    "friction": "KiCad marked its imported read-only copy unsaved on opening. The test initially stopped on the extra asterisk and resumed that same window after source and title checks. At exit KiCad asked to save the untouched imported copy. Closed without conversion. Two pad lookups and two net queries to locate the return. Findings repeat the zone explanation.",
+    "measure": "Automated ordinary UI. Wall seconds from opening include pauses to inspect a read-only import marker and review observations. Per-step waits include control and sampling delays. No design corrections or inference. No independent human timing.",
+    "model_calls": 0,
+    "original_and_copy_verified": true,
+    "usd": 0,
+    "window_points": [
+      1136,
+      720
+    ]
+  },
+  "license": "MIT, OUXT-Polaris 2021. Local checks only.",
+  "minimum_admission_gib": 4.254180908203125,
+  "open_seconds": 3.656,
+  "question": "What is the extra DC drop from U4.3 to U5.5, return U5.2 to U4.2 at 0.01 A and 0.5 mOhm/sq, limit 5 mV?",
+  "refusal": 41.178,
+  "requested_drop_completed": false,
+  "return_inspection": 48.739,
+  "scope": "KiCad 10.0.8, macOS arm64, installed Copperpath.app. Local read-only inspection. No case or result selected by a model.",
+  "source": "dfc05383305b29cd8ccb7ca05344a008ea13df36",
+  "through_recovery": 110.555,
+  "verification": {
+    "frames_raw_bytes": 271045940,
+    "native_verified": true,
+    "readback_sha256": "4f39f640d4d143cfd6b776c651a1fc6bbfedee506d99b4e098e8f98b0d7ae744",
+    "suite": "413 affected checks, pane and linked native tests, installed module signatures and worker bytes, editor screenshots and saved input checks. Earlier missing identifier in test fixture preserved.",
+    "verified_compressed_bytes": 106416343
+  },
+  "wait_seconds": {
+    "edit": 1.367,
+    "feed": 1.296,
+    "feedinfo": 1.651,
+    "findings": 0.818,
+    "loop": 1.509,
+    "recover": 1.431,
+    "return": 1.354,
+    "returninfo": 1.581
+  }
+}

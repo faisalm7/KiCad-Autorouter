@@ -1,5 +1,7 @@
 # Current state
 
+[Standalone PCB inspection](evidence/native-inherited-copper-001.json) · The legacy distributor opened in the installed editor. VDD had 22 tracks. GNDPWR had 53 physical pads, 79 vias and two zones. The independent comparison matched the original objects checked. The 5 mV question remains unanswered. KiCad marked the untouched imported copy unsaved.
+
 [Compare path widths](evidence/native-loop-options-001.json) · On the approved exercise board, at 0.33 mm the estimated incremental drops for feed-only, return-only and both were 15.209, 14.848 and 14.313 mV. The editor kept the paths visible on request and cleared them on refusal. The first comparison took 17.82 s from open. Fit is untested. A new licensed KiCad 5 design hit two limits, older files and a return carried by pours.
 
 [Feed and return on the open board](evidence/native-loop-budget-001.json) · At 200 mA extra load and 0.5 mΩ/sq the two paths added 15.744 mV. At 180 mA the estimate fell to 14.170 mV, within 15 mV. An 8 mV revision failed even for the return alone. The saved Gerber calculation agreed. No project edits or inference. The previous highlight survived a refused question, and a new limit after changing pads gave little recovery guidance.

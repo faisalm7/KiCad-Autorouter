@@ -1,8 +1,10 @@
 # Current product plan
 
-**Current work** · Help with inherited PCBs. Open an isolated layout from a file without a modern sheet/project pair. Verify local inspection and explain the distribution board’s two paths using its unchanged copper. Keep all write and full-project gates intact.
+**Current work** · Show why a return needs further review. Inspect actual stored fill at a selected contact and nearby vias. Compare with original geometry in the distributor. Never equate local overlap with continuity or a voltage estimate.
 
-**Following** · Let the user explore a limiting path and its surrounding copper. Evaluate only models supported by the actual board and verified inputs. Continue the broader engineering and cross-editor roadmap.
+**Following** · Reduce unnecessary steps from a blocked check to its relevant copper. Check the unsaved import prompt while preserving real unrelated edits. Continue the broader native engineering roadmap.
+
+**Installed** · [Inspect a standalone PCB](evidence/native-inherited-copper-001.json). The original intake and voltage estimate remain refused. Inspect both nets in an isolated local copy without adding a project.
 
 **Installed** · [Compare widening one or both paths](evidence/native-loop-options-001.json). Checked the canvas, two revised widths, refused return, expired context and recovery. The unfamiliar distribution board failed intake and needs plane-aware analysis.
 
