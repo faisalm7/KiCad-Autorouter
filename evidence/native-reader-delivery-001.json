@@ -1,0 +1,62 @@
+{
+  "actions": [
+    "open",
+    "ask locally",
+    "show both paths",
+    "clear",
+    "close"
+  ],
+  "answer": "Along tracks \u00b7 Over limit \u00b7 difference \u2248 1.151109 mm (limit 1.151 mm) Compared before display rounding. Cyan \u00b7 U1.4 to J4.1 \u00b7 \u2248 10.982 mm Amber \u00b7 U1.9 to J4.2 \u00b7 \u2248 12.133 mm \u00b7 longer Track centres between pads, including copper inside pads. Side branches excluded. Timing unchecked. To change the limit only, try \u201cUse 1.5 mm\u201d with your value.",
+  "build": {
+    "checks": 24,
+    "compile_receipts": {
+      "compile": {
+        "sampled_peak_group_rss_bytes": 2155560960,
+        "status": "memory_limit",
+        "wall_seconds": 16.261192334000953
+      },
+      "compile-ir": {
+        "sampled_peak_group_rss_bytes": 2129395712,
+        "status": "success",
+        "wall_seconds": 16.940205499999138
+      },
+      "compile-native": {
+        "sampled_peak_group_rss_bytes": 307707904,
+        "status": "success",
+        "wall_seconds": 4.948984833001305
+      },
+      "link": {
+        "sampled_peak_group_rss_bytes": 562446336,
+        "status": "success",
+        "wall_seconds": 0.5644651660004456
+      },
+      "regression": {
+        "sampled_peak_group_rss_bytes": 208863232,
+        "status": "success",
+        "wall_seconds": 1.903590042002179
+      }
+    },
+    "front_and_backend_seconds": 21.89805866700044
+  },
+  "edition_sha256": "a9c616cfd646f092a9422ef86829d13966fcc6fa7236f431eba1cdc1949eea36",
+  "editor_exit": 0,
+  "editor_source": "e5dbf330c4d45a16b6c6ef1751221c58353d3bec",
+  "events": {
+    "clear": {
+      "capture_sha256": "b49820d161d76843abd6cd2e0f37c0e3e3c7ed51a4473e4e2ee2820fd6b6aed3",
+      "seconds_including_driver": 1.6473901271820068
+    },
+    "lit": {
+      "capture_sha256": "f61409b9ed8e9cce8684f267917f481fb4cea7f652b47ae767d9ab2de434f823",
+      "seconds_including_driver": 1.5837092399597168
+    }
+  },
+  "fresh_job": "d21d09c53c44a58f68939399785643a8e0b8b320a9fa2fcc78d708e0a57616c7",
+  "installed": "Normal installed Copperpath PCB editor on a preserved SparkFun Qwiic BMI330 example. Owned window automation. Inspection only. Previously studied.",
+  "launch": "First launch refused at load 11.24. Resumed below the limit. No override. Later pre-dispatch holds excluded from worker time.",
+  "limits": "No edits, propagation delay, electrical signoff or human evaluation.",
+  "model_requests": 0,
+  "original_failure": "The earlier edition measured the paths but refused to display the large capture. Retained.",
+  "source_unchanged": true,
+  "wait_seconds": 1.8626670837402344
+}

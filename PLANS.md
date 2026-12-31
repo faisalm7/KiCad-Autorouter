@@ -1,8 +1,8 @@
 # Current product plan
 
-**Now** · Both editor modules and 57 reviewed inputs are installed. Check the read-only IMU paths in the open PCB editor. Verify two colours, clearing, no edits and original bytes. Preserve the earlier refusal and the load holds.
+**Verified** · [Installed reader overlay](evidence/native-reader-delivery-001.json) showed and cleared both measured paths without another job. No edit authority on this board.
 
-**Next** · Use the normal editors to compare a component alternative, revise the schematic and board, then review fabrication outputs with the same limits. Require separate saves, native history, independent readback, explicit missing inputs and no package after a missed limit. Keep worker evidence distinct from a delivered editor task.
+**Now** · Use the normal editors to compare a component alternative, revise the schematic and board, then review fabrication outputs with the same limits. Require separate saves, native history, independent readback, explicit missing inputs and no package after a missed limit. Keep worker evidence distinct from a delivered editor task.
 
 **Then** · Make the next engineering action depend on verified project facts and unmet requirements across editors. Explain which checks are still needed and recover after a stale or failed step without carrying over approval. Continue through unfamiliar work after checkpoints.
 
