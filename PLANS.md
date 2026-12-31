@@ -1,8 +1,10 @@
 # Current product plan
 
-**Current work** · Verify the selected-part walkthrough in the normal PCB pane when the screen is available. While locked, bound new font index storage in isolated KiCad checks without reusing project data.
+**Current work** · Replace the misleading pad-selection prompt when the board assembly differs from the saved opening. Verify the held link and its recovery with the preserved IMU input.
 
-**Following** · Give selected-pad follow-ups an actionable explanation when saved and captured assemblies disagree. Preserve the refusal and distinguish it from a missing selection.
+**Following** · Resume the native selected-part walkthrough on unlock. Connect the verified assembly comparison to the next useful engineering question.
+
+**Developer check** · [Bounded validation storage](evidence/native-isolated-fonts-001.json) · Two isolated native phases shared 6,053,888 bytes of identical system indexes on APFS. Keep this limited to known development fixtures.
 
 **Installed worker** · [Saved passive spacing](evidence/native-saved-bypass-001.json) · The installed worker found C3 and matched both independent pad distances. The on-canvas walkthrough remains open.
 

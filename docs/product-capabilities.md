@@ -1,5 +1,7 @@
 # Copperpath from design brief to delivery
 
+[Storage and validation](../evidence/native-isolated-fonts-001.json) · Development-only APFS check. Different file identities and shared storage were verified. General reuse still needs a trusted source independent of any design.
+
 [Saved supply spacing](../evidence/native-saved-bypass-001.json) · On the BMI330 capture the installed worker can locate a documented capacitor and show supply and return distances. Electrical performance remains unverified.
 
 [Inspect a supply pad](../evidence/native-saved-supply-followup-001.json) · A saved snapshot can now show other matching pad labels even with excluded, grouped lettering on the PCB. This gives you places to check for an external feed. Power delivery remains unverified. Installed worker checked, editor walkthrough pending.

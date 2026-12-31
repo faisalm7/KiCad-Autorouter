@@ -1,5 +1,7 @@
 # Current state
 
+[Validation storage](evidence/native-isolated-fonts-001.json) · Both fresh DRC reports and logs agreed with the reference. The development control shared 6,053,888 bytes. The installed product still builds independent private indexes.
+
 [C3 on the IMU](evidence/native-saved-bypass-001.json) · The installed PCB worker measured 2.148 mm to U1.8 and 1.645 mm to U1.7. A grouped pad retained the measurement with navigation disabled. Changed assembly metadata blocked the link with unhelpful guidance.
 
 [From opening review to pad inspection](evidence/native-saved-supply-followup-001.json) · The updated installed worker matched U1.5 and U1.8 with nine other labels on 3.3V. This used a captured board and fresh KiCad export. The on-screen path and C3 geometry remain open.
