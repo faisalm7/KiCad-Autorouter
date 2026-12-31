@@ -1,8 +1,10 @@
 # Current product plan
 
-**Current work** · Let an engineer see both proposed track edges on the actual board and decide whether to apply them. Require matching paths, verified trials, unchanged branches, separate approval, Undo/Redo, unrelated edit preservation and saved readback.
+**Current work** · Determine where the flat amplifier schematic lost junctions. Use retained native exports, the pinned loader and a bounded matched test to distinguish file, editor and capture effects. Preserve the open versus saved check and correct the two-net confirmation.
 
-**Following** · Carry the same usable decision process to other existing circuits, especially when path assumptions fail. Advance the broader native brief, schematic, PCB and output journey. Keep live model permissions separate from design authority.
+**Following** · Integrate the safest supported correction and verify it on the original design through native controls. Improve how the assistant translates a finding into a checked action. Keep unfamiliar designs, the complete brief-to-delivery journey, deployment and recovery active. No model spending.
+
+**Installed** · [Approve both widths and read back the artwork](evidence/native-loop-approval-001.json). Verified all 14 changed sections, 45 retained, unsaved title, Discard, Undo, Redo, independent reports and the saved output set. The immediate confirmation needs both net names.
 
 **Installed** · [Use a loss limit to screen widths](evidence/native-loop-choice-001.json). One KiCad trial per requirement. The narrower neighbouring width failed the independent nodal screen at each limit. No general electrical or hardware claim.
 

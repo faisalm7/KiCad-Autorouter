@@ -1,0 +1,154 @@
+{
+  "actions": {
+    "outputs": 6,
+    "post_save_controls_separate": [
+      "Done",
+      "Compare pin",
+      "Discard Changes"
+    ],
+    "project_through_save": 22
+  },
+  "additional_controls": "KiCad-linked replay, locked return and independent side branch. Added same-net tangency and pad-contact guards. Invalid stale, altered or cancelled proof cannot authorize copper.",
+  "applied_reply": [
+    "Applied in this editor",
+    "Widened 14 track sections on /OUTPUT. Same path. Save a project copy to keep your changes."
+  ],
+  "board": "19a3dd8485f56b273d7d44aecb19f7151d5cf23f110f9f8eadfb9232ba157234",
+  "context": "Owned RailStudy development board, ordinary installed PCB Editor, 1136 by 720. Automated operator. No model or human review.",
+  "control_exit_codes": {
+    "blocked": 65,
+    "cancel": 65,
+    "cancel-before": 0,
+    "changed-worksheet": 65,
+    "changed-worksheet-before": 0,
+    "fit": 0,
+    "paired": 0,
+    "rule": 65,
+    "rule-before": 0,
+    "stale-drc": 65,
+    "stale-drc-before": 0,
+    "stale-erc": 65,
+    "stale-erc-before": 0,
+    "stale-netlist": 65,
+    "stale-netlist-before": 0,
+    "wrong-receipt": 65
+  },
+  "cost_usd": 0,
+  "edition": "0ff95454b7bc9a64d60e392423ea9aa5cbabcdf53b182e3d46dbdd86fccb2543",
+  "intervention": "No manual correction of the design. The test driver created the missing destination parent before pressing Save reviewed files. Both modal saves reported AX delays. Confirmed the visible dialog without a second press. Timing includes a long inspection pause before Apply, independent checks and reopening. File review only. Check assembly rotation, sourcing and markings separately.",
+  "issue": "After applying or verifying Redo, confirmation named only the feed. Review named both. Independent file and artwork verification found both. Fix the confirmation in the next editor build.",
+  "modules": {
+    "eeschema": "91216cfa01ba4afd86a271624e9b4f19d37af5084d0a602b4b5246119e9f4a67",
+    "pcbnew": "883cc6cb7c71f81d2449aa635cc8d4395e8da5e7b76d871dd458cec34f04e8b2"
+  },
+  "operations": [
+    "Open prepared disposable project",
+    "Zoom to all",
+    "Set unrelated title in Page Settings (3 actions)",
+    "Enter Find pad L3.2 and Send",
+    "Enter request and Send",
+    "Show proposed widths",
+    "Discard",
+    "Request again and Send",
+    "Show proposed widths",
+    "Apply widths",
+    "Undo and verify",
+    "Redo and verify",
+    "Save project copy, choose destination and confirm",
+    "Done",
+    "Compare pin snapshot and close preserved editor",
+    "Open approved project",
+    "Zoom to all",
+    "Outputs",
+    "Save reviewed files, choose location and confirm"
+  ],
+  "preview": [
+    "Feed and return \u00b7 added DC load",
+    "Tracks / ideal feedback \u00b7 limit 15 mV Now \u2264 15.745 / 20.392 mV Both at least 0.408 mm Loss \u2264 11.577 / 14.994 mV Model margin \u2265 0.006 mV. Both \u00b7 no DRC or parity findings. 2 PCB checks disabled. Ideal DC only. Board unchanged. F.Cu \u00b7 4 pad centres from L3.2."
+  ],
+  "preview_labels": [
+    "Review both paths",
+    "Tracks / ideal feedback \u00b7 limit 15 mV /OUTPUT and /RETURN \u00b7 14 sections on F.Cu. Minimum 0.408 mm. Model margin \u2265 6 \u00b5V. Wider tracks and side branches stay as drawn. No reported conflicts \u00b7 2 checks disabled. Ideal DC only. Check margin, heat and fabrication."
+  ],
+  "preview_png": "0fbf8acc582e494f964650a1404581908ee8794c6d7358f2638a683e9a6e6628",
+  "readback": {
+    "board_undo_redo_verified": true,
+    "changed_to_408_um": {
+      "/OUTPUT": 4,
+      "/RETURN": 10
+    },
+    "identical_pad_locations": 19,
+    "independent_reports": {
+      "native/source/drc.json": "b66c28d14340b2efc34472a2a0a7c50cb003f0e4119f44abfac7887cffdc03c4",
+      "schematic/source-erc.json": "dc2e2397058c50acf69da913aeaff599cafaa45e07cfc1dd5ae746b1e4dc46d4",
+      "schematic/source-netlist.net": "1577a64428718a904178e2e30533eb25ddbee851c777e6becd02ee57f6336bdb"
+    },
+    "other_segments_unchanged": 45,
+    "outputs": {
+      "assembly_rows": 8,
+      "board": "188d23b5b25bd0a6a20c36c6b92c24c7acc1c3e644325e505010ce57cb287d83",
+      "disabled_drc": [
+        {
+          "description": "Track endpoint not centered on via",
+          "key": "track_not_centered_on_via"
+        },
+        {
+          "description": "Tuning profile track geometries",
+          "key": "tuning_profile_track_geometries"
+        }
+      ],
+      "disabled_erc": [
+        {
+          "description": "Global label only appears once in the schematic",
+          "key": "single_global_label"
+        },
+        {
+          "description": "Four connection points are joined together",
+          "key": "four_way_junction"
+        },
+        {
+          "description": "SPICE model issue",
+          "key": "simulation_model_issue"
+        },
+        {
+          "description": "Assigned footprint doesn't match footprint filters",
+          "key": "footprint_filter"
+        }
+      ],
+      "drc": 0,
+      "edge_segments": 4,
+      "erc": 0,
+      "files": 18,
+      "opens": 0,
+      "parity": 0,
+      "pth_hits": 4,
+      "receipt": "41609c8b0c8a2bdee932adc580dc92a6fc310eb385f0a86580ae364f5d4a70dc",
+      "segment_net_endpoints_width": 59,
+      "smd_top": 6,
+      "verification": "d2cff0447ca566115e95c8f0bd384b1071256229d85828a52ab5bd614738a160",
+      "virtual_flags": 2,
+      "width_mm_counts": {
+        "0.300000": 42,
+        "0.356000": 3,
+        "0.408000": 14
+      }
+    },
+    "post_save_live_snapshot_matched": true,
+    "title_edit_preserved": true,
+    "unchanged_original_and_separate_input": true
+  },
+  "scope": "Same limit and model as native-loop-choice-001. Extra load on a feed and return. Ideal regulation includes two marked resistor tolerance ranges. Whole F.Cu sections, keep wider copper and unchanged side branches. The calculated margin of 6 microvolts rounded down does not cover fabrication, pad resistance, temperature, stability or hardware behaviour.",
+  "source": "338d988a63c1f3d7eaf0e0c656b8e936e29da329",
+  "task": "What is the extra DC drop from L3.2 to J2.1, return J2.2 to U7.2 at 0.2 A and 0.5 mOhm/sq, limit 15 mV?",
+  "time_seconds": {
+    "first_trial": 9.433,
+    "fresh_trial": 9.324,
+    "independent_reports": 6.084,
+    "open_through_project_save": 158.757,
+    "open_to_visible": 6.236,
+    "output_review": 7.392,
+    "project_save": 4.327,
+    "reopen_through_delivery": 31.045,
+    "total_with_automation_and_review_pauses": 221.761
+  }
+}

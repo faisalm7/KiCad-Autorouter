@@ -1,5 +1,7 @@
 # Requirements and release gates
 
+**Approve a feed and return together** · [Installed exercise](evidence/native-loop-approval-001.json). Match the paths, evidence and current drawing before approval. Keep wider sections, unrelated edits and branches. Refuse new same-net contact. Both paths must survive independent artwork readback. The post-apply message still needs the second net.
+
 **Revise a voltage requirement without guessing track widths** · [Installed exercise](evidence/native-loop-choice-001.json). Retain fixed-source loss and include feedback corners when proved. Withhold a proposal when its fit is blocked. A mathematical minimum is not a production margin.
 
 **Check a proposed widening against the board** · [Installed evidence](evidence/native-loop-fit-001.json). Check the original and paired trial in KiCad under matching rules and refuse a shorted alternative before displaying its predicted benefit. Retain disabled checks. No edit authority.
