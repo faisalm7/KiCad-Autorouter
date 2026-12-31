@@ -1,0 +1,155 @@
+{
+  "calculation": {
+    "independent": "55 decimal digit node conductance solution over 24 segments and 12 pads. Independent open-circuit and resistance solves with a shorted source for the remaining network. Interior R14 maximum verified.",
+    "limits": "Two supply contacts and two unloaded contacts, one face, no planes, vias or alternative assemblies. Track centreline estimate at the stated sheet resistance. Pads, contacts, bends, temperature and physical performance require separate verification. Four ignored ERC and two ignored board checks displayed.",
+    "nearby_bends": 2,
+    "solver_seconds": 0.026632791967131197,
+    "values": {
+      "R14": {
+        "corner_mW": 10.021513138457388,
+        "interior": true,
+        "nominal_error_mW": 4.501933795894839e-14,
+        "nominal_mW": 9.921543506987627,
+        "ohms_error": 3.3618220532113957e-12,
+        "peak_error_mW": 4.503968344721378e-14,
+        "peak_mW": 10.02177475356824
+      },
+      "R28": {
+        "corner_mW": 7.009206606030621,
+        "interior": false,
+        "nominal_error_mW": 2.546184835810513e-14,
+        "nominal_mW": 6.3776332374697215,
+        "ohms_error": 0.0,
+        "peak_error_mW": 2.8720655051802525e-14,
+        "peak_mW": 7.009206606030621
+      },
+      "R37": {
+        "corner_mW": 10.123773476604914,
+        "interior": false,
+        "nominal_error_mW": 4.501933795894839e-14,
+        "nominal_mW": 9.921543506987627,
+        "ohms_error": 0.0,
+        "peak_error_mW": 4.5673719794627884e-14,
+        "peak_mW": 10.123773476604914
+      },
+      "R65": {
+        "corner_mW": 4.681462887016145,
+        "interior": false,
+        "nominal_error_mW": 1.7360351153253495e-14,
+        "nominal_mW": 4.34838629827481,
+        "ohms_error": 0.0,
+        "peak_error_mW": 1.8448654370543305e-14,
+        "peak_mW": 4.681462887016145
+      }
+    }
+  },
+  "controls": [
+    "Scope check after location correctly asked for both pins. The first test expected the other refusal. An empty automation keystroke did not erase the old draft. Replaced it with the full question and recovered.",
+    "A tolerance change after the PCB comparison was refused. Both refusals kept the draft and launched no worker.",
+    "Stop retired an active comparison. Edit request returned only the 510 microohms/sq follow-up. A complete replacement was needed to check it again.",
+    "Selected R14 during the replacement check. Needs a fresh check, no result and no approval. Original and test files verified unchanged after normal close."
+  ],
+  "edition": "47bb5661d5049a480e20e3210cf1ee51f677f3ddb1d2b760ccca92c4ec357f9a",
+  "modules": {
+    "eeschema": "643cc87b5c95e6ee444139312baa624473dbefb7ae6ab6ec3d5114366eeae116",
+    "pcbnew": "68c60fbbf83ebce8b019328c3c39c4728dd195487ad3df1707bf2afc6c88c655"
+  },
+  "project_sha256": {
+    "TwinTaps.kicad_pcb": "6ffdcab49ed3c3a47baaba1dad6ad4c0ce93424d78a4a1d3436bd6f81793968f",
+    "TwinTaps.kicad_pro": "b82370d6166590f0635e8058b71b0c593a9c085ca666c25f221223702440a362",
+    "TwinTaps.kicad_sch": "b7f6a45baadf5ec4a3c3ce604b7e033c29aad613f236a31c08379b84428b1743"
+  },
+  "runtime": "Exact integer elimination, one solve for all branches per tolerance setting. A single global scale hit the 12 s synthetic cutoff. One prototype had a missing import. Row scaling passed the unchanged cutoff. Timings below describe the solver only.",
+  "scope": "Apple silicon Copperpath based on KiCad 10.0.8. Normal installed Schematic Editor at 1136 \u00d7 720. Reused the saved TwinTaps exercise. Local conversation. No model, cost or design change.",
+  "source": "443d8f8193d4206697466f5fe7dce8166127a60e",
+  "steps": {
+    "base": {
+      "answer": "6.3 V DC from J2.1 to J2.2\nNominal \u00b7 1298.246 \u03a9 \u00b7 4.852703 mA \u00b7 30.57203 mW total\nHighest at nominal \u00b7 R14, R37 \u00b7 9.9225 mW each\nWith marked tolerances \u00b7 R37 up to 10.125 mW.\nIn the schematic pane, follow up with \u201cKeep each below 10 mW\u201d using your own limit.\nIdeal parts only. Other ports open. See findings for assumptions.\n0 errors \u00b7 0 warnings \u00b7 0 exclusions \u00b7 4 ERC checks disabled in project",
+      "asked": "Could you estimate DC power between J2.1 and J2.2 at 6.3 V?",
+      "editor": "DC power \u00b7 open sheet",
+      "resolved": "Check sheet dc power between j2.1 and j2.2 at 6.3 v",
+      "result": "d0332a4bca1ebb4e7b4bc60e7f2342d94545e44847c6c6dfc51fd5a5325cec40",
+      "seconds": 8.393,
+      "send_to_result_seconds": 6.968
+    },
+    "higher": {
+      "answer": "Saved PCB estimate \u00b7 R37 over 10.124 mW.\nPeak \u00b7 tracks \u2264 11.451 mW \u00b7 ideal \u2264 11.452 mW.\n6.7 V from J2.1 to J2.2 \u00b7 500 \u00b5\u03a9/sq.\nOther contacts open. Check actual copper and thermal ratings.\n0 errors \u00b7 0 warnings \u00b7 0 exclusions \u00b7 4 ERC checks disabled in project\nSaved PCB \u00b7 2 checks disabled",
+      "asked": "What about 6.7 V?",
+      "editor": "Power \u00b7 saved PCB vs ideal",
+      "resolved": "Check sheet dc power tracks 500 microohms/sq between j2.1 and j2.2 limit 10.124 milliwatts each at 6.7V",
+      "result": "8869e625a32af276b0ddd4def5fad9cd22ace463cbb617923114123b80506603",
+      "seconds": 11.341,
+      "send_to_result_seconds": 10.418
+    },
+    "limit": {
+      "answer": "6.3 V DC from J2.1 to J2.2\nWith marked tolerances \u00b7 R37 up to 10.125 mW.\nBelow 10.17 mW per resistor.\nIn this model, 6314 mV stays below the limit and 6315 mV reaches or exceeds it.\nIdeal parts only. Other ports open. See findings for assumptions.\n0 errors \u00b7 0 warnings \u00b7 0 exclusions \u00b7 4 ERC checks disabled in project",
+      "asked": "Keep each resistor below 10.17 mW.",
+      "editor": "DC power \u00b7 open sheet",
+      "resolved": "Check sheet dc power between j2.1 and j2.2 limit 10.17 milliwatts each at 6.3 v",
+      "result": "ae554b06398acc180921965660746c6237976451b48fc0ac9484a425bdad0d7a",
+      "seconds": 6.713,
+      "send_to_result_seconds": 5.671
+    },
+    "narrow": {
+      "answer": "Saved PCB estimate \u00b7 R37 below 10.124 mW.\nPeak \u00b7 tracks \u2264 10.124 mW \u00b7 ideal \u2264 10.125 mW.\nBefore display rounding \u00b7 less than 1 \u00b5W below the limit.\nThe decision changes with track resistance. Verify the assumptions before relying on it.\n6.3 V from J2.1 to J2.2 \u00b7 500 \u00b5\u03a9/sq.\nOther contacts open. Check actual copper and thermal ratings.\n0 errors \u00b7 0 warnings \u00b7 0 exclusions \u00b7 4 ERC checks disabled in project\nSaved PCB \u00b7 2 checks disabled",
+      "asked": "Keep each below 10.124 mW",
+      "editor": "Power \u00b7 saved PCB vs ideal",
+      "resolved": "Check sheet dc power tracks 500 microohms/sq between j2.1 and j2.2 limit 10.124 milliwatts each at 6.3 v",
+      "result": "5352dabb96751d1df579026c1cded9db0733aaded629513b5bf7a67899f4c14d",
+      "seconds": 11.746,
+      "send_to_result_seconds": 10.721
+    },
+    "recovered": {
+      "answer": "Saved PCB estimate \u00b7 R37 over 11 mW.\nPeak \u00b7 tracks \u2264 11.451 mW \u00b7 ideal \u2264 11.452 mW.\n6.7 V from J2.1 to J2.2 \u00b7 530 \u00b5\u03a9/sq.\nOther contacts open. Check actual copper and thermal ratings.\n0 errors \u00b7 0 warnings \u00b7 0 exclusions \u00b7 4 ERC checks disabled in project\nSaved PCB \u00b7 2 checks disabled",
+      "asked": "DC power tracks 530 microohms/sq from J2.1 to J2.2 limit 11 milliwatts each at 6.7 V",
+      "editor": "Power \u00b7 saved PCB vs ideal",
+      "resolved": "Check sheet dc power tracks 530 microohms/sq from j2.1 to j2.2 limit 11 milliwatts each at 6.7 v",
+      "result": "82a524db02f27fecbc385e09c4f2cdf22546705bc36df16425299a3b723c8beb",
+      "seconds": 14.035,
+      "send_to_result_seconds": 11.707
+    },
+    "tracks": {
+      "answer": "Saved PCB estimate \u00b7 R37 below 10.17 mW.\nPeak \u00b7 tracks \u2264 10.124 mW \u00b7 ideal \u2264 10.125 mW.\n6.3 V from J2.1 to J2.2 \u00b7 500 \u00b5\u03a9/sq.\nOther contacts open. Check actual copper and thermal ratings.\n0 errors \u00b7 0 warnings \u00b7 0 exclusions \u00b7 4 ERC checks disabled in project\nSaved PCB \u00b7 2 checks disabled",
+      "asked": "Compare the saved PCB at 500 microohms per square",
+      "editor": "Power \u00b7 saved PCB vs ideal",
+      "resolved": "Check sheet dc power tracks 500 microohms/sq between j2.1 and j2.2 limit 10.17 milliwatts each at 6.3 v",
+      "result": "80bf173b877cdc1a2a670938abc93f518b1def39813b7a4b0dbfd5fe01d0cb6d",
+      "seconds": 12.566,
+      "send_to_result_seconds": 11.15
+    }
+  },
+  "storage": {
+    "compiler_frame_original_and_retained_bytes": {
+      "eeschema": [
+        107293172,
+        55000825
+      ],
+      "pcbnew": [
+        164488152,
+        51597980
+      ]
+    },
+    "workers": {
+      "cloned_files": 52,
+      "cloned_logical_bytes": 2585232,
+      "written_bytes": 774034,
+      "written_files": 4
+    }
+  },
+  "synthetic": {
+    "after_s": 0.0015327080036513507,
+    "all_s": 2.022126499970909,
+    "before_s": 0.2596213750075549,
+    "rss": 71598080,
+    "scope": "synthetic independent meter versus one mesh for 8 resistors. No geometry validation or application time.",
+    "source": "64adb98229e2a03fa8bd872881130989d1ea241bd1c8daadc450e6752c9b406b"
+  },
+  "task": {
+    "actions": "Open, zoom to drawing, three messages with Send to see the comparison, two revisions with Send and Show on schematic. Observer reads between turns count toward elapsed time. No manual engineering corrections, no measured human effort.",
+    "elapsed_including_controls_and_observer_s": 228.394,
+    "open_seconds": 10.364,
+    "open_to_first_copper_answer_s": 39.973,
+    "through_voltage_change_s": 79.738
+  },
+  "verification": "Both native controls and focused Python groups passed, including the repeated bridge meter comparison and refusal of assembly variants. The last 83 checks cover revised worker and solver paths. Retained prior linked transaction evidence."
+}

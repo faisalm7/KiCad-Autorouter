@@ -1,5 +1,7 @@
 # Requirements and release gates
 
+[Routed power](evidence/native-routed-power-001.json) · Verified locally on a complete, single-face passive board. R14 peaks inside its marked range. The fitted comparison takes no part-change authority. A sub-microwatt modeled margin requires independent review. Open-board interaction and full draft recovery remain separate checks.
+
 [New footprint text](evidence/native-field-preview-001.json) · First layouts can reposition stock front values without moving pads. Estimated text spacing applies only to supported new footprints. Existing field positions stay intact. This one independent plot check does not cover all fonts or assembly rules.
 
 [Four interacting placements](evidence/native-twin-layout-001.json) · The first of three placements met the exercise constraints and routed on the front without vias. Verified the saved copy and output files, with no manual copper edits. This is one owned development case. Assembly, thermal suitability, disabled checks and other geometries remain open.

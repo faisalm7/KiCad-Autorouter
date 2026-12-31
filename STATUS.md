@@ -1,5 +1,7 @@
 # Current state
 
+[Power on saved copper](evidence/native-routed-power-001.json) · The installed schematic editor reached a first comparison in 39.97 seconds from opening the exercise. Changing the voltage raised the estimated peak to 11.451 mW. The pane found R37, rejected a hypothetical substitution and stopped on a changed selection. After Stop, Edit request restored only the last fragment. No physical performance claim.
+
 [Readable PCB preview](evidence/native-field-preview-001.json) · The original front fabrication plot missed the working margin on four values. Six met it in the revised plot. Discarded a preview with filled letter interiors. Corrected the temporary drawing, visually confirmed the rotated values at 1160 × 720, applied and verified native Undo and Redo. The isolated session returned to the unmodified board.
 
 [TwinTaps through the installed editors](evidence/native-twin-layout-001.json) · The old grid refused. The new search matched exhaustive ranking on the same task. Moving one new silk reference resolved both warnings. Separate approvals, Undo and Redo, 12 saved pad checks and all eight connections passed. The independent output readback includes R14 at 2%. The front fabrication values look crowded. Four ERC and two PCB checks were disabled. No inference.

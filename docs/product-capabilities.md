@@ -1,5 +1,7 @@
 # Copperpath from design brief to delivery
 
+**Check resistor power on the saved board** · After setting a per-resistor limit, ask “Compare the saved PCB at 500 microohms per square” using your own sheet resistance. Revise the limit or voltage. The [installed exercise](../evidence/native-routed-power-001.json) uses a two-pin supply and two unloaded contacts. Its result excludes unsaved PCB changes and thermal effects.
+
 [Canvas preview before placement](evidence/native-field-preview-001.json) · Yellow identifiers and blue fabrication values use the proposed footprint coordinates. Discard, Apply and native history exercised on the owned board. Crowded or unhandled markings still need inspection.
 
 [First layout to manufacturing files](evidence/native-twin-layout-001.json) · On the two-divider exercise, four movable parts with three-terminal nets now fit beside fixed headers. The two approvals led to 24 routed segments and an independently read parts list, placements, Gerbers and drill file set. Review value label spacing, rotation and sourcing before use.

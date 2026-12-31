@@ -1,8 +1,10 @@
 # Current product plan
 
-**Current work** · Check the marked per-resistor power requirement against actual routed copper. Require a user-supplied sheet resistance, fresh saved-board verification, shared-path checks and independent electrical results.
+**Current work** · Carry the reviewed resistor limit from the sheet to an editable PCB question. Run on the actual open board and a verified saved schematic. Locate the limiting footprint. Recover the full question after stopping.
 
-**Following** · Carry revisions through the native editors without losing their engineering assumptions. Expand beyond one exercise where a second circuit demonstrates real value.
+**Following** · Broaden beyond two open taps on a distinct circuit and keep the engineering comparison independent from approval. Continue into the next unblocked product work after checkpoints.
+
+**Installed** · [Saved copper and power](evidence/native-routed-power-001.json) · The schematic conversation checked marked peaks against the real tracks and retained the pins and copper assumption through two revisions.
 
 **Installed** · [First-board values](evidence/native-field-preview-001.json) · The PCB editor now previews front values and printed references together before approval. Six new labels fit in the reviewed layout. The original routed output is preserved.
 
