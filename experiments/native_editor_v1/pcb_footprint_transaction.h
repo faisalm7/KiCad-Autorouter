@@ -591,6 +591,10 @@ inline std::shared_ptr<KIGFX::VIEW_OVERLAY> DrawPcbFootprintTransfer(
                 // The view copies these polygons. No pointer into the donor survives.
                 SHAPE_POLY_SET ink;
                 label.TransformTextToPolySet( ink, 0, label.GetMaxError(), ERROR_INSIDE );
+                // GAL draws only the outer contours of this uncached overlay.
+                // Join the holes of glyphs such as 8 and P to their outline.
+                // This is a display copy, never the candidate field geometry.
+                ink.Fracture();
                 Require( ink.OutlineCount() > 0, "The proposed label could not be drawn." );
                 bounds.Merge( label.GetBoundingBox() );
                 overlay->SetIsStroke( false );
