@@ -337,6 +337,31 @@ int main()
         assert( labeled == "DC power from J3 pin #02 to J3:1 at 6.7 V, below 10.128 mW each, 412 microohms/sq" );
         assert( BoardPowerQuestion( labeled ).find( "j3 pin #02 to j3:1" ) != std::string::npos );
         assert( BoardPowerDraft( power ).empty() && BoardPowerDraft( trial ).empty() );
+        const auto current = BoardPowerQuestion( labeled );
+        const auto voltage = ChangeBoardPower( current, "Could you check at 6 V?" );
+        assert( voltage && voltage->caption == "6.7 → 6 V" );
+        const auto natural = ChangeBoardPower( current, "What if the supply is 6 volts?" );
+        assert( natural && natural->draft == voltage->draft );
+        const auto nextPoint = ChangeBoardPower( current, "How about 0.4921 V?" );
+        assert( nextPoint && nextPoint->caption == "6.7 → 0.4921 V" );
+        assert( nextPoint->draft == "DC power from J3 pin #02 to J3:1 at 0.4921 V, below 10.128 mW each, 412 microohms/sq" );
+        const auto nextLimit = ChangeBoardPower( BoardPowerQuestion( nextPoint->draft ),
+                                                 "Please keep each resistor below 2.9 mW." );
+        assert( nextLimit && nextLimit->caption == "10.128 → 2.9 mW each" );
+        const auto nextFoil = ChangeBoardPower( BoardPowerQuestion( nextLimit->draft ),
+                                                "Compare the tracks at 510 microohms per square" );
+        assert( nextFoil && nextFoil->caption == "412 → 510 µΩ/sq" );
+        assert( BoardPowerQuestion( nextFoil->draft ) ==
+                "dc power tracks 510 microohms/sq from j3 pin #02 to j3:1 limit 2.9 milliwatts each at 0.4921 v" );
+        for( const auto* invalid : { "What about 0 V?", "What about 5 mV?", "What about -3 V?",
+                 "What about 6.7 V?", "What about 06.70 V?", "Below 010.128 mW each",
+                 "What about 5 V and move J1?", "Not 6 V", "Below 3 MW each",
+                 "Below 0 mW each", "Below 3 mW", "Compare the saved PCB at 399 microohms/sq",
+                 "Try one resistor at 1%", "Compare tracks at 0 microohms/sq", "And for J3.2?" } )
+            assert( !ChangeBoardPower( current, invalid ) );
+        assert( !ChangeBoardPower( current + " and apply", "How about 7 V?" ) );
+        assert( !ChangeBoardPower( power, "How about 7 V?" ) );
+        assert( !ChangeBoardPower( {}, "How about 7 V?" ) );
         for( const auto* unit : { "MW", "mw", "mV", "W", "m W" } )
             assert( BoardPowerQuestion( std::string( carry ).replace( carry.find( "mW" ), 2, unit ) ).empty() );
         assert( BoardPowerQuestion( "Do not " + carry ).empty() && BoardPowerQuestion( carry+" and apply" ).empty() );

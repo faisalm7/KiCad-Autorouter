@@ -918,6 +918,71 @@ inline std::string RevisedDcPower( const std::string& checked, const std::string
     return checked.substr( start, at + 4 - start ) + voltage;
 }
 
+// Carry only one checked set of assumptions. No summary text, command or
+// model output can fill in a pin, a unit, or an omitted operating point.
+struct BOARD_POWER_CHANGE
+{
+    std::string draft;
+    std::string caption;
+};
+
+inline std::optional<BOARD_POWER_CHANGE> ChangeBoardPower( const std::string& previous,
+                                                           const std::string& request )
+{
+    if( previous.empty() || previous.size() > 128 || request.size() > 128 ) return {};
+    const auto checked = "Check sheet " + previous;
+    std::smatch before;
+    if( !NetworkPowerTerms( checked, before ) || !before[1].matched
+        || BoardPowerQuestion( BoardPowerDraft( checked ) ) != previous ) return {};
+
+    auto words = LocalRequestPhrase( request );
+    for( const std::string_view lead : { "check at ", "what if the supply is ", "what about at " } )
+        if( words.starts_with( lead ) ) words = "what about " + words.substr( lead.size() );
+    if( words.ends_with( " volts" ) ) words.replace( words.size() - 6, 6, " v" );
+    auto revised = RevisedDcPower( checked, words );
+    unsigned field = 5;
+    if( revised.empty() )
+    {
+        const auto change = DifferenceChange( request );
+        if( !change ) return {};
+        if( change->field == DIFFERENCE_CHANGE::POWER_LIMIT )
+            field = 3;
+        else if( change->field == DIFFERENCE_CHANGE::TRACKS
+                 && words.find( "saved" ) == std::string::npos )
+            field = 1;
+        else
+            return {};
+        revised = RevisedDifference( checked, *change );
+    }
+
+    const auto draft = BoardPowerDraft( "Check sheet " + revised );
+    const auto next = BoardPowerQuestion( draft );
+    if( next.empty() || draft.size() > 128 || next == previous ) return {};
+    const auto follow = "Check sheet " + next;
+    std::smatch after;
+    if( !NetworkPowerTerms( follow, after ) ) return {};
+    for( unsigned i = 1; i < before.size(); ++i )
+        if( i != field && before.str( i ) != after.str( i ) ) return {};
+
+    const auto value = [field]( const auto& terms ) {
+        const auto start = field == 5 ? 4 : 7;
+        const auto token = terms.str( field );
+        auto decimal = token.substr( start, token.find( ' ', start ) - start );
+        const auto nonzero = decimal.find_first_not_of( '0' );
+        if( nonzero != decimal.npos && nonzero )
+            decimal.erase( 0, nonzero - ( decimal[nonzero] == '.' ? 1 : 0 ) );
+        if( decimal.find( '.' ) != decimal.npos )
+        {
+            while( decimal.ends_with( '0' ) ) decimal.pop_back();
+            if( decimal.ends_with( '.' ) ) decimal.pop_back();
+        }
+        return decimal;
+    };
+    if( value( before ) == value( after ) ) return {};
+    const auto units = field == 5 ? " V" : field == 1 ? " µΩ/sq" : " mW each";
+    return BOARD_POWER_CHANGE{ draft, value( before ) + " → " + value( after ) + units };
+}
+
 enum class GAIN_FIELD { LOAD, SOURCE, CUTOFF, FREQUENCY, PART, MINIMUM, MAXIMUM };
 struct GAIN_REVISION
 {

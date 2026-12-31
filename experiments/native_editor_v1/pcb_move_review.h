@@ -2595,6 +2595,11 @@ public:
     void Invalidate( const wxString& reason = wxS( "The selection or view changed. Check the selection before previewing again." ),
                      bool restoreDraft = true, bool composing = false )
     {
+        if( !composing )
+        {
+            m_powerReading.reset();
+            m_powerComparison.reset();
+        }
         if( composing ) RetireZoneReading();
         ClearBoardAdvice();
         if( !composing && m_traceReading )
@@ -3370,7 +3375,11 @@ private:
             {
                 m_checkedIndicatorTurn = 0;
                 if( m_trackEffectTurn == id )
+                {
+                    m_powerReading.reset();
+                    m_powerComparison.reset();
                     Retire( wxS( "Comparison closed" ), wxS( "The board is unchanged." ), false );
+                }
                 else
                     Retire( wxS( "Discarded" ), wxS( "The preview was removed. Your design is unchanged." ), false );
             }
@@ -4074,14 +4083,85 @@ private:
             throw std::runtime_error( "The file review changed. Choose Outputs to generate a fresh review." );
         auto result = nlohmann::json::parse( raw );
         if( result.contains( "resistor_power" ) )
+        {
             VerifyBoardPower( result );
+            if( m_powerComparison ) EarlierPower( m_powerComparison->earlier );
+        }
         return result;
+    }
+
+    // A read-only reference survives composing a reply, never an editor change.
+    // A new question has its own capture, independent checks and cancellation.
+    struct POWER_READING
+    {
+        std::filesystem::path job;
+        std::string hash, question, source;
+    };
+    struct POWER_COMPARISON
+    {
+        POWER_READING earlier;
+        BOARD_POWER_CHANGE change;
+    };
+
+    static wxString EarlierPower( const POWER_READING& earlier )
+    {
+        const auto answer = PinnedPadReceipt( earlier.job, earlier.hash, 2 * 1024 * 1024 );
+        CheckPowerReading( answer, earlier.question );
+        VerifyPadReports( earlier.job / "native", answer );
+        return wxString::FromUTF8( answer.at( "summary" ).get<std::string>() );
     }
 
     void VerifyBoardPower( const nlohmann::json& result )
     {
+        const auto job = std::filesystem::path( m_job.ToStdString( wxConvUTF8 ) );
+        if( std::filesystem::symlink_status( job / "cancel" ).type() != std::filesystem::file_type::not_found )
+            throw std::runtime_error( "Power comparison cancelled." );
         CheckPowerReading( result, BoardPowerQuestion( m_displayRequest.ToStdString( wxConvUTF8 ) ) );
-        VerifyPadReports( std::filesystem::path( m_job.ToStdString( wxConvUTF8 ) ) / "native", result );
+        VerifyPadReports( job / "native", result );
+    }
+
+    bool ReviseBoardPower( const std::string& message )
+    {
+        if( IsSchematic() || !m_turn || m_trackEffectTurn != m_turn || !m_thread->IsLatest( m_turn ) )
+            return false;
+        const auto last = BoardPowerQuestion( m_displayRequest.ToStdString( wxConvUTF8 ) );
+        if( last.empty() ) return false;
+        const auto change = ChangeBoardPower( last, message );
+        if( !change )
+        {
+            const auto words = LocalRequestPhrase( message );
+            if( !words.starts_with( "what about " ) && !words.starts_with( "how about " )
+                && !words.starts_with( "and for " ) && !words.starts_with( "keep each " )
+                && !words.starts_with( "check at " ) && !words.starts_with( "what if the supply is " )
+                && !words.starts_with( "compare tracks at " ) && !words.starts_with( "compare the tracks at " )
+                && !words.starts_with( "set the per-resistor " ) && !words.starts_with( "set per-resistor " )
+                && !words.starts_with( "below " ) && !DifferenceChange( message ) )
+                return false;
+            ShowEntryNotice( wxS( "Change one assumption. Give a different positive voltage in V, a limit in mW each, "
+                                  "or the open board’s track resistance in microohms/sq." ) );
+            return true;
+        }
+        try
+        {
+            if( !m_powerReading || m_changedDocument || m_jobTurn != m_turn || m_command != PCB_FABRICATION
+                || last != m_powerReading->question || m_job.ToStdString( wxConvUTF8 ) != m_powerReading->job )
+                throw std::runtime_error( "No current power check" );
+            auto now = m_capture( PCB_FABRICATION );
+            if( !now || !now->refusal.empty() || !m_powerReading
+                || IndicatorSourceHash( *now ) != m_powerReading->source || RequestRecord( *now ) != m_jobRequest )
+                throw std::runtime_error( "The earlier board has changed" );
+            EarlierPower( *m_powerReading );
+        }
+        catch( const std::exception& )
+        {
+            m_powerReading.reset();
+            ShowEntryNotice( wxS( "The earlier power check no longer matches. Clear this reply, choose Edit request "
+                                  "and check the full question again." ) );
+            return true;
+        }
+        Begin( {}, nullptr, m_powerReading->source, PCB_FABRICATION, nullptr, false, true, {}, change->draft,
+               POWER_COMPARISON{ *m_powerReading, *change } );
+        return true;
     }
 
     void ShowBoardPower( const nlohmann::json& result, const wxString& heading )
@@ -4089,7 +4169,10 @@ private:
         const auto& targets = result.at( "locations" );
         CONVERSATION_VIEW::ACTION_MASK actions = CONVERSATION_VIEW::REVISE | CONVERSATION_VIEW::DISCARD;
         if( m_planVisible ) actions |= CONVERSATION_VIEW::LOCATE_FINDING;
-        m_thread->Reply( m_turn, heading, m_trackAnswer, m_details, actions );
+        wxString message = m_trackAnswer;
+        if( m_powerReading && !m_powerComparison )
+            message += wxS( "\nAsk “What about … V?” to compare another voltage." );
+        m_thread->Reply( m_turn, heading, message, m_details, actions );
         m_thread->SetCloseReading( m_turn, wxS( "Close" ) );
         if( m_planVisible )
             m_thread->SetFindingTarget( m_turn, ReadFabricationLocation( targets.at( m_findingIndex ), false ).target );
@@ -4300,6 +4383,8 @@ private:
             ReleaseProposal();
             if( turn == m_trackEffectTurn && !BoardPowerQuestion( m_displayRequest.ToStdString( wxConvUTF8 ) ).empty() )
             {
+                m_powerReading.reset();
+                m_powerComparison.reset();
                 m_thread->Reply( turn, wxS( "Check the current board" ),
                                  wxS( "The board or its reports could not be matched. Edit and send the power question again." ),
                                  {}, CONVERSATION_VIEW::REVISE );
@@ -4748,6 +4833,7 @@ private:
             return;
         }
         const auto request = text.ToStdString( wxConvUTF8 );
+        if( ReviseBoardPower( request ) ) return;
         const bool haveSamples = m_gainBasis && m_gainBasis->contains( "track_question" );
         const auto gain = GainCheck( request, m_gainBasis.has_value(), haveSamples );
         const bool linked = m_limitTurn && m_limitTurn == m_turn && m_thread->IsLatest( m_turn )
@@ -5337,7 +5423,7 @@ private:
     void Begin( wxString typed = {}, const INDICATOR_INPUTS* form = nullptr, std::string expectedSheet = {},
                 const std::string& canonical = {}, const PCB_CAPTURE* routingScope = nullptr,
                 bool continueLayout = false, bool trackEffects = false, std::string rangeQuestion = {},
-                const std::string& gainFollowup = {} )
+                const std::string& trackFollowup = {}, std::optional<POWER_COMPARISON> comparison = {} )
     {
         if( !IsEnabled() || !m_enabled || m_pid )
             return;
@@ -5363,7 +5449,8 @@ private:
         m_turn = m_thread->Append( tooLong ? m_displayRequest.Left( 128 ) + wxS( "…" ) : m_displayRequest, m_context );
         // The transcript keeps the user's words. Recovery and the supervised
         // read use the complete, standalone question, never a bare frequency.
-        if( trackEffects && !gainFollowup.empty() ) m_displayRequest = wxString::FromUTF8( gainFollowup );
+        if( trackEffects && !trackFollowup.empty() ) m_displayRequest = wxString::FromUTF8( trackFollowup );
+        m_powerComparison = std::move( comparison );
         m_trackEffectTurn = trackEffects ? m_turn : 0;
         m_pinLayoutTurn = trackEffects && !fromMessage && typed == wxS( "Pin this layout on this Mac" ) ? m_turn : 0;
         m_fitTurn = trackEffects && FitAlternative( m_displayRequest.ToStdString( wxConvUTF8 ) ) ? m_turn : 0;
@@ -5500,7 +5587,8 @@ private:
         if( ( !expectedSheet.empty() && expectedSheet != IndicatorSourceHash( *captured ) )
             || ( !expectedRequest.empty() && expectedRequest != request ) )
         {
-            RefuseTurn( IsPassiveChange( m_command )
+            RefuseTurn( m_powerComparison ? wxS( "The board or its saved project changed. Edit and resend the full power question." )
+                        : IsPassiveChange( m_command )
                         ? wxS( "The component, sheet or project changed. Reselect the part and check the proposed value again." )
                         : wxS( "The sheet, selection or project files changed since the earlier request. "
                              "Choose Indicator… to check the requirements on the current sheet." ) );
@@ -5630,6 +5718,9 @@ private:
                 : m_rangeTurn && m_rangeTurn == m_jobTurn ? wxS( "Checking both values, pin connections and operating limits on the original and proposed sheets." )
                 : IsPassiveChange( m_command ) ? wxS( "Checking both values, pin connections and saved PCB links with KiCad." )
                 : wxS( "The local checker is preparing a private copy." );
+        if( m_powerComparison && m_trackEffectTurn && m_trackEffectTurn == m_jobTurn )
+            m_progress = wxString::FromUTF8( m_powerComparison->change.caption )
+                    + wxS( " · Rechecking the board, schematic and peak power. No changes to the design." );
         m_thread->Reply( m_jobTurn, wxS( "Checking" ), WithIntent( m_progress ), m_intentDetails );
         UpdateComposer();
     }
@@ -5892,11 +5983,27 @@ private:
                     {
                         VerifyBoardPower( value );
                         m_trackAnswer = wxString::FromUTF8( value.at( "summary" ).get<std::string>() );
+                        const auto source = IndicatorSourceHash( *fresh );
+                        wxString heading = wxS( "Power · open PCB" );
+                        if( m_powerComparison )
+                        {
+                            const auto& prior = m_powerComparison->earlier;
+                            if( prior.source != source || wxString::FromUTF8( m_powerComparison->change.draft ) != m_displayRequest )
+                                throw std::runtime_error( "The operating point changed." );
+                            const auto previous = EarlierPower( prior );
+                            heading = wxS( "Power · " ) + wxString::FromUTF8( m_powerComparison->change.caption );
+                            m_trackAnswer = wxS( "Before · " ) + previous.BeforeFirst( '\n' )
+                                    + wxS( "\n" ) + previous.AfterFirst( '\n' ).BeforeFirst( '\n' )
+                                    + wxS( "\nNow · " ) + m_trackAnswer;
+                            m_details += wxS( "\n\nPrevious check on this board\n" ) + previous;
+                        }
+                        m_powerReading = POWER_READING{ m_job.ToStdString( wxConvUTF8 ), worker.substr( 8 ),
+                                                        value.at( "resistor_power" ).get<std::string>(), source };
                         m_planVisible = bool( m_focusFinding );
                         m_fabricationHash = m_planVisible ? worker.substr( 8 ) : std::string();
                         m_findingIndex = 0;
                         m_offerToleranceStudy = false;
-                        ShowBoardPower( value, wxS( "Power · open PCB" ) );
+                        ShowBoardPower( value, heading );
                         return;
                     }
                     // A physical question can frame the return, never export
@@ -9459,6 +9566,8 @@ private:
     bool m_offerToleranceStudy = false;
     GAIN_FREQUENCY_CHOICE m_frequencyChoice;
     nlohmann::json m_gainReading;
+    std::optional<POWER_READING> m_powerReading;
+    std::optional<POWER_COMPARISON> m_powerComparison;
     wxString m_trackAnswer;
     CONVERSATION_VIEW::ID m_rangeTurn = 0;
     std::string m_rangeQuestion;
