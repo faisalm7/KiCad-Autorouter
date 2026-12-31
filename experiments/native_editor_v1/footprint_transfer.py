@@ -1052,12 +1052,17 @@ def _reference_box(field, pose):
     font = sx.one(effects, 'font', [])
     size = sx.one(font, 'size', [])
     text = sx.unquote(field[2])
-    x, y, angle = place._point(field, 'at', angle=True)
-    if (not text.isascii() or len(size) != 3 or angle % 90
+    if (not text.isascii() or not text.strip() or len(size) != 3
             or any(v[0] not in ('size', 'thickness') for v in font[1:])):
         return None
-    w, h = (labels._units(v) for v in size[1:])
-    pen = labels._units(single(font, 'thickness', '0'))
+    try:
+        x, y, angle = place._point(field, 'at', angle=True)
+        w, h = (labels._units(v) for v in size[1:])
+        pen = labels._units(single(font, 'thickness', '0'))
+    except ValueError:
+        # Optional spacing requires cardinal, measurable stock fields. Leave
+        # anything else in the library position for normal native review.
+        return None
     if min(w, h, pen) <= 0:
         return None
     # Size the search in font units, never resize the actual lettering.
@@ -1102,6 +1107,14 @@ def _movable_reference(fp, field):
             and sx.unquote(field[2]).isalnum())
 
 
+def _new_rectangle(board, additions):
+    parts = sx.children(board, 'footprint')
+    edges = _layout_edges(board)
+    return (len(edges) == 1 and edges[0][0] == 'gr_rect' and not sx.children(board, 'group')
+            and len(parts) == len(additions)
+            and {single(fp, 'uuid') for fp in parts} == {item['uuid'] for item in additions})
+
+
 def _first_references(board, additions, placement, silk_rule):
     """On a new rectangle, fit stock references that would cover another pad centre.
 
@@ -1111,9 +1124,7 @@ def _first_references(board, additions, placement, silk_rule):
     from . import footprint_placement as place, pcb_route_worker as route, pcb_multi_route
     parts = sx.children(board, 'footprint')
     edges = _layout_edges(board)
-    if (len(edges) != 1 or edges[0][0] != 'gr_rect' or sx.children(board, 'group')
-            or len(parts) != len(additions)
-            or {single(fp,'uuid') for fp in parts} != {item['uuid'] for item in additions}):
+    if not _new_rectangle(board, additions):
         return []
     pads = placement['pads_nm']
     fields, boxes = {}, {}
@@ -1146,6 +1157,97 @@ def _first_references(board, additions, placement, silk_rule):
             x, y = place._translated(target, pose)
             changes.append(f'{ref} at ({route._mm(x)}, {route._mm(y)}) mm')
     return changes
+
+
+def _value_position(ref, box, outline, envelopes, silk, occupied, gap):
+    from . import footprint_placement as place
+
+    def centre(rect):
+        return tuple((rect[i]+rect[i+2])//2 for i in range(2))
+
+    def distance(p, q):
+        return sum((a-b)**2 for a,b in zip(p,q))
+
+    body = envelopes[ref]
+    bounds = place._bounds([body[:2], body[2:], silk[:2], silk[2:]])
+    start = centre(box)
+    choices = []
+    # Prefer lettering parallel to the side of its owner. Try the centre
+    # and both ends, clamped along the side at the board edge.
+    for axis in (0, 1):
+        cross = 1-axis
+        for near, far, sign in ((0,2,-1), (2,0,1)):
+            for at in (centre(body)[cross], body[cross], body[cross+2]):
+                shift = [0,0]
+                shift[axis] = bounds[axis+near] - box[axis+far] + sign*gap
+                shift[cross] = min(outline[cross+2]-gap-box[cross+2],
+                                   max(outline[cross]+gap-box[cross], at-start[cross]))
+                proposal = tuple(n + shift[i%2] for i,n in enumerate(box))
+                target = centre(proposal)
+                span = distance(target, centre(body))
+                if (distance(target, start) > (10*place.NM)**2 or not place._contains(outline, proposal, gap)
+                        or any(distance(target, centre(b)) <= span for k,b in envelopes.items() if k != ref)
+                        or not all(place._separated(proposal, b, gap) for b in occupied)):
+                    continue
+                choices.append((box[axis+2]-box[axis], span, distance(target, start), target, proposal))
+    return min(choices)[-2:] if choices else None
+
+
+def _first_values(board, additions, placement, outline):
+    """Fit new F.Fab values near their owners. Never edit an inherited field.
+
+    Estimated text boxes guide the proposal. The printed references are
+    separate obstacles because both layers are visible in the normal editor.
+    """
+    from . import footprint_placement as place, pcb_route_worker as route
+    if not _new_rectangle(board, additions) or sx.children(board, 'segment') or sx.children(board, 'via'):
+        return [], []
+    envelopes = placement['envelopes_nm']
+    fields, boxes, references = {}, {}, {}
+    for fp in sx.children(board, 'footprint'):
+        props = sx.children(fp, 'property')
+        refs = [p for p in props if p[1] == '"Reference"']
+        values = [p for p in props if p[1] == '"Value"']
+        if len(refs) != 1 or len(values) != 1 or not _movable_reference(fp, refs[0]):
+            return [], []
+        ref, field = sx.unquote(refs[0][2]), values[0]
+        if (ref in fields or ref not in envelopes or single(field, 'layer') != 'F.Fab'
+                or place._locked(field) or not re.fullmatch(r'[A-Za-z0-9 .%+/_-]{1,32}', sx.unquote(field[2]))
+                or any('hide' in obj or sx.one(obj, 'hide') not in (None, ['hide', 'no'])
+                       for obj in (field, sx.one(field, 'effects', [])))
+                or sx.children(sx.one(field, 'effects', []), 'justify')):
+            return [], []
+        pose = place._point(fp, 'at', angle=True)
+        references[ref] = _reference_box(refs[0], pose)
+        boxes[ref] = _reference_box(field, pose)
+        if not boxes[ref] or not references[ref]:
+            return [], []
+        fields[ref] = field, pose
+
+    gap = 200_000
+    def obstacles(ref):
+        occupied = list(references.values()) + [b for k,b in boxes.items() if k != ref]
+        return occupied + [b for k,b in envelopes.items() if k != ref]
+
+    # One refinement lets an earlier label use space another freed. Always
+    # bound travel from the library position, independent of random UUIDs.
+    original = boxes.copy()
+    affected = sorted(ref for ref, box in boxes.items() if not place._contains(outline, box, gap)
+                      or any(not place._separated(box, b, gap) for b in obstacles(ref)))
+    positions = {}
+    for _ in range(2):
+        for ref in affected:
+            target_box = _value_position(ref, original[ref], outline, envelopes,
+                                         references[ref], obstacles(ref), gap)
+            if target_box is not None:
+                positions[ref], boxes[ref] = target_box
+    moved = []
+    for ref, target in sorted(positions.items()):
+        field, pose = fields[ref]
+        relative = place._rotate((target[0]-pose[0],target[1]-pose[1]), -pose[2])
+        sx.one(field, 'at')[1:3] = [route._mm(n) for n in relative]
+        moved.append(f'{ref} at ({route._mm(target[0])}, {route._mm(target[1])}) mm')
+    return moved, [ref for ref in affected if ref not in positions]
 
 
 def _legend_alternative(board, additions, report, *, envelopes=None, silk_rule=None):
@@ -1352,6 +1454,8 @@ def prepare(job, files, name, captured, request, cli, current, *, saved=None):
     project=validation._json(files[Path(name).with_suffix('.kicad_pro').name])
     legend = []
     legend_note = ''
+    value_offsets, crowded = [], []
+    reference_base = after
     if placement and not existing:
         rules = project['board']['design_settings'].get('rules')
         rule = rules.get('min_silk_clearance', 0) if isinstance(rules, dict) else None
@@ -1360,6 +1464,11 @@ def prepare(job, files, name, captured, request, cli, current, *, saved=None):
             if legend:
                 legend_note = ('Placed new printed references away from neighbouring pads. '
                                'Stock text and component positions unchanged.\n' + '\n'.join(legend))
+            if not legend:
+                # A later silk correction must start from the same library
+                # offsets. Never let two passes accumulate field travel.
+                after = sx.clone(reference_base)
+            value_offsets, crowded = _first_values(after, delta['additions'], placement, mechanics['outline_nm'])
     candidate=(sx.dump(after)+'\n').encode()
     checked_rows,_=census(after,parts)
     if any(checked_rows[k] for k in CATEGORIES):
@@ -1384,10 +1493,16 @@ def prepare(job, files, name, captured, request, cli, current, *, saved=None):
     # One optional proposal under the existing editor deadline. No alternate
     # when cached artwork requires a separate independent rendering check.
     if placement and not existing and not legend and 'protected_artwork' not in native and time.monotonic() - started < 12:
-        alt = _legend_alternative(after, delta['additions'], native['candidate']['normalized'],
+        alt = _legend_alternative(reference_base, delta['additions'], native['candidate']['normalized'],
                                   envelopes=placement['envelopes_nm'], silk_rule=rule)
         if alt is not None:
             raw, offsets, resolved = alt
+            alternative_values, alternative_crowded = [], []
+            if delta['outline']:
+                alternative = sx.parse(raw.decode())
+                alternative_values, alternative_crowded = _first_values(
+                    alternative, delta['additions'], placement, mechanics['outline_nm'])
+                raw = (sx.dump(alternative)+'\n').encode()
             trial = job/'reference-layout'
             trial.mkdir(mode=0o700)
             checked = validation.observe_pcb_reports(
@@ -1399,8 +1514,9 @@ def prepare(job, files, name, captured, request, cli, current, *, saved=None):
                 validation._check_policy(checked['source']['normalized'], project)
                 native = dict(checked, source=native['source'], candidate=checked['source'])
                 candidate, legend = raw, offsets
+                value_offsets, crowded = alternative_values, alternative_crowded
                 legend_note = ('KiCad flagged the initial printed references. '
-                               'Only their positions changed. '
+                               'Repositioned the printed references listed below. '
                                'All parts stay on the front.\n' + '\n'.join(legend))
             else:
                 legend_note = 'An alternate reference layout did not clear the warnings cleanly. Review the original positions.'
@@ -1443,6 +1559,10 @@ def prepare(job, files, name, captured, request, cli, current, *, saved=None):
         title += f' {len(measurements)} pad distance limit{"s" if len(measurements) != 1 else ""} met.'
     if legend:
         title += ' Repositioned printed references: ' + ', '.join(row.split()[0] for row in legend) + '.'
+    if value_offsets:
+        title += f' Adjusted {len(value_offsets)} value label{"s" if len(value_offsets) != 1 else ""} on F.Fab.'
+    if crowded:
+        title += ' Check value spacing on F.Fab.'
     report = validation.review_findings(native)
     opens, warnings = report['opens'], report['warnings']
     title += f' {opens} connection{"s" if opens != 1 else ""} to route.' if opens else ' KiCad reports no open connections.'
@@ -1461,6 +1581,12 @@ def prepare(job, files, name, captured, request, cli, current, *, saved=None):
         details += '\nRounded corners preserved. New parts stay inside the lines joining each bend’s endpoints.'
     if legend_note:
         details += '\n\n' + legend_note
+    if value_offsets:
+        details += ('\n\nFront fabrication drawing · estimated label spacing\n'
+                    'Only the value labels moved. Check their positions on F.Fab before assembly.\n'
+                    + '\n'.join(value_offsets))
+    if crowded:
+        details += '\nReview these value labels in KiCad. No clear nearby position found for ' + ', '.join(crowded) + '.'
     if placement and checked_rows['retained_labels']:
         details += '\nRetained stock footprint metadata\n  ' + '\n  '.join(checked_rows['retained_labels'])
     if placement:

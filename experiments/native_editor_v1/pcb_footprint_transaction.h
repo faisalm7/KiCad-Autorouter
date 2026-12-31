@@ -585,23 +585,38 @@ inline std::shared_ptr<KIGFX::VIEW_OVERLAY> DrawPcbFootprintTransfer(
             }
             const auto bbox = fp.GetBoundingBox( false );
             bounds.Merge( bbox );
-            const auto& label = fp.Reference();
-            if( part.kind == CHANGE::ADD && label.IsVisible() && label.GetLayer() == F_SilkS )
+            const auto drawLabel = [&]( const PCB_FIELD& label, const KIGFX::COLOR4D& color )
             {
                 // Use the donor's text transform, including the checked offset and rotation.
                 // The view copies these polygons. No pointer into the donor survives.
                 SHAPE_POLY_SET ink;
                 label.TransformTextToPolySet( ink, 0, label.GetMaxError(), ERROR_INSIDE );
-                Require( ink.OutlineCount() > 0, "The proposed reference could not be drawn." );
+                Require( ink.OutlineCount() > 0, "The proposed label could not be drawn." );
                 bounds.Merge( label.GetBoundingBox() );
                 overlay->SetIsStroke( false );
                 overlay->SetIsFill( true );
-                overlay->SetFillColor( KIGFX::COLOR4D( 1.0, 0.82, 0.38, 1.0 ) );
+                overlay->SetFillColor( color );
                 overlay->Polygon( ink );
                 overlay->SetIsFill( false );
                 overlay->SetIsStroke( true );
+            };
+            if( part.kind == CHANGE::ADD )
+            {
+                const auto& label = fp.Reference();
+                if( label.IsVisible() && label.GetLayer() == F_SilkS )
+                    drawLabel( label, KIGFX::COLOR4D( 1.0, 0.82, 0.38, 1.0 ) );
+
+                // Show the checked fabrication field separately from the yellow
+                // printed identifier. Do not expand variables into the preview.
+                const auto& value = fp.Value();
+                const auto& text = value.GetText();
+                if( proof.delta.outline && value.IsVisible() && value.GetLayer() == F_Fab
+                    && text.size() <= 32 && text.find_first_not_of( wxS( " " ) ) != wxString::npos
+                    && text.find_first_not_of( wxS( "ABCDEFGHIJKLMNOPQRSTUVWXYZabcdefghijklmnopqrstuvwxyz0123456789 .%+/_-" ) )
+                            == wxString::npos )
+                    drawLabel( value, KIGFX::COLOR4D( 0.61, 0.87, 1.0, 1.0 ) );
             }
-            else if( part.kind != CHANGE::ADD )
+            else
                 overlay->BitmapText( part.ref, VECTOR2I( bbox.GetCenter().x, bbox.GetTop() - 650000 ), ANGLE_0 );
         }
         view.Update( overlay.get() );

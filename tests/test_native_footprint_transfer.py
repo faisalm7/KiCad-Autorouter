@@ -210,6 +210,70 @@ class FirstLayoutAreas(unittest.TestCase):
 
 
 class FirstBoardLabels(unittest.TestCase):
+    def values(self, first='2k 1%'):
+        board = sexpr.parse(f'''(kicad_pcb
+          (gr_rect (start 0 0) (end 30 20) (layer "Edge.Cuts") (uuid "edge"))
+          (footprint "A" (uuid "new") (layer "F.Cu") (at 12 10 90)
+            (property "Reference" "R1" (at 0 -2 90) (layer "F.SilkS") (uuid "field")
+              (effects (font (size 1 1) (thickness 0.15))))
+            (property "Value" "{first}" (at 0 2 90) (layer "F.Fab") (uuid "one")
+              (effects (font (size 1 1) (thickness 0.15)))))
+          (footprint "B" (uuid "other") (layer "F.Cu") (at 17 10)
+            (property "Reference" "R2" (at 0 -2 0) (layer "F.SilkS") (uuid "b")
+              (effects (font (size 1 1) (thickness 0.15))))
+            (property "Value" "3k 5%" (at 0 2 0) (layer "F.Fab") (uuid "two")
+              (effects (font (size 1 1) (thickness 0.15))))
+            (pad "1" smd rect (uuid "pad"))))''')
+        layout = dict(envelopes_nm=dict(R1=[11000000,9000000,13000000,11000000],
+                                        R2=[16000000,9000000,18000000,11000000]))
+        return board, layout, (0,0,30000000,20000000)
+
+    def test_front_values_separate_after_silk_change_without_moving_anything_else(self):
+        board, layout, outline = self.values()
+        raw, _, _ = transfer._legend_alternative(board, self.new, self.report)
+        shifted = sexpr.parse(raw.decode())
+        for test in (board, shifted):
+            before = deepcopy(test)
+            moved, crowded = transfer._first_values(test, self.new, layout, outline)
+            self.assertTrue(moved)
+            self.assertFalse(crowded)
+            self.assertEqual(transfer._first_values(test, self.new, layout, outline), ([], []))
+            for i in (2, 3):
+                value = sexpr.children(test[i], 'property')[1]
+                at = sexpr.one(value, 'at')
+                at[1:3] = sexpr.one(sexpr.children(before[i], 'property')[1], 'at')[1:3]
+            self.assertEqual(test, before)
+
+    def test_retain_unqualified_fields_and_existing_parts(self):
+        for kind in ('inherited','group','via','locked','hide','diagonal','expression','custom'):
+            with self.subTest(kind=kind):
+                board, layout, outline = self.values()
+                additions = self.new
+                field = sexpr.children(board[2], 'property')[1]
+                if kind == 'inherited':
+                    additions = self.new[:1]
+                elif kind in ('group','via'):
+                    board.append([kind])
+                elif kind in ('locked','hide'):
+                    field.append([kind,'yes'])
+                elif kind == 'diagonal':
+                    sexpr.one(field,'at')[-1] = '45'
+                elif kind == 'expression':
+                    field[2] = '"${REFERENCE}"'
+                else:
+                    sexpr.one(sexpr.one(field,'effects'),'font').append(['face','"Custom"'])
+                before = deepcopy(board)
+                self.assertEqual(transfer._first_values(board, additions, layout, outline), ([], []))
+                self.assertEqual(board, before)
+
+    def test_crowded_field_is_reported_when_no_nearby_position_fits(self):
+        board, layout, _ = self.values('VERY LONG LABEL')
+        before = deepcopy(board)
+        moved, crowded = transfer._first_values(board, self.new, layout, (10500000,8500000,18500000,11500000))
+        self.assertFalse(moved)
+        self.assertEqual(crowded, ['R1','R2'])
+        self.assertEqual(board, before)
+
     def test_fit_a_new_reference_over_a_neighbour_pad_before_native_review(self):
         board = sexpr.parse('''(kicad_pcb
           (gr_rect (start 0 0) (end 30 20) (layer "Edge.Cuts") (uuid "edge"))
