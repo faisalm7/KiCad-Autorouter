@@ -2,7 +2,9 @@
 
 [Two routed paths](evidence/native-branch-lengths-001.json) · The installed PCB Editor opened TwinTaps. CPU load held the first question, then free disk fell below the editor requirement. The session later locked. The saved-board measurements agree with the independent checks. Both the two selected paths and the complete nets on TwinTaps differ by **1.460 mm**. The branches add equal lengths here. The new comparison has yet to be seen in the installed pane.
 
-The next source revision supports changing only the comparison limit and fitting printed references around neighbouring footprints. A copy of the layout cleared the estimated R65 overlap without moving parts. Both changes still need native qualification. The development proof reader reduced additional peak memory on one synthetic input, with higher elapsed time. No full-build savings established.
+[Pending editor update](evidence/native-path-highlight-001.json) · The local reader identified just the six TwinTaps and twelve IMU segments measured. Changing the limit from 1 to 1.5 mm kept the same paths. A copy of the layout cleared the estimated R65 marking overlap without moving parts. Integration and compiled controls passed. The installed highlights, follow-up and printed labels still need verification.
+
+On a retained compiler file, streaming verification lowered process peak memory from 144 to 47 MiB with the same digest. One read took 2.07 seconds versus 2.02 before. Full build savings are unknown.
 
 [First layout through delivery](evidence/native-value-spacing-001.json) · The installed Mac PCB Editor displayed 4.680 mm against the requested 8 mm and repositioned R28 and R65 values. The approved front route closed all eight gaps. Native Undo, Redo and the independent saved-project check passed. Two DRC and four ERC checks remain disabled. This is the same owned development board.
 

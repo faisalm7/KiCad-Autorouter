@@ -1,5 +1,7 @@
 # Copperpath from design brief to delivery
 
+**In development** · [Show both paths](../evidence/native-path-highlight-001.json) uses cyan for the first measured route and amber for the second. A revised limit should keep the same endpoints. The native walkthrough is still pending.
+
 **Compare two routes** · In PCB Editor, name both pairs, for example “Compare the routed lengths from J8 to R37 and from J8 to R65 within 1 mm”. Where parts share several nets, specify both pad numbers for that path. The limit applies to the difference in drawn length between pad centres. Side branches are excluded. Timing is still unknown. [Saved-board results and installed status](../evidence/native-branch-lengths-001.json) cover the local calculation. The pane walkthrough is pending.
 
 **From placement to copper** · Read the measured pad spacing beside your limit. Check the front fabrication drawing for crowded values. **Apply footprints** places the parts. **Preview remaining routes** shows the proposed tracks and the open count before you decide. Review any disabled checks. Use **Apply copper** and **Save project copy…** to keep a separate result. [Installed example](../evidence/native-value-spacing-001.json).

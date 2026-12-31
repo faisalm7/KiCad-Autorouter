@@ -1,0 +1,60 @@
+{
+  "additional_usd": 0,
+  "checks": {
+    "assertions_enabled": [
+      "review_gate_test.cpp",
+      "move_summary_test.cpp"
+    ],
+    "controls": [
+      "tests.test_native_editor_action",
+      "tests.test_native_editor_intent",
+      "tests.test_native_footprint_transfer",
+      "tests.test_native_signal_links",
+      "tests.test_native_rebuild_module"
+    ],
+    "imu": {
+      "attribution": "SparkFun Electronics Qwiic IMU BMI330, CC BY-SA 4.0. Same earlier development board and inherited defects. No layout included.",
+      "exceeded_limit_mm": 1.151,
+      "segments": [
+        5,
+        7
+      ]
+    },
+    "log_sha256": "6e383b012226cb3a807d9f0ae88dabad0be3d3677acf7861aede0bd660801a3e",
+    "method": "Compared each ordered path point with the pinned board segments. Retained full-precision limits. Reused the independent path calculations in the earlier record.",
+    "scope": "Separate, unambiguous front-layer paths only. No branches outside the two paths, timing verdict, automatic tuning or edit permission.",
+    "twintaps": {
+      "missing_pair": "clarification without geometry",
+      "exceeded_limit_mm": 1.0,
+      "segments": [
+        3,
+        3
+      ],
+      "unchanged_paths": true,
+      "satisfied_limit_mm": 1.5
+    }
+  },
+  "new_coverage": false,
+  "prior": "native-branch-lengths-001.json",
+  "scope": "Source and compiled controls before the combined editor update. No installed overlay result here.",
+  "source": "3752860761443a7138164482582af740e2439fc6",
+  "verification_cost": {
+    "compressed_bytes": 51708136,
+    "expanded_bytes": 164969472,
+    "method": "macOS, one fresh Python process per reader on the same previously retained compressed compiler file. Peak process RSS in bytes, CPU and elapsed time in seconds. Both expanded digests match, no expanded file written. No full build or recovery speed claim.",
+    "original": {
+      "before": 46333952,
+      "cpu": 2.023196,
+      "elapsed": 2.0232859999996435,
+      "peak": 151388160,
+      "source": "cc71db73a0d0de1c29dbf5c04413d206f3889dbd18f59f109880f14a7fe78a05"
+    },
+    "streamed": {
+      "before": 46153728,
+      "cpu": 2.067619,
+      "elapsed": 2.0714958339995064,
+      "peak": 49217536,
+      "source": "16a152a50f7c1bd6c1c6bd66d3b72aa25992d3cf71701ec7a383a7aefbe16949"
+    }
+  }
+}
