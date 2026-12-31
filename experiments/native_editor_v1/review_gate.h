@@ -1312,8 +1312,17 @@ inline PAD_LIMIT_REVISION RevisedPadLimit( const std::string& previous, const st
     return { text, {} };
 }
 
+inline constexpr std::string_view DC_EXTRA_PREFIX = "Estimate extra DC drop from ";
+
+inline bool ExtraDropTopic( const std::string& request )
+{
+    const auto words = LocalRequestPhrase( request );
+    return words.starts_with( "estimate extra dc drop" ) || words.starts_with( "what is the extra dc drop" );
+}
+
 inline bool DcStripTopic( const std::string& request )
 {
+    if( ExtraDropTopic( request ) ) return true;
     const auto text = LocalRequestPhrase( request );
     for( std::string_view lead : { "estimate dc drop", "estimate voltage drop", "estimate dc voltage drop",
                                    "what is the dc drop", "what is the voltage drop" } )
@@ -1393,9 +1402,41 @@ inline std::string RevisedTrace( const std::string& previous, const std::string&
     return TraceQuestion( plan->Question() ) ? plan->Question() : std::string{};
 }
 
+inline std::string ExtraDropQuestion( const std::string& request )
+{
+    if( request.size() > 256 ) return {};
+    const auto from = request.find( " from " );
+    const auto lead = LocalRequestPhrase( request.substr( 0, from ) );
+    if( from == request.npos || ( lead != "estimate extra dc drop" && lead != "what is the extra dc drop" ) )
+        return {};
+    // Four explicit contacts. Do not infer a return, current direction or units from a net name.
+    static const std::regex form(
+        "([A-Z0-9.]{3,19}) to ([A-Z0-9.]{3,19})(?: and back from |, return )"
+        "([A-Z0-9.]{3,19}) to ([A-Z0-9.]{3,19}) at ([0-9.]{1,7}) ?A and ([0-9.]{1,7}) ?mOhm/sq"
+        "(?:, limit ([0-9.]{1,7}) ?mV)?[?.]?" );
+    const auto rest = request.substr( from+6 );
+    std::smatch fields;
+    if( !std::regex_match( rest, fields, form ) ) return {};
+    std::set<std::string> pads;
+    for( int i : {1,2,3,4} )
+    {
+        const auto pad = fields[i].str();
+        if( SheetTerminal( LocalRequestPhrase( pad ), false, false ) != pad || !pads.insert( pad ).second )
+            return {};
+    }
+    for( int i : {5,6,7} )
+        if( fields[i].matched && LengthLimit( fields[i].str(), "", "" ).find_first_of( "123456789" ) == std::string::npos )
+            return {};
+    return std::string( DC_EXTRA_PREFIX ) + fields[1].str() + " to " + fields[2].str()
+           + " and back from " + fields[3].str() + " to " + fields[4].str()
+           + " at " + fields[5].str() + " A and " + fields[6].str() + " mOhm/sq"
+           + ( fields[7].matched ? ", limit " + fields[7].str() + " mV" : "" );
+}
+
 inline std::string DcStripQuestion( const std::string& request )
 {
     if( request.size() > 640 || !DcStripTopic( request ) ) return {};
+    if( ExtraDropTopic( request ) ) return ExtraDropQuestion( request );
     // Parse numbers with original case intact. Never turn megohms into milliohms.
     const auto split = request.find( " at " );
     if( split == request.npos ) return {};
@@ -1463,6 +1504,19 @@ inline std::string RevisedDcStrip( const std::string& previous, const std::strin
     value.erase( 0, number );
     const auto prior = DcStripQuestion( previous );
     const auto sheet = LengthLimit( value, "", "mOhm/sq" );
+    if( prior.starts_with( DC_EXTRA_PREFIX ) )
+    {
+        if( previous != prior ) return {};
+        const auto amps = LengthLimit( value, "", "A" );
+        const auto limit = LengthLimit( value, "", "mV" );
+        const auto edge = prior.find( ", limit " );
+        if( !limit.empty() ) return ExtraDropQuestion( prior.substr( 0, edge ) + ", limit " + limit + " mV" );
+        if( !amps.empty() ) return ExtraDropQuestion( prior.substr( 0, prior.find( " at " )+4 ) + amps
+                                                     + prior.substr( prior.find( " A and " ) ) );
+        if( !sheet.empty() ) return ExtraDropQuestion( prior.substr( 0, prior.find( " A and " )+7 ) + sheet
+                                                      + prior.substr( prior.find( " mOhm/sq" ) ) );
+        return {};
+    }
     if( prior.starts_with( DC_LOAD_PREFIX ) )
     {
         if( !sheet.empty() )

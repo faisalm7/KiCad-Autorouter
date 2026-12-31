@@ -629,7 +629,16 @@ public:
                             m_highlightView = view;
                             if( location.measuredSelection )
                             {
-                                if( location.neighbour.size() == 2 )
+                                if( location.pairedReturn && location.neighbour.size() >= 2 )
+                                {
+                                    const auto& back = location.neighbour;
+                                    path->SetStrokeColor( KIGFX::COLOR4D( 1.0, 0.75, 0.08, 1.0 ) );
+                                    for( size_t i = 1; i < back.size(); ++i )
+                                        path->Line( point( back[i-1] ), point( back[i] ) );
+                                    path->Circle( point( back.front() ), radius );
+                                    path->Circle( point( back.back() ), radius );
+                                }
+                                else if( location.neighbour.size() == 2 )
                                 {
                                     const auto a = point( location.neighbour.front() );
                                     const auto b = point( location.neighbour.back() );

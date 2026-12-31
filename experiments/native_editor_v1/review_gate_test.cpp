@@ -8,6 +8,25 @@ using namespace COPPERPATH_NATIVE;
 int main()
 {
     {
+        const std::string path = "Estimate extra DC drop from U1.1 to J2.3 and back from J2.4 to U1.2 at ";
+        const auto first = path + "0.2 A and 0.5 mOhm/sq";
+        const auto limit = first + ", limit 3 mV";
+        const std::string natural = "What is the extra DC drop from U1.1 to J2.3, return J2.4 to U1.2 at "
+                                    "0.2 A and 0.5 mOhm/sq, limit 3 mV?";
+        assert( IsPcbNetInspectionRequest( natural ) && TrackQuestion( natural ) == limit );
+        assert( RevisedDcStrip( first, "Use 3 mV" ) == limit );
+        assert( RevisedDcStrip( limit, "What about 0.3 A?" ) == path+"0.3 A and 0.5 mOhm/sq, limit 3 mV" );
+        assert( RevisedDcStrip( limit, "Try 1 mOhm/sq" ) == path+"0.2 A and 1 mOhm/sq, limit 3 mV" );
+        assert( RevisedDcStrip( limit, "Use 1.5 mV instead." ) == first+", limit 1.5 mV" );
+        for( const auto& text : { "Use 0 A", "Try 2 V", "Use 0.1 A and apply", "Use 0.2 MOhm/sq", "Use -1 A" } )
+            assert( RevisedDcStrip( limit, text ).empty() );
+        for( const auto& text : { limit+" and apply", "Do not "+limit, path+"1 A",
+                                  path+"0.2 A and 0.5 MOhm/sq", path+"0.2 A and 0.5 mOhm/sq, limit 0 mV",
+                                  std::string( "Estimate extra DC drop from U1.1 to U1.1, return J2.4 to U1.2 "
+                                               "at 0.2 A and 0.5 mOhm/sq" ) } )
+            assert( TrackQuestion( text ).empty() );
+    }
+    {
         REVIEW_GATE gate;
         REVISION live{ "layout", "pad", "current", "saved", PCB_WIDTH_REVIEW };
         WIDTH_CHANGE change{ "pad", "net", Sha256Hex( live.live ), Sha256Hex( "before" ), Sha256Hex( "after" ),

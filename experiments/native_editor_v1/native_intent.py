@@ -2416,6 +2416,16 @@ def dc_target(message):
     """Explicit DC current in mA and sheet resistance in µΩ per square."""
     value = r'((?:0|[1-9][0-9]{0,2})(?:\.[0-9]{1,3})?)'
     if isinstance(message, str):
+        if message.startswith('Estimate extra DC drop from '):
+            from .pcb_route_worker import ExtraLoad
+            pad = r'([A-Z]{1,6}[0-9]{1,6}[.](?:[A-Z]{1,2}[0-9]{1,4}|[0-9]{1,6}))'
+            match = re.fullmatch(
+                rf'Estimate extra DC drop from {pad} to {pad} and back from {pad} to {pad} '
+                rf'at {value} A and {value} mOhm/sq(?:, limit {value} mV)?',message)
+            if not match or len(set(match.groups()[:4])) != 4:
+                return None
+            values = [sexpr.coordinate_units(v,1000) for v in match.groups()[4:] if v is not None]
+            return ExtraLoad(*match.groups()[:4],*values) if min(values) > 0 else None
         if message.startswith('Estimate DC drop with '):
             loads, _, end = message.removeprefix('Estimate DC drop with ').partition(' at ')
             sheet = re.fullmatch(value+' mOhm/sq',end)

@@ -1545,7 +1545,11 @@ def _run(job, config, document, lane, worker_python, *, stock_cli):
                     elif length is not None:
                         summary, rows = named_length(tree, net, *length, selected_id=request['identity']['target'])
                     else:
-                        summary, rows = named_length(tree, net, None, 0, selected_id=request['identity']['target'], dc=dc)
+                        loop_paths = {}
+                        summary, rows = named_length(tree, net, None, 0, selected_id=request['identity']['target'],
+                                                     dc=dc, loop_paths=loop_paths)
+                        if loop_paths:
+                            result['loop_paths'] = loop_paths
                     decision['facts'][:0] = rows
                     decision['summary'] = summary
                 fill_reply = [] if fill else None

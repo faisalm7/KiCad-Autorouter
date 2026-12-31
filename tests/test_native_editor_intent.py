@@ -3631,6 +3631,68 @@ class ControlledAssistantJob(unittest.TestCase):
             self.reference,self.target='A',uid(1)
             self.assertEqual(inspect(snapshot=tapped_board().encode())['state'],'loads')
 
+    def test_extra_load_binds_both_paths_and_excludes_off_path_branches(self):
+        from tests.test_native_pcb_route_worker import tapped_board, uid, line
+        self.select_test_net()
+        self.operation,self.reference,self.target=native.NET_INFO,'A',uid(1)
+        text=('Estimate extra DC drop from U1.1 to J2.3 and back from J2.4 to U1.2 '
+              'at 0.2 A and 0.5 mOhm/sq, limit 3 mV')
+        raw=tapped_board()
+        def ask(question=text,board=raw,target=1):
+            _,reply=self.step('inspect',question,snapshot=board.encode(),target=uid(target))
+            self.assertNotIn('trace_review',reply)
+            self.assertEqual(set(reply['loop_paths']), {'location','return_path'})
+            if board == raw:
+                self.assertEqual(reply['loop_paths']['location']['bounds_nm'], [100000,0,4000000,0])
+                self.assertEqual(reply['loop_paths']['return_path']['bounds_nm'], [0,5000000,5000000,5000000])
+            self.assertEqual(reply['metrics'],dict(transport='local',request_count=0,cost_nano_usd=0))
+            self.assertIsNone(reply['decision']['command'])
+            self.assertFalse(reply['decision']['requires_editor_approval'])
+            return reply['decision']
+        first=ask()
+        # 3.9 mm feed at the drawn anchors, plus 5 mm return. No change in the branch load.
+        for phrase in ['2.96667 mV added drop','Within 3 mV','1.3 mV','1.66667 mV','Return contributes more']:
+            self.assertIn(phrase,first['summary'])
+        self.assertIn('Above 3 mV',ask(text.replace('0.2 A','0.3 A'))['summary'])
+        self.assertIn('feed alone cannot',ask(text.replace('3 mV','1.5 mV'))['summary'])
+        self.assertIn('just one path cannot',ask(text.replace('3 mV','1 mV'))['summary'])
+        self.assertIn('Above 2.966 mV',ask(text.replace('3 mV','2.966 mV'))['summary'])
+        self.assertIn('Within 2.967 mV',ask(text.replace('3 mV','2.967 mV'))['summary'])
+        self.assertIn('2.96667 mV',ask(text.partition(', limit')[0])['summary'])
+        self.assertIn('0.3 A',ask(text.replace('0.2 A','0.3 A'))['summary'])
+        off_path=line(11,(2,0),(2,1),'"A"')
+        revised=raw.replace(off_path,off_path.replace('width 0.3','width 0.2'))
+        self.assertNotEqual(raw,revised)
+        self.assertIn('1.3 mV',ask(board=revised)['summary'])
+        # A straight pair on each leg, with exact equality to the voltage limit.
+        from autorouter import sexpr
+        pair=sexpr.parse(raw)
+        pair=[it for it in pair if not any(uid(n) in str(it) for n in (11,23,24))]
+        drawn=sexpr.dump(pair).replace('(start 0.1 0)','(start 0 0)')
+        self.assertIn('3 mV added drop · Within 3 mV',ask(board=drawn)['summary'])
+        with self.assertRaisesRegex(ValueError,'touch'):
+            ask(board=drawn.replace(' 5)',' 0.3)'))
+        for target in (3,10):
+            with self.assertRaisesRegex(ValueError,'feed pad'):
+                ask(target=target)
+        for bad in (text.replace('J2.3','J2.6'),text.replace('J2.3','R4.6'),text.replace('U1.2','R3.5')):
+            with self.assertRaises(ValueError):
+                ask(bad)
+        for variant in (raw.replace(uid(4),uid(2)),raw.replace(uid(12),uid(11)),
+                        raw.replace(uid(24),uid(22)),raw.replace('"R4"','"U1"'),
+                        raw[:-1]+'(zone (net "B")))',raw[:-1]+'(via (net "B")))',
+                        raw[:-1]+line(15,(2,5),(3,6),'"B"')+')',
+                        raw[:-1]+line(16,(0,5),(5,5),'"B"')+')',
+                        raw.replace('(end 5 5)','(end 4 5)')):
+            with self.assertRaises(ValueError):
+                ask(board=variant)
+        for invalid in (text.replace('0.2 A','0.2 mA'),text.replace('J2.4','J2.3'),
+                        text.replace('0.5 mOhm','0.5 MOhm'),text.replace('3 mV','0 mV'),
+                        text.replace('extra ',''),text+' then apply','Do not '+text):
+            self.assertFalse(native.local_net_question(invalid))
+        with self.assertRaisesRegex(ValueError,'fresh local'):
+            self.step('prepare',text,snapshot=raw.encode())
+
     def test_loaded_tree_requires_every_load_and_counts_the_common_stroke_once(self):
         from tests.test_native_pcb_route_worker import tapped_board, uid, line
         self.select_test_net()

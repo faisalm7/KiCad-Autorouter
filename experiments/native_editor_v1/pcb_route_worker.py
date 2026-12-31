@@ -2437,6 +2437,132 @@ def _strip_loss(lines, pair, path_description, *, crossings=0):
             f'{resistance:.4g} mΩ and {current*mv:.4g} mW. No current rating or thermal check.', detail)
 
 
+@dataclass(frozen=True)
+class ExtraLoad:
+    """Four declared contacts for one incremental DC current, never inferred roles."""
+    feed: str
+    positive: str
+    negative: str
+    back: str
+    current_ma: int
+    sheet_uohm: int
+    limit_uv: int | None = None
+
+
+def _loop_nets(feet, codes, selected, selected_id, load):
+    names = (load.feed, load.positive, load.negative, load.back)
+    numbers = (load.current_ma,load.sheet_uohm) + (() if load.limit_uv is None else (load.limit_uv,))
+    if (len(set(names)) != 4 or any(type(v) is not int or not 0 < v < 1_000_000 for v in numbers)):
+        raise REFUSE('Name four different pads, a positive extra current and the sheet resistance.')
+    found = {}
+    for fp in feet:
+        refs = _inspection_references(fp)
+        if len(refs) > 1:
+            raise REFUSE('Resolve the multiple reference fields on this PCB before checking both paths.')
+        for pad in sexpr.children(fp,'pad'):
+            for ref in refs:
+                key = ref+'.'+sexpr.unquote(pad[1])
+                if key in names:
+                    if key in found or len(refs) != 1:
+                        raise REFUSE(f'Check the repeated pad or reference at {key}.')
+                    found[key] = (_net_assignment(pad,codes)[0],pcb._value(pad,'uuid'))
+    for pin in names:
+        if pin not in found or not found[pin][0]:
+            raise REFUSE(f'Check {pin} on the open board. Each endpoint needs one pad with a net.')
+    if found[load.feed] != (selected,selected_id):
+        raise REFUSE(f'Select the feed pad {load.feed} and repeat the full question.')
+    other = found[load.negative][0]
+    if found[load.positive][0] != selected:
+        raise REFUSE(f'{load.feed} and {load.positive} need to share the feed net.')
+    if found[load.back][0] != other or other == selected:
+        raise REFUSE(f'{load.negative} and {load.back} need to share a separate return net.')
+    return other
+
+
+def _current_paths(net, pads, lines, source_id, source, refusal, *, allow_pair=False):
+    paths = {}
+    _pad_paths(net,source_id,pads,lines,(),tap_readings=paths,allow_pair=allow_pair)
+    if paths.keys() != {label for _,_,label in pads} - {source} or not all(v[-1] for v in paths.values()):
+        raise REFUSE(refusal)
+    return paths
+
+
+def _loop_report(load, feed, back, locations):
+    """Compare the sum of both changes with bounds before rounding for display."""
+    from fractions import Fraction
+    from math import ceil, floor
+    from autorouter.thermal_geometry import farther_segments
+    if feed[0] != back[0]:
+        raise REFUSE('Choose both paths on the same outer layer for one declared sheet resistance.')
+    if any(not farther_segments(a,b,c,d,(w+v+1)//2)
+           for _,a,b,w in feed[-1] for _,c,d,v in back[-1]):
+        raise REFUSE('Feed and return tracks touch. Check for shorts in KiCad before estimating loss.')
+
+    def bounds(path):
+        # pm * mA * microohm / nm gives pV. Bound each stroke separately.
+        lo = hi = 0
+        for _, (x,y), (u,v), width in path[-1]:
+            square = ((x-u)**2+(y-v)**2)*1_000_000
+            pm = isqrt(square)
+            factor = load.current_ma*load.sheet_uohm
+            # Keep repeating fractions through the sum. Two exact legs can
+            # add to the requested limit even when neither is a whole pV.
+            lo += Fraction(pm*factor,width)
+            hi += Fraction((pm+(pm*pm != square))*factor,width)
+        return lo,hi
+
+    f,g = bounds(feed),bounds(back)
+    low,high = f[0]+g[0],f[1]+g[1]
+    def mv(pair):
+        return f'{sum(pair)/2e9:.6g} mV'
+    decision = ''
+    advice = ''
+    if load.limit_uv is not None:
+        limit = load.limit_uv*1_000_000
+        verdict = 'Within' if high <= limit else 'Above' if low > limit else 'Too close to resolve at'
+        decision = f' · {verdict} {load.limit_uv/1000:g} mV'
+        # A positive track resistance cannot cancel the other leg. A leg
+        # already at the budget rules out fixing only the opposite path.
+        if low > limit:
+            if min(f[0],g[0]) >= limit:
+                advice = 'Changing just one path cannot meet this limit.'
+            elif g[0] >= limit:
+                advice = 'Changing the feed alone cannot meet this limit.'
+            elif f[0] >= limit:
+                advice = 'Changing the return alone cannot meet this limit.'
+    dominant = ('Return contributes more.' if g[0] > f[1] else
+                'Feed contributes more.' if f[0] > g[1] else 'Similar contributions.')
+    text = (f'Extra {load.current_ma/1000:g} A · {load.sheet_uohm/1000:g} mΩ/sq\n'
+            f'≈ {mv((low,high))} added drop{decision}\n'
+            f'Feed {load.feed} → {load.positive} · {mv(f)}\n'
+            f'Return {load.negative} → {load.back} · {mv(g)}\n'
+            f'{advice or dominant} Ideal tracks only. Other currents held fixed.')
+    rows = [f'{feed[0]} · {load.sheet_uohm/1000:g} mΩ/sq at operating temperature. '
+            'Change in voltage across the load = −(feed drop + return rise) for fixed source voltage.',
+            'For each path sum the drawn length divided by width, then multiply by sheet resistance and extra current.',
+            f'Combined numerical bounds · {floor(low)} to {ceil(high)} pV before display rounding.',
+            'Only the stated extra load flows on these paths. Other loads can be nonzero but must stay constant. '
+            'Excludes lands, hole barrels, bends, contacts, supply regulation, switching and self-heating. '
+            'Check connectivity and load assumptions separately. No total voltage or current rating.']
+    for path in (feed,back):
+        rows.extend([path[2],*path[3]])
+    if load.limit_uv is not None and low > limit:
+        for name,other in [('feed',g), ('return',f)]:
+            if other[1] < limit:
+                # This is a sufficient maximum, rounded down, never a fabrication recommendation.
+                budget = floor((limit-other[1])/1000)
+                if budget:
+                    target = f'{budget//1_000_000}.{budget%1_000_000:06d}'.rstrip('0').rstrip('.')
+                    rows.append(f'With the other path unchanged, a {name} drop of {target} mV or less '
+                                'would meet this model limit. Fit and electrical performance still need review.')
+    if locations is not None and max(len(feed[-1]),len(back[-1])) <= 256:
+        supply,returned = (_measured_stroke(path[-1]) for path in (feed,back))
+        if supply and returned:
+            locations.update(location=supply,return_path=returned)
+            rows.append('Cyan follows the feed. Amber follows the return. Rings mark drawn endpoints.')
+    return text,rows
+
+
 def _loaded_tree(net, pads, lines, identities, tracks, selected, loads, sheet):
     """Single source. Sum downstream mA before computing I²R on each shared stroke."""
     from math import fsum, isclose
@@ -2454,10 +2580,7 @@ def _loaded_tree(net, pads, lines, identities, tracks, selected, loads, sheet):
     if expected != loads.keys():
         raise REFUSE(f'With {source} as the source, enter one current for each of '+', '.join(sorted(expected))+
                      '. Use 0 A only for known unloaded pads.')
-    paths = {}
-    _pad_paths(net,selected,pads,lines,(),tap_readings=paths)
-    if paths.keys()!=expected or not all(reading[-1] for reading in paths.values()):
-        raise REFUSE(refusal)
+    paths = _current_paths(net,pads,lines,selected,source,refusal)
     flow, consumers = Counter(), Counter()
     notes = []
     for name,(_,_,_,offsets,path) in paths.items():
@@ -2641,7 +2764,7 @@ def _pair_sections(groups, readings, strokes, layers, tree, codes):
     return note, rows
 
 
-def named_length(tree, selected, peer, limit_nm, *, selected_id=None, dc=None):
+def named_length(tree, selected, peer, limit_nm, *, selected_id=None, dc=None, loop_paths=None):
     """Verify a direct chain for a strip estimate or compare two or more named paths."""
     if isinstance(peer, tuple):
         if not peer and dc is None:
@@ -2649,11 +2772,11 @@ def named_length(tree, selected, peer, limit_nm, *, selected_id=None, dc=None):
         if len(peer) != 2 or peer[0] == peer[1] or dc is not None:
             raise REFUSE('Name two different parts to compare planar lengths.')
         return _path_review(tree, selected, None, limit_nm, selected_id, None, series=peer)
-    return _path_review(tree, selected, peer, limit_nm, selected_id, dc)
+    return _path_review(tree, selected, peer, limit_nm, selected_id, dc,loop_paths=loop_paths)
 
 
 def _path_review(tree, selected, peer, limit_nm, selected_id, dc, *, parallel=False, series=None, budget=None,
-                 recheck=None):
+                 recheck=None, loop_paths=None):
     """Share pin, topology and identity checks across comparisons."""
     from . import component_review as measure, pcb_multi_route as multi
     discovery = series == () and peer is None and dc is None
@@ -2691,15 +2814,18 @@ def _path_review(tree, selected, peer, limit_nm, selected_id, dc, *, parallel=Fa
         if origin not in shared:
             raise REFUSE('Select a pad on one of the two shared components to compare only the paths between them.')
         destination, = shared - {origin}
+    loop = isinstance(dc,ExtraLoad)
     distribution = type(dc) is tuple and len(dc)==2 and type(dc[0]) is dict
     if distribution and not 3 <= len(by_net[selected]) <= 16:
         raise REFUSE('Select the source pad of a 3–16 pad tree. Use one current for a two-pad trace.')
-    if not distribution and not repeated and (len(endpoints) != 2 or None in endpoints or len(by_net[selected]) != 2):
+    if not loop and not distribution and not repeated and (len(endpoints) != 2 or None in endpoints or len(by_net[selected]) != 2):
         raise REFUSE('Select a two-pad net between two distinct components. Use Net details for branches.')
     if dc is not None:
         if peer is not None or limit_nm != 0:
             raise REFUSE('Review a single DC path separately from a length comparison.')
-        peers = []
+        peers = [_loop_nets(feet,codes,selected,selected_id,dc)] if loop else []
+        if loop and any(not 2 <= len(by_net[k]) <= 16 for k in (selected,*peers)):
+            raise REFUSE('Use a feed and return with 2–16 pads each.')
     elif series:
         peers = [n for group in groups for n in group.values() if n != selected]
     elif peer is None:
@@ -2738,7 +2864,7 @@ def _path_review(tree, selected, peer, limit_nm, selected_id, dc, *, parallel=Fa
     spans = _layer_spans(tree, layers) if peer is not None or series else None
     span = spans['F.Cu','B.Cu'] if spans else None
     def path(name):
-        if not series and not distribution and not repeated and ((not split and packages(name) != endpoints) or len(by_net[name]) != 2):
+        if not loop and not series and not distribution and not repeated and ((not split and packages(name) != endpoints) or len(by_net[name]) != 2):
             raise REFUSE(f'Check {name} and its spelling. Both nets need two pads on the same two components.')
         pads = []
         for fp, pad in by_net[name]:
@@ -2764,9 +2890,18 @@ def _path_review(tree, selected, peer, limit_nm, selected_id, dc, *, parallel=Fa
                             'Check terminal, footprint and track identities or variants before estimating drop.')
         if dc is not None:
             if not budget and _zone_on_net(tree, codes, name):
-                raise REFUSE('A zone on this net may share current. Review the filled copper before estimating drop.')
+                raise REFUSE(f'A zone on {name} may share current. Review the filled copper before estimating drop.'
+                             if loop else 'A zone on this net may share current. Review the filled copper before estimating drop.')
             if any(sexpr.children(fp,'net_tie_pad_groups') for fp,_,_ in pads):
                 raise REFUSE('This path reaches a net tie. Inspect the tie pad and check connected loads before estimating drop.')
+            if loop:
+                refusal = f'Check {name}. Use one continuous tree of straight tracks on one outer layer, without vias.'
+                if vias or any(pad[3]=='custom' for _,pad,_ in pads):
+                    raise REFUSE(refusal)
+                _check_tree_ids(pads,tracks,(),identities,refusal)
+                source,dest = (dc.feed,dc.positive) if name == selected else (dc.negative,dc.back)
+                first, = [pcb._value(pad,'uuid') for _,pad,label in pads if label==source]
+                return _current_paths(name,pads,lines,first,source,refusal,allow_pair=True)[dest]
             if vias:
                 if distribution:
                     raise REFUSE('For several loads, choose a tree on one layer without vias.')
@@ -2873,6 +3008,14 @@ def _path_review(tree, selected, peer, limit_nm, selected_id, dc, *, parallel=Fa
         if note:
             summary += '\n'+note
         return summary, rows+layout
+    if loop:
+        if (sexpr.children(tree,'variants') or sexpr.children(tree,'variant')
+                or any(sexpr.children(fp,'zone') for fp in feet)):
+            raise REFUSE('Review footprint zones or active variants before checking the feed and return.')
+        if any(not sexpr.children(z,'keepout') and sexpr.children(z,'net_name')
+               and pcb._value(z,'net_name') in routes for z in sexpr.children(tree,'zone')):
+            raise REFUSE('A zone names one of these paths. Check the filled copper separately.')
+        return _loop_report(dc,path(selected),path(peers[0]),loop_paths)
     if dc is not None:
         return path(selected)
     if tapped:
@@ -3809,7 +3952,7 @@ def _kept_end_ring(pad, lines):
 
 
 def _pad_paths(net, selected, pads, lines, vias, arcs=(), *, continuous=None, measurements=None, drawn_ends=None, rounded_ends=False,
-               contact_report=None, tap_readings=None, via_strips=False, read_end_rings=False):
+               contact_report=None, tap_readings=None, via_strips=False, read_end_rings=False, allow_pair=False):
     """Walk drawn centre lines through known joins. Ignore widths, pours and airwires."""
     from . import component_review as measure
     # Bound the point/line split and number of shortest-path queries on the UI's read path.
@@ -3921,7 +4064,7 @@ def _pad_paths(net, selected, pads, lines, vias, arcs=(), *, continuous=None, me
                 chain_end = terminal[0]
     total = None
     if (len(pads)==3 or tap_readings is not None) and not (arcs or vias or contacts or tips or hole_anchors or bends):
-        total = _surface_tree_length(net, edges, labels, centers, lines)
+        total = _surface_tree_length(net, edges, labels, centers, lines, minimum_pads=2 if allow_pair else 3)
     report_tap = (tap_readings is not None and total is not None
                   and all(_offset_terminal(pad,_anchor_position(fp,pad),*labels[label],lines,centers,rounded=True)
                           for fp,pad,label in pads if label in offsets))

@@ -751,6 +751,7 @@ struct FABRICATION_LOCATION
     std::vector<int> trialWidths;
     bool showNeighbours = false;
     bool measuredSelection = false;
+    bool pairedReturn = false;
 };
 
 inline std::string ReportedPadName( const REPORTED_PAD& pad )
@@ -4678,6 +4679,13 @@ private:
             }
             if( DcStripQuestion( request ).empty() )
             {
+                if( ExtraDropTopic( request ) )
+                {
+                    ShowEntryNotice( wxS( "Select the feed pad. Name both paths, the extra current and the sheet resistance. "
+                                          "Example only: Estimate extra DC drop from U1.1 to J2.1, return J2.2 to U1.2 "
+                                          "at 0.2 A and 0.5 mOhm/sq, limit 15 mV" ) );
+                    return;
+                }
                 ShowEntryNotice( wxS( "What current and sheet resistance should I use? For example, “Estimate DC drop at "
                                       "0.2 A and 0.5 mOhm/sq”. For branches, select the supply pad and name every load, e.g. "
                                       "“Estimate DC drop with U2.3 0.2 A, C1.1 0 A at 0.5 mOhm/sq”. Use your operating values." ) );
@@ -6271,15 +6279,18 @@ private:
                 || receipt.at( "snapshot_sha256" ) != reading.identity.at( "revision_sha256" )
                 || receipt.at( "decision" ).at( "operation" ) != "pcb.net.inspect" )
                 throw std::runtime_error( "selection changed" );
-            const auto& review = receipt.at( fromNet ? "net_path" : "trace_review" );
+            const bool loop = receipt.contains( "loop_paths" );
+            const auto& review = receipt.at( loop ? "loop_paths" : fromNet ? "net_path" : "trace_review" );
             auto frame = ReadFabricationLocation( review.at( "location" ), true );
             frame.measuredSelection = true;
-            if( review.contains( "fit" ) )
+            if( !loop && review.contains( "fit" ) )
                 frame.trialWidths = WidthTrialEvidence( reading.job, reading.identity, review );
-            else if( review.contains( "neighbour" ) )
+            else if( loop || review.contains( "neighbour" ) )
             {
-                const auto peer = ReadFabricationLocation( review.at( "neighbour" ), true );
-                if( peer.path.size() != 2 ) throw std::runtime_error( "neighbour unavailable" );
+                const auto peer = ReadFabricationLocation( review.at( loop ? "return_path" : "neighbour" ), true );
+                if( peer.path.empty() || ( !loop && peer.path.size() != 2 ) )
+                    throw std::runtime_error( "neighbour unavailable" );
+                frame.pairedReturn = loop;
                 frame.neighbour = peer.path;
                 for( size_t i : { 0u, 1u } )
                 {
@@ -7990,6 +8001,22 @@ private:
         const auto opName = decision.at( "operation" );
         const auto trace = TraceQuestion( dispatched.at( "message" ).get_ref<const std::string&>() );
         const bool netPath = value.contains( "net_path" );
+        const bool loopPaths = value.contains( "loop_paths" );
+        if( loopPaths )
+        {
+            const auto& paths = value.at( "loop_paths" );
+            const auto& question = dispatched.at( "message" ).get_ref<const std::string&>();
+            const auto metrics = nlohmann::json{ { "request_count", 0 }, { "cost_nano_usd", 0 }, { "transport", "local" } };
+            if( !localRead || !answered || IsSchematic() || !fresh.selectedPad || trace || netPath
+                || value.contains( "trace_review" ) || m_command != PCB_NET_INSPECTION
+                || !question.starts_with( DC_EXTRA_PREFIX ) || question != ExtraDropQuestion( question )
+                || value.at( "provider" ) != "local" || metrics != value.at( "metrics" )
+                || opName != "pcb.net.inspect" || !decision.at( "command" ).is_null()
+                || decision.at( "requires_editor_approval" ) != false || dispatched != AssistantRecord( fresh )
+                || paths.size() != 2 || ReadFabricationLocation( paths.at( "location" ), true ).path.empty()
+                || ReadFabricationLocation( paths.at( "return_path" ), true ).path.empty() )
+                throw std::runtime_error( "Select the feed pad and check both paths again." );
+        }
         if( netPath )
         {
             const auto& path = value.at( "net_path" );
@@ -8210,6 +8237,10 @@ private:
                     else if( IsLengthRead( message ) )
                         m_intentDetails += wxS( "\nKeep this selection and ask “Are they within 0.2 mm?” using your limit. "
                                                  "This compares planar length only." );
+                    else if( message.starts_with( DC_EXTRA_PREFIX ) )
+                        m_intentDetails += wxS( "\nKeep this feed pad selected to revise one value. "
+                                                "“What about 0.3 A?” replaces the extra current. "
+                                                "“Use 10 mV” sets the limit. The other inputs stay the same." );
                     else if( message.starts_with( DC_LOAD_PREFIX ) )
                     {
                         const auto start = DC_LOAD_PREFIX.size();
@@ -8250,6 +8281,7 @@ private:
                 if( compare ) m_padReading = PAD_READING{ m_turn, dispatched.at( "identity" ), {} };
                 const bool navigate = ( snapshotReview || bypassPad ) && localRead && m_findPad && !pads.empty();
                 const bool showTrace = m_focusFinding && ( ( netPath && m_netReadTurn == m_turn )
+                        || ( loopPaths && m_localReadTurn == m_turn )
                         || ( trace && m_localReadTurn == m_turn && value.at( "trace_review" ).contains( "location" ) ) );
                 const bool checkedWidth = trace && trace->fit;
                 const bool checkWidth = showTrace && trace && !checkedWidth && !m_netReader && fresh.selectedPad
@@ -8267,6 +8299,7 @@ private:
                                  : ( trace || interpretedTrace ) ? wxS( "Width and drop · ideal DC model" )
                                  : dispatched.at( "message" ).get_ref<const std::string&>().starts_with( "Check pull-ups R" )
                                  ? wxS( "Pull-up estimate" )
+                                 : message.starts_with( DC_EXTRA_PREFIX ) ? wxS( "Feed and return · added DC load" )
                                  : dispatched.at( "message" ).get_ref<const std::string&>().starts_with( "Estimate DC drop " ) ? wxS( "Trace drop · ideal DC estimate" )
                                  : dispatched.at( "message" ).get_ref<const std::string&>().starts_with( "Check direct paths within " ) ? wxS( "Direct path lengths" )
                                  : dispatched.at( "message" ).get_ref<const std::string&>().starts_with( "Check length within " ) ? wxS( "Planar length check" )
@@ -8314,10 +8347,12 @@ private:
                             wxS( "Run KiCad on two private copies with your current rules. No tracks will change." ) );
                 if( showTrace )
                 {
-                    const bool neighbour = !netPath && value.at( "trace_review" ).contains( "neighbour" );
-                    m_thread->SetFindingTarget( m_turn, checkedWidth ? wxS( "trial" ) : netPath ? wxS( "path" ) :
+                    const bool neighbour = trace && value.at( "trace_review" ).contains( "neighbour" );
+                    m_thread->SetFindingTarget( m_turn, loopPaths ? wxS( "both paths" ) :
+                                                       checkedWidth ? wxS( "trial" ) : netPath ? wxS( "path" ) :
                                                        neighbour ? wxS( "both tracks" ) : wxS( "trace" ) );
                     m_thread->SetActionTip( m_turn, CONVERSATION_VIEW::LOCATE_FINDING,
+                            loopPaths ? wxS( "Cyan follows the feed. Amber follows the return. No copper will change." ) :
                             checkedWidth ? wxS( "Amber outlines show the proposed widths. The cyan line follows existing copper. Nothing will be applied." ) : neighbour
                             ? wxS( "Cyan follows your trace. Amber marks its closest neighbour in the comparison. No copper will change." )
                             : wxS( "Highlight the measured centreline. No copper will change." ) );
