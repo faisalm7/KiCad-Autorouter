@@ -1,8 +1,10 @@
 # Current product plan
 
-**In qualification** · A separate Auto-route option for one last open connection from an existing front path to an isolated plated pad. The initial site search failed. Projecting outward from the branch pad within the same limit gave a detached 37-to-41 track candidate and one new through via. KiCad reported one open before and zero after. No installed or physical claim.
+**Verified through Redo** · [Last plated connection](evidence/native-terminal-escape-001.json) in the installed editor. The post-Redo capture passed independent readback. It required developer recovery.
 
-**Acceptance** · Verify the actual editor request, preserved track witness and pad landmark, explicit via choice, intended contacts, unchanged pad groups before inserting the barrel, cancellation, canvas preview, Apply, Undo/Redo and separately checked output. Keep inherited settings visible. Verify the placement estimate and partial-route explanation on the same build. Continue into the next useful cross-editor revision without granting drilling authority to text requests.
+**Now** · Restore the actual PCB question on Edit request after an interruption. Offer a direct, cancellable project destination in the pane when the system panel cannot open. Require unchanged sources, approval, the unrelated title, native Undo/Redo, no overwrite and independent KiCad verification of the saved copy.
+
+**Next** · Verify the placement estimate and highlighted unfinished route on the same build. Then advance project-aware cross-editor assistance. Keep drilling an explicit choice. Continue after checkpoints.
 
 **Source checked** · [Delayed preview](evidence/native-delayed-placement-001.json) · The real validator confirmed all eight placements and 16 pad assignments. Earlier failed checks remain recorded.
 

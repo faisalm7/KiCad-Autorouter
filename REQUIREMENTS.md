@@ -1,5 +1,7 @@
 # Requirements and release gates
 
+[Last plated connection](evidence/native-terminal-escape-001.json) · Require one verified open, explicit drill selection, the retained front group and an isolated plated pad. The installed preview, Stop, Apply, Undo and Redo passed. A developer-recovered capture cannot qualify user-facing saving. Retain the resource-hold revision defect and Save panel failure until the ordinary corrected path passes.
+
 [Inspection in the installed PCB editor](evidence/native-installed-board-review-001.json) · Preserve actual report object types across fresh checks. A pad near a reported track cannot replace its UUID, frame or finding. No design verdict or approval on resource interruption. Electrical function and supplier availability need independent evidence.
 
 [Recovery on delayed checks](evidence/native-delayed-placement-001.json) · A failed checker gives no verdict. Require the exact board, rules and final native pad graph before showing any early estimate. Invalid cleanup cannot grant a fallback.

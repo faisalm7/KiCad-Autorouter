@@ -1,5 +1,7 @@
 # Copperpath from design brief to delivery
 
+**Connect a final plated pad** · On a supported two-layer board ask “Which pads still need routing?” If a retained front path joins two surface pads and only the plated pad remains, choose **Auto-route → Last gap to a plated pad**. Review the proposed drill against your fabrication requirements and inspect both faces before applying. [Installed evidence](../evidence/native-terminal-escape-001.json) covers one owned test, including Undo and Redo. The system save dialog failed during this run. Keep the editor open until you have verified your saved copy.
+
 [Follow a saved supply](../evidence/native-installed-board-review-001.json) · In the installed PCB Editor, select an input, follow the measured path to a capacitor, compare connector contacts to explicit labels and review missing ordering information. The saved netlist is a snapshot. Neither the path length nor the pin labels establish electrical adequacy.
 
 [Waiting for the PCB check](../evidence/native-delayed-placement-001.json) · The estimate can be computed while the layout is still provisional. A verified preview is required before it can appear. No tracks are added by this estimate. Tested in source with the stock validator.

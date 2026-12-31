@@ -1,0 +1,86 @@
+{
+  "cost_usd": 0,
+  "edition": "3efdf5e0c4e9d69fda9d43523b9c85fc646f10f7acbffb8066a894af9708114d",
+  "friction": [
+    "A CPU admission hold left no verdict. Edit request started an unwanted footprint review. Retyped the original question once.",
+    "System Save panel unavailable twice. No ordinary saved delivery.",
+    "The editing helper reused the already open routing dialog after a modal press acknowledgement timed out. A private receipt name collision was resolved from the retained post-Redo check without a second dispatch."
+  ],
+  "input": "e2af02d2394aa4d407cb7c2019c48d168e55860dbd2dc8c091c3e3dbdda9e989",
+  "installed": {
+    "approval": "Automated operator on owned copy. Apply unavailable during the individual face views.",
+    "explicit_choice": "Last gap to a plated pad",
+    "net": "/OUTPUT",
+    "new_tracks": 4,
+    "observations": [
+      "Stop left no checked proposal.",
+      "Combined view authorised the four tracks and via together.",
+      "Undo restored the original copper, Redo revalidated the applied editor state. The unsaved title survived.",
+      "A fresh read-only question after Redo verified zero opens. Original and inspection files were unchanged on normal editor exit."
+    ],
+    "opens": [
+      1,
+      0
+    ],
+    "question": "Which pads still need routing?",
+    "retained_tracks": 37,
+    "track_mm": 0.3,
+    "via": {
+      "at_mm": [
+        38.975,
+        35
+      ],
+      "diameter_mm": 0.8,
+      "drill_mm": 0.4
+    },
+    "witness": "J2.1 and a front track whose endpoint is at R2.2. The straight line crossed retained /RETURN."
+  },
+  "linked_checks": {
+    "assertions": 466,
+    "bytes": 46919768,
+    "cases": 24,
+    "image_sha256": "7d514ab242f8aed55d0a1338a0961beb53daf8da671d2c86041af6bd3611fdff",
+    "verified_xz_bytes": 11617668
+  },
+  "model_calls": 0,
+  "platform": "macOS arm64, KiCad 10.0.8",
+  "recovery": {
+    "comparison": "Every record including UUID matched apart from record order and the three exact KiCad writer headers on each footprint. All 16 pad records, original rules and other board content retained.",
+    "disabled_erc_count_on_preview": 4,
+    "disabled_pcb": [
+      "track_not_centered_on_via",
+      "tuning_profile_track_geometries"
+    ],
+    "errors": 0,
+    "file": "f7e9a8f47fedab28f9ad9d0956fcaf89241a43dbc22807f9a091a5a998dcff72",
+    "parity": 0,
+    "report": "2b034e8d1e883f1462cba4b98b76f7c842fc4aefc16f5fcd244e31eb4c8d6ce0",
+    "steps": "Two system dialog launches returned with no destination chosen. The first sample was waiting inside NSSavePanel initialisation. Copied the actual post-Redo live snapshot and identical project siblings for independent KiCad checks. No printed circuit claims.",
+    "verified_plan": "c9f5fd509ed3ea955d40d1cf3a0b2e370b033ad71a0c92c615a9b6bb0f456f80",
+    "warnings": 0
+  },
+  "scope": "Owned partial ToneTrap. Two front surface pads joined by a retained unbranched path and one isolated plated pad. Single final connection. No automatic drilling or changes to the prior front-only trial.",
+  "screens": {
+    "Redo": "18d0f3008aea4b5607fd821fda256e1523ac3bee5ed6bfeccfb928c61b94e492",
+    "Undo": "2b55db82b2983a665e8cc93a2e3212dfc0ae9b980d6a9dcadcd1c28305b0482f",
+    "applied": "8d215477d3d3f29a5490cc7ee2e56ebfd70f486442a038ca373874e47de6d945",
+    "back": "72e9f404897011aab22a9281a119824a59e450f563281f8513eb096745af1ab8",
+    "checking": "60097faffa46f75830d2f68b984353b5b182890296e5cc26ebf4cb2816373cbe",
+    "edit-result": "42b79dd37f7b16de75ce8cd09da9d19cd9718937c0f0ae869f83420d198eefb9",
+    "front": "4b7da4122598d4ed215facd579cece0f726ecae735fa2891eb603d5040d6b653",
+    "manual-reply": "75e3408db4571abf410b1c0cb5a6e3c7cc74763856c4e9ff0259f47a1b11aace",
+    "post-inspect": "15d7b10fc2e3accd64d52294f5e47fc6fbc09e184189fabb896248e0e4930923",
+    "preview-response": "36aa89caf6e8a73ca75b89cee6e9256cf84ee9ee9a031402cdf6de8ecf53a789"
+  },
+  "search": "Earlier central sites did not fit. Tried projections outward from the branch pad first with the same nine-site cap. No claim for arbitrary nets or fabrication.",
+  "seconds": {
+    "cancel": 1.244877815246582,
+    "from_launch_to_first_save_action": 148.90236520767212,
+    "independent": 2.962056040999869,
+    "preview": 7.33092999458313,
+    "question": 4.120141983032227,
+    "through_developer_recovery_including_wait_and_debug": 389.45360112190247
+  },
+  "source": "cdd633159f0b288448869dfa3184b4d2a389d635",
+  "status": "Installed native route, cancel, apply, Undo and Redo verified. Separate project recovered by a developer helper. Ordinary project save unresolved."
+}

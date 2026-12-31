@@ -1,12 +1,14 @@
 # Current state
 
+[Last plated connection](evidence/native-terminal-escape-001.json) · The installed Mac PCB Editor kept all 37 tracks, previewed four more and one through via, and verified cancellation, application and native Undo/Redo. A separate check of the recovered post-Redo state found zero opens or violations. Ordinary Save failed to open the system dialog twice. Editing a held question incorrectly launched footprint review. Both recovery paths need correction.
+
 [Installed board review](evidence/native-installed-board-review-001.json) · The sensor walkthrough verified pad selection, the measured supply path, both connector requirements and sourcing gaps. A stopped check now gives no verdict. The unfinished board exposed a different stock witness after opening. J2.1 and a track were shown, while the prior preview named two pads.
 
 [Delayed placement review](evidence/native-delayed-placement-001.json) · The corrected source retained a 10-of-11 estimate through a delayed KiCad check. The layout still has 11 actual opens. Included in the installed board update. Visual review of the estimate remains pending.
 
 [Installed partial review](evidence/native-gap-review-001.json) · The proposed geometry matched all 37 previous tracks. KiCad still reported one open pair. An earlier monitor stop was mislabeled as a design issue. The placement estimate timed out and only passed in helper replay. Visible editor review remains open.
 
-**Development storage** · [New linked tests](evidence/native-linked-test-storage-001.json) preserve the executable in a verified smaller form after successful checks. A small native probe passed. The first full suite under the new policy is pending.
+**Development storage** · [New linked tests](evidence/native-linked-test-storage-001.json) preserve the executable in a verified smaller form after successful checks. The first full run retained 11,617,668 bytes from 46,919,768 bytes with the same recovered hash.
 
 [Placement trial](evidence/native-placement-paths-001.json) · Installed macOS worker estimated 11 of 11 and 10 of 11. The partial proposal still needs R2.2 to J2.1. No approval, canvas test or new model use. The screen was locked.
 
