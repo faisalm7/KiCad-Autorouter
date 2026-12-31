@@ -1,5 +1,7 @@
 # Copperpath from design brief to delivery
 
+**Compare two signal loads** · Choose a project and **Inspect copper snapshot**. Type “Find pad U1.6”, then “Check pull-ups”. Enter the fitted resistors and your driver and timing limits. Ask “What if the total load is 120 pF?” and check the revised values before running it. [Open Air Max example](../evidence/native-bus-revision-001.json). This estimate assumes a single ideal resistor network and a lumped load. Confirm population, other connections and the actual timing separately.
+
 **Ask what drives the pin** · Use **Show a pin** on a wiring alert and ask “What drives it?” [On an isolated contact](../evidence/native-driver-context-001.json), the pane identifies the saved neighbour and explains what the two netlists disagree on. The saved PCB may show the same labels even when the footprints lack schematic links. Verify the intended wiring separately.
 
 **Find a pin when the drawing differs** · In **Open and saved wiring**, use **Show a pin** to jump to an isolated contact. For [two overlapping straight segments](../evidence/native-wire-overlap-001.json) the pane shows which connection changed. **Show findings** includes the coordinates. Check the intended wiring before editing a copy.

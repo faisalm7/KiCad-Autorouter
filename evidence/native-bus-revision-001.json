@@ -1,0 +1,122 @@
+{
+  "build": [
+    {
+      "frame_bytes": 164106264,
+      "peak_rss": 1820491776,
+      "peak_workdir": 256683407,
+      "retained_frame_bytes": 51505400,
+      "role": "pcbnew-pane",
+      "timed_commands_s": 53.103
+    },
+    {
+      "frame_bytes": 107293172,
+      "peak_rss": 1914339328,
+      "peak_workdir": 155099069,
+      "retained_frame_bytes": 55000820,
+      "role": "eeschema-checked",
+      "timed_commands_s": 39.974
+    }
+  ],
+  "captures": {
+    "alternative": "de70d6872cf6620c51197fc9ad54364da528370f6a3bb4513d7adca27257815b",
+    "cancelled": "2baa14ce6b737e013ac8d7be70e43c512b5b8b03af7478df489f7a6d23acbe6c",
+    "heavy": "22687e502eb1f6c52d68ab31b8fc8afd20ca947d6ab49adedaeb723596d033fa",
+    "heavy-dialog": "4e0087d482d07d43d225f36c0555ac464b22cc290bd59a84db880d2687873189",
+    "light": "9ae91aceeb23fddd4ac2761f5ea2a05958b656753194b0188bc188bdf8e557aa",
+    "signal": "fe0bff492c6f47b3a5ae7a6e896abf00d600271dc2ed97aff9b5c26ca64b8556",
+    "stale": "1bebc70406a3966b66eb471ebfaa2c659f9324d846736d3086090eee8d9e3c06"
+  },
+  "case": "KiCad 10.0.8 demo Open Air Max, AirGradient, CC BY-SA 4.0. Same development board as native-pullup-change-001. Local calculations only.",
+  "edition": "4136746415c9c21466e8caa2daca104abc5b9caa0aa5cc0c6789ddd0dfe19eb4",
+  "exercise": "Assume R28 and R32 populated, each 10 k\u03a9 \u00b11%. 300 ns from 30 to 70%, 3.3 V and 0.4 V at 3 mA. Only total capacitance changed. Neither component ratings nor actual bus loading established.",
+  "flow": "Installed Copperpath.app on macOS arm64. Choose a design \u2192 Open project \u2192 Inspect copper snapshot \u2192 Find pad U1.6 \u2192 Check pull-ups \u2192 What if the total load is 120 pF? \u2192 Show findings. 1136 \u00d7 720. Read-only PCB snapshot. Original pins verified through close.",
+  "free_at_readback_bytes": 12230475776,
+  "limits": "36 legacy 3D references, via drill warning, I2C3.6 differs from GND, review Battery1 and Solarpower1 assembly flags, schematic identity unconfirmed. No full parity, bus compliance or hardware verdict. The alternative is buried after track inventory. Custom assembly fields, marked spread and extra paths need stricter checks.",
+  "model_calls": 0,
+  "operator": {
+    "actions": 26,
+    "manual_board_changes": 0,
+    "notes": "Window automation. Includes helper, screenshot and review pauses. Also launched the app, entered the exact project through Go to Folder and resized. An initial modal-only capture could not see the raised layer. Recovered by exact title and process without re-entering values. Three modal Send actions opened correctly despite automation timeouts. No human timings.",
+    "recorded": [
+      "Choose a design\u2026",
+      "Open project",
+      "Inspect copper snapshot",
+      "View \u2192 Zoom to All Objects",
+      "Enter request or refine setting",
+      "Send",
+      "Enter request or refine setting",
+      "Send",
+      "Enter request or refine setting",
+      "Enter request or refine setting",
+      "Enter request or refine setting",
+      "Enter request or refine setting",
+      "Enter request or refine setting",
+      "Enter request or refine setting",
+      "Enter request or refine setting",
+      "Check locally",
+      "Enter request or refine setting",
+      "Send",
+      "Cancel",
+      "Send",
+      "Check locally",
+      "Show findings",
+      "Enter request or refine setting",
+      "Send",
+      "Enter request or refine setting",
+      "Send"
+    ],
+    "wall_s": {
+      "cancelled": 56.651,
+      "findings": 78.552,
+      "heavy": 62.063,
+      "light": 47.94,
+      "signal": 16.53,
+      "stale": 86.829,
+      "visible": 14.36
+    }
+  },
+  "previous": [
+    "Direct large PCB entry ignored Find pad U1.6 and repeated help.",
+    "Corrected pane identified generated copper as a blocker. The original board has two tuning patterns. Ordinary live lookup still refused. Both drafts retained. No job dispatched."
+  ],
+  "proof": {
+    "confirmed_uuid": "19d08d19-9fbe-42ef-94fe-ae5f03557cd9",
+    "members": 12,
+    "netlist": "850afceda7cefb480cb192b2ffc7dd0e59fe3a7955908e42dabea30bd47a2482",
+    "records": [
+      {
+        "pf": 60,
+        "request": "d213edf31efd05a05341179a7e911cd50d41c20aaaf74eca907d41e2bc5f2410",
+        "result": "fb0110bc251862133963b7cf6e8f79de9491ee69c401378c01fa8f754ea4c9af",
+        "snapshot": "65c1dc451f3229f3130205f290c35e2d725c54ce74a23722d4cf4ef7b034ec2c",
+        "wait_s": 2.427,
+        "within": true,
+        "worst_ma": 0.5858585858585859,
+        "worst_ns": 256.7312516973227
+      },
+      {
+        "pf": 120,
+        "request": "2b6d8dd3ad5f83ac4994256c2ac708519d193ef9c346cf8747dde50702c9ff64",
+        "result": "e18b23aebf2f6abcd07548c2ef655e472d48f9cfbdebf20f68b75652cf05d121",
+        "snapshot": "65c1dc451f3229f3130205f290c35e2d725c54ce74a23722d4cf4ef7b034ec2c",
+        "wait_s": 2.453,
+        "what_if": {
+          "feasible": 14,
+          "ohms": 2000,
+          "other_ohms": 10000,
+          "part": "R28",
+          "worst_ma": 1.7575757575757576,
+          "worst_ns": 171.15416779821513
+        },
+        "within": false,
+        "worst_ma": 0.5858585858585859,
+        "worst_ns": 513.4625033946454
+      }
+    ],
+    "source": "a577ba5e2b337c9b827f3c30256161a1893da8303d278fb7db10dba4f02ea810"
+  },
+  "recovery": "Cancelled revision kept the draft and dispatched nothing. Reopened with all six other entries intact. Switching to U1.7 (/SDA) rejected a further 85 pF revision with the typed text retained. No applied change.",
+  "source": "0adc839e750d35061d0b18cedb19d9694ae4d407",
+  "spend_usd": 0,
+  "verification": "Independent membership for every assigned /SCL pad from pinned KiCad XML, original PCB and both editor snapshots. Two identical request identities and board hashes. Independent 66-digit worst-case check. Tested 145 E24 values for a one-part change. Ranked by larger fraction of the two limits."
+}

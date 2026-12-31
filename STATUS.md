@@ -1,5 +1,7 @@
 # Current state
 
+[Signal load revision](evidence/native-bus-revision-001.json) · On Open Air Max the installed pane kept the six other entries and exposed a 300 ns limit crossing at 120 pF. A 2 kΩ alternative passed both numerical limits in the exercise. No board changes. The ordinary PCB view still refused the pad on generated copper. The snapshot path worked.
+
 [Driver follow-up](evidence/native-driver-context-001.json) · The installed editor now explains why C11.1 has no identified driver in the open netlist. It distinguishes the saved wiring and an unlinked PCB label pair. Two questions and six initial locations led to the answer in 24.39 seconds. No automatic repair.
 
 [Find an overlapping wire](evidence/native-wire-overlap-001.json) · Show a pin located C11.1 without losing the original C15 to J3 path. Both KiCad reports remain visible. Asking what drives the isolated pin still gives generic advice. Wiring unresolved.

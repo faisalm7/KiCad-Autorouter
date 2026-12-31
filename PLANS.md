@@ -1,8 +1,10 @@
 # Current product plan
 
-**Current work** · Check a revised signal load in the normal PCB Editor. On the previously studied Open Air Max, keep all other explicit assumptions, compare a possible pull-up change with independent calculations and refuse stale context. Resolve any barrier in the ordinary controls.
+**Current work** · Make the actual resistor population, other connected branches and marked tolerances matter in the estimate. Lead with the changed part and measured tradeoff. Resolve the direct-entry barrier for boards with tuning patterns. Check the normal installed pane and the failure cases.
 
-**Following** · Carry the consequences of changed requirements across circuits and physical layouts. Keep conversational context and actions grounded in the inspected design. Continue through practical deployment, storage and recovery. No paid calls.
+**Following** · Carry revised requirements through the affected components, board and deliverables. Keep grounded conversational actions, deployability, storage and recovery in scope. No paid calls.
+
+**Installed** · [Change a signal load](evidence/native-bus-revision-001.json). Saved copper inspection verified U1.6 despite two tuning patterns. Cancellation, revision and changed-signal refusal checked. Direct live entry retained a refusal.
 
 **Installed** · [Driver follow-up](evidence/native-driver-context-001.json). Current and saved exports, attributed pad labels and three contact locations checked. Electrical drive and intended schematic connections remain unknown.
 

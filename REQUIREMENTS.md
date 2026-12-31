@@ -1,5 +1,7 @@
 # Requirements and release gates
 
+**Adjust one load** · [Installed on a copper snapshot](evidence/native-bus-revision-001.json). Recheck the selected net and document before showing the previous limits. Require confirmation after a change. Keep unverified assembly, possible extra paths, driver ratings and physical measurements separate.
+
 **Follow an isolated pin** · [Installed](evidence/native-driver-context-001.json). Recheck the pin, live export and saved wiring on the follow-up. Keep unlinked PCB labels separate from symbol identity and copper continuity. Preserve the unresolved findings.
 
 **Locate a wiring conflict** · [Installed](evidence/native-wire-overlap-001.json). Require both netlists and an identified isolated pin before naming the reassigned connection. Verify the exact shared span and every contact before offering locations. Keep the source and inspection limits visible.
