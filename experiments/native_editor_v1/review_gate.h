@@ -1412,10 +1412,27 @@ inline bool DrawnPathQuestion( const std::string& message )
     return phrase.ends_with( " by routed length" ) || phrase.find( " along " ) != phrase.npos;
 }
 
+// A saved-project question needs no pad. Send the original words for an
+// independent whole-request match by the same worker as the ordinary PCB.
+inline bool SavedOrderQuestion( const std::string& request )
+{
+    if( request.empty() || request.size() > 128 ) return false;
+    const auto phrase = LocalRequestPhrase( request );
+    if( !phrase.starts_with( "check " ) && !phrase.starts_with( "review " )
+        && !phrase.starts_with( "which " ) && !phrase.starts_with( "what ordering " ) ) return false;
+    static const std::regex whole(
+            "(check|review) (bom )?(ordering fields|sourcing)"
+            "|which (bom )?(parts|components) (still )?(need (ordering|sourcing) (details|information)"
+            "|are missing (manufacturer part numbers|mpns|ordering information))"
+            "|(check (ordering fields|sourcing)|what ordering fields are missing) for [a-z]{1,12}[1-9][0-9]{0,7}" );
+    return std::regex_match( phrase, whole );
+}
+
 inline std::string SnapshotQuestion( const std::string& request )
 {
     if( request.size() > 128 ) return {};
-    if( ContactQuestion( request ) || PlacementObservation( request ) ) return request;
+    if( ContactQuestion( request ) || PlacementObservation( request ) || SavedOrderQuestion( request ) )
+        return request;
     const auto phrase = LocalRequestPhrase( request );
     if( phrase == "where does this chip get its power" || phrase == "what feeds the selected ic"
         || phrase == "trace the supplies for this part" || phrase == "how is this component powered" )
@@ -2091,7 +2108,7 @@ inline std::string SnapshotFollowup( const std::string& message, const std::stri
 inline bool ProjectSnapshotQuestion( const std::string& request )
 {
     const auto question = SnapshotQuestion( request );
-    return ContactQuestion( question ) || PlacementObservation( question )
+    return ContactQuestion( question ) || PlacementObservation( question ) || SavedOrderQuestion( question )
            || question == PCB_FIRST_REVIEW || question == PCB_POWER_REVIEW || question == PCB_SHEET_LINKS
            || question == PCB_POSITION_SCOPE || question == PCB_ASSEMBLY_REVIEW
            || ( question.starts_with( "Read saved " ) && !question.starts_with( "Read saved selected." ) );

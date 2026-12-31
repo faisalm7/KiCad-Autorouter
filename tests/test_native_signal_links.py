@@ -1083,14 +1083,15 @@ class SignalLinks(unittest.TestCase):
             (fp_poly (layer "B.SilkS")(uuid "{uid(n+20)}"))
             (group "" (uuid "{uid(n+30)}")(members "{uid(n+20)}")))''' for n in (50,51))
         board = board[:-1]+drawings+')'
-        def review(text=board, source=sheet, *, stale=False, original=None):
+        def review(text=board, source=sheet, *, stale=False, original=None, subject=None):
             self.index['files'] = {name:links.check.digest((sheet if stale else source).encode())}
             return links.order_review(self.index, sx.parse(text), sx.parse(original or text),
-                                      saved_sheet=(name, source.encode()))
+                                      saved_sheet=(name, source.encode()), subject=subject)
         headline, facts = review()
         self.assertIn('4 of 4', headline)
         self.assertIn('3 on board · 1 schematic only', str(facts))
         self.assertIn('U1, U2, U3, U4', str(facts))
+        self.assertIn('Check sourcing for U1', str(facts))
         self.assertIn('2 board-only drawings', str(facts))
         self.assertIn('Project pin list unavailable', str(facts))
         with self.assertRaises(ValueError):
@@ -1125,6 +1126,16 @@ class SignalLinks(unittest.TestCase):
         self.assertIn('3 of 4', headline)
         self.assertIn('PCB + schematic', headline)
         self.assertIn('Part number on PCB only · 1 (U1)', str(rows))
+        headline, rows = review(changed, subject='U1')
+        self.assertIn('U1 · Missing manufacturer', headline)
+        self.assertIn('Part number · PCB only', rows)
+        self.assertIn('Check BOM sourcing', str(rows))
+        self.assertIn('Project pin list unavailable', str(rows))
+        self.assertNotIn('U2, U3, U4', str(rows))
+        self.assertNotIn('vendor-1', str(rows))
+        self.assertIn('Schematic only ·', str(review(subject='U4')[1]))
+        self.assertIn('No matching BOM entry', review(subject='U6')[0])
+        self.assertNotIn('U1 · Missing', review(source=sheet+' ', stale=True, subject='U1')[0])
 
     def test_missing_instance_paths_only_offer_label_comparison_and_never_join(self):
         import copy

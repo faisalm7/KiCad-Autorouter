@@ -699,9 +699,11 @@ def _run(job, config, document, lane, worker_python, *, stock_cli):
     if bypass and (config['editor'] != 'pcbnew' or not local_net_request(request)):
         raise native_action.SelectionRefusal('Select the supply pin for a fresh local reading.')
     supply_task = native_intent.snapshot_supply_task(request['message'])
+    saved_order = (native_intent.snapshot_order_subject(request['message'])
+                   if net_reader and request['identity']['operation'] == native_intent.SNAPSHOT_REVIEW else None)
     first_review = request['message'] == native_intent.FIRST_REVIEW
     overview = first_review or request['message'] == native_intent.POWER_REVIEW
-    focused = overview or supply_task is not None or request['message'] in native_intent.SNAPSHOT_QUESTIONS
+    focused = overview or supply_task is not None or saved_order is not None or request['message'] in native_intent.SNAPSHOT_QUESTIONS
     if focused and not (net_reader and 'signal_snapshot' in config):
         raise native_action.SelectionRefusal('Choose Inspect copper snapshot for this saved schematic check.')
     profile = hosted_profiles.profile(request.get('assistant_model', hosted_profiles.SOL))
@@ -1700,7 +1702,7 @@ def _run(job, config, document, lane, worker_python, *, stock_cli):
                             decision['summary'], decision['facts'] = answer
                         return publish(dict(result, provider='local', decision=decision,
                                             metrics=dict(request_count=0, cost_nano_usd=0, transport='local')))
-                    if request['message'] in (native_intent.ASSEMBLY_REVIEW, native_intent.POSITION_SCOPE):
+                    if saved_order or request['message'] in (native_intent.ASSEMBLY_REVIEW, native_intent.POSITION_SCOPE):
                         # Check all parts, even on an unrouted board with no selection.
                         captured_files = saved_inputs()
                         baseline = sexpr.parse(captured_files[document.name].decode())
@@ -1708,7 +1710,7 @@ def _run(job, config, document, lane, worker_python, *, stock_cli):
                             answer = signal_links.position_review(index, tree, baseline)
                         else:
                             sheet = document.with_suffix('.kicad_sch').name
-                            answer = signal_links.order_review(index, tree, baseline,
+                            answer = signal_links.order_review(index, tree, baseline, subject=saved_order,
                                                                saved_sheet=(sheet, captured_files.get(sheet)))
                         decision['summary'], decision['facts'] = answer
                         return publish(dict(result, provider='local', decision=decision,

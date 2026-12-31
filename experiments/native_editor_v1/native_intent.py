@@ -2515,11 +2515,19 @@ def snapshot_supply_task(message):
     return re.fullmatch(r'Read saved (selected|[A-Z]{1,6}[0-9]{1,6})[.](supplies|setting|startup)', message)
 
 
+def snapshot_order_subject(message):
+    """The snapshot operation is project-scoped and cannot assert a current selection."""
+    if not isinstance(message, str) or len(message) > 128 or not message.isascii():
+        return None
+    subject = native_action.ordering_fields_question(message)
+    return None if subject == 'selected' else subject
+
+
 def project_snapshot_question(message):
     match = snapshot_supply_task(message)
     return (message in (SHEET_LINKS, ASSEMBLY_REVIEW, POSITION_SCOPE, POWER_REVIEW, FIRST_REVIEW)
             or bool(match and match[1] != 'selected') or contact_target(message) is not None
-            or placement_observation(message))
+            or placement_observation(message) or snapshot_order_subject(message) is not None)
 
 
 def placement_observation(message):

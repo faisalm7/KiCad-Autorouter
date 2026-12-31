@@ -4216,6 +4216,36 @@ class ControlledAssistantJob(unittest.TestCase):
             self.assertIn("changed",held)
             self.assertFalse(notes)
 
+    def test_ordering_in_a_saved_board_requires_a_fresh_local_snapshot_and_never_grants_execution(self):
+        from experiments.native_editor_v1 import signal_links
+        self.setup_readiness_board()
+        self.config.update(net_reading_only=True, signal_snapshot=None)
+        self.operation = native.SNAPSHOT_REVIEW
+        (self.root/'unused-engineering-lane').touch(mode=0o600)
+        for prompt in ('Check sourcing for the selected part', 'Buy parts for U3', 'Check sourcing for U2 unless C1 is DNP',
+                       'Check sourcing for R1 and route GND', 'Never check BOM sourcing', 'Check sourcing for C7.1'):
+            self.assertFalse(native.project_snapshot_question(prompt))
+        with patch.object(assistant_job.resources, 'measure', return_value={'passed':True}), \
+                patch.object(native, 'prepare', side_effect=self.fail):
+            for prompt, subject in (('Check sourcing for U1', 'U1'),
+                                    ('Could you check ordering fields for Q27?', 'Q27'),
+                                    ('Which BOM parts are missing manufacturer part numbers?', 'all'),
+                                    ('Which components still need ordering information?', 'all')):
+                self.assertTrue(native.project_snapshot_question(prompt))
+                self.assertEqual(native.snapshot_order_subject(prompt), subject)
+                self.assertFalse(native.local_net_question(prompt))
+                link, answer = self.step('inspect', prompt)
+                self.assertEqual(answer['decision']['summary'], signal_links.UNAVAILABLE)
+                self.assertFalse(answer['decision']['requires_editor_approval'])
+                self.assertIsNone(answer['decision']['command'])
+                self.assertEqual(answer['metrics']['request_count'], 0)
+            for wrong in ({'previous':link}, {'allow_interpretation':True}, {'target':'pad'}):
+                with self.assertRaisesRegex(ValueError, 'inspection only'):
+                    self.step('inspect', prompt, **wrong)
+            del self.config['signal_snapshot']
+            with self.assertRaisesRegex(ValueError, 'Inspect copper snapshot'):
+                self.step('inspect', prompt)
+
     def test_large_board_net_reader_separates_local_inspection_from_all_other_jobs(self):
         from experiments.native_editor_v1 import installed_entry as entry
         self.select_test_net()

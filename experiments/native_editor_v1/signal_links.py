@@ -1360,7 +1360,7 @@ def _ordering_sheet(index, name, raw):
     return view, seen
 
 
-def _snapshot_ordering(index, tree, baseline, saved_sheet):
+def _snapshot_ordering(index, tree, baseline, saved_sheet, subject=None):
     from . import fabrication, fabrication_readback
     sheet, reserved = _ordering_sheet(index, *saved_sheet)
     actual, current = _ordering_board(tree, index, reserved)
@@ -1373,14 +1373,22 @@ def _snapshot_ordering(index, tree, baseline, saved_sheet):
         raise ValueError(UNAVAILABLE)
     offboard = sorted(set(refs).intersection(notes['excluded_from_board']))
     fields = notes.get('assembly_fields', {})
+    absent = sum('MPN' not in fields.get(r, {}) for r in refs)
+    headline = f'PCB + schematic · {absent} of {len(refs)} BOM entries lack a recognized manufacturer part number.'
+    if subject and subject != 'all':
+        status, lines = fabrication.part_order_fields(dict(notes, references=refs), subject)
+        if status == 'answered':
+            location = 'Schematic only' if subject.casefold() in {r.casefold() for r in offboard} else 'Linked PCB part'
+            lines.insert(1, location + ' · recognized fields only. Check custom columns in KiCad.')
+        # Keep the project-wide assembly and pin warnings below, but avoid
+        # burying a single part in the missing field list for every other part.
+        return actual, saved, lines[0], [*lines[1:], headline, 'For the full list, ask “Check BOM sourcing”.']
     gaps = defaultdict(list)
     for ref in refs:
         issue = fabrication._order_gap(fields.get(ref, {}))
         if issue:
             gaps[issue].append(ref)
-    absent = sum('MPN' not in fields.get(r, {}) for r in refs)
     pcb_only = [r for r in refs if fields.get(r, {}).get('MPN', {}).get('source') == 'PCB only']
-    headline = f'PCB + schematic · {absent} of {len(refs)} BOM entries lack a recognized manufacturer part number.'
     rows = [f'Default BOM · {len(refs) - len(offboard)} on board · {len(offboard)} schematic only.']
     if pcb_only:
         rows.append(f'Part number on PCB only · {len(pcb_only)}' + fabrication._example_refs(pcb_only)
@@ -1389,6 +1397,12 @@ def _snapshot_ordering(index, tree, baseline, saved_sheet):
         rows.append('Schematic only · check whether to order' + fabrication._example_refs(offboard) + '.')
     if current[1]:
         rows.append(f'{len(current[1])} board-only drawings excluded from BOM and positions.')
+    from autorouter.native_action import ordering_fields_question
+    for ref in [*next(iter(gaps.values()), []), *refs]:
+        prompt = f'Check sourcing for {ref}'
+        if ordering_fields_question(prompt) == ref.upper():
+            rows.append(f'For one part, ask “{prompt}”.')
+            break
     for issue, names in gaps.items():
         for start in range(0, min(len(names), 40), 10):
             rows.append(issue + ' · ' + ', '.join(names[start:start+10]))
@@ -1398,7 +1412,7 @@ def _snapshot_ordering(index, tree, baseline, saved_sheet):
     return actual, saved, headline, rows
 
 
-def order_review(index, tree, baseline, *, saved_sheet=None):
+def order_review(index, tree, baseline, *, saved_sheet=None, subject=None):
     """Read the saved project's ordering risks without approving a part or an order."""
     if not index or not index.get('assembly'):
         return UNAVAILABLE, ['Reopen a saved project with the matching schematic.']
@@ -1406,9 +1420,11 @@ def order_review(index, tree, baseline, *, saved_sheet=None):
     scope, coverage = '', []
     if saved_sheet and index.get('sheets') == 1:
         try:
-            parts, prior, scope, coverage = _snapshot_ordering(index, tree, baseline, saved_sheet)
+            parts, prior, scope, coverage = _snapshot_ordering(index, tree, baseline, saved_sheet, subject)
         except (ValueError, LookupError, TypeError, AttributeError, RecursionError):
             coverage = ['Full BOM field count unavailable. Check the active project, part links and assembly options in KiCad.']
+    if subject and not scope:
+        coverage = ['Ordering fields unavailable for this request. Verify a single saved root sheet and its PCB links.']
     headline, rows = assembly_review(index, parts, prior)
     if headline and not rows:
         if coverage and not scope:
@@ -1422,14 +1438,14 @@ def order_review(index, tree, baseline, *, saved_sheet=None):
     if scope:
         headline = (headline + ' ' if headline else '') + scope
     elif coverage and not headline:
-        headline = 'Full BOM field count unavailable. Check the project links and assembly options in Details.'
+        headline = 'Full BOM field count unavailable. Choose Show findings to check project links and assembly options.'
     if not headline:
         headline = ('Check the assembly differences and incomplete comparisons in Details.' if rows
                     else 'No difference found in the matched default assembly fields.')
     if pin_issue:
         rows.append(pin_issue)
     if unknown or pin_issue or pins:
-        headline += ' Review project links in Details.'
+        headline += ' Choose Show findings to review project links.'
     return headline, [
         'Project-wide · saved snapshot. Reopen after changes. Unsaved source edits are outside this check.',
         *coverage, *rows, *pins,

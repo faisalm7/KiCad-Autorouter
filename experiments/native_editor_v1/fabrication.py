@@ -723,6 +723,24 @@ def _missing_order_ids(bom):
     return [ref for ref in bom['references'] if _order_gap(fields.get(ref, {}))]
 
 
+def part_order_fields(bom, subject):
+    """Identify declarations and their origins without exposing their untrusted contents."""
+    matches = [r for r in bom['references'] if r.casefold() == subject.casefold()]
+    if len(matches) != 1:
+        return 'clarification', ['No matching BOM entry. Check the reference and assembly exclusions.']
+    ref, = matches
+    entries = bom.get('assembly_fields', {}).get(ref, {})
+    result = _order_gap(entries) or 'Both fields declared together'
+    lines = [f'{ref} · {result}']
+    for field, label in (('Manufacturer','Manufacturer'), ('MPN','Part number')):
+        origin = entries.get(field, {}).get('source')
+        if origin:
+            lines.append(f'{label} · ' + ('PCB and schematic' if origin == 'both' else origin))
+    if result.startswith('Fields split'):
+        lines.append('Confirm both fields in a single record before ordering.')
+    return 'answered', lines
+
+
 def ordering_fields(board, sheet, raw, subject):
     """Use the actual handoff inventory. Do not export values or look up external parts."""
     bom = {}
@@ -736,19 +754,8 @@ def ordering_fields(board, sheet, raw, subject):
     fields = bom.get('assembly_fields', {})
     scope = 'Open PCB and saved sheet · declared fields only. Check the approved parts list before ordering.'
     if subject != 'all':
-        ref = next((r for r in refs if r.casefold() == subject.casefold()), None)
-        if not ref:
-            return 'clarification', 'No matching BOM entry. Check the reference and assembly exclusions.'
-        entries = fields.get(ref, {})
-        result = _order_gap(entries) or 'Both fields declared together'
-        lines = [f'{ref} · {result}']
-        for field, label in (('Manufacturer','Manufacturer'), ('MPN','Part number')):
-            source = entries.get(field, {}).get('source')
-            if source:
-                lines.append(f'{label} · ' + ('PCB and schematic' if source == 'both' else source))
-        if result.startswith('Fields split'):
-            lines.append('Confirm both fields in a single record before ordering.')
-        return 'answered', '\n'.join([*lines, scope])
+        status, lines = part_order_fields(bom, subject)
+        return status, '\n'.join([*lines, scope] if status == 'answered' else lines)
 
     missing = _missing_order_ids(bom)
     missing_mpn = sum('MPN' not in fields.get(r, {}) for r in refs)

@@ -3011,7 +3011,7 @@ private:
                         "Reopen after outside changes. For edits and validation, open a complete saved project. "
                         "KiCad can mark an older import unsaved before any edits." );
         if( m_netReader && wxGetEnv( wxS( "COPPERPATH_NATIVE_COPPER_SNAPSHOT" ), nullptr ) )
-            return wxS( "Choose Inspect for a local review. Select a pad for part questions, or type “What powers U1?” "
+            return wxS( "Choose Inspect or ask “Check BOM sourcing” or “What powers U1?” "
                         "Reopen this saved snapshot after changes." );
         if( m_netReader )
             return wxS( "Select a pad or track, or type “Find pad U1.1”. Try Net details, “Check this trace” or "
@@ -5260,10 +5260,10 @@ private:
             return;
         }
         if( !IsSchematic() && !m_netReader && !m_projectFootprints && m_routeApply
-            && !LivePinQuestion( request ).empty() )
+            && ( !LivePinQuestion( request ).empty() || SavedOrderQuestion( request ) ) )
         {
             if( m_planVisible )
-                ShowEntryNotice( wxS( "Finish or cancel the current preview before checking pin roles." ) );
+                ShowEntryNotice( wxS( "Finish or cancel the current preview before checking parts." ) );
             else
                 StartAssistant();
             return;
@@ -9467,7 +9467,8 @@ private:
                                  : message.starts_with( "Read saved " ) ? wxS( "Power · saved schematic" )
                                  : dispatched.at( "message" ) == PCB_SHEET_LINKS ? wxS( "Project links · saved sheets" )
                                  : dispatched.at( "message" ) == PCB_POSITION_SCOPE ? wxS( "SMD positions · saved PCB" )
-                                 : dispatched.at( "message" ) == PCB_ASSEMBLY_REVIEW ? wxS( "Parts review · saved project" )
+                                 : message == PCB_ASSEMBLY_REVIEW || SavedOrderQuestion( message )
+                                   ? wxS( "Parts review · saved project" )
                                  : dispatched.at( "message" ) == PCB_NET_LINKS ? wxS( "Saved pin assignments" )
                                  : dispatched.at( "message" ) == PCB_PIN_SHEETS ? wxS( "Saved schematic sheets" )
                                  : wxS( "Selected net details" ), m_understood, m_intentDetails,

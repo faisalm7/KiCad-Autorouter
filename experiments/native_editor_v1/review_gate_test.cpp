@@ -668,6 +668,21 @@ int main()
                                 "Do not check pin assignments", "What sets the voltage on VCC?",
                                 "Please explain this feedback divider if R7 is fitted", "Check pin assignments then save" } )
         assert( !IsPcbNetInspectionRequest( prompt ) );
+    for( const auto* prompt : { "Which BOM parts are missing manufacturer part numbers?",
+                                "Check sourcing for U1", "Please review BOM sourcing.",
+                                "Could you check ordering fields for Q27?",
+                                "Which components still need ordering information?",
+                                "What ordering fields are missing for ic12?" } )
+    {
+        assert( SavedOrderQuestion( prompt ) && SnapshotQuestion( prompt ) == prompt );
+        assert( IsPcbNetInspectionRequest( prompt ) && ProjectSnapshotQuestion( prompt ) );
+        assert( !IsPcbRouteRequest( prompt ) );
+    }
+    for( const auto* prompt : { "Check sourcing for U1 or U2", "Check sourcing for U0",
+                                "Check sourcing for this part", "Check sourcing for U1 then order it",
+                                "Do not check sourcing", "Review BOM sourcing if D1 is fitted",
+                                "Check ordering fields for U1.2", "Check pricing for Q3" } )
+        assert( !SavedOrderQuestion( prompt ) && !ProjectSnapshotQuestion( prompt ) );
     for( const auto* prompt : { "How far are the nearest vias on /Gnd?", "Find nearest vias on /Gnd" } )
         assert( IsPcbNetInspectionRequest( prompt ) && TrackQuestion( prompt ) == "Find nearest vias on /Gnd" );
     assert( TrackQuestion( "Don't find nearest vias on GND" ).empty() );
