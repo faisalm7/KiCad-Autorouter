@@ -1,8 +1,10 @@
 # Current product plan
 
-**Current work** · Carry a reviewed resistor tolerance into a separate project with its matching PCB. Require the saved board, all parts, original copper and findings to stay accounted for, including label clearance. Preserve live history on the sheet.
+**Current work** · Restore the electrical question after a blocked value preview without overwriting another draft. Preserve the reviewed part across editors as a suggested inspection, with fresh pad checks and no editing authority.
 
-**Following** · Verify the delivered pair independently, then use the affected circuit and actual routing together to explain consequences of a revised requirement. Continue the full product roadmap.
+**Following** · Use a different circuit and different wording to check the revision path. Continue the full native design roadmap, including ordinary projects and grounded multi-step assistance.
+
+**Installed** · [Linked tolerance and outputs](evidence/native-linked-tolerance-001.json) · Changed only the two R8 markings. The installed sheet refused changed proof, recovered with one repeated question, and saved a matching pair after checked Undo and Redo.
 
 **Installed** · [Parallel monitor](evidence/native-paired-monitor-001.json). First layout and first route closed seven connections. A raised supply exposed a tolerance problem and the current linked-project limit.
 

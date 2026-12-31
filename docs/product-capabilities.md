@@ -1,5 +1,7 @@
 # Copperpath from design brief to delivery
 
+**Tighten a tolerance after layout** · On a flat, routed rectangular board using supported stock 0603 resistors, straight tracks and two-pin headers, compare a per-resistor power limit at a specified voltage. Select the suggested resistor, choose **Preview value**, then **Apply value** to update the open sheet. **Save project copy** updates the matching PCB Value in the copy. **Continue to PCB** opens it for output review. [Installed example and restrictions](evidence/native-linked-tolerance-001.json). No automatic editing of a second live document.
+
 [First PCB from a tolerance decision](evidence/native-paired-monitor-001.json) · Native placement, routing, history and independent readback completed. The reviewed maximum is an ideal steady-state bound. Applying a second revision to the linked layout is still gated.
 
 **Choose after comparing** · With a power limit and trial tolerance, click the body of a suggested resistor and choose **Check selected part**. The editor checks the original pins, voltage and limits on the open drawing. Choose **Preview value** to review the exact change. **Edit request** recovers the full question after stopping. [Installed parallel-load exercise](../evidence/native-choice-handoff-001.json).

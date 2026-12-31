@@ -1,5 +1,7 @@
 # Current state
 
+[Linked tolerance and outputs](evidence/native-linked-tolerance-001.json) · The editor checked both documents and the longer fabrication label. The separate copy and all 18 output files were verified after save. The operator had to re-enter one question after a stale-check refusal.
+
 [Parallel monitor](evidence/native-paired-monitor-001.json) · The approved sheet reached a separately saved board with all ten pads checked. Raising the ideal input from 3.1 to 3.21 V exposed a 10.409 mW bound on R8. The installed pane correctly stopped at comparison on a linked project.
 
 [Selection after comparison](evidence/native-choice-handoff-001.json) · The new parallel load reached 10.678 mW in the calculation before revision and 9.708 mW afterward. R41 was refused and R8 was accepted after a fresh check. The installed workflow included cancellation, draft recovery, native history and a separate copy in 140.23 s including automation pauses.

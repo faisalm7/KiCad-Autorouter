@@ -1,5 +1,7 @@
 # Requirements and release gates
 
+[Safe paired copy](evidence/native-linked-tolerance-001.json) · Narrow installed support for a tighter marked resistance tolerance on a routed resistor network. Both original files are retained. Approval changes the live schematic only. The PCB marking is updated in the separate project upon save. Disabled checks, component sourcing, actual loads, ratings and thermal limits still require review.
+
 [Approval across editors](evidence/native-paired-monitor-001.json) · The first route preserved the requested placement and used 16 front segments. Disabled checks remain visible. Updating both markings and verifying the result after the new voltage request remains open.
 
 [A question survives selection](evidence/native-choice-handoff-001.json) · Verified local schematic use. A different selection requires fresh evidence before preview. Native Stop, draft protection, explicit approval, native history and separate saved readback passed. No live model or hardware test.

@@ -1,0 +1,124 @@
+{
+  "after": {
+    "ParallelMonitor.kicad_pcb": "7faafd1b8484f2a25111d30029b237ada49053b1a32668447dab40a77107622d",
+    "ParallelMonitor.kicad_pro": "50bafc4ce109c4f03ee97f386aed843f4478723e2928e60b3321ed2569aebaa8",
+    "ParallelMonitor.kicad_sch": "d744b1b6d559d44b7824c8044bed718727cbf3820aff6128ab0f1cc6772c4279"
+  },
+  "answer": "R8 \u00b7 1k 1% \u2192 1k 0.1%\nR8 up to 10.409 mW \u2192 R8 up to 10.315 mW\n3.21 V DC from J12.1 to J12.2. Below 10.4 mW each. 4 ERC checks disabled. 2 PCB checks disabled.",
+  "before": {
+    "ParallelMonitor.kicad_pcb": "272dd63cb5be16c645ff413307be49397191c456c905b93b8a6a592771bad5a1",
+    "ParallelMonitor.kicad_pro": "50bafc4ce109c4f03ee97f386aed843f4478723e2928e60b3321ed2569aebaa8",
+    "ParallelMonitor.kicad_sch": "2ca15fde414cd423f44b5b3923dba41b3fa6b4b420355ade31460bda7c7cad5b"
+  },
+  "binding": {
+    "after": "7faafd1b8484f2a25111d30029b237ada49053b1a32668447dab40a77107622d",
+    "candidate": "2f75e10ea461d367c79f5eb91a84c3600f0b7da17aae59d58e137be833bf3377",
+    "offset": 17966,
+    "plot": "b5459cc64d95e76388526eba51cd30eddfe3de6df0bded8ea3c964841fd09daa",
+    "source": "6e04c4ad6f706bfe75bb4c69080ce2df856d3c991a962346985dd6e063fc7eb7",
+    "value_field": "d3e10f30-7d92-4693-be17-88ad0027d9e3"
+  },
+  "bom": {
+    "J12": "SUPPLY",
+    "J18": "OPEN MONITOR",
+    "R41": "2k 5%",
+    "R8": "1k 0.1%",
+    "R90": "3k 5%"
+  },
+  "builds": {
+    "pcb": {
+      "build_steps": 9,
+      "cpu_s": 51.23,
+      "frame_retention": "verified compressed copy",
+      "peak_step_workspace_bytes": 257257259,
+      "sampled_peak_group_rss_bytes": 1891811328,
+      "step_wall_s": 52.44
+    },
+    "schematic": {
+      "build_steps": 8,
+      "cpu_s": 40.98,
+      "frame_retention": "verified compressed copy",
+      "peak_step_workspace_bytes": 155309964,
+      "sampled_peak_group_rss_bytes": 1901248512,
+      "step_wall_s": 41.98
+    }
+  },
+  "controls": "Worker refused an active lock and a second value-dependent text. Installed editor refused Apply after an extra newline in a detached DRC settings file. Only that test copy was altered. No original was changed. An independent new check was required. No longer relying on a string-length comparison to authorize a changed fabrication label.",
+  "disabled": [
+    {
+      "description": "Track endpoint not centered on via",
+      "key": "track_not_centered_on_via"
+    },
+    {
+      "description": "Tuning profile track geometries",
+      "key": "tuning_profile_track_geometries"
+    }
+  ],
+  "edition": "2ce6dca18d2003c21d6d454494f3341d03c37371e22b5e8c97b6be43b4e5a2a1",
+  "elapsed_seconds": {
+    "open_to_saved_outputs": 184.23,
+    "open_to_saved_pair": 122.87
+  },
+  "exact_mw": [
+    "11449/1100",
+    "11449/1110"
+  ],
+  "friction": "One manual question re-entry. Edit request after the refusal showed generic selection guidance and left the composer empty. The test helper also lost the window once after setting the draft and verified it before Send. PCB history did not directly locate R8. The project name was abbreviated in the pane.",
+  "interaction": "24 logical actions counting open, zoom, select, two text entries with sends and previews, refused Apply, Edit request, approved Apply, two history commands with verification, save with destination and confirmation, Continue to PCB, Outputs, save with destination and confirmation. Elapsed includes pauses, fault injection, screen inspection and independent checks. No manual editing of components, routes or outputs. No independent human evaluation.",
+  "modules": {
+    "eeschema": "51dd97aaeb85e5c28e428a1b4c132496dc4180ca9c6e0f3ed02f82e680fd0bda",
+    "pcbnew": "756e45594f5f93b78e595b8a65a1b133095743e315f045e82f3c0562053c7751"
+  },
+  "output_files": {
+    "BOM.csv": "3e1ba3e2d50940498aa07b0f2c5fe0f02aac81c589c244b83aa9ddf0241bc7fc",
+    "DRC.json": "948c0c0429c7c96887497055c821a477add27532ea144cb2dea2e8c84681c25f",
+    "ERC.json": "08d64c5c495aae71b85ec84917bf41317c59dc492f124fd48d15302937d5bd75",
+    "ParallelMonitor-B_Cu.gbr": "d7eb6efc16f1b99df36679e8048637079da8fd4337b283856f69804a95b1da0f",
+    "ParallelMonitor-B_Mask.gbr": "677437a0717fa0faf9c7d1fa918c2ba5038ba864b909d583596cefffa5357c3c",
+    "ParallelMonitor-B_Paste.gbr": "3a713b0897e69ba36051fe911d52b2aa6c318ea5626b953e780b605527362ec5",
+    "ParallelMonitor-B_Silkscreen.gbr": "710b948550efeb0e814db44b9d16ed9846a849aa51f30f81a4f597283a951ab7",
+    "ParallelMonitor-Edge_Cuts.gbr": "ff40f6610e3e187f8fcc6448225e9dc706a49c185111a033d8076f47fecf76d6",
+    "ParallelMonitor-F_Cu.gbr": "bca7b25ec6862442bba55d70bd5185409e7acadd1714c13aec05f215df4e4b5d",
+    "ParallelMonitor-F_Mask.gbr": "c902752d02ad5a676c0f0da272888542808bd5aae11b30ce5a0ee0e2035f087b",
+    "ParallelMonitor-F_Paste.gbr": "baa1e5be575d9727e21cec52a791c28cb63cc48b844b06f32fb5ee328e0d9b57",
+    "ParallelMonitor-F_Silkscreen.gbr": "5629be484c0345629e9665f34606a74e9f328859b00e680c68bad9594871c41e",
+    "ParallelMonitor-NPTH.drl": "f2d94d0fb19b34f48a9f8d624f2bdddff72d212f410cc12fe1fda938896814a6",
+    "ParallelMonitor-PTH.drl": "1090fe1a4f2996c303f693154f428232feb961102c47852c872826fe3c24370a",
+    "ParallelMonitor-job.gbrjob": "13990f412c03a16ece2db8b6b0a91e6be4914e960495fe83cbe875c25fc47959",
+    "Review.txt": "f724bb8e53105338be382ea4f475e1b18f288629b6e92eba215d584ce42768d5",
+    "SMD-positions.csv": "57197f7097b26f6584c4330a7f82365168d61c5c915c4ade774f9a5dfb5c0fbf",
+    "Verification.json": "b11d70f4617972e4a3d876eca7245d9c64e05d5d840ea4a0d160cf4b5103808d"
+  },
+  "output_review": "9 Gerber layers \u00b7 4 drill hits \u00b7 5 BOM parts. 0 PCB findings, 2 PCB checks disabled. Schematic: 0 errors \u00b7 0 warnings \u00b7 0 exclusions \u00b7 4 ERC checks disabled in project.\nSMD positions \u00b7 3 top, 0 bottom. Check rotation before assembly. 2 footprints omitted. See Details.\nCheck sourcing for 5 BOM parts before ordering.",
+  "positions": {
+    "bottom": 0,
+    "file": "SMD-positions.csv",
+    "omitted": {
+      "through-hole footprint": [
+        "J12",
+        "J18"
+      ]
+    },
+    "top": 3
+  },
+  "question": "DC power from J12.1 to J12.2 limit 10.4 milliwatts each try one resistor at 0.1% at 3.21 V",
+  "readback": "Reconciled all 18 saved hashes, parsed delivered BOM and positions and reran Gerber and drill readback on their byte-matched plot directories with the saved design. No order, external transfer, sourcing, thermal validation, physical measurement or assembly approval.",
+  "scope": "Native Copperpath 10.0.8, automated desktop controls on the already studied ParallelMonitor saved project. One 0603 R value on a flat routed network of chip resistors and stock two-pin headers. Unloaded monitor, ideal DC only. Zero hosted requests, $0.",
+  "source": "68cca83889930c90f4d34d1c8fd08d925741b8ca",
+  "verified": "Both original and revised pairs passed enabled ERC, DRC and schematic parity. KiCad plotted the proposed F.Fab lettering. Its full stroke envelope cleared other plotted ink and the rectangular outline by at least 0.1 mm. Source and new PCB differ only in the literal R8 Value. All 16 tracks, 10 pad links and project settings preserved. Native sheet Apply, Undo and Redo with state verification. Separate project saved, independently rechecked and opened by Continue to PCB.",
+  "waits_seconds": {
+    "board_visible": 4.778,
+    "changed/changed-times": 0.59,
+    "changed/preview-times": 10.258,
+    "changed/question-observed": 3.735,
+    "good/apply-times": 0.634,
+    "good/delivered": 5.79,
+    "good/preview-times": 10.293,
+    "good/question-observed": 4.127,
+    "good/redo-times": 0.691,
+    "good/undo-times": 0.689,
+    "independent": 5.835,
+    "output_review": 7.661,
+    "output_save": 4.187
+  }
+}
