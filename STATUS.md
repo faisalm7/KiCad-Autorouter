@@ -1,5 +1,7 @@
 # Current state
 
+[Connector requirements](evidence/native-contact-requirements-001.json) · All five installed worker cases passed. Only the PCB disagreement targeted J18.1. The saved sheet had four disabled checks. A separate saved snapshot caught both swapped labels. The Mac screen was locked, so the pane check remains open.
+
 [Contact review](evidence/native-supply-contacts-001.json) · Signed ordinary app updated. The installed worker distinguished reversed and matching labels and identified two exact J1 pads. Visible highlights remain pending.
 
 [Supply trace and assembly recovery](evidence/native-supply-chain-001.json) · Installed worker measured 3.436 mm across seven segments with two transitions. A C3 description change held opening, selection and ordering links. Screen verification pending.

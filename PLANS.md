@@ -1,8 +1,10 @@
 # Current product plan
 
-**Current work** · Check the user’s requested pin labels against the PCB and the saved schematic together. Explain which document disagrees without treating shared names as continuity.
+**Current work** · Check whether route order leaves avoidable gaps after automatic placement. Require more complete results within the same search limits and independent KiCad verification before adoption.
 
-**Following** · Complete the prepared installed board interaction on unlock, then carry a verified engineering decision through the relevant circuit or physical workflow.
+**Following** · Resume the selected supply, sourcing and pinout walkthrough on unlock. Carry a measured engineering improvement into ordinary review. Keep backup coverage explicit.
+
+**Installed worker** · [Connector requirements](evidence/native-contact-requirements-001.json) · The open-board capture and saved schematic are compared with each requested label. Target only PCB differences. The licensed snapshot identifies its opening export.
 
 **Installed worker** · [Supply contacts and pinout](evidence/native-supply-contacts-001.json) · The installed worker followed the IMU supply to three passive pairs and checked ordering and both requested lists. No new model call.
 

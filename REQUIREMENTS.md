@@ -1,5 +1,7 @@
 # Requirements and release gates
 
+[Compare connector requirements](evidence/native-contact-requirements-001.json) · Identify the differing document and compare each requested number separately. Use the active capture and saved sheet where supported. Label an opening export or PCB-only result. No permission to edit follows. Installed worker checked, visual targeting pending.
+
 [Passive contacts and pinout](evidence/native-supply-contacts-001.json) · Pair labels against both captures and the sheet export. Repeated excluded artwork requires identity, full unchanged assembly and zero terminals. The explicit list is checked against the PCB only on this edition.
 
 [Drawn path](evidence/native-supply-chain-001.json) · Require exact endpoint evidence between the named contacts. A broken chain suppresses route length independently of spacing. No electrical qualification.

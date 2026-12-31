@@ -1,5 +1,7 @@
 # Copperpath from design brief to delivery
 
+**Verify a connector before editing** · Ask “Check J18 against 1=/TAP, 2=/COMMON”. [The installed reader](../evidence/native-contact-requirements-001.json) can show which pin differs on the PCB or on the saved sheet. In a saved snapshot it labels the opening export. Check the mating face and electrical requirements separately. The comparison never rewires the board.
+
 [From a selected input to the pinout](../evidence/native-supply-contacts-001.json) · Ask “How is this component powered?” and open the findings for passive contact pairs and part records. Compare a numbered list with the PCB using “Check J1 against 1=GND, 2=3.3V” with your own requirements. Check the schematic, actual cable, orientation and voltages independently.
 
 [Follow a supply across both faces](../evidence/native-supply-chain-001.json) · Installed worker can distinguish planar track length from straight pad spacing when an explicit trace crosses via centres. Vertical travel, zones and electrical performance remain outside the measurement.

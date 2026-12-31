@@ -1,0 +1,90 @@
+{
+  "edition": "00d110adfe220fbc98ab3fbcb9713178463e144621065c86cdf310995e9516a7",
+  "imu": {
+    "checked_targets": [
+      "J1.1",
+      "J1.2"
+    ],
+    "input_sha256": "201a7c086a6b54401fe7d6ffe79b12d251741251ae555969ce53eb57f7fead99",
+    "matching_targets": [],
+    "maxrss_bytes": 187121664,
+    "observed": {
+      "matching": {
+        "checked": "checked 71d76af5bd3869ed7af85fbbf5278357ca2cea9c8ab45316515c7c2128103bb1",
+        "reply": "Both match 2 requested labels on J1.\nPCB and opening netlist \u00b7 no ERC or live sheet.",
+        "wall_s": 1.266
+      },
+      "reversed": {
+        "checked": "checked 75a56e056412acd8edd9e64bbc6a48ac0d295194c7980d125b2c793e73526b99",
+        "reply": "Both differ at J1.1 (+1 more in findings).\nPCB \u00b7 J1.1 and J1.2 have each other\u2019s requested labels.\nVerify the pinout before editing.\nPCB and opening netlist \u00b7 no ERC or live sheet.",
+        "wall_s": 1.261
+      }
+    },
+    "opening_netlist_export_s": 2.023,
+    "wall_s": 5.31
+  },
+  "inputs_preserved": true,
+  "installation": {
+    "maxrss_bytes": 85639168,
+    "wall_s": 78.64
+  },
+  "limits": "Label agreement only. Capture comparisons used fresh saved-sheet ERC with four disabled checks. Snapshot comparisons used the checked opening netlist, with no ERC or live sheet claim. No physical pinout, mating direction, voltage, real-time edit, approval, release, new design coverage or timing comparison inferred.",
+  "model_requests": 0,
+  "native_modules": {
+    "eeschema": "0d8620918f40c2b2a74b43a51a600b74ab544a1fef6b193406649632451d1367",
+    "pcbnew": "73d3af821dbad89059f1109d08d0e92d2923cfcbaea468c91cd06a3d102f8743"
+  },
+  "negative_controls": "Changed sheet and report, conflicting pin roles, suppressed or conflicting net names, ambiguity, declared no-connect and cancellation retained their holds or explicit limited scope. Terminal targets cover PCB differences only.",
+  "owned": {
+    "maxrss_bytes": 1192443904,
+    "observed": {
+      "matching": {
+        "checked": "checked 12b94c9156a6abad8f7b37c799900445523a93e825b6dbde50610d7b2aa1285b",
+        "reports": {
+          "erc_sha256": "d918d5f52773f4ebebcb193dd2f917eab681e0891b8d39f05167393f1210529b",
+          "netlist_sha256": "afb201c08bc6dcaece7240ba5a9edae968a975e3c6c8f5fff53a9e2aa6c15d5e"
+        },
+        "seconds": 4.658,
+        "summary": [
+          "Both match 2 requested labels on J18.",
+          "Open PCB and saved sheet \u00b7 0 errors \u00b7 0 warnings \u00b7 0 exclusions \u00b7 4 ERC checks disabled in project"
+        ],
+        "targets": []
+      },
+      "pcb": {
+        "checked": "checked d3188e1c9a2a381f77ceb2d1bd5eeca7a2e2278bf5eea79238e719a1de94c941",
+        "reports": {
+          "erc_sha256": "5fbc56c0e805d90555a6890aa5617810d0a7e615dd59be32804e8e362b4e0397",
+          "netlist_sha256": "0ed91ab91cc52c3b33e70266a817896eeed0dc2b60139d47716f6696a521f2aa"
+        },
+        "seconds": 4.608,
+        "summary": [
+          "PCB differs at J18.1.",
+          "PCB /VIN \u00b7 saved sheet /TAP"
+        ],
+        "targets": [
+          "J18.1"
+        ]
+      },
+      "sheet": {
+        "checked": "checked 5cf209ed8ceca438bf536da25b89dfdb45219c2ba5f44dc431da31db3e0ff27a",
+        "reports": {
+          "erc_sha256": "e4f99c125d87e315642f7d8d22221f06fe716bd76bab03b938018a66eb604989",
+          "netlist_sha256": "311d647dfda251d78e5d0da9d2200d910e62c886750879a378e40e062e1ce910"
+        },
+        "seconds": 5.183,
+        "summary": [
+          "Saved sheet differs at J18.1.",
+          "PCB /VIN \u00b7 saved sheet /TAP"
+        ],
+        "targets": []
+      }
+    },
+    "wall_s": 15.22
+  },
+  "previous": "8d7b9b9d6576f10a36d169a051cf4a65bc748abdc7b449b46751021f1f08cbe8",
+  "problem": "The PCB label comparison could give an unqualified match when the linked saved sheet had a different assignment. Original failing control retained.",
+  "procedure": "Use ParallelMonitor, J18.1=/TAP and J18.2=/COMMON. The separate capture models J18.1=/VIN. Ask for /VIN then /TAP with pin 2 held at /COMMON. Check the /TAP request again with the original PCB. Read the export and ignored checks independently. Inspect J1 on the saved SparkFun BMI330 project with 1=3.3V, 2=GND and then 1=GND, 2=3.3V.",
+  "scope": "Ordinary macOS bundle, native worker invoked directly with retained captures and fresh signed KiCad 10.0.8 exports. Screen locked. No GUI or inference in this check.",
+  "source": "1defe01773ec74669f2b25c450269fbaa3b1742f"
+}
