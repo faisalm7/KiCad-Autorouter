@@ -1,5 +1,7 @@
 # Current state
 
+[Development storage](evidence/native-compact-link-proof-001.json) · New compact development builds can preserve the PCB linker proof losslessly and recheck Undo and footprint attribution without a second expanded file. The original build and storage forecast are unchanged.
+
 [Saved ordering questions](evidence/native-snapshot-questions-001.json) · The corrected local worker answered the two previously held prompts on the frozen IMU capture. A schematic-only component was identified, an excluded part yielded no match and a changed native proof was refused. The C++ controls passed. The editor rebuild remains held for space.
 
 [Saved-board ordering check](evidence/native-snapshot-parts-001.json) · The installed pane showed 28 gaps, 25 on-board BOM entries and three sheet-only entries. Independent readback agreed. Two drafts needed rewording. The project pin list remains unavailable.

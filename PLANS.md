@@ -1,8 +1,10 @@
 # Current product plan
 
-**Current work** · Reduce storage for future native link proofs and keep them independently readable. Recheck the complete native build budget before compiling the new composer.
+**Current work** · Diagnose the saved pin review on the licensed IMU. Check the full board and the KiCad terminal export with all project exclusions and conflicts preserved.
 
-**Following** · Resolve the saved pin coverage gap on the licensed IMU if its repeated artwork can be distinguished from electrical content. Continue through installed handoffs in both editors.
+**Following** · Bundle the ready composer fixes for native verification when the editor-pair storage gate passes. Advance cross-editor design tasks in the meantime.
+
+**Source checked** · [Build storage](evidence/native-compact-link-proof-001.json) · A fresh native linker proof reopened with verified Undo attribution. A read-only trial on a previous full report reduced 17.58 MB to 2.66 MB in memory. Full editor integration remains held for space.
 
 **Source checked** · [Saved ordering questions](evidence/native-snapshot-questions-001.json) · Captured-board replay and compiled pane controls passed. Installation held by disk headroom. The current installed command is “Check parts before ordering”.
 

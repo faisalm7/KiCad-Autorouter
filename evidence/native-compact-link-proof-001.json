@@ -1,0 +1,79 @@
+{
+  "compiler": {
+    "link-control": {
+      "archive": {
+        "cost_nano_usd": 0,
+        "cpu_seconds": 0.052185999999999996,
+        "max_rss_bytes": 13467648,
+        "sampled_peak_workdir_bytes": 217695,
+        "status": "success",
+        "wall_seconds": 0.05987591599114239
+      },
+      "link": {
+        "cost_nano_usd": 0,
+        "cpu_seconds": 0.081063,
+        "max_rss_bytes": 33554432,
+        "sampled_peak_workdir_bytes": 220612,
+        "status": "nonzero_exit",
+        "wall_seconds": 0.09882304188795388
+      },
+      "object": {
+        "cost_nano_usd": 0,
+        "cpu_seconds": 0.10680200000000001,
+        "max_rss_bytes": 36208640,
+        "sampled_peak_workdir_bytes": 109767,
+        "status": "success",
+        "wall_seconds": 0.11589870799798518
+      }
+    },
+    "sdk-link": {
+      "archive": {
+        "cost_nano_usd": 0,
+        "cpu_seconds": 0.037016999999999994,
+        "max_rss_bytes": 13516800,
+        "sampled_peak_workdir_bytes": 217779,
+        "status": "success",
+        "wall_seconds": 0.04246212507132441
+      },
+      "link": {
+        "cost_nano_usd": 0,
+        "cpu_seconds": 0.12545,
+        "max_rss_bytes": 42647552,
+        "sampled_peak_workdir_bytes": 329227,
+        "status": "success",
+        "wall_seconds": 0.08539174997713417
+      },
+      "object": {
+        "cost_nano_usd": 0,
+        "cpu_seconds": 0.081432,
+        "max_rss_bytes": 36241408,
+        "sampled_peak_workdir_bytes": 109768,
+        "status": "success",
+        "wall_seconds": 0.0875298340106383
+      }
+    }
+  },
+  "control": {
+    "cost_nano_usd": 0,
+    "map_sha256": "8758e8741ca8967536f660368a1f377ed1f77cf40b03dd2fd0d100604275303d",
+    "packed": 5262,
+    "parent_peak": 89227264,
+    "prior_candidate_packed": 2660374,
+    "prior_raw": 17584783,
+    "prior_sha256": "19c290d9fc2c61af52a0290af722c5cf02c249a1eedc4f6832ab4a65937308e4",
+    "proof_recheck_seconds": 0.509,
+    "raw": 46786,
+    "record": 517,
+    "retained": true,
+    "scope": "Fresh Darwin C++ link control. Prior full size PCB map read only and compressed in memory.",
+    "state": "verified compressed copy",
+    "symbol": "__ZN12BOARD_COMMIT9MakeImageEP8EDA_ITEM",
+    "wall_seconds": 1.366
+  },
+  "limits": [
+    "The first small link control lacked the SDK sysroot and failed to find libc++. Using the installed Xcode SDK resolved this harness issue.",
+    "No previous workspace was changed. The full report was compressed only in memory. This estimates future logical storage, not recovered disk space. The editor pair was held before launch. No production editor has been linked with this change yet."
+  ],
+  "source": "907d8300b0f8c8cdd1f51abc27c96e2efa8ec421",
+  "tests": "tests.test_native_rebuild_module"
+}

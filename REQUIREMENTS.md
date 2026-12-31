@@ -1,5 +1,7 @@
 # Requirements and release gates
 
+[Linker evidence](evidence/native-compact-link-proof-001.json) · New build ownership, lossless readback, member identity and held-case checks passed with small inputs. Verify on the next complete editor build.
+
 [Named BOM questions](evidence/native-snapshot-questions-001.json) · The source uses the saved project and no selection authority. Named replies retain assembly and pin warnings. Pending full editor relink and installed verification.
 
 [BOM field coverage](evidence/native-snapshot-parts-001.json) · The installed read-only check separates excluded graphics, schematic-only entries, ordinary position exclusions and manufacturer numbers. It cannot authorize an order, routing or manufacturing output.
