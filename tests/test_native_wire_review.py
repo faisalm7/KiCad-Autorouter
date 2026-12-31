@@ -556,6 +556,11 @@ class RootSignals(unittest.TestCase):
         base = 'DC power between J3 pin 1 and J3 pin 2 limit '
         self.assertEqual(ask(base+'13.2 milliwatts per resistor at 10 V'),
                          ('dc_power',('J3','1'),('J3','2'),10,None,None,F(66,5)))
+        self.assertEqual(ask(base+'13.2 milliwatts each try one resistor at 0.1% at 10 V'),
+                         ('dc_power',('J3','1'),('J3','2'),10,None,None,F(66,5),F(1,1000)))
+        for invalid in ('0%', '30%', '1', '0.1% and change R2'):
+            with self.assertRaises(ValueError):
+                ask(base+f'4 milliwatts each try one resistor at {invalid} at 10 V')
         for clause in ('13 MW each','10 mw each','0 milliwatts each','10 milliwatts total',
                        '10 milliwatts each and change R1','-1 milliwatt each','1 milliwatt'):
             with self.assertRaises(ValueError):

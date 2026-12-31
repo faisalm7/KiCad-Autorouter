@@ -1654,12 +1654,19 @@ def _saved_question(text):
                     rf'(?:(?:ESTIMATE|CALCULATE) )?DC POWER (?:FROM {terminal} TO {terminal}|'
                     rf'BETWEEN {terminal} AND {terminal})'
                     r' LIMIT (?P<cap>[0-9]{1,6}(?:\.[0-9]{1,6})?) MILLIWATTS? (?:EACH|PER RESISTOR)'
+                    r'(?: TRY ONE RESISTOR AT (?P<trial>[0-9]{1,2}(?:\.[0-9]{1,4})?) ?%)?'
                     r' AT (?P<drive>[0-9]{1,4}(?:\.[0-9]{1,6})?) ?V', query):
                 a = 1 if found[1] else 5
                 volts,cap = Fraction(found['drive']),Fraction(found['cap'])
                 if not volts or not cap:
                     raise ValueError('Use a positive voltage and per-resistor power limit.')
-                return ('dc_power', found.group(a,a+1), found.group(a+2,a+3), volts, None, None, cap)
+                check = ('dc_power', found.group(a,a+1), found.group(a+2,a+3), volts, None, None, cap)
+                if found['trial'] is None:
+                    return check
+                trial = Fraction(found['trial'])/100
+                if not 0 < trial <= Fraction(1,5):
+                    raise ValueError('Choose one tighter resistor tolerance above zero and up to 20%.')
+                return (*check,trial)
             resistance = num + r'(?:OHMS?|Ω)'
             if found := re.fullmatch(
                     rf'(?:(?:ESTIMATE|CALCULATE) )?DC POWER (?:FROM {terminal} TO {terminal}|'
@@ -1897,7 +1904,7 @@ def passive_groups(staged, report, closure, erc, question, *, current=None, focu
         return _one_resistor(closure[0][staged.name],index,parts,pins,roles,*question[1:])
     if question[0] == 'dc_power':
         from .filtered_sheet import scenario_note
-        peaks = components.marked_power(parts,*question[5:])
+        peaks = components.marked_power(parts,*question[5:7])
         if len(question) == 6 or peaks:
             _sense_markings(closure[0][staged.name], parts, index['assembly'],power=peaks)
         answer = components.dc_power(index,parts,pins,_verified_roles(index,parts,pins,closure[0]),

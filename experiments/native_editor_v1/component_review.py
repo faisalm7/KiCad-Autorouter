@@ -2036,6 +2036,8 @@ def _power_review(voltage, nominal, maxima, limit, focus_pins):
         below = isqrt((square.numerator-1)//square.denominator)
         if 0 < below < 9999999:
             rows.append(f'In this model, {below} mV stays below the limit and {below+1} mV reaches or exceeds it.')
+        if p >= limit > max(nominal.values())*1000:
+            rows.append('To compare tolerances, ask “Try one resistor at 0.1%”.')
     else:
         rows.append('To compare a limit, add “limit 10 milliwatts each” before “at”, using your own limit.')
     witness = maxima[order[0]][1]
@@ -2050,6 +2052,52 @@ def _power_review(voltage, nominal, maxima, limit, focus_pins):
         focus_pins.extend((k,'1') for k in hot)
     return rows, dict(title='Peak dissipation by part', note='Steady DC with other ports open.',
                       joined=False,rows=details)
+
+
+def _power_trials(tolerances, trial, maxima, nominal, limit, calculate, focus_pins):
+    """Narrow one interval at a time. The limiting part need not be the one to change."""
+    from .filtered_divider import bound
+    original = max(p[0] for p in maxima.values())
+    hot = sorted(k for k,p in maxima.items() if p[0] == original)
+    label = f'{float(100*trial):.8g}%'
+    eligible = sorted(k for k,t in tolerances.items() if t > trial)
+    answer = [f'Now · {", ".join(hot)} up to {bound(original*1000)} mW. '
+              f'Goal · below {float(limit):.12g} mW each.']
+    rows = [f'Only one tolerance changes to {label}. Nominal values stay the same. '
+            'Every resistor is checked again. Peaks are rounded up after comparison.']
+    passing = []
+    if original*1000 < limit:
+        answer.append('Already below the limit with the marked tolerances. No change needed.')
+    elif not eligible:
+        answer.append(f'All tolerances are already {label} or tighter.')
+    elif max(nominal.values())*1000 >= limit:
+        answer.append('Even nominal values reach the limit. Tighter tolerances alone cannot fix that.')
+    else:
+        # At most eight trials plus the original. Each needs at most 256
+        # endpoints and eight witness solves, within the shared 4096 limit.
+        for ref in eligible:
+            peaks = calculate({**tolerances,ref:trial})
+            if set(peaks) != set(maxima) or any(
+                    not nominal[k] <= p[0] <= maxima[k][0] for k,p in peaks.items()):
+                raise ValueError('A narrower tolerance disagrees with the original power range.')
+            peak = max(p[0] for p in peaks.values())
+            which = ', '.join(sorted(k for k,p in peaks.items() if p[0] == peak))
+            ok = peak*1000 < limit
+            rows.append(f'{ref} alone · {float(tolerances[ref]*100):.8g}% → {label} · '
+                        f'{which} up to {bound(peak*1000)} mW · '
+                        + ('below limit' if ok else 'reaches or exceeds limit'))
+            if ok:
+                passing.append(ref)
+        if passing:
+            answer.append(f'Try {label} on just one · ' + ' or '.join(passing) + '.')
+            if len(hot) == 1 and hot[0] in eligible and hot[0] not in passing:
+                answer.append(f'Tightening {hot[0]} alone still misses the limit.')
+        else:
+            answer.append(f'No single change to {label} keeps every resistor below the limit.')
+    answer.append('Comparison only. Check part ratings and availability separately.')
+    if focus_pins is not None:
+        focus_pins.extend((k,'1') for k in passing)
+    return answer, dict(title='One change at a time',note='Independent marked ranges.',joined=False,rows=rows)
 
 
 def _sense_trials(tolerances, trial, maximum, limit, window):
@@ -2080,8 +2128,8 @@ def marked_power(parts, sense=None, power_limit_mw=None):
         lib == 'Device:R' and '%' in text for lib,text,_ in parts.values()))
 
 
-def dc_power(index, parts, pins, roles, positive, negative, voltage, external=None, sense=None, power_limit_mw=None, *,
-             current=None, focus_pins=None, copper=None):
+def dc_power(index, parts, pins, roles, positive, negative, voltage, external=None, sense=None, power_limit_mw=None,
+             power_trial=None, *, current=None, focus_pins=None, copper=None):
     """An explicit ideal two-terminal DC test, independent of component power ratings."""
     if (not index['complete_drawing'] or not 1 <= len(parts) <= 32
             or set(parts) != set(index['components']) or set(parts) != set(pins)):
@@ -2096,6 +2144,9 @@ def dc_power(index, parts, pins, roles, positive, negative, voltage, external=No
     if drive == common:
         raise ValueError('Both pins share one net. Choose two different connections for the voltage test.')
     branches, capacitors, tolerances = {}, {}, {}
+    if power_trial is not None and (power_limit_mw is None or not isinstance(power_trial,Fraction)
+                                    or not 0 < power_trial <= Fraction(1,5)):
+        raise ValueError('Give a per-resistor power limit and one tighter tolerance up to 20%.')
     variation = marked_power(parts,sense,power_limit_mw)
     if variation and (external is not None or sense is not None):
         raise ValueError('For individual power peaks use an ideal source and draw any load as a resistor.')
@@ -2178,14 +2229,22 @@ def dc_power(index, parts, pins, roles, positive, negative, voltage, external=No
               dict(title='Dissipation per resistor', note='Nominal values. Current and power balance checked.', joined=False,
                    rows=[*rows, 'Check rated power, tolerances and thermal derating separately. No operating limit verified.'])]
     if variation:
-        maxima = _power_peaks(branches,drive,common,voltage,tolerances,current)
-        extra,detail = _power_review(voltage,powers,maxima,power_limit_mw,focus_pins)
+        def calculate(spreads):
+            return _power_peaks(branches,drive,common,voltage,spreads,current)
+        maxima = calculate(tolerances)
+        extra,detail = _power_review(voltage,powers,maxima,power_limit_mw,
+                                     focus_pins if power_trial is None else None)
         summary[1] = 'Nominal · ' + summary[1]
         summary[2] = 'Highest at nominal · ' + summary[2].removeprefix('Highest dissipation · ')
         summary.extend(extra)
         groups[1]['rows'][-1] = 'Nominal dissipation only. See separate peaks for the marked resistance ranges.'
         groups[0]['title'] = 'DC power and marked variation'
         groups.insert(1,detail)
+        if power_trial is not None:
+            decision,trials = _power_trials(tolerances,power_trial,maxima,powers,power_limit_mw,
+                                            calculate,focus_pins)
+            groups[:0] = [dict(title='Tolerance comparison',note=note,joined=False,
+                               rows=[summary[0],*decision]), trials]
     if sense is not None:
         if len(sense) not in (3, 4, 5) or (len(sense) == 5 and sense[4] != 2):
             raise ValueError('Specify a limit and optionally one or at most two resistors.')

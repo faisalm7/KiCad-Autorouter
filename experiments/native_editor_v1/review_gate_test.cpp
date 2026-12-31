@@ -231,6 +231,17 @@ int main()
         const auto tighter = DifferenceChange( "What if I tighten one resistor to 0.1%?" );
         assert( tighter && tighter->field == DIFFERENCE_CHANGE::TRIAL && IsSheetCheck( "Try one resistor at 0.1%" ) );
         assert( RevisedDifference( dc, *tighter ).empty() );
+        const auto power = "Check sheet " + SheetNetworkQuery(
+                "Estimate DC power between J5.3 and J5.1 limit 20.5 milliwatts per resistor at 7 V" );
+        assert( IsNetworkPowerCheck( power ) && !IsNetworkPowerCheck( full ) );
+        const auto trial = "Check sheet " + RevisedDifference( power, *tighter );
+        assert( trial == "Check sheet dc power between j5.3 and j5.1 limit 20.5 milliwatts per resistor try one resistor at 0.1% at 7 v" );
+        assert( RevisedDifference( trial, *DifferenceChange( "Try one resistor at 0.5%" ) )
+                == "dc power between j5.3 and j5.1 limit 20.5 milliwatts per resistor try one resistor at 0.5% at 7 v" );
+        assert( RevisedDifference( trial, *DifferenceChange( "Can it stay within 20mV?" ) ).empty() );
+        assert( RevisedDifference( power, *DifferenceChange( "Try up to two resistors at 1%" ) ).empty() );
+        assert( RevisedDifference( power + " and move R1", *tighter ).empty() );
+        assert( RevisedDifference( "Check sheet dc power in r8 limit 2 milliwatts at 5 v drop", *tighter ).empty() );
         const auto ranked = "Check sheet " + RevisedDifference( full, *tighter );
         assert( ranked == "Check sheet dc power from j3.1 to j3.2 read j9.1 minus j9.2 limit 25 millivolts try one resistor at 0.1% at 3.3 v" );
         const auto limit = DifferenceChange( "Can it stay within 20mV?" );

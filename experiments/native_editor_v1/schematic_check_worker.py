@@ -1961,6 +1961,10 @@ def sheet_diagnosis(sheet, captured, netlist, raw_erc, board_bytes=None, *, focu
                     if locate and focus_pins:
                         from .schematic_indicator import reading_locations
                         locations = reading_locations(root, sheet, focus_pins)
+                    if gain[0] == 'dc_power' and len(gain) == 7:
+                        # Keep the drive, decision and next question beside the
+                        # drawing. The complete calculation stays in findings.
+                        rows = rows[:1] + rows[3:]
                     rows.append('Ideal parts only. Other ports open. See findings for assumptions.')
             summary = '\n'.join(rows)
             if difference:
@@ -1969,7 +1973,9 @@ def sheet_diagnosis(sheet, captured, netlist, raw_erc, board_bytes=None, *, focu
                 # there are none. Keep every assumption and power finding.
                 summary_group, *supporting, comparison = groups
                 groups = [comparison, dict(summary_group, rows=[]), *supporting]
-            elif gain[0] == 'dc_power' and focus_pins:
+            elif gain[0] == 'dc_power' and len(gain) == 7:
+                groups = [*groups[1:],groups[0]]
+            elif gain[0] == 'dc_power' and (focus_pins or len(gain) == 8):
                 # The pane already shows the decision. Start findings with
                 # the individual peaks and the circuit that produced one.
                 groups = groups[1:]

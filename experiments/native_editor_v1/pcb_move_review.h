@@ -7443,7 +7443,10 @@ private:
                 if( !m_thread->IsLatest( m_electricalTurn ) || m_turn != m_electricalTurn
                     || m_lastSheet.is_null() || ( sheetTarget = RevisedDifference( m_sheetQuestion, *difference ) ).empty() )
                 {
-                    ShowEntryNotice( wxS( "First check the difference with both pin pairs. Try “Is J2.1 minus J2.2 within 25 mV at 3.3 V from J1.1 to J1.2?”" ) );
+                    if( IsNetworkPowerCheck( m_sheetQuestion ) )
+                        ShowEntryNotice( wxS( "Check both pins with your limit in milliwatts each, then try one resistor at a tighter tolerance." ) );
+                    else
+                        ShowEntryNotice( wxS( "First check the difference with both pin pairs. Try “Is J2.1 minus J2.2 within 25 mV at 3.3 V from J1.1 to J1.2?”" ) );
                     return;
                 }
                 expectedSelection = m_lastSheet;
@@ -8040,7 +8043,8 @@ private:
             const bool overview = m_sheetQuestion == SHEET_CHECK;
             const bool pair = SheetPairNavigation( m_sheetQuestion );
             const bool difference = IsDifferenceCheck( m_sheetQuestion );
-            const bool show = m_focusPin && ( overview || pair || connector || gain || difference || !m_lastPart.empty() )
+            const bool power = IsNetworkPowerCheck( m_sheetQuestion );
+            const bool show = m_focusPin && ( overview || pair || connector || gain || difference || power || !m_lastPart.empty() )
                               && review.contains( "locations" );
             if( difference ? show : ( gain || m_sheetQuestion.starts_with( "Check sheet dc power " )
                 || show || !m_lastPart.empty() || !m_lastLoad.empty() ) )
@@ -8051,6 +8055,9 @@ private:
             if( show )
             {
                 m_peerLocations = SheetPinLocations( review );
+                if( power && std::any_of( m_peerLocations.begin(), m_peerLocations.end(),
+                                          []( const auto& pin ){ return pin.number != "1"; } ) )
+                    throw std::runtime_error( "The power check has an unexpected pin target." );
                 actions = m_peerLocations.size() == 1 ? CONVERSATION_VIEW::LOCATE_PIN : CONVERSATION_VIEW::CHOOSE_PIN;
             }
             if( !trace.empty() ) actions |= CONVERSATION_VIEW::TRACE_PIN;

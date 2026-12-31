@@ -313,6 +313,50 @@ class ComponentReview(unittest.TestCase):
                 check(limit)
         self.assertFalse(focus)
 
+    def test_tightening_a_different_part_can_reduce_the_peak(self):
+        from fractions import Fraction as F
+        parts = dict(R17=('Device:R','2k 20%','a'),R22=('Device:R','1k 1%','b'),R31=('Device:R','910R 1%','c'))
+        pins = {k:{'1':(i,), '2':(i+1,)} for i,k in enumerate(parts)}
+        roles = {k:{'1':('','passive'),'2':('','passive')} for k in parts}
+        focus = []
+        def ask(limit=F('13.2'),trial=F('0.001'),**extra):
+            focus.clear()
+            return review.dc_power(dict(complete_drawing=True,components=parts),parts,pins,roles.get,
+                                   ('R17','1'),('R31','2'),F(10),power_limit_mw=limit,power_trial=trial,
+                                   focus_pins=focus,**extra)
+        groups = ask()
+        self.assertEqual(focus,[('R22','1'),('R31','1')])
+        self.assertIn('Tightening R17 alone still misses',str(groups[0]))
+        self.assertIn('13.222 mW',str(groups[0]))
+        self.assertIn('R22 alone',str(groups[1]))
+        # With R22 tightened the true maximum is exactly 100/(4*(999+900.9)) W.
+        ask(F(100000,4)/F('1899.9'))
+        self.assertFalse(focus)
+        for limit,trial,reason in [(14,F('.001'),'Already below'),(13,F('.001'),'nominal'),
+                                   (F('13.2'),F('.2'),'already'),(F('13.2'),F('.01'),'No single')]:
+            self.assertIn(reason,str(ask(F(limit),trial)[0]))
+            self.assertFalse(focus)
+        for limit,trial in [(None,F('.001')),(F(13),F(0)),(F(13),0.01)]:
+            with self.assertRaises(ValueError):
+                ask(limit,trial)
+        live = iter([True]*7 + [False])
+        with self.assertRaisesRegex(ValueError,'stopped'):
+            ask(current=lambda:next(live))
+        self.assertFalse(focus)
+
+    def test_power_trial_must_improve_every_limiting_branch(self):
+        from fractions import Fraction as F
+        parts = {k:('Device:R','1k 10%',k) for k in ('R1','R2')}
+        pins = {k:{'1':('p',),'2':('g',)} for k in parts}
+        roles = {k:{'1':('','passive'),'2':('','passive')} for k in parts}
+        focus = []
+        result = review.dc_power(dict(complete_drawing=True,components=parts),parts,pins,roles.get,
+                                 ('R1','1'),('R2','2'),F(3),power_limit_mw=F(10),power_trial=F('.01'),
+                                 focus_pins=focus)
+        self.assertFalse(focus)
+        self.assertIn('No single change',str(result[0]))
+        self.assertEqual(str(result[1]).count('reaches or exceeds'),2)
+
     def test_bridge_heat_requires_all_passive_parts_and_two_voltage_boundaries(self):
         from fractions import Fraction as F
         # At 6.5 V the two node equations give X=3 V and Y=2.5 V.

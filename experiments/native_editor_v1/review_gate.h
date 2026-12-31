@@ -705,6 +705,12 @@ inline bool IsDifferenceCheck( const std::string& checked )
            && ( checked.find( " read " ) != std::string::npos || checked.find( " sense " ) != std::string::npos );
 }
 
+inline bool IsNetworkPowerCheck( const std::string& checked )
+{
+    return ( checked.starts_with( "Check sheet dc power from " )
+             || checked.starts_with( "Check sheet dc power between " ) ) && !IsDifferenceCheck( checked );
+}
+
 // A revision replaces one explicitly named field of the last checked
 // question. Recompute from the editor capture, never from reply text.
 struct DIFFERENCE_CHANGE
@@ -736,6 +742,16 @@ inline std::optional<DIFFERENCE_CHANGE> DifferenceChange( const std::string& req
 
 inline std::string RevisedDifference( const std::string& checked, const DIFFERENCE_CHANGE& revision )
 {
+    if( IsNetworkPowerCheck( checked ) && revision.field == DIFFERENCE_CHANGE::TRIAL )
+    {
+        static const std::regex end(
+                R"( limit [0-9]{1,6}(?:[.][0-9]{1,6})? milliwatts? (?:each|per resistor)( try one resistor at [0-9]{1,2}(?:[.][0-9]{1,4})? ?%)?( at [0-9]{1,4}(?:[.][0-9]{1,6})? ?[Vv])$)" );
+        std::smatch parts;
+        if( !std::regex_search( checked, parts, end ) ) return {};
+        const auto start = std::string_view( SHEET_CHECK ).size() + 1;
+        const auto stop = parts[1].matched ? parts.position( 1 ) : parts.position( 2 );
+        return checked.substr( start, stop - start ) + " try one resistor at " + revision.value + parts.str( 2 );
+    }
     if( !IsDifferenceCheck( checked ) ) return {};
     static const std::regex end(
             R"( (?:limit|within) ([0-9]{1,4}(?:[.][0-9]{1,6})? ?(?:millivolts?|v))( try (?:one(?: resistor)?|up to two resistors) at [0-9]{1,2}(?:[.][0-9]{1,4})? ?%)?( at [0-9]{1,4}(?:[.][0-9]{1,6})? ?[Vv])$)" );
