@@ -1,0 +1,96 @@
+{
+  "actions": {
+    "buttons": 10,
+    "entries": 3,
+    "manual_design_corrections": 0,
+    "model_calls": 0,
+    "sequence": "Open board, enter power question, Send, Outputs, Save. After intentional refusal, enter revised question, Send, Outputs, Save, choose destination. Final control used a separate operating point before Outputs.",
+    "spend_usd": 0
+  },
+  "admission_holds": [
+    {
+      "load": 8.7939453125,
+      "stage": "Deliver the reviewed output set"
+    },
+    {
+      "load": 9.2666015625,
+      "stage": "Inspect live PCB, handoff"
+    }
+  ],
+  "case": "SplitLoad. Same owned board. Installed Mac PCB editor via Copperpath.app. Explicit Outputs control, local interpretation, no hosted requests.",
+  "edition": "9e7397254a88ebb7797033116a2de00fa632500a86e992f10b2549b2b7de57bb",
+  "installation": {
+    "eeschema-checked": {
+      "compiler_and_link_cpu_s": 71.08,
+      "compiler_and_link_wall_s": 73.165,
+      "original": 107293176,
+      "peak_rss": 1977925632,
+      "preserved": 55000834,
+      "sampled_group_rss": 1966817280
+    },
+    "free_after": 6552252416,
+    "free_before": 6926848000,
+    "pcbnew-pane": {
+      "compiler_and_link_cpu_s": 90.467,
+      "compiler_and_link_wall_s": 93.694,
+      "original": 164838772,
+      "peak_rss": 1931378688,
+      "preserved": 51684380,
+      "sampled_group_rss": 1917075456
+    },
+    "storage": {
+      "cloned_files": 56,
+      "cloned_logical_bytes": 3366096,
+      "written_bytes": 0,
+      "written_files": 0
+    }
+  },
+  "journey": [
+    "At 0.4 V the ideal and routed estimates fall on different sides of the 73 mW exercise limit. Retained the warning, operating point and open contacts.",
+    "Withheld the earlier DRC during Save. No picker or publication. Restored the same report. Entered the full revised condition at 0.45 V and checked Outputs again.",
+    "The routed estimate of up to 89.201 mW for R6 exceeded the exercise limit. Both review and saved status show it. File review never certifies thermal performance.",
+    "The independent readback matched 18 files, 9 Gerber layers, 2 drill hits, 4 BOM entries and 3 top SMD positions. No power transcript in the files. Later withholding the prior DRC before Outputs blocked dispatch. Restored the report and closed the unchanged test board."
+  ],
+  "limits": [
+    "Timing includes test controls, script pauses, negative tests and admission holds. Automated local exercise, no human evaluation or physical testing.",
+    "At 1140 \u00d7 720 the over-limit result and Save are visible together. With the extra decision warning at 0.4 V, scroll to see the first line. Keep the actual warning and shorten the file text.",
+    "Only the latest checked power answer through ordinary Outputs. Closing or moving to another conversation turn ends the link. Model-based planning, saved project history and component ratings are independent."
+  ],
+  "project": {
+    "SplitLoad.kicad_pcb": "903e59d7bd440cc22b38088f870d04d103547f61aca4408a0d7d9c2552cee2d7",
+    "SplitLoad.kicad_pro": "d8db301c23ba3f9c973545e5a0966f21afdc3692ff489dcf592448184bd3132c",
+    "SplitLoad.kicad_sch": "ac6c77e108fe91e15afd15c22f90bbda527a63666a89f56499fd94509dd9fad9"
+  },
+  "review": "9 Gerber layers \u00b7 2 drill hits \u00b7 4 BOM parts. 0 PCB findings, 2 PCB checks disabled. Schematic: 0 errors \u00b7 0 warnings \u00b7 0 exclusions \u00b7 4 ERC checks disabled in project.\nSMD positions \u00b7 3 top, 0 bottom. Check rotation before assembly. 1 footprint omitted. See Details.\nCheck sourcing for 4 BOM parts before ordering.",
+  "sha256": {
+    "BOM.csv": "cba3ccafe8d28bca377b484a54c0186cea12a732bba0bdf7d5c78ae6c904c828",
+    "DRC.json": "b8bc403cdc49577f7fea617c81e9eeda5b8b252f556d21c0026afe2f67007909",
+    "ERC.json": "953e7e60d04a757b526efd5b55ddce68d999132a3f0422c124891171c46df9b9",
+    "Review.txt": "7c379956cde656713959f653a75db11c52a69ba5de6fb1820654ecb9f6eddb5e",
+    "SMD-positions.csv": "6c2437e9c9fd2858520432c1dbbf7ccaddcb9e5cbe174431f5ea630785145d75",
+    "SplitLoad-B_Cu.gbr": "d038fc8e3fd50608fa406747f8a7b6e3a030258da7f2b7e75ced40a7bfa5de7a",
+    "SplitLoad-B_Mask.gbr": "fc8b01328bf2e6fb8bf96bca7631a046e1139a3fe00cef64050141e086c17294",
+    "SplitLoad-B_Paste.gbr": "ca0e21c17fcc992c794e577c82136365d3a046db57fa0b4cbb356b9319e41718",
+    "SplitLoad-B_Silkscreen.gbr": "462cc5e03be475c0caad122d9497402302f947810dad1f85a3bbeaa7a690a473",
+    "SplitLoad-Edge_Cuts.gbr": "5cca393d71de85fa7569312263afe92d4da2f1537431370e91ee0360e6608f20",
+    "SplitLoad-F_Cu.gbr": "f6e03a3738f661cb2e2533dd9d4f7f7eb413b150516270a053200c7c62c27d5a",
+    "SplitLoad-F_Mask.gbr": "deb19b29b16a8c6f09f95a3397539c8f950961c8fddccaa2a0e0453b2cd2dd8a",
+    "SplitLoad-F_Paste.gbr": "eea7f0936456c36aafb38cd586cd89412b7279f47dcb88495bd35ac2754212fc",
+    "SplitLoad-F_Silkscreen.gbr": "cada007364220b02238df3ea30dd71afb8e12c69d9537a7e70dbe1dc814c8910",
+    "SplitLoad-NPTH.drl": "38a6490179fe5e9ac6e0ac8107d14c56ede8dac4602ec9b2a9f13a310041ac4c",
+    "SplitLoad-PTH.drl": "dbaac2d8e555e2621ff7dbe1d0568dbf8d032c8596f9e1191829218cbcda808a",
+    "SplitLoad-job.gbrjob": "6e8f269ed8d2d14daaac1ae9ca36b9c14c7d2553c680cc1831c54a9e3a79b2e8",
+    "Verification.json": "73a47bd8274596411fe1073f083b122c6304ad8dcc58d840f643524054acf349"
+  },
+  "source": "c16db77435a34a2aaeef27475d867901b7de30b6",
+  "timing_s": {
+    "file_action": 6.22,
+    "first-checked": 12.874,
+    "handoff-checked": 11.623,
+    "launch_to_delivery": 89.48,
+    "pair-review": 12.152,
+    "prior-review": 11.977,
+    "recovered-checked": 11.601,
+    "through_readback": 91.38
+  }
+}

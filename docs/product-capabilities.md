@@ -1,5 +1,7 @@
 # Copperpath from design brief to delivery
 
+**Review files with the power check in view** · Choose **Outputs…** directly after a supported PCB power check. [The pane retains the latest operating point](../evidence/native-review-context-001.json) while you review or save a separate set. Close the reading first for a file-only review. If its evidence changed, recheck the full question. The estimate stays in the editor and grants no manufacturing approval.
+
 **Change one assumption** · After checking power on the open PCB, try “What if the supply is 0.45 volts?”, “Keep each resistor below 90 mW” or “Compare tracks at 450 microohms per square” with your own values. Copperpath rechecks the design and compares the result with the last reading. **Edit request** brings back the full question after a stop. The [installed exercise](../evidence/native-power-followup-001.json) used local commands. A fitted part’s rating still needs checking.
 
 **Check a two-terminal load** · Use both supply pin names, voltage, per-resistor limit and sheet resistance. **Show findings** separates nominal current and copper loss from each resistor’s worst case. The [installed example](../evidence/native-load-bound-001.json) shows why a lower modelled peak depends on actual trace resistance. Confirm material, heating and ratings separately.

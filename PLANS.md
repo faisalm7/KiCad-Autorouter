@@ -1,8 +1,10 @@
 # Current product plan
 
-**Current work** · Keep the latest verified operating point visible at output review. Distinguish a checked artwork set from electrical approval. Require current evidence, preserve explicit delivery and keep the default independent of conversation history.
+**Current work** · Show how much the source has to deliver across marked resistor tolerances. Compare the strict voltage boundaries for ideal wiring and checked traces, keeping the estimate separate from component ratings.
 
-**Following** · Use the result to close the next native engineering gap. Keep new and existing designs, practical board coverage and installability in scope across checkpoints.
+**Following** · Verify both models independently and shorten the file summary that clipped the first row on the laptop display. Continue the native design-assistant roadmap, including broader board use, installation and review.
+
+**Installed** · [Electrical context at Outputs](evidence/native-review-context-001.json) · Check the prior electrical evidence on entry, during review and during approved publication without putting conversation in deliverables.
 
 **Installed** · [Power follow-ups](evidence/native-power-followup-001.json) · Change one condition in the PCB conversation. Verify both the earlier evidence and the new check before comparing.
 
