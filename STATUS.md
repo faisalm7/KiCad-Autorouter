@@ -1,5 +1,7 @@
 # Current state
 
+[Schematic check through first board](evidence/native-sheet-package-advice-001.json) · A two-pin connector with a three-pad assignment now points to the missing pin. The installed pin picker highlighted J1.2. “What drives it?” followed the selection to /RETURN and left external power unverified. With the matching package, **Start PCB** led to the same eight parts in PCB Editor. Both source drawings stayed intact.
+
 [Installed first-layout question](evidence/native-first-layout-advice-001.json) · Answered in 3.65 s after a load pause. The form opened with eight references. A second project drew attention to two J1 pins and three assigned pads despite zero ERC errors. The reply offered no placement shortcut. No design edits or inference.
 
 [Installed placement and routing preview](evidence/native-installed-placement-advice-001.json) · The editable brief set all eight anchors. Placement left 11 actual gaps. A separate front-layer trial predicted 10 joins. The route preview confirmed one open and marked the crossing path. Discard and native Undo restored the empty editor byte for byte.

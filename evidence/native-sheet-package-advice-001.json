@@ -1,0 +1,83 @@
+{
+  "checks": {
+    "clean": {
+      "check_seconds": 3.228,
+      "erc": "cd0505543114b659a61f372f1599728cec2a754f1ac85b18d71ead05192b8a9f",
+      "netlist": "f3d35a29c1ee34026adef3d16fac0ec1b81cbf491c837c3373182246be36af42",
+      "original": {
+        "ToneTrap.kicad_pro": "bd026ff9f221e166e41e74856794018350befcd16ad288ef26eac2d86e7f1519",
+        "ToneTrap.kicad_sch": "80c16aef0645d618d0e7fa2cc7b5b4e961aa6c40fb7ad96bf5cf424d6b24513e"
+      },
+      "result": "0cfb47b7dad89294cbfd7f4a2cfc6a991b858748430094738f23409b04607960",
+      "seconds_to_check": 7.878,
+      "source_capture": "c175a901d4db1c6c74b84af0f0eb44e25b0d00c7f4afaa98ad93120d7bb95307",
+      "summary": "0 errors \u00b7 0 warnings \u00b7 0 exclusions \u00b7 4 ERC checks disabled in project\nKiCad found no active electrical issues under the current checks.\nStock pad numbers match for 8 parts. No saved PCB in this check."
+    },
+    "fault": {
+      "check_seconds": 2.977,
+      "erc": "c89ce06015b4376df7c80581903d6957b1aef136965fc25cd79d2d2329bc6d4f",
+      "netlist": "8533adf6f40d00741f6748b736bc4c5437f22259e8d09ad80e2ea90f9f792661",
+      "original": {
+        "ToneTrap.kicad_pcb": "7829957e7338e332a94dc7033609c47f00a6f41b9c34c8ad4c085579b7a6338f",
+        "ToneTrap.kicad_pro": "bd026ff9f221e166e41e74856794018350befcd16ad288ef26eac2d86e7f1519",
+        "ToneTrap.kicad_sch": "e82522e10a09a339d0fc0c829c1d37afd0a754a2bb0976780dc547433398e0f4"
+      },
+      "result": "e768c37dafe72818c5e79d03e09bbfd8f68e1aa4151ed29fb8bab8ab551875d9",
+      "seconds_to_check": 8.866,
+      "source_capture": "df5a0a6c92f8ba8150236c218621ba54c3f2030e1ef649fe126f61b16b492985",
+      "summary": "0 errors \u00b7 0 warnings \u00b7 0 exclusions \u00b7 4 ERC checks disabled in project\nKiCad found no active electrical issues under the current checks.\nJ1 \u00b7 no pin for pad 3. Review Assign Footprints.\n8 differences with the saved PCB. Review before updating."
+    }
+  },
+  "edition": "eeeca95e70fcc5fd320358348a3284e038445cd84a25ed461893e5363de89545",
+  "handoff": {
+    "actions": [
+      "Open schematic",
+      "Check sheet",
+      "Start PCB",
+      "Enter placement readiness question",
+      "Send"
+    ],
+    "answer": "8 footprints, 16 mapped pads, 5 nets, four disabled ERC checks. Auto-place available for review.",
+    "elapsed_seconds": 50.285,
+    "reply_seconds": 3.422,
+    "request": "What should I check before placing components?",
+    "result": "f8fa3b84983c2a26e7a9c2eca7e967fb7d1f0ec183686933d38a5ca2d2715158",
+    "window": "Editor registered before its visible window. Observed within 7.69 s with a later read, no repeated project open."
+  },
+  "limitations": "Stock numbered copper pads and schematic terminals on a supported flat sheet. Physical fit, footprint choice, spare pins, electrical function and external wiring need independent review. The eight differences refer to an empty PCB. No placement, route, or approval at this stage.",
+  "mismatch": {
+    "actions": [
+      "Open schematic",
+      "Check sheet",
+      "Show a pin",
+      "Choose J1 pin 2",
+      "Show findings",
+      "Hide findings",
+      "Enter follow-up",
+      "Send"
+    ],
+    "answer": "J1.2 on /RETURN with R3.2. No explicit output declared. Actual drive and power unverified.",
+    "elapsed_seconds": 64.261,
+    "finding": "J1 has no pin for assigned pad 3. Pin 2 highlighted on canvas. Details show the assigned three-pad header.",
+    "follow_seconds": 3.205,
+    "menu": [
+      "J1 pin 1",
+      "J1 pin 2"
+    ],
+    "request": "What drives it?",
+    "result": "fa07563fd30ee6a5f55890955426c119a73901df1b93dade33375fe794272ae5"
+  },
+  "reused_editor_modules": {
+    "eeschema": "d2e704d0be45a3f83da81afc28917dfcb55f082a22b9c71ee8e5aefd77a07702",
+    "pcbnew": "be210b9b7a650057416207113c1c1e5adaa189a9167141d24abdf695d811185a"
+  },
+  "scope": "KiCad 10.0.8, installed Copperpath, two owned copies of one development sheet at 1160 x 720. Local exact-window automation via ordinary controls. No human timing, hosted requests, edits or manual design corrections.",
+  "source": "1c18f5cba1bb07a9a2f9c3fdeaaa69658ec61257",
+  "timing": "From open through last answer including test setup, inspection and observer gaps. Counts include project opens and field entries, exclude automation, view setup and teardown.",
+  "worker_install": {
+    "cloned_files": 54,
+    "cloned_logical_bytes": 3222968,
+    "written_bytes": 301422,
+    "written_files": 2
+  }
+}

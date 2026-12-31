@@ -1,5 +1,7 @@
 # Copperpath from design brief to delivery
 
+**Before starting a board** · Choose **Check sheet** in Schematic Editor. If an assigned footprint has an extra numbered pad, open **Show findings** to see the package. Use **Show a pin…** to locate an actual pin and ask “What drives it?” A deliberate spare pad still needs review. After checking the assignment, **Start PCB** carries the saved schematic into a separate working project. [Installed example](../evidence/native-sheet-package-advice-001.json).
+
 **Before placing parts** · In an empty PCB ask “Is the saved schematic ready for placement?” Copperpath checks the saved pins against the stock pads. Review electrical findings and disabled checks. Choose **Auto-place** from the reply to enter dimensions and fixed positions. If a package differs, check the part and its pinout in Schematic Editor first. [Installed walkthrough](../evidence/native-first-layout-advice-001.json) includes a two-pin connector with a three-pad footprint.
 
 **Review a first layout** · Give the PCB pane the board size, working area and fixed pad positions. Review the editable form and placement before applying. The front trial estimates how many connections might fit. **Preview remaining routes** shows the actual result. If a connection stays open, inspect the named pads and violet crossing path. **Discard** drops the proposed copper. Use native Undo to reverse an applied placement. [Installed example](../evidence/native-installed-placement-advice-001.json) shows a partial route.

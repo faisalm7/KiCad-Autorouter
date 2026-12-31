@@ -1,5 +1,7 @@
 # Requirements and release gates
 
+[Package advice](evidence/native-sheet-package-advice-001.json) · Compare literal symbol and copper numbers against the checked stock package. Keep active findings, exclusions and disabled checks visible. Only offer real schematic pins. A matching number set does not establish the manufacturer pinout, suitability or physical fit.
+
 [First layout inputs](evidence/native-first-layout-advice-001.json) · A local progress or placement-readiness question checks the saved sheet, stock pad numbers and supported shapes. Show ERC and disabled rules. Withhold the inline action if unresolved. Recheck the project and mechanics for any actual placement. Never use a read-only answer as authorization.
 
 [First placement](evidence/native-installed-placement-advice-001.json) · Show estimated joins separately from measured opens. Review partial copper and identify the unresolved pair. The installed fixed-anchor walkthrough passed that distinction and recovered the exact empty board. Front-only completion failed on this layout.

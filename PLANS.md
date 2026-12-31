@@ -1,6 +1,8 @@
 # Current product plan
 
-**Now** · In Schematic Editor, use the existing open-sheet check to explain a mismatched stock footprint before first layout and locate its pins. Verify a sound package and an explicit wrong assignment without changing the drawings. Then close the next unserved handoff with measured evidence.
+**Now** · Let a user constrain the distance between the connected pads of two named parts without looking up their pin numbers. Require one verified pair, resolve ambiguity before work, show the exact limit in the editable placement review and verify the installed handoff. Then check the resulting placement in PCB Editor and advance the next practical design gap.
+
+**Installed** · [Check sheet through Start PCB](evidence/native-sheet-package-advice-001.json) exposed the mismatched pad, highlighted the actual pin and answered a local follow-up. The separate matching sheet reached the eight-part PCB check.
 
 **Installed** · [Before placement](evidence/native-first-layout-advice-001.json) verified the PCB question, actual schematic checks, load recovery, eight-part form and a blocked connector. Keep drilling explicit. Continue after checkpoints.
 
