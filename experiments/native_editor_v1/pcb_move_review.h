@@ -661,6 +661,15 @@ struct INSPECTION_DRAFT
     {
         return Matches( id ) && ( draft.empty() || draft == text );
     }
+
+    static INSPECTION_DRAFT PowerCheck( CONVERSATION_VIEW::ID id, const std::string& question )
+    {
+        // Restore the standalone inspection, never the generated component edit.
+        INSPECTION_DRAFT draft{ id, {} };
+        if( id && !PowerTrialPercent( question ).empty() && SheetNetworkQuery( question ) == question )
+            draft.Remember( wxString::FromUTF8( question ) );
+        return draft;
+    }
 };
 
 inline bool HasResourceHold( int code, const std::string& record )
@@ -3318,16 +3327,20 @@ private:
             }
             else if( action == CONVERSATION_VIEW::REVISE )
             {
-                if( m_inspectionDraft.Matches( id ) )
+                const auto comparison = INSPECTION_DRAFT::PowerCheck( m_rangeTurn, m_rangeQuestion );
+                const auto& question = comparison.Matches( id ) ? comparison : m_inspectionDraft;
+                if( question.Matches( id ) )
                 {
-                    if( !m_thread->HasAction( id, action ) || m_changedDocument ) return;
-                    if( !m_inspectionDraft.CanRestore( id, m_request->GetValue() ) )
+                    if( id != m_turn || m_pid || !m_thread->HasAction( id, action ) || m_changedDocument ) return;
+                    if( !question.CanRestore( id, m_request->GetValue() ) )
                     {
                         ShowEntryNotice( wxS( "Your new draft is still here. Send or clear it before editing this question." ) );
                         FocusComposer();
                         return;
                     }
-                    m_request->ChangeValue( m_inspectionDraft.text );
+                    if( comparison.Matches( id ) )
+                        Invalidate( wxS( "Preview closed. Send the question again to compare the current circuit." ), false );
+                    m_request->ChangeValue( question.text );
                     m_request->SetInsertionPointEnd();
                     ShowEntryNotice( wxS( "Review the selection and question, then send for a fresh check." ) );
                     UpdateComposer();
@@ -3664,7 +3677,8 @@ private:
                                                  wxString::FromUTF8( shortLocation.string() ) );
             if( applied.appliedValue && applied.appliedValue->PairedPower() )
                 m_appliedMessage += wxString::FromUTF8( "\n" + applied.appliedValue->reference + " reads "
-                    + applied.appliedValue->proposed + " on both documents. Copper is unchanged. Continue to PCB to inspect the copy." );
+                    + applied.appliedValue->proposed + " on both documents. Copper is unchanged. Continue to PCB and send “Compare pad "
+                    + applied.appliedValue->reference + ".1” to check the saved connection." );
             else if( applied.appliedValue && applied.appliedValue->PairedSupply() )
                 m_appliedMessage += wxString::FromUTF8( "\nThe PCB still shows " + applied.appliedValue->reference
                     + " at " + applied.appliedValue->previous + ". Continue to PCB and send “Compare pad "
@@ -3726,7 +3740,8 @@ private:
                 files[name] = expected;
             }
             // A suggested message, never an approval or an executable handoff.
-            if( m_beforeApply->appliedValue && m_beforeApply->appliedValue->PairedSupply()
+            if( m_beforeApply->appliedValue
+                && ( m_beforeApply->appliedValue->PairedSupply() || m_beforeApply->appliedValue->PairedPower() )
                 && m_beforeApply->CanCopySheet( m_afterApply ) )
                 context["draft"] = PadComparisonDraft( context.at( "draft" ).get<std::string>(),
                                                        m_beforeApply->appliedValue->reference );

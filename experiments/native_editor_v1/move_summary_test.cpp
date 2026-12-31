@@ -690,6 +690,14 @@ static void CheckPowerSymbolChoices()
         const std::string trial = "dc power from j12.1 to j12.2 limit 10.4 milliwatts each try one resistor at 1% at 3.1 v";
         assert( IsSheetCheck( trial ) && SheetNetworkQuery( trial ) == trial && PowerTrialPercent( trial ) == "1%" );
         assert( PowerTrialPercent( trial + " and approve" ).empty() );
+        const auto retry = INSPECTION_DRAFT::PowerCheck( 9, trial );
+        assert( retry.text == wxString::FromUTF8( trial ) && retry.CanRestore( 9, {} ) );
+        assert( !retry.CanRestore( 8, {} ) && !retry.CanRestore( 9, wxS( "Keep this note" ) ) );
+        assert( !INSPECTION_DRAFT::PowerCheck( 9, trial + " and approve" ).Matches( 9 ) );
+        assert( !INSPECTION_DRAFT::PowerCheck( 9, "Preview R8 at 1k 1%" ).Matches( 9 ) );
+        const auto alternate = INSPECTION_DRAFT::PowerCheck( 10,
+                "dc power between j4.1 and j4.2 limit 13.3 milliwatts per resistor try one resistor at 0.1% at 10 v" );
+        assert( alternate.Matches( 10 ) && alternate.CanRestore( 10, alternate.text ) );
         pins[0].number = "2";
         assert( SelectedPowerTrial( pins, selection ).empty() );
         pins[0] = pins[1];
