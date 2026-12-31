@@ -1,8 +1,10 @@
 # Current product plan
 
-**Current work** · Use the approved ParallelMonitor sheet in the normal editor handoff. Qualify a first placement and a single front-layer route, then inspect how a new voltage requirement affects the existing project.
+**Current work** · Carry a reviewed resistor tolerance into a separate project with its matching PCB. Require the saved board, all parts, original copper and findings to stay accounted for, including label clearance. Preserve live history on the sheet.
 
-**Following** · Prioritize separate project copies with verified links, original board geometry and fresh electrical and physical checks. Retain all unresolved performance and manufacturing questions. Continue with wider project support and the existing product roadmap.
+**Following** · Verify the delivered pair independently, then use the affected circuit and actual routing together to explain consequences of a revised requirement. Continue the full product roadmap.
+
+**Installed** · [Parallel monitor](evidence/native-paired-monitor-001.json). First layout and first route closed seven connections. A raised supply exposed a tolerance problem and the current linked-project limit.
 
 **Installed** · [Check selected part](evidence/native-choice-handoff-001.json). A current comparison can be checked on a suggested resistor without retyping. Wrong selection, Stop, draft recovery and separate delivery exercised.
 

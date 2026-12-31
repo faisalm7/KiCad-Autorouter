@@ -1,5 +1,7 @@
 # Requirements and release gates
 
+[Approval across editors](evidence/native-paired-monitor-001.json) · The first route preserved the requested placement and used 16 front segments. Disabled checks remain visible. Updating both markings and verifying the result after the new voltage request remains open.
+
 [A question survives selection](evidence/native-choice-handoff-001.json) · Verified local schematic use. A different selection requires fresh evidence before preview. Native Stop, draft protection, explicit approval, native history and separate saved readback passed. No live model or hardware test.
 
 [Edit a marked tolerance](evidence/native-tolerance-edit-001.json) · Installed on a flat, prelayout passive exercise. Native approval, Undo, Redo, clear-space refusal and separate copy passed. The computed limit assumes ideal components and unloaded outputs. Supplier and hardware checks remain open.

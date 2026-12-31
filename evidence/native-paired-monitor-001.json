@@ -1,0 +1,94 @@
+{
+  "actions": "21 logical interactions counting Continue, four for placement settings and preview, two sets of five for approval and verified history, two for routing, save with destination and confirmation, then Done. No manual corrections to parts, copper or project data. Elapsed to save includes inspection, pauses and an automation destination setup interruption before save. Dense pad lettering at overview zoom. No independent user study.",
+  "approval": "First layout accepted, then one routing attempt. Native Undo, Redo and whole-design verification for each separate approval. Original sheet, earlier copy and delivered project preserved.",
+  "brief": "Auto-place on a 40 x 25 mm board at 20,20 mm; placement clearance 0.5 mm; fix J12.1 at 23,31 mm rotated 0 deg; fix J18.1 at 57,31 mm rotated 0 deg; fix R8.1 at 28,31 mm rotated -90 deg; use movement region 31,23 to 53,42 mm",
+  "checked_results": {
+    "placement": "6e61a8a8d4bf6c9fa6953d6dc7d15c2ee174b15a7b4ea7d5ba5a1dcc115ef76b",
+    "route": "601033d7a60259b1760b24035f7ff63e4a6d68506c4c3ef7938469e5b5c1749f"
+  },
+  "edition": "7476dc96cea84487077ea290b41fc6f28ccd3f3e9c4051a45ac08c699a15ce72",
+  "elapsed_seconds": 133.515,
+  "files": {
+    "ParallelMonitor.kicad_pcb": "272dd63cb5be16c645ff413307be49397191c456c905b93b8a6a592771bad5a1",
+    "ParallelMonitor.kicad_pro": "50bafc4ce109c4f03ee97f386aed843f4478723e2928e60b3321ed2569aebaa8",
+    "ParallelMonitor.kicad_sch": "2ca15fde414cd423f44b5b3923dba41b3fa6b4b420355ade31460bda7c7cad5b"
+  },
+  "independent": {
+    "drc": {
+      "blocking": 0,
+      "exclusions": 0,
+      "font_diagnostics": [],
+      "ignored_checks": [
+        {
+          "description": "Track endpoint not centered on via",
+          "key": "track_not_centered_on_via"
+        },
+        {
+          "description": "Tuning profile track geometries",
+          "key": "tuning_profile_track_geometries"
+        }
+      ],
+      "included_severities": [
+        "error",
+        "exclusion",
+        "warning"
+      ],
+      "opens": 0,
+      "schematic_parity": [],
+      "unconnected_items": [],
+      "violations": [],
+      "warnings": 0
+    },
+    "erc": {
+      "error": 0,
+      "exclusion": 0,
+      "warning": 0
+    },
+    "length_mm": {
+      "/COMMON": 35.51639610306789,
+      "/TAP": 24.756396103067893,
+      "/VIN": 8.68
+    },
+    "pads": {
+      "J12.1": "/VIN",
+      "J12.2": "/COMMON",
+      "J18.1": "/TAP",
+      "J18.2": "/COMMON",
+      "R41.1": "/VIN",
+      "R41.2": "/TAP",
+      "R8.1": "/VIN",
+      "R8.2": "/COMMON",
+      "R90.1": "/TAP",
+      "R90.2": "/COMMON"
+    },
+    "seconds": 5.55
+  },
+  "modules": {
+    "eeschema": "8121a5e3b4701b14345a1a282c76a14c65550907174d3ddf72a8bd0b6f04e4fa",
+    "pcbnew": "5f009f53986a2e127d159daae42971cbf7c28642205add15629a91821fc99896"
+  },
+  "revision": {
+    "boundary": "Only tightening R8 crosses below the limit at 3.21 V. Comparison only in this linked project. No edit performed. Only ideal DC and independent resistance intervals with a high impedance monitor. Component availability, ratings, thermal effects and loaded operation unverified.",
+    "nominal_mW": 10.3041,
+    "peak_mW": [
+      "11449/1100",
+      "11449/1110"
+    ],
+    "reply": "3.21 V DC from J12.1 to J12.2 Now \u00b7 R8 up to 10.409 mW. Goal \u00b7 below 10.4 mW each. Try 0.1% on just one \u00b7 R8. Comparison only. Check part ratings and availability separately. Ideal parts only. Other ports open. See findings for assumptions. 0 errors \u00b7 0 warnings \u00b7 0 exclusions \u00b7 4 ERC checks disabled in project Comparison only. Review the linked PCB before changing a marking.",
+    "result": "bc564b333dada0e471d872ff6861e5e082e664d78af2aef2421a89a87e46c940",
+    "text": "DC power from J12.1 to J12.2 limit 10.4 milliwatts each try one resistor at 0.1% at 3.21 V",
+    "wait_seconds": 3.984
+  },
+  "routing": [
+    "Routing preview \u00b7 all gaps closed",
+    "Open connections \u00b7 7 \u2192 0 Front \u00b7 16 new segments on 3 nets No PCB or saved schematic warnings. Disabled checks \u00b7 2 PCB, 4 ERC"
+  ],
+  "scope": "ParallelMonitor, an owned two-branch exercise using the approved native choice handoff project. Existing installation reused. Automated desktop interaction and ordinary installed controls, no hosted requests or charges.",
+  "source": "62e8525e8fb4de9ba6cdade5e5ee2bed192e535c",
+  "vias": 0,
+  "wait_seconds": {
+    "layout": 8.572,
+    "routing": 8.108,
+    "save": 3.622
+  }
+}

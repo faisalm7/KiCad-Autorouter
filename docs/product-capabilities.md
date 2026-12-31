@@ -1,5 +1,7 @@
 # Copperpath from design brief to delivery
 
+[First PCB from a tolerance decision](evidence/native-paired-monitor-001.json) · Native placement, routing, history and independent readback completed. The reviewed maximum is an ideal steady-state bound. Applying a second revision to the linked layout is still gated.
+
 **Choose after comparing** · With a power limit and trial tolerance, click the body of a suggested resistor and choose **Check selected part**. The editor checks the original pins, voltage and limits on the open drawing. Choose **Preview value** to review the exact change. **Edit request** recovers the full question after stopping. [Installed parallel-load exercise](../evidence/native-choice-handoff-001.json).
 
 **Try a tighter tolerance before layout** · Select a marked resistor body, check a DC power limit and ask “Try one resistor at 0.1%”. If the selected part works, choose **Preview value**. Confirm the new marking and limit before **Apply value**. **Save project copy** keeps the original settings. **Continue to PCB** carries the saved revision and the earlier conversation. [Installed walkthrough](../evidence/native-tolerance-edit-001.json).
