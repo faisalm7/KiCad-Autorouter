@@ -5942,6 +5942,71 @@ def _return_approaches(tree, codes, net, ends, check_id):
 ANALOG_RETURNS = {'VDDA':'VSSA', 'AVDD':'AVSS', 'AVCC':'AGND'}
 
 
+def _via_supply_chain(tree, codes, net, start, end, check_id):
+    """Measure one explicit front-to-front walk. No pad jumps, fill or inferred via height."""
+    from . import component_review as measure, footprint_placement as placement
+    try:
+        tracks, vias, arcs, layers, lines = _track_geometry(tree, net, codes)
+        if (layers != {'F.Cu','B.Cu'} or arcs or not 2 <= len(vias) <= 64
+                or not 3 <= len(lines) <= 256 or _copper_zones(tree,codes)[net]
+                or _repeated_length(lines,measure)):
+            return None
+        for item in chain(tracks,vias):
+            check_id(item)
+        for track in tracks:
+            placement._copper(track,codes)
+        holes = {_measured_via(v)[0]:v for v in vias}
+        # A coincident drill from another net is not a reliable transition.
+        bores = Counter(_xy(sexpr.one(v,'at')) for v in sexpr.children(tree,'via'))
+        if len(holes)!=len(vias) or bores[start] or bores[end] or any(bores[p]!=1 for p in holes):
+            return None
+        # Keep layers distinct. Include mid-stroke via centres in the
+        # ambiguity check, but never use them for a measured transition.
+        points = [(face,p) for p in holes for face in layers]
+        edges = _trace_graph(lines,net=net,terminals=points,centers=set())
+        for point in holes:
+            a,b = ('F.Cu',point),('B.Cu',point)
+            if (net,a) in edges and (net,b) in edges:
+                edges[net,a].append((b,0))
+                edges[net,b].append((a,0))
+        origin, goal = ('F.Cu',start), ('F.Cu',end)
+        parents = {origin:None}
+        pending = [origin]
+        while pending:
+            u = pending.pop()
+            for v,_ in edges[net,u]:
+                if v == parents[u]:
+                    continue
+                if v in parents:
+                    return None  # Loop or ambiguous alternative.
+                parents[v] = u
+                pending.append(v)
+        if goal not in parents:
+            return None
+        widths, used = Counter(), []
+        # Read back each complete source stroke. Refuse an inferred split,
+        # an overlap or a crossing in the interior of the measured route.
+        while goal != origin:
+            side,b = goal
+            goal = parents[goal]
+            face,a = goal
+            if side!=face:
+                if a!=b:
+                    return None
+                used.append(holes[a])
+                continue
+            width, = [w for layer,c,d,w in lines if layer==side and {a,b}=={c,d}]
+            if any(layer==side and not {a,b}.intersection((c,d)) and intersects(a,b,c,d)
+                   for layer,c,d,_ in lines):
+                return None
+            widths[width] += measure.length_pm(a,b)
+        if not used or len(used)%2 or not _via_faces(lines,used) or len(widths)>8:
+            return None
+        return sum(widths.values()),len(used),widths
+    except (ValueError, LookupError, TypeError, AttributeError, ArithmeticError):
+        return None  # Keep the separate centre-distance check.
+
+
 def _supply_pair(tree, pads, codes, selected_id, net, *, explain=False, assignment=None,
                  schematic=None, pairing=None):
     """Locate a local two-pad capacitor candidate from the actual board, even without a sheet."""
@@ -6106,8 +6171,16 @@ def _supply_pair(tree, pads, codes, selected_id, net, *, explain=False, assignme
     edges = measure._front_edges(segments, codes=codes)
     chain = measure._chain(edges, net, a,c)
     feed = 'front track chain unverified'
+    span = None
     if chain:
         feed = f'{_span_mm(chain[0])} along {chain[1]} front segment' + ('s' if chain[1] != 1 else '')
+    elif sexpr.children(tree,'via') and (span := _via_supply_chain(tree,codes,net,a,c,check_id)):
+        length,turns,widths = span
+        feed = f'{_span_mm(length)} along drawn tracks · {turns} via transitions'
+        notice.append('Supply tracks · ' + ' · '.join(
+            f'{_mm(width)} mm wide for {_span_mm(pm)}' for width,pm in sorted(widths.items())))
+        notice.append('Drawn centres only. Excludes vertical travel, fills and pad connections. '
+                      'Use KiCad DRC to check continuity. Return path and electrical performance unverified.')
     elif (len(pads)==2 and edges and not any(_net_assignment(item,codes)[0] == net
             for kind in ('arc','via') for item in sexpr.children(tree,kind))):
         leg, = [p for _,p,_ in pads if p is not supply]
@@ -6145,7 +6218,7 @@ def _supply_pair(tree, pads, codes, selected_id, net, *, explain=False, assignme
     if types == {'power_out'}:
         rows.append(f'{ret} is marked power output. Check the device pin table.')
     if pairing is not None:
-        pairing.append((ret.split('.')[1], other, *start.split('.'), end.split('.')[1], spacing, return_spacing))
+        pairing.append((ret.split('.')[1], other, *start.split('.'), end.split('.')[1], spacing, return_spacing, span))
     return rows + notice
 
 

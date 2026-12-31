@@ -787,6 +787,42 @@ class NativeRoutePolicy(unittest.TestCase):
             return '\n'.join(route.local_net_pad_findings(tree,subject,selected_id=uid(selected)))
         result = inspect()
         self.assertIn('IC14.1 VCC to C20.1 (100nF)',result)
+        def transfer(n, point):
+            return (f'(via(at {point} 0)(size 0.6)(drill 0.3)(layers "F.Cu" "B.Cu")'
+                    f'(net "/signal")(uuid "{uid(n)}"))')
+        front = line(51,(0,0),(1,0)) + line(52,(3,0),(4,0))
+        back = line(53,(1,0),(2,1),width='0.45') + line(54,(2,1),(3,0),width='0.45')
+        back = back.replace('"F.Cu"','"B.Cu"')
+        spur = line(55,(3,0),(3,-7))
+        strokes = front + back + transfer(56,1) + transfer(57,3) + spur
+        def compare_feed(copper):
+            return inspect(header + ic + cap + copper + fill + ')')
+        measured = compare_feed(strokes)
+        self.assertIn('4.828 mm along drawn tracks', measured)
+        self.assertIn('2 via transitions', measured)
+        self.assertIn('0.3 mm wide for 2.000 mm', measured)
+        self.assertIn('0.45 mm wide for 2.828 mm', measured)
+        self.assertIn('vertical travel', measured)
+        self.assertIn('4.000 mm between centres', measured)
+        front_also = compare_feed(strokes + line(98,(1,0),(3,0)))
+        self.assertIn('4.000 mm along 3 front segments',front_also)
+        self.assertNotIn('via transitions',front_also)
+        for bad in (strokes.replace(transfer(56,1),''),
+                    strokes.replace('(at 1 0)','(at 1.0001 0)'),
+                    strokes.replace(uid(54),uid(55)), strokes + transfer(99,3),
+                    strokes + transfer(99,3).replace('/signal','R'),
+                    strokes.replace('(size 0.6)','(size 0.2)',1),
+                    strokes.replace('(layers "F.Cu" "B.Cu")','(layers "F.Cu" "In1.Cu")',1),
+                    strokes.replace('(start 0 0)','(start 0.1 0)'),
+                    strokes.replace('(start 0 0)','(start 0 0)(layers_other "B.Cu")'),
+                    strokes + line(96,(1.5,0),(1.5,1)).replace('F.Cu','B.Cu'),
+                    strokes + line(56,(1,0),(1,2)), strokes + line(98,(1,0),(3,0)).replace('F.Cu','B.Cu'),
+                    strokes + line(99,(1,0),(1.5,0.5)).replace('F.Cu','B.Cu'),
+                    strokes + fill.replace('(net "R")','(net "/signal")')):
+            with self.subTest(case=bad):
+                held = compare_feed(bad)
+                self.assertNotIn('via transitions', held)
+                self.assertIn('4.000 mm between centres', held)
         for component in (ic,cap):
             held = raw.replace(component,component[:-1]+'(property "JLC_DNF" "review"))')
             self.assertNotIn('IC14.1 VCC to C20.1',inspect(held))

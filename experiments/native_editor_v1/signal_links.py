@@ -954,7 +954,7 @@ def _selected_bypass(index, parts, pins, trees, tree, baseline, ref, number, net
         details = route._supply_pair(tree,pads,codes,target,net,explain=True,pairing=pair)
         if not pair:
             return '', details
-        (ret,other,cap,leg,peer,supply_pm,return_pm), = pair
+        (ret,other,cap,leg,peer,supply_pm,return_pm,span), = pair
         if (pins[ref][ret][0]!=other or {leg,peer}!={'1','2'} or set(pins[cap])!={'1','2'}
                 or pins[cap][leg][0]!=net or pins[cap][peer][0]!=other):
             raise ValueError
@@ -1008,9 +1008,11 @@ def _selected_bypass(index, parts, pins, trees, tree, baseline, ref, number, net
             scope += ' This pad is grouped. Inspect its location manually.'
         elif locations is not None and re.fullmatch(r'C[0-9]{1,6}',cap):
             locations.append(dict(reference=cap,number=leg,uuid=keys[cap][1][leg]))
-        return (f'Current PCB · {cap} pad centres to {ref}.{number} and {ref}.{ret}\n'
-                f'Supply {route._span_mm(supply_pm)} · return {route._span_mm(return_pm)}. Distances only.',
-                [scope, 'Current PCB geometry only. Other parts and connections unchecked.', *details])
+        summary = (f'Current PCB · {cap} pad centres to {ref}.{number} and {ref}.{ret}\n'
+                   f'Supply {route._span_mm(supply_pm)} · return {route._span_mm(return_pm)}. Distances only.')
+        if span:
+            summary += f'\nSupply tracks {route._span_mm(span[0])} · {span[1]} via transitions. Vertical travel excluded.'
+        return summary, [scope, 'Current PCB geometry only. Other parts and connections unchecked.', *details]
     except (ValueError, LookupError, TypeError, AttributeError, ArithmeticError, RecursionError):
         return ('', ['Bypass pairing unverified. Check the supply, return, values and pad links in both editors.'])
 
