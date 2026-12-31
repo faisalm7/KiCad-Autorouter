@@ -168,12 +168,36 @@ inline std::string NoticeIdentity( const FILES& files )
     return hashes.dump();
 }
 
-inline void CheckSheetProfile( const std::string& profile, const std::string& saved,
+inline json CheckSheetProfile( const std::string& profile, const std::string& saved,
                                const fs::path& sheet, const std::string& id, const std::string& nilId )
 {
     const std::string stem = sheet.stem().string(), project = stem + ".kicad_pro";
     auto expected = json::parse( profile );
-    auto actual = json::parse( saved );
+    // A normalized last-key-wins object cannot authenticate ambiguous settings.
+    const char* ambiguous = "The project settings are ambiguous. Check the saved project in KiCad.";
+    Require( saved.find( '\0' ) == saved.npos, ambiguous );
+    std::vector<std::set<std::string>> keys;
+    auto actual = json::parse( saved, [&]( int depth, json::parse_event_t event, json& item ){
+        Require( depth <= 64, ambiguous );
+        if( event == json::parse_event_t::object_start )
+            keys.emplace_back();
+        else if( event == json::parse_event_t::key )
+            Require( !keys.empty() && keys.back().insert( item.get<std::string>() ).second, ambiguous );
+        else if( event == json::parse_event_t::object_end )
+            keys.pop_back();
+        return true;
+    } );
+    // KiCad 10.0.8 also serializes its implicit defaults on native save.
+    // Pin all 47 severities, the integer pin map, empty exclusions and schema.
+    // Only the comparison copy changes. Publication uses the original bytes.
+    if( actual.contains( "erc" ) && !expected.contains( "erc" ) )
+    {
+        Require( Sha256Hex( actual.at( "erc" ).dump() )
+                     == "0f8de19faa92c07210facc99d1a67570dca7b4f75e6dda0a48d3127e1cecee7a",
+                 "This project uses different electrical rules. Keep those settings and review the change in KiCad. "
+                 "Copperpath can export only the verified KiCad 10.0.8 default ERC profile." );
+        expected["erc"] = actual.at( "erc" );
+    }
     expected["meta"]["filename"] = project;
     const auto& sheets = actual.at( "schematic" ).at( "top_level_sheets" );
     Require( sheets.is_array() && sheets.size() == 1 && sheets.at(0).at("filename") == sheet.filename().string()
@@ -199,6 +223,7 @@ inline void CheckSheetProfile( const std::string& profile, const std::string& sa
     for( const auto& [section, content] : actual.items() )
         Require( expected.contains( section ) && expected.at( section ) == content,
                  "Checked schematic export supports the stock flat-project settings profile. This project has additional settings or a dependency that has not been verified." );
+    return actual;
 }
 
 inline void CheckLayoutModels( const fs::path& stock, const PASSIVE_CHANGE& change )
@@ -220,6 +245,20 @@ inline void CheckLayoutModels( const fs::path& stock, const PASSIVE_CHANGE& chan
 }
 
 #ifndef COPPERPATH_SCHEMATIC_COPY_FILES_ONLY
+inline json CheckedExportSettings( const SCHEMATIC_TRANSACTION_DETAIL::ROOT& root,
+                                   const fs::path& sheet, const std::string& saved )
+{
+    wxString block;
+    Require( wxGetEnv( wxS("COPPERPATH_NATIVE_INDICATOR_BLOCK"), &block ), "The installed design resources are unavailable." );
+    const fs::path blockPath( block.ToStdString(wxConvUTF8) );
+    const auto example = blockPath.parent_path().parent_path().parent_path().parent_path() / "owned-placement-routing" / "source";
+    FD directory( open( example.c_str(), O_DIRECTORY | O_RDONLY | O_NOFOLLOW | O_CLOEXEC ) );
+    auto profile = PROJECT_COPY::Read( directory.fd, "owned-placement-ordinary.kicad_pro" );
+    Require( Sha256Hex( profile ) == "12b6713ee09ebd4345efa3fc2841c4879af6c3085b1a7c0cd3153aefdb0e9989",
+             "The installed project settings profile could not be verified." );
+    return CheckSheetProfile( profile, saved, sheet, root.sheet->m_Uuid.AsStdString(), niluuid.AsStdString() );
+}
+
 inline void CheckDependencies( const SCHEMATIC_TRANSACTION_DETAIL::ROOT& root,
                                const fs::path& sheet, const FILES& files,
                                const PASSIVE_CHANGE* value = nullptr )
@@ -253,16 +292,7 @@ inline void CheckDependencies( const SCHEMATIC_TRANSACTION_DETAIL::ROOT& root,
         // including file paths, against the installed dependency-free profile.
         // Absent top-level sections use KiCad defaults. Existing sections
         // keep their exact bytes. The design filename/root are project-specific.
-        wxString block;
-        Require( wxGetEnv( wxS("COPPERPATH_NATIVE_INDICATOR_BLOCK"), &block ), "The installed design resources are unavailable." );
-        const fs::path blockPath( block.ToStdString(wxConvUTF8) );
-        const auto example = blockPath.parent_path().parent_path().parent_path().parent_path() / "owned-placement-routing" / "source";
-        FD directory( open( example.c_str(), O_DIRECTORY | O_RDONLY | O_NOFOLLOW | O_CLOEXEC ) );
-        auto profile = PROJECT_COPY::Read( directory.fd, "owned-placement-ordinary.kicad_pro" );
-        Require( Sha256Hex( profile ) == "12b6713ee09ebd4345efa3fc2841c4879af6c3085b1a7c0cd3153aefdb0e9989",
-                 "The installed project settings profile could not be verified." );
-        CheckSheetProfile( profile, files.at( project ), sheet, root.sheet->m_Uuid.AsStdString(),
-                           niluuid.AsStdString() );
+        CheckedExportSettings( root, sheet, files.at( project ) );
     }
 
     // Source/candidate checks already prove every embedded symbol is used

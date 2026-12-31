@@ -421,6 +421,54 @@ class CompleteProjectCopy(unittest.TestCase):
         check(project, False)
         check(dict(json.loads(raw), dependencies=['other']), False)
 
+    def test_explicit_default_erc_preserved_and_nondefault_or_ambiguous_rules_refused(self):
+        if not self.has_schematic_headers:
+            self.skipTest('Requires the pinned KiCad 10.0.8 source.')
+        from experiments.native_editor_v1.installed_entry import blank_project
+        stock = ROOT / 'examples/owned-placement-routing/source/owned-placement-ordinary.kicad_pro'
+        qa = ROOT / '.tools/kicad-copperpath-10.0.8/qa/data/pcbnew/npth_mask_bridge_test.kicad_pro'
+        original = self.root / 'Explicit ERC'
+        original.mkdir()
+        sheet = original / 'Amplifier.kicad_sch'
+        settings = sheet.with_suffix('.kicad_pro')
+        blank = blank_project(sheet, stock.read_bytes())
+        sheet.write_bytes(blank[sheet.name])
+        project = json.loads(blank[settings.name])
+        project['erc'] = json.loads(qa.read_bytes())['erc']
+        ident = project['sheets'][0][0]
+        raw = json.dumps(project, indent=3).encode() + b'\n'
+        settings.write_bytes(raw)
+
+        def check(data, allowed=False):
+            reply = subprocess.run([self.exe, 'profile', stock, sheet, ident], input=data,
+                                   capture_output=True, timeout=5)
+            self.assertEqual(reply.returncode, 0 if allowed else 1, reply.stderr)
+
+        check(raw, True)
+        pins = {p.name: sha256(p.read_bytes()).hexdigest() for p in (sheet, settings)}
+        result = subprocess.run([self.exe, 'sheet', sheet, self.parent, self.manual],
+                                input=json.dumps(pins).encode(), capture_output=True, timeout=10)
+        self.assertEqual(result.returncode, 0, result.stderr)
+        self.assertEqual((self.parent / sheet.stem / settings.name).read_bytes(), raw)
+        self.assertEqual(settings.read_bytes(), raw)
+        for path, value in [
+            (('pin_map', 0, 0), 2), (('pin_map', 0, 0), 0.0),
+            (('rule_severities', 'pin_not_connected'), 'ignore'),
+            (('rule_severities', 'extra_rule'), 'error'),
+            (('meta', 'version'), 1), (('erc_exclusions',), ['hidden']),
+        ]:
+            with self.subTest(path=path, value=value):
+                changed = json.loads(raw)
+                section = changed['erc']
+                for key in path[:-1]:
+                    section = section[key]
+                section[path[-1]] = value
+                check(json.dumps(changed).encode())
+        check(raw.replace(b'"erc":', b'"erc": {}, "erc":', 1))
+        check(raw.replace(b'"pin_not_connected":', b'"pin_not_connected": "ignore", "pin_not_connected":', 1))
+        check(raw + b'\0{}')
+        check(raw.replace(b'"erc":', b'"erc": ' + b'[' * 66 + b']' * 66 + b', "x":', 1))
+
     def test_schematic_copy_keeps_exact_companions_and_refuses_changed_dependencies(self):
         if not self.has_schematic_headers:
             self.skipTest('Requires the JSON headers from the pinned KiCad source.')

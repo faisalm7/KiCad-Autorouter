@@ -60,7 +60,7 @@ inline ROOT Root( SCH_EDIT_FRAME& frame, bool checkDisk = true )
 }
 
 inline json Saved( const ROOT& root, SCH_EDIT_FRAME& frame, bool* inspectionOnly = nullptr,
-                   bool* electricalCompanion = nullptr, bool changingValue = false )
+                   bool* electricalCompanion = nullptr, bool changingValue = false, bool tightening = false )
 {
     namespace fs = std::filesystem;
     const fs::path file( root.document.ToStdString( wxConvUTF8 ) );
@@ -131,7 +131,17 @@ inline json Saved( const ROOT& root, SCH_EDIT_FRAME& frame, bool* inspectionOnly
         }
         observed[name] = Sha256Hex( *bytes );
         if( name == stem+".kicad_pro" )
-            project = json::parse( *bytes );
+        {
+            if( tightening )
+            {
+                // A tolerance preview promises a separate project. Check its
+                // export policy before starting the worker, then again at save.
+                try { project = SCHEMATIC_PROJECT_COPY::CheckedExportSettings( root, file, *bytes ); }
+                catch( const std::runtime_error& e ) { throw CAPTURE_REFUSAL( e.what() ); }
+            }
+            else
+                project = json::parse( *bytes );
+        }
     }
     Require( !lstat( directory.c_str(), &final ) && SameFile( original, final )
              && saved == observed && observed.contains( file.filename().string() ) && project.is_object(),
@@ -665,6 +675,7 @@ inline std::optional<PCB_CAPTURE> CaptureSchematicIndicator( SCH_EDIT_FRAME& fra
         auto* tool = frame.GetToolManager()->GetTool<SCH_SELECTION_TOOL>();
         const auto resistor = inspecting && !electrical && tool ? SelectedPassive( *tool, capacitor ) : wxString();
         Require( !( nominal || passiveRead ) || !resistor.empty(), capacitor ? "Select one Device:C capacitor body on the current sheet." : "Select one resistor body on the current sheet." );
+        bool tightening = false;
         if( nominal && !capacitor && request.ends_with( '%' ) )
         {
             const auto from = request.find( " from " ), to = request.find( " to " );
@@ -673,7 +684,10 @@ inline std::optional<PCB_CAPTURE> CaptureSchematicIndicator( SCH_EDIT_FRAME& fra
                 const auto old = request.substr( from+6, to-from-6 ), next = request.substr( to+4 );
                 const auto split = next.find( ' ' );
                 if( split != next.npos && TightenedMarking( old, next.substr( split+1 ) ) == next )
+                {
+                    tightening = true;
                     CheckToleranceSpace( root, dynamic_cast<const SCH_SYMBOL*>( tool->GetSelection().Front() ), next );
+                }
             }
         }
         if( ( nominal || passiveRead ) && wxGetEnv( wxS( "COPPERPATH_NATIVE_PAD_PARENT" ), nullptr ) )
@@ -683,7 +697,7 @@ inline std::optional<PCB_CAPTURE> CaptureSchematicIndicator( SCH_EDIT_FRAME& fra
         bool inspectionOnly = electrical;
         bool largeCompanion = false;
         auto saved = Saved( root, frame, passiveRead || electrical ? &inspectionOnly : nullptr,
-                            electrical ? &largeCompanion : nullptr, nominal );
+                            electrical ? &largeCompanion : nullptr, nominal, tightening );
         std::optional<std::string> live;
         if( !inspectionOnly )
         {
