@@ -1,5 +1,7 @@
 # Current state
 
+[Native delivery](evidence/native-reviewed-delivery-001.json) · The ordinary editors revised C1 on a separate copy, preserved 43 tracks and verified both native histories. Independent readback matched all 19 reviewed files. Two PCB and four ERC checks were disabled. Part selection, close bends and assembly still need review. The tighter case refused output in the new source worker.
+
 [Check this revision](evidence/native-early-recovery-001.json) · In local replay the same question retained the fitted network at both limits. Only the tighter limit triggered a replacement search. The advisory result matched the output check without conferring permission to change parts or save files. The open editor still uses the earlier workers.
 
 [Revision recovery](evidence/native-revision-recovery-001.json) · Development source only. A tighter sample limit exposed a repeatable failure at 57 nF. Bounded local search found a 60 nF target against both models and the written operating brief. The original output remains blocked. Independent sample checks used a closed-form transfer function and complex elimination on the retained copper network.

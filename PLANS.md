@@ -2,9 +2,9 @@
 
 **Verified** · [Installed reader overlay](evidence/native-reader-delivery-001.json) showed and cleared both measured paths without another job. No edit authority on this board.
 
-**Now** · The normal editors compared the alternatives, revised the schematic, verified Undo and Redo, saved separately and located the matching PCB pad. Resume from the checked 54n → 57n PCB preview. Verify PCB history, save a separate matching project, reopen it and review fabrication outputs with the carried requirements. Require separate saves, native history, independent readback, explicit missing inputs and no package after a missed limit. Keep worker evidence distinct from a delivered editor task.
+**Delivered** · [Reviewed revision](evidence/native-reviewed-delivery-001.json) through both installed editors, native history, separate save, fresh checks and independent readback of 19 files. The tighter case refused delivery in a separate native source worker. No hardware sign-off.
 
-**Then** · Verify the [early recovery decision](evidence/native-early-recovery-001.json) and output refusal together under the tighter criterion. The earlier worker launch stopped at admission. Reuse the editor binaries and change only the two reviewed workers after the open work is safe. Preserve controls on explicit part lists. Check recovery after an interrupted handoff, including what survives reopening independently. A lost requirement must never look like a pass. Continue through unfamiliar work after checkpoints.
+**Now** · Install the two changed workers and verify the [early recovery decision](evidence/native-early-recovery-001.json) using the carried inputs. Reuse the editor binaries. Keep closed part lists binding. Then address interrupted handoff and reopening independently. A lost requirement must never look like a pass. Continue through unfamiliar work after checkpoints.
 
 **Storage** · New local engine copies may share unchanged blocks. Budget for independent copies, preserve historical installs and retain the single verification workspace rule. Keep recovery dependencies and private audit details local.
 
