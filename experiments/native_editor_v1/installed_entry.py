@@ -1210,17 +1210,19 @@ def _large_net_reader(board):
                for suffix in ('.kicad_pcb', '.kicad_sch') if os.path.lexists(board.with_suffix(suffix)))
 
 
-def _stage_copper_snapshot(original, document, files):
+def _stage_copper_snapshot(original, document, files, *, layout_only=False):
     """Freeze an explicitly requested, local measurement copy. Never use for handoff or edits."""
     if document.parent.name != 'inspection' or document.name != original.name:
         raise ValueError('Choose the saved PCB again for a fresh snapshot.')
-    if worker.design_bytes(original, net_reading=True) != files:
+    def source():
+        return worker.layout_bytes(original) if layout_only else worker.design_bytes(original, net_reading=True)
+    if source() != files:
         raise ValueError('The original changed while opening. Choose the saved design again.')
     document.parent.mkdir(mode=0o700)
     for name, data in files.items():
         fresh(document.parent/name, data)
-    if (worker.source_files(document, net_reading=True) != files
-            or worker.design_bytes(original, net_reading=True) != files):
+    copy = worker.layout_bytes(document, detached=True) if layout_only else worker.source_files(document, net_reading=True)
+    if copy != files or source() != files:
         raise ValueError('The board changed before inspection. Open a new snapshot.')
 
 
@@ -1234,6 +1236,15 @@ def start(selection=None, *, snapshot=False, blank=False, controlled_replies=Non
             or blank or _pad_sheet or _saved_pcb or trial_readback or controlled_replies is not None or continued or origin):
         raise ValueError('A value draft needs the original closed project and a fresh sheet.')
     gate_view = _pad_sheet is not None and 'unit' in _pad_sheet.focus
+    # Decide before admission, never by retrying a failed project check with
+    # fewer inputs. Only a directly chosen layout without either modern member
+    # can enter this separate, local observation mode.
+    layout_only = (role == 'pcbnew' and picked == original and not snapshot and not blank
+                   and expected_source is None and continued is None and origin is None
+                   and _saved_pcb is None and _pad_sheet is None and _reviewed_gain is None
+                   and controlled_replies is None and not trial_readback
+                   and not any(os.path.lexists(original.with_suffix(s)) for s in ('.kicad_pro','.kicad_sch')))
+    snapshot = snapshot or layout_only
     net_reader = (role == 'pcbnew' and not blank and expected_source is None and continued is None
                   and origin is None and _saved_pcb is None and _pad_sheet is None
                   and controlled_replies is None and not trial_readback and (snapshot or _large_net_reader(original)))
@@ -1245,6 +1256,8 @@ def start(selection=None, *, snapshot=False, blank=False, controlled_replies=Non
                     and os.path.lexists(original.with_suffix('.kicad_pcb'))
                     and original.with_suffix('.kicad_pcb').lstat().st_size > worker.MAX_INPUT)
     def read_original():
+        if layout_only:
+            return worker.layout_bytes(original)
         if sheet_reader:
             return worker.schematic_files(original,sheet_reading_only=True)
         if snapshot:
@@ -1307,7 +1320,7 @@ def start(selection=None, *, snapshot=False, blank=False, controlled_replies=Non
 
     with resources.review_lane(session,state/'engineering.lock',lambda:resources.measure(state)):
         if snapshot:
-            _stage_copper_snapshot(original, document, source)
+            _stage_copper_snapshot(original, document, source, layout_only=layout_only)
         elif role=='eeschema':
             document.parent.mkdir(mode=0o700)
             if gate_view:
@@ -1369,7 +1382,9 @@ def start(selection=None, *, snapshot=False, blank=False, controlled_replies=Non
             record['sheet_reading_only'] = True
         if net_reader:
             record['net_reading_only'] = True
-        if snapshot:
+        if layout_only:
+            record['layout_only'] = True
+        elif snapshot:
             from experiments.native_editor_v1 import signal_links
             cli = CONTENTS/'Resources/Validation/KiCad.app/Contents/MacOS/kicad-cli'
             record['signal_snapshot'] = signal_links.freeze(session, original, source, cli, child_pins)
@@ -1413,7 +1428,10 @@ def start(selection=None, *, snapshot=False, blank=False, controlled_replies=Non
                COPPERPATH_NATIVE_CHECKER=str(Path(channel.__file__)),COPPERPATH_NATIVE_SESSION=str(session))
     if net_reader:
         env['COPPERPATH_NATIVE_NET_READER'] = '1'
-        if snapshot:
+        if layout_only:
+            env.pop('COPPERPATH_NATIVE_PROOF_WRITES', None)
+            env['COPPERPATH_NATIVE_LAYOUT_ONLY'] = '1'
+        elif snapshot:
             env['COPPERPATH_NATIVE_COPPER_SNAPSHOT'] = '1'
     elif sheet_reader:
         env.pop('COPPERPATH_NATIVE_ASSISTANT_PROFILE',None)
@@ -1526,9 +1544,12 @@ def start(selection=None, *, snapshot=False, blank=False, controlled_replies=Non
             if sheet_reader and (read_original() != source or worker.schematic_files(document, sheet_reading_only=True) != source
                                  or any(os.path.lexists(original.with_name('~'+name+'.lck')) for name in source)):
                 raise ValueError('The sheet or paired PCB changed while opening. Choose the current drawing again.')
-            if snapshot and (read_original()!=source or worker.source_files(document,net_reading=True)!=source
-                             or not sheets_unchanged()):
-                raise ValueError('This snapshot is no longer current. Choose the project again.')
+            if snapshot:
+                copy = (worker.layout_bytes(document, detached=True) if layout_only
+                        else worker.source_files(document, net_reading=True))
+                if (read_original()!=source or copy!=source or not sheets_unchanged()
+                        or any(os.path.lexists(original.with_name('~'+name+'.lck')) for name in source)):
+                    raise ValueError('This snapshot is no longer current. Choose the project again.')
             proc=subprocess.Popen(command,cwd=document.parent,env=env,stdin=subprocess.DEVNULL,
                                   stdout=subprocess.DEVNULL,stderr=log)
             opening=dict(editor=role,document=str(document),pid=proc.pid,

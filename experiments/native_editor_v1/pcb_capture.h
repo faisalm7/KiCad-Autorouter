@@ -643,6 +643,21 @@ inline nlohmann::json PcbProjectDigests( const wxString& aDocument, bool allowPr
     };
     const bool tablePresent = present( folder / "fp-lib-table" ) || present( folder / "sym-lib-table" );
     const bool haveRecord = haveSession && present( sessionPath / "project-footprints.json" );
+    const bool layoutOnly = wxGetEnv( wxS( "COPPERPATH_NATIVE_LAYOUT_ONLY" ), nullptr );
+    if( layoutOnly )
+    {
+        // Never substitute a single layout for the project hashes of an edit.
+        if( !netReading || !haveSession || folder != sessionPath / "inspection" || tablePresent || haveRecord || havePin
+            || !wxGetEnv( wxS( "COPPERPATH_NATIVE_NET_READER" ), nullptr )
+            || wxGetEnv( wxS( "COPPERPATH_NATIVE_COPPER_SNAPSHOT" ), nullptr ) )
+            throw CAPTURE_REFUSAL( "Open the complete saved project for this operation." );
+        for( const char* ext : { "kicad_sch", "kicad_pro", "kicad_dru", "kicad_prl", "brd", "sch", "pro" } )
+        {
+            file.SetExt( wxString::FromUTF8( ext ) );
+            if( present( file.GetFullPath().ToStdString( wxConvUTF8 ) ) )
+                throw CAPTURE_REFUSAL( "The isolated PCB folder changed. Open the saved board again." );
+        }
+    }
     if( havePin || haveRecord || tablePresent )
     {
         if( !allowProjectLibraries )
@@ -655,6 +670,8 @@ inline nlohmann::json PcbProjectDigests( const wxString& aDocument, bool allowPr
     }
     for( const auto* ext : { "kicad_pcb", "kicad_pro", "kicad_sch", "kicad_dru", "kicad_prl" } )
     {
+        if( layoutOnly && std::string_view( ext ) != "kicad_pcb" )
+            continue;
         file.SetExt( wxString::FromUTF8( ext ) );
         const auto path = std::filesystem::path( file.GetFullPath().ToStdString( wxConvUTF8 ) );
         if( !std::filesystem::exists( std::filesystem::symlink_status( path ) )

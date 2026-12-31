@@ -12,6 +12,41 @@ from experiments.native_editor_v1 import native_examples as examples
 
 
 class NativeExampleEntry(unittest.TestCase):
+    def test_detached_layout_does_not_invent_a_project_or_copy_legacy_sidecars(self):
+        from experiments.native_editor_v1 import installed_entry as entry
+        with tempfile.TemporaryDirectory() as folder:
+            home = Path(folder).resolve()
+            board = home/'driver.kicad_pcb'
+            raw = b'(kicad_pcb (version 20171130))'
+            board.write_bytes(raw)
+            for name in ('driver.pro','driver.sch','fp-lib-table','sym-lib-table'):
+                (home/name).write_bytes(b'outside the layout')
+            files = entry.worker.layout_bytes(board)
+            self.assertEqual(files,{board.name:raw})
+            with self.assertRaises(ValueError):
+                entry.worker.design_bytes(board,net_reading=True)
+            dest = home/'inspection'/board.name
+            entry._stage_copper_snapshot(board,dest,files,layout_only=True)
+            self.assertEqual(list(dest.parent.iterdir()),[dest])
+            self.assertEqual(entry.worker.layout_bytes(dest,detached=True),files)
+            for suffix in ('.kicad_sch','.kicad_pro','.kicad_dru','.kicad_prl','.brd'):
+                alternate=board.with_suffix(suffix)
+                alternate.symlink_to('absent')
+                with self.assertRaises(ValueError):
+                    entry.worker.layout_bytes(board)
+                alternate.unlink()
+            dest.with_suffix('.pro').write_text('unexpected legacy settings')
+            with self.assertRaises(ValueError):
+                entry.worker.layout_bytes(dest,detached=True)
+            link=home/'alias.kicad_pcb'
+            link.symlink_to(board)
+            with self.assertRaises(ValueError):
+                entry.worker.layout_bytes(link)
+            board.write_bytes(raw+b' ')
+            with self.assertRaisesRegex(ValueError,'original changed'):
+                entry._stage_copper_snapshot(board,dest,files,layout_only=True)
+            self.assertEqual(dest.read_bytes(),raw)
+
     def test_copper_snapshot_is_a_separate_choice_and_not_project_admission(self):
         from experiments.native_editor_v1 import installed_entry as entry
         with tempfile.TemporaryDirectory() as folder:

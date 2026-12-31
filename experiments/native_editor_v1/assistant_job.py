@@ -565,6 +565,14 @@ def _run(job, config, document, lane, worker_python, *, stock_cli):
         raise ValueError('Check pad assignments in a fresh local inspection only.')
     length = native_intent.length_target(request['message'])
     dc = native_intent.dc_target(request['message'])
+    layout_only = config.get('layout_only', False)
+    if layout_only:
+        from .pcb_route_worker import ExtraLoad
+        if (layout_only is not True or net_reader is not True or 'signal_snapshot' in config
+                or document.parent != session/'inspection'
+                or request['identity']['operation'] != native_intent.NET_INFO
+                or (request['message'] != 'Inspect the selected net' and not isinstance(dc, ExtraLoad))):
+            raise native_action.SelectionRefusal('PCB file only. Select a pad for Net details or name both paths for an extra DC drop check.')
     trace_limits = native_intent.trace_limits(request['message'])
     check_fit = bool(trace_limits and request['message'].startswith('Check trace fit at '))
     trace_objective = native_intent.requested_trace_review(request['message']) if config['editor']=='pcbnew' else None
@@ -756,6 +764,9 @@ def _run(job, config, document, lane, worker_python, *, stock_cli):
     def saved_inputs():
         if sheet_reader:
             inputs = schematic_files(document,sheet_reading_only=True)
+        elif layout_only:
+            from .installed_worker import layout_bytes
+            inputs = layout_bytes(document, detached=True)
         elif net_reader:
             inputs = source_files(document, net_reading=True)
         else:
@@ -1552,6 +1563,14 @@ def _run(job, config, document, lane, worker_python, *, stock_cli):
                             result['loop_paths'] = loop_paths
                     decision['facts'][:0] = rows
                     decision['summary'] = summary
+                if layout_only:
+                    from .pcb_route_worker import layout_net_findings
+                    detail, rows = layout_net_findings(tree, decision['parameters'])
+                    decision['facts'].extend(rows)
+                    if dc is None:
+                        decision['summary'] += '\n' + detail
+                    return publish(dict(result, provider='local', decision=decision,
+                                        metrics=dict(request_count=0, cost_nano_usd=0, transport='local')))
                 fill_reply = [] if fill else None
                 supply_reply = [] if bypass else None
                 decision['facts'].extend(local_net_pad_findings(

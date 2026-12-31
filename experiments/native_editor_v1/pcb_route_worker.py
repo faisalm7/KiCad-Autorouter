@@ -2051,6 +2051,38 @@ def _zone_on_net(tree, codes, net):
                for zone in sexpr.children(tree,'zone'))
 
 
+def _copper_zones(tree, codes):
+    """Count zone definitions only. Neither outlines nor stored fills prove conduction."""
+    zones = Counter()
+    for parent in (tree, *sexpr.children(tree,'footprint')):
+        for zone in sexpr.children(parent,'zone'):
+            if not sexpr.children(zone,'keepout'):
+                name = _net_assignment(zone,codes)[0]
+                if sexpr.children(zone,'net_name') and pcb._value(zone,'net_name') != name:
+                    raise REFUSE('A zone name conflicts with its assigned net. Check zone properties in KiCad.')
+                if name:
+                    zones[name] += 1
+    return zones
+
+
+def layout_net_findings(tree, reading):
+    """A local inventory of the open layout, independent of sheets and project settings."""
+    codes, _, labels, count, unnamed = _reading_pads(tree,reading)
+    zones = _copper_zones(tree,codes)[reading['net']]
+    detail = (f'{zones} assigned copper zone{"s" if zones != 1 else ""}. '
+              'Check the fill and how it connects to pads before estimating resistance.'
+              if zones else 'No assigned copper zones. Check connections separately in KiCad.')
+    rows = [detail, 'Open PCB copy only. No schematic, project rule, connectivity or fill validation.']
+    if labels:
+        pins = ', '.join(ref+'.'+pin for ref,pin in sorted(labels)[:64])
+        rows.append('Pad labels · '+pins+(' (first 64)' if len(labels)>64 else ''))
+    if count-unnamed > len(labels):
+        rows.append('Some pad numbers occur more than once. Physical pad counts include each occurrence.')
+    if unnamed:
+        rows.append(f'{unnamed} pads without a readable reference and number.')
+    return detail, rows
+
+
 def _trial_sections(tree, net, target):
     """Match one simple selected path by segment identity, never by file order."""
     reading = inspect_net(tree, target, net)
@@ -2890,6 +2922,17 @@ def _path_review(tree, selected, peer, limit_nm, selected_id, dc, *, parallel=Fa
         if peer is not None or limit_nm != 0:
             raise REFUSE('Review a single DC path separately from a length comparison.')
         peers = [_loop_nets(feet,codes,selected,selected_id,dc)] if loop else []
+        if loop:
+            # Check both complete nets before trying a bounded track-only
+            # calculation. A large return plane is not a missing wire.
+            zones = _copper_zones(tree, codes)
+            if zones[selected] or zones[peers[0]]:
+                vias = Counter(_net_assignment(v,codes)[0] for v in sexpr.children(tree,'via'))
+                def describe(role, net):
+                    z,n = zones[net],vias[net]
+                    return f'{role} has {z} zone{"s" if z != 1 else ""} and {n} via{"s" if n != 1 else ""}.'
+                raise REFUSE(describe('Feed',selected)+' '+describe('Return',peers[0])+
+                             ' No drop estimate. Check the filled copper and via connections. Tracks alone may miss parallel paths.')
         if loop and any(not 2 <= len(by_net[k]) <= 16 for k in (selected,*peers)):
             raise REFUSE('Use a feed and return with 2–16 pads each.')
     elif series:
@@ -2955,9 +2998,8 @@ def _path_review(tree, selected, peer, limit_nm, selected_id, dc, *, parallel=Fa
             _check_tree_ids(pads, tracks, vias, identities,
                             'Check terminal, footprint and track identities or variants before estimating drop.')
         if dc is not None:
-            if not budget and _zone_on_net(tree, codes, name):
-                raise REFUSE(f'A zone on {name} may share current. Review the filled copper before estimating drop.'
-                             if loop else 'A zone on this net may share current. Review the filled copper before estimating drop.')
+            if not budget and not loop and _zone_on_net(tree, codes, name):
+                raise REFUSE('A zone on this net may share current. Review the filled copper before estimating drop.')
             if any(sexpr.children(fp,'net_tie_pad_groups') for fp,_,_ in pads):
                 raise REFUSE('This path reaches a net tie. Inspect the tie pad and check connected loads before estimating drop.')
             if loop:

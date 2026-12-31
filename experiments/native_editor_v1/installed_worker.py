@@ -75,6 +75,22 @@ def local_net_request(request):
                      and native_intent.project_snapshot_question(request['message']))))
 
 
+def layout_bytes(board, *, detached=False):
+    """One board, without supplying substitute project rules or a schematic."""
+    provenance.canonical(board)
+    if (board.suffix != '.kicad_pcb' or not board.stem or not board.name.isprintable()
+            or any(os.path.lexists(board.with_suffix(ext))
+                   for ext in ('.kicad_pro', '.kicad_sch', '.kicad_dru', '.kicad_prl', '.brd'))
+            or (detached and (board.parent.name != 'inspection'
+                or any(os.path.lexists(board.parent/name) for name in ('fp-lib-table', 'sym-lib-table',
+                      board.stem+'.pro', board.stem+'.sch'))))):
+        raise native_action.SelectionRefusal('This board has project settings. Choose its complete saved KiCad project instead.')
+    data = provenance.read_bytes(board, NET_READING_BYTES)
+    if not data or not data.lstrip().startswith(b'(kicad_pcb'):
+        raise native_action.SelectionRefusal('Choose a KiCad PCB file to inspect its copper.')
+    return {board.name: data}
+
+
 def design_bytes(board, *, net_reading=False):
     """Board, project, root sheet and local design settings, excluding external library members."""
     provenance.canonical(board)
@@ -244,7 +260,9 @@ def session_for(job, root=ROOT):
         raise native_action.SelectionRefusal('Start a fresh check from the open editor.')
     config = json.loads(provenance.read_bytes(session / 'session.json', 8192),
                         object_pairs_hook=provenance._strict_object)
-    if (type(config) is not dict or set(config)-{'origin_sha256','net_reading_only','signal_snapshot','sheet_reading_only'} != {'schema','editor','document','saved_sha256','session'}
+    if (type(config) is not dict or set(config)-{'origin_sha256','net_reading_only','signal_snapshot','sheet_reading_only','layout_only'} != {'schema','editor','document','saved_sha256','session'}
+            or ('layout_only' in config and (config['layout_only'] is not True
+                or config.get('net_reading_only') is not True or 'signal_snapshot' in config))
             or ('sheet_reading_only' in config and (config['sheet_reading_only'] is not True
                 or config.get('editor')!='eeschema' or 'origin_sha256' in config or 'net_reading_only' in config))
             or ('signal_snapshot' in config and (config.get('net_reading_only') is not True
@@ -256,6 +274,9 @@ def session_for(job, root=ROOT):
             or config['editor'] not in ('pcbnew','eeschema')):
         raise native_action.SelectionRefusal('The active editor session could not be identified.')
     document = provenance.canonical(Path(config['document']))
+    if config.get('layout_only') and (document.parent != session/'inspection'
+            or source_pins(layout_bytes(document, detached=True)) != config['saved_sha256']):
+        raise native_action.SelectionRefusal('This PCB copy changed. Reopen the saved board for a new inspection.')
     cli = provenance.canonical(root.parent / 'Validation/KiCad.app/Contents/MacOS/kicad-cli')
     if provenance.file_digest(cli, 128*1024**2)[0] != pcb_label_validation.CLI_SHA256:
         raise native_action.SelectionRefusal(pcb_label_validation.TOOL_CHANGED)

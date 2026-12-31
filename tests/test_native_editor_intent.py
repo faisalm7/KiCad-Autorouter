@@ -3096,6 +3096,47 @@ class ControlledAssistantJob(unittest.TestCase):
         self.assertNotIn('decision',answer)
         self.assertEqual(self.board,self.document.read_bytes())
 
+    def test_isolated_board_file_shows_copper_but_never_supplies_missing_project_authority(self):
+        from tests.test_native_pcb_route_worker import tapped_board, uid
+        from experiments.native_editor_v1 import pcb_route_worker as route
+        self.operation,self.reference,self.target=native.NET_INFO,'A',uid(1)
+        self.document=self.root/'inspection'/'legacy.kicad_pcb'
+        self.document.parent.mkdir()
+        self.board=(tapped_board()[:-1]+'(zone (net "A") (keepout (tracks not_allowed)))'
+                    f'(zone (net "B")) (zone (net "B")) (via (net "B") (uuid "{uid(56)}")))').encode()
+        self.document.write_bytes(self.board)
+        self.hashes={self.document.name:assistant_job.digest(self.board)}
+        self.config=dict(editor='pcbnew',net_reading_only=True,layout_only=True,saved_sha256=self.hashes)
+        (self.root/'unused-engineering-lane').touch(mode=0o600)
+        question=('Estimate extra DC drop from U1.1 to J2.3 and back from J2.4 to U1.2 '
+                  'at 0.2 A and 0.5 mOhm/sq, limit 3 mV')
+        msg='Inspect the selected net'
+        with patch.object(assistant_job.resources,'measure',return_value={'passed':True}), \
+             patch.object(native,'prepare',side_effect=self.fail),patch.object(assistant_job,'available_slot',side_effect=self.fail):
+            _,result=self.step('inspect',msg)
+            self.assertEqual(result['provider'],'local')
+            self.assertEqual(result['metrics']['request_count'],0)
+            self.assertIn('No assigned copper zones',result['decision']['summary'])
+            self.assertFalse(result['decision']['requires_editor_approval'])
+            self.assertIsNone(result['decision']['command'])
+            conflict=self.board.replace(b'(zone (net "B"))',b'(zone (net "B") (net_name "A"))',1)
+            with self.assertRaisesRegex(ValueError,'zone name conflicts'):
+                self.step('inspect',msg,snapshot=conflict)
+            with self.assertRaisesRegex(ValueError,'Feed has 0 zones and 0 vias. Return has 2 zones and 1 via. No drop estimate'):
+                self.step('inspect',question)
+            for mode,text in [('prepare',msg),('send',msg),('inspect','Which sheet is this pad on?'),
+                              ('inspect','Review fabrication files'),('inspect','Estimate DC drop at 1 A and 1 mOhm/sq')]:
+                with self.assertRaises(ValueError):
+                    self.step(mode,text)
+            real=route.layout_net_findings
+            def interrupt(*args,**kwargs):
+                values=real(*args,**kwargs)
+                self.document.write_bytes(self.board+b' ')
+                return values
+            with patch.object(route,'layout_net_findings',side_effect=interrupt),self.assertRaisesRegex(ValueError,'changed'):
+                self.step('inspect',msg)
+            self.assertFalse((self.jobs/f'{self.job_number:032x}'/'checked-result.json').exists())
+
     def test_project_library_net_session_keeps_pins_and_cannot_send_or_edit(self):
         from tests import test_native_project_footprints as fixture
         from experiments.native_editor_v1 import pcb_route_worker as route

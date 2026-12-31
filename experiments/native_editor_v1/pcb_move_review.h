@@ -1573,6 +1573,7 @@ public:
         wxGetEnv( wxS( "COPPERPATH_NATIVE_OPERATION" ), &operation );
         m_pcbLabel = operation == wxS( "pcb.reference.translate" );
         m_netReader = m_pcbLabel && wxGetEnv( wxS( "COPPERPATH_NATIVE_NET_READER" ), nullptr );
+        m_layoutOnly = m_netReader && wxGetEnv( wxS( "COPPERPATH_NATIVE_LAYOUT_ONLY" ), nullptr );
         m_enabled = wxFileName( m_python ).IsAbsolute() && wxFileExists( m_python )
                     && wxFileName( m_checker ).IsAbsolute() && wxFileExists( m_checker )
                     && ( IsSchematic() || ( wxFileName( m_runtime ).IsAbsolute() && wxDirExists( m_runtime ) ) )
@@ -1591,7 +1592,8 @@ public:
         m_request = new wxTextCtrl( this, wxID_ANY, wxEmptyString, wxDefaultPosition,
                                     FromDIP( wxSize( -1, 48 ) ), wxTE_MULTILINE | wxTE_WORDWRAP );
         m_request->SetName( wxS( "Message to Copperpath" ) );
-        m_request->SetHint( m_netReader && wxGetEnv( wxS( "COPPERPATH_NATIVE_COPPER_SNAPSHOT" ), nullptr )
+        m_request->SetHint( m_layoutOnly ? wxS( "Find pad U1.1" )
+                           : m_netReader && wxGetEnv( wxS( "COPPERPATH_NATIVE_COPPER_SNAPSHOT" ), nullptr )
                            ? wxS( "Check schematic links" ) : m_netReader ? wxS( "How long is this net?" )
                            : m_projectFootprints ? wxS( "Review fabrication files" )
                            : m_pcbLabel ? wxS( "Ask about the board or describe a change…" )
@@ -1777,7 +1779,8 @@ public:
                 m_enabled ? SelectionGuidance() : wxS( "Reopen a complete Copperpath installation to check a move." ) );
         wxString firstBoardGuidance;
         if( m_netReader && m_enabled )
-            m_thread->SetIntroduction( wxGetEnv( wxS( "COPPERPATH_NATIVE_COPPER_SNAPSHOT" ), nullptr )
+            m_thread->SetIntroduction( m_layoutOnly ? wxS( "Explore the board file" )
+                    : wxGetEnv( wxS( "COPPERPATH_NATIVE_COPPER_SNAPSHOT" ), nullptr )
                     ? wxS( "Explore the saved design" ) : wxS( "Trace a connection" ), SelectionGuidance() );
         else if( m_projectFootprints && m_enabled )
         {
@@ -2758,6 +2761,10 @@ private:
 
     wxString SelectionGuidance() const
     {
+        if( m_layoutOnly )
+            return wxS( "Select a pad or type “Find pad U1.1” with your part and pad number. Choose Net details "
+                        "to see tracks, vias and zones in this copy. Reopen the file after outside changes. "
+                        "For edits and validation, open a complete saved project." );
         if( m_netReader && wxGetEnv( wxS( "COPPERPATH_NATIVE_COPPER_SNAPSHOT" ), nullptr ) )
             return wxS( "Choose Inspect for a local review. Select a pad for part questions, or type “What powers U1?” "
                         "Reopen this saved snapshot after changes." );
@@ -4569,7 +4576,8 @@ private:
         const bool snapshot = m_netReader && wxGetEnv( wxS( "COPPERPATH_NATIVE_COPPER_SNAPSHOT" ), nullptr );
         // A direct lookup changes only the selection. Snapshot-only questions
         // must not silently substitute a saved design for the current PCB.
-        if( m_findPad && ( snapshot || ( m_routeApply && !m_netReader && !m_projectFootprints && question.empty() ) ) )
+        if( m_findPad && ( snapshot || ( ( m_layoutOnly || ( m_routeApply && !m_netReader && !m_projectFootprints ) )
+                                         && question.empty() ) ) )
         {
             auto address = SnapshotPadRequest( request );
             if( !question.empty() ) address = question;
@@ -4598,7 +4606,8 @@ private:
                     UpdateComposer();
                     m_turn = m_thread->Append( text, m_context );
                     m_thread->Reply( m_turn, wxString::FromUTF8( *address ) + wxS( " selected" ),
-                                     snapshot ? wxS( "Choose Net details or ask “Which sheet is this pad on?”" )
+                                     m_layoutOnly ? wxS( "Choose Net details to inspect this connection on the open board copy." )
+                                     : snapshot ? wxS( "Choose Net details or ask “Which sheet is this pad on?”" )
                                               : wxS( "Choose Compare pin to check the saved schematic, or Net details to inspect the connection." ) );
                 }
                 return;
@@ -8278,7 +8287,14 @@ private:
                         m_intentDetails += wxS( "\nKeep this selection and change one input, for example “What about 0.3 A?” "
                                                  "or “Use 0.6 mOhm/sq instead”. The other value stays the same." );
                 }
-                if( localRead && m_command == PCB_NET_INSPECTION && dispatched.at( "message" ) == PCB_NET_INSPECTION )
+                if( localRead && m_layoutOnly && m_command == PCB_NET_INSPECTION )
+                {
+                    if( PcbClassQuestion( m_displayRequest.ToStdString( wxConvUTF8 ) ) )
+                        m_understood.Prepend( wxS( "No project rules in this PCB copy.\n" ) );
+                    m_intentDetails += wxS( "\nOnly the open layout is available. Reopen the complete saved project "
+                                            "to check rules and schematic pin assignments." );
+                }
+                else if( localRead && m_command == PCB_NET_INSPECTION && dispatched.at( "message" ) == PCB_NET_INSPECTION )
                 {
                     const auto rules = TrackClassSummary( fresh, decision.at( "parameters" ) );
                     if( PcbClassQuestion( m_displayRequest.ToStdString( wxConvUTF8 ) ) )
@@ -8742,6 +8758,7 @@ private:
     const wxString      m_fieldCommand;
     const bool          m_projectFootprints;
     bool                m_netReader = false;
+    bool                m_layoutOnly = false;
     const bool          m_projectSymbols;
     REVIEW_GATE         m_gate;
     std::optional<CHECKED_PCB> m_checked;
