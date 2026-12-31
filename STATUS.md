@@ -1,5 +1,7 @@
 # Current state
 
+[A tighter tolerance through to Gerbers](evidence/native-tap-transfer-001.json) · One manual KiCad value edit reduced the modeled upper bound from 13.222 to 13.159 mW. The original placement attempt stopped at its work limit. An exact search correction kept the original mechanics and work limit. The installed editors delivered a separate checked project and 18 review files. Reopening through export took 205.6 seconds including automation pauses. Sourcing and real performance are unverified.
+
 **Which part matters?** · [Installed tolerance comparison](evidence/native-power-choice-001.json). Both replies used the same live netlist. The pane offered two useful locations, held a follow-up after navigation and kept the draft. The test reached R22 in 30.14 s including screen review. No electrical edit or model call.
 
 [Network power from marked values](evidence/native-network-stress-001.json) · Installed on a new owned two-tap ladder. The 9 V case met the example ceiling. At 10 V, R17 reached 13.2212 mW against 13.2 mW even though all eight endpoint cases stayed below it. Both answers in 15.50 s including opening. The next question stopped after a selection change. Four ERC checks disabled. The affected pin was absent from navigation. No hardware test.

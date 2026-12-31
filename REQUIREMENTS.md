@@ -1,5 +1,7 @@
 # Requirements and release gates
 
+[A revised sheet to reviewed manufacturing files](evidence/native-tap-transfer-001.json) · Passed on the owned TapDivider exercise after a placement correction. First layout, fixed connector pads, one routing attempt, native history and independent output readback. Manual value edit and Save As were needed. Two PCB and four ERC checks remained disabled.
+
 **Single-part alternatives** · [Installed example](evidence/native-power-choice-001.json). Recompute every resistor peak for each individually tightened tolerance. Require strict margin, verify the actual symbol and pin, and keep the result separate from editing authority. A blocked follow-up retains its text. No component qualification.
 
 **Per-resistor dissipation** · [Installed read-only check](evidence/native-network-stress-001.json). Require explicit marked intervals, unambiguous population and one verified passive network for the power ceiling. Reproduce each separately maximized value. Retain disabled checks, reject conflicting fields and refuse a stale revision. A calculated limit cannot establish a safe drive level.

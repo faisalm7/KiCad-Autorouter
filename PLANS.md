@@ -1,8 +1,10 @@
 # Current product plan
 
-**Current work** · Follow a reviewed change through a working board. Use KiCad to change only the chosen marking in an owned copy, check the live circuit, preserve Undo and Redo, then review placement, route, save and inspect the output files. Record any handoff or manual intervention.
+**Current work** · Let a user carry a tighter marked tolerance from a checked comparison into the normal schematic preview without retyping a complete part specification. Verify the same nominal value, proposed label, circuit and saved project. Keep unsupported edits in KiCad with specific guidance.
 
-**Following** · Reduce the most consequential handoff friction revealed by the task. Preserve source identity, independent output checks and the existing backup chain.
+**Following** · Check approval, rejection, native Undo and Redo and a separate project handoff. Exercise the shared path on a different topology. Continue the full product roadmap and keep engineering review separate from model usage.
+
+**Installed** · [Schematic revision through fabrication review](evidence/native-tap-transfer-001.json). An unchanged placement task that exhausted search now has three verified choices. The first closed all six gaps in one pass.
 
 **Installed** · [Compare one tighter part](evidence/native-power-choice-001.json). The installed conversation located R22 on the sheet after identifying two options. Changing R17 alone would still miss the limit.
 

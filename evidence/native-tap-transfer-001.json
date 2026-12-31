@@ -1,0 +1,195 @@
+{
+  "actions": "After the correction, 43 logical actions including 6 to open, zoom, ask and reach the form, 21 for mechanics and preview, 3 for placement and its history, 5 for routing and its history, 4 to save and reopen, 4 for outputs. One field or destination counts as one action. No interpretation request or technical command required in the app.",
+  "after": "10 V DC from J4.1 to J4.2 With marked tolerances \u00b7 R17 up to 13.159 mW. Below 13.2 mW per resistor. In this model, 10015 mV stays below the limit and 10016 mV reaches or exceeds it. Ideal parts only. Other ports open. See findings for assumptions. 0 errors \u00b7 0 warnings \u00b7 0 exclusions \u00b7 4 ERC checks disabled in project",
+  "agreement": "All three ranked layouts matched the independent full enumeration. First reviewed and applied. The score measures pad spans, not final routing.",
+  "approved_placements": {
+    "J4": {
+      "at_nm": [
+        23000000,
+        31000000
+      ],
+      "rotation_deg": 0
+    },
+    "J7": {
+      "at_nm": [
+        57000000,
+        31000000
+      ],
+      "rotation_deg": 0
+    },
+    "R17": {
+      "at_nm": [
+        28505000,
+        31000000
+      ],
+      "rotation_deg": 0
+    },
+    "R22": {
+      "at_nm": [
+        40000000,
+        32500000
+      ],
+      "rotation_deg": -90
+    },
+    "R31": {
+      "at_nm": [
+        37000000,
+        32500000
+      ],
+      "rotation_deg": 180
+    }
+  },
+  "before": "10 V DC from J4.1 to J4.2 With marked tolerances \u00b7 R17 up to 13.222 mW. Exceeds 13.2 mW per resistor. Nominal and endpoint checks both miss the interior peak. In this model, 9991 mV stays below the limit and 9992 mV reaches or exceeds it. To compare tolerances, ask \u201cTry one resistor at 0.1%\u201d. Ideal parts only. Other ports open. See findings for assumptions. 0 errors \u00b7 0 warnings \u00b7 0 exclusions \u00b7 4 ERC checks disabled in project",
+  "changed_files": [
+    "experiments/native_editor_v1/footprint_placement.py"
+  ],
+  "correction": "Exact conditional placement for three movable bodies when two outer parts share no movable net. Charge search effort, test cross constraints and preserve deterministic tie order. Unchanged editor modules, 4,000,000 work limit and complete pose grid.",
+  "cost_usd": 0,
+  "edition": "e8cc5fe2edd8572fc8b55606c07305a30c2ed940a5907092d6c779dbeded8c00",
+  "elapsed_from_first_open_s": 979.248,
+  "elapsed_from_reopen_after_fix_s": 205.566,
+  "exercise": "10 V ideal DC from J4.1 to J4.2 with taps open. Strict limit of 13.2 mW for each marked resistor. R22 chosen after the one-change comparison. No sourced part, load, temperature or real board performance inferred.",
+  "feasible": 7869600,
+  "first_refusal": "This placement needs more search than the bounded grid permits. Narrow the movement region, fix another part or choose fewer orientations.",
+  "first_wait_seconds": 5.149,
+  "grid": 9261000,
+  "independent_s": 5.247,
+  "intervention": "One operator change in the native KiCad value dialog, R22 from 1k 1% to 1k 0.1%. Native Undo and Redo followed by fresh open-sheet checks. No layout or copper edits by the operator.",
+  "lengths_mm": {
+    "/INPUT": 4.68,
+    "/RETURN": 13.605782,
+    "/TAP_HI": 39.863528,
+    "/TAP_LO": 20.039264
+  },
+  "mechanics": {
+    "clearance_nm": 500000,
+    "distances": [],
+    "fixed": {
+      "J4": {
+        "at_nm": [
+          23000000,
+          31000000
+        ],
+        "pad": "1",
+        "rotation_deg": 0
+      },
+      "J7": {
+        "at_nm": [
+          57000000,
+          31000000
+        ],
+        "pad": "1",
+        "rotation_deg": 0
+      }
+    },
+    "movable": {
+      "R17": [
+        0,
+        90,
+        180,
+        -90
+      ],
+      "R22": [
+        0,
+        90,
+        180,
+        -90
+      ],
+      "R31": [
+        0,
+        90,
+        180,
+        -90
+      ]
+    },
+    "outline_nm": [
+      20000000,
+      20000000,
+      60000000,
+      45000000
+    ],
+    "region_nm": [
+      27000000,
+      23000000,
+      53000000,
+      42000000
+    ]
+  },
+  "model_requests": 0,
+  "net_assignments": {
+    "J4.1": "/INPUT",
+    "J4.2": "/RETURN",
+    "J7.1": "/TAP_HI",
+    "J7.2": "/TAP_LO",
+    "R17.1": "/INPUT",
+    "R17.2": "/TAP_HI",
+    "R22.1": "/TAP_HI",
+    "R22.2": "/TAP_LO",
+    "R31.1": "/TAP_LO",
+    "R31.2": "/RETURN"
+  },
+  "original_edition": "39bdafa47c11d37d9ad5b82dc969807dfe2832caa9a429470c9b36a27f66a539",
+  "readback": {
+    "assembly_rows": 5,
+    "board": "75a007514fa632b3209d4a84f0dbd0679429b34ee2e57d25d8d93cd89bcbff3d",
+    "disabled_drc": [
+      {
+        "description": "Track endpoint not centered on via",
+        "key": "track_not_centered_on_via"
+      },
+      {
+        "description": "Tuning profile track geometries",
+        "key": "tuning_profile_track_geometries"
+      }
+    ],
+    "disabled_erc": [
+      {
+        "description": "Global label only appears once in the schematic",
+        "key": "single_global_label"
+      },
+      {
+        "description": "Four connection points are joined together",
+        "key": "four_way_junction"
+      },
+      {
+        "description": "SPICE model issue",
+        "key": "simulation_model_issue"
+      },
+      {
+        "description": "Assigned footprint doesn't match footprint filters",
+        "key": "footprint_filter"
+      }
+    ],
+    "drc": 0,
+    "edge_segments": 4,
+    "erc": 0,
+    "files": 18,
+    "opens": 0,
+    "parity": 0,
+    "pth_hits": 4,
+    "receipt": "415a9495ed6c92db773e08bf3224b2e39393930865ce4d8f257e86506c3cedae",
+    "segment_net_endpoints_width": 15,
+    "smd_top": 3,
+    "verification": "2864f629af79a332cff6604e008193ccd37ecc6ad871704688eafd703a89615e",
+    "virtual_flags": 0,
+    "width_mm_counts": {
+      "0.300000": 15
+    }
+  },
+  "recovery": "Start PCB held the unsaved edit. The message mentioned a project copy but no such button existed for this edit. File \u2192 Save As\u2026 to a separate folder, followed by closing and reopening the saved sheet. Checked every sheet item and project section. KiCad wrote its built-in ERC defaults explicitly, verified against 47 severities and 144 pin pairs.",
+  "reference_enumeration_seconds": 1.5102666250313632,
+  "routing": "First and only automatic attempt. Front only, six gaps on four nets, 0.3 mm width, 0.2 mm clearance. No pre-existing tracks or zones. No new vias. Separate approvals and native Undo and Redo for footprints and copper.",
+  "scope": "Owned TapDivider exercise. Native Copperpath.app on Apple silicon macOS with KiCad 10.0.8. Schematic at 1136 \u00d7 720, PCB at 1160 \u00d7 720. Software-operated ordinary controls, no human engineering approval.",
+  "search_seconds": 0.16390995803521946,
+  "source": "c7caa5062a86e81e0a6626783287ee7e04515ded",
+  "timing_scope": "Full time includes earlier failure, development, deployment, automation and pauses to inspect results. Reopen time includes screenshot review and test administration. Selected waits exclude manual pauses. Modal controls reported AX timeouts despite opening. An early window lookup was rebound to the same editor. Timings are not a human speed benchmark.",
+  "verification": "Separate saved board reopened through the normal editor. Fresh independent KiCad DRC, parity and ERC. All ten pad identities, revised marking and geometry checked. Matched all output hashes, Gerber track endpoints, nets and widths, board edges, drill hits, BOM and SMD placements. Check supplier parts and rotations. Through-hole connectors excluded from SMD placement. No fabrication.",
+  "waits_after_fix_s": {
+    "electrical": 3.342,
+    "placement": 8.138,
+    "reopen": 3.373,
+    "review": 7.415,
+    "route": 11.789,
+    "save": 3.693
+  }
+}
