@@ -815,7 +815,7 @@ def _source_report(report, board_name, captured, source):
     return drc
 
 
-def connection_summary(captured, drc, result, count, *, preflight=False):
+def connection_summary(captured, drc, result, count, *, preflight=False, supply_nets=None):
     """Return the DRC observations and whether every open matches a unique pair and the editor count."""
     rows = json.loads(drc, parse_float=Decimal)['unconnected_items']
     locations = open_connection_locations(captured, rows) if rows else []
@@ -824,6 +824,20 @@ def connection_summary(captured, drc, result, count, *, preflight=False):
         net = (item.get('pad_pair') or item['track_gap'])['net']
         examples.setdefault(net, item['label'])
     matched = type(count) is int and count == len(rows) == len(locations) == result.get('opens')
+    if supply_nets:
+        summary = (f"PCB after refill · {len(rows)} {'gap' if len(rows)==1 else 'gaps'} · Other errors {result['blocking']} · "
+                   f"Warnings {result['warnings']} · Exclusions {result['exclusions']} · "
+                   f"Disabled checks {len(result['ignored_checks'])}")
+        if not matched or any(row.get('description') != 'Missing connection between items' for row in rows):
+            return summary + '\nCheck power connections in KiCad. I could not match every gap to the open board.', False
+        gaps = Counter((item.get('pad_pair') or item['track_gap'])['net'] for item in locations)
+        affected = sorted(supply_nets & gaps.keys())
+        if not affected:
+            return summary + '\nKiCad reported no gaps on these power nets.', True
+        names = ', '.join(f'{net} × {gaps[net]}' for net in affected)
+        if len(names) > 100:
+            names = f'{sum(gaps[n] for n in affected)} on {len(affected)} power nets'
+        return (summary + '\nPower gaps · ' + names + '\n' + examples[affected[0]]), True
     if preflight and matched and rows:
         # Keep space beside the board for the independent electrical finding.
         # The fast endpoint question below still shows representative pads.
@@ -937,8 +951,17 @@ def _order_review(job, inputs, board_name, captured, cli, current, evidence_pins
     return '\n'.join(lines), True
 
 
+def _report_sources(cli, native):
+    support = cli.parents[1]/'SharedSupport'
+    pins = {support/name: (pcb.LIBRARY_LIMIT, pin)
+            for name, pin in native['shipped_libraries_sha256'].items()}
+    pins.update({support/'template'/name: (128*1024, pin)
+                 for name, pin in native['shipped_tables_sha256'].items()})
+    return pins
+
+
 def inspect_connections(job, inputs, board_name, captured, cli, current, evidence_pins, count,
-                        *, output_only=False, handoff=False, navigation=None):
+                        *, output_only=False, handoff=False, navigation=None, supply_nets=None):
     """Return findings and eligibility for the requested navigation, never for execution.
 
     A routing capture may be unavailable for a valid pour. Only an explicit
@@ -962,7 +985,6 @@ def inspect_connections(job, inputs, board_name, captured, cli, current, evidenc
     drc = _source_report(report, board_name, captured, source)
     evidence_pins[report] = (pcb.REPORT_LIMIT, source['report_sha256'])
     result = source['normalized']
-    note, matched = connection_summary(captured, drc, result, count, preflight=handoff)
     # The same rule and exclusion policy as a proposed edit. Never drop
     # the inspection itself when it is unsafe to recommend a next step.
     reason = ''
@@ -972,6 +994,22 @@ def inspect_connections(job, inputs, board_name, captured, cli, current, evidenc
         reason = (str(error) if isinstance(error, native_action.SelectionRefusal) else '') or (
             'Review the rule settings and findings in KiCad before continuing.')
     parity = result['schematic_parity']
+    if supply_nets:
+        # This read follows a schematic export in the same job. Do not
+        # overwrite an earlier pin if a shared library changed in between.
+        if handoff or output_only or navigation is not None:
+            raise ValueError('Power questions cannot start another action.')
+        for path, pin in _report_sources(cli, native).items():
+            if evidence_pins.setdefault(path, pin)[1] != pin[1]:
+                raise native_action.SelectionRefusal('The KiCad libraries changed. Check the component again.')
+        pcb.verify_report_tools(cli, native)
+        current()
+        if not (reason or parity or native.get('protected_artwork') or result.get('font_diagnostics')):
+            note, _ = connection_summary(captured, drc, result, count, supply_nets=supply_nets)
+            return note, False
+        note, _ = connection_summary(captured, drc, result, count, preflight=True)
+        return note + '\n' + (reason or 'Review the PCB findings in KiCad before tracing power connections.'), False
+    note, matched = connection_summary(captured, drc, result, count, preflight=handoff)
     # Only expand a specific, non-excluded difference on a broad project
     # question. The extra read cannot make a failed board eligible.
     explain = (handoff and navigation is not None and len(parity) == 1 and not result['exclusions']
@@ -987,11 +1025,7 @@ def inspect_connections(job, inputs, board_name, captured, cli, current, evidenc
         return note + '\nCheck connectivity in KiCad before reviewing assembly.', False
     if native.get('protected_artwork'):
         return note + '\nVerify the stored lettering and plots before ordering.', False
-    support = cli.parents[1]/'SharedSupport'
-    source_pins = {support/name: (pcb.LIBRARY_LIMIT, pin)
-                   for name, pin in native['shipped_libraries_sha256'].items()}
-    source_pins.update({support/'template'/name: (128*1024, pin)
-                        for name, pin in native['shipped_tables_sha256'].items()})
+    source_pins = _report_sources(cli, native)
     evidence_pins.update(source_pins)
     current()
     if explain:

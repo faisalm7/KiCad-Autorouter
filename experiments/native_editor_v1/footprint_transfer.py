@@ -333,7 +333,7 @@ def _checked_contacts(parts, existing, ref, pin, net):
     return saved, ''
 
 
-def _board_pin_roles(board, parts, existing, selected, subject, sheet, targets, offer_pad):
+def _board_pin_roles(board, parts, existing, selected, subject, sheet, targets, offer_pad, supply_nets):
     """Explain one named or selected pin, or the checked supplies of a package."""
     from . import component_review, schematic_check_worker as sch
     if selected is not None:
@@ -433,11 +433,16 @@ def _board_pin_roles(board, parts, existing, selected, subject, sheet, targets, 
     if warnings:
         summary += '\n' + next(iter(warnings.values()))
     offer_pad(ref, pads[min(choices)[1]])
+    # Publish the group only after every supply contact agrees. No text
+    # parsing, inferred voltage names or requirement for a selectable pad.
+    if supply_nets is not None:
+        supply_nets.update(seen)
     return (f'{ref} · power inputs on the open PCB and saved sheet\n' + summary
             + '\nVerify the source and return against the wiring diagram. Voltage and continuity are unverified.')
 
 
-def _open_board_comparison(board, parts, sheet, *, navigation=None, affected=None, driver=None, subject=None, targets=()):
+def _open_board_comparison(board, parts, sheet, *, navigation=None, affected=None, driver=None, subject=None,
+                           targets=(), supply_nets=None):
     """Explain the first actionable difference. No layout or update authority."""
     from . import fabrication_readback, pcb_route_worker, schematic_check_worker as sch, signal_links
     if (not parts or single(board, 'version') != '20260206' or sx.children(board, 'variants')
@@ -503,7 +508,7 @@ def _open_board_comparison(board, parts, sheet, *, navigation=None, affected=Non
     if driver is not None or subject is not None:
         if any('read_units' in part for part in parts.values()):
             return 'Check the pin in Schematic Editor. This driver check needs single-unit packages.'
-        return _board_pin_roles(board, parts, existing, driver, subject, sheet, targets, offer_pad)
+        return _board_pin_roles(board, parts, existing, driver, subject, sheet, targets, offer_pad, supply_nets)
     if delta['net_changes']:
         count = sch._count(len(delta['net_changes']), 'pad assignment')
         impact = sch._assignment_impact(linked, existing, live_pcb=True)
@@ -547,7 +552,7 @@ def _open_board_comparison(board, parts, sheet, *, navigation=None, affected=Non
 
 
 def inspect_alignment(job, inputs, board_name, board, cli, current, evidence_pins, *, navigation=None,
-                      affected=None, driver=None, subject=None):
+                      affected=None, driver=None, subject=None, supply_nets=None):
     """Read one current PCB against one saved stock schematic and its fresh ERC."""
     from autorouter import schematic_hierarchy
     from . import schematic_check_worker as sch
@@ -579,7 +584,8 @@ def inspect_alignment(job, inputs, board_name, board, cli, current, evidence_pin
             from . import fabrication
             targets = fabrication.diagnostic_power_pins(erc, counts, name, raw)
         reading = _open_board_comparison(board, parts, sheet, navigation=navigation if not flagged else None,
-                                         affected=affected, driver=driver, subject=subject, targets=targets)
+                                         affected=affected, driver=driver, subject=subject, targets=targets,
+                                         supply_nets=supply_nets)
     facts = reading + '\nSheet ERC · ' + report['summary']
     if affected is not None or roles:
         return facts

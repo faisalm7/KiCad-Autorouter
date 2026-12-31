@@ -1158,9 +1158,27 @@ def _run(job, config, document, lane, worker_python, *, stock_cli):
                 with resources.review_lane(job, lane, lambda: resources.measure(job)):
                     try:
                         navigation = {}
+                        inputs, supply_nets = saved_inputs(), set()
                         summary = footprint_transfer.inspect_alignment(
-                            job, saved_inputs(), document.name, tree, stock_cli, current, evidence_pins,
-                            navigation=navigation, **options)
+                            job, inputs, document.name, tree, stock_cli, current, evidence_pins,
+                            navigation=navigation, supply_nets=supply_nets, **options)
+                        if supply_nets:
+                            from . import fabrication
+                            count = context['board_work']['open_pad_connections']
+                            if count is None:
+                                summary += '\nPCB connections unverified. Check the power nets in KiCad.'
+                            else:
+                                current()
+                                try:
+                                    copper, _ = fabrication.inspect_connections(
+                                        job, inputs, document.name, captured, stock_cli, current, evidence_pins,
+                                        count, supply_nets=supply_nets)
+                                except fabrication.pcb.UnresolvedStockFootprint as error:
+                                    # Pin declarations remain observable without the
+                                    # stock footprint. Never infer a physical result.
+                                    current()
+                                    copper = f'PCB connections unverified. {error}'
+                                summary += '\n' + copper
                     except native_action.SelectionRefusal:
                         raise
                     except (ValueError, KeyError, TypeError, IndexError, AttributeError) as error:

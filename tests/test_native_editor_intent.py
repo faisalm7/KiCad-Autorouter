@@ -2716,7 +2716,7 @@ class ControlledAssistantJob(unittest.TestCase):
 
     def test_named_or_selected_board_supplies_use_verified_contacts_and_never_infer_source(self):
         from autorouter import sexpr as sx
-        from experiments.native_editor_v1 import footprint_transfer as ft
+        from experiments.native_editor_v1 import fabrication, footprint_transfer as ft
         self.setup_readiness_board()
         work = dict(footprint_mode='available', open_pad_connections=2)
         cli = self.root/'MacOS/kicad-cli'
@@ -2743,13 +2743,62 @@ class ControlledAssistantJob(unittest.TestCase):
             return step['summary']
         sx.one(pin(first),'pintype')[1] = '"power_in"'
         sx.one(pin(second),'pintype')[1] = '"power_out"'
+        rows, disabled, observe = self.connection_observer()
+        rows.append(dict(type='unconnected_items', severity='error', description='Missing connection between items',
+                         items=[dict(description=f'Pad 1 [ROUTE_A] of {ref} on F.Cu', pos=dict(x=x,y=y),
+                                     uuid=ft.single(pin(fp),'uuid'))
+                                for ref,fp,x,y in [('J1',first,12,10.825), ('J2',second,26,9.175)]]))
+        def report(*args, **kwargs):
+            self.assertEqual(args[3], sx.dump(board).encode())
+            if fault in ('package', 'package-cancelled'):
+                if fault == 'package-cancelled':
+                    (args[0]/'cancel').touch()
+                raise fabrication.pcb.UnresolvedStockFootprint('Legacy:Part', ['J3'])
+            result = observe(*args, **kwargs)
+            if fault == 'report':
+                (args[0]/'native/source/drc.json').write_bytes(b'changed')
+            return result
         with patch.object(assistant_job.resources,'review_lane',return_value=contextlib.nullcontext()), \
+             patch.object(fabrication.pcb,'observe_pcb_reports',side_effect=report) as drc, \
+             patch.object(fabrication.pcb,'verify_report_tools') as verify, \
              patch.object(native,'prepare',side_effect=self.fail), patch.object(ft,'read_parts',side_effect=export):
             self.assertIn('Select one component pad',ask('Read PCB selected.supplies',status='clarification'))
             for text in ('Read PCB J1.1 drivers and route','Read PCB all.supplies','Read PCB J1.1 drivers approve'):
                 with self.assertRaises(native_action.SelectionRefusal):
                     ask(text)
-            self.assertIn('declared power output J2.1',ask(nav='J1'))
+            drc.assert_not_called()
+            unmatched = ask(nav='J1')
+            self.assertIn('declared power output J2.1',unmatched)
+            self.assertIn('could not match', unmatched)
+            self.assertNotIn('Power gaps', unmatched)
+            work['open_pad_connections'] = 1
+            matched = ask(nav='J1')
+            self.assertIn('Power gaps · ROUTE_A × 1', matched)
+            self.assertIn('J1 pad 1 ↔ J2 pad 1', matched)
+            self.assertIn('Disabled checks 2', matched)
+            self.assertEqual(verify.call_count, 2)
+            rows[0]['description'] = 'Other violation'
+            self.assertIn('could not match', ask(nav='J1'))
+            rows[0]['description'] = 'Missing connection between items'
+            rows[0]['items'][1]['pos']['x'] = 24
+            self.assertIn('could not match', ask(nav='J1'))
+            rows[0]['items'][1]['pos']['x'] = 26
+            rows[0].update(excluded=True, comment='fixture')
+            excluded = ask(nav='J1')
+            self.assertIn('exclu', excluded.lower())
+            self.assertNotIn('Power gaps', excluded)
+            rows.clear()
+            work['open_pad_connections'] = 0
+            self.assertIn('reported no gaps on these power nets', ask(nav='J1'))
+            disabled.append(dict(key='unconnected_items', description='Connectivity'))
+            with self.assertRaisesRegex(native_action.SelectionRefusal,'could not verify the open connections'):
+                ask(nav='J1')
+            self.assertFalse((self.jobs/f'{self.job_number:032x}'/'checked-result.json').exists())
+            disabled.pop()
+            drc.reset_mock()
+            work.update(open_pad_connections=None, footprint_mode='unavailable')
+            self.assertIn('connections unverified', ask(nav='J1'))
+            work.update(open_pad_connections=0, footprint_mode='available')
             self.assertIn('Declared outputs · J2.1',ask('Read PCB J1.1 drivers',nav='J1'))
             self.assertIn('No matching IC9',ask('Read PCB IC9.supplies'))
             self.assertIn('no declared power inputs',ask('Read PCB J2.supplies'))
@@ -2770,10 +2819,17 @@ class ControlledAssistantJob(unittest.TestCase):
                 self.assertIn(message, ask('Read PCB J2.supplies'))
                 sx.one(second, 'attr').pop()
             self.assertIn('No unique pad',ask('Read PCB J1.9 drivers'))
+            drc.assert_not_called()
             self.operation,self.reference,self.target = native.GAP, 'ROUTE_A',uid
             self.assertIn('declared power output J2.1',ask('Read PCB selected.supplies',nav='J1'))
             self.assertIn('no declared power inputs',ask('Read PCB J2.supplies'))
             self.operation, self.reference, self.target = native.BOARD_WORK, '', ''
+            fault = 'package'
+            partial = ask(nav='J1')
+            self.assertIn('declared power output J2.1', partial)
+            self.assertIn('PCB connections unverified. Cannot verify Legacy:Part on J3', partial)
+            self.assertNotIn('reported no gaps', partial)
+            fault = ''
             sx.one(second, 'attr').append('dnp')
             self.assertIn('do not populate',ask())
             sx.one(second, 'attr').pop()
@@ -2783,7 +2839,7 @@ class ControlledAssistantJob(unittest.TestCase):
             sx.one(pin(first),'pintype')[1] = '"passive"'
             self.assertIn('Driver unknown',ask())
             sx.one(pin(first),'pintype')[1] = '"power_in"'
-            for fault in ('source-erc.json', 'source-netlist.net', 'cancel', 'sheet'):
+            for fault in ('package-cancelled', 'report', 'source-erc.json', 'source-netlist.net', 'cancel', 'sheet'):
                 with self.subTest(fault=fault), self.assertRaises(ValueError):
                     ask()
 
