@@ -421,6 +421,26 @@ class FirstBoardLabels(unittest.TestCase):
         at[1:3] = ['0','-2']
         self.assertEqual(board,original)
 
+        # The neighbour's pad centre is now outside the text. Its package
+        # still overlaps the printed reference by 1 mm.
+        placement['pads_nm']['R2']['1'][0] = 8500000
+        for copper in ('segment', 'arc', 'via'):
+            board.append([copper])
+            self.assertFalse(fit(self.new))
+            board.pop()
+        self.assertFalse(fit(self.new[:1]))
+        self.assertEqual(board, original)
+        moved, = fit(self.new)
+        self.assertTrue(moved.startswith('R1 at '))
+        self.assertFalse(fit(self.new))
+        self.assertEqual(board[-1], original[-1])
+        at[1:3] = ['0','-2']
+        self.assertEqual(board, original)
+        # At x=9 the boxes just touch. Do not move the label on that evidence.
+        placement['envelopes_nm']['R2'][2] = 9000000
+        self.assertFalse(fit(self.new))
+        self.assertEqual(board, original)
+
     def test_reference_pair_is_resolved_once_in_rotated_board_coordinates(self):
         board = sexpr.parse('''(kicad_pcb
           (gr_rect (start 0 0) (end 30 20) (layer "Edge.Cuts") (uuid "edge"))

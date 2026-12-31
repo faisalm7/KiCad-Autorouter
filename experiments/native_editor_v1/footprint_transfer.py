@@ -1455,7 +1455,7 @@ def _new_rectangle(board, additions):
 
 
 def _first_references(board, additions, placement, silk_rule):
-    """On a new rectangle, fit stock references that would cover another pad centre.
+    """Fit new references that cover a neighbour's pad or package envelope.
 
     This geometric estimate is only for the initial proposal. No finding is
     invented or removed. All proposed lettering still goes through KiCad.
@@ -1463,7 +1463,7 @@ def _first_references(board, additions, placement, silk_rule):
     from . import footprint_placement as place, pcb_route_worker as route, pcb_multi_route
     parts = sx.children(board, 'footprint')
     edges = _layout_edges(board)
-    if not _new_rectangle(board, additions):
+    if not _new_rectangle(board, additions) or any(sx.children(board, k) for k in ('segment', 'arc', 'via')):
         return []
     pads = placement['pads_nm']
     fields, boxes = {}, {}
@@ -1479,17 +1479,26 @@ def _first_references(board, additions, placement, silk_rule):
             return []
         fields[ref] = fp, field, pose
         boxes[ref] = box
+    envelopes = placement['envelopes_nm']
+    direct, crowded = [], []
+    for ref, box in boxes.items():
+        left, top, right, bottom = box
+        if any(left <= x <= right and top <= y <= bottom
+               for other, pins in pads.items() if other != ref for x, y in pins.values()):
+            direct.append(ref)
+        elif any(other != ref and not place._separated(box, body, 0) for other, body in envelopes.items()):
+            # Ink can run into the edge of a neighbour without covering its
+            # pad centre. Mere contact of estimated bounds is not a reason to move.
+            crowded.append(ref)
     material = None
     changes = []
-    for ref, (fp, field, pose) in fields.items():
-        left, top, right, bottom = boxes[ref]
-        if not any(left <= x <= right and top <= y <= bottom
-                   for other, pins in pads.items() if other != ref for x, y in pins.values()):
-            continue
+    # Give the original pad conflicts first choice. Never displace a field twice.
+    for ref in direct + sorted(crowded):
+        fp, field, pose = fields[ref]
         if material is None:
             material = pcb_multi_route._straight_outline(edges, 0, corner_board=board)
         occupied = [box for key, box in boxes.items() if key != ref]
-        target = _beside_new_part(fp, field, pose, material, occupied, placement['envelopes_nm'], silk_rule)
+        target = _beside_new_part(fp, field, pose, material, occupied, envelopes, silk_rule)
         if target is not None:
             boxes[ref] = occupied[-1]
             sx.one(field,'at')[1:3] = [route._mm(n) for n in target]
@@ -2060,7 +2069,7 @@ def prepare(job, files, name, captured, request, cli, current, *, saved=None):
         if delta['outline']:
             legend = _first_references(after, delta['additions'], placement, rule)
             if legend:
-                legend_note = ('Placed new printed references away from neighbouring pads. '
+                legend_note = ('Moved new printed references clear of nearby footprints using estimated text bounds. '
                                'Stock text and component positions unchanged.\n' + '\n'.join(legend))
             if not legend:
                 # A later silk correction must start from the same library
@@ -2205,7 +2214,7 @@ def prepare(job, files, name, captured, request, cli, current, *, saved=None):
         details += '\n\n' + legend_note
     if value_offsets:
         details += ('\n\nFront fabrication drawing · estimated label spacing\n'
-                    'Only the value labels moved. Check their positions on F.Fab before assembly.\n'
+                    'Check the value positions on F.Fab before assembly.\n'
                     + '\n'.join(value_offsets))
     if crowded:
         details += '\nReview these value labels in KiCad. No clear nearby position found for ' + ', '.join(crowded) + '.'
