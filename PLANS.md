@@ -1,8 +1,10 @@
 # Current product plan
 
-**Current work** · Show the next useful action when width, connectivity or electrical checks block a board handoff. Keep every finding and separate measurements from enforced project rules.
+**Current work** · Make the width result and next action visible together at laptop size without hiding sourcing, safety or disabled checks. Reduce throwaway storage in verified development runs.
 
-**Following** · Use the issued recommendation to inspect the relevant design feature inside the editor. Recheck captured state before any action and retain the separate approval for edits.
+**Following** · Connect the inspection to the next practical engineering decision without transferring approval or treating an inspection limit as a persistent rule. Keep the native interaction and complete design goal active.
+
+**Installed** · [Width finding to pad](evidence/native-width-contact-001.json) · On a verified endpoint, Compare selects the physical contact. A separate net question reads that selection.
 
 **Installed** · [Widths at sign-off](evidence/native-width-and-readiness-001.json) · Both question orders now run directly in PCB Editor. The answer includes affected nets, source checks and remaining sourcing work.
 

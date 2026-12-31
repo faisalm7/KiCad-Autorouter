@@ -1,0 +1,125 @@
+{
+  "bounds": "Only a straight endpoint coincident with a verified, supported surface pad can offer the new locator. No guarantee that every failing segment can be selected. No rule change, copper edit, sign-off or current rating.",
+  "changes": [
+    "experiments/native_editor_v1/assistant_job.py",
+    "experiments/native_editor_v1/fabrication.py",
+    "experiments/native_editor_v1/pcb_route_worker.py"
+  ],
+  "checks": "Fresh PCB refill DRC and saved netlist plus ERC, independent section count and landing at the R9.2 center (31.825, 29) on F.Cu. Native selection and net question kept the same physical identity, live capture and original pins. Three requests, zero provider calls.",
+  "edition": "6d2f6df3047a82c42b10e1b6445f88bb8b9fd6d465b1cc8cbcb544c99c043dd3",
+  "issues": [
+    "Automation escaped the micro symbol incorrectly before typing. Used equivalent ASCII um after verifying an empty draft and zero jobs.",
+    "Two observer assumptions about exact command names were incorrect. Verified both actual canonical commands, the original entries and target UUIDs without resending.",
+    "On the first 1140 by 720 view the headline scrolled above the visible area. The Compare button remained visible."
+  ],
+  "minimum_available_memory_bytes": 3764011008,
+  "minimum_free_bytes": 4396888064,
+  "observed": {
+    "actions": 5,
+    "answers": {
+      "floor": {
+        "metrics": {
+          "cost_nano_usd": 0,
+          "request_count": 0,
+          "transport": "local"
+        },
+        "nets": {
+          "/MID": 1,
+          "/RETURN": 7,
+          "/SOURCE": 6
+        },
+        "note": "Width target missed. Review narrow tracks before proceeding.\nWhole PCB \u00b7 14 of 14 track sections below 0.35 mm.\nBelow minimum \u00b7 \u201c/RETURN\u201d \u00d7 7, \u201c/SOURCE\u201d \u00d7 6, \u201c/MID\u201d \u00d7 1\nNarrowest \u00b7 0.3 mm on F.Cu, starting at X 27.755, Y 29.3 mm.\nSegments and arcs only. Check pours, pad necks and current capacity separately.\nPCB \u00b7 0 opens after refill \u00b7 0 warnings \u00b7 2 disabled checks\nSaved sheet \u00b7 0 errors \u00b7 0 warnings \u00b7 0 exclusions \u00b7 4 ERC checks disabled in project\nCompare R9.2 to see where a 0.3 mm track ends on F.Cu.\nCheck sourcing for 4 BOM parts. Missing manufacturer and part number pair (J5, R11, R6, R9).\nSMD positions \u00b7 3 eligible \u00b7 1 omitted (J5)\nCheck ratings and shop limits separately. No outputs generated.",
+        "proof": {
+          "checked-result.json": "8696ff0baaf3539bd1d3e207faa8d607e64e41e5e586f74c0bdf5e3f99099f66",
+          "native/source/drc.json": "d78d58c9b4f0dc025375460fd9b9949d4e20fe6acbb861c16dafc13950a65c33",
+          "request.json": "cbeb0bb51d3c31acb9323f929ec5b1159af218df4cede14dc1bf1aa49fc43344",
+          "schematic/source-erc.json": "2f33f75e20addc8a4b83f4feb67839fc7d376308815c0614b9e60cd301ab8044",
+          "schematic/source-netlist.net": "0ccd0091997ab90ae7c4d28241275512fa428d5e5c15be5cc8c9785424886577",
+          "snapshot.kicad_pcb": "4a84dece4fbe70170063a36aff402bfb7a91a7869d32d39113fe044e4cdda658"
+        },
+        "screen_sha256": "83d67d8f1f7471662dcb4e2f99a7c77e439a6d73c64bb2b7bbdee6ab32dfaf3f",
+        "stop_observed": true,
+        "target": {
+          "number": "2",
+          "reference": "R9",
+          "uuid": "b9132c45-bdf8-438c-9308-1d935edf161c"
+        },
+        "text": "Is this PCB ready for assembly with a minimum track width of 350 um?",
+        "timing": {
+          "elapsed": 42.396,
+          "total": 13.359,
+          "wait": 11.873
+        }
+      },
+      "net": {
+        "metrics": {
+          "cost_nano_usd": 0,
+          "request_count": 0,
+          "transport": "local"
+        },
+        "note": "1 of 1 below your 0.35 mm minimum on F.Cu. /MID has 2 pads, 1 straight segment, 0 arcs and 0 vias. Drawn track width is 0.30 mm on F.Cu. Rule compliance and current capacity unchecked.\nOne narrowest section \u00b7 F.Cu \u00b7 segment starts at X 31.825, Y 29 mm",
+        "proof": {
+          "checked-result.json": "a8eb043b85f9232ec84a8eac57ecc916da6e9afc6ddac67fadf5d012f8743c33",
+          "request.json": "bc6ae470352ac6ba1692a7e2dbbdc179a3497133a3f3c1fde67cf9c124681857",
+          "snapshot.kicad_pcb": "4a84dece4fbe70170063a36aff402bfb7a91a7869d32d39113fe044e4cdda658"
+        },
+        "screen_sha256": "30a4322fabf93ca8f8d0a2510290aced31bbf17df0cdff91a67032625fe5296c",
+        "stop_observed": true,
+        "text": "Check minimum width 0.35 mm",
+        "timing": {
+          "elapsed": 64.479,
+          "total": 2.486,
+          "wait": 1.265
+        },
+        "typed": "Flag any neck-downs under 0.35 mm on this net"
+      },
+      "pad": {
+        "metrics": {
+          "cost_nano_usd": 0,
+          "request_count": 0,
+          "transport": "local"
+        },
+        "net": "/MID",
+        "pad": "R9.2",
+        "proof": {
+          "checked-result.json": "1b67e6e32dc60edcb684d17f5f04dc19a926b3d06b6294797e5658036da2b19f",
+          "native/source-erc.json": "8b54854632663fcec923fffaa8f795f1373982918fc8c5ada8ab2af0b1b93751",
+          "native/source-netlist.net": "42be52bd66daf6362aa1cfe1c4029e19fd33dd80af23b5c908d3d9fa6333ff65",
+          "request.json": "c5c7558bdecd876da5c55450cf30ee123ba9cc80470015cc2dfcf4ca74475396",
+          "snapshot.kicad_pcb": "4a84dece4fbe70170063a36aff402bfb7a91a7869d32d39113fe044e4cdda658"
+        },
+        "screen_sha256": "0472bfc52c689fc0a05394d8ffaead792ed1a852c621e1774f55a953f33e730e",
+        "stop_observed": true,
+        "text": "Compare the selected pad with the saved schematic",
+        "timing": {
+          "elapsed": 49.27,
+          "total": 6.044,
+          "wait": 5.594
+        }
+      }
+    },
+    "elapsed_s": 64.479,
+    "pins": {
+      "SplitLoad.kicad_pcb": "903e59d7bd440cc22b38088f870d04d103547f61aca4408a0d7d9c2552cee2d7",
+      "SplitLoad.kicad_pro": "d8db301c23ba3f9c973545e5a0966f21afdc3692ff489dcf592448184bd3132c",
+      "SplitLoad.kicad_sch": "ac6c77e108fe91e15afd15c22f90bbda527a63666a89f56499fd94509dd9fad9"
+    },
+    "ready_s": 9.871,
+    "timing_method": "Wall from app launch to final visible answer includes zoom, screen capture, manual observer corrections and idle time. Wait is Send or Compare until Stop is inactive. Five actions after setup count two entries, two Send clicks and one Compare. No PCB correction or change to project files.",
+    "wait_s": 18.732
+  },
+  "original_sources_intact": true,
+  "peak_dispatch_load": 5.37890625,
+  "plan_sha256": "81ecf91d882bf08184dd9ffd76c456fcc36ac4277cd4bfdc78a8cb43f6d41fac",
+  "regression_log_sha256": "a0866d6acb1dc54429dbe170a421b99043bc11e12d0b78fafbb80d17c717148c",
+  "regressions": 459,
+  "resource_samples": 5,
+  "scope": "Ordinary installed PCB Editor on macOS arm64. Owned SplitLoad exercise. Local supported questions via supervised UI automation. Existing example, no new board coverage or model evaluation.",
+  "source": "fd4fdd7011225505ac5b674483b18d4e5a87e032",
+  "worker_storage": {
+    "cloned_files": 53,
+    "cloned_logical_bytes": 2760242,
+    "written_bytes": 667342,
+    "written_files": 3
+  }
+}

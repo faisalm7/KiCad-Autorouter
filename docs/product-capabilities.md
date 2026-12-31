@@ -1,5 +1,7 @@
 # Copperpath from design brief to delivery
 
+[Inspect a narrow track](../evidence/native-width-contact-001.json) · Ask about assembly readiness with a track minimum. If Compare is offered, it opens a verified pad on the canvas. A follow-up such as “Flag any neck-downs under 0.35 mm on this net” measures that selection. The project rules stay unchanged.
+
 [Whole-board width with readiness](../evidence/native-width-and-readiness-001.json) · Ask “Which nets across this PCB have tracks under 0.35 mm? Is it ready for assembly?” The local check measures drawn tracks and arcs and shows affected nets alongside saved sheet and live PCB findings.
 
 **Finish the board** · Type “Finish the board” in PCB Editor to check for missing connections and saved schematic blockers. Try “Is this board ready to order with a minimum track width of 0.35 mm?” with your own limit. The [installed comparison](../evidence/native-completion-plan-001.json) measures all drawn tracks and arcs. It does not change rules or check the current rating. Choose Auto-route separately to review proposed routing.

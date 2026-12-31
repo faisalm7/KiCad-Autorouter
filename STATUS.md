@@ -1,5 +1,7 @@
 # Current state
 
+[From 14 sections to one](evidence/native-width-contact-001.json) · In the installed editor, Compare R9.2 selected the exact /MID endpoint, agreed with the schematic and measured that net separately. Five actions, 18.73 s of waits and 64.48 s elapsed including observer repairs. The opening headline scrolled out of view.
+
 [Combined inspection](evidence/native-width-and-readiness-001.json) · The installed pane answered two complete questions in 32.98 s including launch. At 0.25 mm none fell below the requested width. At 0.35 mm all 14 did, on three nets. Four sourcing gaps remained. Both checks ran locally.
 
 [What remains before finishing](evidence/native-completion-plan-001.json) · The installed PCB pane stopped at unresolved power on one sensor board and offered Outputs on SplitLoad. A 0.35 mm check then flagged 14 of 14 drawn segments and withheld the shortcut. Two direct sessions took 21.873 and 32.458 seconds. A controlled third session kept an unparsed width request pending. No model access, editing or new board coverage.
