@@ -1,8 +1,10 @@
 # Current product plan
 
-**Current work** · Connect a saved supply question to the actual input pads through the existing read-only navigation. Hold navigation for changed or ambiguous contacts.
+**Current work** · Qualify direct ordering questions and saved supply navigation together. Require the full sequential forecast and verified recovery inputs before changing the installed pair.
 
-**Following** · Verify the new composer, parts and power workflow in one editor build when its storage gate passes. Continue the native engineering roadmap with the current installation preserved.
+**Following** · Inspect both pads and ask about the selected part in the ordinary editor. Keep changes read-only and continue to the next engineering task.
+
+**Source checked** · [Supply navigation](evidence/native-saved-supply-targets-001.json) · Both U1 input locations from the real export passed the native parser. Full editor installation remains gated on free space.
 
 **Source checked** · [Saved pin labels](evidence/native-saved-pin-coverage-001.json) · The full IMU board and KiCad export agreed on 60 labels across 22 nets. Inspect now surfaces the unresolved supply question in worker replay.
 

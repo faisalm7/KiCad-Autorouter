@@ -1,0 +1,39 @@
+{
+  "build": {
+    "free_bytes": 4326404096,
+    "installed": false,
+    "probe_check_s": 0.307,
+    "probe_compile_s": 10.591,
+    "required_free_bytes": 4896849920,
+    "sampled_group_peak_bytes": 1396391936
+  },
+  "checks": "176 signal, wiring and worker regressions passed. The initial probe missed a source include root and failed to compile. With that path specified the full pane header consumed the real worker result. Eight existing variable shadow warnings.",
+  "readback": {
+    "design_writes": 0,
+    "excluded_graphics": 37,
+    "export_s": 1.745,
+    "limits": "No output pin type among these exported contacts. Driver, copper continuity, circuit behavior and ERC remain separate. Three position-file exceptions retained.",
+    "linked_parts": 26,
+    "locations": [
+      "U1.5",
+      "U1.8"
+    ],
+    "model_calls": 0,
+    "net": "3.3V",
+    "nets": 22,
+    "pad_labels": 60,
+    "verified_inputs": {
+      "U1.5": "VDDIO",
+      "U1.8": "VDD"
+    },
+    "worker_s": 0.447,
+    "worker_sha256": "0ca3884ac73f70b98843abeb4457f4d3025ba1246fd8f7e13c1b28d284c78149"
+  },
+  "refusal": [
+    "Moved, reassigned, retyped, changed function, changed or duplicate identity, wrong value or link, variant and stale report held in worker controls.",
+    "C++ probe rejected a second component, duplicate identifier, approval request, edit command and another question."
+  ],
+  "scope": "Saved design review. Development worker, fresh KiCad 10.0.8 schematic export and compiled pane response parser. Visual installation pending.",
+  "source": "f7fd4d1fec4c923da5a30fe7575101858b27fa28",
+  "study": "Previously examined SparkFun Qwiic IMU BMI330, CC BY-SA. No new family."
+}

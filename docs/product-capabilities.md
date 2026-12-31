@@ -1,5 +1,7 @@
 # Copperpath from design brief to delivery
 
+[From a power finding to its inputs](../evidence/native-saved-supply-targets-001.json) · A verified saved schematic can identify the first input pads to inspect. Worker and pane parser checked. On-canvas verification on this build is pending.
+
 [Saved board and schematic](../evidence/native-saved-pin-coverage-001.json) · In source tests the first review and ordering question can compare labels on the full board even with repeated excluded artwork. Includes a fresh KiCad export. Existing installed limits still apply.
 
 [Compiler storage](../evidence/native-compact-link-proof-001.json) · Development builds can verify a compact linker map without changing the editor binaries or installation rollback set.

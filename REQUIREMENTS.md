@@ -1,5 +1,7 @@
 # Requirements and release gates
 
+[Saved supply navigation](evidence/native-saved-supply-targets-001.json) · Partial. Only the first visible group on one consistently linked package may provide this shortcut. Stale or ambiguous targets are withheld. Installed canvas selection remains to be checked.
+
 [Pin census with excluded drawings](evidence/native-saved-pin-coverage-001.json) · The matched root, default assembly and exact drawing checks apply before extending the read. Changed graphics, mixed assignments and explicit no-connects retain distinct findings. This grants no edit or validation authority.
 
 [Linker evidence](evidence/native-compact-link-proof-001.json) · New build ownership, lossless readback, member identity and held-case checks passed with small inputs. Verify on the next complete editor build.
