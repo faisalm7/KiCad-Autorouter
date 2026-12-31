@@ -1,6 +1,10 @@
 # Current state
 
-[Installed comparison and placement](evidence/native-integrated-check-001.json) · Both colours, limit revision, stale refusal, Stop and Edit request worked on TwinTaps. Its new first layout passed native history, saved readback and field checks. Eight connections remain at placement. The IMU measurement passed but Show both paths refused the larger reader snapshot. Compiled source controls pass for a shared inspection bound. Installed correction pending.
+The current editor pair passed independent installation readback. The first test compilation exceeded its memory ceiling before any tests ran. Separating the compiler front end and optimization took 21.90 seconds under the original 75-second limit. All 24 linked checks then passed. Keep a single worker given the narrow memory margin.
+
+The runtime installer now tries a verified independent file clone for a locally supplied engine. In a four MiB APFS fixture, both files shared the data blocks until a write. Changing the destination left the source intact. No historical files were retired.
+
+[Installed comparison and placement](evidence/native-integrated-check-001.json) · Both colours, limit revision, stale refusal, Stop and Edit request worked on TwinTaps. Its new first layout passed native history, saved readback and field checks. Eight connections remain at placement. The IMU measurement passed but Show both paths refused the larger reader snapshot. Compiled source controls pass for a shared inspection bound. The correction is installed. The larger board opened after a load refusal. Verification of its highlights remains pending.
 
 On a retained compiler file, streaming verification lowered process peak memory from 144 to 47 MiB with the same digest. One read took 2.07 seconds versus 2.02 before. Full build savings are unknown.
 

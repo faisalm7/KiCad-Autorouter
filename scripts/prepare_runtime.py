@@ -70,6 +70,81 @@ def _new_destination(destination):
     return destination
 
 
+def _clone_engine(incoming, source, target):
+    """Clone only ordinary owned data on macOS. Never link into a retained cache."""
+    if sys.platform != 'darwin':
+        return False
+    import ctypes
+    import errno
+    import stat
+    if not Path(__file__).with_name('retirement_metadata.py').is_file():
+        return False
+    from scripts import retirement_metadata
+    fd = incoming.fileno()
+    before = os.fstat(fd)
+    if (before.st_uid != os.getuid() or before.st_flags or
+            stat.S_IMODE(before.st_mode) not in (0o600, 0o644)):
+        return False
+    metadata = retirement_metadata._metadata(fd, source)
+    if metadata['acl'] or metadata['xattrs_base64'].keys() - {'com.apple.provenance'}:
+        return False
+    clone = getattr(ctypes.CDLL('/usr/lib/libSystem.B.dylib', use_errno=True), 'fclonefileat', None)
+    if clone is None:
+        return False
+    clone.argtypes = (ctypes.c_int, ctypes.c_int, ctypes.c_char_p, ctypes.c_uint32)
+    clone.restype = ctypes.c_int
+    directory = os.open(pv.canonical(target.parent), os.O_DIRECTORY | os.O_RDONLY | os.O_NOFOLLOW)
+    try:
+        # Exclusive create, CLONE_NOOWNERCOPY, no ACL inheritance from the source.
+        if clone(fd, directory, os.fsencode(target.name), 0x0002):
+            error = ctypes.get_errno()
+            if error in (errno.ENOTSUP, errno.EXDEV, errno.ENOSYS) and not os.path.lexists(target):
+                return False
+            raise OSError(error, os.strerror(error), target)
+        created = os.stat(target.name, dir_fd=directory, follow_symlinks=False)
+        with os.fdopen(os.open(target.name, os.O_RDONLY | os.O_NOFOLLOW | os.O_NONBLOCK,
+                              dir_fd=directory), 'rb') as copy:
+            out = copy.fileno()
+            if (not stat.S_ISREG(created.st_mode) or created.st_nlink != 1 or created.st_flags
+                    or created.st_uid != os.getuid() or os.path.samestat(before, created)
+                    or pv._identity(os.fstat(out)) != pv._identity(created)):
+                raise ValueError('Engine clone changed or aliases the cache.')
+            os.fchmod(out, 0o600)
+            os.fsync(out)
+            if not os.path.samestat(os.fstat(out), target.lstat()):
+                raise ValueError('The engine clone was replaced.')
+    finally:
+        os.close(directory)
+    return True
+
+
+def _copy_engine(source, target, expected):
+    """A runtime retains its own engine even when the original cache disappears."""
+    pv.canonical(target)
+    with pv._regular(source, pv.MAX_ENGINE_BYTES) as (incoming, size):
+        if size != expected[1]:
+            raise ValueError('Local engine size differs.')
+        cloned = _clone_engine(incoming, source, target)
+        if not cloned:
+            fd = os.open(target, os.O_WRONLY | os.O_CREAT | os.O_EXCL | os.O_NOFOLLOW, 0o600)
+            with os.fdopen(fd, 'wb') as outgoing:
+                remaining = size
+                while remaining:
+                    chunk = incoming.read(min(1024**2, remaining))
+                    if not chunk:
+                        raise ValueError('Local engine changed during copy.')
+                    outgoing.write(chunk)
+                    remaining -= len(chunk)
+                if incoming.read(1):
+                    raise ValueError('Local engine changed during copy.')
+                outgoing.flush()
+                os.fsync(fd)
+    if (pv.file_digest(target, pv.MAX_ENGINE_BYTES) != expected or
+            target.lstat().st_mode & 0o777 != 0o600 or os.path.samestat(source.lstat(), target.lstat())):
+        raise ValueError('Copied local engine hash or permissions differ.')
+    return cloned
+
+
 def _write_runtime(engine_source, destination, payloads, record):
     # Both entry points use the same exclusive, bounded writer and engine copy.
     destination = _new_destination(destination)
@@ -85,23 +160,7 @@ def _write_runtime(engine_source, destination, payloads, record):
         path.chmod(0o600)
     if engine is not None:
         target = destination / pv.ENGINE_PATH; target.parent.mkdir(mode=0o700)
-        # Descriptor-bounded source checks before/after copying, then target hash.
-        with pv._regular(engine_source, pv.MAX_ENGINE_BYTES) as (incoming, size):
-            with target.open('xb') as outgoing:
-                count = 0
-                while True:
-                    chunk = incoming.read(min(1024**2, size - count + 1))
-                    if not chunk:
-                        break
-                    count += len(chunk)
-                    if count > size:
-                        raise ValueError('Local engine changed during copy.')
-                    outgoing.write(chunk)
-                if count != size:
-                    raise ValueError('Local engine changed during copy.')
-        target.chmod(0o600)
-        if pv.file_digest(target, pv.MAX_ENGINE_BYTES) != (engine['sha256'], engine['bytes']):
-            raise ValueError('Copied local engine hash differs.')
+        _copy_engine(engine_source, target, (engine['sha256'], engine['bytes']))
     with (destination / pv.MANIFEST).open('x') as stream:
         json.dump(record, stream, indent=2, sort_keys=True); stream.write('\n')
     return pv._runtime_identity(destination, {key: value for key, value in

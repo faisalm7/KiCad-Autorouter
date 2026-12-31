@@ -30,7 +30,7 @@ import time
 sys.path.insert(0, str(Path(__file__).resolve().parents[1]))
 from autorouter import config as c, pipeline as p, placement_clearance as pc, provenance as pv
 from autorouter.runner import run
-from scripts.prepare_runtime import prepare as prepare_runtime
+from scripts.prepare_runtime import _copy_engine, prepare as prepare_runtime
 from scripts.backup import require_headroom
 
 
@@ -55,7 +55,7 @@ GUIDANCE = ("native", "placement-clearance-v1")
 PLACEMENT_FIXTURE = "evidence/placement-area-native-001/allowed_placement/candidate/fixture.kicad_pcb"
 SMOKE_FILES = tuple('fixtures/smoke/smoke' + suffix for suffix in ('.kicad_pcb', '.kicad_pro', '.kicad_prl'))
 INSTALL_CONTROL_FILES = ('scripts/install_smoke.py', 'scripts/prepare_runtime.py',
-                         'scripts/backup.py', 'scripts/verification_scratch.py')
+                         'scripts/backup.py', 'scripts/verification_scratch.py', 'scripts/retirement_metadata.py')
 
 
 def qualification(guidance):
@@ -529,10 +529,8 @@ def install_test(out, guidance="native", source_mode="distribution", native_vers
         report["venv_files_sha256"] = venv_files
         destination = checkout / ".tools" / c.JAR.name
         destination.parent.mkdir()
-        with c.JAR.open("rb") as source, destination.open("xb") as target:
-            shutil.copyfileobj(source, target, length=1024 * 1024)
-            target.flush()
-            os.fsync(target.fileno())
+        cloned = _copy_engine(c.JAR, destination, (c.JAR_SHA256, report["cached_dependency"]["bytes"]))
+        report["engine_storage"] = "private clone" if cloned else "independent copy"
         if p.sha(destination) != c.JAR_SHA256 or destination.stat().st_ino == c.JAR.stat().st_ino:
             raise RuntimeError("dependency copy did not verify as an independent file")
         report["actions"].append({"action": "copy_cached_engine", "source": str(c.JAR), "destination": str(destination), "sha256": p.sha(destination), "hardlinked": False})

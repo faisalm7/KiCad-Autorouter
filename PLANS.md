@@ -1,10 +1,12 @@
 # Current product plan
 
-**Now** · [Installed comparisons and first layout](evidence/native-integrated-check-001.json) completed except for highlighting on a large inspection-only PCB. Include the reader correction in the next shared editor build. Require measured paths on the retained IMU and refusal after a stale capture. Keep editing limits unchanged.
+**Now** · Both editor modules and 57 reviewed inputs are installed. Check the read-only IMU paths in the open PCB editor. Verify two colours, clearing, no edits and original bytes. Preserve the earlier refusal and the load holds.
 
-**Next** · Carry the reviewed electrical requirement from schematic to PCB Outputs. Choose checks from verified inputs, explain missing dependencies, block failed limits and bind the result to the exact project. Validate the cross-editor revision and failed alternatives before any manufacturing claim.
+**Next** · Use the normal editors to compare a component alternative, revise the schematic and board, then review fabrication outputs with the same limits. Require separate saves, native history, independent readback, explicit missing inputs and no package after a missed limit. Keep worker evidence distinct from a delivered editor task.
 
-**In parallel** · Measure incremental build and storage costs privately. Reuse identical verified inputs for future installs. Preserve all historical copies until a specific retirement has evidence and approval. Continue the broader agent, placement and verification roadmap after checkpoints.
+**Then** · Make the next engineering action depend on verified project facts and unmet requirements across editors. Explain which checks are still needed and recover after a stale or failed step without carrying over approval. Continue through unfamiliar work after checkpoints.
+
+**Storage** · New local engine copies may share unchanged blocks. Budget for independent copies, preserve historical installs and retain the single verification workspace rule. Keep recovery dependencies and private audit details local.
 
 **Installed** · [First layout through routing](evidence/native-value-spacing-001.json) kept all poses, separated the two crowded values and closed eight gaps. Verified native copper history and the separate project independently.
 

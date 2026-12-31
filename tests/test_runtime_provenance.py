@@ -456,6 +456,47 @@ print('Selected runtime imports only; no Native execution.')
         path.unlink()
         self.refused(self.prepare); self.assertFalse(self.output.exists())
 
+    def test_engine_copy_checks_exclusivity_integrity_and_independence(self):
+        source = self.base / 'engine'
+        target = self.base / 'copy'
+        source.write_bytes(self.engine)
+        source.chmod(0o644)
+        pin = pv.file_digest(source)
+        with mock.patch.object(build, '_clone_engine', return_value=False):
+            self.assertFalse(build._copy_engine(source, target, pin))
+            with self.assertRaises(FileExistsError):
+                build._copy_engine(source, target, pin)
+        self.assertEqual(target.stat().st_mode & 0o777, 0o600)
+        target.write_bytes(b'new content')
+        self.assertEqual(pv.file_digest(source),pin)
+        link = self.base / 'alias'
+        link.symlink_to(source)
+        for a,b in ((source,link),(link,self.base / 'unused')):
+            with self.assertRaises(ValueError):
+                build._copy_engine(a,b,pin)
+        with self.assertRaisesRegex(ValueError,'hash'):
+            build._copy_engine(source,self.base/'bad', ('0'*64,len(self.engine)))
+        self.assertEqual(pv.file_digest(source),pin)
+
+    @unittest.skipUnless(sys.platform == 'darwin', 'native macOS clone')
+    def test_engine_clone_is_an_independent_runtime_file(self):
+        source = self.base / 'verified'
+        target = self.base / 'new'
+        source.write_bytes(self.engine * 8192)
+        source.chmod(0o644)
+        pin = pv.file_digest(source)
+        cloned = build._copy_engine(source, target, pin)
+        self.assertNotEqual(source.stat().st_ino, target.stat().st_ino)
+        self.assertEqual(pv.file_digest(target), pin)
+        self.assertEqual(target.stat().st_mode & 0o777, 0o600)
+        self.assertEqual(source.stat().st_mode & 0o777, 0o644)
+        with self.assertRaises(FileExistsError):
+            build._copy_engine(source, target, pin)
+        target.write_bytes(b'distinct')
+        self.assertEqual(pv.file_digest(source), pin)
+        if not cloned:
+            self.skipTest('volume or metadata requires the bounded copy path')
+
     def test_local_engine_explicit_copy_pin_changes_and_tools_population(self):
         engine = self.source / pv.ENGINE_PATH; engine.parent.mkdir(); engine.write_bytes(self.engine)
         result = self.prepare(engine=True)

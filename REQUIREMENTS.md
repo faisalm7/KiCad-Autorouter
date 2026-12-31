@@ -1,5 +1,7 @@
 # Requirements and release gates
 
+**Independent installations** · A reused engine must be a new, private, regular file with the pinned size and digest. No hard links or cache dependency. Verify the fallback when block sharing is unavailable. Keep full-copy space checks.
+
 [Locate measured paths](evidence/native-path-highlight-001.json) · Highlight only the two measured chains on the current capture. Keep ambiguous, touching or unsupported geometry out of the overlay. Clearing a highlight must never select a new target. No board mutation or edit approval follows from a measurement.
 
 [Path comparison](evidence/native-branch-lengths-001.json) · Resolve both endpoint pairs on one current capture. Exclude side branches and decide limits before display rounding. Ask for missing endpoints and withhold a verdict for unsupported geometry. A changed board or selection must invalidate shorthand. Check the revised limit afresh. Never infer timing compliance or authority to tune.
