@@ -1,8 +1,10 @@
 # Current product plan
 
-**Current work** · Connect a component-level supply question to an actual board pad. Reuse the saved sheet pin checks and electrical findings and keep external supply claims conditional.
+**Current work** · Distinguish a missing driver from a missing PCB connection. Check the named component’s matched supply nets against current KiCad refill and DRC, without making a claim about voltage or external wiring.
 
-**Following** · Check the full path from one question through pin selection on a licensed circuit, including a real mismatched-input control. Preserve the native design approval boundary.
+**Following** · Check the combined answer and a refusal through the installed pane. Identify the shortest safe route from the answer to a repair. Keep one worker and unchanged approval and storage limits.
+
+**Installed** · [Component supplies](evidence/native-board-supplies-001.json) · Ask what powers a component without a preselection. Compare an offered pad on the board or name a different pin.
 
 **Installed** · [What drives this pad?](evidence/native-board-drivers-001.json) · A current PCB selection now leads to saved schematic roles and pin-specific power findings in the board pane.
 

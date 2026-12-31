@@ -1,5 +1,7 @@
 # Copperpath from design brief to delivery
 
+**Trace a component** · In PCB Editor ask “What powers U1?” or “Which pins drive U1.2?” with your own reference. [Compare the offered pad](../evidence/native-board-supplies-001.json) for a fresh check against the saved schematic. A connector pin identifies a wiring point. Confirm the external source and return independently.
+
 **What drives this pad?** Select a pad in PCB Editor, or type “Find pad J1.3” with your own reference. Ask about its driver. The [installed reader](../evidence/native-board-drivers-001.json) checks all pins on the assigned net against the saved sheet. Use Schematic Editor for unsaved sheet changes or power flags.
 
 [Readiness to pad](../evidence/native-readiness-bridge-001.json) · The installed PCB assistant can locate a single confirmed discrepancy before routing or fabrication and compare it on demand. This uses the open board and saved schematic. It grants no edit authority.

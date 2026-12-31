@@ -1,0 +1,163 @@
+{
+  "aim": "Trace supply pins and request a named driver regardless of current selection. Offer a fresh pad comparison only when the complete contact set agrees with the saved schematic.",
+  "compiled_from": "34ba493f54a503e61e66440bdc4024f267accf88",
+  "controls": "707 controls before the worker correction. Pane assertions passed with twelve compile warnings. The 23 linked checks passed. On a controlled export the initial worker missed a PCB-only power input. Regression reproduced on J2.1, corrected before installation. The focused 283 include both one-sided differences, an extra input, DNP and board-only status, cancellation and changed sources.",
+  "editor_modules": {
+    "eeschema": "6657f1194d087debf6e14166765a97d39c125d581d3e349fbc3392cd95f7b00a",
+    "pcbnew": "b6bbaea0996bbc3cac87a83a096f5582192097d8e3658e65f32418906b539a68"
+  },
+  "free_after": 4475944960,
+  "groups": {
+    "actions_after_view": 2,
+    "answers": {
+      "fault": {
+        "elapsed": 17.591,
+        "erc": "d62a66df055ad08d836e096f4b82efb21259872736197eac70eb60092eb2ec11",
+        "message": "J18.1 \u00b7 PCB /VIN \u00b7 saved sheet /TAP.\nDriver unknown. Resolve the pad assignments before relying on the schematic.\nSheet ERC \u00b7 0 errors \u00b7 0 warnings \u00b7 0 exclusions \u00b7 4 ERC checks disabled in project",
+        "netlist": "771531894991821a57679c12df89b599ffec43140eed09077d5d18eef7ade5dd",
+        "pad": "J18.1",
+        "pcb": [
+          "/VIN",
+          "passive"
+        ],
+        "read": "Read PCB J18.1 drivers",
+        "receipt": "fd91832b985f52a558415d69d1e65faa1cd16bdc8fd32318087fd3e315cdaa13",
+        "saved": [
+          "/TAP",
+          "passive"
+        ],
+        "snapshot": "70bf75161c2c69762737fbbecfdebfc4580e0d138ac7604c9fb6845c7ae11db2",
+        "target": "0996221a-16e4-4641-980e-855d75891b18",
+        "turn": 8.172,
+        "wait": 7.038
+      }
+    },
+    "example": "Owned retained single-pin mismatch",
+    "launch_to_ready_s": 8.67,
+    "launch_to_result_s": 17.591,
+    "preserved": true,
+    "screen_sha256": {
+      "fault": "4f4e9498364c59f63f4b84c16a8182d82cff06d84715c6346e99ac8772e10201"
+    },
+    "waits_s": 7.038
+  },
+  "installed": "0dde4bc6652b6ed408c25191a03155b0d1ba5301812680c7b8261f548c2df99c",
+  "interruptions": "Observer expected a typed Compare command. The button uses the selected UUID and the standard comparison request. The resumed observer checked the operation, net, target, saved hashes and identical snapshot on the existing job. A local script name collided with an older helper before recovery. No button action was repeated. The 24.548 s interval before the follow-up includes this observer work.",
+  "limits": "The board status bar shows five unrouted connections. This answer does not yet identify those on supply nets. Terminal comparisons need another native read.",
+  "model_requests": 0,
+  "native": "Normal Copperpath PCB Editor 10.0.8 arm64 at 1140 by 720, using exact-window automation on read-only designs.",
+  "operations": "Each typed message and button counts separately. Waiting includes job dispatch and UI observation. Wall time includes automated launch, window arrangement and setup. No human usability or independent coverage claim.",
+  "protocol_sha256": "5ad0ca8644a68e644d987ce1c77e200b591fbfd3098ff78272abe559463e2436",
+  "reserve_bytes": 3221225472,
+  "scope": "Local deterministic observations. The live PCB and saved sheet are distinct. Symbol declarations and ERC cannot establish external wiring, voltage, populated hardware or copper continuity.",
+  "sensor": {
+    "actions_after_view": 6,
+    "answers": {
+      "first": {
+        "elapsed": 28.097,
+        "pad": "U1.1",
+        "receipt": "ec7ef981bd530c6d718bbcf2488c7f06bbe231624218ae5100eb0f71af82d686",
+        "snapshot": "0c0437f39711bb5a72b8aeb04a537b39b458e719f68d11bd8d40d68a2499bbb2",
+        "turn": 7.628,
+        "wait": 7.178
+      },
+      "second": {
+        "elapsed": 68.403,
+        "pad": "U1.2",
+        "receipt": "8841cf5ce285897924edec7cb4fb8f0353dfbd38ad679e11a5713b5b8e32d6c6",
+        "snapshot": "0c0437f39711bb5a72b8aeb04a537b39b458e719f68d11bd8d40d68a2499bbb2",
+        "turn": 6.796,
+        "wait": 6.326
+      },
+      "signal": {
+        "elapsed": 60.761,
+        "erc": "81b9a24ed37830fd37c268fbf0d5c05a3a75eebf2df1a004d61ca0fd13baa33d",
+        "message": "U1.2 \u00b7 /SIG \u00b7 saved schematic\nMatching pins on the open PCB \u00b7 3\nDirection or state depends on the circuit \u00b7 U1.2 (bidirectional)\nPin roles only. Actual drive and copper continuity are unverified.\nSheet ERC \u00b7 2 errors \u00b7 0 warnings \u00b7 0 exclusions \u00b7 4 ERC checks disabled in project",
+        "netlist": "ad9be9d18350eaf45f8103745af555396003cd15d220ac292d1e3829437e2b9c",
+        "pad": "U1.2",
+        "pcb": [
+          "/SIG",
+          "bidirectional"
+        ],
+        "read": "Read PCB U1.2 drivers",
+        "receipt": "fc8eaf5e3db47b9a503dcf22417d2a4b16fa5e2b4b0edc59b158ce317992d7ef",
+        "saved": [
+          "/SIG",
+          "bidirectional"
+        ],
+        "snapshot": "0c0437f39711bb5a72b8aeb04a537b39b458e719f68d11bd8d40d68a2499bbb2",
+        "target": "e43f5061-1376-48f7-8a73-2c6f7b142834",
+        "turn": 8.116,
+        "wait": 7.056
+      },
+      "supply": {
+        "elapsed": 19.564,
+        "erc": "b0ec5c375cc611be3587ef92885f97e5865736b601a4e2461dcf0e8f0e52b3b5",
+        "message": "U1 \u00b7 power inputs on the open PCB and saved sheet\nU1.1 \u00b7 GND \u00b7 connector J1.3 \u00b7 KiCad reports no drive\nU1.3 \u00b7 VDD \u00b7 connector J1.1 \u00b7 KiCad reports no drive\nVerify the source and return against the wiring diagram. Voltage and continuity are unverified.\nSheet ERC \u00b7 2 errors \u00b7 0 warnings \u00b7 0 exclusions \u00b7 4 ERC checks disabled in project",
+        "netlist": "eb9928af6406086b67d34513c002556a9fbeaf748dd75b0b970b68137dd54395",
+        "pad": "U1.1",
+        "pcb": [
+          "GND",
+          "power_in"
+        ],
+        "read": "Read PCB U1.supplies",
+        "receipt": "018d35f7ec820b1a27778e2bf650deea8a180143ac4e24153c079ab9e5e5e724",
+        "saved": [
+          "GND",
+          "power_in"
+        ],
+        "snapshot": "0c0437f39711bb5a72b8aeb04a537b39b458e719f68d11bd8d40d68a2499bbb2",
+        "target": "26897b05-b616-4378-93b9-2be9e99a5eeb",
+        "turn": 8.204,
+        "wait": 7.024
+      }
+    },
+    "example": "Earlier ampnics DS18B20 example",
+    "launch_to_ready_s": 10.542,
+    "launch_to_result_s": 68.403,
+    "preserved": true,
+    "screen_sha256": {
+      "first": "dcf7dc220741fb475b3b53d6ba8094f8c570b84aebafbdf5c04ad6455251b7ca",
+      "second": "93690ea04bcdf0bbd96563fcb518f320c3b0f9c82a79b5a06226e1eb616b4f6a",
+      "signal": "dbfc470e3f8f131ed91072f7d6dead9fbd949b7c335d13ff1ddde5347999bb09",
+      "supply": "d0966c78f41c869ac4e10dcab90e7240ac5f5b29937ff89fbcb8ec62ee7c1e48"
+    },
+    "waits_s": 27.584
+  },
+  "setup": "One View menu zoom and test window sizing per case. No file editing or model access.",
+  "source": "34c6f63a98703a8e4ccb2aedff59ad038c6b2a7d",
+  "storage": {
+    "eeschema-checked": {
+      "compiler_and_link_cpu_s": 70.728,
+      "compiler_and_link_wall_s": 72.825,
+      "original": 107293176,
+      "peak_rss": 1999863808,
+      "preserved": 39812500,
+      "sampled_group_rss": 1990524928
+    },
+    "free_after": 4531208192,
+    "free_before": 4939374592,
+    "pcbnew-pane": {
+      "compiler_and_link_cpu_s": 92.5,
+      "compiler_and_link_wall_s": 97.152,
+      "original": 164943616,
+      "peak_rss": 1937948672,
+      "preserved": 51708656,
+      "sampled_group_rss": 1945010176
+    },
+    "storage": {
+      "cloned_files": 53,
+      "cloned_logical_bytes": 2980433,
+      "written_bytes": 427455,
+      "written_files": 3
+    }
+  },
+  "usd": 0,
+  "use": "Ask What powers U1? without a preselection. Choose Compare to select the pin and see its saved sheet connection. Ask Which pins drive U1.2? with the first pin still selected.",
+  "verified_changes": [
+    "experiments/native_editor_v1/assistant_job.py",
+    "experiments/native_editor_v1/footprint_transfer.py",
+    "experiments/native_editor_v1/schematic_check_worker.py"
+  ],
+  "verified_forecast": 4896849920
+}

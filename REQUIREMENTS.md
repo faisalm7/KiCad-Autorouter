@@ -1,5 +1,7 @@
 # Requirements and release gates
 
+[Contact checks](evidence/native-board-supplies-001.json) · Require matching live and saved supply pin sets and fitted peers before offering comparison. A missing electrical declaration and missing copper need separate checks. Fitted hardware and voltage remain unverified.
+
 [Board drive evidence](evidence/native-board-drivers-001.json) · Verify live physical peer assignments before displaying saved electrical roles. Conflicts, DNP and board-only contributors withhold the result. The two sensor ERC errors remain and four checks are disabled. No drive, voltage or continuity guarantee.
 
 [Inspection, no design authority](evidence/native-readiness-bridge-001.json) · Readiness can offer a fresh pad comparison for one corroborated mismatch. Neither an ERC pass nor a named pin permits updating a conflicting net. Two DRC and four ERC checks were disabled on each test input.
