@@ -5365,7 +5365,7 @@ class ControlledAssistantJob(unittest.TestCase):
         with self.assertRaisesRegex(ValueError,'fresh local'):
             self.step('prepare',native.BYPASS_REVIEW)
 
-    def setup_power_snapshot(self, peer='power_out', *, pcb_roles=False):
+    def setup_power_snapshot(self, peer='power_out', *, pcb_roles=False, excluded_from_positions=False):
         from tests.test_native_pcb_route_worker import uid
         self.select_test_net()
         self.operation,self.target=native.NET_INFO,uid(11)
@@ -5378,14 +5378,17 @@ class ControlledAssistantJob(unittest.TestCase):
         for i,role in enumerate(('power_in',peer),1):
             ref, key, stamp = f'U{i}', f'Chip{i}', uid(i)
             pcb_type = f'(pinfunction "V")(pintype "{role}")' if pcb_roles else ''
+            skip = i == 1 and excluded_from_positions
+            export_flag = '(property(name "exclude_from_pos_files"))' if skip else ''
+            pcb_flag = '(attr exclude_from_pos_files)' if skip else ''
             libraries+=f'(symbol "X:{key}"(symbol "{key}_1_1"(pin {role} line(name "V")(number "1"))))'
             symbols+=(f'(symbol(lib_id "X:{key}")(uuid "{stamp}")(unit 1)(pin "1")(in_bom yes)(on_board yes)(dnp no)'
                       f'(property "Reference" "{ref}")(property "Value" "{key}")(property "Footprint" "Land")'
                       f'(instances(project "{sheet.stem}"(path "/{uid(90)}"(reference "{ref}")(unit 1)))))')
-            components+=(f'(comp(ref "{ref}")(value "{key}")(libsource(lib "X")(part "{key}"))(footprint "Land")'
+            components+=(f'(comp(ref "{ref}")(value "{key}")(libsource(lib "X")(part "{key}"))(footprint "Land"){export_flag}'
                          f'(sheetpath(names "/")(tstamps "/"))(tstamps "{stamp}"))')
             nodes+=f'(node(ref "{ref}")(pin "1")(pintype {role})(pinfunction "V"))'
-            footprints+=(f'(footprint "Land"(layer "F.Cu")(at {i} 1)(uuid "{uid(i+20)}")(path "/{stamp}")'
+            footprints+=(f'(footprint "Land"(layer "F.Cu")(at {i} 1)(uuid "{uid(i+20)}")(path "/{stamp}"){pcb_flag}'
                          f'(property "Reference" "{ref}")(property "Value" "{key}")(sheetname "/")(sheetfile "{sheet.name}")'
                          f'(pad "1" smd rect(at 0 0)(layers "F.Cu")(size 0.6 0.6)(uuid "{uid(i+10)}"){pcb_type}(net "/signal")))')
         sheet.write_text(f'(kicad_sch(uuid "{uid(90)}")(lib_symbols {libraries}){symbols})')
@@ -5416,6 +5419,11 @@ class ControlledAssistantJob(unittest.TestCase):
             good = ask()
             self.assertIn('Select U1.1', good['decision']['summary'])
             self.assertEqual(good['power_pads'], [dict(reference='U1',number='1',uuid=uid(11))])
+            for member in (uid(11), uid(21), uid(12)):
+                group = f'(group "locked section"(uuid "{uid(62)}")(members "{member}"))'.encode()
+                current = ask(snapshot=self.board[:-1]+group+b')')
+                self.assertIn('power input U1.1', current['decision']['summary'])
+                self.assertEqual('power_pads' in current, member == uid(12))
             for old, new in [('(at 1 1)(uuid', '(at 1 2)(uuid'), (uid(11),uid(66)), (uid(11),uid(12)),
                              ('(pintype "power_in")','(pintype "passive")'), ('(net "/signal")))', '(net "else")))'),
                              ('(pinfunction "V")','(pinfunction "B")'), ('Chip1','Other'),
@@ -5428,6 +5436,18 @@ class ControlledAssistantJob(unittest.TestCase):
             report.write_bytes(report.read_bytes()+b' ')
             with self.assertRaisesRegex(ValueError, 'snapshot evidence changed'):
                 ask()
+
+    def test_supply_location_respects_the_same_position_file_exclusion_on_both_sides(self):
+        self.setup_power_snapshot('input', pcb_roles=True, excluded_from_positions=True)
+        self.operation,self.reference,self.target=native.SNAPSHOT_REVIEW,'',''
+        with patch.object(assistant_job.resources, 'measure', return_value={'passed':True}):
+            _, info = self.step('inspect', native.FIRST_REVIEW)
+            self.assertIn('Select U1.1',info['decision']['summary'])
+            self.assertEqual(info['power_pads'][0]['reference'],'U1')
+            altered = self.board.replace(b'(attr exclude_from_pos_files)',b'')
+            self.assertNotEqual(self.board,altered)
+            _, held = self.step('inspect',native.FIRST_REVIEW,snapshot=altered)
+            self.assertNotIn('power_pads',held)
 
     def test_power_from_snapshot_requires_linked_selection_or_explicit_sheet_reference(self):
         from tests.test_native_pcb_route_worker import uid

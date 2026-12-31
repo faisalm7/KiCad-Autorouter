@@ -680,7 +680,8 @@ def _supply_locations(index, tree, baseline, lead):
     """Locate a displayed input on a single linked package. Never certify its source."""
     from . import pcb_route_worker as route
     net, ref, numbers, roles = lead
-    if (not re.fullmatch(r'[A-Z]{1,6}[0-9]{1,6}', ref) or index['assembly'][ref]['flags']
+    if (not re.fullmatch(r'[A-Z]{1,6}[0-9]{1,6}', ref)
+            or set(index['assembly'][ref]['flags']) - {'exclude_from_pos_files'}
             or not 1 <= len(numbers) <= 4 or len(set(numbers)) != len(numbers)
             or any(not re.fullmatch(r'[1-9][0-9]{0,4}', n) or roles[n][1] != 'power_in' for n in numbers)):
         return []
@@ -693,11 +694,19 @@ def _supply_locations(index, tree, baseline, lead):
         if labels[ref] != expected:
             return []
         fp, = [f for f in sx.children(board, 'footprint') if route._footprint_reference(f) == ref]
+        # FindSnapshotPad cannot select a grouped package or grouped pad.
+        # Inspect board membership separately, even when the footprint bodies match.
+        pads = {sx.unquote(row[1]):row for row in sx.children(fp, 'pad')}
+        targets = {single(pads[n], 'uuid').casefold() for n in numbers}
+        targets.add(single(fp, 'uuid').casefold())
+        if any(hierarchy.flat._uuid(member).casefold() in targets
+               for container in (board, fp) for group in sx.children(container, 'group')
+               for member in hierarchy._atoms(group, 'members')):
+            return []
         current = _footprint_body(board, fp)
         if seen is not None and current != seen:
             return []
         seen = current
-    pads = {sx.unquote(row[1]):row for row in sx.children(fp, 'pad')}
     if any(pads[n][2] not in ('smd','thru_hole') for n in numbers):
         return []
     return [dict(reference=ref,number=n,uuid=single(pads[n], 'uuid').lower()) for n in numbers]
@@ -793,7 +802,7 @@ def _first_review(index, tree, baseline, power, attention, functions, *, navigat
                 navigation.extend(targets)
                 label = targets[0]['reference'] + '.' + targets[0]['number']
                 headline.append(f'Select {label} to inspect the input on the PCB.' if len(targets) == 1 else
-                                f'Select {label} to step through these {len(targets)} PCB inputs.')
+                                f'Use the pad button to step through these {len(targets)} PCB inputs.')
     elif order:
         headline = ['Start with the parts list', order]
     elif unknown or pins or parts:
