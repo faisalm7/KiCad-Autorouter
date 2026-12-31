@@ -1127,18 +1127,31 @@ def _run(job, config, document, lane, worker_python, *, stock_cli):
                         metrics=dict(request_count=0, cost_nano_usd=0, transport='local')))
         if 'allow_interpretation' in request:
             message = request['message']
-            if native_action.schematic_alignment_question(message):
+            driver_question = native_action.selected_driver_question(message)
+            if driver_question or native_action.schematic_alignment_question(message):
                 if (phase != 'prepare' or request['previous'] is not None or config['editor'] != 'pcbnew'
                         or project_outputs or net_reader or stock_cli is None):
                     raise native_action.SelectionRefusal(
                         'Start a fresh comparison in PCB Editor with a saved single-sheet project.')
                 from . import footprint_transfer
+                options = {}
+                if driver_question:
+                    target = request['identity']['target']
+                    if (selected.get('kind') != 'net' or not any(
+                            footprint_transfer.single(pad, 'uuid') == target
+                            for fp in sexpr.children(tree, 'footprint') for pad in sexpr.children(fp, 'pad'))):
+                        step = dict(status='clarification', command=None, parameters={},
+                                    summary='Select one component pad on the PCB, then ask again. '
+                                            'I’ll check the pin roles on the saved schematic.')
+                        return publish(dict(result, provider='local', board_step=step,
+                                            metrics=dict(request_count=0, cost_nano_usd=0, transport='local')))
+                    options['driver'] = (target, selected['name'])
                 with resources.review_lane(job, lane, lambda: resources.measure(job)):
                     try:
                         navigation = {}
                         summary = footprint_transfer.inspect_alignment(
                             job, saved_inputs(), document.name, tree, stock_cli, current, evidence_pins,
-                            navigation=navigation)
+                            navigation=navigation, **options)
                     except native_action.SelectionRefusal:
                         raise
                     except (ValueError, KeyError, TypeError, IndexError, AttributeError) as error:

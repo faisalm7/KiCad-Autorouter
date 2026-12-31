@@ -759,7 +759,7 @@ def _sheet_declarations(trees, parts):
     return flag_contacts(trees, contact)
 
 
-def _driver_answer(title, net, parts, *, drawing=False, declarations=None):
+def _driver_answer(title, net, parts, *, drawing=False, declarations=None, from_board=False):
     """Report physical pin declarations. Never infer a driven state, voltage or permission to tie outputs."""
     from .component_review import shared_power_pins
     groups = {k: [] for k in DRIVER_TYPES}
@@ -784,6 +784,15 @@ def _driver_answer(title, net, parts, *, drawing=False, declarations=None):
     if declarations and net in declarations:
         brief += '\n' + declarations[net]
     paired = list(shared_power_pins(contacts).values())
+    if from_board:
+        # A PCB question has a single short reply, without the schematic findings drawer.
+        loads = [f'{r}.{p}' for r, p, _, _, kind in contacts if kind in ('input', 'power_in')]
+        if loads:
+            label = ', '.join(loads[:5])
+            brief += '\nInputs · ' + (label if len(label) <= 72 and len(loads) <= 5 else str(len(loads)))
+        if paired:
+            brief += '\nCheck shared supply pins in the schematic.'
+        return (title + '\n' + brief + '\nPin roles only. Actual drive and copper continuity are unverified.', '')
     if paired:
         brief = (paired[0] if len(paired) == 1 else f'Check shared supply pins on {len(paired)} parts. Choose Show findings.') + '\n' + brief
         rows = paired + rows

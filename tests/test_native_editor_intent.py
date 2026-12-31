@@ -2619,23 +2619,14 @@ class ControlledAssistantJob(unittest.TestCase):
         self.config = dict(editor='pcbnew',saved_sha256=self.hashes)
         self.operation, self.reference, self.target = native.BOARD_WORK, '', ''
 
-    def test_open_board_alignment_is_local_and_uses_the_live_assignments(self):
+    def readiness_export(self, cli, fault):
         from autorouter import sexpr as sx
         from experiments.native_editor_v1 import footprint_transfer as transfer
-        self.setup_readiness_board()
-        work = dict(footprint_mode='available', open_pad_connections=2)
-        cli = self.root/'MacOS/kicad-cli'
-        message = 'What’s out of sync with my schematic?'
-        for bad in ('Do not compare my PCB with the schematic', 'Sync PCB with my schematic',
-                    'Compare PCB with schematic and fix it', 'Does the board match the schematic except R3?',
-                    'Compare PCB with the unsaved schematic', 'What changed since yesterday?'):
-            self.assertFalse(native_action.schematic_alignment_question(bad))
-        fault = ''
         def sheet(folder, files, name, tool, current, *, source_erc, evidence_pins, inspect_pad, for_layout):
             self.assertTrue(current() and inspect_pad and not for_layout)
             self.assertEqual((tool, files[name]), (cli, self.board))
             source_erc.update(sheets=[dict(path='/',uuid_path='/root',violations=[])],
-                              ignored_checks=[dict(key='multiple_net_names' if fault=='disabled' else 'simulation_model_issue',
+                              ignored_checks=[dict(key='multiple_net_names' if fault()=='disabled' else 'simulation_model_issue',
                                                    description='Fixture')])
             parts = {}
             # A controlled export of the original declarations. Mutations are
@@ -2651,14 +2642,91 @@ class ControlledAssistantJob(unittest.TestCase):
             for report in (folder/'source-erc.json',folder/'source-netlist.net'):
                 report.write_bytes(json.dumps(source_erc).encode() if report.suffix=='.json' else b'fixture')
                 evidence_pins[report] = 4096,assistant_job.digest(report.read_bytes())
-            if fault=='cancel':
+            if fault()=='cancel':
                 (folder.parent/'cancel').touch()
-            if fault in ('source-erc.json','source-netlist.net'):
-                (folder/fault).write_bytes(b'other')
-            if fault=='sheet':
+            if fault() in ('source-erc.json','source-netlist.net'):
+                (folder/fault()).write_bytes(b'other')
+            if fault()=='sheet':
                 self.document.with_suffix('.kicad_sch').write_bytes(b'changed')
             return parts
+        return sheet
 
+    def test_selected_driver_in_pcb_checks_the_whole_group_without_edit_or_network(self):
+        from autorouter import sexpr as sx
+        from experiments.native_editor_v1 import footprint_transfer as ft
+        self.setup_readiness_board()
+        work = dict(footprint_mode='available', open_pad_connections=2)
+        cli = self.root/'MacOS/kicad-cli'
+        def ask(text='What drives this pin?', snapshot=None, status='answered'):
+            _, z = self.step('prepare', text, stock_cli=cli, board_work=work, snapshot=snapshot,
+                             allow_interpretation=True)
+            self.assertEqual(z['provider'], 'local')
+            self.assertEqual(z['metrics'], dict(transport='local',cost_nano_usd=0,request_count=0))
+            step = z['board_step']
+            self.assertEqual(step, dict(status=status, command=None, parameters={}, summary=step['summary']))
+            return step['summary']
+        for text in ('What drives U1.1?', 'What drives the other net?', 'What drives it and route that net',
+                     'Do not tell me what drives it', 'Can I drive this line?', 'What is the drive voltage?'):
+            self.assertFalse(native_action.selected_driver_question(text))
+        fault = ''
+        sheet = self.readiness_export(cli,lambda: fault)
+        def export(*args, **kwargs):
+            parts = sheet(*args, **kwargs)
+            if fault == 'output':
+                parts['J2']['pads']['1']['type'] = 'output'
+            return parts
+        with patch.object(assistant_job.resources,'review_lane',return_value=contextlib.nullcontext()), \
+             patch.object(native,'prepare',side_effect=self.fail), patch.object(ft,'read_parts',side_effect=export) as read:
+            self.assertIn('Select one component pad',ask(status='clarification'))
+            read.assert_not_called()
+            board = sx.parse(self.board.decode())
+            j1, j2, *_ = sx.children(board,'footprint')
+            pad = next(p for p in sx.children(j1, 'pad') if sx.unquote(p[1])=='1')
+            peer = next(p for p in sx.children(j2, 'pad') if sx.unquote(p[1])=='1')
+            self.operation, self.reference, self.target = native.GAP, 'ROUTE_A', ft.single(pad,'uuid')
+            text = ask('Does the selected net have a driver?')
+            self.assertIn('J1.1 · ROUTE_A',text)
+            self.assertIn('No explicit output',text)
+            self.assertIn('1 ERC check disabled',text)
+            self.assertNotIn('open sheet', text)
+            self.operation = native.NET_INFO
+            sx.one(peer,'net')[1] = '"ROUTE_B"'
+            self.assertIn('different pins',ask('What drives it?',sx.dump(board).encode()))
+            sx.one(peer,'net')[1] = '"ROUTE_A"'
+            sx.one(peer,'pintype')[1] = '"output"'
+            self.assertIn('Driver unknown',ask(snapshot=sx.dump(board).encode()))
+            fault = 'output'
+            answer = ask('Which pin drives the selected pad?', sx.dump(board).encode())
+            self.assertIn('Declared outputs · J2.1 (output)', answer)
+            self.assertIn('continuity are unverified', answer)
+            for flag in ('dnp', 'board_only'):
+                sx.one(j2,'attr').append(flag)
+                held = ask(snapshot=sx.dump(board).encode())
+                self.assertIn('Verify the assembly', held)
+                self.assertNotIn('Declared outputs', held)
+                sx.one(j2,'attr').pop()
+            sx.one(sx.children(board,'footprint')[2],'attr').append('dnp')
+            self.assertIn('Declared outputs · J2.1', ask(snapshot=sx.dump(board).encode()))
+            self.assertIn('Driver unknown',ask())
+            fault = 'disabled'
+            self.assertIn('Pin comparison unavailable',ask())
+            for fault in ('cancel','source-erc.json','source-netlist.net','sheet'):
+                with self.subTest(fault=fault), self.assertRaises(ValueError):
+                    ask()
+
+    def test_open_board_alignment_is_local_and_uses_the_live_assignments(self):
+        from autorouter import sexpr as sx
+        from experiments.native_editor_v1 import footprint_transfer as transfer
+        self.setup_readiness_board()
+        work = dict(footprint_mode='available', open_pad_connections=2)
+        cli = self.root/'MacOS/kicad-cli'
+        message = 'What’s out of sync with my schematic?'
+        for bad in ('Do not compare my PCB with the schematic', 'Sync PCB with my schematic',
+                    'Compare PCB with schematic and fix it', 'Does the board match the schematic except R3?',
+                    'Compare PCB with the unsaved schematic', 'What changed since yesterday?'):
+            self.assertFalse(native_action.schematic_alignment_question(bad))
+        fault = ''
+        sheet = self.readiness_export(cli, lambda: fault)
         first, second, *_ = sx.children(sx.parse(self.board.decode()), 'footprint')
         pad = next(p for p in sx.children(first,'pad') if sx.unquote(p[1])=='1')
         target = dict(compare_pad=dict(reference='J1', number='1', uuid=transfer.single(pad,'uuid')))

@@ -296,7 +296,52 @@ def _require_flat_source(tree):
             'This comparison needs one sheet without variants or assembly rule areas. Review the whole project in KiCad.')
 
 
-def _open_board_comparison(board, parts, sheet, *, navigation=None, affected=None):
+def _selected_driver(board, parts, existing, selected, sheet, targets):
+    """Resolve one physical terminal and the entire peer set before discussing pin roles."""
+    from . import schematic_check_worker as sch
+    pad_id, net = selected
+    pad = compare_selected_pad(board, parts, pad_id, net)
+    ref, pin = pad['reference'], pad['number']
+    saved_net = pad['schematic']['net']
+    if not all(re.fullmatch(r'[A-Za-z0-9_./+~-]{1,64}', n) for n in (net, saved_net)):
+        raise ValueError('Review the selected net names in KiCad.')
+    live = {(r, sx.unquote(p[1])): p for r, fp in existing.items()
+            for p in sx.children(fp, 'pad') if single(p, 'net') == net}
+    saved = {(r, n): p for r, part in parts.items() for n, p in part['pads'].items()
+             if p['net'] == saved_net}
+    if any(not re.fullmatch(r'[A-Za-z0-9_+-]{1,16}', n) or not sch._literal_pin(parts[r]['pads'], n)
+           for r, n in saved):
+        raise ValueError('Check pin numbering in the saved schematic.')
+    label = f'{ref}.{pin}'
+    if net != saved_net or live.keys() != saved.keys():
+        reason = (f'PCB {net} · saved sheet {saved_net}' if net != saved_net
+                  else f'{net} has different pins on the PCB and saved sheet')
+        return f'{label} · {reason}.\nDriver unknown. Resolve the pad assignments before relying on the schematic.'
+    for (r, n), node in saved.items():
+        p = live[r, n]
+        flags = sx.one(existing[r], 'attr', [])[1:]
+        if 'board_only' in flags or 'dnp' in flags:
+            issue = 'PCB-only' if 'board_only' in flags else 'do not populate'
+            return f'{r} is marked {issue} on the PCB. Verify the assembly and schematic link before identifying a driver.'
+        if (single(p, 'pintype') != node['type'] or single(p, 'pinfunction') != node['function']
+                or sx.children(existing[r], 'net_tie_pad_groups')):
+            return f'Check {r}.{n} in KiCad. Its pin details differ or its footprint bridges nets. Driver unknown.'
+    title = f'{label} · {net} · saved schematic\nMatching pins on the open PCB · {len(live)}'
+    if any(fields._properties(existing[r]).get('Value') != parts[r]['value'] for r, _ in saved):
+        title += '\nComponent values differ. Verify the fitted parts.'
+    if targets:
+        # Reuse the ERC reader for hidden power symbols. A matching label alone
+        # never establishes that the reported error is on the selected rail.
+        symbols = {single(s, 'uuid'): single(s, 'lib_id') for s in sx.children(sheet, 'symbol')}
+        kinds = {r: symbols.get(part['path'][1:]) for r, part in parts.items()}
+        links = {}
+        sch._supply_findings(Path(parts[ref]['sheet']), sheet, targets, parts, kinds, links=links)
+        if any(rail == net and set(members) == set(saved) for rail, members in links.values()):
+            title += '\nKiCad reports an undriven power input here. Check the source and return together.'
+    return sch._driver_answer(title, net, parts, from_board=True)[0]
+
+
+def _open_board_comparison(board, parts, sheet, *, navigation=None, affected=None, driver=None, targets=()):
     """Explain the first actionable difference. No layout or update authority."""
     from . import fabrication_readback, pcb_route_worker, schematic_check_worker as sch, signal_links
     if (not parts or single(board, 'version') != '20260206' or sx.children(board, 'variants')
@@ -335,6 +380,10 @@ def _open_board_comparison(board, parts, sheet, *, navigation=None, affected=Non
             return f'{ref} has a different symbol link. Check its schematic association before comparing pins.'
         if sx.unquote(fp[1]) != part['library']:
             return f'{ref} has a different footprint. Verify its package and pin numbering before updating.'
+    if driver is not None:
+        if any('read_units' in part for part in parts.values()):
+            return 'Check the pin in Schematic Editor. This driver check needs single-unit packages.'
+        return _selected_driver(board, parts, existing, driver, sheet, targets)
     def offer_pad(ref, pad):
         # The UI gets one physical identity from the checked design, never
         # an address parsed out of a finding. Comparing it is a new read.
@@ -401,7 +450,7 @@ def _open_board_comparison(board, parts, sheet, *, navigation=None, affected=Non
 
 
 def inspect_alignment(job, inputs, board_name, board, cli, current, evidence_pins, *, navigation=None,
-                      affected=None):
+                      affected=None, driver=None):
     """Read one current PCB against one saved stock schematic and its fresh ERC."""
     from autorouter import schematic_hierarchy
     from . import schematic_check_worker as sch
@@ -420,15 +469,21 @@ def inspect_alignment(job, inputs, board_name, board, cli, current, evidence_pin
     # Only explicit pad inspections carry top-level handoff fields.
     parts = read_parts(job/'schematic', inputs, board_name, cli, current, source_erc=erc,
                        evidence_pins=evidence_pins, inspect_pad=not flagged, for_layout=flagged)
-    _, report = sch.describe_erc(erc)
+    counts, report = sch.describe_erc(erc)
     if any(row['key'] == 'multiple_net_names' for row in erc['ignored_checks']) or any(
             v['type'] == 'multiple_net_names' for page in erc['sheets'] for v in page['violations']):
         reading = 'Check conflicting net names and the ERC setting in KiCad. Pin comparison unavailable.'
+    elif driver is not None and flagged:
+        reading = 'Review this net in Schematic Editor. Power flags declare drive to KiCad but cannot supply power.'
     else:
+        targets = []
+        if driver is not None and counts['error']:
+            from . import fabrication
+            targets = fabrication.diagnostic_power_pins(erc, counts, name, raw)
         reading = _open_board_comparison(board, parts, sheet, navigation=navigation if not flagged else None,
-                                         affected=affected)
+                                         affected=affected, driver=driver, targets=targets)
     facts = reading + '\nSheet ERC · ' + report['summary']
-    if affected is not None:  # The calling turn already includes the PCB report.
+    if affected is not None or driver is not None:
         return facts
     return 'Open PCB and saved schematic\n' + facts + '\nCheck routing and board rules separately.'
 

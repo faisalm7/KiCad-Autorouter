@@ -272,6 +272,15 @@ def fabrication_readiness_question(text):
         _board_words(text)))
 
 
+def selected_driver_question(text):
+    """A complete question scoped to a selected PCB pad. Never pick a net from prose."""
+    target = r'(?:(?:this|the selected|my selected) (?:pad|pin|net|line|signal)|it)'
+    return bool(re.fullmatch(
+        rf"(?:(?:what|who|which (?:pin|pins|component)) (?:drives?|is driving|can drive) {target}"
+        rf"|(?:is there|do we have) (?:a|an explicit) driver (?:for|on) {target}"
+        rf"|does {target} have (?:a|an explicit) driver|is {target} driven)", _board_words(text)))
+
+
 def schematic_alignment_question(text):
     """A read of two specific revisions. Never interpret 'sync' as write permission."""
     prefix = r"(?:(?:my|our|this|the) )?"
