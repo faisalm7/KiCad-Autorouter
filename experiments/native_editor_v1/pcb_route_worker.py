@@ -1260,24 +1260,9 @@ def _pour_samples(fp, pad, layers):
     return faces,_annular_samples(center,w,h,dx,dy,round_land=pad[3]=='circle')
 
 
-def _pour_terminals(tree, codes, reading, pads, selected_id):
-    """Positive samples only on a two-layer net with no tracks. Never a continuity test."""
-    from autorouter.thermal_geometry import Guard, inside
-    from . import fabrication_readback, signal_links
-    net = reading['net']
-    if reading['segments'] or reading['arcs'] or not net:
-        raise ValueError
-    if not any(not sexpr.one(z,'keepout') and _net_assignment(z,codes)[0]==net for z in sexpr.children(tree,'zone')):
-        return []
-    guard = Guard(seconds=1, operations=360000)
-    layers,_ = fabrication_readback._layers(tree)
-    old = pcb._value(tree,'version') in ('20211014','20221018')
-    if (len(layers)!=2 or not old and pcb._value(tree,'version') not in ('20241229','20250513','20260206')
-            or len(pads)!=reading['pads'] or not 0<len(pads)+reading['vias']<=64
-            or sexpr.children(tree,'variant') or sexpr.children(tree,'variants')):
-        raise ValueError
-    key,other = ('tstamp','uuid') if old else ('uuid','tstamp')
-    identity = signal_links._contact_identity(tree,key,other)
+def _fill_samples(tree, codes, layers, net, guard):
+    """One bounded, exact point-in-contour reader. Only positive samples are evidence."""
+    from autorouter.thermal_geometry import inside
     contours = _stored_fills(tree,codes,layers,guard)
     found = {face:[] for face in layers}
     for face,rows in contours.items():
@@ -1296,6 +1281,29 @@ def _pour_terminals(tree, codes, reading, pads, selected_id):
                     if inside((x,y),polygon):
                         return True
         return False
+
+    return found, observed
+
+
+def _pour_terminals(tree, codes, reading, pads, selected_id):
+    """Positive samples only on a two-layer net with no tracks. Never a continuity test."""
+    from autorouter.thermal_geometry import Guard
+    from . import fabrication_readback, signal_links
+    net = reading['net']
+    if reading['segments'] or reading['arcs'] or not net:
+        raise ValueError
+    if not any(not sexpr.one(z,'keepout') and _net_assignment(z,codes)[0]==net for z in sexpr.children(tree,'zone')):
+        return []
+    guard = Guard(seconds=1, operations=360000)
+    layers,_ = fabrication_readback._layers(tree)
+    old = pcb._value(tree,'version') in ('20211014','20221018')
+    if (len(layers)!=2 or not old and pcb._value(tree,'version') not in ('20241229','20250513','20260206')
+            or len(pads)!=reading['pads'] or not 0<len(pads)+reading['vias']<=64
+            or sexpr.children(tree,'variant') or sexpr.children(tree,'variants')):
+        raise ValueError
+    key,other = ('tstamp','uuid') if old else ('uuid','tstamp')
+    identity = signal_links._contact_identity(tree,key,other)
+    found, observed = _fill_samples(tree, codes, layers, net, guard)
 
     def record(label, uid, faces, samples):
         if uid in identities:
@@ -2065,14 +2073,107 @@ def _copper_zones(tree, codes):
     return zones
 
 
-def layout_net_findings(tree, reading):
+def _local_fill_landmarks(tree, reading, codes, pads, selected_id):
+    """Inspect the selected physical pad even on a net with repeated pin labels.
+
+    Use the closest via centre on this *assigned* net, without selecting
+    a more distant positive result. No net graph, refill or current inference.
+    """
+    from autorouter.thermal_geometry import Guard
+    from . import fabrication_readback, signal_links
+    chosen = [(fp,pad) for fp,pad,_ in pads if pcb._value(pad,'uuid') == selected_id]
+    if not chosen:
+        return 'Select a named pad to inspect its stored fill.', []
+    fp,pad = chosen[0]
+    layers,_ = fabrication_readback._layers(tree)
+    if len(layers) != 2:
+        return 'Local fill samples need a two-layer board.', []
+    if (len(chosen) != 1 or not selected_id or pcb._value(tree,'version') != '20260206'
+            or any(sexpr.children(tree,k) for k in ('variant','variants'))
+            or any(sexpr.children(item,'zone') for item in sexpr.children(tree,'footprint'))
+            or sexpr.children(fp,'net_tie_pad_groups')):
+        raise ValueError
+    identity = signal_links._contact_identity(tree,'uuid','tstamp')
+    if identity(pad) != selected_id:
+        raise ValueError
+    net = reading['net']
+    guard = Guard(seconds=1,operations=360000)
+    faces, points = _pour_samples(fp,pad,layers)
+    center = _pad_position(fp,pad,both_faces=True)
+    found, observed = _fill_samples(tree,codes,layers,net,guard)
+    if not any(found.values()):
+        return 'No stored fill polygons for this net. Refill and check the original project.', []
+
+    def hits(sides, samples):
+        return ' + '.join(face for face in layers if face in sides and observed(face,samples))
+
+    pad_hits = hits(faces, points)
+    location = 'pad centre' if pad[2]=='smd' else 'pad ring'
+    summary = (f'Stored fill at the {location} on {pad_hits}.' if pad_hits else
+               f'No sample inside stored fill at the {location}.')
+    notes = ['Samples check this net’s stored polygons inside pad and via lands, outside drilled holes. '
+             'A spoke can be missed. Refill and check connectivity in the original project.']
+    if not reading['vias']:
+        return summary, notes
+    if reading['vias']>256:
+        return summary, [*notes,'Nearest via omitted above 256 vias on this net.']
+
+    # Measure all sites first. An unreadable or coincident via must not
+    # silently move the reported landmark to a different site.
+    try:
+        vias = {}
+        for via in sexpr.children(tree,'via'):
+            if _net_assignment(via,codes)[0] != net:
+                continue
+            identity(via)
+            pos,width,bore = _measured_via(via)
+            if pos in vias:
+                raise ValueError
+            vias[pos] = _annular_samples(pos,width,width,bore,bore,round_land=True)
+        if len(vias)!=reading['vias']:
+            raise ValueError
+        def distance_sq(pos):
+            return sum((x-y)**2 for x,y in zip(pos,center))
+        nearest = min(map(distance_sq, vias))
+        near = sorted(pos for pos in vias if distance_sq(pos) == nearest)
+        if len(near)>4:
+            return summary+f' {len(near)} vias are equally near this pad.', notes
+        sites = []
+        for xy in near:
+            via_hits = hits(layers, vias[xy])
+            site = f'X {_mm(xy[0])}, Y {_mm(xy[1])} mm'
+            sample = f'Ring samples inside fill on {via_hits}.' if via_hits else 'No ring sample inside fill.'
+            sites.append(f'{site}. {sample}')
+        guard.charge()
+    except ValueError:
+        return summary, [*notes,'Nearest via unavailable. Check via identities, geometry and fill in KiCad.']
+    separation = _span_mm(isqrt(nearest*1_000_000))
+    if len(sites)==1:
+        summary += ' Nearest same-net via at '+sites[0]
+        notes.insert(0,f'Pad to via · {separation} centre to centre.')
+    else:
+        summary += f' {len(sites)} same-net vias are equally near at {separation}. See findings for locations.'
+        notes[:0] = sites
+    notes.append('Nearby vias need not carry current from this pad.')
+    return summary, notes
+
+
+def layout_net_findings(tree, reading, *, selected_id=None):
     """A local inventory of the open layout, independent of sheets and project settings."""
-    codes, _, labels, count, unnamed = _reading_pads(tree,reading)
+    codes, pads, labels, count, unnamed = _reading_pads(tree,reading)
     zones = _copper_zones(tree,codes)[reading['net']]
-    detail = (f'{zones} assigned copper zone{"s" if zones != 1 else ""}. '
-              'Check the fill and how it connects to pads before estimating resistance.'
-              if zones else 'No assigned copper zones. Check connections separately in KiCad.')
-    rows = [detail, 'Open PCB copy only. No schematic, project rule, connectivity or fill validation.']
+    rows = []
+    if zones and selected_id is None:
+        detail = f'Assigned copper zones · {zones}.'
+    elif zones:
+        try:
+            samples, rows = _local_fill_landmarks(tree,reading,codes,pads,selected_id)
+        except (ValueError, IndexError, TypeError, KeyError):
+            samples = 'Local fill samples unavailable for this geometry.'
+        detail = f'{zones} assigned copper zone{"s" if zones != 1 else ""}. {samples} Connectivity unverified.'
+    else:
+        detail = 'No assigned copper zones. Check connections separately in KiCad.'
+    rows.append('Open PCB copy only. No schematic, project rule, connectivity or fill validation.')
     if labels:
         pins = ', '.join(ref+'.'+pin for ref,pin in sorted(labels)[:64])
         rows.append('Pad labels · '+pins+(' (first 64)' if len(labels)>64 else ''))
@@ -2931,8 +3032,10 @@ def _path_review(tree, selected, peer, limit_nm, selected_id, dc, *, parallel=Fa
                 def describe(role, net):
                     z,n = zones[net],vias[net]
                     return f'{role} has {z} zone{"s" if z != 1 else ""} and {n} via{"s" if n != 1 else ""}.'
+                check = (dc.negative,dc.back) if zones[peers[0]] else (dc.feed,dc.positive)
                 raise REFUSE(describe('Feed',selected)+' '+describe('Return',peers[0])+
-                             ' No drop estimate. Check the filled copper and via connections. Tracks alone may miss parallel paths.')
+                             ' No drop estimate. Tracks alone may miss parallel paths. '
+                             f'Select {check[0]} or {check[1]} and choose Net details to check the surrounding copper.')
         if loop and any(not 2 <= len(by_net[k]) <= 16 for k in (selected,*peers)):
             raise REFUSE('Use a feed and return with 2–16 pads each.')
     elif series:

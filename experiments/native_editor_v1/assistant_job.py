@@ -1565,7 +1565,8 @@ def _run(job, config, document, lane, worker_python, *, stock_cli):
                     decision['summary'] = summary
                 if layout_only:
                     from .pcb_route_worker import layout_net_findings
-                    detail, rows = layout_net_findings(tree, decision['parameters'])
+                    detail, rows = layout_net_findings(
+                        tree, decision['parameters'], selected_id=request['identity']['target'] if dc is None else None)
                     decision['facts'].extend(rows)
                     if dc is None:
                         decision['summary'] += '\n' + detail

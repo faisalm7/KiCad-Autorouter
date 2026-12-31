@@ -795,6 +795,46 @@ class NativeRoutePolicy(unittest.TestCase):
         self.assertIn('3 of 4', ' '.join(reply))
         self.assertNotIn('No straight segments', ' '.join(reply))
 
+    def test_layout_landmarks_follow_selected_pad_not_label_and_keep_via_ties(self):
+        def via(number,x,net='A'):
+            return (f'(via(at {x} 2)(size 1)(drill 0.6)(layers "F.Cu" "B.Cu")'
+                    f'(net "{net}")(uuid "{uid(number)}"))')
+        def pad(number,x):
+            return (f'(pad "3" smd rect(size 1 1)(at {x} 0)(layers "F.Cu")'
+                    f'(net "A")(uuid "{uid(number)}"))')
+        front = '(filled_polygon(layer "F.Cu")(pts(xy 1 1)(xy 6 1)(xy 6 3)(xy 1 3)))'
+        # The nearer via has back fill only inside its bore. A more distant
+        # via with samples on both faces must never be chosen in its place.
+        back = '(filled_polygon(layer "B.Cu")(pts(xy 3.8 1.9)(xy 4.2 1.9)(xy 4.2 2.1)(xy 3.8 2.1)))'
+        far = '(filled_polygon(layer "B.Cu")(pts(xy 7 1)(xy 9 1)(xy 9 3)(xy 7 3)))'
+        raw = f'''(kicad_pcb(version 20260206)
+          (layers(0 "F.Cu" signal)(2 "B.Cu" signal)(25 "Edge.Cuts" user))
+          (footprint "Example:P" (at 2 2)(layer "F.Cu")(property "Reference" "J9")
+             {pad(1,-1)}{pad(2,0)})
+          {via(3,4)}{via(4,8)}{via(5,3,'B')}
+          (zone(net "A")(layers "F&B.Cu")(fill yes){front}{back}{far}))'''
+
+        def read(text, target=2):
+            tree=sexpr.parse(text)
+            count=route.inspect_net(tree,uid(target),'A')
+            result,notes=route.layout_net_findings(tree,count,selected_id=uid(target))
+            self.assertIn('Connectivity unverified',result)
+            return result+' '+' '.join(notes)
+        answer=read(raw)
+        self.assertIn('at the pad centre on F.Cu',answer)
+        self.assertIn('X 4, Y 2 mm. Ring samples inside fill on F.Cu.',answer)
+        self.assertIn('2.000 mm centre to centre',answer)
+        self.assertIn('No sample inside',read(raw,1))
+        self.assertIn('Select a named pad',read(raw,3))
+        self.assertIn('2 same-net vias are equally near',read(raw[:-1]+via(6,0)+')'))
+        self.assertIn('No stored fill polygons',read(raw.replace(front+back+far,'')))
+        self.assertIn('samples unavailable',read(raw.replace('F&B.Cu','F.Cu')))
+        self.assertIn('samples unavailable',read(raw.replace(pad(1,-1),'(zone(net "A"))')))
+        for changed in (raw.replace(uid(4),uid(3)),raw.replace('(at 8 2)','(at 4 2)'),
+                        raw.replace('(drill 0.6)','(drill 1.1)',1)):
+            self.assertIn('Nearest via unavailable',read(changed))
+            self.assertNotIn('Nearest same-net via',read(changed))
+
     def test_diagonal_witness_and_rotated_slot_clear_the_drill(self):
         points=route._annular_samples((0,0),1524000,1524000,1000000,1000000,round_land=True)
         self.assertEqual(len(points),8)
