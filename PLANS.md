@@ -2,9 +2,11 @@
 
 **Verified in the installed editor** · [Project save and question recovery](evidence/native-pane-folder-001.json) closed the two [last-gap walkthrough issues](evidence/native-terminal-escape-001.json) through direct folder entry and explicit resubmission. Keep the separate OS chooser limitation visible.
 
-**Now** · Verify the constrained layout brief, actual front estimate, approval, highlighted unfinished route and Undo on the installed build. Keep estimated routing separate from actual open connections and preserve the partial result.
+**Verified** · [Constrained layout](evidence/native-installed-placement-advice-001.json) showed the estimate, actual unfinished route and highlighted crossing. Discard and Undo returned to the original blank board.
 
-**Next** · Advance project-aware cross-editor assistance with a checked handoff from an active question to the next engineering decision. Keep drilling an explicit choice. Continue after checkpoints.
+**Now** · On an empty PCB, answer whether the saved schematic is ready for placement before collecting mechanical details. Check a clean design and a concrete blocker in the installed pane. Preserve explicit mechanical requests, project freshness, ignored checks and deliberate approval.
+
+**Next** · Follow the first actionable schematic blocker to the right editor or control. Keep drilling an explicit choice. Continue after checkpoints.
 
 **Source checked** · [Delayed preview](evidence/native-delayed-placement-001.json) · The real validator confirmed all eight placements and 16 pad assignments. Earlier failed checks remain recorded.
 

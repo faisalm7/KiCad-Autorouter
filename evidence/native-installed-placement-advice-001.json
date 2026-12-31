@@ -1,0 +1,57 @@
+{
+  "scope": "Installed Copperpath for macOS, KiCad 10.0.8 PCB Editor. Exposed owned ToneTrap sensitivity case with eight fixed first-pad anchors. Tests visibility and recovery, no optimization or new design coverage.",
+  "edition": "b3eba45d5a993c8352c9c527915bb62e9aba0c09621a85b2b0aeb42738d450a2",
+  "code": "55a15aa9666b24db78af4f5ea36f90dd29123771",
+  "plan_sha256": "4e09acec11341d6e308b7d387cd8cdc55565bcbedca33b6f0a75717566e5f8c4",
+  "settings": {
+    "editable_numeric": 25,
+    "editable_choices": 24,
+    "board_mm": [
+      40,
+      25
+    ],
+    "clearance_mm": 0.5,
+    "region_mm": [
+      27,
+      23,
+      53,
+      42
+    ]
+  },
+  "layout": {
+    "explicit_application": "software-test intent",
+    "candidate_sha256": "297602b3c5cbeed0ff227112750b56e67551f55a535978bfb9f250390941dce9",
+    "footprints": 8,
+    "pads": 16,
+    "actual_open": 11,
+    "front_trial_estimated_joins": 10
+  },
+  "front_preview": {
+    "proposed_segments": 37,
+    "nets": 5,
+    "actual_remaining": 1,
+    "open": "/OUTPUT from R2.2 to J2.1",
+    "crossing": "Violet five-segment /RETURN from J1.2 to R3.2 crosses the direct line. This does not rule out other paths.",
+    "applied": false,
+    "pcb_warnings": 0,
+    "erc_warnings": 0,
+    "ignored_pcb": 2,
+    "ignored_erc": 4
+  },
+  "recovery": {
+    "discarded": "proposed partial routing",
+    "native_undo": "placement",
+    "restored_empty_editor_sha256": "7829957e7338e332a94dc7033609c47f00a6f41b9c34c8ad4c085579b7a6338f",
+    "original_files_unchanged": true
+  },
+  "observation": {
+    "launch_and_control_records": 11,
+    "layout_wait_s": 7.352,
+    "routing_wait_s": 7.501,
+    "elapsed_through_recovery_s": 122.747,
+    "manual_layout_or_copper_corrections": 0,
+    "model_calls": 0,
+    "limits": "Automated exact-window actions, including waits to inspect evidence. Developer-prepared inputs. No human effort estimate. No routed delivery in this control."
+  },
+  "next_gap": "After Undo, the empty board pointed to Auto-place before checking the saved schematic."
+}

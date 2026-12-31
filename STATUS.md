@@ -1,12 +1,14 @@
 # Current state
 
+[Installed placement and routing preview](evidence/native-installed-placement-advice-001.json) · The editable brief set all eight anchors. Placement left 11 actual gaps. A separate front-layer trial predicted 10 joins. The route preview confirmed one open and marked the crossing path. Discard and native Undo restored the empty editor byte for byte.
+
 [Installed question recovery and project save](evidence/native-pane-folder-001.json) · **Edit request** restored the held PCB question without dispatching or overwriting a different draft. The new folder entry saved the separate three-file project after refusal and Cancel controls. KiCad 10.0.8 verified zero opens, warnings, errors and schematic differences. Preserved all original tracks and the unrelated page title. The optional macOS chooser remains unverified.
 
-[Last plated connection](evidence/native-terminal-escape-001.json) · The installed Mac PCB Editor kept all 37 tracks, previewed four more and one through via, and verified cancellation, application and native Undo/Redo. A separate check of the recovered post-Redo state found zero opens or violations. Ordinary Save failed to open the system dialog twice. Editing a held question incorrectly launched footprint review. Both recovery paths need correction.
+[Last plated connection](evidence/native-terminal-escape-001.json) · The installed Mac PCB Editor kept all 37 tracks, previewed four more and one through via, and verified cancellation, application and native Undo/Redo. A separate check of the recovered post-Redo state found zero opens or violations. Ordinary Save failed to open the system dialog twice. Editing a held question incorrectly launched footprint review. The later recovery check covered both through pane controls.
 
 [Installed board review](evidence/native-installed-board-review-001.json) · The sensor walkthrough verified pad selection, the measured supply path, both connector requirements and sourcing gaps. A stopped check now gives no verdict. The unfinished board exposed a different stock witness after opening. J2.1 and a track were shown, while the prior preview named two pads.
 
-[Delayed placement review](evidence/native-delayed-placement-001.json) · The corrected source retained a 10-of-11 estimate through a delayed KiCad check. The layout still has 11 actual opens. Included in the installed board update. Visual review of the estimate remains pending.
+[Delayed placement review](evidence/native-delayed-placement-001.json) · The corrected source retained a 10-of-11 estimate through a delayed KiCad check. The layout still has 11 actual opens. Included in the installed board update. The later installed placement review confirmed the estimate.
 
 [Installed partial review](evidence/native-gap-review-001.json) · The proposed geometry matched all 37 previous tracks. KiCad still reported one open pair. An earlier monitor stop was mislabeled as a design issue. The placement estimate timed out and only passed in helper replay. Visible editor review remains open.
 
