@@ -1488,6 +1488,19 @@ inline void CheckPowerReading( const nlohmann::json& value, const std::string& e
             throw std::runtime_error( "Review the limiting parts on this board again." );
 }
 
+// Only presentation uses these lines. Keep the measured limit, bounds
+// and operating point together, separate from the independent file verdict.
+inline wxString OutputPowerNote( const wxString& checked )
+{
+    // The worker inserts decision and rounding cautions before the
+    // operating point. Never truncate them to a fixed number of lines.
+    // Omit only the repeated ERC/DRC counts when their boundary is known.
+    const wxString end = wxS( "\nOther contacts open. Check actual copper and thermal ratings.\n" );
+    const auto pos = checked.find( end );
+    const auto text = pos == wxString::npos ? checked : checked.Left( pos + end.size() - 1 );
+    return text + wxS( "\nEstimate stays in this editor.\n\n" );
+}
+
 // Each worker receives an owned byte snapshot and a typed request. Only a
 // current successful result can draw a proposal. The editor owns approval.
 class PCB_MOVE_REVIEW : public wxPanel
@@ -2595,6 +2608,7 @@ public:
     void Invalidate( const wxString& reason = wxS( "The selection or view changed. Check the selection before previewing again." ),
                      bool restoreDraft = true, bool composing = false )
     {
+        m_outputPower.reset();
         if( !composing )
         {
             m_powerReading.reset();
@@ -3026,6 +3040,7 @@ private:
 
     void ReleaseProposal()
     {
+        m_outputPower.reset();
         if( m_command == PCB_WIDTH_REVIEW )
         {
             if( m_clearMeasuredPath ) m_clearMeasuredPath();
@@ -4065,7 +4080,8 @@ private:
         UpdateComposer();
     }
 
-    nlohmann::json CurrentFabrication( CONVERSATION_VIEW::ID turn, const std::string& hash, REVIEW_GATE::TICKET ticket )
+    nlohmann::json CurrentFabrication( CONVERSATION_VIEW::ID turn, const std::string& hash, REVIEW_GATE::TICKET ticket,
+                                      wxString* powerNote = nullptr )
     {
         if( IsBeingDeleted() || !m_planVisible || m_pid || m_command != PCB_FABRICATION
             || turn != m_turn || m_fabricationHash != hash || hash.size() != 64 )
@@ -4087,6 +4103,8 @@ private:
             VerifyBoardPower( result );
             if( m_powerComparison ) EarlierPower( m_powerComparison->earlier );
         }
+        const auto note = OutputPowerContext( *now );
+        if( powerNote ) *powerNote = note;
         return result;
     }
 
@@ -4120,6 +4138,40 @@ private:
         VerifyPadReports( job / "native", result );
     }
 
+    // A file review can reference one earlier result locally. Keep that
+    // reference out of the fabrication request, the package and its manifest.
+    wxString OutputPowerContext( const PCB_CAPTURE& board, wxString* details = nullptr ) const
+    {
+        if( !m_outputPower ) return {};
+        try
+        {
+            if( m_outputPower->source == IndicatorSourceHash( board ) )
+            {
+                const auto summary = EarlierPower( *m_outputPower );
+                const auto note = OutputPowerNote( summary );
+                if( details ) *details += wxS( "\n\nLast power check on this PCB · editor only\n" ) + summary;
+                return note;
+            }
+        }
+        catch( const std::exception& ) {}
+        throw CAPTURE_REFUSAL( "The power check changed. Recheck the full power question, then choose Outputs. "
+                               "For files alone, choose Outputs again." );
+    }
+
+    POWER_READING CurrentPowerReading()
+    {
+        const auto last = BoardPowerQuestion( m_displayRequest.ToStdString( wxConvUTF8 ) );
+        if( !m_powerReading || m_changedDocument || m_jobTurn != m_turn || m_command != PCB_FABRICATION
+            || last != m_powerReading->question || m_job.ToStdString( wxConvUTF8 ) != m_powerReading->job )
+            throw std::runtime_error( "No current power check" );
+        auto now = m_capture( PCB_FABRICATION );
+        if( !now || !now->refusal.empty() || !m_powerReading
+            || IndicatorSourceHash( *now ) != m_powerReading->source || RequestRecord( *now ) != m_jobRequest )
+            throw std::runtime_error( "The earlier board has changed" );
+        EarlierPower( *m_powerReading );
+        return *m_powerReading;
+    }
+
     bool ReviseBoardPower( const std::string& message )
     {
         if( IsSchematic() || !m_turn || m_trackEffectTurn != m_turn || !m_thread->IsLatest( m_turn ) )
@@ -4143,14 +4195,7 @@ private:
         }
         try
         {
-            if( !m_powerReading || m_changedDocument || m_jobTurn != m_turn || m_command != PCB_FABRICATION
-                || last != m_powerReading->question || m_job.ToStdString( wxConvUTF8 ) != m_powerReading->job )
-                throw std::runtime_error( "No current power check" );
-            auto now = m_capture( PCB_FABRICATION );
-            if( !now || !now->refusal.empty() || !m_powerReading
-                || IndicatorSourceHash( *now ) != m_powerReading->source || RequestRecord( *now ) != m_jobRequest )
-                throw std::runtime_error( "The earlier board has changed" );
-            EarlierPower( *m_powerReading );
+            CurrentPowerReading();
         }
         catch( const std::exception& )
         {
@@ -4289,7 +4334,8 @@ private:
     {
         try
         {
-            const auto result = CurrentFabrication( turn, m_fabricationHash, m_ticket );
+            wxString powerNote;
+            const auto result = CurrentFabrication( turn, m_fabricationHash, m_ticket, &powerNote );
             const auto& list = result.at( "locations" );
             const bool ready = result.at( "can_save" ).get<bool>();
             if( !m_focusFinding || !list.is_array() || list.empty() )
@@ -4364,7 +4410,10 @@ private:
             const auto heading = ready ? wxString::Format( wxS( "PCB finding %zu of %zu" ), index + 1, list.size() ) :
                     location.target + wxString::Format( ( finding.contains( "pad_pair" ) || finding.contains( "track_gap" ) ) ? wxS( " · PCB location %zu of %zu" )
                             : wxS( " · %zu of %zu" ), index + 1, list.size() );
-            m_thread->Reply( turn, heading, finding.contains( "track_gap" ) ? location.label + wxS( "\nThe view includes the whole reported track. Inspect where it should connect before routing." ) : location.label, m_details, actions );
+            const auto guidance = finding.contains( "track_gap" ) ? location.label
+                    + wxS( "\nThe view includes the whole reported track. Inspect where it should connect before routing." )
+                    : location.label;
+            m_thread->Reply( turn, heading, powerNote + guidance, m_details, actions );
             if( ready )
                 m_thread->SetActionTip( turn, CONVERSATION_VIEW::LOCATE_FINDING, wxS( "Frame the next recorded PCB finding" ) );
             else
@@ -4536,14 +4585,14 @@ private:
         const auto ticket = m_ticket;
         const auto job = fs::path( m_job.ToStdString( wxConvUTF8 ) );
         wxWeakRef<PCB_MOVE_REVIEW> alive( this );
-        wxString reviewFailure;
+        wxString reviewFailure, powerNote;
         const auto current = [&, this]{
             // Publish can add a retained staging path when it rethrows a verification failure.
             // Preserve the source of that failure as well as the complete resulting message.
             try
             {
                 if( !alive ) throw std::runtime_error( "The fabrication review expired. Choose Outputs again." );
-                auto result = CurrentFabrication( turn, hash, ticket );
+                auto result = CurrentFabrication( turn, hash, ticket, &powerNote );
                 Require( result.value( "can_save", false ) && result.at( "members" ).is_object()
                          && !result.at( "members" ).empty() && result.at( "members" ).size() <= 64,
                          "The checked fabrication files are unavailable. Review the board again." );
@@ -4613,7 +4662,7 @@ private:
             m_savedFabricationTurn = turn;
             ReleaseProposal();
             m_thread->Reply( turn, wxS( "Fabrication files saved" ),
-                    wxString::FromUTF8( std::to_string( files.size() ) + " checked files in " + dest.filename().string()
+                    powerNote + wxString::FromUTF8( std::to_string( files.size() ) + " checked files in " + dest.filename().string()
                                         + ". Review the plots and drill positions before ordering." ),
                     wxS( "Saved folder\n" ) + wxString::FromUTF8( dest.string() ) + wxS( "\n\n" ) + m_details,
                     CONVERSATION_VIEW::OPEN_GERBVIEW );
@@ -5439,6 +5488,24 @@ private:
         if( typed.find_first_not_of( wxS( " \t\r\n" ) ) == wxString::npos )
             return;
 
+        std::optional<POWER_READING> outputPower;
+        if( m_powerReading && m_turn && m_turn == m_trackEffectTurn && m_thread->IsLatest( m_turn )
+            && !trackEffects && !form && !IsSchematic()
+            && ( canonical == PCB_FABRICATION || ( canonical.empty() && typed == wxString::FromUTF8( PCB_FABRICATION ) ) ) )
+        {
+            try
+            {
+                outputPower = CurrentPowerReading();
+                expectedSheet = outputPower->source;
+            }
+            catch( const std::exception& )
+            {
+                Invalidate( wxS( "The power check changed." ), false );
+                ShowEntryNotice( wxS( "Recheck the full power question before reviewing files. "
+                                      "Choose Outputs again for files alone." ) );
+                return;
+            }
+        }
         m_notice->Hide();
         RetireResistorReading();
         Invalidate( wxS( "A new request replaced this preview." ), false );
@@ -5451,6 +5518,7 @@ private:
         // read use the complete, standalone question, never a bare frequency.
         if( trackEffects && !trackFollowup.empty() ) m_displayRequest = wxString::FromUTF8( trackFollowup );
         m_powerComparison = std::move( comparison );
+        m_outputPower = std::move( outputPower );
         m_trackEffectTurn = trackEffects ? m_turn : 0;
         m_pinLayoutTurn = trackEffects && !fromMessage && typed == wxS( "Pin this layout on this Mac" ) ? m_turn : 0;
         m_fitTurn = trackEffects && FitAlternative( m_displayRequest.ToStdString( wxConvUTF8 ) ) ? m_turn : 0;
@@ -5587,7 +5655,7 @@ private:
         if( ( !expectedSheet.empty() && expectedSheet != IndicatorSourceHash( *captured ) )
             || ( !expectedRequest.empty() && expectedRequest != request ) )
         {
-            RefuseTurn( m_powerComparison ? wxS( "The board or its saved project changed. Edit and resend the full power question." )
+            RefuseTurn( m_powerComparison || m_outputPower ? wxS( "The board or its saved project changed. Edit and resend the full power question." )
                         : IsPassiveChange( m_command )
                         ? wxS( "The component, sheet or project changed. Reselect the part and check the proposed value again." )
                         : wxS( "The sheet, selection or project files changed since the earlier request. "
@@ -5718,6 +5786,8 @@ private:
                 : m_rangeTurn && m_rangeTurn == m_jobTurn ? wxS( "Checking both values, pin connections and operating limits on the original and proposed sheets." )
                 : IsPassiveChange( m_command ) ? wxS( "Checking both values, pin connections and saved PCB links with KiCad." )
                 : wxS( "The local checker is preparing a private copy." );
+        if( m_outputPower )
+            m_progress = wxS( "Checking the files against this design. Your power estimate stays in this editor." );
         if( m_powerComparison && m_trackEffectTurn && m_trackEffectTurn == m_jobTurn )
             m_progress = wxString::FromUTF8( m_powerComparison->change.caption )
                     + wxS( " · Rechecking the board, schematic and peak power. No changes to the design." );
@@ -6077,6 +6147,7 @@ private:
                 }
                 if( value.contains( "track_effects" ) )
                     throw std::runtime_error( "This comparison is not a fabrication review." );
+                const auto powerNote = OutputPowerContext( *fresh, &m_details );
                 if( !ready )
                     for( const auto& location : locations ) ReadFabricationLocation( location, false );
                 const auto locate = m_focusFinding && !locations.empty() ? CONVERSATION_VIEW::LOCATE_FINDING : 0u;
@@ -6091,7 +6162,7 @@ private:
                 m_displayedGapStart.reset();
                 m_planVisible = ready || navigation;
                 m_thread->Reply( m_turn, ready ? wxS( "Fabrication files for review" ) : HeldFabricationHeading(),
-                        wxString::FromUTF8( value.at( "summary" ).get<std::string>() ), m_details,
+                        powerNote + wxString::FromUTF8( value.at( "summary" ).get<std::string>() ), m_details,
                         ready ? CONVERSATION_VIEW::SAVE_OUTPUTS | CONVERSATION_VIEW::DISCARD | locate
                               : navigation | CONVERSATION_VIEW::CHECK_CURRENT_PCB );
                 if( !ready && locate )
@@ -6293,8 +6364,17 @@ private:
         }
         catch( const std::exception& )
         {
+            const bool pairedReview = m_outputPower.has_value();
             RetireResistorReading();
             ReleaseProposal();
+            if( pairedReview )
+            {
+                m_thread->Reply( m_turn, wxS( "Review expired" ),
+                        wxS( "The files and power check could not be matched. Recheck the full power question "
+                             "or choose Outputs again for files alone." ) );
+                UpdateComposer();
+                return;
+            }
             if( m_command == PCB_PROJECT_PAD_COMPARISON )
             {
                 m_thread->Reply( m_turn, wxS( "Pin comparison unavailable" ),
@@ -9567,6 +9647,7 @@ private:
     GAIN_FREQUENCY_CHOICE m_frequencyChoice;
     nlohmann::json m_gainReading;
     std::optional<POWER_READING> m_powerReading;
+    std::optional<POWER_READING> m_outputPower;
     std::optional<POWER_COMPARISON> m_powerComparison;
     wxString m_trackAnswer;
     CONVERSATION_VIEW::ID m_rangeTurn = 0;

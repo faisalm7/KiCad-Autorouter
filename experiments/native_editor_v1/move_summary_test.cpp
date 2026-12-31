@@ -551,6 +551,16 @@ static void CheckFabricationLocations()
                      { "inspected_netlist_sha256", first }, { "inspected_erc_sha256", first },
                      { "schema", "copperpath.fabrication-review/1" }, { "request_sha256", first }, { "snapshot_sha256", first } };
         CheckPowerReading( answer, question );
+        for( unsigned cautions = 0; cautions < 4; ++cautions )
+        {
+            wxString visible = wxS( "Track estimate · R2 below 17 mW.\nPeak · tracks ≤ 17 mW · ideal ≤ 22 mW.\n" );
+            if( cautions & 1 ) visible += wxS( "Before display rounding · less than 1 µW below the limit.\n" );
+            if( cautions & 2 ) visible += wxS( "The decision changes with track resistance.\n" );
+            visible += wxS( "6 V from J2.2 to J2.4 · 490 µΩ/sq." );
+            assert( OutputPowerNote( visible + wxS( "\nMore" ) ).StartsWith( visible + wxS( "\nMore" ) ) );
+            visible += wxS( "\nOther contacts open. Check actual copper and thermal ratings." );
+            assert( OutputPowerNote( visible + wxS( "\nERC\nPCB" ) ).StartsWith( visible + wxS( "\n" ) ) );
+        }
         for( const auto& wrong : { json{ { "can_save", true } }, json{ { "resistor_power", question + "0" } },
                                    json{ { "locations", json::array( { gap } ) } }, json{ { "locations", json::array() } },
                                    json{ { "members", { { "board", "file" } } } }, json{ { "sheet_review", json::object() } },
