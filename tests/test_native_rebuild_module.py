@@ -14,6 +14,51 @@ from experiments.native_editor_v1 import rebuild_module as rebuild
 
 
 class NativeDependencies(unittest.TestCase):
+    def test_preamble_stream_validates_packed_and_decoded_bytes_across_chunks(self):
+        import io
+        import lzma
+        import random
+        raw = random.Random(612).randbytes(700_000) + b'Q' * (3 << 20)
+        packed = lzma.compress(raw, preset=2)
+        pin = hashlib.sha256(raw).hexdigest()
+        with tempfile.TemporaryDirectory() as td:
+            root = Path(td).resolve()
+            data, record = root/'frame.pch.xz', root/'frame-storage.json'
+
+            def store(blob, **changes):
+                proof = dict(encoding='xz', xz_bytes=len(blob), xz_sha256=hashlib.sha256(blob).hexdigest(),
+                             bytes=len(raw), sha256=pin)
+                proof.update(changes)
+                record.write_text(json.dumps(proof))
+                data.write_bytes(blob)
+                return proof
+
+            store(packed)
+            sink = io.BytesIO()
+            self.assertEqual(rebuild._compressed_hash(root, sink=sink), pin)
+            self.assertEqual(sink.getvalue(), raw)
+            for bad in (packed[:-1], packed + b'!', packed + lzma.compress(b'later'), b''):
+                store(bad)
+                with self.assertRaises(ValueError):
+                    rebuild.verified_frame_hash(root)
+            for change in (dict(xz_sha256='0'*64), dict(xz_bytes=len(packed)+1)):
+                store(packed, **change)
+                sink = io.BytesIO()
+                with self.assertRaises(ValueError):
+                    rebuild._compressed_hash(root, sink=sink)
+                self.assertEqual(sink.tell(), 0)
+            for change in (dict(sha256='0'*64), dict(bytes=len(raw)-1)):
+                store(packed, **change)
+                with self.assertRaises(ValueError):
+                    rebuild.verified_frame_hash(root)
+            blocks = rebuild._verified_xz_chunks(data, rebuild.PEAK, store(packed))
+            self.assertEqual(next(blocks), packed[:256*1024])
+            with data.open('r+b') as other:
+                other.seek(-2, os.SEEK_END)
+                other.write(bytes([packed[-2] ^ 1]))
+            with self.assertRaisesRegex(ValueError, 'changed during readback'):
+                list(blocks)
+
     @unittest.skipUnless(sys.platform == 'darwin', 'macOS scratch metadata')
     def test_linked_checks_retain_previous_changed_failed_or_unverified_programs(self):
         from scripts import verification_scratch

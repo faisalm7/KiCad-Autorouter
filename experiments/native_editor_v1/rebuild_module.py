@@ -529,6 +529,32 @@ def _proof_names(out, link_map, linked_test):
     return ('pcb-link.map', 'pcb-link-storage.json') if link_map else ('frame.pch', 'frame-storage.json')
 
 
+def _verified_xz_chunks(path, limit, proof):
+    """Check the whole file before decoding, then feed the same bytes in bounded chunks."""
+    with provenance._regular(path, limit) as (source, size):
+        if size != proof['xz_bytes']:
+            raise ValueError('Stored compiler output changed.')
+        remaining, pins, packed = size, [], hashlib.sha256()
+        while remaining:
+            count = min(remaining, 256 * 1024)
+            data = source.read(count)
+            if len(data) != count:
+                raise ValueError('Incomplete compiler storage read.')
+            packed.update(data)
+            pins.append((count, hashlib.sha256(data).digest()))
+            remaining -= count
+        if source.read(1) or packed.hexdigest() != proof['xz_sha256']:
+            raise ValueError('Stored compiler output changed.')
+        source.seek(0)
+        for count, pin in pins:
+            data = source.read(count)
+            if len(data) != count or hashlib.sha256(data).digest() != pin:
+                raise ValueError('Stored compiler output changed during readback.')
+            yield data
+        if source.read(1):
+            raise ValueError('Unexpected trailing compiler data.')
+
+
 def _compressed_hash(out, *, link_map=False, linked_test=False, sink=None):
     name, record = _proof_names(out, link_map, linked_test)
     limit = 128 << 20 if link_map else PEAK
@@ -536,10 +562,6 @@ def _compressed_hash(out, *, link_map=False, linked_test=False, sink=None):
     codec = proof.get('encoding', 'gzip')
     if codec not in ('gzip', 'xz'):
         raise ValueError('Unknown compiler storage format.')
-    packed = provenance.read_bytes(out/(name + ('.xz' if codec == 'xz' else '.gz')), limit)
-    if (len(packed) != proof[codec+'_bytes']
-            or hashlib.sha256(packed).hexdigest() != proof[codec+'_sha256']):
-        raise ValueError('Stored compiler output changed.')
     value = hashlib.sha256()
     size = 0
     def consume(chunk):
@@ -554,14 +576,20 @@ def _compressed_hash(out, *, link_map=False, linked_test=False, sink=None):
         import lzma
         decoder = lzma.LZMADecompressor(format=lzma.FORMAT_XZ, memlimit=32 << 20)
         try:
-            consume(decoder.decompress(packed, max_length=1024**2))
-            while not decoder.eof and not decoder.needs_input:
-                consume(decoder.decompress(b'', max_length=1024**2))
+            for block in _verified_xz_chunks(out/(name+'.xz'), limit, proof):
+                if decoder.eof:
+                    raise ValueError('Expected one complete compressed build file.')
+                consume(decoder.decompress(block, max_length=1024**2))
+                while not decoder.eof and not decoder.needs_input:
+                    consume(decoder.decompress(b'', max_length=1024**2))
         except lzma.LZMAError as exc:
             raise ValueError('Invalid compiler output compression.') from exc
         if not decoder.eof or decoder.unused_data:
             raise ValueError('Expected one complete compressed build file.')
     else:
+        packed = provenance.read_bytes(out/(name+'.gz'), limit)
+        if len(packed) != proof['gzip_bytes'] or hashlib.sha256(packed).hexdigest() != proof['gzip_sha256']:
+            raise ValueError('Stored compiler output changed.')
         with gzip.GzipFile(fileobj=io.BytesIO(packed), mode='rb') as stream:
             for chunk in iter(lambda: stream.read(1024**2), b''):
                 consume(chunk)
@@ -692,6 +720,7 @@ def _compact_build_proof(out, owner, result, *, link_map, linked_test=False):
             dest.write(packed)
             dest.flush()
             os.fsync(dest.fileno())
+        del packed, buffer
         with record.open('x') as stream:
             json.dump(proof, stream, sort_keys=True)
             stream.flush()
