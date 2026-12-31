@@ -2272,6 +2272,92 @@ def _wire_difference(saved, opened, question):
     return lead,details,target
 
 
+def _branch_at_pin(saved, opened, pin):
+    """One direct orthogonal T in the file, with the same arms but no dot in the editor."""
+    from . import schematic_indicator as drawing, wire_review as wire
+    def spans(root):
+        return [tuple(sorted(drawing.wire_points(w))) for w in sexpr.children(root,'wire')]
+    def touching(lines, point):
+        return [line for line in lines if drawing._on_span(point,line)]
+    def other(line, point):
+        end, = [p for p in line if p != point]
+        return end
+    before, after = spans(saved), spans(opened)
+    short, = touching(before,pin)
+    tap = other(short,pin)
+    axis, = [i for i in (0,1) if tap[i]!=pin[i]]
+    ends = [other(line,tap) for line in touching(before,tap)]
+    ends.remove(pin)
+    far, = [end for end in ends if end[1-axis]==tap[1-axis]]
+    ends.remove(far)
+    arm, = ends
+    through = tuple(sorted((pin,far)))
+    if (arm[axis]!=tap[axis] or not drawing._on_span(tap,through) or tap in through
+            or touching(after,pin)!=[through]
+            or sorted(touching(after,tap))!=sorted((through,tuple(sorted((arm,tap)))))):
+        raise ValueError('Ambiguous wire change.')
+    # An additional span across or within the short segment would make
+    # "inspect the branch" ambiguous. Conservative even for diagonal wires.
+    for line in before+after:
+        if not drawing._on_span(tap,line) and all(
+                min(p[i] for p in line)<=short[1][i] and max(p[i] for p in line)>=short[0][i]
+                for i in (0,1)):
+            raise ValueError('Another wire near the branch.')
+    for tree, expected in ((saved,[tap]),(opened,[])):
+        dots = [wire._position(row) for row in sexpr.children(tree,'junction')]
+        if [point for point in dots if drawing._on_span(point,short)]!=expected:
+            raise ValueError('Ambiguous junction.')
+    return tap, axis
+
+
+def _branch_hint(sheet, saved, opened, original, current, key):
+    """A location to inspect, never an inferred repair or an electrical connection."""
+    from . import schematic_indicator as drawing, wire_review as wire
+    classes = field.schematic_classes
+    try:
+        hit, = drawing.reading_locations(opened,sheet,[key])
+        if drawing.reading_locations(saved,sheet,[key])!=[hit]:
+            return
+        def findings(erc):
+            return [item for page in erc['sheets'] for v in page['violations']
+                    if v['type']=='pin_not_connected' and v['severity'] in ('error','warning')
+                    and not v.get('excluded') for item in v['items'] if item['uuid']==hit['pin_uuid']]
+        item, = findings(current)
+        if findings(original) or current['coordinate_units']!='mm':
+            return
+        pin = tuple(drawing._dimension(str(item['pos'][k])) for k in ('x','y'))
+        tap, axis = _branch_at_pin(saved,opened,pin)
+        for tree in (opened,saved):
+            if any(sexpr.children(tree,k) for k in ('bus','bus_entry','hierarchical_label','sheet')):
+                return
+            path = '/'+classes._single(tree,'uuid')
+            parts, marks, held = wire._page_symbols(tree,sheet.stem,path,flat_sheet=True)
+            if held:
+                # Older files can list only the pins in each split symbol section.
+                # Resolve their drawn positions solely to exclude a coincident pin.
+                if tree is opened or '?' in held:
+                    return
+                libs = sexpr.children(sexpr.one(tree,'lib_symbols'),'symbol')
+                for symbol in sexpr.children(tree,'symbol'):
+                    if classes._properties(symbol)['Reference'] in held:
+                        lib, = [v for v in libs if sexpr.unquote(v[1])==classes._single(symbol,'lib_id')]
+                        parts.append(wire._symbol_contacts(symbol,lib,sheet.stem,path,section_only=True))
+            on_stub = lambda p: drawing._on_span(p,(pin,tap))
+            contacts = [(c.ref,c.pin,c.point) for group,_ in parts for c in group if on_stub(c.point)]
+            if (contacts!=[(*key,pin)] or any(on_stub(p) for p,_ in marks)
+                    or any(on_stub(wire._position(v)) for kind in ('no_connect','label','global_label')
+                           for v in sexpr.children(tree,kind))):
+                return
+        shift = tap[axis]-pin[axis]
+        side = (('left of','right of'),('above','below'))[axis][shift>0]
+        return (f'Inspect the branch {wire._mm(abs(shift))} mm {side} {".".join(key)}.',
+                f'The saved junction at {wire._location(tap)} is absent in the open drawing. '
+                'Two wire segments now appear as one, with the branch ending on its interior. '
+                'Check the intended connection before editing.')
+    except (ValueError, TypeError, LookupError, AttributeError, RecursionError):
+        return  # Keep the verified export changes and all findings without a speculative location.
+
+
 def _compare_saved_wiring(result, job, files, sheet, tree, netlist, erc, cli, current, pins, question):
     classes = field.schematic_classes
     saved = classes._tree(files[sheet.name], 'saved schematic', 'kicad_sch')
@@ -2284,22 +2370,36 @@ def _compare_saved_wiring(result, job, files, sheet, tree, netlist, erc, cli, cu
         rules = field.read_erc(path,read_erc(),'/'+classes._uuid(classes._single(saved,'uuid')))
         _complete_erc(rules)
         try:
-            lead,rows,target = _wire_difference(_wire_groups(path,saved,raw), _wire_groups(sheet,tree,netlist), question)
+            before,after = _wire_groups(path,saved,raw), _wire_groups(sheet,tree,netlist)
+            lead,rows,target = _wire_difference(before,after,question)
         except (ValueError, LookupError, TypeError, AttributeError, RecursionError):
             lead,rows,target = 'Could not compare exported pin groups. Check part and pin identities.', [],None
-        return lead,rows,target,rules
+        hint = None
+        if target and (not question or target in question and 'locations' in result):
+            locations = {(row['reference'],row['number']) for row in result.get('locations',())}
+            for key in dict.fromkeys(question or (target,)):
+                if 'locations' in result and key not in locations:
+                    continue
+                if len(before[1].get(key,()))>1 and len(after[1][key])==1:
+                    hint = _branch_hint(sheet,saved,tree,rules,erc,key)
+                    if hint:
+                        break
+        return lead,rows,target,rules,hint
     checked = _native(work,files,files[sheet.name],None,current,cli=cli,installed_profile=True,
                       sheet_name=sheet.name,read_source_netlist=baseline,allow_source_erc=True)['source']
     for kind, name in (('netlist','source-netlist.net'),('erc','source-erc.json')):
         pins[work/name] = (OUTPUT_LIMIT, checked['sha256'][kind])
     current()
-    lead,rows,target,rules = checked['observation']
+    lead,rows,target,rules,hint = checked['observation']
     original,record = describe_erc(rules,pane=True)
     live,_ = describe_erc(erc,pane=True)
     def counts(data):
         return ' · '.join(_count(data[k],k) for k in ('error','warning','exclusion'))
     note = ('Review junctions before saving. Keep the original.' if rows
             else 'Review the drawing in a copy before saving.')
+    if hint:
+        note = hint[0]+' Keep the original.'
+        rows.insert(0,' '.join(hint))
     # A warning on an unrelated pin must not displace a refusal on the requested one.
     if question and (target not in question or 'locations' not in result):
         lead = result['summary'].splitlines()[0]+'\n'+lead

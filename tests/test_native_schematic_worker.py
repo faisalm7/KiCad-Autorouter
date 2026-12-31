@@ -80,6 +80,49 @@ class WorkerTests(unittest.TestCase):
         nets.append(['net',['name','"SIG2"'],nets[1].pop()])
         return sheet,raw,graph,sexpr.dump(live).encode()
 
+    def test_junction_cue_needs_one_unobstructed_branch_and_an_exact_pin_finding(self):
+        from copy import deepcopy
+        sheet,raw,_ = self.application_sheet([('J8','Test:Socket','Link',[('SIG','~','passive')],'Test:Pad')])
+        base = sexpr.parse(raw.decode())
+        sym = sexpr.one(base,'symbol')
+        sym.append(['at','15','10','0'])
+        definition = sexpr.one(sexpr.one(base,'lib_symbols'),'symbol')
+        sexpr.one(sexpr.one(definition,'symbol'),'pin').append(['at','0','0','0'])
+        def span(x,y,u,v):
+            return sexpr.parse(f'(wire(pts(xy {x} {y})(xy {u} {v})))')
+        tap = sexpr.parse('(junction(at 10 10))')
+        arm = span(10,10,10,5)
+        saved = base+[tap,arm,span(0,10,10,10),span(15,10,10,10)]
+        opened = base+[arm,span(0,10,15,10)]
+        erc = export_erc()
+        issue = erc['sheets'][0]['violations'][0]
+        issue.update(type='pin_not_connected',severity='error')
+        pin = sexpr.unquote(sexpr.one(sexpr.one(sym,'pin'),'uuid')[1])
+        issue['items'][0].update(uuid=pin,pos=dict(x=15,y=10))
+        def hint(old=saved,live=opened,now=erc,then=None):
+            return worker._branch_hint(sheet,old,live,then or export_erc(),now,('J8','1'))
+        lead,detail = hint()
+        self.assertIn('5 mm left of J8.1',lead)
+        self.assertIn('(10, 10) mm',detail)
+        self.assertIsNone(hint(then=erc))
+        self.assertIsNone(hint(old=saved+[tap]))
+        self.assertIsNone(hint(live=opened+[tap]))
+        self.assertIsNone(hint(live=base+[span(10,10,10,4),span(0,10,15,10)]))
+        self.assertIsNone(hint(live=base+[arm,span(1,10,15,10)]))
+        for extra in [span(12,10,13,10), span(12,2,12,10), span(12,5,12,16), span(10,10,12,13),
+                      arm, sexpr.parse('(label "REF"(at 10 10 0))'), sexpr.parse('(no_connect(at 15 10))')]:
+            self.assertIsNone(hint(live=opened+[extra]))
+            self.assertIsNone(hint(old=saved+[extra]))
+        for patch_item in (dict(uuid=field.SYMBOL_UUID),dict(pos=dict(x=15.001,y=10))):
+            bad = deepcopy(erc)
+            bad['sheets'][0]['violations'][0]['items'][0].update(patch_item)
+            self.assertIsNone(hint(now=bad))
+        changed = deepcopy(saved)
+        sexpr.one(sexpr.one(changed,'symbol'),'at')[1] = '16'
+        self.assertIsNone(hint(old=changed))
+        issue.update(excluded=True)
+        self.assertIsNone(hint())
+
     def test_wire_comparison_preserves_membership_not_label_spelling(self):
         sheet,raw,saved,live = self._wiring_pair()
         def read(graph):
