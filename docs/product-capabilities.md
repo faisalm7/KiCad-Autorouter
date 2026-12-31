@@ -1,5 +1,7 @@
 # Copperpath from design brief to delivery
 
+**Follow a return across a pour** · When an extra drop request on an isolated board meets a plane, choose **Select** for the first pad and **Next pad** for the other. [See the locations KiCad selected](../evidence/native-plane-handoff-001.json). **Show findings** lists competing nearby vias. A new message clears the shortcuts. Use the original project to refill and check connectivity.
+
 **Locate nearby copper** · In a two-layer inspection copy, choose a pad and **Net details**. When the net has zones, [Copperpath checks stored fill](../evidence/native-zone-context-001.json) at that pad and reports the nearest same-net via where supported. Open **Show findings** for ties. A location helps with inspection. It cannot tell you which via carries current. Check the fill and run DRC in the original project.
 
 **Inspect an older board** · Open the saved .kicad_pcb directly in Copperpath. If the modern schematic and project files are both absent, the pane identifies an [inspection copy](../evidence/native-inherited-copper-001.json). Type “Find pad U4.3” with your own reference, or select a pad. Choose **Net details** for physical pad, track, via and zone counts. Repeated pad numbers count separately. KiCad may offer to save an import even if you made no edits. Review the prompt and keep the original unchanged. For engineering checks, open a complete current project.

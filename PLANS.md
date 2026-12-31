@@ -1,8 +1,10 @@
 # Current product plan
 
-**Current work** · Move directly from a blocked voltage check to the named contacts on the actual canvas. Preserve the refusal and recheck the current selection before each read. Reduce retyping. Keep KiCad’s protection for manual edits.
+**Current work** · Distinguish the change at the load from what reaches a regulator’s feedback divider. Require the saved schematic to agree with the open layout. Check against a separate circuit solution and in the installed PCB pane.
 
-**Following** · Carry the verified requirements and decisions between schematic and layout for the next supported engineering change. Preserve separate approval and recovery.
+**Following** · Carry the result into the next design decision. Preserve explicit approval and Undo for edits. Reuse signed modules on changes confined to engineering workers.
+
+**Installed** · [Plane inspection from the conversation](evidence/native-plane-handoff-001.json). Two selection buttons replace four manual actions. The voltage calculation remains blocked.
 
 **Installed** · [Pad and via fill observations](evidence/native-zone-context-001.json). The installed refusal now gives both relevant contacts. A separate calculation matched both the original and imported geometry. No recompiled modules or provider calls.
 

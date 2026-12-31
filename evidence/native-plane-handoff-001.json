@@ -1,0 +1,67 @@
+{
+  "checks": [
+    "Native test caught a text identifier comparison failure before installation. Corrected and checked target, phase and ordering controls. Worker refuses duplicate owners even on another net.",
+    "Same bound result for both pad selections. Verified current snapshot, request, source pins and local inspection outcome. Typing a new request removed old actions. Sending the new selection did not revive them.",
+    "First readback expected the first distance in collapsed text. Checked the receipt for that value and the visible coordinates separately.",
+    "Preserved the initial legacy import marker, 13 model-reference notice and close prompt. Confirmed unchanged original files and inspected copy."
+  ],
+  "comparison": {
+    "actions": 9,
+    "limitations": "Two automated walkthroughs including control waits. No operator corrections or repeated pad entry. Human time and comprehension unmeasured. Initial file preparation and closing outside timings.",
+    "previous_actions": 13,
+    "prior_seconds": 21.326,
+    "prior_workers": 3,
+    "seconds": 16.298,
+    "workers": 1
+  },
+  "controls": [
+    "Open",
+    "Zoom to All Objects",
+    "Enter Find pad U4.3",
+    "Send",
+    "Type the DC question",
+    "Send",
+    "Select U5.2",
+    "Next pad \u00b7 U4.2",
+    "Show findings"
+  ],
+  "cost_usd": 0,
+  "edition": "845a7e6e6d161fb57d4f4e60ed53dd78ea4fe13f1237d0261b6821b6b2299df9",
+  "engineering_edits": 0,
+  "findings": [
+    "U5.2 selected on the PCB. Nearest via at (92.38, 97.46) mm. 3.280 mm in the checked details. Those details were not expanded in this walkthrough.",
+    "U4.2 selected. Findings show both tied via positions (87.3, 110.16) and (94.92, 110.16) mm, each 3.899 mm away.",
+    "Both centres fall in front fill. All three via rings have front and back samples. Independent winding checks matched. Stored samples cannot establish connectivity or which vias carry current."
+  ],
+  "model_requests": 0,
+  "observed": {
+    "board_sha256": "b7727db22a251a8dbec7dccbce1354f8dc4d915dd40b321797b1ee23ce7f4fca",
+    "elapsed": {
+      "editor_visible": 3.826,
+      "feed": 8.823,
+      "findings": 16.298,
+      "loop": 12.081,
+      "one": 13.477,
+      "two": 14.912
+    },
+    "independent_sha256": "0a2aff93c4cbd63d7abecc520dfbd14fe672f478d6fcc1fce695159909f4f674",
+    "inspection_sha256": "06b6c85ad3672346d24c710891089cb6e17db93ba9149153973893146949020a",
+    "no_estimate": true,
+    "observed_waits": {
+      "feed": 1.288,
+      "findings": 0.805,
+      "loop": 1.827,
+      "one": 0.855,
+      "two": 0.855
+    },
+    "readback": "Feed has 0 zones and 0 vias. Return has 2 zones and 79 vias.",
+    "response": [
+      "No drop estimate",
+      "Feed has 0 zones and 0 vias. Return has 2 zones and 79 vias. Fill can carry current outside the tracks. Inspect the return at U5.2 and U4.2."
+    ],
+    "stale_recovery_s": 2.17
+  },
+  "question": "Estimate extra DC drop from U4.3 to U5.5 and back from U5.2 to U4.2 at 0.01 A and 0.5 mOhm/sq, limit 5 mV",
+  "source": "c6462749d40479e186113e51585a40b1b6a6e00b",
+  "workflow": "Ordinary Copperpath.app PCB editor on an isolated copy of the previously studied MIT distributor board. 1136 by 720. Read only. No voltage estimate or board changes."
+}
