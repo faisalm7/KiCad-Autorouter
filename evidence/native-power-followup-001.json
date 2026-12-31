@@ -1,0 +1,132 @@
+{
+  "actions": {
+    "button_attempts": 15,
+    "hosted_attempts": 0,
+    "manual_design_corrections": 0,
+    "primary": "Open sheet, type the full question and Send, Open PCB, Send for a current check, type the revised voltage and Send. Further inputs tested unit refusal, the limit, Stop, recovery, locating R6 and stale proof.",
+    "spend_usd": 0,
+    "text_entries_including_test_drafts": 8
+  },
+  "admission_holds": [
+    {
+      "load": 8.05615234375,
+      "stage": "Inspect live PCB, open-board"
+    }
+  ],
+  "basis": "Source and track geometry identical to the independent full nodal calculation. Verified 12 component bounds, nominal supply and losses at the displayed precision. This test updates assumptions and never establishes a physical rating.",
+  "case": "SplitLoad. Previously exposed owned fixture. Installed editor controls operated by exact-window automation. Read-only follow-ups, no live AI, no change of design or approval.",
+  "checks": {
+    "limit": {
+      "answers_seconds": 9.775,
+      "estimate_only": true,
+      "limit_mw": 90,
+      "peak_mw": {
+        "R11": "40.934",
+        "R6": "89.201",
+        "R9": "50.194"
+      },
+      "question": "dc power tracks 500 microohms/sq from j5.1 to j5.2 limit 90 milliwatts each at 0.45 v",
+      "receipt": "323873c506ce09278b1144ca41227b709fa81f5e033d7f2fe8fea9b86b893faa",
+      "satisfies_tolerance_model": true
+    },
+    "open-board": {
+      "answers_seconds": 9.859,
+      "estimate_only": true,
+      "limit_mw": 73,
+      "peak_mw": {
+        "R11": "32.343",
+        "R6": "70.48",
+        "R9": "39.66"
+      },
+      "question": "dc power tracks 500 microohms/sq from j5.1 to j5.2 limit 73 milliwatts each at 0.4 v",
+      "receipt": "b593ec89c328fcd4861171d2a21288c5d149e42fd64db26d1f72138bce873c4d",
+      "satisfies_tolerance_model": true
+    },
+    "recovered": {
+      "answers_seconds": 9.852,
+      "estimate_only": true,
+      "limit_mw": 90,
+      "peak_mw": {
+        "R11": "41.126",
+        "R6": "89.567",
+        "R9": "50.436"
+      },
+      "question": "dc power tracks 450 microohms/sq from j5.1 to j5.2 limit 90 milliwatts each at 0.45 v",
+      "receipt": "da8420436e56f9589e8de351158133ee9ba7215f5dbc00df4c63c3ab63de9e23",
+      "satisfies_tolerance_model": true
+    },
+    "voltage": {
+      "answers_seconds": 9.975,
+      "estimate_only": true,
+      "limit_mw": 73,
+      "peak_mw": {
+        "R11": "40.934",
+        "R6": "89.201",
+        "R9": "50.194"
+      },
+      "question": "dc power tracks 500 microohms/sq from j5.1 to j5.2 limit 73 milliwatts each at 0.45 v",
+      "receipt": "0e6ef96a3f6508f36caa44e37c3b4930df2c486de0b68c67bc5e6c8eea2e24a9",
+      "satisfies_tolerance_model": false
+    }
+  },
+  "controls": [
+    "Preserved schematic message history, requirements and draft. Verified both serialized forms. No dispatch before Send.",
+    "Incorrect units and an identical limit retained editable drafts with no job.",
+    "Stopped the track change with no result, then Edit request restored the expanded request. Rechecked it on the open board.",
+    "Withheld only the last QA DRC report. No action or job. Preserved the unsent draft and restored the exact report. Closed both test windows with original files unchanged."
+  ],
+  "edition": "97b152fb3524918910b62de7800967c22fabdce4c98c159d3eaa3d5879115ad1",
+  "inputs": [
+    "What if the supply is 0.45 volts?",
+    "Keep each resistor below 90 mW",
+    "Compare tracks at 450 microohms per square"
+  ],
+  "installation": {
+    "eeschema-checked": {
+      "compiler_and_link_cpu_s": 70.883,
+      "compiler_and_link_wall_s": 72.458,
+      "original": 107293176,
+      "peak_rss": 1977745408,
+      "preserved": 55000832,
+      "sampled_group_rss": 1970782208
+    },
+    "free_after": 6818635776,
+    "free_before": 7180247040,
+    "pcbnew-pane": {
+      "compiler_and_link_cpu_s": 87.648,
+      "compiler_and_link_wall_s": 90.574,
+      "original": 164820076,
+      "peak_rss": 1942159360,
+      "preserved": 51675232,
+      "sampled_group_rss": 1939914752
+    },
+    "storage": {
+      "cloned_files": 56,
+      "cloned_logical_bytes": 3366096,
+      "written_bytes": 0,
+      "written_files": 0
+    }
+  },
+  "limits": [
+    "Owned Mac exercise only. Wall time includes control scripting, navigation, deliberate negative cases and one CPU admission hold before PCB submission. An empty keystroke left a selected draft. After preserving it the test helper cleared that exact field.",
+    "At 1140 \u00d7 720 and 1024 \u00d7 680 the changes and controls stayed visible. Resizing can crop board text until zooming. Earlier handoff text can still suggest opening the PCB after arrival. No effect on fabrication files yet.",
+    "Two PCB and four ERC checks disabled. The sheet resistance, temperature, contacts, proximity effects and actual component ratings require engineering verification."
+  ],
+  "source": "4dde594bb2a257c6cae0e39958df63127042cb02",
+  "source_files": {
+    "SplitLoad.kicad_pcb": "903e59d7bd440cc22b38088f870d04d103547f61aca4408a0d7d9c2552cee2d7",
+    "SplitLoad.kicad_pro": "d8db301c23ba3f9c973545e5a0966f21afdc3692ff489dcf592448184bd3132c",
+    "SplitLoad.kicad_sch": "ac6c77e108fe91e15afd15c22f90bbda527a63666a89f56499fd94509dd9fad9"
+  },
+  "timings_s": {
+    "handoff": 10.017,
+    "sheet": 11.16,
+    "stop": 1.482,
+    "through_fault": 149.973,
+    "until_changed_voltage": 99.551
+  },
+  "verification": [
+    "Caught a native string type ambiguity before the build. Rechecked the corrected pane, equivalent numeric inputs, unit and scope boundaries.",
+    "Both builds used bounded sequential compilation and independently verified compressed preambles. Reused unchanged worker and transaction results."
+  ]
+}

@@ -1,5 +1,7 @@
 # Current state
 
+[Power follow-ups](evidence/native-power-followup-001.json) · In the installed PCB pane, a short follow-up increased the input from 0.4 to 0.45 V, changing the estimated peak from 70.48 to 89.201 mW. A separate limit revision kept the peak. Stop and Edit request recovered the complete question. Removing prior DRC evidence refused the follow-up. Tested on the previously used SplitLoad fixture.
+
 [SplitLoad](evidence/native-load-bound-001.json) · Installed with unchanged editor binaries. Eight pin assignments, three nets, 14 front segments, no opens. Both native transactions passed Undo and Redo. The ideal 0.4 V calculation puts R6 above the 73 mW exercise limit. With the declared tracks, its peak drops to at most 70.48 mW. At 0.45 V the routed peak reaches up to 89.201 mW. Separate circuit calculations agree. Physical ratings remain unknown.
 
 [Check the open PCB](evidence/native-pcb-requirement-001.json) · At 1136–1140 × 720, Stop and Edit request restored the supply pins, limit, voltage and sheet resistance. The PCB waited for Send before running fresh checks. One changed track appeared in findings. Native Undo invalidated the result and restored the exact board capture. The saved schematic and PCB survived unchanged. A held report stopped navigation. Two additional open contacts are still required by the solver.

@@ -1,8 +1,10 @@
 # Current product plan
 
-**Current work** · Let the PCB assistant compare a revised voltage or limit with the last verified operating point. Keep the other inputs, recheck the current design and show the two conditions together. Block stale proof and avoid granting any design or export approval.
+**Current work** · Keep the latest verified operating point visible at output review. Distinguish a checked artwork set from electrical approval. Require current evidence, preserve explicit delivery and keep the default independent of conversation history.
 
-**Following** · Carry verified design requirements closer to delivery so the user sees which assumptions are still open. Continue the native brief-to-delivery roadmap across checkpoints.
+**Following** · Use the result to close the next native engineering gap. Keep new and existing designs, practical board coverage and installability in scope across checkpoints.
+
+**Installed** · [Power follow-ups](evidence/native-power-followup-001.json) · Change one condition in the PCB conversation. Verify both the earlier evidence and the new check before comparing.
 
 **Installed** · [Two-terminal loads](evidence/native-load-bound-001.json) · SplitLoad went from a prepared sheet through placement and all five connections to a saved board and 18 local output files. Verified two operating points separately.
 

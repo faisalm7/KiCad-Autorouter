@@ -1,5 +1,7 @@
 # Requirements and release gates
 
+[Revision-aware PCB conversation](evidence/native-power-followup-001.json) · One input at a time. Requires the latest receipt, unchanged project, live state and reports. Verified the handoff, earlier and current results at two window sizes, units, cancellation and stale refusal. Local interpretation only.
+
 [Two-terminal power](evidence/native-load-bound-001.json) · Removed the extra contact requirement for power only. Checked each peak and nominal source balance independently. Preserved the four-contact result. Both original files unchanged. Four electrical checks and two PCB checks disabled. The output set has no electrical approval.
 
 [Power check handoff](evidence/native-pcb-requirement-001.json) · Installed with explicit Send and no automatic edit, plot or export. Verified the current board against the saved schematic, blocked a missing report and held zero volts locally. A separate calculation distinguished 0.30 and 0.25 mm tracks even where the displayed bounds rounded together. No thermal certification.
