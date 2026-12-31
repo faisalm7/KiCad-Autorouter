@@ -4694,6 +4694,32 @@ class ControlledAssistantJob(unittest.TestCase):
         self.assertEqual(bounded['parameters']['pads'], 11)
         self.assertEqual(self.document.read_bytes(), self.board)
 
+    def test_checked_pullup_choice_leads_the_reply_and_stays_read_only(self):
+        from tests.test_native_pcb_route_worker import uid
+        self.select_test_net()
+        self.operation = native.NET_INFO
+        def resistor(n, fields=''):
+            return (f'(footprint "Package" (attr smd) (property "Reference" "R{n}") '
+                    f'(property "Value" "10K") {fields}'
+                    f'(pad "1" smd rect (net "/signal") (uuid "{uid(n)}"))'
+                    f'(pad "2" smd rect (net "supply") (uuid "{uid(100+n)}")))')
+        message = 'Check pull-ups R7 R8: 120 pF, 300 ns, 3.3 V, 0.4 V low, 3 mA, 1%'
+        for field, expected in [('', 'R7 alone changed to 2000 Ω'),
+                                ('(property "DNP" "yes")','Check whether R8 is fitted'),
+                                ('(property "Tolerance" "±2%")','R8 is marked ±2%')]:
+            snapshot = self.board[:-1] + (resistor(7) + resistor(8, field) + ')').encode()
+            _, result = self.step('inspect', message, snapshot=snapshot)
+            self.assertEqual(result['metrics'], dict(request_count=0, cost_nano_usd=0, transport='local'))
+            decision = result['decision']
+            self.assertIsNone(decision['command'])
+            self.assertFalse(decision['requires_editor_approval'])
+            self.assertIn(expected, decision['summary'])
+            self.assertIn(expected, decision['facts'][0])
+            self.assertIn('Selected at inspection: /signal.', decision['facts'])
+            if field:
+                self.assertNotIn('What if', json.dumps(decision))
+        self.assertEqual(self.document.read_bytes(), self.board)
+
     def test_interpreted_width_floor_cannot_supply_a_followup_routing_width(self):
         self.select_test_net()
         self.operation = native.NET_INFO

@@ -1598,6 +1598,8 @@ class NativeRoutePolicy(unittest.TestCase):
         self.assertIn('locations withheld', compare(pcb.replace(uid(115),uid(135))))
 
     def test_read_only_group_is_conditional_on_both_assignments_and_population(self):
+        from dataclasses import replace
+        from fractions import Fraction
         def terminal(n, other, value='10K', attr='smd'):
             return (f'(footprint "Package" (attr {attr}) (sheetname "/group{n}/") '
                     f'(property "Reference" "R{n}") (property "Value" "{value}")'
@@ -1610,6 +1612,31 @@ class NativeRoutePolicy(unittest.TestCase):
         from experiments.native_editor_v1.component_review import pullup_budget
         budget = pullup_budget("Check pull-ups R1 R2: 50 pF, 300 ns, 3.3 V, 0.4 V low, 3 mA, 1%")
         self.assertIn("Within both",inspect(terminal(2,"rail"),budget))
+        def marked(*pairs, n=2, target='rail'):
+            props=''.join(f'(property "{k}" "{v}")' for k,v in pairs)
+            return terminal(n,target).replace('(sheetname',props+' (sheetname')
+        # A custom population column is not a KiCad DNP flag. Even a
+        # resistor omitted from the list may change both extreme cases.
+        for key,mark in [('DNP','true'),('JLC_DNF',''),('Mounted','No'),('Do not fit','1')]:
+            for text in (marked((key,mark)),terminal(2,'rail')+marked((key,mark),n=3)):
+                with self.subTest(field=key,parts=len(text)):
+                    self.assertIn('custom assembly field',inspect(text,budget))
+                    self.assertNotIn('Worst rise',inspect(text,budget))
+                    self.assertNotIn('in parallel',inspect(text))
+        self.assertIn('Within both', inspect(marked(('Mounted','Yes'),('Tolerance','±1%')),budget))
+        wider = marked(('Tolerance','±5%'))
+        self.assertIn('R2 is marked ±5%',inspect(wider,budget))
+        self.assertIn('Within both', inspect(wider,replace(budget,spread=Fraction(5,100))))
+        self.assertIn('Over limit for rise time', inspect(wider,replace(budget,spread=Fraction(5,100),ns=216)))
+        for conflicts in (marked(('Tolerance','?')),marked(('Tolerance','±1%'),('Tol','±1%')),
+                          marked(('Val','2K')), marked(('Resistance','1K'))):
+            self.assertNotIn('Worst rise',inspect(conflicts,budget))
+        extra = terminal(2,'rail')+terminal(3,'other','1k')
+        self.assertIn('R3 connects this signal',inspect(extra,budget))
+        self.assertNotIn('Within both',inspect(extra,budget))
+        self.assertNotIn('What if',inspect(extra,replace(budget,pf=120)))
+        off_signal = marked(('DNP','1'),n=3).replace('"shared"','"another"')
+        self.assertIn('Within both',inspect(terminal(2,'rail')+off_signal,budget))
         duplicate = terminal(3,'rail').replace('"R3"','"R2"').replace('"shared"','"unrelated"')
         self.assertNotIn("Within both",inspect(terminal(2,"rail")+duplicate,budget))
         third = terminal(2,'rail') + terminal(3,'rail','1k','smd exclude_from_pos_files')

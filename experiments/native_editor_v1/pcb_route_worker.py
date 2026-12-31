@@ -5182,6 +5182,48 @@ def _opposed_paths(tree, codes, net, pads, continuous, strokes):
     return rows
 
 
+def _resistor_field_hold(pads, budget):
+    """Resolve no assembly policy from arbitrary project fields or from part numbers."""
+    from .component_review import _marked_spread, _ohms
+    for fp, _, label in pads:
+        ref = label.split('.')[0].upper()
+        if not re.fullmatch(r'R[0-9]{1,8}', ref):
+            continue
+        omitted = ('dnp' in sexpr.one(fp, 'attr', []) or sexpr.one(fp, 'dnp') == ['dnp', 'yes'])
+        tolerance = None
+        values = []
+        for prop in sexpr.children(fp, 'property'):
+            if len(prop) < 3 or not all(isinstance(x, str) for x in prop[1:3]):
+                return f'Check the fields on {ref} before combining resistors.'
+            name = sexpr.unquote(prop[1]).casefold()
+            tokens = re.findall(r'[a-z0-9]+', name)
+            key = ''.join(tokens)
+            value = sexpr.unquote(prop[2]).strip()
+            # A custom DNP column is not a native KiCad population flag.
+            # Even an empty cell can have project-specific semantics.
+            if (set(tokens).intersection({'dnp', 'dnf', 'dni', 'dnil'})
+                    or key.endswith(('donotpopulate', 'donotfit', 'donotinstall', 'notfitted', 'notmounted'))
+                    or (key in ('mounted', 'populated', 'fitted', 'assemble', 'installed')
+                        and (omitted or value.casefold() not in ('yes', 'true', '1')))):
+                return (f'Check whether {ref} is fitted. Its custom assembly field needs review '
+                        'before combining these resistors.')
+            if omitted:
+                continue
+            if key in ('value', 'resistance', 'val') and value:
+                values.append(_ohms(value))
+            if budget and (key == 'tol' or key.endswith('tolerance')):
+                spread = _marked_spread(value)
+                if spread is None or tolerance is not None:
+                    return f'Check the tolerance on {ref}. Use one explicit percentage such as ±1%.'
+                tolerance = spread
+        if len(values) > 1 and (None in values or len(set(values)) != 1):
+            return f'Check the conflicting resistance fields on {ref} before combining resistors.'
+        if tolerance is not None and Fraction(tolerance) > 100 * budget.spread:
+            return (f'{ref} is marked ±{tolerance}%. Review the fitted part or use at least '
+                    f'{tolerance}% resistance spread, then check again.')
+    return ''
+
+
 def _resistor_branches(pads, codes, net):
     """PCB-only hints. Footprint fields cannot establish symbol identity or assembly state."""
     branches = []
@@ -6390,10 +6432,15 @@ def local_net_pad_findings(tree, reading, *, selected_id=None, sheet_context=Non
     variant_bank = linked and any(
         label.upper().startswith('R') and sexpr.children(fp, 'variant')
         for fp, _, label in pads)
+    hold = ''
     if linked and not variant_bank:
         from .component_review import parallel_notes
         try:
-            branches = _resistor_branches(pads, codes, reading['net'])
+            hold = _resistor_field_hold(pads, pullups)
+            if hold and not pullups:
+                findings.append(hold)
+            if not hold:
+                branches = _resistor_branches(pads, codes, reading['net'])
             notes = parallel_notes(branches, pcb=True)
             if notes and not pullups:
                 notes.append('To test a load and driver budget locally, ask “Check pull-ups”.')
@@ -6412,11 +6459,10 @@ def local_net_pad_findings(tree, reading, *, selected_id=None, sheet_context=Non
             message = ('A resistor on this signal has assembly variants. Check which values are fitted '
                        'in the intended build before estimating pull-ups.')
             details = []
+        elif hold:
+            message, details = hold, []
         else:
             message, details = pullup_estimate(pullups, branches, reading['net'])
-        if highlights is not None:
-            highlights.insert(0, message)
-        findings[:0] = [message, *details]
     if selected_id is not None:
         if linked:
             for fp, pad, label in pads:
@@ -6543,6 +6589,12 @@ def local_net_pad_findings(tree, reading, *, selected_id=None, sheet_context=Non
                 if highlights is not None:
                     highlights.insert(0,tie[0])
                 break
+    if pullups:
+        # Keep the actual question first even if a drill, net tie or sheet
+        # warning was added later. Preserve every finding and its details.
+        if highlights is not None:
+            highlights.insert(0, message)
+        findings[:0] = [message, *details]
     return findings
 
 

@@ -1689,13 +1689,21 @@ def _run(job, config, document, lane, worker_python, *, stock_cli):
                                         metrics=dict(request_count=0, cost_nano_usd=0, transport='local')))
                 fill_reply = [] if fill else None
                 supply_reply = [] if bypass else None
-                decision['facts'].extend(local_net_pad_findings(
+                pullups = pullup_budget(request['message'])
+                rows = local_net_pad_findings(
                     tree, decision['parameters'], selected_id=request['identity']['target'],
                     sheet_context=lambda: (saved_inputs(), document.with_suffix('.kicad_sch').name),
                     highlights=highlights, compare_snapshot=compare_snapshot,
-                    pullups=pullup_budget(request['message']), supply_reply=supply_reply,
-                    fill_reply=fill_reply, project_fill=fill or request['message'] in ('Inspect the selected net', native_intent.NET_LINKS)))
-                if minimum is not None or trace_limits:
+                    pullups=pullups, supply_reply=supply_reply,
+                    fill_reply=fill_reply, project_fill=fill or request['message'] in ('Inspect the selected net', native_intent.NET_LINKS))
+                if not pullups:
+                    decision['facts'].extend(rows)
+                if pullups:
+                    # Keep board warnings visible. The component decision and
+                    # load assumptions come before the track inventory.
+                    decision['facts'][:0] = [*rows, decision['summary']]
+                    decision['summary'] = '\n'.join(highlights)
+                elif minimum is not None or trace_limits:
                     if highlights:
                         decision['summary'] += '\n' + ' '.join(highlights)
                 elif via_areas:

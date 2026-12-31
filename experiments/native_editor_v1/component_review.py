@@ -1046,6 +1046,12 @@ def pullup_estimate(budget, branches, net, *, drawing=False):
     rail = next(iter(rails))
     if any({a, b} == {net, rail} and r not in budget.refs for r, _, a, b, _ in branches):
         return 'Other resistor paths share these endpoints. Check population and values for the full group.', []
+    for ref, _, a, b, _ in branches:
+        if net in (a, b) and ref not in budget.refs:
+            # A second endpoint could be a pulldown, a series link or a
+            # source. The single-rail asymptote is no longer established.
+            return (f'{ref} connects this signal to another endpoint. Check its role and loading. '
+                    'The single-rail estimate cannot include that path.', [])
     nominal = 1 / sum(1 / _ohms(v) for _, v in selected)
     # Separate worst cases. Large R governs rise time, small R governs low-level sink.
     slow = nominal * (1 + budget.spread)
@@ -1090,7 +1096,9 @@ def pullup_estimate(budget, branches, net, *, drawing=False):
             option = _pullup_change(selected, minimum, worst_rise, dec(budget.ns))
             if option:
                 _, ref, value, equivalent, new_rise = option
-                summary += f' Compare the alternative for {ref}.'
+                summary += (f'\nWhat if {ref} alone changed to {fmt(value)} Ω? '
+                            f'{fmt(new_rise)} ns and {fmt(budget.ma * minimum / equivalent)} mA. '
+                            'Verify the fitted parts and ratings.')
                 details.insert(1, f'What if only {ref} were {fmt(value)} Ω (E24, same spread)? '
                                f'The group would be {fmt(equivalent)} Ω nominal. '
                                f'Worst rise {fmt(new_rise)} ns and {fmt(budget.ma * minimum / equivalent)} mA '
@@ -1106,6 +1114,11 @@ class DrawnResistance:
     marking: str
     percent: str
     source: str
+
+
+def _marked_spread(text):
+    match = re.fullmatch(r'(?:±|\+/-)([0-9]{1,2}(?:\.[0-9]{1,5})?)%', text)
+    return match[1] if match else None
 
 
 def drawn_resistance(library, props, *, embedded, definition):
@@ -1147,10 +1160,9 @@ def drawn_resistance(library, props, *, embedded, definition):
             return None
     spread = ''
     if 'Tolerance' in props:
-        match = re.fullmatch(r'(?:±|\+/-)([0-9]{1,2}(?:\.[0-9]{1,5})?)%', props['Tolerance'])
-        if not match:
+        spread = _marked_spread(props['Tolerance'])
+        if spread is None:
             return None
-        spread = match[1]
     stated = props.get('Library Ref','').removeprefix('Resistor - ')
     if source == 'Val' and stated.endswith('%') and (not spread or Fraction(stated[:-1]) != Fraction(spread)):
         return None

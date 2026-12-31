@@ -235,7 +235,7 @@ BOOST_AUTO_TEST_CASE( PairedWidthsOnlyTouchTheReviewedBranches )
     BOOST_CHECK( edits.front().first->GetWidth() == 300000 && edits.back().first->GetWidth() == 300000 );
 }
 
-BOOST_AUTO_TEST_CASE( OnlySnapshotReadsCanResolvePadsAroundIndexedTuningTraces )
+BOOST_AUTO_TEST_CASE( OnlyExplicitReaderScansCanResolvePadsAroundIndexedTuningTraces )
 {
     using namespace COPPERPATH_NATIVE;
     BOARD board;
@@ -248,24 +248,37 @@ BOOST_AUTO_TEST_CASE( OnlySnapshotReadsCanResolvePadsAroundIndexedTuningTraces )
     const auto lookup = [&]{
         return SnapshotPad( board, "R7", "1", reason, pad.m_Uuid.AsStdString(), PAD_SCAN::COPPER_SNAPSHOT );
     };
+    BOOST_CHECK( InspectionPadScan( false, false ) == PAD_SCAN::STANDARD );
+    BOOST_CHECK( InspectionPadScan( false, true ) == PAD_SCAN::STANDARD );
+    BOOST_CHECK( InspectionPadScan( true, false, true ) == PAD_SCAN::STANDARD );
+    BOOST_CHECK( InspectionPadScan( true, true, true ) == PAD_SCAN::COPPER_SNAPSHOT );
+    const auto live = [&]{
+        return SnapshotPad( board, "R7", "1", reason, {}, InspectionPadScan( true, false ) );
+    };
     BOOST_CHECK( !lookup() ); // no members
+    BOOST_CHECK( !live() );
     pattern->AddItem( track );
     BOOST_REQUIRE( lookup() == &pad );
+    BOOST_REQUIRE( live() == &pad );
     BOOST_CHECK( !SnapshotPad( board, "R7", "1", reason, {}, PAD_SCAN::STANDARD ) );
     BOOST_CHECK( !ReadablePcbPad( board, pad, true ) );
     PCB_TRACK outside( &board );
     pattern->AddItem( &outside );
     BOOST_CHECK( !lookup() );
+    BOOST_CHECK( !live() );
     pattern->RemoveItem( &outside );
     pattern->AddItem( &pad );
     BOOST_CHECK( !lookup() );
+    BOOST_CHECK( !live() );
     pattern->RemoveItem( &pad );
     track->SetParentGroup( nullptr );
     BOOST_CHECK( !lookup() );
+    BOOST_CHECK( !live() );
     track->SetParentGroup( pattern );
     BOOST_REQUIRE( lookup() == &pad );
     board.UncacheItemById( track->m_Uuid );
     BOOST_CHECK( !lookup() );
+    BOOST_CHECK( !live() );
     pattern->RemoveItem( track );
 
     BOARD collision;
@@ -280,6 +293,7 @@ BOOST_AUTO_TEST_CASE( OnlySnapshotReadsCanResolvePadsAroundIndexedTuningTraces )
     BOOST_REQUIRE( ambiguous->m_Uuid == another.m_Uuid );
     BOOST_REQUIRE( collision.GetCachedItemById( another.m_Uuid ) == &another );
     BOOST_CHECK( !ReadablePcbPad( collision, another, true, PAD_SCAN::COPPER_SNAPSHOT ) );
+    BOOST_CHECK( !ReadablePcbPad( collision, another, true, PAD_SCAN::NET_READER ) );
     ambiguous->RemoveItem( member );
 }
 
@@ -445,9 +459,11 @@ BOOST_AUTO_TEST_CASE( DenseSnapshotVerifiesLateOwnersAndRefusesIncompleteScans )
     BOOST_REQUIRE_LT( count, 8192u );
     for( ; count < 8192; ++count ) addDrawing();
     BOOST_REQUIRE( ReadablePcbPad( board, pad, true ) );
+    BOOST_REQUIRE( ReadablePcbPad( board, pad, true, PAD_SCAN::NET_READER ) );
     for( ; count < 16383; ++count ) addDrawing();
     auto* late = addDrawing();
     BOOST_CHECK( !ReadablePcbPad( board, pad, true ) );
+    BOOST_CHECK( !ReadablePcbPad( board, pad, true, PAD_SCAN::NET_READER ) );
     BOOST_REQUIRE( inspect() );
     const KIID before = late->m_Uuid;
     // Preserve the cache entry for the real pad while an additional owner uses its ID.

@@ -1117,8 +1117,9 @@ inline wxString FindSnapshotPad( PCB_EDIT_FRAME& frame, const wxString& document
     if( selected.IsHover() || selected.Size() > 1 )
         return wxS( "Clear the current selection before finding one pad." );
     wxString error;
+    const bool netReader = wxGetEnv( wxS( "COPPERPATH_NATIVE_NET_READER" ), nullptr );
     PAD* pad = SnapshotPad( *board, reference, number, error, expected,
-                            snapshot || layoutOnly ? PAD_SCAN::COPPER_SNAPSHOT : PAD_SCAN::STANDARD );
+                            InspectionPadScan( netReader, snapshot || layoutOnly, !expected.empty() ) );
     if( !pad ) return error;
     auto* owner = pad->GetParentFootprint();
     if( !owner || owner->GetParentGroup() || pad->GetParentGroup() || owner->GetEditFlags() || pad->GetEditFlags() )
@@ -1716,10 +1717,10 @@ inline std::optional<PCB_CAPTURE> CapturePcbRoute( PCB_EDIT_FRAME& frame, const 
                                 && wxGetEnv( wxS( "COPPERPATH_NATIVE_NET_READER" ), nullptr );
         if( inspect && pad )
         {
-            const bool snapshot = netReading && ( wxGetEnv( wxS( "COPPERPATH_NATIVE_COPPER_SNAPSHOT" ), nullptr )
-                                                 || wxGetEnv( wxS( "COPPERPATH_NATIVE_LAYOUT_ONLY" ), nullptr ) );
+            const bool snapshot = wxGetEnv( wxS( "COPPERPATH_NATIVE_COPPER_SNAPSHOT" ), nullptr )
+                                  || wxGetEnv( wxS( "COPPERPATH_NATIVE_LAYOUT_ONLY" ), nullptr );
             Require( ReadablePcbPad( *board, *static_cast<const PAD*>( item ), true,
-                                     snapshot ? PAD_SCAN::COPPER_SNAPSHOT : PAD_SCAN::STANDARD ),
+                                     InspectionPadScan( netReading, snapshot ) ),
                      "Could not verify this pad and its footprint within the board scan limit. "
                      "Select a straight track on the same net or use KiCad’s Net Inspector." );
         }

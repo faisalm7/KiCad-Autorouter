@@ -107,7 +107,17 @@ inline bool OrdinaryThroughVia( const PCB_VIA& via )
 // image. Its parent chain also names this board. Read only the pad actually
 // held by a board-owned footprint; never resolve, repair or dereference the
 // displaced index entry. Routing and editing still require their native index.
-enum class PAD_SCAN { STANDARD, COPPER_SNAPSHOT };
+enum class PAD_SCAN { STANDARD, NET_READER, COPPER_SNAPSHOT };
+
+// Live readers may check tuning-pattern ownership for a single explicit
+// lookup or inspection. Keep their normal work bound. Never grant a broader
+// scan to an edit, an overlay destination or an ordinary display refresh.
+inline PAD_SCAN InspectionPadScan( bool netReader, bool snapshot, bool recorded = false )
+{
+    if( !netReader ) return PAD_SCAN::STANDARD;
+    if( snapshot ) return PAD_SCAN::COPPER_SNAPSHOT;
+    return recorded ? PAD_SCAN::STANDARD : PAD_SCAN::NET_READER;
+}
 
 inline bool ReadablePcbPad( const BOARD& board, const PAD& pad, bool verifyIdentity,
                             PAD_SCAN scope = PAD_SCAN::STANDARD )
@@ -128,7 +138,8 @@ inline bool ReadablePcbPad( const BOARD& board, const PAD& pad, bool verifyIdent
     const BOARD_ITEM* cached = indexed == index.end() ? nullptr : indexed->second;
     const bool inspectOwners = verifyIdentity || cached != &pad;
     const bool generated = !board.Generators().empty();
-    if( inspectOwners && ( ( generated && ( !verifyIdentity || scope != PAD_SCAN::COPPER_SNAPSHOT
+    const bool checkPatterns = scope == PAD_SCAN::COPPER_SNAPSHOT || scope == PAD_SCAN::NET_READER;
+    if( inspectOwners && ( ( generated && ( !verifyIdentity || !checkPatterns
                                            || cached != &pad || board.Generators().size() > limit ) )
                            || board.Footprints().size() > limit
                            || owner->Pads().size() > limit || board.GetNetCount() > limit ) )
@@ -259,7 +270,10 @@ inline PAD* SnapshotPad( BOARD& board, const wxString& reference, const wxString
     const auto indexed = index.find( match->m_Uuid );
     if( indexed == index.end() || indexed->second != match || !ReadablePcbPad( board, *match, true, scope ) )
     {
-        if( !board.Generators().empty() )
+        if( !board.Generators().empty() && scope == PAD_SCAN::NET_READER )
+            error = wxS( "I couldn’t verify this pad and the generated tracks in the live view. "
+                         "For the saved version, choose the project and Inspect copper snapshot." );
+        else if( !board.Generators().empty() )
             error = wxS( "I can’t verify the pad and generated copper together. Select a straight track on the same net." );
         return nullptr;
     }
