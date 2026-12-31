@@ -1537,7 +1537,7 @@ public:
                      SELECT_FINDING_REFERENCE aSelectFindingReference = {}, SCHEMATIC_PCB_GUIDANCE aSchematicPcbGuidance = {},
                      FIND_GAP_START aFindGapStart = {}, PAD_PROPERTIES aPadProperties = {}, bool aProjectSymbols = false,
                      PAD_VALUE aPadValue = {}, SHOW_PAD_VALUE aShowValue = {}, FOCUS_PAD aFindPad = {},
-                     std::function<void()> aClearWidthTrial = {}, std::function<bool()> aWidthShown = {} ) :
+                     std::function<void()> aClearMeasuredPath = {}, std::function<bool()> aWidthShown = {} ) :
             wxPanel( &aParent ),
             m_capture( std::move( aCapture ) ),
             m_preview( std::move( aPreview ) ),
@@ -1551,7 +1551,7 @@ public:
             m_transferApply( std::move( aTransferApply ) ),
             m_transferPreview( std::move( aTransferPreview ) ),
             m_focusFinding( std::move( aFocusFinding ) ),
-            m_clearWidthTrial( std::move( aClearWidthTrial ) ),
+            m_clearMeasuredPath( std::move( aClearMeasuredPath ) ),
             m_widthShown( std::move( aWidthShown ) ),
             m_selectFindingReference( std::move( aSelectFindingReference ) ),
             m_schematicPcbGuidance( std::move( aSchematicPcbGuidance ) ),
@@ -2276,6 +2276,8 @@ public:
                      const wxString& padId = {} )
     {
         // The editor calls this when the document or the selected target changes.
+        // Selecting the same pad again does not revive a previous measurement.
+        if( m_localReadMessage.starts_with( DC_EXTRA_PREFIX ) ) m_localReadTurn = 0;
         if( m_inspect )
         {
             m_snapshotPad = padId.ToStdString( wxConvUTF8 );
@@ -2432,7 +2434,7 @@ public:
         {
             m_thread->RemoveAction( m_traceReading->turn, CONVERSATION_VIEW::LOCATE_FINDING );
             m_thread->RemoveAction( m_traceReading->turn, CONVERSATION_VIEW::CHECK_WIDTH_FIT );
-            if( m_clearWidthTrial ) m_clearWidthTrial();
+            if( m_clearMeasuredPath ) m_clearMeasuredPath();
             m_traceReading.reset();
         }
         if( !composing ) m_offerToleranceStudy = false;
@@ -2486,6 +2488,7 @@ public:
 
     void DocumentEdited()
     {
+        if( m_localReadMessage.starts_with( DC_EXTRA_PREFIX ) ) m_localReadTurn = 0;
         RetireResistorReading();
         m_checkedIndicatorTurn = 0;
         m_refusalTurn = 0;
@@ -2845,7 +2848,7 @@ private:
     {
         if( m_command == PCB_WIDTH_REVIEW )
         {
-            if( m_clearWidthTrial ) m_clearWidthTrial();
+            if( m_clearMeasuredPath ) m_clearMeasuredPath();
             m_traceReading.reset();
         }
         m_fabricationHash.clear();
@@ -4662,6 +4665,28 @@ private:
                 return;
             }
         }
+        if( !IsSchematic() )
+        {
+            // A previous answer is only a hint for recovery, never authority
+            // to choose the terminals after a failed or intervening request.
+            const auto value = DcRevisionValue( request, true );
+            const bool width = value.ends_with( "mm" );
+            const bool loop = m_localReadMessage.starts_with( DC_EXTRA_PREFIX );
+            if( ( width && LocalRequestPhrase( request ).starts_with( "compare " ) )
+                || ( loop && ( width || value.ends_with( "mV" ) || value.ends_with( "A" )
+                               || value.ends_with( "mOhm/sq" ) ) ) )
+            {
+                if( !loop || !m_localReadTurn || m_turn != m_localReadTurn || !m_thread->IsLatest( m_turn ) )
+                    ShowEntryNotice( wxS( "Select the feed pad again. Repeat the full question with both paths, extra current and sheet resistance before changing one value." ) );
+                else if( width && m_localReadMessage.find( ", limit " ) == std::string::npos )
+                    ShowEntryNotice( wxS( "What drop limit should I compare against? Try “Use 8 mV” with your limit." ) );
+                else if( width )
+                    ShowEntryNotice( wxS( "Try “Compare 0.5 mm” using a width from 0.001 to 10 mm with up to three decimal places." ) );
+                else
+                    ShowEntryNotice( wxS( "Change one positive value at a time. Use A, mV or mOhm/sq with up to three decimal places." ) );
+                return;
+            }
+        }
         if( !IsSchematic() && TraceTopic( request.substr( 0, request.find( " at " ) ) )
             && !TraceQuestion( request ) && !IsPcbNetInspectionRequest( request ) )
         {
@@ -6309,7 +6334,7 @@ private:
             {
                 m_thread->RemoveAction( id, action );
                 m_thread->RemoveAction( id, CONVERSATION_VIEW::CHECK_WIDTH_FIT );
-                if( m_clearWidthTrial ) m_clearWidthTrial();
+                if( m_clearMeasuredPath ) m_clearMeasuredPath();
                 m_traceReading.reset();
                 ShowEntryNotice( wxS( "I can’t verify that path now. Select the pad or track again and repeat the check." ) );
             }
@@ -8240,7 +8265,8 @@ private:
                     else if( message.starts_with( DC_EXTRA_PREFIX ) )
                         m_intentDetails += wxS( "\nKeep this feed pad selected to revise one value. "
                                                 "“What about 0.3 A?” replaces the extra current. "
-                                                "“Use 10 mV” sets the limit. The other inputs stay the same." );
+                                                "“Use 10 mV” sets the limit. With a limit, try “Compare 0.5 mm” to see "
+                                                "how widening either path would affect the estimate. Other inputs stay the same." );
                     else if( message.starts_with( DC_LOAD_PREFIX ) )
                     {
                         const auto start = DC_LOAD_PREFIX.size();
@@ -8598,7 +8624,7 @@ private:
     TRANSFER_APPLY      m_transferApply;
     TRANSFER_PREVIEW    m_transferPreview;
     FOCUS_FINDING       m_focusFinding;
-    std::function<void()> m_clearWidthTrial;
+    std::function<void()> m_clearMeasuredPath;
     std::function<bool()> m_widthShown;
     SELECT_FINDING_REFERENCE m_selectFindingReference;
     SCHEMATIC_PCB_GUIDANCE m_schematicPcbGuidance;

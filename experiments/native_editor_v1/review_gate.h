@@ -1413,7 +1413,7 @@ inline std::string ExtraDropQuestion( const std::string& request )
     static const std::regex form(
         "([A-Z0-9.]{3,19}) to ([A-Z0-9.]{3,19})(?: and back from |, return )"
         "([A-Z0-9.]{3,19}) to ([A-Z0-9.]{3,19}) at ([0-9.]{1,7}) ?A and ([0-9.]{1,7}) ?mOhm/sq"
-        "(?:, limit ([0-9.]{1,7}) ?mV)?[?.]?" );
+        "(?:, limit ([0-9.]{1,7}) ?mV(?:, compare ([0-9.]{1,7}) ?mm)?)?[?.]?" );
     const auto rest = request.substr( from+6 );
     std::smatch fields;
     if( !std::regex_match( rest, fields, form ) ) return {};
@@ -1424,13 +1424,21 @@ inline std::string ExtraDropQuestion( const std::string& request )
         if( SheetTerminal( LocalRequestPhrase( pad ), false, false ) != pad || !pads.insert( pad ).second )
             return {};
     }
-    for( int i : {5,6,7} )
+    for( int i : {5,6,7,8} )
         if( fields[i].matched && LengthLimit( fields[i].str(), "", "" ).find_first_of( "123456789" ) == std::string::npos )
             return {};
+    if( fields[8].matched )
+    {
+        const auto width = fields[8].str();
+        const auto whole = width.substr( 0, width.find( '.' ) );
+        if( whole.size() > 1 && ( whole != "10" || width.find_first_not_of( ".0", 2 ) != width.npos ) )
+            return {};
+    }
     return std::string( DC_EXTRA_PREFIX ) + fields[1].str() + " to " + fields[2].str()
            + " and back from " + fields[3].str() + " to " + fields[4].str()
            + " at " + fields[5].str() + " A and " + fields[6].str() + " mOhm/sq"
-           + ( fields[7].matched ? ", limit " + fields[7].str() + " mV" : "" );
+           + ( fields[7].matched ? ", limit " + fields[7].str() + " mV" : "" )
+           + ( fields[8].matched ? ", compare " + fields[8].str() + " mm" : "" );
 }
 
 inline std::string DcStripQuestion( const std::string& request )
@@ -1488,9 +1496,7 @@ inline std::string DcStripQuestion( const std::string& request )
     return "Estimate DC drop at " + amps + " A and " + sheet + " mOhm/sq";
 }
 
-// Interpret just one new input. The unit is case-sensitive and the original
-// request is validated again before carrying the other input into a fresh read.
-inline std::string RevisedDcStrip( const std::string& previous, const std::string& request )
+inline std::string DcRevisionValue( const std::string& request, bool loop = false )
 {
     if( request.size() > 96 ) return {};
     auto value = request;
@@ -1499,9 +1505,18 @@ inline std::string RevisedDcStrip( const std::string& previous, const std::strin
     const auto number = value.find_first_of( "0123456789" );
     if( !number || number == value.npos || value[number-1] != ' ' ) return {};
     const auto lead = LocalRequestPhrase( value.substr( 0, number ) );
-    if( lead != "what about" && lead != "what if i use" && lead != "use" && lead != "try" && lead != "and at" )
+    if( lead != "what about" && lead != "what if i use" && lead != "use" && lead != "try" && lead != "and at"
+        && !( loop && lead == "compare" && value.ends_with( "mm" ) ) )
         return {};
-    value.erase( 0, number );
+    return value.substr( number );
+}
+
+// Interpret just one new input. The unit is case-sensitive and the original
+// request is validated again before carrying the other inputs into a fresh read.
+inline std::string RevisedDcStrip( const std::string& previous, const std::string& request )
+{
+    const auto value = DcRevisionValue( request, previous.starts_with( DC_EXTRA_PREFIX ) );
+    if( value.empty() ) return {};
     const auto prior = DcStripQuestion( previous );
     const auto sheet = LengthLimit( value, "", "mOhm/sq" );
     if( prior.starts_with( DC_EXTRA_PREFIX ) )
@@ -1509,8 +1524,13 @@ inline std::string RevisedDcStrip( const std::string& previous, const std::strin
         if( previous != prior ) return {};
         const auto amps = LengthLimit( value, "", "A" );
         const auto limit = LengthLimit( value, "", "mV" );
+        const auto width = LengthLimit( value, "", "mm" );
         const auto edge = prior.find( ", limit " );
-        if( !limit.empty() ) return ExtraDropQuestion( prior.substr( 0, edge ) + ", limit " + limit + " mV" );
+        const auto trial = prior.find( ", compare " );
+        if( !width.empty() && edge != prior.npos )
+            return ExtraDropQuestion( prior.substr( 0, trial ) + ", compare " + width + " mm" );
+        if( !limit.empty() ) return ExtraDropQuestion( prior.substr( 0, edge ) + ", limit " + limit + " mV"
+                                                      + ( trial == prior.npos ? std::string{} : prior.substr( trial ) ) );
         if( !amps.empty() ) return ExtraDropQuestion( prior.substr( 0, prior.find( " at " )+4 ) + amps
                                                      + prior.substr( prior.find( " A and " ) ) );
         if( !sheet.empty() ) return ExtraDropQuestion( prior.substr( 0, prior.find( " A and " )+7 ) + sheet

@@ -2447,6 +2447,7 @@ class ExtraLoad:
     current_ma: int
     sheet_uohm: int
     limit_uv: int | None = None
+    compare_um: int | None = None
 
 
 def _loop_nets(feet, codes, selected, selected_id, load):
@@ -2454,6 +2455,9 @@ def _loop_nets(feet, codes, selected, selected_id, load):
     numbers = (load.current_ma,load.sheet_uohm) + (() if load.limit_uv is None else (load.limit_uv,))
     if (len(set(names)) != 4 or any(type(v) is not int or not 0 < v < 1_000_000 for v in numbers)):
         raise REFUSE('Name four different pads, a positive extra current and the sheet resistance.')
+    if load.compare_um is not None and (type(load.compare_um) is not int or
+            not 1 <= load.compare_um <= 10_000 or load.limit_uv is None):
+        raise REFUSE('Give a drop limit and a width from 0.001 to 10 mm for this comparison.')
     found = {}
     for fp in feet:
         refs = _inspection_references(fp)
@@ -2498,10 +2502,11 @@ def _loop_report(load, feed, back, locations):
            for _,a,b,w in feed[-1] for _,c,d,v in back[-1]):
         raise REFUSE('Feed and return tracks touch. Check for shorts in KiCad before estimating loss.')
 
-    def bounds(path):
+    def bounds(path, floor_um=0):
         # pm * mA * microohm / nm gives pV. Bound each stroke separately.
         lo = hi = 0
         for _, (x,y), (u,v), width in path[-1]:
+            width = max(width, floor_um * 1000)
             square = ((x-u)**2+(y-v)**2)*1_000_000
             pm = isqrt(square)
             factor = load.current_ma*load.sheet_uohm
@@ -2515,12 +2520,15 @@ def _loop_report(load, feed, back, locations):
     low,high = f[0]+g[0],f[1]+g[1]
     def mv(pair):
         return f'{sum(pair)/2e9:.6g} mV'
+    def verdict(pair):
+        return 'Within' if pair[1] <= limit else 'Above' if pair[0] > limit else 'Uncertain'
+
     decision = ''
     advice = ''
     if load.limit_uv is not None:
         limit = load.limit_uv*1_000_000
-        verdict = 'Within' if high <= limit else 'Above' if low > limit else 'Too close to resolve at'
-        decision = f' · {verdict} {load.limit_uv/1000:g} mV'
+        status = verdict((low,high))
+        decision = f' · {"Too close to resolve at" if status == "Uncertain" else status} {load.limit_uv/1000:g} mV'
         # A positive track resistance cannot cancel the other leg. A leg
         # already at the budget rules out fixing only the opposite path.
         if low > limit:
@@ -2555,6 +2563,64 @@ def _loop_report(load, feed, back, locations):
                     target = f'{budget//1_000_000}.{budget%1_000_000:06d}'.rstrip('0').rstrip('.')
                     rows.append(f'With the other path unchanged, a {name} drop of {target} mV or less '
                                 'would meet this model limit. Fit and electrical performance still need review.')
+    if load.limit_uv is not None and (low > limit or load.compare_um is not None):
+        # A larger width floor cannot increase resistance in these fixed paths.
+        # Search only the scalar DC model. No waiver of board or clearance rules.
+        alternatives = (('Feed only',True,False), ('Return only',False,True), ('Both',True,True))
+        def combined(um, left, right):
+            a = bounds(feed,um) if left else f
+            b = bounds(back,um) if right else g
+            return a[0]+b[0],a[1]+b[1]
+
+        def contacts(um, left, right):
+            return any(not farther_segments(a,b,c,d,
+                       (max(w,um*1000 if left else 0)+max(v,um*1000 if right else 0)+1)//2)
+                       for _,a,b,w in feed[-1] for _,c,d,v in back[-1])
+
+        options = []
+        for label,left,right in alternatives:
+            if load.compare_um is not None:
+                width = load.compare_um
+                trial = combined(width,left,right)
+                changed = any(w < width*1000 for on,path in ((left,feed),(right,back)) if on
+                              for _,_,_,w in path[-1])
+                if not changed:
+                    note = 'already this wide'
+                elif contacts(width,left,right):
+                    note = 'feed and return would touch'
+                else:
+                    note = f'≈ {mv(trial)} · {verdict(trial)}'
+                    rows.append(f'{label} · {floor(trial[0])} to {ceil(trial[1])} pV before display rounding.')
+            elif (not left and f[0] >= limit) or (not right and g[0] >= limit):
+                note = 'insufficient'
+            elif combined(10_000,left,right)[1] > limit:
+                note = 'unconfirmed through 10 mm'
+            else:
+                # Prove a sufficient whole-micron floor before reporting it.
+                below,width = 0,10_000
+                while width-below > 1:
+                    mid = (width+below)//2
+                    if combined(mid,left,right)[1] <= limit:
+                        width = mid
+                    else:
+                        below = mid
+                note = ('feed and return would touch' if contacts(width,left,right)
+                        else f'{width/1000:g} mm')
+            options.append(f'{label} · {note}')
+        rows.extend(['Compare the same extra load before and after widening only narrower sections '
+                     'on the measured paths. Other loads stay constant in each scenario. '
+                     'The voltage before adding the load may itself change.',
+                     'Only direct contact between the two measured paths is screened. '
+                     'No check of other copper, lands, clearances, rules, or manufacturability.'])
+        if load.compare_um is None:
+            text += ('\nWidth targets for this estimate only\n' + '\n'.join(options)
+                     + '\nKeep wider sections. Fit unchecked. Try “Compare 0.5 mm” with your width.')
+        else:
+            rows.insert(0,text)
+            text = (f'Widen to {load.compare_um/1000:g} mm where narrower\n'
+                    f'Now ≈ {mv((low,high))} · Limit {load.limit_uv/1000:g} mV\n'
+                    + '\n'.join(options) + f'\nExtra {load.current_ma/1000:g} A · {load.sheet_uohm/1000:g} mΩ/sq'
+                    '\nIdeal DC only. Fit unchecked. Board unchanged.')
     if locations is not None and max(len(feed[-1]),len(back[-1])) <= 256:
         supply,returned = (_measured_stroke(path[-1]) for path in (feed,back))
         if supply and returned:

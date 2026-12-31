@@ -18,6 +18,18 @@ int main()
         assert( RevisedDcStrip( limit, "What about 0.3 A?" ) == path+"0.3 A and 0.5 mOhm/sq, limit 3 mV" );
         assert( RevisedDcStrip( limit, "Try 1 mOhm/sq" ) == path+"0.2 A and 1 mOhm/sq, limit 3 mV" );
         assert( RevisedDcStrip( limit, "Use 1.5 mV instead." ) == first+", limit 1.5 mV" );
+        const auto compare = limit + ", compare 0.5 mm";
+        assert( RevisedDcStrip( limit, "Compare 0.5 mm" ) == compare );
+        assert( TrackQuestion( compare ) == compare );
+        assert( RevisedDcStrip( compare, "What about 0.8 mm?" ) == limit+", compare 0.8 mm" );
+        assert( RevisedDcStrip( compare, "Use 2 mV" ) == first+", limit 2 mV, compare 0.5 mm" );
+        assert( RevisedDcStrip( compare, "Try 0.3 A" ) == path+"0.3 A and 0.5 mOhm/sq, limit 3 mV, compare 0.5 mm" );
+        assert( RevisedDcStrip( compare, "Try 1 mOhm/sq" ) == path+"0.2 A and 1 mOhm/sq, limit 3 mV, compare 0.5 mm" );
+        assert( RevisedDcStrip( first, "Compare 0.5 mm" ).empty() );
+        assert( RevisedDcStrip( limit, "Compare 10.000 mm" ) == limit+", compare 10.000 mm" );
+        for( const auto& prompt : { "Compare 0 mm", "Compare 10.001 mm", "Compare 100 mm", "Try 11 mm",
+                "Use 0.0015 mm", "Compare 0.4 mm and apply", "Do not try 0.5 mm", "Try 0.3 mm and 1 mV" } )
+            assert( RevisedDcStrip( limit, prompt ).empty() );
         for( const auto& text : { "Use 0 A", "Try 2 V", "Use 0.1 A and apply", "Use 0.2 MOhm/sq", "Use -1 A" } )
             assert( RevisedDcStrip( limit, text ).empty() );
         for( const auto& text : { limit+" and apply", "Do not "+limit, path+"1 A",

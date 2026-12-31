@@ -3658,6 +3658,25 @@ class ControlledAssistantJob(unittest.TestCase):
         self.assertIn('just one path cannot',ask(text.replace('3 mV','1 mV'))['summary'])
         self.assertIn('Above 2.966 mV',ask(text.replace('3 mV','2.966 mV'))['summary'])
         self.assertIn('Within 2.967 mV',ask(text.replace('3 mV','2.967 mV'))['summary'])
+        case=text.replace('3 mV','2 mV')
+        def width(size,board=raw):
+            return ask(case+', compare '+size+' mm',board)['summary']
+        targets=ask(case)['summary']
+        for label in ('Feed only · 1.17 mm','Return only · 0.715 mm','Both · 0.445 mm','Fit unchecked'):
+            self.assertIn(label,targets)
+        self.assertIn('Both · ≈ 2 mV · Within',width('0.445'))
+        self.assertIn('Both · ≈ 2.0045 mV · Above',width('0.444'))
+        self.assertIn('Feed only · ≈ 2 mV · Within',width('1.17'))
+        self.assertIn('Return only · ≈ 2.00028 mV · Above',width('0.714'))
+        self.assertEqual(width('0.3').count('already this wide'),3)
+        self.assertIn('Both · feed and return would touch',width('5'))
+        self.assertIn('Feed only · insufficient',ask(case.replace('2 mV','1.5 mV'))['summary'])
+        self.assertIn('Both · unconfirmed through 10 mm',ask(case.replace('2 mV','0.001 mV'))['summary'])
+        self.assertEqual(width('0.5').count('Within'),1)
+        self.assertNotIn('Width targets',first['summary'])
+        for malformed in (text.partition(', limit')[0]+', compare 0.3 mm',case+', compare 10.001 mm',
+                          case+', compare 0 mm',case+', compare 0.0009 mm',case+', compare 1 mm and apply'):
+            self.assertFalse(native.local_net_question(malformed))
         self.assertIn('2.96667 mV',ask(text.partition(', limit')[0])['summary'])
         self.assertIn('0.3 A',ask(text.replace('0.2 A','0.3 A'))['summary'])
         off_path=line(11,(2,0),(2,1),'"A"')

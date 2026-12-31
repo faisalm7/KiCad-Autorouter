@@ -2421,11 +2421,13 @@ def dc_target(message):
             pad = r'([A-Z]{1,6}[0-9]{1,6}[.](?:[A-Z]{1,2}[0-9]{1,4}|[0-9]{1,6}))'
             match = re.fullmatch(
                 rf'Estimate extra DC drop from {pad} to {pad} and back from {pad} to {pad} '
-                rf'at {value} A and {value} mOhm/sq(?:, limit {value} mV)?',message)
+                rf'at {value} A and {value} mOhm/sq(?:, limit {value} mV(?:, compare {value} mm)?)?',message)
             if not match or len(set(match.groups()[:4])) != 4:
                 return None
             values = [sexpr.coordinate_units(v,1000) for v in match.groups()[4:] if v is not None]
-            return ExtraLoad(*match.groups()[:4],*values) if min(values) > 0 else None
+            if min(values) <= 0 or len(values) == 4 and values[-1] > 10_000:
+                return None
+            return ExtraLoad(*match.groups()[:4],*values)
         if message.startswith('Estimate DC drop with '):
             loads, _, end = message.removeprefix('Estimate DC drop with ').partition(' at ')
             sheet = re.fullmatch(value+' mOhm/sq',end)

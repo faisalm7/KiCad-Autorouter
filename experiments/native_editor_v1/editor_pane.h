@@ -651,6 +651,7 @@ public:
                                 m_overlay = std::move( path );
                                 view->Update( m_overlay.get() );
                                 m_widthTrial = !location.trialWidths.empty();
+                                m_measuredPath = true;
                                 m_locate->SetLabel( m_widthTrial ? wxS( "Clear trial" ) : wxS( "Clear highlight" ) );
                                 Layout();
                             }
@@ -669,7 +670,7 @@ public:
                         return location.measuredSelection ? bool( m_overlay ) : bool( m_proposal );
                     }, projectFootprints, std::move( selectMarking ), std::move( pcbGuidance ),
                     std::move( gapStart ), std::move( aPadProperties ), projectSymbols, std::move( aPadValue ), std::move( aShowValue ),
-                    std::move( focusPad ), [this]{ if( m_widthTrial ) ClearHighlight(); },
+                    std::move( focusPad ), [this]{ if( m_measuredPath ) ClearHighlight(); },
                     [this]{ return m_widthTrial && m_overlay && m_highlightView && m_highlightView == m_view()
                                    && m_canvas.IsShownOnScreen(); } );
             if( !sheet && !netReader && !projectFootprints && wxGetEnv( wxS( "COPPERPATH_NATIVE_PART_SWITCH" ), nullptr ) )
@@ -828,6 +829,7 @@ private:
 
     void ClearHighlight()
     {
+        m_measuredPath = false;
         m_widthTrial = false;
         if( m_overlay )
         {
@@ -1111,6 +1113,7 @@ private:
     std::optional<SELECTION_FACTS> m_current;
     std::shared_ptr<KIGFX::VIEW_OVERLAY> m_overlay;
     bool m_widthTrial = false;
+    bool m_measuredPath = false;
     std::shared_ptr<KIGFX::VIEW_OVERLAY> m_proposal;
     std::optional<BOX2I>           m_footprintBounds;
     bool                           m_firstPlacementView = true;
