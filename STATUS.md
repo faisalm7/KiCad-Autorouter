@@ -1,5 +1,7 @@
 # Current state
 
+[Readiness in the installed board pane](evidence/native-readiness-bridge-001.json) · Three actions after opening now reach the pad instead of five. The unchanged 300R/330R example offered a review. The J18 assignment conflict retained the missing connection and all three other errors and offered no value edit. The two jobs waited 17.923 and 16.856 seconds in total per case. Including load holds, launch and operator time, the checks took 59.921 and 124.870 seconds respectively.
+
 **Open an affected pin** · [Installed in both editor modules and exercised on the PCB](evidence/native-comparison-actions-001.json). Compare R1.1 leads to the separate preview and approval. Undo visibly retires the answer. A new draft removed the J18.1 shortcut and survived Edit request. The broader readiness question still needs this path.
 
 **Board and sheet** · [Installed comparison](evidence/native-live-parity-001.json) found R1 without selecting it. Review and application changed only 300R to 330R. Undo restored the capture byte for byte. One deliberate wiring error on a separate test copy showed the affected pads in each editor’s data. After Undo the earlier match remained labelled current until rechecked.

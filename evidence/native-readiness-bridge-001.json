@@ -1,0 +1,135 @@
+{
+  "actions": "After opening, enter the question, send, then choose Compare. Timing includes the launch, resource holds, evidence recording and operator delay. Wait times cover the two jobs. No manual design changes.",
+  "aim": "Identify one independently matched discrepancy during readiness review and take the user directly to that live PCB pad in a fresh inspection. No mutation, inferred correction, or manufacturing approval.",
+  "cost_usd": 0,
+  "earlier_value_path": {
+    "actions": 5,
+    "difference": "No longer needs to type and send a separate sync question. No speed claim.",
+    "wait_s": 17.92
+  },
+  "edition": "e1bb23f716c3fd189a86b6dec1d706fa72f6c36cf6a71c4411852f1857e3e2fd",
+  "groups": {
+    "blocked_loads": [
+      8.926
+    ],
+    "closed_preserving_source": true,
+    "control": "J18.1",
+    "disabled_drc": 2,
+    "disabled_erc": 4,
+    "earlier_value": null,
+    "elapsed_s": 124.87,
+    "erc_errors_warnings": [
+      0,
+      0
+    ],
+    "offered_value_review": false,
+    "opens": 1,
+    "other": [
+      [
+        "error",
+        "shorting_items"
+      ],
+      [
+        "error",
+        "hole_clearance"
+      ],
+      [
+        "error",
+        "solder_mask_bridge"
+      ]
+    ],
+    "pad_count": 10,
+    "parity": [
+      "net_conflict"
+    ],
+    "pcb_net": "/VIN",
+    "ready_s": 9.283,
+    "saved_net": "/TAP",
+    "screen_sha256": "a39b71294efe56d0b20dcf9434de92676dda54fc157fa6eb4b7e79c5c5741b2d",
+    "segments": 16,
+    "sha256": {
+      "editor_sha256": "70bf75161c2c69762737fbbecfdebfc4580e0d138ac7604c9fb6845c7ae11db2",
+      "erc": "281074b876f7050657b5b6a60eb5a0b57fdb380dcb5ad8490ce54119ce3416b2",
+      "first_probe": "34ee9dbb3193921aa85830fb9d95621e3ffe9bc60dd26a3b741c0995625cabff",
+      "native": "d72a4945a6fe50f60d32f310a95ac71d54cf73942da655e5bb135eaf3d5a9a82",
+      "netlist": "3df3ed78ec5127377bd738fa14b2bb7625234d575d8cad1cf0c66f43dee0fd6a",
+      "pad_proof": "6f051ca5def27f6855a9844f471278b169903cad9cdff281a7109abd1088f892"
+    },
+    "timing": {
+      "initial": {
+        "elapsed": 21.558,
+        "turn": 11.522,
+        "wait": 10.099
+      },
+      "pad": {
+        "elapsed": 124.87,
+        "turn": 7.208,
+        "wait": 6.757
+      }
+    },
+    "wait_s": 16.856
+  },
+  "limits": "Both inputs previously studied. Single unexcluded parity object matched to the current identity and verified against saved schematic. A fresh compare checks the pad. Stored sheet facts do not reflect unsaved schematic edits. No repeat of correction or Undo.",
+  "model_requests": 0,
+  "modules": {
+    "eeschema": "b35cde059552b8476fa1f718e8c4a709f204f19fc5506673f6e7c1f99b7e58d5",
+    "pcbnew": "e478e810b9c6a36ceb58d0da9645f9a966f9ef8bf6f7751ddf9deb456c054a58"
+  },
+  "native": "Installed arm64 KiCad 10.0.8, 1140 by 720 PCB window. Actual controls operated by test automation on disposable owned inputs.",
+  "protocol": "0fce4b508bcf7fe4900ba9ee8cb1d0262f54f292b8933b2c2bdf732a12cd7eb6",
+  "review": {
+    "blocked_loads": [
+      9.471
+    ],
+    "closed_preserving_source": true,
+    "control": "R1.1",
+    "disabled_drc": 2,
+    "disabled_erc": 4,
+    "earlier_value": "R1 PCB 300R vs schematic 330R",
+    "elapsed_s": 59.921,
+    "erc_errors_warnings": [
+      0,
+      0
+    ],
+    "offered_value_review": true,
+    "opens": 0,
+    "other": [],
+    "pad_count": 10,
+    "parity": [
+      "footprint_symbol_mismatch"
+    ],
+    "pcb_net": "/INPUT",
+    "ready_s": 9.247,
+    "saved_net": "/INPUT",
+    "screen_sha256": "9769ed4c6eab2f2cdc8ff76d4d8bc26269f357d51168fc9a910695092422fe57",
+    "segments": 17,
+    "sha256": {
+      "editor_sha256": "f35fdcdc214a39463b0a5f7d942e04e4a41c732ebdb6e8b82efd3c6e22385ab1",
+      "erc": "ef5553a2849364236e5c81acdf2831ecfb8aaab273e9e8b672894c50c2938240",
+      "first_probe": "b2240f9562ab6909a8cab533789f2879fdf64253bfb3a8fafff7f8e7a2d84e52",
+      "native": "00fe9d1a665d9b80b39769aa6f37440618da5f9a4d235e6f3e2a00d7aa355679",
+      "netlist": "0a6ec3e1f2f87a56917968c2afb1335816b3968f45c4e0e317271721248241ad",
+      "pad_proof": "6ae271fa6c80e2b3aadc174ad292f27239536e31217f5144063f476ef1643d01"
+    },
+    "timing": {
+      "initial": {
+        "elapsed": 51.993,
+        "turn": 12.593,
+        "wait": 11.267
+      },
+      "pad": {
+        "elapsed": 59.921,
+        "turn": 7.113,
+        "wait": 6.656
+      }
+    },
+    "wait_s": 17.923
+  },
+  "source": "257719de4b3988de6aefada2f4397750ca312002",
+  "verification": "316 controls before a final narrowing for empty failure text, then 3 focused checks and both installed runs.",
+  "workers": [
+    "experiments/native_editor_v1/assistant_job.py",
+    "experiments/native_editor_v1/fabrication.py",
+    "experiments/native_editor_v1/footprint_transfer.py"
+  ]
+}

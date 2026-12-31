@@ -1,5 +1,7 @@
 # Copperpath from design brief to delivery
 
+[Readiness to pad](../evidence/native-readiness-bridge-001.json) · The installed PCB assistant can locate a single confirmed discrepancy before routing or fabrication and compare it on demand. This uses the open board and saved schematic. It grants no edit authority.
+
 **Follow a discrepancy** · Choose the [Compare action](../evidence/native-comparison-actions-001.json) to select its pad and compare again. This action is read-only. A supported PCB marking change requires its own preview and approval. After Undo, use Edit request and Send for an updated check.
 
 **Which parts differ from the schematic?** In the PCB pane ask “What’s out of sync with my schematic?” [Installed checks](../evidence/native-live-parity-001.json) distinguish changed values, labels and pin groups. The sheet is the saved version. Ask again after edits or Undo. Check copper and board rules separately.

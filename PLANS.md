@@ -1,8 +1,10 @@
 # Current product plan
 
-**Current work** · Bring the checked pin shortcut into “What should I fix before routing?” when a schematic discrepancy blocks progress. Preserve the blocked result and distinguish a discrepancy from a route request.
+**Current work** · Answer a driver question about the selected board pad using the verified saved schematic and actual PCB pin group.
 
-**Following** · Verify the broad question, direct comparison and another kind of wiring disagreement on the installed build. Continue into the next checked cross-editor decision.
+**Following** · Verify on an undriven input and on contradictory wiring. Advance the next engineering decision from these results.
+
+**Installed** · [Check before routing](evidence/native-readiness-bridge-001.json) · A single matched discrepancy now offers Compare in the readiness answer. Both test designs stayed blocked and unchanged.
 
 **Installed** · [Compare the affected pad](evidence/native-comparison-actions-001.json) · The PCB pane now navigates from an identified discrepancy to a fresh inspection. A changed design retires the last answer.
 

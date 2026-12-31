@@ -1,5 +1,7 @@
 # Requirements and release gates
 
+[Inspection, no design authority](evidence/native-readiness-bridge-001.json) · Readiness can offer a fresh pad comparison for one corroborated mismatch. Neither an ERC pass nor a named pin permits updating a conflicting net. Two DRC and four ERC checks were disabled on each test input.
+
 **Current PCB actions** · [Installed value and wiring checks](evidence/native-comparison-actions-001.json) bind comparison to the open document and pad. The worker confirms the saved inputs again. In the test editor the one-field change reversed exactly. Earlier check identifies the old result after Undo. Existing drafts remain intact.
 
 **Open board compared with saved sheet** · [Installed checks](evidence/native-live-parity-001.json) cover unselected discovery, one explicit in-memory marking correction, a fresh comparison and Undo, plus a separate net assignment fault. A clean assignment comparison alone cannot establish physical continuity or board readiness.
