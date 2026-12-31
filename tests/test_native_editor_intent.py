@@ -5365,7 +5365,7 @@ class ControlledAssistantJob(unittest.TestCase):
         with self.assertRaisesRegex(ValueError,'fresh local'):
             self.step('prepare',native.BYPASS_REVIEW)
 
-    def setup_power_snapshot(self, peer='power_out', *, pcb_roles=False, excluded_from_positions=False):
+    def setup_power_snapshot(self, peer='power_out', *, pcb_roles=False, excluded_from_positions=False, drawings=''):
         from tests.test_native_pcb_route_worker import uid
         self.select_test_net()
         self.operation,self.target=native.NET_INFO,uid(11)
@@ -5396,7 +5396,7 @@ class ControlledAssistantJob(unittest.TestCase):
         report=folder/'source-netlist.net'
         report.write_text(f'(export(version "E")(design(source "{staged}")(tool "Eeschema 10.0.8")'
                           f'(sheet(name "/")(tstamps "/")))(variants)(components{components})(nets(net(name "/signal"){nodes})))')
-        self.board=self.board[:-1]+footprints.encode()+b')'
+        self.board=self.board[:-1]+(footprints+drawings).encode()+b')'
         self.document.write_bytes(self.board)
         self.hashes=installed_worker.source_pins(installed_worker.source_files(self.document,net_reading=True))
         evidence={str(p.relative_to(folder)):assistant_job.digest(p.read_bytes()) for p in (report,staged)}
@@ -5448,6 +5448,63 @@ class ControlledAssistantJob(unittest.TestCase):
             self.assertNotEqual(self.board,altered)
             _, held = self.step('inspect',native.FIRST_REVIEW,snapshot=altered)
             self.assertNotIn('power_pads',held)
+
+    @staticmethod
+    def grouped_drawing(i):
+        from tests.test_native_pcb_route_worker import uid
+        return f'''(footprint "Label" (layer "F.Cu")(uuid "{uid(i)}")
+            (tags "artwork")(attr board_only exclude_from_pos_files exclude_from_bom)
+            (property "Reference" "G***"(layer "F.Fab")(uuid "{uid(i+10)}"))
+            (fp_poly(layer "F.SilkS")(uuid "{uid(i+20)}"))
+            (group ""(uuid "{uid(i+30)}")(members "{uid(i+20)}")))'''
+
+    def test_single_drawing_change_cannot_bypass_selected_supply_identity(self):
+        self.setup_power_snapshot('passive', pcb_roles=True, drawings=self.grouped_drawing(50))
+        with patch.object(assistant_job.resources,'measure',return_value={'passed':True}):
+            altered = self.board.replace(b'(pinfunction "V")',b'(pinfunction "S")',1)
+            for board in [altered,altered.replace(b'artwork',b'edited')]:
+                with self.subTest(tag_changed=board!=altered):
+                    _, reply = self.step('inspect','Read saved selected.supplies',snapshot=board)
+                    self.assertNotIn('read_subject',reply)
+                    self.assertIsNone(reply['decision']['command'])
+                    self.assertNotIn('Other pad labels',str(reply['decision']))
+
+    def test_selected_supply_reuses_verified_grouped_drawings_only_on_identical_saved_boards(self):
+        from tests.test_native_pcb_route_worker import uid
+        drawings = self.grouped_drawing(50) + self.grouped_drawing(51)
+        self.setup_power_snapshot('passive', pcb_roles=True, drawings=drawings)
+        with patch.object(assistant_job.resources,'measure',return_value={'passed':True}):
+            def check(snapshot=None, *, confirmed=False, target=uid(11)):
+                _, reply = self.step('inspect','Read saved selected.supplies',snapshot=snapshot,target=target)
+                self.assertEqual(reply['metrics']['request_count'],0)
+                self.assertIsNone(reply['decision']['command'])
+                self.assertFalse(reply['decision']['requires_editor_approval'])
+                self.assertEqual(reply.get('read_subject'), 'selected' if confirmed else None)
+                if confirmed:
+                    self.assertIn('Other pad labels on /signal · U2.1',str(reply['decision']['facts']))
+                else:
+                    self.assertNotIn('Other pad labels',str(reply['decision']))
+                return reply['decision']['summary']
+            self.assertIn('From pad U1.1',check(confirmed=True))
+            with self.assertRaisesRegex(native_action.SelectionRefusal, 'selected copper'):
+                check(target=uid(70))
+            for before, after, reason in [(uid(11),uid(12),'selected object identity'),
+                                          (uid(70),uid(11),'selected object identity'),
+                                          ('(net "/signal")))', '(net "OTHER")))', 'selected copper')]:
+                with self.subTest(after=after), self.assertRaisesRegex(native_action.SelectionRefusal,reason):
+                    check(self.board.replace(before.encode(),after.encode(),1))
+            added = f'(pad "4" smd rect(at 0 0)(layers "F.Cu")(size 1 1)(uuid "{uid(98)}")(net "/signal"))'
+            for before, after in [('artwork','edited'),('F.SilkS','F.Cu'),
+                                  ('(fp_poly',added+'(fp_poly'),
+                                  ('(attr board_only','(attr'),('Chip2','Elsewhere'),
+                                  ('(pinfunction "V")','(pinfunction "S")')]:
+                with self.subTest(after=after):
+                    board = self.board.replace(before.encode(),after.encode(),1)
+                    self.assertNotEqual(board,self.board)
+                    self.assertIn('linked pad',check(board))
+            _,startup=self.step('inspect','Read saved selected.startup')
+            self.assertNotIn('read_subject',startup)
+            self.assertIn('linked pad',startup['decision']['summary'])
 
     def test_power_from_snapshot_requires_linked_selection_or_explicit_sheet_reference(self):
         from tests.test_native_pcb_route_worker import uid

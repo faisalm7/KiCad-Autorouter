@@ -712,6 +712,19 @@ def _supply_locations(index, tree, baseline, lead):
     return [dict(reference=ref,number=n,uuid=single(pads[n], 'uuid').lower()) for n in numbers]
 
 
+def _review_assembly(index, tree, baseline, trees, *, include_parts=False):
+    """Share the pinned sheet proof, never a filtered board, with read-only pin checks."""
+    if (trees and tree and baseline and len(trees) == 1 and index.get('sheets') == 1
+            and (include_parts or any(sx.children(fp, 'fp_poly') for fp in sx.children(tree, 'footprint')))):
+        try:
+            (name, root), = trees.items()
+            views, drawings, _, _ = _assembly_pair(index, tree, baseline, _ordering_root(index, name, root))
+            return views, drawings
+        except (ValueError, LookupError, TypeError, AttributeError, RecursionError):
+            pass  # No exception for artwork without independent proof of both captures.
+    return None, None
+
+
 def _first_review(index, tree, baseline, power, attention, functions, *, navigation=None, power_targets=None,
                   sheets=None, first_inputs=None):
     """Choose one starting action. Keep independent findings and coverage in Details."""
@@ -719,16 +732,8 @@ def _first_review(index, tree, baseline, power, attention, functions, *, navigat
     # distinct pad labels. Keep the difference, never recommend joining them.
     marked = {net for net, terminals in index['nets'].items() if terminals and
               all(functions[r,n][1].endswith('+no_connect') for r,n in terminals)}
-    views, drawings = None, None
-    if (sheets and tree and baseline and len(sheets[0]) == 1 and index.get('sheets') == 1
-            and (first_inputs or any(sx.children(fp, 'fp_poly') for fp in sx.children(tree, 'footprint')))):
-        # The opening review already parsed the pinned root used to build
-        # this index. Reuse it instead of issuing another native export.
-        try:
-            (name, root), = sheets[0].items()
-            views, drawings, _, _ = _assembly_pair(index, tree, baseline, _ordering_root(index, name, root))
-        except (ValueError, LookupError, TypeError, AttributeError, RecursionError):
-            pass  # Keep the unmodified full-board diagnostics.
+    views, drawings = _review_assembly(index, tree, baseline, sheets[0] if sheets else None,
+                                       include_parts=bool(first_inputs))
     face, exchanges = [], []
     pins, pin_rows = project_pins(index, tree, baseline, attention=attention, marked=marked,
                                   face_review=face, exchanges=exchanges, functions=functions, drawings=drawings)
@@ -945,14 +950,25 @@ def snapshot_supply(sheets, staged, raw, baseline, tree, net, target, subject, o
     if subject == 'selected':
         try:
             roots = _root_comparison(index, tree, baseline)
-            actual = _member_sets(tree, {net}, index['components'], root_paths=roots)[net]
-            if (actual!=_member_sets(baseline,{net},index['components'],root_paths=roots)[net]
+            drawings = None
+            if operation == 'supplies':
+                _, drawings = _review_assembly(index, tree, baseline, trees)
+            actual = _member_sets(tree, {net}, index['components'], root_paths=roots, drawings=drawings)[net]
+            if (actual != _member_sets(baseline, {net}, index['components'], root_paths=roots, drawings=drawings)[net]
                     or set(actual)!=set(map(tuple,index['nets'][net]))):
                 raise ValueError
             (ref,number), = [k for k,(_,ids) in actual.items() if target in ids]
             declared = index['assembly'][ref]
+            selected_body = None
             for board in (tree, baseline):
                 fp, = [f for f in sx.children(board,'footprint') if route._footprint_reference(f)==ref]
+                # Independent of assembly proof. A second change to a drawing
+                # must never hide a changed selected pad or pin function.
+                if operation == 'supplies':
+                    current = _footprint_body(board, fp)
+                    if selected_body is not None and selected_body != current:
+                        raise ValueError
+                    selected_body = current
                 observed = _assembly_fields(fp)
                 if (not observed or not declared or _uncertain_fit(fp) or declared.get('fit_review')
                         or sx.children(board,'variant') or sx.children(board,'variants')
@@ -1035,7 +1051,19 @@ def snapshot_supply(sheets, staged, raw, baseline, tree, net, target, subject, o
                     summary += '\n'+next_line
                     if locations is not None:
                         locations.extend(focus)
-        summary += '\nSee Details for pins and checks. Actual drive unverified.'
+            if pins[ref][number][2] == 'power_in':
+                # Only exact label matches on the selected net in both PCBs
+                # and the frozen export. Do not infer a source or fitted parts.
+                peers = sorted(f'{r}.{n}' for r,n in actual if r != ref)
+                if peers:
+                    line = f'Other pad labels on {net} · ' + ', '.join(peers[:12])
+                    if len(peers) > 12:
+                        line += f' … ({len(peers)} total)'
+                    line += '. Check wiring and assembly separately.'
+                    if (line.isprintable() and len(line) <= 700 and
+                            sum(len(v.encode()) for v in rows) + len(line.encode()) <= 24000):
+                        rows.insert(2,line)
+        summary += '\nShow findings for pins and checks. Actual drive unverified.'
     if confirmed is not None:
         # Bind only the question's subject, never another part mentioned in the answer.
         confirmed.append(subject)
@@ -3094,7 +3122,7 @@ def _pin_package(fp, component):
             == set(component['pins']))
 
 
-def _member_sets(tree, names, components, *, root_paths=False):
+def _member_sets(tree, names, components, *, root_paths=False, drawings=None):
     """Every land of a shared pin must have one assignment on one linked footprint."""
     from . import pcb_route_worker as route
     codes = route._net_codes(tree)
@@ -3104,8 +3132,16 @@ def _member_sets(tree, names, components, *, root_paths=False):
     pads, refs, owners = defaultdict(list), set(), {}
     repeated = defaultdict(list)
     graphic_labels = _graphic_labels(tree)
+    checked_drawings = set()
     for fp in sx.children(tree, 'footprint'):
         ref = route._footprint_reference(fp)
+        if drawings and (uid := single(fp, 'uuid').casefold()) in drawings:
+            # Only a saved supply follow-up supplies this proof. Check all
+            # identities against the original tree, including the target pad.
+            if ref in components or _excluded_drawing(tree, fp, ref, identities) != drawings[uid]:
+                raise ValueError(UNAVAILABLE)
+            checked_drawings.add(uid)
+            continue
         if ref and ref.casefold() in graphic_labels:
             _board_graphic(tree,fp,ref,identities)
             if ref in components:
@@ -3148,6 +3184,8 @@ def _member_sets(tree, names, components, *, root_paths=False):
                     or sx.unquote(fp[1]) != component['footprint']):
                 raise ValueError('The PCB footprint link differs from the saved schematic.')
             owners[ref] = owner
+    if drawings and checked_drawings != drawings.keys():
+        raise ValueError(UNAVAILABLE)
     if any(len(rows) != identities[uid] for uid, rows in repeated.items()):
         raise ValueError(UNAVAILABLE)
     result = {name:{} for name in names}
