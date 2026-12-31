@@ -1,5 +1,7 @@
 # Current state
 
+[C3 on the IMU](evidence/native-saved-bypass-001.json) · The installed PCB worker measured 2.148 mm to U1.8 and 1.645 mm to U1.7. A grouped pad retained the measurement with navigation disabled. Changed assembly metadata blocked the link with unhelpful guidance.
+
 [From opening review to pad inspection](evidence/native-saved-supply-followup-001.json) · The updated installed worker matched U1.5 and U1.8 with nine other labels on 3.3V. This used a captured board and fresh KiCad export. The on-screen path and C3 geometry remain open.
 
 [Installed saved-design checks](evidence/native-supply-installation-001.json) · The bundled worker checked all 60 labels and 28 ordering entries on the retained IMU capture. The U1.8 follow-up still asks for a selection. On-screen verification pending.

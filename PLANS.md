@@ -1,8 +1,10 @@
 # Current product plan
 
-**Current work** · Verify both selections, the powered-part follow-up and ordering in the normal PCB pane when screen access returns. While locked, determine what a custom passive symbol permits the existing geometry tool to show.
+**Current work** · Verify the selected-part walkthrough in the normal PCB pane when the screen is available. While locked, bound new font index storage in isolated KiCad checks without reusing project data.
 
-**Following** · Check the supplemental display against both original and changed inputs. Keep engineering approval, DRC and assembly independent. Continue storage and handoff improvements.
+**Following** · Give selected-pad follow-ups an actionable explanation when saved and captured assemblies disagree. Preserve the refusal and distinguish it from a missing selection.
+
+**Installed worker** · [Saved passive spacing](evidence/native-saved-bypass-001.json) · The installed worker found C3 and matched both independent pad distances. The on-canvas walkthrough remains open.
 
 **Installed worker** · [Selected supply](evidence/native-saved-supply-followup-001.json) · Both U1 inputs now resolve through the installed reader. A changed selected function is held.
 

@@ -1,5 +1,7 @@
 # Requirements and release gates
 
+[Saved capacitor identification](evidence/native-saved-bypass-001.json) · Require corroborating symbol, export, PCB, pin and fit evidence. Limit the output to centre distances. Navigation needs unique selectable target identity. The installed worker passed these controls. Canvas interaction remains open.
+
 [Saved contact follow-up](evidence/native-saved-supply-followup-001.json) · Preserve selection identity even when a second change invalidates the excluded drawing proof. The combined fault reproduced before correction. Whole-project electrical and physical checks remain separate.
 
 [Installed worker boundary](evidence/native-supply-installation-001.json) · Both editors installed with rollback. Direct U1 and BOM questions, exclusion and stale snapshot checked on captured input. Require a separate check of the selected contact before claiming a working handoff.

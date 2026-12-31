@@ -1,0 +1,66 @@
+{
+  "controls": [
+    "U1.8 offered C3.1 with its real pad identity. Group membership retained the geometry and withheld selection.",
+    "Changing the C3 description caused the whole selected link to be refused earlier than expected. The first harness check failed. Readback confirmed no link, geometry or navigation was granted. Only the remaining group control ran afterward. Refusal guidance remains too generic.",
+    "Eight malformed identity or nested fit cases reproduced before hardening. All targeted regressions and 640 related source tests passed after the fix."
+  ],
+  "crosscheck": "Independent fixed-point coordinates from the source drawing. This case has only zero and half-turn footprints on the front. Both displayed C3 values match to the micrometre. C4 is the independent comparator.",
+  "edition": "e505461abbdc6b6a3a714b2a74ba8af880e2aac1333ce1795ab874324e038ac5",
+  "independent_centre_mm": {
+    "C3": {
+      "U1_6_to_pin_2": "1.808",
+      "U1_7_to_pin_2": "1.645",
+      "U1_8_to_pin_1": "2.148"
+    },
+    "C4": {
+      "U1_6_to_pin_2": "1.808",
+      "U1_7_to_pin_2": "2.081",
+      "U1_8_to_pin_1": "3.965"
+    }
+  },
+  "initial_limit": "Previous reader lacked a capacitor identity for this vendor symbol. The new label evidence does not add to the shared component model.",
+  "installed": {
+    "group": {
+      "result_hash": "f5c9cd7409f291f73daf064646d4288a5bf56e2533894b5588e0e690ace82857",
+      "wall_s": 1.367
+    },
+    "mismatch": {
+      "result_hash": "9914140e3dcb6ff5363339c9b7f40b803357a54280e02d9f67886b5b8fae14e4",
+      "wall_s": 1.206
+    },
+    "pad8": {
+      "result_hash": "5526a97d7cdd1a42bb2148b409d5db7059a3d5addf0af735894808278b442bf8",
+      "wall_s": 1.363
+    }
+  },
+  "limits": [
+    "No proof of drive, assembly, trace continuity, bypass performance, capacitance under bias, return quality or hardware suitability.",
+    "Screen was locked. Selection in an actual visible canvas and its user timing remain pending."
+  ],
+  "method": "A marked two-pad passive needs an explicit matching capacitor declaration in the embedded definition, placed symbol, export and both PCB captures. Match value, package, unique pin identities, roles and both nets. This additional path is for read-only spacing only.",
+  "observation": "U1 \u00b7 saved schematic at opening. From pad U1.8 \u00b7 tracing saved connections.\n3.3V \u00b7 GND\nCurrent PCB \u00b7 C3 pad centres to U1.8 and U1.7\nSupply 2.148 mm \u00b7 return 1.645 mm. Distances only.\nShow findings for pins and checks. Actual drive unverified.",
+  "resources": {
+    "disk_after_with_other_activity": 4547923968,
+    "disk_before": 4579741696,
+    "export_s": 2.172,
+    "installer_rss_bytes": 85737472,
+    "installer_wall_s": 77.62,
+    "worker_storage": {
+      "cloned_files": 54,
+      "cloned_logical_bytes": 2716855,
+      "written_bytes": 740484,
+      "written_files": 2
+    }
+  },
+  "retained": "ae1d6b6fb94a4fe3a473cdd08c8e9973a3e127289cb79f875f8777e2366cc54a",
+  "scope": "Installed local worker and stock KiCad export with retained SparkFun Qwiic IMU BMI330 capture, previously studied. No screen actions in this run. No model calls or edits.",
+  "source": "0805639a82cddac339fb3ad189537ec90d96402b",
+  "unchanged_editor_modules": {
+    "eeschema": "0d8620918f40c2b2a74b43a51a600b74ab544a1fef6b193406649632451d1367",
+    "pcbnew": "73d3af821dbad89059f1109d08d0e92d2923cfcbaea468c91cd06a3d102f8743"
+  },
+  "worker_update": [
+    "experiments/native_editor_v1/pcb_route_worker.py",
+    "experiments/native_editor_v1/signal_links.py"
+  ]
+}
