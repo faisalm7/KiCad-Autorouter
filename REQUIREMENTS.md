@@ -1,5 +1,7 @@
 # Requirements and release gates
 
+**Partial work** · [Installed recovery](evidence/native-gap-review-001.json) verifies both terminal names, crossings and the continuity of the path proposed for emphasis. Rendered confirmation, timely placement guidance and accurate handling of a monitor stop remain open.
+
 **Build retention** · [Native probe and refusal controls](evidence/native-linked-test-storage-001.json). Keep active and failed programs, installed modules, pinned inputs and rollback intact. No peak budget change.
 
 [First layout routing estimate](evidence/native-placement-paths-001.json) · Count simple front-layer trial paths on the checked first layout, verify pad membership and protect existing obstacles. Separate routing permission and native validation remain required. Installed worker checked. Pane interaction pending.

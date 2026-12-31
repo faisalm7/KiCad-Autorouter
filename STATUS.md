@@ -1,5 +1,7 @@
 # Current state
 
+[Installed partial review](evidence/native-gap-review-001.json) · The proposed geometry matched all 37 previous tracks. KiCad still reported one open pair. An earlier monitor stop was mislabeled as a design issue. The placement estimate timed out and only passed in helper replay. Visible editor review remains open.
+
 **Development storage** · [New linked tests](evidence/native-linked-test-storage-001.json) preserve the executable in a verified smaller form after successful checks. A small native probe passed. The first full suite under the new policy is pending.
 
 [Placement trial](evidence/native-placement-paths-001.json) · Installed macOS worker estimated 11 of 11 and 10 of 11. The partial proposal still needs R2.2 to J2.1. No approval, canvas test or new model use. The screen was locked.

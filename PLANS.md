@@ -1,8 +1,10 @@
 # Current product plan
 
-**Current work** · Check whether repeated route searches spend the available budget on the same geometry. Keep the installed placement walkthrough ready for screen access.
+**Current work** · Separate resource interruptions from design failures and keep placement guidance available when validation takes longer. Resume the prepared native walkthrough on unlock.
 
-**Following** · Verify any measured improvement in the ordinary installed worker. Keep the open-board and full design goals active.
+**Following** · Keep the assistant grounded in the actual editor state. Continue integrated schematic, placement and routing decisions with independent checks and recovery.
+
+**Installed worker** · [Partial route review](evidence/native-gap-review-001.json) · The checked preview identifies the open terminals and a five-segment proposed crossing. Both search experiments were deferred.
 
 **Development storage** · [Linked checks](evidence/native-linked-test-storage-001.json) · Compact newly linked test programs only after suite success, ownership checks and exact recovery.
 

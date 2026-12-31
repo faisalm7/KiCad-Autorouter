@@ -1,0 +1,220 @@
+{
+  "edition": "1aa6eda50a94de362804ec566af0a8043ff39b0cc2f9dd42d5ac6f19625c1e9d",
+  "first_placement": {
+    "outcome": "Placement checked, optional routing estimate unavailable after its deadline. The orchestration guard stopped before routing. The later helper-only replay of this same checked layout succeeded. This remains a missed estimate.",
+    "replay": {
+      "checked_result_replay_only": true,
+      "elapsed": 0.8474469580105506,
+      "install": "1aa6eda50a94de362804ec566af0a8043ff39b0cc2f9dd42d5ac6f19625c1e9d",
+      "job_sha256": "5db92c24197faf4d6ad1683520871e6bb08bf546c4774476d720840d315db0cb",
+      "process_seconds": 1.445,
+      "reported": [
+        "Front trial \u00b7 paths for 10 of 11 gaps. Review placement before applying.",
+        "F.Cu \u00b7 0.3 mm tracks \u00b7 0.2 mm clearance \u00b7 no vias. About 97.760 mm of trial tracks. Saved Default settings. Geometry estimate only. Auto-route must check the open board before adding copper.\nGaps without a trial path \u00b7 /OUTPUT (1)\nClosest pads in separate trial groups \u00b7 /OUTPUT \u00b7 R2 pad 2 to J2 pad 1\nStraight line crosses trial /RETURN on F.Cu. Other paths may exist."
+      ]
+    },
+    "result": 21.823,
+    "timing": {
+      "native/candidate/drc.json": 21.415,
+      "native/source/drc.json": 16.099
+    },
+    "unit": "seconds"
+  },
+  "implementation": "2fe877b54d5fc40b02d65bb7c5e4008303651b6a",
+  "install": {
+    "peak_rss_bytes": 86163456,
+    "wall_s": 88.49
+  },
+  "repeated_states": {
+    "joined": 10,
+    "paths": 128,
+    "program": "19d8437977fab726cd27d56a01548716712c0e2580876c54e41e194df5214ec2",
+    "repeated_hits": 32,
+    "repeated_visits": 8196,
+    "revision": "651740ee4e66901a3a232a6f726d94ef472cdbbe4db756c3ed7b9b1944a9023b",
+    "unique": 96,
+    "visits": 74875
+  },
+  "results": {
+    "recovery1": {
+      "api_calls": 0,
+      "applied": false,
+      "candidate": {
+        "board": "e2af02d2394aa4d407cb7c2019c48d168e55860dbd2dc8c091c3e3dbdda9e989",
+        "drc": "e0f1dcf7d0333dd1a91db4171a49e28bc58f510069e5bc1d76f7b966166709f3",
+        "ignored": [
+          "track_not_centered_on_via",
+          "tuning_profile_track_geometries"
+        ],
+        "opens": 1,
+        "parity_hold": 0,
+        "violations": 0
+      },
+      "copper_same": true,
+      "erc": "dfbc614382bc2903dc909e65c11008ba31f6ac4e908ee96cf78b3ec8f28ce386",
+      "erc_ignored": [
+        "single_global_label",
+        "four_way_junction",
+        "simulation_model_issue",
+        "footprint_filter"
+      ],
+      "focused_segments": 5,
+      "mm": 97.760379,
+      "pad_labels_verified": true,
+      "paths": 128,
+      "peak_rss_bytes": 1632845824,
+      "proper_crossings": 2,
+      "remaining": [
+        [
+          "J2",
+          "1",
+          "/OUTPUT"
+        ],
+        [
+          "R2",
+          "2",
+          "/OUTPUT"
+        ]
+      ],
+      "requires_approval": true,
+      "scope_complete": false,
+      "source": {
+        "board": "c4ae450c29dba9329d2283f63d711bcfcb4d8ec3349cca0ccaf8db58dbb97d39",
+        "drc": "0b522153925c7d2e459d18b39d7934d9481447fabef2539dd7858636e0ae00e0",
+        "ignored": [
+          "track_not_centered_on_via",
+          "tuning_profile_track_geometries"
+        ],
+        "opens": 11,
+        "parity_hold": 0,
+        "violations": 0
+      },
+      "summary": "Open connections \u00b7 11 \u2192 1\nPartial route \u00b7 use a separate working copy.\nFront \u00b7 37 new segments on 5 nets\nNo PCB or saved schematic warnings.\nDisabled checks \u00b7 2 PCB, 4 ERC\nStill open \u00b7 /OUTPUT \u00b7 R2 pad 2 to J2 pad 1\nStraight line crosses proposed /RETURN on F.Cu.\nViolet path \u00b7 J1.2 to R3.2 crosses the straight line.",
+      "tracks": 37,
+      "visits": 74875,
+      "wall_s": 18.62,
+      "worker_s": 17.785
+    }
+  },
+  "reuse": {
+    "comparison": {
+      "counts": [
+        {
+          "complete": 6,
+          "partial": 30,
+          "paths": 3629,
+          "refused": 0,
+          "rss": 74760192,
+          "seconds": 25.199,
+          "visits": 2447435
+        },
+        {
+          "complete": 6,
+          "partial": 30,
+          "paths": 3360,
+          "refused": 0,
+          "rss": 75186176,
+          "seconds": 26.343,
+          "visits": 2469857
+        }
+      ],
+      "equal_complete": [
+        0,
+        4,
+        5,
+        25,
+        29,
+        30
+      ],
+      "equal_geometry": [
+        0,
+        4,
+        5,
+        25,
+        29,
+        30
+      ],
+      "gain": [],
+      "loss": [],
+      "partial_better": [],
+      "partial_worse": [],
+      "same_completion_length_nm": [
+        860343716,
+        860343716
+      ]
+    },
+    "scope": "36 previously exposed placements from one family. Geometry screening only. First column reuses the unchanged previous search. No delivery, no gains and no second topology trial. Original implementation retained.",
+    "search": "2cecfe7bfd64d4434230d75e536f363442f0ed57faab53d80d53c0819ac8cb72"
+  },
+  "reuse_with_interleaved_priority": {
+    "comparison": {
+      "counts": [
+        {
+          "complete": 6,
+          "partial": 30,
+          "paths": 3629,
+          "refused": 0,
+          "rss": 74760192,
+          "seconds": 25.199,
+          "visits": 2447435
+        },
+        {
+          "complete": 6,
+          "partial": 30,
+          "paths": 3341,
+          "refused": 0,
+          "rss": 74924032,
+          "seconds": 26.034,
+          "visits": 2479753
+        }
+      ],
+      "equal_complete": [
+        0,
+        4,
+        5,
+        25,
+        29,
+        30
+      ],
+      "equal_geometry": [
+        0,
+        4,
+        5,
+        25,
+        29,
+        30
+      ],
+      "gain": [],
+      "loss": [],
+      "partial_better": [],
+      "partial_worse": [],
+      "same_completion_length_nm": [
+        860343716,
+        860343716
+      ]
+    },
+    "scope": "36 previously exposed placements from one family. Geometry screening only. First column reuses the unchanged previous search. No delivery, no gains and no second topology trial. Original implementation retained.",
+    "search": "021feb2d6ac6055a5df4d6ee6e46c09e16f8090efd54f0239a75f59bceba419b"
+  },
+  "scope": "Owned ToneTrap development exercise. First placement advisory and separate automatic front-layer route review using the normal installed Python worker with isolated requests. Stock KiCad 10.0.8. No canvas verification, physical claim, model, design application or delivery.",
+  "separate_routing": {
+    "admission": "Initial load hold at 8.096 vs 8. A separate run then stopped in the source directory monitor with no DRC report. The product incorrectly blamed the design rules.",
+    "failure": {
+      "rc": 65,
+      "status": "refused Existing DRC checks or project rules prevent this move. Review the original design in KiCad.",
+      "wall_s": 8.823
+    },
+    "recovery": "One new worker run after fresh exact source readback, normal admission and measured directory latency. Prior launch errors and the refusal remain recorded. Proposal only. The 5-segment path was independently reconstructed on the proposed copper. A straight-line crossing does not establish infeasibility or a DRC violation.",
+    "review": [
+      [
+        114871,
+        0.0011335419840179384
+      ],
+      [
+        6166693,
+        0.0012700840015895665
+      ]
+    ]
+  },
+  "tests": "python -B -m unittest tests.test_native_editor_intent tests.test_native_signal_links tests.test_native_pcb_route_worker tests.test_native_pcb_multi_route tests.test_native_component_review tests.test_native_wire_review tests.test_native_pcb_task_scope tests.test_native_pcb_label_validation tests.test_native_footprint_transfer tests.test_native_footprint_placement tests.test_native_project_footprints"
+}

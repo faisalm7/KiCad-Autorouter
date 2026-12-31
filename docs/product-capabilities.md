@@ -1,5 +1,7 @@
 # Copperpath from design brief to delivery
 
+**Review an unfinished route** · [Front-layer previews](../evidence/native-gap-review-001.json) can name an open pad pair and show where its straight line crosses existing or proposed copper. Only a fully traced new path can appear in violet. A crossing alone says nothing about whether another path fits. The installed worker passed. Canvas confirmation is pending.
+
 **Developer storage** · [Lossless test-image storage](../evidence/native-linked-test-storage-001.json) verified on a small native program. No installed editor or release change.
 
 **Before applying footprints** · In a supported first placement, [Front trial](../evidence/native-placement-paths-001.json) estimates how many gaps have a path on the front layer under saved Default settings. Check the list of remaining nets in the findings. Use **Next layout** when available to compare a different placement. No copper is applied. Auto-route checks the actual tracks separately.
