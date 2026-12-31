@@ -1285,9 +1285,12 @@ def _track_comparison(job, sheet, files, captured, evidence, members, check, sce
         provenance.read_bytes(erc, evidence[erc][0]), verified=hashes, assembly=assembly,
         current=lambda: bool(check()), **{k:v for k,v in scenario.items() if k != 'allowed_values'})
     intact()
-    if revision_tests is not None:
-        revision_tests.extend(passive_layout.revision_verdict(model, scenario))
-        if recovery is not None and any(row[k] != 'within' for row in revision_tests for k in ('ideal','routed')):
+    advice = None
+    if revision_tests is not None or (observations is not None and 'reviewed' in scenario):
+        tests = passive_layout.revision_verdict(model, scenario)
+        if revision_tests is not None:
+            revision_tests.extend(tests)
+        if any(row[k] != 'within' for row in tests for k in ('ideal','routed')):
             # No editing capability or package authority is ever returned by this search.
             try:
                 advice = passive_layout.revision_recovery(model, scenario, operating_basis, lambda: bool(check()))
@@ -1296,18 +1299,24 @@ def _track_comparison(job, sheet, files, captured, evidence, members, check, sce
             except (ValueError, ArithmeticError):
                 # A part search may not cover this topology. Keep the original
                 # verified ranges visible, and never present a partial trial.
-                advice = dict(summary='Outputs paused. Review the fitted ranges on this layout.',
+                advice = dict(summary='Review the fitted ranges on this layout.',
                               details='No replacement verified. Check the saved limits, parts and tolerances.')
             intact()
-            if advice:
-                recovery.update(advice)
+            if advice and recovery is not None:
+                recovery.update(advice, summary='Outputs paused. '+advice['summary'])
     if observations is not None:
         observations.update(passive_layout.measurement(model))
         observations['layout'] = passive_layout.layout_record(model)
         observations['model_parts'] = _component_locations(
             captured, files[sheet.name], sheet.name, model['parts'], 'Modelled passive')
         intact()
-    return passive_layout.present(model, scenario)
+    brief, details, frame = passive_layout.present(model, scenario)
+    if observations is not None and advice:
+        # Keep the actual installed part as the measurement and the navigation
+        # target. The alternative is explanatory text, never a new reading.
+        brief = advice['summary'] + '\n\n' + brief
+        details = advice['details'] + '\n\n' + details
+    return brief, details, frame
 
 
 def _tolerance_frames(locations, fitted):
@@ -1997,7 +2006,8 @@ def review(job, support, board_name, captured, raw, request, cli, current, *, sa
             observations = {}
             try:
                 brief, explanation, frame = _track_comparison(job, root_sheet, {**support,board_name:saved_board},
-                        captured, evidence, members, check, scenario, observations=observations)
+                        captured, evidence, members, check, scenario, observations=observations,
+                        operating_basis=limits.basis if limits else None)
                 if reference is not None:
                     check_reference()
                     if reference['operating_basis'] != (json.loads(_json(limits.basis)) if limits else None):
@@ -2012,6 +2022,8 @@ def review(job, support, board_name, captured, raw, request, cli, current, *, sa
                     if reference['model_limits']!=observations['model_limits']:
                         brief += '\nPinned · '+reference['model_limits']
                     receipt.update(comparison=columns,reference_snapshot=reference['snapshot_sha256'])
+            except (resources.ReviewHeld, pcb.PCBCheckDeadline):
+                raise
             except (OSError, ValueError, ArithmeticError) as error:
                 check()
                 reason = str(error) if isinstance(error, ValueError) else 'The physical inputs could not be verified.'

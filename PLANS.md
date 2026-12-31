@@ -4,7 +4,7 @@
 
 **Now** · The normal editors compared the alternatives, revised the schematic, verified Undo and Redo, saved separately and located the matching PCB pad. Resume from the checked 54n → 57n PCB preview. Verify PCB history, save a separate matching project, reopen it and review fabrication outputs with the carried requirements. Require separate saves, native history, independent readback, explicit missing inputs and no package after a missed limit. Keep worker evidence distinct from a delivered editor task.
 
-**Then** · Verify the [automatic alternative search](evidence/native-revision-recovery-001.json) in the native output worker on the tightened criterion. Reuse the editor binaries and retain failed versions. Make the next engineering action depend on verified project facts and unmet requirements across editors. Explain which checks are still needed and recover after a stale or failed step without carrying over approval. Continue through unfamiliar work after checkpoints.
+**Then** · Verify the [early recovery decision](evidence/native-early-recovery-001.json) and output refusal together under the tighter criterion. The earlier worker launch stopped at admission. Reuse the editor binaries and change only the two reviewed workers after the open work is safe. Preserve controls on explicit part lists. Check recovery after an interrupted handoff, including what survives reopening independently. A lost requirement must never look like a pass. Continue through unfamiliar work after checkpoints.
 
 **Storage** · New local engine copies may share unchanged blocks. Budget for independent copies, preserve historical installs and retain the single verification workspace rule. Keep recovery dependencies and private audit details local.
 

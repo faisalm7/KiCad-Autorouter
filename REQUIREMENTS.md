@@ -1,5 +1,7 @@
 # Requirements and release gates
 
+**Revision follow-up** · Check the fitted assembly first. Keep explicit resistor choices for manual trials and automatic alternatives. Present the proposed value separately from actual measurements. A suggestion cannot replace the manufacturing check. [Local replay](evidence/native-early-recovery-001.json) covers both decisions. Installed recovery is pending.
+
 **Recovery after an electrical miss** · Preserve every written limit, explicit component list, fitted tolerance and port. Distinguish inconclusive intervals from reproduced misses. A suggested target must pass both models at both samples. Never turn a suggestion into an edit or output permission. [Retained calculation](evidence/native-revision-recovery-001.json) covers the local search only.
 
 **Independent installations** · A reused engine must be a new, private, regular file with the pinned size and digest. No hard links or cache dependency. Verify the fallback when block sharing is unavailable. Keep full-copy space checks.

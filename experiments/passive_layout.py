@@ -108,20 +108,14 @@ def _revision_inputs(q, basis):
 
 def revision_scenario(basis, pins, physical=None):
     """Resolve only explicit operating inputs. Never insert a prompt or inherit a verdict."""
-    q = reviewed_gain(basis, pins)
-    if 'track_question' in basis:
+    if type(basis) is dict and 'track_question' in basis:
         if physical is not None:
             raise ValueError('The revised board already has both return pads and a sheet resistance.')
-        return _revision_inputs(q, basis)
+        return _revision_inputs(reviewed_gain(basis, pins), basis)
     if type(physical) is not dict or physical.get('basis') != basis:
         raise ValueError('Before Outputs, check the schematic limits on this PCB. '
                          'Give the load return pad and assumed sheet resistance in µΩ/square.')
-    # A reviewed "choose A,B" request is a closed list. Do not silently
-    # substitute a preferred-number series when looking for a recovery.
-    values = tuple(dict.fromkeys(component_review._ohms(mark) for mark, _ in q['options']))
-    if not values or not all(values):
-        raise ValueError('Recheck the reviewed resistor choices.')
-    return dict(review_scenario(physical, pins), allowed_values=values)
+    return review_scenario(physical, pins)
 
 
 def revision_verdict(result, scenario):
@@ -166,7 +160,12 @@ def review_scenario(text, pins):
     if len({q['common'], q['drive'], q['output'], (ref,pin)}) != 4:
         raise ValueError('Choose a distinct physical return pad at the load.')
     hz = q['minimum_hz'], q['maximum_hz']
+    # "Choose A,B" is a closed list in the conversation as well as delivery.
+    values = tuple(dict.fromkeys(component_review._ohms(mark) for mark, _ in q['options']))
+    if not values or not all(values):
+        raise ValueError('Recheck the reviewed resistor choices.')
     return {**{k:q[k] for k in ('drive','common','output','source','load','tolerances_ppm')},
+            'allowed_values': values,
             'load_return': (ref,pin), 'sheet_microohms': int(resistance), 'frequencies': hz,
             'reviewed': (q['reference'], basis['value'], q['minimum'], q['maximum'])}
 
@@ -1049,6 +1048,12 @@ def _part_request(text, scenario):
     return change, list(dict.fromkeys(targets))
 
 
+def _reviewed_options(scenario, ref):
+    if 'allowed_values' in scenario and ref == scenario['reviewed'][0]:
+        return scenario['allowed_values']
+    return None
+
+
 def value_option(mesh, samples, scenario, question, current, *, target=None):
     """Re-solve each original sample, then change only one nominal SI value.
 
@@ -1068,6 +1073,9 @@ def value_option(mesh, samples, scenario, question, current, *, target=None):
                              else component_review.picofarads(mark) / 10**12)
     if target is not None:
         candidate = rc._positive(target)
+    allowed = _reviewed_options(scenario, ref)
+    if allowed is not None and (kind != 'R' or original not in allowed or candidate not in allowed):
+        raise ValueError(f'Use a reviewed value for {ref} or revise the choices on the schematic first.')
     if candidate == original:
         raise ValueError(f'{ref} already has that value. Try a different value with units.')
     changed = fitted.copy()
@@ -1253,7 +1261,7 @@ def revision_recovery(result, scenario, basis, current):
         details = [scope]
     _fresh(current)
     rejected = [row['label']+' · '+', '.join(row['rejected_by']) for row in attempts if row['rejected_by']]
-    return dict(summary='Outputs paused. '+diagnosis[0]+'. '+summary,
+    return dict(summary=diagnosis[0]+'. '+summary,
                 details='\n'.join(['Fitted circuit', *diagnosis, 'One-part search · same tolerances and copper',
                                    *details, *(['Rejected targets', *rejected] if rejected else []),
                                    'Calculated targets only. No stock, part rating or physical fit checked. No edits.']))
@@ -1276,7 +1284,8 @@ def fit_choice(mesh, samples, scenario, question, basis, current):
     rows,pickup,strips,devices,parts = _checked_network(mesh,current)
     pos = [d[0] for d in devices].index(ref)
     kind, original, ppm = parts[pos]
-    candidates, scope = _alternatives(devices, ref, basis, current, exclude=(prior['candidate'],))
+    candidates, scope = _alternatives(devices, ref, basis, current, exclude=(prior['candidate'],),
+                                      allowed=_reviewed_options(scenario, ref))
     tried = []
     for value, label, missed, _ in candidates:
         step = dict(value_si=str(value),label=label,operating_misses=list(missed),samples=[])

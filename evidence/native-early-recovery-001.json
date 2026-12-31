@@ -1,0 +1,30 @@
+{
+  "basis_sha256": "04fa334301e0c1a292a4d8b05fcfe6991e0657f84ac24cc0bf11d23395ba5c76",
+  "case": "C1 was fitted at 57 nF on the retained PCB. The 10 kHz maximum changed from 0.05 to 0.048 only in the second scenario.",
+  "inputs": {
+    "experiments/native_editor_v1/fabrication.py": "d1c891aeb4ebc5c89c3e8e59bf001619828c0448c30c4cfac55bcb6a137f5039",
+    "experiments/passive_layout.py": "56e9a067f4f66c4e1a832609dfebaa27507e6927ccf048e7be7135690bcb7912",
+    "tests/test_native_saved_pcb_handoff.py": "c76cd04f3473839ce8abc9392f62d5cad8b815208b055b304aadafdf90e07c4a",
+    "tests/test_passive_layout.py": "92a67c21c360ec21313c0eb1a3f8342eaaf4277489fcc78ede1e05a5732629ef"
+  },
+  "checked": [
+    "Same fitted network and samples before and after advice",
+    "No approval or part draft from the search",
+    "Same decision as the output path for each limit",
+    "Reject substitutions outside the reviewed resistor list during follow-up and automatic search"
+  ],
+  "question": "Do the tracks meet my gain limits?",
+  "rates": "Local calculation seconds, excluding native checks, orchestration and rendering.",
+  "results": {
+    "enrolled": {
+      "seconds": 0.2198,
+      "text": "C1 \u00b7 57n \u00b7 schematic \u2192 routed model\n100 Hz \u00b7 gain \u2265 0.44\nEntire calculated range fits \u00b7 0.460014\u20130.470813 V/V\n10000 Hz \u00b7 gain \u2264 0.05\nEntire calculated range fits \u00b7 0.040062\u20130.049858 V/V\nR and C ranges \u00b7 480 \u00b5\u03a9/square assumed. Open PCB and saved schematic. See findings for ranges and limitations.\n2 PCB and 4 ERC checks disabled. Close bends. Check the copper model before relying on it."
+    },
+    "tighter": {
+      "seconds": 0.1462,
+      "text": "Routed gain \u2264 0.048 at 10000 Hz \u00b7 calculated miss. Review C1 at 60 nF instead of 57n. Both models meet the two sample limits. Check the actual part and footprint before revising the schematic and PCB.\n\nC1 \u00b7 57n \u00b7 schematic \u2192 routed model\n100 Hz \u00b7 gain \u2265 0.44\nEntire calculated range fits \u00b7 0.460014\u20130.470813 V/V\n10000 Hz \u00b7 gain \u2264 0.048\nCalculated miss \u00b7 0.040062\u20130.049858 V/V\nC1 low, R1 low, R2 high \u00b7 0.049855\u20130.049856 V/V\nR and C ranges \u00b7 480 \u00b5\u03a9/square assumed. Open PCB and saved schematic. See findings for ranges and limitations.\n2 PCB and 4 ERC checks disabled. Close bends. Check the copper model before relying on it."
+    }
+  },
+  "scope": "Development source. The same question under two limits on one verified owned measurement, no new KiCad run or hosted inference.",
+  "unverified": "Installed reply and export after a tight limit. No sourcing, rating, sweep or physical verification."
+}

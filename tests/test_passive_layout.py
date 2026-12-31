@@ -171,7 +171,8 @@ class SharedReturn(unittest.TestCase):
             layout.revision_scenario(self.basis, self.pins)
         answer = dict(basis=self.basis, question='Return J9.2, 525 uohm/sq')
         scenario = layout.revision_scenario(self.basis, self.pins, answer)
-        self.assertEqual(scenario, dict(layout.review_scenario(answer, self.pins), allowed_values=(F(2200),F(3900))))
+        self.assertEqual(scenario, layout.review_scenario(answer, self.pins))
+        self.assertEqual(scenario['allowed_values'], (F(2200), F(3900)))
         with self.assertRaises(ValueError):
             layout.revision_scenario(self.basis, self.pins, dict(answer, basis=dict(self.basis, value='2k7')))
         samples = {}
@@ -198,6 +199,7 @@ class SharedReturn(unittest.TestCase):
         expected = layout.track_question('Compare track effects J7.1/J7.2 to J9.1/J9.2 at 12 and 1700 Hz '
                                          'source 80ohm load 50kohm R1% C3% 525uohm/sq')
         expected['reviewed'] = ('R4','3k9',F('0.57'),F('0.101'))
+        expected['allowed_values'] = (F(2200), F(3900))
         for answer in (q, 'Return J9.2, 525 µohm/sq', 'Use return J9.2 525uohm/sq'):
             self.assertEqual(layout.review_scenario(dict(basis=self.basis, question=answer), self.pins), expected)
         for bad in (q+' and save', 'Do not '+q, 'Return J7.2, 525 uohm/sq', 'Return J9.2',
@@ -419,6 +421,17 @@ class SharedReturn(unittest.TestCase):
         self.assertFalse(states['Fitted']['verified'])
         self.assertEqual(plan['tried'][-1]['label'],'56 Ω')
         self.assertTrue(any(len(t['samples'])==1 for t in plan['tried']))
+        # An ordinary follow-up must not escape the approved shortlist even
+        # when the nearby preferred value would be a good electrical fit.
+        limited = dict(changed, allowed_values=(F(70),F(80),F(75)))
+        trial = 'What if R21 were 80 ohm on these tracks?'
+        none,_,restricted = layout.fit_choice(mesh,samples,limited,trial,None,lambda:True)
+        self.assertIsNone(none)
+        self.assertEqual([row['value_si'] for row in restricted['tried']], ['75'])
+        with self.assertRaisesRegex(ValueError, 'reviewed value for R21'):
+            layout.value_option(mesh,samples,limited,trial.replace('80','56'),lambda:True)
+        with self.assertRaisesRegex(ValueError, 'reviewed value for R21'):
+            layout.value_option(mesh,samples,limited,trial,lambda:True,target=F(56))
         none,_,failed=fit('Try R21 at 80 ohm on this layout for min 0.01 at 100 Hz and max 0.1 at 1000 Hz')
         self.assertIsNone(none)
         self.assertIsNone(failed['selected_si'])
