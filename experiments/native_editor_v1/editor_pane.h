@@ -818,8 +818,11 @@ private:
         if( handoff != wxS( "available" ) && handoff != wxS( "prepare" ) && handoff != wxS( "repair" )
             && handoff != wxS( "extend" ) )
             return handoff;
-        if( !frame || frame->GetCurrentFileName() != m_document || frame->IsContentModified() )
-            return wxS( "Save your schematic changes as a project copy and review its PCB before switching." );
+        if( !frame || frame->GetCurrentFileName() != m_document )
+            return wxS( "This sheet has a different file name or location. Keep any edits, then reopen the saved project in Copperpath to check its PCB." );
+        if( frame->IsContentModified() )
+            return wxS( "The PCB needs a saved revision. For an approved change, use Save project copy… in the conversation. "
+                        "For manual edits, use File → Save As… in a new folder. Verify the project settings and linked files, then reopen that copy in Copperpath." );
         if( !m_move || m_move->HasPendingWork() )
             return wxS( "Finish or discard the current preview before switching. Your draft can travel with the project." );
         if( !wxGetEnv( wxS( "COPPERPATH_NATIVE_SESSION" ), &session ) )

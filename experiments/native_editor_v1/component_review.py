@@ -2129,7 +2129,7 @@ def marked_power(parts, sense=None, power_limit_mw=None):
 
 
 def dc_power(index, parts, pins, roles, positive, negative, voltage, external=None, sense=None, power_limit_mw=None,
-             power_trial=None, *, current=None, focus_pins=None, copper=None):
+             power_trial=None, *, current=None, focus_pins=None, copper=None, verified_peaks=None):
     """An explicit ideal two-terminal DC test, independent of component power ratings."""
     if (not index['complete_drawing'] or not 1 <= len(parts) <= 32
             or set(parts) != set(index['components']) or set(parts) != set(pins)):
@@ -2232,6 +2232,10 @@ def dc_power(index, parts, pins, roles, positive, negative, voltage, external=No
         def calculate(spreads):
             return _power_peaks(branches,drive,common,voltage,spreads,current)
         maxima = calculate(tolerances)
+        if verified_peaks is not None:
+            # Keep exact watts separate from the upward-rounded display. The
+            # revision worker compares two independent KiCad netlist exports.
+            verified_peaks.update({ref: peak[0] for ref, peak in maxima.items()})
         extra,detail = _power_review(voltage,powers,maxima,power_limit_mw,
                                      focus_pins if power_trial is None else None)
         summary[1] = 'Nominal · ' + summary[1]

@@ -179,13 +179,37 @@ inline BOX2I Usable( const ROOT& root )
 {
     const PAGE_INFO& page = root.screen->GetPageSettings();
     Require( page.GetType() == PAGE_SIZE_TYPE::A5 || page.GetType() == PAGE_SIZE_TYPE::A4,
-             "Choose an A4 or A5 standard worksheet for the checked indicator layout." );
+             "Choose an A4 or A5 standard worksheet for this layout check." );
     const int w = KiROUND( page.GetWidthMils()*schIUScale.IU_PER_MILS );
     const int h = KiROUND( page.GetHeightMils()*schIUScale.IU_PER_MILS );
     const int margin = schIUScale.mmToIU( 13 ), bottom = schIUScale.mmToIU( 46 );
     // Stock worksheet title block and its rules occupy the lower right.
     // Reserving the entire bottom band is conservative on both orientations.
     return BOX2I( {margin,margin}, {w-2*margin,h-margin-bottom} );
+}
+
+// A percentage can require a longer field even when the resistance stays
+// the same. Re-measure on every value capture, including the approval capture.
+// The scratch field uses the original symbol transform but has its own cache.
+inline void CheckToleranceSpace( const ROOT& root, const SCH_SYMBOL* symbol, const std::string& marking )
+{
+    const char* problem = "The new tolerance label needs clear space. Move the Value text away from nearby "
+                          "symbols or wires in KiCad, then repeat the comparison.";
+    const auto* field = symbol ? symbol->GetField( FIELD_T::VALUE ) : nullptr;
+    Require( field && field->IsVisible() && !field->IsNameShown() && !field->HasTextVars(), problem );
+    SCHEMATIC_CAPTURE_DETAIL::REFERENCE_GEOMETRY sample( *field );
+    sample.SetText( wxString::FromUTF8( marking ) );
+    Require( sample.GetText().ToStdString( wxConvUTF8 ) == marking, problem );
+    BOX2I box = sample.GetBoundingBox();
+    Require( box.GetWidth() > 0 && box.GetHeight() > 0, problem );
+    box.Inflate( schIUScale.mmToIU( 0.1 ) );
+    Require( Usable( root ).Contains( box ) && !box.Intersects( symbol->GetBodyAndPinsBoundingBox() ), problem );
+    for( const auto& other : symbol->GetFields() )
+        if( &other != field && other.IsVisible() )
+            Require( !box.Intersects( other.GetBoundingBox() ), problem );
+    for( const auto* item : root.screen->Items() )
+        if( item != symbol )
+            Require( item && !box.Intersects( item->GetBoundingBox() ), problem );
 }
 
 inline std::set<std::string> References( const ROOT& root )
@@ -641,6 +665,17 @@ inline std::optional<PCB_CAPTURE> CaptureSchematicIndicator( SCH_EDIT_FRAME& fra
         auto* tool = frame.GetToolManager()->GetTool<SCH_SELECTION_TOOL>();
         const auto resistor = inspecting && !electrical && tool ? SelectedPassive( *tool, capacitor ) : wxString();
         Require( !( nominal || passiveRead ) || !resistor.empty(), capacitor ? "Select one Device:C capacitor body on the current sheet." : "Select one resistor body on the current sheet." );
+        if( nominal && !capacitor && request.ends_with( '%' ) )
+        {
+            const auto from = request.find( " from " ), to = request.find( " to " );
+            if( from != request.npos && to != request.npos && to > from+6 )
+            {
+                const auto old = request.substr( from+6, to-from-6 ), next = request.substr( to+4 );
+                const auto split = next.find( ' ' );
+                if( split != next.npos && TightenedMarking( old, next.substr( split+1 ) ) == next )
+                    CheckToleranceSpace( root, dynamic_cast<const SCH_SYMBOL*>( tool->GetSelection().Front() ), next );
+            }
+        }
         if( ( nominal || passiveRead ) && wxGetEnv( wxS( "COPPERPATH_NATIVE_PAD_PARENT" ), nullptr ) )
             throw CAPTURE_REFUSAL( "This linked sheet is for inspection. Use Check sheet for pin details. "
                                    "To change a value, save any work separately, close the linked editors "
@@ -1142,7 +1177,7 @@ inline APPLY_RESULT ApplySchematicCircuitEdit( SCH_EDIT_FRAME& frame, const EDIT
             || now->sourceNotices != captured.sourceNotices || now->selectedResistor != change->reference )
             return APPLY_RESULT::REFUSED;
         const auto root = Root( frame );
-        if( SupplyBandQuestion( change->rangeQuestion ) )
+        if( SupplyBandQuestion( change->rangeQuestion ) || !PowerTrialPercent( change->rangeQuestion ).empty() )
         {
             namespace copy = SCHEMATIC_PROJECT_COPY;
             const std::filesystem::path sheet( root.document.ToStdString( wxConvUTF8 ) );

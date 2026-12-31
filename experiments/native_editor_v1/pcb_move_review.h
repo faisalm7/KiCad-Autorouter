@@ -975,6 +975,25 @@ inline bool ValueTrialPins( const std::vector<SCHEMATIC_PEER_PIN>& pins, bool su
               } );
 }
 
+// The power worker offers pin 1 of each independently passing part. No
+// priority is implied by their order. Bind the selection at comparison time.
+inline std::string SelectedPowerTrial( const std::vector<SCHEMATIC_PEER_PIN>& pins,
+                                       const std::string& selection )
+{
+    std::string chosen;
+    if( pins.size() > 8 ) return {};
+    for( const auto& pin : pins )
+    {
+        if( pin.number != "1" || pin.symbolUuid.empty() || !pin.reference.starts_with( 'R' ) ) return {};
+        if( selection.ends_with( "@" + Sha256Hex( nlohmann::json::array( { pin.symbolUuid } ).dump() ) ) )
+        {
+            if( !chosen.empty() ) return {};
+            chosen = pin.reference;
+        }
+    }
+    return chosen;
+}
+
 // Only a successful, explicit canvas location can change the subject.
 // Keep the original check and the actual KiCad selection independent.
 inline std::string CheckedTerminalQuestion( const std::string& reference, const std::string& number )
@@ -3660,6 +3679,7 @@ private:
                 context["draft"] = PadComparisonDraft( context.at( "draft" ).get<std::string>(),
                                                        m_beforeApply->appliedValue->reference );
             if( m_beforeApply->appliedValue && !m_beforeApply->appliedValue->PairedSupply()
+                && PowerTrialPercent( m_beforeApply->appliedValue->rangeQuestion ).empty()
                 && m_beforeApply->CanCopySheet( m_afterApply ) )
             {
                 const auto& value = *m_beforeApply->appliedValue;
@@ -5043,15 +5063,16 @@ private:
                 throw std::runtime_error( "missing comparison" );
             const auto question = m_sheetQuestion.substr( std::string( "Check sheet " ).size() );
             const bool supply = SupplyBandQuestion( question );
-            if( ( !supply && !question.starts_with( "gain " ) ) || !ValueTrialPins( m_peerLocations, supply ) )
+            const auto percent = PowerTrialPercent( question );
+            if( percent.empty() && ( ( !supply && !question.starts_with( "gain " ) )
+                || !ValueTrialPins( m_peerLocations, supply ) ) )
                 throw std::runtime_error( "unsupported comparison" );
             const auto [job, hash] = m_peerReceipts.front();
             const auto result = PinnedPadReceipt( job, hash, 2 * 1024 * 1024 );
             VerifyPadReports( job / "native", result );
             const auto& review = result.at( "sheet_review" );
-            const auto marking = review.at( "trial_marking" ).get<std::string>();
             const auto fresh = m_capture( SHEET_CHECK );
-            if( !fresh || !fresh->refusal.empty() || !fresh->selectedSheetSymbol || !TrialResistorMarking( marking, supply )
+            if( !fresh || !fresh->refusal.empty() || !fresh->selectedSheetSymbol
                 || AssistantIdentity( fresh->revision, "schematic.electrical.inspect", "" ) != m_lastSheet
                 || SheetPinLocations( review ) != m_peerLocations || id != m_electricalTurn )
                 throw std::runtime_error( "comparison changed" );
@@ -5061,12 +5082,18 @@ private:
                 ShowEntryNotice( wxS( "This sheet supports comparison only. Change the value in KiCad and check the sheet again." ) );
                 return;
             }
-            if( !part || !part->refusal.empty() || part->selectedResistor.empty()
-                || part->selectedResistor != m_peerLocations.front().reference
+            const auto target = percent.empty() ? m_peerLocations.at( 0 ).reference
+                    : SelectedPowerTrial( m_peerLocations, fresh->revision.selection );
+            if( !part || !part->refusal.empty() || part->selectedResistor.empty() || part->selectedResistor != target
                 || part->revision.selection != fresh->revision.selection || part->revision.saved != fresh->revision.saved
                 || part->revision.document != fresh->revision.document || part->sourceNotices != fresh->sourceNotices
-                || !TrialResistorMarking( part->resistorMarking, supply ) || marking.size() > part->resistorMarking.size() )
+                || id != m_turn || id != m_electricalTurn )
                 throw std::runtime_error( "wrong selected component" );
+            const auto marking = percent.empty() ? review.at( "trial_marking" ).get<std::string>()
+                    : TightenedMarking( part->resistorMarking, percent );
+            if( marking.empty() || ( percent.empty() && ( !TrialResistorMarking( marking, supply )
+                || !TrialResistorMarking( part->resistorMarking, supply ) || marking.size() > part->resistorMarking.size() ) ) )
+                throw std::runtime_error( "unsupported label" );
             const auto change = "Change " + part->selectedResistor + " from " + part->resistorMarking + " to " + marking;
             Begin( wxString::FromUTF8( "Preview " + part->selectedResistor + " at " + marking ),
                    nullptr, IndicatorSourceHash( *part ), change, nullptr, false, false, question );
@@ -5368,7 +5395,9 @@ private:
                 ? wxS( "Matching your board and selection to the checked gain ranges." )
                 : m_trackEffectTurn && m_trackEffectTurn == m_jobTurn
                 ? wxS( "Checking the open PCB and saved schematic before modelling the copper. No files will be delivered." )
-                : m_rangeTurn && m_rangeTurn == m_jobTurn ? wxS( "Checking both values, pin connections and gain limits on the original and proposed sheets." )
+                : m_rangeTurn && m_rangeTurn == m_jobTurn && !PowerTrialPercent( m_rangeQuestion ).empty()
+                ? wxS( "Checking both drawings in KiCad and recalculating peak power for every resistor." )
+                : m_rangeTurn && m_rangeTurn == m_jobTurn ? wxS( "Checking both values, pin connections and operating limits on the original and proposed sheets." )
                 : IsPassiveChange( m_command ) ? wxS( "Checking both values, pin connections and saved PCB links with KiCad." )
                 : wxS( "The local checker is preparing a private copy." );
         m_thread->Reply( m_jobTurn, wxS( "Checking" ), WithIntent( m_progress ), m_intentDetails );
@@ -8067,6 +8096,25 @@ private:
             const bool supply = m_sheetQuestion.starts_with( "Check sheet " )
                     && SupplyBandQuestion( m_sheetQuestion.substr( std::string( "Check sheet " ).size() ) );
             wxString rangeHint;
+            if( power && show && m_circuitApply && !wxGetEnv( wxS( "COPPERPATH_NATIVE_PAD_PARENT" ), nullptr ) )
+            {
+                const auto percent = PowerTrialPercent( m_sheetQuestion.substr( std::string( "Check sheet " ).size() ) );
+                if( !percent.empty() )
+                {
+                    const auto context = nlohmann::json::parse( fresh.structuredRequest ).at( "context" );
+                    const auto target = SelectedPowerTrial( m_peerLocations, fresh.revision.selection );
+                    if( context.at( "saved_sha256" ).contains( context.at( "project" ).get<std::string>() + ".kicad_pcb" ) )
+                        rangeHint = wxS( "\nComparison only. Review the linked PCB before changing a marking." );
+                    else if( fresh.selectedSheetSymbol && !target.empty() )
+                    {
+                        actions |= CONVERSATION_VIEW::PREVIEW_RANGE;
+                        rangeHint = wxS( "\nPreview " ) + wxString::FromUTF8( target + " at " + percent )
+                                    + wxS( " with the same resistance." );
+                    }
+                    else
+                        rangeHint = wxS( "\nFor a preview, first select a listed resistor on the sheet, then repeat the power comparison." );
+                }
+            }
             if( ( choosing || supply ) && show && review.contains( "trial_marking" ) && ValueTrialPins( m_peerLocations, supply )
                 && m_circuitApply && TrialResistorMarking( review.at( "trial_marking" ).get<std::string>(), supply ) )
             {

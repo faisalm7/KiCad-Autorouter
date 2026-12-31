@@ -228,6 +228,9 @@ public:
                 body = wxS( "Now in the PCB editor. Board changes need a separate review." );
             }
             // A return trip must retain the original speaker, without double labelling.
+            wxString subject;
+            if( !fromBoard && title.EndsWith( wxS( " · open sheet" ), &subject ) )
+                title = subject + wxS( " · earlier check" );
             if( !title.StartsWith( wxS( "PCB · " ) ) && !title.StartsWith( wxS( "Schematic · " ) ) )
                 title = ( fromBoard ? wxS( "PCB · " ) : wxS( "Schematic · " ) ) + title;
             Reply( id, title, body, details, 0 );

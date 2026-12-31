@@ -93,9 +93,7 @@ def owned_power_sheet(raw):
 
 
 class IndicatorTests(unittest.TestCase):
-    def test_supply_trial_preserves_marked_tolerance_and_refuses_other_edit_paths(self):
-        from fractions import Fraction as F
-        from experiments.native_editor_v1 import component_review as review
+    def marked_resistor(self):
         root = sexpr.parse(candidate(BLANK)[0].decode())
         for note in sexpr.children(root, 'text'):
             root.remove(note)
@@ -109,6 +107,36 @@ class IndicatorTests(unittest.TestCase):
         plain = sexpr.dump(root).encode()
         uid = indicator.object_id(sym)
         selected = UID+'@'+indicator.sha(json.dumps([uid]).encode())
+        return root, sym, plain, selected
+
+    def test_power_revision_requires_the_exact_nominal_trial_percentage_and_selection(self):
+        from experiments.native_editor_v1 import wire_review
+        root,sym,plain,selected = self.marked_resistor()
+        power = wire_review.sheet_network_question('dc power between j2.1 and j2.2 limit 2 milliwatts each '
+                                                   'try one resistor at 0.25% at 8 v')
+        def trial(mark='30k 0.25%', *, focus=selected, question=power, sheet=plain):
+            return indicator._passive_revision(sheet,DOC,'Change R1 from 30k 1% to '+mark,
+                                               focus,indicator.RESISTOR_CHANGE,power=question)
+        result,plan = trial()
+        self.assertEqual(result,plain.replace(b'"30k 1%"', b'"30k 0.25%"'))
+        self.assertEqual(plan['old_ohms'],plan['new_ohms'])
+        for mark in ('30k', '30K 0.25%', '3k 0.25%', '30k 0.1%', '30k 2%', '30k 0.25% then apply'):
+            with self.subTest(mark=mark), self.assertRaises(ValueError):
+                trial(mark)
+        for bad in (dict(question=None),dict(question=power[:-1]),dict(focus=UID)):
+            with self.assertRaises(ValueError):
+                trial(**bad)
+        for name in ('Manufacturer Part Number','Effective tolerance'):
+            field = sexpr.parse(f'(property "{name}" "specified")')
+            sym.append(field)
+            with self.assertRaises(ValueError):
+                trial(sheet=sexpr.dump(root).encode())
+            sym.remove(field)
+
+    def test_supply_trial_preserves_marked_tolerance_and_refuses_other_edit_paths(self):
+        from fractions import Fraction as F
+        from experiments.native_editor_v1 import component_review as review
+        root,sym,plain,selected = self.marked_resistor()
         def trial(new='20k 1%', *, raw=plain, target=selected, guarded=True):
             return indicator._passive_revision(raw,DOC,'Change R1 from 30k 1% to '+new,
                                                target,indicator.RESISTOR_CHANGE,supply=guarded)

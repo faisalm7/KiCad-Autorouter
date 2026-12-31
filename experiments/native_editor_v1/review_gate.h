@@ -2568,6 +2568,51 @@ inline bool TrialResistorMarking( const std::string& marking, bool supply )
     return marking.ends_with( " 1%" ) && ResistorMarking( marking.substr( 0, marking.size()-3 ) );
 }
 
+// Tolerance in parts per million. Accept only the literal percentage in a
+// verified, one-resistor comparison. Never derive a change from its summary.
+inline int MarkedTolerancePpm( const std::string& percent )
+{
+    if( percent.size() < 2 || percent.size() > 8 || percent.back() != '%' ) return 0;
+    const auto dot = percent.find( '.' );
+    const auto whole = dot == percent.npos ? percent.size()-1 : dot;
+    if( !whole || whole > 2 ) return 0;
+    const size_t digits = dot == percent.npos ? 0 : percent.size()-dot-2;
+    if( dot != percent.npos && ( !digits || digits > 4 ) ) return 0;
+    int value = 0;
+    for( size_t i=0; i+1<percent.size(); ++i )
+    {
+        if( i == dot ) continue;
+        if( percent[i] < '0' || percent[i] > '9' ) return 0;
+        value = value*10 + ( percent[i]-'0' );
+    }
+    for( size_t i=digits; i<4; ++i ) value *= 10;
+    return value <= 200000 ? value : 0;
+}
+
+inline std::string PowerTrialPercent( const std::string& question )
+{
+    if( question.size() > 128 || !question.starts_with( "dc power " ) ) return {};
+    static const std::string pin = "[a-z]{1,6}[1-9][0-9]{0,5}(?:[.:]| pin #?)[0-9]{1,6}";
+    static const std::regex trial( "dc power (?:from " + pin + " to " + pin + "|between " + pin + " and " + pin +
+            ") limit ([0-9]{1,6}(?:[.][0-9]{1,6})?) milliwatts? (?:each|per resistor) try one resistor at "
+            "([0-9]{1,2}(?:[.][0-9]{1,4})?) ?% at ([0-9]{1,4}(?:[.][0-9]{1,6})?) ?v" );
+    std::smatch m;
+    if( !std::regex_match( question, m, trial )
+        || m.str( 1 ).find_first_of( "123456789" ) == question.npos
+        || m.str( 3 ).find_first_of( "123456789" ) == question.npos ) return {};
+    const auto percent = m.str( 2 ) + "%";
+    return MarkedTolerancePpm( percent ) ? percent : std::string();
+}
+
+inline std::string TightenedMarking( const std::string& previous, const std::string& percent )
+{
+    const auto split = previous.find( ' ' );
+    const int trial = MarkedTolerancePpm( percent );
+    if( !trial || split == previous.npos || !ResistorMarking( previous.substr( 0, split ) )
+        || trial >= MarkedTolerancePpm( previous.substr( split+1 ) ) ) return {};
+    return previous.substr( 0, split+1 ) + percent;
+}
+
 struct PASSIVE_CHANGE
 {
     std::string selection, reference, symbol, previous, proposed, sourceHash, candidateHash, resultHash;
@@ -2597,21 +2642,25 @@ struct PASSIVE_CHANGE
         const auto& text = state.request;
         const bool cap = IsCapacitorChange( text );
         const bool supply = SupplyBandQuestion( rangeQuestion );
+        const auto percent = PowerTrialPercent( rangeQuestion );
+        const bool power = !percent.empty();
         if( !rangeQuestion.empty() && ( cap || checkedDivider || rangeQuestion.size() > 128
-            || ( !supply && ( !rangeQuestion.starts_with( "gain " )
+            || ( !supply && !power && ( !rangeQuestion.starts_with( "gain " )
                               || rangeQuestion.find( " choose " ) == std::string::npos ) ) ) )
             return false;
+        if( power && ( !text.starts_with( "Change R" ) || !pairedBoardHash.empty() || !stockModels.empty()
+                       || proposed.empty() || TightenedMarking( previous, percent ) != proposed ) ) return false;
         if( supply && ( !text.starts_with( "Change R" )
                         || ( ( !pairedBoardHash.empty() || !stockModels.empty() ) && !PairedSupply() ) ) )
             return false;
         return IsPassiveChange( text ) && reference.size() >= 2 && reference.size() <= 7
             && reference.front() == ( cap ? 'C' : 'R' ) && reference[1] != '0'
             && reference.find_first_not_of( "0123456789", 1 ) == reference.npos
-            && proposed.size() <= previous.size()
-            && ( cap ? CapacitorUnits( previous ) && CapacitorUnits( proposed )
+            && ( power || proposed.size() <= previous.size() )
+            && ( power || ( cap ? CapacitorUnits( previous ) && CapacitorUnits( proposed )
                        && CapacitorUnits( previous ) != CapacitorUnits( proposed )
                      : ( TrialResistorMarking( previous, supply ) || ( checkedDivider && WholeOhmSource( previous ) ) )
-                       && TrialResistorMarking( proposed, supply ) )
+                       && TrialResistorMarking( proposed, supply ) ) )
             && previous != proposed && symbol.size() == 36 && !selection.empty() && selection == state.selection
             && text.substr( text.find( ' ' ) + 1 ) == reference + " from " + previous + " to " + proposed
             && DigestMatches( state.live, sourceHash ) && candidateHash.size() == 64

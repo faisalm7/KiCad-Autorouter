@@ -156,6 +156,42 @@ int main()
         assert( !broken.Matches( sheet ) );
     }
     {
+        const std::string question = "dc power between j9.2 and j9.1 limit 8 milliwatts per resistor "
+                                     "try one resistor at 0.25 % at 4.5 v";
+        assert( PowerTrialPercent( question ) == "0.25%" );
+        assert( PowerTrialPercent( question + " unless R8" ).empty() );
+        assert( PowerTrialPercent( "dc power from j1.1 to j1.2 limit 0 milliwatts each try one resistor at 1% at 3v" ).empty() );
+        assert( MarkedTolerancePpm( "0.0001%" ) == 1 && MarkedTolerancePpm( "20%" ) == 200000 );
+        for( const auto& bad : { "", "0%", ".1%", "0.0%", "1.%", "0.00001%", "20.0001%", "01.1.3%", "-3%", "1% " } )
+            assert( !MarkedTolerancePpm( bad ) );
+        assert( TightenedMarking( "10k 1%", "0.25%" ) == "10k 0.25%" );
+        assert( TightenedMarking( "10k 0.25%", "0.25%" ).empty() );
+        assert( TightenedMarking( "10k", "0.25%" ).empty() );
+        REVISION sheet{ "sheet", "id@selected", "before", "saved", "Change R8 from 10k 1% to 10k 0.25%" };
+        PASSIVE_CHANGE change{ sheet.selection, "R8", "268d02db-3154-4686-a540-3c0a73218faa", "10k 1%", "10k 0.25%",
+                               Sha256Hex( sheet.live ), Sha256Hex( "after" ), Sha256Hex( "receipt" ) };
+        assert( !change.Matches( sheet ) );
+        change.rangeQuestion = question;
+        assert( change.MatchesRangeCopy( sheet, "after" ) && !change.MatchesRangeCopy( sheet, "after+" ) );
+        for( const auto& wrong : { "10K 0.25%", "10k 5%", "10k 0.1%", "1k 0.25%", "10k" } )
+        {
+            auto revised = sheet;
+            auto bad = change;
+            bad.proposed = wrong;
+            revised.request = "Change R8 from 10k 1% to " + bad.proposed;
+            assert( !bad.Matches( revised ) );
+        }
+        auto paired = change;
+        paired.pairedBoardHash = Sha256Hex( "board" );
+        assert( !paired.Matches( sheet ) );
+        REVIEW_GATE gate;
+        const auto ticket = gate.Begin( sheet );
+        assert( gate.Receive( ticket, sheet, change ) );
+        auto other = sheet;
+        other.selection = "id@other";
+        assert( !gate.ApproveEdit( other ) && !gate.ApproveEdit( sheet ) );
+    }
+    {
         REVISION sheet{ "sheet", "id@selected", "before", "saved", "Change R7 from 8.2k to 6k8" };
         PASSIVE_CHANGE change{ sheet.selection, "R7", "268d02db-3154-4686-a540-3c0a73218faa", "8.2k", "6k8",
                                Sha256Hex( sheet.live ), Sha256Hex( "after" ), Sha256Hex( "receipt" ) };

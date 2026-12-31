@@ -655,6 +655,20 @@ static void CheckPowerSymbolChoices()
     assert( SheetPinLocations( sheet ).size() == 2 );
     {
         auto pins = SheetPinLocations( sheet );
+        pins[0].reference = "R8";
+        pins[1].reference = "R7";
+        pins[1].number = "1";
+        pins[1].symbolUuid = "second symbol";
+        const auto selection = "sheet@" + Sha256Hex( nlohmann::json::array( { pins[1].symbolUuid } ).dump() );
+        assert( SelectedPowerTrial( pins, selection ) == "R7" );
+        assert( SelectedPowerTrial( pins, "" ).empty() && SelectedPowerTrial( pins, selection+"stale" ).empty() );
+        pins[0].number = "2";
+        assert( SelectedPowerTrial( pins, selection ).empty() );
+        pins[0] = pins[1];
+        assert( SelectedPowerTrial( pins, selection ).empty() );
+    }
+    {
+        auto pins = SheetPinLocations( sheet );
         pins[0].reference = pins[1].reference = "R8";
         assert( ValueTrialPins( pins, true ) && ValueTrialPins( pins, false ) );
         pins.push_back( { {}, {}, "U6", "5", "another symbol", "other pin", true } );

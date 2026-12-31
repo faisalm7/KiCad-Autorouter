@@ -1098,6 +1098,8 @@ _MARKING = r'[0-9]{1,6}(?:[RkKM][0-9]{0,4}|\.[0-9]{1,4}[RkKM])'
 _CHANGE = re.compile(r'(?:Change|change|Set|set) (R[1-9][0-9]{0,5}) from (' + _MARKING
                      + r'|[1-9][0-9]{0,5}) to (' + _MARKING + ')')
 _SUPPLY_CHANGE = re.compile(r'Change (R[1-9][0-9]{0,5}) from (' + _MARKING + r' 1%) to (' + _MARKING + r' 1%)')
+_MARKED = _MARKING + r' [0-9]{1,2}(?:\.[0-9]{1,4})?%'
+_TIGHTEN = re.compile(r'Change (R[1-9][0-9]{0,5}) from (' + _MARKED + ') to (' + _MARKED + ')')
 _SUPPLY_QUESTION = re.compile(
     r'([A-Z]{1,6}[1-9][0-9]{0,5})[.](setting [0-9]{1,3}(?:[.][0-9]{1,3})?V within (?:[1-9][0-9]?|0)(?:[.][0-9]{1,2})?%)')
 _CHANGE_HELP = 'Select one resistor and use its exact marking, for example “Change R1 from 4k7 to 2k2”.'
@@ -1231,7 +1233,8 @@ def offer_divider_trial(result, sheet, captured, root, fit, *, linked=None):
         return
 
 
-def _passive_revision(before, document, instruction, selection, operation, *, exercise=None, supply=False):
+def _passive_revision(before, document, instruction, selection, operation, *, exercise=None, supply=False,
+                      power=None):
     """Patch only the selected literal, preserving KiCad's exact serialization for Undo/readback."""
     from . import component_review, filtered_sheet, footprint_transfer as transfer
     require(operation in (RESISTOR_CHANGE, CAPACITOR_CHANGE), 'Choose a supported value change.')
@@ -1240,16 +1243,27 @@ def _passive_revision(before, document, instruction, selection, operation, *, ex
     bodies = transfer.CAPACITOR_BODIES if cap else transfer.RESISTOR_BODIES
     help_text = _CAP_HELP if cap else _CHANGE_HELP
     require(not supply or (not cap and exercise is None), _CHANGE_HELP)
-    match = (_SUPPLY_CHANGE if supply else _CAP_CHANGE if cap else _CHANGE).fullmatch(instruction)
+    tightening = power is not None
+    if tightening:
+        require(not supply and not cap and exercise is None and len(power) == 8 and power[0] == 'dc_power',
+                'Start from a DC power comparison with an explicit tolerance and a per-resistor limit.')
+    match = (_TIGHTEN if tightening else _SUPPLY_CHANGE if supply else _CAP_CHANGE if cap else _CHANGE).fullmatch(instruction)
     require(match and 0 < len(before) <= worker.SHEET_LIMIT, help_text)
     ref, old, new = match.groups()
     if cap:
         require(transfer.capacitor_markings(old, new), help_text)
-    if supply:
+    if tightening:
+        a, previous = component_review._marked_resistance(old)
+        b, proposed = component_review._marked_resistance(new)
+        require(old.split()[0] == new.split()[0] and a == b and 0 < proposed == power[-1] < previous,
+                'Keep the exact resistance and use the tighter tolerance from this power comparison.')
+    elif supply:
         a,b = (component_review._marked_resistance(value)[0] for value in (old,new))
     else:
         a, b = map(component_review.picofarads if cap else component_review._ohms, (old, new))
-    require(a and b and a != b and len(new) <= len(old),
+    # The native editor measures the complete proposed tolerance label on
+    # the current canvas before preview and again at approval.
+    require(tightening or (a and b and a != b and len(new) <= len(old)),
             'Use two different positive values. Keep the new marking within the existing label length.')
     tree = fields._tree(before, 'live schematic', 'kicad_sch')
     root = object_id(tree)
@@ -1271,7 +1285,10 @@ def _passive_revision(before, document, instruction, selection, operation, *, ex
     if old.isdigit() and not notes:
         raise native_action.SelectionRefusal('This resistor has no unit. Confirm its value in KiCad. '
                                             'Only a checked divider sheet can supply whole-ohm values.')
-    if exercise is not None:
+    if tightening:
+        require(not notes and not sexpr.children(tree,'text_box') and 'Effective tolerance' not in props,
+                'Review drawing notes and any additional tolerances in KiCad before changing this part.')
+    elif exercise is not None:
         from .. import passive_tolerance as rc
         require(not cap and exercise['reference'] == ref and not old.isdigit()
                 and new in (m for m, _ in exercise['options'])
@@ -1496,6 +1513,59 @@ def _range_revision(before, candidate, plan, question, current):
     return observe, verify
 
 
+def _power_revision(before, candidate, plan, question, current):
+    """Repeat the stated DC test on both native exports, without trusting the earlier reply."""
+    from . import wire_review
+    from .filtered_divider import bound
+    readings = []
+
+    def observe(raw, sheet, netlist, erc):
+        current()
+        require(len(readings) < 2 and raw == (candidate if readings else before), READING_CHANGED)
+        observed = _revision_observation(raw, sheet, netlist, erc)
+        root = fields._tree(raw, 'power check', 'kicad_sch')
+        closure = hierarchy._instance_index({sheet.name:root}, sheet.name)
+        peaks = {}
+        # Each export already contains the exact marking to measure. Do not
+        # try every alternative again, or compare rounded text with the cap.
+        wire_review.passive_groups(sheet, netlist, closure, observed['erc'], question[:-1],
+                                   current=current, verified_peaks=peaks)
+        require(plan['reference'] in peaks, RESISTOR_GRAPH)
+        readings.append(peaks)
+        return observed
+
+    def verify(old, new):
+        links, disabled, finding = _verify_terminals(old, new, plan)
+        current()
+        require(len(readings) == 2, READING_CHANGED)
+        start, end = readings
+        require(start.keys() == end.keys() and all(0 <= end[k] <= start[k] for k in start),
+                'Check the resistor ranges again. The new power bounds disagree with the original drawing.')
+        limit = question[6]
+        require(1000 * max(start.values()) >= limit,
+                'The existing markings are already below this limit. No change is needed.')
+        require(1000 * max(end.values()) < limit,
+                'That resistor alone cannot meet this power limit. Compare the alternatives again.')
+        def worst(peaks):
+            p = max(peaks.values())
+            return ', '.join(sorted(k for k in peaks if peaks[k] == p)) + ' up to ' + bound(p*1000) + ' mW'
+        drive, common = ('.'.join(pin) for pin in question[1:3])
+        return dict(before_layout=True,
+                    summary=(f"{plan['reference']} · {plan['old']} → {plan['new']}\n"
+                             f"{worst(start)} → {worst(end)}\n"
+                             f"{float(question[3]):.10g} V DC from {drive} to {common}. "
+                             f"Below {float(limit):.12g} mW each. {len(disabled)} ERC checks disabled."),
+                    details='\n'.join([
+                        'Only the tolerance in Value changes. Resistance, footprint and pin connections stay the same.',
+                        f"Pin 1 · {links[0]}   Pin 2 · {links[1]}",
+                        'Maximum dissipation over independent marked ranges, before → after',
+                        *(f'{ref} · {bound(start[ref]*1000)} → {bound(end[ref]*1000)} mW' for ref in sorted(start)),
+                        'Each peak is rounded up after comparison. Other ports open, ideal steady DC only. '
+                        'Check sourcing, ratings, temperature and actual loads separately.', finding['details']]))
+
+    return observe, verify
+
+
 def _supply_revision(before, candidate, plan, focus, current):
     """Check the requested band twice, from separate KiCad exports, never from the displayed answer."""
     from dataclasses import replace
@@ -1542,7 +1612,7 @@ def _supply_revision(before, candidate, plan, focus, current):
 
 
 def check_passive_change(job, config, document, cli, lane):
-    """Return evidence for a single explicit nominal change. No schematic or PCB write authority."""
+    """Review one explicit nominal or tolerance change. No schematic or PCB write authority."""
     job, document = _sheet_job(job, document, INPUTS - {'proposed.kicad_sch'})
     source_files, files, pins, board, request_raw, request, before = _sheet_inputs(job, document, config)
     ctx = request['context']
@@ -1555,7 +1625,7 @@ def check_passive_change(job, config, document, cli, lane):
             and re.fullmatch(re.escape(str(document)) + r'@[1-9][0-9]{0,19}', str(ctx.get('instance')))
             and ctx.get('revision_sha256') == sha(before) and ctx.get('saved_sha256') == pins,
             'Select the part on the current root sheet of a saved PCB project.')
-    exercise = supply = None
+    exercise = supply = tolerance_check = None
     if ranged:
         from .. import passive_tolerance as rc
         require(ctx['operation'] == RESISTOR_CHANGE and not config.get('sheet_reading_only')
@@ -1564,11 +1634,17 @@ def check_passive_change(job, config, document, cli, lane):
         require(not paired or supply, _CHANGE_PCB)
         issue = _board_issue(document, files, paired=paired)
         require(not issue, 'Close the other PCB editor and recheck the linked project.' if paired else _CHANGE_PCB)
-        if not supply:
+        if ctx['range_question'].startswith('dc power '):
+            from . import wire_review
+            tolerance_check = wire_review.sheet_network_question(ctx['range_question'])
+            require(tolerance_check and tolerance_check[0] == 'dc_power' and len(tolerance_check) == 8
+                    and len(ctx['range_question']) <= 128,
+                    'Compare one tighter tolerance with a voltage and a per-resistor power limit first.')
+        elif not supply:
             exercise = rc.comparison_request(ctx['range_question'])
             require(exercise is not None, 'Start with a comparison of effective resistor and capacitor limits.')
     candidate, plan = _passive_revision(before, document, request['request'], ctx['selection'], ctx['operation'],
-                                       exercise=exercise, supply=bool(supply))
+                                       exercise=exercise, supply=bool(supply), power=tolerance_check)
     require(ctx['selected_ids'] == [plan['symbol_uuid']] and ctx['sheet_uuid'] == plan['selection'].split('@')[0]
             and object_id(fields._tree(files[document.name], 'saved sheet', 'kicad_sch')) == ctx['sheet_uuid'],
             'The selected part or sheet changed. Check the current selection before continuing.')
@@ -1600,6 +1676,8 @@ def check_passive_change(job, config, document, cli, lane):
                     require(provenance.file_digest(path, limit)[0] == pin, POWER_READ)
                     resources_used[str(path.relative_to(support))] = pin
                 observe, review = _supply_revision(before, candidate, plan, supply.groups(), current)
+            elif tolerance_check:
+                observe, review = _power_revision(before, candidate, plan, tolerance_check, current)
             else:
                 observe, review = _range_revision(before, candidate, plan, exercise, current)
         else:

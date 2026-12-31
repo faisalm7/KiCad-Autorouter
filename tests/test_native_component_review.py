@@ -329,6 +329,10 @@ class ComponentReview(unittest.TestCase):
         self.assertIn('Tightening R17 alone still misses',str(groups[0]))
         self.assertIn('13.222 mW',str(groups[0]))
         self.assertIn('R22 alone',str(groups[1]))
+        # A trial suggestion must never replace the actual drawing's peaks.
+        verified = {}
+        ask(verified_peaks=verified)
+        self.assertEqual(verified['R17'], F(100,4) / (F(990) + F('900.9')))
         # With R22 tightened the true maximum is exactly 100/(4*(999+900.9)) W.
         ask(F(100000,4)/F('1899.9'))
         self.assertFalse(focus)
