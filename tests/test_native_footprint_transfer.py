@@ -303,6 +303,30 @@ class FirstLayoutAreas(unittest.TestCase):
 
 
 class FirstBoardLabels(unittest.TestCase):
+    def test_value_can_clear_two_staggered_obstacles_but_must_stay_near_its_owner(self):
+        # Only the space beyond the two strips can fit the full label.
+        # Rotate the fixture to exercise all four directions.
+        unit = 100000
+        def rect(x1, y1, x2, y2):
+            return tuple(i*unit for i in (x1, y1, x2, y2))
+        def turn(box):
+            x,y,r,b = box
+            return (-b,x,-y,r)
+        owner = rect(40,40,60,60)
+        first, second = rect(30,61,70,71), rect(30,80,70,85)
+        target = rect(40,87,60,107)
+        border = rect(38,38,62,130)
+        peer = rect(40,111,60,121)
+        far = rect(40,-100,60,-80)
+        for _ in range(4):
+            def locate(order, envelopes, start=owner):
+                return transfer._value_position('A', start, border, envelopes, owner, order, 2*unit)
+            for obstacles in ([first,second], [second,first]):
+                self.assertEqual(locate(obstacles, {'A':owner})[1], target)
+                self.assertIsNone(locate(obstacles, {'A':owner, 'B':peer}))
+                self.assertIsNone(locate(obstacles, {'A':owner}, far))
+            owner,first,second,target,border,peer,far = map(turn,(owner,first,second,target,border,peer,far))
+
     def values(self, first='2k 1%'):
         board = sexpr.parse(f'''(kicad_pcb
           (gr_rect (start 0 0) (end 30 20) (layer "Edge.Cuts") (uuid "edge"))

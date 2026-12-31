@@ -1511,6 +1511,20 @@ def _value_position(ref, box, outline, envelopes, silk, occupied, gap):
     bounds = place._bounds([body[:2], body[2:], silk[:2], silk[2:]])
     start = centre(box)
     choices = []
+
+    def consider(axis, shift):
+        proposal = tuple(n + shift[i%2] for i,n in enumerate(box))
+        target = centre(proposal)
+        span = distance(target, centre(body))
+        if (distance(target, start) > (10*place.NM)**2 or not place._contains(outline, proposal, gap)
+                or any(distance(target, centre(b)) <= span for k,b in envelopes.items() if k != ref)):
+            return []
+        blocked = [b for b in occupied if not place._separated(proposal, b, gap)]
+        if not blocked:
+            choices.append((box[axis+2]-box[axis], span, distance(target, start), target, proposal))
+        return blocked
+
+    blocked_sides = []
     # Prefer lettering parallel to the side of its owner. Try the centre
     # and both ends, clamped along the side at the board edge.
     for axis in (0, 1):
@@ -1521,14 +1535,20 @@ def _value_position(ref, box, outline, envelopes, silk, occupied, gap):
                 shift[axis] = bounds[axis+near] - box[axis+far] + sign*gap
                 shift[cross] = min(outline[cross+2]-gap-box[cross+2],
                                    max(outline[cross]+gap-box[cross], at-start[cross]))
-                proposal = tuple(n + shift[i%2] for i,n in enumerate(box))
-                target = centre(proposal)
-                span = distance(target, centre(body))
-                if (distance(target, start) > (10*place.NM)**2 or not place._contains(outline, proposal, gap)
-                        or any(distance(target, centre(b)) <= span for k,b in envelopes.items() if k != ref)
-                        or not all(place._separated(proposal, b, gap) for b in occupied)):
-                    continue
-                choices.append((box[axis+2]-box[axis], span, distance(target, start), target, proposal))
+                blocked = consider(axis, shift)
+                if blocked:
+                    blocked_sides.append((axis, near, far, sign, shift, blocked))
+    if not choices:
+        # Only when every adjacent position failed, move just beyond the
+        # obstructing edges. Each step clears at least one obstacle for
+        # good along this ray. Keep the original travel and ownership tests.
+        for axis, near, far, sign, shift, blocked in blocked_sides:
+            for _ in range(len(occupied)):
+                edge = (max if sign > 0 else min)(b[axis+near] for b in blocked)
+                shift[axis] = edge - box[axis+far] + sign*gap
+                blocked = consider(axis, shift)
+                if not blocked:
+                    break
     return min(choices)[-2:] if choices else None
 
 
@@ -2114,14 +2134,18 @@ def prepare(job, files, name, captured, request, cli, current, *, saved=None):
     else:
         refs = ', '.join(a['reference'] for a in delta['associations'])
         title = f'Proposed symbol-link repair for {refs}. All copper and component positions stay in place.'
-    if measurements:
+    if len(measurements) == 1 and len(measurements[0]) <= 96:
+        title += f'\nPad centres · {measurements[0]}.'
+    elif measurements:
         title += f' {len(measurements)} pad distance limit{"s" if len(measurements) != 1 else ""} met.'
     if legend:
         title += ' Repositioned printed references: ' + ', '.join(row.split()[0] for row in legend) + '.'
     if value_offsets:
         title += f' Adjusted {len(value_offsets)} value label{"s" if len(value_offsets) != 1 else ""} on F.Fab.'
     if crowded:
-        title += ' Check value spacing on F.Fab.'
+        names = ', '.join(crowded)
+        title += (f' Check value spacing for {names} on F.Fab.' if len(names) <= 32
+                  else ' Check value spacing on F.Fab.')
     report = validation.review_findings(native)
     opens, warnings = report['opens'], report['warnings']
     title += f' {opens} connection{"s" if opens != 1 else ""} to route.' if opens else ' KiCad reports no open connections.'
