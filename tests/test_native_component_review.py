@@ -254,6 +254,37 @@ class ComponentReview(unittest.TestCase):
                 ask(F(1))
             self.assertFalse(targets)
 
+    def test_fitted_board_power_has_no_edit_choice_and_keeps_strict_model_comparison(self):
+        from fractions import Fraction as F
+        # An exact, independent series-lead model. Real geometry is
+        # checked separately. The ideal maximum is 10 mW.
+        branches = dict(R7=('p','g',F(1000)))
+        spreads = dict(R7=F(1,10))
+        ideal = review._power_peaks(branches,'p','g',F(3),spreads)
+        def bind(parts, terminals, voltage):
+            self.assertEqual((parts,terminals,voltage),(branches,(('J1','1'),('J1','2')),3))
+            def read(values):
+                r = values['R7'][2]
+                return dict(R7=voltage*r/(r+F(1,50)))
+            return read, 0, 500
+        focus = []
+        def check(limit):
+            return review._routed_power_review(branches,'p','g',F(3),spreads,limit,ideal,bind,
+                                               (('J1','1'),('J1','2')),lambda:True,focus)
+        groups = check(F(10))
+        self.assertIn('R7 below 10 mW',str(groups[0]))
+        self.assertIn('decision changes',str(groups[0]))
+        self.assertIn('less than 1 µW below',str(groups[0]))
+        self.assertEqual(focus,[('R7','1')])
+        actual_limit = F(9000)*900/(900+F(1,50))**2
+        self.assertIn('R7 at ',str(check(actual_limit)[0]))
+        self.assertIn('R7 over ',str(check(actual_limit-F(1,10**12))[0]))
+        for bad in (dict(power_trial=F(1,200)),dict(power_options=[]),dict(verified_peaks={})):
+            with self.assertRaisesRegex(ValueError,'fitted parts'):
+                review.dc_power(dict(complete_drawing=True,components=branches),branches,
+                                dict(R7={'1':('p',),'2':('g',)}),None,('R7','1'),('R7','2'),F(3),
+                                copper=bind,power_limit_mw=F(10),**bad)
+
     def test_power_at_matching_resistance_exceeds_every_corner(self):
         from fractions import Fraction as F
         from itertools import product

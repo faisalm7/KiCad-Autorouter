@@ -518,7 +518,45 @@ def _network(board, parts, footprints, edges, ports, *, path_points=None, open_p
     return rows, pickup, squares, near, tuple(a[0] for a, _ in wires), path, shared
 
 
-def _dc_pickup(rows, pickup, strips, references, voltage):
+def _loop_currents(matrix, source):
+    """Exact loop currents at one volt. All passive pivots must be positive.
+
+    Use fraction-free elimination on one scaled system. Back-substitution
+    gives integer numerators over the final pivot, the determinant. Check
+    all original equations before returning any branch readings.
+    """
+    # Different widths can give long denominators on one shared return.
+    # Scale that equation alone, without multiplying unrelated loops too.
+    original = []
+    for row,v in zip(matrix,source,strict=True):
+        scale = lcm(*(r.denominator for r in row))
+        original.append([int(r*scale) for r in row] + [-v*scale])
+    a = [row.copy() for row in original]
+    size = len(a)
+    previous = 1
+    for k,row in enumerate(a):
+        pivot = row[k]
+        if pivot <= 0:
+            raise ValueError('The copper and resistor network has no unique passive solution.')
+        for other in a[k+1:]:
+            for j in range(k+1,size+1):
+                other[j], remainder = divmod(pivot*other[j]-other[k]*row[j],previous)
+                if remainder:
+                    raise ValueError('The loop equations failed exact division.')
+        previous = pivot
+    denominator = previous
+    current = [0]*size
+    for i in reversed(range(size)):
+        rhs = denominator*a[i][-1] - sum(a[i][j]*current[j] for j in range(i+1,size))
+        current[i], remainder = divmod(rhs,a[i][i])
+        if remainder:
+            raise ValueError('Cannot reproduce the loop currents.')
+    if any(sum(r*x for r,x in zip(row[:-1],current)) != row[-1]*denominator for row in original):
+        raise ValueError('The loop voltage does not balance.')
+    return [Fraction(x,denominator) for x in current]
+
+
+def _dc_pickup(rows, pickup, strips, references, voltage, *, branch_drops=False):
     """Signed open-probe voltage by exact loop equations, including shared copper once.
 
     Each conductor stamps R b b^T into the loop matrix. Its contribution
@@ -554,6 +592,12 @@ def _dc_pickup(rows, pickup, strips, references, voltage):
         reading = observed.copy()
         for k, ref in enumerate(references, len(strips)):
             stamp(matrix, reading, k, values[ref][2])
+        if branch_drops:
+            # Each branch sees the signed sum of all contributing loops.
+            # One solve per tolerance state, independent of the meter count.
+            amps = _loop_currents(matrix, source)
+            return {ref: voltage * values[ref][2] * sum(x*i for x,i in zip(rows[k],amps,strict=True))
+                    for k,ref in enumerate(references,len(strips))}
         # det([A, b; -c, 0]) / det(A) = c A^-1 b. The drive
         # branch points from positive to negative, so b is -V b_drive.
         scale = lcm(*(v.denominator for row in matrix for v in row),
@@ -576,6 +620,30 @@ def dc_probe(board, parts, placed, edges, ports, voltage, sheet_microohms):
     rows, pickup, squares, near = _network(board, parts, placed, edges, ports, open_probe=True)
     strips = [s*sheet_microohms/10**6 for s in squares]
     return _dc_pickup(rows,pickup,strips,tuple(edges),voltage), sum(near.values())
+
+
+def dc_resistor_drops(board, parts, placed, edges, drive, voltage, sheet_microohms):
+    """Keep shared segments in the same loop matrix, with a pickup on each resistor."""
+    if (type(sheet_microohms) is not int or not 0 < sheet_microohms < 1_000_000
+            or not 1 <= len(edges) <= 8 or not isinstance(voltage, Fraction) or voltage <= 0):
+        raise ValueError('Use a positive DC drive, marked resistors and whole microohms per square.')
+    contacts = {(r,p) for r in parts.keys()-edges.keys() for p in parts[r]['pads']}
+    if len(contacts) != 4 or len(drive) != 2 or len(set(drive)) != 2 or not set(drive) <= contacts:
+        raise ValueError('Use two distinct connector contacts for the supply and leave two others open.')
+    # The other two pins are open. Their order does not enter the power
+    # calculation. Reuse the full open-probe copper and contact checks.
+    unused = sorted(contacts - set(drive))
+    ports = (drive[0], unused[0], drive[1], unused[1])
+    rows, pickup, squares, near = _network(board, parts, placed, edges, ports, open_probe=True)
+    strips = [s*sheet_microohms/10**6 for s in squares]
+    read = _dc_pickup(rows, pickup, strips, tuple(edges), voltage, branch_drops=True)
+
+    def measure(values):
+        if (values.keys() != edges.keys()
+                or any(values[r][:2] != edges[r][:2] or values[r][2] <= 0 for r in edges)):
+            raise ValueError('The resistor network changed. Recheck the saved board.')
+        return read(values)
+    return measure, sum(near.values())
 
 
 def layout_samples(sheet, drawing, netlist, raw_erc, *, verified, drive, output, common,

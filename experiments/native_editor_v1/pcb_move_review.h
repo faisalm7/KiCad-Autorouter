@@ -7683,6 +7683,10 @@ private:
                 {
                     if( difference->field == DIFFERENCE_CHANGE::POWER_LIMIT )
                         ShowEntryNotice( wxS( "First give both pins and the voltage. Try “DC power from J1.1 to J1.2 at 5 V”, then “Keep each below 10 mW”." ) );
+                    else if( difference->field == DIFFERENCE_CHANGE::TRACKS && IsNetworkPowerCheck( m_sheetQuestion ) )
+                        ShowEntryNotice( wxS( "First check the per-resistor power limit without a tolerance trial. Then compare the saved PCB at your sheet resistance." ) );
+                    else if( IsRoutedPowerCheck( m_sheetQuestion ) )
+                        ShowEntryNotice( wxS( "The saved PCB comparison uses the fitted parts. Start a fresh schematic power check to try a different part." ) );
                     else if( IsNetworkPowerCheck( m_sheetQuestion ) )
                         ShowEntryNotice( wxS( "Check both pins with your limit in milliwatts each, then try one resistor at a tighter tolerance." ) );
                     else
@@ -8255,6 +8259,7 @@ private:
             const auto& review = value.at( "sheet_review" );
             const auto trace = SheetTraceChoices( review, m_sheetQuestion );
             const bool tracked = m_sheetQuestion.starts_with( "Check sheet dc power tracks " );
+            const bool routedPower = IsRoutedPowerCheck( m_sheetQuestion );
             const bool suggested = review.contains( "suggested_tolerance" );
             const auto suggestion = review.value( "suggested_tolerance", std::string{} );
             if( review.size() != 2u + review.count( "locations" ) + review.count( "pin_choices" )
@@ -8265,7 +8270,8 @@ private:
                                     || review.contains( "trial_marking" ) || review.contains( "pin_choices" )
                                     || review.contains( "saved_wiring" ) ) )
                 || ( !tracked && review.contains( "board_drc_sha256" ) )
-                || ( tracked && ( !IsDifferenceCheck( m_sheetQuestion ) || review.contains( "trial_marking" )
+                || ( tracked && ( ( !IsDifferenceCheck( m_sheetQuestion ) && !routedPower )
+                        || suggested || review.contains( "trial_marking" )
                         || review.contains( "pin_choices" ) || !review.contains( "board_drc_sha256" ) ) )
                 || review.at( "summary" ).get_ref<const std::string&>().empty()
                 || review.at( "details" ).get_ref<const std::string&>().empty() )
@@ -8294,7 +8300,8 @@ private:
             const bool pair = SheetPairNavigation( m_sheetQuestion );
             const bool difference = IsDifferenceCheck( m_sheetQuestion );
             const bool power = IsNetworkPowerCheck( m_sheetQuestion );
-            const bool show = m_focusPin && ( overview || pair || connector || gain || difference || power || !m_lastPart.empty() )
+            const bool show = m_focusPin && ( overview || pair || connector || gain || difference || power
+                                               || routedPower || !m_lastPart.empty() )
                               && review.contains( "locations" );
             if( difference ? show : ( gain || m_sheetQuestion.starts_with( "Check sheet dc power " )
                 || show || !m_lastPart.empty() || !m_lastLoad.empty() ) )
@@ -8305,8 +8312,9 @@ private:
             if( show )
             {
                 m_peerLocations = SheetPinLocations( review );
-                if( power && std::any_of( m_peerLocations.begin(), m_peerLocations.end(),
-                                          []( const auto& pin ){ return pin.number != "1"; } ) )
+                if( ( power || routedPower )
+                    && std::any_of( m_peerLocations.begin(), m_peerLocations.end(),
+                                    []( const auto& pin ){ return pin.number != "1"; } ) )
                     throw std::runtime_error( "The power check has an unexpected pin target." );
                 actions = m_peerLocations.size() == 1 ? CONVERSATION_VIEW::LOCATE_PIN : CONVERSATION_VIEW::CHOOSE_PIN;
             }
@@ -8326,6 +8334,12 @@ private:
                 if( suggested && text.empty() )
                     rangeHint = wxS( "\nThis comparison supports inspection only. No change has been prepared." );
                 const auto percent = PowerTrialPercent( text );
+                if( percent.empty() && !suggested && rangeHint.empty() && text.find( " limit " ) != std::string::npos )
+                {
+                    const auto context = nlohmann::json::parse( fresh.structuredRequest ).at( "context" );
+                    if( context.at( "saved_sha256" ).contains( context.at( "project" ).get<std::string>() + ".kicad_pcb" ) )
+                        rangeHint = wxS( "\nTo include tracks, ask “Compare the saved PCB at … microohms per square” using your copper value." );
+                }
                 if( !percent.empty() )
                 {
                     const auto context = nlohmann::json::parse( fresh.structuredRequest ).at( "context" );
@@ -8369,6 +8383,7 @@ private:
             const auto title = choosing ? wxS( "Compare part values · open sheet" )
                     : supply ? wxS( "Output voltage · open sheet" )
                     : sizing ? wxS( "Cutoff estimate · open sheet" )
+                    : routedPower ? wxS( "Power · saved PCB vs ideal" )
                     : tracked ? wxS( "Voltage · saved PCB vs ideal" )
                     : difference ? wxS( "Voltage difference · open sheet" )
                     : m_sheetQuestion.starts_with( "Check sheet dc power " ) ? wxS( "DC power · open sheet" )

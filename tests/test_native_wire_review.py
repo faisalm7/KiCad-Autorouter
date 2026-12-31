@@ -603,6 +603,12 @@ class RootSignals(unittest.TestCase):
                 review.sheet_network_question(routed.replace('500',invalid))
         with self.assertRaises(ValueError):
             review.sheet_network_question('dc power tracks 500 microohms/sq from J1.1 to J1.2 at 3 V')
+        power = 'dc power between j5.3 and j5.1 limit 20.5 milliwatts per resistor at 7 v'
+        layout = power.replace('dc power ', 'dc power tracks 500 microohms/sq ')
+        self.assertEqual(review.sheet_network_question(layout), ('dc_layout',ask(power),500))
+        for suffix in (' try one resistor at 1%', ' and apply', ' with a load of 3 kΩ'):
+            with self.assertRaises(ValueError):
+                review.sheet_network_question(layout.replace(' at 7',suffix+' at 7'))
         self.assertEqual(ask(measured), (*ask(text),None,(('J8','2'),('J8','1'),Fraction(1,40))))
         self.assertEqual(ask(measured),ask('DC power between R12.1 and J2 pin 2 sense J8 pin 2 minus J8.1 within 0.025 V at 3.3V'))
         for bad in ('25 mV','25 MV','-25 millivolts','0 V','25 millivolts then apply'):

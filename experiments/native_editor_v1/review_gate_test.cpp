@@ -326,6 +326,18 @@ int main()
         assert( limit && limit->field == DIFFERENCE_CHANGE::LIMIT && IsSheetCheck( "Set the difference limit to 20 mV" ) );
         const auto traces = DifferenceChange( "Include the PCB at 500 microohms per square" );
         assert( traces && traces->field == DIFFERENCE_CHANGE::TRACKS && IsSheetCheck( "Compare tracks at 500 microohms/sq" ) );
+        const auto routedPower = "Check sheet " + RevisedDifference( power, *traces );
+        assert( routedPower == "Check sheet dc power tracks 500 microohms/sq between j5.3 and j5.1 limit 20.5 milliwatts per resistor at 7 v" );
+        assert( IsRoutedPowerCheck( routedPower ) && !IsNetworkPowerCheck( routedPower ) );
+        assert( RevisedDifference( routedPower, *watts )
+                == "dc power tracks 500 microohms/sq between j5.3 and j5.1 limit 13.155 milliwatts each at 7 v" );
+        assert( RevisedDifference( routedPower, *DifferenceChange( "Compare the saved PCB at 645 microohms/sq" ) )
+                == "dc power tracks 645 microohms/sq between j5.3 and j5.1 limit 20.5 milliwatts per resistor at 7 v" );
+        assert( RevisedDcPower( routedPower, "What about 6.7 V?" )
+                == "dc power tracks 500 microohms/sq between j5.3 and j5.1 limit 20.5 milliwatts per resistor at 6.7V" );
+        assert( RevisedDifference( trial, *traces ).empty() && RevisedDifference( dc, *traces ).empty() );
+        assert( !IsRoutedPowerCheck( routedPower + " and apply" ) && !IsRoutedPowerCheck( power ) );
+        assert( RevisedDifference( routedPower, *tighter ).empty() && SuggestedPowerCheck( routedPower, "1%" ).empty() );
         const auto pcb = "Check sheet " + RevisedDifference( ranked, *traces );
         assert( pcb == "Check sheet dc power tracks 500 microohms/sq from j3.1 to j3.2 read j9.1 minus j9.2 limit 25 millivolts try one resistor at 0.1% at 3.3 v" );
         assert( RevisedDifference( pcb, *DifferenceChange( "Include the saved PCB at 212 microohms/sq" ) ) ==

@@ -1561,9 +1561,9 @@ def sheet_network_question(text):
         m = re.fullmatch(r'dc power tracks ([1-9][0-9]{0,5}) microohms/sq (.+)',text)
         if m:
             query = _saved_question('dc power '+m[2])
-            if query and query[0] == 'dc_power' and len(query) == 6:
+            if query and query[0] == 'dc_power' and len(query) in (6, 7):
                 return 'dc_layout', query, int(m[1])
-        raise ValueError('Check the voltage difference first, then give whole microohms per square for the PCB.')
+        raise ValueError('Check a voltage difference or per-resistor limit first, then give whole microohms per square for the PCB.')
     return _saved_question(text)
 
 

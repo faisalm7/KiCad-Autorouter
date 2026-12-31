@@ -72,6 +72,12 @@ def export_erc():
 
 
 class WorkerTests(unittest.TestCase):
+    def test_board_variants_do_not_inherit_the_fitted_resistor_assumption(self):
+        for tag in ('variant', 'variants'):
+            files = {'Meter.kicad_pcb':f'(kicad_pcb ({tag} "alternate"))'.encode()}
+            with self.assertRaisesRegex(ValueError, 'assembly variants'):
+                worker._check_probe_board(None,files,Path('Meter.kicad_sch'),None,None,None,None,None)
+
     def test_overlap_location_needs_a_checked_reassignment_and_matching_contact_geometry(self):
         from copy import deepcopy
         sheet, raw, _ = self.application_sheet([

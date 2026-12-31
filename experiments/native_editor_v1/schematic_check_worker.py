@@ -1921,7 +1921,8 @@ def sheet_diagnosis(sheet, captured, netlist, raw_erc, board_bytes=None, *, focu
         difference = gain[0] == 'dc_power' and len(gain) == 6
         focus_pins = []
         offers = []
-        power_options = [] if gain[0] == 'dc_power' and len(gain) == 7 else None
+        power_limit = gain[0] == 'dc_power' and len(gain) == 7
+        power_options = [] if power_limit and copper is None else None
         if compare and not callable(current):
             raise ValueError('Recheck the current sheet and requirements before comparing parts.')
         try:
@@ -1962,11 +1963,12 @@ def sheet_diagnosis(sheet, captured, netlist, raw_erc, board_bytes=None, *, focu
                     if locate and focus_pins:
                         from .schematic_indicator import reading_locations
                         locations = reading_locations(root, sheet, focus_pins)
-                    if gain[0] == 'dc_power' and len(gain) == 7:
+                    if power_limit and copper is None:
                         # Keep the drive, decision and next question beside the
                         # drawing. The complete calculation stays in findings.
                         rows = rows[:1] + rows[3:]
-                    rows.append('Ideal parts only. Other ports open. See findings for assumptions.')
+                    if copper is None:
+                        rows.append('Ideal parts only. Other ports open. See findings for assumptions.')
             summary = '\n'.join(rows)
             if difference:
                 # The first group is already visible above Show findings.
@@ -1974,7 +1976,7 @@ def sheet_diagnosis(sheet, captured, netlist, raw_erc, board_bytes=None, *, focu
                 # there are none. Keep every assumption and power finding.
                 summary_group, *supporting, comparison = groups
                 groups = [comparison, dict(summary_group, rows=[]), *supporting]
-            elif gain[0] == 'dc_power' and len(gain) == 7:
+            elif power_limit:
                 groups = [*groups[1:],groups[0]]
             elif gain[0] == 'dc_power' and (focus_pins or len(gain) == 8):
                 # The pane already shows the decision. Start findings with
@@ -2159,6 +2161,8 @@ def _check_probe_board(work, files, sheet, captured, netlist, cli, current, pins
     if not raw:
         raise ValueError('Open the schematic of a saved, routed PCB project to compare copper.')
     board = field.schematic_classes._tree(raw, 'saved board', 'kicad_pcb')
+    if sexpr.children(board, 'variant') or sexpr.children(board, 'variants'):
+        raise ValueError('Review the PCB assembly variants before comparing fitted resistors.')
     passive_layout._supported_copper(board)
     instances, models, power = ft.sheet_parts(captured, sheet)
     parts = ft.observations(netlist, sheet, models, instances)
@@ -2180,7 +2184,7 @@ def _check_probe_board(work, files, sheet, captured, netlist, cli, current, pins
     pcb._check_policy(report, json.loads(inputs[sheet.with_suffix('.kicad_pro').name]))
     if source['board_sha256'] != digest(raw) or any(report[k] for k in (
             'violations','unconnected_items','schematic_parity','opens','blocking','warnings','exclusions','font_diagnostics')):
-        raise ValueError('Resolve the PCB findings, warnings and open connections before comparing voltage.')
+        raise ValueError('Resolve the PCB findings, warnings and open connections before comparing track effects.')
     path = work/'native/source/drc.json'
     pin = source['report_sha256']
     if provenance.file_digest(path,OUTPUT_LIMIT)[0] != pin:
@@ -2627,8 +2631,10 @@ def inspect_sheet(job, files, document, captured, cli, current, pins, *, focus=N
             from .. import passive_layout
             board, parts, placed, pin, disabled = _check_probe_board(
                     job/'sense-pcb',files,sheet,captured,netlist,cli,current,pins)
-            proofs.append((pin,disabled))
-            return (*passive_layout.dc_probe(board,parts,placed,edges,ports,voltage,gain[2]),gain[2])
+            analyze = passive_layout.dc_resistor_drops if len(gain[1]) == 7 else passive_layout.dc_probe
+            reading = analyze(board, parts, placed, edges, ports, voltage, gain[2])
+            proofs.append((pin, disabled))
+            return (*reading, gain[2])
         raw_erc = read_erc()
         result = sheet_diagnosis(sheet, captured, netlist, raw_erc, files.get(document.with_suffix('.kicad_pcb').name),
                                  focus=focus, pair=pair, load=load, drivers=drivers, locate=True,

@@ -1940,7 +1940,7 @@ def _pair_budget(eligible, total):
     return (eligible * (eligible+1) // 2) * (1 << total) <= 4096
 
 
-def _power_peaks(branches, drive, common, voltage, tolerances, current=None):
+def _power_peaks(branches, drive, common, voltage, tolerances, current=None, *, read_drops=None):
     """Exact separate resistor maxima in a passive network with fixed drive.
 
     For fixed target R, each *other* conductance gives a fractional-linear
@@ -1948,6 +1948,8 @@ def _power_peaks(branches, drive, common, voltage, tolerances, current=None):
     For target R itself, |V| = E R/(R+T) for the remaining Thévenin circuit.
     P = E² R/(R+T)² peaks at T, possibly strictly between marked endpoints.
     Solve the corners once and pair adjacent settings for each target.
+    With fixed passive copper the same reasoning holds, but each drop
+    is measured between actual terminals rather than ideal net potentials.
     """
     if (not 1 <= len(branches) <= 8 or set(tolerances) != set(branches)
             or any(not isinstance(t, Fraction) or not 0 < t <= Fraction(1,5) for t in tolerances.values())):
@@ -1962,9 +1964,14 @@ def _power_peaks(branches, drive, common, voltage, tolerances, current=None):
         if current is not None and not current():
             raise ValueError('Check stopped or sheet changed. Recheck before using these results.')
 
-    def solve(values, volts=None):
+    def solve(values):
         trial = {k: (*branches[k][:2], r) for k,r in zip(refs,values)}
-        return _dc_dissipation(trial,drive,common,voltage,potentials=volts)[2]
+        if read_drops is not None:
+            measured = read_drops(trial)
+            return [measured[k] for k in refs]
+        volts = {}
+        _dc_dissipation(trial,drive,common,voltage,potentials=volts)
+        return [volts[branches[k][0]] - volts[branches[k][1]] for k in refs]
 
     def settings(mask):
         return tuple(pair[(mask >> i) & 1] for i,pair in enumerate(endpoints))
@@ -1973,9 +1980,7 @@ def _power_peaks(branches, drive, common, voltage, tolerances, current=None):
     for mask in range(1 << len(refs)):
         if mask % 16 == 0:
             active()
-        v = {}
-        solve(settings(mask),v)
-        drops.append([v[branches[k][0]] - v[branches[k][1]] for k in refs])
+        drops.append(solve(settings(mask)))
 
     result = {}
     for i,ref in enumerate(refs):
@@ -2004,11 +2009,54 @@ def _power_peaks(branches, drive, common, voltage, tolerances, current=None):
                 state = list(settings(mask))
                 state[i] = ohms
                 best = power,state
-        if best[0] < corner or solve(best[1])[ref] != best[0]:
+        if best[0] < corner or solve(best[1])[i]**2 / best[1][i] != best[0]:
             raise ValueError('The maximizing circuit did not reproduce the calculated power.')
         result[ref] = best[0],dict(zip(refs,best[1])),corner
     active()
     return result
+
+
+def _routed_power_review(branches, drive, common, voltage, tolerances, limit, ideal,
+                         copper, terminals, current, focus):
+    """Evaluate one fixed sheet resistance. A saved-board estimate conveys no edit authority."""
+    from .filtered_divider import bound
+    measure, nearby, rho = copper(branches, terminals, voltage)
+    maxima = _power_peaks(branches, drive, common, voltage, tolerances, current, read_drops=measure)
+    drops = measure(branches)
+    nominal = {k: drops[k]**2 / branches[k][2] for k in branches}
+    if any(q[0] < nominal[k] for k,q in maxima.items()):
+        raise ValueError('The estimated track losses disagree with the nominal circuit.')
+    order = sorted(maxima, key=lambda k: (-maxima[k][0], k))
+    peak = maxima[order[0]][0]*1000
+    reference = max(z[0]*1000 for z in ideal.values())
+    ceiling = f'{float(limit):.12g} mW'
+    def label(n):
+        return 'below' if n < limit else 'at' if n == limit else 'over'
+    hot = [k for k in order if maxima[k][0]*1000 == peak]
+    if focus is not None:
+        focus.extend((k,'1') for k in hot)
+    summary = [f'Saved PCB estimate · {", ".join(hot)} {label(peak)} {ceiling}.',
+               f'Peak · tracks ≤ {bound(peak)} mW · ideal ≤ {bound(reference)} mW.',
+               f'{float(voltage):.9g} V from {".".join(terminals[0])} to {".".join(terminals[1])} · {rho} µΩ/sq.',
+               'Other contacts open. Check actual copper and thermal ratings.']
+    if (peak < limit) != (reference < limit):
+        summary.insert(2, 'The decision changes with track resistance. Verify the assumptions before relying on it.')
+    if peak != limit and abs(peak-limit) < Fraction(1, 1000):
+        summary.insert(2, f'Before display rounding · less than 1 µW {label(peak)} the limit.')
+    rows = [f'Ideal wiring · highest peak {label(reference)} {ceiling}.',
+            'Independent marked tolerances. Separate maxima in mW, ideal → with saved tracks.',
+            *(f'{ref} · ≤ {bound(ideal[ref][0]*1000)} → ≤ {bound(maxima[ref][0]*1000)}'
+              f' · {label(maxima[ref][0]*1000)} limit' for ref in order),
+            f'One peak with tracks for {order[0]} (approximate resistance in Ω)',
+            ', '.join(f'{r} {float(v):.8g}' for r,v in maxima[order[0]][1].items()),
+            'Track resistance uses centreline length and width. Shared branches counted once. '
+            'Corners, pads, contacts, temperature and material variation are not modelled.',
+            'Tested endpoints and interior power peaks. Limits compared before rounding upwards. '
+            'Peaks may occur at different settings. Do not add them.']
+    if nearby:
+        rows.append(f'Nearby track pairs at bends · {nearby}. Check effective length here.')
+    return [dict(title='Saved PCB comparison', note='', joined=False, rows=summary),
+            dict(title='Resistor peaks with track resistance', note='', joined=False, rows=rows)]
 
 
 def _power_review(voltage, nominal, maxima, limit, focus_pins):
@@ -2200,8 +2248,9 @@ def dc_power(index, parts, pins, roles, positive, negative, voltage, external=No
         raise ValueError('For individual power peaks use an ideal source and draw any load as a resistor.')
     if sense is not None and external is not None:
         raise ValueError('For differential sensing, draw any load as a resistor on the sheet.')
-    if copper is not None and sense is None:
-        raise ValueError('Name the drive and sense pairs for the PCB comparison.')
+    if copper is not None and sense is None and (power_limit_mw is None or power_trial is not None
+            or verified_peaks is not None or power_options is not None):
+        raise ValueError('Check the per-resistor limit for the fitted parts before including the PCB.')
     for ref, (library, text, _) in sorted(parts.items()):
         verified = roles(ref)
         if (not verified or set(verified) != set(pins[ref]) or any(k != 'passive' for _, k in verified.values())
@@ -2280,6 +2329,13 @@ def dc_power(index, parts, pins, roles, positive, negative, voltage, external=No
         def calculate(spreads):
             return _power_peaks(branches,drive,common,voltage,spreads,current)
         maxima = calculate(tolerances)
+        if copper is not None:
+            if capacitors or not isinstance(power_limit_mw,Fraction) or not 0 < power_limit_mw <= 10**6:
+                raise ValueError('Use only marked resistors, connectors and a positive per-resistor limit in mW.')
+            groups[0]['title'] = 'Nominal power with ideal wiring'
+            groups[1]['title'] = 'Nominal values with ideal wiring'
+            return _routed_power_review(branches, drive, common, voltage, tolerances, power_limit_mw, maxima,
+                                        copper, (positive, negative), current, focus_pins) + groups
         if verified_peaks is not None:
             # Keep exact watts separate from the upward-rounded display. The
             # revision worker compares two independent KiCad netlist exports.

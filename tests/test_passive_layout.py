@@ -9,6 +9,60 @@ from experiments import passive_layout as layout
 
 
 class DifferentialCopper(unittest.TestCase):
+    def test_one_solve_matches_independent_meters_on_a_shared_bridge(self):
+        # Both arms share the supply and return. R3 points back toward
+        # the supply and R5 can change polarity across tolerance settings.
+        wires = [('start','a'),('d','end'),('b','out'),('c','ref')]
+        legs = [('a','b'),('b','d'),('c','a'),('c','d'),('b','c')]
+        rows,probe = layout._basis(wires,[*legs,('start','end')],'out','ref',open_probe=True)
+        fixed = [F(1,7),F(1,13),F(90),F(77)]
+        refs = tuple('R'+str(i+1) for i in range(5))
+        meters = [layout._dc_pickup(rows,{k:1},fixed,refs,F(7)) for k in range(4,9)]
+        read = layout._dc_pickup(rows,probe,fixed,refs,F(7),branch_drops=True)
+        polarities = set()
+        for values in product((F(95),F(105)),repeat=5):
+            edges = {r:(a,b,v) for r,(a,b),v in zip(refs,legs,values)}
+            drops = read(edges)
+            self.assertEqual(drops,{r:m(edges) for r,m in zip(refs,meters)})
+            self.assertLess(drops['R3'],0)
+            polarities.add(drops['R5'] > 0)
+        self.assertEqual(polarities,{True,False})
+        with self.assertRaisesRegex(ValueError,'no unique'):
+            layout._loop_currents([[1,1],[1,1]],[1,0])
+
+    def test_power_pickups_use_both_leads_and_move_the_interior_peak(self):
+        from unittest.mock import patch
+        from experiments.native_editor_v1 import component_review as review
+        # Synthetic geometry only. 8000 + 32000 squares at 500 µΩ/sq
+        # give 20 Ω in series. The two open stubs carry no current.
+        wires = [('in','a'),('b','ret'),('mid','high'),('b','low')]
+        devices = [('a','mid'),('mid','b'),('in','ret')]
+        rows, pickup = layout._basis(wires,devices,'high','low',open_probe=True)
+        geometry = rows, pickup, [F(n) for n in (8000,32000,10**6,10**7)], {'a':1}
+        branches = {'R1':('A','B',F(1000)), 'R2':('B','C',F(1000))}
+        parts = {**dict.fromkeys(branches,{}),'J7':dict(pads=dict.fromkeys('1234',{}))}
+        drive = (('J7','1'),('J7','3'))
+        with patch.object(layout,'_network',return_value=geometry) as check:
+            measure, near = layout.dc_resistor_drops([],parts,{},branches,drive,F(6),500)
+            check.assert_called_once_with([],parts,{},branches,
+                    (drive[0],('J7','2'),drive[1],('J7','4')),open_probe=True)
+        self.assertEqual(near,1)
+        self.assertEqual(measure(branches),dict.fromkeys(branches,F(6000,2020)))
+        spreads = dict(R1=F(1,10),R2=F(1,100))
+        peaks = review._power_peaks(branches,'A','C',F(6),spreads,read_drops=measure)
+        peak, witness, corner = peaks['R1']
+        self.assertEqual(peak,F(36,4*1010))
+        self.assertEqual(witness,dict(R1=1010,R2=990))
+        self.assertGreater(peak,corner)
+        with self.assertRaisesRegex(ValueError,'changed'):
+            measure(dict(branches,R2=('C','B',F(1000))))
+        with self.assertRaisesRegex(ValueError,'stopped'):
+            review._power_peaks(branches,'A','C',F(6),spreads,lambda:False,read_drops=measure)
+        for pins,rho in [(drive,True),(drive,0),(drive,10**6),((drive[0],drive[0]),500),
+                         ((drive[1],('R2','1')),500)]:
+            with self.assertRaises(ValueError):
+                layout.dc_resistor_drops([],parts,{},branches,pins,F(6),rho)
+
     def test_split_is_not_a_crossing_but_never_remove_contacts_or_changes(self):
         a,v,b,c=(0,0),(4,4),(9,9),(4,12)
         rows=[('F.Cu',v,a,2),('F.Cu',v,b,2)]

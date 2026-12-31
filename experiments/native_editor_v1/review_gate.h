@@ -750,20 +750,39 @@ inline std::optional<DIFFERENCE_CHANGE> DifferenceChange( const std::string& req
     return std::nullopt;
 }
 
+// Canonical two-terminal request. Capture the geometry assumption separately
+// so a change of limit or voltage cannot silently drop the saved PCB.
+inline bool NetworkPowerTerms( const std::string& checked, std::smatch& terms )
+{
+    static const std::string pin = "[a-z]{1,6}[1-9][0-9]{0,5}(?:[.:]| pin #?)[0-9]{1,6}";
+    static const std::regex network(
+            "Check sheet dc power (tracks [1-9][0-9]{0,5} microohms/sq )?"
+            "(from " + pin + " to " + pin + "|between " + pin + " and " + pin + ")"
+            R"(( limit [0-9]{1,6}(?:[.][0-9]{1,6})? milliwatts? (?:each|per resistor))?)"
+            R"(( try one resistor at [0-9]{1,2}(?:[.][0-9]{1,4})? ?%)?)"
+            R"(( at [0-9]{1,4}(?:[.][0-9]{1,6})? ?[vV]))" );
+    return std::regex_match( checked, terms, network )
+           && ( !terms[1].matched || ( terms[3].matched && !terms[4].matched ) );
+}
+
+inline bool IsRoutedPowerCheck( const std::string& checked )
+{
+    std::smatch terms;
+    return checked.starts_with( "Check sheet dc power tracks " ) && NetworkPowerTerms( checked, terms );
+}
+
 inline std::string RevisedDifference( const std::string& checked, const DIFFERENCE_CHANGE& revision )
 {
-    if( revision.field == DIFFERENCE_CHANGE::POWER_LIMIT )
+    if( revision.field == DIFFERENCE_CHANGE::POWER_LIMIT
+        || ( revision.field == DIFFERENCE_CHANGE::TRACKS && !IsDifferenceCheck( checked ) ) )
     {
-        // Exactly one two-terminal requirement. Never discard a load, a
-        // separate voltage-difference target or an explicit tolerance trial.
-        static const std::string pin = "[a-z]{1,6}[1-9][0-9]{0,5}(?:[.:]| pin #?)[0-9]{1,6}";
-        static const std::regex network( "Check sheet (dc power (?:from " + pin + " to " + pin
-                + "|between " + pin + " and " + pin + "))"
-                R"((?: limit [0-9]{1,6}(?:[.][0-9]{1,6})? milliwatts? (?:each|per resistor))?)"
-                R"(((?: try one resistor at [0-9]{1,2}(?:[.][0-9]{1,4})? ?%)? at [0-9]{1,4}(?:[.][0-9]{1,6})? ?[vV]))" );
         std::smatch match;
-        if( !std::regex_match( checked, match, network ) ) return {};
-        auto revised = match.str( 1 ) + " limit " + revision.value + " milliwatts each" + match.str( 2 );
+        if( !NetworkPowerTerms( checked, match ) ) return {};
+        const bool tracks = revision.field == DIFFERENCE_CHANGE::TRACKS;
+        if( tracks && ( !match[3].matched || match[4].matched ) ) return {};
+        auto revised = "dc power " + ( tracks ? "tracks " + revision.value + " microohms/sq " : match.str( 1 ) )
+                       + match.str( 2 ) + ( tracks ? match.str( 3 ) : " limit " + revision.value + " milliwatts each" )
+                       + match.str( 4 ) + match.str( 5 );
         return revised.size() <= 128 ? LocalRequestPhrase( revised ) : std::string{};
     }
     if( IsNetworkPowerCheck( checked ) && revision.field == DIFFERENCE_CHANGE::TRIAL )
