@@ -938,7 +938,7 @@ def _order_review(job, inputs, board_name, captured, cli, current, evidence_pins
 
 
 def inspect_connections(job, inputs, board_name, captured, cli, current, evidence_pins, count,
-                        *, output_only=False, handoff=False):
+                        *, output_only=False, handoff=False, navigation=None):
     """Return findings and eligibility for the requested navigation, never for execution.
 
     A routing capture may be unavailable for a valid pour. Only an explicit
@@ -965,20 +965,25 @@ def inspect_connections(job, inputs, board_name, captured, cli, current, evidenc
     note, matched = connection_summary(captured, drc, result, count, preflight=handoff)
     # The same rule and exclusion policy as a proposed edit. Never drop
     # the inspection itself when it is unsafe to recommend a next step.
+    reason = ''
     try:
         pcb._check_policy(result, pcb._json(support[Path(board_name).with_suffix('.kicad_pro').name]))
     except ValueError as error:
-        reason = str(error) if isinstance(error, native_action.SelectionRefusal) else (
+        reason = (str(error) if isinstance(error, native_action.SelectionRefusal) else '') or (
             'Review the rule settings and findings in KiCad before continuing.')
-        return note + '\n' + reason, False
-    if result['schematic_parity']:
-        return note + '\nCheck the differences between the PCB and schematic in KiCad.', False
+    parity = result['schematic_parity']
+    # Only expand a specific, non-excluded difference on a broad project
+    # question. The extra read cannot make a failed board eligible.
+    explain = (handoff and navigation is not None and len(parity) == 1 and not result['exclusions']
+               and not native.get('protected_artwork') and not result.get('font_diagnostics'))
+    if (reason or parity) and not explain:
+        return note + '\n' + (reason or 'Check the differences between the PCB and schematic in KiCad.'), False
     if result.get('font_diagnostics'):
         return note + '\nReview the PCB font warnings in KiCad before continuing.', False
     eligible = (count is None and result['opens'] == 0 and not result['unconnected_items']) if output_only else matched
     if not handoff:
         return note, eligible
-    if not eligible:
+    if not eligible and not explain:
         return note + '\nCheck connectivity in KiCad before reviewing assembly.', False
     if native.get('protected_artwork'):
         return note + '\nVerify the stored lettering and plots before ordering.', False
@@ -989,11 +994,32 @@ def inspect_connections(job, inputs, board_name, captured, cli, current, evidenc
                         for name, pin in native['shipped_tables_sha256'].items()})
     evidence_pins.update(source_pins)
     current()
-    detail, proceed = _order_review(job, inputs, board_name, captured, cli, current, evidence_pins, result)
+    if explain:
+        affected = {item['uuid'] for item in parity[0]['items']}
+        target = {}
+        try:
+            detail = footprint_transfer.inspect_alignment(
+                job, inputs, board_name, flat._tree(captured, 'open PCB', 'kicad_pcb'), cli,
+                current, evidence_pins, navigation=target, affected=affected)
+        except native_action.SelectionRefusal:
+            raise
+        except (ValueError, KeyError, TypeError, IndexError, AttributeError):
+            # Never attach a partial target or assert a match from the DRC description.
+            target.clear()
+    else:
+        detail, proceed = _order_review(job, inputs, board_name, captured, cli, current, evidence_pins, result)
     current()
     if any(evidence_pins[path][1] != pin for path, (_, pin) in source_pins.items()):
         raise native_action.SelectionRefusal('The KiCad libraries changed between checks. Review the current board again.')
     pcb.verify_report_tools(cli, native)
+    if explain:
+        if not target:
+            return note + '\n' + (reason or 'Review the schematic differences in KiCad.'), False
+        navigation.update(target)
+        # Preserve any independent obstruction instead of attributing it to this pin.
+        if reason and (result['violations'] or result['blocking'] != 1):
+            note += '\n' + reason
+        return 'Resolve the schematic difference first.\n' + detail + '\n' + note, False
     if result['opens']:
         return note + '\n' + detail, proceed
     return f"PCB · 0 opens after refill · {result['warnings']} warnings · {len(result['ignored_checks'])} disabled checks\n" + detail, proceed

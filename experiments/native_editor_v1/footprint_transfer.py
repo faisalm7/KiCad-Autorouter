@@ -296,7 +296,7 @@ def _require_flat_source(tree):
             'This comparison needs one sheet without variants or assembly rule areas. Review the whole project in KiCad.')
 
 
-def _open_board_comparison(board, parts, sheet, *, navigation=None):
+def _open_board_comparison(board, parts, sheet, *, navigation=None, affected=None):
     """Explain the first actionable difference. No layout or update authority."""
     from . import fabrication_readback, pcb_route_worker, schematic_check_worker as sch, signal_links
     if (not parts or single(board, 'version') != '20260206' or sx.children(board, 'variants')
@@ -353,6 +353,8 @@ def _open_board_comparison(board, parts, sheet, *, navigation=None):
             return False
         if checked['reference'] != ref or checked['number'] != number:
             raise ValueError('The pad inspection no longer agrees with the board census.')
+        if affected is not None and not affected.intersection((checked['footprint_id'], checked['pad_id'])):
+            return False
         navigation['compare_pad'] = dict(reference=ref, number=number, uuid=checked['pad_id'])
         return True
 
@@ -371,7 +373,7 @@ def _open_board_comparison(board, parts, sheet, *, navigation=None):
                         pin = parts[ref]['pads'].get(sx.unquote(pad[1]))
                         if pin and pin['net'] != single(pad, 'net'):
                             offer_pad(ref, pad)
-        return f'Different labels or missing pads · {count}\n{impact}'
+        return f'Check {count}\n{impact}'
     for ref, fp in sorted(existing.items()):
         props, part = fields._properties(fp), parts[ref]
         if props.get('Value') != part['value']:
@@ -398,7 +400,8 @@ def _open_board_comparison(board, parts, sheet, *, navigation=None):
             f'Matching pad assignments · {pins}.')
 
 
-def inspect_alignment(job, inputs, board_name, board, cli, current, evidence_pins, *, navigation=None):
+def inspect_alignment(job, inputs, board_name, board, cli, current, evidence_pins, *, navigation=None,
+                      affected=None):
     """Read one current PCB against one saved stock schematic and its fresh ERC."""
     from autorouter import schematic_hierarchy
     from . import schematic_check_worker as sch
@@ -422,9 +425,12 @@ def inspect_alignment(job, inputs, board_name, board, cli, current, evidence_pin
             v['type'] == 'multiple_net_names' for page in erc['sheets'] for v in page['violations']):
         reading = 'Check conflicting net names and the ERC setting in KiCad. Pin comparison unavailable.'
     else:
-        reading = _open_board_comparison(board, parts, sheet, navigation=navigation if not flagged else None)
-    return ('Open PCB and saved schematic\n' + reading + '\nSheet ERC · ' + report['summary']
-            + '\nCheck routing and board rules separately.')
+        reading = _open_board_comparison(board, parts, sheet, navigation=navigation if not flagged else None,
+                                         affected=affected)
+    facts = reading + '\nSheet ERC · ' + report['summary']
+    if affected is not None:  # The calling turn already includes the PCB report.
+        return facts
+    return 'Open PCB and saved schematic\n' + facts + '\nCheck routing and board rules separately.'
 
 
 def read_parts(folder, project_files, board_name, cli, current, *, source_erc=None, fabrication_footprints=None,

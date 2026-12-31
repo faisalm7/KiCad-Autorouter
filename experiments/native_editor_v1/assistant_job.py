@@ -1314,9 +1314,19 @@ def _run(job, config, document, lane, worker_python, *, stock_cli):
                         raise native_action.SelectionRefusal('Open the Design Rules Checker in KiCad to inspect missing connections.')
                     with resources.review_lane(job, lane, lambda: resources.measure(job)):
                         inputs, warning = project_advice()
+                        comparison = {}
                         note, eligible = fabrication.inspect_connections(
                             job, inputs, document.name, captured, stock_cli, current, evidence_pins, count,
-                            output_only=bool(count is None and package and package[0]), handoff=handoff)
+                            output_only=bool(count is None and package and package[0]), handoff=handoff,
+                            navigation=comparison if guide and handoff and link_check else None)
+                        if comparison:
+                            # An exact pad from both the current DRC and a verified saved-sheet
+                            # comparison supersedes the preliminary link hint. End this turn here.
+                            if eligible or set(comparison) != {'compare_pad'}:
+                                raise native_action.SelectionRefusal('Check the board and schematic again in KiCad.')
+                            step = dict(status='answered', summary=note, parameters=comparison, command=None)
+                            return publish(dict(result, provider='local', board_step=step,
+                                                metrics=dict(request_count=0, cost_nano_usd=0, transport='local')))
                         if handoff and (warning or (package and not package[0])):
                             note += '\n' + (warning or package[1])
                             eligible = False

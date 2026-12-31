@@ -2680,6 +2680,49 @@ class ControlledAssistantJob(unittest.TestCase):
             self.assertIn('Open PCB · J1.2',result)
             self.assertIn('Saved sheet · J2.1',result)
             self.assertNotIn('Saved PCB',result)
+            from experiments.native_editor_v1 import fabrication
+            def readiness(question, snapshot, *, named, edited=False, excluded=False, repeated=False):
+                # Use the actual DRC parser, policy, comparison and turn publication.
+                # The two synthetic reports stand in only for the stock CLI.
+                finding = dict(type='footprint_symbol_mismatch' if edited else 'net_conflict',
+                               description='Check a different part X100.1 instead', severity='error',
+                               items=[dict(description='Footprint X100',uuid=named,pos=dict(x=1,y=2))])
+                if excluded:
+                    finding.update(excluded=True,comment='fixture')
+                _, _, observe = self.connection_observer(parity=[finding]*(2 if repeated else 1))
+                with patch.object(fabrication.pcb,'observe_pcb_reports',side_effect=observe), \
+                     patch.object(fabrication.pcb,'verify_report_tools'), \
+                     patch.object(fabrication,'_order_review',side_effect=self.fail):
+                    _, answer = self.step('prepare', question, stock_cli=cli, board_work=work,
+                                          snapshot=snapshot, allow_interpretation=True)
+                step = answer['board_step']
+                self.assertEqual(set(step),{'status','command','parameters','summary'})
+                self.assertIsNone(step['command'])
+                self.assertEqual((step['status'],answer['provider'],answer['metrics']['request_count']),
+                                 ('answered','local',0))
+                self.assertNotIn('X100',step['summary'])
+                self.assertIn('Disabled checks 2',step['summary'])
+                return step
+
+            ask_before = 'What must I check before fabrication?'
+            uid = target['compare_pad']['uuid']
+            held = readiness(ask_before,moved,named=uid)
+            self.assertEqual(held['parameters'],target)
+            self.assertIn('pin groups differ',held['summary'])
+            self.assertIn('Other errors 1',held['summary'])
+            changed = self.board.replace(b'"Value" "owned_placement_dual"',b'"Value" "Revised"',1)
+            held = readiness('What should I fix before routing?',changed,named=transfer.single(first,'uuid'),edited=True)
+            self.assertEqual(held['parameters'],target)
+            self.assertEqual(held['summary'].count('J1 has different values'),1)
+            self.assertFalse(readiness(ask_before,moved,named=transfer.single(second,'uuid'))['parameters'])
+            with patch.object(transfer,'inspect_alignment',side_effect=self.fail):
+                self.assertFalse(readiness(ask_before,moved,named=uid,excluded=True)['parameters'])
+                self.assertFalse(readiness(ask_before,moved,named=uid,repeated=True)['parameters'])
+                self.assertFalse(readiness('Which pads are open?',moved,named=uid)['parameters'])
+            for fault in ('source-erc.json','source-netlist.net','cancel'):
+                with self.subTest(fault=fault), self.assertRaises(native_action.SelectionRefusal):
+                    readiness(ask_before,moved,named=uid)
+            fault = ''
             self.assertIn('same physical pins',ask('Do the PCB and schematic match?',
                                                     self.board.replace(b'ROUTE_A',b'RENAMED')))
             link = sx.one(first, 'path')[1].encode()
@@ -2745,7 +2788,7 @@ class ControlledAssistantJob(unittest.TestCase):
             with self.assertRaisesRegex(native_action.SelectionRefusal,'changed'):
                 ask(0)
 
-    def connection_observer(self):
+    def connection_observer(self, *, parity=()):
         """Native transport substitution only. Keep real DRC decoding, pins and policy."""
         from experiments.native_editor_v1 import fabrication
         rows = []
@@ -2759,7 +2802,7 @@ class ControlledAssistantJob(unittest.TestCase):
             self.assertTrue(args['source_only'] and args['current']())
             raw = json.dumps(dict(source=name, coordinate_units='mm', date='2026-01-10T09:00:00',
                 kicad_version=fabrication.pcb.VERSION, included_severities=['error','warning','exclusion'],
-                ignored_checks=disabled, schematic_parity=[], violations=[], unconnected_items=rows,
+                ignored_checks=disabled, schematic_parity=parity, violations=[], unconnected_items=rows,
                 **{'$schema':'https://schemas.kicad.org/drc.v1.json'})).encode()
             report = job / 'native/source/drc.json'
             report.parent.mkdir(parents=True)
