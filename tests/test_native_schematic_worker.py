@@ -72,6 +72,82 @@ def export_erc():
 
 
 class WorkerTests(unittest.TestCase):
+    def _wiring_pair(self):
+        sheet,raw,graph = self.application_sheet([
+            (f'J{i}', 'Test:Socket', 'Link', [('SIG','~','passive')], 'Test:Pad') for i in range(1,4)])
+        live = sexpr.parse(graph.decode())
+        nets = sexpr.one(live,'nets')
+        nets.append(['net',['name','"SIG2"'],nets[1].pop()])
+        return sheet,raw,graph,sexpr.dump(live).encode()
+
+    def test_wire_comparison_preserves_membership_not_label_spelling(self):
+        sheet,raw,saved,live = self._wiring_pair()
+        def read(graph):
+            return worker._wire_groups(sheet,sexpr.parse(raw.decode()),graph)
+        original=read(saved)
+        question=(('J3','1'),('J1','1'))
+        title,rows,contact=worker._wire_difference(original,read(live),question)
+        self.assertEqual(contact,question[0])
+        self.assertIn('J3.1 shares its net with 2 other pins',title)
+        self.assertIn('J1.1, J2.1',rows[0])
+        self.assertIn('3 of 3 exported pins',rows[-1])
+        self.assertFalse(worker._wire_difference(original,read(saved.replace(b'SIG',b'BUS')),question)[1])
+        self.assertIn('Only on the open net',worker._wire_difference(read(live),original,question)[1][0])
+        rail = frozenset((f'J{i}','1') for i in range(1,11))
+        split = ('J9','1')
+        separated = dict.fromkeys(rail,rail-{split})
+        separated[split]=frozenset([split])
+        delta = worker._wire_difference(({},dict.fromkeys(rail,rail)),({},separated),question)
+        self.assertIn('Only on the saved net · J9.1',delta[1][0])
+        malformed = sexpr.parse(live.decode())
+        nets = sexpr.one(malformed,'nets')
+        nets[1].append(nets[-1][-1])
+        for graph in [sexpr.dump(malformed).encode(),saved.replace(str(sheet).encode(),b'other'),
+                      saved.replace(b'J3',b'J4'),saved.replace(b'Test',b'Unknown')]:
+            with self.assertRaises(ValueError):
+                read(graph)
+        with self.assertRaisesRegex(ValueError,'inventories'):
+            worker._wire_difference(original,read(live.replace(b'passive',b'input',1)),question)
+
+    def test_wiring_comparison_needs_lost_geometry_an_active_finding_and_current_inputs(self):
+        sheet,raw,saved,live = self._wiring_pair()
+        root = sexpr.parse(raw.decode())
+        before = raw[:-1]+b'(junction(uuid "144aaaed-60ef-454e-ae08-d61ca64f84f3")))'
+        erc = export_erc()
+        entry = erc['sheets'][0]['violations'][0]
+        def run(current):
+            result = {'summary':'An open question','details':'Keep the original findings.'}
+            pins={}
+            worker._compare_saved_wiring(result,self.job,{sheet.name:before},sheet,root,live,erc,
+                                         worker.CLI,current,pins,(('J3','1'),('J2','1')))
+            return result,pins
+        def compare(work,files,contents,after,current,*,read_source_netlist,**kwargs):
+            self.assertIsNone(after)
+            self.assertTrue(kwargs['allow_source_erc'])
+            self.assertEqual(contents,before)
+            rules=json.dumps(export_erc()).encode()
+            return {'source':dict(observation=read_source_netlist(sheet,saved,lambda:rules),
+                                  sha256={'netlist':worker.digest(saved),'erc':worker.digest(rules)})}
+        with patch.object(worker,'_native',side_effect=compare) as native:
+            self.assertFalse(run(lambda:None)[1])
+            entry.update(type='pin_not_connected',severity='error',excluded=True)
+            self.assertFalse(run(lambda:None)[1])
+            native.assert_not_called()
+            entry['excluded']=False
+            self.assertFalse(worker._lost_wiring(root,root,erc))
+            result,pins=run(lambda:None)
+            self.assertEqual(len(pins),2)
+            self.assertEqual(result['saved_wiring']['netlist'],worker.digest(saved))
+            self.assertIn('Keep the original findings.',result['details'])
+            self.assertIn('Example inherited finding',result['details'])
+            self.assertIn('Open · 1 error',result['summary'])
+            self.assertIn('Saved · 0 errors',result['summary'])
+            self.assertTrue(result['summary'].startswith('An open question\n'))
+            def stale():
+                raise ValueError('cancelled or changed')
+            with self.assertRaisesRegex(ValueError,'cancelled or changed'):
+                run(stale)
+
     def test_comparison_does_not_override_an_erc_hold_or_document_change(self):
         from autorouter.native_action import SelectionRefusal
         from experiments.passive_tolerance import comparison_request

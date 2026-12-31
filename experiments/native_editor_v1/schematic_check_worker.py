@@ -2169,6 +2169,154 @@ def _check_probe_board(work, files, sheet, captured, netlist, cli, current, pins
     return board, parts, placed, pin, [item['key'] for item in report['ignored_checks']]
 
 
+def _lost_wiring(saved, opened, erc):
+    """Only spend a second native read on a real connection finding and missing geometry."""
+    if not any(not v.get('excluded') and v['type'] in (
+            'pin_not_connected','unconnected_wire_endpoint','wire_dangling')
+            for page in erc['sheets'] for v in page['violations']):
+        return False
+    def keys(tree):
+        return {(kind, field.schematic_classes._single(row,'uuid'))
+                for kind in ('junction','wire') for row in sexpr.children(tree,kind)}
+    return bool(keys(saved) - keys(opened))
+
+
+def _wire_groups(sheet, tree, netlist):
+    """Compare exported pin groups, without inferring equivalence from names or coordinates."""
+    from . import signal_links as links
+    classes = field.schematic_classes
+    root = classes._uuid(classes._single(tree,'uuid'))
+    if sexpr.children(tree,'sheet') or sexpr.children(tree,'variant'):
+        raise ValueError('Check the complete drawing and its variant in KiCad.')
+    report,_ = links._export_sheets(sheet, netlist, [dict(file=sheet.name, ids=[], names=[])])
+    stamps = {}
+    for symbol in sexpr.children(tree,'symbol'):
+        key = classes._uuid(classes._single(symbol,'uuid'))
+        if key in stamps or not key.strip('0-'):
+            raise ValueError('Conflicting symbol identity.')
+        stamps[key] = (classes._properties(symbol)['Reference'], classes._single(symbol,'lib_id'),
+                       classes._single(symbol,'unit'))
+    parts, used = {}, set()
+    for row in sexpr.children(sexpr.one(report,'components'),'comp'):
+        ref = links.hierarchy._ref(links.single(row,'ref'))
+        ids = sorted(links.hierarchy._atoms(row,'tstamps'))
+        lib = sexpr.one(row,'libsource')
+        package = links.single(lib,'lib')+':'+links.single(lib,'part')
+        link = sexpr.one(row,'sheetpath')
+        if (not ids or len(set(ids))!=len(ids) or used.intersection(ids) or ref in parts
+                or links.single(link,'names')!='/' or links.single(link,'tstamps')!='/'
+                or any(stamps[i][:2]!=(ref,package) for i in ids)):
+            raise ValueError('Check the references and their sheet identities.')
+        used.update(ids)
+        parts[ref] = tuple((i,*stamps[i]) for i in ids)
+    groups, roles, names = {}, {}, set()
+    for net in sexpr.children(sexpr.one(report,'nets'),'net'):
+        name = links.single(net,'name')
+        if not name or name in names:
+            raise ValueError('Ambiguous exported group.')
+        names.add(name)
+        group = set()
+        for node in sexpr.children(net,'node'):
+            ref = links.single(node,'ref')
+            key = (ref,links.hierarchy._pin(links.single(node,'pin')))
+            if ref not in parts or key in roles:
+                raise ValueError('Ambiguous terminal.')
+            roles[key] = links.single(node,'pintype')
+            group.add(key)
+        if not group:
+            raise ValueError('Empty exported group.')
+        groups.update(dict.fromkeys(group, frozenset(group)))
+    if (not groups or len(groups)>4096 or len(set(r.casefold() for r in parts))!=len(parts)
+            or len({(r,n.casefold()) for r,n in groups})!=len(groups)):
+        raise ValueError('Check the exported terminal identities.')
+    return (root,parts,roles),groups
+
+
+def _wire_difference(saved, opened, question):
+    """A changed label is not a changed connection. Never substitute one state for the other."""
+    identity, before = saved
+    current, after = opened
+    if identity!=current:
+        raise ValueError('The package or pin inventories differ.')
+    # Compare each group once, even on a large power rail.
+    changed = set()
+    for group in set(before.values()):
+        if after[next(iter(group))]!=group:
+            changed.update(group)
+    if not changed:
+        return 'Same exported pin groups. Review the open drawing’s ERC findings.', [], None
+    isolated = {k for k in changed if len(after[k])==1}
+    label = lambda k: '.'.join(k)
+    targets = list(dict.fromkeys(k for k in question if k in changed))
+    if not targets:
+        targets = [min(isolated or changed)]
+    def peers(nodes, other, key):
+        ends = sorted(nodes[key] - other[key])
+        return ', '.join(map(label, ends[:6])) + (f' and {len(ends)-6} more' if len(ends)>6 else '')
+    target = targets[0]
+    if target in isolated:
+        lead = (f'{label(target)} shares its net with {_count(len(before[target])-1,"other pin")} '
+                'in the saved export and none in the open export.')
+    else:
+        lead = f'{label(target)} shares its net with different pins in the two exports.'
+    details = []
+    for k in targets:
+        removed, added = peers(before,after,k), peers(after,before,k)
+        details.append('\n'.join([label(k), *(['Only on the saved net · '+removed] if removed else []),
+                                  *(['Only on the open net · '+added] if added else [])]))
+    if isolated:
+        details.append('No longer share a net with any other exported pin · '+', '.join(map(label,sorted(isolated)[:24]))
+                       + (f' and {len(isolated)-24} more' if len(isolated)>24 else ''))
+    details.append(f'{len(changed)} of {len(before)} exported pins have different neighbors. '
+                   'Comparison uses component IDs and pin numbers. It does not establish the cause or PCB continuity.')
+    return lead,details,target
+
+
+def _compare_saved_wiring(result, job, files, sheet, tree, netlist, erc, cli, current, pins, question):
+    classes = field.schematic_classes
+    saved = classes._tree(files[sheet.name], 'saved schematic', 'kicad_sch')
+    if not _lost_wiring(saved, tree, erc):
+        return
+    if (sexpr.children(saved,'sheet') or classes._single(saved,'uuid')!=classes._single(tree,'uuid')):
+        raise ValueError('Check that the open drawing and the saved root sheet are the same project.')
+    work = job/'saved-wiring'
+    def baseline(path, raw, read_erc):
+        rules = field.read_erc(path,read_erc(),'/'+classes._uuid(classes._single(saved,'uuid')))
+        _complete_erc(rules)
+        try:
+            lead,rows,target = _wire_difference(_wire_groups(path,saved,raw), _wire_groups(sheet,tree,netlist), question)
+        except (ValueError, LookupError, TypeError, AttributeError, RecursionError):
+            lead,rows,target = 'Could not compare exported pin groups. Check part and pin identities.', [],None
+        return lead,rows,target,rules
+    checked = _native(work,files,files[sheet.name],None,current,cli=cli,installed_profile=True,
+                      sheet_name=sheet.name,read_source_netlist=baseline,allow_source_erc=True)['source']
+    for kind, name in (('netlist','source-netlist.net'),('erc','source-erc.json')):
+        pins[work/name] = (OUTPUT_LIMIT, checked['sha256'][kind])
+    current()
+    lead,rows,target,rules = checked['observation']
+    original,record = describe_erc(rules,pane=True)
+    live,_ = describe_erc(erc,pane=True)
+    def counts(data):
+        return ' · '.join(_count(data[k],k) for k in ('error','warning','exclusion'))
+    note = ('Review junctions before saving. Keep the original.' if rows
+            else 'Review the drawing in a copy before saving.')
+    # A warning on an unrelated pin must not displace a refusal on the requested one.
+    if question and (target not in question or 'locations' not in result):
+        lead = result['summary'].splitlines()[0]+'\n'+lead
+    if not question and target and 'locations' not in result:
+        from .schematic_indicator import reading_locations
+        locations = reading_locations(tree,sheet,[target])
+        if locations:
+            result['locations'] = locations
+    summary = '\n'.join([lead,note,'Open · '+counts(live),'Saved · '+counts(original),
+                         f'ERC checks disabled · {len(erc["ignored_checks"])} open, {len(rules["ignored_checks"])} saved'])
+    detail = '\n\n'.join([*rows,'Open drawing',result['summary'],result['details'],
+                          'Saved sheet · '+record['summary'],record['details']])
+    if len(detail.encode())>24000:
+        raise ValueError('Both wiring reports are too large to show. Keep the original and run ERC on each copy in KiCad.')
+    result.update(summary=summary,details=detail,saved_wiring=checked['sha256'])
+
+
 def inspect_sheet(job, files, document, captured, cli, current, pins, *, focus=None, pair=None, load=None, drivers=False, gain=None, connector=None):
     from . import schematic_indicator as indicator
     tools = signed_tools(cli)
@@ -2186,10 +2334,15 @@ def inspect_sheet(job, files, document, captured, cli, current, pins, *, focus=N
                     job/'sense-pcb',files,sheet,captured,netlist,cli,current,pins)
             proofs.append((pin,disabled))
             return (*passive_layout.dc_probe(board,parts,placed,edges,ports,voltage,gain[2]),gain[2])
-        result = sheet_diagnosis(sheet, captured, netlist, read_erc(), files.get(document.with_suffix('.kicad_pcb').name),
+        raw_erc = read_erc()
+        result = sheet_diagnosis(sheet, captured, netlist, raw_erc, files.get(document.with_suffix('.kicad_pcb').name),
                                  focus=focus, pair=pair, load=load, drivers=drivers, locate=True,
                                  gain=gain[1] if routed else gain, connector=connector,
                                  current=current, copper=bind if routed else None)
+        if (pair and not load or not any((focus,pair,load,drivers,gain,connector))) and files.get(sheet.name)!=captured:
+            erc = field.read_erc(sheet,raw_erc,'/'+field.schematic_classes._single(tree,'uuid'))
+            if 'trial_marking' not in result and 'pin_choices' not in result:
+                _compare_saved_wiring(result,job,files,sheet,tree,netlist,erc,cli,current,pins,pair or ())
         if routed and not proofs:
             from autorouter import native_action
             raise native_action.SelectionRefusal(result['summary'])
