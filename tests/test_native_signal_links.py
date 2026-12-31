@@ -1093,7 +1093,50 @@ class SignalLinks(unittest.TestCase):
         self.assertIn('U1, U2, U3, U4', str(facts))
         self.assertIn('Check sourcing for U1', str(facts))
         self.assertIn('2 board-only drawings', str(facts))
-        self.assertIn('Project pin list unavailable', str(facts))
+        self.assertIn('2 board-only graphics', str(facts))
+        self.assertIn('match on 3 of 3 exported pins', str(facts))
+        self.assertIn('Copper continuity and circuit behavior unchecked', str(facts))
+        # Keep the raw census strict when the linked assembly proof is absent.
+        self.assertIn('Project pin list unavailable', links.project_pins(
+            self.index, sx.parse(board), sx.parse(board))[0])
+        stale = review(source=sheet+' ', stale=True)
+        self.assertIn('Full BOM field count unavailable', str(stale[1]))
+        self.assertNotIn('match on', str(stale))
+        functions = {(f'U{n}', '1'):('', 'passive') for n in range(1, 4)}
+        def opening(text, original, source=sheet):
+            return links._first_review(dict(self.index, project_issues={}), sx.parse(text), sx.parse(original),
+                                       ('Supply check', []), {'power'}, functions,
+                                       sheets=({name:sx.parse(source)}, {}))
+        title, rows = opening(board, board)
+        self.assertIn('Start with the supply pins', title)
+        self.assertIn('match on 3 of 3 exported pins', str(rows))
+        moved = board.replace('(net "BUS")', '(net "OTHER")', 1)
+        title, rows = opening(moved, moved)
+        self.assertIn('Start with the pin assignments', title)
+        self.assertIn('Schematic BUS splits', str(rows))
+        self.assertNotIn('match on', str(opening(moved, board)))
+        self.index['export_no_connect'] = {'U1':['1'], 'U2':['1']}
+        separated = board.replace('(net "BUS")', '(net "AUX")', 1)
+        _, rows = review(separated)
+        self.assertIn('marked no-connect', str(rows))
+        self.assertNotIn('splits on the PCB', str(rows))
+        self.index['export_no_connect'].pop('U2')
+        self.assertIn('Schematic BUS splits', str(review(separated)))
+        del self.index['export_no_connect']
+        mismatch = board.replace('"Value" "Demo"', '"Value" "2k"', 1)
+        self.assertNotIn('match on', str(opening(mismatch, mismatch)))
+        for altered in (board.replace('"mark"', '"edited"', 1), board.replace('B.SilkS', 'F.SilkS', 1),
+                        board.replace(uid(70),uid(78)), board.replace('(fp_poly', '(fp_poly (pts (xy 1 2))', 1)):
+            self.assertNotIn('match on', str(review(altered, original=board)))
+            self.assertNotIn('match on', str(opening(altered, board)))
+        for altered, finding in ((board.replace('(pad "1"', '(pad "8"', 1), 'missing pad number'),
+                                 (board.replace('(net "BUS")', '(net "OTHER")', 1), 'Schematic BUS splits on the PCB'),
+                                 (board.replace('(net "OTHER")','(net "AUX")'), 'Different or empty labels · U3.1'),
+                                 (board.replace(uid(201), uid(202)), 'assignments unavailable')):
+            rows = str(review(altered, subject='U1')[1])
+            self.assertIn(finding, rows)
+            self.assertNotIn('match on 3 of 3', rows)
+            self.assertNotIn('match on 3 of 3', str(review(altered, original=board)))
         with self.assertRaises(ValueError):
             fabrication_readback._part_data(sx.parse(board), sx.parse(sheet))
         self.assertEqual(len(sx.children(sx.parse(board),'footprint')), 5)
@@ -1108,15 +1151,19 @@ class SignalLinks(unittest.TestCase):
                        board.replace('"/'+uid(1)+'"', '"/'+uid(2)+'"')):
             with self.subTest(unsafe=unsafe):
                 self.assertNotIn('4 of 4', review(unsafe)[0])
+                self.assertNotIn('match on', str(review(unsafe)))
         for altered in (sheet.replace(uid(90),root), sheet.replace('project "A"', 'project "C"'),
                         sheet.replace('unit 1', 'unit 2', 1), sheet.replace('PROD_ID','MPN'),
                         sheet.replace('(dnp no)', '(dnp yes)',1), sheet.replace('PROD_ID','DNP'),
                         sheet.replace(uid(4),'00000000-0000-0000-0000-000000000000'), sheet.replace(uid(4),root),
                         sheet[:-1]+f'(wire (uuid "{uid(4)}")))',
                         sheet.replace('(on_board no)', '(on_board no)(variants(variant "Alt"))'),
+                        sheet[:-1]+'(rule_area))', sheet[:-1]+'(variants))',
+                        sheet.replace('(on_board yes)', '(on_board yes)(variant "alt")', 1),
                         sheet[:-1]+'(variant "new"))'):
             with self.subTest(altered=altered):
                 self.assertNotIn('4 of 4', review(source=altered)[0])
+                self.assertNotIn('match on', str(opening(board, board, altered)))
         self.assertNotIn('4 of 4', review(source=sheet+' ', stale=True)[0])
         self.assertIn('4 of 4', review(source=sheet.replace(uid(4),uid(0)))[0])
         self.assertIn('unavailable',review(source=sheet.replace('PROD_ID','DNP'))[0])
@@ -1130,7 +1177,7 @@ class SignalLinks(unittest.TestCase):
         self.assertIn('U1 · Missing manufacturer', headline)
         self.assertIn('Part number · PCB only', rows)
         self.assertIn('Check BOM sourcing', str(rows))
-        self.assertIn('Project pin list unavailable', str(rows))
+        self.assertIn('match on 3 of 3 exported pins', str(rows))
         self.assertNotIn('U2, U3, U4', str(rows))
         self.assertNotIn('vendor-1', str(rows))
         self.assertIn('Schematic only ·', str(review(subject='U4')[1]))
@@ -1309,6 +1356,16 @@ class SignalLinks(unittest.TestCase):
         self.assertIn('R8.2 shares a net with U3.1',good)
         self.assertIn('0.46809×',good)
         self.assertIn('Same nominal resistance',review(board.replace('4.7k','2200R')))
+        # Deliberately pass an incomplete field inventory. Neither it nor the
+        # saved copy can vouch for the live resistor's terminal membership.
+        closure = ({name:sx.parse(symbols)},[dict(file=name,ids=(),names=())],{name:{'/'+root}},root,'A')
+        index = links._index(Path(name),report.encode(),closure,snapshot=True)
+        full = sx.parse(board[:-1] + footprint(4, 'A') + ')')
+        projected = sx.parse(board)
+        guarded = str(links.assembly_review(index, full, full, assembly_views=(projected, projected)))
+        self.assertIn('2K2 · PCB 4.7k',guarded)
+        self.assertNotIn('shares a net',guarded)
+        self.assertNotIn('0.46809',guarded)
         for held in (review(board.replace('4.7k','4701')),review(board.replace('4.7k','4m7')),
                      review(board.replace('(pad "2"','(attr dnp)(pad "2"')),
                      review(sheet=symbols.replace('pin passive','pin output',1)),

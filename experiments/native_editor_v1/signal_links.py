@@ -224,7 +224,7 @@ def _resistor_impact(index, tree, baseline, ref, source, board):
         return ''  # Keep the original mismatch and order hold visible.
 
 
-def assembly_review(index, tree, baseline, *, missing_paths=None):
+def assembly_review(index, tree, baseline, *, missing_paths=None, assembly_views=None):
     """Assembly discrepancies for the saved default variant only. Never a release or parity check."""
     from . import pcb_route_worker as route
     exported = index.get('assembly')
@@ -266,8 +266,11 @@ def assembly_review(index, tree, baseline, *, missing_paths=None):
                 anonymous[uid] = _assembly_fields(fp)
         return result, anonymous
     try:
-        actual, anonymous = inventory(tree)
-        if (actual, anonymous) != inventory(baseline):
+        # Only the field inventory can use a view with excluded artwork.
+        # Resistor connectivity below must still inspect both complete boards.
+        parts, prior = assembly_views or (tree, baseline)
+        actual, anonymous = inventory(parts)
+        if (actual, anonymous) != inventory(prior):
             return 'Assembly data changed. Reopen the saved snapshot before comparing parts.', []
     except (ValueError, TypeError, KeyError, IndexError, AttributeError):
         return 'Check the assembly variant and footprint fields in KiCad.', []
@@ -672,11 +675,21 @@ def _first_review(index, tree, baseline, power, attention, functions, *, navigat
     # distinct pad labels. Keep the difference, never recommend joining them.
     marked = {net for net, terminals in index['nets'].items() if terminals and
               all(functions[r,n][1].endswith('+no_connect') for r,n in terminals)}
+    views, drawings = None, None
+    if (sheets and tree and baseline and len(sheets[0]) == 1 and index.get('sheets') == 1
+            and any(sx.children(fp, 'fp_poly') for fp in sx.children(tree, 'footprint'))):
+        # The opening review already parsed the pinned root used to build
+        # this index. Reuse it instead of issuing another native export.
+        try:
+            (name, root), = sheets[0].items()
+            views, drawings, _, _ = _assembly_pair(index, tree, baseline, _ordering_root(index, name, root))
+        except (ValueError, LookupError, TypeError, AttributeError, RecursionError):
+            pass  # Keep the unmodified full-board diagnostics.
     face, exchanges = [], []
     pins, pin_rows = project_pins(index, tree, baseline, attention=attention, marked=marked,
-                                  face_review=face, exchanges=exchanges, functions=functions)
+                                  face_review=face, exchanges=exchanges, functions=functions, drawings=drawings)
     missing = []
-    order, parts = assembly_review(index, tree, baseline, missing_paths=missing)
+    order, parts = assembly_review(index, tree, baseline, missing_paths=missing, assembly_views=views)
     # An absent path changes the next investigation. Reuse this capture and
     # its parsed sheets, without guessing identity or choosing one land.
     lead = None
@@ -1260,6 +1273,33 @@ def sheet_review(sources, root_name, tree, baseline, *, index=None):
     return headline, details
 
 
+def _excluded_drawing(tree, fp, ref, ids):
+    """Require a complete padless polygon drawing, including any local group."""
+    if _order_fields(fp, exported=False) != {}:
+        raise ValueError(UNAVAILABLE)
+    for key in ('tags', 'descr'):
+        if sx.children(fp, key):
+            single(fp, key)
+    group = sx.one(fp, 'group')
+    if group:
+        polygons = {single(row, 'uuid') for row in sx.children(fp, 'fp_poly')}
+        gid = hierarchy.flat._uuid(single(group, 'uuid')).casefold()
+        members = hierarchy._atoms(group, 'members')
+        if (len(group) != 4 or group[1] != '""' or ids[gid] != 1 or not uuid.UUID(gid).int
+                or len(members) != len(polygons) or set(members) != polygons):
+            raise ValueError(UNAVAILABLE)
+    mark = [v for v in fp if not (isinstance(v, list) and v[0] in ('tags', 'descr', 'group'))]
+    key = _board_graphic(tree, mark, ref, ids)
+    # KiCad may add the board's format header at the start of each captured
+    # footprint. Preserve every other token, including polygon geometry.
+    body = fp[2:]
+    if sx.children(fp, 'version'):
+        if body[:3] != [sx.one(tree, k) for k in ('version', 'generator', 'generator_version')]:
+            raise ValueError(UNAVAILABLE)
+        body = body[3:]
+    return key, fp[1], body
+
+
 def _ordering_board(tree, index, reserved):
     """Read-only BOM view. Excluded polygon lettering can have repeated labels.
 
@@ -1288,22 +1328,9 @@ def _ordering_board(tree, index, reserved):
             linked[ref] = uid, actual
             view.append(fp)
             continue
-        if ref.casefold() in reserved or _order_fields(fp, exported=False) != {}:
+        if ref.casefold() in reserved:
             raise ValueError(UNAVAILABLE)
-        for key in ('tags', 'descr'):
-            if sx.children(fp, key):
-                single(fp, key)
-        polygons = {single(row, 'uuid') for row in sx.children(fp, 'fp_poly')}
-        group = sx.one(fp, 'group')
-        if group:
-            gid = hierarchy.flat._uuid(single(group, 'uuid')).casefold()
-            members = hierarchy._atoms(group, 'members')
-            if (len(group) != 4 or group[1] != '""' or ids[gid] != 1 or not uuid.UUID(gid).int
-                    or len(members) != len(polygons) or set(members) != polygons):
-                raise ValueError(UNAVAILABLE)
-        mark = [v for v in fp if not (isinstance(v, list) and v[0] in ('tags', 'descr', 'group'))]
-        key = _board_graphic(tree, mark, ref, ids)
-        drawings[uid] = key, sx.unquote(fp[1]), polygons, group
+        drawings[uid] = _excluded_drawing(tree, fp, ref, ids)
     if set(linked) != set(index['assembly']):
         raise ValueError(UNAVAILABLE)
     return view, (linked, drawings)
@@ -1311,10 +1338,15 @@ def _ordering_board(tree, index, reserved):
 
 def _ordering_sheet(index, name, raw):
     """Bind the active flat sheet to the frozen netlist, including sheet-only BOM entries."""
-    if (not raw or check.digest(raw) != index['files'][name] or index['sheets'] != 1
+    if not raw or check.digest(raw) != index['files'][name]:
+        raise ValueError(UNAVAILABLE)
+    return _ordering_root(index, name, sx.parse(raw.decode()))
+
+
+def _ordering_root(index, name, tree):
+    if (index['sheets'] != 1
             or index['unresolved'] or set(index['components']) != set(index['assembly'])):
         raise ValueError(UNAVAILABLE)
-    tree = sx.parse(raw.decode())
     if not _verified_root_paths(tree, name, index['components']):
         raise ValueError(UNAVAILABLE)
     ids = _identities(tree)
@@ -1360,14 +1392,21 @@ def _ordering_sheet(index, name, raw):
     return view, seen
 
 
-def _snapshot_ordering(index, tree, baseline, saved_sheet, subject=None):
-    from . import fabrication, fabrication_readback
-    sheet, reserved = _ordering_sheet(index, *saved_sheet)
+def _assembly_pair(index, tree, baseline, root):
+    from . import fabrication_readback
+    sheet, reserved = root
     actual, current = _ordering_board(tree, index, reserved)
     saved, original = _ordering_board(baseline, index, reserved)
     if current != original:
         raise ValueError(UNAVAILABLE)
+    # Apply the same root, variant and part checks to both entry points.
     expected, notes = fabrication_readback._part_data(actual, sheet)
+    return (actual, saved), current[1] or None, expected, notes
+
+
+def _snapshot_ordering(index, tree, baseline, saved_sheet, subject=None):
+    from . import fabrication
+    views, drawings, expected, notes = _assembly_pair(index, tree, baseline, _ordering_sheet(index, *saved_sheet))
     refs = sorted(expected)
     if not refs or any(not re.fullmatch(r'[A-Za-z]{1,12}[0-9]{1,8}', r) for r in refs):
         raise ValueError(UNAVAILABLE)
@@ -1382,7 +1421,7 @@ def _snapshot_ordering(index, tree, baseline, saved_sheet, subject=None):
             lines.insert(1, location + ' · recognized fields only. Check custom columns in KiCad.')
         # Keep the project-wide assembly and pin warnings below, but avoid
         # burying a single part in the missing field list for every other part.
-        return actual, saved, lines[0], [*lines[1:], headline, 'For the full list, ask “Check BOM sourcing”.']
+        return views, drawings, lines[0], [*lines[1:], headline, 'For the full list, ask “Check BOM sourcing”.']
     gaps = defaultdict(list)
     for ref in refs:
         issue = fabrication._order_gap(fields.get(ref, {}))
@@ -1395,8 +1434,8 @@ def _snapshot_ordering(index, tree, baseline, saved_sheet, subject=None):
                     + '. Check the schematic parts list separately.')
     if offboard:
         rows.append('Schematic only · check whether to order' + fabrication._example_refs(offboard) + '.')
-    if current[1]:
-        rows.append(f'{len(current[1])} board-only drawings excluded from BOM and positions.')
+    if drawings:
+        rows.append(f'{len(drawings)} board-only drawings excluded from BOM and positions.')
     from autorouter.native_action import ordering_fields_question
     for ref in [*next(iter(gaps.values()), []), *refs]:
         prompt = f'Check sourcing for {ref}'
@@ -1409,28 +1448,27 @@ def _snapshot_ordering(index, tree, baseline, saved_sheet, subject=None):
         if len(names) > 40:
             rows.append(f'{len(names)-40} more. Check the complete list in KiCad.')
     rows.append('Recognized fields only. Check other column names in KiCad. Vendor IDs alone do not confirm a manufacturer number.')
-    return actual, saved, headline, rows
+    return views, drawings, headline, rows
 
 
 def order_review(index, tree, baseline, *, saved_sheet=None, subject=None):
     """Read the saved project's ordering risks without approving a part or an order."""
     if not index or not index.get('assembly'):
         return UNAVAILABLE, ['Reopen a saved project with the matching schematic.']
-    parts, prior = tree, baseline
-    scope, coverage = '', []
+    scope, coverage, views, drawings = '', [], None, None
     if saved_sheet and index.get('sheets') == 1:
         try:
-            parts, prior, scope, coverage = _snapshot_ordering(index, tree, baseline, saved_sheet, subject)
+            views, drawings, scope, coverage = _snapshot_ordering(index, tree, baseline, saved_sheet, subject)
         except (ValueError, LookupError, TypeError, AttributeError, RecursionError):
             coverage = ['Full BOM field count unavailable. Check the active project, part links and assembly options in KiCad.']
     if subject and not scope:
         coverage = ['Ordering fields unavailable for this request. Verify a single saved root sheet and its PCB links.']
-    headline, rows = assembly_review(index, parts, prior)
+    headline, rows = assembly_review(index, tree, baseline, assembly_views=views)
     if headline and not rows:
         if coverage and not scope:
             headline = 'BOM count unavailable. ' + headline
         return headline, [*coverage, 'Reopen the saved project and check the build variant in KiCad.']
-    pin_issue, pins = project_pins(index, tree, baseline)
+    pin_issue, pins = project_pins(index, tree, baseline, drawings=drawings)
     unknown = sorted(index['unresolved'])
     if unknown:
         more = f' and {len(unknown)-6} more' if len(unknown) > 6 else ''
@@ -1442,9 +1480,11 @@ def order_review(index, tree, baseline, *, saved_sheet=None, subject=None):
     if not headline:
         headline = ('Check the assembly differences and incomplete comparisons in Details.' if rows
                     else 'No difference found in the matched default assembly fields.')
-    if pin_issue:
+    if pin_issue and pin_issue not in pins:
         rows.append(pin_issue)
     if unknown or pin_issue or pins:
+        if not headline.endswith(('.', '?', '!')):
+            headline += '.'
         headline += ' Choose Show findings to review project links.'
     return headline, [
         'Project-wide · saved snapshot. Reopen after changes. Unsaved source edits are outside this check.',
@@ -5259,7 +5299,8 @@ def saved_export_pads(raw, root, index, *, boards=None, stacked_opens=()):
     return summary, notes, matched
 
 
-def _pad_inventory(tree, *, numbered_only=False, export_marks=False, unnumbered=None, review_holes=None):
+def _pad_inventory(tree, *, numbered_only=False, export_marks=False, unnumbered=None, review_holes=None,
+                   drawings=None):
     """Keep conflicting identities localizable, including collisions with non-pad items."""
     from . import pcb_route_worker as route
     if not tree or tree[0] != 'kicad_pcb':
@@ -5278,10 +5319,20 @@ def _pad_inventory(tree, *, numbered_only=False, export_marks=False, unnumbered=
         return uid
 
     graphic_labels = _graphic_labels(tree)
+    checked_drawings = set()
     for fp in sx.children(tree, 'footprint'):
         reference = route._footprint_reference(fp)
         owner = identify(fp)
         lands = sx.children(fp, 'pad')
+        if drawings and owner in drawings:
+            # Always traverse the original PCB. Recheck the whole drawing,
+            # including collisions with the UUIDs of pads and copper.
+            graphic = _excluded_drawing(tree, fp, reference, identities)
+            if graphic != drawings[owner]:
+                raise ValueError(UNAVAILABLE)
+            checked_drawings.add(owner)
+            padless.add(graphic[0])
+            continue
         if (numbered_only and not lands and not sx.children(fp,'path')
                 and 'board_only' in sx.one(fp,'attr',[])):
             # Logo-only footprints have no terminal in this comparison.
@@ -5337,6 +5388,8 @@ def _pad_inventory(tree, *, numbered_only=False, export_marks=False, unnumbered=
             if identities[uid] != 1 or not uuid.UUID(uid).int or identities[owner] != 1:
                 ambiguous.add((reference, number))
             pins[reference, number].append((owner, uid, label))
+    if drawings and checked_drawings != drawings.keys():
+        raise ValueError(UNAVAILABLE)
     # Keep the literal pad number inventory available even when no
     # statement about individual assigned lands is supportable.
     assignments = {pin:sorted(items) for pin, items in pins.items()}
@@ -5496,9 +5549,9 @@ def connector_endpoints(index, tree, ends, branches, pins):
     return note, findings, focus
 
 
-def _checked_inventory(tree, baseline):
-    values = _pad_inventory(tree)
-    if values != _pad_inventory(baseline):
+def _checked_inventory(tree, baseline, *, drawings=None):
+    values = _pad_inventory(tree, drawings=drawings)
+    if values != _pad_inventory(baseline, drawings=drawings):
         return None, None, None, True, None
     return values
 
@@ -5541,8 +5594,8 @@ def _unnumbered_finding(tree):
     return None
 
 
-def project_pins(index, tree, baseline, *, focus=None, attention=None, marked=(), face_review=None,
-                 exchanges=None, functions=None):
+def project_pins(index, tree, baseline, *, focus=None, attention=None, marked=None, face_review=None,
+                 exchanges=None, functions=None, drawings=None):
     """A missing number may have no PCB object to select. Include the project view on any net.
 
     Inspect the export for PCB synchronization, not every symbol in XML (which can
@@ -5551,11 +5604,11 @@ def project_pins(index, tree, baseline, *, focus=None, attention=None, marked=()
     try:
         omitted = {}
         if attention is None:
-            actual, padless, assigned, ambiguous, holes = _checked_inventory(tree, baseline)
+            actual, padless, assigned, ambiguous, holes = _checked_inventory(tree, baseline, drawings=drawings)
         else:
             original = {}
-            inventory = _pad_inventory(tree, review_holes=omitted)
-            if inventory != _pad_inventory(baseline, review_holes=original) or omitted != original:
+            inventory = _pad_inventory(tree, review_holes=omitted, drawings=drawings)
+            if inventory != _pad_inventory(baseline, review_holes=original, drawings=drawings) or omitted != original:
                 return 'Pad assignments or footprints changed. Reopen a saved snapshot to compare pins.', []
             actual, padless, assigned, ambiguous, holes = inventory
         if actual is None:
@@ -5580,6 +5633,12 @@ def project_pins(index, tree, baseline, *, focus=None, attention=None, marked=()
     absent = sorted(declared - actual.keys())
     details, counts = [], []
     expected, live = _assignments(index, assigned)
+    if marked is None:
+        # Some KiCad exports group unrelated, explicitly open terminals.
+        # Only the flag on every node qualifies, never a net-name heuristic.
+        flags = index.get('export_no_connect', {})
+        marked = {name for name, terms in index['nets'].items()
+                  if terms and all(pin in flags.get(ref, ()) for ref, pin in terms)}
     marked_rows, joined = [], []
     differences = [] if ambiguous else _partitions(expected, live, marked=marked, marked_rows=marked_rows,
                                                     joined=joined)
@@ -5627,7 +5686,21 @@ def project_pins(index, tree, baseline, *, focus=None, attention=None, marked=()
             counts.append(f'{len(refs)} {label}' if len(refs) != 1 else '1 ' + label.replace('references', 'reference'))
             details.append(label[0].upper() + label[1:] + ' · ' + ', '.join(refs[:8])
                            + (f' (+{len(refs)-8} more)' if len(refs) > 8 else ''))
-    if attention is not None and not ambiguous:
+    if drawings is not None and not ambiguous:
+        # Count distinct exported contacts, not footprints, pad faces or
+        # physical connections. A renamed net can keep the same partition.
+        if not expected or len(expected) != sum(map(len, index['nets'].values())):
+            details.append('No unique exported contact count. Check the schematic netlist.')
+        else:
+            different = sorted(k for k in expected.keys() & live.keys() if live[k] != {expected[k]})
+            located = len(expected.keys() & live.keys())
+            details.append(f'PCB net labels match on {located-len(different)} of {len(expected)} exported pins. '
+                           'Copper continuity and circuit behavior unchecked.')
+            if different:
+                shown = ', '.join(f'{r}.{n}' for r,n in different[:5])
+                details.append(f'Different or empty labels · {shown}' + (' …' if len(different)>5 else '')
+                               + '. Compare names and connected groups in KiCad.')
+    if (attention is not None or drawings is not None) and not ambiguous:
         unmatched = sorted(live.keys()-expected.keys())
         if unmatched:
             shown = ', '.join(f'{ref}.{n}' for ref,n in unmatched[:5])
@@ -5658,7 +5731,7 @@ def project_pins(index, tree, baseline, *, focus=None, attention=None, marked=()
     unnamed = len(padless) - len(graphics) - len(marks)
     if marks:
         counts.append(f'{len(marks)} unlinked artwork item' + ('s' if len(marks) > 1 else ''))
-        details.append('REF** silkscreen artwork has no pads or symbol path. Check ownership separately.')
+        details.append('REF** artwork has no pads or symbol path. Check ownership and mask openings separately.')
     if unnamed:
         counts.append(f'{unnamed} unreferenced footprints without pads')
         details.append(f'{unnamed} unreferenced footprints have no terminals. Check their graphics and ownership in KiCad.')
