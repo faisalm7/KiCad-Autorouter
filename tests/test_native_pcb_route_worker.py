@@ -71,6 +71,48 @@ def usb_board():
     return raw
 
 
+class FeedbackLossTest(unittest.TestCase):
+    def test_ideal_boundaries_and_return_sign(self):
+        from fractions import Fraction as Q
+        def change(f,g,x=100,y=100):
+            return route._feedback_change(Q(1),2,3,f,g,x,y)
+        self.assertEqual(change(0,0),(0,0,-5))
+        self.assertEqual(change(2,0),(-1,2,-3))
+        self.assertEqual(change(0,1),(Q(1,2),-1,Q(-599,100)))
+        self.assertEqual(change(2,1,200,100),(0,0,Q(-497,100)))
+        with self.assertRaises(ValueError):
+            change(2,4)
+
+    def test_tee_orientation_and_unloaded_input_stub(self):
+        from fractions import Fraction as Q
+        from experiments.native_editor_v1.component_review import FeedbackTaps
+        taps=FeedbackTaps('U1.1','U1.2','U1.7','FB',('R3.5','R3.8',2000,Q(1,100)),
+                          ('R4.6','R4.9',1000,Q(1,100)))
+        def response(stub=1,extra=''):
+            text=tapped_board().replace('(start 0.1 0)','(start 0 0)')
+            for owner,i,x,y in [(21,7,2+stub,3),(23,8,2,2),(24,9,2,4)]:
+                k=f'(uuid "{uid(owner)}")'
+                pad=(f'(pad "{i}" smd rect (at {x} {y})(size 0.5 0.5)(layers "F.Cu")'
+                     f'(net "FB")(uuid "{uid(i)}"))')
+                text=text.replace(k,k+pad)
+            raw=(text[:-1]+line(13,(2,2),(2,4),'"FB"')+
+                 line(14,(2,3),(2+stub,3),'"FB"')+extra+')')
+            board=sexpr.parse(raw)
+            trees={}
+            load=route.ExtraLoad('U1.1','J2.3','J2.4','U1.2',200,300,2000,400)
+            route.named_length(board,'A',None,0,selected_id=uid(1),dc=load,loop_trees=trees)
+            return route.feedback_loss(board,load,trees,taps)
+        summary,facts=response()
+        self.assertIn('load change',summary)
+        self.assertIn('R3.5 shares 2 mΩ',str(facts))
+        self.assertIn('R4.6 shares 2 mΩ',str(facts))
+        self.assertEqual((summary,facts),response(9))
+        for extra in ('(zone (net "FB"))',f'(via (net "FB") (uuid "{uid(30)}"))',
+                      line(22,(2,3),(2,4),'"FB"')):
+            with self.assertRaises(ValueError):
+                response(extra=extra)
+
+
 class SeriesMeasurementTest(unittest.TestCase):
     @staticmethod
     def terminal(i, x, y):

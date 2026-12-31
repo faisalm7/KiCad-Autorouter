@@ -1496,7 +1496,7 @@ class ComponentReview(unittest.TestCase):
                                        ['input','power_in','power_out','power_in','input'])))
         passive = lambda nodes: {str(i+1):(n,'~','passive') for i,n in enumerate(nodes)}
         pins = dict(U9=control,L2=passive('ox'),R3=passive('fo'),R4=passive('gf'),C2=passive('of'),J=passive('ig'))
-        def read(*, order=None, target=None, **changes):
+        def read(*, order=None, target=None, taps=None, **changes):
             graph = dict(pins,**changes)
             nets = {}
             for r,contacts in graph.items():
@@ -1505,9 +1505,16 @@ class ComponentReview(unittest.TestCase):
             def roles(ref):
                 return {n:(fn,t) for n,(_,fn,t) in graph[ref].items()}
             assembly = {'U9':{'package':'Package_TO_SOT_SMD:SOT-23-5','order_fields':order or {}}}
-            return review.switch_divider('U9',parts,graph,nets,roles,assembly,target_v=target)
+            return review.switch_divider('U9',parts,graph,nets,roles,assembly,target_v=target,taps_out=taps)
 
-        answer = read()
+        taps = []
+        answer = read(taps=taps)
+        self.assertEqual(taps,[])  # Feed-forward capacitor adds a fourth physical endpoint.
+        read(taps=taps,C2={})
+        link, = taps
+        self.assertEqual((link.feed,link.ground,link.fb,link.net),('L2.1','U9.2','U9.5','f'))
+        self.assertEqual(link.upper[:3],('R3.2','R3.1',33000))
+        self.assertEqual(link.lower[:3],('R4.1','R4.2',33000))
         self.assertFalse(answer['joined'])
         self.assertIn('1.2000 V nominal if regulating',answer['note'])
         self.assertIn('1.1643–1.2364 V',str(answer['rows']))

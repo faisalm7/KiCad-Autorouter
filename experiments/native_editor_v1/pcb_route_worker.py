@@ -2667,7 +2667,139 @@ def _current_paths(net, pads, lines, source_id, source, refusal, *, allow_pair=F
     return paths
 
 
-def _loop_report(load, feed, back, locations):
+def _feedback_paths(tree, taps, side):
+    """Three physical FB pins. The branch to the input draws zero current."""
+    from .pcb_multi_route import _straight_track
+    codes = _net_codes(tree)
+    net = taps.net
+    hold = 'Check the feedback trace. Use three pads and a single outer-layer tree without vias or fill.'
+    if (_copper_zones(tree,codes)[net] or any(_net_assignment(o,codes)[0] == net
+            for kind in ('via','arc') for o in sexpr.children(tree,kind))):
+        raise REFUSE(hold)
+    pads = [(fp,p,(_footprint_reference(fp) or '')+'.'+sexpr.unquote(p[1]))
+            for fp in sexpr.children(tree,'footprint') for p in sexpr.children(fp,'pad')
+            if _net_assignment(p,codes)[0] == net]
+    tracks = [t for t in sexpr.children(tree,'segment') if _net_assignment(t,codes)[0] == net]
+    if (len(pads)!=3 or {k for _,_,k in pads}!={taps.fb,taps.upper[1],taps.lower[1]}
+            or not 1 <= len(tracks) <= 256 or any(p[3]=='custom' for _,p,_ in pads)):
+        raise REFUSE(hold)
+    identities = Counter(sexpr.unquote(v[1]).casefold() for v in _walk(tree)
+                         if len(v)==2 and v[0]=='uuid' and isinstance(v[1],str))
+    _check_tree_ids(pads,tracks,(),identities,hold)
+    for _,p,_ in pads:
+        uid = pcb._value(p,'uuid').lower()
+        if not validation.UUID.fullmatch(uid) or not uuid.UUID(uid).int or identities[uid]!=1:
+            raise REFUSE(hold)
+    start, = (pcb._value(p,'uuid') for _,p,k in pads if k==taps.fb)
+    lines = [_straight_track(t,[side]) for t in tracks]
+    if any(line[0]!=side for line in lines):
+        raise REFUSE(hold)
+    return _current_paths(net,pads,lines,start,taps.fb,hold)
+
+
+def _feedback_change(current, feed, back, common_feed, common_back, upper, lower):
+    """Ohms and amperes. Solve the two independent DC boundary conditions.
+
+    Incremental divider current = (dVs - I*(Cf+Cb))/(X+Y). The FB stub is
+    unloaded. Vfb is measured against the controller ground, not the load.
+    """
+    if not (0 <= common_feed <= feed and 0 <= common_back <= back
+            and upper > common_feed and lower > common_back and current > 0):
+        raise ValueError('Check the shared copper and the two divider resistances.')
+    common = common_feed + common_back
+    fixed = -current*common/(upper+lower)
+    feedback = current*common_back + lower*fixed
+    # For ideal feedback regulation, dVfb=0. A positive change in the
+    # bottom tap lowers divider current and can make the load sag worse.
+    regulated = -current*common_back/lower
+    source = current*common + (upper+lower)*regulated
+    output = source - current*(feed+back) - common*regulated
+    return feedback,source,output
+
+
+def feedback_loss(tree, load, trees, taps):
+    """Read the tap branches from the very same centre lines as the loop."""
+    from fractions import Fraction
+    from itertools import product
+    if (taps.feed,taps.ground)!=(load.feed,load.back) or not taps.upper[3] or not taps.lower[3]:
+        raise REFUSE('Check the source, controller ground and both marked resistor tolerances.')
+    feed,back = trees[load.feed],trees[load.negative]
+    side = feed[load.positive][0]
+    fb = _feedback_paths(tree,taps,side)
+
+    def legs(paths,label):
+        # _main_strokes records directed edges from the common root in
+        # reverse list order. Use edge identity rather than list position.
+        path = paths[label]
+        if path[0]!=side or path[3] or not path[-1] or len(set(path[-1]))!=len(path[-1]):
+            raise REFUSE('Review the layer and pad centres before comparing the feedback path.')
+        return set(path[-1])
+
+    def resistance(rows, floor_um=0):
+        # Centre lengths rounded down by less than one pm per segment.
+        return sum((Fraction(isqrt(((x-u)**2+(y-v)**2)*10**6)*load.sheet_uohm,
+                            max(width,floor_um*1000)*10**9)
+                    for _,(x,y),(u,v),width in rows), Fraction())
+
+    f,g = legs(feed,load.positive),legs(back,load.back)
+    top,bottom = legs(feed,taps.upper[0]),legs(back,taps.lower[0])
+    a,b = legs(fb,taps.upper[1]),legs(fb,taps.lower[1])
+    if (f|top) & (g|bottom) or (a|b) & (f|g|top|bottom):
+        raise REFUSE('Check the feed, return and sense nets for overlapping copper.')
+    # The return tree starts at the load. The ground-referenced common
+    # leg is precisely the complement of the load-side shared edges.
+    cf,cb = f & top, g - bottom
+    ru,tu = taps.upper[2:]
+    rl,tl = taps.lower[2:]
+
+    def model(wf=0,wg=0):
+        def measured(edges):
+            return (resistance(edges & f,wf)+resistance(edges & g,wg)
+                    + resistance(edges-f-g))
+        x = measured(top)+resistance(a-b)
+        y = measured(bottom ^ g)+resistance(b-a)
+        common = measured(cf), measured(cb)
+        args = (Fraction(load.current_ma,1000),measured(f),measured(g),*common)
+        point = _feedback_change(*args,x+ru,y+rl)
+        # At fixed geometry the output is affine in X for fixed Y and
+        # affine in 1/Y for fixed X, so extremes occur at corners.
+        outputs = [_feedback_change(*args,x+ru*(1+s*tu),y+rl*(1+t*tl))[2]
+                   for s,t in product((-1,1),repeat=2)]
+        return point,(min(outputs),max(outputs)),common
+
+    def mv(v):
+        return f'{float(v*1000):+.5g} mV' if v else '0 mV'
+    (sense,source,output),limits,(first,second) = model()
+    summary = (f'If {taps.fb} stays steady · {mv(output)} at the load\n'
+               f'{taps.lower[0]} shares {float(second*1000):.4g} mΩ of return. Ideal DC only.')
+    facts = [f'If the source stays fixed, {taps.fb} changes by ≈ {mv(sense)} relative to {taps.ground}.',
+             f'If feedback instead holds steady, {load.feed} shifts by ≈ {mv(source)}. '
+             f'{load.positive} to {load.negative} changes by ≈ {mv(output)}.',
+             f'Upper tap {taps.upper[0]} shares {float(first*1000):.5g} mΩ with the feed. '
+             f'Lower tap {taps.lower[0]} shares {float(second*1000):.5g} mΩ with the return.',
+             f'Upper {float(ru):g} Ω ±{float(tu*100):g}%, lower {float(rl):g} Ω ±{float(tl*100):g}%. '
+             f'Four resistor corners alone give about {mv(limits[0])} to {mv(limits[1])} at the load.',
+             'Saved schematic and open PCB. Ideal load step at DC. Includes divider current change and '
+             'sense leads. Other currents fixed, no feedback input current. No proof of regulation, '
+             'actual load voltage, thermal limits, transient response or stability.']
+    if load.compare_um:
+        w = load.compare_um
+        options = []
+        for (title,fixed,eligible), (u,v) in zip(trees['trials'],((w,0),(0,w),(w,w)),strict=True):
+            if eligible:
+                coupled = model(u,v)[0][2]
+                options.append(f'{title} · {fixed} / {mv(coupled)}')
+            else:
+                options.append(f'{title} · {fixed}')
+        summary = (f'{w/1000:g} mm where narrower · limit {load.limit_uv/1000:g} mV\n'
+                   'Track loss / load change with ideal feedback\n' + '\n'.join(options)
+                   + '\nFit unchecked. No board changes.')
+    else:
+        summary = trees['fixed'] + '\n' + summary
+    return summary, facts
+
+
+def _loop_report(load, feed, back, locations, readings=None):
     """Compare the sum of both changes with bounds before rounding for display."""
     from fractions import Fraction
     from math import ceil, floor
@@ -2721,6 +2853,9 @@ def _loop_report(load, feed, back, locations):
             f'Feed {load.feed} → {load.positive} · {mv(f)}\n'
             f'Return {load.negative} → {load.back} · {mv(g)}\n'
             f'{advice or dominant} Ideal tracks only. Other currents held fixed.')
+    if readings is not None:
+        readings.update(fixed=f'Extra {load.current_ma/1000:g} A · {load.sheet_uohm/1000:g} mΩ/sq\n'
+                              f'Tracks only · {mv((low,high))} loss{decision}', trials=[])
     rows = [f'{feed[0]} · {load.sheet_uohm/1000:g} mΩ/sq at operating temperature. '
             'Change in voltage across the load = −(feed drop + return rise) for fixed source voltage.',
             'For each path sum the drawn length divided by width, then multiply by sheet resistance and extra current.',
@@ -2764,9 +2899,12 @@ def _loop_report(load, feed, back, locations):
                     note = 'already this wide'
                 elif contacts(width,left,right):
                     note = 'feed and return would touch'
+                    changed = False
                 else:
                     note = f'≈ {mv(trial)} · {verdict(trial)}'
                     rows.append(f'{label} · {floor(trial[0])} to {ceil(trial[1])} pV before display rounding.')
+                if readings is not None:
+                    readings['trials'].append((label,mv(trial) if changed else note,changed))
             elif (not left and f[0] >= limit) or (not right and g[0] >= limit):
                 note = 'insufficient'
             elif combined(10_000,left,right)[1] > limit:
@@ -3006,7 +3144,7 @@ def _pair_sections(groups, readings, strokes, layers, tree, codes):
     return note, rows
 
 
-def named_length(tree, selected, peer, limit_nm, *, selected_id=None, dc=None, loop_paths=None):
+def named_length(tree, selected, peer, limit_nm, *, selected_id=None, dc=None, loop_paths=None, loop_trees=None):
     """Verify a direct chain for a strip estimate or compare two or more named paths."""
     if isinstance(peer, tuple):
         if not peer and dc is None:
@@ -3014,11 +3152,11 @@ def named_length(tree, selected, peer, limit_nm, *, selected_id=None, dc=None, l
         if len(peer) != 2 or peer[0] == peer[1] or dc is not None:
             raise REFUSE('Name two different parts to compare planar lengths.')
         return _path_review(tree, selected, None, limit_nm, selected_id, None, series=peer)
-    return _path_review(tree, selected, peer, limit_nm, selected_id, dc,loop_paths=loop_paths)
+    return _path_review(tree, selected, peer, limit_nm, selected_id, dc,loop_paths=loop_paths,loop_trees=loop_trees)
 
 
 def _path_review(tree, selected, peer, limit_nm, selected_id, dc, *, parallel=False, series=None, budget=None,
-                 recheck=None, loop_paths=None):
+                 recheck=None, loop_paths=None, loop_trees=None):
     """Share pin, topology and identity checks across comparisons."""
     from . import component_review as measure, pcb_multi_route as multi
     discovery = series == () and peer is None and dc is None
@@ -3162,7 +3300,10 @@ def _path_review(tree, selected, peer, limit_nm, selected_id, dc, *, parallel=Fa
                 _check_tree_ids(pads,tracks,(),identities,refusal)
                 source,dest = (dc.feed,dc.positive) if name == selected else (dc.negative,dc.back)
                 first, = [pcb._value(pad,'uuid') for _,pad,label in pads if label==source]
-                return _current_paths(name,pads,lines,first,source,refusal,allow_pair=True)[dest]
+                paths = _current_paths(name,pads,lines,first,source,refusal,allow_pair=True)
+                if loop_trees is not None:
+                    loop_trees[source] = paths
+                return paths[dest]
             if vias:
                 if distribution:
                     raise REFUSE('For several loads, choose a tree on one layer without vias.')
@@ -3276,7 +3417,7 @@ def _path_review(tree, selected, peer, limit_nm, selected_id, dc, *, parallel=Fa
         if any(not sexpr.children(z,'keepout') and sexpr.children(z,'net_name')
                and pcb._value(z,'net_name') in routes for z in sexpr.children(tree,'zone')):
             raise REFUSE('A zone names one of these paths. Check the filled copper separately.')
-        return _loop_report(dc,path(selected),path(peers[0]),loop_paths)
+        return _loop_report(dc,path(selected),path(peers[0]),loop_paths,loop_trees)
     if dc is not None:
         return path(selected)
     if tapped:

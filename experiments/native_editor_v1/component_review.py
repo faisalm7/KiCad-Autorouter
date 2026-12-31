@@ -3157,7 +3157,22 @@ def _switch_target(target_v, top, bottom, upper, lower, feedback, loads, *, fits
     return '\n'.join([head,*summaries]), lines
 
 
-def switch_divider(ref, parts, pins, nets, roles, assembly, *, target_v=None, required_load=None, fits_out=None):
+TLV_DBV_SYMBOL = 'Regulator_Switching:TLV62569DBV'
+
+
+@dataclass(frozen=True)
+class FeedbackTaps:
+    """Electrical endpoints of a verified passive sense network, not an edit."""
+    feed: str
+    ground: str
+    fb: str
+    net: str
+    upper: tuple  # rail contact, FB contact, nominal ohms, tolerance
+    lower: tuple
+
+
+def switch_divider(ref, parts, pins, nets, roles, assembly, *, target_v=None, required_load=None, fits_out=None,
+                   taps_out=None):
     """Read the drawn SW → L → divider path. Never infer a reference voltage from a net label."""
     def stop():
         raise ValueError(f'Check {ref} in KiCad. Need one fitted switching regulator, a single switch inductor, '
@@ -3234,7 +3249,7 @@ def switch_divider(ref, parts, pins, nets, roles, assembly, *, target_v=None, re
     extra_checks = []
     title = f'{ref} · {top}/{bottom} resistance ratio {float(ratio):.5g}'
     dbv = ('TLV62569DBV','TLV62569DBVR','TLV62569DBVT')
-    if (kind == 'Regulator_Switching:TLV62569DBV' and value in dbv
+    if (kind == TLV_DBV_SYMBOL and value in dbv
             and (sw,fb,gnd,vin) == ('3','5','2','4') and len(control)==5 and control.get('1')==('EN','input')
             and assembly[ref].get('package') == 'Package_TO_SOT_SMD:SOT-23-5'):
         import hashlib
@@ -3300,6 +3315,15 @@ def switch_divider(ref, parts, pins, nets, roles, assembly, *, target_v=None, re
                     rows.extend(details)
                     extra_checks.extend(x for x in details if x.startswith('Check ') or 'outside the recommended' in x)
                     title += '\n'+details[0]
+        if (taps_out is not None and cap is None and limits
+                and limits[0]>=Fraction(3,5) and limits[1]<5):
+            def at(key, node):
+                number, = (n for r,n in nets[node] if r == key)
+                return key+'.'+number
+            taps_out.append(FeedbackTaps(
+                at(coil,output), at(ref,ground), at(ref,sense), sense,
+                (at(top,output),at(top,sense),*_marked_resistance(upper)),
+                (at(bottom,ground),at(bottom,sense),*_marked_resistance(lower))))
         if target_v is not None:
             if required_load is not None and required_load not in confirmed:
                 raise ValueError(f'Check {required_load} on the regulator output. Verify the fitted part, '
