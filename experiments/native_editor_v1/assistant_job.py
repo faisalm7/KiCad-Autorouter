@@ -1608,11 +1608,20 @@ def _run(job, config, document, lane, worker_python, *, stock_cli):
                     if contacts:
                         # Pin the saved reader's evidence as before. The editor uses
                         # only its own captured revision, never an incidental selection.
+                        snapshot = None
                         if decision['operation'] == native_intent.SNAPSHOT_REVIEW:
-                            read_signal_snapshot(include_terminals=True)
+                            index = read_signal_snapshot(include_terminals=True)
+                            if index and index.get('assembly') and index.get('sheets')==1:
+                                def opening_artwork():
+                                    root = document.with_suffix('.kicad_sch').name
+                                    inputs = saved_inputs()
+                                    if root not in inputs:
+                                        raise native_action.SelectionRefusal(signal_links.UNAVAILABLE)
+                                    return index,sexpr.parse(inputs[document.name].decode()),(root,inputs[root])
+                                snapshot = opening_artwork
                         targets = []
                         decision['summary'],decision['facts'] = signal_links.check_pcb_contacts(
-                            tree,None,None,contacts[1],contacts[3],display_targets=targets)
+                            tree,None,None,contacts[1],contacts[3],display_targets=targets,snapshot=snapshot)
                         if targets:
                             result['contact_pads'] = targets
                             if decision['operation'] == native_intent.LIVE_CONTACTS:

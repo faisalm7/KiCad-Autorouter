@@ -5365,10 +5365,12 @@ class ControlledAssistantJob(unittest.TestCase):
         with self.assertRaisesRegex(ValueError,'fresh local'):
             self.step('prepare',native.BYPASS_REVIEW)
 
-    def setup_power_snapshot(self, peer='power_out', *, pcb_roles=False, excluded_from_positions=False, drawings=''):
+    def setup_power_snapshot(self, peer='power_out', *, pcb_roles=False, excluded_from_positions=False, drawings='', version=None):
         from tests.test_native_pcb_route_worker import uid
         self.select_test_net()
         self.operation,self.target=native.NET_INFO,uid(11)
+        if version:
+            self.board = self.board.replace(b'(kicad_pcb ', f'(kicad_pcb (version {version})'.encode(),1)
         (self.root/'unused-engineering-lane').touch(mode=0o600)
         folder=self.root/'signals'
         (folder/'source').mkdir(parents=True)
@@ -5457,6 +5459,43 @@ class ControlledAssistantJob(unittest.TestCase):
             (property "Reference" "G***"(layer "F.Fab")(uuid "{uid(i+10)}"))
             (fp_poly(layer "F.SilkS")(uuid "{uid(i+20)}"))
             (group ""(uuid "{uid(i+30)}")(members "{uid(i+20)}")))'''
+
+    def test_pinout_with_duplicate_artwork_needs_pinned_identity_on_both_captures(self):
+        from experiments.native_editor_v1 import signal_links as links
+        from tests.test_native_pcb_route_worker import uid
+        report = self.setup_power_snapshot('passive', pcb_roles=True, version=20260206,
+                                           drawings=self.grouped_drawing(50)+self.grouped_drawing(51))
+        staged = report.parent/'source'/self.document.with_suffix('.kicad_sch').name
+        closure = links.hierarchy._instance_index({staged.name:links.sx.read(staged)},staged.name)
+        index = links._index(staged,report.read_bytes(),closure)
+        proof = self.root/'signal-links.json'
+        index.update(json.loads(proof.read_bytes()))
+        proof.write_text(json.dumps(index))
+        self.config.update(signal_snapshot=assistant_job.digest(proof.read_bytes()))
+        self.operation,self.reference,self.target=native.SNAPSHOT_REVIEW,'',''
+        def check(label='/signal', snapshot=None):
+            _, answer = self.step('inspect', 'Check U1 against 1='+label, snapshot=snapshot)
+            self.assertFalse(answer['decision']['requires_editor_approval'])
+            self.assertIsNone(answer['decision']['command'])
+            self.assertEqual(answer['metrics']['request_count'],0)
+            return answer
+        with patch.object(assistant_job.resources,'measure',return_value={'passed':True}):
+            match = check()
+            self.assertIn('U1.1 matches /signal',match['decision']['summary'])
+            self.assertNotIn('contact_pads',match)
+            mismatch = check('V1')
+            self.assertIn('requested V1',mismatch['decision']['facts'][0])
+            self.assertEqual(mismatch['contact_pads'],[dict(reference='U1',number='1',uuid=uid(11))])
+            for old,new in [('artwork','other'),('F.SilkS','F.Cu'),(uid(70),uid(11)),
+                            ('(fp_poly','(pad "3" smd rect)(fp_poly'),
+                            ('"U2"','"U1"'),('board_only ','')]:
+                with self.subTest(change=new), self.assertRaises(ValueError):
+                    changed=self.board.replace(old.encode(),new.encode(),1)
+                    self.assertNotEqual(changed,self.board)
+                    check('V1',changed)
+            self.config['signal_snapshot']=None
+            with self.assertRaises(native_action.SelectionRefusal):
+                check()
 
     def test_held_supply_reports_the_opening_difference_without_conferring_a_link(self):
         from tests.test_native_pcb_route_worker import uid

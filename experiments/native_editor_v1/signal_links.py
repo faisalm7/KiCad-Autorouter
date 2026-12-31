@@ -1036,8 +1036,8 @@ def _selected_contacts(index, parts, pins, trees, boards, ref, number, net, orde
                     ' Check mating pinouts. Physical orientation and intended use are unknown.')
     elif len(set(pairs.values()))>1:
         rows.insert(0,'Supply and return pin numbers vary. Check each mating pinout separately.')
-    rows.insert(0,'Numbered passive pairs · matching net labels on the saved sheet and current PCB. '
-                  'Verify external wiring. Continuity and source direction unverified.')
+    rows.insert(0,'Numbered passive pairs · matching net labels in the saved schematic export and current PCB. '
+                  'Run ERC and verify external wiring. Continuity and source direction unverified.')
     return line,rows
 
 
@@ -4816,7 +4816,37 @@ def _pad_differences(ref, requested, differences):
     return '\n'.join([lead, *rows])
 
 
-def check_pcb_contacts(board, selected_id, net, ref, requested, *, display_targets=None):
+def _contact_artwork(board, snapshot):
+    """Only the saved inspector can corroborate duplicate padless artwork."""
+    from autorouter.native_action import SelectionRefusal
+    from . import pcb_route_worker as route
+    if not snapshot:
+        return {}
+    by_name = defaultdict(list)
+    for fp in sx.children(board,'footprint'):
+        name = route._footprint_reference(fp)
+        if name and 'board_only' in sx.one(fp,'attr',[])[1:]:
+            by_name[name.upper()].append(fp)
+    repeated = [fp for name,group in by_name.items() if len(group)>1 and name!='REF**' for fp in group]
+    if not repeated:
+        return {}
+    index, baseline, sheet = snapshot()
+    try:
+        _, drawings, _, _ = _assembly_pair(index,board,baseline,_ordering_sheet(index,*sheet))
+        # Keep every drawing in the full-board identity inventory. Only the
+        # exact corroborated instances can share a label in this comparison.
+        keys = {single(fp,'uuid').casefold() for fp in repeated}
+        if not drawings or len(keys)!=len(repeated) or not keys.issubset(drawings):
+            raise ValueError
+        return {k:drawings[k] for k in keys}
+    except _AssemblyChanged as error:
+        raise SelectionRefusal(f'{error} {_RECHECK}') from None
+    except (ValueError, LookupError, TypeError, AttributeError, RecursionError):
+        raise SelectionRefusal('Cannot verify the repeated drawing labels. Check footprint references and '
+                               'reopen the complete saved project.') from None
+
+
+def check_pcb_contacts(board, selected_id, net, ref, requested, *, display_targets=None, snapshot=None):
     """Compare literal assignments in a single board revision, never authorize edits or schematic claims."""
     from autorouter.native_action import SelectionRefusal
     from . import pcb_route_worker as route
@@ -4828,6 +4858,8 @@ def check_pcb_contacts(board, selected_id, net, ref, requested, *, display_targe
         raise SelectionRefusal('Use one PCB without variants and list each required pad once.')
     key, other_key = ('tstamp','uuid') if old else ('uuid','tstamp')
     identity = _contact_identity(board, key, other_key)
+    drawings = _contact_artwork(board,snapshot) if by_name else {}
+    checked_drawings = set()
     codes = route._net_codes(board)
     footprints, peers, selected = {}, {}, False
     captions = 0
@@ -4840,6 +4872,14 @@ def check_pcb_contacts(board, selected_id, net, ref, requested, *, display_targe
         if len(refs if old else props)!=1 or (props if old else refs):
             raise ValueError('Check the footprint references in the PCB before comparing pads.')
         name = (refs if old else props)[0].upper()
+        if drawings and 'board_only' in sx.one(fp,'attr',[])[1:]:
+            uid = identity(fp).casefold()
+            if uid in drawings:
+                if (pads or name==ref or _footprint_body(board,fp)!=drawings[uid][1]
+                        or uid in checked_drawings):
+                    raise ValueError(UNAVAILABLE)
+                checked_drawings.add(uid)
+                continue
         if name=='REF**':
             if not pads and _contact_caption(fp,refs if old else props,identity):
                 if name in footprints:
@@ -4871,6 +4911,8 @@ def check_pcb_contacts(board, selected_id, net, ref, requested, *, display_targe
                     rank = (-len(pads),name,int(number))
                     if assigned and (assigned not in peers or rank<peers[assigned][0]):
                         peers[assigned] = rank, fp, group[0]
+    if checked_drawings!=drawings.keys():
+        raise ValueError(UNAVAILABLE)
     if not selected and not by_name:
         raise ValueError(f'Select a single numbered pad on {ref} and ask again.')
     if ref not in footprints:
@@ -4913,6 +4955,9 @@ def check_pcb_contacts(board, selected_id, net, ref, requested, *, display_targe
         notes = gate_notes(board,codes,ref,selected_id)
     if notes and not issues:
         title += '\n'+notes[0]+(' Choose Show findings.' if len(notes)>2 else '')
+    if checked_drawings:
+        notes.append(f'{len(checked_drawings)} unchanged padless drawings share artwork labels. '
+                     'They have no terminals in this comparison.')
     return (title+'\nPCB only. Check routing, schematic, mating face and voltages separately.',
             issues+matches+notes+['Shared net names do not prove routed connections or electrical compatibility.'])
 
