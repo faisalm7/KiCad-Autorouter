@@ -72,6 +72,36 @@ def usb_board():
 
 
 class FeedbackLossTest(unittest.TestCase):
+    def test_paired_fit_only_widens_complete_permitted_strokes(self):
+        header='(version 20260206)(generator "pcbnew")(generator_version "10.0")'
+        saved=tapped_board().replace('(version 20260206)',header).replace('(start 0.1 0)','(start 0 0)')
+        load=route.ExtraLoad('U1.1','J2.3','J2.4','U1.2',200,300,2000,400)
+        def compare(text,baseline=None):
+            snapshot=text.replace('footprint "Demo"','footprint "Demo"'+header)
+            trees={}
+            route.named_length(sexpr.parse(snapshot),'A',None,0,selected_id=uid(1),dc=load,loop_trees=trees)
+            return route.paired_width_trial(snapshot.encode(),(text if baseline is None else baseline).encode(),
+                                            'A',uid(1),load,trees)
+        with self.assertRaisesRegex(ValueError,'branch'):
+            compare(saved)
+        split=saved.replace(line(10,(0,0),(4,0),'"A"'),
+                            line(10,(0,0),(2,0),'"A"')+line(13,(2,0),(4,0),'"A"'))
+        split=split.replace(line(12,(0,5),(5,5),'"B"'),
+                            line(12,(0,5),(2,5),'"B"')+line(14,(2,5),(5,5),'"B"',width='0.6'))
+        original,trial,count=compare(split)
+        self.assertEqual(count,3)
+        def widths(raw):
+            return {sexpr.unquote(sexpr.one(s,'uuid')[1]):sexpr.one(s,'width')[1]
+                    for s in sexpr.children(sexpr.parse(raw.decode()),'segment')}
+        self.assertEqual(widths(trial),{**widths(original),uid(10):'0.4',uid(12):'0.4',uid(13):'0.4'})
+        for item in ('(locked yes)','(custom 1)'):
+            with self.assertRaisesRegex(ValueError,'locked'):
+                compare(split.replace(f'(uuid "{uid(13)}")',item+f'(uuid "{uid(13)}")'))
+        with self.assertRaisesRegex(ValueError,'differ'):
+            compare(split,split.replace(uid(10),uid(99)))
+        with self.assertRaisesRegex(ValueError,'groups'):
+            compare(split[:-1]+'(group "protected"))')
+
     def test_ideal_boundaries_and_return_sign(self):
         from fractions import Fraction as Q
         def change(f,g,x=100,y=100):

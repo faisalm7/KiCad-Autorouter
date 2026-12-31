@@ -547,24 +547,30 @@ def _routed_divider(sheet, drawing, netlist, load):
     return taps[0]
 
 
-def _loop_feedback(job,document,sources,tree,captured,load,trees,cli,current,pins,lane):
+def _loop_review(job,document,sources,tree,captured,net,target,load,trees,cli,current,pins,lane):
     """Supplement a successful local strip reading. No other job or cached turn can supply the proof."""
     from .component_review import TLV_DBV_SYMBOL
-    from . import footprint_transfer as transfer, pcb_label_validation as validation
-    from . import pcb_route_worker as route, schematic_check_worker as schematic
+    from . import footprint_transfer as transfer, schematic_check_worker as schematic
+    from . import pcb_route_worker as route
     name = document.with_suffix('.kicad_sch').name
     raw = sources.get(name,b'')
-    if TLV_DBV_SYMBOL.encode() not in raw:
-        return
-    drawing = transfer.fields._tree(raw,'saved schematic','kicad_sch')
-    symbols = sexpr.children(drawing,'symbol')
+    drawing = transfer.fields._tree(raw,'saved schematic','kicad_sch') if TLV_DBV_SYMBOL.encode() in raw else None
+    symbols = sexpr.children(drawing,'symbol') if drawing else []
     # Dispatch filter only. Never take the reference or value as proof.
-    if not any(transfer.single(s,'lib_id')==TLV_DBV_SYMBOL
-               and transfer.fields._properties(s).get('Reference')==load.back.split('.')[0] for s in symbols):
-        return
+    feedback = any(transfer.single(s,'lib_id')==TLV_DBV_SYMBOL and
+                   transfer.fields._properties(s).get('Reference')==load.back.split('.')[0] for s in symbols)
+    def check_layout():
+        return route.loop_width_reports(job,sources,document,captured,net,target,load,trees,
+                                        cli=cli,current=current,pins=pins)
+    if not feedback:
+        if not load.compare_um:
+            return
+        with resources.review_lane(job,lane,lambda: resources.measure(job)):
+            clean,status,details = check_layout()
+            return (trees['comparison']+'\nIdeal DC only. '+status if clean else status),details,clean
     hold = trees['fixed']+'\nFeedback unchecked. See findings.'
     if len(symbols)>128 or sexpr.children(drawing,'sheet') or sexpr.children(drawing,'variant'):
-        return hold,['Check a small, flat schematic without variants for a divider comparison.']
+        return hold,['Check a small, flat schematic without variants for a divider comparison.'],False
     with resources.review_lane(job,lane,lambda: resources.measure(job)):
         current()
         erc = {}
@@ -573,7 +579,7 @@ def _loop_feedback(job,document,sources,tree,captured,load,trees,cli,current,pin
         counts,findings = schematic.describe_erc(erc)
         notes = [findings['summary'],findings['details']]
         if any(counts.values()):
-            return hold,['Review the schematic findings before modelling the feedback network.', *notes]
+            return hold,['Review the schematic findings before modelling the feedback network.', *notes],False
         folder = job/'native'
         export = folder/'source-netlist.net'
         netlist = pinned_bytes(export,*pins[export],pins,'The electrical export changed. Check the current project again.')
@@ -584,41 +590,19 @@ def _loop_feedback(job,document,sources,tree,captured,load,trees,cli,current,pin
             taps = _routed_divider(folder/'source'/name,drawing,netlist,load)
         except (ValueError,KeyError,IndexError,TypeError):
             return hold,['Check the saved symbols, PCB values and pin links. Use the coil output, '
-                         'controller ground and two feedback resistors with marked tolerances.',*notes]
+                         'controller ground and two feedback resistors with marked tolerances.',*notes],False
         current()
         # A different net can touch a sense arm outside the requested
         # paths. Check the entire captured board, including sheet parity.
-        board = job/'copper'
-        board.mkdir(mode=0o700)
-        files = {k:v for k,v in sources.items() if k!=document.name}
-        reports = validation.observe_pcb_reports(board,files,document.name,captured,captured,cli=cli,
-            current=current,source_only=True,original_project=document.parent,wall_seconds=32)
-        project = validation._json(files[document.with_suffix('.kicad_pro').name])
-        clean = True
-        for role in validation.report_roles(reports):
-            folder = board/'native'
-            if role is not reports:
-                folder /= 'protected-artwork'
-            proof = role['source']
-            pins[folder/'source/drc.json'] = (validation.REPORT_LIMIT,proof['report_sha256'])
-            pins[folder/'source/inputs'/document.name] = (validation.INPUT_LIMIT,proof['board_sha256'])
-            observed = proof['normalized']
-            notes.append(validation._details(observed,stored_text_count=proof.get('stored_text_count')))
-            try:
-                validation._check_policy(observed,project)
-            except ValueError:
-                clean = False
-            if any(observed[k] for k in validation.SECTIONS):
-                clean = False
-        current()
+        clean,fit,checks = check_layout()
         if not clean:
-            return hold,['Review board rules, DRC and schematic parity before using the feedback estimate.',*notes]
+            return fit,[*checks,*notes],False
         try:
-            headline,details = route.feedback_loss(tree,load,trees,taps)
+            headline,details = route.feedback_loss(tree,load,trees,taps,paired_fit=fit)
         except (ValueError,KeyError):
             return hold,['Check the feedback trace, resistor tolerances and pad centres. '
-                         'Use three feedback pads and one outer layer without vias or planes.',*notes]
-        return headline,[*details,*notes]
+                         'Use three feedback pads and one outer layer without vias or planes.',*checks,*notes],False
+        return headline,[*details,*checks,*notes],True
 
 
 def run(job, config, document, lane, worker_python, *, stock_cli=None):
@@ -1664,10 +1648,16 @@ def _run(job, config, document, lane, worker_python, *, stock_cli):
                         if loop_paths:
                             result['loop_paths'] = loop_paths
                             if not net_reader and not project_outputs and stock_cli is not None and phase=='inspect':
-                                sense = _loop_feedback(job,document,saved_inputs(),tree,captured,dc,trees,
-                                                       stock_cli,current,evidence_pins,lane)
+                                sense = _loop_review(job,document,saved_inputs(),tree,captured,net,
+                                                     request['identity']['target'],dc,trees,stock_cli,current,evidence_pins,lane)
                                 if sense:
-                                    headline,details = sense
+                                    headline,details,checked = sense
+                                    # Invalid trial geometry cannot substantiate a voltage result.
+                                    # Retain all findings and the independent original measurement.
+                                    if not checked:
+                                        summary,rows = trees['original']
+                                    elif dc.compare_um:
+                                        summary = trees['comparison']
                                     rows = [*details,'Fixed-source track calculation',summary,*rows]
                                     summary = headline
                     decision['facts'][:0] = rows
