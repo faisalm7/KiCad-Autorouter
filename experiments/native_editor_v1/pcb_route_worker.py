@@ -247,6 +247,37 @@ def _net_assignment(node, codes):
     raise REFUSE('A copper item has an unrecognized net assignment.')
 
 
+def _track_dimensions(node):
+    layer = pcb._value(node, 'layer')
+    width = _nm(pcb._value(node, 'width'))
+    if not re.fullmatch(r'(?:F|B|In[1-9][0-9]?)\.Cu', layer) or not 0 < width <= 2_000_000_000:
+        raise REFUSE('A drawn track has an unreadable copper layer or width.')
+    return layer, width
+
+
+def board_widths(tree, minimum, cancelled):
+    """Read every routed track, including arcs and tracks without a declared net."""
+    if tree[:1] != ['kicad_pcb'] or type(minimum) is not int or minimum <= 0:
+        raise REFUSE('Give one positive minimum track width for this PCB.')
+    total = below = 0
+    narrowest = None
+    for node in chain(sexpr.children(tree, 'segment'), sexpr.children(tree, 'arc')):
+        if total % 256 == 0 and cancelled():
+            raise REFUSE('Track measurement stopped. Check the current PCB again.')
+        layer, width = _track_dimensions(node)
+        total += 1
+        below += width < minimum
+        if narrowest is None or width < narrowest[0]:
+            narrowest = width, layer, node
+    if narrowest is None:
+        return 'There are no drawn tracks to compare. The minimum remains unchecked.'
+    width, layer, node = narrowest
+    x, y = _xy(sexpr.one(node, 'start'))
+    return (f'Whole PCB · {below} of {total} drawn segments and arcs below your {_mm(minimum)} mm minimum.\n'
+            f'Narrowest · {_mm(width)} mm on {layer}, starting at X {_mm(x)}, Y {_mm(y)} mm.\n'
+            'Drawn widths only. Pours, pad necks and current capacity are outside this measurement.')
+
+
 def inspect_net(tree, selected_id, net, *, related_endpoints=(), narrowest=None):
     """Measure the named copper on the current capture without checking or editing connectivity."""
     if (tree[:1] != ['kicad_pcb'] or type(selected_id) is not str
@@ -282,10 +313,7 @@ def inspect_net(tree, selected_id, net, *, related_endpoints=(), narrowest=None)
             continue
         counts[kind] += 1
         if kind in ('segment', 'arc'):
-            layer = pcb._value(node, 'layer')
-            width = _nm(pcb._value(node, 'width'))
-            if not re.fullmatch(r'(?:F|B|In[1-9][0-9]?)\.Cu', layer) or not 0 < width <= 2_000_000_000:
-                raise REFUSE('A drawn track on this net has an unreadable copper layer or width.')
+            layer, width = _track_dimensions(node)
             widths[layer, width] += 1
             if narrowest is not None and (not narrowest or width < narrowest[0][0]):
                 # Keep one locator from the same traversal. Never export coordinates to a provider.

@@ -3021,6 +3021,52 @@ class ControlledAssistantJob(unittest.TestCase):
 
         return rows, disabled, observe
 
+    def test_board_minimum_names_the_scope_and_never_becomes_a_route_setting(self):
+        from autorouter import sexpr
+        from experiments.native_editor_v1 import fabrication, pcb_route_worker
+        from tests.test_native_pcb_route_worker import line, uid
+        self.setup_readiness_board(with_zone=False)
+        tree = sexpr.parse(self.board.decode())
+        tree = [row for row in tree if not isinstance(row,list) or row[0] not in ('arc','segment')]
+        arc = sexpr.parse(f'(arc (start -1 2)(mid 0 3)(end 1 2)(width 0.299999)(layer "B.Cu")(uuid "{uid(5)}"))')
+        tracks = [sexpr.parse(line(3,(0,0),(1,0))),sexpr.parse(line(4,(0,1),(1,1),'"/other"','0.4')),arc]
+        options = dict(board_work=dict(footprint_mode='available', open_pad_connections=2),
+                       allow_interpretation=True, stock_cli=self.root/'MacOS/kicad-cli')
+        def check(message, items):
+            _, result = self.step('prepare', message, snapshot=sexpr.dump(tree + items).encode(), **options)
+            self.assertEqual(result['metrics']['request_count'], 0)
+            self.assertEqual(result['provider'],'local')
+            step = result['board_step']
+            self.assertEqual(step, dict(status='answered', summary=step['summary'], parameters={}, command=None))
+            return step['summary']
+        short = 'Are all the tracks on this PCB at least 300 µm wide?'
+        combined = 'Is this board ready to order with a minimum track width of 0.3 mm?'
+        for text in ('Only if all tracks on this board are 0.3 mm', short+' then route it', 'Not '+short,
+                     'Find traces on my board below 1 mil', combined+' except GND', 'Find traces below 0.2 mm here',
+                     'Is the PCB ready to order with a minimum track width of 0 mm?'):
+            self.assertIsNone(native.board_width_request(text))
+        _, _, observe = self.connection_observer()
+        with patch.object(assistant_job.resources,'review_lane',return_value=contextlib.nullcontext()), \
+             patch.object(fabrication.pcb,'observe_pcb_reports',side_effect=observe) as stock, \
+             patch.object(fabrication.pcb,'verify_report_tools'), \
+             patch.object(native,'prepare',side_effect=self.fail):
+            self.assertIn('remains unchecked',check(short, []))
+            self.assertIn('0 of 2',check('Find traces across my board under 0.3 mm', tracks[:2]))
+            plain = check(short, tracks)
+            self.assertIn('1 of 3',plain)
+            self.assertIn('0.299999 mm on B.Cu',plain)
+            self.assertIn('X -1, Y 2 mm',plain)
+            with self.assertRaises(ValueError):
+                check(short, tracks + [arc + [['width','0.25']]])
+            with self.assertRaisesRegex(native_action.SelectionRefusal,'stopped'):
+                pcb_route_worker.board_widths(tree + tracks, 300000, lambda:True)
+            stock.assert_not_called()
+            note = check(combined, tracks)
+            stock.assert_called_once()
+            self.assertIn(plain,note)
+            self.assertIn('Check connectivity in KiCad',note)
+        self.assertEqual(self.document.read_bytes(), self.board)
+
     def test_interpreted_readiness_uses_same_checks_without_preview_authority(self):
         from experiments.native_editor_v1 import fabrication
         self.setup_readiness_board(with_zone=False)
@@ -3055,6 +3101,9 @@ class ControlledAssistantJob(unittest.TestCase):
             self.assertEqual((decision['operation'],decision['parameters'],decision['command'],decision['status']),
                              (native.BOARD_WORK, {}, None, 'answered'))
             self.assertIn('Check connectivity in KiCad', decision['summary'])
+            limitations, facts = decision['summary'].split('\n', 1)
+            self.assertIn('Additional conditions remain unverified', limitations)
+            self.assertEqual(decision['conversation']['pending_reason'], 'verification')
             self.assertNotIn('preview that step', decision['summary'])
             self.assertFalse(decision['requires_editor_approval'])
             for text in ('Help me finish this board','How can we complete our layout?', 'Finish the board',
@@ -3062,7 +3111,7 @@ class ControlledAssistantJob(unittest.TestCase):
                          'What’s left before I send this to fab?'):
                 _, direct = self.step('prepare', text, **options)
                 self.assertEqual(direct['provider'],'local')
-                self.assertEqual(direct['board_step']['summary'],decision['summary'])
+                self.assertEqual(direct['board_step']['summary'],facts)
                 self.assertNotIn('route_options',direct['board_step'])
                 self.assertIsNone(direct['board_step']['command'])
             self.assertEqual(stock.call_count, 7)

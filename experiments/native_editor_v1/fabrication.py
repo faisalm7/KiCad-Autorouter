@@ -904,8 +904,9 @@ def _order_review(job, inputs, board_name, captured, cli, current, evidence_pins
                                                   and re.fullmatch('[1-9][0-9]{0,3}', pin) for ref,pin in contacts):
                         numbers = ', '.join(f'{pin}=…' for _,pin in sorted(contacts,key=lambda row:int(row[1])))
                         question += f'\nEnter your intended labels here as “Check {contacts[0][0]} against {numbers}”.'
+                    next_step = 'routing' if result['opens'] else 'exporting files'
                     return '\n'.join(lines + ['KiCad found undriven power inputs.', question,
-                                              'Review the power pins in Schematic Editor before routing.']), False
+                                              f'Review the power pins in Schematic Editor before {next_step}.']), False
             return '\n'.join(lines + [_electrical_refusal(counts, sheet.name, targets)]), False
         board = flat._tree(captured, 'open PCB', 'kicad_pcb')
         expected, notes = fabrication_readback._part_data(board, flat._tree(raw, 'saved schematic', 'kicad_sch'))
@@ -1056,7 +1057,9 @@ def inspect_connections(job, inputs, board_name, captured, cli, current, evidenc
         return 'Resolve the schematic difference first.\n' + detail + '\n' + note, False
     if result['opens']:
         return note + '\n' + detail, proceed
-    return f"PCB · 0 opens after refill · {result['warnings']} warnings · {len(result['ignored_checks'])} disabled checks\n" + detail, proceed
+    warnings, disabled = result['warnings'], len(result['ignored_checks'])
+    return (f"PCB · 0 opens after refill · {warnings} warning{'' if warnings == 1 else 's'} · "
+            f"{disabled} disabled check{'' if disabled == 1 else 's'}\n" + detail, proceed)
 
 
 _PART_CHOICE = ('Which part? Select one resistor or capacitor pad on the PCB, '

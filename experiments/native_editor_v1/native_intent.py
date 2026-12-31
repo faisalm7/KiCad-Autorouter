@@ -2299,6 +2299,35 @@ def width_minimum(message):
     return None
 
 
+_WIDTH_LIMIT = r'((?:0|[1-9][0-9]{0,2})(?:\.[0-9]{1,3})?) ?(mm|um|μm|µm)'
+
+
+def _width_limit(match):
+    unit = 'mm' if match[2] == 'mm' else 'um'
+    return width_minimum(f'Check minimum width {match[1]} {unit}')
+
+
+def board_width_request(text):
+    """Explicit whole-board inspections only. Never set a rule or infer a net scope."""
+    if not isinstance(text, str) or len(text) > 256:
+        return None
+    words = ' '.join(text.casefold().split()).rstrip('?.!')
+    area = r'(?:this|the|my|our) (?:board|pcb|layout)'
+    tracks = r'(?:tracks|traces)'
+    subject = rf'{tracks} (?:on|across) {area}'
+    match = re.fullmatch(
+        rf'(?:(?:are (?:there )?any|(?:find|show)(?: me)?(?: all)?) {subject} (?:under|below|narrower than)'
+        rf'|are (?:all )?(?:the )?{subject} at least) {_WIDTH_LIMIT}(?: wide)?', words)
+    if match and (floor := _width_limit(match)):
+        return floor, False
+    question, sep, rule = words.partition(' with a minimum ')
+    if sep and native_action.fabrication_readiness_question(question):
+        match = re.fullmatch(rf'(?:track|trace) width of {_WIDTH_LIMIT}', rule)
+        if match and (floor := _width_limit(match)):
+            return floor, True
+    return None
+
+
 def requested_width_floor(text):
     """A conversational inspection may compare one stated limit, never a proposed edit."""
     if not isinstance(text, str) or len(text) > 256:
@@ -2307,7 +2336,7 @@ def requested_width_floor(text):
     # Full clauses only. No named alternatives, electrical assumptions or conditional actions.
     subject = r'(?:traces|tracks|segments|neck[- ]?downs)'
     where = r'(?:on (?:this|the selected) net|here)'
-    quantity = r'((?:0|[1-9][0-9]{0,2})(?:\.[0-9]{1,3})?) ?(mm|um|μm|µm)'
+    quantity = _WIDTH_LIMIT
     forms = (
         rf'(?:(?:flag|find|show)(?: me)? )?(?:any |all )?{subject} (?:under|below|narrower than) {quantity} {where}',
         rf'(?:do|would) (?:all )?(?:the )?{subject} {where} (?:meet|satisfy) (?:a |the )?{quantity} minimum(?: width)?',
@@ -2316,8 +2345,7 @@ def requested_width_floor(text):
     for form in forms:
         match = re.fullmatch(r'(?:(?:can|could) you )?(?:please )?'+form+r'[?.!]?', words)
         if match:
-            unit = 'mm' if match[2] == 'mm' else 'um'
-            return width_minimum(f'Check minimum width {match[1]} {unit}')
+            return _width_limit(match)
     return None
 
 
