@@ -1,5 +1,7 @@
 # Requirements and release gates
 
+[Compound readback](evidence/native-width-and-readiness-001.json) · Independent per-net counts matched the installed PCB response for two thresholds. No changes to rules, copper or prior controlled evidence. Pours, necks and current ratings are outside this check.
+
 [Whole-board review](evidence/native-completion-plan-001.json) · A broad goal cannot choose routing scope. Require the checked refill, saved-sheet findings, retained warnings and project limits. Keep measurement thresholds distinct from editable rules. Preserve unresolved clauses and never infer approval from a provider decision.
 
 [Power net gaps](evidence/native-supply-routing-001.json) · Attribute a missing connection only when KiCad reports it after refill and every reported pair and the open board’s count agree. Preserve the driver diagnosis separately. These regressions cover two layouts of one design.

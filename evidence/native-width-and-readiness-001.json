@@ -1,0 +1,96 @@
+{
+  "control_log_sha256": "b03199d8d26ea341574acfcba70c68eabcb131807d0ef176103aab4f3b42258f",
+  "controls": 217,
+  "edition": "cbbf7732cb1f15fb6ccd215228b2779831064bd9863a24fb66648e191ab24f27",
+  "limits": "Sign-off phrasing which previously required a controlled interpretation now resolves locally. No change to that prior result. No conversational shorthand, edits, pours, necks or current rating verified here. Requested thresholds do not modify DRC rules. Dense text remains in the pane.",
+  "method": "Separate Decimal count from each captured PCB, actual DRC with refill and saved sheet ERC. User actions count two text entries and two Send clicks after setup. Wait is Send until Stop disappears. Elapsed includes opening, sizing, capture, automation and review through each answer. No observed design correction. No model or human quality measurement.",
+  "plan_sha256": "21d5856ddb513574a7700b9fdf077c90948864d224ff8c1c8693d6346e50a16c",
+  "replaced_workers": [
+    "autorouter/native_action.py",
+    "experiments/native_editor_v1/native_intent.py",
+    "experiments/native_editor_v1/pcb_route_worker.py"
+  ],
+  "scope": "Ordinary Copperpath PCB Editor on macOS arm64. Two complete requests in one open owned SplitLoad example. Supervised UI automation. Local, no hosted inference. No production clearance or design writes.",
+  "source": "d8d69e010b0b5461dfd6b0ff17e5a9abd4b30ef7",
+  "verified": {
+    "actions": 4,
+    "answers": {
+      "signoff": {
+        "answer": "Whole PCB \u00b7 0 of 14 track sections below 0.25 mm.\nNarrowest \u00b7 0.3 mm on F.Cu, starting at X 27.755, Y 29.3 mm.\nSegments and arcs only. Check pours, pad necks and current capacity separately.\nPCB \u00b7 0 opens after refill \u00b7 0 warnings \u00b7 2 disabled checks\nSaved sheet \u00b7 0 errors \u00b7 0 warnings \u00b7 0 exclusions \u00b7 4 ERC checks disabled in project\nCheck sourcing for 4 BOM parts. Missing manufacturer and part number pair (J5, R11, R6, R9).\nSMD positions \u00b7 3 eligible \u00b7 1 omitted (J5)\nCheck ratings and shop limits separately. No outputs generated.",
+        "counts": {
+          "error": 0,
+          "exclusion": 0,
+          "warning": 0
+        },
+        "metrics": {
+          "cost_nano_usd": 0,
+          "request_count": 0,
+          "transport": "local"
+        },
+        "nets": {},
+        "proof": {
+          "checked-result.json": "0738fedabcaa05946a6b5687b999d6bb17c3a8ce4562b3a511928096bc61c238",
+          "native/source/drc.json": "9558bbfb872a4472f7a13dcdb2150abf0004b99e906fa2aebc2637c0a379f91b",
+          "request.json": "084bd4fa99bede7e9c551c26f596e231f3ac79dba4d8fa3872a8978c7825baae",
+          "schematic/source-erc.json": "955cdb50ac64a87cce15d3a7e21a42edf91d6c32e53475a02f057d24adb4fdd1",
+          "schematic/source-netlist.net": "5b30a9f3b90193e00cc5c964f70160864e47467a33342558f01356cc98da347c",
+          "snapshot.kicad_pcb": "4a84dece4fbe70170063a36aff402bfb7a91a7869d32d39113fe044e4cdda658"
+        },
+        "screen_sha256": "10f2397c87b404856c7e4fbd8d0ed8bca375fc3b9b0042654b9106a369a916e6",
+        "stop_available_while_checking": true,
+        "text": "Is anything blocking sign-off, including whether all my tracks are at least 0.25 mm wide?",
+        "timing_seconds": {
+          "elapsed": 20.7,
+          "total": 11.535,
+          "wait": 9.942
+        }
+      },
+      "tighter": {
+        "answer": "Whole PCB \u00b7 14 of 14 track sections below 0.35 mm.\nBelow minimum \u00b7 \u201c/RETURN\u201d \u00d7 7, \u201c/SOURCE\u201d \u00d7 6, \u201c/MID\u201d \u00d7 1\nNarrowest \u00b7 0.3 mm on F.Cu, starting at X 27.755, Y 29.3 mm.\nSegments and arcs only. Check pours, pad necks and current capacity separately.\nPCB \u00b7 0 opens after refill \u00b7 0 warnings \u00b7 2 disabled checks\nSaved sheet \u00b7 0 errors \u00b7 0 warnings \u00b7 0 exclusions \u00b7 4 ERC checks disabled in project\nCheck sourcing for 4 BOM parts. Missing manufacturer and part number pair (J5, R11, R6, R9).\nSMD positions \u00b7 3 eligible \u00b7 1 omitted (J5)\nCheck ratings and shop limits separately. No outputs generated.",
+        "counts": {
+          "error": 0,
+          "exclusion": 0,
+          "warning": 0
+        },
+        "metrics": {
+          "cost_nano_usd": 0,
+          "request_count": 0,
+          "transport": "local"
+        },
+        "nets": {
+          "/MID": 1,
+          "/RETURN": 7,
+          "/SOURCE": 6
+        },
+        "proof": {
+          "checked-result.json": "dacd5c878b65dc4e5794a70e6d345b6e19d7efc1aab629d27fa531162ce1b93a",
+          "native/source/drc.json": "82295eac34cad1eabcdc769f6b8a3aabccdc9e518f8d8bc091fd6abe2a389f4a",
+          "request.json": "9094fc2d23d31ba21e05461e812ab635f72ca8280a28fdb34cd47e9b173f4b2d",
+          "schematic/source-erc.json": "9df0424de374df4a5574fb97cb5be76fb54ea87c3be411c4199f33e1403b11f5",
+          "schematic/source-netlist.net": "4a92a8846ade1d1dfd0d7336463247a866984e6155bc6da0459dc6ebc0606ab0",
+          "snapshot.kicad_pcb": "4a84dece4fbe70170063a36aff402bfb7a91a7869d32d39113fe044e4cdda658"
+        },
+        "screen_sha256": "71c8759ff401459db078d6ed9ae6e8d184753ef8e957392e2f49e4b311b9bbe4",
+        "stop_available_while_checking": true,
+        "text": "Which nets across this PCB have tracks under 0.35 mm? Is it ready for assembly?",
+        "timing_seconds": {
+          "elapsed": 32.977,
+          "total": 11.456,
+          "wait": 10.071
+        }
+      }
+    },
+    "pins": {
+      "SplitLoad.kicad_pcb": "903e59d7bd440cc22b38088f870d04d103547f61aca4408a0d7d9c2552cee2d7",
+      "SplitLoad.kicad_pro": "d8db301c23ba3f9c973545e5a0966f21afdc3692ff489dcf592448184bd3132c",
+      "SplitLoad.kicad_sch": "ac6c77e108fe91e15afd15c22f90bbda527a63666a89f56499fd94509dd9fad9"
+    },
+    "ready_s": 8.367973804473877
+  },
+  "worker_update": {
+    "cloned_files": 53,
+    "cloned_logical_bytes": 2774691,
+    "written_bytes": 648888,
+    "written_files": 3
+  }
+}

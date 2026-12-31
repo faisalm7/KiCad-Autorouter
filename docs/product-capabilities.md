@@ -1,5 +1,7 @@
 # Copperpath from design brief to delivery
 
+[Whole-board width with readiness](../evidence/native-width-and-readiness-001.json) · Ask “Which nets across this PCB have tracks under 0.35 mm? Is it ready for assembly?” The local check measures drawn tracks and arcs and shows affected nets alongside saved sheet and live PCB findings.
+
 **Finish the board** · Type “Finish the board” in PCB Editor to check for missing connections and saved schematic blockers. Try “Is this board ready to order with a minimum track width of 0.35 mm?” with your own limit. The [installed comparison](../evidence/native-completion-plan-001.json) measures all drawn tracks and arcs. It does not change rules or check the current rating. Choose Auto-route separately to review proposed routing.
 
 **Power and routing** · [Ask how U1 gets power](../evidence/native-supply-routing-001.json). The PCB pane checks the supply pins, then matches the current layout’s missing connections to those nets. Wiring a connector and declaring a power source answer different questions. Confirm the external wiring separately.

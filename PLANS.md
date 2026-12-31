@@ -1,8 +1,10 @@
 # Current product plan
 
-**Current work** · Resolve compound board questions about readiness and drawn widths. Show the affected nets and keep any unsupported condition explicit. Only exact local interpretations may skip a model call.
+**Current work** · Show the next useful action when width, connectivity or electrical checks block a board handoff. Keep every finding and separate measurements from enforced project rules.
 
-**Following** · Verify a combined request against the actual board, saved schematic and independent width inventory. Then carry the most consequential finding into an actionable editor review while preserving unrelated work.
+**Following** · Use the issued recommendation to inspect the relevant design feature inside the editor. Recheck captured state before any action and retain the separate approval for edits.
+
+**Installed** · [Widths at sign-off](evidence/native-width-and-readiness-001.json) · Both question orders now run directly in PCB Editor. The answer includes affected nets, source checks and remaining sourcing work.
 
 **Installed** · [Completion and width review](evidence/native-completion-plan-001.json) · A whole-board request now checks the saved sheet and actual refill result. An explicit width floor measures the current tracks without changing routing settings.
 
