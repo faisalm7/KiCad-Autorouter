@@ -1,0 +1,119 @@
+{
+  "calls": 0,
+  "controls": {
+    "compiler_warnings": "16 existing warnings in the linked test compile. No additional warning text versus the previous pair.",
+    "followup": "Bring the direct pin comparison into the broad readiness answer. The value preview also calls Show findings by its earlier name.",
+    "held_prior_check": "The previously installed version left a positive result under Current PCB after Undo.",
+    "linked_cases": 23,
+    "linked_receipt": "afc572b84a79470d6d9c8f36a1e25cdb8807a54d1d6fa343efa1783f00afeb46",
+    "python": 550
+  },
+  "cost_usd": 0,
+  "edition": "1f613ba464a37abf194db1a9c04f9092331b1ae232f9f73c8590cdaac8e955a2",
+  "editor_modules": {
+    "eeschema": "b35cde059552b8476fa1f718e8c4a709f204f19fc5506673f6e7c1f99b7e58d5",
+    "pcbnew": "e478e810b9c6a36ceb58d0da9645f9a966f9ef8bf6f7751ddf9deb456c054a58"
+  },
+  "scope": "Copperpath on the development Mac. Installed PCB Editor, 1140 \u00d7 720. Local checks of two previously used fixtures. Each action under the test driver is software-test intent only.",
+  "source": "efdd02a1353308abc93ffe4d178571d32f1b347c",
+  "storage": {
+    "build": {
+      "eeschema-checked": {
+        "compiler_and_link_cpu_s": 70.997,
+        "compiler_and_link_wall_s": 73.425,
+        "original": 107293164,
+        "peak_rss": 1954430976,
+        "preserved": 55000915,
+        "sampled_group_rss": 1935310848
+      },
+      "free_after": 5202358272,
+      "free_before": 5573115904,
+      "pcbnew-pane": {
+        "compiler_and_link_cpu_s": 89.299,
+        "compiler_and_link_wall_s": 93.283,
+        "original": 164877488,
+        "peak_rss": 1946304512,
+        "preserved": 51695928,
+        "sampled_group_rss": 1930084352
+      },
+      "storage": {
+        "cloned_files": 54,
+        "cloned_logical_bytes": 3149861,
+        "written_bytes": 243909,
+        "written_files": 2
+      }
+    },
+    "initial_free_bytes": 5573115904,
+    "reserve_bytes": 3221225472,
+    "retained_actual": {
+      "eeschema-checked-compiled": 103328282,
+      "linked-tests": 48682696,
+      "pcbnew-pane-compiled": 144808287
+    },
+    "retained_caps": [
+      184549376,
+      184549376,
+      100663296
+    ],
+    "selected_previous": {
+      "archive_bytes": 19505527,
+      "scope": "Selected local records of the previous three steps on this Mac. No full restoration or coverage of this update.",
+      "verified_files": 364
+    },
+    "sequential_forecast_with_reserve": 5502926848
+  },
+  "timing": "From opening the app to final visible answer. Opening includes view setup. Wait is included in tasks. Other includes harness and observation delays, holds, draft controls and recovery. Counts treat message entry and Send separately after view setup. No claim of a speedup or a human usability study.",
+  "value": {
+    "controls": 13,
+    "findings": "One source parity error. Checked candidate had no active opens, DRC, parity or ERC findings. Two DRC checks and four ERC checks disabled. No rating assessment.",
+    "first_question_worker_wait_s": 6.236,
+    "holds": [
+      {
+        "memory_pressure": "2",
+        "reason": "initial"
+      }
+    ],
+    "measure_seconds": {
+      "approval": 1.746,
+      "elapsed": 116.747,
+      "opening": 9.706,
+      "other": 57.04,
+      "tasks": 47.386,
+      "undo": 0.869,
+      "wait": 42.032
+    },
+    "observed": "The broad question found the 300R versus 330R mismatch and blocked output or routing, but offered no direct path. The comparison question offered Compare R1.1. One click selected that UUID and ran an independent pin check. A reviewed, explicitly approved value update left all 17 tracks and 10 pad assignments intact. The unsaved capture matched the preview hash. Native Undo restored identical board bytes and immediately labelled the previous answer as earlier. Edit request and Send reproduced the mismatch with the same target. No saved-file changes.",
+    "readback": "84811b1b80b5c2c800a641cc4dbae1cdedbc02ef1a86e80a64271c7709cb6519",
+    "requests": {
+      "after": "b8e0211bc71e731a070c29b9790c4f7e4a2011125700c13937a71459269968a3",
+      "initial": "b2565b8db7a5ef227f32532cb4cdff2e4ebe5777d2456a78cc6621c74fa1fa60",
+      "order": "2c2de98542a75347f3c0dcdfd6cec64fe14c6e56de83d43145160c2d95e026fc",
+      "pad": "b558c02db03b2211c568936b2e0a80826a13a256d4202c6622dff75e607cdf98",
+      "preview": "6733240ea3cdbca06629dc3cafd380dbd7586cd9ea12140d90903b5c01cbbd87",
+      "restored": "8171c5e54e6d425d8ffd96e507053e587ec5a52fa4736829e734dfff5f69d995"
+    }
+  },
+  "wiring": {
+    "automation": "An empty keystroke selected the test text without clearing it. Verified the exact focused field, then used Backspace. Included both attempts.",
+    "controls": 9,
+    "holds": [],
+    "measure_seconds": {
+      "elapsed": 71.198,
+      "opening": 8.711,
+      "other": 41.825,
+      "tasks": 20.663,
+      "wait": 18.361
+    },
+    "observed": "A different draft disarmed the original comparison. Edit request left that draft intact. Clearing it and restoring the original request did not open placement or send a job. After a new Send, Compare J18.1 selected the original UUID and verified /VIN versus /TAP. No correction offered. The negative control retained its wrong net. The reference project remained intact.",
+    "readback": "8812c4f560f7f217380febdcfcbaa6ff2ca028f7916d4fae0896dc3e65929643",
+    "requests": {
+      "fresh": "80fe230d37f37582a1fd1d7a0e3cf18a52ebb5d1250f240d8f763df472f80591",
+      "initial": "80fe230d37f37582a1fd1d7a0e3cf18a52ebb5d1250f240d8f763df472f80591",
+      "pad": "7f4a834edb5e37a93d74b0fd393529c7c1007375ff86bf07e7bc758adc66f4cc"
+    }
+  },
+  "worker_changes": [
+    "experiments/native_editor_v1/assistant_job.py",
+    "experiments/native_editor_v1/footprint_transfer.py"
+  ]
+}

@@ -1,5 +1,7 @@
 # Requirements and release gates
 
+**Current PCB actions** · [Installed value and wiring checks](evidence/native-comparison-actions-001.json) bind comparison to the open document and pad. The worker confirms the saved inputs again. In the test editor the one-field change reversed exactly. Earlier check identifies the old result after Undo. Existing drafts remain intact.
+
 **Open board compared with saved sheet** · [Installed checks](evidence/native-live-parity-001.json) cover unselected discovery, one explicit in-memory marking correction, a fresh comparison and Undo, plus a separate net assignment fault. A clean assignment comparison alone cannot establish physical continuity or board readiness.
 
 [Compare and follow a specific pin](evidence/native-contact-diagnosis-001.json) · A reciprocal pair requires exact, unique requested labels. Repeated grounds and partial evidence must not trigger the diagnosis. The exact saved symbol was checked before opening the separate sheet copy. No electrical or cable approval.

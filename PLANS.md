@@ -1,8 +1,10 @@
 # Current product plan
 
-**Current work** · Make it clear when an answer in the PCB pane is from before an edit or Undo. Reduce typing between a discrepancy and its checked review. Verify stale state and recovery on the installed path.
+**Current work** · Bring the checked pin shortcut into “What should I fix before routing?” when a schematic discrepancy blocks progress. Preserve the blocked result and distinguish a discrepancy from a route request.
 
-**Following** · Bring schematic disagreements into the ordinary readiness question before routing. Continue across native tools with the same approval, reserve and storage protections.
+**Following** · Verify the broad question, direct comparison and another kind of wiring disagreement on the installed build. Continue into the next checked cross-editor decision.
+
+**Installed** · [Compare the affected pad](evidence/native-comparison-actions-001.json) · The PCB pane now navigates from an identified discrepancy to a fresh inspection. A changed design retires the last answer.
 
 **Installed** · [Check against the saved sheet](evidence/native-live-parity-001.json) · Ask what differs without a selection. See a mismatched value or the two groups of pins behind a wiring difference.
 

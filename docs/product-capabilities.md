@@ -1,5 +1,7 @@
 # Copperpath from design brief to delivery
 
+**Follow a discrepancy** · Choose the [Compare action](../evidence/native-comparison-actions-001.json) to select its pad and compare again. This action is read-only. A supported PCB marking change requires its own preview and approval. After Undo, use Edit request and Send for an updated check.
+
 **Which parts differ from the schematic?** In the PCB pane ask “What’s out of sync with my schematic?” [Installed checks](../evidence/native-live-parity-001.json) distinguish changed values, labels and pin groups. The sheet is the saved version. Ask again after edits or Undo. Check copper and board rules separately.
 
 **Follow a difference to the schematic** · Select a differing pad, choose **Compare pin**, then **Show on saved schematic**. Ask “What drives it?” on the separate sheet copy. The inspected pin carries over. The expected labels stay in the PCB pane. [Installed interaction](../evidence/native-contact-diagnosis-001.json).

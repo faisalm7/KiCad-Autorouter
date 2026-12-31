@@ -1,5 +1,7 @@
 # Current state
 
+**Open an affected pin** · [Installed in both editor modules and exercised on the PCB](evidence/native-comparison-actions-001.json). Compare R1.1 leads to the separate preview and approval. Undo visibly retires the answer. A new draft removed the J18.1 shortcut and survived Edit request. The broader readiness question still needs this path.
+
 **Board and sheet** · [Installed comparison](evidence/native-live-parity-001.json) found R1 without selecting it. Review and application changed only 300R to 330R. Undo restored the capture byte for byte. One deliberate wiring error on a separate test copy showed the affected pads in each editor’s data. After Undo the earlier match remained labelled current until rechecked.
 
 [From connector to supply](evidence/native-contact-diagnosis-001.json) · The installed PCB pane kept both contrary labels visible. Compare pin found GND on both sides of J1.3. The schematic follow-up identified the same pin, both undriven inputs and four disabled checks. No project changes. The user’s expected list stays in the original conversation.
