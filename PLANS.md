@@ -1,8 +1,10 @@
 # Current product plan
 
-**Current work** · Show why a return needs further review. Inspect actual stored fill at a selected contact and nearby vias. Compare with original geometry in the distributor. Never equate local overlap with continuity or a voltage estimate.
+**Current work** · Move directly from a blocked voltage check to the named contacts on the actual canvas. Preserve the refusal and recheck the current selection before each read. Reduce retyping. Keep KiCad’s protection for manual edits.
 
-**Following** · Reduce unnecessary steps from a blocked check to its relevant copper. Check the unsaved import prompt while preserving real unrelated edits. Continue the broader native engineering roadmap.
+**Following** · Carry the verified requirements and decisions between schematic and layout for the next supported engineering change. Preserve separate approval and recovery.
+
+**Installed** · [Pad and via fill observations](evidence/native-zone-context-001.json). The installed refusal now gives both relevant contacts. A separate calculation matched both the original and imported geometry. No recompiled modules or provider calls.
 
 **Installed** · [Inspect a standalone PCB](evidence/native-inherited-copper-001.json). The original intake and voltage estimate remain refused. Inspect both nets in an isolated local copy without adding a project.
 

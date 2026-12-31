@@ -1,5 +1,7 @@
 # Requirements and release gates
 
+**Investigate a zone without inventing a return path** · [Two contacts checked](evidence/native-zone-context-001.json) on a two-layer inspection copy. Require the actual selected pad, same-net contours, positive samples outside the bore and complete via ranking before naming a nearest via. Show ties. No continuous path or electrical claim follows.
+
 **Inspect a layout without project rules** · [Checked on an older licensed PCB](evidence/native-inherited-copper-001.json). Only a directly opened layout without either modern companion can enter this mode. The assistant keeps changes, hosted inference, schematic mapping and project validation unavailable. Scope is the isolated copy. Close and reopen it after outside changes.
 
 **Decide which path to investigate** · [Installed and independently recalculated](evidence/native-loop-options-001.json). The review keeps wider sections, compares feed and return separately and together, identifies direct contact and refuses stale revision context. Engineering fit, branch changes, plane spreading and temperature need separate checks. No model or design approval was used.

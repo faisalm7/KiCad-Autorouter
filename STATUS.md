@@ -1,5 +1,7 @@
 # Current state
 
+[Find a nearby via](evidence/native-zone-context-001.json) · Installed. The distributor’s return pads both had stored front fill at their centres. U5.2 had a nearest via 3.280 mm away. U4.2 had two equally close at 3.899 mm. Independent checks matched. An overlong refusal hid the next step on the first installation. The correction took 13 automated actions and 21.33 s through findings. No voltage estimate.
+
 [Standalone PCB inspection](evidence/native-inherited-copper-001.json) · The legacy distributor opened in the installed editor. VDD had 22 tracks. GNDPWR had 53 physical pads, 79 vias and two zones. The independent comparison matched the original objects checked. The 5 mV question remains unanswered. KiCad marked the untouched imported copy unsaved.
 
 [Compare path widths](evidence/native-loop-options-001.json) · On the approved exercise board, at 0.33 mm the estimated incremental drops for feed-only, return-only and both were 15.209, 14.848 and 14.313 mV. The editor kept the paths visible on request and cleared them on refusal. The first comparison took 17.82 s from open. Fit is untested. A new licensed KiCad 5 design hit two limits, older files and a return carried by pours.

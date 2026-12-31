@@ -1,0 +1,115 @@
+{
+  "board_sha256": "b7727db22a251a8dbec7dccbce1354f8dc4d915dd40b321797b1ee23ce7f4fca",
+  "controls": [
+    "Open the board",
+    "Zoom to all objects",
+    "Type Find pad U4.3",
+    "Send",
+    "Type the extra-load question",
+    "Send",
+    "Type Find pad U5.2",
+    "Send",
+    "Net details",
+    "Type Find pad U4.2",
+    "Send",
+    "Net details",
+    "Show findings"
+  ],
+  "cost_usd": 0,
+  "earlier": {
+    "defect": {
+      "backend": "Feed has 0 zones and 0 vias. Return has 2 zones and 79 vias. No drop estimate. Tracks alone may miss parallel paths. Select U5.2 or U4.2 and choose Net details to check the surrounding copper.",
+      "bytes": 192,
+      "public": "Copperpath could not verify this request. Review the active design and selection."
+    },
+    "edition": "450dbeea72d3e579c20983911efe527ef47f71aba25e17f441e11c5524cf6b20",
+    "elapsed": {
+      "editor_visible": 3.294,
+      "loop": 23.905,
+      "otherinfo": 42.622,
+      "returninfo": 37.884,
+      "through_findings": 44.0
+    },
+    "result": "Editor returned generic refusal. Operator supplied both names from the question to finish the landmark checks. Preserved. Automation also paused once at a transitional window on opening.",
+    "source": "907260c14c3cd0f1e53b5d761d3524a5f66d647c"
+  },
+  "edition": "a695623ef2fed24bdfff686e203d78e002fdf2cea9dd51e7352dd8179d398266",
+  "elapsed": {
+    "editor_visible": 3.196,
+    "loop": 10.864,
+    "otherinfo": 19.946,
+    "returninfo": 15.407,
+    "through_findings": 21.326
+  },
+  "independent": "Separate decimal rotation, vertical winding and exact centre ranking. Checked stored polygons on original and editor captures. One positive cardinal via-ring sample on a face suffices. Geometry at discrete points cannot prove continuity or current capacity. Fill may be out of date. No electrical rating, refill or connectivity test. The editor also flagged 13 legacy 3D references for review.",
+  "independent_sha256": "0a2aff93c4cbd63d7abecc520dfbd14fe672f478d6fcc1fce695159909f4f674",
+  "inspection_sha256": "7fada7e15543c2b252abe4529a55a2caba1817e3f96245ec1d3887fd7001e750",
+  "installed_drop_completed": false,
+  "local": true,
+  "measurements": "Seconds from opening the same untouched PCB, including automation overhead. Waits include accessibility actions, sampling and UI settling. The timed task ends at the findings. Each older-board import also prompted to save at closing. Verified that originals were unchanged. No design edits, corrections or re-entry of the question in the corrected run. No independent human review.",
+  "observations": {
+    "U4.2": {
+      "closest": [
+        [
+          87.3,
+          110.16,
+          [
+            "B.Cu",
+            "F.Cu"
+          ]
+        ],
+        [
+          94.92,
+          110.16,
+          [
+            "B.Cu",
+            "F.Cu"
+          ]
+        ]
+      ],
+      "distance_mm": 3.899358921669048,
+      "face": "F.Cu",
+      "hit": true,
+      "x": 91.11,
+      "y": 110.99
+    },
+    "U5.2": {
+      "closest": [
+        [
+          92.38,
+          97.46,
+          [
+            "B.Cu",
+            "F.Cu"
+          ]
+        ]
+      ],
+      "distance_mm": 3.279820879255451,
+      "face": "F.Cu",
+      "hit": true,
+      "x": 89.84,
+      "y": 95.385
+    }
+  },
+  "observed_waits": {
+    "feed": 1.289,
+    "findings": 0.821,
+    "loop": 1.69,
+    "other": 1.371,
+    "otherinfo": 1.695,
+    "return": 1.35,
+    "returninfo": 1.699
+  },
+  "prior": "native-inherited-copper-001.json",
+  "provider_requests": 0,
+  "question": "What is the extra DC drop from U4.3 to U5.5, return U5.2 to U4.2 at 0.01 A and 0.5 mOhm/sq, limit 5 mV?",
+  "responses": {
+    "loop": "Feed has 0 zones and 0 vias. Return has 2 zones and 79 vias. No drop estimate. Fill can carry current. Select U5.2 or U4.2 and choose Net details.",
+    "otherinfo": "GNDPWR has 53 pads, 79 vias and no drawn tracks or arcs. 2 assigned copper zones. Stored fill at the pad centre on F.Cu. 2 same-net vias are equally near at 3.899 mm. See findings for locations. Connectivity unverified.",
+    "returninfo": "GNDPWR has 53 pads, 79 vias and no drawn tracks or arcs. 2 assigned copper zones. Stored fill at the pad centre on F.Cu. Nearest same-net via at X 92.38, Y 97.46 mm. Ring samples inside fill on F.Cu + B.Cu. Connectivity unverified."
+  },
+  "reused_both_kicad_modules": true,
+  "scope": "Installed Copperpath.app, Mac arm64, KiCad 10.0.8. Local clipboard-free controls on reused OUXT-Polaris distribution board. Inspection only.",
+  "source": "c8a445655d309b97332b90d82450e3f53ed01037",
+  "tests": "Known no-sample, fixed boundaries, tied distances, wrong layer, bore-only fill, repeated numbers, stale copies and unsupported identities. Original generic refusal preserved. Replayed its real input through the 180 character limit, then checked both endpoint results again through the changed installed UI."
+}
