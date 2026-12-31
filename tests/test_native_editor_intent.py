@@ -2854,6 +2854,55 @@ class ControlledAssistantJob(unittest.TestCase):
                 with self.subTest(fault=fault), self.assertRaises(ValueError):
                     ask()
 
+    def test_one_pin_list_separates_live_pcb_from_checked_saved_pin_assignments(self):
+        from experiments.native_editor_v1 import footprint_transfer as transfer
+        self.setup_readiness_board()
+        self.operation,self.reference,self.target = native.LIVE_CONTACTS,'',''
+        cli = self.root/'MacOS/kicad-cli'
+        fault = ''
+        sheet = self.readiness_export(cli,lambda:fault)
+        changed = self.board.replace(b'(net "ROUTE_A")',b'(net "ROUTE_B")',1)
+        def ask(need='ROUTE_A',board=None):
+            _,result = self.step('inspect',f'Check J1 against 1={need}, 2=ROUTE_B',stock_cli=cli,snapshot=board)
+            decision = result['decision']
+            self.assertIsNone(decision['command'])
+            self.assertFalse(decision['requires_editor_approval'])
+            self.assertEqual(result['metrics']['request_count'],0)
+            self.assertEqual(len(result.get('contact_pads',())),int(need!=('ROUTE_B' if board==changed else 'ROUTE_A')))
+            self.assertIn('1 ERC check disabled',decision['summary'])
+            self.assertIn('Project-ignored ERC checks',str(decision['facts']))
+            for tag,file in [('netlist','source-netlist.net'),('erc','source-erc.json')]:
+                path=self.jobs/f'{self.job_number:032x}'/'schematic'/file
+                self.assertEqual(result['contact_evidence'][tag+'_sha256'],assistant_job.digest(path.read_bytes()))
+            return decision['summary'],str(decision['facts'])
+        with patch.object(assistant_job.resources,'review_lane',return_value=contextlib.nullcontext()), \
+             patch.object(transfer,'read_parts',side_effect=sheet):
+            self.assertIn('Both match 2 requested labels',ask()[0])
+            self.assertIn('PCB differs at J1.1',ask(board=changed)[0])
+            note,rows=ask('ROUTE_B',changed)
+            self.assertIn('Saved sheet differs at J1.1',note)
+            self.assertIn('saved sheet ROUTE_A',rows)
+            self.assertIn('pin groups differ',rows)
+            self.assertIn('Both differ at J1.1',ask('OTHER',changed)[0])
+            def partial(*args,**kwargs):
+                parts=sheet(*args,**kwargs)
+                parts['J1']['pads']['1']['net']='ROUTE_B'
+                parts['J1']['pads']['2']['function']='changed'
+                return parts
+            with patch.object(transfer,'read_parts',side_effect=partial):
+                note,rows=ask()
+                self.assertIn('Saved sheet differs at J1.1',note)
+                self.assertIn('Verify the pin type and link for J1.2',note)
+                self.assertIn('saved sheet (unverified)',rows)
+            fault='disabled'
+            note,rows=ask()
+            self.assertNotIn('Both match',note)
+            self.assertIn('conflicting net names',note)
+            for fault in ('source-netlist.net','source-erc.json','cancel','sheet'):
+                with self.subTest(fault=fault),self.assertRaises(ValueError):
+                    ask()
+                self.assertFalse((self.jobs/f'{self.job_number:032x}'/'checked-result.json').exists())
+
     def test_open_board_alignment_is_local_and_uses_the_live_assignments(self):
         from autorouter import sexpr as sx
         from experiments.native_editor_v1 import footprint_transfer as transfer
@@ -5384,7 +5433,7 @@ class ControlledAssistantJob(unittest.TestCase):
             export_flag = '(property(name "exclude_from_pos_files"))' if skip else ''
             pcb_flag = '(attr exclude_from_pos_files)' if skip else ''
             libraries+=f'(symbol "X:{key}"(symbol "{key}_1_1"(pin {role} line(name "V")(number "1"))))'
-            symbols+=(f'(symbol(lib_id "X:{key}")(uuid "{stamp}")(unit 1)(pin "1")(in_bom yes)(on_board yes)(dnp no)'
+            symbols+=(f'(symbol(lib_id "X:{key}")(uuid "{stamp}")(unit 1)(pin "1"(uuid "{uid(130+i)}"))(in_bom yes)(on_board yes)(dnp no)'
                       f'(property "Reference" "{ref}")(property "Value" "{key}")(property "Footprint" "Land")'
                       f'(instances(project "{sheet.stem}"(path "/{uid(90)}"(reference "{ref}")(unit 1)))))')
             components+=(f'(comp(ref "{ref}")(value "{key}")(libsource(lib "X")(part "{key}"))(footprint "Land"){export_flag}'
@@ -5482,6 +5531,23 @@ class ControlledAssistantJob(unittest.TestCase):
         with patch.object(assistant_job.resources,'measure',return_value={'passed':True}):
             match = check()
             self.assertIn('U1.1 matches /signal',match['decision']['summary'])
+            self.assertIn('in both',match['decision']['summary'])
+            self.assertIn('no ERC',match['decision']['summary'])
+            self.assertEqual(match['contact_evidence']['netlist_sha256'],assistant_job.digest(report.read_bytes()))
+            # An unchanged wrong pin declaration in both captures must not
+            # qualify merely because the board bytes and net names agree.
+            for old,new in [('pinfunction "V"','pinfunction "VIN"'),('pintype "power_in"','pintype "no_connect"'),
+                            ('pintype "power_in"','pintype "passive+no_connect"')]:
+                with self.subTest(field=new):
+                    altered = self.board.replace(old.encode(),new.encode(),1)
+                    self.assertNotEqual(altered,self.board)
+                    board = links.sx.parse(altered.decode())
+                    def view():
+                        return index,board,None,closure[0][staged.name]
+                    labels,_,_,note = links.frozen_contact_review(
+                        board,view,'U1',{'1'},staged,report.read_bytes())
+                    self.assertFalse(labels)
+                    self.assertIn('unverified',note)
             self.assertNotIn('contact_pads',match)
             mismatch = check('V1')
             self.assertIn('requested V1',mismatch['decision']['facts'][0])

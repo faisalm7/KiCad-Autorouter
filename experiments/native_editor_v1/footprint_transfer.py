@@ -442,7 +442,7 @@ def _board_pin_roles(board, parts, existing, selected, subject, sheet, targets, 
 
 
 def _open_board_comparison(board, parts, sheet, *, navigation=None, affected=None, driver=None, subject=None,
-                           targets=(), supply_nets=None):
+                           targets=(), supply_nets=None, pinout=None):
     """Explain the first actionable difference. No layout or update authority."""
     from . import fabrication_readback, pcb_route_worker, schematic_check_worker as sch, signal_links
     if (not parts or single(board, 'version') != '20260206' or sx.children(board, 'variants')
@@ -481,6 +481,29 @@ def _open_board_comparison(board, parts, sheet, *, navigation=None, affected=Non
             return f'{ref} has a different symbol link. Check its schematic association before comparing pins.'
         if sx.unquote(fp[1]) != part['library']:
             return f'{ref} has a different footprint. Verify its package and pin numbering before updating.'
+
+    if pinout is not None:
+        # Require the same identity and whole-document census as alignment.
+        # A named comparison has no selected object or edit authority.
+        reference, numbers, result = pinout
+        if reference not in existing or any('read_units' in part for part in parts.values()):
+            return 'Check the reference and symbol units in KiCad before comparing pins.'
+        fp = existing[reference]
+        if _assembly_issue(reference,fp) or sx.children(fp,'net_tie_pad_groups'):
+            return f'Check the assembly flags and any pin bridges on {reference}.'
+        lands = {sx.unquote(p[1]):p for p in sx.children(fp,'pad')}
+        symbol = linked[reference]
+        if (lands.keys()!=symbol['pads'].keys() or not numbers<=lands.keys()
+                or fields._properties(fp).get('Value')!=symbol['value']):
+            return f'Check the value and pad numbers on {reference}.'
+        result['assignment_changes'] = bool(delta['net_changes'])
+        result['labels'] = {}
+        for n in sorted(numbers):
+            pin = symbol['pads'][n]
+            if (single(lands[n],'pinfunction')!=pin['function'] or single(lands[n],'pintype')!=pin['type']
+                    or pin.get('marked_open') or 'no_connect' in pin['type']):
+                continue
+            result['labels'][n] = pin['net'],single(lands[n],'uuid')
 
     def offer_pad(ref, pad):
         # The UI gets one physical identity from the checked design, never
@@ -552,7 +575,7 @@ def _open_board_comparison(board, parts, sheet, *, navigation=None, affected=Non
 
 
 def inspect_alignment(job, inputs, board_name, board, cli, current, evidence_pins, *, navigation=None,
-                      affected=None, driver=None, subject=None, supply_nets=None):
+                      affected=None, driver=None, subject=None, supply_nets=None, pinout=None):
     """Read one current PCB against one saved stock schematic and its fresh ERC."""
     from autorouter import schematic_hierarchy
     from . import schematic_check_worker as sch
@@ -572,7 +595,7 @@ def inspect_alignment(job, inputs, board_name, board, cli, current, evidence_pin
     parts = read_parts(job/'schematic', inputs, board_name, cli, current, source_erc=erc,
                        evidence_pins=evidence_pins, inspect_pad=not flagged, for_layout=flagged)
     roles = driver is not None or subject is not None
-    counts, report = sch.describe_erc(erc)
+    counts, report = sch.describe_erc(erc, pane=True) if pinout is not None else sch.describe_erc(erc)
     if any(row['key'] == 'multiple_net_names' for row in erc['ignored_checks']) or any(
             v['type'] == 'multiple_net_names' for page in erc['sheets'] for v in page['violations']):
         reading = 'Check conflicting net names and the ERC setting in KiCad. Pin comparison unavailable.'
@@ -585,7 +608,9 @@ def inspect_alignment(job, inputs, board_name, board, cli, current, evidence_pin
             targets = fabrication.diagnostic_power_pins(erc, counts, name, raw)
         reading = _open_board_comparison(board, parts, sheet, navigation=navigation if not flagged else None,
                                          affected=affected, driver=driver, subject=subject, targets=targets,
-                                         supply_nets=supply_nets)
+                                         supply_nets=supply_nets, pinout=pinout)
+    if pinout is not None:
+        return reading,report
     facts = reading + '\nSheet ERC · ' + report['summary']
     if affected is not None or roles:
         return facts

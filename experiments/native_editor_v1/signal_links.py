@@ -4798,6 +4798,18 @@ def gate_notes(board, codes, ref, selected=None):
         return []
 
 
+def _reversed_pads(ref, requested, differences):
+    if len(differences)==2:
+        (a, want_a, got_a, _), (b, want_b, got_b, _) = differences
+        # Repeated labels (e.g. several grounds) cannot identify a unique pair.
+        # Draw no conclusion about unrequested pads or the physical connector.
+        occurrences = Counter(label for _, label in requested)
+        if (got_a and got_b and (want_a, want_b) == (got_b, got_a)
+                and occurrences[want_a] == occurrences[want_b] == 1):
+            return f'{ref}.{a} and {ref}.{b} have each other’s requested labels.'
+    return ''
+
+
 def _pad_differences(ref, requested, differences):
     """One stable account of the lists while the highlight moves between pads."""
     total, count = len(requested), len(differences)
@@ -4805,14 +4817,7 @@ def _pad_differences(ref, requested, differences):
     rows = [line for _, _, _, line in differences]
     if count > 3 or sum(map(len, rows)) > 156:
         return f'{lead} Choose Show findings for the full pad list.'
-    if count == 2:
-        (a, want_a, got_a, _), (b, want_b, got_b, _) = differences
-        # Repeated labels (e.g. several grounds) cannot identify a unique pair.
-        # Draw no conclusion about unrequested pads or the physical connector.
-        occurrences = Counter(label for _, label in requested)
-        if (got_a and got_b and (want_a, want_b) == (got_b, got_a)
-                and occurrences[want_a] == occurrences[want_b] == 1):
-            lead = f'{ref}.{a} and {ref}.{b} have each other’s requested labels.'
+    lead = _reversed_pads(ref,requested,differences) or lead
     return '\n'.join([lead, *rows])
 
 
@@ -4830,9 +4835,8 @@ def _contact_artwork(board, snapshot):
     repeated = [fp for name,group in by_name.items() if len(group)>1 and name!='REF**' for fp in group]
     if not repeated:
         return {}
-    index, baseline, sheet = snapshot()
     try:
-        _, drawings, _, _ = _assembly_pair(index,board,baseline,_ordering_sheet(index,*sheet))
+        _, _, drawings, _ = snapshot()
         # Keep every drawing in the full-board identity inventory. Only the
         # exact corroborated instances can share a label in this comparison.
         keys = {single(fp,'uuid').casefold() for fp in repeated}
@@ -4846,7 +4850,103 @@ def _contact_artwork(board, snapshot):
                                'reopen the complete saved project.') from None
 
 
-def check_pcb_contacts(board, selected_id, net, ref, requested, *, display_targets=None, snapshot=None):
+def frozen_contact_review(board, snapshot, ref, numbers, staged, raw):
+    """Compare literal assignments only on a linked, unchanged saved package."""
+    from . import pcb_route_worker as route, wire_review as wire
+    scope = 'PCB and opening netlist · no ERC or live sheet.'
+    try:
+        index, baseline, drawings, root = snapshot()
+        part = index['components'][ref]
+        trees = {staged.name:root}
+        parts,functions = {},{}
+        current = _index(staged,raw,hierarchy._instance_index(trees,staged.name),
+                         role_sources=parts,export_pins=functions,snapshot=True)
+        if any(current[k]!=index[k] for k in ('nets','components','assembly')):
+            raise ValueError
+        pins = defaultdict(dict)
+        for label,ends in index['nets'].items():
+            for owner,n in ends:
+                if n in pins[owner]:
+                    raise ValueError
+                pins[owner][n] = label,*functions[owner,n]
+        marks = wire._verified_roles(index,parts,pins,trees,verify_fit=True)(ref)
+        _contact_symbols(root,parts,{ref:marks})
+        if (not numbers<=marks.keys() or part['sheet']!='/'
+                or index['assembly'][ref]['flags'] or index['assembly'][ref].get('fit_review')
+                or numbers.intersection(index.get('export_no_connect',{}).get(ref,()))):
+            raise ValueError
+        previously = None
+        for capture in (board,baseline):
+            fp, = [f for f in sx.children(capture,'footprint') if route._footprint_reference(f)==ref]
+            body = _footprint_body(capture,fp)
+            if (not _pin_package(fp,part) or (previously is not None and body!=previously)
+                    or single(fp,'path')!=part['path'] or single(fp,'sheetname')!='/'
+                    or single(fp,'sheetfile')!=part['file'] or sx.unquote(fp[1])!=part['footprint']
+                    or _assembly_fields(fp)['value']!=index['assembly'][ref]['value']):
+                raise ValueError
+            _,_,pads,ambiguous,_ = _pad_inventory(capture,numbered_only=True,export_marks=True,
+                                                   unnumbered=Counter(),drawings=drawings)
+            if ambiguous:
+                raise ValueError
+            labels = {}
+            for n in numbers:
+                (owner,uid,_), = pads[ref,n]
+                pad, = [p for p in sx.children(fp,'pad') if sx.unquote(p[1])==n]
+                label,kind = marks[n]
+                if (owner!=single(fp,'uuid').casefold() or 'no_connect' in kind
+                        or single(pad,'pintype')!=kind or single(pad,'pinfunction')!=label):
+                    raise ValueError
+                labels[n] = pins[ref][n][0],uid
+            previously = body
+    except (ValueError,LookupError,TypeError,AttributeError,RecursionError):
+        return {},'',[],'Opening netlist unverified. Review the component link and saved project.'
+    return labels,scope,['Reopen after source changes. Net names in an export can hide conflicting labels. Run ERC.'],''
+
+
+def _joint_pinout(ref, observed, other, *, frozen):
+    """Each document can disagree independently. Never turn partial coverage into a match."""
+    if not other:
+        return None
+    source = 'opening export' if frozen else 'saved sheet'
+    issues, held, recorded, differences = [], [], [], []
+    for number, (wanted,actual,pad_id,peer) in observed.items():
+        address = f'{ref}.{number}'
+        label, identity = other.get(number, ('',None))
+        if (identity!=pad_id or not label or not label.isascii() or not label.isprintable()
+                or len(label)>96 or label.startswith('unconnected-')):
+            held.append(address)
+            label = '(unverified)'
+            if actual!=wanted:
+                issues.append(('PCB differs at '+address,number))
+        elif actual!=wanted or label!=wanted:
+            side = 'Both' if actual!=wanted and label!=wanted else 'PCB' if actual!=wanted else source.capitalize()
+            issues.append((side+(' differ at ' if side=='Both' else ' differs at ')+address, number))
+        if actual!=wanted:
+            differences.append((number,wanted,actual,''))
+        recorded.append(f'{address} · requested {wanted} · PCB {actual or "(unassigned)"} · {source} {label}{peer}')
+    if issues:
+        first,n = issues[0]
+        title = first+(f' (+{len(issues)-1} more in findings).' if len(issues)>1 else '.')
+        swap = _reversed_pads(ref,[(k,v[0]) for k,v in observed.items()],differences)
+        if swap:
+            title += '\nPCB · '+swap
+        elif not held:
+            pcb = observed[n][1] or '(unassigned)'
+            title += f'\nPCB {pcb} · {source} {other[n][0]}'
+        title += '\nVerify the pinout before editing.'
+    elif held:
+        title = 'PCB labels match the request. Joint check incomplete.'
+    elif len(observed)==1:
+        title = f'{address} matches {wanted} in both.'
+    else:
+        title = f'Both match {len(observed)} requested labels on {ref}.'
+    if held:
+        title += '\nVerify the pin type and link for '+', '.join(held[:3])+(' and others.' if len(held)>3 else '.')
+    return title,recorded
+
+
+def check_pcb_contacts(board, selected_id, net, ref, requested, *, display_targets=None, snapshot=None,
+                       paired=None):
     """Compare literal assignments in a single board revision, never authorize edits or schematic claims."""
     from autorouter.native_action import SelectionRefusal
     from . import pcb_route_worker as route
@@ -4920,6 +5020,7 @@ def check_pcb_contacts(board, selected_id, net, ref, requested, *, display_targe
             raise SelectionRefusal(f'No component {ref} on this PCB. Check the reference and edit your list.')
         raise ValueError('Check the component reference on this PCB.')
     issues, matches, targets, signals, differences = [], [], [], [], []
+    observed = {}
     for pin,target in requested:
         group = footprints[ref].get(pin,[])
         if len(group)!=1:
@@ -4936,11 +5037,15 @@ def check_pcb_contacts(board, selected_id, net, ref, requested, *, display_targe
         line = f'{ref}.{pin} · requested {target} · PCB {actual or "(unassigned)"}'
         if actual != target:
             differences.append((pin, target, actual, line))
+        peer = ''
         if actual in peers:
             (_,other,number),fp,pad = peers[actual]
             identity(fp)
             identity(pad)
-            line += f' · also on {other}.{number}'
+            peer = f' · also on {other}.{number}'
+            line += peer
+        if by_name and paired is not None:
+            observed[pin] = target,actual,identity(group[0]),peer
         (matches if actual==target else issues).append(line)
         if by_name and actual!=target and actual:
             targets.append(dict(reference=ref,number=pin,uuid=identity(group[0])))
@@ -4958,6 +5063,21 @@ def check_pcb_contacts(board, selected_id, net, ref, requested, *, display_targe
     if checked_drawings:
         notes.append(f'{len(checked_drawings)} unchanged padless drawings share artwork labels. '
                      'They have no terminals in this comparison.')
+    if observed:
+        labels, context, checks, guidance = paired()
+        result = _joint_pinout(ref,observed,labels,frozen=snapshot is not None)
+        if result:
+            verdict, rows = result
+            rows.extend(notes+checks)
+            title = verdict+'\n'+context
+            if guidance:
+                title += '\n'+guidance
+            rows.append('Label comparison only. Check physical routing, mating face and voltages separately.')
+            return title,rows
+        title = 'Joint check held. '+title+'\n'+(guidance or 'Saved pin labels unverified. Check the project links in KiCad.')
+        if context:
+            title += '\n'+context
+        notes.extend(checks)
     return (title+'\nPCB only. Check routing, schematic, mating face and voltages separately.',
             issues+matches+notes+['Shared net names do not prove routed connections or electrical compatibility.'])
 

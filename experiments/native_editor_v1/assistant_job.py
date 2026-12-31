@@ -1608,20 +1608,71 @@ def _run(job, config, document, lane, worker_python, *, stock_cli):
                     if contacts:
                         # Pin the saved reader's evidence as before. The editor uses
                         # only its own captured revision, never an incidental selection.
-                        snapshot = None
+                        snapshot = paired = None
+                        ref, numbers = contacts[1], {n for n,_ in contacts[3]}
                         if decision['operation'] == native_intent.SNAPSHOT_REVIEW:
                             index = read_signal_snapshot(include_terminals=True)
                             if index and index.get('assembly') and index.get('sheets')==1:
+                                from functools import cache
+                                @cache
                                 def opening_artwork():
                                     root = document.with_suffix('.kicad_sch').name
                                     inputs = saved_inputs()
                                     if root not in inputs:
                                         raise native_action.SelectionRefusal(signal_links.UNAVAILABLE)
-                                    return index,sexpr.parse(inputs[document.name].decode()),(root,inputs[root])
+                                    saved_board = sexpr.parse(inputs[document.name].decode())
+                                    saved_root = sexpr.parse(inputs[root].decode())
+                                    root_sheet = signal_links._ordering_root(index,root,saved_root)
+                                    _, marks, _, _ = signal_links._assembly_pair(index,tree,saved_board,root_sheet)
+                                    return index,saved_board,marks,saved_root
                                 snapshot = opening_artwork
+                                if 'source-netlist.net' in index['evidence']:
+                                    def paired():
+                                        report = session/'signals/source-netlist.net'
+                                        raw_export = pinned_bytes(report,MAX_REVIEW,index['evidence'][report.name],
+                                                                  evidence_pins,signal_links.UNAVAILABLE)
+                                        staged = session/'signals/source'/document.with_suffix('.kicad_sch').name
+                                        result['contact_evidence'] = dict(opening_sha256=config['signal_snapshot'],
+                                                                          netlist_sha256=evidence_pins[report][1])
+                                        return signal_links.frozen_contact_review(tree,snapshot,ref,numbers,staged,raw_export)
+                        elif stock_cli is not None and not project_outputs and not layout_only:
+                            def live_check():
+                                from . import footprint_transfer as transfer
+                                inputs = saved_inputs()
+                                evidence = {}
+                                if document.with_suffix('.kicad_sch').name not in inputs:
+                                    return {},'',[],'Save the matching schematic beside the PCB to compare both.'
+                                with resources.review_lane(job, lane, lambda: resources.measure(job)):
+                                    current()
+                                    try:
+                                        reading,report = transfer.inspect_alignment(
+                                            job,inputs,document.name,tree,stock_cli,current,evidence_pins,
+                                            pinout=(ref,numbers,evidence))
+                                    except ValueError:
+                                        current()
+                                        # Only decline the optional comparison before native
+                                        # dispatch. Never hide incomplete reports or stale inputs.
+                                        if os.path.lexists(job/'schematic') or evidence:
+                                            raise
+                                        return {},'',[],'Sheet check unavailable. Check the project and installed symbol libraries.'
+                                    current()
+                                result['contact_evidence'] = {
+                                    k+'_sha256':evidence_pins[job/'schematic'/filename][1]
+                                    for k,filename in [('netlist','source-netlist.net'),('erc','source-erc.json')]}
+                                details = report['details'].splitlines()
+                                if len(report['details'].encode())>24*1024:
+                                    raise native_action.SelectionRefusal(
+                                        'The electrical findings exceed this pane. Review the full ERC report in KiCad.')
+                                labels = evidence.get('labels',{})
+                                guide = '' if labels else reading
+                                if evidence.get('assignment_changes'):
+                                    guide = 'Pad assignments differ. Review the affected connections in findings.'
+                                return (labels,'Open PCB and saved sheet · '+report['summary'],
+                                        [*reading.splitlines(),*details],guide)
+                            paired = live_check
                         targets = []
                         decision['summary'],decision['facts'] = signal_links.check_pcb_contacts(
-                            tree,None,None,contacts[1],contacts[3],display_targets=targets,snapshot=snapshot)
+                            tree,None,None,ref,contacts[3],display_targets=targets,snapshot=snapshot,paired=paired)
                         if targets:
                             result['contact_pads'] = targets
                             if decision['operation'] == native_intent.LIVE_CONTACTS:
