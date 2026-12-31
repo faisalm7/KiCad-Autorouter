@@ -1,5 +1,9 @@
 # Requirements and release gates
 
+[Path comparison](evidence/native-branch-lengths-001.json) · Resolve both endpoint pairs on one current capture. Exclude side branches and decide limits before display rounding. Ask for missing endpoints and withhold a verdict for unsupported geometry. A changed board or selection must invalidate shorthand. Check the revised limit afresh. Never infer timing compliance or authority to tune.
+
+**Printed markings** · Only fit movable stock fields on a new board. Preserve existing designs, field content, footprint poses and all findings. Inspect both the silk and fabrication layers after the native checks.
+
 [Fabrication text and routing](evidence/native-value-spacing-001.json) · On first placement only, keep stock values, positions of parts and existing text intact. Test new value positions against nearby outlines and labels. Report unresolved crowding. Estimated text boxes do not establish fabrication readiness. Keep placement and copper approval separate.
 
 [Placement with fixed endpoints](evidence/native-anchored-cycle-001.json) · The cycle solver supports limits that filter individual poses, with hard limits checked before ranking. Three ranks agreed with independent enumeration on the declared grid. Route feasibility, label spacing and electrical performance are separate checks.

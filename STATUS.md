@@ -1,5 +1,9 @@
 # Current state
 
+[Two routed paths](evidence/native-branch-lengths-001.json) · The installed PCB Editor opened TwinTaps. CPU load held the first question, then free disk fell below the editor requirement. The session later locked. The saved-board measurements agree with the independent checks. Both the two selected paths and the complete nets on TwinTaps differ by **1.460 mm**. The branches add equal lengths here. The new comparison has yet to be seen in the installed pane.
+
+The next source revision supports changing only the comparison limit and fitting printed references around neighbouring footprints. A copy of the layout cleared the estimated R65 overlap without moving parts. Both changes still need native qualification. The development proof reader reduced additional peak memory on one synthetic input, with higher elapsed time. No full-build savings established.
+
 [First layout through delivery](evidence/native-value-spacing-001.json) · The installed Mac PCB Editor displayed 4.680 mm against the requested 8 mm and repositioned R28 and R65 values. The approved front route closed all eight gaps. Native Undo, Redo and the independent saved-project check passed. Two DRC and four ERC checks remain disabled. This is the same owned development board.
 
 [Installed constrained cycle](evidence/native-anchored-cycle-001.json) · A shared-net request reached a checked 4.680 mm placement against the 8 mm limit. Both connectors stayed fixed through approval, native Undo/Redo and independent save verification. Eight connections remain. R28 and R65 need fabrication value spacing review.

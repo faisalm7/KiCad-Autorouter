@@ -1,6 +1,10 @@
 # Current product plan
 
-**Now** · Compare two user-named paths even when the nets branch. Require identifiable endpoints, report measured lengths separately from all copper on the nets, and withhold the verdict for unverified paths. Check a declared limit, a clarification and the installed answer against independent geometry. Continue through checkpoints into the next useful design task.
+**Now** · Resume the existing TwinTaps PCB Editor when the Mac is unlocked and admitted. Check the missing pair and both limits in the pane, then the previously studied IMU. Require the [independent lengths and refusals](evidence/native-branch-lengths-001.json). No new model requests.
+
+**Next** · Qualify the short limit revision and the first-board printed reference correction together. Check stale selection, Stop, restored endpoints, label clearance, native checks and history. Reuse the installation inputs and linked controls. Retain the existing disk reserve.
+
+**Then** · Make an over-limit finding actionable by locating the measured branches on the current canvas. Require exact verified geometry and expiry on edits. Keep tuning and electrical conclusions separate. Continue through checkpoints, choosing the next ready journey from the capability map.
 
 **Installed** · [First layout through routing](evidence/native-value-spacing-001.json) kept all poses, separated the two crowded values and closed eight gaps. Verified native copper history and the separate project independently.
 

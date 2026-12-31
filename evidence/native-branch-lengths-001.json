@@ -1,0 +1,106 @@
+{
+  "additional_usd": 0,
+  "checked_locally": {
+    "controls": [
+      "tests.test_native_editor_action",
+      "tests.test_native_editor_intent",
+      "tests.test_native_footprint_transfer",
+      "tests.test_native_signal_links",
+      "tests.test_native_pcb_route_worker"
+    ],
+    "imu": {
+      "difference_mm": 1.151109127035,
+      "gerber_sha256": "137a7120b8ea7594d77ffaf70fea63e9f25899b2afd5e0159cb5311abde81c8a",
+      "inherited": {
+        "error-courtyards_overlap": 4,
+        "error-starved_thermal": 1
+      },
+      "license": "Hardware CC BY-SA 4.0, SparkFun Electronics. No layout, source files or plots included.",
+      "maximum_mm": 1.151,
+      "name": "SparkFun Qwiic IMU BMI330",
+      "observation": "Over the limit before rounding. Read only. The missing package on G4, inherited conflicts and ten disabled checks remain.",
+      "paths_mm": {
+        "U1.4 to J4.1": 10.982375900532,
+        "U1.9 to J4.2": 12.133485027567
+      },
+      "prior": "native-track-limits-001.json",
+      "upstream": "7391c03678bb8c54af22a84d608ae1b57c57e6d0"
+    },
+    "method": "Developer replay against saved board bytes using the production reader. Recalculated declared TwinTaps centreline chains using decimal square roots. Reused the earlier independent IMU front Gerber measurement. Controlled worker tests cover request handling.",
+    "test_log": "918465ff60be02fe6097914e5271c1591ad931927fc3191a40d7692c9f09ae63",
+    "twintaps": {
+      "difference_mm": 1.46,
+      "disposition": "J8 and J2 have no shared net. The valid pair exceeds 1 mm and meets an inclusive 1.46 mm limit. Two DRC and four ERC checks disabled on prior delivery.",
+      "observation": "The branches add equal length here. The selected paths and complete nets both differ by 1.460 mm. A separate synthetic case gives 4 and 5 mm on two 5 mm nets.",
+      "paths_mm": {
+        "J8.1 to R37.1": 25.649264069,
+        "J8.2 to R65.1": 27.109264069
+      },
+      "prior": "native-value-spacing-001.json",
+      "source": "28a883a42ede8585eb9b3a83ecd6d53edb1fa4afa5d549e0e6f997f957f66a84",
+      "whole_nets_mm": {
+        "/LEFT": 28.968528,
+        "/RIGHT": 30.428528
+      }
+    }
+  },
+  "developer_storage": {
+    "before": {
+      "additional_peak_bytes": 7602176,
+      "before": 46153728,
+      "cpu": 0.010188000000000003,
+      "elapsed": 0.010188916001425241,
+      "peak": 53755904
+    },
+    "original_bytes": 6095859,
+    "scope": "Single synthetic compiler proof in two fresh Mac processes. Exact byte and XZ hashes agreed. The streaming sample used less peak memory and ran more slowly. No disk recovery or full-build claim.",
+    "streaming": {
+      "additional_peak_bytes": 2146304,
+      "before": 46383104,
+      "cpu": 0.013357999999999995,
+      "elapsed": 0.013370124999710242,
+      "peak": 48529408
+    },
+    "xz_bytes": 3346864
+  },
+  "installed": {
+    "edition": "6717d5849f8d6d0efffcb3c5a7c126389c3eae18828fa02c0b51d031da5f8b11",
+    "editor_modules_source": "55a15aa9666b24db78af4f5ea36f90dd29123771",
+    "source": "93e5d9f103ece78f17c3105e800ae98bb1b3384b",
+    "status": "Installed and verified host and workers. Board and pane opened. Initial load gate stopped the first question before dispatch. Disk gate then held and screen locked. No installed comparison answer or new edit in this record.",
+    "version": "10.0.8",
+    "visible_seconds": 4.777,
+    "window_px": [
+      1160,
+      720
+    ],
+    "worker_python": "3.11.9",
+    "worker_storage": {
+      "cloned_files": 51,
+      "cloned_logical_bytes": 2664256,
+      "written_bytes": 878637,
+      "written_files": 5
+    }
+  },
+  "model_calls": 0,
+  "next_candidate": {
+    "conversation": "A revised limit reuses the two named pairs. Local worker tests include changed copper and refused stale evidence. C++ follow-up and cancellation are uncompiled.",
+    "lettering": {
+      "clearance_to_own_envelope_mm": 0.2,
+      "estimated_conflicts_after": 0,
+      "first_layout_only": true,
+      "moved": [
+        "R65 at (33.955, 35) mm"
+      ],
+      "new_clearance_to_R28_mm": 2.945,
+      "observed": "R65 estimated reference overlapped R28 even though the pad centre was clear.",
+      "overlap_mm": 0.44,
+      "readback": "Geometry on a copy with the original stock text. Only field positions changed. Final wording checked separately. Native preview, DRC and delivery pending."
+    },
+    "source": "6d17fa5dd1394b30ffc238219e4c9e182575652a",
+    "status": "Source and controlled inputs only. Both editor builds, integrated checks and installed follow-up pending."
+  },
+  "purpose": "Read two named paths on a branched PCB. Compare their centreline lengths against one maximum difference. All thresholds here are synthetic.",
+  "schema": "copperpath.native-branch-lengths/1",
+  "scope": "Read-only development checks on previously used designs. Includes track inside pads. Requires uniquely identified contacts and verified paths on one outer layer per net. No via, pour, arc, ambiguous branch or gap bridging. No timing, impedance or fabrication qualification."
+}
