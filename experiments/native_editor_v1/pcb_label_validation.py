@@ -16,6 +16,7 @@ import re
 import stat
 
 from autorouter import drc_report, native_action, provenance, runner, schematic_classes, schematic_hierarchy, sexpr
+from experiments.native_editor_v1 import resources as capacity
 from experiments.native_editor_v1.schematic_check_worker import CLI_SHA256, SCHEMATIC_MODULE_SHA256
 from experiments.native_editor_v1.validation_sandbox import FONT_CONFIG, artwork_tool, with_read_denials
 
@@ -717,6 +718,33 @@ class PCBCheckDeadline(ValueError):
     """Isolated wall deadline. No validation result and no worker left running."""
 
 
+def _check_drc_process(receipt, argv, root, log, verify_context, phase):
+    """Keep infrastructure failures distinct from violations reported by KiCad."""
+    exact = (receipt.get('argv') == argv and receipt.get('cwd') == str(root)
+             and receipt.get('log') == str(log) and receipt.get('cleanup_complete') is True
+             and receipt.get('log_truncated') is False)
+    status = receipt.get('status')
+    code = receipt.get('exit_code')
+    if not exact or type(code) is not int or (status, code) not in (('success', 0), ('nonzero_exit', 5)):
+        # Only a clean, bound timeout permits the optional router to fall
+        # back. The wall clock must never turn an unsafe exit into one.
+        verify_context()
+        if exact and status == 'timeout':
+            raise PCBCheckDeadline(f'The {phase} DRC reached its time limit.')
+        if exact and status in ('runner_error', 'memory_limit', 'disk_limit'):
+            reason = {
+                'runner_error': 'The local checker could not finish.',
+                'memory_limit': 'The PCB check reached its memory limit.',
+                'disk_limit': 'The PCB check reached its storage limit.',
+            }[status]
+            if (status == 'runner_error'
+                    and receipt.get('error') == 'RuntimeError: workdir scan exceeded time or entry bound'):
+                reason = 'The checker could not measure temporary files within its limits.'
+            raise capacity.ReviewHeld(reason + ' No PCB verdict. Keep the design open and try again when resources are available.')
+        raise native_action.SelectionRefusal(
+            'The PCB check did not finish reliably. No design verdict is available. Check the Copperpath installation before continuing.')
+
+
 def _prove_zone_refill(root, files, board_name, raw, command, env, expected, remaining, bindings,
                        source_via_geometry=None):
     """Save only a disposable copy. The DRC inputs and private profile stay write-denied."""
@@ -796,11 +824,14 @@ def observe_pcb_reports(job, project_files, board_name, before: bytes, candidate
         raise ValueError("The native PCB validation budget must be between 1 and 90 seconds.")
     deadline = runner.elapsed_time() + wall_seconds
 
-    def remaining():
+    def verify_context():
         if current() is False:
             raise ValueError('The captured PCB or its project inputs changed during validation.')
         if os.path.lexists(job / 'cancel'):
             raise ValueError('The PCB check was cancelled.')
+
+    def remaining():
+        verify_context()
         left = deadline - runner.elapsed_time()
         if left <= 0:
             raise PCBCheckDeadline('The PCB check exceeded its wall-time budget.')
@@ -906,18 +937,10 @@ def observe_pcb_reports(job, project_files, board_name, before: bytes, candidate
         process_raw = (_canonical(receipt) + '\n').encode()
         process = root / 'drc-process.json'
         _new(process, process_raw)
-        if (receipt['status'] == 'timeout' and receipt['cleanup_complete'] is True
-                and receipt['log_truncated'] is False and receipt['argv'] == argv
-                and receipt['cwd'] == str(root) and receipt['log'] == str(log)):
-            remaining()  # Cancellation and changed inputs take precedence.
-            raise PCBCheckDeadline(f'The {phase} DRC reached its time limit.')
-        if (receipt['status'] not in ('success', 'nonzero_exit') or receipt['exit_code'] not in (0, 5)
-                or receipt['cleanup_complete'] is not True or receipt['log_truncated'] is not False):
-            raise ValueError(f'The {phase} DRC did not complete within the validation limits ({receipt["status"]}).')
+        _check_drc_process(receipt, argv, root, log, verify_context, phase)
         report_raw = provenance.read_bytes(report, REPORT_LIMIT)
         log_raw = provenance.read_bytes(log, LOG_LIMIT)
-        if (receipt['argv'] != argv or receipt['cwd'] != str(root) or receipt['log'] != str(log)
-                or len(log_raw) != receipt['log_bytes']):
+        if len(log_raw) != receipt['log_bytes']:
             raise ValueError('The DRC process does not bind this job, command and complete log.')
         result = _normalized(report_raw, board_name, missing_footprints=missing_source_footprints if phase=='source' else ())
         result['font_diagnostics'] = _font_diagnostics(log_raw)

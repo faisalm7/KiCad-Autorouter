@@ -153,6 +153,59 @@ class CombinedRouteTest(unittest.TestCase):
         self.assertIn('No front routing estimate', title)
         self.assertIn('endpoint', info)
 
+    def test_early_trial_needs_the_final_native_pad_graph_without_starting_a_second_search(self):
+        raw, native = self.first_layout(pairs=2)
+        post = batch.placement_paths(raw, self.project, native, lambda: True,
+                                     deadline=float('inf'), more_layouts=True)
+        trial = batch._placement_trial(raw, self.project, lambda: True, deadline=float('inf'), more_layouts=True)
+
+        def release(board=raw, report=native, current=lambda: True, more=True):
+            return batch.placement_paths(board, self.project, report, current, deadline=0,
+                                         more_layouts=more, prepared=trial)
+
+        with patch.object(batch, '_solve', side_effect=AssertionError('no second search')):
+            self.assertEqual(release(), post)
+            changed = deepcopy(native)
+            changed['candidate']['normalized']['unconnected_items'][0]['items'][0]['pos']['x'] += .1
+            self.assertIn('No front routing estimate', release(report=changed)[0])
+            self.assertIn('No front routing estimate', release(report={**native, 'protected_artwork': {}})[0])
+            revised = raw + b' '
+            other = deepcopy(native)
+            other['candidate']['board_sha256'] = batch.validation._digest(revised)
+            with self.assertRaisesRegex(ValueError, 'changed'):
+                release(revised, other)
+            with patch.dict(self.project['board']['design_settings']['rules'], min_track_width=0.4), \
+                 self.assertRaisesRegex(ValueError, 'settings changed'):
+                release()
+            with self.assertRaisesRegex(ValueError, 'changed'):
+                release(more=False)
+            with self.assertRaisesRegex(ValueError, 'cancelled'):
+                release(current=iter((True, False)).__next__)
+
+    def test_inconsistent_native_endpoints_suppress_specific_early_search_diagnosis(self):
+        raw, native = self.first_layout()
+        with patch.object(batch, '_solve', side_effect=batch.REFUSE('No path around the keepout.')):
+            trial = batch._placement_trial(raw, self.project, lambda: True, deadline=float('inf'), more_layouts=False)
+        def details():
+            return batch.placement_paths(raw, self.project, native, lambda: True, deadline=0,
+                                         more_layouts=False, prepared=trial)[1]
+        self.assertIn('keepout', details())
+        native['candidate']['normalized']['unconnected_items'][0]['items'][0]['pos']['x'] += .1
+        self.assertNotIn('keepout', details())
+        self.assertIn('endpoint', details())
+
+    def test_early_trial_timeout_never_extends_its_time_or_hides_a_missing_check(self):
+        raw, native = self.first_layout()
+        trial = batch._placement_trial(raw, self.project, lambda: True, deadline=0, more_layouts=False)
+        with patch.object(batch, '_solve', side_effect=AssertionError('no retry')):
+            title, info = batch.placement_paths(raw, self.project, native, lambda: True,
+                                                deadline=float('inf'), more_layouts=False, prepared=trial)
+            self.assertIn('No front routing estimate', title)
+            self.assertIn('time', info)
+            with self.assertRaises(KeyError):
+                batch.placement_paths(raw, self.project, {}, lambda: True,
+                                      deadline=float('inf'), more_layouts=False, prepared=trial)
+
     def test_placement_report_needs_all_terminals_even_when_the_count_matches(self):
         raw, native = self.first_layout(pairs=2)
         raw = raw.replace(b'(net "B")', b'(net "A")')

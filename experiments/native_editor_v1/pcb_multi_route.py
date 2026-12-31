@@ -2817,8 +2817,25 @@ def _front_gaps(board, objects, pairs, segments, *, trial=False):
     return sorted(guides, key=lambda g: (not g.proposed, not g.notes, g.label))
 
 
-def placement_paths(candidate, project, native, current, *, deadline, more_layouts):
-    """Estimate front routing on this exact first placement. Never return a copper plan."""
+@dataclass(frozen=True)
+class _PlacementTrial:
+    """Private to one placement check. No copper plan or approval authority."""
+    inputs: tuple
+    summary: tuple
+    groups: dict | None = None
+    objects: dict | None = None
+
+
+def _trial_inputs(candidate, project, more_layouts):
+    return (validation._digest(candidate), validation._digest(validation._canonical(project).encode()), more_layouts)
+
+
+def _no_estimate(reason):
+    return ('No front routing estimate.', reason + ' Review routing separately before relying on this layout.')
+
+
+def _placement_trial(candidate, project, current, *, deadline, more_layouts, report=None):
+    """One geometry trial. The native gap report may still be pending."""
     def check():
         if current() is False:
             raise ValueError('Placement changed or cancelled during the routing trial. Preview the layout again.')
@@ -2826,18 +2843,20 @@ def placement_paths(candidate, project, native, current, *, deadline, more_layou
         return True
 
     budget = SearchBudget(check, preview_deadline=deadline)
+    inputs = _trial_inputs(candidate, project, more_layouts)
+    original = objects = None
 
     def unavailable(reason):
-        return ('No front routing estimate.', reason + ' Review routing separately before relying on this layout.')
+        # A search refusal can also mention a specific net or obstruction.
+        # Check its endpoints before displaying that explanation.
+        return _PlacementTrial(inputs, _no_estimate(reason), original, objects)
 
     try:
         check()
-        if native['candidate']['board_sha256'] != validation._digest(candidate):
-            raise ValueError('The checked board changed before the routing trial. Preview the layout again.')
         # prepare() already normalized the live capture. Its checked candidate
         # has board-file footprints, without the clipboard's repeated headers.
         board = _check_saved_routes(candidate)
-        if any(sx.children(board, k) for k in ('segment', 'arc', 'via')) or 'protected_artwork' in native:
+        if any(sx.children(board, k) for k in ('segment', 'arc', 'via')):
             return unavailable('The quick trial requires a new layout without existing copper or separate artwork checks.')
         try:
             dims = route._routing_dimensions(project)
@@ -2848,8 +2867,8 @@ def placement_paths(candidate, project, native, current, *, deadline, more_layou
             return unavailable('The quick trial needs a single Default class and supported width, edge and hole rules.')
         if any(not 0 <= value <= 2_000_000_000 for value in dims.values()):
             return unavailable('Check the saved track dimensions in Board Setup.')
-        # With no copper, each pad starts alone. Verify every reported gap
-        # against those partitions before sending them to the normal router.
+        # With no copper, each pad starts alone. These partitions need to
+        # match the candidate DRC before any trial result can be shown.
         groups = defaultdict(list)
         codes = route._net_codes(board)
         for fp in sx.children(board, 'footprint'):
@@ -2857,16 +2876,16 @@ def placement_paths(candidate, project, native, current, *, deadline, more_layou
                 groups[route._net_assignment(pad, codes)[0]].append([route.pcb._value(pad, 'uuid')])
         ctx = dict(dims, layer='F.Cu', scope='all_missing', nets=[], selection=[], allow_vias=False,
                    pad_groups={n: sorted(g) for n, g in groups.items()}, inherit_connected_width=False,
-                   revision_sha256=native['candidate']['board_sha256'])
+                   revision_sha256=inputs[0])
         outline = _routing_outline(board, rules)
         geometry = _geometry(board, project, ctx, outline=outline)
         objects, _, original, _, _, width, gap = geometry
-        report = native['candidate']['normalized']
-        _check_first_gaps(report, original, objects)
+        if report is not None:
+            _check_first_gaps(report, original, objects)
         barrier = _front_barrier(board, project, ctx, outline, original, objects)
         check()
         if barrier:
-            return 'A keepout blocks the front route.', barrier
+            return _PlacementTrial(inputs, ('A keepout blocks the front route.', barrier), original, objects)
         # No optional candidate, materialization or second native job. The
         # real routing request will capture live settings and run full DRC.
         tracks, joins, remaining, _, _ = _solve(geometry, ctx, check, budget=budget)
@@ -2888,7 +2907,8 @@ def placement_paths(candidate, project, native, current, *, deadline, more_layou
         if len(groups) > 1:
             label = net if re.fullmatch(r'/?[A-Za-z0-9_.+~-]{1,48}', net) else 'Other net'
             left.append(f'{label} ({len(groups)-1})')
-    title = f'Front trial · paths for {len(joins)} of {report["opens"]} gaps.'
+    gaps = sum(len(parts) - 1 for parts in original.values())
+    title = f'Front trial · paths for {len(joins)} of {gaps} gaps.'
     if left:
         title += ' Try Next layout.' if more_layouts else ' Review placement before applying.'
     info = (f'F.Cu · {route._mm(width)} mm tracks · {route._mm(gap)} mm clearance · no vias. '
@@ -2913,7 +2933,32 @@ def placement_paths(candidate, project, native, current, *, deadline, more_layou
             check()
         except _EndAlternateSearch:
             return unavailable('The quick trial ran out of time.')
-    return title, info
+    if time.monotonic() >= deadline:
+        return unavailable('The quick trial ran out of time.')
+    return _PlacementTrial(inputs, (title, info), original, objects)
+
+
+def placement_paths(candidate, project, native, current, *, deadline, more_layouts, prepared=None):
+    """Release an estimate only for this checked placement and these KiCad gaps."""
+    checked = native['candidate']
+    if current() is False or checked['board_sha256'] != validation._digest(candidate):
+        raise ValueError('The checked board changed or was cancelled. Preview the layout again.')
+    if 'protected_artwork' in native:
+        return _no_estimate('The quick trial requires a layout without separate artwork checks.')
+    if prepared is None:
+        prepared = _placement_trial(candidate, project, current, deadline=deadline,
+                                    more_layouts=more_layouts, report=checked['normalized'])
+    else:
+        if prepared.inputs != _trial_inputs(candidate, project, more_layouts):
+            raise ValueError('Placement or routing settings changed. Preview the layout again.')
+        if prepared.groups is not None:
+            try:
+                _check_first_gaps(checked['normalized'], prepared.groups, prepared.objects)
+            except REFUSE as error:
+                return _no_estimate(str(error))
+    if current() is False:
+        raise ValueError('The placement changed or was cancelled. Preview it again.')
+    return prepared.summary
 
 
 def _candidate(before, objects, segments, layer='F.Cu'):

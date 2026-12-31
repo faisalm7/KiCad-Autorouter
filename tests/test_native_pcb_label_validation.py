@@ -1,7 +1,8 @@
 """Offline controls for the detached DRC handoff. The editor trial runs the real CLI."""
 import copy
-from contextlib import nullcontext
+from contextlib import nullcontext, redirect_stdout
 from hashlib import sha256
+from io import StringIO
 import json
 import os
 from pathlib import Path
@@ -802,6 +803,81 @@ class LabelReports(unittest.TestCase):
         self.assertEqual(multiple.findings[0]['references'],['U2','U3'])
         self.assertFalse(any(row['embedded_definition'] for row in multiple.findings))
         self.assertIn('U2, U3', multiple.details)
+
+    def test_checker_stops_do_not_turn_into_board_findings_or_publish_leftover_reports(self):
+        # Even a native-looking report on disk cannot establish a verdict on process failure.
+        for phase in ('source', 'candidate'):
+            for status, detail, reason in (
+                ('runner_error', 'RuntimeError: workdir scan exceeded time or entry bound', 'temporary files'),
+                ('runner_error', 'untrusted path or error', 'local checker'),
+                ('memory_limit', '', 'memory limit'), ('disk_limit', '', 'storage limit'),
+                ('timeout', '', 'out of time'),
+            ):
+                job = self.job()
+                (job / 'request.json').write_bytes(b'{}')
+                def stopped(argv, **opts):
+                    receipt = self.fake_process(argv, **opts)
+                    if opts['cwd'].name == phase:
+                        receipt.update(status=status, error=detail, exit_code=-9)
+                    return receipt
+                output = StringIO()
+                session = ({'editor': 'pcbnew'}, self.root / 'Board.kicad_pcb', self.cli, self.root)
+                with self.subTest(phase=phase, status=status), redirect_stdout(output), \
+                     patch.object(check.runner, 'run', side_effect=stopped), \
+                     patch.object(installed_worker, 'session_for', return_value=session), \
+                     patch.object(installed_worker, 'check_pcb', side_effect=lambda *args: self.run_check(job=job)):
+                    self.assertEqual(installed_worker.main(['--job', str(job), '--runtime', str(installed_worker.ROOT)]), 75)
+                    text = output.getvalue()
+                    self.assertTrue(text.startswith('held '), text)
+                    self.assertIn(reason, text)
+                    self.assertNotIn('untrusted', text)
+                    self.assertNotIn('project rules', text)
+                    self.assertTrue((job / 'native' / phase / 'drc-process.json').is_file())
+                    if phase == 'source':
+                        self.assertFalse((job / 'native/candidate/drc-process.json').exists())
+
+    def test_unbound_or_inconsistent_checker_results_are_not_retryable(self):
+        for fields in (dict(cleanup_complete=False), dict(log_truncated=True), dict(log='elsewhere'),
+                       dict(argv=[]), dict(cwd='elsewhere'), dict(status='unknown'), dict(status='success'),
+                       dict(status='success', exit_code=False), dict(status='nonzero_exit', exit_code=0)):
+            def damaged(argv, **opts):
+                return {**self.fake_process(argv, **opts), 'status': 'runner_error', **fields}
+            with self.subTest(fields=fields), patch.object(check.runner, 'run', side_effect=damaged), \
+                 self.assertRaisesRegex(native_action.SelectionRefusal, 'No design verdict'):
+                self.run_check()
+
+    def test_cancellation_and_changed_context_take_precedence_over_resource_holds(self):
+        for cancelled in (False, True):
+            job = self.job()
+            current = True
+            def interrupted(argv, **opts):
+                nonlocal current
+                result = self.fake_process(argv, **opts)
+                if cancelled:
+                    (job / 'cancel').touch()
+                else:
+                    current = False
+                return {**result, 'status': 'disk_limit', 'exit_code': -9}
+            with patch.object(check.runner, 'run', side_effect=interrupted), \
+                 self.assertRaisesRegex(ValueError, 'cancelled' if cancelled else 'inputs changed'):
+                self.run_check(job=job, current=lambda: current)
+
+    def test_expiry_cannot_turn_unsafe_cleanup_into_an_optional_route_timeout(self):
+        for fields, expected in (
+            (dict(status='timeout', cleanup_complete=False), native_action.SelectionRefusal),
+            (dict(status='timeout', log_truncated=True), native_action.SelectionRefusal),
+            (dict(status='timeout', argv=[]), native_action.SelectionRefusal),
+            (dict(status='disk_limit'), installed_worker.resources.ReviewHeld),
+            (dict(status='runner_error', cleanup_complete=False), native_action.SelectionRefusal),
+            (dict(status='timeout'), check.PCBCheckDeadline),
+        ):
+            with self.subTest(fields=fields), patch.object(check.runner, 'elapsed_time', return_value=0.) as clock:
+                def stopped(argv, **opts):
+                    record = self.fake_process(argv, **opts)
+                    clock.return_value = 100.
+                    return {**record, 'exit_code': -9, **fields}
+                with patch.object(check.runner, 'run', side_effect=stopped), self.assertRaises(expected):
+                    self.run_check()
 
     def test_expired_deadline_and_stale_callback_leave_no_accepted_result(self):
         with self.assertRaisesRegex(ValueError, 'inputs changed'):

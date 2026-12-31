@@ -1821,7 +1821,30 @@ def prepare(job, files, name, captured, request, cli, current, *, saved=None):
     if extra or pins!=set(want) or {pin:net for net,group in nets.items() for pin in group}!=want:
         raise ValueError('The completed footprint geometry does not reproduce all schematic pin assignments.')
     missing=tuple(f"Missing footprint {ref} ({parts[ref]['value']})" for ref in rows['additions'])
-    native=validation.observe_pcb_reports(job,files,name,before,candidate,cli=cli,current=current,
+    counts, sheet_findings = schematic.describe_erc(source_erc)
+    count = len(delta['additions'])
+    route_hold = ''
+    if count:
+        from . import pcb_multi_route
+        route_hold = pcb_multi_route.placement_route_hold(
+            nets, (single(item, 'net') for tag in ('segment', 'via') for item in sx.children(after, tag)))
+    trial_eligible = (placement and first and count and not route_hold and not counts['error']
+                      and not any(key.endswith('.kicad_dru') for key in files))
+    prepared = None
+
+    def after_source(_source):
+        nonlocal prepared
+        # If source checks have already closed the legend window, the second
+        # DRC can outlast the trial window. Spend the same allowance once, in
+        # the same lane. Keep the estimate private until the candidate passes.
+        now = time.monotonic()
+        if started + 12 <= now <= started + 20 - 1.5:
+            prepared = pcb_multi_route._placement_trial(
+                candidate, project, current, deadline=now + 1.5, more_layouts=len(choices) > 1)
+        return candidate
+
+    staged = after_source if trial_eligible and b'render_cache' not in before else candidate
+    native=validation.observe_pcb_reports(job,files,name,before,staged,cli=cli,current=current,
                                           missing_source_footprints=missing)
     for role in validation.report_roles(native):
         result=role['candidate']['normalized']
@@ -1859,12 +1882,7 @@ def prepare(job, files, name, captured, request, cli, current, *, saved=None):
             else:
                 legend_note = 'An alternate reference layout did not clear the warnings cleanly. Review the original positions.'
     delta['candidate_sha256']=validation._digest(candidate)
-    count=len(delta['additions'])
-    route_hold = ''
     if count:
-        from . import pcb_multi_route
-        route_hold = pcb_multi_route.placement_route_hold(
-            nets, (single(item, 'net') for tag in ('segment', 'via') for item in sx.children(after, tag)))
         title = f'Proposed layout adds {count} footprint{"s" if count != 1 else ""}'
         title += ' and the board outline.' if delta['outline'] else '. All existing board edges stay in place.'
         if existing:
@@ -1903,18 +1921,16 @@ def prepare(job, files, name, captured, request, cli, current, *, saved=None):
     title += f' {opens} connection{"s" if opens != 1 else ""} to route.' if opens else ' KiCad reports no open connections.'
     if warnings:
         title += f' {warnings} warning{"s" if warnings != 1 else ""} to review.'
-    counts, sheet_findings = schematic.describe_erc(source_erc)
     if counts['error']:
         count = counts['error']
         title += f' The saved schematic has {count} ERC error{"s" if count != 1 else ""}.'
     if route_hold:
         title += ' ' + route_hold
     details=summary(rows)
-    if (placement and first and opens and not route_hold and not counts['error']
-            and not any(key.endswith('.kicad_dru') for key in files)):
+    if trial_eligible and opens:
         trial, reasoning = pcb_multi_route.placement_paths(
             candidate, project, native, current, deadline=min(started + 20, time.monotonic() + 1.5),
-            more_layouts=len(choices) > 1)
+            more_layouts=len(choices) > 1, prepared=prepared)
         title += '\n' + trial
         details = reasoning + '\n\n' + details
     if extension:

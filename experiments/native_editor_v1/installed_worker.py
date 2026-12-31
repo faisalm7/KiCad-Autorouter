@@ -332,6 +332,8 @@ def check_pcb(job, config, document, cli, lane):
             try:
                 result = transfer.prepare(job, support, document.name, captured, request, cli, current,
                                           saved=files[document.name])
+            except (resources.ReviewHeld, pcb_label_validation.PCBCheckDeadline):
+                raise
             except ValueError as error:
                 if not current():
                     raise native_action.SelectionRefusal('The project changed before the footprint check finished.') from error
@@ -462,6 +464,9 @@ def main(argv=None):
         result=check_pcb(args.job,config,document,cli,lane)
         print('checked '+result,flush=True)
         return 0
+    except pcb_label_validation.PCBCheckDeadline:
+        print('held The PCB check ran out of time. No design verdict is available. Keep the design open and try again when the Mac is less busy.', flush=True)
+        return 75
     except resources.ReviewHeld as error:
         print('held '+str(error),flush=True)
         return 75
