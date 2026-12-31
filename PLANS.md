@@ -1,8 +1,10 @@
 # Current product plan
 
-**Current work** · Let a user choose a suggested resistor after a comparison without reconstructing the brief. Check an unfamiliar parallel load and series branch from a blank selection. Recheck limits and part identity on the current sheet before any preview.
+**Current work** · Use the approved ParallelMonitor sheet in the normal editor handoff. Qualify a first placement and a single front-layer route, then inspect how a new voltage requirement affects the existing project.
 
-**Following** · Exercise incorrect selection or changed context, recovery, native history and saved value. Then carry a verified revision into a paired project where supported. Keep the existing full design roadmap active.
+**Following** · Prioritize separate project copies with verified links, original board geometry and fresh electrical and physical checks. Retain all unresolved performance and manufacturing questions. Continue with wider project support and the existing product roadmap.
+
+**Installed** · [Check selected part](evidence/native-choice-handoff-001.json). A current comparison can be checked on a suggested resistor without retyping. Wrong selection, Stop, draft recovery and separate delivery exercised.
 
 **Installed** · [Tighter tolerance to first PCB](evidence/native-tolerance-edit-001.json). Rejection, Apply, native history and direct project copy to PCB passed. The crowded label was held.
 

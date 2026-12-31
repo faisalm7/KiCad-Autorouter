@@ -1,5 +1,7 @@
 # Current state
 
+[Selection after comparison](evidence/native-choice-handoff-001.json) · The new parallel load reached 10.678 mW in the calculation before revision and 9.708 mW afterward. R41 was refused and R8 was accepted after a fresh check. The installed workflow included cancellation, draft recovery, native history and a separate copy in 140.23 s including automation pauses.
+
 [Native tolerance preview and handoff](evidence/native-tolerance-edit-001.json) · One marked resistor changed in a separate saved project. The source and project settings remained intact. The first of three layouts matched the independent reference. The preview was discarded with six connections remaining. The earlier delivery remains the routing evidence.
 
 [A tighter tolerance through to Gerbers](evidence/native-tap-transfer-001.json) · One manual KiCad value edit reduced the modeled upper bound from 13.222 to 13.159 mW. The original placement attempt stopped at its work limit. An exact search correction kept the original mechanics and work limit. The installed editors delivered a separate checked project and 18 review files. Reopening through export took 205.6 seconds including automation pauses. Sourcing and real performance are unverified.

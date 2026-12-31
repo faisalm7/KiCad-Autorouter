@@ -1,0 +1,86 @@
+{
+  "approved_copy": {
+    "ParallelMonitor.kicad_pro": "50bafc4ce109c4f03ee97f386aed843f4478723e2928e60b3321ed2569aebaa8",
+    "ParallelMonitor.kicad_sch": "2ca15fde414cd423f44b5b3923dba41b3fa6b4b420355ade31460bda7c7cad5b"
+  },
+  "checked": "Source and candidate KiCad ERC with four disabled checks, no active violations. Independent terminal sets from both native netlists match. Exact text change only, settled file bytes identical to checked candidate. No stale preview reused.",
+  "checked_result": "883142e3dc9f4e0b53a6550f3c3bd80a75ad80824fd1de322460b1978f192dc9",
+  "edition": "7476dc96cea84487077ea290b41fc6f28ccd3f3e9c4051a45ac08c699a15ce72",
+  "effort": "27 logical actions with negative controls. Open and zoom, two texts and sends, wrong selection and check, right selection and interrupted check, three draft protection actions, restore and send, locate and recheck, preview and apply, two history commands with two verifications, save with destination and confirmation. No manual value corrections. Time includes automation setup, screen review and operator pauses. No human usability test.",
+  "friction": "Narrow header shortened the project name. The full name and selected part stayed visible in conversation. Recovery shows a complete lowercase question. The helper initially looked for an optional accessibility description. It found the exact self-entered draft by value, without repeating a request.",
+  "independent": {
+    "assumptions": "Ideal source, independent marked intervals, unloaded monitor output. Closed-form extrema on the direct load and series branch. Nominal power on R8 was 9.61 mW. No heat, loading, purchasing or hardware qualification.",
+    "peak_mW_exact": {
+      "R41": {
+        "R41": "194122/237169",
+        "R8": "961/90",
+        "R90": "91295/77763"
+      },
+      "R8": {
+        "R41": "13454/16335",
+        "R8": "961/99",
+        "R90": "2883/2375"
+      },
+      "R90": {
+        "R41": "67270/85683",
+        "R8": "961/90",
+        "R90": "285417/237169"
+      },
+      "initial": {
+        "R41": "13454/16335",
+        "R8": "961/90",
+        "R90": "2883/2375"
+      }
+    },
+    "topology": {
+      "COMMON": [
+        "J12.2",
+        "J18.2",
+        "R8.2",
+        "R90.2"
+      ],
+      "TAP": [
+        "J18.1",
+        "R41.2",
+        "R90.1"
+      ],
+      "VIN": [
+        "J12.1",
+        "R41.1",
+        "R8.1"
+      ]
+    }
+  },
+  "modules": {
+    "eeschema": "8121a5e3b4701b14345a1a282c76a14c65550907174d3ddf72a8bd0b6f04e4fa",
+    "pcbnew": "5f009f53986a2e127d159daae42971cbf7c28642205add15629a91821fc99896"
+  },
+  "next": "Use the approved copy to exercise the existing-board consequences of a changed voltage.",
+  "scope": "Installed Copperpath schematic editor at 1136 by 720. New owned ParallelMonitor exercise assembled with the installed symbols using a fixture script. Local questions and ordinary desktop controls, no hosted inference or cost. Automated software approvals.",
+  "seconds_open_to_save": 140.23,
+  "source": "62e8525e8fb4de9ba6cdade5e5ee2bed192e535c",
+  "source_sha256": {
+    "ParallelMonitor.kicad_pro": "50bafc4ce109c4f03ee97f386aed843f4478723e2928e60b3321ed2569aebaa8",
+    "ParallelMonitor.kicad_sch": "e0b393a202dcb5ed0c0f143421736cbca8e7da53cb5afc966b4dbecb213f8425"
+  },
+  "tasks": [
+    "Estimate DC power between J12.1 and J12.2 limit 10.4 milliwatts per resistor at 3.1 V",
+    "What if I tighten one resistor to 1%?"
+  ],
+  "test_result": "No initial selection. R8 was the only listed alternative. R41 refused before dispatch. Stopped the first R8 recheck in progress. Edit request preserved a newer draft. After clearing that test draft it restored both endpoints, voltage, limit and percentage. Explicit Send succeeded. Show on schematic retained Check selected part and the user rechecked from the same sheet. A separate preview and approval changed only the Value of R8. Undo and Redo verified the whole live sheet. Saved separately with unchanged project settings.",
+  "verified": "R8 \u00b7 1k 10% \u2192 1k 1%\nR8 up to 10.678 mW \u2192 R8 up to 9.708 mW\n3.1 V DC from J12.1 to J12.2. Below 10.4 mW each. 4 ERC checks disabled.",
+  "waits_seconds": {
+    "apply": 0.641,
+    "choice": 3.271,
+    "initial": 3.9,
+    "located": 0.601,
+    "preview": 4.722,
+    "rechecked": 4.027,
+    "redo": 0.686,
+    "save_with_destination": 5.496,
+    "stopped": 0.6,
+    "suggest": 3.491,
+    "undo": 0.695,
+    "wrong": 0.691
+  }
+}

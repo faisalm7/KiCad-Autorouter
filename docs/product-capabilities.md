@@ -1,5 +1,7 @@
 # Copperpath from design brief to delivery
 
+**Choose after comparing** · With a power limit and trial tolerance, click the body of a suggested resistor and choose **Check selected part**. The editor checks the original pins, voltage and limits on the open drawing. Choose **Preview value** to review the exact change. **Edit request** recovers the full question after stopping. [Installed parallel-load exercise](../evidence/native-choice-handoff-001.json).
+
 **Try a tighter tolerance before layout** · Select a marked resistor body, check a DC power limit and ask “Try one resistor at 0.1%”. If the selected part works, choose **Preview value**. Confirm the new marking and limit before **Apply value**. **Save project copy** keeps the original settings. **Continue to PCB** carries the saved revision and the earlier conversation. [Installed walkthrough](../evidence/native-tolerance-edit-001.json).
 
 [Small connected placement problems](evidence/native-tap-transfer-001.json) · The same three-part search now handles some large grids by conditioning on a common component. All three rankings matched exhaustive enumeration on the exercise. The normal PCB editor preserved the declared regions and fixed pads, routed all four nets and saved reviewed files. Other coupling patterns remain subject to the search limit.

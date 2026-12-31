@@ -1,5 +1,7 @@
 # Requirements and release gates
 
+[A question survives selection](evidence/native-choice-handoff-001.json) · Verified local schematic use. A different selection requires fresh evidence before preview. Native Stop, draft protection, explicit approval, native history and separate saved readback passed. No live model or hardware test.
+
 [Edit a marked tolerance](evidence/native-tolerance-edit-001.json) · Installed on a flat, prelayout passive exercise. Native approval, Undo, Redo, clear-space refusal and separate copy passed. The computed limit assumes ideal components and unloaded outputs. Supplier and hardware checks remain open.
 
 [A revised sheet to reviewed manufacturing files](evidence/native-tap-transfer-001.json) · Passed on the owned TapDivider exercise after a placement correction. First layout, fixed connector pads, one routing attempt, native history and independent output readback. Manual value edit and Save As were needed. Two PCB and four ERC checks remained disabled.
