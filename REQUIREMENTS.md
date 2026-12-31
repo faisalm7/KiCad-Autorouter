@@ -1,5 +1,7 @@
 # Requirements and release gates
 
+[First layout routing estimate](evidence/native-placement-paths-001.json) · Count simple front-layer trial paths on the checked first layout, verify pad membership and protect existing obstacles. Separate routing permission and native validation remain required. Installed worker checked. Pane interaction pending.
+
 [Compare routing changes on the same layouts](evidence/native-priority-search-001.json) · Six complete under each policy. Lost the original placement, so the alternate missed the no-loss condition. The second series remains unrun.
 
 [Compare connector requirements](evidence/native-contact-requirements-001.json) · Identify the differing document and compare each requested number separately. Use the active capture and saved sheet where supported. Label an opening export or PCB-only result. No permission to edit follows. Installed worker checked, visual targeting pending.

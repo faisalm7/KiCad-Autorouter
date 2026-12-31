@@ -1,0 +1,148 @@
+{
+  "checks": "For each proposal reread the exact board and stock DRC report, source and candidate hashes, generated netlist, original pad and electrical assignments, project settings and disabled checks. For the partial candidate all 37 front tracks correspond to the approval request and all preceding items are unchanged. Original blank input has one invalid_outline and eight missing_footprint findings. Keep the separate application and routing checks.",
+  "early_holds": "First draft expected clipboard headers on a checked board file. Next draft lacked the planner revision digest. Use the actual checked file and its own hash. Retained both failures. Test stale reports, interrupted search, clearance resolution, blocked crossing and repeated gap records.",
+  "edition": "e8e8adfc8fabbaf47fe918497fae39634b4bcbbb20033a2444282a93513e79d8",
+  "finding": "Before footprint approval the pane receives a trial estimate on the actual candidate. Saved Default 0.3 mm tracks and 0.2 mm gap, front only. The usual placement solved all 11 in the geometric trial. One checked partial route on the alternate verified the predicted remaining /OUTPUT pair, J2.1 and R2.2. No new routing run on the already studied initial placement.",
+  "implementation": "6594de42d58f4d712d9552abcebc35a0f2d81dc7",
+  "inputs": "Owned ToneTrap layout and the first incomplete assignment in native-priority-search-001. Same schematic, project, outline, connector anchors and 16 pad mappings. For the second case C2 and C3 exchange equal-package sites and all eight poses are fixed. Source and exercises pinned separately.",
+  "install": {
+    "peak_rss_bytes": 85590016,
+    "wall_s": 77.83
+  },
+  "limits": "Quick geometry only. No guarantee of connectivity, electrical performance or final DRC. Search order unchanged. A time limit or unsupported estimate leaves placement review separate. No copper added or approval granted. Results are worker wall times and maximum process RSS for the measured invocations. No manufacturing claim or new board coverage.",
+  "protocol": "364c83b7a6283d6e9b3bcd9e279eb35b8316f17bdb52207daf6658c10cbe6cdc",
+  "results": {
+    "layout0": {
+      "alternatives": 3,
+      "api_calls": 0,
+      "candidate": {
+        "board": "1af0615e18e9ba551b93bfeb0e371d7a9778bdaab272da4613ae40a26d57a888",
+        "drc": "0bfe3e1b5b5f8652017d9a97b9ec4fb449da30dcb0f93a78cd157283c5130080",
+        "ignored": [
+          "track_not_centered_on_via",
+          "tuning_profile_track_geometries"
+        ],
+        "opens": 11,
+        "parity_hold": 0,
+        "violations": 0
+      },
+      "description": "F.Cu \u00b7 0.3 mm tracks \u00b7 0.2 mm clearance \u00b7 no vias. About 143.449 mm of trial tracks. Saved Default settings. Geometry estimate only. Auto-route must check the open board before adding copper.",
+      "erc": "a636e47c54ecf4b42310d3c6f48dfec845b12bf8213e08868ae4105173199ab8",
+      "erc_ignored": [
+        "single_global_label",
+        "four_way_junction",
+        "simulation_model_issue",
+        "footprint_filter"
+      ],
+      "peak_rss_bytes": 1631469568,
+      "source": {
+        "board": "fd5d63db715b95e4c56d3c5a48d419b97705a35e9fa4f8f3a9a21631885eb3ac",
+        "drc": "0975561f6bc4f078daf56e858223cc2d29953b96033f776e3f3de0e45543959c",
+        "ignored": [
+          "track_not_centered_on_via",
+          "tuning_profile_track_geometries"
+        ],
+        "opens": 0,
+        "parity_hold": 8,
+        "violations": 1
+      },
+      "summary": "Proposed layout adds 8 footprints and the board outline. Adjusted 5 value labels on F.Fab. 11 connections to route.\nFront trial \u00b7 paths for 11 of 11 gaps. Review the sampled layout.",
+      "wall_s": 14.6,
+      "worker_s": 13.829
+    },
+    "layout1": {
+      "alternatives": 1,
+      "api_calls": 0,
+      "candidate": {
+        "board": "c4ae450c29dba9329d2283f63d711bcfcb4d8ec3349cca0ccaf8db58dbb97d39",
+        "drc": "0983620eddfd687d2ce90ff67db5a20536c09c4a0ce81df1ec1b682d25090e16",
+        "ignored": [
+          "track_not_centered_on_via",
+          "tuning_profile_track_geometries"
+        ],
+        "opens": 11,
+        "parity_hold": 0,
+        "violations": 0
+      },
+      "description": "F.Cu \u00b7 0.3 mm tracks \u00b7 0.2 mm clearance \u00b7 no vias. About 97.760 mm of trial tracks. Saved Default settings. Geometry estimate only. Auto-route must check the open board before adding copper.\nGaps without a trial path \u00b7 /OUTPUT (1)",
+      "erc": "5ede7b45dc749bb576af643b4b3fda77446f6cc70a5771d871da30e81283dd4d",
+      "erc_ignored": [
+        "single_global_label",
+        "four_way_junction",
+        "simulation_model_issue",
+        "footprint_filter"
+      ],
+      "peak_rss_bytes": 1632518144,
+      "source": {
+        "board": "fd5d63db715b95e4c56d3c5a48d419b97705a35e9fa4f8f3a9a21631885eb3ac",
+        "drc": "870a73740d00133ffe718c436e84f0e6fb0acce03abcbfd92749ad41349c924e",
+        "ignored": [
+          "track_not_centered_on_via",
+          "tuning_profile_track_geometries"
+        ],
+        "opens": 0,
+        "parity_hold": 8,
+        "violations": 1
+      },
+      "summary": "Proposed layout adds 8 footprints and the board outline. Adjusted 5 value labels on F.Fab. 11 connections to route.\nFront trial \u00b7 paths for 10 of 11 gaps. Review placement before applying.",
+      "wall_s": 13.13,
+      "worker_s": 12.41
+    },
+    "route1": {
+      "api_calls": 0,
+      "applied": false,
+      "candidate": {
+        "board": "e2af02d2394aa4d407cb7c2019c48d168e55860dbd2dc8c091c3e3dbdda9e989",
+        "drc": "955fd9e85ca9ba026901e3c19b9a0186d7d6bc92ecd0b869a4dfb2c15e4e4c66",
+        "ignored": [
+          "track_not_centered_on_via",
+          "tuning_profile_track_geometries"
+        ],
+        "opens": 1,
+        "parity_hold": 0,
+        "violations": 0
+      },
+      "erc": "34e9bfe513f85f386790ac628534c0021b1509e60a8a3869b41636dbfec79c8e",
+      "erc_ignored": [
+        "single_global_label",
+        "four_way_junction",
+        "simulation_model_issue",
+        "footprint_filter"
+      ],
+      "mm": 97.760379,
+      "paths": 128,
+      "peak_rss_bytes": 1629716480,
+      "remaining": [
+        [
+          "J2",
+          "1",
+          "/OUTPUT"
+        ],
+        [
+          "R2",
+          "2",
+          "/OUTPUT"
+        ]
+      ],
+      "requires_approval": true,
+      "scope_complete": false,
+      "source": {
+        "board": "c4ae450c29dba9329d2283f63d711bcfcb4d8ec3349cca0ccaf8db58dbb97d39",
+        "drc": "ba1d229738a639a9ccc55d68e78939a8ff876ae863ec11890958a39a18d8b509",
+        "ignored": [
+          "track_not_centered_on_via",
+          "tuning_profile_track_geometries"
+        ],
+        "opens": 11,
+        "parity_hold": 0,
+        "violations": 0
+      },
+      "summary": "Open connections \u00b7 11 \u2192 1\nPartial route \u00b7 use a separate working copy.\nFront \u00b7 37 new segments on 5 nets\nNo PCB or saved schematic warnings.\nDisabled checks \u00b7 2 PCB, 4 ERC",
+      "tracks": 37,
+      "visits": 74875,
+      "wall_s": 12.9,
+      "worker_s": 12.136
+    }
+  },
+  "scope": "Installed ordinary macOS worker in the signed Copperpath bundle, controlled requests and captures, stock KiCad 10.0.8. The desktop was locked. No live UI or new user timing evidence. No model calls or design edits."
+}

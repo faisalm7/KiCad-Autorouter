@@ -1,5 +1,7 @@
 # Current state
 
+[Placement trial](evidence/native-placement-paths-001.json) · Installed macOS worker estimated 11 of 11 and 10 of 11. The partial proposal still needs R2.2 to J2.1. No approval, canvas test or new model use. The screen was locked.
+
 [Routing priorities](evidence/native-priority-search-001.json) · Deferred a search change that gained one ToneTrap layout and lost another under the same limits. No production change or new KiCad claim.
 
 [Connector requirements](evidence/native-contact-requirements-001.json) · All five installed worker cases passed. Only the PCB disagreement targeted J18.1. The saved sheet had four disabled checks. A separate saved snapshot caught both swapped labels. The Mac screen was locked, so the pane check remains open.

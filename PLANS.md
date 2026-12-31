@@ -1,8 +1,10 @@
 # Current product plan
 
-**Current work** · Assess room for routing before the engineer applies a placement. Reuse actual proposed pad geometry, board constraints and the existing bounded search. Distinguish a trial path from a checked route.
+**Current work** · Keep the installed placement trial and pending on-screen walkthrough ready. Reduce repeated developer allocations while retaining signed rollback generations and complete evidence.
 
-**Following** · Finish the pending supply and pinout walkthrough when the desktop is accessible. Verify the first-board experience, with actual Auto-route and normal independent KiCad validation still separate.
+**Following** · Use the preview to help an engineer recover when a layout leaves gaps. Preserve actual editor approvals, Undo, source identity and all checks. Continue the complete brief-to-delivery objective.
+
+**Installed worker** · [Routing before placement approval](evidence/native-placement-paths-001.json) · The worker warned about one open output. The stock check of a separate partial routing proposal confirmed the exact pair.
 
 **Deferred** · [Conflict-first routing](evidence/native-priority-search-001.json) · Both orders closed 6 of 36 controlled layouts on one topology. One gain and one loss, so keep the installed policy.
 
