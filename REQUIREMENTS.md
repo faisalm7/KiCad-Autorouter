@@ -1,5 +1,7 @@
 # Requirements and release gates
 
+[Compare routing changes on the same layouts](evidence/native-priority-search-001.json) · Six complete under each policy. Lost the original placement, so the alternate missed the no-loss condition. The second series remains unrun.
+
 [Compare connector requirements](evidence/native-contact-requirements-001.json) · Identify the differing document and compare each requested number separately. Use the active capture and saved sheet where supported. Label an opening export or PCB-only result. No permission to edit follows. Installed worker checked, visual targeting pending.
 
 [Passive contacts and pinout](evidence/native-supply-contacts-001.json) · Pair labels against both captures and the sheet export. Repeated excluded artwork requires identity, full unchanged assembly and zero terminals. The explicit list is checked against the PCB only on this edition.

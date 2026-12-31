@@ -1,5 +1,7 @@
 # Copperpath from design brief to delivery
 
+[Routing order experiment](../evidence/native-priority-search-001.json) · Giving blocked nets earlier access traded one complete layout for another on a single owned design. The product retains its previous policy.
+
 **Verify a connector before editing** · Ask “Check J18 against 1=/TAP, 2=/COMMON”. [The installed reader](../evidence/native-contact-requirements-001.json) can show which pin differs on the PCB or on the saved sheet. In a saved snapshot it labels the opening export. Check the mating face and electrical requirements separately. The comparison never rewires the board.
 
 [From a selected input to the pinout](../evidence/native-supply-contacts-001.json) · Ask “How is this component powered?” and open the findings for passive contact pairs and part records. Compare a numbered list with the PCB using “Check J1 against 1=GND, 2=3.3V” with your own requirements. Check the schematic, actual cable, orientation and voltages independently.

@@ -1,5 +1,7 @@
 # Current state
 
+[Routing priorities](evidence/native-priority-search-001.json) · Deferred a search change that gained one ToneTrap layout and lost another under the same limits. No production change or new KiCad claim.
+
 [Connector requirements](evidence/native-contact-requirements-001.json) · All five installed worker cases passed. Only the PCB disagreement targeted J18.1. The saved sheet had four disabled checks. A separate saved snapshot caught both swapped labels. The Mac screen was locked, so the pane check remains open.
 
 [Contact review](evidence/native-supply-contacts-001.json) · Signed ordinary app updated. The installed worker distinguished reversed and matching labels and identified two exact J1 pads. Visible highlights remain pending.

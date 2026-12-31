@@ -1,8 +1,10 @@
 # Current product plan
 
-**Current work** · Check whether route order leaves avoidable gaps after automatic placement. Require more complete results within the same search limits and independent KiCad verification before adoption.
+**Current work** · Assess room for routing before the engineer applies a placement. Reuse actual proposed pad geometry, board constraints and the existing bounded search. Distinguish a trial path from a checked route.
 
-**Following** · Resume the selected supply, sourcing and pinout walkthrough on unlock. Carry a measured engineering improvement into ordinary review. Keep backup coverage explicit.
+**Following** · Finish the pending supply and pinout walkthrough when the desktop is accessible. Verify the first-board experience, with actual Auto-route and normal independent KiCad validation still separate.
+
+**Deferred** · [Conflict-first routing](evidence/native-priority-search-001.json) · Both orders closed 6 of 36 controlled layouts on one topology. One gain and one loss, so keep the installed policy.
 
 **Installed worker** · [Connector requirements](evidence/native-contact-requirements-001.json) · The open-board capture and saved schematic are compared with each requested label. Target only PCB differences. The licensed snapshot identifies its opening export.
 
