@@ -930,7 +930,7 @@ inline void ChoosePcbProjectCopy( PCB_EDIT_FRAME& frame, const std::function<voi
         layout->Add( actions, 0, wxEXPAND | wxALL, gap );
         panel.SetSizerAndFit( layout );
         panel.CentreOnParent();
-        folder->Bind( wxEVT_TEXT, [=]( wxCommandEvent& ){
+        folder->Bind( wxEVT_TEXT, [folder, save, note, &panel]( wxCommandEvent& ){
             save->Enable( !folder->IsEmpty() );
             note->SetLabelText( {} );
             panel.Layout();
