@@ -1,0 +1,92 @@
+{
+  "actions": [
+    "Open",
+    "Zoom to all",
+    "Type Trace from C15.1 to J3.T",
+    "Send",
+    "Show findings"
+  ],
+  "blocked": "Two pairs of vertical wires overlap by 3.81 mm at 238.76 mm X. Each pair became a single stroke on opening. R11.2 now shares a net with C11.2 instead of C11.1 and R12.2 with C12.2 instead of C12.1. Source PCB matches original netlist. No electrical intent inferred. PCB refill discrepancy remains separate.",
+  "capture": "f405f40814acdc9b9d61527fb4d4dfa32c76b64b67e91970634fc98ab1902248",
+  "dot_records": {
+    "current": 42,
+    "prior": 7,
+    "source": 44
+  },
+  "edition": "fd1526dfedf3447214e5f43c37530d106c1da8a9b5313154d9399f9178b52a18",
+  "entry_to_answer_s": 13.941,
+  "entry_to_close_with_investigation_s": 74.883,
+  "erc": {
+    "added": [
+      "two unconnected pins",
+      "two unconnected wire ends"
+    ],
+    "current": [
+      2,
+      8
+    ],
+    "disabled": 4,
+    "order": [
+      "errors",
+      "warnings"
+    ],
+    "prior": [
+      43,
+      43
+    ],
+    "retained": "all six symbol library mismatch warnings",
+    "saved": [
+      0,
+      6
+    ]
+  },
+  "index": "The omitted schematic wire width yielded -1. EE_RTREE used that as inflation, excluding a real endpoint at the branch. All 37 omitted dot coordinates reproduced in the linked reader. An explicit stroke and the corrected display fallback each left two invalid corner dots. The source class and stroke stay unset.",
+  "manual_design_corrections": 0,
+  "modules": {
+    "eeschema": "2d9e7c487f02620652005f7040e4c058a2936e7217532eb97e934f3737e0f0df",
+    "pcbnew": "ee700eab693e9feb9b2c4ca964d22e1c3f0d64561f292eab6d07fc1dccf53832"
+  },
+  "paid_calls": 0,
+  "pins_changed": [
+    "C10.2",
+    "C11.1",
+    "C11.2",
+    "C12.1",
+    "C12.2",
+    "C7.2",
+    "R11.2",
+    "R12.2",
+    "R5.2",
+    "R6.2",
+    "U2.1",
+    "U2.2",
+    "U2.6",
+    "U2.7"
+  ],
+  "prior": "native-open-wiring-001.json",
+  "receipt": "c38b4e5dfd29f6f4fefab245379fd8e632db208e446c89b92515b370b78cc4d7",
+  "result": "Partial correction. Full pin agreement still fails. No approved design edits or release.",
+  "send_to_answer_s": 6.325,
+  "source": "21d9dea427ba07fbc614b26e69daa0af959c77bd",
+  "source_drawing": "a297a2d286d5c1e64ebfbf8735819b34cacc5d8651c3f5fead52454c3274db08",
+  "storage_bytes": [
+    {
+      "module": "eeschema",
+      "precompression": 107293176,
+      "retained": 55000871
+    },
+    {
+      "module": "pcbnew",
+      "precompression": 164101224,
+      "retained": 51497808
+    }
+  ],
+  "study": "Unmodified MIT headphone amplifier, previously studied, normal schematic editor at 1136 by 720. Read-only inspection in an isolated copy. All original project files match.",
+  "test_history": "Probe setup failures preceded the linked runs. The first candidate test included an unguarded KiCad header twice. The corrected fixture had one wrong expected multiplier. Pinned default setting 3 multiplies by six. Verified missing and explicit styles, hidden dots, overrides, a three-way junction, a corner and an unmarked crossing. Both modules rebuilt, 56 runtime files reused. The paired width confirmation now names both nets in source controls. No repeated board edit.",
+  "verification": "Same drawn wire interval unions, 101 original symbol identities and prior pin UUIDs preserved. Eight multi-unit symbol records gained additional unit pin entries. Both reviewed series paths match the saved sheet and its PCB pad groups. All 149 terminals compared. 14 with different neighbours, previously 93.",
+  "wire_records": {
+    "current": 158,
+    "prior": 143,
+    "source": 161
+  }
+}

@@ -1,5 +1,7 @@
 # Current state
 
+[Schematic junctions on opening](evidence/native-wire-index-001.json) · Partial correction in Copperpath’s KiCad build. The amplifier now retains 42 of 44 dots and the two reviewed series paths. Fourteen of 149 terminals still have different neighbours. The saved drawing contains overlapping wires. Full agreement failed. Neither drawing nor PCB was repaired.
+
 [Paired width changes through fabrication review](evidence/native-loop-approval-001.json) · Installed on the owned RailStudy example. Discarded the first review. A fresh approval changed four feed and ten return sections, with native Undo/Redo, title preservation and a separate project. The 18 output files include 59 verified Gerber track sections and eight BOM items. Two PCB and four schematic checks remain disabled. The post-apply confirmation names only the feed. No board was made.
 
 [A width from the stated drop limit](evidence/native-loop-choice-001.json) · Installed. 16 mV allowed 0.383 mm. “What about 15 mV?” led to 0.408 mm and only 6 µV of confirmed model margin. One micron narrower failed each numerical screen independently. Both detached layouts passed the enabled KiCad checks. Original unchanged. Ten automated actions in 31.89 seconds. No paid calls.

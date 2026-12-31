@@ -1,8 +1,10 @@
 # Current product plan
 
-**Current work** · Determine where the flat amplifier schematic lost junctions. Use retained native exports, the pinned loader and a bounded matched test to distinguish file, editor and capture effects. Preserve the open versus saved check and correct the two-net confirmation.
+**Current work** · Navigate from the discrepancy to the isolated terminal. Explain both affected connections and the overlap while retaining the requested signal path. Require two native netlists, pin identities, ERC and exact drawing evidence. No automatic repair.
 
-**Following** · Integrate the safest supported correction and verify it on the original design through native controls. Improve how the assistant translates a finding into a checked action. Keep unfamiliar designs, the complete brief-to-delivery journey, deployment and recovery active. No model spending.
+**Following** · Bring checked interpretations of real subcircuits into the native conversation and preserve revised requirements and actual limits. Continue through complete projects, practical deployment and recovery. No paid calls.
+
+**Installed** · [Schematic wire display and indexing](evidence/native-wire-index-001.json). The amplifier fell from 93 to 14 terminals with changed neighbours. Full agreement failed. C11 and C12 still show conflicting connections. The PCB confirmation now names both paths in targeted tests.
 
 **Installed** · [Approve both widths and read back the artwork](evidence/native-loop-approval-001.json). Verified all 14 changed sections, 45 retained, unsaved title, Discard, Undo, Redo, independent reports and the saved output set. The immediate confirmation needs both net names.
 
