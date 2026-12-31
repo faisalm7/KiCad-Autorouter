@@ -1,8 +1,10 @@
 # Current product plan
 
-**Current work** · Distinguish the change at the load from what reaches a regulator’s feedback divider. Require the saved schematic to agree with the open layout. Check against a separate circuit solution and in the installed PCB pane.
+**Current work** · Check the physical fit of a paired width comparison in a detached copy with the actual KiCad rules. Preserve existing routes, locked objects, unrelated edits and disabled-check reporting. No edit authority.
 
-**Following** · Carry the result into the next design decision. Preserve explicit approval and Undo for edits. Reuse signed modules on changes confined to engineering workers.
+**Following** · Turn blocked comparisons into a clear next engineering decision. Reduce repeated analysis when the evidence remains independently verifiable.
+
+**Installed** · [Regulator sensing and routed return](evidence/native-sense-loss-001.json). The normal pane compares the fixed-source estimate and ideal feedback response, including six hypothetical width options. A new pad invalidated the old question. Cancellation and recovery passed.
 
 **Installed** · [Plane inspection from the conversation](evidence/native-plane-handoff-001.json). Two selection buttons replace four manual actions. The voltage calculation remains blocked.
 

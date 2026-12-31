@@ -1,5 +1,7 @@
 # Current state
 
+[Compare track loss with the feedback response](evidence/native-sense-loss-001.json) · Installed. RailStudy at 0.2 A and 0.5 mΩ/sq gave 15.744 mV of track loss. Holding the feedback pin steady instead gave a 20.299 mV load reduction. A separate 46-node solution from the fabrication drawing agreed. Width comparisons remain hypothetical. Cancel, stale selection, recovery and preservation passed.
+
 [Check both ends of a return plane](evidence/native-plane-handoff-001.json) · Installed. From a blocked drop estimate, two clicks selected both contacts on the actual board without retyping either. Nine actions through findings in 16.30 seconds. A new draft expired both shortcuts. No claim about connectivity or voltage.
 
 [Find a nearby via](evidence/native-zone-context-001.json) · Installed. The distributor’s return pads both had stored front fill at their centres. U5.2 had a nearest via 3.280 mm away. U4.2 had two equally close at 3.899 mm. Independent checks matched. An overlong refusal hid the next step on the first installation. The correction took 13 automated actions and 21.33 s through findings. No voltage estimate.

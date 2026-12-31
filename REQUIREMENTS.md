@@ -1,5 +1,7 @@
 # Requirements and release gates
 
+**Connect voltage estimates to the saved schematic** · [Installed test](evidence/native-sense-loss-001.json). Require actual pin roles, links, nominal values, tolerances, physical taps and matching KiCad checks before reporting the coupled estimate. A width-only calculation does not establish clearance or operating performance.
+
 **Keep a blocked calculation actionable** · [Verified in the native editor](evidence/native-plane-handoff-001.json). Only offer both contacts when their physical identities agree with the submitted question and the current board. Recheck before selecting. Keep the unanswered calculation explicit.
 
 **Investigate a zone without inventing a return path** · [Two contacts checked](evidence/native-zone-context-001.json) on a two-layer inspection copy. Require the actual selected pad, same-net contours, positive samples outside the bore and complete via ranking before naming a nearest via. Show ties. No continuous path or electrical claim follows.

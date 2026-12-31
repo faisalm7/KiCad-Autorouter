@@ -1,5 +1,7 @@
 # Copperpath from design brief to delivery
 
+**Where does the regulator sense the load?** · For a supported TLV62569DBV divider, select the output side of the coil and ask for the extra DC drop with four explicit pads, current and sheet resistance. [See a complete example](../evidence/native-sense-loss-001.json). Compare track loss to the signed change if the feedback pin holds steady. A negative change means the load sees less voltage. **Show findings** explains how the return tap and both resistor tolerances affect the estimate. Ask “Compare 0.33 mm” after supplying a limit. The numbers assume an ideal DC response.
+
 **Follow a return across a pour** · When an extra drop request on an isolated board meets a plane, choose **Select** for the first pad and **Next pad** for the other. [See the locations KiCad selected](../evidence/native-plane-handoff-001.json). **Show findings** lists competing nearby vias. A new message clears the shortcuts. Use the original project to refill and check connectivity.
 
 **Locate nearby copper** · In a two-layer inspection copy, choose a pad and **Net details**. When the net has zones, [Copperpath checks stored fill](../evidence/native-zone-context-001.json) at that pad and reports the nearest same-net via where supported. Open **Show findings** for ties. A location helps with inspection. It cannot tell you which via carries current. Check the fill and run DRC in the original project.

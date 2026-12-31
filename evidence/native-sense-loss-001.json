@@ -1,0 +1,142 @@
+{
+  "accounting": "13 ordinary automated actions to revised overlay, including editor launch, zoom and two clicks on Show both paths. Through recovery includes a changed pad, stale follow-up, reselect, active cancellation and finding the lower tap. Times include automation and viewing delays. CLI CPU, wall and sampled memory for ERC, netlist and DRC are subsets of the workflow. No manual repairs, human usability score or price claim.",
+  "charge_usd": 0,
+  "constraints": "Two outer-layer trees with exact anchors and an independently verified three-pad feedback net. Identified TLV62569DBV network and literal resistor tolerances. Fixed incremental load. Ideal feedback input and constant other loads. Marked tolerances only. No transient, thermal, stability, actual regulation or hardware claims. Widths are hypothetical. The checks apply to the original geometry only.",
+  "controls": [
+    "Refused stale change on U7.3 before starting another worker",
+    "Stopped during native reading, no answer published. Recovered with Find pad R9.2.",
+    "Held switched endpoints, edited live value, missing tolerance, zone and via on feedback. Offline controls include changed tap numbering, controller with feed-forward capacitor, balanced tap drops and unloaded input stub."
+  ],
+  "demonstration": {
+    "cancel_s": 3.404,
+    "edition": "712d6105b11348ed0812cae7c669f80d09be96212995c9f50aefa2ca1daadb70",
+    "ignored_checks": [
+      [
+        "track_not_centered_on_via",
+        "tuning_profile_track_geometries"
+      ],
+      [
+        "single_global_label",
+        "four_way_junction",
+        "simulation_model_issue",
+        "footprint_filter"
+      ]
+    ],
+    "manual_corrections": 0,
+    "observed": [
+      {
+        "cpu_s": 10.624,
+        "drc": "2fe987820e2f7e4b5c6c25d86c3d5a62141e87733f338d031ec2efc5d5eaa172",
+        "elapsed": 16.895,
+        "erc": "573ea8dedfb36907914701b694c708568581edf57c69111e4835e716208bed61",
+        "max_sampled_cli_group_bytes": 1608466432,
+        "observed": "Extra 0.2 A \u00b7 0.5 m\u03a9/sq Tracks only \u00b7 15.744 mV loss \u00b7 Above 15 mV If U7.5 stays steady \u00b7 -20.299 mV at the load R9.2 shares 15.18 m\u03a9 of return. Ideal DC only. F.Cu \u00b7 4 pad centres from L3.2. See individual sections in Details.",
+        "typed": "What is the extra DC drop from L3.2 to J2.1, return J2.2 to U7.2 at 0.2 A and 0.5 mOhm/sq, limit 15 mV?",
+        "wait_s": 7.147,
+        "wall_s": 4.278
+      },
+      {
+        "cpu_s": 10.697,
+        "drc": "30da5f13af6917c72875c0486467d73de40bcd91ec4cd94e5b8a7ac34c428ed6",
+        "elapsed": 27.67,
+        "erc": "4d1019aa88baad28e956bed6190adec18deb20efda7e0df424a4d578faa3af87",
+        "max_sampled_cli_group_bytes": 1609007104,
+        "observed": "0.33 mm where narrower \u00b7 limit 15 mV Track loss / load change with ideal feedback Feed only \u00b7 15.2088 mV / -19.764 mV Return only \u00b7 14.848 mV / -18.989 mV Both \u00b7 14.3127 mV / -18.454 mV Fit unchecked. No board changes. F.Cu \u00b7 4 pad centres from L3.2. See individual sections in Details.",
+        "typed": "Compare 0.33 mm",
+        "wait_s": 6.93,
+        "wall_s": 4.1
+      },
+      {
+        "cpu_s": 10.471,
+        "drc": "bdf9e66fac5ca1653723f0d1701392b7e8ff0a38443b2e6e5d47b2bb1669f5f1",
+        "elapsed": 35.3,
+        "erc": "658774dabbbf3ca065dc84f0b19808c0d845ab1c451b1021f139866599e5d98f",
+        "max_sampled_cli_group_bytes": 1632010240,
+        "observed": "0.415 mm where narrower \u00b7 limit 15 mV Track loss / load change with ideal feedback Feed only \u00b7 14.1125 mV / -18.668 mV Return only \u00b7 13.0127 mV / -16.306 mV Both \u00b7 11.3812 mV / -14.674 mV Fit unchecked. No board changes. F.Cu \u00b7 4 pad centres from L3.2. See individual sections in Details.",
+        "typed": "What about 0.415 mm?",
+        "wait_s": 6.481,
+        "wall_s": 3.627
+      }
+    ],
+    "provider_requests": 0,
+    "snapshot": "f8affebe080dac970abc94677241c3666e33647da0c2eea918f9140ea9634092",
+    "source": {
+      "RailStudy.kicad_pcb": "19a3dd8485f56b273d7d44aecb19f7151d5cf23f110f9f8eadfb9232ba157234",
+      "RailStudy.kicad_pro": "e48ef920854675ffdd57f5c361272921f0ec7111458c1f8b55b2e7aeb58fbcc6",
+      "RailStudy.kicad_sch": "95947c8a8cb51f2b80256eec8f0d0f7a0e583f8e1d359d1637943805d50248b4"
+    },
+    "through_recovery": 49.051,
+    "through_revised_overlay": 37.199
+  },
+  "development": "Approved RailStudy working copy in ordinary Copperpath PCB Editor at 1136 by 720. Existing exercised design. Grounded to saved schematic, fresh netlist and ERC, open PCB and fresh current-layout DRC and parity. No approval or electrical certification.",
+  "independent_solution": {
+    "artwork_sha256": "1c18837728d08a624c5aeb17726fb5037706fb89612323e95462a015747994c0",
+    "cases": [
+      {
+        "prompt": "Estimate extra DC drop from L3.2 to J2.1 and back from J2.2 to U7.2 at 0.2 A and 0.5 mOhm/sq, limit 15 mV",
+        "summary": "Extra 0.2 A \u00b7 0.5 m\u03a9/sq\nTracks only \u00b7 15.744 mV loss \u00b7 Above 15 mV\nIf U7.5 stays steady \u00b7 -20.299 mV at the load\nR9.2 shares 15.18 m\u03a9 of return. Ideal DC only.",
+        "trial_mv": []
+      },
+      {
+        "prompt": "Estimate extra DC drop from L3.2 to J2.1 and back from J2.2 to U7.2 at 0.2 A and 0.5 mOhm/sq, limit 15 mV, compare 0.33 mm",
+        "summary": "0.33 mm where narrower \u00b7 limit 15 mV\nTrack loss / load change with ideal feedback\nFeed only \u00b7 15.2088 mV / -19.764 mV\nReturn only \u00b7 14.848 mV / -18.989 mV\nBoth \u00b7 14.3127 mV / -18.454 mV\nFit unchecked. No board changes.",
+        "trial_mv": [
+          -19.76391693195084,
+          -18.988995684198816,
+          -18.453768411471543
+        ]
+      },
+      {
+        "prompt": "Estimate extra DC drop from L3.2 to J2.1 and back from J2.2 to U7.2 at 0.2 A and 0.5 mOhm/sq, limit 15 mV, compare 0.415 mm",
+        "summary": "0.415 mm where narrower \u00b7 limit 15 mV\nTrack loss / load change with ideal feedback\nFeed only \u00b7 14.1125 mV / -18.668 mV\nReturn only \u00b7 13.0127 mV / -16.306 mV\nBoth \u00b7 11.3812 mV / -14.674 mV\nFit unchecked. No board changes.",
+        "trial_mv": [
+          -18.667668301063653,
+          -16.305558360725737,
+          -14.674082457111279
+        ]
+      }
+    ],
+    "check": "44-digit nodal solve on X2 artwork, voltage constraint substituted at source equation. Feed-only, return-only, both.",
+    "corners_mv": [
+      -20.299143996025656,
+      -20.208943835510414,
+      -20.391166796534147,
+      -20.299144409198853
+    ],
+    "fb_fixed_mv": 1.822055873906233,
+    "nodes": 46,
+    "regulated_load_mv": -20.29914420467811,
+    "regulated_source_mv": -4.55513005734603,
+    "source": {
+      "RailStudy.kicad_pcb": "19a3dd8485f56b273d7d44aecb19f7151d5cf23f110f9f8eadfb9232ba157234",
+      "RailStudy.kicad_pro": "e48ef920854675ffdd57f5c361272921f0ec7111458c1f8b55b2e7aeb58fbcc6",
+      "RailStudy.kicad_sch": "95947c8a8cb51f2b80256eec8f0d0f7a0e583f8e1d359d1637943805d50248b4"
+    }
+  },
+  "source": "abe7dda7fea1287016af71218d3fa48424dd2acf",
+  "source_preserved": true,
+  "steps": [
+    "Open",
+    "Zoom to All Objects",
+    "Type Find pad L3.2",
+    "Send",
+    "Enter DC request",
+    "Send",
+    "Show both paths",
+    "Show findings",
+    "Type first width",
+    "Send",
+    "Type revised width",
+    "Send",
+    "Show both paths"
+  ],
+  "unchanged_editor_modules": {
+    "eeschema": "39e38a6bf7756e5c531c990876d07db7a2f34874b42c3edede0cfc2f201cbac8",
+    "pcbnew": "403d488781c9dd75580bc5730510f5f7d41e1c8fd869b046dee7c3b5020ab1a8"
+  },
+  "workers_changed": [
+    "experiments/native_editor_v1/assistant_job.py",
+    "experiments/native_editor_v1/component_review.py",
+    "experiments/native_editor_v1/pcb_route_worker.py"
+  ]
+}
