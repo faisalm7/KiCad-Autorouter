@@ -28,6 +28,48 @@ def finding(a, b, positions):
 
 
 class CombinedRouteTest(unittest.TestCase):
+    def test_gap_guide_names_only_unique_front_pads_and_strict_crossings(self):
+        from tests.test_native_pcb_route_worker import series_board, uid
+        board = sexpr.parse(series_board())
+        def terminal(n, x):
+            return batch.route.Contact('pad', 'S', None, frozenset({'F.Cu'}), ((x, 2),), None,
+                                       None, 1, f'R{n} pad 1')
+        left, right = terminal(3, 0), terminal(4, 8)
+        old = replace(left, kind='track', net='keep', points=((6, 0), (6, 4)), pad_label=None)
+        pads = {uid(31): left, uid(41): right, uid(3): old}
+        new = dict(net='new', start=[4, 0], end=[4, 4], layer='F.Cu', uuid=uid(4))
+        def guide(objects=pads, **kw):
+            return batch._front_gaps(board, objects, [('S', uid(31), uid(41))], [dict(new, **kw)])
+        row, = guide()
+        self.assertEqual(row.label, 'S · R3 pad 1 to R4 pad 1')
+        self.assertEqual(row.proposed, {uid(4)})
+        self.assertIn('proposed new and existing keep', row.notes)
+        for change in [dict(net='S'), dict(layer='B.Cu'), dict(end=[4, 2]), dict(start=[4, 2], end=[5, 2])]:
+            row, = guide(**change)
+            self.assertFalse(row.proposed)
+            self.assertNotIn('proposed', row.notes)
+        for change in [dict(layers={'B.Cu'}), dict(pad_label=left.pad_label), dict(pad_label=None),
+                       dict(kind='track'), dict(net='other'), dict(points=left.points)]:
+            self.assertFalse(guide({**pads, uid(41): replace(right, **change)}))
+        board.append(['footprint', '"Other"', ['property', '"Reference"', '"r4"']])
+        self.assertFalse(guide())
+
+    def test_short_crossing_highlights_only_the_confirmed_new_branch(self):
+        from tests.test_native_pcb_route_worker import series_board, uid
+        raw = series_board().encode()
+        joins = [('/signal',uid(31),uid(11)), ('C',uid(21),uid(32))]
+        segment = dict(net='C', layer='F.Cu', start=[3000000, 0], end=[6000000, 0],
+                       width=300000, uuid=uid(5))
+        for segments, crossed, expected in (([segment], {uid(5)}, True), ([segment], {uid(3)}, False),
+                                            ([], {uid(5)}, False), ([segment], set(), False),
+                                            ([dict(segment, width=200000)], {uid(5)}, False)):
+            focus = {}
+            card, _ = batch._compare_spacing(raw, joins, segments=segments, focus=focus, crossings=crossed)
+            self.assertEqual(bool(focus), expected)
+            self.assertEqual('Violet path' in card, expected)
+            if expected:
+                self.assertEqual(focus, dict(net='C', pads=[uid(21),uid(32)], segments=[uid(5)]))
+
     def test_geometry_review_reads_the_checked_candidate_and_only_the_joined_pairs(self):
         from tests.test_native_pcb_route_worker import series_board, line, uid
         turns = line(7,(0,0),(0,1.5)) + line(8,(0,1.5),(2,1.5)) + line(9,(2,1.5),(2,0))

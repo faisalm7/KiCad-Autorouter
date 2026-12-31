@@ -2769,6 +2769,54 @@ def _check_first_gaps(report, groups, objects):
             raise REFUSE('KiCad’s gap reports do not span every pad on the new layout.')
 
 
+@dataclass(frozen=True)
+class _GapGuide:
+    label: str
+    notes: str
+    proposed: frozenset
+
+
+def _front_gaps(board, objects, pairs, segments, *, trial=False):
+    """Explain pad pairs on this board. Never use a track's start as a pad.
+
+    A strict crossing of centrelines is a useful place to look. It says
+    nothing about the feasibility of other routes or the cause of a miss.
+    """
+    owners = Counter(ref.casefold() for fp in sx.children(board, 'footprint')
+                     for ref in route._inspection_references(fp))
+    labels = Counter(o.pad_label.casefold() for o in objects.values() if o.pad_label)
+    guides = []
+    for net, a, b in pairs:
+        pads = objects.get(a), objects.get(b)
+        if (not re.fullmatch(r'/?[A-Za-z0-9_.+~-]{1,48}', net) or a == b
+                or any(not o or o.kind != 'pad' or o.net != net or 'F.Cu' not in o.layers
+                       or not o.pad_label or labels[o.pad_label.casefold()] != 1
+                       or owners[o.pad_label.split(' pad ')[0].casefold()] != 1 for o in pads)):
+            continue
+        u, v = (o.points[0] for o in pads)
+        if u == v:
+            continue
+
+        def crosses(p, q):
+            return (geo.orient(u,v,p) * geo.orient(u,v,q) < 0
+                    and geo.orient(p,q,u) * geo.orient(p,q,v) < 0)
+
+        proposed = {s['uuid']: s['net'] for s in segments if s['net'] != net and s['layer'] == 'F.Cu'
+                    and crosses(s['start'], s['end'])}
+        kept = {o.net for o in objects.values() if o.net != net and o.kind == 'track'
+                and 'F.Cu' in o.layers and crosses(*o.points)}
+        parts = []
+        for origin, names in (('trial' if trial else 'proposed', set(proposed.values())), ('existing', kept)):
+            if names:
+                safe = sorted(n if re.fullmatch(r'/?[A-Za-z0-9_.+~-]{1,48}', n) else 'another net'
+                              for n in names)
+                parts.append(origin + ' ' + ', '.join(safe[:3]) + (' and others' if len(safe) > 3 else ''))
+        notes = 'Straight line crosses ' + ' and '.join(parts) + ' on F.Cu.' if parts else ''
+        guides.append(_GapGuide(f'{net} · {pads[0].pad_label} to {pads[1].pad_label}', notes,
+                                frozenset(proposed)))
+    return sorted(guides, key=lambda g: (not g.proposed, not g.notes, g.label))
+
+
 def placement_paths(candidate, project, native, current, *, deadline, more_layouts):
     """Estimate front routing on this exact first placement. Never return a copper plan."""
     def check():
@@ -2848,6 +2896,23 @@ def placement_paths(candidate, project, native, current, *, deadline, more_layou
             'Geometry estimate only. Auto-route must check the open board before adding copper.')
     if left:
         info += '\nGaps without a trial path · ' + ', '.join(left)
+        # No KiCad gap report exists for a hypothetical trace. Compare only
+        # two distinct groups and identify the nearest pair as an estimate.
+        pairs = []
+        for name, parts in remaining.items():
+            if len(parts) == 2:
+                pairs.append((name, *min(product(*parts), key=lambda pair:
+                    geo.point_sq(*(objects[uid].points[0] for uid in pair)))))
+        guides = _front_gaps(board, objects, pairs, tracks, trial=True)
+        if guides:
+            first = guides[0]
+            info += f'\nClosest pads in separate trial groups · {first.label}'
+            if first.notes:
+                info += '\n' + first.notes + ' Other paths may exist.'
+        try:
+            check()
+        except _EndAlternateSearch:
+            return unavailable('The quick trial ran out of time.')
     return title, info
 
 
@@ -2994,13 +3059,13 @@ def _review_path(strokes, segments, net):
     return ids
 
 
-def _compare_spacing(candidate, joins, *, segments=(), focus=None):
+def _compare_spacing(candidate, joins, *, segments=(), focus=None, crossings=()):
     """Show what the checked routing does between real pads, including retained branches."""
     if not joins:
         return '', ''
     board = route.pcb._tree(candidate)
     detours = {} if focus is not None else None
-    spans = route.pad_route_spans(board, [(a, b) for _, a, b in joins], detours=detours)
+    spans = route.pad_route_spans(board, [(a, b) for _, a, b in joins], detours=detours, trace_all=bool(crossings))
     if not spans:
         return '', ''
     ranked = sorted(spans.values(), key=lambda row: (row[2] - row[3], row[:2]))
@@ -3012,7 +3077,17 @@ def _compare_spacing(candidate, joins, *, segments=(), focus=None):
     # The display threshold is not a design requirement or a quality score.
     first = ranked[0]
     summary = ('\nReview ' + describe(first) + '.' if first[3] >= 2 * first[2] else '')
-    if summary and detours:
+    if crossings and detours:
+        # A gap is more actionable than a detour. Highlight only a whole
+        # checked new path through it, never a disconnected trace fragment.
+        for net, a, b in joins:
+            ids = _review_path(detours.get((a, b), ()), segments, net)
+            if ids and not set(ids).isdisjoint(crossings):
+                focus.update(pads=[a, b], segments=ids, net=net)
+                start, end = spans[a, b][:2]
+                summary = f'\nViolet path · {start} to {end} crosses the straight line.'
+                break
+    elif summary and detours:
         net, a, b = next(row for row in joins if spans.get(row[1:]) == first)
         ids = _review_path(detours.get((a,b), ()), segments, net)
         if ids:
@@ -3315,7 +3390,23 @@ def check_route(job, project_files, board_name, captured, saved_pcb, request, *,
                            +'\n\nBoard check\n'+findings['details']
                            +'\n\nElectrical checks on the saved schematic\n'+sheet['summary']+'\n'+sheet['details'])
     focus = {} if not outer and ctx['layer']=='F.Cu' and not planes else None
-    spacing, paths = _compare_spacing(proposal['candidate'], joins, segments=segments, focus=focus)
+    guides = []
+    if not scope_complete and focus is not None:
+        pairs = [(row['net'], *(item['uuid'] for item in row['items']))
+                 for row in proposal['remaining_connections'] if row['net'] in selected]
+        guides = _front_gaps(board, objects, pairs, segments)
+    if guides:
+        first = guides[0]
+        findings['summary'] += '\nStill open · ' + first.label
+        if first.notes:
+            findings['summary'] += '\n' + first.notes
+        findings['details'] = ('Open pad connections in this request · KiCad check\n'
+                               + '\n'.join((g.label + '  ' + g.notes).rstrip() for g in guides)
+                               + '\nCheck room for a detour or revise placement before applying. '
+                                 'A line between pad centres is only a guide. Other routes may fit. '
+                                 'Existing copper stays protected.\n\n' + findings['details'])
+    spacing, paths = _compare_spacing(proposal['candidate'], joins, segments=segments, focus=focus,
+                                      crossings=guides[0].proposed if guides else ())
     findings['summary'] += spacing
     findings['details'] += paths
     if fresh() is False:
