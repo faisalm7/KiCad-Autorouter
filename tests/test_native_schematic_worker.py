@@ -133,6 +133,66 @@ class WorkerTests(unittest.TestCase):
         nets.append(['net',['name','"SIG2"'],nets[1].pop()])
         return sheet,raw,graph,sexpr.dump(live).encode()
 
+    def test_driver_followup_keeps_the_pin_and_separates_unlinked_pad_labels(self):
+        from uuid import UUID
+        sheet,raw,graph = self.application_sheet([
+            (f'J{i}', 'Test:Socket', 'Link', [('SIG','~','passive')], 'Test:Pad') for i in range(1,3)])
+        root = sexpr.parse(raw.decode())
+        saved = root + [sexpr.parse('(junction(uuid "144aaaed-60ef-454e-ae08-d61ca64f84f3"))')]
+        report = sexpr.parse(graph.decode())
+        for part in sexpr.children(sexpr.one(report,'components'),'comp'):
+            part.append(['fields'])
+        sexpr.one(sexpr.one(report,'nets'),'net').extend([['code','1'],['class','"Default"']])
+        baseline = sexpr.dump(report).encode()
+        nets = sexpr.one(report,'nets')
+        nets.append(['net',['name','"LONE"'],nets[1].pop(3)])
+        live = sexpr.dump(report).encode()
+        focus = ('J2','1')
+        erc = export_erc()
+        item = erc['sheets'][0]['violations'][0]
+        item.update(type='pin_not_connected',severity='error')
+        item['items'][0].update(uuid=str(UUID(int=1101)),pos=dict(x=10,y=5))
+        hit = worker._isolated_contact(sheet,root,erc,focus)
+        self.assertEqual(hit['reference'],'J2')
+        self.assertIsNone(worker._isolated_contact(sheet,root,erc,('J1','1')))
+        def footprint(i,net='SIG'):
+            return (f'(footprint "Test:Pad"(uuid "{UUID(int=30+i)}")'
+                    f'(property "Reference" "J{i}")(property "Value" "Link")'
+                    f'(pad "1" smd rect(uuid "{UUID(int=80+i)}")(net "{net}")))')
+        def pcb(items):
+            return ('(kicad_pcb(version 20260206)'+items+')').encode()
+        items = footprint(1) + footprint(2)
+        group = {focus,('J1','1')}
+        def note(items):
+            return worker._saved_group_note(sheet,saved,baseline,pcb(items),group)
+        self.assertIn('Symbol links missing', note(items))
+        for change in [items+footprint(3), footprint(1)+footprint(2,'OTHER'),
+                       items.replace('Link','Spare',1), items.replace('Test:Pad','Test:Other',1),
+                       items.replace(str(UUID(int=82)),str(UUID(int=81))),
+                       items.replace('(pad','(path "/different")(pad',1), items+'(variant "other")']:
+            self.assertEqual(note(change),'')
+        def compare(work,files,contents,after,current,*,read_source_netlist,**kwargs):
+            rules = json.dumps(export_erc()).encode()
+            return {'source':dict(observation=read_source_netlist(sheet,baseline,lambda:rules),
+                                  sha256={'netlist':worker.digest(baseline),'erc':worker.digest(rules)})}
+        def run(board,opened=live):
+            result = {'summary':'Full check held', 'details':'Inherited finding'}
+            files = {sheet.name:sexpr.dump(saved).encode(), sheet.with_suffix('.kicad_pcb').name:board}
+            worker._compare_saved_wiring(result,self.job,files,sheet,root,opened,erc,worker.CLI,
+                                         lambda:None,{},(focus,),isolated=hit)
+            return result
+        with patch.object(worker,'_native',side_effect=compare):
+            result = run(pcb(items))
+            self.assertIn('No other exported pin shares J2.1',result['summary'])
+            self.assertIn('Saved PCB labels group J1.1, J2.1',result['summary'])
+            self.assertIn('Inherited finding',result['details'])
+            self.assertEqual(result['locations'],[hit])
+            self.assertNotIn('Saved PCB labels',run(None)['summary'])
+            self.assertNotIn('Driver unknown',run(pcb(items),baseline)['summary'])
+            self.assertNotIn('Driver unknown',run(pcb(items),live.replace(b'passive',b'output',1))['summary'])
+        item['excluded']=True
+        self.assertIsNone(worker._isolated_contact(sheet,root,erc,focus))
+
     def test_junction_cue_needs_one_unobstructed_branch_and_an_exact_pin_finding(self):
         from copy import deepcopy
         sheet,raw,_ = self.application_sheet([('J8','Test:Socket','Link',[('SIG','~','passive')],'Test:Pad')])

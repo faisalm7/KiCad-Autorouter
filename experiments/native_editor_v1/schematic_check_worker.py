@@ -2322,7 +2322,7 @@ def _lost_pin_point(current, original, hit):
                 if v['type']=='pin_not_connected' and v['severity'] in ('error','warning')
                 and not v.get('excluded') for item in v['items'] if item['uuid']==hit['pin_uuid']]
     item, = findings(current)
-    if findings(original) or current['coordinate_units']!='mm':
+    if (original is not None and findings(original)) or current['coordinate_units']!='mm':
         return
     return tuple(drawing._dimension(str(item['pos'][k])) for k in ('x','y'))
 
@@ -2446,7 +2446,62 @@ def _branch_hint(sheet, saved, opened, original, current, key):
         return  # Keep the verified export changes and all findings without a speculative location.
 
 
-def _compare_saved_wiring(result, job, files, sheet, tree, netlist, erc, cli, current, pins, question):
+def _isolated_contact(sheet, tree, erc, focus):
+    """Only reopen the saved netlist for a finding on this visible symbol pin."""
+    from . import fabrication, schematic_indicator, wire_review
+    try:
+        if (not focus or focus[1] in ('pins', 'supplies') or fabrication.ambiguous_power_names(erc)
+                or wire_review.label_conflict(tree, erc)):
+            return
+        hit, = schematic_indicator.reading_locations(tree, sheet, [focus])
+        if _lost_pin_point(erc, None, hit) is not None:
+            return hit
+    except (ValueError, LookupError, TypeError, AttributeError, RecursionError):
+        return
+
+
+def _saved_group_note(sheet, saved, netlist, board, group):
+    """Read literal labels on an unlinked board. Return no identity or edit target."""
+    from collections import Counter
+    from . import signal_links as links
+    if not board or not 2 <= len(group) <= 6:
+        return ''
+    try:
+        pcb = field.schematic_classes._tree(board, 'saved board', 'kicad_pcb')
+        if (sexpr.one(pcb, 'version') != ['version','20260206']
+                or any(sexpr.children(pcb,k) for k in ('variant','variants'))):
+            return ''
+        pages = links.hierarchy._instance_index({sheet.name:saved},sheet.name)
+        index = links._index(sheet, netlist, pages)
+        name, = [n for n,ends in index['nets'].items() if set(map(tuple,ends)) == group]
+        unnamed = Counter()
+        _, _, labels, ambiguous, _ = links._pad_inventory(
+            pcb, numbered_only=True, export_marks=True, unnumbered=unnamed)
+        if (not name or unnamed[name] or ambiguous.intersection(group)
+                or {key for key,rows in labels.items() if any(r[2]==name for r in rows)} != group
+                or any(len(labels[k]) != 1 for k in group)):
+            return ''
+        for ref in {r for r,_ in group}:
+            fp, = [v for v in sexpr.children(pcb,'footprint')
+                   if field.schematic_classes._properties(v).get('Reference')==ref]
+            part = index['components'][ref]
+            declared = index['assembly'][ref]
+            fields = links._assembly_fields(fp)
+            if (not fields or fields['flags'] or declared['flags'] or declared.get('fit_review')
+                    or any(sexpr.one(fp,k) for k in ('path','sheetname','sheetfile'))
+                    or links._uncertain_fit(fp) or not links._root_package(fp,part)
+                    or not fields['value'] or fields['value']!=declared['value']
+                    or not fields['package'] or fields['package']!=declared['package']
+                    or fields['package']!=part['footprint'] or declared['path']!=part['path']):
+                return ''
+        return ('Saved PCB labels group ' + ', '.join('.'.join(k) for k in sorted(group)) +
+                '. Symbol links missing. Continuity unchecked.')
+    except (ValueError, LookupError, TypeError, AttributeError, RecursionError):
+        return ''
+
+
+def _compare_saved_wiring(result, job, files, sheet, tree, netlist, erc, cli, current, pins, question,
+                          *, isolated=None):
     classes = field.schematic_classes
     saved = classes._tree(files[sheet.name], 'saved schematic', 'kicad_sch')
     if not _lost_wiring(saved, tree, erc):
@@ -2462,8 +2517,18 @@ def _compare_saved_wiring(result, job, files, sheet, tree, netlist, erc, cli, cu
             lead,rows,target = _wire_difference(before,after,question)
         except (ValueError, LookupError, TypeError, AttributeError, RecursionError):
             lead,rows,target = 'Could not compare exported pin groups. Check part and pin identities.', [],None
+        lost = False
+        pad_note = ''
+        if (isolated and target and question == (target,) and after[1][target] == {target}
+                and not after[0][2][target].endswith('no_connect')):
+            from . import schematic_indicator
+            lost = (schematic_indicator.reading_locations(saved, sheet, [target]) == [isolated]
+                    and _lost_pin_point(erc, rules, isolated) is not None)
+            if lost:
+                pad_note = _saved_group_note(path, saved, raw, files.get(sheet.with_suffix('.kicad_pcb').name),
+                                             before[1][target])
         hint = None
-        if target and (not question or target in question and 'locations' in result):
+        if target and (lost or not question or target in question and 'locations' in result):
             locations = {(row['reference'],row['number']) for row in result.get('locations',())}
             for key in dict.fromkeys(question or (target,)):
                 if 'locations' in result and key not in locations:
@@ -2479,13 +2544,15 @@ def _compare_saved_wiring(result, job, files, sheet, tree, netlist, erc, cli, cu
                     overlap = _overlap_hint(sheet, saved, tree, rules, erc, before[1], after[1], key)
                     if overlap:
                         break
-        return lead,rows,target,rules,hint,overlap
+        return lead,rows,target,rules,hint,overlap,lost,pad_note
     checked = _native(work,files,files[sheet.name],None,current,cli=cli,installed_profile=True,
                       sheet_name=sheet.name,read_source_netlist=baseline,allow_source_erc=True)['source']
     for kind, name in (('netlist','source-netlist.net'),('erc','source-erc.json')):
         pins[work/name] = (OUTPUT_LIMIT, checked['sha256'][kind])
     current()
-    lead,rows,target,rules,hint,overlap = checked['observation']
+    lead,rows,target,rules,hint,overlap,lost,pad_note = checked['observation']
+    if lost:
+        result.setdefault('locations', [isolated])
     preserve_answer = question and (target not in question or 'locations' not in result)
     if overlap:
         lead, hint, hits = overlap
@@ -2508,7 +2575,11 @@ def _compare_saved_wiring(result, job, files, sheet, tree, netlist, erc, cli, cu
         note = hint[0]+' Keep the original.'
         rows.insert(0,' '.join(hint))
     # A warning on an unrelated pin must not displace a refusal on the requested one.
-    if preserve_answer:
+    if lost:
+        lead = ('No other exported pin shares ' + '.'.join(target) + '’s net here. Driver unknown.\n' + lead)
+        if pad_note:
+            lead += '\n' + pad_note
+    elif preserve_answer:
         lead = result['summary'].splitlines()[0]+'\n'+lead
     if not question and target and 'locations' not in result:
         from .schematic_indicator import reading_locations
@@ -2517,7 +2588,8 @@ def _compare_saved_wiring(result, job, files, sheet, tree, netlist, erc, cli, cu
             result['locations'] = locations
     summary = '\n'.join([lead,note,'Open · '+counts(live),'Saved · '+counts(original),
                          f'ERC checks disabled · {len(erc["ignored_checks"])} open, {len(rules["ignored_checks"])} saved'])
-    detail = '\n\n'.join([*rows,'Open drawing',result['summary'],result['details'],
+    detail = '\n\n'.join([*rows,'Open drawing · full component check' if lost else 'Open drawing',
+                          result['summary'],result['details'],
                           'Saved sheet · '+record['summary'],record['details']])
     if len(detail.encode())>24000:
         raise ValueError('Both wiring reports are too large to show. Keep the original and run ERC on each copy in KiCad.')
@@ -2546,10 +2618,14 @@ def inspect_sheet(job, files, document, captured, cli, current, pins, *, focus=N
                                  focus=focus, pair=pair, load=load, drivers=drivers, locate=True,
                                  gain=gain[1] if routed else gain, connector=connector,
                                  current=current, copper=bind if routed else None)
-        if (pair and not load or not any((focus,pair,load,drivers,gain,connector))) and files.get(sheet.name)!=captured:
+        compare = drivers and focus or pair and not load or not any((focus,pair,load,drivers,gain,connector))
+        if compare and files.get(sheet.name)!=captured:
             erc = field.read_erc(sheet,raw_erc,'/'+field.schematic_classes._single(tree,'uuid'))
             if 'trial_marking' not in result and 'pin_choices' not in result:
-                _compare_saved_wiring(result,job,files,sheet,tree,netlist,erc,cli,current,pins,pair or ())
+                isolated = _isolated_contact(sheet, tree, erc, focus) if drivers else None
+                if not drivers or isolated:
+                    _compare_saved_wiring(result,job,files,sheet,tree,netlist,erc,cli,current,pins,
+                                          (focus,) if isolated else pair or (), isolated=isolated)
         if routed and not proofs:
             from autorouter import native_action
             raise native_action.SelectionRefusal(result['summary'])
