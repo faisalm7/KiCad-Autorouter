@@ -1,0 +1,131 @@
+{
+  "actions": "Ten normal control actions through highlight including a deliberate stop and recovery, plus opening and two Zoom to All Objects steps. 28 recorded controls over the whole exercise including injected changes and closure. Wall time includes script preparation and verification. Not a human speed benchmark.",
+  "comparison": {
+    "earlier": "Same displayed bounds at 10.124. Original assertion in contrast.py retained. Name shadowed in compare-width.py exception handler. Via refusal text transcribed from exception. Results and inputs read back without reruns.",
+    "held": "No DC estimate. Use one face of straight tracks without vias, pours or net ties. Check ERC on the saved sheet.",
+    "qualification": "source check on modified snapshot, no editor",
+    "solver": "f4d48d36fdb3418bcad38e7d438cf04d1430805ed18f7bc1cdb80f902aa472bf",
+    "source": {
+      "TwinTaps.kicad_pcb": "6ffdcab49ed3c3a47baaba1dad6ad4c0ce93424d78a4a1d3436bd6f81793968f",
+      "TwinTaps.kicad_pro": "b82370d6166590f0635e8058b71b0c593a9c085ca666c25f221223702440a362",
+      "TwinTaps.kicad_sch": "b7f6a45baadf5ec4a3c3ce604b7e033c29aad613f236a31c08379b84428b1743"
+    },
+    "thin": {
+      "answer": "Track estimate \u00b7 R37 below 10.12365 mW.\nPeak \u00b7 tracks \u2264 10.124 mW \u00b7 ideal \u2264 10.125 mW.\nBefore display rounding \u00b7 less than 1 \u00b5W below the limit.\nThe decision changes with track resistance. Verify the assumptions before relying on it.\n6.3 V from J2.1 to J2.2 \u00b7 500 \u00b5\u03a9/sq.\nOther contacts open. Check actual copper and thermal ratings.\n0 errors \u00b7 0 warnings \u00b7 0 exclusions \u00b7 4 ERC checks disabled in project\nOpen PCB \u00b7 2 checks disabled",
+      "geometry": "F.Cu \u00b7 24 straight segments \u00b7 width 0.25 mm",
+      "reference": "10.12358036701617777530460329806045020769527850062716620",
+      "result": "91e484d13b01fbd43ec40f2753efe89165ebd6f7d71c6d14cffeb5845c626283"
+    },
+    "wide": {
+      "answer": "Track estimate \u00b7 R37 over 10.12365 mW.\nPeak \u00b7 tracks \u2264 10.124 mW \u00b7 ideal \u2264 10.125 mW.\nBefore display rounding \u00b7 less than 1 \u00b5W over the limit.\n6.3 V from J2.1 to J2.2 \u00b7 500 \u00b5\u03a9/sq.\nOther contacts open. Check actual copper and thermal ratings.\n0 errors \u00b7 0 warnings \u00b7 0 exclusions \u00b7 4 ERC checks disabled in project\nOpen PCB \u00b7 2 checks disabled",
+      "geometry": "F.Cu \u00b7 24 straight segments \u00b7 width 0.3 mm",
+      "reference": "10.12377347660486765079079884136309044978416700899188874",
+      "result": "4ed195056db09fd97e09e38bbee90009e7dffbe3771cdc0e0c96e72f72c79ba4"
+    }
+  },
+  "controls": "Owned development exercise, ordinary Copperpath.app, native controls operated by the exact-window helper. No live inference or human validation.",
+  "design": {
+    "TwinTaps.kicad_pcb": "6ffdcab49ed3c3a47baaba1dad6ad4c0ce93424d78a4a1d3436bd6f81793968f",
+    "TwinTaps.kicad_pro": "b82370d6166590f0635e8058b71b0c593a9c085ca666c25f221223702440a362",
+    "TwinTaps.kicad_sch": "b7f6a45baadf5ec4a3c3ce604b7e033c29aad613f236a31c08379b84428b1743"
+  },
+  "edition": "bd53af9c16ca5d58af323a3c54e50635c3d50d423c8a52a086a4bfb80d176ac8",
+  "elapsed_s": {
+    "cancel": 1.046,
+    "first_open": 10.056,
+    "open_to_highlight": 79.456,
+    "open_to_restored_check": 235.426,
+    "switch": 11.002
+  },
+  "limits": [
+    "The original exercise still has crowded fabrication text. The earlier saved design was kept unchanged. Historical answers can still show obsolete navigation text.",
+    "One copper face, fully connected straight segments and four external contacts. Voltage and tolerance model only. Other ports are open and thermal performance is unknown. Four ERC and two PCB checks disabled by the exercise.",
+    "The automation helper encountered an untitled window and a context-specific Undo label. No manual design repairs. The independent reference compared two in-memory test widths."
+  ],
+  "measurements": {
+    "limits": {
+      "decision": "Track estimate \u00b7 R37 below 10.124 mW.",
+      "geometry": "F.Cu \u00b7 24 straight segments \u00b7 width 0.3 mm",
+      "result": "7eabe8967211ddd7a1c4108a119340e45b668afb3d33b185fb9b6c35ba6ae0fa",
+      "seconds": 11.749,
+      "snapshot": "b7f6a45baadf5ec4a3c3ce604b7e033c29aad613f236a31c08379b84428b1743"
+    },
+    "open-board": {
+      "decision": "Track estimate \u00b7 R37 below 10.124 mW.",
+      "geometry": "F.Cu \u00b7 24 straight segments \u00b7 width 0.3 mm",
+      "result": "7b3f89e862ca641f504620eb8e2e395b0b5dd37f670d8d807e989b0f515feec6",
+      "seconds": 10.408,
+      "snapshot": "1f476f94b5b0088720015e4103a28215df3f56eda0b7d851187d670261a1fe0d"
+    },
+    "restored": {
+      "decision": "Track estimate \u00b7 R37 over 10.124 mW.",
+      "geometry": "F.Cu \u00b7 24 straight segments \u00b7 width 0.3 mm",
+      "result": "f7f751f3ec07560d38b710b1267a83456660be5357926b0dd4c6337ba0ee01c6",
+      "seconds": 10.343,
+      "snapshot": "1f476f94b5b0088720015e4103a28215df3f56eda0b7d851187d670261a1fe0d"
+    },
+    "revised": {
+      "decision": "Track estimate \u00b7 R37 below 10.124 mW.",
+      "geometry": "F.Cu \u00b7 24 straight segments \u00b7 width 0.3 mm",
+      "result": "01096f94519ee94ea2f878aade975b700efa4ba1997846c72c39462c0dd15afa",
+      "seconds": 10.777,
+      "snapshot": "b7f6a45baadf5ec4a3c3ce604b7e033c29aad613f236a31c08379b84428b1743"
+    },
+    "unsaved": {
+      "decision": "Track estimate \u00b7 R37 over 10.124 mW.",
+      "geometry": "F.Cu \u00b7 24 straight segments \u00b7 width 0.25 to 0.3 mm",
+      "result": "459d16c323733ab47e75f0376d5fa828aecc17338ea84aa27c0534c8b71a3148",
+      "seconds": 10.531,
+      "snapshot": "b03850529ed9aeade41d49b3a909e0b64f1996ce8dfba5c1ce8722bc3f3dbafe"
+    },
+    "voltage": {
+      "decision": "Track estimate \u00b7 R37 over 10.124 mW.",
+      "geometry": "F.Cu \u00b7 24 straight segments \u00b7 width 0.3 mm",
+      "result": "236c400e87a38a347d2c73bad3f2641dd41f35e98d9daa8e67e6174d2e73236b",
+      "seconds": 10.339,
+      "snapshot": "1f476f94b5b0088720015e4103a28215df3f56eda0b7d851187d670261a1fe0d"
+    }
+  },
+  "model": {
+    "calls": 0,
+    "cost_usd": 0
+  },
+  "protection": [
+    "Stopping the 510 microohms/sq revision left no result. Edit request restored the whole question.",
+    "Open PCB carried history and an editable draft. Nothing ran until Send. The pane framed R37 on this board.",
+    "Invalid zero-voltage draft stayed editable without dispatch. Holding the DRC report blocked navigation. Identical report restored.",
+    "Unrelated edits were not authorized. A single deliberate unsaved width edit changed the snapshot and entered the meter. Native Undo invalidated it. A new request restored byte-identical copper and details.",
+    "The app had no Apply or Export action for the power estimate. The dirty flag remained after Undo. Closed the exact disposable session only after verifying the restored capture. Both projects preserved."
+  ],
+  "question": "DC power between J2.1 and J2.2 at 6.3 V, below 10.124 mW each, 510 microohms/sq",
+  "revision_recovered": "dc power tracks 510 microohms/sq between j2.1 and j2.2 limit 10.124 milliwatts each at 6.3 v",
+  "schema": 1,
+  "source": "ff257213a7b810f93c5ccbb32541c878f3bf569a",
+  "storage": {
+    "eeschema-checked": {
+      "compiler_and_link_cpu_s": 70.153,
+      "compiler_and_link_wall_s": 72.707,
+      "original": 107293176,
+      "peak_rss": 1971830784,
+      "preserved": 55000856,
+      "sampled_group_rss": 1981120512
+    },
+    "free_after": 7594213376,
+    "free_before": 7962759168,
+    "pcbnew-pane": {
+      "compiler_and_link_cpu_s": 88.824,
+      "compiler_and_link_wall_s": 92.504,
+      "original": 164517256,
+      "peak_rss": 1938718720,
+      "preserved": 51612616,
+      "sampled_group_rss": 1916551168
+    },
+    "storage": {
+      "cloned_files": 52,
+      "cloned_logical_bytes": 2747581,
+      "written_bytes": 616715,
+      "written_files": 4
+    }
+  },
+  "task": "TwinTaps \u00b7 actual installed editor handoff and fresh open-board power calculation"
+}

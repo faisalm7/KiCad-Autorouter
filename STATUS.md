@@ -1,5 +1,7 @@
 # Current state
 
+[Check the open PCB](evidence/native-pcb-requirement-001.json) · At 1136–1140 × 720, Stop and Edit request restored the supply pins, limit, voltage and sheet resistance. The PCB waited for Send before running fresh checks. One changed track appeared in findings. Native Undo invalidated the result and restored the exact board capture. The saved schematic and PCB survived unchanged. A held report stopped navigation. Two additional open contacts are still required by the solver.
+
 [Power on saved copper](evidence/native-routed-power-001.json) · The installed schematic editor reached a first comparison in 39.97 seconds from opening the exercise. Changing the voltage raised the estimated peak to 11.451 mW. The pane found R37, rejected a hypothetical substitution and stopped on a changed selection. After Stop, Edit request restored only the last fragment. No physical performance claim.
 
 [Readable PCB preview](evidence/native-field-preview-001.json) · The original front fabrication plot missed the working margin on four values. Six met it in the revised plot. Discarded a preview with filled letter interiors. Corrected the temporary drawing, visually confirmed the rotated values at 1160 × 720, applied and verified native Undo and Redo. The isolated session returned to the unmodified board.

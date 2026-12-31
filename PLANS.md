@@ -1,8 +1,10 @@
 # Current product plan
 
-**Current work** · Carry the reviewed resistor limit from the sheet to an editable PCB question. Run on the actual open board and a verified saved schematic. Locate the limiting footprint. Recover the full question after stopping.
+**Current work** · Remove the unnecessary pair of test contacts from resistor power checks. Take the declared two-terminal SplitLoad design through placement, routing, an open-board comparison and independent verification. Reuse the unchanged editor binaries.
 
-**Following** · Broaden beyond two open taps on a distinct circuit and keep the engineering comparison independent from approval. Continue into the next unblocked product work after checkpoints.
+**Following** · Show what changed between checked operating conditions without confusing historical estimates with the live design. Keep moving through the native brief-to-delivery roadmap after each checkpoint.
+
+**Installed** · [Power across editors](evidence/native-pcb-requirement-001.json) · Open PCB offered an editable power question. The fresh answer located R37 and reflected an unsaved width change. Native Undo and recheck restored the initial geometry.
 
 **Installed** · [Saved copper and power](evidence/native-routed-power-001.json) · The schematic conversation checked marked peaks against the real tracks and retained the pins and copper assumption through two revisions.
 
