@@ -1,5 +1,7 @@
 # Current state
 
+[A width from the stated drop limit](evidence/native-loop-choice-001.json) · Installed. 16 mV allowed 0.383 mm. “What about 15 mV?” led to 0.408 mm and only 6 µV of confirmed model margin. One micron narrower failed each numerical screen independently. Both detached layouts passed the enabled KiCad checks. Original unchanged. Ten automated actions in 31.89 seconds. No paid calls.
+
 [Check both paths together](evidence/native-loop-fit-001.json) · Installed. The 1.2 mm trial was blocked with 17 findings including five shorts. “What about 0.415 mm?” reused the load, limit and endpoints. Enabled checks found no DRC or parity issues on that paired trial. Original files unchanged. The ten automated actions through the canvas highlight took 32.25 seconds.
 
 [Compare track loss with the feedback response](evidence/native-sense-loss-001.json) · Installed. RailStudy at 0.2 A and 0.5 mΩ/sq gave 15.744 mV of track loss. Holding the feedback pin steady instead gave a 20.299 mV load reduction. A separate 46-node solution from the fabrication drawing agreed. Width comparisons remain hypothetical. Cancel, stale selection, recovery and preservation passed.

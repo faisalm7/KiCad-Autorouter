@@ -1,8 +1,10 @@
 # Current product plan
 
-**Current work** · Given a drop limit, screen a bounded choice of paired widths against track loss and all applicable feedback corners. Test one choice in KiCad. Keep explicit widths authoritative, withhold invalid recommendations and leave the design unchanged.
+**Current work** · Let an engineer see both proposed track edges on the actual board and decide whether to apply them. Require matching paths, verified trials, unchanged branches, separate approval, Undo/Redo, unrelated edit preservation and saved readback.
 
-**Following** · Move from reviewing a width to a safe design decision. Extend the ordinary engineering workflow beyond the exercised regulator and keep recovery and independent readback part of delivery.
+**Following** · Carry the same usable decision process to other existing circuits, especially when path assumptions fail. Advance the broader native brief, schematic, PCB and output journey. Keep live model permissions separate from design authority.
+
+**Installed** · [Use a loss limit to screen widths](evidence/native-loop-choice-001.json). One KiCad trial per requirement. The narrower neighbouring width failed the independent nodal screen at each limit. No general electrical or hardware claim.
 
 **Installed** · [Check paired changes on the actual layout](evidence/native-loop-fit-001.json). Recovered from five trial shorts with a shorter follow-up question. Only the two analysis workers changed.
 

@@ -1,0 +1,207 @@
+{
+  "accounting": "10 automated actions through highlighting, including one requested requirement revision. No manual circuit corrections. Time includes automation and viewing delays. CLI timings and peak sampled group RSS describe subprocesses only. No human rating.",
+  "charge_usd": 0,
+  "constraints": "Ideal incremental load, fixed sheet resistance, drawn centre lines, preserved branching, ideal regulation and two marked resistor tolerances. No fabrication margin, pad spreading, parallel plane, heat, stability or hardware assurances. Current paths highlighted. 14 of 59 tracks wider in each separate trial. Independent reversion reproduced the original. Two disabled PCB checks and four ignored ERC checks.",
+  "demonstration": {
+    "edition": "6c649a882b44b9f56e7f08e537ea6483eadd600fa6fe2423976d77c161ce8fd9",
+    "first_s": 19.202,
+    "shots": [
+      {
+        "canonical": "Estimate extra DC drop from L3.2 to J2.1 and back from J2.2 to U7.2 at 0.2 A and 0.5 mOhm/sq, limit 16 mV",
+        "cli_cpu_s": 15.799,
+        "cli_wall_s": 6.388,
+        "max_sampled_rss_bytes": 1635647488,
+        "observation": {
+          "board": [
+            "3c7047448bc2b264a967d0bf4b7f831b3496096be0c17c88382ab5a49d579699",
+            "4a01305a62be0ec276a830c9c9e487df43eb66a501976607dafd5f3d95472481"
+          ],
+          "changed": 14,
+          "reports": [
+            {
+              "ignored": [
+                "track_not_centered_on_via",
+                "tuning_profile_track_geometries"
+              ],
+              "issues": {},
+              "sha": "6ffbbbee65dfe500f7ed301a91359bbf58cbe7ac5ba8ee26b00a9089ced8dff5"
+            },
+            {
+              "ignored": [
+                "track_not_centered_on_via",
+                "tuning_profile_track_geometries"
+              ],
+              "issues": {},
+              "sha": "b48122bcbd772ac38bbf71db3d91b9020995045abb1b9bfba4ba70aae388b0f8"
+            }
+          ],
+          "um": 383,
+          "unchanged": 45
+        },
+        "response": "Tracks / ideal feedback \u00b7 limit 16 mV Now \u2264 15.745 / 20.392 mV Both at least 0.383 mm Loss \u2264 12.333 / 15.973 mV Model margin \u2265 0.027 mV. Both \u00b7 no DRC or parity findings. 2 PCB checks disabled. Ideal DC only. Board unchanged. F.Cu \u00b7 4 pad centres from L3.2. See individual sections in Details.",
+        "typed": "What is the extra DC drop from L3.2 to J2.1, return J2.2 to U7.2 at 0.2 A and 0.5 mOhm/sq, limit 16 mV?",
+        "wait": 9.433
+      },
+      {
+        "canonical": "Estimate extra DC drop from L3.2 to J2.1 and back from J2.2 to U7.2 at 0.2 A and 0.5 mOhm/sq, limit 15 mV",
+        "cli_cpu_s": 15.808,
+        "cli_wall_s": 5.643,
+        "max_sampled_rss_bytes": 1624047616,
+        "observation": {
+          "board": [
+            "3c7047448bc2b264a967d0bf4b7f831b3496096be0c17c88382ab5a49d579699",
+            "0488547b27457b9e632ae418b789f949f6a44ee6c72a999b4a06b657b0925043"
+          ],
+          "changed": 14,
+          "reports": [
+            {
+              "ignored": [
+                "track_not_centered_on_via",
+                "tuning_profile_track_geometries"
+              ],
+              "issues": {},
+              "sha": "8012a9665cabe3ce16a5d2cb417b910a4f66c61dc0cb46642b6716bd1ee2d3a7"
+            },
+            {
+              "ignored": [
+                "track_not_centered_on_via",
+                "tuning_profile_track_geometries"
+              ],
+              "issues": {},
+              "sha": "9997964785795745b63dff3c18fa6c84810499ab4a57cd2d9b4cb9774ced3d81"
+            }
+          ],
+          "um": 408,
+          "unchanged": 45
+        },
+        "response": "Tracks / ideal feedback \u00b7 limit 15 mV Now \u2264 15.745 / 20.392 mV Both at least 0.408 mm Loss \u2264 11.577 / 14.994 mV Model margin \u2265 0.006 mV. Both \u00b7 no DRC or parity findings. 2 PCB checks disabled. Ideal DC only. Board unchanged. F.Cu \u00b7 4 pad centres from L3.2. See individual sections in Details.",
+        "typed": "What about 15 mV?",
+        "wait": 8.429
+      }
+    ],
+    "snapshot": "f8affebe080dac970abc94677241c3666e33647da0c2eea918f9140ea9634092",
+    "source": {
+      "RailStudy.kicad_pcb": "19a3dd8485f56b273d7d44aecb19f7151d5cf23f110f9f8eadfb9232ba157234",
+      "RailStudy.kicad_pro": "e48ef920854675ffdd57f5c361272921f0ec7111458c1f8b55b2e7aeb58fbcc6",
+      "RailStudy.kicad_sch": "95947c8a8cb51f2b80256eec8f0d0f7a0e583f8e1d359d1637943805d50248b4"
+    },
+    "through_canvas_s": 31.888,
+    "through_revision_s": 30.017
+  },
+  "development": "Owned RailStudy in ordinary Copperpath PCB Editor at 1136 by 720. Previously exercised. Local calculation and routing analysis. Current PCB, saved schematic, project rules and one detached trial per turn. No edit or provider request.",
+  "independent": {
+    "artwork": "1c18837728d08a624c5aeb17726fb5037706fb89612323e95462a015747994c0",
+    "cases": [
+      {
+        "asked_mv": 16,
+        "certified_margin_uv": 27,
+        "chosen": {
+          "corner_losses_mv": [
+            15.900114767116921,
+            15.829461837716215,
+            15.972195313665935,
+            15.900115051612977
+          ],
+          "track_loss_mv": 12.332129575678254,
+          "width_um": 383
+        },
+        "previous": {
+          "corner_losses_mv": [
+            15.94173808545318,
+            15.870900201329565,
+            16.014007324305148,
+            15.941738371065282
+          ],
+          "track_loss_mv": 12.36441263739469,
+          "width_um": 382
+        },
+        "prompt": "Estimate extra DC drop from L3.2 to J2.1 and back from J2.2 to U7.2 at 0.2 A and 0.5 mOhm/sq, limit 16 mV",
+        "summary": "Tracks / ideal feedback \u00b7 limit 16 mV\nNow \u2264 15.745 / 20.392 mV\nBoth at least 0.383 mm\nLoss \u2264 12.333 / 15.973 mV\nModel margin \u2265 0.027 mV.\nBoth \u00b7 no DRC or parity findings. 2 PCB checks disabled.\nIdeal DC only. Board unchanged.\nF.Cu \u00b7 4 pad centres from L3.2. See individual sections in Details."
+      },
+      {
+        "asked_mv": 15,
+        "certified_margin_uv": 6,
+        "chosen": {
+          "corner_losses_mv": [
+            14.925843439856232,
+            14.859519721148231,
+            14.993507291229903,
+            14.925843698782938
+          ],
+          "track_loss_mv": 11.576484381090125,
+          "width_um": 408
+        },
+        "previous": {
+          "corner_losses_mv": [
+            14.962516258355215,
+            14.896029582595007,
+            15.030346359790016,
+            14.962516518225144
+          ],
+          "track_loss_mv": 11.604927831657916,
+          "width_um": 407
+        },
+        "prompt": "Estimate extra DC drop from L3.2 to J2.1 and back from J2.2 to U7.2 at 0.2 A and 0.5 mOhm/sq, limit 15 mV",
+        "summary": "Tracks / ideal feedback \u00b7 limit 15 mV\nNow \u2264 15.745 / 20.392 mV\nBoth at least 0.408 mm\nLoss \u2264 11.577 / 14.994 mV\nModel margin \u2265 0.006 mV.\nBoth \u00b7 no DRC or parity findings. 2 PCB checks disabled.\nIdeal DC only. Board unchanged.\nF.Cu \u00b7 4 pad centres from L3.2. See individual sections in Details."
+      }
+    ],
+    "corners_ohm": [
+      [
+        14850,
+        9900
+      ],
+      [
+        14850,
+        10100
+      ],
+      [
+        15150,
+        9900
+      ],
+      [
+        15150,
+        10100
+      ]
+    ],
+    "method": "46-node DC network read from X2 fabrication artwork, ideal input constraint, 44-digit solve. Same incremental current and sheet resistance. Track-only check sums paths separately. Both adjacent widths checked at four corners.",
+    "nodes": 46,
+    "source": {
+      "RailStudy.kicad_pcb": "19a3dd8485f56b273d7d44aecb19f7151d5cf23f110f9f8eadfb9232ba157234",
+      "RailStudy.kicad_pro": "e48ef920854675ffdd57f5c361272921f0ec7111458c1f8b55b2e7aeb58fbcc6",
+      "RailStudy.kicad_sch": "95947c8a8cb51f2b80256eec8f0d0f7a0e583f8e1d359d1637943805d50248b4"
+    },
+    "starting": {
+      "corner_losses_mv": [
+        20.299143996025656,
+        20.208943835510414,
+        20.391166796534147,
+        20.299144409198853
+      ],
+      "track_loss_mv": 15.744018758282571,
+      "width_um": 0
+    }
+  },
+  "method": "Use a whole-micron floor on the same two paths up to 10 mm. Keep wider tracks. Require outward-rounded fixed-source and ideal feedback loss bounds including both resistor tolerance intervals. Binary search applies only to these models. KiCad checks one resulting paired geometry. No fit search, model authority or assumption that an unchecked path fits.",
+  "source": "25a226bdc5e82bc80aa7bc829d63ce8ff3fc1af2",
+  "source_preserved": true,
+  "steps": [
+    "Open",
+    "Zoom to All Objects",
+    "Type Find pad L3.2",
+    "Send",
+    "Type request with 16 mV limit",
+    "Send",
+    "Show findings",
+    "Type What about 15 mV?",
+    "Send",
+    "Show both paths"
+  ],
+  "unchanged_editor_modules": {
+    "eeschema": "39e38a6bf7756e5c531c990876d07db7a2f34874b42c3edede0cfc2f201cbac8",
+    "pcbnew": "403d488781c9dd75580bc5730510f5f7d41e1c8fd869b046dee7c3b5020ab1a8"
+  },
+  "workers_changed": [
+    "experiments/native_editor_v1/assistant_job.py",
+    "experiments/native_editor_v1/pcb_route_worker.py"
+  ]
+}

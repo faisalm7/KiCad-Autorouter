@@ -1,5 +1,7 @@
 # Requirements and release gates
 
+**Revise a voltage requirement without guessing track widths** · [Installed exercise](evidence/native-loop-choice-001.json). Retain fixed-source loss and include feedback corners when proved. Withhold a proposal when its fit is blocked. A mathematical minimum is not a production margin.
+
 **Check a proposed widening against the board** · [Installed evidence](evidence/native-loop-fit-001.json). Check the original and paired trial in KiCad under matching rules and refuse a shorted alternative before displaying its predicted benefit. Retain disabled checks. No edit authority.
 
 **Connect voltage estimates to the saved schematic** · [Installed test](evidence/native-sense-loss-001.json). Require actual pin roles, links, nominal values, tolerances, physical taps and matching KiCad checks before reporting the coupled estimate. A width-only calculation does not establish clearance or operating performance.
