@@ -883,6 +883,22 @@ def _constraint_order(domains, distances):
     return adjacent, order
 
 
+def _chain_partition(domains, coupled):
+    """Split three movable parts only if fixing one separates all remaining net costs."""
+    if len(domains) != 3:
+        return None
+    edges = defaultdict(list)
+    for net in coupled:
+        refs = frozenset(r for r, _ in net if r in domains)
+        if len(refs) != 2:
+            return None
+        edges[refs].append(net)
+    if len(edges) != 2:
+        return None
+    pivot, = frozenset.intersection(*edges)
+    return pivot, {r: edges[frozenset((r,pivot))] for r in domains if r != pivot}
+
+
 def _coupled_placements(domains, baseline, distances, gap, project, fits, budget):
     """Project neighbours against actual earlier poses after a complete grid miss."""
     adjacent, order = _constraint_order(domains, distances)
@@ -1040,13 +1056,84 @@ def _joint_choices(moving, options, baseline, distances, gap, nets, limit, *, sa
     def competitive(key):
         return len(best) < limit or key < best[-1][0]
 
+    def retain(key):
+        best.append((key, placed.copy()))
+        best.sort(key=lambda item: item[0])
+        del best[limit:]
+
+    # Condition on the middle package of a chain. At a fixed pose the two
+    # other packages have independent *costs*, but may still collide or have
+    # a mutual distance requirement. Never truncate either list to top-k.
+    large = not sampled and not _fits_exact_budget(options, distances, nets)
+    split = _chain_partition(domains, coupled) if large else None
+    if split:
+        pivot, arms = split
+        n = len(domains[pivot])
+        work = cost + n.bit_length()
+        for ref, group in arms.items():
+            size = len(domains[ref])
+            work += size * (2 + len(distances) + sum(map(len,group)) + size.bit_length())
+        # Leave at least half for cross checks. A dense fixed fanout can
+        # otherwise make repeated scoring more expensive than prefix pruning.
+        if n * work > remaining // 2:
+            split = None
+
+    def visit_chain(pivot, arms):
+        left, right = arms
+        ranked = []
+        for item in domains[pivot]:
+            charge(cost + len(domains[pivot]).bit_length())
+            placed[pivot] = item
+            ranked.append((lower_key(),item))
+        for bound, center in sorted(ranked,key=lambda row:row[0]):
+            charge(1)
+            if not competitive(bound):
+                break
+            placed[pivot] = center
+            constant = costs[pivot][center.pose] if pivot in costs else 0
+            lists = {}
+            for ref, group in arms.items():
+                units = 2 + len(distances) + sum(map(len,group))
+                rows = []
+                for item in domains[ref]:
+                    charge(units)
+                    if not _separated(item.box,center.box,gap):
+                        continue
+                    placed[ref] = item
+                    if _distance_ok(placed, distances):
+                        fixed = costs[ref][item.pose] if ref in costs else 0
+                        rows.append((fixed + _hpwl(placed,group),item))
+                    del placed[ref]
+                charge(len(rows) * len(rows).bit_length())
+                lists[ref] = sorted(rows,key=lambda row:(row[0],row[1].pose))
+            if not lists[left] or not lists[right]:
+                continue
+            for a, one in lists[left]:
+                placed[left] = one
+                for j, (b, two) in enumerate(lists[right]):
+                    charge(3 + len(distances))
+                    placed[right] = two
+                    key = constant + a + b, tuple(placed[r].pose for r in moving)
+                    # Both axes are monotone in the full score/pose key.
+                    # Only the first column bounds all later rows.
+                    if not competitive(key):
+                        break
+                    if _separated(one.box,two.box,gap) and _distance_ok(placed,distances):
+                        retain(key)
+                else:
+                    continue
+                if j == 0:
+                    break
+            del placed[left], placed[right]
+        del placed[pivot]
+
     # A free package may have both a shared net and one or more fixed
     # destinations. Once a prefix is placed the reach bound can only go
     # up. Its rigid fixed-destination term can be replaced with the actual
     # cost of this pose, independently of all later parts. Try cheap poses
     # first so a single strict bound can rule out a whole expensive suffix.
     ordered = {}
-    if not sampled and not _fits_exact_budget(options, distances, nets):
+    if large and not split:
         for ref in order[1:]:
             if ref in costs:
                 n = len(domains[ref])
@@ -1084,14 +1171,15 @@ def _joint_choices(moving, options, baseline, distances, gap, nets, limit, *, sa
                 break
             placed[ref] = choice
             if depth + 1 == len(order):
-                best.append((key, placed.copy()))
-                best.sort(key=lambda item: item[0])
-                del best[limit:]
+                retain(key)
             else:
                 visit(depth + 1, key[0])
             del placed[ref]
 
-    visit(0)
+    if split:
+        visit_chain(*split)
+    else:
+        visit(0)
     if not best and group_recovery:
         # A projected pose is outside the original reach boxes. Score
         # complete solutions directly, never reuse grid bounds for them.

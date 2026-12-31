@@ -699,6 +699,55 @@ class GroupSearchTests(unittest.TestCase):
             with self.assertRaisesRegex(ValueError,'Narrow'):
                 placement._joint_choices(*args)
 
+    def test_three_part_chain_is_exact_in_every_input_order(self):
+        from itertools import combinations, permutations, product
+        from unittest.mock import patch
+        fixed = {'J':self.row(0,5),'P':self.row(14,1),'Q':self.row(16,5)}
+        # Include fixed terminals on both shared nets and a rigid pivot cost.
+        nets = [[('A','1'),('B','1'),('P','1')],[('B','2'),('C','1'),('Q','2')],
+                [('B','3'),('J','1')],[('C','2'),('J','2')],[('A','2'),('P','2')]]
+        domains = {r:[self.row(x,y) for x in range(12,0,-2) for y in (4,0)] for r in 'ABC'}
+        for p in domains['B']:
+            p.pads['3'] = (p.pose[0],p.pose[1]+1)
+        distances = [(('A','1'),('C','2'),6**2),(('B','1'),('C','1'),8**2)]
+        for moving in permutations('ABC'):
+            choices = [domains[r] for r in moving]
+            expected = []
+            for triple in product(*choices):
+                placed = fixed | dict(zip(moving,triple))
+                if (all(placement._separated(a.box,b.box,1) for a,b in combinations(triple,2))
+                        and placement._distance_ok(placed,distances)):
+                    expected.append((placement._hpwl(placed,nets),tuple(p.pose for p in triple)))
+            self.assertGreater(len(expected),3)
+            with patch.object(placement,'SEARCH_BUDGET',12000):
+                self.assertFalse(placement._fits_exact_budget(choices,distances,nets))
+                result = placement._joint_choices(moving,choices,fixed,distances,1,nets,3)
+            self.assertEqual([key for key,_ in result],sorted(expected)[:3])
+            for key,placed in result:
+                self.assertEqual(key,(placement._hpwl(placed,nets),tuple(placed[r].pose for r in moving)))
+        self.assertEqual(placement._chain_partition(domains,nets[:2])[0],'B')
+        for extra in ([('A','1'),('C','2')],[('A','1'),('B','1'),('C','1')]):
+            self.assertIsNone(placement._chain_partition(domains,nets[:2]+[extra]))
+
+    def test_chain_exhaustion_cannot_turn_into_unbounded_recovery(self):
+        from unittest.mock import patch
+        # Both leaves fit each pivot separately. None fit together.
+        sides = [self.row(x,0) for x in range(30)]
+        options = [sides,[self.row(x,100) for x in range(30)],sides]
+        nets = [[('A','1'),('B','1')],[('C','1'),('B','2')]]
+        recovery = []
+        def recover(domains,remaining,cost):
+            recovery.append(remaining)
+            return []
+        with patch.object(placement,'SEARCH_BUDGET',40000), self.assertRaisesRegex(ValueError,'Narrow'):
+            placement._joint_choices('ABC',options,{},[],32,nets,3,group_recovery=recover)
+        self.assertFalse(recovery)
+        small = [domain[:10] for domain in options]
+        with patch.object(placement,'SEARCH_BUDGET',6000):
+            self.assertFalse(placement._joint_choices('ABC',small,{},[],32,nets,3,group_recovery=recover))
+        self.assertEqual(len(recovery),1)
+        self.assertTrue(0<recovery[0]<6000)
+
     def test_worst_case_cost_alone_cannot_force_sampling(self):
         # Occupying the left row first leaves no room for the wide part.
         # A limited frontier can discard every feasible prefix on this grid.
