@@ -4276,11 +4276,15 @@ class ControlledAssistantJob(unittest.TestCase):
             self.config['signal_snapshot'] = None
             _, missing = self.step('inspect', native.ASSEMBLY_REVIEW)
             self.assertEqual(missing['decision']['summary'], signal_links.UNAVAILABLE)
+            review_parts = signal_links.order_review
             for interrupted in ('cancel', 'snapshot.kicad_pcb'):
                 job = self.jobs/f'{self.job_number + 1:032x}'
-                def interrupt_review(*args):
+                def interrupt_review(*args, **kwargs):
+                    sheet = self.document.with_suffix('.kicad_sch')
+                    self.assertEqual(kwargs['saved_sheet'], (sheet.name, sheet.read_bytes()))
+                    actual = review_parts(*args, **kwargs)
                     (job/interrupted).write_bytes(b'changed')
-                    return 'Parts reviewed', []
+                    return actual
                 with patch.object(signal_links, 'order_review', side_effect=interrupt_review), self.assertRaisesRegex(ValueError, 'changed'):
                     self.step('inspect', native.ASSEMBLY_REVIEW)
                 self.assertFalse((job/'checked-result.json').exists())

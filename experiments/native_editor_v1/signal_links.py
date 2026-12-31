@@ -1260,18 +1260,169 @@ def sheet_review(sources, root_name, tree, baseline, *, index=None):
     return headline, details
 
 
-def order_review(index, tree, baseline):
+def _ordering_board(tree, index, reserved):
+    """Read-only BOM view. Excluded polygon lettering can have repeated labels.
+
+    Never pass this filtered view to pin, routing, placement or output checks.
+    """
+    from . import pcb_route_worker as route
+    view, drawings, linked = [], {}, {}
+    ids = _identities(tree)
+    if sx.children(tree, 'variants') or sx.children(tree, 'variant'):
+        raise ValueError(UNAVAILABLE)
+    for fp in tree:
+        if not isinstance(fp, list) or fp[0] != 'footprint':
+            view.append(fp)
+            continue
+        ref = route._footprint_reference(fp)
+        uid = hierarchy.flat._uuid(single(fp, 'uuid')).casefold()
+        if (not ref or ids[uid] != 1 or not uuid.UUID(uid).int or _uncertain_fit(fp)
+                or sx.children(fp, 'variants') or sx.children(fp, 'variant')):
+            raise ValueError(UNAVAILABLE)
+        if 'board_only' not in sx.one(fp, 'attr', [])[1:]:
+            actual = _assembly_fields(fp)
+            if (not actual or ref in linked or ref not in index['components']
+                    or actual['path'] != index['components'][ref]['path']
+                    or actual['order_fields'] is None):
+                raise ValueError(UNAVAILABLE)
+            linked[ref] = uid, actual
+            view.append(fp)
+            continue
+        if ref.casefold() in reserved or _order_fields(fp, exported=False) != {}:
+            raise ValueError(UNAVAILABLE)
+        for key in ('tags', 'descr'):
+            if sx.children(fp, key):
+                single(fp, key)
+        polygons = {single(row, 'uuid') for row in sx.children(fp, 'fp_poly')}
+        group = sx.one(fp, 'group')
+        if group:
+            gid = hierarchy.flat._uuid(single(group, 'uuid')).casefold()
+            members = hierarchy._atoms(group, 'members')
+            if (len(group) != 4 or group[1] != '""' or ids[gid] != 1 or not uuid.UUID(gid).int
+                    or len(members) != len(polygons) or set(members) != polygons):
+                raise ValueError(UNAVAILABLE)
+        mark = [v for v in fp if not (isinstance(v, list) and v[0] in ('tags', 'descr', 'group'))]
+        key = _board_graphic(tree, mark, ref, ids)
+        drawings[uid] = key, sx.unquote(fp[1]), polygons, group
+    if set(linked) != set(index['assembly']):
+        raise ValueError(UNAVAILABLE)
+    return view, (linked, drawings)
+
+
+def _ordering_sheet(index, name, raw):
+    """Bind the active flat sheet to the frozen netlist, including sheet-only BOM entries."""
+    if (not raw or check.digest(raw) != index['files'][name] or index['sheets'] != 1
+            or index['unresolved'] or set(index['components']) != set(index['assembly'])):
+        raise ValueError(UNAVAILABLE)
+    tree = sx.parse(raw.decode())
+    if not _verified_root_paths(tree, name, index['components']):
+        raise ValueError(UNAVAILABLE)
+    ids = _identities(tree)
+    root = '/' + hierarchy.flat._uuid(single(tree, 'uuid'))
+    if ids[root[1:].casefold()] != 1 or not uuid.UUID(root[1:]).int:
+        raise ValueError(UNAVAILABLE)
+    project = Path(name).stem
+    seen, placed, view = set(), set(), []
+    definitions = sx.children(sx.one(tree, 'lib_symbols'), 'symbol')
+    for symbol in tree:
+        if not isinstance(symbol, list) or symbol[0] != 'symbol':
+            view.append(symbol)
+            continue
+        bindings = _snapshot_bindings(symbol, project, root)
+        ref = hierarchy._ref(bindings[root]['reference'])
+        props = hierarchy.flat._properties(symbol)
+        uid = hierarchy.flat._uuid(single(symbol, 'uuid')).casefold()
+        if (set(bindings) != {root} or props['Reference'] != ref or ref.casefold() in seen
+                or ids[uid] != 1 or not uuid.UUID(uid).int or sx.children(symbol, 'variants')
+                or _uncertain_fit(symbol) or _order_fields(symbol, exported=False) is None):
+            raise ValueError(UNAVAILABLE)
+        seen.add(ref.casefold())
+        if ref.startswith('#'):
+            lib = single(symbol, 'lib_id')
+            definition, = [d for d in definitions if sx.unquote(d[1]) == lib]
+            if not sx.one(definition, 'power') or props.get('Footprint'):
+                raise ValueError(UNAVAILABLE)
+        elif single(symbol, 'on_board') == 'yes':
+            source = index['assembly'][ref]
+            if (not source or source.get('fit_review') or source['path'] != '/' + single(symbol, 'uuid')
+                    or source['path'] != index['components'][ref]['path']
+                    or source['value'] != props['Value'] or source['package'] != props['Footprint']
+                    or source['order_fields'] != _order_fields(symbol, exported=False)
+                    or ('dnp' in source['flags']) != (single(symbol, 'dnp') == 'yes')
+                    or ('exclude_from_bom' in source['flags']) != (single(symbol, 'in_bom') == 'no')):
+                raise ValueError(UNAVAILABLE)
+            placed.add(ref)
+        groups = sx.one(symbol, 'instances')
+        active, = [block for block in sx.children(groups, 'project') if sx.unquote(block[1]) == project]
+        view.append([['instances', active] if item is groups else item for item in symbol])
+    if placed != set(index['assembly']):
+        raise ValueError(UNAVAILABLE)
+    return view, seen
+
+
+def _snapshot_ordering(index, tree, baseline, saved_sheet):
+    from . import fabrication, fabrication_readback
+    sheet, reserved = _ordering_sheet(index, *saved_sheet)
+    actual, current = _ordering_board(tree, index, reserved)
+    saved, original = _ordering_board(baseline, index, reserved)
+    if current != original:
+        raise ValueError(UNAVAILABLE)
+    expected, notes = fabrication_readback._part_data(actual, sheet)
+    refs = sorted(expected)
+    if not refs or any(not re.fullmatch(r'[A-Za-z]{1,12}[0-9]{1,8}', r) for r in refs):
+        raise ValueError(UNAVAILABLE)
+    offboard = sorted(set(refs).intersection(notes['excluded_from_board']))
+    fields = notes.get('assembly_fields', {})
+    gaps = defaultdict(list)
+    for ref in refs:
+        issue = fabrication._order_gap(fields.get(ref, {}))
+        if issue:
+            gaps[issue].append(ref)
+    absent = sum('MPN' not in fields.get(r, {}) for r in refs)
+    pcb_only = [r for r in refs if fields.get(r, {}).get('MPN', {}).get('source') == 'PCB only']
+    headline = f'PCB + schematic · {absent} of {len(refs)} BOM entries lack a recognized manufacturer part number.'
+    rows = [f'Default BOM · {len(refs) - len(offboard)} on board · {len(offboard)} schematic only.']
+    if pcb_only:
+        rows.append(f'Part number on PCB only · {len(pcb_only)}' + fabrication._example_refs(pcb_only)
+                    + '. Check the schematic parts list separately.')
+    if offboard:
+        rows.append('Schematic only · check whether to order' + fabrication._example_refs(offboard) + '.')
+    if current[1]:
+        rows.append(f'{len(current[1])} board-only drawings excluded from BOM and positions.')
+    for issue, names in gaps.items():
+        for start in range(0, min(len(names), 40), 10):
+            rows.append(issue + ' · ' + ', '.join(names[start:start+10]))
+        if len(names) > 40:
+            rows.append(f'{len(names)-40} more. Check the complete list in KiCad.')
+    rows.append('Recognized fields only. Check other column names in KiCad. Vendor IDs alone do not confirm a manufacturer number.')
+    return actual, saved, headline, rows
+
+
+def order_review(index, tree, baseline, *, saved_sheet=None):
     """Read the saved project's ordering risks without approving a part or an order."""
     if not index or not index.get('assembly'):
         return UNAVAILABLE, ['Reopen a saved project with the matching schematic.']
-    headline, rows = assembly_review(index, tree, baseline)
+    parts, prior = tree, baseline
+    scope, coverage = '', []
+    if saved_sheet and index.get('sheets') == 1:
+        try:
+            parts, prior, scope, coverage = _snapshot_ordering(index, tree, baseline, saved_sheet)
+        except (ValueError, LookupError, TypeError, AttributeError, RecursionError):
+            coverage = ['Full BOM field count unavailable. Check the active project, part links and assembly options in KiCad.']
+    headline, rows = assembly_review(index, parts, prior)
     if headline and not rows:
-        return headline, ['Reopen the saved project and check the build variant in KiCad.']
+        if coverage and not scope:
+            headline = 'BOM count unavailable. ' + headline
+        return headline, [*coverage, 'Reopen the saved project and check the build variant in KiCad.']
     pin_issue, pins = project_pins(index, tree, baseline)
     unknown = sorted(index['unresolved'])
     if unknown:
         more = f' and {len(unknown)-6} more' if len(unknown) > 6 else ''
         rows.insert(0, 'Unconfirmed schematic ownership · ' + ', '.join(unknown[:6]) + more + '.')
+    if scope:
+        headline = (headline + ' ' if headline else '') + scope
+    elif coverage and not headline:
+        headline = 'Full BOM field count unavailable. Check the project links and assembly options in Details.'
     if not headline:
         headline = ('Check the assembly differences and incomplete comparisons in Details.' if rows
                     else 'No difference found in the matched default assembly fields.')
@@ -1281,7 +1432,7 @@ def order_review(index, tree, baseline):
         headline += ' Review project links in Details.'
     return headline, [
         'Project-wide · saved snapshot. Reopen after changes. Unsaved source edits are outside this check.',
-        *rows, *pins,
+        *coverage, *rows, *pins,
         'Verify the intended build, package and manufacturer part numbers before ordering. '
         'Supplier data, availability and electrical suitability are unverified.'
     ]

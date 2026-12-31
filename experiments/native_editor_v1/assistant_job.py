@@ -1702,10 +1702,15 @@ def _run(job, config, document, lane, worker_python, *, stock_cli):
                                             metrics=dict(request_count=0, cost_nano_usd=0, transport='local')))
                     if request['message'] in (native_intent.ASSEMBLY_REVIEW, native_intent.POSITION_SCOPE):
                         # Check all parts, even on an unrouted board with no selection.
-                        baseline = sexpr.parse(saved_inputs()[document.name].decode())
-                        review = (signal_links.position_review if request['message'] == native_intent.POSITION_SCOPE
-                                  else signal_links.order_review)
-                        decision['summary'], decision['facts'] = review(index, tree, baseline)
+                        captured_files = saved_inputs()
+                        baseline = sexpr.parse(captured_files[document.name].decode())
+                        if request['message'] == native_intent.POSITION_SCOPE:
+                            answer = signal_links.position_review(index, tree, baseline)
+                        else:
+                            sheet = document.with_suffix('.kicad_sch').name
+                            answer = signal_links.order_review(index, tree, baseline,
+                                                               saved_sheet=(sheet, captured_files.get(sheet)))
+                        decision['summary'], decision['facts'] = answer
                         return publish(dict(result, provider='local', decision=decision,
                                             metrics=dict(request_count=0, cost_nano_usd=0, transport='local')))
                     if request['message'] == native_intent.PIN_SHEETS:

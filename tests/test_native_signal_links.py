@@ -1056,6 +1056,76 @@ class SignalLinks(unittest.TestCase):
     def read(self, board, saved=None):
         return '\n'.join(links.compare(self.index, sx.parse(board), sx.parse(saved or board), 'BUS'))
 
+    def test_ordering_scope_counts_sheet_only_entries_and_repeated_silk_without_edit_authority(self):
+        from experiments.native_editor_v1 import fabrication_readback
+        name, root = 'A.kicad_sch', uid(80)
+        self.index['sheets'] = 1
+        self.index['nets']['OTHER'] = [['U3','1']]
+        self.index['assembly'] = {}
+        board = self.board.replace('(path ', '(property "Value" "Demo")(path ')
+        symbols = []
+        for n in range(1, 5):
+            fields = '(property "PROD_ID" "vendor-1")' if n == 1 else ''
+            if n <= 3:
+                review = sx.parse('(comp(footprint "Demo:Land")(value "Demo"))')
+                self.index['assembly']['U'+str(n)] = links._assembly_source(review, '/'+uid(n))
+            symbols.append(f'''(symbol (lib_id "Test:Device") (uuid "{uid(n)}") (unit 1)
+                (on_board {"yes" if n<=3 else "no"})(in_bom yes)(dnp no)
+                (property "Reference" "U{n}")(property "Value" "Demo")
+                (property "Footprint" "Demo:Land"){fields}
+                (instances(project "B"(path "/{uid(90)}"(reference "U8")(unit 1)))
+                          (project "A"(path "/{root}"(reference "U{n}")(unit 1)))))''')
+        sheet = f'(kicad_sch (uuid "{root}")(lib_symbols){"".join(symbols)})'
+        drawings = ''.join(f'''(footprint "Labels" (layer "B.Cu")(uuid "{uid(n)}")
+            (tags "mark") (descr "artwork")
+            (attr board_only exclude_from_pos_files exclude_from_bom)
+            (property "Reference" "MARK"(layer "B.Fab")(uuid "{uid(n+10)}"))
+            (fp_poly (layer "B.SilkS")(uuid "{uid(n+20)}"))
+            (group "" (uuid "{uid(n+30)}")(members "{uid(n+20)}")))''' for n in (50,51))
+        board = board[:-1]+drawings+')'
+        def review(text=board, source=sheet, *, stale=False, original=None):
+            self.index['files'] = {name:links.check.digest((sheet if stale else source).encode())}
+            return links.order_review(self.index, sx.parse(text), sx.parse(original or text),
+                                      saved_sheet=(name, source.encode()))
+        headline, facts = review()
+        self.assertIn('4 of 4', headline)
+        self.assertIn('3 on board · 1 schematic only', str(facts))
+        self.assertIn('U1, U2, U3, U4', str(facts))
+        self.assertIn('2 board-only drawings', str(facts))
+        self.assertIn('Project pin list unavailable', str(facts))
+        with self.assertRaises(ValueError):
+            fabrication_readback._part_data(sx.parse(board), sx.parse(sheet))
+        self.assertEqual(len(sx.children(sx.parse(board),'footprint')), 5)
+        for unsafe in (board.replace('B.SilkS','B.Cu'), board.replace('board_only ',''),
+                       board.replace('(tags', '(pad "2")(tags', 1),
+                       board.replace('MARK','u1'), board.replace('MARK','U4'), board.replace(uid(51),uid(50)),
+                       board.replace('(path ', '(variants(variant "A"))(path ', 1),
+                       board.replace('members "'+uid(70), 'members "'+uid(71)),
+                       board.replace('exclude_from_bom','allow_missing_courtyard'),
+                       board.replace('(descr','(variant "B")(descr',1),
+                       board.replace('tags "mark"', 'tags "mark") (net 7'),
+                       board.replace('"/'+uid(1)+'"', '"/'+uid(2)+'"')):
+            with self.subTest(unsafe=unsafe):
+                self.assertNotIn('4 of 4', review(unsafe)[0])
+        for altered in (sheet.replace(uid(90),root), sheet.replace('project "A"', 'project "C"'),
+                        sheet.replace('unit 1', 'unit 2', 1), sheet.replace('PROD_ID','MPN'),
+                        sheet.replace('(dnp no)', '(dnp yes)',1), sheet.replace('PROD_ID','DNP'),
+                        sheet.replace(uid(4),'00000000-0000-0000-0000-000000000000'), sheet.replace(uid(4),root),
+                        sheet[:-1]+f'(wire (uuid "{uid(4)}")))',
+                        sheet.replace('(on_board no)', '(on_board no)(variants(variant "Alt"))'),
+                        sheet[:-1]+'(variant "new"))'):
+            with self.subTest(altered=altered):
+                self.assertNotIn('4 of 4', review(source=altered)[0])
+        self.assertNotIn('4 of 4', review(source=sheet+' ', stale=True)[0])
+        self.assertIn('4 of 4', review(source=sheet.replace(uid(4),uid(0)))[0])
+        self.assertIn('unavailable',review(source=sheet.replace('PROD_ID','DNP'))[0])
+        changed = board.replace('(path ', '(property "MPN" "A")(path ',1)
+        self.assertNotIn('of 4', review(changed, original=board)[0])
+        headline, rows = review(changed)
+        self.assertIn('3 of 4', headline)
+        self.assertIn('PCB + schematic', headline)
+        self.assertIn('Part number on PCB only · 1 (U1)', str(rows))
+
     def test_missing_instance_paths_only_offer_label_comparison_and_never_join(self):
         import copy
         name = 'A.kicad_sch'
