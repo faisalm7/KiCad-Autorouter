@@ -1,8 +1,10 @@
 # Current product plan
 
-**Current work** · Follow both headphone outputs on a previously unstudied MIT design through the ordinary pane. Check passive components and exact assignments against a KiCad netlist. Existing library warnings and a failed zone refill comparison limit conclusions. Retain the upstream files untouched.
+**Current work** · Detect changed pin groups when an open schematic has lost junctions or wires and has connection errors. Bind the saved and live exports separately. Show the relevant difference before the path, preserve ERC and offer safe inspection without editing. Check the unchanged amplifier and refusal cases in the installed pane.
 
-**Following** · Close the most consequential gap in the inspection using the shared conversation and checked tools. Keep independent approval, native recovery and delivery distinct from inspection. Continue the wider brief-to-delivery priorities below.
+**Following** · Help the user locate a changed connection from that result. Continue the wider brief-to-delivery priorities below. Keep independent approval, native recovery and delivery distinct from inspection.
+
+**Installed with an unresolved discrepancy** · [Headphone output tracing](evidence/native-contact-read-001.json). Lettered contacts and verified split sections work on the drawing. The open copy has 43 ERC errors. The original file checked separately has none. Hold conclusions about the circuit.
 
 **Completed** · [Width diagnosis and outlines](evidence/native-width-recovery-001.json). The two trial widths leave original copper visible. The blocked comparison identifies a conflicting pad and track and shows why varying the existing widths cannot reach the target in the strip model.
 

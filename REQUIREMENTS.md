@@ -1,5 +1,7 @@
 # Requirements and release gates
 
+**Distinguish open and saved connections** · [Native schematic questions](evidence/native-contact-read-001.json). The pane can read lettered jack contacts and trace a polarized capacitor across different nets. A verified no-connect stops the comparison. A clean saved-file check cannot clear findings on a different open state. Explanations of changed pin groups and their recovery remain open.
+
 **Explain a blocked width** · [Installed outlines and conflict readback](evidence/native-width-recovery-001.json). Only unambiguous identities from actual shorts can name a conflicting pad or track. The optimistic loss bound applies to one width per existing section. It says nothing about a different path, waveform or hardware. Original findings and disabled checks remain accessible.
 
 **Check a width before changing a board** · [Installed real reports](evidence/native-width-fit-001.json). The trial must retain identities, rules and every original item except increases to eligible widths. Stopping restores editable inputs only. A trial needs a current selection and intact board and report pairs, including any required artwork checks. A clean report grants no editing authority.

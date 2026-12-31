@@ -1,0 +1,183 @@
+{
+  "declaration_sha256": "24540e240fa972e4c1a006ed9abccd3f4441bf784353914802c31d27d8c82579",
+  "edition": "e5eb92ee723877c2c1a889b1b1e87c29d33ec587f96c87fe3d6b4948a322e8bb",
+  "initial_refusal": {
+    "automation_waited_for_draft_to_clear_s": 32,
+    "draft_retained": true,
+    "edition": "9160443b6c6f70f29b0db9fc9e08a4453b32f57f50dc60f5ba1ceff819ee4d1c",
+    "native_workers": 0,
+    "reason": "Copperpath cannot capture every object on this sheet. Use KiCad\u2019s Electrical Rules Checker for the full design."
+  },
+  "installed": {
+    "actions_after_open": [
+      "View \u2192 Zoom to All Objects",
+      "Enter request or refine setting",
+      "Send",
+      "Show a pin\u2026",
+      "J3 pin T",
+      "Enter request or refine setting",
+      "Send",
+      "Enter request or refine setting",
+      "Send",
+      "Show findings"
+    ],
+    "changed_peers": 93,
+    "cost_usd": 0,
+    "cumulative_submit_wait_s": 12.30233383178711,
+    "disabled_erc": 4,
+    "discrepancy": "Pin groups differ from saved schematic. Do not rely on the chains for circuit function.",
+    "errors": 43,
+    "files_preserved": true,
+    "held": "SW1.3 \u00b7 explicit no-connect",
+    "interaction_note": "One popup control reported AXPress error. Its three options were visible. Picked J3 pin T without a repeated press. The view stayed there during the next question.",
+    "manual_design_edits": 0,
+    "missing_records": {
+      "junction": 37,
+      "wire": 18
+    },
+    "model_calls": 0,
+    "new_singletons": 33,
+    "opened_to_close_including_investigation_s": 93.22661590576172,
+    "operator": "macOS Accessibility on an owned working copy",
+    "path_labels": [
+      "C15 through R25 to J3.T",
+      "C16 through R26 to J3.R"
+    ],
+    "read_only": true,
+    "requests": {
+      "left": {
+        "live_capture": "63b9116e5a838c0971c1290dd9af06db7fecff9c8aeee0e09d72579076bf3665",
+        "locations": [
+          "C15.1",
+          "R25.1",
+          "J3.T"
+        ],
+        "receipt": "0558217fb54d709dd430af3364474d63b03a8b0e601ac00f8ae71ac661ab8730",
+        "seconds": 4.772062301635742,
+        "text": "Trace from C15.1 to J3.T",
+        "wait": 4.118815898895264
+      },
+      "marked": {
+        "live_capture": "63b9116e5a838c0971c1290dd9af06db7fecff9c8aeee0e09d72579076bf3665",
+        "locations": [],
+        "receipt": "dfb4522ba7ea2836f46ddacf09759b5254f0d731a8948313cc37ad96ff8bd23e",
+        "seconds": 4.948803186416626,
+        "text": "Trace from SW1.3 to J3.T",
+        "wait": 4.413010835647583
+      },
+      "right": {
+        "live_capture": "63b9116e5a838c0971c1290dd9af06db7fecff9c8aeee0e09d72579076bf3665",
+        "locations": [
+          "C16.1",
+          "R26.1",
+          "J3.R"
+        ],
+        "receipt": "19a89b287b1577f73da51faf8c97d306c301ec3f304b1eb860907ceec1cdf532",
+        "seconds": 4.790011882781982,
+        "text": "What is between C16.1 and J3.R?",
+        "wait": 3.7705070972442627
+      }
+    },
+    "warnings": 43,
+    "window_points": [
+      1136,
+      720
+    ]
+  },
+  "license": "MIT \u00b7 The Project Contributors, 2026. No design files redistributed.",
+  "saved_file": {
+    "compared_by_reference_only": [
+      [
+        [
+          "SW1.1",
+          "C15.1"
+        ],
+        [
+          "C15.2",
+          "R25.1"
+        ],
+        [
+          "R25.2",
+          "R23.1",
+          "J3.T"
+        ]
+      ],
+      [
+        [
+          "SW1.6",
+          "C16.1"
+        ],
+        [
+          "C16.2",
+          "R26.1"
+        ],
+        [
+          "R26.2",
+          "R24.1",
+          "J3.R"
+        ]
+      ]
+    ],
+    "disabled_drc": [
+      "missing_courtyard",
+      "track_not_centered_on_via",
+      "tuning_profile_track_geometries",
+      "footprint_filters_mismatch",
+      "footprint_type_mismatch"
+    ],
+    "disabled_erc": [
+      "single_global_label",
+      "four_way_junction",
+      "simulation_model_issue",
+      "footprint_filter"
+    ],
+    "drc": {
+      "lib_footprint_mismatch": 3,
+      "silk_edge_clearance": 2,
+      "silk_over_copper": 14,
+      "silk_overlap": 33
+    },
+    "erc": {
+      "lib_symbol_mismatch": 6
+    },
+    "nets": 40,
+    "pins": 149,
+    "refill_identical": false,
+    "warning": "No saved schematic paths on the PCB. Matching contact labels establish neither identity nor continuity. Copper pour changed on refill."
+  },
+  "scope": "KiCad 10.0.8 netlists of the saved and open drawings. First changed release reads split packages and single-letter contacts, shows a path on the open snapshot, but does not explain the divergence. Its live answers alone cannot verify the saved project. No claim about polarity, sound, DC continuity, population, switching or hardware.",
+  "source": "723227f1fe06ce04c417f5018129b429b437abb9",
+  "title": "Native flat schematic \u00b7 read-only contact comparison and divergent snapshots",
+  "upstream": {
+    "commit": "87a564d2123bd1d5d06d19e29be0fa5b231f376c",
+    "files": {
+      "LICENSE": {
+        "blob": "25926ad69a173bf70d5b3d14c957aa80de048a3f",
+        "bytes": 1081,
+        "sha256": "8768509ac6af0bd6e0b1a33ad238deb89f1ec7a8b325cb1c898722332d4f2be9"
+      },
+      "README.md": {
+        "blob": "b31382d63e1e8a45f935af22e244c2cf2d1ff414",
+        "bytes": 11022,
+        "sha256": "88ef8a812ad3ee21ba1b72de2cbd1fbd61c258d5411465295203aed50bf31828"
+      },
+      "pcb/headphone_amp_v1.kicad_pcb": {
+        "blob": "2b977f33616f13e3ecfc3a4fcbfb28c09ba5c54d",
+        "bytes": 744306,
+        "sha256": "e25540d17ad7da5b549d4ec74466e2e0831f93ffbf3fc3b75d54465434fc30bc"
+      },
+      "pcb/headphone_amp_v1.kicad_pro": {
+        "blob": "a9d4def7677efebc3c0a341842ca19f404f7d7b4",
+        "bytes": 16885,
+        "sha256": "59d0128fce54fd6b6a8a3df7fe9108a382e251e57a81c8d73789be1af0881a63"
+      },
+      "pcb/headphone_amp_v1.kicad_sch": {
+        "blob": "09e14b18ade405d213f434473bc40254244ddb9f",
+        "bytes": 174250,
+        "sha256": "a297a2d286d5c1e64ebfbf8735819b34cacc5d8651c3f5fead52454c3274db08"
+      }
+    },
+    "repo": "jensenzhang77/opamp-headphone-amp",
+    "task": "54102817b7e45b6ca8d7c1911562f24aebcc268fe5d1157cdfd0ace8f11340c4"
+  }
+}

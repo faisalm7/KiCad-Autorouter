@@ -1,5 +1,7 @@
 # Current state
 
+[Two amplifier channels](evidence/native-contact-read-001.json) · After the first capture refusal, the installed schematic pane traced both polarized capacitors through resistors to the jack, located its tip and refused a marked switch contact. But 93 terminals have different neighbors between the saved-file and open-sheet exports. The original remains intact. The open view lacks 37 junctions and 18 wire records. Resolving that difference takes priority over electrical claims. The PCB independently failed fill equality.
+
 [See through the trial](evidence/native-width-recovery-001.json) · The installed PCB pane now points to U7 pad 2 and the feedback track. Even ignoring required spacing, the existing three straight sections give at least 0.780 mV in the example’s ideal DC model. The exercise limit was 0.5 mV. Copper underneath stayed visible. Two real checks and selection change took 40.9 s with 14 controls and no edits.
 
 [Installed trace-width trial](evidence/native-width-fit-001.json) · The first install refused a valid result due to a filename error. After correction, the pane recovered the stopped question and showed both copies. The 0.356 mm trial had no reported conflicts. The 1.421 mm trial had 19, including nine shorts. Two checks disabled throughout. 44.1 seconds, 17 actions after opening, no manual PCB edits or inference. Solid amber hides the underlying geometry.

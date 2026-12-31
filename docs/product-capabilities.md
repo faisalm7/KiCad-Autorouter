@@ -1,5 +1,7 @@
 # Copperpath from design brief to delivery
 
+**Read a jack connection** · In a supported flat schematic, ask “What is between C16.1 and J3.R?” Choose **Show a pin…** to locate a contact or **Show findings** for the component order and checks. This describes the open drawing. In the [amplifier example](../evidence/native-contact-read-001.json) even the number of connections differed after opening. Preserve the original and review both before saving.
+
 **Where does it short?** · Amber outlines mark the trial width. The cyan line follows the existing path. When KiCad identifies a short, look for the nearby pad or trace in the reply. **Show findings** keeps the individual reports. [This example](../evidence/native-width-recovery-001.json) explains when changing widths alone cannot meet the limit. Splitting or moving a segment needs a fresh check.
 
 **Will a wider trace fit?** · Select a pad on a simple two-pad front path. Try “Check this trace at 0.2 A and 0.5 mOhm/sq, minimum width 0.25 mm, maximum drop 2 mV” with your own operating values. Choose **Check fit in KiCad** to compare the current board and a wider trial under the same rules. **Show trial** and **Clear trial** switch the preview. Ask “What about 0.5 mV?” to change only that limit. After **Stop**, **Edit request** brings back the numbers. [One worked example](../evidence/native-width-fit-001.json) showed why a width that meets an ideal DC estimate can short the board. All changes stay in private copies.
