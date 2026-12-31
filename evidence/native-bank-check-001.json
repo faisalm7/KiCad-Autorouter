@@ -1,0 +1,116 @@
+{
+  "administration": "From opening the file via the normal app. Also resized the window. Time includes exact-window automation, captures, review and admission waits. The input form opened even though Send reported an Accessibility timeout. Last Net details includes investigator pause. No trained user timing.",
+  "baseline": "Direct entry had refused U1.6 on this board. The separate snapshot route worked. No change to either historical result.",
+  "build_and_linked_checks": {
+    "free_at_readback_bytes": 11952730112,
+    "free_before_build_bytes": 12223356928,
+    "pcb_frame_bytes": 164106252,
+    "retained_frame_bytes": 51505412,
+    "rss_peak_group_bytes": 2023800832,
+    "timed_workdir_peak_bytes": 256684756,
+    "wall_s": 67.466
+  },
+  "changes": "Resolve tuning-pattern references against owned indexed traces for explicit net-reader operations. The 8,192-owner cap, ordinary edit prohibitions and stricter duplicate, detached and cache checks still apply. Observed 6,336 owners with two generators. Schematic module reused after checking dependencies.",
+  "confounds": {
+    "extra_path": {
+      "now": "R3 connects this signal to another endpoint. Check its role and loading. The single-rail estimate cannot include that path.",
+      "old": "clock \u00b7 assuming high is a 3.3 V pull-up. Within both supplied limits in the ideal model. Worst rise 213.9427 ns and 0.5858586 mA at the low-level limit."
+    },
+    "marked_wider": {
+      "now": "R2 is marked \u00b15%. Review the fitted part or use at least 5% resistance spread, then check again.",
+      "old": "clock \u00b7 assuming high is a 3.3 V pull-up. Within both supplied limits in the ideal model. Worst rise 213.9427 ns and 0.5858586 mA at the low-level limit."
+    },
+    "unknown_population": {
+      "now": "Check whether R2 is fitted. Its custom assembly field needs review before combining these resistors.",
+      "old": "clock \u00b7 assuming high is a 3.3 V pull-up. Within both supplied limits in the ideal model. Worst rise 213.9427 ns and 0.5858586 mA at the low-level limit."
+    }
+  },
+  "controls": "Three synthetic 50 pF, 216 ns counterexamples, including a 5% marking against 1% input. Full local decision and assembly path regressions. Linked KiCad exercised malformed tuning members, aliases, late owners and unchanged route transaction controls. Partial group refused in the installed pane.",
+  "controls_logged": 21,
+  "edition": "22438f7426f37c57132be2de3e7495ba5f3a3508fc6bbad8001a611039c0158d",
+  "findings": "Independent terminal lists and 145 possible values checked as in prior record. PCB assignments only. Via drills below saved minimum. Net details flag 15.250 mm projected outside stored In1.Cu fill. Prior saved GND split, assembly warnings, unverified links and 36 legacy 3D references remain open. No electrical or manufacturing approval.",
+  "friction": "The reply now shows the one-part option and retains the drill warning. Net details still hides the resistor pair in findings. Advice about another load also appears after a population refusal.",
+  "images": {
+    "details": "834ebbeec4c1f7946793e96db4ebdcae96c30bda8f8b95a7464873c07d556a37",
+    "discover": "31a7af0809daae5ee9ed3139049f2427d23ebe00105ca9fdffcb1685d1197564",
+    "heavy": "b6bf8967c3e0c8f747ed3d763d141d9f5707d132207e14fe6a2655f4e0783342",
+    "partial": "23c59ab278a7fbe9aad69f56a6bb28eebe2562cc68ee4a4f0d14aa575c728ff3",
+    "signal": "80b0539093a3356863209ca58957433e698ad12101827e2aa4633844b34b1cab"
+  },
+  "independent": {
+    "confirmed_uuid": "19d08d19-9fbe-42ef-94fe-ae5f03557cd9",
+    "members": 12,
+    "netlist": "850afceda7cefb480cb192b2ffc7dd0e59fe3a7955908e42dabea30bd47a2482",
+    "records": [
+      {
+        "pf": 70,
+        "request": "dee6daeb4ad6bbe18e5de7109a86935ed031e79efafab84c5e4ba4904078dc18",
+        "result": "1248b7d37387928bd3c2ed0397c1957a2707a25fbedac3f964c162eaa64e505e",
+        "snapshot": "65c1dc451f3229f3130205f290c35e2d725c54ce74a23722d4cf4ef7b034ec2c",
+        "wait_s": 2.427,
+        "within": true,
+        "worst_ma": 0.5858585858585859,
+        "worst_ns": 299.51979364687645
+      },
+      {
+        "pf": 71,
+        "request": "5a416cbc28a175ba99670a90356ecbad5d73acb4bc31d234e17b68edf8cc6780",
+        "result": "2cb0736f2cf970903708daf14c33587a66550fba4f8b8044be7cf570ed45ae90",
+        "snapshot": "65c1dc451f3229f3130205f290c35e2d725c54ce74a23722d4cf4ef7b034ec2c",
+        "wait_s": 2.231,
+        "what_if": {
+          "feasible": 23,
+          "ohms": 2700,
+          "other_ohms": 10000,
+          "part": "R28",
+          "worst_ma": 1.3778526000748224,
+          "worst_ns": 129.17422821621196
+        },
+        "within": false,
+        "worst_ma": 0.5858585858585859,
+        "worst_ns": 303.79864784183184
+      }
+    ],
+    "source": "a577ba5e2b337c9b827f3c30256161a1893da8303d278fb7db10dba4f02ea810"
+  },
+  "manual_design_changes": 0,
+  "model_calls": 0,
+  "prior": "native-bus-revision-001.json",
+  "recipe": "Find pad U1.6. Check pull-ups R28 R32. Assume 10 k\u03a9 each, 1%, 300 ns from 30\u201370%, 3.3 V pull-up, 0.4 V at 3 mA. Begin at 70 pF and ask What about 71 pF? Inspect the alternative. Omit R32 through Adjust inputs. Check Net details.",
+  "refusal": "Other resistor paths share these endpoints. Check population and values for the full group. Check via drills below the saved minimum. Try another load, e.g. \u201cWhat about 85 pF?\u201d",
+  "scope": "Same AirGradient Open Air Max demonstration. CC BY-SA 4.0. Large board through normal Open PCB entry in Copperpath.app, macOS arm64 at 1136 by 720. Read-only live net inspection. Explicit exercise limits, no real product ratings.",
+  "source": "e89c1f67ae12bfffad7d84d0a9764ca0f3b09398",
+  "spend_usd": 0,
+  "steps": [
+    "View \u2192 Zoom to All Objects",
+    "Enter request or refine setting",
+    "Send",
+    "Enter request or refine setting",
+    "Send",
+    "Enter request or refine setting",
+    "Enter request or refine setting",
+    "Enter request or refine setting",
+    "Enter request or refine setting",
+    "Enter request or refine setting",
+    "Enter request or refine setting",
+    "Enter request or refine setting",
+    "Check locally",
+    "Enter request or refine setting",
+    "Send",
+    "Check locally",
+    "Show findings",
+    "Adjust inputs\u2026",
+    "Enter request or refine setting",
+    "Check locally",
+    "Net details"
+  ],
+  "timeline_s": {
+    "details": 25.793,
+    "discover": 49.847,
+    "heavy": 24.442,
+    "light": 18.476,
+    "partial": 31.398,
+    "signal": 9.251,
+    "visible": 7.09
+  }
+}

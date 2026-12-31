@@ -1,5 +1,7 @@
 # Requirements and release gates
 
+**Trust the component evidence** · [Installed and controlled cases](evidence/native-bank-check-001.json). Reject a missing parallel path, unexplained population field, other resistor endpoint or understated marked spread. Keep edits disabled during large-board reads. This cannot verify physical population.
+
 **Adjust one load** · [Installed on a copper snapshot](evidence/native-bus-revision-001.json). Recheck the selected net and document before showing the previous limits. Require confirmation after a change. Keep unverified assembly, possible extra paths, driver ratings and physical measurements separate.
 
 **Follow an isolated pin** · [Installed](evidence/native-driver-context-001.json). Recheck the pin, live export and saved wiring on the follow-up. Keep unlinked PCB labels separate from symbol identity and copper continuity. Preserve the unresolved findings.

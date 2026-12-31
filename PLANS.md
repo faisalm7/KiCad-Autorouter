@@ -1,8 +1,10 @@
 # Current product plan
 
-**Current work** · Make the actual resistor population, other connected branches and marked tolerances matter in the estimate. Lead with the changed part and measured tradeoff. Resolve the direct-entry barrier for boards with tuning patterns. Check the normal installed pane and the failure cases.
+**Current work** · Find the parts from an inspected signal before asking for driver and load requirements. Expose the proposed group for review in the native pane. Prevent stale or ambiguous answers.
 
-**Following** · Carry revised requirements through the affected components, board and deliverables. Keep grounded conversational actions, deployability, storage and recovery in scope. No paid calls.
+**Following** · Carry revised requirements across decisions, documents and outputs. Check another design, improve deployment and manage storage alongside the product work. No paid calls.
+
+**Installed** · [Direct signal review](evidence/native-bank-check-001.json). The installed editor found the original pad on a board with two tuning patterns. It retained the via warning and stopped on an incomplete resistor group.
 
 **Installed** · [Change a signal load](evidence/native-bus-revision-001.json). Saved copper inspection verified U1.6 despite two tuning patterns. Cancellation, revision and changed-signal refusal checked. Direct live entry retained a refusal.
 

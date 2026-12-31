@@ -1,5 +1,7 @@
 # Current state
 
+[Live signal review](evidence/native-bank-check-001.json) · Open PCB now found U1.6 on Open Air Max. At 70 pF the worst rise estimate was 299.52 ns. At 71 pF it exceeded 300 ns. The reply showed a one-part comparison in 24.44 seconds from launch. Missing R32 stopped the calculation. Drill, fill and saved-project concerns remain.
+
 [Signal load revision](evidence/native-bus-revision-001.json) · On Open Air Max the installed pane kept the six other entries and exposed a 300 ns limit crossing at 120 pF. A 2 kΩ alternative passed both numerical limits in the exercise. No board changes. The ordinary PCB view still refused the pad on generated copper. The snapshot path worked.
 
 [Driver follow-up](evidence/native-driver-context-001.json) · The installed editor now explains why C11.1 has no identified driver in the open netlist. It distinguishes the saved wiring and an unlinked PCB label pair. Two questions and six initial locations led to the answer in 24.39 seconds. No automatic repair.
