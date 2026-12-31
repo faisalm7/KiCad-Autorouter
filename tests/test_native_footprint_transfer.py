@@ -5,6 +5,7 @@ import json
 from pathlib import Path
 import tempfile
 import unittest
+from unittest.mock import patch
 
 from autorouter import sexpr
 from experiments.native_editor_v1 import footprint_transfer as transfer
@@ -21,6 +22,43 @@ BOARD='''(kicad_pcb (footprint "Resistor_SMD:R_0603_1608Metric" (uuid "11")
 
 
 class FirstLayoutAreas(unittest.TestCase):
+    def test_shared_library_still_requires_matching_numbers_for_each_symbol(self):
+        from experiments.native_editor_v1 import installed_worker
+        with tempfile.TemporaryDirectory() as folder:
+            support = Path(folder).resolve()
+            fp = support/'R.kicad_mod'
+            fp.write_text('(footprint "R" (pad "1" smd rect) (pad "2" smd rect))')
+            mismatched = deepcopy(PART)
+            mismatched['pads']['3'] = mismatched['pads'].pop('2')
+            with patch.object(validation,'shipped_library_resolver',return_value=(b'table',lambda lib:('R',fp))):
+                pins = {}
+                with self.assertRaisesRegex(transfer.native_action.SelectionRefusal, 'R2') as issue:
+                    transfer._layout_templates(support, {'R1':PART, 'R2':mismatched}, pins)
+                self.assertIn('matching copper pad', installed_worker.refusal_message(issue.exception))
+                self.assertEqual(pins[fp],hashlib.sha256(fp.read_bytes()).hexdigest())
+                self.assertIn(support/'template/fp-lib-table',pins)
+
+    def test_real_erc_decision_before_geometry_keeps_disabled_checks_and_exclusions(self):
+        board = b'(kicad_pcb (version 20260206) (generator "pcbnew") (generator_version "10.0"))'
+        sources = {'Owned.kicad_sch':b'(kicad_sch)', 'Owned.kicad_pcb':board}
+        def inspect(*args, source_erc, **kwargs):
+            self.assertTrue(kwargs['for_layout'])
+            row = dict(type='pin_not_connected', severity='error', description='Pin not connected', items=[])
+            source_erc.update(ignored_checks=[dict(key='test',description='Disabled control')],
+                              sheets=[dict(path='/',uuid_path='/',violations=[row,dict(row,excluded=True)])])
+            return {'R1':PART}
+        with patch.object(transfer,'read_parts',side_effect=inspect), patch.object(
+                transfer,'_layout_templates',side_effect=self.fail):
+            def check(raw):
+                return transfer.first_layout_advice(Path('job'), sources, 'Owned.kicad_pcb', raw,
+                                                    Path('/test/cli'), lambda:True, {})
+            message, eligible = check(board)
+            self.assertFalse(eligible)
+            for item in ('1 error', '1 exclusion', '1 ERC check disabled', 'pin not connected', 'Schematic Editor'):
+                self.assertIn(item, message)
+            with self.assertRaisesRegex(ValueError, 'empty board'):
+                check(board[:-1]+b'(segment))')
+
     def test_only_additions_use_the_old_board_as_fixed_geometry(self):
         board = sexpr.parse(BOARD)
         segment = sexpr.one(board,'segment')

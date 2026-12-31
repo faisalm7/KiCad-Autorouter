@@ -1698,6 +1698,100 @@ def _first_layout_areas(saved, board):
     return len(areas) - len(via_areas)
 
 
+def _layout_templates(support, additions, library_pins):
+    """Resolve each stock file once. Compare each symbol's own pin set, even for shared packages."""
+    table, resolve = validation.shipped_library_resolver(support, 'fp-lib-table')
+    library_pins[support/'template/fp-lib-table'] = validation._digest(table)
+    libraries, templates = {}, {}
+    for ref, part in additions.items():
+        key = part['library']
+        if key not in libraries:
+            try:
+                _, path = resolve(key)
+            except validation.UnresolvedStockFootprint as error:
+                raise validation.UnresolvedStockFootprint(error.identifier, [ref]) from error
+            raw = provenance.read_bytes(path, validation.LIBRARY_LIMIT)
+            library_pins[path] = validation._digest(raw)
+            libraries[key] = raw
+        template = sx.parse(libraries[key].decode())
+        try:
+            templates[ref] = _named_pad_tree(template, part)
+        except ValueError as error:
+            raise native_action.SelectionRefusal(
+                f'{ref} has {len(part["pads"])} schematic pins, {len(sx.children(template, "pad"))} footprint pads. '
+                'Check the footprint in Schematic Editor. Each pin needs one matching copper pad.') from error
+    return libraries, templates
+
+
+def first_layout_advice(job, files, name, captured, cli, current, evidence_pins):
+    """Inspect transfer inputs only. The actual placement must check them again with the user's mechanics."""
+    from . import fabrication, footprint_placement as place, pcb_route_worker as route, schematic_check_worker as sch
+    board = route._standard_board(captured)
+    saved = files[name]
+    validation.check_captured_artwork(saved, captured)
+    original = fields._tree(saved, 'saved PCB', 'kicad_pcb')
+    if any(sx.children(tree, kind) for tree in (original, board) for kind in ('footprint', 'segment', 'via', 'arc')):
+        raise native_action.SelectionRefusal(
+            'The first layout needs an empty board. Check saved and unsaved parts and copper in KiCad.')
+    sheet = Path(name).with_suffix('.kicad_sch').name
+    if not files.get(sheet):
+        raise native_action.SelectionRefusal('Save the matching schematic beside the board and reopen the project.')
+    erc = {}
+    parts = read_parts(job/'schematic', files, name, cli, current, source_erc=erc,
+                       evidence_pins=evidence_pins, for_layout=True)
+    counts, report = sch.describe_erc(erc, pane=True)
+    result = 'Saved schematic · ' + report['summary']
+    if counts['error']:
+        targets = fabrication.diagnostic_power_pins(erc, counts, sheet, files[sheet])
+        if targets:
+            pin = targets[0]
+            reason = f'Check the power source for {pin["reference"]} pin {pin["number"]}.'
+        else:
+            rule = next(v['type'] for page in erc['sheets'] for v in page['violations']
+                        if v['severity'] == 'error' and not v.get('excluded'))
+            reason = 'Check ' + rule.replace('_', ' ') + '.' if re.fullmatch('[a-z_0-9]{1,64}', rule) else ''
+        return result + '\n' + reason + ' Review ERC in Schematic Editor, save and check again.', False
+    if not 1 <= len(parts) <= place.MAX_FIRST_LAYOUT:
+        return result + f'\nFound {len(parts)} parts. A first layout supports 1 to {place.MAX_FIRST_LAYOUT}. Check the sheet in KiCad.', False
+    changes, existing = census(board, parts)
+    admissible(changes, existing, board=board, parts=parts)
+    _check_layout_shapes(board)
+    _first_layout_areas(saved, board)
+    perimeter = _layout_edges(board)
+    pins = {}
+    try:
+        _, templates = _layout_templates(cli.parents[1]/'SharedSupport', parts, pins)
+    except native_action.SelectionRefusal as problem:
+        return result + '\n' + str(problem), False
+    finally:
+        evidence_pins.update({path:(validation.LIBRARY_LIMIT, digest) for path, digest in pins.items()})
+    fixed = []
+    nets = Counter()
+    for ref, fp in templates.items():
+        try:
+            place._read_shape(fp, anchor=True)
+        except ValueError:
+            return result + f'\nCheck {ref} in KiCad. Its footprint geometry is outside Auto-place support.', False
+        pads = parts[ref]['pads']
+        if len(pads) > place.MAX_SAMPLED_PADS:
+            fixed.append(ref)
+        nets.update(pad['net'] for pad in pads.values())
+    current()
+    if sum(nets.values()) > place.FIRST_PAD_BUDGET:
+        return result + f'\nThis layout exceeds the limit of {place.FIRST_PAD_BUDGET} pads. Place the parts in KiCad.', False
+    physical = ' · '.join(sch._count(n, noun) for n, noun in (
+        (len(parts), 'footprint'), (sum(nets.values()), 'mapped pad'), (len(nets), 'net')))
+    if counts['warning'] or counts['exclusion']:
+        result += '\nReview the findings in Schematic Editor.'
+    if fixed:
+        result += '\nSet fixed positions for ' + ', '.join(sorted(fixed)) + '.'
+    if len(parts) - len(fixed) > place.MAX_MOVABLE:
+        result += f'\nChoose at most {place.MAX_MOVABLE} parts to move.'
+    outline = 'review the outline' if perimeter else 'set the board size'
+    return (physical + '\n' + result + f'\nNext, choose Auto-place to {outline}, fixed parts and movement area. '
+            'Fit and routing still need a preview.'), True
+
+
 def prepare(job, files, name, captured, request, cli, current, *, saved=None):
     from experiments.native_editor_v1 import footprint_placement, pcb_route_worker as route
     from experiments.native_editor_v1 import schematic_check_worker as schematic
@@ -1745,16 +1839,9 @@ def prepare(job, files, name, captured, request, cli, current, *, saved=None):
                                                   or not uuid.UUID(uid).int for uid in ids):
                 raise ValueError('The board edges need unique KiCad identities.')
         support=cli.parents[1]/'SharedSupport'
-        _,resolve=validation.shipped_library_resolver(support,'fp-lib-table')
         additions = {ref:parts[ref] for ref in rows['additions']}
         pad_positions = _existing_positions(saved, board, existing) if existing else {}
-        libraries,templates={},{}
-        for ref,part in additions.items():
-            rel,path=resolve(part['library'])
-            raw=provenance.read_bytes(path,validation.LIBRARY_LIMIT)
-            library_pins[path]=validation._digest(raw)
-            libraries[part['library']]=raw
-            templates[ref]=_named_pad_tree(sx.parse(raw.decode()),part)
+        libraries, templates = _layout_templates(support, additions, library_pins)
         choices=footprint_placement.solve_placement(templates,mechanics,board=board,limit=3)
         pick=context.get('alternative',0)
         if type(pick) is not int or not 0 <= pick < len(choices):

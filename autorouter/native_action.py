@@ -251,6 +251,15 @@ def _board_words(text):
     return re.sub(r'^(?:(?:can|could|would) you )?(?:please )?', '', words)
 
 
+def first_layout_question(text):
+    """An inspection request alone. Never consume mechanical constraints or conditions."""
+    return bool(re.fullmatch(
+        r"(?:is (?:(?:my|our|this|the) )?(?:saved )?(?:schematic|sheet) ready (?:for placement|to place parts)"
+        r"|(?:what should (?:i|we) |what do (?:i|we) need to )check before (?:placement|placing (?:parts|components))"
+        r"|check (?:my|our|this|the) (?:saved )?(?:sheet|schematic) before (?:placement|placing (?:parts|components)))",
+        _board_words(text)))
+
+
 def remaining_connections_question(text):
     """Only an explicit request for endpoints warrants a fresh local PCB check."""
     return bool(re.fullmatch(

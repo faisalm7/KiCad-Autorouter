@@ -1305,7 +1305,8 @@ def _run(job, config, document, lane, worker_python, *, stock_cli):
                 if (project_outputs or not context['object_counts']['footprints']
                         or context['board_work']['footprint_mode'] not in ('available', 'unavailable')):
                     raise native_action.SelectionRefusal('Check footprint links first, or ask about track widths on this board separately.')
-            task = {'operation':native_intent.BOARD_WORK} if widths else native_action.board_task(message)
+            first_layout = native_action.first_layout_question(message)
+            task = {'operation':native_intent.BOARD_WORK} if widths or first_layout else native_action.board_task(message)
             readiness = task == {'operation':native_intent.BOARD_WORK}
             handoff = readiness and (widths is not None or native_action.fabrication_readiness_question(message))
             if task is None and not request['allow_interpretation']:
@@ -1383,6 +1384,22 @@ def _run(job, config, document, lane, worker_python, *, stock_cli):
                                                          (native_intent.BOARD_WORK, native_intent.AUTO_ROUTE))
                 work = context['board_work']
                 guide = inspect and readiness and request['previous'] is None
+                if first_layout and (not guide or work['footprint_mode'] != 'prepare' or net_reader or project_outputs):
+                    return dict(status='unsupported', parameters={}, command=None,
+                                summary='Start a fresh check on an empty PCB with the saved schematic. '
+                                        'For an existing layout, check the board and the footprint links instead.')
+                if (guide and work['footprint_mode'] == 'prepare' and not project_outputs and not net_reader
+                        and phase == 'prepare'):
+                    from . import footprint_transfer
+                    if stock_cli is None:
+                        raise native_action.SelectionRefusal('Open the project in Copperpath to check the saved schematic.')
+                    with resources.review_lane(job, lane, lambda: resources.measure(job)):
+                        note, eligible = footprint_transfer.first_layout_advice(
+                            job, saved_inputs(), document.name, captured, stock_cli, current, evidence_pins)
+                    step = dict(status='answered', summary=note, parameters={}, command=None)
+                    if eligible:
+                        step['next_review'] = 'prepare'
+                    return step
                 # KiCad cannot return the pad groups if a zone already
                 # blocked capture. An unknown count is never a finished board.
                 count = work['open_pad_connections']

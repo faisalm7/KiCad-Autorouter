@@ -2574,7 +2574,53 @@ class ControlledAssistantJob(unittest.TestCase):
                              region_nm=[120000000,69000000,130500000,81000000]))
         self.assertEqual(self.hashes, {n:assistant_job.digest(raw) for n,raw in installed_worker.source_files(self.document).items()})
 
+    def test_first_layout_questions_require_fresh_local_evidence_and_never_dispatch(self):
+        from experiments.native_editor_v1 import footprint_transfer as transfer, resources
+        self.select_test_net()
+        self.operation, self.reference, self.target = native.BOARD_WORK, '', ''
+        lane = self.root/'unused-engineering-lane'
+        lane.touch(mode=0o600)
+        opts = dict(board_work=dict(open_pad_connections=None, footprint_mode='prepare'),
+                    stock_cli=Path('/test/bin/kicad-cli'), allow_interpretation=True)
+        msg = 'Is my saved schematic ready for placement?'
+        for phrase in ('Is this sheet ready to place parts if J1 moves?', 'Check my sheet before placing parts then route',
+                       'What should I check before placement with 12 mm clearance?'):
+            self.assertFalse(native_action.first_layout_question(phrase))
+        with patch.object(native, 'prepare', side_effect=self.fail), patch.object(
+                resources, 'measure', return_value=dict(passed=True)) as measure, patch.object(
+                transfer, 'first_layout_advice', return_value=('Check J1 first.', False)) as inspect:
+            for phrase in (msg, 'What should we check before placing components?', 'Check the sheet before placement'):
+                _, answer = self.step('prepare', phrase, **opts)
+                self.assertEqual(answer['board_step'], dict(status='answered', summary='Check J1 first.',
+                                                            parameters={}, command=None))
+                self.assertEqual(answer['metrics']['request_count'], 0)
+            _, different = self.step('prepare', msg, board_work=dict(open_pad_connections=0, footprint_mode='available'),
+                                     allow_interpretation=False)
+            self.assertEqual(different['board_step']['status'], 'unsupported')
+            self.assertEqual(inspect.call_count, 3)
+            measure.return_value = dict(passed=False, memory_pressure='2')
+            with self.assertRaises(resources.ReviewHeld):
+                self.step('prepare', msg, **opts)
+            self.assertEqual(inspect.call_count, 3)
+            measure.return_value = dict(passed=True)
+            def changed(job, files, name, captured, cli, current, evidence):
+                self.assertEqual(captured, files[name])
+                self.assertTrue(current())
+                if cancel:
+                    (job/'cancel').touch()
+                else:
+                    sheet = self.document.with_suffix('.kicad_sch')
+                    sheet.write_bytes(files[sheet.name] + b' ')
+                return 'Stale advice', True
+            inspect.side_effect = changed
+            for cancel in (True, False):
+                with self.assertRaisesRegex(native_action.SelectionRefusal, 'changed'):
+                    self.step('prepare', msg, **opts)
+                self.assertFalse((self.jobs/f'{self.job_number:032x}'/'checked-result.json').exists())
+
     def test_board_priorities_stay_advisory_and_local_even_with_interpretation_enabled(self):
+        from experiments.native_editor_v1 import footprint_transfer, resources
+        (self.root/'unused-engineering-lane').touch(mode=0o600)
         self.select_test_net()
         self.operation, self.reference, self.target = native.BOARD_WORK, '', ''
         cases = [('prepare', 0, 'Next, choose Auto-place', 'No open connections'),
@@ -2588,8 +2634,12 @@ class ControlledAssistantJob(unittest.TestCase):
             for allow, wording in [(False, 'Help me finish this board'), (True, 'What should we do next on our PCB?'),
                                    (True, 'How can I continue this layout?'), (True, 'Where should I pick up on this board?'),
                                    (False, 'What still needs doing on my PCB?')]:
-                with self.subTest(mode=mode, count=count, text=wording), patch.object(native, 'prepare', side_effect=self.fail):
-                    _, answer = self.step('prepare', wording, board_work=work, allow_interpretation=allow)
+                with self.subTest(mode=mode, count=count, text=wording), patch.object(native, 'prepare', side_effect=self.fail), \
+                        patch.object(resources, 'measure', return_value={'passed':True}), \
+                        patch.object(footprint_transfer, 'first_layout_advice', return_value=('Next, choose Auto-place',True)) as check:
+                    _, answer = self.step('prepare', wording, board_work=work, allow_interpretation=allow,
+                                          stock_cli=Path('/test/bin/kicad-cli'))
+                    self.assertEqual(check.call_count, int(mode == 'prepare'))
                     self.assertEqual(answer['metrics'], dict(request_count=0, cost_nano_usd=0, transport='local'))
                     step = answer['board_step']
                     self.assertEqual((step['status'], step['parameters'], step['command']), ('answered', {}, None))
