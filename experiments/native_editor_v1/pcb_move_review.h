@@ -231,6 +231,14 @@ struct PULLUP_INPUTS
     bool answered = false;
     bool suggested = false;
 
+    static bool CheckedRead( const nlohmann::json& dispatched, const nlohmann::json& captured,
+                             const nlohmann::json& metrics )
+    {
+        const auto local = nlohmann::json{ { "request_count", 0 }, { "cost_nano_usd", 0 }, { "transport", "local" } };
+        return dispatched == captured && dispatched.at( "phase" ) == "inspect" && metrics == local
+               && dispatched.at( "identity" ).at( "operation" ) == "pcb.net.inspect";
+    }
+
     bool Matches( CONVERSATION_VIEW::ID id, const nlohmann::json& current ) const
     {
         return id && id == turn && selection.is_object() && current == selection
@@ -8264,6 +8272,16 @@ private:
         const auto trace = TraceQuestion( dispatched.at( "message" ).get_ref<const std::string&>() );
         const bool netPath = value.contains( "net_path" );
         const bool loopPaths = value.contains( "loop_paths" );
+        // Reconstruct the request while its inspection phase is still live.
+        // Presentation clears that phase and no longer has the same context.
+        if( value.contains( "resistor_group" ) )
+        {
+            if( !localRead || !answered || IsSchematic() || opName != "pcb.net.inspect"
+                || m_command != PCB_NET_INSPECTION || m_turn != m_jobTurn || !m_thread->IsLatest( m_turn )
+                || !PULLUP_INPUTS::CheckedRead( dispatched, AssistantRecord( fresh ), value.at( "metrics" ) )
+                || AssistantIdentity( fresh.revision, "pcb.net.inspect", fresh.reference ) != dispatched.at( "identity" ) )
+                throw std::runtime_error( "Select the signal again and choose Net details." );
+        }
         if( loopPaths )
         {
             const auto& paths = value.at( "loop_paths" );
@@ -8554,11 +8572,6 @@ private:
                 if( readGroup && value.contains( "resistor_group" ) )
                 {
                     const auto& group = value.at( "resistor_group" );
-                    const auto local = nlohmann::json{ { "request_count", 0 }, { "cost_nano_usd", 0 }, { "transport", "local" } };
-                    if( !answered || opName != "pcb.net.inspect" || m_turn != m_jobTurn || !m_thread->IsLatest( m_turn )
-                        || dispatched != AssistantRecord( fresh ) || value.at( "metrics" ) != local
-                        || AssistantIdentity( fresh.revision, "pcb.net.inspect", fresh.reference ) != dispatched.at( "identity" ) )
-                        throw std::runtime_error( "Select the signal again and choose Net details." );
                     const bool hold = group.contains( "hold" );
                     const auto& info = group.at( hold ? "hold" : "connection" ).get_ref<const std::string&>();
                     if( group.size() != ( hold ? 1u : 2u ) || info.empty() || info.size() > 1024
