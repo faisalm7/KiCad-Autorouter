@@ -1,5 +1,7 @@
 # Requirements and release gates
 
+[Electrical revision](evidence/native-revision-context-001.json) · Current and refused previews restore the comparison without approval. Explicit electrical settings and post-save pad inspection still need qualification.
+
 [Safe paired copy](evidence/native-linked-tolerance-001.json) · Narrow installed support for a tighter marked resistance tolerance on a routed resistor network. Both original files are retained. Approval changes the live schematic only. The PCB marking is updated in the separate project upon save. Disabled checks, component sourcing, actual loads, ratings and thermal limits still require review.
 
 [Approval across editors](evidence/native-paired-monitor-001.json) · The first route preserved the requested placement and used 16 front segments. Disabled checks remain visible. Updating both markings and verifying the result after the new voltage request remains open.

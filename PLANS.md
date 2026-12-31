@@ -1,8 +1,10 @@
 # Current product plan
 
-**Current work** · Restore the electrical question after a blocked value preview without overwriting another draft. Preserve the reviewed part across editors as a suggested inspection, with fresh pad checks and no editing authority.
+**Current work** · Resolve the reproduced refusal for explicitly saved KiCad default electrical rules. Preserve the original project bytes and reject other policies early. Finish the checked PCB handoff on the same divider.
 
-**Following** · Use a different circuit and different wording to check the revision path. Continue the full native design roadmap, including ordinary projects and grounded multi-step assistance.
+**Following** · Build on actual circuit limits and the checked project state to support useful follow-up requests across editors. Continue the full native product roadmap.
+
+**Installed** · [Request recovery](evidence/native-revision-context-001.json) · Context survived active and refused previews. The next application stopped on explicit settings, leaving the PCB handoff pending.
 
 **Installed** · [Linked tolerance and outputs](evidence/native-linked-tolerance-001.json) · Changed only the two R8 markings. The installed sheet refused changed proof, recovered with one repeated question, and saved a matching pair after checked Undo and Redo.
 

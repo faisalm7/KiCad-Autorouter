@@ -1,0 +1,31 @@
+{
+  "action_wait_seconds": {
+    "apply-times": 0.62,
+    "changed-times": 0.61,
+    "draft-kept-time": 1.34,
+    "fresh-observed": 3.8,
+    "latest-observed": 3.79,
+    "preview-times": 10.75,
+    "question-observed": 3.84,
+    "recovered-time": 1.35,
+    "retired-time": 1.34,
+    "reviewed-times": 10.19,
+    "second-times": 10.19
+  },
+  "active_edit": "Recovered full normalized request. Apply removed. Fresh check required.",
+  "changed_proof": "Extra newline in the detached checker settings. Apply blocked. New draft preserved. Cleared the test note, recovered all requirements without retyping. Separate new jobs.",
+  "control": "Copperpath.app schematic editor 1136 \u00d7 720. Local Mac, no model or external calls. Owned routed TapDivider from earlier work. Accessibility-driven, not human review.",
+  "default_erc": "0f8de19faa92c07210facc99d1a67570dca7b4f75e6dda0a48d3127e1cecee7a",
+  "edition": "2b23f0300780ed08c245bab8f1214f61a1d897f57a09427b3f0cdbb2949bca65",
+  "finding": "The actual C++ settings checker refuses the explicit ERC section. In-memory removal of that key in the isolated diagnostic alone accepted. No source or on-disk rule change.",
+  "interventions": "One deliberate stale control, one deliberate draft collision. Helper initially looked for an original instead of the editor inspection path and needed Delete instead of typing an empty string. Elapsed includes investigation. No manual schematic or layout changes.",
+  "modules": {
+    "eeschema": "d373d3e4dc51d618ddb069752cc6e129f3f90f1797fc703c11b3c24fb0c78112",
+    "pcbnew": "99dd34e21e9c8a4fc410a40eb51741efb25239c9ea6408a19d7d2b406cbeb2f3"
+  },
+  "outcome": "Fresh preview showed R17 2k 20% to 2k 1%, 13.159 to 13.153 mW at 10 V, four ERC and two DRC checks disabled. Application refused before commit. No output, handoff untested. Source verified intact on normal exit.",
+  "question": "DC power between J4.1 and J4.2 limit 13.155 milliwatts per resistor try one resistor at 1% at 10 V",
+  "source": "2be8f536b50e4f2aed5ea21c61039f0739d69c23",
+  "time_to_refusal_s": 114.28,
+  "upstream": "e432beac2668303194ba2040274f9e5efe773fc0"
+}

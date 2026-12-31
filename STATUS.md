@@ -1,5 +1,7 @@
 # Current state
 
+[Installed request recovery](evidence/native-revision-context-001.json) · **Edit request** restored the full electrical comparison, protected another draft and required fresh checks. The divider reached a fresh preview but a later export-profile check blocked application. Both documents remained unchanged.
+
 [Linked tolerance and outputs](evidence/native-linked-tolerance-001.json) · The editor checked both documents and the longer fabrication label. The separate copy and all 18 output files were verified after save. The operator had to re-enter one question after a stale-check refusal.
 
 [Parallel monitor](evidence/native-paired-monitor-001.json) · The approved sheet reached a separately saved board with all ten pads checked. Raising the ideal input from 3.1 to 3.21 V exposed a 10.409 mW bound on R8. The installed pane correctly stopped at comparison on a linked project.

@@ -1,5 +1,7 @@
 # Copperpath from design brief to delivery
 
+[Revise a power comparison](../evidence/native-revision-context-001.json) · **Edit request** reopens the full question, including voltage and tolerance. Send it again to check the current sheet. A different draft stays in place.
+
 **Tighten a tolerance after layout** · On a flat, routed rectangular board using supported stock 0603 resistors, straight tracks and two-pin headers, compare a per-resistor power limit at a specified voltage. Select the suggested resistor, choose **Preview value**, then **Apply value** to update the open sheet. **Save project copy** updates the matching PCB Value in the copy. **Continue to PCB** opens it for output review. [Installed example and restrictions](evidence/native-linked-tolerance-001.json). No automatic editing of a second live document.
 
 [First PCB from a tolerance decision](evidence/native-paired-monitor-001.json) · Native placement, routing, history and independent readback completed. The reviewed maximum is an ideal steady-state bound. Applying a second revision to the linked layout is still gated.
