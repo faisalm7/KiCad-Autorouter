@@ -296,6 +296,13 @@ def _require_flat_source(tree):
             'This comparison needs one sheet without variants or assembly rule areas. Review the whole project in KiCad.')
 
 
+def _assembly_issue(ref, footprint):
+    flags = sx.one(footprint, 'attr', [])[1:]
+    if 'board_only' in flags or 'dnp' in flags:
+        issue = 'PCB-only' if 'board_only' in flags else 'do not populate'
+        return f'{ref} is marked {issue} on the PCB. Verify the assembly and schematic link before identifying a driver.'
+
+
 def _checked_contacts(parts, existing, ref, pin, net):
     """Require the whole peer group, including declarations and fitted state."""
     from . import schematic_check_worker as sch
@@ -316,10 +323,8 @@ def _checked_contacts(parts, existing, ref, pin, net):
         return None, f'{label} · {reason}.\nDriver unknown. Resolve the pad assignments before relying on the schematic.'
     for (r, n), node in saved.items():
         p = live[r, n]
-        flags = sx.one(existing[r], 'attr', [])[1:]
-        if 'board_only' in flags or 'dnp' in flags:
-            issue = 'PCB-only' if 'board_only' in flags else 'do not populate'
-            return None, f'{r} is marked {issue} on the PCB. Verify the assembly and schematic link before identifying a driver.'
+        if issue := _assembly_issue(r, existing[r]):
+            return None, issue
         if (single(p, 'pintype') != node['type'] or single(p, 'pinfunction') != node['function']
                 or sx.children(existing[r], 'net_tie_pad_groups')):
             return None, f'Check {r}.{n} in KiCad. Its pin details differ or its footprint bridges nets. Driver unknown.'
@@ -380,7 +385,16 @@ def _board_pin_roles(board, parts, existing, selected, subject, sheet, targets, 
             offer_pad(ref, pads[pin])
         return answer
 
-    inputs = sorted(n for n, node in nodes.items() if node['type'] in ('power_in', 'power_in+no_connect'))
+    if issue := _assembly_issue(ref, footprint):
+        return issue
+    power_types = ('power_in', 'power_in+no_connect')
+    inputs = sorted(n for n, node in nodes.items() if node['type'] in power_types)
+    board_inputs = {n for n, pad in pads.items() if single(pad, 'pintype') in power_types}
+    if difference := set(inputs) ^ board_inputs:
+        number = sorted(difference)[0]
+        label = f'{ref}.{number}' if re.fullmatch(r'[A-Za-z0-9_+-]{1,16}', number) else ref
+        return (f'{label} · The open PCB and saved sheet disagree about this power input. '
+                'Driver unknown. Compare the pad and schematic pin types in KiCad.')
     if not inputs:
         return f'{ref} has no declared power inputs. Choose a pad and ask “What drives this pin?”'
     if len(inputs) > 16:

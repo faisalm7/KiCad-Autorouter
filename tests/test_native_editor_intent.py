@@ -2753,6 +2753,22 @@ class ControlledAssistantJob(unittest.TestCase):
             self.assertIn('Declared outputs · J2.1',ask('Read PCB J1.1 drivers',nav='J1'))
             self.assertIn('No matching IC9',ask('Read PCB IC9.supplies'))
             self.assertIn('no declared power inputs',ask('Read PCB J2.supplies'))
+            sx.one(pin(second),'pintype')[1] = '"power_in"'
+            conflict = ask('Read PCB J2.supplies')
+            self.assertIn('J2.1', conflict)
+            self.assertNotIn('no declared power inputs', conflict)
+            sx.one(pin(second),'pintype')[1] = '"power_out"'
+            other = next(p for p in sx.children(first,'pad') if sx.unquote(p[1]) == '2')
+            original = sx.one(other, 'pintype')[1]
+            sx.one(other, 'pintype')[1] = '"power_in"'
+            conflict = ask()
+            self.assertIn('J1.2', conflict)
+            self.assertNotIn('declared power output', conflict)
+            sx.one(other, 'pintype')[1] = original
+            for flag, message in [('dnp','do not populate'), ('board_only','PCB-only')]:
+                sx.one(second, 'attr').append(flag)
+                self.assertIn(message, ask('Read PCB J2.supplies'))
+                sx.one(second, 'attr').pop()
             self.assertIn('No unique pad',ask('Read PCB J1.9 drivers'))
             self.operation,self.reference,self.target = native.GAP, 'ROUTE_A',uid
             self.assertIn('declared power output J2.1',ask('Read PCB selected.supplies',nav='J1'))
