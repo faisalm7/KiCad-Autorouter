@@ -1,8 +1,10 @@
 # Current product plan
 
-**Current work** · Fix the selected-pad handoff on a saved PCB with verified excluded drawings. Require both captures to match and retain any ambiguous refusal.
+**Current work** · Verify both selections, the powered-part follow-up and ordering in the normal PCB pane when screen access returns. While locked, determine what a custom passive symbol permits the existing geometry tool to show.
 
-**Following** · Verify both pad selections, their follow-up and the two newly understood ordering questions in the ordinary installed editor when screen access returns. Retain the compressed development proofs.
+**Following** · Check the supplemental display against both original and changed inputs. Keep engineering approval, DRC and assembly independent. Continue storage and handoff improvements.
+
+**Installed worker** · [Selected supply](evidence/native-saved-supply-followup-001.json) · Both U1 inputs now resolve through the installed reader. A changed selected function is held.
 
 **Installed worker** · [Native pair](evidence/native-supply-installation-001.json) · Both modules and four workers updated. The bundled reader rejected stale input and found both contacts, then failed to resolve the selected U1.8.
 

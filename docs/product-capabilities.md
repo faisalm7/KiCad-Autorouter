@@ -1,5 +1,7 @@
 # Copperpath from design brief to delivery
 
+[Inspect a supply pad](../evidence/native-saved-supply-followup-001.json) · A saved snapshot can now show other matching pad labels even with excluded, grouped lettering on the PCB. This gives you places to check for an external feed. Power delivery remains unverified. Installed worker checked, editor walkthrough pending.
+
 [Installed worker update](../evidence/native-supply-installation-001.json) · A saved-board check can answer “Check sourcing for U1” and the full BOM question using the local parts list. The ordinary screen check is pending. When a pad cannot be linked, asking “What powers U1?” reads the saved symbol alone.
 
 [From a power finding to its inputs](../evidence/native-saved-supply-targets-001.json) · A verified saved schematic can identify the first input pads to inspect. Worker and pane parser checked. On-canvas verification on this build is pending.

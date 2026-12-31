@@ -1,5 +1,7 @@
 # Current state
 
+[From opening review to pad inspection](evidence/native-saved-supply-followup-001.json) · The updated installed worker matched U1.5 and U1.8 with nine other labels on 3.3V. This used a captured board and fresh KiCad export. The on-screen path and C3 geometry remain open.
+
 [Installed saved-design checks](evidence/native-supply-installation-001.json) · The bundled worker checked all 60 labels and 28 ordering entries on the retained IMU capture. The U1.8 follow-up still asks for a selection. On-screen verification pending.
 
 [Locate saved supply inputs](evidence/native-saved-supply-targets-001.json) · The development worker and compiled pane reader agree on U1.5 and U1.8. These locations identify contacts to investigate. Whether a supply is actually driven remains open.

@@ -1,0 +1,74 @@
+{
+  "delta": [
+    "experiments/native_editor_v1/signal_links.py"
+  ],
+  "editor_modules_source": "6a8aa64f0536843ad25c999b26b89f4ffc17e5ae",
+  "export_seconds": 2.192,
+  "installed_edition": "ae1d6b6fb94a4fe3a473cdd08c8e9973a3e127289cb79f875f8777e2366cc54a",
+  "installer": "edition-only \u00b7 both signed 10.0.8 editor modules unchanged",
+  "observations": {
+    "contact_peers": [
+      "C3.1",
+      "C4.1",
+      "J1.2",
+      "J2.2",
+      "J3.2",
+      "JP1.2",
+      "JP2.2",
+      "R1.2",
+      "R2.2"
+    ],
+    "input_preserved": true,
+    "installed_worker_only": true,
+    "requests": 0,
+    "results": {
+      "first": {
+        "checked": "checked 654b569a8563130047b51f2fb10b311c6fe8ab28d030127c8cf0ac1f4cf0b719",
+        "reply": "Start with the supply pins\nCheck the supply wiring \u00b7 saved schematic\n3.3V \u00b7 power input U1.5, U1.8. No output type among these exported pins. Trace the feed or return in KiCad.\nExported power pins \u00b7 1 of 26 parts. 1 reviewed. Run ERC in KiCad.\nUse the pad button to step through these 2 PCB inputs.\nSaved snapshot \u00b7 see findings for pin, power and parts coverage.",
+        "wall_s": 1.274
+      },
+      "modified": {
+        "checked": "checked 4569776494d28ed24f7869a2f02ac8d6dfe88a02f8cf64660e21d05c8d101899",
+        "reply": "Select a linked pad or name the schematic part directly, for example \u201cWhat powers U5?\u201d",
+        "wall_s": 1.252
+      },
+      "pad5": {
+        "checked": "checked 4b3c8b3f90f2c9a45c614b3ccdda9c1c97a5354f13c8fda83f149019cf3d75cd",
+        "reply": "U1 \u00b7 saved schematic at opening. From pad U1.5 \u00b7 tracing saved connections.\n3.3V \u00b7 GND\nShow findings for pins and checks. Actual drive unverified.",
+        "wall_s": 1.25
+      },
+      "pad8": {
+        "checked": "checked 22677b99988ed8e441d2a67ce8dea7312fb3a3137b9d7fa9b4dfd3ac669b6d7b",
+        "reply": "U1 \u00b7 saved schematic at opening. From pad U1.8 \u00b7 tracing saved connections.\n3.3V \u00b7 GND\nShow findings for pins and checks. Actual drive unverified.",
+        "wall_s": 1.325
+      }
+    }
+  },
+  "prior_retained": "771ebff69c7b35d2dfce00daea5731fe38eb8d46855d63cac8f3eb8b35ffd001",
+  "raw_previous": "native-supply-installation-001.json",
+  "regressions": [
+    "Before correction the worker rejected a verified pad because it encountered excluded grouped graphics.",
+    "A separate one-drawing control reproduced a false confirmation when both a pin function and a drawing tag changed. Both controls pass after correction.",
+    "Invalid pad, changed pin function, drawing on copper, missing identity and stale controls remain held. 415 relevant tests passed."
+  ],
+  "resources": {
+    "free_after_installed_checks": 4593987584,
+    "free_before_install": 4620255232,
+    "install_s": 76.15,
+    "installer_peak_rss_bytes": 85999616,
+    "zero_paid_requests": true
+  },
+  "scope": "Local installed worker, fresh KiCad export, and captured input on the previously studied SparkFun BMI330. Controlled selection identities from the installed first review. No user interaction or human engineering approval.",
+  "scope_limits": [
+    "Matching PCB and schematic labels do not prove physical connections or electrical drive.",
+    "C3 bypass comparison still unavailable for the vendor symbol.",
+    "On-screen navigation in this new installation pending Mac access."
+  ],
+  "source": "69196bb6661d4ac88c1412408a2b6adae94dd6d8",
+  "worker_storage": {
+    "cloned_files": 55,
+    "cloned_logical_bytes": 3133285,
+    "written_bytes": 320764,
+    "written_files": 1
+  }
+}
