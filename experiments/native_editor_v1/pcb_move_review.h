@@ -6037,6 +6037,36 @@ private:
     }
 
 public:
+    // Recheck the saved comparison as well as the open reports before
+    // display and again when an operator follows a pin from this answer.
+    static void SavedWiringEvidence( const std::filesystem::path& job, const nlohmann::json& result )
+    {
+        const auto base = job / "saved-wiring";
+        const auto& review = result.at( "sheet_review" );
+        if( !review.contains( "saved_wiring" ) )
+        {
+            if( std::filesystem::symlink_status( base ).type() != std::filesystem::file_type::not_found )
+                throw CAPTURE_REFUSAL( "Review both schematic versions again." );
+            return;
+        }
+        const auto& hashes = review.at( "saved_wiring" );
+        if( !hashes.is_object() || hashes.size() != 2 || review.contains( "board_drc_sha256" )
+            || review.contains( "trial_marking" ) || review.contains( "pin_choices" ) )
+            throw CAPTURE_REFUSAL( "The saved wiring check is incomplete. Check the sheet again." );
+        const auto request = nlohmann::json::parse( ValueFile( job / "request.json",
+                result.at( "request_sha256" ).get<std::string>(), 32 * 1024 ) );
+        const auto& identity = request.at( "identity" );
+        const auto leaf = std::filesystem::path( identity.at( "document" ).get<std::string>() ).filename();
+        if( leaf.extension() != ".kicad_sch" || identity.at( "operation" ) != "schematic.electrical.inspect"
+            || identity.at( "revision_sha256" ) != result.at( "snapshot_sha256" ) )
+            throw CAPTURE_REFUSAL( "The sheet changed. Check the open drawing again." );
+        ValueFile( base / "source" / leaf, identity.at( "saved_sha256" ).at( leaf.string() ).get<std::string>(),
+                   512 * 1024 );
+        ValueFile( job / "native" / "source" / leaf, result.at( "snapshot_sha256" ).get<std::string>(), 512 * 1024 );
+        ValueFile( base / "source-netlist.net", hashes.at( "netlist" ).get<std::string>(), 2 * 1024 * 1024 );
+        ValueFile( base / "source-erc.json", hashes.at( "erc" ).get<std::string>(), 2 * 1024 * 1024 );
+    }
+
     static std::vector<int> WidthTrialEvidence( const std::filesystem::path& job,
                                                const nlohmann::json& identity, const nlohmann::json& review )
     {
@@ -6268,6 +6298,8 @@ private:
                                    result.at( pin ).get<std::string>() ) )
                 throw CAPTURE_REFUSAL( "The schematic reports changed. Run the electrical inspection again." );
         }
+        if( !netlistOnly && result.contains( "sheet_review" ) )
+            SavedWiringEvidence( reports.parent_path(), result );
         if( !netlistOnly && result.contains( "sheet_review" ) && result.at( "sheet_review" ).contains( "board_drc_sha256" ) )
         {
             const auto file = reports.parent_path() / "sense-pcb/native/source/drc.json";
@@ -7557,7 +7589,7 @@ private:
             const auto trace = SheetTraceChoices( review, m_sheetQuestion );
             const bool tracked = m_sheetQuestion.starts_with( "Check sheet dc power tracks " );
             if( review.size() != 2u + review.count( "locations" ) + review.count( "pin_choices" )
-                               + review.count( "trial_marking" ) + review.count( "board_drc_sha256" )
+                               + review.count( "trial_marking" ) + review.count( "board_drc_sha256" ) + review.count( "saved_wiring" )
                 || ( !tracked && review.contains( "board_drc_sha256" ) )
                 || ( tracked && ( !IsDifferenceCheck( m_sheetQuestion ) || review.contains( "trial_marking" )
                         || review.contains( "pin_choices" ) || !review.contains( "board_drc_sha256" ) ) )
@@ -7633,6 +7665,7 @@ private:
                     : gain ? wxS( "Loaded gain · open sheet" )
                     : m_sheetQuestion.ends_with( ".supplies" ) ? wxS( "Power inputs · open sheet" )
                     : actions && overview ? wxS( "Check these pins · open sheet" )
+                    : review.contains( "saved_wiring" ) ? wxS( "Open and saved wiring" )
                     : actions ? wxS( "Pin connections · open sheet" ) : wxS( "Electrical check · open sheet" );
             m_thread->Reply( m_turn, title, wxString::FromUTF8( review.at( "summary" ).get<std::string>() ) + rangeHint,
                              wxString::FromUTF8( review.at( "details" ).get<std::string>() ), actions );

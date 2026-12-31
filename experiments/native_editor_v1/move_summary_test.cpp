@@ -1091,6 +1091,57 @@ static void CheckSavedCopyStatus()
     fs::remove( root );
 }
 
+static void CheckSavedWiring()
+{
+    namespace fs = std::filesystem;
+    using json = nlohmann::json;
+    const auto job = fs::canonical( fs::temp_directory_path() )
+                     / ( "two-sheets-" + std::to_string( std::chrono::steady_clock::now().time_since_epoch().count() ) );
+    assert( fs::create_directory( job ) );
+    const std::string leaf = "drawing@home.kicad_sch";
+    const auto saved = job / "saved-wiring";
+    const auto live = job / "native";
+    const json identity{ { "operation", "schematic.electrical.inspect" }, { "document", ( job / leaf ).string() },
+                         { "revision_sha256", Sha256Hex( "open" ) },
+                         { "saved_sha256", { { leaf, Sha256Hex( "saved" ) } } } };
+    const auto raw = json{ { "identity", identity } }.dump();
+    json result{ { "request_sha256", Sha256Hex( raw ) }, { "snapshot_sha256", Sha256Hex( "open" ) },
+                 { "sheet_review", json::object() } };
+    auto valid = [&]{
+        try { PCB_MOVE_REVIEW::SavedWiringEvidence( job, result ); return true; }
+        catch( const std::exception& ) { return false; }
+    };
+    assert( valid() );
+    assert( fs::create_directories( saved / "source" ) && fs::create_directories( live / "source" ) );
+    assert( !valid() );
+    result["sheet_review"]["saved_wiring"] = { { "erc", Sha256Hex( "rules" ) }, { "netlist", Sha256Hex( "nets" ) } };
+    const std::map<fs::path, std::string> contents{
+        { job / "request.json", raw }, { saved / "source" / leaf, "saved" }, { live / "source" / leaf, "open" },
+        { saved / "source-erc.json", "rules" }, { saved / "source-netlist.net", "nets" }
+    };
+    for( const auto& [file,data] : contents ) std::ofstream( file ) << data;
+    assert( valid() );
+    for( const auto& [file,data] : contents )
+    {
+        std::ofstream( file ) << "changed";
+        assert( !valid() );
+        std::ofstream( file ) << data;
+        const auto staged = job / "held";
+        fs::rename( file, staged );
+        fs::create_symlink( staged, file );
+        assert( !valid() );
+        assert( fs::remove( file ) );
+        fs::rename( staged, file );
+        assert( valid() );
+    }
+    result["sheet_review"]["trial_marking"] = "100k";
+    assert( !valid() );
+    for( const auto& pair : contents ) assert( fs::remove( pair.first ) );
+    for( const auto& dir : { live, saved } )
+        assert( fs::remove( dir / "source" ) && fs::remove( dir ) );
+    assert( fs::remove( job ) );
+}
+
 static void CheckWidthReceipts()
 {
     namespace fs = std::filesystem;
@@ -1150,6 +1201,12 @@ static void CheckWidthReceipts()
 
 int main( int argc, char** argv )
 {
+    if( argc == 3 && std::string_view( argv[1] ) == "saved-wiring" )
+    {
+        const std::filesystem::path job( argv[2] );
+        PCB_MOVE_REVIEW::SavedWiringEvidence( job, nlohmann::json::parse( std::ifstream( job / "checked-result.json" ) ) );
+        return 0;
+    }
     if( argc == 3 && std::string_view( argv[1] ) == "trace-fit" )
     {
         const std::filesystem::path job( argv[2] );
@@ -1159,6 +1216,7 @@ int main( int argc, char** argv )
         return widths.empty() ? 1 : 0;
     }
     CheckWidthReceipts();
+    CheckSavedWiring();
     {
         ROUTE route{ "", "", { { "one", "F.Cu", { 0, 0 }, { 4, 0 }, 1, "A" },
                                 { "two", "F.Cu", { 4, 3 }, { 4, 0 }, 1, "A" },
