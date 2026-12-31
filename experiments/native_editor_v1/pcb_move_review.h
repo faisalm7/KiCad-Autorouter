@@ -829,6 +829,31 @@ inline bool SameBoardAtPad( const nlohmann::json& before, const nlohmann::json& 
     return selected.at( "operation" ) == "pcb.net.inspect" && selected.at( "target" ) == pad.uuid;
 }
 
+// Share the schematic and saved-reader vocabulary. A current-board question
+// gets its own read-only command, and never changes an editor selection here.
+inline std::string LivePinQuestion( const std::string& request )
+{
+    if( request.empty() || request.size() > 128 ) return {};
+    const auto pin = SheetDriverQuery( request );
+    if( !pin.empty() && pin != "previous" ) return "Read PCB " + pin + " drivers";
+    const auto reading = SnapshotQuestion( request );
+    if( reading.starts_with( "Read saved " ) && reading.ends_with( ".supplies" ) )
+        return "Read PCB " + reading.substr( 11 );
+    const auto words = LocalRequestPhrase( request );
+    for( const auto& [prefix, suffix] : {
+            std::pair<std::string_view, std::string_view>{ "how is ", " powered" },
+            { "how does ", " get power" }, { "how does ", " get its power" } } )
+    {
+        if( !words.starts_with( prefix ) || !words.ends_with( suffix )
+            || words.size() <= prefix.size() + suffix.size() ) continue;
+        const auto name = std::string_view( words ).substr( prefix.size(),
+                words.size() - prefix.size() - suffix.size() );
+        const auto target = SheetPinQuery( "what powers " + std::string( name ) );
+        if( target.ends_with( ".supplies" ) ) return "Read PCB " + target;
+    }
+    return {};
+}
+
 // A blocked voltage calculation may provide two local inspection targets.
 // Derive the addresses from the actual canonical question, never the explanation.
 inline std::vector<SUPPLY_PAD> ZoneInspectionPads( const nlohmann::json& result,
@@ -3000,8 +3025,8 @@ private:
         if( m_pcbLabel )
         {
             if( m_routeApply )
-                return wxS( "Select a pad or type “Find pad U1.2”. Compare pin checks the saved schematic. "
-                            "Auto-route previews missing connections. For passive RC boards, ask “Compare track effects”." );
+                return wxS( "Try “What powers U1?” or “What drives U1.2?” with a reference on this board. "
+                            "I’ll compare the open PCB with the saved schematic. Auto-route previews missing connections." );
             return wxS( "Select front reference text on the canvas. Try “Move selected left by 0.25 mm”, or choose Move controls. The component and copper stay in place." );
         }
         if( IsSchematic() )
@@ -5065,7 +5090,7 @@ private:
                                      m_layoutOnly ? wxS( "Choose Net details to inspect this connection on the open board copy." )
                                      : snapshot ? wxS( "Choose Net details or ask “Which sheet is this pad on?”" )
                                      : m_netReader ? wxS( "Choose Net details or ask “Check pull-ups” on this signal." )
-                                              : wxS( "Choose Compare pin to check the saved schematic, or Net details to inspect the connection." ) );
+                                              : wxS( "Ask “What drives this pin?” or choose Compare pin to check the saved schematic." ) );
                 }
                 return;
             }
@@ -5232,6 +5257,15 @@ private:
                 ShowEntryNotice( wxS( "Finish or cancel the current preview before measuring the board." ) );
             else
                 StartAssistant( true, nullptr, text );
+            return;
+        }
+        if( !IsSchematic() && !m_netReader && !m_projectFootprints && m_routeApply
+            && !LivePinQuestion( request ).empty() )
+        {
+            if( m_planVisible )
+                ShowEntryNotice( wxS( "Finish or cancel the current preview before checking pin roles." ) );
+            else
+                StartAssistant();
             return;
         }
         if( !IsSchematic() && !SnapshotQuestion( request ).empty()
@@ -8007,6 +8041,12 @@ private:
                       !track.empty() ? track : !question.empty() ? question :
                       PadComparisonRequest( message ) == PAD_COMPARISON_REQUEST::COMPARE ? PCB_PAD_COMPARISON : PCB_NET_INSPECTION;
         }
+        if( identity.contains( "board_work" ) && m_phase == "prepare" && !m_netReader
+            && !m_projectFootprints && m_routeApply )
+        {
+            const auto local = LivePinQuestion( message );
+            if( !local.empty() ) message = local;
+        }
         nlohmann::json record = { { "schema", "copperpath.native-assistant-job/1" }, { "phase", m_phase },
                  { "identity", identity }, { "message", message },
                  { "previous", m_phase == "inspect" || m_projectFootprints ? nlohmann::json( nullptr ) : m_previous },
@@ -8912,7 +8952,7 @@ private:
                             + wxString::Format( wxS( "\nPCB checks found %d open connections, %d warnings. Saved schematic ERC found %d errors, %d warnings." ),
                                     count( "opens" ), count( "warnings" ), comparison.at( "errors" ).get<int>(),
                                     comparison.at( "warnings" ).get<int>() );
-                    text.body += wxString::Format( wxS( " %d ERC checks disabled. See Details for the full check list." ),
+                    text.body += wxString::Format( wxS( " %d ERC checks disabled. Choose Show findings for the full list." ),
                                                    int( comparison.at( "disabled_erc" ).size() ) );
                     text.details += wxS( "\n\nPCB checks for the proposed value\n" ) + details;
                     m_valueReadyTurn = m_turn;

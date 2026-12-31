@@ -14,6 +14,55 @@ from experiments.native_editor_v1 import rebuild_module as rebuild
 
 
 class NativeDependencies(unittest.TestCase):
+    def test_serial_install_separates_signing_and_review_and_measures_rollback(self):
+        from experiments.native_editor_v1 import install_workspace as workspace
+        mib = 1024**2
+        with tempfile.TemporaryDirectory() as temporary, patch.object(rebuild.resources.shutil,'disk_usage') as usage:
+            root = Path(temporary).resolve()
+            app, linked, held = (root/n for n in ('App','tests','held'))
+            linked.mkdir()
+            held.mkdir()
+            done = {}
+            def gate(tests=None, rollback=None):
+                return rebuild.compact_pair_headroom(root, app, sequential=True, staged_review=True,
+                              completed=done, linked_tests=tests, installed=rollback)
+            for path in (*workspace.host.MODULES.values(), workspace.EDITION, workspace.host.MANIFEST):
+                (app/path).parent.mkdir(parents=True,exist_ok=True)
+                (app/path).write_bytes(b'host')
+            with self.assertRaises(ValueError):
+                gate(rollback=held)
+            usage.return_value.free = (3072+64+148+94+52+216+1024)*mib
+            self.assertEqual(gate()['phase_peaks_before_receipts'],
+                             [v*mib for v in (300,448,542,934,1534)])
+            usage.return_value.free -= 1
+            with self.assertRaisesRegex(ValueError,'Insufficient headroom'):
+                gate()
+            for role in workspace.host.MODULES:
+                work = root/role
+                work.mkdir()
+                done[role] = work/'image'
+                done[role].write_bytes(b'new')
+                with (work/'other').open('wb') as f:
+                    f.truncate(rebuild.SERIAL_RETAINED[role])
+                    with self.assertRaises(rebuild.resources.ReviewHeld):
+                        gate()
+                    f.truncate(0)
+                gate()
+            (linked/'test').write_bytes(b'linked')
+            self.assertEqual(gate(linked)['phase_peaks_before_receipts'][-1], (216+1024)*mib)
+            data = dict(host=workspace.host.digest(app/workspace.host.MANIFEST),edition='wrong')
+            note = held/'updated.json'
+            note.write_text(json.dumps(data))
+            with self.assertRaises(rebuild.resources.ReviewHeld):
+                gate(linked, held)
+            data['edition'] = workspace.host.digest(app/workspace.EDITION)
+            note.write_text(json.dumps(data))
+            self.assertEqual(gate(linked,held)['required_free_bytes'], (3072+64+1024)*mib)
+            with (held/'over').open('wb') as f:
+                f.truncate(216*mib)
+                with self.assertRaises(rebuild.resources.ReviewHeld):
+                    gate(linked,held)
+
     def test_sequential_forecast_holds_at_every_retention_boundary(self):
         from experiments.native_editor_v1 import installed_host
         with tempfile.TemporaryDirectory() as temporary, patch.object(rebuild.resources.shutil,'disk_usage') as usage:

@@ -2714,6 +2714,63 @@ class ControlledAssistantJob(unittest.TestCase):
                 with self.subTest(fault=fault), self.assertRaises(ValueError):
                     ask()
 
+    def test_named_or_selected_board_supplies_use_verified_contacts_and_never_infer_source(self):
+        from autorouter import sexpr as sx
+        from experiments.native_editor_v1 import footprint_transfer as ft
+        self.setup_readiness_board()
+        work = dict(footprint_mode='available', open_pad_connections=2)
+        cli = self.root/'MacOS/kicad-cli'
+        question = 'Read PCB J1.supplies'
+        board = sx.parse(self.board.decode())
+        first, second, *_ = sx.children(board, 'footprint')
+        def pin(f):
+            return next(p for p in sx.children(f, 'pad') if sx.unquote(p[1]) == '1')
+        uid = ft.single(pin(first),'uuid')
+        fault = ''
+        saved = self.readiness_export(cli, lambda: fault)
+        def export(*args, **kwargs):
+            parts = saved(*args, **kwargs)
+            parts['J1']['pads']['1']['type'] = 'power_in'
+            parts['J2']['pads']['1']['type'] = 'power_out'
+            return parts
+        def ask(text=question, *, nav='', status='answered'):
+            _, z = self.step('prepare',text,stock_cli=cli,board_work=work,
+                             snapshot=sx.dump(board).encode(),allow_interpretation=True)
+            self.assertEqual(z['metrics'],dict(transport='local',cost_nano_usd=0,request_count=0))
+            step = z['board_step']
+            params = dict(compare_pad=dict(reference=nav,number='1',uuid=uid)) if nav else {}
+            self.assertEqual(step,dict(summary=step['summary'],parameters=params,status=status,command=None))
+            return step['summary']
+        sx.one(pin(first),'pintype')[1] = '"power_in"'
+        sx.one(pin(second),'pintype')[1] = '"power_out"'
+        with patch.object(assistant_job.resources,'review_lane',return_value=contextlib.nullcontext()), \
+             patch.object(native,'prepare',side_effect=self.fail), patch.object(ft,'read_parts',side_effect=export):
+            self.assertIn('Select one component pad',ask('Read PCB selected.supplies',status='clarification'))
+            for text in ('Read PCB J1.1 drivers and route','Read PCB all.supplies','Read PCB J1.1 drivers approve'):
+                with self.assertRaises(native_action.SelectionRefusal):
+                    ask(text)
+            self.assertIn('declared power output J2.1',ask(nav='J1'))
+            self.assertIn('Declared outputs · J2.1',ask('Read PCB J1.1 drivers',nav='J1'))
+            self.assertIn('No matching IC9',ask('Read PCB IC9.supplies'))
+            self.assertIn('no declared power inputs',ask('Read PCB J2.supplies'))
+            self.assertIn('No unique pad',ask('Read PCB J1.9 drivers'))
+            self.operation,self.reference,self.target = native.GAP, 'ROUTE_A',uid
+            self.assertIn('declared power output J2.1',ask('Read PCB selected.supplies',nav='J1'))
+            self.assertIn('no declared power inputs',ask('Read PCB J2.supplies'))
+            self.operation, self.reference, self.target = native.BOARD_WORK, '', ''
+            sx.one(second, 'attr').append('dnp')
+            self.assertIn('do not populate',ask())
+            sx.one(second, 'attr').pop()
+            sx.one(pin(second),'net')[1] = '"ROUTE_B"'
+            self.assertIn('different pins',ask())
+            sx.one(pin(second),'net')[1] = '"ROUTE_A"'
+            sx.one(pin(first),'pintype')[1] = '"passive"'
+            self.assertIn('Driver unknown',ask())
+            sx.one(pin(first),'pintype')[1] = '"power_in"'
+            for fault in ('source-erc.json', 'source-netlist.net', 'cancel', 'sheet'):
+                with self.subTest(fault=fault), self.assertRaises(ValueError):
+                    ask()
+
     def test_open_board_alignment_is_local_and_uses_the_live_assignments(self):
         from autorouter import sexpr as sx
         from experiments.native_editor_v1 import footprint_transfer as transfer

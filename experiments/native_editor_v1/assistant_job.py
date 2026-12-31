@@ -1128,24 +1128,33 @@ def _run(job, config, document, lane, worker_python, *, stock_cli):
         if 'allow_interpretation' in request:
             message = request['message']
             driver_question = native_action.selected_driver_question(message)
-            if driver_question or native_action.schematic_alignment_question(message):
+            # The editor resolves a whole read-only question with its schematic
+            # grammar. Resolve the address again on the captured PCB, never a
+            # previous result or a model-provided component description.
+            address = re.fullmatch(r'Read PCB (selected|[A-Z]{1,6}[0-9]{1,6})[.]'
+                                   r'(supplies|(?:[A-Z]{1,2}[0-9]{1,4}|[0-9]{1,6}) drivers)', message)
+            if message.startswith('Read PCB ') and not address:
+                raise native_action.SelectionRefusal('Name one part or pin, for example “What powers U1?”')
+            if address or driver_question or native_action.schematic_alignment_question(message):
                 if (phase != 'prepare' or request['previous'] is not None or config['editor'] != 'pcbnew'
                         or project_outputs or net_reader or stock_cli is None):
                     raise native_action.SelectionRefusal(
                         'Start a fresh comparison in PCB Editor with a saved single-sheet project.')
                 from . import footprint_transfer
                 options = {}
-                if driver_question:
+                if driver_question or (address and address[1] == 'selected'):
                     target = request['identity']['target']
-                    if (selected.get('kind') != 'net' or not any(
-                            footprint_transfer.single(pad, 'uuid') == target
-                            for fp in sexpr.children(tree, 'footprint') for pad in sexpr.children(fp, 'pad'))):
+                    owners = [fp for fp in sexpr.children(tree, 'footprint') for pad in sexpr.children(fp, 'pad')
+                              if footprint_transfer.single(pad, 'uuid') == target]
+                    if selected.get('kind') != 'net' or len(owners) != 1:
                         step = dict(status='clarification', command=None, parameters={},
-                                    summary='Select one component pad on the PCB, then ask again. '
-                                            'I’ll check the pin roles on the saved schematic.')
+                                    summary='Select one component pad or name the part in your question. '
+                                            'Try “What powers U1?” or “What drives U1.2?”')
                         return publish(dict(result, provider='local', board_step=step,
                                             metrics=dict(request_count=0, cost_nano_usd=0, transport='local')))
                     options['driver'] = (target, selected['name'])
+                if address:
+                    options['subject'] = address[1], address[2].removesuffix(' drivers')
                 with resources.review_lane(job, lane, lambda: resources.measure(job)):
                     try:
                         navigation = {}

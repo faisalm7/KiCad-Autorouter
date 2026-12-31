@@ -940,6 +940,25 @@ def _power_notes(sheet, root, targets, parts, kinds, counts, sections, links, lo
     sections.append(note)
 
 
+def supply_contacts(net, ref, parts, kinds):
+    """Return declared outputs, passive connector contacts and upstream candidates."""
+    direct, connectors, upstream = [], [], []
+    for peer,part in sorted(parts.items()):
+        for p,item in sorted(part['pads'].items()):
+            if item['net'] != net:
+                continue
+            if item['type'] == 'power_out':
+                direct.append(f'{peer}.{p}')
+                if peer != ref:
+                    for number,row in sorted(part['pads'].items()):
+                        if row['type'] == 'power_in' and row['net'] != net and row['net'].isprintable():
+                            upstream.append(f"{peer}.{number} on {row['net']}")
+            elif (item['type'] == 'passive' and
+                  kinds.get(peer,'').split(':')[0] in ('Connector','Connector_Generic')):
+                connectors.append(f'{peer}.{p}')
+    return direct, connectors, upstream
+
+
 def _supply_answer(focus, parts, kinds, targets, *, drawing=False, terminals=None, declarations=None):
     """Use the same terminal and drive checks as a single-pin question."""
     from .component_review import supply_branches, shared_power_on_sheet
@@ -974,20 +993,7 @@ def _supply_answer(focus, parts, kinds, targets, *, drawing=False, terminals=Non
             title += ' · KiCad reports no power output'
             if len(warnings) < len(pins):
                 title += ' at ' + ', '.join(f'{ref}.{p}' for p in warnings)
-        direct, connectors, upstream = [], [], []
-        for peer,part in sorted(parts.items()):
-            for p,item in sorted(part['pads'].items()):
-                if item['net'] != net:
-                    continue
-                if item['type'] == 'power_out':
-                    direct.append(f'{peer}.{p}')
-                    if peer != ref:
-                        for number,row in sorted(part['pads'].items()):
-                            if row['type'] == 'power_in' and row['net'] != net and row['net'].isprintable():
-                                upstream.append(f"{peer}.{number} on {row['net']}")
-                elif (item['type'] == 'passive' and
-                      kinds.get(peer,'').split(':')[0] in ('Connector','Connector_Generic')):
-                    connectors.append(f'{peer}.{p}')
+        direct, connectors, upstream = supply_contacts(net, ref, parts, kinds)
         if direct:
             title += ' · power output ' + ', '.join(direct)
         if connectors:

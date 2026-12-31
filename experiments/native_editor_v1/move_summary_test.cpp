@@ -701,6 +701,17 @@ static void CheckPowerSymbolChoices()
     assert( SheetReadingFollowup( context, "What drives it?" ) == "U8.1 drivers" );
     assert( SheetReadingFollowup( context, "What about pin 2?" ) == "U8.2" );
     assert( SheetReadingFollowup( context, "What powers it?" ) == "U8.supplies" );
+    for( auto q : { "What powers U8?", "How does U8 get its power?", "How is u8 powered?",
+                    "Please show power inputs for U8", "Which supply feeds U8?" } )
+        assert( LivePinQuestion( q ) == "Read PCB U8.supplies" );
+    assert( LivePinQuestion( "How does IC11 get power?" ) == "Read PCB IC11.supplies" );
+    assert( LivePinQuestion( "What powers the selected part?" ) == "Read PCB selected.supplies" );
+    assert( LivePinQuestion( "What drives J1 pin 03?" ) == "Read PCB J1.03 drivers" );
+    assert( LivePinQuestion( "What drives U3.A5?" ) == "Read PCB U3.A5 drivers" );
+    assert( SnapshotQuestion( "What powers U8?" ) == "Read saved U8.supplies" );
+    for( auto q : { "Set U8 to 3.3 V", "What powers U8 and U2?", "How is U1 powered and grounded?",
+                    "Do not check power", "What drives it?", "What drives U1.1 and move it?", "Check startup on U8" } )
+        assert( LivePinQuestion( q ).empty() );
     for( const auto& label : { "5_6", "7+", "a5" } )
     {
         auto group = sheet;

@@ -27,6 +27,9 @@ COMPACT_IMAGE_LIMIT = 64 * 1024**2
 # exceeds its retention limit. Active jobs still have their full PEAK allowance.
 FRAME_RETAINED = 176 * 1024**2
 TESTS_RETAINED = 96 * 1024**2
+# Tighter *finished* limits for a serialized install followed by a separate
+# editor review. Never use these as allowances for running jobs.
+SERIAL_RETAINED = dict(pcbnew=148 << 20, eeschema=94 << 20, tests=52 << 20, rollback=216 << 20)
 CLANG = '/Applications/Xcode.app/Contents/Developer/Toolchains/XcodeDefault.xctoolchain/usr/bin/clang++'
 AR = str(Path(CLANG).with_name('ar'))
 PCB_READER = 'pcb_io_kicad_sexpr_parser.cpp.o'
@@ -50,7 +53,8 @@ def write(path, value):
         output.write('\n')
 
 
-def compact_pair_headroom(folder, app, *, completed=None, sequential=False, linked_tests=None):
+def compact_pair_headroom(folder, app, *, completed=None, sequential=False, linked_tests=None,
+                          staged_review=False, installed=None):
     """Forecast both frames, one linked test, the retained update and one editor review.
 
     Call before the first build and again with each completed image, including
@@ -58,6 +62,8 @@ def compact_pair_headroom(folder, app, *, completed=None, sequential=False, link
     tests too. Each step must fit at its full peak and leave a measured bounded
     result before continuing. No credit for cloning, deletion or future space.
     The ordinary per-step checks, including the installer's own peak, still apply.
+    For staged_review, wait for installation to exit, pass the actual retained
+    rollback directory as installed, and require the final gate before review.
     """
     from . import install_workspace as workspace
     modules = workspace.host.MODULES
@@ -67,6 +73,9 @@ def compact_pair_headroom(folder, app, *, completed=None, sequential=False, link
     if type(sequential) is not bool or (linked_tests is not None and
             (not sequential or completed.keys() != modules.keys())):
         raise ValueError('Count linked tests only after both sequential builds.')
+    if (type(staged_review) is not bool or staged_review and not sequential
+            or installed is not None and (not staged_review or linked_tests is None)):
+        raise ValueError('Staged review requires sequential builds and completed linked checks before installation.')
     sizes = {}
     volume = provenance.canonical(folder).stat().st_dev
     for role, relative in modules.items():
@@ -95,20 +104,37 @@ def compact_pair_headroom(folder, app, *, completed=None, sequential=False, link
                 raise resources.ReviewHeld(f'{name} does not fit the sequential retention limit.')
             retained[path.name] = used
 
+        limits = SERIAL_RETAINED if staged_review else dict.fromkeys(modules, FRAME_RETAINED)
         for role, image in completed.items():
-            finished(role, image.parent, FRAME_RETAINED)
+            finished(role, image.parent, limits[role])
         if linked_tests is not None:
-            finished('Linked tests', linked_tests, TESTS_RETAINED)
+            finished('Linked tests', linked_tests, limits.get('tests', TESTS_RETAINED))
+        if installed is not None:
+            finished('Retained installation', installed, limits['rollback'])
+            note = workspace._read_note(installed/'updated.json')
+            if (note.get('edition') != workspace.host.digest(app/workspace.EDITION)
+                    or note.get('host') != workspace.host.digest(app/workspace.host.MANIFEST)):
+                raise resources.ReviewHeld('Inspect the installed edition and its recovery records before review.')
         # Already retained files are reflected in available space. Bound every
         # remaining stage on top of all the outputs that must survive until it.
-        pending = [FRAME_RETAINED] * (len(modules) - len(completed))
+        pending = sorted((limits[k] for k in modules if k not in completed), reverse=True)
         if linked_tests is None:
-            pending.append(TESTS_RETAINED)
+            pending.append(limits.get('tests', TESTS_RETAINED))
         phases = [sum(pending[:i]) + PEAK for i in range(len(pending))]
-        phases.append(sum(pending) + parts['retained_install'] + parts['editor_review'])
+        if staged_review:
+            # The app is closed during signing. Charge all signing/recovery
+            # scratch at once, then the capped retained result during review.
+            # After installation, actual retained bytes are already on disk.
+            if installed is None:
+                phases.append(sum(pending) + parts['retained_install'])
+            phases.append(sum(pending) + (0 if installed is not None else limits['rollback'])
+                          + parts['editor_review'])
+        else:
+            phases.append(sum(pending) + parts['retained_install'] + parts['editor_review'])
         peak = max(phases) + parts['receipts']
         return dict(resources.headroom(folder, peak, 'Sequential editor pair and native checks'),
                     phase_peaks_before_receipts=phases, pending_retention_limits=pending,
+                    staged_review=staged_review, rollback_limit=limits.get('rollback'),
                     measured_retained=retained, receipts=parts['receipts'],
                     retained_install=parts['retained_install'], editor_review=parts['editor_review'],
                     image_budget_bytes=sizes)
@@ -548,11 +574,11 @@ def _compact_fresh_frame(out, owner, result):
 
         info = unchanged()
         # Both representations must coexist until independent readback. For
-        # tight PCB links use XZ instead of exceeding the fixed directory cap.
+        # large preambles prefer the smaller verified XZ representation too.
         room = PEAK - runner._workdir_bytes(out, PEAK) - 16384
         if room <= 0:
             return 'retained for space'
-        tight = 2 * room < identity.st_size
+        tight = 2 * room < identity.st_size or identity.st_size >= 64 * 1024**2
         codec = 'xz' if tight else 'gzip'
         name = 'frame.pch.xz' if tight else 'frame.pch.gz'
         if tight:
