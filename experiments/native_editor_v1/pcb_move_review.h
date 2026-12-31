@@ -2527,6 +2527,9 @@ public:
         // Selecting the same pad again does not revive a previous measurement.
         if( m_layoutOnly && ( m_zoneDestination.empty() || padId != m_zoneDestination ) )
             RetireZoneReading();
+        // A named route check captures the entire board without a selected
+        // subject. Retire its shorthand separately on a selection change.
+        ExpirePathComparison();
         if( m_localReadMessage.starts_with( DC_EXTRA_PREFIX ) ) m_localReadTurn = 0;
         if( m_inspect )
         {
@@ -2755,9 +2758,16 @@ public:
         Retire( wxS( "Needs a fresh check" ), reason, restoreDraft );
     }
 
+    void ExpirePathComparison()
+    {
+        if( m_localReadTurn && RouteDifferenceQuestion( m_localReadMessage ) )
+            m_localReadSelection = nullptr;
+    }
+
     void DocumentEdited()
     {
         RetireBoardReading();
+        ExpirePathComparison();
         ClearPowerQuestion();
         RetireContactReading();
         RetireZoneReading();
@@ -5175,7 +5185,9 @@ private:
             const auto limits = RevisedPadLimit( m_localReadMessage, request );
             if( !limits.question.empty() || !limits.clarify.empty() )
             {
-                if( m_planVisible || !m_localReadSelection.is_object() )
+                if( !m_localReadSelection.is_object() && RouteDifferenceQuestion( m_localReadMessage ) )
+                    ShowEntryNotice( wxS( "The board or selection changed. Clear this draft, then choose Edit request to check both paths again." ) );
+                else if( m_planVisible || !m_localReadSelection.is_object() )
                     ShowEntryNotice( wxS( "Finish this review and ask again with both pads and the limit." ) );
                 else if( !limits.clarify.empty() )
                 {
@@ -8338,6 +8350,8 @@ private:
                            : revisedDc.empty() ? text : wxString::FromUTF8( revisedDc );
         m_turn = m_thread->Append( text.Left( 2048 ), m_context );
         m_inspectionDraft = { localRead ? m_turn : 0, {} };
+        if( localRead && !follow.empty() && RouteDifferenceQuestion( follow ) )
+            m_inspectionDraft.Remember( m_displayRequest );
         // A stopped check no longer has a previous turn to resolve "Check trial fit".
         // Offer the full editable limits, without retaining any result or starting a job.
         if( localRead && prompt == "Check trial fit" && !revisedTrace.empty() )
@@ -8419,7 +8433,9 @@ private:
             }
             if( !expectedSelection.is_null() && expectedSelection != identity )
             {
-                RefuseTurn( !follow.empty() && PlacementObservation( follow )
+                RefuseTurn( !follow.empty() && RouteDifferenceQuestion( follow )
+                                        ? wxS( "The board or selection changed. Check both routes again before revising the limit." )
+                                        : !follow.empty() && PlacementObservation( follow )
                                         ? wxS( "The board changed. Repeat the check with both pad names and your limit." )
                                         : !follow.empty()
                                         ? wxS( "The board or selection changed. Ask about the part again by name or select its pad." )
@@ -9344,7 +9360,9 @@ private:
                     m_localReadSelection = dispatched.at( "identity" );
                     m_localReadMessage = message;
                     m_localReadTurn = m_turn;
-                    if( DrawnPathQuestion( message ) )
+                    if( RouteDifferenceQuestion( message ) )
+                        m_understood += wxS( "\nTo change the limit only, try “Use 1.5 mm” with your value." );
+                    else if( DrawnPathQuestion( message ) )
                         m_intentDetails += wxS( "\nTo test another limit, type “Use 5 mm” with your value. "
                                                 "For several paths, add “for” and a pad from one pair." );
                 }
@@ -9477,6 +9495,8 @@ private:
                                  : dispatched.at( "message" ).get_ref<const std::string&>().starts_with( "Check direct paths within " ) ? wxS( "Direct path lengths" )
                                  : dispatched.at( "message" ).get_ref<const std::string&>().starts_with( "Check length within " ) ? wxS( "Planar length check" )
                                  : comparingWidth ? wxS( "Drawn widths · your minimum" )
+                                 : snapshotReview && RouteDifferenceQuestion( message )
+                                 ? ( liveDistances ? wxS( "Route comparison · open PCB" ) : wxS( "Route comparison · saved PCB" ) )
                                  : snapshotReview && DrawnPathQuestion( message )
                                  ? ( liveDistances ? wxS( "Track length · open PCB" ) : wxS( "Track length · saved PCB" ) )
                                  : PlacementObservation( message ) && LocalRequestPhrase( message ).starts_with( "check one " )
@@ -9507,7 +9527,8 @@ private:
                                  : dispatched.at( "message" ) == PCB_NET_LINKS ? wxS( "Saved pin assignments" )
                                  : dispatched.at( "message" ) == PCB_PIN_SHEETS ? wxS( "Saved schematic sheets" )
                                  : wxS( "Selected net details" ), m_understood, m_intentDetails,
-                                 ( liveContacts && m_inspectionDraft.Matches( m_turn ) ? CONVERSATION_VIEW::REVISE : 0 ) |
+                                 ( ( liveContacts || ( snapshotReview && RouteDifferenceQuestion( message ) ) )
+                                   && m_inspectionDraft.Matches( m_turn ) ? CONVERSATION_VIEW::REVISE : 0 ) |
                                  ( showTrace ? CONVERSATION_VIEW::LOCATE_FINDING : 0 ) |
                                  ( suggest ? CONVERSATION_VIEW::REVIEW_PULLUPS : 0 ) |
                                  ( checkWidth ? CONVERSATION_VIEW::CHECK_WIDTH_FIT : 0 ) |

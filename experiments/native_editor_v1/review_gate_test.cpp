@@ -939,6 +939,28 @@ int main()
     assert( PlacementObservation( "Check one 100 nF per VDD pin on U9 within 2.4 mm" ) );
     assert( !PlacementObservation( "Keep C2.1 within 1 mm of U1.3" ) );
     {
+        const std::string paths = "Compare routed lengths from U3 to R20 and from J7.1 to C29.2";
+        assert( PlacementObservation( paths ) && ProjectSnapshotQuestion( paths ) );
+        assert( !RouteDifferenceQuestion( "Do not " + paths ) );
+        assert( !RouteDifferenceQuestion( "Is U3.1 within 10 mm of R20.2 along the tracks?" ) );
+        const auto first = RevisedPadLimit( paths, "Use 1 mm" );
+        assert( first.question == "compare routed lengths from u3 to r20 and from j7.1 to c29.2 within 1 mm" );
+        assert( RevisedPadLimit( "Would you please " + paths, "Use 2000 mm" ).question.ends_with( " within 2000 mm" ) );
+        assert( LengthLimit( "use 2000 mm", "use ", "mm" ).empty() );
+        const auto precise = RevisedPadLimit( first.question, "What about 0.600001 mm instead?" );
+        assert( precise.question == "compare routed lengths from u3 to r20 and from j7.1 to c29.2 within 0.600001 mm" );
+        const std::string both = "Are the traces from J21.2 to D5.1 and J21.3 to D6.1 within 0.3 mm of each other?";
+        assert( RevisedPadLimit( both, "Please try 2mm" ).question ==
+                "are the traces from j21.2 to d5.1 and j21.3 to d6.1 within 2 mm of each other" );
+        const auto ambiguous = RevisedPadLimit( both, "Use 2 mm for D5.1" );
+        assert( ambiguous.question.empty() && !ambiguous.clarify.empty() );
+        for( const auto* other : { "Except J7.1", "Try -2mm", "Use 1.5 mm and route", "Check against 0.0000001mm",
+                                  "Use 1.5 mm unless there are vias", "Don't try 1 mm", "Try 2", "Use 2V" } )
+            assert( RevisedPadLimit( paths, other ).question.empty() );
+        assert( RevisedPadLimit( "Check placement: " + paths, "Try 3.12 mm" ).question ==
+                "check placement: compare routed lengths from u3 to r20 and from j7.1 to c29.2 within 3.12 mm" );
+    }
+    {
         const std::string q = "Check placement: keep R12.10 within 9 mm of U5.4 and keep R12.1 within 9 mm of U5.3 along the tracks";
         assert( DrawnPathQuestion( q ) );
         assert( !DrawnPathQuestion( "Is R12.10 within 9 mm of U5.4?" ) );

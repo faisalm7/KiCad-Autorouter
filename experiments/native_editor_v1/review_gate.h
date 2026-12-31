@@ -1394,11 +1394,27 @@ inline constexpr char PCB_SHEET_LINKS[] = "Check saved project links";
 inline constexpr char PCB_POSITION_SCOPE[] = "Check SMD position exclusions";
 inline constexpr char PCB_ASSEMBLY_REVIEW[] = "Compare saved assembly fields";
 
-// Route to the read-only worker. It must resolve every requested pair and
-// maximum against the same board capture before it can report a distance.
+// Dispatch only to the local reader. The worker must still parse the
+// entire request and independently match both endpoints of each path.
+inline bool RouteDifferenceQuestion( const std::string& request )
+{
+    if( request.size() > 128 ) return false;
+    auto words = LocalRequestPhrase( request );
+    constexpr std::string_view check = "check placement: ";
+    if( words.starts_with( check ) ) words.erase( 0, check.size() );
+    const auto first = words.find( " to " );
+    if( first == words.npos || words.find( " to ", first + 4 ) == words.npos ) return false;
+    static const std::regex topic(
+            R"(^(?:would you (?:please )?)?(?:compare (?:the )?(?:routed|track|trace) lengths |are (?:the )?(?:routes|traces|track lengths) ))" );
+    return std::regex_search( words, topic );
+}
+
+// The read-only worker resolves every requested pair and maximum against
+// the same board capture before it can report a distance.
 inline bool PlacementObservation( const std::string& request )
 {
     if( request.size() > 128 ) return false;
+    if( RouteDifferenceQuestion( request ) ) return true;
     const auto phrase = LocalRequestPhrase( request );
     if( phrase.starts_with( "check placement: " )
         || ( phrase.starts_with( "check one " ) && phrase.find( " per " ) != phrase.npos ) ) return true;
@@ -1498,7 +1514,8 @@ inline std::string SnapshotQuestion( const std::string& request )
 }
 
 // Only the question words use case folding. A net name is a literal board identifier.
-inline std::string LengthLimit( const std::string& phrase, std::string_view prefix, std::string_view suffix )
+inline std::string LengthLimit( const std::string& phrase, std::string_view prefix, std::string_view suffix,
+                                bool routeDifference = false )
 {
     if( !phrase.starts_with( prefix ) || !phrase.ends_with( suffix )
         || phrase.size() <= prefix.size() + suffix.size() ) return {};
@@ -1506,10 +1523,12 @@ inline std::string LengthLimit( const std::string& phrase, std::string_view pref
     if( limit.back() == ' ' ) limit.pop_back();
     const auto dot = limit.find( '.' );
     const auto whole = limit.substr( 0, dot );
-    if( whole.empty() || whole.size() > 3 || ( whole.size() > 1 && whole[0] == '0' )
+    // Match the four whole and six fractional digits accepted in a full
+    // comparison. The worker enforces the 0 to 2000 mm range independently.
+    if( whole.empty() || whole.size() > ( routeDifference ? 4u : 3u ) || ( whole.size() > 1 && whole[0] == '0' )
         || whole.find_first_not_of( "0123456789" ) != whole.npos )
         return {};
-    if( dot != limit.npos && ( limit.size() == dot + 1 || limit.size() > dot + 4
+    if( dot != limit.npos && ( limit.size() == dot + 1 || limit.size() > dot + ( routeDifference ? 7 : 4 )
         || limit.find_first_not_of( "0123456789", dot + 1 ) != limit.npos ) )
         return {};
     return limit;
@@ -1528,7 +1547,8 @@ inline PAD_LIMIT_REVISION RevisedPadLimit( const std::string& previous, const st
 {
     if( request.size() > 96 || !PlacementObservation( previous ) ) return {};
     auto text = LocalRequestPhrase( previous );
-    if( !text.starts_with( "is " ) && !text.starts_with( "check placement: " ) ) return {};
+    const bool difference = RouteDifferenceQuestion( previous );
+    if( !difference && !text.starts_with( "is " ) && !text.starts_with( "check placement: " ) ) return {};
     auto reply = LocalRequestPhrase( request );
     if( reply.ends_with( " instead" ) ) reply.resize( reply.size() - 8 );
     std::string pad;
@@ -1543,10 +1563,30 @@ inline PAD_LIMIT_REVISION RevisedPadLimit( const std::string& previous, const st
     std::string limit;
     for( std::string_view prefix : { "use ", "try ", "what about ", "check against ", "within " } )
     {
-        limit = LengthLimit( reply, prefix, "mm" );
+        limit = LengthLimit( reply, prefix, "mm", difference );
         if( !limit.empty() ) break;
     }
     if( limit.empty() ) return {};
+
+    if( difference )
+    {
+        if( !pad.empty() )
+            return { {}, "This limit compares both routes. Give one maximum difference in mm." };
+        const auto start = text.find( " within " );
+        if( start == text.npos )
+            text += " within " + limit + " mm";
+        else
+        {
+            const auto number = start + 8;
+            const auto end = text.find_first_not_of( "0123456789.", number );
+            if( end == number || end == text.npos ) return {};
+            // Preserve every other word, including any trailing condition.
+            text.replace( number, end - number, limit );
+        }
+        if( !RouteDifferenceQuestion( text ) )
+            return { {}, "Repeat the two routes and your new difference limit in one message." };
+        return { text, {} };
+    }
 
     // The full reader also handles shared limits. Never change a shared
     // number, even when one of the listed endpoints is unique.

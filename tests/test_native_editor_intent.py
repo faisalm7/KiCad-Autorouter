@@ -5239,6 +5239,12 @@ class ControlledAssistantJob(unittest.TestCase):
         self.assertIn('2.000 mm',read['facts'][1])
         comparison = 'Check placement: Compare routed lengths from U1 to R3 and J2 to R3 within 1 mm'
         self.assertIn('Along tracks · Within limit', ask(comparison)['summary'])
+        original = comparison.removeprefix('Check placement: ')
+        self.assertEqual(ask(original)['summary'], ask(comparison)['summary'])
+        revised = original.lower().replace('within 1 mm','within 0.999999 mm')
+        self.assertIn('Over limit',ask(revised)['summary'])
+        self.assertIsNone(native.inspection_paths('Try 0.999999 mm'))
+        self.assertIsNone(native.inspection_paths(original + ' unless there are vias'))
         with self.assertRaisesRegex(native_action.SelectionRefusal,'no shared net'):
             ask(comparison.replace('J2 to R3','J2 to U1'))
         with self.assertRaisesRegex(native_action.SelectionRefusal,'Could not verify'):
@@ -5314,6 +5320,17 @@ class ControlledAssistantJob(unittest.TestCase):
             live = ask('Could you please check placement: keep U1.1 within 2 mm of R3.1?',shifted)
             self.assertEqual(live['operation'], native.LIVE_DISTANCES)
             self.assertIn('Over limit', live['summary'])
+            named = ask('Could you please ' + comparison + '?')
+            self.assertEqual(named['operation'], native.LIVE_DISTANCES)
+            self.assertIn('Within limit', named['summary'])
+            different = ask(original, longer)
+            self.assertIn('Over limit', different['summary'])
+            self.assertIn('5.000 mm', different['summary'])
+            self.assertIn('Within limit', ask(original)['summary'])
+            with self.assertRaises(ValueError):
+                ask(original + ' and reroute both')
+            with self.assertRaises(ValueError):
+                self.step('inspect', revised, previous={'job':'old'}, snapshot=raw.encode())
             self.assertIn('Within limit',ask(one)['summary'])
             with self.assertRaises(ValueError):
                 ask('Check schematic links')
