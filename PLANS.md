@@ -1,8 +1,10 @@
 # Current product plan
 
-**Current work** · Navigate from the discrepancy to the isolated terminal. Explain both affected connections and the overlap while retaining the requested signal path. Require two native netlists, pin identities, ERC and exact drawing evidence. No automatic repair.
+**Current work** · Answer “What drives it?” at an inspected contact. Use the current netlist and compare with the saved wiring where the open drawing differs. State what the board actually confirms. Keep driver type distinct from an electrical guarantee.
 
-**Following** · Bring checked interpretations of real subcircuits into the native conversation and preserve revised requirements and actual limits. Continue through complete projects, practical deployment and recovery. No paid calls.
+**Following** · Carry inspected requirements into a practical circuit question on a different design, then verify its consequences across editors. Continue through complete projects, practical deployment and recovery. No paid calls.
+
+**Installed** · [Find a wire conflict](evidence/native-wire-overlap-001.json). Six pin locations independently checked. The original left-channel signal path stays visible. Full agreement still fails.
 
 **Installed** · [Schematic wire display and indexing](evidence/native-wire-index-001.json). The amplifier fell from 93 to 14 terminals with changed neighbours. Full agreement failed. C11 and C12 still show conflicting connections. The PCB confirmation now names both paths in targeted tests.
 

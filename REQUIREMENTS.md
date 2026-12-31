@@ -1,5 +1,7 @@
 # Requirements and release gates
 
+**Locate a wiring conflict** · [Installed](evidence/native-wire-overlap-001.json). Require both netlists and an identified isolated pin before naming the reassigned connection. Verify the exact shared span and every contact before offering locations. Keep the source and inspection limits visible.
+
 **Open without changing the netlist** · [Unmet on overlapping wiring](evidence/native-wire-index-001.json). Fixed the negative wire width used for indexing when no display style was supplied. Preserve the original and keep the independent open versus saved warning.
 
 **Approve a feed and return together** · [Installed exercise](evidence/native-loop-approval-001.json). Match the paths, evidence and current drawing before approval. Keep wider sections, unrelated edits and branches. Refuse new same-net contact. Both paths must survive independent artwork readback. The post-apply message still needs the second net.

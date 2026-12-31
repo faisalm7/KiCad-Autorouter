@@ -1,0 +1,39 @@
+{
+  "actions": [
+    "Open",
+    "Zoom to all",
+    "Type Trace from C15.1 to J3.T",
+    "Send",
+    "Show a pin",
+    "C11 pin 1",
+    "Show findings",
+    "Type What drives it?",
+    "Send"
+  ],
+  "case": "Same unmodified MIT headphone amplifier, 1136 \u00d7 720 installed schematic editor. Controlled desktop actions. Local checks only. All original files preserved.",
+  "changes": 0,
+  "current": "Drawn through C15 \u2192 R25 \u00b7 drawing only. PCB unchecked. R11.2 shares a net with C11.1 in the file, but C11.2 here. Inspect 3.81 mm of overlapping wire at C11.1. Keep the original. Open \u00b7 2 errors \u00b7 8 warnings \u00b7 0 exclusions Saved \u00b7 0 errors \u00b7 6 warnings \u00b7 0 exclusions ERC checks disabled \u00b7 4 open, 4 saved",
+  "edition": "a7d6d82b514baa1de9694913889dcc5ebe8c5edd33d3c3bb97fee9eec14c5bde",
+  "friction": "Menu reported an Accessibility error but had opened. The harness import conflict was resolved before sending the second question. The assistant bound the right pin but replied with generic guidance about symbol links.",
+  "locations": [
+    "C15.1",
+    "R25.1",
+    "J3.T",
+    "C11.1",
+    "R11.2",
+    "C11.2"
+  ],
+  "paid_calls": 0,
+  "previous": "native-wire-index-001.json",
+  "receipt": "8bc3cef0bc8ed8b15ab4b497e01594cf420e199163642d10c63f1079efb60055",
+  "result": "Located C11.1 in the canvas without changing selection. Menu kept the three requested path locations and added the three contacts involved in the mismatch. Show findings identifies 3.81 mm of overlap. Both channels checked in saved records. Only the first was selected on screen.",
+  "source": "c167f993b3739f9c2fd0bf29357e1bd6f0117cde",
+  "source_sha256": "a297a2d286d5c1e64ebfbf8735819b34cacc5d8651c3f5fead52454c3274db08",
+  "timing": {
+    "first_reply_s": 6.617,
+    "open_to_close_including_review_s": 52.356,
+    "open_to_located_s": 21.876,
+    "second_reply_s": 4.293
+  },
+  "unresolved": "Opening still changes neighbours at 14 of 149 terminals. Both exported netlists, ERC reports, 101 symbol identities and earlier pin UUIDs independently checked. No automatic fix, PCB refill, or inference of electrical intent."
+}
