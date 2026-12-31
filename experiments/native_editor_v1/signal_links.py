@@ -676,6 +676,15 @@ def _power_overview(index, parts, pins, trees, origin, *, tree=None, baseline=No
     return brief,rows
 
 
+def _grouped_pad(board, fp, pads):
+    """FindSnapshotPad cannot select a grouped package or pad."""
+    targets = {single(pad, 'uuid').casefold() for pad in pads}
+    targets.add(single(fp, 'uuid').casefold())
+    return any(hierarchy.flat._uuid(member).casefold() in targets
+               for container in (board, fp) for group in sx.children(container, 'group')
+               for member in hierarchy._atoms(group, 'members'))
+
+
 def _supply_locations(index, tree, baseline, lead):
     """Locate a displayed input on a single linked package. Never certify its source."""
     from . import pcb_route_worker as route
@@ -694,14 +703,9 @@ def _supply_locations(index, tree, baseline, lead):
         if labels[ref] != expected:
             return []
         fp, = [f for f in sx.children(board, 'footprint') if route._footprint_reference(f) == ref]
-        # FindSnapshotPad cannot select a grouped package or grouped pad.
         # Inspect board membership separately, even when the footprint bodies match.
         pads = {sx.unquote(row[1]):row for row in sx.children(fp, 'pad')}
-        targets = {single(pads[n], 'uuid').casefold() for n in numbers}
-        targets.add(single(fp, 'uuid').casefold())
-        if any(hierarchy.flat._uuid(member).casefold() in targets
-               for container in (board, fp) for group in sx.children(container, 'group')
-               for member in hierarchy._atoms(group, 'members')):
+        if _grouped_pad(board, fp, (pads[n] for n in numbers)):
             return []
         current = _footprint_body(board, fp)
         if seen is not None and current != seen:
@@ -837,6 +841,43 @@ def _first_review(index, tree, baseline, power, attention, functions, *, navigat
     return '\n'.join(headline), notes
 
 
+def _bypass_symbols(root, parts, roles):
+    """The pin map alone cannot distinguish a duplicate placed pin or a variant."""
+    if sx.children(root,'variant') or sx.children(root,'variants'):
+        raise ValueError
+    counts = _identities(root)
+    result = {}
+    for ref, expected in roles.items():
+        stamp = parts[ref][2]
+        symbol, = [s for s in sx.children(root,'symbol') if single(s,'uuid') == stamp]
+        pins = sx.children(symbol,'pin')
+        if (sx.children(symbol,'variant') or sx.children(symbol,'variants')
+                or sorted(sx.unquote(p[1]) for p in pins) != sorted(expected)):
+            raise ValueError
+        for item in (symbol, *pins):
+            key = hierarchy.flat._uuid(single(item,'uuid')).casefold()
+            if counts[key] != 1 or not uuid.UUID(key).int:
+                raise ValueError
+        result[ref] = symbol
+    return result
+
+
+def _described_capacitor(index, parts, root, symbol, ref):
+    """Literal declaration for the read-only distance display, never a verified part model."""
+    library, value, _ = parts[ref]
+    definition, = [s for s in sx.children(sx.one(root,'lib_symbols'),'symbol') if sx.unquote(s[1]) == library]
+    placed = hierarchy.flat._properties(symbol)
+    default = hierarchy.flat._properties(definition)
+    label = placed['Description']
+    if (default['Reference'] != 'C' or placed['Reference'] != ref
+            or not re.fullmatch(r'(?:(?:unpolarized|non-polarized|ceramic) )?capacitor',label,re.I|re.ASCII)
+            or default['Description'] != label or check.digest(label.encode()) != index['assembly'][ref]['description']
+            or default['Value'] != value or placed['Value'] != value
+            or default['Footprint'] != placed['Footprint']
+            or any(sx.children(definition,key) for key in ('extends','variant','variants'))):
+        raise ValueError
+
+
 def _selected_bypass(index, parts, pins, trees, tree, baseline, ref, number, net, target, locations):
     """After the source trace, compare just the proposed pair on the live board and saved sheet."""
     from . import pcb_route_worker as route, wire_review as wire
@@ -857,17 +898,26 @@ def _selected_bypass(index, parts, pins, trees, tree, baseline, ref, number, net
         details = route._supply_pair(tree,pads,codes,target,net,explain=True,pairing=pair)
         if not pair:
             return '', details
-        (ret,other,cap,leg,peer), = pair
-        if (pins[ref][ret][0]!=other or {leg,peer}!={'1','2'}
-                or pins[cap][leg][0]!=net or pins[cap][peer][0]!=other
-                or index['capacitors'][cap]!=[pins[cap][n][0] for n in ('1','2')]):
+        (ret,other,cap,leg,peer,supply_pm,return_pm), = pair
+        if (pins[ref][ret][0]!=other or {leg,peer}!={'1','2'} or set(pins[cap])!={'1','2'}
+                or pins[cap][leg][0]!=net or pins[cap][peer][0]!=other):
             raise ValueError
         roles = {ref: verified(ref), cap: verified(cap)}
         if any(roles[cap][n] not in (('~','passive'),('','passive')) for n in ('1','2')):
             raise ValueError
+        root, = trees.values()
+        symbols = _bypass_symbols(root, parts, roles)
+        described = cap not in index['capacitors']
+        if described:
+            # Some catalogue symbols have value-based names. Do not add them
+            # to the shared capacitor index or grant calculation authority.
+            _described_capacitor(index, parts, root, symbols[cap], cap)
+        elif index['capacitors'][cap] != [pins[cap][n][0] for n in ('1','2')]:
+            raise ValueError
         # Other parts can share the return plane, including unnumbered thermal bores.
         # Compare these endpoints only. Never announce whole-net parity or continuity.
         previous = None
+        grouped = False
         for board in (tree,baseline):
             if sx.children(board,'variants'):
                 raise ValueError
@@ -875,9 +925,13 @@ def _selected_bypass(index, parts, pins, trees, tree, baseline, ref, number, net
             keys = {}
             for key, ends in ((ref,(number,ret)), (cap,(leg,peer))):
                 fp, = [f for f in sx.children(board,'footprint') if route._footprint_reference(f)==key]
-                if sx.one(fp,'net_tie_pad_groups') or index['assembly'][key]['flags']:
+                if sx.one(fp,'net_tie_pad_groups') or sx.children(fp,'variants') or index['assembly'][key]['flags']:
                     raise ValueError
                 labels = read(key,roles[key],capacitor=(key==cap))
+                if described and key == cap and _assembly_fields(fp)['description'] != index['assembly'][cap]['description']:
+                    raise ValueError
+                if key == cap:
+                    grouped |= _grouped_pad(board, fp, (p for p in sx.children(fp,'pad') if sx.unquote(p[1]) == leg))
                 if [labels[n] for n in ends]!=[net,other]:
                     raise ValueError
                 keys[key] = (single(fp,'uuid'),{sx.unquote(p[1]):single(p,'uuid') for p in sx.children(fp,'pad')})
@@ -885,6 +939,8 @@ def _selected_bypass(index, parts, pins, trees, tree, baseline, ref, number, net
                 raise ValueError
             previous = keys,holes[other]
         scope = f'{ref}.{number}, {ref}.{ret} and {cap} · four pad assignments match the saved sheet.'
+        if described:
+            scope += ' Part type from matching project descriptions. Verify the fitted device and its intended use.'
         if holes[other]:
             scope += f' {holes[other]} unnumbered hole{"s" if holes[other]!=1 else ""} on {other} outside this comparison.'
             owners = {route._footprint_reference(f) for f in sx.children(tree,'footprint')
@@ -892,9 +948,12 @@ def _selected_bypass(index, parts, pins, trees, tree, baseline, ref, number, net
                       and route._net_assignment(pad,codes)[0]==other}
             if len(owners)==1:
                 scope += _hole_location(tree,baseline,next(iter(owners)),other,holes[other])
-        if locations is not None and re.fullmatch(r'C[0-9]{1,6}',cap):
+        if grouped:
+            scope += ' This pad is grouped. Inspect its location manually.'
+        elif locations is not None and re.fullmatch(r'C[0-9]{1,6}',cap):
             locations.append(dict(reference=cap,number=leg,uuid=keys[cap][1][leg]))
-        return (f'Current PCB · {cap} has matching supply and return labels. See Details for return geometry.',
+        return (f'Current PCB · {cap} pad centres to {ref}.{number} and {ref}.{ret}\n'
+                f'Supply {route._span_mm(supply_pm)} · return {route._span_mm(return_pm)}. Distances only.',
                 [scope, 'Current PCB geometry only. Other parts and connections unchecked.', *details])
     except (ValueError, LookupError, TypeError, AttributeError, ArithmeticError, RecursionError):
         return ('', ['Bypass pairing unverified. Check the supply, return, values and pad links in both editors.'])

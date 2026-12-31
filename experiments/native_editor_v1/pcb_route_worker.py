@@ -6112,10 +6112,13 @@ def _supply_pair(tree, pads, codes, selected_id, net, *, explain=False, assignme
             for kind in ('arc','via') for item in sexpr.children(tree,kind))):
         leg, = [p for _,p,_ in pads if p is not supply]
         feed = _supply_stroke(edges,net,[(supply,a),(leg,c)],len(segments)) or feed
+    return_spacing = measure.length_pm(b,d)
+    scope = ('One front capacitor candidate' if len(caps) == 1 else
+             f'Nearest supply pad among {len(caps)} front capacitor candidates')
     rows = [f'PCB only · {src} {pin_name(supply)} to {start} ({value}) · {_span_mm(spacing)} between centres, {feed}.',
-            f'{ret} {label} to {end} on {other} · {_span_mm(measure.length_pm(b,d))} between centres.',
+            f'{ret} {label} to {end} on {other} · {_span_mm(return_spacing)} between centres.',
             _fill_chord(tree,codes,other,b,d),
-            'One front capacitor candidate across these nets. Check population and the return connection. '
+            f'{scope} across these nets. Check population and the return connection. '
             'Gaps in this line do not establish an open circuit.']
     rows.extend(_return_approaches(tree,codes,other,[(ret,b),(end,d)],check_id))
     if role in paired:
@@ -6142,7 +6145,7 @@ def _supply_pair(tree, pads, codes, selected_id, net, *, explain=False, assignme
     if types == {'power_out'}:
         rows.append(f'{ret} is marked power output. Check the device pin table.')
     if pairing is not None:
-        pairing.append((ret.split('.')[1], other, *start.split('.'), end.split('.')[1]))
+        pairing.append((ret.split('.')[1], other, *start.split('.'), end.split('.')[1], spacing, return_spacing))
     return rows + notice
 
 

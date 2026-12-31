@@ -1444,14 +1444,14 @@ class SignalLinks(unittest.TestCase):
                     links._circuit_members(self.index, modified, modified, stage)
         self.assertEqual(links.regulator_review(self.index,board,board,'C',uid(999)),[])
 
-    def test_selected_supply_follows_into_geometry_only_for_matching_captured_lands(self):
+    def supply_geometry(self, *, custom=False):
         root = uid(100)
         sheet = Path('Demo.kicad_sch')
         board = '(kicad_pcb(version 20260206)(layers(0 "F.Cu" signal)(2 "B.Cu" signal)(25 "Edge.Cuts" user))'
         libs = symbols = comps = ''
         nodes = {'Rail':'', 'Return':''}
         for i,(ref,kind,value,names) in enumerate([('U1','Demo:IC','IC',('AVDD','AVSS')),
-                                                  ('C2','Device:C','100nF',('~','~'))],1):
+                                                  ('C2','Shop:Part_0402' if custom else 'Device:C','100nF',('~','~'))],1):
             lib,key = kind.split(':')
             role = 'power_in' if i==1 else 'passive'
             stamp = uid(i)
@@ -1464,11 +1464,18 @@ class SignalLinks(unittest.TestCase):
                 lands += (f'(pad "{j}" smd rect(at {j} 0)(layers "F.Cu")(size 0.6 0.6)(uuid "{uid(i*10+j)}")'
                           f'(net "{net}"){function}(pintype "{role}"))')
             props = f'(property "Reference" "{ref}")(property "Value" "{value}")'
-            libs += f'(symbol "{kind}"(symbol "{key}_1_1"{pins}))'
+            description = ''
+            fields = ''
+            if custom and i == 2:
+                description = '(description "Unpolarized capacitor")'
+                props += '(property "Description" "Unpolarized capacitor")'
+                fields = ('(property "Reference" "C")(property "Value" "100nF")(property "Footprint" "P:S")'
+                          '(property "Description" "Unpolarized capacitor")')
+            libs += f'(symbol "{kind}"{fields}(symbol "{key}_1_1"{pins}))'
             symbols += (f'(symbol(lib_id "{kind}")(uuid "{stamp}")(unit 1){placed}(in_bom yes)(on_board yes)(dnp no)'
                         f'{props}(property "Footprint" "P:S")(instances(project "Demo"'
                         f'(path "/{root}"(reference "{ref}")(unit 1)))))')
-            comps += (f'(comp(ref "{ref}")(value "{value}")(libsource(lib "{lib}")(part "{key}"))(footprint "P:S")'
+            comps += (f'(comp(ref "{ref}")(value "{value}"){description}(libsource(lib "{lib}")(part "{key}"))(footprint "P:S")'
                       f'(sheetpath(names "/")(tstamps "/"))(tstamps "{stamp}"))')
             board += (f'(footprint "P:S"(uuid "{uid(50+i)}")(path "/{stamp}")(layer "F.Cu")(at 0 {i})(attr smd)'
                       f'(sheetfile "{sheet}")(sheetname "/"){props}{lands})')
@@ -1477,6 +1484,62 @@ class SignalLinks(unittest.TestCase):
         nets = ''.join(f'(net(name "{k}"){v})' for k,v in nodes.items())
         export = (f'(export(version "E")(design(source "{sheet}")(tool "Eeschema 10.0.8")(sheet(name "/")(tstamps "/")))'
                   f'(variants)(components{comps})(nets{nets}))').encode()
+        return board, sheet, source, export
+
+    def test_value_named_part_needs_agreeing_capacitor_description_for_geometry_only(self):
+        board, sheet, source, export = self.supply_geometry(custom=True)
+        def ask(saved=board, live=board, text=source, netlist=export, *, accepted=False):
+            targets = []
+            summary, rows = links.snapshot_supply({sheet.name:text},sheet,netlist,sx.parse(saved),sx.parse(live),
+                                                   'Rail',uid(11),'selected','supplies',locations=targets)
+            if accepted:
+                self.assertEqual(targets,[dict(reference='C2',number='1',uuid=uid(21))])
+                self.assertIn('1.000 mm between centres',str(rows))
+                self.assertIn('Part type from matching project descriptions',str(rows))
+                self.assertIn('Actual drive unverified',summary)
+            else:
+                self.assertFalse(targets)
+                self.assertNotIn('between centres',str(rows))
+                self.assertNotIn('four pad assignments',str(rows))
+        ask(accepted=True)
+        for src, dst in [(b'Unpolarized capacitor',b'Not a capacitor'),
+                         (b'"Reference" "C"',b'"Reference" "R"'),
+                         (b'"Value" "100nF"',b'"Value" "10nF"'),
+                         (b'"Description"',b'"description"'), (b'pin passive',b'pin input')]:
+            self.assertIn(src,source)
+            ask(text=source.replace(src,dst,1))
+        ask(text=source.replace(b'"C2")(property "Value" "100nF")(property "Description" "Unpolarized capacitor"',
+                                b'"C2")(property "Value" "100nF")(property "Description" "Unknown"'))
+        ask(netlist=export.replace(b'Unpolarized capacitor',b'Unknown'))
+        pin = f'(pin "1"(uuid "{uid(121)}"))'.encode()
+        self.assertIn(pin,source)
+        for label, alternate in {
+                'repeated row':source.replace(pin,pin+pin),
+                'duplicate ID':source.replace(uid(122).encode(),uid(121).encode()),
+                'symbol collision':source.replace(uid(122).encode(),uid(1).encode()),
+                'IC collision':source.replace(uid(112).encode(),uid(111).encode()),
+                'nil':source.replace(uid(122).encode(),b'00000000-0000-0000-0000-000000000000')}.items():
+            with self.subTest(ambiguous=label):
+                self.assertNotEqual(alternate,source)
+                ask(text=alternate)
+        variant = '(variants (variant "alt" (dnp yes)))'
+        for ref in ('C2','U1'):
+            mark = f'(property "Reference" "{ref}")'
+            altered = board.replace(mark,mark+variant)
+            with self.subTest(component=ref, source='sheet'):
+                ask(text=source.replace(mark.encode(),(mark+variant).encode()))
+            with self.subTest(component=ref, source='board'):
+                ask(saved=altered,live=altered)
+        bad = board.replace('Unpolarized capacitor','Unknown')
+        ask(saved=bad)
+        ask(live=bad)
+        ask(live=board.replace('100nF','10nF'))
+        ask(text=source.replace(b'Unpolarized capacitor',b'Not a capacitor'),
+            netlist=export.replace(b'Unpolarized capacitor',b'Not a capacitor'),
+            live=bad.replace('Unknown','Not a capacitor'),saved=bad.replace('Unknown','Not a capacitor'))
+
+    def test_selected_supply_follows_into_geometry_only_for_matching_captured_lands(self):
+        board, sheet, source, export = self.supply_geometry()
         targets=[]
         def ask(live=board, saved=board, named=False):
             targets.clear()
@@ -1487,11 +1550,19 @@ class SignalLinks(unittest.TestCase):
         expected=dict(reference='C2',number='1',uuid=uid(21))
         self.assertEqual(targets,[expected])
         self.assertIn('Current PCB · C2',summary)
+        self.assertIn('Supply 1.000 mm · return 1.000 mm. Distances only.',summary)
         self.assertIn('four pad assignments match',str(facts))
         self.assertIn('1.000 mm between centres',str(facts))
         self.assertIn('2.000 mm between centres',str(ask(board.replace('(at 0 2)','(at 0 3)'))[1]))
         self.assertNotIn('four pad assignments',str(ask(named=True)))
         self.assertFalse(targets)
+        for member in (uid(21),uid(52)):
+            grouped = board[:-1]+f'(group "A"(uuid "{uid(98)}")(members "{member}")))'
+            for options in ({'live':grouped},{'saved':grouped}):
+                result = ask(**options)
+                self.assertFalse(targets)
+                self.assertIn('This pad is grouped',str(result))
+                self.assertIn('four pad assignments match',str(result))
         for before,after in [('100nF','10nF'),(uid(22),uid(87)),('AVSS','VSS'),('AVDD','VDD'),
                              ('"Return"','"Wrong"'),(uid(52),uid(60)),('attr smd','attr smd dnp')]:
             bad=board.replace(before,after)
