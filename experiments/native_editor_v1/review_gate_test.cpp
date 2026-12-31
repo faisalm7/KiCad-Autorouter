@@ -250,6 +250,10 @@ int main()
         assert( !change.Matches( sheet ) );
     }
     const std::string cable = "Check J2 against 1=/CanH, 2=/CanL, 3=GND";
+    std::string connector;
+    assert( RequestedContactPins( cable, connector ) == ( std::set<std::string>{ "1", "2", "3" } ) && connector == "J2" );
+    for( const auto& bad : { cable + ", 2=GND", cable + " and route", "Do not " + cable, cable + ", 4=/" } )
+        assert( RequestedContactPins( bad, connector ).empty() );
     const std::string endpoints = "Verify J7 against 1 to U3.2, 3 to R4.1";
     assert( IsSheetCheck( endpoints ) && SheetNetworkQuery( endpoints ) == "connector " + endpoints );
     assert( TrackQuestion( endpoints ).empty() );
@@ -955,6 +959,7 @@ int main()
     assert( !ProjectSnapshotQuestion( "Show via keepouts" ) );
     assert( IsPcbSelectionInspection( PCB_SNAPSHOT_REVIEW ) && !IsPcbRouteRequest( PCB_SNAPSHOT_REVIEW ) );
     assert( IsPcbSelectionInspection( PCB_LIVE_DISTANCES ) && !IsPcbRouteRequest( PCB_LIVE_DISTANCES ) );
+    assert( IsPcbSelectionInspection( PCB_LIVE_CONTACTS ) && !IsPcbRouteRequest( PCB_LIVE_CONTACTS ) );
     assert( IsSheetCheck( "Check startup on U5" ) && SheetPinQuery( "Check startup on U5" ) == "U5.startup" );
     assert( SnapshotQuestion( "Check startup on U5" ) == "Read saved U5.startup" );
     assert( SnapshotQuestion( "Explain the reset circuit on this part?" ) == "Read saved selected.startup" );

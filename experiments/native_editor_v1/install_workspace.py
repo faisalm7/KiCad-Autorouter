@@ -533,6 +533,13 @@ def restore_finished(app, *, expected_manifest, expected_edition, retained):
         return _restore(app, retained, note)
 
 
+def update_peak_bytes(module_bytes, *, artwork):
+    """Allow for both generations, staging, recovery, signing and the entry point."""
+    if type(module_bytes) is not int or module_bytes < 0 or type(artwork) is not bool:
+        raise ValueError('Invalid editor update sizes.')
+    return 4*module_bytes + (16*1024**2 if artwork else 0) + 112*1024**2
+
+
 def update_finished(app, *, expected_manifest, expected_edition, replacements, retained, launcher_source_sha256=None,
                     artwork_cli=None):
     """Update a closed, signed edition and any requested native modules, retaining the original entry."""
@@ -570,8 +577,7 @@ def update_finished(app, *, expected_manifest, expected_edition, replacements, r
             module_pins[path.name] = prior
             module_bytes += max(source.stat().st_size, (app/path).stat().st_size)
         before = {key:_members(app/rel) for key,rel in ENTRY.items()}
-        artwork_bytes = (16*1024**2 if artwork_cli is not None else 0)
-        space = host.require_headroom(retained.parent, 4*module_bytes + artwork_bytes + 112*1024**2,
+        space = host.require_headroom(retained.parent, update_peak_bytes(module_bytes, artwork=artwork_cli is not None),
                                       'Retain the Copperpath modules, entry and signature')
         retained.mkdir(mode=0o700)
         for name in ('prior', 'staging', 'withdrawn'):

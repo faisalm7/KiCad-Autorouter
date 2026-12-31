@@ -22,6 +22,7 @@ from .stage_kicad_source import ASSETS, HEADERS, PATCHES, ROOT, UPSTREAM, UPSTRE
 
 
 PEAK = 300 * 1024**2
+COMPACT_IMAGE_LIMIT = 64 * 1024**2
 CLANG = '/Applications/Xcode.app/Contents/Developer/Toolchains/XcodeDefault.xctoolchain/usr/bin/clang++'
 AR = str(Path(CLANG).with_name('ar'))
 PCB_READER = 'pcb_io_kicad_sexpr_parser.cpp.o'
@@ -43,6 +44,39 @@ def write(path, value):
     with path.open('x', encoding='utf-8') as output:
         json.dump(value, output, indent=2, sort_keys=True)
         output.write('\n')
+
+
+def compact_pair_headroom(folder, app, *, completed=None):
+    """Forecast both frames, one linked test, the retained update and one editor review.
+
+    Call before the first build and again with each completed image, including
+    both before installation. Charge full directory caps for unfinished work.
+    No credit for file cloning, compressibility, deletion or future free space.
+    The ordinary per-step checks, including the installer's own peak, still apply.
+    """
+    from . import install_workspace as workspace
+    modules = workspace.host.MODULES
+    completed = {} if completed is None else completed
+    if set(modules) != {'pcbnew', 'eeschema'} or not completed.keys() <= modules.keys():
+        raise ValueError('Expected the two native editors only.')
+    sizes = {}
+    volume = provenance.canonical(folder).stat().st_dev
+    for role, relative in modules.items():
+        images = [app/relative]
+        if role in completed:
+            images.append(completed[role])
+        measured = []
+        for image in images:
+            info = workspace.host.regular(provenance.canonical(image)).stat()
+            if info.st_dev != volume or not 0 < info.st_size <= COMPACT_IMAGE_LIMIT:
+                raise resources.ReviewHeld('The compact plan needs same-volume editor images of at most 64 MiB each.')
+            measured.append(info.st_size)
+        sizes[role] = max(measured) if role in completed else COMPACT_IMAGE_LIMIT
+    parts = dict(remaining_editor_builds=PEAK*(len(modules)-len(completed)), linked_tests=PEAK,
+                 retained_install=workspace.update_peak_bytes(sum(sizes.values()), artwork=True),
+                 editor_review=resources.GIB, receipts=64*1024**2)
+    return dict(resources.headroom(folder, sum(parts.values()), 'Compact editor pair and native checks'),
+                forecast_bytes=parts, image_budget_bytes=sizes)
 
 
 def run_build_step(out, directory, tag, command, env, timeout):

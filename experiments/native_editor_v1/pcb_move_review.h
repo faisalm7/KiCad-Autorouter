@@ -880,29 +880,19 @@ inline std::vector<SUPPLY_PAD> SupplyPads( const nlohmann::json& result )
     const auto& question = decision.at( "parameters" ).at( "question" );
     if( !rows.is_array() || rows.empty() || rows.size() > 8
         || result.at( "phase" ) != "inspect" || result.at( "provider" ) != "local"
-        || decision.at( "operation" ) != "pcb.snapshot.inspect" || decision.at( "status" ) != "answered"
+        || ( decision.at( "operation" ) != "pcb.snapshot.inspect"
+             && !( contacts && decision.at( "operation" ) == "pcb.contacts.compare" ) )
+        || decision.at( "status" ) != "answered"
         || !decision.at( "command" ).is_null() || decision.at( "requires_editor_approval" ) != false
         || ( !contacts && question != PCB_FIRST_REVIEW && question != PCB_POWER_REVIEW ) )
         throw std::runtime_error( "unexpected pad list" );
-    std::string requested, list;
+    std::string requested;
     std::set<std::string> allowed;
     if( contacts )
     {
-        if( result.contains( "power_pads" ) || !ContactQuestion( question.get<std::string>(), &requested, &list ) )
+        allowed = RequestedContactPins( question.get<std::string>(), requested );
+        if( result.contains( "power_pads" ) || allowed.empty() )
             throw std::runtime_error( "unexpected contact list" );
-        if( list.ends_with( "?" ) ) list.pop_back();
-        const std::regex item( " *(?:pin )?([1-9][0-9]{0,3}) *[=:] *[a-z0-9_+./-]{1,64} *", std::regex::icase );
-        size_t start = 0;
-        for( ;; )
-        {
-            auto end = list.find( ',', start );
-            const auto part = list.substr( start, end-start );
-            std::smatch match;
-            if( !std::regex_match( part, match, item ) || !allowed.insert( match[1].str() ).second )
-                throw std::runtime_error( "ambiguous requested pad" );
-            if( end == std::string::npos ) break;
-            start = end+1;
-        }
     }
     std::set<std::string> numbers, ids;
     std::vector<SUPPLY_PAD> pads;
@@ -1522,8 +1512,9 @@ public:
     using SCHEMATIC_PCB_GUIDANCE = std::function<wxString( bool requested )>;
     using FIND_GAP_START = std::function<std::optional<size_t>( const REPORTED_PAD_PAIR&, std::optional<size_t> )>;
     using PAD_PROPERTIES = std::function<bool( const std::string& padId, const std::string& footprintId, bool open )>;
-    using FIND_PAD = std::function<wxString( const wxString&, const wxString&, const std::string& )>;
-    using FOCUS_PAD = std::function<wxString( const wxString&, const wxString&, const std::string&, std::string& )>;
+    using FIND_PAD = std::function<wxString( const wxString&, const wxString&, const std::string&, const std::string& )>;
+    using FOCUS_PAD = std::function<wxString( const wxString&, const wxString&, const std::string&,
+                                             std::string&, const std::string& )>;
     using SHOW_PAD_VALUE = std::function<bool( const PCB_VALUE_CHANGE&, bool reveal, const std::function<bool()>& current )>;
     using PAD_VALUE = std::function<APPLY_RESULT( const PCB_VALUE_CHANGE&, const CHECKED_PCB*, bool, const std::function<bool()>& )>;
 
@@ -2028,6 +2019,8 @@ public:
                     notice = wxS( "Send to locate the pad and compare with the saved schematic. This won’t change the PCB." );
                 if( limits.empty() && !BoardPowerQuestion( draft.ToStdString( wxConvUTF8 ) ).empty() )
                     notice = wxS( "Review the power limits below. Send to check the open PCB against its saved schematic." );
+                if( !IsSchematic() && !m_netReader && !m_projectFootprints && ContactQuestion( draft.ToStdString( wxConvUTF8 ) ) )
+                    notice = wxS( "Send to compare your list with this PCB’s pad labels. No edits." );
                 if( !limits.empty() )
                 {
                     const auto inputs = CheckedIndicatorInputs( limits );
@@ -2675,6 +2668,7 @@ public:
     void DocumentEdited()
     {
         ClearPowerQuestion();
+        RetireContactReading();
         RetireZoneReading();
         if( m_localReadMessage.starts_with( DC_EXTRA_PREFIX ) ) m_localReadTurn = 0;
         RetireResistorReading();
@@ -2847,6 +2841,7 @@ public:
     void DocumentChanging()
     {
         ClearPowerQuestion();
+        RetireContactReading();
         RetireResistorReading();
         m_checkedIndicatorTurn = 0;
         m_refusalTurn = 0;
@@ -2871,6 +2866,7 @@ public:
     void RulesChanged()
     {
         ClearPowerQuestion();
+        RetireContactReading();
         m_openingCopy.reset();
         RetireResistorReading();
         m_checkedIndicatorTurn = 0;
@@ -3292,7 +3288,7 @@ private:
                     const auto pad = *m_trialPad;
                     ClearBoardAdvice();
                     std::string selected;
-                    auto error = m_findPad( wxString::FromUTF8( pad.reference ), wxS( "1" ), pad.uuid, selected );
+                    auto error = m_findPad( wxString::FromUTF8( pad.reference ), wxS( "1" ), pad.uuid, selected, {} );
                     if( !error.empty() ) ShowEntryNotice( error );
                     else if( selected != pad.uuid ) ShowEntryNotice( wxS( "Check the part and compare again." ) );
                     else ShowEntryNotice( pad.Label() + wxS( " selected. The comparison did not change the design." ) );
@@ -4972,7 +4968,7 @@ private:
                 else if( m_planVisible )
                     ShowEntryNotice( wxS( "Finish or cancel this review before comparing another pad." ) );
                 else if( const auto error = m_findPad( wxString::FromUTF8( pad->substr( 0, dot ) ),
-                                                       wxString::FromUTF8( pad->substr( dot + 1 ) ), {}, id ); !error.empty() )
+                                                       wxString::FromUTF8( pad->substr( dot + 1 ) ), {}, id, {} ); !error.empty() )
                     ShowEntryNotice( error );
                 else if( !m_hasRouteSelection || !CanonicalPcbId( id ) )
                     ShowEntryNotice( wxS( "Choose a numbered pad on a named net, then select Compare pin." ) );
@@ -5000,7 +4996,7 @@ private:
                 else if( m_planVisible )
                     ShowEntryNotice( wxS( "Finish or cancel the current review first." ) );
                 else if( const auto error = m_findPad( wxString::FromUTF8( address->substr( 0, dot ) ),
-                                                       wxString::FromUTF8( address->substr( dot + 1 ) ), {}, selectedId ); !error.empty() )
+                                                       wxString::FromUTF8( address->substr( dot + 1 ) ), {}, selectedId, {} ); !error.empty() )
                     ShowEntryNotice( error );
                 else if( !question.empty() )
                 {
@@ -5164,7 +5160,15 @@ private:
         }
         if( !IsSchematic() && ContactQuestion( request ) && !m_netReader )
         {
-            ShowEntryNotice( wxS( "Open Inspect copper snapshot and send this list again. No pad selection needed." ) );
+            std::string component;
+            if( m_projectFootprints )
+                ShowEntryNotice( wxS( "Open the PCB editor or Inspect copper snapshot to compare pad labels." ) );
+            else if( m_planVisible )
+                ShowEntryNotice( wxS( "Finish or cancel the current preview before checking pads." ) );
+            else if( RequestedContactPins( request, component ).empty() )
+                ShowEntryNotice( wxS( "List each numbered pad once with its exact net label. Try “Check J1 against 1=+5V, 2=GND” with your own labels." ) );
+            else
+                StartAssistant( true, nullptr, text );
             return;
         }
         if( !IsSchematic() && m_projectFootprints && !TrackQuestion( request ).empty() )
@@ -5757,6 +5761,8 @@ private:
                                                          : m_displayRequest.StartsWith( wxS( "Check trace fit at " ) )
                                                          ? wxS( "Checking both the original and trial widths in KiCad. Your tracks stay unchanged." )
                                                          : IsSchematic() ? wxS( "Reading the selected resistor's connections with KiCad." )
+                                                         : m_command == PCB_LIVE_CONTACTS
+                                                         ? wxS( "Comparing your pin list with the open PCB." )
                                                          : m_command == PCB_LIVE_DISTANCES
                                                          ? wxS( "Measuring pad centres on the open PCB." )
                                                          : m_command == PCB_SNAPSHOT_REVIEW
@@ -6982,6 +6988,16 @@ private:
         }
     }
 
+    void RetireContactReading()
+    {
+        if( !m_contactTurn ) return;
+        const auto id = m_contactTurn;
+        m_contactTurn = 0;
+        if( m_supplyReading && m_supplyReading->turn == id ) m_supplyReading.reset();
+        m_thread->SetActions( id, m_inspectionDraft.Matches( id ) ? CONVERSATION_VIEW::REVISE : 0,
+                              wxS( "Earlier pad labels · recheck the PCB" ) );
+    }
+
     void RetireZoneReading()
     {
         if( !m_layoutOnly || !m_supplyReading ) return;
@@ -7025,8 +7041,9 @@ private:
     {
         constexpr auto action = CONVERSATION_VIEW::SELECT_POWER_PAD;
         if( !m_supplyReading || id != m_supplyReading->turn || !m_thread->HasAction( id, action )
-            || !m_findPad || !m_netReader || IsSchematic() || m_planVisible || !m_phase.empty() ) return;
-        if( m_layoutOnly && !m_request->IsEmpty() )
+            || !m_findPad || IsSchematic() || m_planVisible || !m_phase.empty() ) return;
+        const bool live = !m_netReader;
+        if( ( m_layoutOnly || live ) && !m_request->IsEmpty() )
         {
             ShowEntryNotice( wxS( "Send or clear this draft before changing the selection." ) );
             return;
@@ -7039,12 +7056,19 @@ private:
             const bool zone = receipt.contains( "zone_review" );
             if( zone != m_layoutOnly || ( zone && !m_thread->IsLatest( id ) ) )
                 throw std::runtime_error( "wrong pad review" );
+            if( live && ( !m_routeApply || m_projectFootprints || zone || bypass || !m_thread->IsLatest( id )
+                          || !receipt.contains( "contact_pads" )
+                          || receipt.at( "decision" ).at( "operation" ) != "pcb.contacts.compare" ) )
+                throw std::runtime_error( "wrong contact comparison" );
+            const auto question = live ? receipt.at( "decision" ).at( "parameters" ).at( "question" ).get<std::string>()
+                                       : std::string{};
             const bool inspectNet = bypass || zone;
-            const auto current = m_capture( inspectNet ? PCB_NET_INSPECTION : PCB_SNAPSHOT_REVIEW );
+            const auto current = m_capture( inspectNet ? PCB_NET_INSPECTION : live ? PCB_LIVE_CONTACTS : PCB_SNAPSHOT_REVIEW );
             if( !current || !current->refusal.empty()
                 || ( bypass && ( !current->selectedPad || id != m_localReadTurn || !m_thread->IsLatest( id ) ) )
                 || ( zone && !current->selectedPad )
-                || AssistantIdentity( current->revision, inspectNet ? "pcb.net.inspect" : "pcb.snapshot.inspect",
+                || AssistantIdentity( current->revision, inspectNet ? "pcb.net.inspect"
+                                      : live ? "pcb.contacts.compare" : "pcb.snapshot.inspect",
                                       inspectNet ? current->reference : "" ) != reading.identity
                 || ( !zone && SupplyPads( receipt ) != reading.pads )
                 || id != m_turn || !m_thread->HasAction( id, action ) )
@@ -7052,7 +7076,7 @@ private:
             const auto& pad = reading.pads.at( reading.next );
             std::string selected;
             if( zone ) m_zoneDestination = wxString::FromUTF8( pad.uuid );
-            auto error = m_findPad( wxString::FromUTF8( pad.reference ), wxString::FromUTF8( pad.number ), pad.uuid, selected );
+            auto error = m_findPad( wxString::FromUTF8( pad.reference ), wxString::FromUTF8( pad.number ), pad.uuid, selected, question );
             m_zoneDestination.clear();
             if( !m_supplyReading || id != m_turn || !m_thread->HasAction( id, action ) ) return;
             if( !error.empty() )
@@ -7061,6 +7085,14 @@ private:
                 return;
             }
             if( selected != pad.uuid ) throw std::runtime_error( "different supply pad" );
+            if( live )
+            {
+                const auto after = m_capture( PCB_LIVE_CONTACTS );
+                if( !after || !after->refusal.empty()
+                    || AssistantIdentity( after->revision, "pcb.contacts.compare", "" ) != reading.identity
+                    || !m_supplyReading || id != m_turn || !m_thread->HasAction( id, action ) )
+                    throw std::runtime_error( "PCB changed during contact selection" );
+            }
             m_notice->Hide();
             if( bypass )
             {
@@ -7090,9 +7122,10 @@ private:
                 return;
             }
             m_supplyReading->next = next;
-            m_thread->Reply( id, wxS( "Selected " ) + pad.Label() + wxS( " · PCB snapshot" ),
+            m_thread->Reply( id, wxS( "Selected " ) + pad.Label() + ( live ? wxS( " · open PCB" ) : wxS( " · PCB snapshot" ) ),
                              wxString::FromUTF8( receipt.at( "decision" ).at( "summary" ).get<std::string>() ),
-                             IntentDetails( receipt.at( "decision" ) ), action );
+                             IntentDetails( receipt.at( "decision" ) ), action |
+                             ( live && m_inspectionDraft.Matches( id ) ? CONVERSATION_VIEW::REVISE : 0 ) );
             m_thread->SetFindingTarget( id, reading.pads[next].Label(), action, reading.pads.size() > 1 );
             UpdateComposer();
         }
@@ -7100,9 +7133,14 @@ private:
         {
             m_zoneDestination.clear();
             if( id != m_turn ) return;
-            m_supplyReading.reset();
-            m_thread->RemoveAction( id, action );
-            ShowEntryNotice( wxS( "The pad or review changed. Select the original pad and ask again. Reopen the snapshot if saved files changed." ) );
+            if( live ) RetireContactReading();
+            else
+            {
+                m_supplyReading.reset();
+                m_thread->RemoveAction( id, action );
+            }
+            ShowEntryNotice( live ? wxS( "The PCB or pin list changed. Send your list again to check the open board." )
+                                  : wxS( "The pad or review changed. Select the original pad and ask again. Reopen the snapshot if saved files changed." ) );
         }
     }
 
@@ -7784,15 +7822,19 @@ private:
                      { "identity", AssistantIdentity( revision, "schematic.electrical.inspect", "" ) },
                      { "message", m_sheetQuestion }, { "previous", nullptr }, { "preparation", nullptr } };
         }
-        if( m_command == PCB_LIVE_DISTANCES )
+        if( m_command == PCB_LIVE_DISTANCES || m_command == PCB_LIVE_CONTACTS )
         {
             const auto text = m_displayRequest.ToStdString( wxConvUTF8 );
-            if( IsSchematic() || m_projectFootprints || m_phase != "inspect" || !PlacementObservation( text )
+            const bool contacts = m_command == PCB_LIVE_CONTACTS;
+            std::string reference;
+            if( IsSchematic() || m_projectFootprints || m_phase != "inspect"
+                || ( contacts ? m_netReader || RequestedContactPins( text, reference ).empty() : !PlacementObservation( text ) )
                 || !captured.reference.empty() || !revision.selection.empty()
                 || wxGetEnv( wxS( "COPPERPATH_NATIVE_COPPER_SNAPSHOT" ), nullptr ) )
-                throw CAPTURE_REFUSAL( "Open the current PCB and name both pads again." );
+                throw CAPTURE_REFUSAL( contacts ? "Check the pin list again on the open PCB."
+                                                : "Open the current PCB and name both pads again." );
             return { { "schema", "copperpath.native-assistant-job/1" }, { "phase", m_phase },
-                     { "identity", AssistantIdentity( revision, "pcb.placement.measure", "" ) },
+                     { "identity", AssistantIdentity( revision, contacts ? "pcb.contacts.compare" : "pcb.placement.measure", "" ) },
                      { "message", text }, { "previous", nullptr }, { "preparation", nullptr } };
         }
         if( m_command == PCB_SNAPSHOT_REVIEW )
@@ -8114,9 +8156,11 @@ private:
                                && wxGetEnv( wxS( "COPPERPATH_NATIVE_COPPER_SNAPSHOT" ), nullptr );
         const bool liveDistances = localRead && !IsSchematic() && !projectQuestion
                                    && PlacementObservation( follow.empty() ? prompt : follow );
+        const bool liveContacts = localRead && !IsSchematic() && !m_netReader && !m_projectFootprints
+                                  && ContactQuestion( prompt );
         const bool projectPad = localRead && comparePad && m_projectSymbols && CanonicalPcbId( displayedPad );
         if( !m_enabled || m_pid || !IsEnabled() || ( localRead && ( ( m_projectFootprints && !projectPad )
-            || ( !m_hasRouteSelection && !m_hasResistor && !sheetCheck && !projectQuestion && !liveDistances )
+            || ( !m_hasRouteSelection && !m_hasResistor && !sheetCheck && !projectQuestion && !liveDistances && !liveContacts )
             || m_planVisible ) ) ) return;
         wxString text = submitted;
         if( text.empty() )
@@ -8196,6 +8240,7 @@ private:
         }
         m_command = sheetCheck ? SHEET_CHECK : projectPad ? PCB_PROJECT_PAD_COMPARISON : m_projectFootprints ? PCB_FABRICATION
                     : projectQuestion ? PCB_SNAPSHOT_REVIEW : liveDistances ? PCB_LIVE_DISTANCES
+                    : liveContacts ? PCB_LIVE_CONTACTS
                     : localRead && !IsSchematic() ? PCB_NET_INSPECTION : InspectionCommand();
         m_phase = localRead ? "inspect" : "prepare";
         try
@@ -8939,19 +8984,23 @@ private:
                                     dispatched.at( "identity" ), review );
         }
         const bool liveDistances = m_command == PCB_LIVE_DISTANCES;
-        const bool snapshotReview = m_command == PCB_SNAPSHOT_REVIEW || liveDistances;
+        const bool liveContacts = m_command == PCB_LIVE_CONTACTS;
+        const bool snapshotReview = m_command == PCB_SNAPSHOT_REVIEW || liveDistances || liveContacts;
         const auto pads = SupplyPads( value );
         const bool bypassPad = value.contains( "bypass_pad" );
         if( bypassPad && ( !fresh.selectedPad || dispatched.at( "message" ) != "Read saved selected.supplies"
                           || fresh.revision.selection == pads.front().uuid
                           || decision.at( "parameters" ).at( "net" ) != fresh.reference ) )
             throw std::runtime_error( "bypass selection changed" );
-        if( snapshotReview || opName == "pcb.snapshot.inspect" || opName == "pcb.placement.measure" )
+        if( snapshotReview || opName == "pcb.snapshot.inspect" || opName == "pcb.placement.measure" || opName == "pcb.contacts.compare" )
         {
             const auto& params = decision.at( "parameters" );
             const auto metrics = nlohmann::json{ { "request_count", 0 }, { "cost_nano_usd", 0 }, { "transport", "local" } };
-            if( !snapshotReview || !answered || opName != ( liveDistances ? "pcb.placement.measure" : "pcb.snapshot.inspect" )
+            if( !snapshotReview || !answered || opName != ( liveDistances ? "pcb.placement.measure" :
+                                                             liveContacts ? "pcb.contacts.compare" : "pcb.snapshot.inspect" )
                 || ( liveDistances && !pads.empty() ) || dispatched != AssistantRecord( fresh )
+                || ( liveContacts && ( !localRead || m_netReader || m_projectFootprints
+                      || ( !pads.empty() && !value.contains( "contact_pads" ) ) ) )
                 || value.at( "metrics" ) != metrics || params.size() != 1
                 || params.at( "question" ) != dispatched.at( "message" ) )
                 throw std::runtime_error( "the board or its question changed" );
@@ -9223,6 +9272,7 @@ private:
                 }
                 if( compare ) m_padReading = PAD_READING{ m_turn, dispatched.at( "identity" ), {} };
                 const bool navigate = ( snapshotReview || bypassPad ) && localRead && m_findPad && !pads.empty();
+                if( liveContacts ) m_contactTurn = m_turn;
                 const bool showTrace = m_focusFinding && ( ( netPath && m_netReadTurn == m_turn )
                         || ( loopPaths && m_localReadTurn == m_turn )
                         || ( trace && m_localReadTurn == m_turn && value.at( "trace_review" ).contains( "location" ) ) );
@@ -9254,7 +9304,8 @@ private:
                                  ? ( liveDistances ? wxS( "Capacitor spacing · open PCB" ) : wxS( "Capacitor spacing · saved PCB" ) )
                                  : liveDistances ? wxS( "Pad distances · open PCB" )
                                  : PlacementObservation( message ) ? wxS( "Pad distances · saved PCB" )
-                                 : ContactQuestion( message ) ? wxS( "Pad assignments · PCB only" )
+                                 : liveContacts ? wxS( "Pad labels · open PCB" )
+                                 : ContactQuestion( message ) ? wxS( "Pad labels · saved PCB" )
                                  : message.starts_with( "Compare USB data paths" ) ? wxS( "USB data · PCB labels and lengths" )
                                  : message.starts_with( "Compare paths through " ) ? wxS( "Planar lengths · both sections" )
                                  : message.starts_with( "Find nearest vias on " ) ? wxS( "Layer changes · via distances" )
@@ -9276,6 +9327,7 @@ private:
                                  : dispatched.at( "message" ) == PCB_NET_LINKS ? wxS( "Saved pin assignments" )
                                  : dispatched.at( "message" ) == PCB_PIN_SHEETS ? wxS( "Saved schematic sheets" )
                                  : wxS( "Selected net details" ), m_understood, m_intentDetails,
+                                 ( liveContacts && m_inspectionDraft.Matches( m_turn ) ? CONVERSATION_VIEW::REVISE : 0 ) |
                                  ( showTrace ? CONVERSATION_VIEW::LOCATE_FINDING : 0 ) |
                                  ( suggest ? CONVERSATION_VIEW::REVIEW_PULLUPS : 0 ) |
                                  ( checkWidth ? CONVERSATION_VIEW::CHECK_WIDTH_FIT : 0 ) |
@@ -9583,6 +9635,7 @@ private:
     CONVERSATION_VIEW::ID m_partialTurn = 0, m_afterPlacement = 0;
     std::optional<PULLUP_INPUTS> m_pullups;
     CONVERSATION_VIEW::ID m_localReadTurn = 0;
+    CONVERSATION_VIEW::ID m_contactTurn = 0;
     nlohmann::json      m_localReadSelection = nullptr;
     std::string         m_localReadMessage;
     CONVERSATION_VIEW::ID m_netReadTurn = 0;

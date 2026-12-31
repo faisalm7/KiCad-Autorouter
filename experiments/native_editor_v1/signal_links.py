@@ -4239,13 +4239,14 @@ def gate_notes(board, codes, ref, selected=None):
 
 def check_pcb_contacts(board, selected_id, net, ref, requested, *, display_targets=None):
     """Compare literal assignments in a single board revision, never authorize edits or schematic claims."""
+    from autorouter.native_action import SelectionRefusal
     from . import pcb_route_worker as route
     version = single(board,'version')
     old = version in ('20211014','20221018')
     by_name = selected_id is None and net is None and display_targets is not None and not old
     if (board[:1]!=['kicad_pcb'] or not (old or version=='20260206') or sx.children(board,'variant')
             or sx.children(board,'variants') or not requested or (not by_name and not net) or len(dict(requested)) != len(requested)):
-        raise ValueError('Use one PCB without variants and list each required pad once.')
+        raise SelectionRefusal('Use one PCB without variants and list each required pad once.')
     key, other_key = ('tstamp','uuid') if old else ('uuid','tstamp')
     identity = _contact_identity(board, key, other_key)
     codes = route._net_codes(board)
@@ -4269,7 +4270,7 @@ def check_pcb_contacts(board, selected_id, net, ref, requested, *, display_targe
             if captions:
                 raise ValueError('Check the unannotated component before comparing pads.')
         if not name or name in footprints:
-            raise ValueError('Resolve repeated or missing PCB references before comparing pads.')
+            raise SelectionRefusal('Resolve repeated or missing PCB references before comparing pads.')
         lands = footprints[name] = defaultdict(list)
         for pad in pads:
             lands[sx.unquote(pad[1])].append(pad)
@@ -4294,11 +4295,17 @@ def check_pcb_contacts(board, selected_id, net, ref, requested, *, display_targe
     if not selected and not by_name:
         raise ValueError(f'Select a single numbered pad on {ref} and ask again.')
     if ref not in footprints:
-        raise ValueError(f'No component {ref} in this PCB snapshot. Check its reference.')
+        if by_name and re.fullmatch('[A-Z]{1,6}[0-9]{1,6}',ref):
+            raise SelectionRefusal(f'No component {ref} on this PCB. Check the reference and edit your list.')
+        raise ValueError('Check the component reference on this PCB.')
     issues, matches, targets, signals = [], [], [], []
     for pin,target in requested:
         group = footprints[ref].get(pin,[])
         if len(group)!=1:
+            if by_name and re.fullmatch('[A-Z]{1,6}[0-9]{1,6}',ref) and re.fullmatch('[1-9][0-9]{0,3}',pin):
+                if not group:
+                    raise SelectionRefusal(f'No pad {pin} on {ref}. Check the footprint numbers and edit your list.')
+                raise SelectionRefusal(f'{ref} has several pads numbered {pin}. Inspect these pads individually in KiCad.')
             raise ValueError(f'{ref}.{pin} needs one identifiable pad. Check the pad numbers in KiCad.')
         actual = route._net_assignment(group[0],codes)[0]
         if actual and (not actual.isprintable() or not actual.isascii() or len(actual)>96):

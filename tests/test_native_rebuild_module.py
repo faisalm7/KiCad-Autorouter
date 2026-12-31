@@ -14,6 +14,32 @@ from experiments.native_editor_v1 import rebuild_module as rebuild
 
 
 class NativeDependencies(unittest.TestCase):
+    def test_compact_pair_charges_full_builds_recovery_tests_and_editor_reserve(self):
+        from experiments.native_editor_v1 import installed_host
+        with tempfile.TemporaryDirectory() as temporary:
+            root = Path(temporary).resolve()
+            app = root/'Example.app'
+            for member in installed_host.MODULES.values():
+                (app/member).parent.mkdir(parents=True,exist_ok=True)
+                (app/member).write_bytes(b'original')
+            staged = root/'new'
+            staged.write_bytes(b'new')
+            peak = 3*rebuild.PEAK + (640+1024+64)*1024**2
+            with patch.object(rebuild.resources.shutil,'disk_usage') as usage:
+                usage.return_value.free = peak + rebuild.resources.SPACE_RESERVE
+                self.assertEqual(rebuild.compact_pair_headroom(root,app)['peak_temporary_bytes'],peak)
+                usage.return_value.free -= 1
+                with self.assertRaisesRegex(ValueError,'Insufficient headroom'):
+                    rebuild.compact_pair_headroom(root,app)
+                update = {'pcbnew':staged}
+                plan = rebuild.compact_pair_headroom(root,app,completed=update)
+                self.assertEqual(plan['image_budget_bytes']['pcbnew'],len(b'original'))
+                self.assertEqual(plan['forecast_bytes']['remaining_editor_builds'],rebuild.PEAK)
+                with staged.open('r+b') as out:
+                    out.truncate(rebuild.COMPACT_IMAGE_LIMIT+1)
+                with self.assertRaises(rebuild.resources.ReviewHeld):
+                    rebuild.compact_pair_headroom(root,app,completed=update)
+
     @unittest.skipUnless(sys.platform == 'darwin', 'macOS scratch metadata')
     def test_compact_only_new_closed_verified_development_preamble(self):
         from scripts import verification_scratch

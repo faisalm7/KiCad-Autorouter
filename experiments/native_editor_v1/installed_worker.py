@@ -70,6 +70,9 @@ def local_net_request(request):
                  or (request['identity']['operation'] == native_intent.LIVE_DISTANCES
                      and request['identity']['target'] == request['identity']['reference'] == ''
                      and native_intent.placement_observation(request['message']))
+                 or (request['identity']['operation'] == native_intent.LIVE_CONTACTS
+                     and request['identity']['target'] == request['identity']['reference'] == ''
+                     and native_intent.contact_target(request['message']) is not None)
                  or (request['identity']['operation'] == native_intent.SNAPSHOT_REVIEW
                      and request['identity']['target'] == request['identity']['reference'] == ''
                      and native_intent.project_snapshot_question(request['message']))))

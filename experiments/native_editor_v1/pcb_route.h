@@ -1074,25 +1074,33 @@ inline APPLY_RESULT CheckedResistorValue( PCB_EDIT_FRAME& frame, const wxString&
     catch( ... ) { return APPLY_RESULT::UNCERTAIN; }
 }
 
-// The ordinary PCB can also supply a pinned destination, but only for the
-// measured two-terminal passive comparison. SnapshotPad still checks exact
-// identity, the owner's indexes and uniqueness before changing the selection.
+// Keep destinations for a measured passive separate from explicitly named
+// mismatches. SnapshotPad still checks exact identity and uniqueness.
 inline bool PadLookupAllowed( bool snapshot, const wxString& reference, const wxString& number,
-                              const std::string& expected )
+                              const std::string& expected, const std::string& liveQuestion = {} )
 {
+    if( !liveQuestion.empty() )
+    {
+        std::string requested;
+        return !snapshot && CanonicalPcbId( expected )
+               && RequestedContactPins( liveQuestion, requested ).contains( number.ToStdString( wxConvUTF8 ) )
+               && !reference.CmpNoCase( wxString::FromUTF8( requested ) );
+    }
     if( snapshot || expected.empty() ) return true;
     return number == "1" && CanonicalPcbId( expected )
            && std::regex_match( reference.ToStdString( wxConvUTF8 ), std::regex( "[RC][1-9][0-9]{0,5}" ) );
 }
 
 inline wxString FindSnapshotPad( PCB_EDIT_FRAME& frame, const wxString& document,
-                                 const wxString& reference, const wxString& number, const std::string& expected )
+                                 const wxString& reference, const wxString& number, const std::string& expected,
+                                 const std::string& liveQuestion )
 {
     const bool snapshot = wxGetEnv( wxS( "COPPERPATH_NATIVE_COPPER_SNAPSHOT" ), nullptr );
     const bool layoutOnly = wxGetEnv( wxS( "COPPERPATH_NATIVE_LAYOUT_ONLY" ), nullptr );
     const wxString unavailable = wxS( "Finish the current tool and return to the board opened in Copperpath." );
     if( !wxIsMainThread() || frame.IsBeingDeleted() || document.empty() || !IsPcbReferenceTask()
-        || !PadLookupAllowed( snapshot || layoutOnly, reference, number, expected ) ) return unavailable;
+        || ( !liveQuestion.empty() && wxGetEnv( wxS( "COPPERPATH_NATIVE_NET_READER" ), nullptr ) )
+        || !PadLookupAllowed( snapshot || layoutOnly, reference, number, expected, liveQuestion ) ) return unavailable;
     auto* board = frame.GetBoard();
     auto* tools = frame.GetToolManager();
     auto* selector = tools ? tools->GetTool<PCB_SELECTION_TOOL>() : nullptr;
@@ -1677,13 +1685,14 @@ inline std::optional<PCB_CAPTURE> CapturePcbRoute( PCB_EDIT_FRAME& frame, const 
             return std::nullopt;
         if( IsPcbAutoRouteRequest( request ) )
             return CaptureAutoRoute( frame, *board, *selector, expected, request, stagedGroups );
-        if( request == PCB_SNAPSHOT_REVIEW || request == PCB_LIVE_DISTANCES )
+        if( request == PCB_SNAPSHOT_REVIEW || request == PCB_LIVE_DISTANCES || request == PCB_LIVE_CONTACTS )
         {
             // No selected subject. Bind the project question to the complete open
             // board and project, independent of any incidental selection.
             const bool reader = wxGetEnv( wxS( "COPPERPATH_NATIVE_NET_READER" ), nullptr );
             const bool snapshot = wxGetEnv( wxS( "COPPERPATH_NATIVE_COPPER_SNAPSHOT" ), nullptr );
-            if( tools->GetModel() != board || ( snapshot && !reader ) || snapshot != ( request == PCB_SNAPSHOT_REVIEW ) )
+            if( tools->GetModel() != board || ( snapshot && !reader ) || snapshot != ( request == PCB_SNAPSHOT_REVIEW )
+                || ( reader && request == PCB_LIVE_CONTACTS ) )
                 return std::nullopt;
             Require( frame.CanAcceptApiCommands(), "Finish or cancel the active PCB operation before asking again." );
             const auto live = SerializePcb( *board );

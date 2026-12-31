@@ -1574,6 +1574,17 @@ int main( int argc, char** argv )
         auto& query = wiring["decision"]["parameters"]["question"];
         query = "Check u7 against 29=+5V, pin 31:GND?";
         assert( SupplyPads( wiring ).size() == 2 );
+        wiring["decision"]["operation"] = "pcb.contacts.compare";
+        assert( SupplyPads( wiring ).size() == 2 );
+        auto stale = wiring;
+        stale["decision"]["operation"] = "pcb.placement.measure";
+        assert( held( stale ) );
+        stale = wiring;
+        stale["decision"]["requires_editor_approval"] = true;
+        assert( held( stale ) );
+        stale = receipt;
+        stale["decision"]["operation"] = "pcb.contacts.compare";
+        assert( held( stale ) );
         for( auto bad : { "Check U8 against 29=+5V, 31=GND", "Check U7 against 29=+5V",
                           "Check U7 against 29=+5V, 31=GND, 29=A", "Check U7 against 29=+5V, 31=GND and move" } )
         {

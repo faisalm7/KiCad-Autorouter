@@ -407,7 +407,8 @@ def context_for(identity, captured, config, document, message='', *, tree=None):
                   'tracks':sum(len(sexpr.children(tree,t)) for t in ('segment','arc','via'))}
         if op == native_intent.BOARD_WORK and 'board_work' in identity:
             offered, selection = [op], None
-        elif (op == native_intent.LIVE_DISTANCES and 'signal_snapshot' not in config
+        elif (op in (native_intent.LIVE_DISTANCES, native_intent.LIVE_CONTACTS) and 'signal_snapshot' not in config
+              and not (op == native_intent.LIVE_CONTACTS and config.get('net_reading_only'))
               and len(identity) == 7 and identity['target'] == name == ''):
             offered, selection = [op], None
         elif (op == native_intent.SNAPSHOT_REVIEW and config.get('net_reading_only') and 'signal_snapshot' in config
@@ -705,6 +706,8 @@ def _run(job, config, document, lane, worker_python, *, stock_cli):
                           '' if phase == 'inspect' else request['message'],tree=tree)
     if native_intent.LIVE_DISTANCES in context['offered'] and not local_net_request(request):
         raise native_action.SelectionRefusal(inspection_guidance(request, 'Measure named pads in a fresh local PCB inspection only.'))
+    if native_intent.LIVE_CONTACTS in context['offered'] and not local_net_request(request):
+        raise native_action.SelectionRefusal('Name the component and its required pad labels, e.g. “Check J1 against 1=+5V, 2=GND”.')
     sheet_check = request['identity']['operation'] == 'schematic.electrical.inspect'
     # Keep with SheetPinNumber. Lettered contacts are read-only, never load inputs.
     pin = r'(?:[0-9]{1,6}|[A-Z]{1,2}[0-9]{1,4})'
@@ -1413,7 +1416,8 @@ def _run(job, config, document, lane, worker_python, *, stock_cli):
                                                         stock_cli, current, evidence_pins)
                     return publish(dict(result, provider='local', pad_comparison=comparison, **review,
                                         metrics=dict(request_count=0, cost_nano_usd=0, transport='local')))
-            elif (native_intent.SNAPSHOT_REVIEW in context['offered'] or native_intent.LIVE_DISTANCES in context['offered'] or
+            elif (native_intent.SNAPSHOT_REVIEW in context['offered'] or native_intent.LIVE_DISTANCES in context['offered']
+                  or native_intent.LIVE_CONTACTS in context['offered'] or
                   native_intent.local_net_question(request['message']) and native_intent.NET_INFO in context['offered']):
                 from .component_review import pullup_budget
                 from .pcb_route_worker import local_net_pad_findings
@@ -1438,11 +1442,24 @@ def _run(job, config, document, lane, worker_python, *, stock_cli):
                             return None  # Never a schematic or PCB authority for other tools.
                     return index
 
-                if context['offered'] in ([native_intent.SNAPSHOT_REVIEW], [native_intent.LIVE_DISTANCES]):
+                if context['offered'] in ([native_intent.SNAPSHOT_REVIEW], [native_intent.LIVE_DISTANCES],
+                                          [native_intent.LIVE_CONTACTS]):
                     # A project question has no selected net or follow-up authority.
                     decision = dict(schema=native_intent.SCHEMA, status='answered', operation=context['offered'][0],
                                     parameters={'question':request['message']},
                                     requirements={}, unknowns=[], command=None, requires_editor_approval=False)
+                    if contacts:
+                        # Pin the saved reader's evidence as before. The editor uses
+                        # only its own captured revision, never an incidental selection.
+                        if decision['operation'] == native_intent.SNAPSHOT_REVIEW:
+                            read_signal_snapshot(include_terminals=True)
+                        targets = []
+                        decision['summary'],decision['facts'] = signal_links.check_pcb_contacts(
+                            tree,None,None,contacts[1],contacts[3],display_targets=targets)
+                        if targets:
+                            result['contact_pads'] = targets
+                        return publish(dict(result,provider='local',decision=decision,
+                                            metrics=dict(request_count=0,cost_nano_usd=0,transport='local')))
                     if bank := native_intent.bypass_assignment(request['message']):
                         from .pcb_route_worker import distinct_bypass
                         index = read_signal_snapshot() if config.get('signal_snapshot') else None
@@ -1483,16 +1500,6 @@ def _run(job, config, document, lane, worker_python, *, stock_cli):
                             return publish(dict(result,provider='local',decision=decision,
                                                 metrics=dict(request_count=0,cost_nano_usd=0,transport='local')))
                         index = None  # No authority for electrical, export or whole-net comparisons.
-                    if contacts and decision['operation']==native_intent.SNAPSHOT_REVIEW:
-                        # The reference and pin list name the scope. No ambient
-                        # selection is used and no sheet authority is inferred.
-                        targets = []
-                        decision['summary'],decision['facts'] = signal_links.check_pcb_contacts(
-                            tree,None,None,contacts[1],contacts[3],display_targets=targets)
-                        if targets:
-                            result['contact_pads'] = targets
-                        return publish(dict(result,provider='local',decision=decision,
-                                            metrics=dict(request_count=0,cost_nano_usd=0,transport='local')))
                     older = index and (index.get('older_root_only') or index.get('older_contact_paths'))
                     if older and request['message'] not in (native_intent.PIN_SHEETS,native_intent.NET_LINKS,'Inspect the selected net'):
                         index = None  # Only the contact comparison supports these files.

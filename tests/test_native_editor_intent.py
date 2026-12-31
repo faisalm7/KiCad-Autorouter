@@ -4381,6 +4381,60 @@ class ControlledAssistantJob(unittest.TestCase):
         with self.assertRaises(ValueError):
             ask()
 
+    def test_named_contact_check_uses_live_labels_without_snapshot_selection_or_edit_authority(self):
+        from tests.test_native_pcb_route_worker import series_board, uid
+        from experiments.native_editor_v1 import signal_links
+        self.select_test_net()
+        self.operation,self.target,self.reference = native.LIVE_CONTACTS,'',''
+        raw = series_board().replace('"U1"', '"J12"').encode()
+        msg = 'Compare the pinout for j12 against pin 2:B, 1=/signal?'
+        def read(text=msg, data=raw, phase='inspect', **options):
+            return self.step(phase, text, snapshot=data, **options)[1]
+        result = read()
+        self.assertEqual(result['provider'],'local')
+        self.assertEqual(result['metrics'],dict(transport='local',request_count=0,cost_nano_usd=0))
+        self.assertNotIn('contact_pads',result)
+        change = read(data=raw.replace(b'(net "B")', b'(net "b")',1))
+        self.assertEqual(change['contact_pads'],[dict(reference='J12',number='2',uuid=uid(12))])
+        self.assertIn('requested B · PCB b',change['decision']['summary'])
+        self.assertIn('PCB only',change['decision']['summary'])
+        for record in (result,change):
+            answer = record['decision']
+            self.assertEqual(answer['operation'], native.LIVE_CONTACTS)
+            self.assertEqual(answer['parameters'],dict(question=msg))
+            self.assertIsNone(answer['command'])
+            self.assertFalse(answer['requires_editor_approval'])
+        self.assertNotIn('contact_pads',read(data=raw.replace(b'(net "B")', b'',1)))
+        for text, reason in (('Check J12 for 11=GND','No pad 11 on J12'), ('Check R27 for 3=VDD','No component R27')):
+            with self.assertRaises(native_action.SelectionRefusal) as refusal:
+                read(text)
+            self.assertIn(reason,installed_worker.refusal_message(refusal.exception))
+        for text in ('Do not '+msg, msg+' and place J12',
+                     'Check J12 against 1=A, 1=B', 'Check the saved schematic'):
+            with self.subTest(text=text), self.assertRaises(ValueError):
+                read(text)
+        for options in (dict(phase='prepare'), dict(phase='send'), dict(allow_interpretation=True),
+                        dict(model='hosted'), dict(target=uid(11)), dict(previous={'job':'old'})):
+            with self.subTest(options=options), self.assertRaises(ValueError):
+                read(**options)
+        (self.root/'unused-engineering-lane').touch(mode=0o600)
+        for config in (dict(net_reading_only=True),dict(net_reading_only=True,signal_snapshot=None)):
+            with patch.dict(self.config,config), patch.object(assistant_job.resources,'measure',return_value=dict(passed=True)), self.assertRaises(ValueError):
+                read()
+        with patch.object(self,'operation',native.LIVE_DISTANCES), self.assertRaises(ValueError):
+            read()
+        original = signal_links.check_pcb_contacts
+        for cancel in (True,False):
+            def interrupted(*args, **kwargs):
+                response = original(*args,**kwargs)
+                job = self.jobs / f'{self.job_number:032x}'
+                (job/('cancel' if cancel else 'snapshot.kicad_pcb')).write_bytes(b'changed')
+                return response
+            with patch.object(signal_links,'check_pcb_contacts',side_effect=interrupted) as call, self.assertRaises(ValueError):
+                read()
+            call.assert_called_once()
+        self.assertEqual(self.document.read_bytes(),self.board)
+
     def test_compare_pad_labels_on_this_component_in_the_current_board_only(self):
         from tests.test_native_pcb_route_worker import series_board, uid
         self.select_test_net()

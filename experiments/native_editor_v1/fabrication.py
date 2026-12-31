@@ -519,7 +519,8 @@ def _rail_inventory(targets, parts, physical, global_power, *, contacts=None):
     return question, '\n'.join(lines)
 
 
-def _power_net_details(targets, parts, captured, sheet, sheet_bytes, evidence, power_library, *, question_only=False):
+def _power_net_details(targets, parts, captured, sheet, sheet_bytes, evidence, power_library, *, question_only=False,
+                       contacts=None):
     """Describe only a verified stock global net whose complete physical pin census agrees with the PCB."""
     try:
         _, physical, global_power = footprint_transfer.sheet_parts(sheet_bytes, sheet)
@@ -544,7 +545,7 @@ def _power_net_details(targets, parts, captured, sheet, sheet_bytes, evidence, p
                     if (pad[2] not in ('smd', 'thru_hole', 'connect')
                             or not any(layer.endswith('.Cu') for layer in schematic_hierarchy._atoms(pad, 'layers'))):
                         return ''
-        question, details = _rail_inventory(targets, parts, physical, global_power)
+        question, details = _rail_inventory(targets, parts, physical, global_power, contacts=contacts)
         if question_only:
             return question
         if question:
@@ -828,8 +829,8 @@ def connection_summary(captured, drc, result, count, *, preflight=False):
         # The fast endpoint question below still shows representative pads.
         nets = list(examples)[:3]
         names = ', '.join(n[:30] + ('…' if len(n) > 30 else '') for n in nets)
-        if len(examples) > len(nets):
-            names += f' and {len(examples)-len(nets)} more nets'
+        if remaining := len(examples)-len(nets):
+            names += f" and {remaining} more net{'s' if remaining != 1 else ''}"
         return (f"PCB · {len(rows)} open after refill · {names}\n"
                 f"Other errors {result['blocking']} · Warnings {result['warnings']} · Exclusions {result['exclusions']} · "
                 f"Disabled checks {len(result['ignored_checks'])}"), True
@@ -878,10 +879,17 @@ def _order_review(job, inputs, board_name, captured, cli, current, evidence_pins
         if counts['error'] or counts['exclusion']:
             targets = _power_pin_targets(erc, counts, sheet.name, raw)
             if targets and not ambiguous_power_names(erc):
+                contacts = []
                 question = _power_net_details(
                     targets, parts, captured, job/'schematic/source'/sheet, raw, evidence_pins,
-                    cli.parents[1]/'SharedSupport/symbols/power.kicad_sym', question_only=True)
+                    cli.parents[1]/'SharedSupport/symbols/power.kicad_sym', question_only=True, contacts=contacts)
                 if question:
+                    # Supply the syntax and verified contact numbers, never fill in
+                    # expected labels from the board being checked.
+                    if len(contacts) == 2 and all(re.fullmatch('[A-Z]{1,6}[0-9]{1,6}', ref)
+                                                  and re.fullmatch('[1-9][0-9]{0,3}', pin) for ref,pin in contacts):
+                        numbers = ', '.join(f'{pin}=…' for _,pin in sorted(contacts,key=lambda row:int(row[1])))
+                        question += f'\nEnter your intended labels here as “Check {contacts[0][0]} against {numbers}”.'
                     return '\n'.join(lines + ['KiCad found undriven power inputs.', question,
                                               'Review the power pins in Schematic Editor before routing.']), False
             return '\n'.join(lines + [_electrical_refusal(counts, sheet.name, targets)]), False

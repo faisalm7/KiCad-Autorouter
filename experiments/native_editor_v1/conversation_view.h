@@ -356,7 +356,7 @@ public:
             else if( action == SELECT_POWER_PAD )
             {
                 button->SetLabelText( ( next ? wxS( "Next pad · " ) : wxS( "Select " ) ) + target );
-                button->SetToolTip( wxS( "Select and zoom to this pad on the opening PCB snapshot" ) );
+                button->SetToolTip( wxS( "Select and zoom to this pad on the checked board." ) );
             }
             else if( action == SELECT_GAP_PAD )
             {

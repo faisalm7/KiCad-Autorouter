@@ -27,6 +27,7 @@ NET_INFO = 'pcb.net.inspect'
 # Local-only, never offered as an executable command or a model tool.
 SNAPSHOT_REVIEW = 'pcb.snapshot.inspect'
 LIVE_DISTANCES = 'pcb.placement.measure'
+LIVE_CONTACTS = 'pcb.contacts.compare'
 RAIL_SETTING = 'Explain the selected voltage setting'
 NET_LINKS = 'Check selected net assignments'
 PIN_SHEETS = 'Locate selected pad in saved sheets'

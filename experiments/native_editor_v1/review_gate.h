@@ -109,6 +109,7 @@ struct MOVE
 
 inline constexpr char PCB_SNAPSHOT_REVIEW[] = "Review the saved project snapshot";
 inline constexpr char PCB_LIVE_DISTANCES[] = "Measure named pads on the open board";
+inline constexpr char PCB_LIVE_CONTACTS[] = "Compare named pads on the open board";
 inline constexpr char PCB_NET_INSPECTION[] = "Inspect the selected net";
 // Only the native preview control can request a fresh capture for this edit.
 // A net inspection or the worker's width calculation cannot serve as approval.
@@ -123,7 +124,7 @@ inline constexpr char PCB_AUTO_ROUTE_SELECTED[] = "Auto-route selected net";
 inline bool IsPcbSelectionInspection( const std::string& request )
 {
     return request == PCB_NET_INSPECTION || request == PCB_PROJECT_PAD_COMPARISON || request == PCB_WIDTH_REVIEW
-           || request == PCB_SNAPSHOT_REVIEW || request == PCB_LIVE_DISTANCES;
+           || request == PCB_SNAPSHOT_REVIEW || request == PCB_LIVE_DISTANCES || request == PCB_LIVE_CONTACTS;
 }
 
 inline std::string PcbCommandName( std::string aRequest )
@@ -688,6 +689,28 @@ inline bool ContactQuestion( const std::string& request, std::string* target = n
     if( target ) *target = match[1].str();
     if( list ) *list = match[2].str();
     return true;
+}
+
+// A pin list can only locate contacts it actually names. Keep net labels
+// case sensitive in the worker and never accept a partial or repeated entry.
+inline std::set<std::string> RequestedContactPins( const std::string& question, std::string& reference )
+{
+    std::string list;
+    if( !ContactQuestion( question, &reference, &list ) ) return {};
+    if( list.ends_with( "?" ) ) list.pop_back();
+    static const std::regex item( " *(?:pin )?([1-9][0-9]{0,3}) *[=:] *([a-z0-9_+./-]{1,64}) *", std::regex::icase );
+    std::set<std::string> pins;
+    size_t start = 0;
+    for( ;; )
+    {
+        auto end = list.find( ',', start );
+        const auto part = list.substr( start, end-start );
+        std::smatch match;
+        if( !std::regex_match( part, match, item ) || !pins.insert( match[1].str() ).second
+            || match[2].str().find_first_not_of( "_+./-" ) == std::string::npos ) return {};
+        if( end == std::string::npos ) return pins;
+        start = end+1;
+    }
 }
 
 // Translate only a literal milli prefix before case folding. A bare number,
