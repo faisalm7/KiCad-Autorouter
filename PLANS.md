@@ -1,8 +1,10 @@
 # Current product plan
 
-**Current work** · Show schematic errors alongside routing gaps before directing someone to spend time on copper. Keep the fast endpoint question separate.
+**Current work** · Compare a user’s intended connector pin list in the ordinary PCB editor. Require the current board, clear differences and safe selection without editing or switching to an old snapshot.
 
-**Following** · Verify missing connections and true power-input findings together on the unchanged sensor, and preserve routing navigation for an eligible open control. Keep the native roadmap and storage limits active.
+**Following** · Check the shared native panes, paired installation and walkthrough when the 6 GiB peak and reserve check passes. Continue useful local design and handoff improvements independently.
+
+**Installed** · [Before routing](evidence/native-before-routing-001.json) · A broad readiness question now also checks the saved sheet on eligible open boards. A verified supply conflict takes priority over the routing shortcut.
 
 **Installed** · [Fabrication readiness](evidence/native-order-readiness-001.json) · Local PCB questions now choose a checked next step. The connected-board answer identifies purchasing and assembly gaps without publishing files.
 

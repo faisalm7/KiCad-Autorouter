@@ -1,5 +1,7 @@
 # Requirements and release gates
 
+[Early electrical findings](evidence/native-before-routing-001.json) · Verify stock PCB refill, sheet ERC, physical contact identities and library evidence before a connector question. Withhold the shortcut on electrical blocks. This checks the live PCB and saved sheet. Hardware and a separate unsaved drawing remain unknown.
+
 [Readiness vs approval](evidence/native-order-readiness-001.json) · Automated installed pane checks verified the live capture and file identities, fresh refill, explicit Outputs navigation, separate Save decision and preserved originals. A DRC count or an ordering field is insufficient for production approval.
 
 [DC source limits](evidence/native-supply-envelope-001.json) · Ideal wiring and specified sheet resistance are separate estimates. Compare before rounding, identify the limiting part and show the last whole millivolt below its limit. Actual ratings, temperature and hardware testing are outside this result.

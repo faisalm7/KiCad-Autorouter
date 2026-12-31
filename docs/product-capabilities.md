@@ -1,5 +1,7 @@
 # Copperpath from design brief to delivery
 
+**Before routing** · Ask “What should I fix before routing?” Copperpath checks both the open PCB and the saved schematic when the board and stock libraries qualify. On supported power errors, compare the named connector contacts with the actual wiring plan before declaring a supply. “Which pads are open?” checks PCB endpoints only. [Installed contrast](../evidence/native-before-routing-001.json).
+
 **Before ordering** · In the PCB pane ask “Is my board ready to order?” Copperpath checks the current layout locally. On a connected, supported board it checks the saved sheet and shows missing sourcing details and omitted surface-mount positions. **Review outputs** runs the file checks. You decide whether to save. [Installed review](../evidence/native-order-readiness-001.json).
 
 [Source sizing review](../evidence/native-supply-envelope-001.json) · For the supported positive DC resistor networks, open the findings to inspect current bounds and whole-millivolt power boundaries. The installed PCB review retains the warning when only the track model meets a limit.

@@ -1,5 +1,7 @@
 # Current state
 
+[PCB and saved schematic together](evidence/native-before-routing-001.json) · The unchanged ampnics sensor now shows five gaps, one PCB warning and both undriven power inputs. A fresh pin check found passive J1 pins 1 and 3 and asked about external power. On TwinTaps the worker offered routing options and answered a narrower follow-up in the same pane. No file changes or model calls.
+
 [Before ordering](evidence/native-order-readiness-001.json) · The installed editor found four incomplete ordering records and one omitted position on SplitLoad. Review outputs staged 18 files for a separate decision. Discard removed the preview. On the previously studied sensor the first blocker was five opens. This initial version did not also check the saved schematic on the open board.
 
 [Source current and drive limits](evidence/native-supply-envelope-001.json) · In both installed editors, the user can compare how much current a resistor network draws and which part first reaches a declared power limit. On TwinTaps the 6.300 V estimate was less than 1 µW below the limit. Revising only to 6.301 V crossed it. On SplitLoad the warning and Save fit together, with 18 output files independently read back. No source edits or paid calls.
