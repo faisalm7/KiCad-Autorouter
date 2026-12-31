@@ -1,5 +1,7 @@
 # Requirements and release gates
 
+**Per-resistor dissipation** · [Installed read-only check](evidence/native-network-stress-001.json). Require explicit marked intervals, unambiguous population and one verified passive network for the power ceiling. Reproduce each separately maximized value. Retain disabled checks, reject conflicting fields and refuse a stale revision. A calculated limit cannot establish a safe drive level.
+
 **From signal to calculation** · [Installed and verified](evidence/native-signal-question-001.json). Propose only unique resistors with explicit values and one shared endpoint. Leave function, population and all electrical limits with the user. Recheck the complete group on submission. Keep stored-fill and drill warnings visible.
 
 **Trust the component evidence** · [Installed and controlled cases](evidence/native-bank-check-001.json). Reject a missing parallel path, unexplained population field, other resistor endpoint or understated marked spread. Keep edits disabled during large-board reads. This cannot verify physical population.

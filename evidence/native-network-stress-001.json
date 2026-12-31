@@ -1,0 +1,99 @@
+{
+  "analysis": "Signed drops are fractional linear in each other conductance so absolute extrema occur at endpoints. For the resistor itself pair those drops to recover the Thevenin resistance. Test the interior stationary point when present. Reproduce the maximizing combination with the network equations. No independence claim for actual manufactured components.",
+  "conflicting": "No DC estimate. R17 has another tolerance specification. Resolve it against Value before comparing limits.\n0 errors \u00b7 0 warnings \u00b7 0 exclusions \u00b7 4 ERC checks disabled in project",
+  "controls": "The combined affected checks passed including the network, assembly, question parser and editor transport. A conflicting tolerance was also refused on an actual KiCad export. Four disabled ERC checks unchanged. Model context and live editor state unchanged by these read-only calculations.",
+  "edition": "cf001ae7ce25411cc149a48b0fb64fbe84b812742b356f598eaeb772b2679728",
+  "independent": "Verified all pins in both live KiCad exports and each hash. Derived the series result separately. Largest R17 power at 1890.9 \u03a9, with R22=990 \u03a9 and R31=900.9 \u03a9. Compared all eight corners. 9991 mV meets the strict exercise ceiling. 9992 mV exceeds it. Individual maxima need different values and cannot be added.",
+  "inputs": {
+    "files": {
+      "TapDivider.kicad_pro": "96e9641dd655a32b25d7f5f6d44dce11f5ce19699c20953b85647ca284ddb913",
+      "TapDivider.kicad_sch": "2f958605aa22eb07f0026f6fb11130fdeb123428d6b425f8fdb3a9b51a24cb64"
+    },
+    "libraries": {
+      "Connector_Generic.kicad_sym": "b40057d620867e58e8c3d1be9ab822bba6955e76ccfc566fd0945eedcf527fd3",
+      "Device.kicad_sym": "d8cd2847723eef0397104b8647872c80147795358312230604a502750f87023d"
+    },
+    "template": "12b6713ee09ebd4345efa3fc2841c4879af6c3085b1a7c0cd3153aefdb0e9989"
+  },
+  "installed_workers": [
+    "experiments/native_editor_v1/component_review.py",
+    "experiments/native_editor_v1/schematic_check_worker.py",
+    "experiments/native_editor_v1/wire_review.py"
+  ],
+  "issue": "The verified R17 pin exists in both worker results. Neither the observed pane nor the current power navigation condition exposes it. Follow through to the canvas still pending.",
+  "measurements": {
+    "actions": [
+      "View \u2192 Zoom to All Objects",
+      "Enter request or refine setting",
+      "Send",
+      "Enter request or refine setting",
+      "Send",
+      "Show findings",
+      "Hide findings",
+      "Select R22 in displayed test ladder",
+      "Enter request or refine setting",
+      "Send"
+    ],
+    "cost_nano_usd": 0,
+    "free_at_readback": 11767582720,
+    "free_before": 11815759872,
+    "method": "From opening via the app. Includes test automation, window sizing and capture. Stale control also includes investigator time. One test helper import collision corrected before it operated the window. No design corrections.",
+    "model_requests": 0,
+    "to_first_s": 10.966,
+    "to_second_s": 15.5,
+    "to_stale_s": 56.896
+  },
+  "plan_sha256": "ed2d96843a34275f89d5957cf9db91670e2678e320e596737a4d3fb4ef769e01",
+  "preparation": "Start with the project library definitions for Device resistors. J4 drives R17 2k \u00b120%, R22 1k \u00b11%, R31 910R \u00b11% in series. The two taps at J7 are unloaded. All original design and test files retained locally.",
+  "preserved_modules": {
+    "eeschema": "f098d91f0f5c702a6dc914cc1260a7076f74390d6ec4c8e75af82a4bcb622550",
+    "pcbnew": "844460a56c8ab2543a1a450989ac33fc41b3bc42a88922751e368f78b9a6672d"
+  },
+  "previous": "No DC estimate. Check the nominal resistance on R17. Use a positive value such as 4k7.\n0 errors \u00b7 0 warnings \u00b7 0 exclusions \u00b7 4 ERC checks disabled in project",
+  "prior": "native-signal-question-001.json",
+  "release": "No manufacturing or operating qualification. No paid inference.",
+  "scope": "Owned two-tap exercise generated locally for this test. Ordinary installed macOS arm64 Copperpath Schematic Editor. 1136 by 720. No circuit generation by the pane or human study. No physical ratings supplied.",
+  "screen_hashes": {
+    "findings": "23e080349dfb0ad46b49f8e411b13ea9002837d0979e195dbe0b311ccaa08334",
+    "normal": "dc742b08f29877f3ce35d882f2a9b74e8e33d902b11f2d90ec3c844dad4bbf9f",
+    "refusal": "10a8fbbf351e5d15381cf7881955223d905b17f615c359042a954831d1eac4a6",
+    "revised": "ac852bcd98c61a247f88ec280f4791b12e350af7649efcd7232d453882d30bc6",
+    "selection": "228cd77ab24fd2e45c3de14c2cc96e5877063587e00c8d732d512322d251b89d",
+    "sheet-open": "82245225220fd11722dc5b8bc254fbf5128ab6d34d0be904884879c29b4ee371"
+  },
+  "source": "a18c98cee0a70839549e7a518b306043950a0bec",
+  "stale": "Selected R22. The 11 V continuation required a new question. Draft retained and no new job.",
+  "threshold_sha256": "57b0da9ab7202698a9083d294026e129269eaf514117c689507a7fd7668869f9",
+  "trials": {
+    "revision": {
+      "answer": "10 V DC from J4.1 to J4.2 Nominal \u00b7 3910 \u03a9 \u00b7 2.557545 mA \u00b7 25.57545 mW total Highest at nominal \u00b7 R17 \u00b7 13.08207 mW With marked tolerances \u00b7 R17 up to 13.222 mW. Exceeds 13.2 mW per resistor. Nominal and endpoint checks both miss the interior peak. In this model, 9991 mV stays below the limit and 9992 mV reaches or exceeds it. Ideal parts only. Other ports open. See findings for assumptions. 0 errors \u00b7 0 warnings \u00b7 0 exclusions \u00b7 4 ERC checks disabled in project",
+      "corner_peak_mW": 13.12940866002551,
+      "live_sha256": "8356c58722abd74b8d6fa9c6ebac5c223f195dd4746eb630910761bcb88985ba",
+      "nominal_peak_mW": 13.082070368456511,
+      "question": "What about 10 V?",
+      "resolved": "Check sheet dc power from j4.1 to j4.2 limit 13.2 milliwatts each at 10V",
+      "result": "28a8e1ec644e33778941f0bbb149c953d8c777c1d713e7174b885b25b6cb1dcc",
+      "separate_peaks_mW": [
+        13.221217409699085,
+        8.19378292728965,
+        7.463993917885254
+      ],
+      "wait_s": 3.286
+    },
+    "start": {
+      "answer": "9 V DC from J4.1 to J4.2 Nominal \u00b7 3910 \u03a9 \u00b7 2.30179 mA \u00b7 20.71611 mW total Highest at nominal \u00b7 R17 \u00b7 10.59648 mW With marked tolerances \u00b7 R17 up to 10.71 mW. Below 13.2 mW per resistor. In this model, 9991 mV stays below the limit and 9992 mV reaches or exceeds it. Ideal parts only. Other ports open. See findings for assumptions. 0 errors \u00b7 0 warnings \u00b7 0 exclusions \u00b7 4 ERC checks disabled in project",
+      "corner_peak_mW": 10.634821014620663,
+      "live_sha256": "8356c58722abd74b8d6fa9c6ebac5c223f195dd4746eb630910761bcb88985ba",
+      "nominal_peak_mW": 10.596476998449775,
+      "question": "DC power from J4.1 to J4.2 limit 13.2 milliwatts each at 9 V",
+      "resolved": "Check sheet dc power from j4.1 to j4.2 limit 13.2 milliwatts each at 9 v",
+      "result": "8140d370abe90c206eb7743b4fe3e8fd0c549466b1c54dd601bad18009f38576",
+      "separate_peaks_mW": [
+        10.70918610185626,
+        6.636964171104617,
+        6.045835073487056
+      ],
+      "wait_s": 3.725
+    }
+  }
+}

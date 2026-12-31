@@ -1,8 +1,10 @@
 # Current product plan
 
-**Current work** · Check individual resistor heating under marked variation in a connected DC network. Find a maximum inside the allowed range when it exceeds every endpoint. Show the affected part in the schematic and recheck a changed supply.
+**Current work** · Connect a failed resistor power check to a local comparison of tighter tolerances. Show the affected pin and the alternatives on the schematic. Refuse stale or underspecified revisions.
 
-**Following** · Follow a changed requirement from the drawing to its other affected decisions. Keep the installed native modules for worker changes and track temporary and retained storage. No paid calls.
+**Following** · Carry a reviewed electrical decision forward to layout and outputs. Keep the editor current, reuse verified modules and compact the evidence. No paid calls.
+
+**Installed** · [DC power through a supply revision](evidence/native-network-stress-001.json). The installed pane caught a peak inside the allowed resistance range. Showing its verified pin needs an interface correction.
 
 **Installed** · [Find resistor groups from the PCB](evidence/native-signal-question-001.json). A corrected build passed both direct and conversational checks on different signals. The first build refused its own verified result.
 
