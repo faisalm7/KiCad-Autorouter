@@ -43,8 +43,14 @@ BOOST_AUTO_TEST_CASE( MissingWireStylePreservesEndpointsOnOpening )
     BOOST_CHECK( screen->IsJunction( p ) );
     screen->Append( new SCH_JUNCTION( p ) );
     BOOST_CHECK( screen->IsExplicitJunctionAllowed( p ) );
-    BOOST_CHECK_EQUAL( design.Settings().GetJunctionSize(), 4 * fallback );
+    // Choice 3 is six times the wire width in KiCad 10.0.8. Compare the
+    // omitted style with the explicit default as well as the absolute size.
+    const int displayed = design.Settings().GetJunctionSize();
+    BOOST_CHECK_EQUAL( displayed, 6 * fallback );
     BOOST_CHECK( !netClass->HasWireWidth() );
+    netClass->SetWireWidth( fallback );
+    BOOST_CHECK_EQUAL( design.Settings().GetJunctionSize(), displayed );
+    netClass->SetWireWidth( std::nullopt );
 
     // A crossing without a terminal or dot must remain separate.
     wire( { 100000, 600000 }, { 900000, 600000 } );
