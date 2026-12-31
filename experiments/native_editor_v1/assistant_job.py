@@ -1138,6 +1138,39 @@ def _run(job, config, document, lane, worker_python, *, stock_cli):
                         metrics=dict(request_count=0, cost_nano_usd=0, transport='local')))
         if 'allow_interpretation' in request:
             message = request['message']
+            connected = native_action.connected_pad_request(message)
+            if connected:
+                if phase != 'prepare' or config['editor'] != 'pcbnew':
+                    raise native_action.SelectionRefusal('Check connected pads locally in PCB Editor.')
+                from . import footprint_transfer
+                if 'question' in connected:
+                    step = native_intent.board_step(context, connected)
+                elif connected['check']:
+                    status, summary, _ = footprint_transfer.check_connected_spacing(tree, connected)
+                    if status == 'answered':
+                        summary += '\nThis checks spacing only. Routing and electrical limits are separate.'
+                    step = dict(status=status, parameters={}, command=None, summary=summary)
+                elif (request['previous'] is not None or net_reader or project_outputs or layout_only
+                      or context['board_work']['footprint_mode'] != 'prepare' or stock_cli is None):
+                    step = dict(status='unsupported', parameters={}, command=None,
+                                summary='Start a fresh request on an empty PCB with its saved schematic. '
+                                        'On an existing layout, ask “Are the connected pads of R1 and R2 within 3 mm?”')
+                else:
+                    assignments = {}
+                    with resources.review_lane(job, lane, lambda: resources.measure(job)):
+                        note, eligible = footprint_transfer.first_layout_advice(
+                            job, saved_inputs(), document.name, captured, stock_cli, current,
+                            evidence_pins, assignments=assignments)
+                    if not eligible:
+                        step = dict(status='unsupported', parameters={}, command=None, summary=note)
+                    else:
+                        limit = footprint_transfer.connected_pad_limit(connected, assignments)
+                        step = native_intent.board_step(context, limit)
+                        if step['status'] == 'proposed':
+                            step['summary'] = 'One pair shares a net on the saved schematic. ' + step['summary']
+                        step['summary'] += '\n' + note
+                return publish(dict(result, provider='local', board_step=step,
+                                    metrics=dict(request_count=0, cost_nano_usd=0, transport='local')))
             order_subject = native_action.ordering_fields_question(message)
             if order_subject:
                 if (phase != 'prepare' or request['previous'] is not None or config['editor'] != 'pcbnew'
@@ -1701,6 +1734,12 @@ def _run(job, config, document, lane, worker_python, *, stock_cli):
                         index = read_signal_snapshot() if config.get('signal_snapshot') else None
                         schematic_pair = (index, sexpr.parse(saved_inputs()[document.name].decode())) if index else None
                         decision['summary'], decision['facts'] = distinct_bypass(tree, *bank, schematic=schematic_pair)
+                        return publish(dict(result, provider='local', decision=decision,
+                                            metrics=dict(request_count=0,cost_nano_usd=0,transport='local')))
+                    pair = native_action.connected_pad_request(request['message'])
+                    if pair and pair.get('check'):
+                        from .footprint_transfer import check_connected_spacing
+                        decision['status'], decision['summary'], decision['facts'] = check_connected_spacing(tree, pair)
                         return publish(dict(result, provider='local', decision=decision,
                                             metrics=dict(request_count=0,cost_nano_usd=0,transport='local')))
                     if limits := native_intent.placement_check(request['message']):

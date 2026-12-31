@@ -2531,7 +2531,9 @@ def project_snapshot_question(message):
 
 
 def placement_observation(message):
-    return placement_check(message) is not None or bypass_assignment(message) is not None
+    pair = native_action.connected_pad_request(message)
+    return (pair is not None and pair.get('check') is True
+            or placement_check(message) is not None or bypass_assignment(message) is not None)
 
 
 def bypass_assignment(message):

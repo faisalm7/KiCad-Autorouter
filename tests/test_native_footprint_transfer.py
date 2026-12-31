@@ -22,6 +22,29 @@ BOARD='''(kicad_pcb (footprint "Resistor_SMD:R_0603_1608Metric" (uuid "11")
 
 
 class FirstLayoutAreas(unittest.TestCase):
+    def test_connected_pad_pair_never_guesses_a_net_or_renumbers_a_pad(self):
+        request = transfer.native_action.connected_pad_request('Keep connected pads of R1 and R2 within 1 mm')
+        pin = transfer.connected_pad_limit
+        assignments = {'R1': {'1':'VCC','2':'R'}, 'R2': {'1':'VCC','2':'Q'}}
+        self.assertEqual(pin(request, assignments)['pad_limit'],
+                         dict(a=['R1','1'], b=['R2','1'], max_nm=1000000))
+        for terminals in ({'1':'VCC', '2':'VCC'}, {'1':'VCC','2':'R'}, {'1':'vcc'}, {'A':'R'}, {}):
+            row = pin(request, dict(assignments, R2=terminals))
+            self.assertEqual(row.keys(), {'question'})
+        self.assertIn('question', pin(request, dict(assignments, r1={'1':'U'})))
+
+    def test_open_board_repeated_pad_or_tie_cannot_imply_one_pair(self):
+        from tests.test_native_pcb_route_worker import series_board
+        msg = 'Are the connected pads of U1 and R3 within 3 mm?'
+        request = transfer.native_action.connected_pad_request(msg)
+        raw = series_board()
+        for changed in [raw.replace('(pad "2"', '(pad "1"', 1),
+                        raw.replace('(property "Reference" "U1")','(property "Reference" "U1")(net_tie_pad_groups "1,2")'),
+                        raw.replace('"J2"', '"U1"')]:
+            self.assertNotEqual(changed, raw)
+            with self.assertRaises(transfer.native_action.SelectionRefusal):
+                transfer.check_connected_spacing(sexpr.parse(changed), request)
+
     def test_open_sheet_stock_numbering_is_literal_and_pins_the_exact_footprint(self):
         with tempfile.TemporaryDirectory() as folder:
             support = Path(folder).resolve()

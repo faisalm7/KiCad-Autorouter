@@ -260,6 +260,41 @@ def first_layout_question(text):
         _board_words(text)))
 
 
+_PART_REF = r'([a-z]{1,12}[0-9]{1,9})'
+_CONNECTED_PADS = (r'(keep|place|are|check) (?:the )?connected pads (?:of|on|between) '
+                   + _PART_REF + r' and ' + _PART_REF)
+
+
+def connected_pad_request(text):
+    """Parse a request for same-net endpoints, never derive pad numbers from the wording."""
+    words = _board_words(text)
+    if 'connected pads' not in words or not text.replace('×', '').replace('°', '').isascii():
+        return None
+    lead, separator, final = words.rpartition(';')
+    match = re.fullmatch(_CONNECTED_PADS + r' within ' + _MM + r' *mm(?: of each other)?',
+                         final.strip(), re.ASCII)
+    if not match:
+        if re.fullmatch(_CONNECTED_PADS + r'(?: close(?: together)?| within [0-9.]+)?', final.strip(), re.ASCII):
+            return {'question': 'What maximum distance in millimetres should I use between the two pad centres?'}
+        return None
+    verb, a, b, distance = match.groups()
+    check = verb in ('are', 'check')
+    task = {'operation': FOOTPRINT_TRANSFER}
+    if separator:
+        # A mechanical brief may precede the pair. Never discard another
+        # constraint, or turn a question into a placement instruction.
+        brief = _placement_limits(lead.strip())
+        if (check or not brief or brief.keys() - {'operation', 'first_board', 'region_nm'}
+                or brief.get('operation') != FOOTPRINT_TRANSFER):
+            return {'question': 'Give the board size, anchors and region before one connected pad limit. '
+                                'Ask about the current PCB separately.'}
+        task.update(brief)
+    maximum = int(Decimal(distance) * 1_000_000)
+    if a == b or not 0 <= maximum <= 2_000_000_000:
+        return {'question': 'Name two different parts and a maximum pad-centre distance from 0 to 2000 mm.'}
+    return dict(check=check, refs=(a.upper(), b.upper()), max_nm=maximum, task=task)
+
+
 def remaining_connections_question(text):
     """Only an explicit request for endpoints warrants a fresh local PCB check."""
     return bool(re.fullmatch(

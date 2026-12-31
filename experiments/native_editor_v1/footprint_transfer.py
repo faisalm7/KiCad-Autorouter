@@ -2,6 +2,7 @@
 from __future__ import annotations
 
 from collections import Counter
+from itertools import islice
 import json
 from math import isqrt
 from pathlib import Path
@@ -1781,7 +1782,62 @@ def stock_pad_review(parts, support, evidence_pins):
     return review
 
 
-def first_layout_advice(job, files, name, captured, cli, current, evidence_pins):
+def connected_pad_limit(request, assignments):
+    """One exact pair on the same net. A rail with two returns is still ambiguous."""
+    a, b = request['refs']
+    for ref in (a, b):
+        if ref not in assignments or sum(key.upper() == ref for key in assignments) != 1:
+            return {'question': f'Check the exact reference for {ref}. I need one matching component.'}
+    by_net = {}
+    for number, net in assignments[b].items():
+        if net:
+            by_net.setdefault(net, []).append(number)
+    matches = (([a, number], [b, other]) for number, net in assignments[a].items()
+               for other in by_net.get(net, ()))
+    pairs = list(islice(matches, 2))
+    if not pairs:
+        return {'question': f'{a} and {b} have no shared net. Check the references or specify two numbered pads.'}
+    if not all(re.fullmatch(r'[0-9]{1,9}', pad) for pair in pairs for _, pad in pair):
+        return {'question': 'This pair needs named pads. Choose the exact pads in KiCad.'}
+    if len(pairs) != 1:
+        choices = ' or '.join('.'.join(x) + ' to ' + '.'.join(y) for x, y in pairs[:2])
+        return {'question': f'Which two pads? More than one pair shares a net. Examples include {choices}.'}
+    left, right = pairs[0]
+    return dict(request['task'], pad_limit=dict(a=left, b=right, max_nm=request['max_nm']), revise_limit=False)
+
+
+def check_connected_spacing(board, request):
+    """Use the open board's actual net assignments, including unsaved changes."""
+    from . import pcb_route_worker as route, signal_links
+    if not request['check']:
+        raise ValueError('Only an explicit question may measure a placement.')
+    codes = route._net_codes(board)
+    assignments = {}
+    for fp in sx.children(board, 'footprint'):
+        ref = route._footprint_reference(fp)
+        if not ref and sx.children(fp, 'pad'):
+            raise native_action.SelectionRefusal('Resolve missing or repeated references before comparing pads.')
+        if not ref or ref.upper() not in request['refs']:
+            continue
+        if ref in assignments or sx.children(fp, 'net_tie_pad_groups'):
+            raise native_action.SelectionRefusal('Check repeated references or net ties in KiCad first.')
+        pads = assignments[ref] = {}
+        for pad in sx.children(fp, 'pad'):
+            number = sx.unquote(pad[1])
+            net, _ = route._net_assignment(pad, codes)
+            if not number and not net:
+                continue
+            if not number or number in pads:
+                raise native_action.SelectionRefusal('Choose two parts with unique pad numbers.')
+            pads[number] = net
+    limit = connected_pad_limit(request, assignments)
+    if 'question' in limit:
+        return 'clarification', limit['question'], []
+    summary, facts = signal_links.check_pad_distances(board, [limit['pad_limit']])
+    return 'answered', 'Open PCB · same net · pad centres\n' + summary, facts
+
+
+def first_layout_advice(job, files, name, captured, cli, current, evidence_pins, *, assignments=None):
     """Inspect transfer inputs only. The actual placement must check them again with the user's mechanics."""
     from . import fabrication, footprint_placement as place, pcb_route_worker as route, schematic_check_worker as sch
     board = route._standard_board(captured)
@@ -1837,6 +1893,9 @@ def first_layout_advice(job, files, name, captured, cli, current, evidence_pins)
     current()
     if sum(nets.values()) > place.FIRST_PAD_BUDGET:
         return result + f'\nThis layout exceeds the limit of {place.FIRST_PAD_BUDGET} pads. Place the parts in KiCad.', False
+    if assignments is not None:
+        assignments.update({ref: {n: pad['net'] for n, pad in part['pads'].items()}
+                            for ref, part in parts.items()})
     physical = ' · '.join(sch._count(n, noun) for n, noun in (
         (len(parts), 'footprint'), (sum(nets.values()), 'mapped pad'), (len(nets), 'net')))
     if counts['warning'] or counts['exclusion']:
@@ -1845,6 +1904,8 @@ def first_layout_advice(job, files, name, captured, cli, current, evidence_pins)
         result += '\nSet fixed positions for ' + ', '.join(sorted(fixed)) + '.'
     if len(parts) - len(fixed) > place.MAX_MOVABLE:
         result += f'\nChoose at most {place.MAX_MOVABLE} parts to move.'
+    if assignments is not None:
+        return result, True
     outline = 'review the outline' if perimeter else 'set the board size'
     return (physical + '\n' + result + f'\nNext, choose Auto-place to {outline}, fixed parts and movement area. '
             'Fit and routing still need a preview.'), True

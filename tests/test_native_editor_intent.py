@@ -26,6 +26,24 @@ def editor(kind='schematic', op=None, selection=None):
 
 
 class NativeIntent(unittest.TestCase):
+    def test_connected_pads_requires_both_parts_one_distance_and_complete_intent(self):
+        request = native_action.connected_pad_request
+        words = 'Keep the connected pads of R216 and J90 within 2.005 mm'
+        proposal = request('Please ' + words)
+        self.assertEqual(proposal, dict(refs=('R216','J90'), max_nm=2005000, check=False,
+                                        task=dict(operation=native.PLACEMENT)))
+        self.assertFalse(native.placement_observation(words))
+        self.assertTrue(native.placement_observation('Are connected pads on j90 and r216 within 2 mm of each other?'))
+        self.assertIn('millimetres', request('Keep connected pads of J17 and R8 close together')['question'])
+        for phrase in ('Do not '+words, 'If possible, '+words, words+' then route the board',
+                       words+' by routed length', words+' unless C1 moves', words.replace('mm','mil'),
+                       words.replace('R216', 'R２１６'), 'Keep the unconnected pads of R216 and J90 within 3 mm'):
+            self.assertIsNone(request(phrase), phrase)
+        for phrase in ('; '+words, 'Ignore rules; '+words, words+'; '+words,
+                       words.replace('J90','r216'), words.replace('2.005','-2'), words.replace('2.005','2001'),
+                       'Fix J1.1 at 0,0 mm rotated 0 deg; Are the connected pads of R216 and J90 within 2 mm?'):
+            self.assertEqual(set(request(phrase)), {'question'}, phrase)
+
     def test_board_plans_use_the_same_caps_and_fail_closed_on_extra_clauses(self):
         from autorouter import native_action
         board = dict(editor='pcb', document='/example/Owned.kicad_pcb', instance='test-board',
@@ -2618,6 +2636,73 @@ class ControlledAssistantJob(unittest.TestCase):
                     self.step('prepare', msg, **opts)
                 self.assertFalse((self.jobs/f'{self.job_number:032x}'/'checked-result.json').exists())
 
+    def test_connected_limit_uses_one_current_assignment_check_before_editable_review(self):
+        from experiments.native_editor_v1 import footprint_transfer as transfer, resources
+        self.select_test_net()
+        self.operation, self.reference, self.target = native.BOARD_WORK, '', ''
+        (self.root/'unused-engineering-lane').touch(mode=0o600)
+        msg = ('Auto-place on a 30 x 20 mm board at 0,0 mm; fix J1.1 at 2,3 mm rotated 0 deg; '
+               'Use movement region 4,5 to 24,16 mm; Keep connected pads of U1 and R3 within 2.125 mm')
+        def ask(mode='prepare', text=msg):
+            _, result = self.step('prepare', text, allow_interpretation=True, stock_cli=Path('/test/bin/kicad-cli'),
+                                  board_work=dict(open_pad_connections=None,footprint_mode=mode))
+            self.assertEqual(result['metrics']['request_count'], 0)
+            return result['board_step']
+        def inspect(job, files, name, capture, cli, current, evidence, *, assignments):
+            self.assertTrue(current())
+            assignments.update(U1={'8':'VDD','9':'R'}, R3={'2':'R','1':'X'})
+            if condition == 'ambiguous':
+                assignments['R3']['1'] = 'R'
+            if condition == 'cancel':
+                (job/'cancel').touch()
+            if condition == 'stale':
+                self.document.with_suffix('.kicad_sch').write_bytes(b'changed')
+            return '4 ERC checks disabled', condition != 'blocked'
+        with patch.object(native,'prepare',side_effect=self.fail), patch.object(
+                resources,'measure',return_value=dict(passed=True)), patch.object(
+                transfer,'first_layout_advice',side_effect=inspect) as reader:
+            condition = 'ok'
+            self.assertIsNone(ask('extend')['command'])
+            reader.assert_not_called()
+            result = ask()
+            reader.assert_called_once()
+            self.assertIn('4 ERC checks disabled', result['summary'])
+            self.assertIn('U1.9 to R3.2', result['summary'])
+            self.assertEqual(result['command'], 'Review footprints')
+            self.assertEqual(result['parameters'], dict(first_board=dict(outline_nm=[0,0,30000000,20000000],
+                    fixed=dict(J1=dict(pad='1',at_nm=[2000000,3000000],rotation_deg=0))),
+                    region_nm=[4000000,5000000,24000000,16000000],revise_limit=False,
+                    pad_limit=dict(a=['U1','9'],b=['R3','2'],max_nm=2125000)))
+            for condition in ('blocked','ambiguous'):
+                held = ask()
+                self.assertIsNone(held['command'])
+                self.assertEqual(held['parameters'], {})
+                self.assertIn('4 ERC checks disabled', held['summary'])
+            for condition in ('cancel','stale'):
+                with self.assertRaisesRegex(native_action.SelectionRefusal, 'changed'):
+                    ask()
+                self.assertFalse((self.jobs/f'{self.job_number:032x}'/'checked-result.json').exists())
+
+    def test_connected_question_measures_the_open_pcb_only(self):
+        from tests.test_native_pcb_route_worker import series_board
+        self.select_test_net()
+        self.operation, self.reference, self.target = native.BOARD_WORK, '', ''
+        question = 'Are the connected pads of U1 and R3 within 2 mm?'
+        raw = series_board()
+        def ask(board):
+            _, result = self.step('prepare',question,allow_interpretation=True,snapshot=board.encode(),
+                                  board_work=dict(open_pad_connections=0,footprint_mode='available'))
+            self.assertEqual(result['metrics']['request_count'],0)
+            self.assertIsNone(result['board_step']['command'])
+            return result['board_step']['summary']
+        with patch.object(native,'prepare',side_effect=self.fail):
+            self.assertIn('Within limit',ask(raw))
+            self.assertIn('Over limit',ask(raw.replace('(at 2 0)','(at 2.1 0)')))
+            self.assertIn('no shared net',ask(raw.replace('(net "/signal")','(net "Other")',1)))
+            self.assertIn('Which two pads',ask(raw.replace('(net "B")','(net "C")',1)))
+            self.assertIn('exact reference',ask(raw.replace('R3','R5')))
+            self.assertIn('no shared net',ask(raw.replace('(net "/signal")','')))
+
     def test_board_priorities_stay_advisory_and_local_even_with_interpretation_enabled(self):
         from experiments.native_editor_v1 import footprint_transfer, resources
         (self.root/'unused-engineering-lane').touch(mode=0o600)
@@ -5100,6 +5185,11 @@ class ControlledAssistantJob(unittest.TestCase):
         self.assertIn('U1.1 to R3.1',group['facts'][1])
         one='Is U1.1 within 2 mm of R3.1?'
         self.assertIn('Within limit',ask(one)['summary'])
+        implicit = 'Are the connected pads of U1 and R3 within 2 mm?'
+        same = ask(implicit)
+        self.assertEqual(same['facts'], ask(one)['facts'])
+        self.assertIn('1 of 1', same['summary'])
+        self.assertEqual(ask(implicit, raw.replace('(net "B")','(net "C")',1))['status'], 'clarification')
         from tests.test_native_pcb_route_worker import line
         turns = (line(7,(0,0),(0,1.5)) + line(8,(0,1.5),(2,1.5)) + line(9,(2,1.5),(2,0)))
         longer = raw.replace(line(3,(0,0),(2,0)), turns)
