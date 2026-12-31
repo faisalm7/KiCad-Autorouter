@@ -1,5 +1,6 @@
 """Rebuild one native editor module in fresh output from the provisioned KiCad 10.0.8 CMake tree."""
 import argparse
+from contextlib import contextmanager
 from functools import lru_cache
 import gzip
 import hashlib
@@ -351,12 +352,35 @@ def verify_board_reader_archive(original, replacement, reader, *, undo=None, foo
     return len(expected)
 
 
+def _map_pin(result):
+    pins = {result[key]['link_map_sha256']
+            for key in ('footprint_add_link', 'footprint_undo_link') if key in result}
+    if len(pins) != 1:
+        raise ValueError('Expected one shared PCB linker map digest.')
+    return pins.pop()
+
+
+@contextmanager
+def _map_lines(path):
+    if os.path.lexists(path) or path.name != 'pcb-link.map':
+        with provenance._regular(path, 128 << 20) as (raw, _):
+            yield raw
+        return
+    # Reopen the exact verified bytes without creating another expanded file.
+    expected = _map_pin(json.loads(provenance.read_bytes(path.parent/'result.json')))
+    with io.BytesIO() as raw:
+        if _compressed_hash(path.parent, link_map=True, sink=raw) != expected:
+            raise ValueError('Stored linker map differs from the recorded link.')
+        raw.seek(0)
+        yield raw
+
+
 def verify_linked_member(link_map, image, archive, object_name, symbol_name):
     """Require the live symbol to come from this module's replacement archive member."""
     outputs, section, objects, symbols = [], b'', [], []
     member = re.compile(re.escape(os.fsencode(archive)) + rb'(?:\[\d+\])?\(' + re.escape(object_name.encode()) + rb'\)')
     symbol = symbol_name.encode('ascii')
-    with provenance._regular(link_map, 128*1024**2) as (raw, _):
+    with _map_lines(link_map) as raw:
         for line in raw:
             # Darwin maps can contain arbitrary literal bytes in unrelated symbols.
             line = line.strip()
@@ -494,26 +518,30 @@ def verified_frame_hash(out):
     header = out/'frame.pch'
     if os.path.lexists(header):
         return provenance.file_digest(header, PEAK)[0]
-    return _compressed_frame_hash(out)
+    return _compressed_hash(out)
 
 
-def _compressed_frame_hash(out):
-    proof = json.loads(provenance.read_bytes(out/'frame-storage.json', 16384))
+def _compressed_hash(out, *, link_map=False, sink=None):
+    name, record = ('pcb-link.map', 'pcb-link-storage.json') if link_map else ('frame.pch', 'frame-storage.json')
+    limit = 128 << 20 if link_map else PEAK
+    proof = json.loads(provenance.read_bytes(out/record, 16384))
     codec = proof.get('encoding', 'gzip')
     if codec not in ('gzip', 'xz'):
-        raise ValueError('Unknown preamble storage format.')
-    packed = provenance.read_bytes(out/('frame.pch.xz' if codec == 'xz' else 'frame.pch.gz'), PEAK)
+        raise ValueError('Unknown compiler storage format.')
+    packed = provenance.read_bytes(out/(name + ('.xz' if codec == 'xz' else '.gz')), limit)
     if (len(packed) != proof[codec+'_bytes']
             or hashlib.sha256(packed).hexdigest() != proof[codec+'_sha256']):
-        raise ValueError('Stored preamble changed.')
+        raise ValueError('Stored compiler output changed.')
     value = hashlib.sha256()
     size = 0
     def consume(chunk):
         nonlocal size
         size += len(chunk)
-        if size > PEAK:
-            raise ValueError('Stored preamble exceeds build limit.')
+        if size > limit:
+            raise ValueError('Stored compiler output exceeds build limit.')
         value.update(chunk)
+        if sink is not None:
+            sink.write(chunk)
     if codec == 'xz':
         import lzma
         decoder = lzma.LZMADecompressor(format=lzma.FORMAT_XZ, memlimit=32 << 20)
@@ -522,15 +550,15 @@ def _compressed_frame_hash(out):
             while not decoder.eof and not decoder.needs_input:
                 consume(decoder.decompress(b'', max_length=1024**2))
         except lzma.LZMAError as exc:
-            raise ValueError('Invalid preamble compression.') from exc
+            raise ValueError('Invalid compiler output compression.') from exc
         if not decoder.eof or decoder.unused_data:
-            raise ValueError('Expected one complete compressed preamble.')
+            raise ValueError('Expected one complete compressed build file.')
     else:
         with gzip.GzipFile(fileobj=io.BytesIO(packed), mode='rb') as stream:
             for chunk in iter(lambda: stream.read(1024**2), b''):
                 consume(chunk)
     if size != proof['bytes'] or value.hexdigest() != proof['sha256']:
-        raise ValueError('Stored preamble differs from the verified compiler input.')
+        raise ValueError('Stored bytes differ from the verified compiler output.')
     return value.hexdigest()
 
 
@@ -538,19 +566,25 @@ def _fresh_frame(header, started):
     with provenance._regular(header, PEAK) as (stream, size):
         identity = os.fstat(stream.fileno())
         if identity.st_birthtime <= started or identity.st_birthtime > time.time():
-            raise ValueError('The compiler header predates its creating step.')
+            raise ValueError('The compiler output predates its creating step.')
         digest = hashlib.sha256()
         for data in iter(lambda: stream.read(1024**2), b''):
             digest.update(data)
         if stream.tell() != size:
-            raise ValueError('Incomplete compiler header.')
+            raise ValueError('Incomplete compiler output.')
     return digest.hexdigest(), identity
 
 
 def _compact_fresh_frame(out, owner, result):
-    """Only the creating build can retire its one compiler scratch file, after link."""
+    return _compact_build_proof(out, owner, result, link_map=False)
+
+
+def _compact_build_proof(out, owner, result, *, link_map):
+    """Only the creating build may compact these two known artifacts after link."""
     from scripts import retirement_metadata as meta, verification_scratch as scratch
-    header = out/'frame.pch'
+    header = out/('pcb-link.map' if link_map else 'frame.pch')
+    record = out/('pcb-link-storage.json' if link_map else 'frame-storage.json')
+    expected = _map_pin(result) if link_map else result['frame_header_sha256']
     pid, parent, identity = owner
     if (pid != os.getpid() or not out.is_relative_to(ROOT/'.runs') or out.is_relative_to(BUILD)
             or out.stat().st_mode & 0o077 or out.stat().st_uid != os.getuid()
@@ -568,7 +602,7 @@ def _compact_fresh_frame(out, owner, result):
                     or set(info['xattrs_base64']) - {meta.PROVENANCE}
                     or not os.access(out, os.W_OK | os.X_OK)
                     or json.loads(provenance.read_bytes(out/'result.json')) != result
-                    or provenance.file_digest(header, PEAK) != (result['frame_header_sha256'], identity.st_size)):
+                    or provenance.file_digest(header, 128 << 20 if link_map else PEAK) != (expected, identity.st_size)):
                 raise ValueError('Retain changed or protected compiler input.')
             return info
 
@@ -580,7 +614,7 @@ def _compact_fresh_frame(out, owner, result):
             return 'retained for space'
         tight = 2 * room < identity.st_size or identity.st_size >= 64 * 1024**2
         codec = 'xz' if tight else 'gzip'
-        name = 'frame.pch.xz' if tight else 'frame.pch.gz'
+        name = header.name + ('.xz' if tight else '.gz')
         if tight:
             try:
                 import lzma
@@ -595,8 +629,8 @@ def _compact_fresh_frame(out, owner, result):
         budget = len(packed)+16384
         if budget >= identity.st_size or budget + runner._workdir_bytes(out, PEAK) > PEAK:
             return 'retained for space'
-        resources.headroom(out, budget, 'Preserve compiled preamble')
-        proof = dict(sha256=result['frame_header_sha256'], bytes=identity.st_size,
+        resources.headroom(out, budget, 'Preserve compiler output')
+        proof = dict(sha256=expected, bytes=identity.st_size,
                      encoding=codec, metadata=info, creator=pid)
         proof[codec+'_sha256'] = hashlib.sha256(packed).hexdigest()
         proof[codec+'_bytes'] = len(packed)
@@ -604,22 +638,22 @@ def _compact_fresh_frame(out, owner, result):
             dest.write(packed)
             dest.flush()
             os.fsync(dest.fileno())
-        with (out/'frame-storage.json').open('x') as stream:
+        with record.open('x') as stream:
             json.dump(proof, stream, sort_keys=True)
             stream.flush()
             os.fsync(stream.fileno())
         os.fsync(fd)
         if (scratch.active_users(header) or unchanged() != info
-                or json.loads(provenance.read_bytes(out/'frame-storage.json', 16384)) != proof
-                or _compressed_frame_hash(out) != result['frame_header_sha256']
+                or json.loads(provenance.read_bytes(record, 16384)) != proof
+                or _compressed_hash(out, link_map=link_map) != expected
                 or scratch.active_users(header)
                 or out.stat().st_flags or not os.access(out, os.W_OK | os.X_OK)
                 or not os.path.samestat(out.stat(), os.fstat(fd))
                 or meta._identity(os.stat(header.name, dir_fd=fd, follow_symlinks=False)) != info['identity']):
             raise ValueError('Compiler input still in use or preservation not verified.')
         os.unlink(header.name, dir_fd=fd)
-    if verified_frame_hash(out) != result['frame_header_sha256']:
-        raise ValueError('Stored preamble failed final readback.')
+    if os.path.lexists(header) or _compressed_hash(out, link_map=link_map) != expected:
+        raise ValueError('Stored compiler output failed final readback.')
     return 'verified compressed copy'
 
 
@@ -736,7 +770,13 @@ def rebuild(role, out, *, plan_only=False, refresh_sdk=False, development=False,
                        if member in replaced]
         if link_proofs:
             link.extend(['-Xlinker','-map','-Xlinker',str(out/'pcb-link.map')])
+            if os.path.lexists(out/'pcb-link.map'):
+                raise ValueError('Fresh linker map path required.')
+            link_started = time.time()
         run('link',link)
+        if link_proofs and compact_frame:
+            initial_map, identity = _fresh_frame(out/'pcb-link.map', link_started)
+            map_owner = (os.getpid(), (created.st_dev, created.st_ino), identity)
         for _, member, symbol in link_proofs:
             verify_linked_member(out/'pcb-link.map', image, archive, member, symbol)
         if _build_files(BUILD,role) != originals:
@@ -748,12 +788,19 @@ def rebuild(role, out, *, plan_only=False, refresh_sdk=False, development=False,
             result['frame_header_sha256'] = header_hash
         if link_proofs:
             map_hash = provenance.file_digest(out/'pcb-link.map',128*1024**2)[0]
+            if compact_frame and map_hash != initial_map:
+                raise ValueError('The PCB linker map changed during verification.')
             for key, member, symbol in link_proofs:
                 result[key] = dict(symbol=symbol, member=member, link_map_sha256=map_hash)
         write(out/'result.json',result)
         if compact_frame:
             state = _compact_fresh_frame(out, owner, result)
-            write(out/'retention.json', dict(frame=state, free_bytes=shutil.disk_usage(out).free))
+            retained = dict(frame=state)
+            if link_proofs:
+                retained['link_map'] = _compact_build_proof(out, map_owner, result, link_map=True)
+                for _, member, symbol in link_proofs:
+                    verify_linked_member(out/'pcb-link.map', image, archive, member, symbol)
+            write(out/'retention.json', dict(retained, free_bytes=shutil.disk_usage(out).free))
         return result
 
 
@@ -764,7 +811,7 @@ if __name__ == '__main__':
     parser.add_argument('--plan-only',action='store_true')
     parser.add_argument('--refresh-sdk',action='store_true')
     parser.add_argument('--development-frame', action='store_true', help='Compile the main editor frame first at -O1 with a fresh PCH on SDK refresh')
-    parser.add_argument('--compact-frame', action='store_true', help='Verify and keep a lossless compressed preamble after a successful development link')
+    parser.add_argument('--compact-frame', action='store_true', help='Verify and losslessly store the preamble and PCB map after a successful development link')
     args = parser.parse_args()
     print(json.dumps(rebuild(args.role,args.out.absolute(),plan_only=args.plan_only,
                              refresh_sdk=args.refresh_sdk,development=args.development_frame,

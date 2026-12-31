@@ -361,6 +361,54 @@ class NativeDependencies(unittest.TestCase):
             with self.assertRaises(ValueError):
                 rebuild.sdk_arguments(altered, sdk)
 
+    @unittest.skipUnless(sys.platform == 'darwin', 'macOS scratch metadata')
+    def test_only_new_verified_link_map_can_be_compacted_and_replayed(self):
+        from scripts import verification_scratch
+        for fault in ('', 'mismatched links', 'wrong inode', 'altered map', 'active'):
+            with self.subTest(fault=fault), tempfile.TemporaryDirectory() as td:
+                root = Path(td).resolve()
+                out = root/'.runs'/'fresh'
+                out.mkdir(mode=0o700, parents=True)
+                image, archive, link = out/'board', out/'board.a', out/'pcb-link.map'
+                raw = (b'# Path: ' + os.fsencode(image) + b'\n# Object files:\n[52] ' + os.fsencode(archive)
+                       + b'[7](board_commit.cpp.o)\n# Symbols:\n' + b'0xC 0x8 [11] literal\x80\n'*2500
+                       + b'0xA0 0x20 [52] ' + rebuild.UNDO_SYMBOL.encode() + b'\n')
+                with link.open('xb') as stream:
+                    os.fchmod(stream.fileno(), 0o600)
+                    stream.write(raw)
+                pin, identity = rebuild._fresh_frame(link, link.stat().st_birthtime - 1)
+                proof = {'link_map_sha256':pin}
+                result = dict(footprint_undo_link=proof, frame_header_sha256='f'*64)
+                if fault == 'mismatched links':
+                    result['footprint_add_link'] = {'link_map_sha256':'a'*64}
+                rebuild.write(out/'result.json', result)
+                if fault == 'wrong inode':
+                    identity = (out/'result.json').lstat()
+                owner = (os.getpid(), (out.stat().st_dev, out.stat().st_ino), identity)
+                if fault == 'altered map':
+                    link.write_bytes(raw.replace(b'[52]', b'[32]'))
+                before = link.read_bytes()
+                with (patch.object(rebuild, 'ROOT', root),
+                      patch.object(verification_scratch, 'active_users', return_value=[123] if fault == 'active' else [])):
+                    if fault:
+                        with self.assertRaises(ValueError):
+                            rebuild._compact_build_proof(out, owner, result, link_map=True)
+                        self.assertEqual(link.read_bytes(), before)
+                        continue
+                    self.assertEqual(rebuild._compact_build_proof(out, owner, result, link_map=True),
+                                     'verified compressed copy')
+                self.assertFalse(link.exists())
+                rebuild.verify_undo_link(link, image, archive)
+                with self.assertRaisesRegex(ValueError, 'did not resolve'):
+                    rebuild.verify_undo_link(link, image, out/'wrong.a')
+                (out/'result.json').write_text(json.dumps({'footprint_undo_link':{'link_map_sha256':'b'*64}}))
+                with self.assertRaisesRegex(ValueError, 'recorded link'):
+                    rebuild.verify_undo_link(link, image, archive)
+                (out/'result.json').write_text(json.dumps(result))
+                (out/'pcb-link.map.gz').write_bytes(b'torn')
+                with self.assertRaisesRegex(ValueError, 'changed'):
+                    rebuild.verify_undo_link(link, image, archive)
+
     def test_link_map_accepts_literal_bytes_and_requires_one_live_symbol_in_our_object(self):
         with tempfile.TemporaryDirectory() as temporary:
             folder = Path(temporary).resolve()
