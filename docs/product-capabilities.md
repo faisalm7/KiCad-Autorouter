@@ -1,6 +1,8 @@
 # Copperpath from design brief to delivery
 
-**In development** · [Show both paths](../evidence/native-path-highlight-001.json) uses cyan for the first measured route and amber for the second. A revised limit should keep the same endpoints. The native walkthrough is still pending.
+**Show both paths** · After a comparison, follow the first path in cyan and the second in amber. **Clear highlight** removes the colours without changing selection or copper. To revise the limit, ask “Try 1.5 mm” while the same two paths are current. Changing the selection requires a fresh comparison. [TwinTaps and its limits](../evidence/native-integrated-check-001.json) · [Larger inspection-only board](../evidence/native-reader-delivery-001.json).
+
+**Review a proposed component change** · Compare the fitted and trial values on the open board. A trial can meet two gain targets and still miss the saved pole frequency. When both choices miss requirements, ask “What would work instead?” Check the suggested target and tolerances. **Switch to sheet** carries the draft to the schematic. Select the named symbol to check the preview. Applying the schematic value leaves the PCB unchanged. Save a project copy, continue to its PCB and compare the indicated pad before approving any board change. Do not order a part based on the electrical target alone.
 
 **Compare two routes** · In PCB Editor, name both pairs, for example “Compare the routed lengths from J8 to R37 and from J8 to R65 within 1 mm”. Where parts share several nets, specify both pad numbers for that path. The limit applies to the difference in drawn length between pad centres. Side branches are excluded. Timing is still unknown. [Saved-board results and installed status](../evidence/native-branch-lengths-001.json) cover the local calculation. The pane walkthrough is pending.
 

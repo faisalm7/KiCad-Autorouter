@@ -615,6 +615,54 @@ def _compact_fresh_frame(out, owner, result):
     return _compact_build_proof(out, owner, result, link_map=False)
 
 
+def run_linked_compile(out, directory, command, env, timeout=75):
+    """Compile the standalone arm64 QA translation unit under one deadline.
+
+    Release parser memory before running LLVM optimization. Never apply the
+    split to an editor module or quietly retry an already failed compile.
+    Caller holds the same review lane as run_linked_checks.
+    """
+    out = provenance.canonical(out)
+    info = out.stat()
+    cmd = list(map(str, command))
+    ir, obj = out/'test.bc', out/'test.o'
+    required = {'-c':out/'qa_main.cpp', '-o':obj, '-MF':out/'test.d', '-arch':'arm64'}
+    if (out.name != 'linked-tests' or not out.is_relative_to(ROOT/'.runs') or out.is_relative_to(BUILD)
+            or info.st_uid != os.getuid() or info.st_mode & 0o077 or getattr(info, 'st_flags', 0)
+            or not 0 < timeout <= 75 or not cmd or cmd[0] != CLANG
+            or any(cmd.count(k) != 1 or cmd[cmd.index(k)+1:][:1] != [str(v)] for k,v in required.items())
+            or [arg for arg in cmd if arg.startswith('-O')] != ['-O1']
+            or '-fPIC' not in cmd or cmd.count('-isysroot') != 1 or cmd[-1] == '-isysroot'
+            or any(a.startswith(('-target','--target','-m','-emit-llvm','@','-include-pch')) for a in cmd)
+            or any(os.path.lexists(out/n) for n in ('test.bc','test.d','test.o','test','test.xz','compile.json',
+                'compile-ir.json','compile-native.json','compile-ir.log','compile-native.log','compile-pair.json'))):
+        raise ValueError('Expected a new linked-tests directory and the reviewed arm64 QA command.')
+    sdk = cmd[cmd.index('-isysroot')+1]
+    cmd[cmd.index('-o')+1] = str(ir)
+    cmd[1:1] = ['-emit-llvm','-Xclang','-disable-llvm-passes']
+    backend = [CLANG, '-O1', '-arch', 'arm64', '-isysroot', sdk, '-fPIC', '-c', str(ir), '-o', str(obj)]
+    start = time.monotonic()
+    source = provenance.file_digest(out/'qa_main.cpp')
+    created = time.time()
+    for tag, args in (('compile-ir',cmd), ('compile-native',backend)):
+        remaining = timeout - (time.monotonic()-start)
+        if remaining <= 0:
+            raise resources.ReviewHeld('The linked QA compile exhausted its shared deadline.')
+        run_build_step(out, directory, tag, args, env, remaining)
+        if tag == 'compile-ir':
+            pin, identity = _fresh_frame(ir, created)
+            with provenance._regular(ir, PEAK) as (stream, _):
+                if stream.read(4) not in (b'BC\xc0\xde', b'\xde\xc0\x17\x0b'):
+                    raise ValueError('Clang did not produce LLVM bitcode.')
+    object_pin, obj_info = _fresh_frame(obj, created)
+    if (not obj_info.st_size or provenance._identity(identity) != provenance._identity(ir.lstat())
+            or _fresh_frame(ir, created)[0] != pin or provenance.file_digest(out/'qa_main.cpp') != source
+            or time.monotonic()-start > timeout):
+        raise ValueError('The split QA compile expired or its inputs changed.')
+    write(out/'compile-pair.json', dict(elapsed=time.monotonic()-start, deadline=timeout,
+                                       ir=pin, obj=object_pin, source=source[0]))
+
+
 def run_linked_checks(out, directory, link, env, verify_cases, *, inputs, timeout=75):
     """Link a fresh native QA binary, run it once and preserve a replayable image.
 

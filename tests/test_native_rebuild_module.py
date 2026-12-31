@@ -14,6 +14,53 @@ from experiments.native_editor_v1 import rebuild_module as rebuild
 
 
 class NativeDependencies(unittest.TestCase):
+    @unittest.skipUnless(sys.platform == 'darwin', 'native compiler file identity')
+    def test_split_qa_compile_shares_deadline_and_rejects_changed_inputs(self):
+        for fault in ('none', 'busy', 'source', 'bitcode', 'prior', 'flags'):
+            with self.subTest(fault=fault), tempfile.TemporaryDirectory() as td:
+                root = Path(td).resolve()
+                out = root/'.runs/linked-tests'
+                out.mkdir(mode=0o700, parents=True)
+                source = out/'qa_main.cpp'
+                source.write_text('int x;')
+                cmd = [rebuild.CLANG, '-arch','arm64','-isysroot','/SDK','-fPIC',
+                       '-O2' if fault=='flags' else '-O1','-c',source,'-MF',out/'test.d','-o',out/'test.o']
+                calls = []
+                clock = [0.]
+                now = rebuild.time.time()
+                wall = iter([now-60]+[now+60]*6)
+                if fault == 'prior':
+                    (out/'compile.json').write_text('failed')
+
+                def step(where, cwd, tag, argv, env, left):
+                    calls.append((tag,left))
+                    target = Path(argv[argv.index('-o')+1])
+                    if tag == 'compile-ir':
+                        self.assertIn('-disable-llvm-passes', argv)
+                        target.write_bytes(b'BC\xc0\xdeinput')
+                        clock[0] += 76 if fault == 'busy' else 18
+                    else:
+                        self.assertEqual(argv[-4:], ['-c', str(out/'test.bc'), '-o', str(out/'test.o')])
+                        target.write_bytes(b'obj')
+                        if fault == 'source':
+                            source.write_text('int y;')
+                        if fault == 'bitcode':
+                            (out/'test.bc').write_bytes(b'changed')
+
+                with patch.object(rebuild,'ROOT',root), patch.object(rebuild,'run_build_step',step), \
+                     patch.object(rebuild.time,'monotonic',lambda:clock[0]), patch.object(rebuild.time,'time',lambda:next(wall)):
+                    if fault == 'none':
+                        rebuild.run_linked_compile(out, root, cmd, {})
+                        self.assertEqual(calls,[('compile-ir',75),('compile-native',57)])
+                        self.assertEqual(json.loads((out/'compile-pair.json').read_bytes())['obj'],
+                                         hashlib.sha256(b'obj').hexdigest())
+                    else:
+                        with self.assertRaises(ValueError):
+                            rebuild.run_linked_compile(out, root, cmd, {})
+                        self.assertFalse((out/'compile-pair.json').exists())
+                        if fault in ('prior','flags','busy'):
+                            self.assertEqual(len(calls),int(fault=='busy'))
+
     def test_preamble_stream_validates_packed_and_decoded_bytes_across_chunks(self):
         import io
         import lzma
