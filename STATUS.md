@@ -1,5 +1,7 @@
 # Current state
 
+[Installed first-layout question](evidence/native-first-layout-advice-001.json) · Answered in 3.65 s after a load pause. The form opened with eight references. A second project drew attention to two J1 pins and three assigned pads despite zero ERC errors. The reply offered no placement shortcut. No design edits or inference.
+
 [Installed placement and routing preview](evidence/native-installed-placement-advice-001.json) · The editable brief set all eight anchors. Placement left 11 actual gaps. A separate front-layer trial predicted 10 joins. The route preview confirmed one open and marked the crossing path. Discard and native Undo restored the empty editor byte for byte.
 
 [Installed question recovery and project save](evidence/native-pane-folder-001.json) · **Edit request** restored the held PCB question without dispatching or overwriting a different draft. The new folder entry saved the separate three-file project after refusal and Cancel controls. KiCad 10.0.8 verified zero opens, warnings, errors and schematic differences. Preserved all original tracks and the unrelated page title. The optional macOS chooser remains unverified.

@@ -1,12 +1,12 @@
 # Current product plan
 
+**Now** · In Schematic Editor, use the existing open-sheet check to explain a mismatched stock footprint before first layout and locate its pins. Verify a sound package and an explicit wrong assignment without changing the drawings. Then close the next unserved handoff with measured evidence.
+
+**Installed** · [Before placement](evidence/native-first-layout-advice-001.json) verified the PCB question, actual schematic checks, load recovery, eight-part form and a blocked connector. Keep drilling explicit. Continue after checkpoints.
+
 **Verified in the installed editor** · [Project save and question recovery](evidence/native-pane-folder-001.json) closed the two [last-gap walkthrough issues](evidence/native-terminal-escape-001.json) through direct folder entry and explicit resubmission. Keep the separate OS chooser limitation visible.
 
 **Verified** · [Constrained layout](evidence/native-installed-placement-advice-001.json) showed the estimate, actual unfinished route and highlighted crossing. Discard and Undo returned to the original blank board.
-
-**Now** · On an empty PCB, answer whether the saved schematic is ready for placement before collecting mechanical details. Check a clean design and a concrete blocker in the installed pane. Preserve explicit mechanical requests, project freshness, ignored checks and deliberate approval.
-
-**Next** · Follow the first actionable schematic blocker to the right editor or control. Keep drilling an explicit choice. Continue after checkpoints.
 
 **Source checked** · [Delayed preview](evidence/native-delayed-placement-001.json) · The real validator confirmed all eight placements and 16 pad assignments. Earlier failed checks remain recorded.
 

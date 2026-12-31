@@ -1,5 +1,7 @@
 # Requirements and release gates
 
+[First layout inputs](evidence/native-first-layout-advice-001.json) · A local progress or placement-readiness question checks the saved sheet, stock pad numbers and supported shapes. Show ERC and disabled rules. Withhold the inline action if unresolved. Recheck the project and mechanics for any actual placement. Never use a read-only answer as authorization.
+
 [First placement](evidence/native-installed-placement-advice-001.json) · Show estimated joins separately from measured opens. Review partial copper and identify the unresolved pair. The installed fixed-anchor walkthrough passed that distinction and recovered the exact empty board. Front-only completion failed on this layout.
 
 [Direct project folder](evidence/native-pane-folder-001.json) · Ordinary Mac editor delivery passed for the owned last-gap exercise. The folder must exist outside the original project and the new project name must be unused. Verify destination, editor state, original files, rules and staged board before publication. A review pause can restore the question only into an empty or identical draft. Manual entry of the parent works independently of the system picker.

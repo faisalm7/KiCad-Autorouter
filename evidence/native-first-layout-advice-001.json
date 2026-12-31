@@ -1,0 +1,78 @@
+{
+  "edition": "8a28bd940bc229df968e716fa5690fefe3e6287a79aa5c4e3d36eadb7fd701d0",
+  "source": "cc1b057d66405207eb28a471ea34de1ea8c457be",
+  "scope": "KiCad 10.0.8 macOS PCB Editor. Automated 1160 x 720 owned walkthroughs. Local deterministic questions, no model calls.",
+  "install": "Three changed workers. Verified previous edition, rollback material, launcher before signature, unchanged signed modules and current installation.",
+  "cases": {
+    "clean": {
+      "message": "Where should we pick up with this board?",
+      "description": "Fixed first example",
+      "result": {
+        "command": null,
+        "next_review": "prepare",
+        "parameters": {},
+        "status": "answered",
+        "summary": "8 footprints · 16 mapped pads · 5 nets\nSaved schematic · 0 errors · 0 warnings · 0 exclusions · 4 ERC checks disabled in project\nNext, choose Auto-place to set the board size, fixed parts and movement area. Fit and routing still need a preview."
+      },
+      "source_unchanged": true,
+      "ignored_erc": [
+        "single_global_label",
+        "four_way_junction",
+        "simulation_model_issue",
+        "footprint_filter"
+      ],
+      "pins": {
+        "source-erc.json": "9bf2a838847fd863fb28856bc4ddb78d26ce1794e88300487c193bd77c6b7b48",
+        "source-netlist.net": "0da09088219eed8923c8ef3157a591ded0dca7c1575e8e5a64794e08cefef5df",
+        "checked-result.json": "167739fee509f223290a1dc6c3e5a7987514f05a8c27564d00f4c352c2b6d4ed"
+      },
+      "launch_to_answer_s": 103.209,
+      "send_to_answer_s": 3.647,
+      "native_wall_s": {
+        "erc": 1.443,
+        "netlist": 0.918
+      },
+      "peak_child_rss_bytes": 1186791424
+    },
+    "fault": {
+      "message": "Is the saved schematic ready for placement?",
+      "description": "Isolated negative control with a three-pad connector assigned to J1 instead of two.",
+      "result": {
+        "command": null,
+        "parameters": {},
+        "status": "answered",
+        "summary": "Saved schematic · 0 errors · 0 warnings · 0 exclusions · 4 ERC checks disabled in project\nJ1 has 2 schematic pins, 3 footprint pads. Check the footprint in Schematic Editor. Each pin needs one matching copper pad."
+      },
+      "source_unchanged": true,
+      "ignored_erc": [
+        "single_global_label",
+        "four_way_junction",
+        "simulation_model_issue",
+        "footprint_filter"
+      ],
+      "pins": {
+        "source-erc.json": "83189bbc126b1d7808073cc660c7bbcebdf626867cb69b637367783367cd7726",
+        "source-netlist.net": "4803c0a60d2f4ae68a622731ad9a7ed039daebf845207db549346693c3c5e2ca",
+        "checked-result.json": "7b8bf6fd8192078ba67f764eeacba240f310893b195d343831cc0b55e4d1851d"
+      },
+      "launch_to_answer_s": 7.919,
+      "send_to_answer_s": 3.234,
+      "native_wall_s": {
+        "erc": 1.409,
+        "netlist": 0.559
+      },
+      "peak_child_rss_bytes": 1162772480
+    }
+  },
+  "recovery": {
+    "reason": "Initial load rose from 7.27 before Send to 8.53 at the worker, over the limit of 8. No result. Two subsequent launch gates held without dispatch.",
+    "pause_reply_s": 0.815,
+    "manual_resubmission": "Edit request restored the exact question. Send after fresh admission.",
+    "time_to_cancel_s": 134.372,
+    "popup": "AXPress returned -25204, confirmed open without repeating. Exact press-to-display interval unavailable.",
+    "form": "The inline action opened all eight references. Cancel retained the board and launched no placement job."
+  },
+  "controls": "7 actions including opening, question entry, two sends, Edit request, inline Auto-place and Cancel. Fault case needed opening, entry and Send. No manual CAD correction. Timing includes automation and held periods.",
+  "limits": "Stock pin numbers and supported package geometry only. No guarantee of electrical suitability, fit or routability. The global Auto-place control remains independent and must revalidate any actual placement.",
+  "development": "First source control detected the mismatched pad count. The worker refusal channel would have replaced that message. The installed result retains the explanation in a non-executing answer. One temporary test directory needed its canonical path."
+}
