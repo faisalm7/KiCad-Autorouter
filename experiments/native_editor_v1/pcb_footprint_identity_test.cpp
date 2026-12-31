@@ -133,6 +133,54 @@ PAD& AddReadbackPad( BOARD& board, const wxString& reference, const KIID* id = n
 }
 }
 
+BOOST_AUTO_TEST_CASE( TrackWidthApprovalRequiresTheEntireUnlockedPath )
+{
+    using namespace COPPERPATH_NATIVE;
+    using namespace PCB_ROUTE_DETAIL;
+    BOARD board;
+    auto* net = new NETINFO_ITEM( &board, wxS( "Feed" ), 1 );
+    board.Add( net );
+    auto endpoint = [&]( const char* name, int x ) -> std::string {
+        auto& pad = AddReadbackPad( board, name );
+        pad.SetAttribute( PAD_ATTRIB::SMD );
+        pad.SetLayerSet( LSET( { F_Cu } ) );
+        pad.SetPosition( { x, 1000000 } );
+        pad.SetNet( net );
+        return pad.m_Uuid.AsStdString();
+    };
+    auto pin = endpoint( "R1", 1000000 );
+    endpoint( "R2", 3000000 );
+    WIDTH_CHANGE change{ pin, "Feed", {}, {}, {}, {},
+                         {{1000000,1000000},{2000000,1000000},{3000000,1000000}},
+                         {350000,500000}, 2 };
+    for( int i : {1,0} )
+    {
+        auto trace = NewTrack( board, *net, { KIID().AsStdString(), "F.Cu",
+                         change.path[i+1], change.path[i], 300000 }, F_Cu );
+        InsertTrack( board, trace );
+    }
+    const auto updates = WidthChanges( board, change );
+    BOOST_REQUIRE_EQUAL( updates.size(), 2 );
+    BOOST_CHECK( updates.front().first->GetStart().x == 2000000 && updates.front().second == 350000 );
+    BOOST_CHECK( updates.back().first->GetStart().x == 3000000 && updates.back().second == 500000 );
+    auto* first = updates.front().first;
+    first->SetLocked( true );
+    BOOST_CHECK_THROW( WidthChanges( board, change ), CAPTURE_REFUSAL );
+    first->SetLocked( false );
+    change.widths.front() = 299999;
+    BOOST_CHECK_THROW( WidthChanges( board, change ), CAPTURE_REFUSAL );
+    change.widths.front() = 350000;
+    change.selection = KIID().AsStdString();
+    BOOST_CHECK_THROW( WidthChanges( board, change ), CAPTURE_REFUSAL );
+    change.selection = pin;
+    BOOST_CHECK( WidthChanges( board, change ) == updates );
+    auto branch = NewTrack( board, *net, { KIID().AsStdString(), "F.Cu",
+                            change.path[1], {2000000,2000000}, 300000 }, F_Cu );
+    InsertTrack( board, branch );
+    BOOST_CHECK_THROW( WidthChanges( board, change ), CAPTURE_REFUSAL );
+    BOOST_CHECK( first->GetWidth() == 300000 );
+}
+
 BOOST_AUTO_TEST_CASE( OnlySnapshotReadsCanResolvePadsAroundIndexedTuningTraces )
 {
     using namespace COPPERPATH_NATIVE;

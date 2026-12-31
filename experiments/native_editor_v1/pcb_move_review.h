@@ -69,6 +69,7 @@ struct TRACK_CLASS_READING
 };
 
 struct CHECKED_PCB;
+enum class APPLY_RESULT;
 
 struct PCB_CAPTURE
 {
@@ -102,6 +103,8 @@ struct PCB_CAPTURE
     std::function<bool( const wxString&, const ROUTE&, const CHECKED_PCB&,
                         const std::function<bool()>& )> saveSurface{};
     std::optional<PASSIVE_CHANGE> appliedValue{};
+    std::function<APPLY_RESULT( const PCB_CAPTURE&, const WIDTH_CHANGE&, const CHECKED_PCB&,
+                                bool, const std::function<bool()>&, std::string& )> changeWidths{};
 
     bool CanCopySheet( const std::string& after ) const
     {
@@ -1533,7 +1536,7 @@ public:
                      SELECT_FINDING_REFERENCE aSelectFindingReference = {}, SCHEMATIC_PCB_GUIDANCE aSchematicPcbGuidance = {},
                      FIND_GAP_START aFindGapStart = {}, PAD_PROPERTIES aPadProperties = {}, bool aProjectSymbols = false,
                      PAD_VALUE aPadValue = {}, SHOW_PAD_VALUE aShowValue = {}, FOCUS_PAD aFindPad = {},
-                     std::function<void()> aClearWidthTrial = {} ) :
+                     std::function<void()> aClearWidthTrial = {}, std::function<bool()> aWidthShown = {} ) :
             wxPanel( &aParent ),
             m_capture( std::move( aCapture ) ),
             m_preview( std::move( aPreview ) ),
@@ -1548,6 +1551,7 @@ public:
             m_transferPreview( std::move( aTransferPreview ) ),
             m_focusFinding( std::move( aFocusFinding ) ),
             m_clearWidthTrial( std::move( aClearWidthTrial ) ),
+            m_widthShown( std::move( aWidthShown ) ),
             m_selectFindingReference( std::move( aSelectFindingReference ) ),
             m_schematicPcbGuidance( std::move( aSchematicPcbGuidance ) ),
             m_findGapStart( std::move( aFindGapStart ) ),
@@ -2838,6 +2842,11 @@ private:
 
     void ReleaseProposal()
     {
+        if( m_command == PCB_WIDTH_REVIEW )
+        {
+            if( m_clearWidthTrial ) m_clearWidthTrial();
+            m_traceReading.reset();
+        }
         m_fabricationHash.clear();
         m_findingIndex = 0;
         m_displayedFinding.reset();
@@ -3624,7 +3633,8 @@ private:
         {
             const auto& command = m_beforeApply->revision.request;
             observed = m_capture( IsPassiveChange( command ) ? command : IsIndicatorRequest( command ) ? "Inspect indicator context" :
-                                  ( IsPcbRouteRequest( command ) || IsFootprintTransferRequest( command ) ) ? command : "" );
+                                  ( IsPcbRouteRequest( command ) || IsFootprintTransferRequest( command )
+                                    || command == PCB_WIDTH_REVIEW ) ? command : "" );
         }
         catch( const CAPTURE_REFUSAL& reason )
         {
@@ -3651,7 +3661,7 @@ private:
             ReadbackReply( wxS( "Check current position" ), wxS( "Select the original item to verify the open design." ), false );
         else if( observed->revision.live == m_beforeApply->revision.live )
             ReadbackReply( IsFootprintTransferRequest( m_beforeApply->revision.request ) ? wxS( "Original PCB restored" ) :
-                           ( IsIndicatorRequest( m_beforeApply->revision.request ) || IsPassiveChange( m_beforeApply->revision.request ) ) ? wxS( "Original sheet restored" ) : IsPcbRouteRequest( m_beforeApply->revision.request ) ? wxS( "Original copper restored" )
+                           ( IsIndicatorRequest( m_beforeApply->revision.request ) || IsPassiveChange( m_beforeApply->revision.request ) ) ? wxS( "Original sheet restored" ) : ( IsPcbRouteRequest( m_beforeApply->revision.request ) || m_beforeApply->revision.request == PCB_WIDTH_REVIEW ) ? wxS( "Original copper restored" )
                                                                               : wxS( "Original position restored" ),
                     wxS( "Verified the complete design from before approval, including edits that were already present." ), false );
         else if( !m_afterApply.empty() && observed->revision.live == m_afterApply )
@@ -3675,6 +3685,23 @@ private:
         try { now = m_capture( m_command ); } catch( const std::exception& ) {}
         auto edit = now && now->refusal.empty() && RequestRecord( *now ) == m_checked->request
                 ? m_gate.ApproveEdit( now->revision ) : std::nullopt;
+        std::function<bool()> widthProof;
+        if( edit && std::holds_alternative<WIDTH_CHANGE>( *edit ) )
+        {
+            if( !m_enabled || !IsEnabled() || !m_routeApply || !m_traceReading || m_traceReading->turn != m_turn || !m_widthShown
+                || !m_widthShown() || !m_request->IsEmpty() || !m_thread->IsLatest( m_turn )
+                || m_traceReading->hash != std::get<WIDTH_CHANGE>( *edit ).resultHash )
+                edit.reset();
+            else
+                widthProof = [reading = *m_traceReading]{
+                    try
+                    {
+                        CheckedWidthBoards( reading.job, reading.hash, reading.identity );
+                        return true;
+                    }
+                    catch( ... ) { return false; }
+                };
+        }
         CHECKED_PCB checked = std::move( *m_checked );
         ReleaseProposal();
         m_thread->SetActions( m_turn, 0 );
@@ -3703,16 +3730,18 @@ private:
         }
         const auto* move = std::get_if<MOVE>( &*edit );
         const auto* route = std::get_if<ROUTE>( &*edit );
+        const auto* width = std::get_if<WIDTH_CHANGE>( &*edit );
         const auto* circuit = std::get_if<INDICATOR>( &*edit );
         const auto* transfer = std::get_if<FOOTPRINT_TRANSFER>( &*edit );
         std::string verifiedBoard;
         const APPLY_RESULT result = move && m_apply ? m_apply( *move, *now, checked )
                 : route && m_routeApply ? m_routeApply( *route, *now, checked )
+                : width && now->changeWidths ? now->changeWidths( *now, *width, checked, true, widthProof, verifiedBoard )
                 : transfer && m_transferApply ? m_transferApply( *now, checked, nlohmann::json::parse( transfer->receipt ), verifiedBoard )
                 : ( circuit || nominal ) && m_circuitApply ? m_circuitApply( *edit, *now, checked ) : APPLY_RESULT::REFUSED;
         if( result == APPLY_RESULT::REFUSED )
         {
-            m_thread->Reply( m_turn, transfer ? wxS( "Footprint change refused" ) :
+            m_thread->Reply( m_turn, width ? wxS( "Width change refused" ) : transfer ? wxS( "Footprint change refused" ) :
                              nominal ? wxS( "Value change refused" ) : circuit ? wxS( "Circuit addition refused" ) : route ? wxS( "Copper addition refused" ) : wxS( "Move refused" ),
                     wxS( "KiCad declined the change before commit. Inspect the selection and revise your request." ),
                     m_details, CONVERSATION_VIEW::REVISE );
@@ -3727,18 +3756,18 @@ private:
         {
             m_enabled = false;
             ReadbackReply( wxS( "Check the editor" ),
-                    wxS( "The change could not be confirmed. Select the original item and verify before continuing. Native Undo remains available." ), false );
+                    wxS( "The change could not be confirmed. Inspect the design and the latest edit in KiCad before saving or using Undo." ), false );
             UpdateComposer();
             return;
         }
         try
         {
-            auto after = m_capture( nominal ? m_beforeApply->revision.request : circuit ? "Inspect indicator context" : ( route || transfer ) ? m_beforeApply->revision.request : "" );
+            auto after = m_capture( nominal ? m_beforeApply->revision.request : circuit ? "Inspect indicator context" : ( route || transfer || width ) ? m_beforeApply->revision.request : "" );
             if( after && after->refusal.empty() && after->revision.document == m_beforeApply->revision.document
                 && after->revision.selection == m_beforeApply->revision.selection
                 && after->revision.saved == m_beforeApply->revision.saved
                 && after->sourceNotices == m_beforeApply->sourceNotices
-                && ( transfer ? after->revision.live == verifiedBoard : ( circuit || nominal ) ? after->revision.live == checked.after :
+                 && ( transfer || width ? after->revision.live == verifiedBoard : ( circuit || nominal ) ? after->revision.live == checked.after :
                      route ? after->revision.live != m_beforeApply->revision.live : move && after->from == move->to ) )
                 m_afterApply = std::move( after->revision.live );
         }
@@ -3749,6 +3778,8 @@ private:
             m_beforeApply->appliedValue = *nominal;
         const bool copyLayout = nominal && !preLayout && m_beforeApply->CanCopySheet( m_afterApply );
         m_appliedMessage = ( route && route->combined ? CombinedRouteText( *route, m_beforeApply->revision.request ).applied + wxS( " " ) :
+                width ? wxString::FromUTF8( "Widened " + std::to_string( width->changed ) + " track section"
+                         + ( width->changed == 1 ? "" : "s" ) + " on " + width->net + ". Same path. " ) :
                 transfer ? wxString( wxS( "The checked footprint changes are on this PCB. " ) ) :
                 preLayout ? wxString::FromUTF8( nominal->reference + " now reads " + nominal->proposed + ". " ) :
                 nominal ? wxString::FromUTF8( nominal->reference + " now reads " + nominal->proposed + ". The PCB needs a separate value review. " ) :
@@ -6115,7 +6146,115 @@ public:
         return result;
     }
 
+    // Only the local, completed two-copy run can supply an editor preview.
+    // Re-read both reports and their actual inputs again at the decision boundary.
+    static CHECKED_PCB CheckedWidthBoards( const std::filesystem::path& job, const std::string& hash,
+                                           const nlohmann::json& identity )
+    {
+        namespace fs = std::filesystem;
+        const auto result = PinnedPadReceipt( job, hash, 128 * 1024 );
+        const auto& review = result.at( "trace_review" );
+        const auto& fit = review.at( "fit" );
+        const auto& reports = fit.at( "reports" );
+        const auto& decision = result.at( "decision" );
+        const auto request = nlohmann::json::parse( ValueFile( job / "request.json",
+                             result.at( "request_sha256" ).get<std::string>(), 32 * 1024 ) );
+        const auto leaf = fs::path( identity.at( "document" ).get<std::string>() ).filename();
+        const auto& saved = identity.at( "saved_sha256" );
+        const auto stem = leaf.stem().string();
+        auto invalid = []{ throw CAPTURE_REFUSAL( "Only a clear, current width trial can change a track." ); };
+        if( request.at( "identity" ) != identity || identity.at( "operation" ) != "pcb.net.inspect"
+            || !request.at( "message" ).get_ref<const std::string&>().starts_with( "Check trace fit at " )
+            || result.at( "snapshot_sha256" ) != identity.at( "revision_sha256" )
+            || decision.at( "operation" ) != "pcb.net.inspect" || decision.at( "status" ) != "answered"
+            || decision.at( "parameters" ).at( "net" ) != identity.at( "reference" )
+            || !decision.at( "command" ).is_null() || decision.at( "requires_editor_approval" ) != false
+            || result.at( "provider" ) != "local" || result.at( "metrics" ).at( "request_count" ) != 0
+            || fit.at( "state" ) != "clear" || reports.size() != 2 || !saved.is_object()
+            || saved.size() != 3 || !saved.contains( leaf.string() ) || !saved.contains( stem+".kicad_pro" )
+            || !saved.contains( stem+".kicad_sch" ) ) invalid();
+        WidthTrialEvidence( job, identity, review );
+        ValueFile( job / "snapshot.kicad_pcb", identity.at( "revision_sha256" ), 512 * 1024 );
+        nlohmann::json disabled;
+        auto checked = [&]( const char* role ){
+            const auto base = job / "native" / role;
+            const auto& pins = reports.at( role );
+            const auto inputs = base / "inputs";
+            const std::set<std::string> names{ leaf.string(), stem+".kicad_pro", stem+".kicad_sch" };
+            PROJECT_COPY::FD directory( open( inputs.c_str(), O_RDONLY | O_DIRECTORY | O_NOFOLLOW | O_CLOEXEC ) );
+            if( directory.fd < 0 || fs::canonical( inputs ) != inputs || PROJECT_COPY::Names( directory.fd ) != names )
+                invalid();
+            const auto report = nlohmann::json::parse( ValueFile( base / "drc.json", pins.at( "drc" ), 2 * 1024 * 1024 ) );
+            if( report.at( "kicad_version" ) != "10.0.8" || report.at( "source" ) != leaf.string()
+                || report.at( "included_severities" ) != nlohmann::json::array({ "error", "warning", "exclusion" })
+                || !report.at( "ignored_checks" ).is_array()
+                || fit.at( "ignored" ) != report.at( "ignored_checks" ).size() ) invalid();
+            if( disabled.is_null() ) disabled = report.at( "ignored_checks" );
+            if( report.at( "ignored_checks" ) != disabled ) invalid();
+            for( auto field : { "violations", "unconnected_items", "schematic_parity" } )
+                if( report.at( field ) != nlohmann::json::array() ) invalid();
+            for( const auto& suffix : { ".kicad_pro", ".kicad_sch" } )
+                ValueFile( base / "inputs" / ( stem+suffix ), saved.at( stem+suffix ), 512 * 1024 );
+            const auto board = ValueFile( inputs / leaf, pins.at( "board" ), 512 * 1024 );
+            struct stat opened{}, named{};
+            if( fstat( directory.fd, &opened ) || lstat( inputs.c_str(), &named )
+                || !PROJECT_COPY::SameEntry( opened, named ) || fs::canonical( inputs ) != inputs
+                || PROJECT_COPY::Names( directory.fd ) != names ) invalid();
+            return board;
+        };
+        return { checked( "source" ), checked( "candidate" ) };
+    }
+
 private:
+    void OfferWidthChange( const FABRICATION_LOCATION& frame, const nlohmann::json& receipt )
+    {
+        const auto& fit = receipt.at( "trace_review" ).at( "fit" );
+        if( fit.at( "state" ) != "clear" || !m_enabled || !IsEnabled() || !m_routeApply || !m_save || m_projectFootprints || m_netReader
+            || !m_widthShown || !m_traceReading || !m_request->IsEmpty() || !m_thread->IsLatest( m_turn ) )
+            return;
+        const auto reading = *m_traceReading;
+        try
+        {
+            const auto fresh = m_capture( PCB_WIDTH_REVIEW );
+            if( !fresh || !fresh->refusal.empty() || !fresh->changeWidths || !m_widthShown()
+                || AssistantIdentity( fresh->revision, "pcb.net.inspect", fresh->reference ) != reading.identity )
+                throw std::runtime_error( "context" );
+            auto checked = CheckedWidthBoards( reading.job, reading.hash, reading.identity );
+            checked.request = RequestRecord( *fresh );
+            WIDTH_CHANGE change{ fresh->revision.selection, fresh->reference, Sha256Hex( fresh->revision.live ),
+                    Sha256Hex( checked.before ), Sha256Hex( checked.after ), reading.hash, frame.path,
+                    frame.trialWidths, fit.at( "changed" ).get<size_t>() };
+            std::string replay;
+            if( !change.Matches( fresh->revision ) ||
+                fresh->changeWidths( *fresh, change, checked, false, {}, replay ) != APPLY_RESULT::VERIFIED )
+                throw std::runtime_error( "replay" );
+            const auto bounds = std::minmax_element( change.widths.begin(), change.widths.end() );
+            wxString sizes = Millimetres( *bounds.first, 1e6 );
+            if( *bounds.first != *bounds.second ) sizes += wxS( "–" ) + Millimetres( *bounds.second, 1e6 );
+            const wxString message = wxString::Format(
+                wxS( "%s · widen %zu section%s on F.Cu.\nFinal path widths · %s mm. Amber shows the new edges. The path stays in place.\n" ),
+                wxString::FromUTF8( change.net ), change.changed, change.changed == 1 ? wxS( "" ) : wxS( "s" ), sizes )
+                + wxString::Format( wxS( "No reported conflicts · %zu checks disabled. " ), fit.at( "ignored" ).get<size_t>() )
+                + wxS( "DC estimate only. Check heat and switching limits." );
+            m_ticket = m_gate.Begin( fresh->revision );
+            if( !m_gate.Receive( m_ticket, fresh->revision, change ) )
+                throw std::runtime_error( "expired" );
+            m_command = PCB_WIDTH_REVIEW;
+            m_checked = std::move( checked );
+            m_details = m_understood + wxS( "\n\n" ) + m_intentDetails;
+            m_planVisible = true;
+            m_thread->SetApplyLabel( m_turn, wxS( "Apply widths" ) );
+            m_thread->Reply( m_turn, wxS( "Review track widths" ), message, m_details,
+                             CONVERSATION_VIEW::APPLY | CONVERSATION_VIEW::DISCARD, true );
+            UpdateComposer();
+        }
+        catch( const std::exception& )
+        {
+            if( m_command == PCB_WIDTH_REVIEW ) ReleaseProposal();
+            ShowEntryNotice( wxS( "Preview only. Applying needs a visible, unlocked front path, the saved Default rules and current checks." ) );
+        }
+    }
+
     void ShowMeasuredTrace( CONVERSATION_VIEW::ID id )
     {
         constexpr auto action = CONVERSATION_VIEW::LOCATE_FINDING;
@@ -6151,6 +6290,7 @@ private:
             if( frame.path.empty() || !m_traceReading || id != m_turn || !m_thread->HasAction( id, action )
                 || !m_focusFinding( frame ) )
                 throw std::runtime_error( "path unavailable" );
+            if( !frame.trialWidths.empty() ) OfferWidthChange( frame, receipt );
         }
         catch( const std::exception& )
         {
@@ -8424,6 +8564,7 @@ private:
     TRANSFER_PREVIEW    m_transferPreview;
     FOCUS_FINDING       m_focusFinding;
     std::function<void()> m_clearWidthTrial;
+    std::function<bool()> m_widthShown;
     SELECT_FINDING_REFERENCE m_selectFindingReference;
     SCHEMATIC_PCB_GUIDANCE m_schematicPcbGuidance;
     std::function<bool( bool )> m_cleanSwitch;

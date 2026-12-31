@@ -110,6 +110,9 @@ struct MOVE
 inline constexpr char PCB_SNAPSHOT_REVIEW[] = "Review the saved project snapshot";
 inline constexpr char PCB_LIVE_DISTANCES[] = "Measure named pads on the open board";
 inline constexpr char PCB_NET_INSPECTION[] = "Inspect the selected net";
+// Only the native preview control can request a fresh capture for this edit.
+// A net inspection or the worker's width calculation cannot serve as approval.
+inline constexpr char PCB_WIDTH_REVIEW[] = "Review checked widths on the selected path";
 inline constexpr char PCB_PAD_COMPARISON[] = "Compare the selected pad with the saved schematic";
 inline constexpr char PCB_PROJECT_PAD_COMPARISON[] = "Compare the selected pad with its linked project symbol";
 inline constexpr char PCB_FABRICATION[] = "Review fabrication files";
@@ -119,7 +122,7 @@ inline constexpr char PCB_AUTO_ROUTE_SELECTED[] = "Auto-route selected net";
 
 inline bool IsPcbSelectionInspection( const std::string& request )
 {
-    return request == PCB_NET_INSPECTION || request == PCB_PROJECT_PAD_COMPARISON
+    return request == PCB_NET_INSPECTION || request == PCB_PROJECT_PAD_COMPARISON || request == PCB_WIDTH_REVIEW
            || request == PCB_SNAPSHOT_REVIEW || request == PCB_LIVE_DISTANCES;
 }
 
@@ -2503,7 +2506,25 @@ struct FOOTPRINT_TRANSFER
     std::string selection, sourceHash, candidateHash, receipt, resultHash;
 };
 
-using EDIT = std::variant<MOVE, ROUTE, INDICATOR, FOOTPRINT_TRANSFER, PASSIVE_CHANGE>;
+struct WIDTH_CHANGE
+{
+    std::string selection, net, liveHash, beforeHash, afterHash, resultHash;
+    std::vector<std::array<int,2>> path;
+    std::vector<int> widths;
+    size_t changed;
+
+    bool Matches( const REVISION& state ) const
+    {
+        return state.request == PCB_WIDTH_REVIEW && !selection.empty() && selection == state.selection
+               && !net.empty() && !state.saved.empty() && !state.live.empty() && DigestMatches( state.live, liveHash )
+               && resultHash.size() == 64 && beforeHash.size() == 64 && afterHash.size() == 64 && beforeHash != afterHash
+               && changed && changed <= widths.size() && widths.size() <= 128 && path.size() == widths.size()+1
+               && std::set<std::array<int,2>>( path.begin(), path.end() ).size() == path.size()
+               && std::all_of( widths.begin(), widths.end(), []( int w ){ return w > 0 && w <= 2000000000; } );
+    }
+};
+
+using EDIT = std::variant<MOVE, ROUTE, INDICATOR, FOOTPRINT_TRANSFER, PASSIVE_CHANGE, WIDTH_CHANGE>;
 
 // All transitions run on the editor thread. A detached worker has only its
 // ticket and can return findings. The UI supplies the current revision again
@@ -2536,9 +2557,10 @@ public:
         const auto* circuit = std::get_if<INDICATOR>( &aChecked );
         const auto* transfer = std::get_if<FOOTPRINT_TRANSFER>( &aChecked );
         const auto* resistor = std::get_if<PASSIVE_CHANGE>( &aChecked );
+        const auto* width = std::get_if<WIDTH_CHANGE>( &aChecked );
         const bool indicatorRequest = IsIndicatorRequest( aNow.request );
         const bool footprintRequest = IsFootprintTransferRequest( aNow.request );
-        const bool eligible = ( resistor && resistor->Matches( aNow ) )
+        const bool eligible = ( width && width->Matches( aNow ) ) || ( resistor && resistor->Matches( aNow ) )
                               || ( move && !IsPassiveChange( aNow.request ) && !routeRequest && !indicatorRequest && !footprintRequest && aNow.request != PCB_FABRICATION
                                 && !IsSheetCheck( aNow.request ) && !IsPcbSelectionInspection( aNow.request )
                                 && PadComparisonRequest( aNow.request ) == PAD_COMPARISON_REQUEST::OTHER

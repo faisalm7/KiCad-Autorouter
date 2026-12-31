@@ -1201,6 +1201,22 @@ static void CheckWidthReceipts()
 
 int main( int argc, char** argv )
 {
+    if( argc == 4 && std::string_view( argv[1] ) == "width-review" )
+    {
+        const std::filesystem::path job( argv[2] );
+        const auto request = nlohmann::json::parse( std::ifstream( job / "request.json" ) );
+        try
+        {
+            const auto boards = PCB_MOVE_REVIEW::CheckedWidthBoards( job, argv[3], request.at( "identity" ) );
+            assert( !boards.before.empty() && !boards.after.empty() && boards.before != boards.after );
+            return 0;
+        }
+        catch( const std::exception& ex )
+        {
+            std::cerr << ex.what() << '\n';
+            return 65;
+        }
+    }
     if( argc == 3 && std::string_view( argv[1] ) == "saved-wiring" )
     {
         const std::filesystem::path job( argv[2] );

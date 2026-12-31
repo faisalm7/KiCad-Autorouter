@@ -345,17 +345,18 @@ def frame_header(args, directory, out):
 
 
 def pcb_prefix(raw):
-    """Only move the initial unconditional system includes into the fresh PCH."""
+    """Precompile through the shared pane, leaving PCB transactions in the editor unit."""
     marker = b'#include <widgets/copperpath_native_pane.h>\n'
-    prefix, found, _ = raw.partition(marker)
-    if not found or not prefix.startswith(b'/*') or len(prefix) > 32768:
+    prefix, found, rest = raw.partition(marker)
+    if (not found or marker in rest or not rest.startswith(b'#include <widgets/copperpath_pcb_route.h>\n')
+            or not prefix.startswith(b'/*') or len(prefix)+len(marker) > 32768):
         raise ValueError('Unrecognized PCB frame include boundary.')
     comment, end, directives = prefix.partition(b'*/')
     lines = [line for line in directives.split(b'\n') if line.strip()]
     if (not end or b'\\' in comment or not prefix.endswith(b'\n') or not lines
             or any(not re.fullmatch(rb'#include <[a-zA-Z0-9_./-]+>', line) for line in lines)):
         raise ValueError('Only the pinned leading angle includes can be precompiled.')
-    return prefix
+    return prefix + marker
 
 
 def pcb_frame_header(emit, use, out, expected):

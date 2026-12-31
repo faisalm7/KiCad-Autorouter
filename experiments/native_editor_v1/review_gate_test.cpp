@@ -8,6 +8,45 @@ using namespace COPPERPATH_NATIVE;
 int main()
 {
     {
+        REVIEW_GATE gate;
+        REVISION live{ "layout", "pad", "current", "saved", PCB_WIDTH_REVIEW };
+        WIDTH_CHANGE change{ "pad", "net", Sha256Hex( live.live ), Sha256Hex( "before" ), Sha256Hex( "after" ),
+                            Sha256Hex( "receipt" ), {{0,0},{50,0},{50,60}}, {300000,450000}, 1 };
+#if defined( __APPLE__ )
+        auto ticket = gate.Begin( live );
+        assert( gate.Receive( ticket, live, change ) );
+        const auto edit = gate.ApproveEdit( live );
+        assert( edit && std::holds_alternative<WIDTH_CHANGE>( *edit ) && !gate.ApproveEdit( live ) );
+        for( auto field : { &REVISION::document, &REVISION::selection, &REVISION::saved,
+                            &REVISION::live, &REVISION::request } )
+        {
+            auto bad = live;
+            bad.*field += "2";
+            assert( gate.Receive( gate.Begin( live ), live, change ) );
+            assert( !gate.ApproveEdit( bad ) && !gate.ApproveEdit( live ) );
+        }
+#endif
+        for( auto request : { PCB_NET_INSPECTION, PCB_PROJECT_PAD_COMPARISON, PCB_AUTO_ROUTE, "Finish gaps" } )
+        {
+            auto other = live;
+            other.request = request;
+            assert( !gate.Receive( gate.Begin( other ), other, change ) );
+        }
+        for( int field=0; field<7; ++field )
+        {
+            auto bad = change;
+            if( field == 0 ) bad.widths[0] = 0;
+            if( field == 1 ) bad.changed = 3;
+            if( field == 2 ) bad.path.back() = bad.path.front();
+            if( field == 3 ) bad.beforeHash = bad.afterHash;
+            if( field == 4 ) bad.selection += "x";
+            if( field == 5 ) bad.resultHash.clear();
+            if( field == 6 ) bad.changed = 0;
+            assert( !gate.Receive( gate.Begin( live ), live, bad ) );
+            assert( !gate.ApproveEdit( live ) );
+        }
+    }
+    {
         REVISION sheet{ "sheet", "id@selected", "before", "saved", "Change R7 from 30k 1% to 20k 1%" };
         PASSIVE_CHANGE change{ sheet.selection, "R7", "268d02db-3154-4686-a540-3c0a73218faa", "30k 1%", "20k 1%",
                                Sha256Hex( sheet.live ), Sha256Hex( "after" ), Sha256Hex( "receipt" ) };

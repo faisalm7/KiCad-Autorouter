@@ -1652,6 +1652,9 @@ inline PCB_CAPTURE CaptureAutoRoute( PCB_EDIT_FRAME& frame, BOARD& board, PCB_SE
     return capture;
 }
 
+inline APPLY_RESULT CheckedPcbWidths( PCB_EDIT_FRAME&, const PCB_CAPTURE&, const WIDTH_CHANGE&,
+                                     const CHECKED_PCB&, bool, const std::function<bool()>&, std::string& );
+
 inline std::optional<PCB_CAPTURE> CapturePcbRoute( PCB_EDIT_FRAME& frame, const std::string& request,
                                                   const PAD_GROUPS* stagedGroups = nullptr )
 {
@@ -1747,7 +1750,8 @@ inline std::optional<PCB_CAPTURE> CapturePcbRoute( PCB_EDIT_FRAME& frame, const 
             auto& settings = board->GetDesignSettings();
             const auto& nets = settings.m_NetSettings;
             const auto* cls = net->GetNetClass();
-            if( request == PCB_NET_INSPECTION && nets && cls && frame.Prj().GetProjectFullName() == project.GetFullPath()
+            const bool widths = request == PCB_WIDTH_REVIEW;
+            if( ( request == PCB_NET_INSPECTION || widths ) && nets && cls && frame.Prj().GetProjectFullName() == project.GetFullPath()
                 && saved.contains( project.GetFullName().ToStdString( wxConvUTF8 ) )
                 && nets->HasEffectiveNetClass( net->GetNetname() )
                 && nets->GetCachedEffectiveNetClass( net->GetNetname() ).get() == cls
@@ -1757,6 +1761,25 @@ inline std::optional<PCB_CAPTURE> CapturePcbRoute( PCB_EDIT_FRAME& frame, const 
                 capture.trackClass = TRACK_CLASS_READING{ cls->GetName().ToStdString( wxConvUTF8 ),
                     cls->GetTrackWidth(), cls->GetClearance(), settings.m_TrackMinWidth,
                     cls == nets->GetDefaultNetclass().get() && !PcbDefaultRouteClass( settings ).empty() };
+            }
+            if( widths )
+            {
+                wxString writes;
+                int positive = 0, negative = 0;
+                Require( pad && owner && !owner->GetParentGroup() && !item->GetParentGroup()
+                         && wxGetEnv( wxS( "COPPERPATH_NATIVE_PROOF_WRITES" ), &writes ) && writes == "1"
+                         && !wxGetEnv( wxS( "COPPERPATH_NATIVE_NET_READER" ), nullptr )
+                         && !wxGetEnv( wxS( "COPPERPATH_NATIVE_COPPER_SNAPSHOT" ), nullptr )
+                         && !DRC_ENGINE::IsNetADiffPair( board, net, positive, negative )
+                         && capture.trackClass && capture.trackClass->defaultOnly
+                         && frame.GetActiveLayer() == F_Cu && ThroughViaVisible( frame, *board ),
+                         "Choose a front pad. Show the copper layers, tracks and vias. Use the saved Default rules." );
+                CheckRules( frame );
+                capture.changeWidths = [&frame]( const PCB_CAPTURE& state, const WIDTH_CHANGE& edit,
+                                    const CHECKED_PCB& checked, bool apply, const std::function<bool()>& verify,
+                                    std::string& after ){
+                    return CheckedPcbWidths( frame, state, edit, checked, apply, verify, after );
+                };
             }
             if( projectPad )
             {
@@ -2347,6 +2370,144 @@ inline std::shared_ptr<KIGFX::VIEW_OVERLAY> DrawPcbRoute( KIGFX::VIEW& view, con
     }
     view.Update( overlay.get() );
     return overlay;
+}
+
+// Match the visible centreline to exactly one whole net. Never choose an
+// item by track index, approximate location or nearest copper.
+inline std::vector<std::pair<PCB_TRACK*,int>> WidthChanges( BOARD& board, const WIDTH_CHANGE& change )
+{
+    using namespace PCB_ROUTE_DETAIL;
+    using POINT = std::array<int,2>;
+    using EDGE = std::pair<POINT,POINT>;
+    const auto xy = []( VECTOR2I p ) -> POINT { return { p.x, p.y }; };
+    auto* net = board.FindNet( wxString::FromUTF8( change.net ) );
+    Require( !change.widths.empty() && change.widths.size() <= MAX_FRONT_INVENTORY
+             && change.path.size() == change.widths.size()+1
+             && std::set<POINT>( change.path.begin(), change.path.end() ).size() == change.path.size()
+             && net && net->GetNetCode() > 0 && Indexed( board ), "Select a named, unbranched path." );
+    std::set<POINT> ends;
+    bool selected = false;
+    for( const auto* pad : board.GetPads() )
+    {
+        if( pad->GetNet() != net ) continue;
+        Require( pad->GetAttribute() == PAD_ATTRIB::SMD && pad->IsOnLayer( F_Cu )
+                 && !pad->IsOnLayer( B_Cu ) && ends.insert( xy( pad->GetPosition() ) ).second,
+                 "Select a two-pad surface path." );
+        selected |= pad->m_Uuid.AsStdString() == change.selection;
+    }
+    Require( selected && ends == std::set<POINT>{change.path.front(),change.path.back()},
+             "The two end pads have changed." );
+    std::map<EDGE,PCB_TRACK*> sections;
+    auto edge = []( POINT a, POINT b ) -> EDGE { return std::minmax( a,b ); };
+    for( PCB_TRACK* track : board.Tracks() )
+    {
+        if( track->GetNet() != net ) continue;
+        Require( track->Type() == PCB_TRACE_T && track->GetLayer() == F_Cu && track->GetWidth() > 0
+                 && !track->IsLocked() && !track->GetParentGroup() && !track->GetEditFlags()
+                 && !track->IsMoving() && !track->IsNew()
+                 && sections.emplace( edge( xy( track->GetStart() ), xy( track->GetEnd() ) ), track ).second,
+                 "This track is protected or has unsupported geometry." );
+    }
+    Require( sections.size() == change.widths.size(), "The set of track sections changed." );
+    std::vector<std::pair<PCB_TRACK*,int>> updates;
+    for( size_t i = 0; i < change.widths.size(); ++i )
+    {
+        auto* track = sections.at( edge( change.path[i], change.path[i+1] ) );
+        Require( change.widths[i] >= track->GetWidth(), "A trial would narrow the path." );
+        if( change.widths[i] > track->GetWidth() ) updates.emplace_back( track, change.widths[i] );
+    }
+    Require( !updates.empty() && updates.size() == change.changed, "Recheck the changed section count." );
+    return updates;
+}
+
+inline APPLY_RESULT CheckedPcbWidths( PCB_EDIT_FRAME& frame, const PCB_CAPTURE& captured,
+                                      const WIDTH_CHANGE& change, const CHECKED_PCB& checked,
+                                      bool apply, const std::function<bool()>& proofCurrent, std::string& verified )
+{
+    using namespace PCB_ROUTE_DETAIL;
+    if( !wxIsMainThread() || frame.IsBeingDeleted() || !change.Matches( captured.revision )
+        || captured.reference != change.net || !DigestMatches( checked.before, change.beforeHash )
+        || !DigestMatches( checked.after, change.afterHash ) ) return APPLY_RESULT::REFUSED;
+    auto* board = frame.GetBoard();
+    const auto& original = captured.revision.live;
+    const auto same = [&]( const std::string& image ){
+        auto state = CapturePcbRoute( frame, PCB_WIDTH_REVIEW );
+        return board && frame.GetBoard() == board && state && state->refusal.empty() && state->changeWidths
+               && state->reference == change.net && state->revision.selection == change.selection
+               && state->from == captured.from && state->revision.document == captured.revision.document
+               && state->revision.saved == captured.revision.saved && state->revision.live == image;
+    };
+    std::vector<std::pair<PCB_TRACK*,int>> updates;
+    COPPER_PARTITION contacts;
+    std::string expected;
+    try
+    {
+        if( !same( original ) ) return APPLY_RESULT::REFUSED;
+        auto before = ReadBoard( checked.before ), after = ReadBoard( checked.after );
+        contacts = PhysicalPartition( *board, MAX_FRONT_INVENTORY );
+        if( contacts.opens || !before->BuildConnectivity() || !after->BuildConnectivity()
+            || !SameDetachedPcb( SerializePcb( *before ), original )
+            || PhysicalPartition( *before, MAX_FRONT_INVENTORY ) != contacts
+            || PhysicalPartition( *after, MAX_FRONT_INVENTORY ) != contacts ) return APPLY_RESULT::REFUSED;
+        updates = WidthChanges( *board, change );
+        const auto rehearsal = WidthChanges( *before, change );
+        for( size_t k=0; k<updates.size(); ++k )
+        {
+            if( updates[k].first->m_Uuid != rehearsal[k].first->m_Uuid
+                || updates[k].second != rehearsal[k].second ) return APPLY_RESULT::REFUSED;
+            rehearsal[k].first->SetWidth( rehearsal[k].second );
+        }
+        expected = SerializePcb( *before );
+        if( expected.empty() || SameDetachedPcb( original, expected )
+            || !SameDetachedPcb( expected, SerializePcb( *after ) ) ) return APPLY_RESULT::REFUSED;
+        if( !apply ) return APPLY_RESULT::VERIFIED;
+        if( !proofCurrent || !proofCurrent() || !same( original ) || WidthChanges( *board, change ) != updates )
+            return APPLY_RESULT::REFUSED;
+    }
+    catch( ... ) { return APPLY_RESULT::REFUSED; }
+    const int undo = frame.GetUndoCommandCount(), redo = frame.GetRedoCommandCount();
+    const wxString undoName = frame.GetUndoActionDescription(), redoName = frame.GetRedoActionDescription();
+    const bool dirty = frame.IsContentModified();
+    const wxString label = wxS( "Copperpath track widths" );
+    BOARD_COMMIT transaction( &frame );
+    bool publishing = false;
+    try
+    {
+        for( auto [track,width] : updates )
+        {
+            transaction.Modify( track );
+            Require( transaction.GetStatus( track ) == CHT_MODIFY, "KiCad could not record this track for Undo." );
+            track->SetWidth( width );
+        }
+        const auto staged = SerializePcb( *board );
+        if( SameDetachedPcb( expected, staged ) && proofCurrent() && same( staged ) )
+        {
+            publishing = true;
+            transaction.Push( label );
+            const int limit = frame.GetMaxUndoItems();
+            if( same( staged ) && frame.IsContentModified() && frame.GetUndoActionDescription() == label
+                && frame.GetRedoCommandCount() == 0 && frame.GetUndoCommandCount() == ( limit>0 && undo>=limit ? limit : undo+1 )
+                && PhysicalPartition( *board, MAX_FRONT_INVENTORY ) == contacts )
+            {
+                verified = staged;
+                return APPLY_RESULT::VERIFIED;
+            }
+            return APPLY_RESULT::UNCERTAIN;
+        }
+    }
+    catch( ... ) { if( publishing ) return APPLY_RESULT::UNCERTAIN; }
+    try
+    {
+        transaction.Revert();
+        // A saved companion may have changed. Prove rollback in the actual
+        // original live board without inferring that an Undo entry exists.
+        return frame.GetBoard() == board && SerializePcb( *board ) == original && frame.IsContentModified() == dirty
+                && frame.GetUndoCommandCount() == undo && frame.GetRedoCommandCount() == redo
+                && frame.GetUndoActionDescription() == undoName && frame.GetRedoActionDescription() == redoName
+                && PhysicalPartition( *board, MAX_FRONT_INVENTORY ) == contacts
+                ? APPLY_RESULT::REFUSED : APPLY_RESULT::UNCERTAIN;
+    }
+    catch( ... ) { return APPLY_RESULT::UNCERTAIN; }
 }
 
 inline APPLY_RESULT ApplyPcbRoute( PCB_EDIT_FRAME& frame, const ROUTE& route,

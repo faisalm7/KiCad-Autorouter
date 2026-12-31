@@ -95,12 +95,17 @@ class NativeDependencies(unittest.TestCase):
 
     def test_frame_prefix_is_byte_exact_and_specific_to_the_pinned_unit(self):
         prefix=b'/* example */\n\n#include <vector>\n#include <wx/log.h>\n'
-        tail=b'#include <widgets/copperpath_native_pane.h>\nint main();\n'
+        pane=b'#include <widgets/copperpath_native_pane.h>\n'
+        tail=pane+b'#include <widgets/copperpath_pcb_route.h>\nint main();\n'
         raw=prefix+tail
-        self.assertEqual(rebuild.pcb_prefix(raw),prefix)
+        self.assertEqual(rebuild.pcb_prefix(raw),prefix+pane)
+        for bad in (prefix+pane, raw+pane, raw.replace(pane,pane+b'#define X 1\n')):
+            with self.assertRaises(ValueError):
+                rebuild.pcb_prefix(bad)
         for bad in (b'int f();\n',b'#define A 3\n',b'#include "local.h"\n',b'#if A\n',b'// trick\\\n'):
             with self.assertRaises(ValueError):
                 rebuild.pcb_prefix(prefix+bad+tail)
+        prefix+=pane
         with tempfile.TemporaryDirectory() as t:
             d=Path(t).resolve()
             source=d/'pcbnew/pcb_edit_frame.cpp'

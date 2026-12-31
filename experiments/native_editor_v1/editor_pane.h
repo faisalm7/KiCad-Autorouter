@@ -660,7 +660,9 @@ public:
                         return location.measuredSelection ? bool( m_overlay ) : bool( m_proposal );
                     }, projectFootprints, std::move( selectMarking ), std::move( pcbGuidance ),
                     std::move( gapStart ), std::move( aPadProperties ), projectSymbols, std::move( aPadValue ), std::move( aShowValue ),
-                    std::move( focusPad ), [this]{ if( m_widthTrial ) ClearHighlight(); } );
+                    std::move( focusPad ), [this]{ if( m_widthTrial ) ClearHighlight(); },
+                    [this]{ return m_widthTrial && m_overlay && m_highlightView && m_highlightView == m_view()
+                                   && m_canvas.IsShownOnScreen(); } );
             if( !sheet && !netReader && !projectFootprints && wxGetEnv( wxS( "COPPERPATH_NATIVE_PART_SWITCH" ), nullptr ) )
                 m_move->SetCleanBoardSwitch( [this]( bool close ){
                     auto* frame = dynamic_cast<EDA_BASE_FRAME*>( GetParent() );
@@ -991,6 +993,8 @@ private:
 
         if( m_overlay )
         {
+            if( m_widthTrial && m_move && m_move->HasPendingWork() )
+                m_move->Invalidate( wxS( "Trial hidden. Check the width again before changing copper." ), false );
             ClearHighlight();
             return;
         }
