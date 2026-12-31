@@ -1131,9 +1131,13 @@ def _joint_choices(moving, options, baseline, distances, gap, nets, limit, *, sa
     # a mutual distance requirement. Never truncate either list to top-k.
     large = not sampled and not _fits_exact_budget(options, distances, nets)
     split = _chain_partition(domains, coupled) if large else None
-    # Keep pad-distance projections and their early rejection order intact.
+    # A distance to a fixed pad (or on a single part) filters individual
+    # poses in _limit_options. It adds no edge between the four variables.
+    # Keep the existing early projection path for two moving endpoints.
+    independent = all(a == b or a in baseline or b in baseline
+                      for (a, _), (b, _), _ in distances)
     loop = (_loop_tables(domains, baseline, coupled, costs, gap, remaining, charge)
-            if large and not distances else None)
+            if large and independent else None)
     if split:
         pivot, arms = split
         n = len(domains[pivot])
@@ -1269,7 +1273,7 @@ def _joint_choices(moving, options, baseline, distances, gap, nets, limit, *, sa
                 if tied_out(lower + bound):
                     continue
                 charge(cost)
-                if not competitive(lower_key()):
+                if not _distance_ok(placed, distances) or not competitive(lower_key()):
                     continue
                 charge(2 * sum(len(row) for row in xs))
                 left, right = ([p+q for p, q in zip(one, two)] for one, two in zip(xs, ys))
@@ -1293,11 +1297,14 @@ def _joint_choices(moving, options, baseline, distances, gap, nets, limit, *, sa
                         placed[right_ref] = two
                         if not tied_out(total):
                             charge(cost + 1)
-                            score = _hpwl(placed, nets)
-                            _require(4 * score == total, 'Placement scores disagree. No layout was prepared.')
-                            key = score, tuple(placed[ref].pose for ref in moving)
-                            if competitive(key):
-                                retain(key)
+                            # The bound is on wire cost only. Check every
+                            # hard limit before a pose can tighten that bound.
+                            if _distance_ok(placed, distances):
+                                score = _hpwl(placed, nets)
+                                _require(4 * score == total, 'Placement scores disagree. No layout was prepared.')
+                                key = score, tuple(placed[ref].pose for ref in moving)
+                                if competitive(key):
+                                    retain(key)
                         del placed[right_ref]
                     del placed[left_ref]
         placed.pop(a, None)

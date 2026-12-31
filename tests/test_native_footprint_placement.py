@@ -669,6 +669,35 @@ class FootprintPlacementTests(unittest.TestCase):
 
 
 class GroupSearchTests(unittest.TestCase):
+    def test_cycle_with_fixed_spacing_ranks_only_legal_poses_even_on_unfiltered_input(self):
+        from itertools import combinations, product
+        from unittest.mock import patch
+        fixed = {'P': self.row(0, 0), 'Q': self.row(12, 0)}
+        nets = [[(a,'1'), (b,'2'), ('P','1')] for a,b in zip('ABCD','BCDA')]
+        # The cheapest unconstrained poses violate Q to C. Include the
+        # exact boundary and put a separate limit on the opposite pivot.
+        limits = [(('Q','1'),('C','1'), 4**2), (('A','1'),('P','1'), 5**2)]
+        moving = 'CBAD'
+        choices = [[self.row(x,y) for x in (0,4,8,12) for y in (0,3)] for _ in moving]
+        expected = []
+        for poses in product(*choices):
+            points = fixed | dict(zip(moving, poses))
+            if any(not placement._separated(a.box,b.box,1) for a,b in combinations(poses,2)):
+                continue
+            x,y,_ = points['C'].pose
+            u,v,_ = points['A'].pose
+            if (x-12)**2+y*y <= 16 and u*u+v*v <= 25:
+                expected.append((placement._hpwl(points,nets), tuple(p.pose for p in poses)))
+        self.assertGreater(len(expected), 3)
+        with patch.object(placement, 'SEARCH_BUDGET', 32000), patch.object(
+                placement, '_loop_tables', wraps=placement._loop_tables) as tables:
+            self.assertFalse(placement._fits_exact_budget(choices, limits, nets))
+            got = placement._joint_choices(moving, choices, fixed, limits, 1, nets, 3)
+            tables.assert_called_once()
+            self.assertEqual([key for key, _ in got], sorted(expected)[:3])
+            impossible = [(('P','1'),('Q','1'), 11**2)]
+            self.assertEqual(placement._joint_choices(moving, choices, fixed, impossible, 1, nets, 3), [])
+
     def test_cycle_rank_matches_exhaustive_grid_with_anchored_costs_and_collisions(self):
         from itertools import combinations, product
         from unittest.mock import patch
