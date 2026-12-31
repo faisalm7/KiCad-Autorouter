@@ -631,6 +631,13 @@ int main()
         assert( !IsPcbNetInspectionRequest( prompt ) );
     assert( PullupQuestion( "Could you check the pull-ups?" ) );
     assert( !PullupQuestion( "Check pull-ups and change R1" ) );
+    assert( RevisedPullupLoad( "What if the total load is 83.5 pF?" ) == "83.5" );
+    assert( RevisedPullupLoad( "Please change the load to 64pF" ) == "64" );
+    assert( RevisedPullupLoad( "What about 44 pF?" ) == "44" );
+    for( const auto* bad : { "What about 0 pF?", "Use -9 pF", "Use 45 nF", "use 5 PF", "use 20 pf",
+                             "add 30 pF", "What about 1-10 pF?", "Use 5 pF and 20 ns", "Use 35.7.2 pF",
+                             "Not 83 pF", "Use R6 with 90 pF", "What about 88 pF then fit R2?", "Use pF" } )
+        assert( RevisedPullupLoad( bad ).empty() );
     std::array<std::string, 6> inputs{ "100", "300", "3.3", "0.4", "3", "1" };
     assert( PullupRequest( "r28, R32", inputs ) == "Check pull-ups R28 R32: 100 pF, 300 ns, 3.3 V, 0.4 V low, 3 mA, 1%" );
     for( auto bad : { "R1 R1", "R1,R", "r01 and R2", "r0,", "", "R4R5" } )

@@ -1098,6 +1098,36 @@ inline bool PullupQuestion( const std::string& request )
            || phrase == "check the pull-ups" || phrase == "check the pullups";
 }
 
+inline bool PullupDecimal( std::string_view v, bool percent )
+{
+    return !v.empty() && v.size() <= 10 && v.find_first_not_of( "0123456789." ) == v.npos
+           && v.back() != '.' && std::count( v.begin(), v.end(), '.' ) <= 1
+           && ( percent || v.find_first_not_of( "0." ) != v.npos );
+}
+
+// A single absolute load can prefill the existing review. A delta,
+// a range or a second condition cannot silently replace a requirement.
+inline std::string RevisedPullupLoad( const std::string& request )
+{
+    if( request.size() > 128 ) return {};
+    // Check the SI prefix before case folding. PF and pF are not interchangeable.
+    const auto last = request.find_last_not_of( " \t\r\n?!." );
+    if( last == request.npos || last < 3 || request.substr( last - 1, 2 ) != "pF" ) return {};
+    const auto words = LocalRequestPhrase( request );
+    if( !words.ends_with( "pf" ) ) return {};
+    for( std::string_view prefix : { "what if the total load is ", "what if the load is ",
+                                     "what if the capacitance is ", "what about ", "use ",
+                                     "change the total load to ", "change the load to " } )
+    {
+        if( !words.starts_with( prefix ) ) continue;
+        auto value = std::string_view( words ).substr( prefix.size() );
+        value.remove_suffix( 2 );
+        if( value.ends_with( " " ) ) value.remove_suffix( 1 );
+        return PullupDecimal( value, false ) ? std::string( value ) : std::string{};
+    }
+    return {};
+}
+
 // No free text goes to the worker. The form describes one hypothetical load on this selection.
 inline std::string PullupRequest( const std::string& references, const std::array<std::string, 6>& fields )
 {
@@ -1123,9 +1153,7 @@ inline std::string PullupRequest( const std::string& references, const std::arra
     for( size_t i = 0; i < fields.size(); ++i )
     {
         auto v = fields[i];
-        if( v.empty() || v.size() > 10 || v.find_first_not_of( "0123456789." ) != v.npos
-            || v.back() == '.' || std::count( v.begin(), v.end(), '.' ) > 1
-            || ( i != 5 && v.find_first_not_of( "0." ) == v.npos ) ) return {};
+        if( !PullupDecimal( v, i == 5 ) ) return {};
         if( i == 5 && std::strtoul( v.c_str(), nullptr, 10 ) >= 100 ) return {};
         result += ( i ? ", " : ": " ) + v + units[i];
     }

@@ -228,6 +228,7 @@ struct PULLUP_INPUTS
     nlohmann::json selection;
     std::string references;
     std::array<std::string, 6> fields;
+    bool answered = false;
 
     bool Matches( CONVERSATION_VIEW::ID id, const nlohmann::json& current ) const
     {
@@ -2820,8 +2821,8 @@ private:
             return wxS( "Choose Inspect for a local review. Select a pad for part questions, or type “What powers U1?” "
                         "Reopen this saved snapshot after changes." );
         if( m_netReader )
-            return wxS( "Select a pad or track for Net details. Ask “Check this trace” to compare width and voltage drop. "
-                        "This project exceeds Copperpath’s editing limit. These local readings include unsaved PCB changes." );
+            return wxS( "Select a pad or track, or type “Find pad U1.1”. Try Net details, “Check this trace” or "
+                        "“Check pull-ups”. This large board supports local checks of the open PCB, including unsaved changes." );
         if( m_projectSymbols )
             return wxS( "Select a numbered pad and choose Compare pin to check it against its linked project symbol. "
                         "Choose Outputs… to review fabrication files." );
@@ -4378,7 +4379,7 @@ private:
         Layout();
     }
 
-    void CheckPullups( const wxString& draft, bool adjust = false )
+    void CheckPullups( const wxString& draft, bool adjust = false, const std::string& load = {} )
     {
         if( !m_hasRouteSelection || m_planVisible || m_projectFootprints )
         {
@@ -4398,7 +4399,8 @@ private:
             return;
         }
 
-        if( adjust && ( !m_pullups || !m_pullups->Matches( m_turn, identity ) ) )
+        if( adjust && ( !m_pullups || !m_pullups->answered || !m_thread->IsLatest( m_turn )
+                        || !m_pullups->Matches( m_turn, identity ) ) )
         {
             ShowEntryNotice( wxS( "The board or selection changed. Select the signal and ask “Check pull-ups” again." ) );
             return;
@@ -4436,11 +4438,15 @@ private:
             refs->ChangeValue( wxString::FromUTF8( m_pullups->references ) );
             for( size_t i = 0; i < fields.size(); ++i )
                 fields[i]->ChangeValue( wxString::FromUTF8( m_pullups->fields[i] ) );
+            if( !load.empty() )
+                fields.front()->ChangeValue( wxString::FromUTF8( load ) );
             fields.front()->SetFocus();
             fields.front()->SelectAll();
         }
         column->Add( grid, 0, wxEXPAND | wxALL, gap );
-        auto* notice = new wxStaticText( &dialog, wxID_ANY, wxS( "Use the same spread for each resistor." ) );
+        auto* notice = new wxStaticText( &dialog, wxID_ANY, load.empty()
+                ? wxS( "Use the same spread for each resistor." )
+                : wxS( "New load with the previous limits. Review before checking." ) );
         column->Add( notice, 0, wxLEFT | wxRIGHT, gap );
         column->Add( dialog.CreateButtonSizer( wxOK | wxCANCEL ), 0, wxEXPAND | wxALL, gap );
         dialog.FindWindow( wxID_OK )->SetLabel( wxS( "Check locally" ) );
@@ -4461,11 +4467,12 @@ private:
                 dialog.Fit();
                 continue;
             }
-            StartAssistant( true, identity, wxString::FromUTF8( request ), false, {}, {}, adjust );
+            const bool button = adjust && load.empty();
+            StartAssistant( true, identity, wxString::FromUTF8( request ), false, {}, {}, button );
             if( alive && m_pid && m_turn != initialTurn )
             {
                 m_pullups = PULLUP_INPUTS{ m_turn, identity, references, values };
-                if( !adjust && m_request->GetValue() == draft )
+                if( !button && m_request->GetValue() == draft )
                 {
                     m_inspectionDraft.Remember( draft );
                     m_request->ChangeValue( {} );
@@ -4626,7 +4633,7 @@ private:
         const bool snapshot = m_netReader && wxGetEnv( wxS( "COPPERPATH_NATIVE_COPPER_SNAPSHOT" ), nullptr );
         // A direct lookup changes only the selection. Snapshot-only questions
         // must not silently substitute a saved design for the current PCB.
-        if( m_findPad && ( snapshot || ( ( m_layoutOnly || ( m_routeApply && !m_netReader && !m_projectFootprints ) )
+        if( m_findPad && ( snapshot || ( ( m_netReader || ( m_routeApply && !m_projectFootprints ) )
                                          && question.empty() ) ) )
         {
             auto address = SnapshotPadRequest( request );
@@ -4658,6 +4665,7 @@ private:
                     m_thread->Reply( m_turn, wxString::FromUTF8( *address ) + wxS( " selected" ),
                                      m_layoutOnly ? wxS( "Choose Net details to inspect this connection on the open board copy." )
                                      : snapshot ? wxS( "Choose Net details or ask “Which sheet is this pad on?”" )
+                                     : m_netReader ? wxS( "Choose Net details or ask “Check pull-ups” on this signal." )
                                               : wxS( "Choose Compare pin to check the saved schematic, or Net details to inspect the connection." ) );
                 }
                 return;
@@ -4667,6 +4675,15 @@ private:
         {
             ShowEntryNotice( wxS( "Choose Inspect copper snapshot in Copperpath to locate this pad, then send the question again." ) );
             return;
+        }
+        if( !IsSchematic() && m_pullups )
+        {
+            const auto load = RevisedPullupLoad( request );
+            if( !load.empty() )
+            {
+                CheckPullups( text, true, load );
+                return;
+            }
         }
         if( !IsSchematic() && PullupQuestion( request ) )
         {
@@ -8506,6 +8523,11 @@ private:
                         && m_pullups && m_pullups->Matches( m_turn, dispatched.at( "identity" ) )
                         && AssistantIdentity( fresh.revision, "pcb.net.inspect", fresh.reference ) == m_pullups->selection
                         && message == PullupRequest( m_pullups->references, m_pullups->fields );
+                if( adjust )
+                {
+                    m_pullups->answered = true;
+                    m_understood += wxS( "\nTry another load, e.g. “What about 85 pF?”" );
+                }
                 if( compare ) m_padReading = PAD_READING{ m_turn, dispatched.at( "identity" ), {} };
                 const bool navigate = ( snapshotReview || bypassPad ) && localRead && m_findPad && !pads.empty();
                 const bool showTrace = m_focusFinding && ( ( netPath && m_netReadTurn == m_turn )
