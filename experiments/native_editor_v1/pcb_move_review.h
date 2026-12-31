@@ -7108,7 +7108,8 @@ private:
                 const auto request = ValueFile( reading.job / "request.json",
                         receipt.at( "request_sha256" ).get<std::string>(), 32 * 1024 );
                 ValueFile( reading.job / "snapshot.kicad_pcb", receipt.at( "snapshot_sha256" ).get<std::string>(),
-                           saved ? NET_READING_BYTES : 512 * 1024, saved ? HASH_INPUT::NET_READING : HASH_INPUT::DOCUMENT );
+                           PcbInspectionLimit( m_netReader ),
+                           saved ? HASH_INPUT::NET_READING : HASH_INPUT::DOCUMENT );
                 const auto current = m_capture( m_command );
                 if( request != m_jobRequest || !current || !current->refusal.empty() || IsSchematic()
                     || !m_focusFinding || !m_phase.empty() || m_localReadTurn != id || !m_thread->IsLatest( id )

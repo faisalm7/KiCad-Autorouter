@@ -1771,7 +1771,7 @@ inline std::optional<PCB_CAPTURE> CapturePcbRoute( PCB_EDIT_FRAME& frame, const 
                 return std::nullopt;
             Require( frame.CanAcceptApiCommands(), "Finish or cancel the active PCB operation before asking again." );
             const auto live = SerializePcb( *board );
-            Require( !live.empty() && live.size() <= ( reader ? NET_READING_BYTES : 512 * 1024 ),
+            Require( !live.empty() && live.size() <= PcbInspectionLimit( reader ),
                      reader ? "Could not capture the PCB within 4 MiB. Check the design in KiCad."
                             : "This PCB exceeds 512 KiB. Use Inspect copper snapshot for the saved version." );
             const auto saved = PcbProjectDigests( expected, reader, reader );

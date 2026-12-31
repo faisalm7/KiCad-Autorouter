@@ -1,10 +1,10 @@
 # Current product plan
 
-**Now** · Resume the existing TwinTaps PCB Editor when the Mac is unlocked and admitted. Check the missing pair and both limits in the pane, then the previously studied IMU. Require the [independent lengths and refusals](evidence/native-branch-lengths-001.json). No new model requests.
+**Now** · [Installed comparisons and first layout](evidence/native-integrated-check-001.json) completed except for highlighting on a large inspection-only PCB. Include the reader correction in the next shared editor build. Require measured paths on the retained IMU and refusal after a stale capture. Keep editing limits unchanged.
 
-**Next** · Install the limit revision, [both path highlights](evidence/native-path-highlight-001.json) and printed reference correction together. Verify the two colours, branch exclusion, Clear during a selection change, Stop and restored endpoints. Check the new silk and fabrication text, native history and saved output on the first board.
+**Next** · Carry the reviewed electrical requirement from schematic to PCB Outputs. Choose checks from verified inputs, explain missing dependencies, block failed limits and bind the result to the exact project. Validate the cross-editor revision and failed alternatives before any manufacturing claim.
 
-**Then** · Connect the selected measurement to a proposed change only where the engineering tools can verify it. Require a before/after comparison, unrelated copper preservation, explicit approval and native history. Keep timing and electrical conclusions separate. Continue beyond checkpoints using the capability map.
+**In parallel** · Measure incremental build and storage costs privately. Reuse identical verified inputs for future installs. Preserve all historical copies until a specific retirement has evidence and approval. Continue the broader agent, placement and verification roadmap after checkpoints.
 
 **Installed** · [First layout through routing](evidence/native-value-spacing-001.json) kept all poses, separated the two crowded values and closed eight gaps. Verified native copper history and the separate project independently.
 

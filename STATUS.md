@@ -1,8 +1,6 @@
 # Current state
 
-[Two routed paths](evidence/native-branch-lengths-001.json) · The installed PCB Editor opened TwinTaps. CPU load held the first question, then free disk fell below the editor requirement. The session later locked. The saved-board measurements agree with the independent checks. Both the two selected paths and the complete nets on TwinTaps differ by **1.460 mm**. The branches add equal lengths here. The new comparison has yet to be seen in the installed pane.
-
-[Pending editor update](evidence/native-path-highlight-001.json) · The local reader identified just the six TwinTaps and twelve IMU segments measured. Changing the limit from 1 to 1.5 mm kept the same paths. A copy of the layout cleared the estimated R65 marking overlap without moving parts. Integration and compiled controls passed. The installed highlights, follow-up and printed labels still need verification.
+[Installed comparison and placement](evidence/native-integrated-check-001.json) · Both colours, limit revision, stale refusal, Stop and Edit request worked on TwinTaps. Its new first layout passed native history, saved readback and field checks. Eight connections remain at placement. The IMU measurement passed but Show both paths refused the larger reader snapshot. Compiled source controls pass for a shared inspection bound. Installed correction pending.
 
 On a retained compiler file, streaming verification lowered process peak memory from 144 to 47 MiB with the same digest. One read took 2.07 seconds versus 2.02 before. Full build savings are unknown.
 

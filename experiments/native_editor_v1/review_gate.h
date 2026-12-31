@@ -25,7 +25,7 @@ namespace COPPERPATH_NATIVE
 // User-visible launch status for this native process. This record grants no editor action.
 inline std::pair<std::string, std::string> pendingSavedPcbRequest;
 
-// Only local Net details gets the detached PCB reader's input bound.
+// The larger bound is for local, read-only net inspection.
 inline constexpr size_t NET_READING_BYTES = 4 * 1024 * 1024;
 // Only canonical, installation-relative library inputs get the stock library bound.
 inline constexpr size_t STOCK_LIBRARY_BYTES = 32 * 1024 * 1024;
@@ -120,6 +120,13 @@ inline constexpr char PCB_FABRICATION[] = "Review fabrication files";
 inline constexpr char SHEET_CHECK[] = "Check sheet";
 inline constexpr char PCB_AUTO_ROUTE[] = "Auto-route remaining connections";
 inline constexpr char PCB_AUTO_ROUTE_SELECTED[] = "Auto-route selected net";
+
+// Session mode, not question wording, determines the capture boundary.
+// A detached reader can measure named pads without a saved snapshot request.
+inline constexpr size_t PcbInspectionLimit( bool reader )
+{
+    return reader ? NET_READING_BYTES : 512 * 1024;
+}
 
 inline bool IsPcbSelectionInspection( const std::string& request )
 {

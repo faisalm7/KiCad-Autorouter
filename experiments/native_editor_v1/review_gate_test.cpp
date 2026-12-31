@@ -578,6 +578,11 @@ int main()
                                  "Show the track widths on this net and change to 0.5 mm", "What widths are used on data?" } )
         assert( !IsPcbNetInspectionRequest( request ) );
 #if defined( __APPLE__ )
+    static_assert( PcbInspectionLimit( false ) == 512 * 1024 );
+    static_assert( PcbInspectionLimit( true ) == NET_READING_BYTES );
+    const std::string measurement( 584925, 'a' );
+    assert( measurement.size() > PcbInspectionLimit( false ) && measurement.size() <= PcbInspectionLimit( true ) );
+    assert( Sha256Hex( measurement ).size() == 64 && Sha256Hex( measurement ) == Sha256Hex( measurement, true ) );
     const std::string page( NET_READING_BYTES, 'a' );
     assert( Sha256Hex( page ).empty() && Sha256Hex( page, true ).size() == 64 );
     assert( Sha256Hex( page + "x", true ).empty() );

@@ -1,0 +1,114 @@
+{
+  "first_placement": {
+    "approved": true,
+    "check": "Plotted 12 field definitions, poses and saved terminal identities agree. R65 printed reference moved. Native spacing 4.680 mm within 8 mm. No copper approved. Eight open connections expected. Disabled checks retained.",
+    "disabled_drc": [
+      "track_not_centered_on_via",
+      "tuning_profile_track_geometries"
+    ],
+    "disabled_erc": [
+      "footprint_filter",
+      "four_way_junction",
+      "single_global_label",
+      "simulation_model_issue"
+    ],
+    "fixed": [
+      "J2",
+      "J8"
+    ],
+    "history": [
+      "apply",
+      "undo",
+      "redo"
+    ],
+    "launch_to_save_seconds": 99.62170314788818,
+    "mobile": [
+      "R14",
+      "R28",
+      "R37",
+      "R65"
+    ],
+    "preview_seconds": 13.477918863296509,
+    "saved": {
+      "TwinTaps.kicad_pcb": "f9c82eb15aee9e60688ae9d3996cd7fa425fb256a8276c3cff1284899ec1f5bc",
+      "TwinTaps.kicad_pro": "b82370d6166590f0635e8058b71b0c593a9c085ca666c25f221223702440a362",
+      "TwinTaps.kicad_sch": "b7f6a45baadf5ec4a3c3ce604b7e033c29aad613f236a31c08379b84428b1743"
+    }
+  },
+  "imu": {
+    "difference_mm": 1.151109,
+    "limit_mm": 1.151,
+    "measurement": "Over limit before rounding",
+    "overlay": "Refused. Live measurements on a reader use the same operation as on a supported project. The 584925-byte capture exceeded the 524288-byte recheck. The corrected source follows the existing session bound and keeps identity and hash checks. Installed correction pending."
+  },
+  "installation": {
+    "build_recipe": "2359bde255e35eda8c1edd356f8f1cc997f17036",
+    "changed_workers": [
+      "experiments/native_editor_v1/assistant_job.py",
+      "experiments/native_editor_v1/footprint_transfer.py",
+      "experiments/native_editor_v1/native_intent.py",
+      "experiments/native_editor_v1/signal_links.py"
+    ],
+    "edition": "d8b4f2bfe585b6475cb9e9b75e924b460a567564471fb4a735dce4daca1b8b50",
+    "editor_modules_source": "3752860761443a7138164482582af740e2439fc6",
+    "entry_files": 56,
+    "frozen_suite_edition_unchanged": true,
+    "host": "2ebe799d87224a2d445607b73ee3d36bb8405639443198b7cd7b0c8a2a286867",
+    "launcher": "c130f3d79ee2b396b37e1d590df6de82a190f9abca87affb15caec20d76fbd5e",
+    "modules": {
+      "eeschema": "ae93a64ce9eaf395cb5d2ed47967372ee915400dc91edd3cb948cfaabf189e4b",
+      "pcbnew": "e154491bd8ffb684e39dbb0c377b879023ec80a29dbf475f1aa4c27c43815c61"
+    },
+    "pcb_source": "3752860761443a7138164482582af740e2439fc6",
+    "source": "2359bde255e35eda8c1edd356f8f1cc997f17036",
+    "source_of_startup_picker": "b6d8305786cf24002b2020e5f02eb2cdd4181a68752e93fb371fe52bb536c2d9",
+    "workers_unchanged": 52
+  },
+  "limits": "No timing, electrical, fabrication or general coverage claim. Corrected test assumptions about graph-only dispatch, reader capability, local operation and explicit Edit request. No repeated model, placement or measurement for those corrections.",
+  "pins": {
+    "layout": {
+      "form.json": "b8f6f0686b187225569df90123303861257e5a52738e3fd1944f280d482a8be6",
+      "independent/observed.json": "3c89b40814b35ff89a3e2b1d5b2b779b5b51b44ab34174412854d7e238ca32cb",
+      "placement-apply.json": "e95fc442fe32a3e3aa7dc29ccf3d778a3bd43fc80f0db82deb5e3ef272b365c4",
+      "placement-redo.json": "030b16e59e4f5df9b3dffd42bc3705a6c1e74cee3d69fd5f815dc9033874dc1a",
+      "placement-undo.json": "cd4f4f47cf05ae70f73c8e80d0cf71f670072816a62dc1f9d9af9f6734039d78",
+      "preview.png": "b32623a0264fbc73e095daced89790aa7b649aeac59f2f27acfe773a9a71b329"
+    },
+    "paths": {
+      "imu-ax.json": "66699689ab2b988dd974d76f8ec2d146115f2b988ea7bc0d55de1ad917e90465",
+      "imu-checks.json": "bbb3c51cd5b6361d0f49503addb29fa0d6fe60caeefd9ab547607158144c20cf",
+      "rapid.json": "eca0cfea3e545101a332f3a454fa988345d34e3e220ac6d6626cf1deb8844649",
+      "restored.json": "ec71bdbcd260c480a5cff8720fde5d5ceae4c9cc0361a347487d0f9105a9fa13",
+      "revision-lit.png": "8b645aaeb44666fe781020dee8c4169444b9441eac8d07e2a4fd4c822d248e1e",
+      "stale.json": "0cb0d47ebd2af03be77f4157aa11d9688c094090b1f092f3ca390ffef0166cd9",
+      "stop-observed.json": "ac9fa60d50b2d78063387d789413166b2ab0c4895847aeeb2a842f7952b393e5",
+      "taps-checks.json": "073b60dde8751ec6d30cd8c0f8a3c69305c17a171344185b8e517966976fd71d"
+    },
+    "source_controls": {
+      "final-pane/controls.json": "6e10d0b43ab688169c0ba0eda79935756c0fec3cbfe085a67f9564729249bcf3",
+      "revised-gate/controls.json": "fb284626392ae08f5685e004e5cc7d243ae487461b58da8291788f12fe34be10"
+    }
+  },
+  "taps": {
+    "limits_mm": [
+      1,
+      1.5,
+      1.3
+    ],
+    "observed": "Both paths shown at the first two limits. Clearing during selection change left no overlay. Stale follow-up retained the draft with no new job. Fresh comparison succeeded. Stop on 1.4 mm created no result. Edit request recovered both pairs and revised limit.",
+    "pairs": [
+      "J8.1 to R37.1",
+      "J8.2 to R65.1"
+    ],
+    "path_mm": [
+      25.649,
+      27.109
+    ],
+    "wait_seconds": [
+      1.5700538158416748,
+      1.4661550521850586,
+      1.5764210224151611
+    ]
+  },
+  "verified": "Installed Mac editor, owned development inputs and previously studied inspection-only board. Local deterministic questions, no model calls. Automated test approvals only."
+}
