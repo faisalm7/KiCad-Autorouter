@@ -2453,6 +2453,55 @@ def _width_reports(job, inputs, document, before, candidate, *, cli, current, pi
     return result,issues,details,reports,ignored
 
 
+def _check_wider_contacts(tree, net, target, load, paths):
+    """DRC can be clear while a widened track takes a new shortcut on its own net."""
+    from autorouter.thermal_geometry import farther_segments
+    codes = _net_codes(tree)
+    contacts,sections = _loop_sections(tree,load,net,target,paths)
+    def twice(p):
+        return tuple(2*x for x in p)
+    for name in (net,contacts[load.back][0]):
+        tracks,_,_,_,lines = _track_geometry(tree,name,codes)
+        pads = []
+        for fp in sexpr.children(tree,'footprint'):
+            for pad in sexpr.children(fp,'pad'):
+                if _net_assignment(pad,codes)[0]!=name:
+                    continue
+                label = (_footprint_reference(fp) or '?')+'.'+sexpr.unquote(pad[1])
+                point = _pad_position(fp,pad,both_faces=True)
+                size = _xy(sexpr.one(pad,'size'))
+                pose = sexpr.one(pad,'at')
+                rotation = _nm(pose[3])%180_000_000 if len(pose)==4 else 0
+                if (rotation not in (0,90_000_000) or min(size)<=0 or any(d%2 for d in size)
+                        or pad[3]=='circle' and size[0]!=size[1]
+                        or any(sexpr.one(pad,k) for k in ('chamfer','chamfer_ratio','rect_delta'))):
+                    raise REFUSE(f'Check the shape and rotation of {label} before widening this path.')
+                # In twice-nm coordinates, enclose the new contact in the
+                # pad rectangle. Prove pre-existing contact only against the
+                # inscribed obround, including tangency on a straight exit.
+                x,y = twice(point)
+                w,h = reversed(size) if rotation else size
+                dx,dy = max(0,w-h),max(0,h-w)
+                corners = ((x-w,y-h),(x+w,y-h),(x+w,y+h),(x-w,y+h))
+                pads.append((label,(x-dx,y-dy),(x+dx,y+dy),min(w,h),corners))
+        strokes = []
+        for track,(_,u,v,width) in zip(tracks,lines,strict=True):
+            new = max(load.compare_um*1000,width) if pcb._value(track,'uuid') in sections else width
+            strokes.append((twice(u),twice(v),width,new))
+        for a,b,w,n in strokes:
+            if w==n:
+                continue
+            for x,y,v,m in strokes:
+                if (not farther_segments(a,b,x,y,n+m) and farther_segments(a,b,x,y,w+v)):
+                    raise REFUSE(f'The wider tracks would join separate runs on {name}. Review the branch first.')
+            for label,start,end,diameter,box in pads:
+                if not farther_segments(a,b,start,end,w+diameter):
+                    continue
+                if (any(box[0][0] <= u <= box[2][0] and box[0][1] <= v <= box[2][1] for u,v in (a,b)) or
+                        any(not farther_segments(a,b,box[i-1],box[i],n) for i in range(4))):
+                    raise REFUSE(f'The wider track could make a new connection to {label}. Review the pad first.')
+
+
 def _paired_overlay(tree, net, target, load, paths, shown):
     """Match the two drawn polylines to the exact sections of the checked trial."""
     other,_ = _loop_nets(sexpr.children(tree,'footprint'),_net_codes(tree),net,target,load)
@@ -2516,11 +2565,17 @@ def loop_width_reports(job,inputs,document,captured,net,target,load,trees,*,cli,
             if collisions:
                 status += '\nCheck '+ ' and '.join(sorted(set(collisions))[:2])+'.'
             return False,status+' Try a smaller width or review the route. Board unchanged.',details
+        current()
+        original = pcb._tree(before)
+        try:
+            _check_wider_contacts(original,net,target,load,trees)
+        except REFUSE as reason:
+            return False,f'{load.compare_um/1000:g} mm held. {reason} Board unchanged.',details
         status = f'Both · no DRC or parity findings. {ignored} PCB checks disabled.'
         # An explicit "compare" stays an inspection. Only a solution that
         # meets the stated bounds may offer a separately approved edit.
         if screen and shown and len(reports)==2:
-            overlay = _paired_overlay(pcb._tree(before),net,target,load,trees,shown)
+            overlay = _paired_overlay(original,net,target,load,trees,shown)
             if overlay:
                 shown.update(trial_min_nm=load.compare_um*1000,fit=dict(state='clear',reports=reports,
                               changed=count,ignored=ignored,margin_uv=screen.margin_uv(load),**overlay))

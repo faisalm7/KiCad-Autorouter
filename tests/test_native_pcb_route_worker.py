@@ -143,6 +143,22 @@ class FeedbackLossTest(unittest.TestCase):
         self.assertEqual(preview['return_widths_nm'],[400000,600000])
         shown['return_path']['path_nm'].reverse()
         self.assertIsNone(route._paired_overlay(tree,'A',uid(1),load,paths,shown))
+        route._check_wider_contacts(tree,'A',uid(1),load,paths)
+        # A widened trunk can touch the side-arm land or a parallel arm
+        # without creating a DRC short or changing connected pad groups.
+        from dataclasses import replace
+        with self.assertRaisesRegex(ValueError,'R3.5'):
+            route._check_wider_contacts(tree,'A',uid(1),replace(load,compare_um=1500),paths)
+        branch=split.replace('(at 2 1)','(at 3 3)').replace(line(11,(2,0),(2,1),'"A"'),
+                         line(11,(2,0),(2,0.7),'"A"')+line(17,(2,0.7),(3,0.7),'"A"')+
+                         line(18,(3,0.7),(3,3),'"A"'))
+        altered=sexpr.parse(branch)
+        tangent=replace(load,compare_um=1100)
+        taps={}
+        route.named_length(altered,'A',None,0,selected_id=uid(1),dc=tangent,loop_trees=taps)
+        route._check_wider_contacts(altered,'A',uid(1),replace(tangent,compare_um=1099),taps)
+        with self.assertRaisesRegex(ValueError,'join separate runs'):
+            route._check_wider_contacts(altered,'A',uid(1),tangent,taps)
         def widths(raw):
             return {sexpr.unquote(sexpr.one(s,'uuid')[1]):sexpr.one(s,'width')[1]
                     for s in sexpr.children(sexpr.parse(raw.decode()),'segment')}
