@@ -497,7 +497,7 @@ def _power_markers(trees):
     return names
 
 
-def _supply_questions(nets, pins, parts, roles, trees):
+def _supply_questions(nets, pins, parts, roles, trees, *, first_inputs=None):
     """Identify power inputs with only passive or input peers. No inference from net names."""
     rows = []
     markers = _power_markers(trees)
@@ -510,11 +510,18 @@ def _supply_questions(nets, pins, parts, roles, trees):
         # excluded or otherwise ambiguous driver is not an absent driver.
         if not all(roles(r).get(n,('',''))[1] in ('power_in','passive','input') for r,n in ends):
             continue
-        inputs = [f'{r}.{n}' for r,n in ends if roles(r)[n][1]=='power_in']
+        contacts = [(r,n) for r,n in ends if roles(r)[n][1]=='power_in']
+        inputs = [f'{r}.{n}' for r,n in contacts]
         plugs = [f'{r}.{n}' for r,n in ends if roles(r)[n][1]=='passive'
                  and parts[r][0].partition(':')[0] in ('Connector','Connector_Generic','Connector_Generic_MountingPin')]
         if not inputs and not plugs:
             continue
+        if (first_inputs is not None and not rows and 1 <= len(contacts) <= 4
+                and len({r for r,n in contacts}) == 1):
+            # The canvas action belongs only to the first visible finding.
+            # Preserve typed identities, never parse the displayed net name.
+            ref = contacts[0][0]
+            first_inputs.append((net, ref, [n for r,n in contacts], roles(ref)))
         def show(items):
             return ', '.join(items[:4])+(' …' if len(items)>4 else '')
         contact = 'power input '+show(inputs) if inputs else 'matching power symbol name'
@@ -559,7 +566,7 @@ def _unbound_power(index, parts, pins, trees, pages, filename, origin):
 
 
 def _power_overview(index, parts, pins, trees, origin, *, tree=None, baseline=None, attention=None,
-                    targets=None, first_review=False):
+                    targets=None, first_review=False, first_inputs=None):
     """First-pass review of saved pin declarations. No net name supplies an electrical role."""
     from . import component_review as components, wire_review as wire
     roles = wire._verified_roles(index,parts,pins,trees)
@@ -617,7 +624,8 @@ def _power_overview(index, parts, pins, trees, origin, *, tree=None, baseline=No
             shared.append((None, f'{net} · multiple declared power outputs · {names}',
                            ['Check driver sharing and operating modes. Pin types do not prove contention.']))
     findings = opens + common + shared + open_outputs
-    sources = _supply_questions(index['nets'],pins,parts,roles,trees)
+    sources = _supply_questions(index['nets'],pins,parts,roles,trees,
+                                first_inputs=first_inputs if not findings else None)
     if sources and attention is not None:
         attention.add('trace_source')
     untyped = sum(kind.removesuffix('+no_connect')=='unspecified'
@@ -668,8 +676,35 @@ def _power_overview(index, parts, pins, trees, origin, *, tree=None, baseline=No
     return brief,rows
 
 
+def _supply_locations(index, tree, baseline, lead):
+    """Locate a displayed input on a single linked package. Never certify its source."""
+    from . import pcb_route_worker as route
+    net, ref, numbers, roles = lead
+    if (not re.fullmatch(r'[A-Z]{1,6}[0-9]{1,6}', ref) or index['assembly'][ref]['flags']
+            or not 1 <= len(numbers) <= 4 or len(set(numbers)) != len(numbers)
+            or any(not re.fullmatch(r'[1-9][0-9]{0,4}', n) or roles[n][1] != 'power_in' for n in numbers)):
+        return []
+    expected = {n:name for name,ends in index['nets'].items() for r,n in ends if r == ref}
+    if any(expected[n] != net for n in numbers):
+        return []
+    seen = None
+    for board in (tree, baseline):
+        labels, _ = saved_endpoint_labels(index, board, {ref:roles})
+        if labels[ref] != expected:
+            return []
+        fp, = [f for f in sx.children(board, 'footprint') if route._footprint_reference(f) == ref]
+        current = _footprint_body(board, fp)
+        if seen is not None and current != seen:
+            return []
+        seen = current
+    pads = {sx.unquote(row[1]):row for row in sx.children(fp, 'pad')}
+    if any(pads[n][2] not in ('smd','thru_hole') for n in numbers):
+        return []
+    return [dict(reference=ref,number=n,uuid=single(pads[n], 'uuid').lower()) for n in numbers]
+
+
 def _first_review(index, tree, baseline, power, attention, functions, *, navigation=None, power_targets=None,
-                  sheets=None):
+                  sheets=None, first_inputs=None):
     """Choose one starting action. Keep independent findings and coverage in Details."""
     # KiCad can give several marked contacts one export label but give them
     # distinct pad labels. Keep the difference, never recommend joining them.
@@ -677,7 +712,7 @@ def _first_review(index, tree, baseline, power, attention, functions, *, navigat
               all(functions[r,n][1].endswith('+no_connect') for r,n in terminals)}
     views, drawings = None, None
     if (sheets and tree and baseline and len(sheets[0]) == 1 and index.get('sheets') == 1
-            and any(sx.children(fp, 'fp_poly') for fp in sx.children(tree, 'footprint'))):
+            and (first_inputs or any(sx.children(fp, 'fp_poly') for fp in sx.children(tree, 'footprint')))):
         # The opening review already parsed the pinned root used to build
         # this index. Reuse it instead of issuing another native export.
         try:
@@ -748,6 +783,17 @@ def _first_review(index, tree, baseline, power, attention, functions, *, navigat
         if power_targets and 'power_hidden' not in attention:
             headline.append('Select the marked pad to inspect its PCB label.' if len(power_targets)==1 else
                             f'Step through {len(power_targets)} pads at this drawing point. Check each PCB label.')
+        elif (first_inputs and navigation is not None and views and not unknown
+              and not attention.intersection({'power_hidden', 'incomplete'})):
+            try:
+                targets = _supply_locations(index, tree, baseline, first_inputs[0])
+            except (ValueError, LookupError, TypeError, AttributeError, RecursionError):
+                targets = []
+            if targets:
+                navigation.extend(targets)
+                label = targets[0]['reference'] + '.' + targets[0]['number']
+                headline.append(f'Select {label} to inspect the input on the PCB.' if len(targets) == 1 else
+                                f'Select {label} to step through these {len(targets)} PCB inputs.')
     elif order:
         headline = ['Start with the parts list', order]
     elif unknown or pins or parts:
@@ -870,11 +916,13 @@ def snapshot_supply(sheets, staged, raw, baseline, tree, net, target, subject, o
                 raise ValueError
             attention = set()
             targets = [] if locations is not None else None
+            first_inputs = [] if locations is not None and operation == 'first' else None
             power = _power_overview(index, parts, pins, trees, origin, tree=tree, baseline=baseline,
-                                    attention=attention, targets=targets, first_review=operation=='first')
+                                    attention=attention, targets=targets, first_review=operation=='first',
+                                    first_inputs=first_inputs)
             navigation = []
             answer = (_first_review(index, tree, baseline, power, attention, functions, navigation=navigation,
-                                    power_targets=targets, sheets=(trees,closure[1]))
+                                    power_targets=targets, sheets=(trees,closure[1]), first_inputs=first_inputs)
                       if operation=='first' else power)
             if locations is not None and 'power_hidden' not in attention:
                 if navigation:
@@ -1290,14 +1338,18 @@ def _excluded_drawing(tree, fp, ref, ids):
             raise ValueError(UNAVAILABLE)
     mark = [v for v in fp if not (isinstance(v, list) and v[0] in ('tags', 'descr', 'group'))]
     key = _board_graphic(tree, mark, ref, ids)
-    # KiCad may add the board's format header at the start of each captured
-    # footprint. Preserve every other token, including polygon geometry.
+    return key, _footprint_body(tree, fp)
+
+
+def _footprint_body(tree, fp):
+    """Only KiCad's exact, leading export header may differ between the captures."""
     body = fp[2:]
     if sx.children(fp, 'version'):
-        if body[:3] != [sx.one(tree, k) for k in ('version', 'generator', 'generator_version')]:
+        headers = [sx.one(tree, k) for k in ('version', 'generator', 'generator_version')]
+        if not all(headers) or body[:3] != headers:
             raise ValueError(UNAVAILABLE)
         body = body[3:]
-    return key, fp[1], body
+    return fp[1], body
 
 
 def _ordering_board(tree, index, reserved):

@@ -5365,7 +5365,7 @@ class ControlledAssistantJob(unittest.TestCase):
         with self.assertRaisesRegex(ValueError,'fresh local'):
             self.step('prepare',native.BYPASS_REVIEW)
 
-    def test_power_from_snapshot_requires_linked_selection_or_explicit_sheet_reference(self):
+    def setup_power_snapshot(self, peer='power_out', *, pcb_roles=False):
         from tests.test_native_pcb_route_worker import uid
         self.select_test_net()
         self.operation,self.target=native.NET_INFO,uid(11)
@@ -5375,8 +5375,9 @@ class ControlledAssistantJob(unittest.TestCase):
         sheet=self.document.with_suffix('.kicad_sch')
         staged=folder/'source'/sheet.name
         symbols=libraries=components=nodes=footprints=''
-        for i,role in enumerate(('power_in','power_out'),1):
+        for i,role in enumerate(('power_in',peer),1):
             ref, key, stamp = f'U{i}', f'Chip{i}', uid(i)
+            pcb_type = f'(pinfunction "V")(pintype "{role}")' if pcb_roles else ''
             libraries+=f'(symbol "X:{key}"(symbol "{key}_1_1"(pin {role} line(name "V")(number "1"))))'
             symbols+=(f'(symbol(lib_id "X:{key}")(uuid "{stamp}")(unit 1)(pin "1")(in_bom yes)(on_board yes)(dnp no)'
                       f'(property "Reference" "{ref}")(property "Value" "{key}")(property "Footprint" "Land")'
@@ -5386,7 +5387,7 @@ class ControlledAssistantJob(unittest.TestCase):
             nodes+=f'(node(ref "{ref}")(pin "1")(pintype {role})(pinfunction "V"))'
             footprints+=(f'(footprint "Land"(layer "F.Cu")(at {i} 1)(uuid "{uid(i+20)}")(path "/{stamp}")'
                          f'(property "Reference" "{ref}")(property "Value" "{key}")(sheetname "/")(sheetfile "{sheet.name}")'
-                         f'(pad "1" smd rect(at 0 0)(layers "F.Cu")(size 0.6 0.6)(uuid "{uid(i+10)}")(net "/signal")))')
+                         f'(pad "1" smd rect(at 0 0)(layers "F.Cu")(size 0.6 0.6)(uuid "{uid(i+10)}"){pcb_type}(net "/signal")))')
         sheet.write_text(f'(kicad_sch(uuid "{uid(90)}")(lib_symbols {libraries}){symbols})')
         staged.write_bytes(sheet.read_bytes())
         report=folder/'source-netlist.net'
@@ -5399,6 +5400,38 @@ class ControlledAssistantJob(unittest.TestCase):
         proof=json.dumps(dict(files=self.hashes,evidence=evidence)).encode()
         (self.root/'signal-links.json').write_bytes(proof)
         self.config.update(net_reading_only=True,saved_sha256=self.hashes,signal_snapshot=assistant_job.digest(proof))
+        return report
+
+    def test_first_supply_finding_offers_only_the_unchanged_input_as_a_location(self):
+        from tests.test_native_pcb_route_worker import uid
+        report = self.setup_power_snapshot('passive', pcb_roles=True)
+        self.operation,self.reference,self.target=native.SNAPSHOT_REVIEW,'',''
+        with patch.object(assistant_job.resources, 'measure', return_value={'passed':True}):
+            def ask(**changes):
+                _, answer = self.step('inspect', native.FIRST_REVIEW, **changes)
+                self.assertIsNone(answer['decision']['command'])
+                self.assertFalse(answer['decision']['requires_editor_approval'])
+                self.assertEqual(answer['metrics']['request_count'], 0)
+                return answer
+            good = ask()
+            self.assertIn('Select U1.1', good['decision']['summary'])
+            self.assertEqual(good['power_pads'], [dict(reference='U1',number='1',uuid=uid(11))])
+            for old, new in [('(at 1 1)(uuid', '(at 1 2)(uuid'), (uid(11),uid(66)), (uid(11),uid(12)),
+                             ('(pintype "power_in")','(pintype "passive")'), ('(net "/signal")))', '(net "else")))'),
+                             ('(pinfunction "V")','(pinfunction "B")'), ('Chip1','Other'),
+                             (f'(path "/{uid(1)}")','(attr dnp)'), ('(footprint','(variant "other")(footprint')]:
+                changed = self.board.replace(old.encode(), new.encode(), 1)
+                self.assertNotEqual(changed, self.board)
+                held = ask(snapshot=changed)
+                self.assertNotIn('power_pads', held)
+                self.assertNotIn('Select U1.1', held['decision']['summary'])
+            report.write_bytes(report.read_bytes()+b' ')
+            with self.assertRaisesRegex(ValueError, 'snapshot evidence changed'):
+                ask()
+
+    def test_power_from_snapshot_requires_linked_selection_or_explicit_sheet_reference(self):
+        from tests.test_native_pcb_route_worker import uid
+        report = self.setup_power_snapshot()
         def ask(ref='selected', *, confirmed=True, **changes):
             _,reply=self.step('inspect','Read saved '+ref+'.supplies',**changes)
             self.assertEqual(reply.get('read_subject'),ref if confirmed else None)
@@ -5446,6 +5479,7 @@ class ControlledAssistantJob(unittest.TestCase):
                 from experiments.native_editor_v1 import signal_links as links
                 _, review = self.step('inspect', native.FIRST_REVIEW)
                 self.assertEqual(review['metrics']['request_count'], 0)
+                self.assertNotIn('power_pads', review)
                 first = review['decision']
                 self.assertIsNone(first['command'])
                 self.assertFalse(first['requires_editor_approval'])
