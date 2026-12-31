@@ -1,0 +1,116 @@
+{
+  "actions": [
+    "Open project",
+    "Enter pair with no shared net",
+    "Send",
+    "Edit request after CPU hold",
+    "Resubmit unchanged",
+    "Edit request",
+    "Enter constrained brief",
+    "Send",
+    "Any quarter turn for the four resistors",
+    "Preview placement"
+  ],
+  "baseline": "Open PCB \u00b7 same net \u00b7 pad centres\n0 of 1 pad distances within your limits. Over limit \u00b7 J2.1 to R14.1 \u2264 8 mm requested, at least 13.175 mm apart \u00b7 through to F.Cu \u00b7 Drawn path \u2248 13.175 mm",
+  "control": "Installed PCB Editor at 1160 \u00d7 720, local requests, exact-window automation, disposable TwinTaps. Development case with exercise dimensions. No inference or electrical validation.",
+  "edition": "8b9b46f5f703a4e72f0f111cc5e9b95febf835edf913d84124488f3e6e80c3c8",
+  "events": {
+    "schematic/source-erc-process.json": "68ceb45d6b95ed78ecfb8e7f707b9c650fac04e608537d5e97c3510542316374",
+    "schematic/source-erc.json": "0cfb4c584b6e2fe03f68f39cc02779f2f21568abb3bfca81eac9cca04bf0e710",
+    "schematic/source-erc.log": "9ee3b77be0478881a1e75728cd825eb9041fcae988b3e8d11dee26e5ae41deda",
+    "schematic/source-netlist-process.json": "3488d9c07e3bfffe6c4afb81507db229f2b2ba2154bd04a740941495ab8131ac",
+    "schematic/source-netlist.log": "e7864e01ce1d4df4fc9776e0a26a41fe33e1286a8cd20548869ba3c55ef261fe",
+    "schematic/source-netlist.net": "b5adbb3863fefff39273f10d33ec14f3002cfdbf847f7c884d1eee4bf05e3b9d"
+  },
+  "friction": "An admission hold left the request recoverable. The test needed the dedicated modal capture helper. No form re-entry or extra search. Copperpath suggested changing user constraints even though the unconstrained cycle method was simply bypassed.",
+  "mechanics": {
+    "clearance_nm": 500000,
+    "distances": [
+      {
+        "a": [
+          "J2",
+          "1"
+        ],
+        "b": [
+          "R14",
+          "1"
+        ],
+        "max_nm": 8000000
+      }
+    ],
+    "fixed": {
+      "J2": {
+        "at_nm": [
+          23000000,
+          31000000
+        ],
+        "pad": "1",
+        "rotation_deg": 0
+      },
+      "J8": {
+        "at_nm": [
+          57000000,
+          31000000
+        ],
+        "pad": "1",
+        "rotation_deg": 0
+      }
+    },
+    "movable": {
+      "R14": [
+        0,
+        90,
+        -90,
+        180
+      ],
+      "R28": [
+        0,
+        90,
+        -90,
+        180
+      ],
+      "R37": [
+        0,
+        90,
+        -90,
+        180
+      ],
+      "R65": [
+        0,
+        90,
+        -90,
+        180
+      ]
+    },
+    "outline_nm": [
+      20000000,
+      20000000,
+      60000000,
+      45000000
+    ],
+    "region_nm": [
+      27000000,
+      23000000,
+      53000000,
+      42000000
+    ]
+  },
+  "original": {
+    "TwinTaps.kicad_pcb": "7829957e7338e332a94dc7033609c47f00a6f41b9c34c8ad4c085579b7a6338f",
+    "TwinTaps.kicad_pro": "b82370d6166590f0635e8058b71b0c593a9c085ca666c25f221223702440a362",
+    "TwinTaps.kicad_sch": "b7f6a45baadf5ec4a3c3ce604b7e033c29aad613f236a31c08379b84428b1743"
+  },
+  "outcome": "The same-net pair, two fixed anchors, region, board dimensions and clearance reached the editable form. The constrained placement search exhausted its work limit. No layout or saved output. Original source preserved.",
+  "preparation": "R14 and R65 have no shared net. Check the references or specify two numbered pads.\nSaved schematic \u00b7 0 errors \u00b7 0 warnings \u00b7 0 exclusions \u00b7 4 ERC checks disabled in project",
+  "preview": "This placement needs more search than the bounded grid permits. Narrow the movement region, fix another part or choose fewer orientations.",
+  "refusal": "fa9a34a87a4b43645ac94b568503c6febb4d51c2b5daf4d443de7f9662a4f7b6",
+  "request": "6ccaf4016c0c7017737e548345196c20c3ada8362f0ccd485e2961e2008c9726",
+  "seconds": {
+    "clarification": 3.507,
+    "form": 3.369,
+    "open_to_stop_including_pause_and_observation": 79.163,
+    "preview": 5.418
+  },
+  "source": "bf1943160f133cad6a3b821a495ed8f68b985441",
+  "task": "Auto-place on a 40 x 25 mm board at 20,20 mm; placement clearance 0.5 mm; fix J2.1 at 23,31 mm rotated 0 deg; fix J8.1 at 57,31 mm rotated 0 deg; use movement region 27,23 to 53,42 mm; keep the connected pads of J2 and R14 within 8 mm"
+}

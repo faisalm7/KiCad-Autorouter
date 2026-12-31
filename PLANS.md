@@ -1,6 +1,6 @@
 # Current product plan
 
-**Now** · Let a user constrain the distance between the connected pads of two named parts without looking up their pin numbers. Require one verified pair, resolve ambiguity before work, show the exact limit in the editable placement review and verify the installed handoff. Then check the resulting placement in PCB Editor and advance the next practical design gap.
+**Now** · Test the fixed-to-moving distance on the unchanged four-resistor loop. Restore the exact cycle search where a constraint filters individual poses. Verify all three ranks independently and the first layout in the installed editor. Then follow the resulting design to its next useful check.
 
 **Installed** · [Check sheet through Start PCB](evidence/native-sheet-package-advice-001.json) exposed the mismatched pad, highlighted the actual pin and answered a local follow-up. The separate matching sheet reached the eight-part PCB check.
 
