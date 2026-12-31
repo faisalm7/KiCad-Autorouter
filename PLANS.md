@@ -1,8 +1,10 @@
 # Current product plan
 
-**Current work** · Separate resource interruptions from design failures and keep placement guidance available when validation takes longer. Resume the prepared native walkthrough on unlock.
+**Current work** · Keep interrupted checks distinct from board faults in the conversation too. Qualify the accumulated changes together when the installation has sufficient space.
 
-**Following** · Keep the assistant grounded in the actual editor state. Continue integrated schematic, placement and routing decisions with independent checks and recovery.
+**Following** · Resume the pending visible walkthrough on the matching installation. Keep the remaining pad pair and the next safe routing choice together in the editor.
+
+**Source checked** · [Delayed preview](evidence/native-delayed-placement-001.json) · The real validator confirmed all eight placements and 16 pad assignments. Earlier failed checks remain recorded.
 
 **Installed worker** · [Partial route review](evidence/native-gap-review-001.json) · The checked preview identifies the open terminals and a five-segment proposed crossing. Both search experiments were deferred.
 

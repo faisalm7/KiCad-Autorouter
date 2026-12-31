@@ -1,5 +1,7 @@
 # Requirements and release gates
 
+[Recovery on delayed checks](evidence/native-delayed-placement-001.json) · A failed checker gives no verdict. Require the exact board, rules and final native pad graph before showing any early estimate. Invalid cleanup cannot grant a fallback.
+
 **Partial work** · [Installed recovery](evidence/native-gap-review-001.json) verifies both terminal names, crossings and the continuity of the path proposed for emphasis. Rendered confirmation, timely placement guidance and accurate handling of a monitor stop remain open.
 
 **Build retention** · [Native probe and refusal controls](evidence/native-linked-test-storage-001.json). Keep active and failed programs, installed modules, pinned inputs and rollback intact. No peak budget change.

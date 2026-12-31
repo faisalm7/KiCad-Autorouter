@@ -1,5 +1,7 @@
 # Copperpath from design brief to delivery
 
+[Waiting for the PCB check](../evidence/native-delayed-placement-001.json) · The estimate can be computed while the layout is still provisional. A verified preview is required before it can appear. No tracks are added by this estimate. Tested in source with the stock validator.
+
 **Review an unfinished route** · [Front-layer previews](../evidence/native-gap-review-001.json) can name an open pad pair and show where its straight line crosses existing or proposed copper. Only a fully traced new path can appear in violet. A crossing alone says nothing about whether another path fits. The installed worker passed. Canvas confirmation is pending.
 
 **Developer storage** · [Lossless test-image storage](../evidence/native-linked-test-storage-001.json) verified on a small native program. No installed editor or release change.

@@ -1,5 +1,7 @@
 # Current state
 
+[Delayed placement review](evidence/native-delayed-placement-001.json) · The corrected source retained a 10-of-11 estimate through a delayed KiCad check. The layout still has 11 actual opens. Installation and visual review remain pending.
+
 [Installed partial review](evidence/native-gap-review-001.json) · The proposed geometry matched all 37 previous tracks. KiCad still reported one open pair. An earlier monitor stop was mislabeled as a design issue. The placement estimate timed out and only passed in helper replay. Visible editor review remains open.
 
 **Development storage** · [New linked tests](evidence/native-linked-test-storage-001.json) preserve the executable in a verified smaller form after successful checks. A small native probe passed. The first full suite under the new policy is pending.

@@ -1,0 +1,149 @@
+{
+  "checks": "836 relevant checks passed, including stale, changed, truncated and inconsistent data. Real source and candidate reports read independently.",
+  "installation": "Prior ordinary and frozen editions verified. Insufficient space for a worker update. Visible editor review remains pending.",
+  "model_requests": 0,
+  "original": "native-gap-review-001.json",
+  "recovery": {
+    "observed": [
+      {
+        "decision": "The checker could not measure temporary files within its limits. No PCB verdict. Keep the design open and try again when resources are available.",
+        "job": "route1",
+        "observed": "runner_error",
+        "phase": "source",
+        "receipt_sha256": "335f783881ce7244022721509834ceb14bb9948228e5532c2b95bfb4c5d7cfdb"
+      },
+      {
+        "decision": "complete process, still requires native report checks",
+        "job": "recovery1",
+        "observed": "nonzero_exit",
+        "phase": "candidate",
+        "receipt_sha256": "d9929172eeae44943ff96356fa0206ba08d330c994b2d9121337b19f259e7ea4"
+      },
+      {
+        "decision": "complete process, still requires native report checks",
+        "job": "recovery1",
+        "observed": "nonzero_exit",
+        "phase": "source",
+        "receipt_sha256": "543d8276344fb753ed599d17b24a3a4b5586025de1b8380144e5e101042f4224"
+      }
+    ],
+    "policy": "No PCB verdict on interruption. Require a bound, clean timeout for alternate fallback. Stale or cancelled jobs stop. No retry."
+  },
+  "source": "5162c98ed3b5a43c63bb32a2e2f4ddc0359e5af8",
+  "stage": "Source integration, real KiCad 10.0.8 validators, deliberate delay. No installed UI claim.",
+  "storage": "Developer fixture only. System font indexes matched four previous reads. APFS confirmed separate files sharing 12,107,776 bytes, zero private index allocation. No older evidence touched.",
+  "threads": {
+    "decision": "Kept ordinary settings. Equal observations but the second used less CPU time and took longer. One pair.",
+    "order": [
+      "ordinary",
+      "isolated MaximumThreads=2"
+    ],
+    "trials": [
+      {
+        "cpu_seconds": 11.273633,
+        "max_rss_bytes": 1065369600,
+        "max_threads": 11,
+        "opens": 11,
+        "ref_match": true,
+        "report_sha256": "60d0d87a512431a6f8de88b2f781d0ea8428450f04d184193651df707c6f9aad",
+        "wall_seconds": 4.384761457913555
+      },
+      {
+        "cpu_seconds": 6.163273,
+        "max_rss_bytes": 1025523712,
+        "max_threads": 5,
+        "opens": 11,
+        "ref_match": true,
+        "report_sha256": "a7d635affe6d3a4164cac27390f4dcf151b2a76b966f15b86bce387eb0db41e6",
+        "wall_seconds": 7.844400749891065
+      }
+    ]
+  },
+  "trial": {
+    "before": "Both checks ended outside the original 20-second trial window. Earlier timeout preserved.",
+    "events": [
+      [
+        "prepare",
+        0.0
+      ],
+      [
+        "start source",
+        9.0843
+      ],
+      [
+        "finished source",
+        14.3778
+      ],
+      [
+        "release source receipt",
+        16.552
+      ],
+      [
+        "start geometry",
+        16.5744
+      ],
+      [
+        "end geometry",
+        17.3894
+      ],
+      [
+        "start candidate",
+        17.5012
+      ],
+      [
+        "finished candidate",
+        23.4276
+      ],
+      [
+        "verified",
+        23.666
+      ]
+    ],
+    "injected_seconds": 2.1722,
+    "limits": "Empty input with no outline and eight missing footprints. Candidate geometry checked with all 11 connections still open. No copper or changes applied. No speed, electrical or fabrication claim.",
+    "method": "Same owned eight-part exercise with fixed interfaces. After 12 seconds, spend at most 1.5 seconds once inside the 20-second window. Keep the trial private until KiCad checks the final candidate and exact board, rules, gap endpoints and spanning groups match. Outer limits unchanged.",
+    "outcome": "10 estimated paths for 11 gaps. 97.760 mm. Closest remaining trial pads R2.2 and J2.1 on /OUTPUT. Straight line crosses trial /RETURN on the front. Other paths may fit.",
+    "peak_child_rss": 1568407552,
+    "readback": {
+      "checks": {
+        "candidate": {
+          "board": "906e6752b640be944dbe2c118c1de659d8a64e642ae5c822ac916546cd5b2c42",
+          "findings": [],
+          "ignored": [
+            "track_not_centered_on_via",
+            "tuning_profile_track_geometries"
+          ],
+          "open_connections": 11,
+          "parity": 0,
+          "report": "ed6053ced6947eccc14a94b28ba3c8c7ff70195a4e7446d8263b2540f1dd8236",
+          "shared_index_count": 4
+        },
+        "source": {
+          "board": "fd5d63db715b95e4c56d3c5a48d419b97705a35e9fa4f8f3a9a21631885eb3ac",
+          "findings": [
+            "invalid_outline"
+          ],
+          "ignored": [
+            "track_not_centered_on_via",
+            "tuning_profile_track_geometries"
+          ],
+          "open_connections": 0,
+          "parity": 8,
+          "report": "2b05c88c5e43e726c4eb6bb3717cdd4d28e50cdebea3b0cc7ede140847ba68a9",
+          "shared_index_count": 4
+        }
+      },
+      "erc_ignored": [
+        "single_global_label",
+        "four_way_junction",
+        "simulation_model_issue",
+        "footprint_filter"
+      ],
+      "footprints": 8,
+      "matched_assigned_pads": 16,
+      "sha": "39dab07f8e02b83da625cafee5732addcc54693263d473b5a1703a03a54b8ff1",
+      "shared_index_allocation": 12107776,
+      "source_erc_sha256": "fe0d032f7e3415f2e9604038a24fe45b21214fb960c2b8a78ed58d8370b207dc"
+    }
+  }
+}
