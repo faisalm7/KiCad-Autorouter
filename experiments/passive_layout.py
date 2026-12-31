@@ -116,7 +116,12 @@ def revision_scenario(basis, pins, physical=None):
     if type(physical) is not dict or physical.get('basis') != basis:
         raise ValueError('Before Outputs, check the schematic limits on this PCB. '
                          'Give the load return pad and assumed sheet resistance in µΩ/square.')
-    return review_scenario(physical, pins)
+    # A reviewed "choose A,B" request is a closed list. Do not silently
+    # substitute a preferred-number series when looking for a recovery.
+    values = tuple(dict.fromkeys(component_review._ohms(mark) for mark, _ in q['options']))
+    if not values or not all(values):
+        raise ValueError('Recheck the reviewed resistor choices.')
+    return dict(review_scenario(physical, pins), allowed_values=values)
 
 
 def revision_verdict(result, scenario):
@@ -777,6 +782,7 @@ def layout_samples(sheet, drawing, netlist, raw_erc, *, verified, drive, output,
     notes = sorted(sx.unquote(obj[1]) for obj in sx.children(schematic,'text'))
     identity = json.dumps([fields._single(schematic,'uuid'),terminals,outline,notes],sort_keys=True,allow_nan=False)
     return dict(samples=samples, parts=tuple(edges), elements=tuple(elements),
+                terminals=tuple(edge[:2] for edge in edges.values()),
                 circuit=hashlib.sha256(identity.encode()).hexdigest(),
                 mesh=dict(rows=rows, pickup=list(pickup.items()), strips=list(map(str,strips)),
                           devices=[[ref,kind,str(value),ppm] for ref,(kind,value,ppm)
@@ -1145,13 +1151,120 @@ def assess_choice(choice, mesh, basis):
     return states
 
 
+def _alternatives(devices, ref, basis, current, *, exclude=(), limit=32, allowed=None):
+    """Keep the chosen part, topology and effective tolerances fixed during search."""
+    from .native_editor_v1 import filtered_sheet
+    pos = [d[0] for d in devices].index(ref)
+    _, kind, raw, _ = devices[pos]
+    original = Fraction(raw)
+    if allowed is None:
+        values, scope = filtered_sheet.target_values(basis, ref, kind, original)
+    else:
+        if kind != 'R' or original not in allowed:
+            raise ValueError('The saved part differs from the reviewed resistor choices.')
+        values, scope = allowed, 'Only the reviewed resistor options were considered.'
+
+    def candidates():
+        count = 0
+        for value in values:
+            _fresh(current)
+            if value == original or value in exclude:
+                continue
+            if count >= limit:
+                break
+            count += 1
+            label = rc._number(value)+' Ω' if kind == 'R' else rc._number(value*10**9)+' nF'
+            missed, ranges = (filtered_sheet.trial_on_brief(basis, devices, ref, value)
+                              if basis is not None else ((), ''))
+            yield value, label, missed, ranges
+    return candidates(), scope
+
+
+def revision_recovery(result, scenario, basis, current):
+    """Advisory only. Diagnose the checked revision and search the same footprint.
+
+    Keep ideal and routed bounds separate. Try the failed constraint first
+    and skip further solves on a disqualified candidate. A trial never
+    replaces the fitted result or supplies an output or edit capability.
+    """
+    _fresh(current)
+    tests = revision_verdict(result, scenario)
+    goals = _sample_goals(scenario)
+    checks = [(test[model], model, *goal)
+              for test, goal in zip(tests, goals, strict=True) for model in ('ideal', 'routed')]
+    checks.sort(key=lambda step: step[0] == 'within')
+    if checks[0][0] == 'within':
+        return None
+    ref, marking, *_ = scenario['reviewed']
+    rows, pickup, strips, devices, parts = _checked_network(result['mesh'], current)
+    pos = result['parts'].index(ref)
+    if (tuple(row[0] for row in devices) != result['parts'] or tuple(parts) != result['elements']
+            or parts[pos][:2] != _marked_part(ref, marking)):
+        raise ValueError('The review no longer matches the fitted network. Check the current PCB again.')
+    source, load = scenario['source'], scenario['load']
+    def bound(model, hz, values):
+        _fresh(current)
+        if model == 'routed':
+            return _solve(rows, pickup, strips, values, source, load, hz, current).gain_squared
+        edges = tuple((*pair, *part) for pair, part in zip(result['terminals'], values, strict=True))
+        return rc._enclosure(edges, *result['nets'], source, load, hz)[0]
+
+    attempts = []
+    options, scope = _alternatives(devices, ref, basis, current, limit=12, allowed=scenario.get('allowed_values'))
+    diagnosis = []
+    for status, model, hz, target, lower in checks:
+        if status == 'within':
+            continue
+        sample = result['samples'][hz]
+        box = sample['ideal_box'] if model == 'ideal' else sample['layout'].gain_squared
+        probes = () if model == 'ideal' else _witnesses(result, sample)
+        verdict, _, witness = _assessment(box, probes, target, lower)
+        line = (f"{model.title()} gain {'≥' if lower else '≤'} {rc._number(target)}"
+                f" at {rc._number(hz)} Hz · {verdict.lower()}")
+        if witness is not None:
+            diagnosis.insert(0, line)
+        else:
+            diagnosis.append(line)
+    for value, label, missed, ranges in options:
+        attempt = dict(label=label, rejected_by=list(missed), bounds=[])
+        attempts.append(attempt)
+        if missed:
+            continue
+        trial = parts.copy()
+        kind, _, ppm = trial[pos]
+        trial[pos] = kind, value, ppm
+        for _, model, hz, target, lower in checks:
+            box = bound(model, hz, trial)
+            passed = _limit_status(box, target, lower) == 'within'
+            attempt['bounds'].append(f'{model} at {rc._number(hz)} Hz · {rc._range_text(box)}')
+            if not passed:
+                attempt['rejected_by'].append(f'{model} at {rc._number(hz)} Hz')
+                break
+        else:
+            _fresh(current)
+            summary = (f'Review {ref} at {label} instead of {marking}. Both models meet the two sample limits. '
+                       'Check the actual part and footprint before revising the schematic and PCB.')
+            details = [scope, *attempt['bounds']]
+            if basis is not None:
+                details.append(ranges)
+            break
+    else:
+        summary = f'No verified alternative in {len(attempts)} trials for {ref}. Review the circuit and routing.'
+        details = [scope]
+    _fresh(current)
+    rejected = [row['label']+' · '+', '.join(row['rejected_by']) for row in attempts if row['rejected_by']]
+    return dict(summary='Outputs paused. '+diagnosis[0]+'. '+summary,
+                details='\n'.join(['Fitted circuit', *diagnosis, 'One-part search · same tolerances and copper',
+                                   *details, *(['Rejected targets', *rejected] if rejected else []),
+                                   'Calculated targets only. No stock, part rating or physical fit checked. No edits.']))
+
+
 def fit_choice(mesh, samples, scenario, question, basis, current):
     """Look for one target, never a purchase recommendation or an approved edit.
 
     A cheap written check can disqualify a value before the two routed solves.
     Only whole enclosures can pass. Replay the selected value with full probes.
     """
-    from .native_editor_v1 import filtered_sheet
     trial, goals = _part_request(question, scenario)
     ref = trial[0]
     if not goals and basis is None:
@@ -1163,22 +1276,13 @@ def fit_choice(mesh, samples, scenario, question, basis, current):
     rows,pickup,strips,devices,parts = _checked_network(mesh,current)
     pos = [d[0] for d in devices].index(ref)
     kind, original, ppm = parts[pos]
-    candidates, scope = filtered_sheet.target_values(basis,ref,kind,original)
+    candidates, scope = _alternatives(devices, ref, basis, current, exclude=(prior['candidate'],))
     tried = []
-    for value in candidates:
-        _fresh(current)
-        if value in (original,prior['candidate']):
-            continue
-        if len(tried)>=32:
-            break
-        label = rc._number(value)+' Ω' if kind=='R' else rc._number(value*10**9)+' nF'
-        step = dict(value_si=str(value),label=label,operating_misses=[],samples=[])
+    for value, label, missed, _ in candidates:
+        step = dict(value_si=str(value),label=label,operating_misses=list(missed),samples=[])
         tried.append(step)
-        if basis is not None:
-            missed,_ = filtered_sheet.trial_on_brief(basis,devices,ref,value)
-            step['operating_misses'] = list(missed)
-            if missed:
-                continue
+        if missed:
+            continue
         fitted = parts.copy()
         fitted[pos] = kind, value, ppm
         for hz in dict.fromkeys(h for h,_,_ in goals):

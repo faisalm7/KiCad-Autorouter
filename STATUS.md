@@ -1,5 +1,7 @@
 # Current state
 
+[Revision recovery](evidence/native-revision-recovery-001.json) · Development source only. A tighter sample limit exposed a repeatable failure at 57 nF. Bounded local search found a 60 nF target against both models and the written operating brief. The original output remains blocked. Independent sample checks used a closed-form transfer function and complex elimination on the retained copper network.
+
 The current editor pair passed independent installation readback. The first test compilation exceeded its memory ceiling before any tests ran. Separating the compiler front end and optimization took 21.90 seconds under the original 75-second limit. All 24 linked checks then passed. Keep a single worker given the narrow memory margin.
 
 The runtime installer now tries a verified independent file clone for a locally supplied engine. In a four MiB APFS fixture, both files shared the data blocks until a write. Changing the destination left the source intact. No historical files were retired.

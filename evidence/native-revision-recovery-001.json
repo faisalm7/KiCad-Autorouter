@@ -1,0 +1,159 @@
+{
+  "basis_sha256": "04fa334301e0c1a292a4d8b05fcfe6991e0657f84ac24cc0bf11d23395ba5c76",
+  "checks": {
+    "note": "Closed-form ideal and complex elimination on retained mesh, 8 corner samples only, not a range proof or physical test",
+    "results": {
+      "54": {
+        "ideal100": [
+          0.46032480089000394,
+          0.4710068186613377
+        ],
+        "ideal10000": [
+          0.04227167871094692,
+          0.052593345340081796
+        ],
+        "routed100": [
+          0.4603235313489292,
+          0.4710054893745869
+        ],
+        "routed10000": [
+          0.04227016503660592,
+          0.052591440203785346
+        ]
+      },
+      "55": {
+        "ideal100": [
+          0.4602236602817098,
+          0.47093710353466145
+        ],
+        "ideal10000": [
+          0.041509335521940395,
+          0.05164861418909805
+        ],
+        "routed100": [
+          0.46022238426583095,
+          0.47093576972332296
+        ],
+        "routed10000": [
+          0.04150784883010271,
+          0.05164674258329108
+        ]
+      },
+      "56": {
+        "ideal100": [
+          0.46012073236452,
+          0.47086614103524044
+        ],
+        "ideal10000": [
+          0.040773896418408166,
+          0.05073703015871028
+        ],
+        "routed100": [
+          0.46011944976398883,
+          0.4708648026205117
+        ],
+        "routed10000": [
+          0.04077243578027636,
+          0.05073519094848241
+        ]
+      },
+      "57": {
+        "ideal100": [
+          0.4600160207944807,
+          0.47079393287300303
+        ],
+        "ideal10000": [
+          0.04006396722127461,
+          0.04985688863218599
+        ],
+        "routed100": [
+          0.4600147314999215,
+          0.47079258977630667
+        ],
+        "routed10000": [
+          0.04006253175471483,
+          0.04985508073828393
+        ]
+      },
+      "58": {
+        "ideal100": [
+          0.4599095292864965,
+          0.47072048078647827
+        ],
+        "ideal10000": [
+          0.03937824808920537,
+          0.04900659925146479
+        ],
+        "routed100": [
+          0.4599082331890138,
+          0.47071913292946566
+        ],
+        "routed10000": [
+          0.03937683695571221,
+          0.049004821646786566
+        ]
+      },
+      "59": {
+        "ideal100": [
+          0.45980126161397156,
+          0.4706457865426807
+        ],
+        "ideal10000": [
+          0.03871552570124996,
+          0.04818467655522747
+        ],
+        "routed100": [
+          0.459799958605157,
+          0.47064443384723537
+        ],
+        "routed10000": [
+          0.038714138103150685,
+          0.048182928261582096
+        ]
+      },
+      "60": {
+        "ideal100": [
+          0.45969122160844494,
+          0.4705698519369938
+        ],
+        "ideal10000": [
+          0.03807466620133043,
+          0.04738973151741382
+        ],
+        "routed100": [
+          0.45968991158038364,
+          0.47056849432523523
+        ],
+        "routed10000": [
+          0.0380733013792069,
+          0.04738801160252293
+        ]
+      }
+    }
+  },
+  "elapsed_local_replay_s": 0.31545279099736945,
+  "limits": "Fixed sheet resistance 480 micro-ohms per square, two sampled frequencies, conditional R/C model. Close bends, 2 disabled PCB and 4 disabled ERC checks. No component availability or laboratory evidence.",
+  "original_range_classification": [
+    {
+      "frequency_hz": "100",
+      "gain": "11/25",
+      "ideal": "within",
+      "relation": "minimum",
+      "routed": "within"
+    },
+    {
+      "frequency_hz": "10000",
+      "gain": "6/125",
+      "ideal": "unresolved",
+      "relation": "maximum",
+      "routed": "unresolved"
+    }
+  ],
+  "outcome": {
+    "details": "Fitted circuit\nRouted gain \u2264 0.048 at 10000 Hz \u00b7 calculated miss\nIdeal gain \u2264 0.048 at 10000 Hz \u00b7 unresolved\nOne-part search \u00b7 same tolerances and copper\nSaved limits permit 52\u201360 nF in whole steps before the routed gain check.\nideal at 10000 Hz \u00b7 0.038074\u20130.047393 V/V\nrouted at 10000 Hz \u00b7 0.038073\u20130.047390 V/V\nideal at 100 Hz \u00b7 0.459691\u20130.470598 V/V\nrouted at 100 Hz \u00b7 0.459689\u20130.470591 V/V\nDC gain 0.459\u20130.476 (target 0.45\u20130.5) \u00b7 pole 811.706\u20131024.586 Hz (target 800\u20131200) \u00b7 draw \u2264 285.53 \u00b5A (limit 450 \u00b5A)\nRejected targets\n56 nF \u00b7 ideal at 10000 Hz\n58 nF \u00b7 ideal at 10000 Hz\n55 nF \u00b7 ideal at 10000 Hz\n59 nF \u00b7 ideal at 10000 Hz\n54 nF \u00b7 ideal at 10000 Hz\nCalculated targets only. No stock, part rating or physical fit checked. No edits.",
+    "summary": "Outputs paused. Routed gain \u2264 0.048 at 10000 Hz \u00b7 calculated miss. Review C1 at 60 nF instead of 57n. Both models meet the two sample limits. Check the actual part and footprint before revising the schematic and PCB."
+  },
+  "permission": "Advisory. No edit, no output approval and no inference.",
+  "scope": "Development source only. Local replay of an existing verified job on the owned filter. No application delivery or new native validation.",
+  "task": "Tighten maximum gain from 0.05 to 0.048 at 10 kHz. Keep 0.44 minimum at 100 Hz and the saved operating brief. No nominal substitutions outside explicit selections."
+}

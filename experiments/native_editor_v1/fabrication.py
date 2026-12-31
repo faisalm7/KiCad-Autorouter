@@ -1261,7 +1261,7 @@ def inspect_limits(job, inputs, board_name, captured, board, cli, current, evide
 
 
 def _track_comparison(job, sheet, files, captured, evidence, members, check, scenario, *, observations=None,
-                      revision_tests=None):
+                      revision_tests=None, operating_basis=None, recovery=None):
     """Consume this job's pinned outputs, never a user-specified previous report."""
     from .. import passive_layout
     netlist = job/'schematic/source-netlist.net'
@@ -1283,10 +1283,24 @@ def _track_comparison(job, sheet, files, captured, evidence, members, check, sce
     model = passive_layout.layout_samples(
         sheet, files[sheet.name], provenance.read_bytes(netlist, evidence[netlist][0]),
         provenance.read_bytes(erc, evidence[erc][0]), verified=hashes, assembly=assembly,
-        current=lambda: bool(check()), **scenario)
+        current=lambda: bool(check()), **{k:v for k,v in scenario.items() if k != 'allowed_values'})
     intact()
     if revision_tests is not None:
         revision_tests.extend(passive_layout.revision_verdict(model, scenario))
+        if recovery is not None and any(row[k] != 'within' for row in revision_tests for k in ('ideal','routed')):
+            # No editing capability or package authority is ever returned by this search.
+            try:
+                advice = passive_layout.revision_recovery(model, scenario, operating_basis, lambda: bool(check()))
+            except (resources.ReviewHeld, pcb.PCBCheckDeadline):
+                raise
+            except (ValueError, ArithmeticError):
+                # A part search may not cover this topology. Keep the original
+                # verified ranges visible, and never present a partial trial.
+                advice = dict(summary='Outputs paused. Review the fitted ranges on this layout.',
+                              details='No replacement verified. Check the saved limits, parts and tolerances.')
+            intact()
+            if advice:
+                recovery.update(advice)
     if observations is not None:
         observations.update(passive_layout.measurement(model))
         observations['layout'] = passive_layout.layout_record(model)
@@ -1929,11 +1943,16 @@ def review(job, support, board_name, captured, raw, request, cli, current, *, sa
             members[name] = pcb._digest(data)
         if revision is not None:
             tests = []
+            recovery = {}
             try:
                 brief, explanation, _ = _track_comparison(job, root_sheet, {**support,board_name:saved_board},
-                        captured, evidence, members, check, scenario, revision_tests=tests)
+                        captured, evidence, members, check, scenario, revision_tests=tests,
+                        operating_basis=limits.basis if limits else None, recovery=recovery)
                 details[:0] = [brief, explanation]
                 if len(tests) != 2 or any(row[k] != 'within' for row in tests for k in ('ideal','routed')):
+                    if recovery:
+                        details.insert(0, recovery['details'])
+                        raise ValueError(recovery['summary'])
                     raise ValueError('Outputs paused. Check the full R/C tolerance range at both frequencies. '
                                      'Review the comparison and revise the part or layout.')
                 summary = ('Ideal and routed gain ranges meet both limits at the two sampled frequencies. '

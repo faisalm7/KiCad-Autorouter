@@ -171,7 +171,7 @@ class SharedReturn(unittest.TestCase):
             layout.revision_scenario(self.basis, self.pins)
         answer = dict(basis=self.basis, question='Return J9.2, 525 uohm/sq')
         scenario = layout.revision_scenario(self.basis, self.pins, answer)
-        self.assertEqual(scenario, layout.review_scenario(answer, self.pins))
+        self.assertEqual(scenario, dict(layout.review_scenario(answer, self.pins), allowed_values=(F(2200),F(3900))))
         with self.assertRaises(ValueError):
             layout.revision_scenario(self.basis, self.pins, dict(answer, basis=dict(self.basis, value='2k7')))
         samples = {}
@@ -437,6 +437,45 @@ class SharedReturn(unittest.TestCase):
         self.assertIn('No gain limits',run()['summary'])
         samples['1000']['box']=['0','1']
         with self.assertRaisesRegex(ValueError,'did not reproduce'):
+            run()
+
+    def test_revision_recovery_requires_both_models_and_both_samples(self):
+        from copy import deepcopy
+        # 150 || 300 = 100. With R = 70 ±10%, a 10 Ω return makes
+        # the routed upper gain 100/203 fit while ideal 100/193 does not.
+        rows, probe = layout._basis([('sense','g')], [('in','out'),('out','sense'),
+                                    ('in','g'),('out','sense')], 'sense','g')
+        devices = [['R21','R','70',100000],['R24','R','150',0]]
+        mesh = dict(rows=rows,pickup=list(probe.items()),strips=['10'],devices=devices)
+        parts = (('R',F(70),100000),('R',F(150),0))
+        response = layout._solve(rows,probe,[F(10)],parts,F(30),F(300),100,lambda:True)
+        sample = dict(ideal_box=(F(100,207)**2,F(100,193)**2),layout=response)
+        model = dict(mesh=mesh,samples={100:sample,1000:sample},parts=('R21','R24'),elements=parts,
+                     terminals=(('in','out'),('out','g')),nets=('in','out','g'))
+        before = deepcopy(model)
+        def run(lo='0.43', hi='0.50', current=lambda:True, **limits):
+            context = dict(frequencies=(100,1000),source=F(30),load=F(300),
+                           reviewed=('R21','70R',F(lo),F(hi)), **limits)
+            return layout.revision_recovery(model,context,None,current)
+        self.assertIsNone(run(hi='0.52'))
+        advice = run()
+        self.assertEqual(set(advice), {'summary','details'})
+        self.assertIn('82 Ω',advice['summary'])
+        self.assertIn('Ideal gain',advice['summary'])
+        self.assertIn('75 Ω · ideal',advice['details'])
+        self.assertIn('No verified alternative',run(allowed_values=(F(70),F(75)))['summary'])
+        self.assertIn('81 Ω',run(allowed_values=(F(70),F(81)))['summary'])
+        # The next target fits at the upper sample but loses the lower
+        # bound on real copper (100/230.2 < 0.45). It is not a repair.
+        refused = run(lo='0.45')
+        self.assertIn('No verified alternative',refused['summary'])
+        self.assertIn('82 Ω · routed at 100 Hz',refused['details'])
+        self.assertEqual(model,before)
+        checks = iter([True]*6+[False])
+        with self.assertRaisesRegex(ValueError,'stopped'):
+            run(current=lambda:next(checks))
+        devices[0][2] = '71'
+        with self.assertRaisesRegex(ValueError,'fitted network'):
             run()
 
     def test_single_tolerance_search_replays_the_same_circuit_and_preserves_other_limits(self):
