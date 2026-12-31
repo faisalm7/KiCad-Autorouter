@@ -1,5 +1,7 @@
 # Copperpath from design brief to delivery
 
+[Installed worker update](../evidence/native-supply-installation-001.json) · A saved-board check can answer “Check sourcing for U1” and the full BOM question using the local parts list. The ordinary screen check is pending. When a pad cannot be linked, asking “What powers U1?” reads the saved symbol alone.
+
 [From a power finding to its inputs](../evidence/native-saved-supply-targets-001.json) · A verified saved schematic can identify the first input pads to inspect. Worker and pane parser checked. On-canvas verification on this build is pending.
 
 [Saved board and schematic](../evidence/native-saved-pin-coverage-001.json) · In source tests the first review and ordering question can compare labels on the full board even with repeated excluded artwork. Includes a fresh KiCad export. Existing installed limits still apply.

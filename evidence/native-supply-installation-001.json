@@ -1,0 +1,117 @@
+{
+  "boundaries": [
+    "Integrated checks on the first source before the final worker correction.",
+    "Two failing controls reproduced before correcting grouped selections, position exclusions and the changing button instruction. Both passed afterward.",
+    "295 relevant controls on the revised workers. Both C++ module inputs unchanged. 23 linked native checks passed, including identity and Undo."
+  ],
+  "case": "Previously studied SparkFun Qwiic IMU BMI330. See SOURCE_LEDGER.md. Captured KiCad PCB, new detached stock CLI netlist and the bundled interpreter. No model or document write.",
+  "export_s": 2.424,
+  "follow_up_failure": {
+    "effect": "Cannot trace from a selected contact because the net reader rejects repeated excluded artwork that the pin census checked. Read-only refusal kept. No inference about actual electrical drive.",
+    "question": "Read saved selected.supplies",
+    "receipt": "checked 9b0b57f53777fa5e796c3bb5434ff63387dabab428454e638375cf187134df2f",
+    "reply": "Select a linked pad or name the schematic part directly, for example \u201cWhat powers U5?\u201d",
+    "seconds": 1.206,
+    "selected": "U1.8 on 3.3V"
+  },
+  "installed": {
+    "build_recipe": "8476ffd98f23b000d972a6b7147152ab3ef94628",
+    "changed_workers": [
+      "experiments/native_editor_v1/assistant_job.py",
+      "experiments/native_editor_v1/fabrication.py",
+      "experiments/native_editor_v1/native_intent.py",
+      "experiments/native_editor_v1/signal_links.py"
+    ],
+    "edition": "771ebff69c7b35d2dfce00daea5731fe38eb8d46855d63cac8f3eb8b35ffd001",
+    "editor_modules_source": "6a8aa64f0536843ad25c999b26b89f4ffc17e5ae",
+    "entry_files": 56,
+    "frozen_suite_edition_unchanged": true,
+    "host": "86b6581a2173ceadc98bb618021cf90614f7e6835f52a9e2ab0f4bf08273f074",
+    "launcher": "55d6228f2f88db78913cb7f3302aef749eeaa2a6bd78b31ec0b5a4d865b6a8aa",
+    "modules": {
+      "eeschema": "0d8620918f40c2b2a74b43a51a600b74ab544a1fef6b193406649632451d1367",
+      "pcbnew": "73d3af821dbad89059f1109d08d0e92d2923cfcbaea468c91cd06a3d102f8743"
+    },
+    "pcb_source": "6a8aa64f0536843ad25c999b26b89f4ffc17e5ae",
+    "source": "8476ffd98f23b000d972a6b7147152ab3ef94628",
+    "source_of_startup_picker": "b6d8305786cf24002b2020e5f02eb2cdd4181a68752e93fb371fe52bb536c2d9",
+    "workers_unchanged": 52
+  },
+  "pending": "Verify selected supply follow-up and ordinary navigation in the installed editor. Screen access held. No claim for unsaved schematic state, ERC, DRC, continuity, approved suppliers or placement.",
+  "previous_edition_preserved": "088c935a7fed8900be883a3a7fec510211203b707d66acac756728f3d3864a4e",
+  "resources": {
+    "admission_required": 4896849920,
+    "eeschema-checked": {
+      "compiler_and_link_cpu_s": 68.577,
+      "compiler_and_link_wall_s": 69.264,
+      "original": 107293184,
+      "peak_rss": 1990770688,
+      "preserved": 39812300,
+      "sampled_group_rss": 1997832192
+    },
+    "free_after": 4625866752,
+    "free_before": 5002579968,
+    "install_wall_s": 100.11,
+    "installer_peak_footprint_bytes": 209371760,
+    "logical_proof_bytes_avoided": 195640848,
+    "observed_free_delta_including_other_activity": -376713216,
+    "pcb_link_map": {
+      "bytes": 17586176,
+      "gzip_bytes": 2660316
+    },
+    "pcbnew-pane": {
+      "compiler_and_link_cpu_s": 86.989,
+      "compiler_and_link_wall_s": 88.006,
+      "original": 164945324,
+      "peak_rss": 1943699456,
+      "preserved": 51711220,
+      "sampled_group_rss": 1923006464
+    },
+    "storage": {
+      "cloned_files": 52,
+      "cloned_logical_bytes": 2671813,
+      "written_bytes": 780027,
+      "written_files": 4
+    },
+    "verified_rollback_logical_bytes": 196275593
+  },
+  "scope": "Ordinary Copperpath macOS arm64. Local ad hoc installation and worker controls. No visible editor trial on this edition yet.",
+  "worker": {
+    "control": "captured saved PCB with fresh installed export, no GUI",
+    "cost": 0,
+    "nets": 22,
+    "read_only": true,
+    "results": {
+      "bom": {
+        "message": "Which BOM parts are missing manufacturer part numbers?",
+        "result": "checked 3368d2b1c0459cf2ce01d34449bb9b904576cc94e67547a7a33373f435bb3a64",
+        "seconds": 1.241,
+        "summary": "PCB + schematic \u00b7 28 of 28 BOM entries lack a recognized manufacturer part number. Choose Show findings to review project links."
+      },
+      "excluded": {
+        "message": "Check sourcing for G4",
+        "result": "checked bc79d0855e01d9221487a7dbb626e539192d30ac9f601bbd1417f300501be3a4",
+        "seconds": 1.232,
+        "summary": "No matching BOM entry. Check the reference and assembly exclusions. Choose Show findings to review project links."
+      },
+      "first": {
+        "message": "Review saved design",
+        "result": "checked 4b1e8e341646486c2b85fc3d5339aa297f314a10fe2d1ac487fa70a7ebeda0ce",
+        "seconds": 1.293,
+        "summary": "Start with the supply pins\nCheck the supply wiring \u00b7 saved schematic\n3.3V \u00b7 power input U1.5, U1.8. No output type among these exported pins. Trace the feed or return in KiCad.\nExported power pins \u00b7 1 of 26 parts. 1 reviewed. Run ERC in KiCad.\nUse the pad button to step through these 2 PCB inputs.\nSaved snapshot \u00b7 see findings for pin, power and parts coverage."
+      },
+      "specific": {
+        "message": "Check sourcing for U1",
+        "result": "checked d9bde96724742eea51d11473b18717f85b3c2724feec88d8dbd0b4ba55d9b710",
+        "seconds": 1.233,
+        "summary": "U1 \u00b7 Missing manufacturer and part number. Choose Show findings to review project links."
+      },
+      "stale": {
+        "message": "Review saved design",
+        "result": "refused The active design and its saved project must match this turn.",
+        "seconds": 0.734
+      }
+    },
+    "terminals": 60
+  }
+}

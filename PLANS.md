@@ -1,8 +1,10 @@
 # Current product plan
 
-**Current work** · Qualify direct ordering questions and saved supply navigation together. Require the full sequential forecast and verified recovery inputs before changing the installed pair.
+**Current work** · Fix the selected-pad handoff on a saved PCB with verified excluded drawings. Require both captures to match and retain any ambiguous refusal.
 
-**Following** · Inspect both pads and ask about the selected part in the ordinary editor. Keep changes read-only and continue to the next engineering task.
+**Following** · Verify both pad selections, their follow-up and the two newly understood ordering questions in the ordinary installed editor when screen access returns. Retain the compressed development proofs.
+
+**Installed worker** · [Native pair](evidence/native-supply-installation-001.json) · Both modules and four workers updated. The bundled reader rejected stale input and found both contacts, then failed to resolve the selected U1.8.
 
 **Source checked** · [Supply navigation](evidence/native-saved-supply-targets-001.json) · Both U1 input locations from the real export passed the native parser. Full editor installation remains gated on free space.
 

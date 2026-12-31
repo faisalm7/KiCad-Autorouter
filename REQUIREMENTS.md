@@ -1,5 +1,7 @@
 # Requirements and release gates
 
+[Installed worker boundary](evidence/native-supply-installation-001.json) · Both editors installed with rollback. Direct U1 and BOM questions, exclusion and stale snapshot checked on captured input. Require a separate check of the selected contact before claiming a working handoff.
+
 [Saved supply navigation](evidence/native-saved-supply-targets-001.json) · Partial. Only the first visible group on one consistently linked package may provide this shortcut. Stale or ambiguous targets are withheld. Installed canvas selection remains to be checked.
 
 [Pin census with excluded drawings](evidence/native-saved-pin-coverage-001.json) · The matched root, default assembly and exact drawing checks apply before extending the read. Changed graphics, mixed assignments and explicit no-connects retain distinct findings. This grants no edit or validation authority.

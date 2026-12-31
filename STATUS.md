@@ -1,5 +1,7 @@
 # Current state
 
+[Installed saved-design checks](evidence/native-supply-installation-001.json) · The bundled worker checked all 60 labels and 28 ordering entries on the retained IMU capture. The U1.8 follow-up still asks for a selection. On-screen verification pending.
+
 [Locate saved supply inputs](evidence/native-saved-supply-targets-001.json) · The development worker and compiled pane reader agree on U1.5 and U1.8. These locations identify contacts to investigate. Whether a supply is actually driven remains open.
 
 [Saved PCB with repeated graphics](evidence/native-saved-pin-coverage-001.json) · Source replay with a fresh native export counted 37 excluded drawings and 60 matching pin labels. The first review points to U1.5 and U1.8. Drive and physical continuity are unverified. Both opening and ordering replies await installed checks.
