@@ -262,14 +262,15 @@ def remaining_connections_question(text):
 def fabrication_readiness_question(text):
     """A complete question about handoff, never an instruction to order or to create files."""
     board = r'(?:this|the|my|our) (?:pcb|board|design)'
-    goal = r'(?:to order|for (?:fab|fabrication|manufacturing|assembly|the board shop))'
+    release = r'(?:fab|fabrication|manufacturing|assembly|sign[- ]?off)'
+    goal = rf'(?:to order|for (?:{release}|the board shop))'
     return bool(re.fullmatch(
         rf"(?:is (?:{board}|it|this) ready {goal}|are we ready {goal}"
         rf"|(?:help (?:me|us) )?get {board} ready {goal}"
         rf"|what(?:'s|’s| is) (?:still )?left before (?:i|we) send (?:{board}|it|this) "
         rf"(?:for (?:fab|fabrication|manufacturing|assembly)|to (?:fab|the board shop))"
         rf"|(?:can (?:we|i) order|what(?:'s|’s| is) left before (?:i|we) order) {board}"
-        rf"|what(?:'s|’s| is) (?:still )?blocking (?:fabrication|manufacturing|assembly)"
+        rf"|(?:what(?:'s|’s| is)|is (?:there )?anything) (?:still )?blocking {release}"
         rf"(?: (?:of|for) {board})?|check (?:fabrication|manufacturing|assembly) readiness"
         rf"|(?:what (?:should|must) (?:i|we) (?:fix|check)|check (?:both )?(?:(?:my|our|the) )?"
         rf"(?:schematic and (?:pcb|board)|(?:pcb|board) and schematic)) before (?:routing|fabrication))",

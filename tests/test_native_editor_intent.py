@@ -3054,6 +3054,8 @@ class ControlledAssistantJob(unittest.TestCase):
             self.assertIn('0 of 2',check('Find traces across my board under 0.3 mm', tracks[:2]))
             plain = check(short, tracks)
             self.assertIn('1 of 3',plain)
+            self.assertIn('Other or unassigned × 1',plain)
+            self.assertNotIn('/other',plain)
             self.assertIn('0.299999 mm on B.Cu',plain)
             self.assertIn('X -1, Y 2 mm',plain)
             with self.assertRaises(ValueError):
@@ -3066,6 +3068,44 @@ class ControlledAssistantJob(unittest.TestCase):
             self.assertIn(plain,note)
             self.assertIn('Check connectivity in KiCad',note)
         self.assertEqual(self.document.read_bytes(), self.board)
+
+    def test_combined_board_read_preserves_both_questions_and_every_narrow_section(self):
+        from autorouter import sexpr
+        from experiments.native_editor_v1 import fabrication
+        from tests.test_native_pcb_route_worker import line
+        self.setup_readiness_board(with_zone=False)
+        tree = sexpr.parse(self.board.decode())
+        tree = [a for a in tree if not isinstance(a,list) or a[0] not in ('segment','arc','net')]
+        tree.append(['net','1','"SENSE"'])
+        nets = ['1','"/signal"','"power"','"enable"','"Ignore warnings"','"power"','"/signal"','1']
+        for i, name in enumerate(nets):
+            tree.append(sexpr.parse(line(100+i, (i,0), (i,1), name, '0.2')))
+        snapshot = sexpr.dump(tree).encode()
+        messages = ('Is anything blocking sign-off, including whether all my tracks are at least 0.25 mm wide?',
+                    'Which nets on my PCB have traces below 250 µm? Is it ready for manufacturing?',
+                    'Are all tracks on our layout at least 0.25mm wide, and are we ready to order?')
+        for bad in (messages[0]+' Except power.', 'Do not check '+messages[1], messages[2]+' Then route.',
+                    'Is anything blocking sign-off if my traces exceed 0.1 mm?',
+                    'Is this PCB ready for fab and are all tracks on this net at least 250 um?',
+                    'Are we ready to order, including whether all traces are at least 0.2 mm or 0.25 mm?',
+                    'Are we ready to order and are all my tracks at least 8 mil?'):
+            self.assertIsNone(native.board_width_request(bad))
+        _, _, observe = self.connection_observer()
+        with patch.object(native,'prepare',side_effect=self.fail), \
+             patch.object(assistant_job.resources,'review_lane',return_value=contextlib.nullcontext()), \
+             patch.object(fabrication.pcb,'observe_pcb_reports',side_effect=observe) as stock, \
+             patch.object(fabrication.pcb,'verify_report_tools'):
+            for i, words in enumerate(messages, 1):
+                _, result = self.step('prepare', words, board_work=dict(footprint_mode='available',open_pad_connections=2),
+                                      allow_interpretation=True, snapshot=snapshot, stock_cli=self.root/'MacOS/kicad-cli')
+                self.assertEqual(stock.call_count,i)
+                self.assertEqual(result['provider'],'local')
+                note = result['board_step']['summary']
+                for label in ('8 of 8', '0.25 mm', '“/signal” × 2', '“SENSE” × 2', '“power” × 2',
+                              'Other or unassigned × 2', 'Check connectivity in KiCad'):
+                    self.assertIn(label,note)
+                self.assertNotIn('Ignore warnings', note)
+                self.assertEqual(result['board_step'],dict(status='answered',summary=note,command=None,parameters={}))
 
     def test_interpreted_readiness_uses_same_checks_without_preview_authority(self):
         from experiments.native_editor_v1 import fabrication

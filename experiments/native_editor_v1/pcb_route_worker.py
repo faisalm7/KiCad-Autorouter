@@ -259,23 +259,44 @@ def board_widths(tree, minimum, cancelled):
     """Read every routed track, including arcs and tracks without a declared net."""
     if tree[:1] != ['kicad_pcb'] or type(minimum) is not int or minimum <= 0:
         raise REFUSE('Give one positive minimum track width for this PCB.')
-    total = below = 0
+    codes = _net_codes(tree)
+    total = 0
+    violations = Counter()
     narrowest = None
     for node in chain(sexpr.children(tree, 'segment'), sexpr.children(tree, 'arc')):
         if total % 256 == 0 and cancelled():
             raise REFUSE('Track measurement stopped. Check the current PCB again.')
         layer, width = _track_dimensions(node)
         total += 1
-        below += width < minimum
+        if width < minimum:
+            # Include unassigned tracks in the measurement, but never give a
+            # net name to a track with a missing or inconsistent assignment.
+            name, _ = _net_assignment(node, codes)
+            violations[name] += 1
         if narrowest is None or width < narrowest[0]:
             narrowest = width, layer, node
     if narrowest is None:
         return 'There are no drawn tracks to compare. The minimum remains unchecked.'
     width, layer, node = narrowest
     x, y = _xy(sexpr.one(node, 'start'))
-    return (f'Whole PCB · {below} of {total} drawn segments and arcs below your {_mm(minimum)} mm minimum.\n'
-            f'Narrowest · {_mm(width)} mm on {layer}, starting at X {_mm(x)}, Y {_mm(y)} mm.\n'
-            'Drawn widths only. Pours, pad necks and current capacity are outside this measurement.')
+    below = sum(violations.values())
+    lines = [f'Whole PCB · {below} of {total} track sections below {_mm(minimum)} mm.']
+    if below:
+        # Keep board-authored strings out of instructions and never truncate
+        # an identifier into a different net. Account for every omitted section.
+        labels = []
+        other = 0
+        for name, count in sorted(violations.items(), key=lambda row: (-row[1], row[0])):
+            if len(labels) < 3 and re.fullmatch(r'[A-Za-z0-9_./+~-]{1,24}', name):
+                labels.append(f'“{name}” × {count}')
+            else:
+                other += count
+        if other:
+            labels.append(f'Other or unassigned × {other}')
+        lines.append('Below minimum · ' + ', '.join(labels))
+    lines.append(f'Narrowest · {_mm(width)} mm on {layer}, starting at X {_mm(x)}, Y {_mm(y)} mm.')
+    lines.append('Segments and arcs only. Check pours, pad necks and current capacity separately.')
+    return '\n'.join(lines)
 
 
 def inspect_net(tree, selected_id, net, *, related_endpoints=(), narrowest=None):

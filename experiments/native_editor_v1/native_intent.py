@@ -2308,22 +2308,41 @@ def _width_limit(match):
 
 
 def board_width_request(text):
-    """Explicit whole-board inspections only. Never set a rule or infer a net scope."""
+    """Combine two complete read-only questions, never fragments of an edit."""
     if not isinstance(text, str) or len(text) > 256:
         return None
     words = ' '.join(text.casefold().split()).rstrip('?.!')
     area = r'(?:this|the|my|our) (?:board|pcb|layout)'
     tracks = r'(?:tracks|traces)'
     subject = rf'{tracks} (?:on|across) {area}'
-    match = re.fullmatch(
-        rf'(?:(?:are (?:there )?any|(?:find|show)(?: me)?(?: all)?) {subject} (?:under|below|narrower than)'
-        rf'|are (?:all )?(?:the )?{subject} at least) {_WIDTH_LIMIT}(?: wide)?', words)
-    if match and (floor := _width_limit(match)):
+    def floor_for(clause):
+        match = re.fullmatch(
+            rf'(?:(?:are (?:there )?any|(?:find|show)(?: me)?(?: all)?) {subject} (?:under|below|narrower than)'
+            rf'|are (?:all )?(?:the )?{subject} at least'
+            rf'|which nets (?:on|across) {area} have {tracks} (?:under|below|narrower than))'
+            rf' {_WIDTH_LIMIT}(?: wide)?', clause)
+        return _width_limit(match) if match else None
+
+    if floor := floor_for(words):
         return floor, False
     question, sep, rule = words.partition(' with a minimum ')
     if sep and native_action.fabrication_readiness_question(question):
         match = re.fullmatch(rf'(?:track|trace) width of {_WIDTH_LIMIT}', rule)
         if match and (floor := _width_limit(match)):
+            return floor, True
+    # Quantifiers and explicit board scope matter. In particular, a width
+    # exception or a conditional change cannot be dropped by splitting here.
+    clauses = re.split(r'(?:,? (?:and|including|plus) |[?.;] (?:and )?)', words)
+    if len(clauses) != 2:
+        return None
+    for question, check in (clauses, reversed(clauses)):
+        if not native_action.fabrication_readiness_question(question):
+            continue
+        match = re.fullmatch(
+            rf'(?:(?:check )?whether all (?:my |the |our )?{tracks}(?: (?:on|across) {area})? are'
+            rf'|are all (?:my |the |our )?{tracks}) at least {_WIDTH_LIMIT}(?: wide)?', check)
+        floor = _width_limit(match) if match else floor_for(check)
+        if floor:
             return floor, True
     return None
 
