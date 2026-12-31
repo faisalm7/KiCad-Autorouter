@@ -1014,6 +1014,12 @@ inline wxString SaveSchematicIndicatorProjectCopy( SCH_EDIT_FRAME& frame, const 
                  "The original license or notice changed. Reopen the project before exporting." );
         members.insert( notices.begin(), notices.end() );
         members.at( sheetName ) = after;
+        if( applied.appliedValue && applied.appliedValue->PairedPower() )
+        {
+            auto& board = members.at( working.stem().string() + ".kicad_pcb" );
+            board = applied.appliedValue->MarkedBoard( board );
+            Require( !board.empty(), "The reviewed PCB marking changed. Check the saved pair again." );
+        }
         return members;
     };
     const auto members = load();
@@ -1036,6 +1042,12 @@ inline wxString SaveSchematicIndicatorProjectCopy( SCH_EDIT_FRAME& frame, const 
         // These are the same complete native sheet bytes used by the checking
         // CLI and read back after Push/Redo. Stock File > Save would also
         // rewrite the private .kicad_pro, invalidating that checked pair.
+        if( applied.appliedValue && applied.appliedValue->PairedPower() )
+        {
+            const auto board = working.stem().string() + ".kicad_pcb";
+            Require( PROJECT_COPY::Read( stage, board ) == members.at( board ),
+                     "The staged PCB did not match the approved change. No copy was published." );
+        }
         Require( PROJECT_COPY::Read( stage, sheetName ) == after && load() == members,
                  "The checked sheet, project, or retained companions changed during export." );
         verify();

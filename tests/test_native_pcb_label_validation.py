@@ -30,6 +30,23 @@ def native_report():
 
 
 class LabelReports(unittest.TestCase):
+    def test_fab_marking_needs_unique_measured_ink_and_clear_surroundings(self):
+        style = ('fill:none;stroke:#000000;stroke-width:0.1500;stroke-opacity:1;'
+                 'stroke-linecap:round;stroke-linejoin:round;')
+        ink = ('<g class="stroked-text"><desc>22k 0.1%</desc>'
+               '<path d="M2.0000 3.0000 L4.0000 4.0000"/></g>')
+        def check_ink(strokes=ink, start='4.3000', *, origin=(3_000_000,3_500_000), edge=0):
+            plot = (f'<svg xmlns="http://www.w3.org/2000/svg" width="12mm" height="10mm" viewBox="0 0 12 10">'
+                    f'<g style="{style}">{strokes}<path d="M{start} 3.5000 L6.0000 3.5000"/></g></svg>')
+            return check._fab_value_clear(plot.encode(), '22k 0.1%', origin, (edge,0,10_000_000,10_000_000))
+        self.assertEqual(check_ink(), (1924800,2924800,4075200,4075200))
+        for data in [dict(strokes=ink*2), dict(strokes=ink.replace('22k','2k')),
+                     dict(strokes=ink.replace(' L4',' Q4')), dict(strokes=ink+'<circle/>'),
+                     dict(strokes=ink.replace('<path', '<path transform="translate(4 0)"')),
+                     dict(start='4.2500'),dict(edge=1_850_000),dict(origin=(9_000_000,4_000_000))]:
+            with self.subTest(data=data), self.assertRaises(native_action.SelectionRefusal):
+                check_ink(**data)
+
     def setUp(self):
         temp = tempfile.TemporaryDirectory()
         self.addCleanup(temp.cleanup)

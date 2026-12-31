@@ -106,6 +106,8 @@ struct PCB_CAPTURE
     std::function<APPLY_RESULT( const PCB_CAPTURE&, const WIDTH_CHANGE&, const CHECKED_PCB&,
                                 bool, const std::function<bool()>&, std::string& )> changeWidths{};
 
+    std::filesystem::path pairedProofJob{};
+
     bool CanCopySheet( const std::string& after ) const
     {
         if( schematicInspectionOnly || !refusal.empty() || after.empty() ) return false;
@@ -130,7 +132,7 @@ inline std::string ValueRequest( const PCB_CAPTURE& state, const std::string& qu
     auto& context = request.at( "context" );
     if( context.at( "operation" ) != "schematic.resistor.value" || context.contains( "range_question" )
         || ( context.at( "saved_sha256" ).contains( context.at( "project" ).get<std::string>() + ".kicad_pcb" )
-             && !SupplyBandQuestion( question ) ) )
+             && !SupplyBandQuestion( question ) && PowerTrialPercent( question ).empty() ) )
         throw std::runtime_error( "Compare the current schematic before starting its PCB." );
     context["range_question"] = question;
     return request.dump();
@@ -3555,7 +3557,9 @@ private:
         if( !m_savedProject.empty() )
         {
             details += wxS( "\n\nLast saved project\n" ) + wxString::FromUTF8( m_savedProject.string() );
-            if( m_beforeApply && m_beforeApply->appliedValue && !m_beforeApply->appliedValue->pairedBoardHash.empty() )
+            if( m_beforeApply && m_beforeApply->appliedValue && m_beforeApply->appliedValue->PairedPower() )
+                details += wxS( "\nThe copy includes the new schematic and matching PCB value. Undo here affects only this sheet." );
+            else if( m_beforeApply && m_beforeApply->appliedValue && !m_beforeApply->appliedValue->pairedBoardHash.empty() )
                 details += wxS( "\nThe layout and copper are unchanged. Compare the pad before approving a separate PCB value change." );
             else if( m_beforeApply && nlohmann::json::parse( m_beforeApply->revision.saved ).contains(
                                       m_savedProject.stem().string() + ".kicad_pcb" ) )
@@ -3616,16 +3620,39 @@ private:
         const PCB_CAPTURE applied = *m_beforeApply;
         const std::string after = m_afterApply;
         wxWeakRef<PCB_MOVE_REVIEW> alive( this );
+        const auto sameTurn = [&, this]{
+            if( !alive || IsBeingDeleted() || m_pid || m_appliedTurn != id || !m_beforeApply
+                || !( m_beforeApply->revision == applied.revision ) || m_beforeApply->sourceNotices != applied.sourceNotices
+                || m_afterApply != after || !m_beforeApply->CanCopySheet( after ) ) return false;
+            return true;
+        };
+        bool staleCheck = false;
         const auto current = [&, this]{
-            return alive && !IsBeingDeleted() && !m_pid && m_appliedTurn == id && m_beforeApply
-                   && m_beforeApply->revision == applied.revision && m_beforeApply->sourceNotices == applied.sourceNotices
-                   && m_afterApply == after && m_beforeApply->CanCopySheet( after );
+            if( !sameTurn() ) return false;
+            if( applied.appliedValue && applied.appliedValue->PairedPower() )
+            {
+                const auto& change = *applied.appliedValue;
+                if( !m_beforeApply->appliedValue || m_beforeApply->appliedValue->resultHash != change.resultHash
+                    || applied.pairedProofJob.empty() || m_beforeApply->pairedProofJob != applied.pairedProofJob )
+                    return false;
+                try
+                {
+                    VerifyPassiveEvidence( change, { applied.revision.live, after,
+                                           ValueRequest( applied, change.rangeQuestion ) }, applied.pairedProofJob );
+                }
+                catch( const std::exception& )
+                {
+                    staleCheck = true;
+                    throw CAPTURE_REFUSAL( "The linked PCB check is missing or changed. Undo the sheet edit, verify it and compare again." );
+                }
+            }
+            return true;
         };
         const auto publish = m_circuitSave;
         try
         {
             const wxString path = publish( applied, after, current );
-            if( path.empty() || !current() )
+            if( path.empty() || !sameTurn() )
                 return;
             m_savedProject = std::filesystem::path( path.ToStdString( wxConvUTF8 ) );
             m_savedFolderIdentity = SavedFolderIdentity( m_savedProject, applied );
@@ -3635,7 +3662,10 @@ private:
             const auto stem = m_savedProject.stem().string();
             m_appliedMessage = wxString::Format( wxS( "Saved %s in %s." ), wxString::FromUTF8( stem ),
                                                  wxString::FromUTF8( shortLocation.string() ) );
-            if( applied.appliedValue && applied.appliedValue->PairedSupply() )
+            if( applied.appliedValue && applied.appliedValue->PairedPower() )
+                m_appliedMessage += wxString::FromUTF8( "\n" + applied.appliedValue->reference + " reads "
+                    + applied.appliedValue->proposed + " on both documents. Copper is unchanged. Continue to PCB to inspect the copy." );
+            else if( applied.appliedValue && applied.appliedValue->PairedSupply() )
                 m_appliedMessage += wxString::FromUTF8( "\nThe PCB still shows " + applied.appliedValue->reference
                     + " at " + applied.appliedValue->previous + ". Continue to PCB and send “Compare pad "
                     + applied.appliedValue->reference + ".1” to review it before making files." );
@@ -3654,9 +3684,9 @@ private:
         }
         catch( const std::exception& failure )
         {
-            if( current() )
+            if( sameTurn() )
             {
-                const bool canSave = VerifyCurrentBoard();
+                const bool canSave = !staleCheck && VerifyCurrentBoard();
                 if( m_appliedTurn == id )
                     ReadbackReply( wxS( "Project copy needs attention" ), wxString::FromUTF8( failure.what() ), canSave );
             }
@@ -3686,7 +3716,10 @@ private:
                         throw CAPTURE_REFUSAL( "A companion appeared after saving. Review the saved project again." );
                     continue;
                 }
-                const auto expected = member.extension() == ".kicad_sch" ? Sha256Hex( m_afterApply ) : pins.at( name ).get<std::string>();
+                const auto& changed = m_beforeApply->appliedValue;
+                const auto expected = member.extension() == ".kicad_sch" ? Sha256Hex( m_afterApply )
+                        : member.extension() == ".kicad_pcb" && changed && changed->PairedPower()
+                        ? changed->marking->board : pins.at( name ).get<std::string>();
                 if( !std::filesystem::is_regular_file( std::filesystem::symlink_status( member ) )
                     || !DigestMatches( ReadResult( wxString::FromUTF8( member.string() ), 512 * 1024 ), expected ) )
                     throw CAPTURE_REFUSAL( "A saved design file differs from the verified output. Save a fresh project copy." );
@@ -3841,7 +3874,12 @@ private:
         const auto* nominal = std::get_if<PASSIVE_CHANGE>( &*edit );
         if( nominal )
         {
-            try { VerifyPassiveEvidence( *nominal, checked ); }
+            try
+            {
+                const std::filesystem::path job( m_job.ToStdString( wxConvUTF8 ) );
+                VerifyPassiveEvidence( *nominal, checked, job );
+                if( nominal->PairedPower() ) now->pairedProofJob = job;
+            }
             catch( ... )
             {
                 RestoreDraft();
@@ -3904,7 +3942,7 @@ private:
         m_appliedMessage = ( route && route->combined ? CombinedRouteText( *route, m_beforeApply->revision.request ).applied + wxS( " " ) :
                 width ? wxString::FromUTF8( width->AppliedSummary() + " " ) :
                 transfer ? wxString( wxS( "The checked footprint changes are on this PCB. " ) ) :
-                preLayout ? wxString::FromUTF8( nominal->reference + " now reads " + nominal->proposed + ". " ) :
+                ( preLayout || ( nominal && nominal->PairedPower() ) ) ? wxString::FromUTF8( nominal->reference + " now reads " + nominal->proposed + ". " ) :
                 nominal ? wxString::FromUTF8( nominal->reference + " now reads " + nominal->proposed + ". The PCB needs a separate value review. " ) :
                 circuit ? wxS( "The checked indicator is on this sheet. " ) : route ? wxString::Format( wxS( "Added the checked copper to %s. " ), m_target )
                 : wxString::Format( wxS( "%s moved to X %s, Y %s mm. " ), m_target,
@@ -3913,6 +3951,8 @@ private:
                     preLayout && SupplyBandQuestion( nominal->rangeQuestion ) ?
                         wxS( "Save a project copy to keep this schematic. Undo and Redo stay available here. PCB transfer is separate." ) :
                     preLayout ? wxS( "Save a project copy to keep your settings and continue to PCB. Undo and Redo stay available here." ) :
+                    copyLayout && nominal->PairedPower() ?
+                        wxS( "Save a project copy to include the matching PCB value. Undo here changes only the sheet." ) :
                     copyLayout ? wxS( "Save a project copy to compare the PCB. Undo and Redo stay available here." ) :
                     nominal ? wxS( "Verify Undo or Redo before saving. Use KiCad Save in this working copy, then reopen the project to compare its PCB." ) :
                     circuit && m_circuitSave ? wxS( "Save a project copy to keep this checked sheet with its original project settings." )
@@ -5859,6 +5899,10 @@ private:
                 if( findings.contains( "layout_copy" ) )
                 {
                     const auto& layout = findings.at( "layout_copy" );
+                    if( !hasBoard || layout.size() != 2 + layout.count( "marking" ) )
+                        throw CAPTURE_REFUSAL( "The board handoff needs a new comparison." );
+                    if( layout.contains( "marking" ) )
+                        change.marking = ReadPairedMarking( layout.at( "marking" ) );
                     change.pairedBoardHash = layout.at( "board" ).get<std::string>();
                     change.stockModels = layout.at( "models" ).get<decltype( change.stockModels )>();
                     if( !change.MatchesLayoutCopy( fresh->revision, checked.after,
@@ -5872,12 +5916,14 @@ private:
                     || value.at( "request" ).at( "context" ).at( "selected_ids" ) != nlohmann::json::array( { change.symbol } )
                     || !m_gate.Receive( m_ticket, fresh->revision, change ) )
                     throw std::runtime_error( "This value change is no longer current." );
-                VerifyPassiveEvidence( change, checked );
+                VerifyPassiveEvidence( change, checked, std::filesystem::path( m_job.ToStdString( wxConvUTF8 ) ) );
                 m_checked = std::move( checked );
                 m_planVisible = true;
                 m_details = details;
                 m_thread->SetApplyLabel( m_turn, wxS( "Apply value" ) );
                 m_thread->Reply( m_turn, wxString::FromUTF8( findings.at( "summary" ).get<std::string>() ),
+                        change.PairedPower() ?
+                        wxS( "Apply changes only this sheet. Save project copy will also update the PCB value. Copper stays unchanged. Check real ratings and loads." ) :
                         preLayout ? wxS( "KiCad verified unchanged pins and nets. Only the sheet value will change. Verify the part and ratings separately." ) :
                         wxS( "KiCad verified the same pins and nets. Check the rating and circuit behavior. "
                              "This changes the schematic only. The PCB will still show the old value." ), details,
@@ -6870,10 +6916,18 @@ private:
         }
     }
 
-    void VerifyPassiveEvidence( const PASSIVE_CHANGE& change, const CHECKED_PCB& checked ) const
+    static PAIRED_MARKING ReadPairedMarking( const nlohmann::json& row )
+    {
+        if( !row.is_object() || row.size() != 6 || !row.at( "offset" ).is_number_unsigned() )
+            throw CAPTURE_REFUSAL( "Recheck this PCB marking." );
+        return { row.at( "offset" ).get<size_t>(), row.at( "value_field" ), row.at( "after" ),
+                 row.at( "source" ), row.at( "candidate" ), row.at( "plot" ) };
+    }
+
+    void VerifyPassiveEvidence( const PASSIVE_CHANGE& change, const CHECKED_PCB& checked,
+                                const std::filesystem::path& job ) const
     {
         namespace fs = std::filesystem;
-        const fs::path job( m_job.ToStdString( wxConvUTF8 ) );
         const auto report = nlohmann::json::parse( ValueFile( job / "checked-result.json", change.resultHash, 2 * 1024 * 1024 ) );
         if( report.at( "request" ).dump() != checked.request || report.at( "candidate" ) != checked.after
             || !DigestMatches( checked.after, change.candidateHash ) || !DigestMatches( checked.before, change.sourceHash )
@@ -6881,6 +6935,58 @@ private:
             throw CAPTURE_REFUSAL( "The value check changed or was cancelled." );
         ValueFile( job / "request.json", Sha256Hex( checked.request ), 32 * 1024 );
         ValueFile( job / "snapshot.kicad_sch", change.sourceHash, 512 * 1024 );
+        if( change.PairedPower() )
+        {
+            const auto& copy = report.at( "findings" ).at( "layout_copy" );
+            const auto& mark = *change.marking;
+            if( mark != ReadPairedMarking( copy.at( "marking" ) ) || copy.at( "board" ) != change.pairedBoardHash
+                || copy.at( "models" ) != nlohmann::json( change.stockModels ) )
+                throw CAPTURE_REFUSAL( "The paired board check changed." );
+            const fs::path stem( report.at( "request" ).at( "context" ).at( "project" ).get<std::string>() );
+            if( stem.empty() || stem != stem.filename() || stem == "." || stem == ".." )
+                throw CAPTURE_REFUSAL( "Check the saved project name." );
+            const auto old = job / "layout-source/native/source";
+            const auto next = job / "layout-candidate/native/source";
+            const auto pcb = fs::path( "inputs" ) / ( stem.string() + ".kicad_pcb" );
+            const auto sheet = fs::path( "inputs" ) / ( stem.string() + ".kicad_sch" );
+            const auto& saved = report.at( "request" ).at( "context" ).at( "saved_sha256" );
+            std::set<std::string> names{ pcb.filename().string(), sheet.filename().string(), stem.string()+".kicad_pro" };
+            for( const auto* ext : { ".kicad_dru", ".kicad_prl" } )
+                if( saved.contains( stem.string() + ext ) ) names.insert( stem.string() + ext );
+            if( names.size() != saved.size() || saved.at( pcb.filename().string() ) != change.pairedBoardHash )
+                throw CAPTURE_REFUSAL( "Check the project files before reviewing this value again." );
+            nlohmann::json disabled;
+            auto recheck = [&]( const fs::path& base, const std::string& boardHash,
+                                const std::string& sheetHash, const std::string& drcHash ){
+                const auto path = base / "inputs";
+                PROJECT_COPY::FD dir( open( path.c_str(), O_RDONLY | O_DIRECTORY | O_NOFOLLOW | O_CLOEXEC ) );
+                if( dir.fd < 0 || fs::canonical( path ) != path || PROJECT_COPY::Names( dir.fd ) != names )
+                    throw CAPTURE_REFUSAL( "The file set behind this PCB check changed." );
+                const auto drc = nlohmann::json::parse( ValueFile( base / "drc.json", drcHash, 2 * 1024 * 1024 ) );
+                if( disabled.is_null() ) disabled = drc.at( "ignored_checks" );
+                if( drc.at( "source" ) != pcb.filename().string() || drc.at( "kicad_version" ) != "10.0.8"
+                    || drc.at( "included_severities" ) != nlohmann::json::array({ "error", "warning", "exclusion" })
+                    || !disabled.is_array() || drc.at( "ignored_checks" ) != disabled
+                    || drc.at( "violations" ) != nlohmann::json::array()
+                    || drc.at( "unconnected_items" ) != nlohmann::json::array()
+                    || drc.at( "schematic_parity" ) != nlohmann::json::array() )
+                    throw CAPTURE_REFUSAL( "Review PCB findings and the project checks before changing this value." );
+                for( const auto& name : names )
+                    if( name != pcb.filename().string() && name != sheet.filename().string() )
+                        ValueFile( path / name, saved.at( name ), 512 * 1024 );
+                ValueFile( base / sheet, sheetHash, 512 * 1024 );
+                const auto data = ValueFile( base / pcb, boardHash, 512 * 1024 );
+                struct stat opened{}, named{};
+                if( fstat( dir.fd, &opened ) || lstat( path.c_str(), &named ) || !PROJECT_COPY::SameEntry( opened, named )
+                    || fs::canonical( path ) != path || PROJECT_COPY::Names( dir.fd ) != names )
+                    throw CAPTURE_REFUSAL( "The checked project folder changed." );
+                return data;
+            };
+            const auto original = recheck( old, change.pairedBoardHash, change.sourceHash, mark.sourceDRC );
+            if( change.MarkedBoard( original ) != recheck( next, mark.board, change.candidateHash, mark.candidateDRC ) )
+                throw CAPTURE_REFUSAL( "The copy would change more than the reviewed PCB value." );
+            ValueFile( next / "value.svg", mark.plot, 2 * 1024 * 1024 );
+        }
         for( const std::string phase : { "source", "candidate" } )
         {
             const auto& hashes = report.at( "native" ).at( phase ).at( "sha256" );
@@ -8195,23 +8301,21 @@ private:
                 {
                     const auto context = nlohmann::json::parse( fresh.structuredRequest ).at( "context" );
                     const auto target = SelectedPowerTrial( m_peerLocations, fresh.revision.selection );
-                    if( context.at( "saved_sha256" ).contains( context.at( "project" ).get<std::string>() + ".kicad_pcb" ) )
-                        rangeHint = wxS( "\nComparison only. Review the linked PCB before changing a marking." );
+                    const bool linked = context.at( "saved_sha256" ).contains(
+                            context.at( "project" ).get<std::string>() + ".kicad_pcb" );
+                    m_powerQuestion = POWER_QUESTION{ m_turn, text, PowerQuestionSource( fresh ),
+                                                      m_peerReceipts.front() };
+                    if( fresh.selectedSheetSymbol && !target.empty() )
+                    {
+                        actions |= CONVERSATION_VIEW::PREVIEW_RANGE;
+                        rangeHint = wxS( "\nPreview " ) + wxString::FromUTF8( target + " at " + percent )
+                                    + ( linked ? wxS( ". Check both documents for a separate project copy." )
+                                               : wxS( " with the same resistance." ) );
+                    }
                     else
                     {
-                        m_powerQuestion = POWER_QUESTION{ m_turn, text, PowerQuestionSource( fresh ),
-                                                          m_peerReceipts.front() };
-                        if( fresh.selectedSheetSymbol && !target.empty() )
-                        {
-                            actions |= CONVERSATION_VIEW::PREVIEW_RANGE;
-                            rangeHint = wxS( "\nPreview " ) + wxString::FromUTF8( target + " at " + percent )
-                                        + wxS( " with the same resistance." );
-                        }
-                        else
-                        {
-                            actions |= CONVERSATION_VIEW::RECHECK_CHOICE;
-                            rangeHint = wxS( "\nClick a suggested resistor on the sheet, then choose Check selected part. The same limits will be checked again." );
-                        }
+                        actions |= CONVERSATION_VIEW::RECHECK_CHOICE;
+                        rangeHint = wxS( "\nClick a suggested resistor on the sheet, then choose Check selected part. The same limits will be checked again." );
                     }
                 }
             }

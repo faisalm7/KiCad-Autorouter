@@ -608,11 +608,12 @@ _BRIEF_MARKERS = ('Resistive attenuator  /', 'Input divider and low-pass filter'
                   'Operating tolerances: resistors', 'Loss relative to a direct connection')
 
 
-def _verified_parts(raw, sheet, tree, board, parts, support):
+def _verified_parts(raw, sheet, tree, board, parts, support, *, network=False):
     """Pin the actual populated PCB to this sheet before evaluating or copying it."""
     _, physical, power = transfer.sheet_parts(raw, sheet)
     identifiers = {p['lib_id'] for p in physical.values()}
-    if (power or sx.children(tree, 'text_box') or len(physical) != 5 or set(physical) != set(parts)
+    if (power or sx.children(tree, 'text_box') or set(physical) != set(parts)
+            or (not 2 <= len(physical) <= 32 if network else len(physical) != 5)
             or not identifiers <= {'Connector_Generic:Conn_01x02','Device:R','Device:C'}):
         raise ValueError()
     items, libraries, _ = indicator.members(tree, inspect_junctions=True)
@@ -649,6 +650,85 @@ def layout_copy_models(raw, sheet, board_bytes, parts, support):
         return _model_dependencies(board, support)
     except (ValueError, OSError, KeyError, IndexError, TypeError, AttributeError):
         return {}
+
+
+def _tighter_value(board, raw, placed, plan):
+    """One literal change in the actual linked front footprint. Keep live PCB edits out of scope."""
+    from . import footprint_placement as place
+    ref, old, new = (plan[k] for k in ('reference','old','new'))
+    fp = placed[ref]
+    value, = [item for item in sx.children(fp,'property') if item[1] == '"Value"']
+    single = transfer.single
+    if (not re.fullmatch(indicator._MARKED, old) or not re.fullmatch(indicator._MARKED, new)
+            or old.split()[0] != new.split()[0] or Decimal(new.split()[1][:-1]) >= Decimal(old.split()[1][:-1])
+            or Decimal(new.split()[1][:-1]) <= 0 or sx.unquote(fp[1]) != RESISTOR
+            or single(fp,'path') != '/' + plan['symbol_uuid'] or value[2] != '"'+old+'"'):
+        raise ValueError('Check the original resistor, path and marking in KiCad.')
+    uid = single(value,'uuid')
+    if len(sx.children(board,'gr_rect')) != 1 or len(transfer._layout_edges(board)) != 1:
+        raise ValueError('A single rectangular board edge is required for this marking change.')
+    outline = transfer._addition_bounds(board)
+    x, y, rotation = place._point(fp,'at',angle=True)
+    dx, dy = place._rotate(place._point(value,'at',angle=True)[:2],rotation)
+    result = sx.replace_atom(raw.decode(),board,value,2,'"'+new+'"').encode()
+    # Bind the byte position independently of whitespace and UTF-8 elsewhere.
+    at = next(i for i,(a,b) in enumerate(zip(raw,result)) if a!=b)
+    offset = raw.rindex(b'"',0,at)+1
+    marker = b'(property "Value" "'
+    if (len(result)>512*1024 or not raw[:offset].endswith(marker)
+            or raw[offset:offset+len(old)+1] != (old+'"').encode()
+            or result != raw[:offset]+new.encode()+raw[offset+len(old):]):
+        raise ValueError('Verify the original KiCad value field before exporting.')
+    return result, uid, offset, (x+dx,y+dy), outline
+
+
+def paired_power_copy(job, files, sheet, before, candidate, plan, old, new, cli, current):
+    """Check both complete pairs. No intermediate mismatched sheet/PCB is a deliverable."""
+    from . import schematic_check_worker as worker
+    support = cli.parents[1]/'SharedSupport'
+    board_name = sheet.with_suffix('.kicad_pcb').name
+    original = files[board_name]
+    board = original
+    proof = {}
+    reports = {}
+    for phase, raw, reading in (('source',before,old), ('candidate',candidate,new)):
+        current()
+        folder = job/('layout-'+phase)
+        binding = {**files, board_name:board, sheet.name:raw}
+        staged = job/'native'/phase/sheet.name
+        netlist = provenance.read_bytes(job/'native'/(phase+'-netlist.net'),worker.OUTPUT_LIMIT)
+        layout, parts, placed, pin, ignored = worker._check_probe_board(
+            folder,binding,staged,raw,netlist,cli,current,reports)
+        if parts != reading['parts']:
+            raise ValueError('The exported schematic parts changed.')
+        tree = indicator.fields._tree(raw,'paired sheet','kicad_sch')
+        _verified_parts(raw, staged, tree, layout, parts, support, network=True)
+        models = _model_dependencies(layout, support)
+        expected = {RESISTOR,HEADER}
+        if not models or {p['library'] for p in parts.values()} != expected:
+            raise ValueError('Review the stock resistor, header and 3D model assignments.')
+        ref = plan['reference']
+        fp = placed[ref]
+        pad, = [row for row in sx.children(fp,'pad') if sx.unquote(row[1]) == '1']
+        reading = dict(reference=ref, footprint_id=transfer.single(fp,'uuid'), number='1',
+                       pad_id=transfer.single(pad,'uuid'), pcb=parts[ref])
+        witness = transfer._passive_board_witness(layout,reading,parts[ref],'Device:R')
+        if not witness:
+            raise ValueError('Check locks, assembly fields and dependent markings on all layers.')
+        proof[phase] = pin
+        if phase == 'source':
+            original_witness = witness
+            board, field, offset, centre, outline = _tighter_value(layout,board,placed,plan)
+            dependencies, disabled = models, ignored
+        elif dependencies != models or disabled != ignored or original_witness != witness:
+            raise ValueError('The 3D models, PCB field identity, pads or project checks changed.')
+    phase_dir = job/'layout-candidate/native/source'
+    plot, box = validation.measure_fab_value(phase_dir,cli,binding,board_name,plan['new'],centre,outline,current)
+    current()
+    if any(provenance.file_digest(path,limit)[0]!=pin for path,(limit,pin) in reports.items()):
+        raise ValueError('The paired DRC evidence changed.')
+    proof.update(value_field=field, offset=offset, after=indicator.sha(board), plot=plot)
+    return dict(board=indicator.sha(original),models=models,marking=proof), disabled, box
 
 
 def _supply_symbols(support, identifiers):

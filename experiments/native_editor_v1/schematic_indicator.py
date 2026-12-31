@@ -1631,7 +1631,6 @@ def check_passive_change(job, config, document, cli, lane):
         require(ctx['operation'] == RESISTOR_CHANGE and not config.get('sheet_reading_only')
                 and isinstance(ctx['range_question'], str), _CHANGE_PCB)
         supply = _SUPPLY_QUESTION.fullmatch(ctx['range_question'])
-        require(not paired or supply, _CHANGE_PCB)
         issue = _board_issue(document, files, paired=paired)
         require(not issue, 'Close the other PCB editor and recheck the linked project.' if paired else _CHANGE_PCB)
         if ctx['range_question'].startswith('dc power '):
@@ -1641,6 +1640,7 @@ def check_passive_change(job, config, document, cli, lane):
                     and len(ctx['range_question']) <= 128,
                     'Compare one tighter tolerance with a voltage and a per-resistor power limit first.')
         elif not supply:
+            require(not paired, _CHANGE_PCB)
             exercise = rc.comparison_request(ctx['range_question'])
             require(exercise is not None, 'Start with a comparison of effective resistor and capacitor limits.')
     candidate, plan = _passive_revision(before, document, request['request'], ctx['selection'], ctx['operation'],
@@ -1696,7 +1696,25 @@ def check_passive_change(job, config, document, cli, lane):
         findings = {}
         def verify(old, new):
             findings.update(review(old, new))
-            if paired:
+            if paired and tolerance_check:
+                from . import filtered_sheet
+                try:
+                    layout, off, ink = filtered_sheet.paired_power_copy(
+                            job, files, document, before, candidate, plan, old, new, cli, current)
+                except native_action.SelectionRefusal:
+                    raise
+                except (ValueError, KeyError, IndexError, TypeError, OSError, AttributeError) as exc:
+                    raise native_action.SelectionRefusal(
+                        'Check both documents, pad links and PCB findings. Use a routed rectangular board with '
+                        'unlocked front 0603 resistors and stock two-pin headers. No change was made.') from exc
+                resources_used.update(layout['models'])
+                findings.update(before_layout=False, layout_copy=layout)
+                findings['summary'] += f' {len(off)} PCB checks disabled.'
+                findings['details'] = ('Project copy · only the matching Value on F.Fab and the sheet will change. '
+                    'All pad links checked. Original copper and geometry retained. Both pairs passed active DRC. '
+                    'New label checked against the front fabrication drawing with a 0.1 mm margin.\n'
+                    'PCB checks disabled · ' + (', '.join(off) or 'none') + '\n' + findings['details'])
+            elif paired:
                 from . import filtered_sheet
                 message = ('Review the PCB links, stock packages and installed models. '
                            'This sheet change needs the matching saved layout.')

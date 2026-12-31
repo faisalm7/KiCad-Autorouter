@@ -184,6 +184,28 @@ int main()
         auto paired = change;
         paired.pairedBoardHash = Sha256Hex( "board" );
         assert( !paired.Matches( sheet ) );
+        const std::string board = R"pcb((property "Value" "10k 1%") (unchanged "10k 1%"))pcb";
+        const std::string revised = R"pcb((property "Value" "10k 0.25%") (unchanged "10k 1%"))pcb";
+        paired.pairedBoardHash = Sha256Hex( board );
+        paired.stockModels = {
+            { "3dmodels/Resistor_SMD.3dshapes/R_0603_1608Metric.step", Sha256Hex( "resistor" ) },
+            { "3dmodels/Connector_PinHeader_2.54mm.3dshapes/PinHeader_1x02_P2.54mm_Vertical.step", Sha256Hex( "header" ) } };
+        assert( !paired.Matches( sheet ) );
+        paired.marking = PAIRED_MARKING{ board.find( "10k" ), change.symbol, Sha256Hex( revised ),
+                                        Sha256Hex( "a" ), Sha256Hex( "b" ), Sha256Hex( "plot" ) };
+        assert( paired.MatchesLayoutCopy( sheet, "after", Sha256Hex( board ) ) );
+        assert( !paired.MatchesRangeCopy( sheet, "after" ) && !paired.PairedSupply() );
+        assert( paired.MarkedBoard( board ) == revised && paired.MarkedBoard( board+" " ).empty() );
+        assert( !paired.MatchesLayoutCopy( sheet, "before", Sha256Hex( board ) ) );
+        auto wrongField = paired;
+        wrongField.marking->offset = board.rfind( "10k" );
+        assert( wrongField.MarkedBoard( board ).empty() );
+        auto stale = paired;
+        stale.marking->board = Sha256Hex( revised + "extra copper" );
+        assert( stale.MarkedBoard( board ).empty() );
+        paired.marking->candidateDRC.clear();
+        assert( !paired.Matches( sheet ) );
+        assert( paired.MarkedBoard( board ).empty() );
         REVIEW_GATE gate;
         const auto ticket = gate.Begin( sheet );
         assert( gate.Receive( ticket, sheet, change ) );

@@ -969,6 +969,117 @@ def observe_pcb_reports(job, project_files, board_name, before: bytes, candidate
     return native
 
 
+def _fab_value_clear(svg, marking, centre, outline):
+    """Check the measured F.Fab strokes of a single new marking, never rendered HTML.
+
+    The installed KiCad plotter emits centred, invisible text followed by its
+    actual strokes in page coordinates. Only accept that narrow representation.
+    Include stroke radii and page rounding before a 0.1 mm working margin.
+    """
+    from xml.etree import ElementTree as et
+    from . import footprint_placement as place
+    why = 'Check the front fabrication drawing in KiCad. Copperpath could not isolate the new marking.'
+    def expect(ok):
+        if not ok:
+            raise native_action.SelectionRefusal(why)
+
+    expect(b'<!ENTITY' not in svg and b'[' not in svg and b'\x00' not in svg and len(svg) <= REPORT_LIMIT)
+    try:
+        page = et.fromstring(svg.decode('utf-8'))
+    except (et.ParseError, UnicodeError) as exc:
+        raise native_action.SelectionRefusal(why) from exc
+    tag = '{http://www.w3.org/2000/svg}'
+    expect(page.tag == tag+'svg' and 'transform' not in page and 'style' not in page)
+    x, y, width, height = page.attrib['viewBox'].split()
+    expect(float(x) == float(y) == 0 and page.get('width') == width+'mm' and page.get('height') == height+'mm')
+
+    def radius(node):
+        style = ''.join(node.attrib['style'].split())
+        match = re.fullmatch(r'fill:none;stroke:#000000;stroke-width:([0-9.]+);stroke-opacity:1;'
+                             r'stroke-linecap:round;stroke-linejoin:round;(?:fill:none)?', style)
+        expect(match)
+        stroke = sexpr.coordinate_units(match[1], place.NM)
+        expect(stroke > 0)
+        return (stroke+1)//2 + 200  # Plot coordinates and pen width rounded to 0.0001 mm.
+
+    decimal = r'-?[0-9]{1,5}[.][0-9]{4}'
+    def ink(path, pen):
+        expect(path.tag == tag+'path' and set(path.attrib) <= {'d','style'} and not len(path))
+        value = path.attrib['d'].strip()
+        expect(re.fullmatch(fr'M{decimal} {decimal}\s+L{decimal} {decimal}', value)
+               or re.fullmatch(fr'M(?:\s+{decimal},{decimal}){{4}}\s+Z', value))
+        points = [(sexpr.coordinate_units(a,place.NM), sexpr.coordinate_units(b,place.NM))
+                  for a,b in re.findall(fr'({decimal})[ ,]({decimal})', value)]
+        return place._bounds(points, radius(path) if 'style' in path.attrib else pen)
+
+    chosen, other = [], []
+    for group in page:
+        if group.tag in (tag+'title', tag+'desc'):
+            continue
+        expect(group.tag == tag+'g')
+        if not len(group):
+            continue
+        expect(set(group.attrib) == {'style'})
+        pen = radius(group)
+        for item in group:
+            if item.tag == tag+'path':
+                other.append(ink(item,pen))
+            elif item.tag == tag+'g' and item.attrib == {'class':'stroked-text'}:
+                expect(len(item) > 1 and item[0].tag == tag+'desc' and not len(item[0]))
+                strokes = [ink(child, pen) for child in item[1:]]
+                box = place._bounds([point for b in strokes for point in (b[:2],b[2:])])
+                # Match by both the literal and the independently derived field origin.
+                if item[0].text == marking and place._contains(box, (*centre,*centre)):
+                    chosen.append(box)
+                else:
+                    other.append(box)
+            else:
+                # Rotation in these plots is for the hidden selectable text only.
+                if item.tag == tag+'g':
+                    expect(set(item.attrib) == {'transform'} and len(item) == 1)
+                    item = item[0]
+                expect(item.tag == tag+'text' and not len(item) and item.get('opacity') == '0')
+    expect(len(chosen) == 1 and other)
+    box, = chosen
+    page_box = (0,0,sexpr.coordinate_units(width,place.NM),sexpr.coordinate_units(height,place.NM))
+    if (not place._contains(page_box, box) or not place._contains(outline, box, 100_000)
+            or any(not place._separated(box, obstacle, 100_000) for obstacle in other)):
+        raise native_action.SelectionRefusal(
+            'Leave at least 0.1 mm around the new Value on F.Fab. Reposition the field in KiCad and compare again.')
+    return box
+
+
+def measure_fab_value(root, cli, inputs, name, marking, centre, outline, current):
+    """Reuse the private, immutable inputs of a completed candidate DRC."""
+    support = cli.parents[1]/'SharedSupport'
+    options, policy = with_read_denials(SANDBOX)
+    svg, log = root/'value.svg', root/'value.log'
+    why = 'The fabrication plot could not be verified. Recheck the PCB and value in KiCad.'
+    argv = ['/usr/bin/sandbox-exec', '-D', 'PHASE='+str(root), '-D', 'INPUT='+str(root/'inputs'),
+            '-D', 'CONFIG='+str(root/'config'), *options, '-p', policy, str(cli),
+            'pcb','export','svg','--mode-single','--page-size-mode','1','--exclude-drawing-sheet',
+            '--drill-shape-opt','0','--black-and-white','-l','F.Fab','-o',str(svg),str(root/'inputs'/name)]
+    def check():
+        current()
+        if (set(os.listdir(root/'inputs')) != inputs.keys() or
+                any(provenance.read_bytes(root/'inputs'/k,INPUT_LIMIT) != v for k,v in inputs.items())
+                or provenance.read_bytes(root/'config/fonts.conf',INPUT_LIMIT) != FONT_CONFIG):
+            raise native_action.SelectionRefusal(why)
+    check()
+    if os.path.lexists(svg) or os.path.lexists(log):
+        raise native_action.SelectionRefusal(why)
+    receipt = runner.run(argv, cwd=root, log=log, env=detached_environment(root,support), timeout=20,
+                         max_log_bytes=LOG_LIMIT, max_group_rss_bytes=2*1024**3, max_workdir_bytes=64*1024**2)
+    check()
+    _new(root/'value-process.json', (_canonical(receipt)+'\n').encode())
+    data = provenance.read_bytes(svg, REPORT_LIMIT)
+    if (receipt['status'] != 'success' or receipt['exit_code'] != 0 or not receipt['cleanup_complete']
+            or receipt['argv'] != argv or receipt['log_truncated']
+            or _font_diagnostics(provenance.read_bytes(log, LOG_LIMIT))):
+        raise native_action.SelectionRefusal(why)
+    return _digest(data), _fab_value_clear(data, marking, centre, outline)
+
+
 def check_label_reports(job, project_files, board_name, before: bytes, candidate: bytes, *, cli: Path, current,
                         installed_stock_cli=None):
     native = observe_pcb_reports(job, project_files, board_name, before, candidate, cli=cli, current=current,

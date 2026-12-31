@@ -2613,6 +2613,15 @@ inline std::string TightenedMarking( const std::string& previous, const std::str
     return previous.substr( 0, split+1 ) + percent;
 }
 
+// A PCB marking can be published only as part of a separate project.
+// This receipt cannot authorize an edit to an open PCB.
+struct PAIRED_MARKING
+{
+    size_t offset;
+    std::string field, board, sourceDRC, candidateDRC, plot;
+    bool operator==( const PAIRED_MARKING& ) const = default;
+};
+
 struct PASSIVE_CHANGE
 {
     std::string selection, reference, symbol, previous, proposed, sourceHash, candidateHash, resultHash;
@@ -2621,12 +2630,44 @@ struct PASSIVE_CHANGE
     std::string pairedBoardHash{};
     std::map<std::string, std::string> stockModels{};
 
+    std::optional<PAIRED_MARKING> marking{};
+
+    static bool digest( const std::string& pin )
+    {
+        return pin.size() == 64 && pin.find_first_not_of( "0123456789abcdef" ) == pin.npos;
+    }
+
+    bool PairedPower() const
+    {
+        return marking && !PowerTrialPercent( rangeQuestion ).empty() && digest( pairedBoardHash )
+            && marking->offset && marking->offset < 512 * 1024 && marking->field.size() == 36
+            && digest( marking->board ) && marking->board != pairedBoardHash
+            && digest( marking->sourceDRC ) && digest( marking->candidateDRC ) && digest( marking->plot )
+            && stockModels.size() == 2
+            && stockModels.contains( "3dmodels/Resistor_SMD.3dshapes/R_0603_1608Metric.step" )
+            && stockModels.contains( "3dmodels/Connector_PinHeader_2.54mm.3dshapes/PinHeader_1x02_P2.54mm_Vertical.step" )
+            && std::all_of( stockModels.begin(), stockModels.end(), []( const auto& m ){ return digest( m.second ); } );
+    }
+
+    // Do not accept an arbitrary replacement file from a worker. Reconstruct
+    // the one quoted field from the protected original, then check both pins.
+    std::string MarkedBoard( const std::string& board ) const
+    {
+        static const std::string prefix = "(property \"Value\" \"";
+        if( !PairedPower() || !DigestMatches( board, pairedBoardHash ) || proposed.empty()
+            || TightenedMarking( previous, PowerTrialPercent( rangeQuestion ) ) != proposed
+            || marking->offset < prefix.size() || marking->offset >= board.size()
+            || board.compare( marking->offset - prefix.size(), prefix.size(), prefix ) != 0
+            || board.compare( marking->offset, previous.size()+1, previous + "\"" ) != 0 )
+            return {};
+        auto out = board;
+        out.replace( marking->offset, previous.size(), proposed );
+        return out.size() <= 512 * 1024 && DigestMatches( out, marking->board ) ? out : std::string{};
+    }
+
     bool PairedSupply() const
     {
-        auto digest = []( const auto& pin ){
-            return pin.size() == 64 && pin.find_first_not_of( "0123456789abcdef" ) == pin.npos;
-        };
-        return SupplyBandQuestion( rangeQuestion ) && digest( pairedBoardHash )
+        return !marking && SupplyBandQuestion( rangeQuestion ) && digest( pairedBoardHash )
             && stockModels.size() >= 3 && stockModels.size() <= 6
             && stockModels.contains( "3dmodels/Resistor_SMD.3dshapes/R_0603_1608Metric.step" )
             && stockModels.contains( "3dmodels/Inductor_SMD.3dshapes/L_0805_2012Metric.step" )
@@ -2648,7 +2689,9 @@ struct PASSIVE_CHANGE
             || ( !supply && !power && ( !rangeQuestion.starts_with( "gain " )
                               || rangeQuestion.find( " choose " ) == std::string::npos ) ) ) )
             return false;
-        if( power && ( !text.starts_with( "Change R" ) || !pairedBoardHash.empty() || !stockModels.empty()
+        if( marking && !PairedPower() ) return false;
+        if( power && ( !text.starts_with( "Change R" )
+                       || ( ( !pairedBoardHash.empty() || !stockModels.empty() ) && !PairedPower() )
                        || proposed.empty() || TightenedMarking( previous, percent ) != proposed ) ) return false;
         if( supply && ( !text.starts_with( "Change R" )
                         || ( ( !pairedBoardHash.empty() || !stockModels.empty() ) && !PairedSupply() ) ) )
@@ -2680,7 +2723,7 @@ struct PASSIVE_CHANGE
                             const std::string& boardHash ) const
     {
         return boardHash.size() == 64 && pairedBoardHash == boardHash
-               && ( PairedSupply() || ( rangeQuestion.empty() && stockModels.size() >= 2 && stockModels.size() <= 3 ) )
+               && ( PairedPower() || PairedSupply() || ( rangeQuestion.empty() && stockModels.size() >= 2 && stockModels.size() <= 3 ) )
                && Matches( state ) && !after.empty() && DigestMatches( after, candidateHash );
     }
 };
