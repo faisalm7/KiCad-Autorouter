@@ -1,5 +1,7 @@
 # Current state
 
+[Installed question recovery and project save](evidence/native-pane-folder-001.json) · **Edit request** restored the held PCB question without dispatching or overwriting a different draft. The new folder entry saved the separate three-file project after refusal and Cancel controls. KiCad 10.0.8 verified zero opens, warnings, errors and schematic differences. Preserved all original tracks and the unrelated page title. The optional macOS chooser remains unverified.
+
 [Last plated connection](evidence/native-terminal-escape-001.json) · The installed Mac PCB Editor kept all 37 tracks, previewed four more and one through via, and verified cancellation, application and native Undo/Redo. A separate check of the recovered post-Redo state found zero opens or violations. Ordinary Save failed to open the system dialog twice. Editing a held question incorrectly launched footprint review. Both recovery paths need correction.
 
 [Installed board review](evidence/native-installed-board-review-001.json) · The sensor walkthrough verified pad selection, the measured supply path, both connector requirements and sourcing gaps. A stopped check now gives no verdict. The unfinished board exposed a different stock witness after opening. J2.1 and a track were shown, while the prior preview named two pads.

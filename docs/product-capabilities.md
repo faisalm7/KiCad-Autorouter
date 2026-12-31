@@ -1,5 +1,7 @@
 # Copperpath from design brief to delivery
 
+**Resume and save in the PCB Editor** · If a check pauses, choose **Edit request**, review the question and select **Send**. A different draft stays in place. After approval, use **Save project copy…** and enter the path of an existing folder outside the original project. Copperpath creates a new subfolder with the project name. If that name is taken, choose a different parent. [Installed walkthrough](../evidence/native-pane-folder-001.json) includes refusal, cancellation, Undo, Redo and independent readback. Direct entry works even if the optional system picker is unavailable.
+
 **Connect a final plated pad** · On a supported two-layer board ask “Which pads still need routing?” If a retained front path joins two surface pads and only the plated pad remains, choose **Auto-route → Last gap to a plated pad**. Review the proposed drill against your fabrication requirements and inspect both faces before applying. [Installed evidence](../evidence/native-terminal-escape-001.json) covers one owned test, including Undo and Redo. The system save dialog failed during this run. Keep the editor open until you have verified your saved copy.
 
 [Follow a saved supply](../evidence/native-installed-board-review-001.json) · In the installed PCB Editor, select an input, follow the measured path to a capacitor, compare connector contacts to explicit labels and review missing ordering information. The saved netlist is a snapshot. Neither the path length nor the pin labels establish electrical adequacy.

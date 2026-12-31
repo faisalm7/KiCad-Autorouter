@@ -1,0 +1,82 @@
+{
+  "actions": {
+    "also": "Launch and explicit choice of one new drilled via. Includes fault controls, unrelated edit and history checks. A field entry is counted once. Stops at confirmation.",
+    "cost_usd": 0,
+    "limits": "Times include automation and inspection stops. Human ease and timing have not been measured.",
+    "manual_copper_corrections": 0,
+    "model_calls": 0,
+    "recorded_controls_and_fields": 24
+  },
+  "board": {
+    "added": {
+      "segment": 4,
+      "via": 1
+    },
+    "checks_disabled": [
+      "track_not_centered_on_via",
+      "tuning_profile_track_geometries"
+    ],
+    "drc_errors": 0,
+    "drill_mm": 0.4,
+    "kept": 37,
+    "land_mm": 0.8,
+    "net": "/OUTPUT",
+    "open_connections": [
+      1,
+      0
+    ],
+    "original": "e2af02d2394aa4d407cb7c2019c48d168e55860dbd2dc8c091c3e3dbdda9e989",
+    "pads": 16,
+    "parity": 0,
+    "preview_erc_disabled": 4,
+    "proposed": "352d09d8781720a680471b61099ded0dc2320ca0975e2f32c80e57924d3948ea",
+    "saved": "de5843646aa826019defdfce4dbd75883565b286301845756870313593bc743c",
+    "schematic_project_and_title_preserved": true,
+    "stock_report": "3bf4448a14d4ca68777cdd638c60cae5970884956176f3c0788dafb00b9808c9",
+    "stock_version": "10.0.8",
+    "warnings": 0
+  },
+  "edition": "b3eba45d5a993c8352c9c527915bb62e9aba0c09621a85b2b0aeb42738d450a2",
+  "preceding": "native-terminal-escape-001.json",
+  "problems": [
+    "The first changed editor build failed on a callback capturing a dialog by value. The corrected build retains a reference while the dialog is open.",
+    "The platform file panel remains unverified. Entered the parent path in the pane. The optional folder browser was not exercised.",
+    "Automation first looked for a normal window instead of a modal one, then mistook a wrapped refusal for missing text. Continued in place after checking each window."
+  ],
+  "recovery": [
+    "Held the existing engineering lane for one request. No verdict or preview.",
+    "Edit request protected a different draft. After clearing that draft it restored the question without a new dispatch. Explicit Send identified the retained trace at R2.2 and plated J2.1.",
+    "Source destination refused, Cancel left the selected parent empty, then saved in a fresh folder outside the original."
+  ],
+  "result": "Passed the ordinary direct-folder save through the installed PCB Editor. Recovered a paused question and verified Undo, Redo and separate native readback.",
+  "scope": "Previously studied owned 37-track ToneTrap. Automated operation of the ordinary installed Mac editor at 1160 by 720. No hardware test or human approval.",
+  "screens": {
+    "Redo": "abf814f4b13f57f3db501359ab2959592d41c60176b482a8502f37c69b85805e",
+    "Undo": "6806e24e7b3ff107bbcbe2e51b254cfea699d23f031f0393ca6afb612fc4e8cb",
+    "applied": "d61cb0575ff692b682724cff583cc62bd4a16425f2707e63c2a97e4cf637ff08",
+    "held": "54b1b83ae6b9d66c8491ae01ca5a0fae031d289869dca43c4ccbef313560731e",
+    "lastgap-reply": "0e8f232ccf80388b44dd006acf260b18e2aee01f1ad30690507c406557947fec",
+    "preview-response": "edcd0d700879fc98cb162797387fe368d66d0bde9721328d28e54667c8fb6461",
+    "protected-draft": "3909f451aebd7573e13b637e303b66eff4481d3d6d8fe05a78ff6fa008030a48",
+    "restored-draft": "3f4f731438a810078585180412474cad278d7eca40d370f1887fdf02bf39d3a6",
+    "save-panel": "96a1edcd2cdf69520780245782f5fa1a921aae0a4dea7f4fa7662419728af23b",
+    "source-refusal": "9162f90c35fda8e842e01f9430b48ce64d169e2c64bd4a520f2fc8fcb0ee7e11"
+  },
+  "source": "55a15aa9666b24db78af4f5ea36f90dd29123771",
+  "storage_bytes": {
+    "after_install_free": 6156201984,
+    "native_test": 46942664,
+    "readback_peak_rss": 850804736,
+    "rollback_and_install_records": 196376529,
+    "verified_compressed": 11622728
+  },
+  "time_s": {
+    "held": 1.479,
+    "launch_through_save": 90.311,
+    "preview": 7.328,
+    "question": 3.618,
+    "readback": 2.988,
+    "save_through_confirmation": 1.211,
+    "through_readback": 93.536
+  }
+}

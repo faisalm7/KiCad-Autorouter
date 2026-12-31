@@ -1,10 +1,10 @@
 # Current product plan
 
-**Verified through Redo** · [Last plated connection](evidence/native-terminal-escape-001.json) in the installed editor. The post-Redo capture passed independent readback. It required developer recovery.
+**Verified in the installed editor** · [Project save and question recovery](evidence/native-pane-folder-001.json) closed the two [last-gap walkthrough issues](evidence/native-terminal-escape-001.json) through direct folder entry and explicit resubmission. Keep the separate OS chooser limitation visible.
 
-**Now** · Restore the actual PCB question on Edit request after an interruption. Offer a direct, cancellable project destination in the pane when the system panel cannot open. Require unchanged sources, approval, the unrelated title, native Undo/Redo, no overwrite and independent KiCad verification of the saved copy.
+**Now** · Verify the constrained layout brief, actual front estimate, approval, highlighted unfinished route and Undo on the installed build. Keep estimated routing separate from actual open connections and preserve the partial result.
 
-**Next** · Verify the placement estimate and highlighted unfinished route on the same build. Then advance project-aware cross-editor assistance. Keep drilling an explicit choice. Continue after checkpoints.
+**Next** · Advance project-aware cross-editor assistance with a checked handoff from an active question to the next engineering decision. Keep drilling an explicit choice. Continue after checkpoints.
 
 **Source checked** · [Delayed preview](evidence/native-delayed-placement-001.json) · The real validator confirmed all eight placements and 16 pad assignments. Earlier failed checks remain recorded.
 
