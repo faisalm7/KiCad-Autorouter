@@ -1,5 +1,7 @@
 # Copperpath from design brief to delivery
 
+[Source sizing review](evidence/native-supply-envelope-001.json) · For the supported positive DC resistor networks, open the findings to inspect current bounds and whole-millivolt power boundaries. The installed PCB review retains the warning when only the track model meets a limit.
+
 **Review files with the power check in view** · Choose **Outputs…** directly after a supported PCB power check. [The pane retains the latest operating point](../evidence/native-review-context-001.json) while you review or save a separate set. Close the reading first for a file-only review. If its evidence changed, recheck the full question. The estimate stays in the editor and grants no manufacturing approval.
 
 **Change one assumption** · After checking power on the open PCB, try “What if the supply is 0.45 volts?”, “Keep each resistor below 90 mW” or “Compare tracks at 450 microohms per square” with your own values. Copperpath rechecks the design and compares the result with the last reading. **Edit request** brings back the full question after a stop. The [installed exercise](../evidence/native-power-followup-001.json) used local commands. A fitted part’s rating still needs checking.

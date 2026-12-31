@@ -1,5 +1,7 @@
 # Current state
 
+[Source current and drive limits](evidence/native-supply-envelope-001.json) · In both installed editors, the user can compare how much current a resistor network draws and which part first reaches a declared power limit. On TwinTaps the 6.300 V estimate was less than 1 µW below the limit. Revising only to 6.301 V crossed it. On SplitLoad the warning and Save fit together, with 18 output files independently read back. No source edits or paid calls.
+
 [Electrical context at Outputs](evidence/native-review-context-001.json) · A 73 mW exercise limit stayed visible against R6’s 89.201 mW upper estimate during review and after explicit Save. Both deliberate missing-report controls held. Checked all 18 separate files back against SplitLoad. A longer 0.4 V warning needed scrolling at 1140 × 720.
 
 [Power follow-ups](evidence/native-power-followup-001.json) · In the installed PCB pane, a short follow-up increased the input from 0.4 to 0.45 V, changing the estimated peak from 70.48 to 89.201 mW. A separate limit revision kept the peak. Stop and Edit request recovered the complete question. Removing prior DRC evidence refused the follow-up. Tested on the previously used SplitLoad fixture.

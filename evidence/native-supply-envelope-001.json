@@ -1,0 +1,135 @@
+{
+  "edition": "605eff1f40ec45d4b85c4433af46514fe2e9295f316e998bbf6b2459a9fce9e5",
+  "manual_design_corrections": 0,
+  "model": "Positive linear resistor network, declared 500 \u00b5\u03a9/sq, steady DC, unused contacts open. Compare the checked copper with the ideal model. Strict comparison before rounding. The mV pair gives last integer below the exercise limit and the next failing voltage. No certification of components, sourcing, power supply or trace temperature.",
+  "model_calls": 0,
+  "pcb": {
+    "actions": [
+      "View \u2192 Zoom to All Objects",
+      "Enter request or refine setting",
+      "Send",
+      "Show findings",
+      "Outputs\u2026",
+      "Save reviewed files\u2026",
+      "Open"
+    ],
+    "files": {
+      "BOM.csv": "cba3ccafe8d28bca377b484a54c0186cea12a732bba0bdf7d5c78ae6c904c828",
+      "DRC.json": "098a642e60374550a379d91f539383695b491b14f4684a400a546f600cf75e12",
+      "ERC.json": "08b8eff006c43bc41735165d0fe9e24780435822005b8635fa5f7386e3ed2fc8",
+      "Review.txt": "8f4217291037fe7ffd15a69f4dc98474d82f2813a8a440cc29ce3542f160a577",
+      "SMD-positions.csv": "6c2437e9c9fd2858520432c1dbbf7ccaddcb9e5cbe174431f5ea630785145d75",
+      "SplitLoad-B_Cu.gbr": "6ba5383efbb840ca7aa63d8e40be89ab0fb91e6ce31d0c4f1e96fabb4d853c61",
+      "SplitLoad-B_Mask.gbr": "c4802a7baab9c2c5edc0ab58bf0d4f3740e6594be816139bf06bc6480bbb6679",
+      "SplitLoad-B_Paste.gbr": "24ebd51961259b35cd26e285b91ab7cabc5415eb8660beaf3ce536038c0abc2c",
+      "SplitLoad-B_Silkscreen.gbr": "5d7136846f207ef101644aa966d5c05b64f505ca9cf816e1c1b890ff8cad10fd",
+      "SplitLoad-Edge_Cuts.gbr": "8deed8e6dd7af149997b8becab126855d11c3dbcfbd1634eb70e245fa5d525e2",
+      "SplitLoad-F_Cu.gbr": "f233945f6646c156a5beee4f424dc82db5312be9537a5373615bfbadd1e19c28",
+      "SplitLoad-F_Mask.gbr": "6cba5fb0f7d708e8ade3652a54f3f2d877ee641a642e7822c9a6dd58ebbea0ed",
+      "SplitLoad-F_Paste.gbr": "a2c2d849b63ba9e761866f33d9184ac25f036bdfdc3ac015f8b4e604bd7343fb",
+      "SplitLoad-F_Silkscreen.gbr": "097026de4ea8a4addfd520c9c42adbe88e872aaf121814b70eba02d4031209c7",
+      "SplitLoad-NPTH.drl": "60ce63e1e8b95898cb4282156b1d4fc14570049193e66287e9afe843e8718bf3",
+      "SplitLoad-PTH.drl": "c7cc38b9d8952133e630312d3ee5568704813922dd839d84365b35d26f70ab3e",
+      "SplitLoad-job.gbrjob": "17a8f160336a3c5b4d23b1fd33749bed709b12ff37bf540927b43785c24fa2f6",
+      "Verification.json": "ddfe67b00e05a2bff5b2273d7ea38f3f45c5e0edd23ff7071189ba2955b17c21"
+    },
+    "operating_point": [
+      "With tracks \u00b7 348.218\u2013363.381 mA",
+      "With tracks \u00b7 R6 limits the drive. 407 mV stays below the limit. 408 mV reaches or exceeds it.",
+      "Ideal wiring \u00b7 355.919\u2013371.802 mA",
+      "Ideal wiring \u00b7 R6 limits the drive. 398 mV stays below the limit. 399 mV reaches or exceeds it."
+    ],
+    "project": {
+      "SplitLoad.kicad_pcb": "903e59d7bd440cc22b38088f870d04d103547f61aca4408a0d7d9c2552cee2d7",
+      "SplitLoad.kicad_pro": "d8db301c23ba3f9c973545e5a0966f21afdc3692ff489dcf592448184bd3132c",
+      "SplitLoad.kicad_sch": "ac6c77e108fe91e15afd15c22f90bbda527a63666a89f56499fd94509dd9fad9"
+    },
+    "reference": {
+      "V": "0.4",
+      "amps_mA": [
+        "348.218",
+        "363.381"
+      ],
+      "basis": "All terminal conductances and contact voltages on the saved tracks, 55 decimal digits. Individual power extrema also checked at the internal matching point.",
+      "corners": 8,
+      "edge_mv": [
+        407,
+        408
+      ],
+      "ideal_edge_mv": [
+        398,
+        399
+      ],
+      "ideal_ma": [
+        "355.919",
+        "371.802"
+      ],
+      "limit_mW": "73",
+      "peak_mW": "70.47906866255909723513215824158603214174688583279851027",
+      "sha": "903e59d7bd440cc22b38088f870d04d103547f61aca4408a0d7d9c2552cee2d7"
+    },
+    "result": "Different ideal and routed decisions visible with Save at 1140 \u00d7 720. Scroll for full details. Independent readback matched all 18 approved files, 9 Gerber layers, 2 drill hits, 4 BOM references and 3 top SMD positions. AXPress timed out on Save but the picker was present. Continued from it without repeating Save.",
+    "timing_s": {
+      "launch_to_delivery": 67.81,
+      "outputs": 12.16,
+      "power": 10.73,
+      "through_readback": 68.59
+    },
+    "visible_review": [
+      "Fabrication files for review",
+      "Track estimate \u00b7 R6 below 73 mW. Peak \u00b7 tracks \u2264 70.48 mW \u00b7 ideal \u2264 73.462 mW. The decision changes with track resistance. Verify the assumptions before relying on it. 0.4 V from J5.1 to J5.2 \u00b7 500 \u00b5\u03a9/sq. Other contacts open. Check actual copper and thermal ratings. Estimate stays in this editor. 9 Gerber layers \u00b7 2 drill hits \u00b7 4 BOM parts 0 PCB findings \u00b7 0 ERC findings 2 PCB checks disabled \u00b7 4 ERC checks disabled SMD positions \u00b7 3 top, 0 bottom \u00b7 1 omitted. Check rotation. Check sourcing for 4 BOM parts."
+    ]
+  },
+  "schematic": {
+    "actions": [
+      "View \u2192 Zoom to All Objects",
+      "Enter request or refine setting",
+      "Send",
+      "Show findings",
+      "Enter request or refine setting",
+      "Send"
+    ],
+    "lines": [
+      "With tracks \u00b7 4.694\u20135.03 mA",
+      "With tracks \u00b7 R37 limits the drive. 6300 mV stays below the limit. 6301 mV reaches or exceeds it."
+    ],
+    "notes": "1136 \u00d7 720. Initial dispatch held at load 8.26. A fresh pass preceded execution. Follow-up changed only 6.300 V to 6.301 V. Replaced an overly literal automation comparison of unit spacing with exact typed request equality on the existing receipt. No replay.",
+    "reference": {
+      "V": "6.3",
+      "amps_mA": [
+        "4.694",
+        "5.03"
+      ],
+      "basis": "All terminal conductances and contact voltages on the saved tracks, 55 decimal digits. Individual power extrema also checked at the internal matching point.",
+      "corners": 16,
+      "edge_mv": [
+        6300,
+        6301
+      ],
+      "limit_mW": "10.124",
+      "peak_mW": "10.12377347660486765079079884136309044978416700899188874",
+      "sha": "6ffdcab49ed3c3a47baaba1dad6ad4c0ce93424d78a4a1d3436bd6f81793968f"
+    },
+    "result": "868b7c3abc8017d234127157d9189690807a23e37f5d9f37aa50f5ca99c66900",
+    "visible": [
+      "Track estimate \u00b7 R37 below 10.124 mW. Peak \u00b7 tracks \u2264 10.124 mW \u00b7 ideal \u2264 10.125 mW. Before display rounding \u00b7 less than 1 \u00b5W below the limit. The decision changes with track resistance. Verify the assumptions before relying on it. 6.3 V from J2.1 to J2.2 \u00b7 500 \u00b5\u03a9/sq. Other contacts open. Check actual copper and thermal ratings. 0 errors \u00b7 0 warnings \u00b7 0 exclusions \u00b7 4 ERC checks disabled in project Saved PCB \u00b7 2 checks disabled Open PCB to check these limits on the board.",
+      "Track estimate \u00b7 R37 over 10.124 mW. Peak \u00b7 tracks \u2264 10.127 mW \u00b7 ideal \u2264 10.128 mW. 6.301 V from J2.1 to J2.2 \u00b7 500 \u00b5\u03a9/sq. Other contacts open. Check actual copper and thermal ratings. 0 errors \u00b7 0 warnings \u00b7 0 exclusions \u00b7 4 ERC checks disabled in project Saved PCB \u00b7 2 checks disabled Open PCB to check these limits on the board."
+    ],
+    "wait_s": [
+      11.39,
+      12.81
+    ]
+  },
+  "scope": "Owned SplitLoad and TwinTaps boards previously exercised, installed native Mac editors. Automated local requests. No hardware measurements, independent human review or new board coverage.",
+  "source": "a38aee03da0a36d04992e7e435d1d04b0221495a",
+  "source_files_preserved": true,
+  "spend_usd": 0,
+  "timing": "Editor waiting and wall times include automation and observation overhead. No live model evaluation.",
+  "verification": "Independent nodal reference from track geometry at 55 decimal digits, including individual internal power maxima. A regression in the position summary separator was restored before installation. Final 358 controls passed.",
+  "worker_storage": {
+    "cloned_files": 52,
+    "cloned_logical_bytes": 2786354,
+    "written_bytes": 583912,
+    "written_files": 4
+  }
+}

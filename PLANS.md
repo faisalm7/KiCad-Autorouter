@@ -1,8 +1,10 @@
 # Current product plan
 
-**Current work** · Show how much the source has to deliver across marked resistor tolerances. Compare the strict voltage boundaries for ideal wiring and checked traces, keeping the estimate separate from component ratings.
+**Current work** · Answer a fabrication readiness question inside PCB conversation. Reuse native checks and assembly facts, explain blockers and point to the next review without creating files.
 
-**Following** · Verify both models independently and shorten the file summary that clipped the first row on the laptop display. Continue the native design-assistant roadmap, including broader board use, installation and review.
+**Following** · Check an open and a connected design in the installed editor. Continue reducing gaps in the brief-to-production workflow.
+
+**Installed** · [Load and drive limits](evidence/native-supply-envelope-001.json) · The current range and strict voltage boundary now use the same checked tracks and assumptions as the power comparison.
 
 **Installed** · [Electrical context at Outputs](evidence/native-review-context-001.json) · Check the prior electrical evidence on entry, during review and during approved publication without putting conversation in deliverables.
 

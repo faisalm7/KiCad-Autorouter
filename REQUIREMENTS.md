@@ -1,5 +1,7 @@
 # Requirements and release gates
 
+[DC source limits](evidence/native-supply-envelope-001.json) · Ideal wiring and specified sheet resistance are separate estimates. Compare before rounding, identify the limiting part and show the last whole millivolt below its limit. Actual ratings, temperature and hardware testing are outside this result.
+
 [Current electrical evidence](evidence/native-review-context-001.json) · Installed local PCB power reading to ordinary Outputs. Checked handoff and save refusal, report restoration, intact sources and file readback. A file package does not establish acceptable operating conditions.
 
 [Revision-aware PCB conversation](evidence/native-power-followup-001.json) · One input at a time. Requires the latest receipt, unchanged project, live state and reports. Verified the handoff, earlier and current results at two window sizes, units, cancellation and stale refusal. Local interpretation only.
