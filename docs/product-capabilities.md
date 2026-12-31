@@ -1,5 +1,7 @@
 # Copperpath from design brief to delivery
 
+[PCB snapshot ordering](../evidence/native-snapshot-questions-001.json) · In the installed pane use “Check parts before ordering”. Direct questions by reference and automatic suggestions were verified in source and worker replay only.
+
 [Inspect a saved parts list](../evidence/native-snapshot-parts-001.json) · Choose a project, then Inspect copper snapshot. Ask “Check parts before ordering” and open Show findings. On eligible flat projects this counts missing recognized manufacturer numbers across PCB and schematic fields. Check vendor codes separately. A pin-list hold still matters.
 
 [Check the order list](../evidence/native-parts-question-001.json) · In PCB Editor ask “Which BOM parts still need sourcing details?” For an individual part, select a pad and ask “Check sourcing for this part” or name a reference. Read the source of each declared field. Supplier availability, correctness and substitutions need separate review.

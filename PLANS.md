@@ -1,8 +1,10 @@
 # Current product plan
 
-**Current work** · Recognize direct BOM and single-component questions in the saved PCB pane. Keep the current saved-scope answer and the separate manufacturing and pin checks intact. Verify with the same captured design and a new wording.
+**Current work** · Reduce storage for future native link proofs and keep them independently readable. Recheck the complete native build budget before compiling the new composer.
 
-**Following** · Check storage before native work. Preserve existing installations and rollback evidence. Continue integrating project context and engineering tools in both editors without spending.
+**Following** · Resolve the saved pin coverage gap on the licensed IMU if its repeated artwork can be distinguished from electrical content. Continue through installed handoffs in both editors.
+
+**Source checked** · [Saved ordering questions](evidence/native-snapshot-questions-001.json) · Captured-board replay and compiled pane controls passed. Installation held by disk headroom. The current installed command is “Check parts before ordering”.
 
 **Installed** · [Saved ordering check](evidence/native-snapshot-parts-001.json) · Check parts before ordering lists 28 default BOM entries, including three schematic-only items, on the previously studied BMI330. Direct wording and a named U1 question still held.
 

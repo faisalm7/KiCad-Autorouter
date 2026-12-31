@@ -1,0 +1,89 @@
+{
+  "limits": [
+    "Recognized fields in the default BOM. Vendor codes do not establish an MPN. The project pin list remains unavailable for this capture. No variant selection, purchasing or design changes.",
+    "Held full editor build before launch. Insufficient disk headroom. The existing app stays on the preceding edition."
+  ],
+  "new_inference": 0,
+  "prior_edition": "088c935a7fed8900be883a3a7fec510211203b707d66acac756728f3d3864a4e",
+  "python_controls": 6,
+  "scope": "Local saved PCB snapshot. Reused the licensed BMI330 capture and native signal export from native-snapshot-parts-001. The first two requests were held in that installed edition. This is offline worker evidence and C++ component testing only. No editor relink or new installation.",
+  "source": "d9651453fc517238d2ec3fe82426106b7bd28134",
+  "source_checks": {
+    "checked-pane": {
+      "compile": {
+        "sampled_peak_group_rss_bytes": 1516175360,
+        "sampled_peak_workdir_bytes": 4927691,
+        "wall_seconds": 13.2595172500005
+      },
+      "controls": {
+        "sampled_peak_group_rss_bytes": 22069248,
+        "sampled_peak_workdir_bytes": 4939611,
+        "wall_seconds": 0.29976191697642207
+      },
+      "warnings": [
+        "shadow",
+        "shadow",
+        "shadow",
+        "shadow",
+        "shadow",
+        "shadow",
+        "shadow",
+        "shadow",
+        "missing-field-initializers",
+        "missing-field-initializers",
+        "missing-field-initializers",
+        "missing-field-initializers"
+      ]
+    },
+    "revised-gate": {
+      "compile": {
+        "sampled_peak_group_rss_bytes": 259719168,
+        "sampled_peak_workdir_bytes": 3579391,
+        "wall_seconds": 3.1060403749579564
+      },
+      "controls": {
+        "sampled_peak_group_rss_bytes": 6930432,
+        "sampled_peak_workdir_bytes": 3106677,
+        "wall_seconds": 0.4499191250652075
+      },
+      "warnings": [
+        "shadow",
+        "shadow",
+        "shadow",
+        "shadow",
+        "shadow"
+      ]
+    }
+  },
+  "uninstalled": true,
+  "worker_replay": {
+    "bom": {
+      "proof": "61f0acd5b61c04d45d0b3fb90665d7845f7f6256bdb4caec72a7fbb898820818",
+      "summary": "PCB + schematic \u00b7 28 of 28 BOM entries lack a recognized manufacturer part number. Choose Show findings to review project links.",
+      "text": "Which BOM parts are missing manufacturer part numbers?",
+      "time_s": 0.561
+    },
+    "changed": {
+      "reason": "The snapshot evidence changed. Reopen the saved project and inspect a new snapshot.",
+      "time_s": 0.136
+    },
+    "excluded": {
+      "proof": "6006d6b1f4a9f3d50e59a4a63825235dc022542c3b57fd62e3f8f36667450c67",
+      "summary": "No matching BOM entry. Check the reference and assembly exclusions. Choose Show findings to review project links.",
+      "text": "Check sourcing for G4",
+      "time_s": 0.315
+    },
+    "offboard": {
+      "proof": "9d98cebe74320b67e84dca94f43e400e7eedbfdec6cda02d409f389e8ef153c5",
+      "summary": "G2 \u00b7 Missing manufacturer and part number Choose Show findings to review project links.",
+      "text": "Could you check ordering fields for G2?",
+      "time_s": 0.308
+    },
+    "specific": {
+      "proof": "1b9259ad588c853d81840911101a00ca7fb34198265f33124a039e78c9486054",
+      "summary": "U1 \u00b7 Missing manufacturer and part number Choose Show findings to review project links.",
+      "text": "Check sourcing for U1",
+      "time_s": 0.301
+    }
+  }
+}

@@ -1,5 +1,7 @@
 # Current state
 
+[Saved ordering questions](evidence/native-snapshot-questions-001.json) · The corrected local worker answered the two previously held prompts on the frozen IMU capture. A schematic-only component was identified, an excluded part yielded no match and a changed native proof was refused. The C++ controls passed. The editor rebuild remains held for space.
+
 [Saved-board ordering check](evidence/native-snapshot-parts-001.json) · The installed pane showed 28 gaps, 25 on-board BOM entries and three sheet-only entries. Independent readback agreed. Two drafts needed rewording. The project pin list remains unavailable.
 
 [From copper to purchasing fields](evidence/native-parts-question-001.json) · Seven ordinary actions after setup, 34.46 s from launch and 18.37 s waiting. R9 and the full four-part BOM matched the design files. No manual correction. The last two field checks took about 1.1 s each.
