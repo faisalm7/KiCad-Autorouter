@@ -1,5 +1,7 @@
 # Copperpath from design brief to delivery
 
+**Which parts differ from the schematic?** In the PCB pane ask “What’s out of sync with my schematic?” [Installed checks](../evidence/native-live-parity-001.json) distinguish changed values, labels and pin groups. The sheet is the saved version. Ask again after edits or Undo. Check copper and board rules separately.
+
 **Follow a difference to the schematic** · Select a differing pad, choose **Compare pin**, then **Show on saved schematic**. Ask “What drives it?” on the separate sheet copy. The inspected pin carries over. The expected labels stay in the PCB pane. [Installed interaction](../evidence/native-contact-diagnosis-001.json).
 
 **Check a connector** · Try “Check J1 against 1=VDD, 2=/SIG, 3=GND” with your own pad numbers and exact net names. Select a difference to see its location. Edit request corrects a typo without touching the board. A match verifies PCB labels only. [Installed walkthrough](../evidence/native-live-connector-002.json).

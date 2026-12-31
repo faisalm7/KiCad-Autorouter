@@ -1,0 +1,77 @@
+{
+  "changed_workers": [
+    "autorouter/native_action.py",
+    "experiments/native_editor_v1/assistant_job.py",
+    "experiments/native_editor_v1/footprint_transfer.py",
+    "experiments/native_editor_v1/schematic_check_worker.py"
+  ],
+  "checks": {
+    "editor": "PCB Editor 10.0.8",
+    "erc_disabled": 4,
+    "laptop": [
+      1140,
+      720
+    ],
+    "measures": "Seconds from opening the application through the last visible answer. Wait is a subset of tasks. Other includes harness pauses and operator inspection. Counts include entering a message and sending it separately, exclude launching and view setup. No hardware or user study.",
+    "model_calls": 0,
+    "model_cost_usd": 0,
+    "regression": 442
+  },
+  "edition_sha256": "0fcd4dc9eac36d300381731e81d5127dd254c44f37969b4194647a743cf32ea3",
+  "implementation": "b17bbc4b159471c13f1cb7f869b80b69f93baeb4",
+  "installed_via": "Signed Copperpath application on the development Mac. Unchanged native modules. No checkout or Homebrew access from the test workers.",
+  "line_match": {
+    "actions": 12,
+    "friction": "One follow-up needed the suggested pad request typed in. After Undo the prior answer still appeared under Current PCB until an explicit recheck. No edit action on that answer. Early automation import and punctuation problems occurred before sending. No repeated request or new export.",
+    "intent": "Owned saved intermediate after a schematic revision. Locate the value discrepancy with no selection, compare R1 pad 1, preview, explicitly approve only the PCB value in memory as a software test, check again, Undo and recheck.",
+    "observed": "Only R1 changed from 300R to 330R. The approved preview hash matched the open unsaved board. No active violations, opens or parity findings in the candidate DRC. Two DRC checks disabled. All ten net assignments independently matched the KiCad netlist. Undo restored the exact captured bytes and original discrepancy. Closed without changing either project.",
+    "pins": 10,
+    "receipt_sha256": "f09838d29043858501d74c572905cc0a53bdd04cc1feff72b031390f59825c52",
+    "requests": {
+      "after": "f83df79f26e3f9ef0cddde2727951ecfa92c80c172f53a3ba602d233d05eccbd",
+      "initial": "13613b4b3dd914855e0f7ffe7a6ee14e573b2bb40151f9869ca080191b931de0",
+      "pad": "c27e9220d03a13fa961fe259b562ff90332f818642948632f428d5bac1032f25",
+      "preview": "b85fc813481f845e4acea505261b3c36e751985a651a2cce1f493706ea4aab99",
+      "restored": "d8196b8cb5ec352eddece490b75e038612c28e1174639f87ba98821e865d06fe"
+    },
+    "seconds": {
+      "approval": 1.767,
+      "elapsed": 122.12,
+      "opening": 9.086,
+      "other": 68.436,
+      "tasks": 41.966,
+      "undo": 0.865,
+      "wait": 36.532
+    },
+    "segments": 17
+  },
+  "parallel_monitor": {
+    "actions": 2,
+    "intent": "A disposable negative control moving the net assignment of J18 pad 1 only. No new family coverage.",
+    "observed": "Identified the one different assignment. Open PCB /VIN shared J12.1, R41.1, R8.1 and saved sheet /TAP shared R41.2, R90.1. Confirmed by independently comparing the board and KiCad netlist. Original unchanged. No repair authorized or attempted.",
+    "pins": 10,
+    "receipt_sha256": "bfc3297a71347884ea4e47cfed2bd0798cb8821cb3cbe08b127454c23b35f0f6",
+    "requests": {
+      "initial": "bf317feb08d052f268153c2683fce8522b3a77a0b4efafbb34fcbba74addcf3b"
+    },
+    "seconds": {
+      "elapsed": 18.735,
+      "opening": 9.095,
+      "other": 0.765,
+      "tasks": 8.875,
+      "wait": 7.449
+    },
+    "segments": 16
+  },
+  "scope": "Compare the open PCB with the saved schematic without first knowing a suspect part. Local request interpretation and fresh KiCad netlist and ERC. Scope covers supported linked packages, values and pad assignments, not physical continuity or an electrical guarantee.",
+  "shared_native_source": "ff8e728579cfb8412cb55d2cd0f200709d8e3c99",
+  "storage": {
+    "free_before_install": 5692276736,
+    "worker_update": {
+      "cloned_files": 52,
+      "cloned_logical_bytes": 2949546,
+      "written_bytes": 442476,
+      "written_files": 4
+    }
+  }
+}

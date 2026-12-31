@@ -1,8 +1,10 @@
 # Current product plan
 
-**Current work** · From the PCB conversation, find differences against the saved schematic without selecting a suspect pad first. Distinguish a relabelled net from a change in its terminal group.
+**Current work** · Make it clear when an answer in the PCB pane is from before an edit or Undo. Reduce typing between a discrepancy and its checked review. Verify stale state and recovery on the installed path.
 
-**Following** · Verify the installed answer on a real project and a deliberate discrepancy. Use checked identities and local KiCad evidence, preserve approvals and follow the most useful next design decision.
+**Following** · Bring schematic disagreements into the ordinary readiness question before routing. Continue across native tools with the same approval, reserve and storage protections.
+
+**Installed** · [Check against the saved sheet](evidence/native-live-parity-001.json) · Ask what differs without a selection. See a mismatched value or the two groups of pins behind a wiring difference.
 
 **Installed** · [Follow a connector discrepancy](evidence/native-contact-diagnosis-001.json) · See both contrary labels, select a pad and follow it to the saved schematic. The pin survives the editor handoff.
 

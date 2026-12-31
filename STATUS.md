@@ -1,5 +1,7 @@
 # Current state
 
+**Board and sheet** · [Installed comparison](evidence/native-live-parity-001.json) found R1 without selecting it. Review and application changed only 300R to 330R. Undo restored the capture byte for byte. One deliberate wiring error on a separate test copy showed the affected pads in each editor’s data. After Undo the earlier match remained labelled current until rechecked.
+
 [From connector to supply](evidence/native-contact-diagnosis-001.json) · The installed PCB pane kept both contrary labels visible. Compare pin found GND on both sides of J1.3. The schematic follow-up identified the same pin, both undriven inputs and four disabled checks. No project changes. The user’s expected list stays in the original conversation.
 
 [Live connector comparison](evidence/native-live-connector-002.json) · Two contrary labels, a missing pad and a corrected list took 13 controls after setup and 59.2 seconds including observation. TwinTaps retired the answer after an unsaved track change and again after Undo. Selecting the second mismatch left only the first one in the short answer. Both original boards are intact.

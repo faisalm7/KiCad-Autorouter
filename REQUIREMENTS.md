@@ -1,5 +1,7 @@
 # Requirements and release gates
 
+**Open board compared with saved sheet** · [Installed checks](evidence/native-live-parity-001.json) cover unselected discovery, one explicit in-memory marking correction, a fresh comparison and Undo, plus a separate net assignment fault. A clean assignment comparison alone cannot establish physical continuity or board readiness.
+
 [Compare and follow a specific pin](evidence/native-contact-diagnosis-001.json) · A reciprocal pair requires exact, unique requested labels. Repeated grounds and partial evidence must not trigger the diagnosis. The exact saved symbol was checked before opening the separate sheet copy. No electrical or cable approval.
 
 [Pad labels on the open board](evidence/native-live-connector-002.json) · The installed macOS editor checked explicit references, exact labels, currentness and native selection on two existing tasks. No changes authorized by a match. Electrical and mechanical suitability remain separate checks.
