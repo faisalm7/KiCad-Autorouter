@@ -1,0 +1,88 @@
+{
+  "assumptions": {
+    "dc_mA": 200,
+    "drop_limit_mV": 2,
+    "ideal_mV_after": 1.995233991176683,
+    "length_mm": 7.103033008588991,
+    "limits": "No heat, switching, return path, transient, fabrication or hardware guarantee. The illustrated switch net is an exercise.",
+    "min_width_mm": 0.25,
+    "sheet_milliohm_per_square": 0.5
+  },
+  "build": {
+    "corrected_frame_peak_bytes": 1566162944,
+    "corrected_preamble_peak_bytes": 1779073024,
+    "first_limit_bytes": 2147483648,
+    "first_peak_bytes": 2158329856,
+    "first_status": "memory_limit",
+    "frame": "Retained expanded PCB preamble. Gzip exceeded the build directory ceiling.",
+    "linked": "9a5759364b259f1fac5b8d30fc7ce94493a5f6d7b7d13784e02e2d7987bbd50c"
+  },
+  "changed": {
+    "after_mm": 0.356,
+    "before_mm": 0.3,
+    "live_readback_matches_separate_delivery": true,
+    "native_undo_redo": true,
+    "originals_unchanged": true,
+    "other_tracks_unchanged": 56,
+    "pads_preserved": 19,
+    "path": "U7.3 to L3.1 on F.Cu",
+    "schematic_and_project_bytes_unchanged": true,
+    "sections": 3,
+    "unrelated_unsaved_title_preserved": true
+  },
+  "edition": "897e06dcb62dfb79952a3f737eb8c2d48935d845fb3d248fd9064c8688ea0d39",
+  "interaction": {
+    "actions_through_done": 19,
+    "exclusions": "Launch, zoom, deliberate unrelated page-title edit, post-save compare and close excluded. Includes discard, fresh trial, Undo and Redo with explicit readbacks. One AX timeout on Save, existing dialog used without clicking twice.",
+    "manual_route_corrections": 0,
+    "observed_seconds": {
+      "applied": 1.019,
+      "dc": 1.597,
+      "discard": 0.97,
+      "first_fit": 6.31,
+      "first_overlay": 1.018,
+      "independent": 6.048,
+      "pad": 4.547,
+      "redo": 1.062,
+      "redo-menu": 0.709,
+      "save": 4.259,
+      "second_fit": 6.367,
+      "second_overlay": 1.003,
+      "undo": 1.07,
+      "undo-menu": 0.718
+    },
+    "open_to_exit_s_including_checks_and_harness_pauses": 169.305,
+    "opening_through_saved_copy_s": 94.709,
+    "window": [
+      1136,
+      720
+    ]
+  },
+  "modules": {
+    "eeschema": "4bb02b96d5a0d76b334a65f29d561ac01c53b8dbced7d28e83fe87880ea46022",
+    "pcbnew": "6238f135386ed5d05c635c5893c6ea77e385330b3a0915534033416ea7250a89"
+  },
+  "saved_board": "19a3dd8485f56b273d7d44aecb19f7151d5cf23f110f9f8eadfb9232ba157234",
+  "scope": "Owned existing routed exercise in the ordinary installed PCB Editor. Local deterministic requests and software test approval. No model calls or hardware measurements.",
+  "source": "2d7949bf1e5da91fd8b82b4149982c8da1ae576d",
+  "verification": {
+    "eligibility": "Unprotected supported unlocked ordinary straight segments, two SMD endpoints, fixed path, Default rules, complete report agreement, fresh visible outline and explicit approval only.",
+    "enabled_drc_items": 0,
+    "erc": {
+      "error": 0,
+      "exclusion": 0,
+      "warning": 0
+    },
+    "ignored_drc": 2,
+    "ignored_erc": 4,
+    "negative_cases": "Cancellation, changed report, changed worksheet, added rules, wrong receipt and prior 19-violation trial refused by replay. Linked editor controls include partial and locked path refusals.",
+    "opens": 0,
+    "parity": 0,
+    "sha256": {
+      "native/source/drc.json": "cf6675fbcb26e6ce5b107acf0556f6325858e9d0efa515705eca30a625219584",
+      "schematic/source-erc.json": "916dad339f1ebbe6515d145e93d26f0b048109ee364578270e0f008e691ee44a",
+      "schematic/source-netlist.net": "b56452dcafcedea4ac09d4ce780a4b98dc97678b9db1bee51e71da6fa1c3fae9"
+    },
+    "worker_hash": "9eeca0a5550663b0b974800c2856b66560fdf2e83fd83066c5e98d37c021c383"
+  }
+}

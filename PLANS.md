@@ -1,8 +1,10 @@
 # Current product plan
 
-**Current work** · Carry an eligible width trial through explicit approval on the visible board. Require clean reports, exact track identity, fresh preview, unchanged surroundings, native Undo and Redo and a separately verified saved copy. Keep failed fits read-only.
+**Current work** · Prevent future expanded preamble growth within the measured build cap. Take the approved track change into the installed output review. Check the saved design, every drawn track width, net, footprint, BOM and fabrication output against the actual revision.
 
-**Following** · Use the result to guide the next engineering action in the conversation, preserving the distinction between a checked calculation and a changed design.
+**Following** · Use checked results to guide the next engineering step in conversation. Prioritize a revision that affects multiple tools, surface blockers before edits and keep manual controls available.
+
+**Installed** · [Approve a wider track](evidence/native-width-approval-001.json) after viewing the actual outlines. Verified discard, fresh approval, native Undo and Redo, a separate project and preservation of the unsaved title.
 
 **Installed** · [Junction location](evidence/native-branch-location-001.json) puts the pin and the branch in view together. The pin finding, original drawing and both exports must agree on the evidence for the hint. No repair or claim of cause.
 

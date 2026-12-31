@@ -1,5 +1,7 @@
 # Current state
 
+[Apply checked widths](evidence/native-width-approval-001.json) · The installed PCB Editor widened three front sections from 0.300 to 0.356 mm. Saved readback preserved the title edit, 56 other tracks, all 19 pad identities, rules and schematic. Rejection and native Undo and Redo worked. 19 actions through Done including recovery checks, 94.71 s from launch to the copy including automation pauses. Four ERC and two DRC checks disabled. No claim about switching or thermal performance.
+
 [Locate the branch](evidence/native-branch-location-001.json) · The installed editor placed C15.1 beside the branch and identified the missing junction 11.43 mm to the left. Six actions after opening, 6.16 seconds for the response, 28.08 seconds from open through close. Both compiled editors were reused. The cause and correct wiring remain unresolved.
 
 [Open and saved wiring](evidence/native-open-wiring-001.json) · The installed pane compared fresh pin groups, preserved an intentional no-connect refusal and located C15 pin 1. The two reports differ on 93 of 149 terminals. No repair attempted. Three requests, 11 actions after opening, 18.3 s waiting for answers and 78.9 s overall including test interruptions. The original remained intact.
