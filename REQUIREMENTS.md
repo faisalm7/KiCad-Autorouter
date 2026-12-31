@@ -1,5 +1,7 @@
 # Requirements and release gates
 
+[Let a user give a strict power limit](evidence/native-power-planner-001.json) · Verified in the installed flat-sheet workflow for a supported ideal resistor network. Offer only complete passing tiers, preserve voltage and endpoints, require fresh selection and explicit approval. No inference, sourcing or power-rating claim. Separate project saved and checked against the exact pre-edit snapshot.
+
 [Saved settings and PCB inspection](evidence/native-explicit-erc-001.json) · Accept only verified implicit or explicit defaults for the tolerance copy. Keep nondefault rules intact and refuse early. The pad suggestion requires Send and grants no edit.
 
 [Electrical revision](evidence/native-revision-context-001.json) · Current and refused previews restore the comparison without approval. Explicit electrical settings and post-save pad inspection still need qualification.

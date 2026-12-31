@@ -1,8 +1,10 @@
 # Current product plan
 
-**Current work** · Help choose a workable resistor tolerance from a power requirement. Show the alternatives considered and offer a fresh check of the selected part. Keep explicit limit revisions tied to the same sheet and supply.
+**Current work** · Carry the approved two-divider sheet through Continue to PCB. Keep both headers fixed and four coupled resistors free inside one defined region. Check the first layout, all eight connections and the separate output against the same requirements.
 
-**Following** · Verify the installed decision path on a different circuit. Continue toward requirements shared by both native editors, including layout consequences and recovery.
+**Following** · Resolve any demonstrated placement or routing obstacle without changing the task. Connect the reviewed requirement to the physical design, including what the electrical model leaves out.
+
+**Installed** · [Power limit to reviewed sheet](evidence/native-power-planner-001.json) · A second question triggered a local search. R14 at 2% lowered the upper bound on R37. The selected-part check, revision, history and saved drawing were verified.
 
 **Installed** · [TapDivider revision](evidence/native-explicit-erc-001.json) · Explicit default rules accepted, a stricter test profile refused before preview. Undo, Redo, separate save and live pad inspection verified.
 

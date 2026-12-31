@@ -1,5 +1,7 @@
 # Current state
 
+[Choose a tolerance from a limit](evidence/native-power-planner-001.json) · The two-turn TwinTaps exercise reached a separate sheet in 112.90 seconds, including an automation delay. Checked Undo and Redo. All twelve terminal assignments matched. KiCad joined two adjacent segments on opening before the first request. The original file retains both.
+
 [Installed divider revision](evidence/native-explicit-erc-001.json) · The earlier refusal is resolved for exact 10.0.8 default ERC. Saved pair in 38.06 seconds. The PCB pin check completed at 59.94 seconds with original settings and all 15 tracks intact.
 
 [Installed request recovery](evidence/native-revision-context-001.json) · **Edit request** restored the full electrical comparison, protected another draft and required fresh checks. The divider reached a fresh preview but a later export-profile check blocked application. Both documents remained unchanged.

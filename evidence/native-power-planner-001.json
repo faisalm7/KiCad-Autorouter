@@ -1,0 +1,158 @@
+{
+  "approved_copy": {
+    "TwinTaps.kicad_pro": "b82370d6166590f0635e8058b71b0c593a9c085ca666c25f221223702440a362",
+    "TwinTaps.kicad_sch": "b7f6a45baadf5ec4a3c3ce604b7e033c29aad613f236a31c08379b84428b1743"
+  },
+  "checked_result": "6cf670b88037763c0dd8339c604f70d17c7e0bc7631af9fc321867161b57f75e",
+  "checks_left_disabled": 4,
+  "controls": "Both local C++ controls and 608 related unit tests passed. Includes equality, non-corner maxima, multiple options, budget exhaustion, explicit trials and scope refusal.",
+  "edition": "d1fe2fd317e051190b3d713c61fd5a88449986d3e2c70e742eecd8856769b7a9",
+  "effort": "19 logical actions. Open and zoom, enter and send twice, wrong selection and check, correct selection and check, preview and apply, two history commands with two verifications, save and choose and confirm a folder. No manual component edits. Includes automation pauses and review. No human usability measurement.",
+  "erc": {
+    "error": 0,
+    "exclusion": 0,
+    "warning": 0
+  },
+  "friction": "Header shortened the name. First response still suggested rewriting the original request to add a limit. Follow-up accepted directly. Folder dialog opened after the automation helper reported a timeout. Continued in that exact dialog without repeating Save.",
+  "identity": "Initial comparison against the input syntax tree failed. KiCad had already joined two collinear LEFT segments before the first question. All four pre-apply snapshots are identical. One wire UUID absent in that live representation. Independent geometry and graph checks passed. The saved project retains original settings and differs from that editor snapshot only at R14 Value.",
+  "independent_mw": {
+    "original": {
+      "R14": "441/44",
+      "R28": "829521/118336",
+      "R37": "392931/37636",
+      "R65": "59535/12716"
+    },
+    "passes": [
+      [
+        "R14",
+        "2"
+      ],
+      [
+        "R14",
+        "1"
+      ],
+      [
+        "R14",
+        "0.5"
+      ],
+      [
+        "R14",
+        "0.25"
+      ],
+      [
+        "R14",
+        "0.1"
+      ]
+    ],
+    "trials": {
+      "R14 at 0.1%": "489510/48841",
+      "R14 at 0.25%": "703836/70225",
+      "R14 at 0.5%": "1579662/157609",
+      "R14 at 1%": "441/44",
+      "R14 at 2%": "392931/38809",
+      "R28 at 0.1%": "392931/37636",
+      "R28 at 0.25%": "392931/37636",
+      "R28 at 0.5%": "392931/37636",
+      "R28 at 1%": "392931/37636",
+      "R28 at 2%": "392931/37636",
+      "R37 at 0.1%": "39650310/3798601",
+      "R37 at 0.25%": "333396/31939",
+      "R37 at 0.5%": "1579662/151321",
+      "R65 at 0.1%": "392931/37636",
+      "R65 at 0.25%": "392931/37636",
+      "R65 at 0.5%": "392931/37636",
+      "R65 at 1%": "392931/37636",
+      "R65 at 2%": "392931/37636",
+      "R65 at 5%": "392931/37636"
+    },
+    "widest": [
+      "R14",
+      "2"
+    ]
+  },
+  "interpretation": "Two ideal unloaded dividers from J2.1 to J2.2. Second turn adds a strict limit, preserving voltage and terminals. Each trial changes one marked tolerance. Stop after the first passing tier of 5, 2, 1, 0.5, 0.25, 0.1 percent. No recommendation on an incomplete tier. Independent analytic enumeration covered the entire menu.",
+  "modules": {
+    "eeschema": "7c63026dd7d96befc94e762271a7c068d9b672a415a1e41523f84a088fcd32e1",
+    "pcbnew": "880442fc8bc0d9b300e2ad0da7dd7d002f4eafb743ec1fcd5c8da2fed2d03fcb"
+  },
+  "opening_delta": {
+    "before_first_edit": "f448081369c93333a2ab1c5b02fa8ac2ada4f12d262e8278436fe0f0e02c665a",
+    "geometry_mm": [
+      73.66,
+      48.26,
+      62.23,
+      77.47
+    ],
+    "joined": "dc5b49a7-39da-8567-90c3-8d85bce1913f",
+    "net": "LEFT",
+    "note": "KiCad editor opening normalization precedes request. Explicit generator and defaults, numeric spelling, order, collinear join. Same sheet, symbol, pin and label IDs. Exact original file retained. Whole input file equality failed, as recorded.",
+    "removed_wire": "2c5c193c-680d-8dfa-b7ba-56dec7fd6550",
+    "snapshots": [
+      "initial-observed",
+      "goal-observed",
+      "choice-times",
+      "preview-times"
+    ],
+    "source": "1ce39172b43fe25a55c30016dcc1ea084a7705dc94163fdd10fcf093532ecc8b"
+  },
+  "outcome": "R37 has the greatest upper bound. Its selection was refused before dispatch. R14 is the sole part with a passing change. Fresh selection check, preview, explicit Apply, native Undo and Redo each verified, saved separate copy and fresh netlist and ERC. Original remains unchanged. No rating, real part, availability, layout, thermal or hardware conclusion.",
+  "requests": [
+    "Could you estimate DC power between J2.1 and J2.2 at 6.3 V?",
+    "Keep each resistor below 10.17 mW."
+  ],
+  "saved_mw": {
+    "R14": "441/44",
+    "R28": "829521/118336",
+    "R37": "392931/38809",
+    "R65": "59535/12716"
+  },
+  "scope": "Installed Copperpath 10.0.8 on Apple silicon. Schematic editor at 1136 \u00d7 720. Owned TwinTaps exercise assembled with installed symbols by a test script. No new third-party coverage. Local interpretation, no hosted calls or cost. Automated software approval only.",
+  "seconds_open_to_save": 112.902,
+  "source": "98f3ffb16b5fb012062346b487082cd3971bc062",
+  "source_sha256": {
+    "TwinTaps.kicad_pro": "b82370d6166590f0635e8058b71b0c593a9c085ca666c25f221223702440a362",
+    "TwinTaps.kicad_sch": "1ce39172b43fe25a55c30016dcc1ea084a7705dc94163fdd10fcf093532ecc8b"
+  },
+  "terminals": {
+    "COMMON": [
+      "J2.2",
+      "R37.2",
+      "R65.2"
+    ],
+    "LEFT": [
+      "J8.1",
+      "R14.2",
+      "R37.1"
+    ],
+    "RIGHT": [
+      "J8.2",
+      "R28.2",
+      "R65.1"
+    ],
+    "VIN": [
+      "J2.1",
+      "R14.1",
+      "R28.1"
+    ]
+  },
+  "verified": "R14 \u00b7 1k 5% \u2192 1k 2%\nR37 up to 10.441 mW \u2192 R37 up to 10.125 mW\n6.3 V DC from J2.1 to J2.2. Below 10.17 mW each. 4 ERC checks disabled.",
+  "waits_seconds": {
+    "apply": 0.648,
+    "choice": 5.886,
+    "goal": 5.404,
+    "independent": 4.654,
+    "initial": 6.212,
+    "preview": 9.099,
+    "redo": 0.699,
+    "save_with_destination": 32.775,
+    "undo": 0.689,
+    "within_save_automation_pause": 27.677,
+    "wrong": 0.683
+  },
+  "worker_storage": {
+    "cloned_files": 53,
+    "cloned_logical_bytes": 2635209,
+    "written_bytes": 700772,
+    "written_files": 3
+  }
+}
