@@ -72,6 +72,31 @@ def export_erc():
 
 
 class WorkerTests(unittest.TestCase):
+    def test_board_proof_cannot_hide_a_later_power_balance_refusal(self):
+        from autorouter import native_action
+        from experiments import passive_layout
+        from experiments.native_editor_v1 import wire_review
+
+        doc = Path('Load.kicad_sch')
+        sheet = current_syntax_fixture()
+        board = sexpr.parse('(kicad_pcb (segment (layer "F.Cu")(width 0.3)))')
+        query = wire_review.sheet_network_question(
+            'dc power tracks 460 microohms/sq from j1.1 to j1.2 limit 15 milliwatts each at 5 v')
+        def read(*args, **kwargs):
+            kwargs['read_source_netlist'](doc,b'',lambda:b'')
+            self.fail('A failed solve must not publish a reading')
+        def diagnose(*args, **kwargs):
+            kwargs['copper']({},query[1][1:3],query[1][3])
+            return dict(summary='No DC estimate. The track and resistor losses do not balance the supply.\n0 ERC errors')
+        with patch.object(worker,'signed_tools'), patch.object(worker,'_native',side_effect=read), \
+                patch.object(worker,'sheet_diagnosis',side_effect=diagnose), \
+                patch.object(worker,'_check_probe_board',return_value=(board,{}, {},'x'*64,[])), \
+                patch.object(passive_layout,'dc_resistor_drops',return_value=(None,0)):
+            for live in (True,False):
+                with self.assertRaisesRegex(native_action.SelectionRefusal,'do not balance'):
+                    worker.inspect_sheet(Path('job'),{doc.name:sheet},doc,sheet,None,
+                                         lambda:True,{},gain=query,open_board=live)
+
     def test_board_variants_do_not_inherit_the_fitted_resistor_assumption(self):
         for tag in ('variant', 'variants'):
             files = {'Meter.kicad_pcb':f'(kicad_pcb ({tag} "alternate"))'.encode()}

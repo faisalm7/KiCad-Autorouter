@@ -42,10 +42,10 @@ class DifferentialCopper(unittest.TestCase):
         branches = {'R1':('A','B',F(1000)), 'R2':('B','C',F(1000))}
         parts = {**dict.fromkeys(branches,{}),'J7':dict(pads=dict.fromkeys('1234',{}))}
         drive = (('J7','1'),('J7','3'))
+        nominal = {}
         with patch.object(layout,'_network',return_value=geometry) as check:
-            measure, near = layout.dc_resistor_drops([],parts,{},branches,drive,F(6),500)
-            check.assert_called_once_with([],parts,{},branches,
-                    (drive[0],('J7','2'),drive[1],('J7','4')),open_probe=True)
+            measure, near = layout.dc_resistor_drops([],parts,{},branches,drive,F(6),500,nominal=nominal)
+            check.assert_called_once_with([],parts,{},branches,drive,open_probe=True,power_only=True)
         self.assertEqual(near,1)
         self.assertEqual(measure(branches),dict.fromkeys(branches,F(6000,2020)))
         spreads = dict(R1=F(1,10),R2=F(1,100))
@@ -54,6 +54,8 @@ class DifferentialCopper(unittest.TestCase):
         self.assertEqual(peak,F(36,4*1010))
         self.assertEqual(witness,dict(R1=1010,R2=990))
         self.assertGreater(peak,corner)
+        amp = F(6,2020)
+        self.assertEqual(nominal, dict(amps=amp,track_w=20*amp**2,resistor_w=2000*amp**2))
         with self.assertRaisesRegex(ValueError,'changed'):
             measure(dict(branches,R2=('C','B',F(1000))))
         with self.assertRaisesRegex(ValueError,'stopped'):
@@ -62,6 +64,48 @@ class DifferentialCopper(unittest.TestCase):
                          ((drive[1],('R2','1')),500)]:
             with self.assertRaises(ValueError):
                 layout.dc_resistor_drops([],parts,{},branches,pins,F(6),rho)
+
+    def test_supply_pair_does_not_need_two_spare_meter_pads(self):
+        from tests.test_native_footprint_placement import fp
+        pair = (('J1','1'),('J1','2'))
+        parts = {ref:dict(pads={'1':dict(net='signal'),'2':dict(net='return')}) for ref in ('J1','R1')}
+        placed = {ref:fp(ref,origin=pos) for ref,pos in [('J1','5 5'),('R1','5 15')]}
+        branches = {'R1':('signal','return',F(96,100))}
+        board = sx.parse('''(kicad_pcb
+            (segment (start 4.5 5)(end 4.5 15)(width 0.25)(layer "F.Cu")(net "signal"))
+            (segment (start 5.5 5)(end 5.5 15)(width 0.25)(layer "F.Cu")(net "return")))''')
+        def check():
+            nominal = {}
+            read, near = layout.dc_resistor_drops(board,parts,placed,branches,pair,F(1),500,nominal=nominal)
+            # Two 40-square leads in series with a 0.96-ohm load at one volt.
+            self.assertEqual(read(branches),{'R1':F(96,100)})
+            self.assertEqual(nominal,dict(amps=1,resistor_w=F(96,100),track_w=F(4,100)))
+            self.assertEqual(near,0)
+        check()
+        with self.assertRaisesRegex(ValueError,'separate input'):
+            layout.dc_probe(board,parts,placed,branches,pair,F(1),500)
+        parts['J2'] = dict(pads={'1':dict(net='signal')})
+        placed['J2'] = fp('J2',origin='4.5 18',pads=[('1','0 0','.6 .6','signal')])
+        with self.assertRaisesRegex(ValueError,'terminal'):
+            check()
+        board.append(sx.parse('(segment (start 4.5 15)(end 4.5 18)(width .25)(layer "F.Cu")(net "signal"))'))
+        check()  # The newly wired open stub carries zero current.
+        with self.assertRaisesRegex(ValueError,'different nets'):
+            layout.dc_resistor_drops(board,parts,placed,branches,(pair[0],('J2','1')),F(1),500)
+
+    def test_two_branches_share_both_leads_and_check_source_balance(self):
+        from unittest.mock import patch
+        # One volt on two 1.5-ohm loads in parallel, with .25 ohm
+        # common wiring. Supply current is 1 A, each load takes .5 A.
+        wires = [('in','a'),('b','ret')]
+        rows, sense = layout._basis(wires,[('a','b'),('b','a'),('in','ret')],'in','ret',open_probe=True)
+        branches = dict(R4=('A','B',F(3,2)), R9=('B','A',F(3,2)))
+        read = layout._dc_pickup(rows,sense,[F(1,10),F(3,20)],tuple(branches),F(1),branch_drops=True)
+        balance = {}
+        self.assertEqual(read(branches,balance=balance),dict(R4=F(3,4),R9=-F(3,4)))
+        self.assertEqual(balance,dict(amps=1,track_w=F(1,4),resistor_w=F(3,4)))
+        with patch.object(layout,'_loop_currents',return_value=[F(0),F(-2)]), self.assertRaisesRegex(ValueError,'balance'):
+            read(branches,balance={})
 
     def test_split_is_not_a_crossing_but_never_remove_contacts_or_changes(self):
         a,v,b,c=(0,0),(4,4),(9,9),(4,12)

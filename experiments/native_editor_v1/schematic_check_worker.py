@@ -2642,13 +2642,19 @@ def inspect_sheet(job, files, document, captured, cli, current, pins, *, focus=N
     def read(sheet, netlist, read_erc):
         routed = gain and gain[0] == 'dc_layout'
         proofs = []
+        nominal = {}
         def bind(edges, ports, voltage):
             from .. import passive_layout
             board, parts, placed, pin, disabled = _check_probe_board(
                     job/'sense-pcb',files,sheet,captured,netlist,cli,current,pins)
-            analyze = passive_layout.dc_resistor_drops if len(gain[1]) == 7 else passive_layout.dc_probe
-            reading = analyze(board, parts, placed, edges, ports, voltage, gain[2])
-            proofs.append((pin, disabled, _power_copper_summary(board) if len(gain[1]) == 7 else ''))
+            if len(gain[1]) == 7:
+                reading = passive_layout.dc_resistor_drops(board, parts, placed, edges, ports, voltage,
+                                                            gain[2], nominal=nominal)
+                geometry = _power_copper_summary(board)
+            else:
+                reading = passive_layout.dc_probe(board, parts, placed, edges, ports, voltage, gain[2])
+                geometry = ''
+            proofs.append((pin, disabled, geometry))
             return (*reading, gain[2])
         raw_erc = read_erc()
         result = sheet_diagnosis(sheet, captured, netlist, raw_erc, files.get(document.with_suffix('.kicad_pcb').name),
@@ -2663,7 +2669,10 @@ def inspect_sheet(job, files, document, captured, cli, current, pins, *, focus=N
                 if not drivers or isolated:
                     _compare_saved_wiring(result,job,files,sheet,tree,netlist,erc,cli,current,pins,
                                           (focus,) if isolated else pair or (), isolated=isolated)
-        if routed and not proofs:
+        # Binding the geometry proves neither a solved circuit nor a
+        # complete answer. Preserve a later electrical refusal verbatim.
+        failed_power = routed and len(gain[1]) == 7 and (not nominal or not result.get('locations'))
+        if routed and (not proofs or failed_power):
             from autorouter import native_action
             if open_board:
                 # The installed PCB worker has a single-line refusal channel.
@@ -2673,13 +2682,19 @@ def inspect_sheet(job, files, document, captured, cli, current, pins, *, focus=N
                         and reason.isprintable() and len(reason) <= 140):
                     reason = 'No DC estimate. Review the fitted resistors, ports and PCB geometry.'
                 raise native_action.SelectionRefusal(reason+' Check ERC on the saved sheet.')
+            if failed_power and not result['summary'].startswith('No DC estimate. '):
+                raise native_action.SelectionRefusal('No checked power reading. Review the source and fitted resistors.')
             raise native_action.SelectionRefusal(result['summary'])
         if proofs:
             (pin,disabled,geometry), = proofs
             result['board_drc_sha256'] = pin
             result['summary'] += f'\n{"Open" if open_board else "Saved"} PCB · {len(disabled)} checks disabled'
             if geometry:
-                result['details'] = geometry+'\n'+result['details']
+                result['details'] = (
+                    f'{geometry}\nNominal values with tracks\n'
+                    f'Supply {float(nominal["amps"]*1000):.6g} mA · '
+                    f'resistors {float(nominal["resistor_w"]*1000):.6g} mW · '
+                    f'tracks {float(nominal["track_w"]*1000):.6g} mW\n\n' + result['details'])
             result['details'] += '\nPCB checks disabled · ' + (', '.join(disabled) or 'none')
         return result
 

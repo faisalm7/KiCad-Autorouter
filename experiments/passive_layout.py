@@ -448,12 +448,15 @@ def _check_dc_contacts(net, lines, lands):
             raise ValueError(f'A separate track could contact a pad on {net}. Check for a shorter path.')
 
 
-def _network(board, parts, footprints, edges, ports, *, path_points=None, open_probe=False):
+def _network(board, parts, footprints, edges, ports, *, path_points=None, open_probe=False, power_only=False):
     """Match the pad map from the saved assembly to one physical circuit."""
-    if (len(set(ports)) != 4 or any(ref in edges or pin not in parts.get(ref, {}).get('pads', {})
-                                   for ref, pin in ports)):
+    contacts = {(ref, p) for ref in parts.keys()-edges.keys() for p in parts[ref]['pads']}
+    if power_only:
+        if not open_probe or len(ports) != 2 or len(set(ports)) != 2 or not set(ports) <= contacts:
+            raise ValueError('Use two distinct connector contacts for the supply. Other contacts are modelled open.')
+    elif len(ports) != 4 or len(set(ports)) != 4 or not set(ports) <= contacts:
         raise ValueError('Give separate input and output connector pins and both return pins.')
-    if set(ports) != {(ref, p) for ref in parts.keys()-edges.keys() for p in parts[ref]['pads']}:
+    elif set(ports) != contacts:
         raise ValueError('Check every connector pin. Additional external loads are unknown.')
     _supported_copper(board)
     codes = route._net_codes(board)
@@ -506,7 +509,16 @@ def _network(board, parts, footprints, edges, ports, *, path_points=None, open_p
         if (pair[0][0], pair[1][0]) != (a, b):
             raise ValueError(f'Check the terminal order at {ref}.')
         devices.append(pair)
-    drive, output, common, sense = (points[p] for p in ports)
+    if power_only:
+        # Prove the passive path between the actual supply contacts. There
+        # is no sense pair or external load. All open stubs remain in the
+        # geometry, graph and power balance, including unused header pins.
+        drive, common = (points[p] for p in ports)
+        if drive[0] == common[0]:
+            raise ValueError('Choose supply pins on different nets.')
+        output, sense = drive, common
+    else:
+        drive, output, common, sense = (points[p] for p in ports)
     if open_probe:
         if {p[0] for p in points.values()} != {n for a,b,*_ in edges.values() for n in (a,b)}:
             raise ValueError('Each measured net must reach a modeled resistor.')
@@ -587,7 +599,7 @@ def _dc_pickup(rows, pickup, strips, references, voltage, *, branch_drops=False)
             raise ValueError('Check the measured strip dimensions.')
         stamp(base, observed, index, resistance)
 
-    def calculate(values):
+    def calculate(values, *, balance=None):
         matrix = [row.copy() for row in base]
         reading = observed.copy()
         for k, ref in enumerate(references, len(strips)):
@@ -596,8 +608,17 @@ def _dc_pickup(rows, pickup, strips, references, voltage, *, branch_drops=False)
             # Each branch sees the signed sum of all contributing loops.
             # One solve per tolerance state, independent of the meter count.
             amps = _loop_currents(matrix, source)
-            return {ref: voltage * values[ref][2] * sum(x*i for x,i in zip(rows[k],amps,strict=True))
-                    for k,ref in enumerate(references,len(strips))}
+            def current(row):
+                return voltage * sum(x*i for x,i in zip(row,amps,strict=True))
+            drops = {ref: values[ref][2] * current(rows[k]) for k,ref in enumerate(references,len(strips))}
+            if balance is not None:
+                delivered = -current(source)
+                fitted = sum(drops[k]**2 / values[k][2] for k in references)
+                copper = sum(r * current(rows[k])**2 for k,r in enumerate(strips))
+                if delivered <= 0 or fitted <= 0 or copper < 0 or voltage * delivered != fitted + copper:
+                    raise ValueError('The track and resistor losses do not balance the supply. Recheck the layout.')
+                balance.update(amps=delivered, resistor_w=fitted, track_w=copper)
+            return drops
         # det([A, b; -c, 0]) / det(A) = c A^-1 b. The drive
         # branch points from positive to negative, so b is -V b_drive.
         scale = lcm(*(v.denominator for row in matrix for v in row),
@@ -622,19 +643,12 @@ def dc_probe(board, parts, placed, edges, ports, voltage, sheet_microohms):
     return _dc_pickup(rows,pickup,strips,tuple(edges),voltage), sum(near.values())
 
 
-def dc_resistor_drops(board, parts, placed, edges, drive, voltage, sheet_microohms):
+def dc_resistor_drops(board, parts, placed, edges, drive, voltage, sheet_microohms, *, nominal=None):
     """Keep shared segments in the same loop matrix, with a pickup on each resistor."""
     if (type(sheet_microohms) is not int or not 0 < sheet_microohms < 1_000_000
             or not 1 <= len(edges) <= 8 or not isinstance(voltage, Fraction) or voltage <= 0):
         raise ValueError('Use a positive DC drive, marked resistors and whole microohms per square.')
-    contacts = {(r,p) for r in parts.keys()-edges.keys() for p in parts[r]['pads']}
-    if len(contacts) != 4 or len(drive) != 2 or len(set(drive)) != 2 or not set(drive) <= contacts:
-        raise ValueError('Use two distinct connector contacts for the supply and leave two others open.')
-    # The other two pins are open. Their order does not enter the power
-    # calculation. Reuse the full open-probe copper and contact checks.
-    unused = sorted(contacts - set(drive))
-    ports = (drive[0], unused[0], drive[1], unused[1])
-    rows, pickup, squares, near = _network(board, parts, placed, edges, ports, open_probe=True)
+    rows, pickup, squares, near = _network(board, parts, placed, edges, drive, open_probe=True, power_only=True)
     strips = [s*sheet_microohms/10**6 for s in squares]
     read = _dc_pickup(rows, pickup, strips, tuple(edges), voltage, branch_drops=True)
 
@@ -642,7 +656,7 @@ def dc_resistor_drops(board, parts, placed, edges, drive, voltage, sheet_microoh
         if (values.keys() != edges.keys()
                 or any(values[r][:2] != edges[r][:2] or values[r][2] <= 0 for r in edges)):
             raise ValueError('The resistor network changed. Recheck the saved board.')
-        return read(values)
+        return read(values, balance=nominal if values == edges else None)
     return measure, sum(near.values())
 
 
