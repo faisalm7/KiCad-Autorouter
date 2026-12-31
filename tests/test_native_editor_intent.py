@@ -2761,6 +2761,8 @@ class ControlledAssistantJob(unittest.TestCase):
                                 for ref,fp,x,y in [('J1',first,12,10.825), ('J2',second,26,9.175)]]))
         def report(*args, **kwargs):
             self.assertEqual(args[3], sx.dump(board).encode())
+            if isinstance(fault, Exception):
+                raise fault
             if fault in ('package', 'package-cancelled'):
                 if fault == 'package-cancelled':
                     (args[0]/'cancel').touch()
@@ -2840,6 +2842,13 @@ class ControlledAssistantJob(unittest.TestCase):
             self.assertIn('declared power output J2.1', partial)
             self.assertIn('PCB connections unverified. Cannot verify Legacy:Part on J3', partial)
             self.assertNotIn('reported no gaps', partial)
+            for fault in (assistant_job.resources.ReviewHeld('Hold the check.'),
+                          fabrication.pcb.PCBCheckDeadline('No verdict.')):
+                with self.subTest(interrupted=type(fault).__name__):
+                    with self.assertRaises(type(fault)) as stopped:
+                        ask(nav='J1')
+                    self.assertIs(stopped.exception, fault)
+                    self.assertFalse((self.jobs/f'{self.job_number:032x}'/'checked-result.json').exists())
             fault = ''
             sx.one(second, 'attr').append('dnp')
             self.assertIn('do not populate',ask())
@@ -3456,6 +3465,33 @@ class ControlledAssistantJob(unittest.TestCase):
             for fault in ('report','cancel','library'):
                 with self.assertRaises(native_action.SelectionRefusal):
                     ask()
+                self.assertFalse((self.jobs/f'{self.job_number:032x}'/'checked-result.json').exists())
+
+    def test_paused_endpoint_question_never_suggests_rule_changes_or_falls_through_to_inference(self):
+        from experiments.native_editor_v1 import fabrication
+        self.setup_readiness_board(with_zone=False)
+        work = dict(footprint_mode='available', open_pad_connections=3)
+        for text, reason, cancel in (
+            ('Which pads are open?', assistant_job.resources.ReviewHeld('Hold the check.'), False),
+            ('What should I check before routing?', fabrication.pcb.PCBCheckDeadline('No verdict.'), False),
+            ('What’s left to route?', assistant_job.resources.ReviewHeld('Hold the check.'), True),
+        ):
+            def stop(job, *args, **kwargs):
+                if cancel:
+                    (job/'cancel').touch()
+                raise reason
+            expected = native_action.SelectionRefusal if cancel else type(reason)
+            with self.subTest(text=text), \
+                 patch.object(assistant_job.resources, 'review_lane', return_value=contextlib.nullcontext()), \
+                 patch.object(native, 'prepare', side_effect=AssertionError('unexpected inference')), \
+                 patch.object(fabrication.pcb, 'observe_pcb_reports', side_effect=stop) as checker:
+                with self.assertRaises(expected) as stopped:
+                    self.step('prepare', text, stock_cli=self.root/'MacOS/kicad-cli', board_work=work,
+                              allow_interpretation=True)
+                checker.assert_called_once()
+                self.assertNotIn('Check the rules', str(stopped.exception))
+                if not cancel:
+                    self.assertIs(stopped.exception, reason)
                 self.assertFalse((self.jobs/f'{self.job_number:032x}'/'checked-result.json').exists())
 
     def test_endpoint_questions_are_local_and_require_a_fresh_captured_source_report(self):

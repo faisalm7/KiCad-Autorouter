@@ -1179,7 +1179,7 @@ def _run(job, config, document, lane, worker_python, *, stock_cli):
                         or project_outputs or net_reader or stock_cli is None):
                     raise native_action.SelectionRefusal(
                         'Start a fresh comparison in PCB Editor with a saved single-sheet project.')
-                from . import footprint_transfer
+                from . import footprint_transfer, pcb_label_validation
                 options = {}
                 if driver_question or (address and address[1] == 'selected'):
                     target = request['identity']['target']
@@ -1218,7 +1218,7 @@ def _run(job, config, document, lane, worker_python, *, stock_cli):
                                     current()
                                     copper = f'PCB connections unverified. {error}'
                                 summary += '\n' + copper
-                    except native_action.SelectionRefusal:
+                    except (native_action.SelectionRefusal, resources.ReviewHeld, pcb_label_validation.PCBCheckDeadline):
                         raise
                     except (ValueError, KeyError, TypeError, IndexError, AttributeError) as error:
                         current()

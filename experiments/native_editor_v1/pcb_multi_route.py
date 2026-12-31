@@ -2776,6 +2776,25 @@ class _GapGuide:
     proposed: frozenset
 
 
+def front_crossings(net, u, v, existing, segments=(), *, trial=False):
+    """Explain strict centreline crossings on F.Cu, never route feasibility."""
+    def crosses(p, q):
+        return (geo.orient(u,v,p) * geo.orient(u,v,q) < 0
+                and geo.orient(p,q,u) * geo.orient(p,q,v) < 0)
+
+    proposed = {s['uuid']: s['net'] for s in segments if s['net'] != net and s['layer'] == 'F.Cu'
+                and crosses(s['start'], s['end'])}
+    kept = {name for name, start, end in existing if name != net and crosses(start, end)}
+    parts = []
+    for origin, names in (('trial' if trial else 'proposed', set(proposed.values())), ('existing', kept)):
+        if names:
+            safe = sorted(n if re.fullmatch(r'/?[A-Za-z0-9_.+~-]{1,48}', n) else 'another net'
+                          for n in names)
+            parts.append(origin + ' ' + ', '.join(safe[:3]) + (' and others' if len(safe) > 3 else ''))
+    notes = 'Straight line crosses ' + ' and '.join(parts) + ' on F.Cu.' if parts else ''
+    return notes, frozenset(proposed)
+
+
 def _front_gaps(board, objects, pairs, segments, *, trial=False):
     """Explain pad pairs on this board. Never use a track's start as a pad.
 
@@ -2797,23 +2816,9 @@ def _front_gaps(board, objects, pairs, segments, *, trial=False):
         if u == v:
             continue
 
-        def crosses(p, q):
-            return (geo.orient(u,v,p) * geo.orient(u,v,q) < 0
-                    and geo.orient(p,q,u) * geo.orient(p,q,v) < 0)
-
-        proposed = {s['uuid']: s['net'] for s in segments if s['net'] != net and s['layer'] == 'F.Cu'
-                    and crosses(s['start'], s['end'])}
-        kept = {o.net for o in objects.values() if o.net != net and o.kind == 'track'
-                and 'F.Cu' in o.layers and crosses(*o.points)}
-        parts = []
-        for origin, names in (('trial' if trial else 'proposed', set(proposed.values())), ('existing', kept)):
-            if names:
-                safe = sorted(n if re.fullmatch(r'/?[A-Za-z0-9_.+~-]{1,48}', n) else 'another net'
-                              for n in names)
-                parts.append(origin + ' ' + ', '.join(safe[:3]) + (' and others' if len(safe) > 3 else ''))
-        notes = 'Straight line crosses ' + ' and '.join(parts) + ' on F.Cu.' if parts else ''
-        guides.append(_GapGuide(f'{net} · {pads[0].pad_label} to {pads[1].pad_label}', notes,
-                                frozenset(proposed)))
+        existing = ((o.net, *o.points) for o in objects.values() if o.kind == 'track' and 'F.Cu' in o.layers)
+        notes, proposed = front_crossings(net, u, v, existing, segments, trial=trial)
+        guides.append(_GapGuide(f'{net} · {pads[0].pad_label} to {pads[1].pad_label}', notes, proposed))
     return sorted(guides, key=lambda g: (not g.proposed, not g.notes, g.label))
 
 

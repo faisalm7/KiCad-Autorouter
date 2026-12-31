@@ -8,7 +8,7 @@ import tempfile
 from pathlib import Path
 
 from autorouter import native_action, provenance, runner, schematic_classes as flat, schematic_hierarchy, sexpr, thermal_geometry
-from experiments.native_editor_v1 import fabrication_readback, footprint_transfer, project_footprints, project_symbols
+from experiments.native_editor_v1 import fabrication_readback, footprint_transfer, project_footprints, project_symbols, resources
 from experiments.native_editor_v1 import pcb_label_validation as pcb
 from experiments.native_editor_v1 import pcb_multi_route
 from experiments.native_editor_v1 import pcb_route_worker as route
@@ -173,7 +173,7 @@ def _open_pads(board, wanted, owners, codes):
 def _open_tracks(board, wanted, owners, codes):
     """KiCad reports the stored start of a straight track, independent of the airwire endpoint."""
     found = {}
-    if not wanted:
+    if wanted is not None and not wanted:
         return found
     try:
         layers = sexpr.one(board, 'layers', [])[1:]
@@ -188,7 +188,7 @@ def _open_tracks(board, wanted, owners, codes):
     for trace in sexpr.children(board, 'segment'):
         try:
             uid = flat._single(trace, 'uuid')
-            if uid not in wanted or uid != uid.lower() or _owned_uuid(trace, owners) != uid:
+            if (wanted is not None and uid not in wanted) or uid != uid.lower() or _owned_uuid(trace, owners) != uid:
                 continue
             flat._only(trace, {'start','end','width','layer','net','uuid','locked'})
             if sexpr.one(trace, 'locked') not in (None, ['locked','yes'], ['locked','no']):
@@ -203,7 +203,7 @@ def _open_tracks(board, wanted, owners, codes):
     return found
 
 
-def open_connection_locations(captured, rows):
+def open_connection_locations(captured, rows, *, explain_pair=False):
     """Frame distinct stock-reported objects. A track location always includes the entire segment."""
     try:
         board = sexpr.parse(captured.decode('utf-8'))
@@ -236,6 +236,17 @@ def open_connection_locations(captured, rows):
                 pins = sorted((end[3] for end in ends), key=lambda pin: (pin['reference'], pin['number'], pin['uuid']))
                 label = net + ' · ' + ' ↔ '.join(f"{p['reference']} pad {p['number']}" for p in pins)
                 subject = dict(pad_pair=dict(net=net, pads=pins))
+                if (explain_pair and len(rows) == 1 and front.issuperset(key)
+                        and row.get('description') == 'Missing connection between items'
+                        and row['severity'] == 'error'
+                        and len(sexpr.children(board, 'segment')) <= pcb_multi_route.MAX_INVENTORY):
+                    # Use this capture only. Earlier preview copper may have
+                    # been rejected, undone or edited since the last request.
+                    existing = _open_tracks(board, None, owners, codes)
+                    note, _ = pcb_multi_route.front_crossings(
+                        net, *positions, ((name, a, b) for name, a, _, b in existing.values()))
+                    if note:
+                        subject['crossing'] = note
             else:
                 pad_id = next((uid for uid in key if uid in front), None)
                 if not pad_id or row.get('description') != 'Missing connection between items':
@@ -871,7 +882,9 @@ def _source_report(report, board_name, captured, source):
 def connection_summary(captured, drc, result, count, *, preflight=False, supply_nets=None):
     """Return the DRC observations and whether every open matches a unique pair and the editor count."""
     rows = json.loads(drc, parse_float=Decimal)['unconnected_items']
-    locations = open_connection_locations(captured, rows) if rows else []
+    explain = (not preflight and not supply_nets and type(count) is int and count == result.get('opens') == 1
+               and not result['blocking'] and not result['exclusions'])
+    locations = open_connection_locations(captured, rows, explain_pair=explain) if rows else []
     examples = {}
     for item in locations:
         net = (item.get('pad_pair') or item['track_gap'])['net']
@@ -914,6 +927,8 @@ def connection_summary(captured, drc, result, count, *, preflight=False, supply_
         if item['label'] not in shown:
             shown.append(item['label'])
     lines.extend(shown)
+    if matched and len(locations) == 1 and locations[0].get('crossing'):
+        lines.append(locations[0]['crossing'] + ' Check room for a detour around that copper.')
     if len(rows) > len(shown):
         lines.append('Open the Design Rules Checker to see every missing connection.')
     if len(locations) < len(rows):
@@ -1062,6 +1077,11 @@ def inspect_connections(job, inputs, board_name, captured, cli, current, evidenc
     try:
         native = pcb.observe_pcb_reports(job, support, board_name, captured, captured, cli=cli,
                                          current=lambda: bool(current()), source_only=True, wall_seconds=30)
+    except (resources.ReviewHeld, pcb.PCBCheckDeadline):
+        # Preserve the editor's pause and draft recovery. A stopped check
+        # gives no evidence that the designer needs to change a rule.
+        current()
+        raise
     except native_action.SelectionRefusal:
         raise
     except (ValueError, OSError) as error:
@@ -1586,7 +1606,8 @@ def review(job, support, board_name, captured, raw, request, cli, current, *, sa
             raise ValueError('The request expired or the design changed. Choose Outputs to review the current board.')
         remaining = deadline - runner.elapsed_time()
         if remaining <= 0:
-            raise ValueError('File review reached its time limit. No folder was delivered.')
+            raise resources.ReviewHeld('File review ran out of time. No files were delivered. '
+                                       'Keep this board open and choose Outputs again when the Mac is less busy.')
         return remaining
 
     check()
@@ -1769,6 +1790,9 @@ def review(job, support, board_name, captured, raw, request, cli, current, *, sa
                  'Review.txt': (summary + '\n\n' + '\n\n'.join(details) + '\n').encode()}
         if max(map(len, files.values())) > MEMBER_LIMIT or sum(map(len, files.values())) > PACKAGE_LIMIT:
             raise ValueError('The output files and findings exceed the reviewed-folder size limit.')
+    except (resources.ReviewHeld, pcb.PCBCheckDeadline):
+        check()
+        raise
     except (OSError, ValueError) as error:
         check()
         files = {}

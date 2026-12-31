@@ -508,6 +508,35 @@ class OpenConnectionLocations(unittest.TestCase):
         self.assertIn('2 could not be matched',summary)
         self.assertIn('Other errors 1 · Warnings 4 · Exclusions 1 · Disabled checks 2',summary)
 
+    def test_last_gap_shows_only_verified_existing_front_crossings_without_changing_output_locations(self):
+        segment = (f'(segment (start 30 32) (end 30 39) (width .2) (layer "F.Cu") '
+                   f'(net "/RETURN") (uuid "{UUID(int=49)}"))').encode()
+        board = self.board[:-1] + segment + b')'
+        def answer(data=board, row=None, count=1, **options):
+            raw = json.dumps(dict(unconnected_items=[row or self.row])).encode()
+            return fabrication.connection_summary(data, raw, dict(opens=1, blocking=0, warnings=2,
+                    exclusions=0, ignored_checks=[{}]), count, **options)
+        summary, matched = answer()
+        self.assertTrue(matched)
+        self.assertIn('Straight line crosses existing /RETURN on F.Cu.', summary)
+        self.assertIn('detour', summary)
+        self.assertIn('Warnings 2', summary)
+        self.assertNotIn('proposed', summary)
+        self.assertEqual(fabrication.open_connection_locations(board, [self.row]), [self.location])
+        for change in (self.board, board.replace(segment, segment + segment),
+                       board.replace(b'/RETURN', b'VDD'), board.replace(b'30 39', b'30 33'),
+                       board.replace(b'30 32', b'36 38'), board.replace(segment, segment.replace(b'F.Cu', b'B.Cu'))):
+            with self.subTest(board=change[-125:]):
+                text, same_pair = answer(change)
+                self.assertTrue(same_pair)
+                self.assertNotIn('crosses', text)
+        for options in (dict(preflight=True), dict(supply_nets={'VDD'}), dict(count=2),
+                        dict(row=self.trow), dict(row=dict(self.row, excluded=True)),
+                        dict(row=dict(self.row, severity='warning')),
+                        dict(row=dict(self.row, items=[self.rpad, dict(self.jpad, pos=dict(x=37,y=38))]))):
+            with self.subTest(options=options):
+                self.assertNotIn('crosses', answer(**options)[0])
+
     def test_whole_track_and_pad_frame_without_selecting_a_pad_at_the_reported_track_start(self):
         self.assertEqual(fabrication.open_connection_locations(self.board, [self.trow, self.row]),
                          [self.track_location, self.location])
@@ -943,6 +972,51 @@ class ElectricalRuleRefusals(unittest.TestCase):
                     path.write_bytes(original + b' ')
                     self.assertEqual(details(), '')
                     path.write_bytes(original)
+
+    def test_interrupted_board_check_does_not_publish_output_findings(self):
+        from experiments.native_editor_v1 import resources
+        board_name, board = 'Example.kicad_pcb', b'(kicad_pcb)'
+        support = {self.name:self.sheet, 'Example.kicad_pro':b'{"board":{"design_settings":{}}}'}
+        pins = {name:sha256(data).hexdigest() for name,data in {**support,board_name:board}.items()}
+        context = dict(operation=fabrication.native_action.PCB_FABRICATION_REVIEW, document=board_name,
+                       instance='editor', sheet=None, revision_sha256=pins[board_name], selection=[], saved_sha256=pins)
+        request = dict(request=fabrication.native_action.FABRICATION_REVIEW_COMMAND, context=context)
+        for failure in (resources.ReviewHeld, fabrication.pcb.PCBCheckDeadline):
+            with self.subTest(failure=failure), tempfile.TemporaryDirectory() as scratch, \
+                 patch.object(fabrication.pcb, 'observe_pcb_reports', side_effect=failure('No verdict.')), \
+                 patch.object(fabrication, '_export', side_effect=AssertionError('unexpected export')), \
+                 patch.object(fabrication, '_publish_review', side_effect=AssertionError('unexpected publication')):
+                job = Path(scratch).resolve()
+                with self.assertRaisesRegex(failure, 'No verdict'):
+                    fabrication.review(job, support, board_name, board, json.dumps(request).encode(), request,
+                                       job/'runtime/Contents/MacOS/kicad-cli', lambda:True)
+
+        for cause in ('expired', 'held', 'changed', 'cancelled'):
+            now, fresh = 0, True
+            def expire(job, *args, current, **kwargs):
+                nonlocal now, fresh
+                now = 48
+                if cause == 'held':
+                    raise resources.ReviewHeld('Paused mid-check')
+                if cause == 'cancelled':
+                    (job/'cancel').touch()
+                fresh = cause != 'changed'
+                current()
+                self.fail('An expired output check continued')
+            with self.subTest(cause=cause), tempfile.TemporaryDirectory() as scratch, \
+                 patch.object(fabrication.runner, 'elapsed_time', side_effect=lambda:now), \
+                 patch.object(fabrication.pcb, 'observe_pcb_reports', side_effect=expire):
+                job = Path(scratch).resolve()
+                with self.assertRaises(ValueError) as stopped:
+                    fabrication.review(job, support, board_name, board, json.dumps(request).encode(), request,
+                                       job/'runtime/Contents/MacOS/kicad-cli', lambda:fresh)
+                if cause in ('expired', 'held'):
+                    self.assertIs(type(stopped.exception), resources.ReviewHeld)
+                    self.assertIn('File review ran out of time', str(stopped.exception))
+                else:
+                    self.assertNotIsInstance(stopped.exception, resources.ReviewHeld)
+                    self.assertIn('design changed', str(stopped.exception))
+                self.assertFalse((job/'checked-result.json').exists())
 
     def test_refused_output_preserves_pin_details_and_cannot_plot(self):
         board, board_name = b'(kicad_pcb)', 'Example.kicad_pcb'

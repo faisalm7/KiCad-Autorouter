@@ -1,8 +1,10 @@
 # Current product plan
 
-**Current work** · Keep interrupted checks distinct from board faults in the conversation too. Qualify the accumulated changes together when the installation has sufficient space.
+**Current work** · Check that a stopped PCB inspection, supply comparison or output review pauses without publishing findings or advising rule changes. Confirm that cancellation and a changed board still invalidate the request. Qualify the six changed workers in one update on the existing installation.
 
-**Following** · Resume the pending visible walkthrough on the matching installation. Keep the remaining pad pair and the next safe routing choice together in the editor.
+**Installed check** · Inspect the saved sensor board, follow its supply and return paths, and check the connector labels and parts list at laptop size. Open a working copy of the partial route and ask which pads still need routing. Require the current pad pair, an accurate distinction between proposed and existing copper and the original findings. No inference or design changes.
+
+**Next physical task** · Check one explicit through-via option from a retained two-pad front trace to an isolated plated terminal. Preserve all earlier copper and refuse any change of scope. A viable path still needs the source and candidate checks, exact connection proofs, preview, approval, native Undo/Redo and saved readback. Keep the current drill choices unchanged until qualified.
 
 **Source checked** · [Delayed preview](evidence/native-delayed-placement-001.json) · The real validator confirmed all eight placements and 16 pad assignments. Earlier failed checks remain recorded.
 
