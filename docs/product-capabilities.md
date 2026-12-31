@@ -1,5 +1,7 @@
 # Copperpath from design brief to delivery
 
+**Check a connector** · Try “Check J1 against 1=VDD, 2=/SIG, 3=GND” with your own pad numbers and exact net names. Select a difference to see its location. Edit request corrects a typo without touching the board. A match verifies PCB labels only. [Installed walkthrough](../evidence/native-live-connector-002.json).
+
 **Before routing** · Ask “What should I fix before routing?” Copperpath checks both the open PCB and the saved schematic when the board and stock libraries qualify. On supported power errors, compare the named connector contacts with the actual wiring plan before declaring a supply. “Which pads are open?” checks PCB endpoints only. [Installed contrast](../evidence/native-before-routing-001.json).
 
 **Before ordering** · In the PCB pane ask “Is my board ready to order?” Copperpath checks the current layout locally. On a connected, supported board it checks the saved sheet and shows missing sourcing details and omitted surface-mount positions. **Review outputs** runs the file checks. You decide whether to save. [Installed review](../evidence/native-order-readiness-001.json).

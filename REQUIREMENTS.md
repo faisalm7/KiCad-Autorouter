@@ -1,5 +1,7 @@
 # Requirements and release gates
 
+[Pad labels on the open board](evidence/native-live-connector-002.json) · The installed macOS editor checked explicit references, exact labels, currentness and native selection on two existing tasks. No changes authorized by a match. Electrical and mechanical suitability remain separate checks.
+
 [Early electrical findings](evidence/native-before-routing-001.json) · Verify stock PCB refill, sheet ERC, physical contact identities and library evidence before a connector question. Withhold the shortcut on electrical blocks. This checks the live PCB and saved sheet. Hardware and a separate unsaved drawing remain unknown.
 
 [Readiness vs approval](evidence/native-order-readiness-001.json) · Automated installed pane checks verified the live capture and file identities, fresh refill, explicit Outputs navigation, separate Save decision and preserved originals. A DRC count or an ordering field is insufficient for production approval.

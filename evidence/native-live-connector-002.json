@@ -1,0 +1,184 @@
+{
+  "calls": 0,
+  "contacts": {
+    "absent": {
+      "changed_labels": [],
+      "refusal": "No pad 9 on J1. Check the footprint numbers and edit your list.",
+      "request": "b7fee7e32897e5ddf4316bb3a4077629dbb0c7398e04c8ec4d3a64a968aeeed3",
+      "snapshot": "0c0437f39711bb5a72b8aeb04a537b39b458e719f68d11bd8d40d68a2499bbb2",
+      "text": "Check J1 against 9=GND",
+      "wait_s": 1.218
+    },
+    "correct": {
+      "actual": {
+        "1": "VDD",
+        "2": "/SIG",
+        "3": "GND"
+      },
+      "changed_labels": [],
+      "request": "ff25ea6b921c808ddb23bd0696bd49b0d0d8f018ef59b354da0764505fe62999",
+      "result": "bb2bf8e1e56336d19ffb0ad1ea35da8f737904ceef76f61171637954b772e423",
+      "snapshot": "0c0437f39711bb5a72b8aeb04a537b39b458e719f68d11bd8d40d68a2499bbb2",
+      "summary": "All 3 requested pad labels match on J1.\nPCB only. Check routing, schematic, mating face and voltages separately.",
+      "text": "Check J1 against 1=VDD, 2=/SIG, 3=GND",
+      "wait_s": 1.249
+    },
+    "swap": {
+      "actual": {
+        "1": "VDD",
+        "2": "/SIG",
+        "3": "GND"
+      },
+      "changed_labels": [
+        "1",
+        "3"
+      ],
+      "request": "de49b69548b24594aeafe22e3d375e6b2ae58b8e389e91eaaec32506860301bd",
+      "result": "5285e79a5b320cf3ea4d5ab0c368778f02340cf51a7b9b3e515110adce5df6cc",
+      "snapshot": "0c0437f39711bb5a72b8aeb04a537b39b458e719f68d11bd8d40d68a2499bbb2",
+      "summary": "2 of 3 differ. J1.1 \u00b7 requested GND \u00b7 PCB VDD \u00b7 also on U1.3\nSee Details for the complete list.\nPCB only. Check routing, schematic, mating face and voltages separately.",
+      "text": "Verify the pinout of J1 against pin 1=GND, 2=/SIG, 3=VDD?",
+      "wait_s": 1.336
+    }
+  },
+  "cost_usd": 0,
+  "edition": "f5eb7feff5bcbf476b42fb58f4690c3faf2da25ffc6106abad126f88b580eb4f",
+  "inherited": {
+    "board": {
+      "blocking": 0,
+      "exclusions": 0,
+      "opens": 5,
+      "warnings": 1
+    },
+    "disabled": 7,
+    "sheet": {
+      "error": 2,
+      "exclusion": 0,
+      "warning": 0
+    },
+    "sheet_disabled": 4
+  },
+  "installation": {
+    "compact_image_cap_bytes": 67108864,
+    "earlier_pair_forecast_held": 6167097344,
+    "eeschema-checked": {
+      "compiler_and_link_cpu_s": 69.849,
+      "compiler_and_link_wall_s": 71.624,
+      "original": 107293176,
+      "peak_rss": 1980514304,
+      "preserved": 55000819,
+      "sampled_group_rss": 1964982272
+    },
+    "forecast_bytes": {
+      "editor_review": 1073741824,
+      "linked_tests": 314572800,
+      "receipts": 67108864,
+      "remaining_editor_builds": 629145600,
+      "retained_install": 671088640
+    },
+    "free_after": 5740249088,
+    "free_before": 6127865856,
+    "pcbnew-pane": {
+      "compiler_and_link_cpu_s": 91.287,
+      "compiler_and_link_wall_s": 96.724,
+      "original": 164853556,
+      "peak_rss": 1941733376,
+      "preserved": 51688344,
+      "sampled_group_rss": 1927102464
+    },
+    "required_free_bytes": 5976883200,
+    "reserve_bytes": 3221225472,
+    "storage": {
+      "cloned_files": 51,
+      "cloned_logical_bytes": 2615503,
+      "written_bytes": 765255,
+      "written_files": 5
+    },
+    "unchanged_default_peak": 3221225472
+  },
+  "limits": [
+    "Labels are independent of schematic intent, electrical safety, mating and routed connectivity. No delivery or correction of the two power errors. No new board coverage, independent human assessment or hardware result.",
+    "When the second wrong pad was selected, the text kept the first mismatch and said Details instead of Show findings. Follow-up scheduled.",
+    "Measured with automation including observation and inter-step pauses. The separate Undo control held on two exact-window title expectations. The script was corrected for KiCad\u2019s retained modified flag and resumed without repeating the edit or Undo. The local unit fixture also initially lacked a test lock file.",
+    "The original paired estimate held twice. Separate compact preflight budgets three full output directories, signed rollback copies, one editor review and receipts. Fixed reserve unchanged. The measured volume delta includes other Mac activity. Selected archive 567\u2013569 was checked on this Mac, not a full recovery exercise."
+  ],
+  "modules": {
+    "eeschema": "57cd4303c5260a9d5f515f45ac86711b256ff9972bf2409524e062529a1d1ebf",
+    "pcbnew": "afebe7387e60940ce152ce31ee6d31c2defceba3084bffa2dc5edc1919dad1d8"
+  },
+  "outcomes": [
+    "On the previously studied ampnics DS18B20 board, the pre-route review exposed two undriven inputs. The user supplied a contrary J1 pin list. Select and Next pad focused the two actual mismatches. Edit request recovered the invalid pad 9 and all three corrected labels matched. No design edits.",
+    "On routed owned TwinTaps, changing one track in the editor from 0.30 to 0.25 mm retired the stale contact answer. The next local capture included that sole change. Native Undo retired the later answer and the next capture matched the original bytes exactly. The original projects were rechecked after exit."
+  ],
+  "prior_install_preserved": true,
+  "roles": {
+    "captured_controls": [
+      "launch and zoom in a 1140 \u00d7 720 window",
+      "4 message entries plus 4 sends",
+      "2 pad selections",
+      "2 Edit request actions",
+      "Show findings"
+    ],
+    "controls_after_setup": 13,
+    "first_worker_wait_s": 11.668,
+    "launch_to_findings_s": 59.225,
+    "launch_to_first_read_s": 24.128,
+    "manual_design_changes": 0,
+    "review_worker_wait_s": 15.471
+  },
+  "scope": "Installed Copperpath on macOS arm64 with KiCad 10.0.8. Automated native window checks, existing development examples. Local only.",
+  "session_outputs": [
+    "sensor/selected.png",
+    "sensor/second.png",
+    "sensor/detail.png",
+    "good/held.png"
+  ],
+  "source": "ff8e728579cfb8412cb55d2cd0f200709d8e3c99",
+  "unsaved_control": {
+    "dirty": {
+      "actual": {
+        "1": "/VIN",
+        "2": "/COMMON"
+      },
+      "changed_labels": [
+        "2"
+      ],
+      "request": "b17db809db9bbeb6c0f6d97165455767b86b2ac725592dacf7bb98a58235bd59",
+      "result": "51e3a2ae4a78e4b9821e213bc2e07ca4145cb36f5e02cc5e5c8151dae95c0908",
+      "snapshot": "b03850529ed9aeade41d49b3a909e0b64f1996ce8dfba5c1ce8722bc3f3dbafe",
+      "summary": "1 of 2 differ. J2.2 \u00b7 requested /RIGHT \u00b7 PCB /COMMON \u00b7 also on R37.2\nPCB only. Check routing, schematic, mating face and voltages separately.",
+      "text": "Check J2 against 1=/VIN, 2=/RIGHT",
+      "wait_s": 1.184
+    },
+    "mismatch": {
+      "actual": {
+        "1": "/VIN",
+        "2": "/COMMON"
+      },
+      "changed_labels": [
+        "2"
+      ],
+      "request": "e780673711d0c54d28d8277c99b70b0c8bbd9db0cbe80551705ef7d931ec84f0",
+      "result": "52ecb700e3d9ee4be21244a9955da652eaeb65af23c8e98807f353b8a7b80fe2",
+      "snapshot": "1f476f94b5b0088720015e4103a28215df3f56eda0b7d851187d670261a1fe0d",
+      "summary": "1 of 2 differ. J2.2 \u00b7 requested /RIGHT \u00b7 PCB /COMMON \u00b7 also on R37.2\nPCB only. Check routing, schematic, mating face and voltages separately.",
+      "text": "Check J2 against 1=/VIN, 2=/RIGHT",
+      "wait_s": 1.29
+    },
+    "restored": {
+      "actual": {
+        "1": "/VIN",
+        "2": "/COMMON"
+      },
+      "changed_labels": [
+        "2"
+      ],
+      "request": "e780673711d0c54d28d8277c99b70b0c8bbd9db0cbe80551705ef7d931ec84f0",
+      "result": "52ecb700e3d9ee4be21244a9955da652eaeb65af23c8e98807f353b8a7b80fe2",
+      "snapshot": "1f476f94b5b0088720015e4103a28215df3f56eda0b7d851187d670261a1fe0d",
+      "summary": "1 of 2 differ. J2.2 \u00b7 requested /RIGHT \u00b7 PCB /COMMON \u00b7 also on R37.2\nPCB only. Check routing, schematic, mating face and voltages separately.",
+      "text": "Check J2 against 1=/VIN, 2=/RIGHT",
+      "wait_s": 1.333
+    }
+  }
+}

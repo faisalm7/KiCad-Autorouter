@@ -1,8 +1,10 @@
 # Current product plan
 
-**Current work** · Compare a user’s intended connector pin list in the ordinary PCB editor. Require the current board, clear differences and safe selection without editing or switching to an old snapshot.
+**Current work** · Keep all small connector differences in view as the user highlights each affected pad. Follow one discrepancy to the saved schematic through the installed editor.
 
-**Following** · Check the shared native panes, paired installation and walkthrough when the 6 GiB peak and reserve check passes. Continue useful local design and handoff improvements independently.
+**Following** · Use the result to narrow the next electrical decision. Preserve the distinction between external requirements, assigned labels, actual copper and verified supply sources.
+
+**Installed** · [Check a connector](evidence/native-live-connector-002.json) · Compare a pin list directly against the open board. Navigate mismatches and correct the list in the same conversation.
 
 **Installed** · [Before routing](evidence/native-before-routing-001.json) · A broad readiness question now also checks the saved sheet on eligible open boards. A verified supply conflict takes priority over the routing shortcut.
 
