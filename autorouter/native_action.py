@@ -272,6 +272,20 @@ def fabrication_readiness_question(text):
         _board_words(text)))
 
 
+def schematic_alignment_question(text):
+    """A read of two specific revisions. Never interpret 'sync' as write permission."""
+    prefix = r"(?:(?:my|our|this|the) )?"
+    board = prefix + r"(?:open |current )?(?:board|pcb)"
+    sheet = prefix + r"(?:saved )?(?:schematic|sheet)"
+    pair = rf"(?:{board} and {sheet}|{sheet} and {board})"
+    return bool(re.fullmatch(
+        rf"(?:does {board} (?:still )?match {sheet}|do {pair} (?:still )?match"
+        rf"|is {board} (?:still )?in sync with {sheet}|are {pair} (?:still )?in sync"
+        rf"|(?:check|compare) {board} (?:against|with|to) {sheet}"
+        rf"|(?:what(?:'s|’s| is) (?:different|out of sync)|what differs) between {pair}"
+        rf"|what(?:'s|’s| is) out of sync with {sheet})", _board_words(text)))
+
+
 def written_limits_question(text):
     """A whole local question about recorded targets, never permission to edit."""
     return bool(re.fullmatch(

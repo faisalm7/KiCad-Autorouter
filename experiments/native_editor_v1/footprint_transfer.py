@@ -37,6 +37,7 @@ def single(node, name, default=''):
 def sheet_parts(raw, document):
     from experiments.native_editor_v1 import schematic_indicator as indicator
     tree = indicator.fields._tree(raw, 'saved schematic', 'kicad_sch')
+    _require_flat_source(tree)
     symbols = sx.children(tree, 'symbol')
     legacy = sx.one(tree, 'version') == ['version', '20250114'] and any(
         project[1:2] == ['""'] for part in symbols for block in sx.children(part, 'instances')
@@ -192,6 +193,7 @@ def _output_packages(raw, sheet):
     """Flat multi-unit reader for Outputs and pad inspection. No transfer or placement."""
     from . import schematic_indicator as indicator
     tree = fields._tree(raw, 'saved schematic', 'kicad_sch')
+    _require_flat_source(tree)
     if not any(single(item, 'unit') in ('2', '3') for item in sx.children(tree, 'symbol')):
         return None
     closure = indicator.hierarchy._closure({sheet.name: raw}, sheet.name, read_only_current_flat=True)
@@ -266,6 +268,11 @@ def _check_output_packages(board, parts):
     from . import schematic_check_worker as sch
     linked = sch._inspection_links(board, parts)
     differences, footprints = census(board, linked)
+    _require_output_census(parts, differences, footprints)
+    return linked
+
+
+def _require_output_census(parts, differences, footprints):
     if any(differences[k] for k in CATEGORIES):
         raise ValueError('The PCB and schematic package links, values, fields or pins differ. '
                          'Review Update PCB from Schematic in KiCad before creating files.')
@@ -276,7 +283,121 @@ def _check_output_packages(board, parts):
             pin = sx.unquote(pad[1])
             if single(pad, 'pinfunction') != parts[ref]['pads'][pin]['function']:
                 raise PinLabelConflict(ref, pin)
-    return linked
+
+
+def _require_flat_source(tree):
+    """Do not let the single-root reader open child files or apply variant overrides."""
+    from . import pcb_route_worker
+    if any(row and row[0] in ('sheet', 'variant', 'variants', 'rule_area')
+           for row in pcb_route_worker._walk(tree)):
+        raise native_action.SelectionRefusal(
+            'This comparison needs one sheet without variants or assembly rule areas. Review the whole project in KiCad.')
+
+
+def _open_board_comparison(board, parts, sheet):
+    """Explain the first actionable difference. No layout or update authority."""
+    from . import fabrication_readback, pcb_route_worker, schematic_check_worker as sch, signal_links
+    if (not parts or single(board, 'version') != '20260206' or sx.children(board, 'variants')
+            or sx.children(board, 'variant') or any(not p['pads'] for p in parts.values())):
+        raise ValueError('A complete flat package inventory is required.')
+    identity = signal_links._contact_identity(board, 'uuid', 'tstamp')
+    codes = pcb_route_worker._net_codes(board)
+    for fp in sx.children(board, 'footprint'):
+        identity(fp)
+        if sx.children(fp, 'variant') or sx.children(fp, 'variants'):
+            raise ValueError('Check assembly variants in KiCad.')
+        for pad in sx.children(fp, 'pad'):
+            identity(pad)
+            # The current census reads the literal label, never a numeric net code.
+            if (not pad[1].startswith('"') or not sx.unquote(pad[1])
+                    or pcb_route_worker._net_assignment(pad, codes)[0] != single(pad, 'net')):
+                raise ValueError('Ambiguous PCB pad or net label.')
+    linked = sch._inspection_links(board, parts)
+    delta, existing = census(board, linked)
+    refs = set(existing) | set(parts)
+    if (any(not re.fullmatch(r'[A-Za-z]{1,12}[0-9]{1,8}', ref) for ref in refs)
+            or len({ref.casefold() for ref in refs}) != len(refs)):
+        raise ValueError('Check the reference designators.')
+    missing = []
+    for key, title in (('additions', 'Only on the schematic'), ('removals', 'Only on the PCB')):
+        if group := delta[key]:
+            missing.append(title + ' · ' + ', '.join(group[:4]) + (' …' if len(group) > 4 else ''))
+    if missing:
+        return '\n'.join(missing + ['Review footprints and references before comparing pins.'])
+    # Never attribute a schematic value or a pin group by reference alone.
+    if len({p['path'] for p in linked.values()}) != len(linked):
+        raise ValueError('Repeated symbol link.')
+    for ref, part in sorted(linked.items()):
+        fp = existing[ref]
+        if single(fp, 'path') != part['path'] or not _root_sheet_link(fp, part['sheet']):
+            return f'{ref} has a different symbol link. Check its schematic association before comparing pins.'
+        if sx.unquote(fp[1]) != part['library']:
+            return f'{ref} has a different footprint. Verify its package and pin numbering before updating.'
+    if delta['net_changes']:
+        count = sch._count(len(delta['net_changes']), 'pad assignment')
+        impact = sch._assignment_impact(linked, existing, live_pcb=True)
+        if not impact:
+            impact = 'Check missing, extra or unassigned pads in KiCad before updating.'
+        example = delta['net_changes'][0]
+        # Project text must not become instructions in the conversation.
+        if re.fullmatch(r'[A-Za-z0-9]+ pin [A-Za-z0-9_+-]{1,16}: PCB [A-Za-z0-9_./+-]{1,48} → schematic [A-Za-z0-9_./+-]{1,48}', example):
+            impact = example.replace(' → schematic ', ' · saved sheet ') + '\n' + impact
+        return f'Different labels or missing pads · {count}\n{impact}'
+    for ref, fp in sorted(existing.items()):
+        props, part = fields._properties(fp), parts[ref]
+        if props.get('Value') != part['value']:
+            advice = value_conflict(ref, props.get('Value'), part['value'])
+            if ('1' in part['pads'] and part['pads']['1']['net']
+                    and re.fullmatch('[A-Z]{1,6}[1-9][0-9]{0,5}',ref)):
+                advice += f'\nAsk “Compare pad {ref}.1” to inspect the two values.'
+            return advice
+        for key, expected in part['fields'].items():
+            if props.get(key) != expected:
+                field = key if key in ('Datasheet', 'Description', 'Tolerance', 'MPN', 'Manufacturer') else 'component field'
+                return f'{ref} · {field} differs. Review the symbol and footprint properties before updating.'
+        for pad in sx.children(fp, 'pad'):
+            number = sx.unquote(pad[1])
+            expected = part['pads'][number]
+            if single(pad, 'pinfunction') != expected['function'] or single(pad, 'pintype') != expected['type']:
+                label = f'{ref}.{number}' if re.fullmatch('[A-Za-z0-9_+-]{1,16}',number) else ref
+                return f'{label} · pin name or electrical type differs. Select the pad and use Compare pin.'
+    _require_output_census(parts, delta, existing)
+    try:
+        fabrication_readback._part_data(board, sheet)
+    except fabrication_readback._AssemblyConflict as error:
+        return str(error)
+    pins = sum(len(p['pads']) for p in parts.values())
+    return (f'{sch._count(len(existing), "footprint")} checked. Links, packages and values agree.\n'
+            f'Matching pad assignments · {pins}.')
+
+
+def inspect_alignment(job, inputs, board_name, board, cli, current, evidence_pins):
+    """Read one current PCB against one saved stock schematic and its fresh ERC."""
+    from autorouter import schematic_hierarchy
+    from . import schematic_check_worker as sch
+    name = Path(board_name).with_suffix('.kicad_sch').name
+    raw = inputs.get(name)
+    if not raw:
+        raise native_action.SelectionRefusal('Save the matching schematic beside this PCB and reopen the project.')
+    # Resolve the complete instance and UUID inventory in memory first.
+    closure = schematic_hierarchy._closure({name: raw}, name, read_only_current_flat=True,
+                                           generated_diagnosis=True)
+    sheet = closure[0][name]
+    _require_flat_source(sheet)
+    erc = {}
+    flagged = has_power_flags(raw)
+    # A board question uses the same private pinned reports as order review.
+    # Only explicit pad inspections carry top-level handoff fields.
+    parts = read_parts(job/'schematic', inputs, board_name, cli, current, source_erc=erc,
+                       evidence_pins=evidence_pins, inspect_pad=not flagged, for_layout=flagged)
+    _, report = sch.describe_erc(erc)
+    if any(row['key'] == 'multiple_net_names' for row in erc['ignored_checks']) or any(
+            v['type'] == 'multiple_net_names' for page in erc['sheets'] for v in page['violations']):
+        reading = 'Check conflicting net names and the ERC setting in KiCad. Pin comparison unavailable.'
+    else:
+        reading = _open_board_comparison(board, parts, sheet)
+    return ('Open PCB and saved schematic\n' + reading + '\nSheet ERC · ' + report['summary']
+            + '\nCheck routing and board rules separately.')
 
 
 def read_parts(folder, project_files, board_name, cli, current, *, source_erc=None, fabrication_footprints=None,

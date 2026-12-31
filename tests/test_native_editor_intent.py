@@ -2619,6 +2619,98 @@ class ControlledAssistantJob(unittest.TestCase):
         self.config = dict(editor='pcbnew',saved_sha256=self.hashes)
         self.operation, self.reference, self.target = native.BOARD_WORK, '', ''
 
+    def test_open_board_alignment_is_local_and_uses_the_live_assignments(self):
+        from autorouter import sexpr as sx
+        from experiments.native_editor_v1 import footprint_transfer as transfer
+        self.setup_readiness_board()
+        work = dict(footprint_mode='available', open_pad_connections=2)
+        cli = self.root/'MacOS/kicad-cli'
+        message = 'What’s out of sync with my schematic?'
+        for bad in ('Do not compare my PCB with the schematic', 'Sync PCB with my schematic',
+                    'Compare PCB with schematic and fix it', 'Does the board match the schematic except R3?',
+                    'Compare PCB with the unsaved schematic', 'What changed since yesterday?'):
+            self.assertFalse(native_action.schematic_alignment_question(bad))
+        fault = ''
+        def sheet(folder, files, name, tool, current, *, source_erc, evidence_pins, inspect_pad, for_layout):
+            self.assertTrue(current() and inspect_pad and not for_layout)
+            self.assertEqual((tool, files[name]), (cli, self.board))
+            source_erc.update(sheets=[dict(path='/',uuid_path='/root',violations=[])],
+                              ignored_checks=[dict(key='multiple_net_names' if fault=='disabled' else 'simulation_model_issue',
+                                                   description='Fixture')])
+            parts = {}
+            # A controlled export of the original declarations. Mutations are
+            # only in the open PCB or the specific saved-input freshness test.
+            for fp in sx.children(sx.parse(self.board.decode()),'footprint'):
+                props = transfer.fields._properties(fp)
+                pads = {sx.unquote(p[1]):dict(net=transfer.single(p,'net'),type=transfer.single(p,'pintype'),
+                                               function=transfer.single(p,'pinfunction')) for p in sx.children(fp,'pad')}
+                parts[props['Reference']] = dict(library=sx.unquote(fp[1]), value=props['Value'], pads=pads,
+                        fields={'Datasheet':props['Datasheet']},path=transfer.single(fp,'path'),
+                        sheet=self.document.with_suffix('.kicad_sch').name)
+            folder.mkdir()
+            for report in (folder/'source-erc.json',folder/'source-netlist.net'):
+                report.write_bytes(json.dumps(source_erc).encode() if report.suffix=='.json' else b'fixture')
+                evidence_pins[report] = 4096,assistant_job.digest(report.read_bytes())
+            if fault=='cancel':
+                (folder.parent/'cancel').touch()
+            if fault in ('source-erc.json','source-netlist.net'):
+                (folder/fault).write_bytes(b'other')
+            if fault=='sheet':
+                self.document.with_suffix('.kicad_sch').write_bytes(b'changed')
+            return parts
+
+        def ask(text=message, snapshot=None, ai=True):
+            _, answer = self.step('prepare',text,stock_cli=cli,board_work=work,snapshot=snapshot,allow_interpretation=ai)
+            self.assertEqual(set(answer),{'schema','phase','request_sha256','snapshot_sha256','provider','metrics','board_step'})
+            self.assertEqual(answer['metrics'],dict(transport='local',cost_nano_usd=0,request_count=0))
+            step = answer['board_step']
+            self.assertEqual(step,dict(status='answered',summary=step['summary'],command=None,parameters={}))
+            self.assertIn('1 ERC check disabled',step['summary'])
+            return step['summary']
+        with patch.object(assistant_job.resources,'review_lane',return_value=contextlib.nullcontext()), \
+             patch.object(native,'prepare',side_effect=self.fail), patch.object(transfer,'read_parts',side_effect=sheet):
+            self.assertIn('Matching pad assignments · 8',ask(ai=False))
+            moved = self.board.replace(b'(net "ROUTE_A")',b'(net "ROUTE_B")',1)
+            result = ask('Can you compare this PCB against the saved sheet?',moved)
+            self.assertIn('pin groups differ',result)
+            self.assertIn('Open PCB · J1.2',result)
+            self.assertIn('Saved sheet · J2.1',result)
+            self.assertNotIn('Saved PCB',result)
+            self.assertIn('same physical pins',ask('Do the PCB and schematic match?',
+                                                    self.board.replace(b'ROUTE_A',b'RENAMED')))
+            first, second, *_ = sx.children(sx.parse(self.board.decode()), 'footprint')
+            link = sx.one(first, 'path')[1].encode()
+            other_link = sx.one(second, 'path')[1].encode()
+            for old,new,detail in ((b'"Value" "owned_placement_dual"',b'"Value" "Revised"','J1 has different values'),
+                                   (b'"Datasheet" ""', b'"Datasheet" "unsafe.explanation"','J1 · Datasheet differs'),
+                                   (link,other_link,'different symbol link'),
+                                   (b'(pinfunction "1")',b'(pinfunction "pin1")','pin name or electrical type differs')):
+                with self.subTest(old=old):
+                    changed = self.board.replace(old,new,1)
+                    self.assertNotEqual(changed,self.board)
+                    result = ask('Is the current board in sync with the schematic?',changed)
+                    self.assertIn(detail,result)
+                    self.assertNotIn('unsafe.explanation',result)
+                    self.assertNotIn('Matching pad',result)
+            unknown = sx.parse(self.board.decode())
+            unknown.remove(sx.children(unknown, 'footprint')[0])
+            self.assertIn('Only on the schematic · J1',ask(snapshot=sx.dump(unknown).encode()))
+            duplicate = self.board.replace(sx.one(first, 'uuid')[1].encode(),sx.one(second, 'uuid')[1].encode(),1)
+            self.assertNotEqual(duplicate,self.board)
+            with self.assertRaises(native_action.SelectionRefusal):
+                ask(snapshot=duplicate)
+            for definition in ('(unit (name "A") (pins "99"))',
+                               '(unit (name "A") (pins "1")) (unit (name "B") (pins "2"))'):
+                wrong = sx.parse(self.board.decode())
+                sx.children(wrong,'footprint')[0].append(sx.parse(f'(units {definition})'))
+                with self.subTest(units=definition), self.assertRaises(native_action.SelectionRefusal):
+                    ask(snapshot=sx.dump(wrong).encode())
+            fault = 'disabled'
+            self.assertIn('Pin comparison unavailable',ask())
+            for fault in ('source-erc.json','source-netlist.net','cancel','sheet'):
+                with self.subTest(fault=fault), self.assertRaises(ValueError):
+                    ask()
+
     def test_read_only_package_advice_never_opens_an_edit_or_assumes_zero(self):
         from experiments.native_editor_v1 import footprint_transfer
         self.setup_readiness_board()

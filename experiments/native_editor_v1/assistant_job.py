@@ -1127,6 +1127,26 @@ def _run(job, config, document, lane, worker_python, *, stock_cli):
                         metrics=dict(request_count=0, cost_nano_usd=0, transport='local')))
         if 'allow_interpretation' in request:
             message = request['message']
+            if native_action.schematic_alignment_question(message):
+                if (phase != 'prepare' or request['previous'] is not None or config['editor'] != 'pcbnew'
+                        or project_outputs or net_reader or stock_cli is None):
+                    raise native_action.SelectionRefusal(
+                        'Start a fresh comparison in PCB Editor with a saved single-sheet project.')
+                from . import footprint_transfer
+                with resources.review_lane(job, lane, lambda: resources.measure(job)):
+                    try:
+                        summary = footprint_transfer.inspect_alignment(
+                            job, saved_inputs(), document.name, tree, stock_cli, current, evidence_pins)
+                    except native_action.SelectionRefusal:
+                        raise
+                    except (ValueError, KeyError, TypeError, IndexError, AttributeError) as error:
+                        current()
+                        raise native_action.SelectionRefusal(
+                            'Comparison unavailable. Check the saved sheet, stock libraries, unique references '
+                            'and pad numbering in KiCad. Use Compare pin to inspect one selected pad.') from error
+                step = dict(status='answered', summary=summary, parameters={}, command=None)
+                return publish(dict(result, provider='local', board_step=step,
+                                    metrics=dict(request_count=0, cost_nano_usd=0, transport='local')))
             if trace_objective and not request['allow_interpretation']:
                 if phase != 'prepare':
                     raise native_action.SelectionRefusal('A local inspection cannot use a model allowance.')

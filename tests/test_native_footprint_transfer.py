@@ -628,6 +628,35 @@ class Transfer(unittest.TestCase):
             with self.assertRaises(ValueError):
                 flags(flag.replace(old, new))
 
+    def test_flat_package_reader_holds_unstaged_sheets_and_variants_before_native_work(self):
+        from unittest.mock import patch
+        path = Path(__file__).resolve().parents[1]/'examples/owned-placement-routing/source/owned-placement-ordinary.kicad_sch'
+        raw = path.read_bytes()
+        with patch.object(schematic,'signed_tools',side_effect=self.fail) as native:
+            for item in ('(sheet (property "Sheetfile" "../other.kicad_sch"))',
+                         '(variants)', '(variant "other")', '(rule_area)', '(symbol (variant "alias"))'):
+                tree = sexpr.parse(raw.decode())
+                tree.append(sexpr.parse(item))
+                inputs = {path.name: sexpr.dump(tree).encode()}
+                name = path.with_suffix('.kicad_pcb').name
+                with self.subTest(item=item), self.assertRaises(ValueError):
+                    transfer.read_parts(path.parent,inputs,name,None,lambda: True,source_erc={},inspect_pad=True,
+                                        evidence_pins={})
+                with self.subTest(item=item), self.assertRaises(ValueError):
+                    transfer.inspect_alignment(path.parent,inputs,name,[],None,lambda: True,{})
+            native.assert_not_called()
+
+    def test_single_unit_pin_membership_is_checked_even_when_the_part_is_not_split(self):
+        part = dict(PART,sheet='demo.kicad_sch')
+        def verify(units):
+            board = BOARD.replace('(uuid "11")', '(uuid "11") (path "/aa") ' + units)
+            transfer._check_output_packages(sexpr.parse(board),{'R1':part})
+        verify('')
+        verify('(units (unit (name "A")(pins "2" "1")))')
+        for pins in ('"1" "2" "2"', '"2"', '"1" "99"'):
+            with self.subTest(pins=pins), self.assertRaises(ValueError):
+                verify(f'(units (unit (name "A")(pins {pins})))')
+
     def test_read_only_sheet_reports_saved_assignments_without_claiming_copper_is_connected(self):
         board = BOARD.replace('(uuid "11")', '(uuid "11") (path "/aa")').replace(
             '(kicad_pcb ', '(kicad_pcb (version 20260206) ')

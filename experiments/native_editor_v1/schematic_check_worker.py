@@ -428,9 +428,13 @@ def _inspection_links(board, parts):
         ref = props.get('Reference')
         part = parts.get(ref, {})
         expected = part.get('read_units')
-        if not expected:
-            continue
         units = sexpr.one(fp, 'units')
+        if not expected:
+            # A footprint can retain obsolete section data after its symbol
+            # changes. A present single-unit table must cover exactly its pins.
+            if units is not None and part and _board_unit_pins(units) != {'A': set(part['pads'])}:
+                raise ValueError('Different PCB unit pin assignments.')
+            continue
         if units is None or props.get('Value') != part['value']:
             raise ValueError('Check the package value and unit assignments in KiCad.')
         actual = _board_unit_pins(units)
@@ -442,7 +446,7 @@ def _inspection_links(board, parts):
     return view
 
 
-def _assignment_impact(parts, existing, saved=None):
+def _assignment_impact(parts, existing, saved=None, *, live_pcb=False):
     """Compare partitions by linked physical terminal, independently of net spelling.
 
     Called only after the reference, footprint and association census. Require
@@ -489,13 +493,14 @@ def _assignment_impact(parts, existing, saved=None):
         suffix = f' and {len(rest)-4} more' if len(rest) > 4 else ''
         return ', '.join(rest[:4]) + suffix
 
+    board_side, sheet_side = ('Open PCB', 'Saved sheet') if live_pcb else ('Saved PCB', 'Open sheet')
     lines = ['The names and pin groups differ. Verify the intended wiring before updating the PCB.']
     for terminal in changed:
         before, after = pcb[old[terminal]], sheet[new[terminal]]
         if before != after:
             lines.append(f'{terminal} shares an assigned net with'
-                         f'\n  Saved PCB · {peers(before, terminal)}'
-                         f'\n  Open sheet · {peers(after, terminal)}')
+                         f'\n  {board_side} · {peers(before, terminal)}'
+                         f'\n  {sheet_side} · {peers(after, terminal)}')
             if len(lines) == 4:
                 break
     return '\n'.join(lines)
