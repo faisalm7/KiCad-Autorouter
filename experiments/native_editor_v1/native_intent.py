@@ -52,7 +52,7 @@ TOOLS = {INDICATOR: 'check_indicator', GAP: 'check_selected_gap', PCB_MOVE: 'che
          FABRICATION_REVIEW: 'review_fabrication_files'}
 RESISTORS = ((2700, 'CRCW06032K70FKEA'), (3300, 'CRCW06033K30FKEA'))
 SCHEMA = 'copperpath.native-intent/1'
-EDITOR_CONTRACT_VERSION = 13
+EDITOR_CONTRACT_VERSION = 14
 REVISE_CURRENT = 'revise_indicator_current'
 READ_INDICATOR = 'inspect_checked_indicator'
 TRACE_RESISTOR_PEER = 'trace_resistor_peer'
@@ -426,10 +426,17 @@ def contract(offered, *, version=1, checked_current=False, reviewed_resistor=Fal
         instructions += (' Inspect current board work when the next tool depends on remaining connections or '
                          'footprint transfer readiness. Never treat a pad-group count as final DRC, or '
                          'invent mechanical decisions. Preserve every clause of a compound request.')
-        tools.append(_tool(TOOLS[BOARD_WORK], 'Read current native pad connectivity and footprint-transfer readiness. '
-                           'For a general request to help finish the board, choose suggest_next. The local planner '
-                           'uses this reading to offer the applicable ordinary control. Other constraints need clarification.',
-                           dict(purpose=dict(type='string', enum=['inspect', 'suggest_next']))))
+        purposes = ['inspect', 'suggest_next']
+        description = ('Read current native pad connectivity and footprint-transfer readiness. '
+                       'For a general request to help finish the board, choose suggest_next. The local planner '
+                       'uses this reading to offer the applicable ordinary control. Other constraints need clarification.')
+        if version >= 14:
+            purposes.append('check_readiness')
+            description = ('Use inspect for pad counts and suggest_next for a quick orientation. '
+                           'Use check_readiness for completion goals and blockers before routing or fabrication. '
+                           'Local tools check the open PCB and saved schematic where supported. '
+                           'No routing, exporting, ordering or approval. Clarify conditions or extra constraints.')
+        tools.append(_tool(TOOLS[BOARD_WORK], description, dict(purpose=dict(type='string', enum=purposes))))
     if PLACEMENT in offered:
         description = ('Open the ordinary mechanical review. A bare board can receive reviewed '
                        'schematic footprints. On a populated PCB only check or repair associations. '
@@ -2083,13 +2090,19 @@ def next_board_task(text, facts):
         return {'operation': FABRICATION_REVIEW}
     # A broad goal can receive an advisory next step. A condition, instruction or
     # quantitative requirement remains visible for clarification instead.
-    broad = re.fullmatch(r'(?:(?:please|can you|could you|how (?:do|should|can) (?:i|we))\s+)*'
-                         r'(?:(?:help(?: me| us)?|work with me to|show me (?:how|what) to)\s+)?'
-                         r'(?:finish|complete|start|prepare|continue|make progress (?:on|with))\s+'
-                         r'(?:my|this|the|our)\s+(?:pcb|board|layout|board design)', words)
-    if not broad:
+    if not board_goal(text):
         return None
     return _board_priority(facts['board_work'])
+
+
+def board_goal(text):
+    """Keep finishing an existing design distinct from a quick status request."""
+    words = ' '.join(text.casefold().split()).rstrip('.?!')
+    match = re.fullmatch(r'(?:(?:please|can you|could you|would you|how (?:do|should|can) (?:i|we))\s+)*'
+                         r'(?:(?:help(?: me| us)?|work with me to|show me (?:how|what) to)\s+)?'
+                         r'(finish|complete|start|prepare|continue|make progress (?:on|with))\s+'
+                         r'(?:(?:my|this|the|our)\s+)?(?:pcb|board|layout|board design)', words)
+    return match[1] if match else None
 
 
 def _board_priority(work):
@@ -2633,17 +2646,39 @@ def receive(context, text, name, args, previous=None, *, inspect_net=None, local
             missing_here = 'current_limit'
     if op in (AUTO_ROUTE, PLACEMENT, BOARD_WORK, FABRICATION_REVIEW):
         if (op == AUTO_ROUTE and (set(args) != {'scope'} or type(args['scope']) is not str or args['scope'] not in native_action.AUTO_ROUTE_COMMANDS)
-                or op == BOARD_WORK and (set(args) != {'purpose'} or args['purpose'] not in ('inspect','suggest_next'))
+                or op == BOARD_WORK and (set(args) != {'purpose'}
+                                         or args['purpose'] not in ('inspect','suggest_next','check_readiness'))
                 or op in (PLACEMENT, FABRICATION_REVIEW) and args):
             raise IntentError('The proposed board tool or scope does not match its contract.')
         task = native_action.board_task(text)
         next_task = next_board_task(text, facts) if task is None else None
         if task is None and next_task is not None:
             task = next_task
+        # A broad request to finish a design doesn't choose routing scope.
+        # Even a provider suggesting a route must stop at the checked plan.
+        if (next_task and next_task['operation'] in (AUTO_ROUTE, BOARD_WORK)
+                and board_goal(text) in ('finish', 'complete')
+                and (op == AUTO_ROUTE or op == BOARD_WORK and args['purpose'] == 'suggest_next')):
+            op, args = BOARD_WORK, {'purpose':'check_readiness'}
         if op == BOARD_WORK:
             # Inspection grants no editing authority, including when the user asked for several steps.
             task = {'operation': BOARD_WORK}
-        if op == FABRICATION_REVIEW and (prior or prior_pending):
+        if op == BOARD_WORK and args['purpose'] == 'check_readiness':
+            # A request for local observations only. The actual job runs the
+            # checks outside the paid transport, after releasing its key.
+            if previous is not None:
+                op, req, status = prior_op, dict(prior), 'clarification'
+                pending = prior_pending or 'conflicting_requirements'
+                summary = 'Start a fresh board check to keep the earlier requirements separate.'
+            else:
+                status, params = 'selected', {'check_readiness': True}
+                summary = 'Check the current board and saved schematic locally. No changes requested.'
+                if not (board_goal(text) or native_action.fabrication_readiness_question(text)):
+                    # An open-ended inspection can report verified facts. It
+                    # cannot certify that every clause has been understood.
+                    pending = 'verification'
+                    unknowns.append('This check covers KiCad findings only. Review any extra constraints before changes.')
+        elif op == FABRICATION_REVIEW and (prior or prior_pending):
             op, req, status, pending = prior_op, dict(prior), 'clarification', prior_pending or 'conflicting_requirements'
             summary = 'Review the earlier task’s requirements or start a fresh request for the saved board’s fabrication files.'
         elif op == FABRICATION_REVIEW and (not task or task.get('operation') != op):

@@ -519,8 +519,17 @@ def available_slot(folder, predecessor=None, *, model=hosted_profiles.SOL):
                 and row['diagnostics'].get('refusal_stage') in ('response_contract', 'semantic_validation')):
             raise native_action.SelectionRefusal('This model turn was used and its reply could not be accepted. Continue with the local controls.')
         if type(row.get('cost_nano_usd')) is not int or row.get('outcome') not in (
-                'intent_proposed','clarification_received','request_unsupported','inspection_answered'):
+                'intent_proposed','clarification_received','request_unsupported','inspection_answered','tool_selected'):
             raise native_action.SelectionRefusal('The previous model attempt needs accounting review. Use the ordinary local controls.')
+        if i == 1 and row['outcome'] == 'tool_selected':
+            checked = (predecessor or {}).get('decision') or {}
+            call = row.get('tool_call_id_sha256')
+            if (type(call) is not str or not re.fullmatch('[0-9a-f]{64}', call)
+                    or call != (predecessor or {}).get('metrics', {}).get('tool_call_id_sha256')
+                    or checked.get('status') != 'answered' or checked.get('operation') != native_intent.BOARD_WORK
+                    or checked.get('parameters') != {} or checked.get('requires_editor_approval') is not False
+                    or checked.get('command') is not None):
+                raise native_action.SelectionRefusal('That tool request needs a completed board check. Use the local controls.')
         if (i == 1 and (predecessor is None or predecessor.get('provider') != 'hosted'
                 or row.get('model') != model or predecessor.get('metrics', {}).get('model') != model
                 or row.get('request_sha256') != predecessor.get('body_sha256')
@@ -1267,7 +1276,10 @@ def _run(job, config, document, lane, worker_python, *, stock_cli):
                     decision = preceding_answer.get('decision', {})
                     suggestion = decision.get('parameters', {}).get('suggested_task')
                     if (decision.get('operation') == native_intent.BOARD_WORK and decision.get('status') == 'answered'
-                            and suggestion is not None and suggestion == native_intent.next_board_task(earlier['message'], context)):
+                            and type(suggestion) is dict
+                            and not (suggestion.get('operation') == native_intent.AUTO_ROUTE
+                                     and native_intent.board_goal(earlier['message']) in ('finish','complete'))
+                            and suggestion == native_intent.next_board_task(earlier['message'], context)):
                         task = suggestion
                 if task is None:
                     task = {'question':'That suggestion no longer matches this board and selection. Inspect the current board for a fresh next step.'}
@@ -1283,6 +1295,7 @@ def _run(job, config, document, lane, worker_python, *, stock_cli):
                     message, context, continuing=request['previous'] is not None)) is not None:
                 step = advice
                 readiness = True
+                handoff = request['previous'] is None and native_intent.board_goal(message) in ('finish', 'complete')
             elif native_intent.PCB_MOVE in context['offered']:
                 try:
                     native_action.local_intent(message, selected['name'])
@@ -1314,8 +1327,9 @@ def _run(job, config, document, lane, worker_python, *, stock_cli):
                         step = dict(status='clarification', summary='The earlier conversation has limits that this command does not carry. '
                                     'Review those limits or start a fresh request for the new task.',
                                     parameters={}, command=None)
-                # Explicit inspections and requests take a shorter path than
-                # broad goals. Check the same capture before offering either.
+
+            def review_board_step(step, task, *, readiness, handoff):
+                """One planner for ordinary requests and interpreted read-only checks."""
                 link_check = (context['board_work']['footprint_mode'] == 'available'
                               and context['object_counts']['footprints'])
                 route = (step['command'] is not None and native_action.pcb_request_kind(step['command'])
@@ -1352,7 +1366,12 @@ def _run(job, config, document, lane, worker_python, *, stock_cli):
                     from . import fabrication
                     if stock_cli is None:
                         raise native_action.SelectionRefusal('Open the Design Rules Checker in KiCad to inspect missing connections.')
-                    with resources.review_lane(job, lane, lambda: resources.measure(job)):
+                    admission = job
+                    if phase == 'send':
+                        # The provider stage has its own immutable admission.
+                        admission = job/'board-check'
+                        admission.mkdir(mode=0o700)
+                    with resources.review_lane(admission, lane, lambda: resources.measure(job)):
                         inputs, warning = project_advice()
                         comparison = {}
                         note, eligible = fabrication.inspect_connections(
@@ -1364,9 +1383,7 @@ def _run(job, config, document, lane, worker_python, *, stock_cli):
                             # comparison supersedes the preliminary link hint. End this turn here.
                             if eligible or set(comparison) != {'compare_pad'}:
                                 raise native_action.SelectionRefusal('Check the board and schematic again in KiCad.')
-                            step = dict(status='answered', summary=note, parameters=comparison, command=None)
-                            return publish(dict(result, provider='local', board_step=step,
-                                                metrics=dict(request_count=0, cost_nano_usd=0, transport='local')))
+                            return dict(status='answered', summary=note, parameters=comparison, command=None)
                         if handoff and (warning or (package and not package[0])):
                             note += '\n' + (warning or package[1])
                             eligible = False
@@ -1432,6 +1449,10 @@ def _run(job, config, document, lane, worker_python, *, stock_cli):
                     lead = ('The editor can’t count open connections. Ask “Which pads are open?” for a refill check.'
                             if package[0] else package[1])
                     step['summary'] = lead + '\n' + step['summary']
+                return step
+
+            if step is not None:
+                step = review_board_step(step, task, readiness=readiness, handoff=handoff)
                 return publish(dict(result, provider='local', board_step=step,
                                     metrics=dict(request_count=0,cost_nano_usd=0,transport='local')))
         hold = None if phase == 'inspect' else native_intent.requested_reference_hold(
@@ -1929,6 +1950,22 @@ def _run(job, config, document, lane, worker_python, *, stock_cli):
                     decision=answer['turn']
                     metrics={k:answer['metrics'].get(k) for k in ('request_count','cost_nano_usd','wall_seconds','usage',
                                         'worker_CPU_seconds','sampled_worker_RSS_bytes','provider','model','reasoning','tool_call_id_sha256')}
+            if (decision['operation'] == native_intent.BOARD_WORK
+                    and decision['parameters'].get('check_readiness') is True):
+                # Only local readers decide what is known. Never replay a
+                # navigation action or command from an interpreted question.
+                if (request.get('allow_interpretation') is not True or request['previous'] is not None
+                        or decision['command'] is not None or decision['status'] != 'selected'
+                        or decision['parameters'] != {'check_readiness':True}
+                        or project_outputs or net_reader or config['editor'] != 'pcbnew'):
+                    raise native_action.SelectionRefusal('Start a fresh PCB check in the open project.')
+                current()
+                task = {'operation':native_intent.BOARD_WORK}
+                step = review_board_step(native_intent.board_step(context, task), task, readiness=True, handoff=True)
+                if step['command'] is not None:
+                    raise native_action.SelectionRefusal('Review the board in KiCad before making changes.')
+                decision.update(status='answered', summary=step['summary'], parameters={}, requires_editor_approval=False)
+                current()
             if decision['operation'] == native_intent.INDICATOR and decision['requirements']:
                 # Local references for review. Only checked_indicator_review authenticates an engineering preview.
                 inherited = packet['consent_summary']['data']['retained_user_requirements']

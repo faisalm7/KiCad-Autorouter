@@ -36,6 +36,7 @@ _FABRICATION_TOPIC = re.compile(
 FABRICATION_REVIEW_QUESTION = ('Would you like to review the saved board’s Gerbers, drill files and bill of materials locally? '
                                'Saving a copy is a separate choice.')
 _ROUTE_SUBJECT = re.compile(
+    r'(?!finish\s+(?:(?:the|all|any)\s+)*(?:(?:remaining|missing|open|unrouted)\s+)?board\b)'
     r'(?:auto[- ]?route|route|connect|finish|close|wire up)\s+'
     r'(?:(?:the|all|any)\s+)*(?:(?:remaining|missing|open|unrouted)\s+)?'
     r'(?:connections|gaps|nets|board)(?:\s+(?:on|across|in)\s+(?:this|the)\s+(?:board|pcb))?')
@@ -264,6 +265,9 @@ def fabrication_readiness_question(text):
     goal = r'(?:to order|for (?:fab|fabrication|manufacturing|assembly|the board shop))'
     return bool(re.fullmatch(
         rf"(?:is (?:{board}|it|this) ready {goal}|are we ready {goal}"
+        rf"|(?:help (?:me|us) )?get {board} ready {goal}"
+        rf"|what(?:'s|’s| is) (?:still )?left before (?:i|we) send (?:{board}|it|this) "
+        rf"(?:for (?:fab|fabrication|manufacturing|assembly)|to (?:fab|the board shop))"
         rf"|(?:can (?:we|i) order|what(?:'s|’s| is) left before (?:i|we) order) {board}"
         rf"|what(?:'s|’s| is) (?:still )?blocking (?:fabrication|manufacturing|assembly)"
         rf"(?: (?:of|for) {board})?|check (?:fabrication|manufacturing|assembly) readiness"

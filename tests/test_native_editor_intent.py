@@ -146,14 +146,25 @@ class NativeIntent(unittest.TestCase):
         self.assertEqual(request['parameters'],dict(region_nm=[1000000,2000000,30000000,25000000]))
         self.assertTrue(request['requires_editor_approval'])
         populated = dict(board, board_work=dict(open_pad_connections=5, footprint_mode='available'))
-        self.assertIn('Next, choose Auto-route', read(populated)['summary'])
-        self.assertEqual(read(populated)['parameters']['suggested_task'], dict(operation=native.AUTO_ROUTE, scope='all_missing'))
+        self.assertEqual(read(populated)['parameters'], {'check_readiness':True})
+        self.assertEqual(read(populated)['status'], 'selected')
         for wording in ('Help me finish this board', 'How should we complete our layout?'):
             choice = native.receive(populated, wording, native.TOOLS[native.AUTO_ROUTE], {'scope':'all_missing'})
-            self.assertEqual(choice['command'], 'Auto-route remaining connections')
-            self.assertTrue(choice['requires_editor_approval'])
+            self.assertEqual((choice['operation'],choice['status'],choice['command']),
+                             (native.BOARD_WORK,'selected',None))
             self.assertEqual(native.receive(board, wording, native.TOOLS[native.PLACEMENT], {})['command'], 'Review footprints')
             self.assertIsNone(native.receive(populated, wording, native.TOOLS[native.PLACEMENT], {})['command'])
+        explicit = native.receive(populated, 'Finish the remaining connections', native.TOOLS[native.AUTO_ROUTE],
+                                  {'scope':'all_missing'})
+        self.assertEqual(explicit['command'], 'Auto-route remaining connections')
+        self.assertTrue(explicit['requires_editor_approval'])
+        conditional = native.receive(populated,'Help finish our PCB only if tracks are at least 0.8 mm wide',
+                                     native.TOOLS[native.BOARD_WORK],{'purpose':'check_readiness'})
+        self.assertEqual(conditional['conversation']['pending_reason'], 'verification')
+        after = native.receive(populated, 'Route the board', native.TOOLS[native.AUTO_ROUTE],
+                               {'scope':'all_missing'},conditional['conversation'])
+        self.assertIsNone(after['command'])
+        self.assertEqual(after['status'], 'clarification')
         constrained = 'Help me finish this board without connecting the sensor supply'
         self.assertIsNone(native.receive(populated, constrained, native.TOOLS[native.AUTO_ROUTE], {'scope':'all_missing'})['command'])
         self.assertNotIn('suggested_task', native.receive(populated, constrained, native.TOOLS[native.BOARD_WORK], {'purpose':'suggest_next'})['parameters'])
@@ -3010,6 +3021,123 @@ class ControlledAssistantJob(unittest.TestCase):
 
         return rows, disabled, observe
 
+    def test_interpreted_readiness_uses_same_checks_without_preview_authority(self):
+        from experiments.native_editor_v1 import fabrication
+        self.setup_readiness_board(with_zone=False)
+        cli = self.root/'MacOS/kicad-cli'
+        work = dict(footprint_mode='available', open_pad_connections=2)
+        options = dict(stock_cli=cli, board_work=work, allow_interpretation=True)
+        wording = 'Before giving the factory a go-ahead, where could this design trip us up?'
+        tool = native.TOOLS[native.BOARD_WORK]
+        def choices(version):
+            functions = [row['function'] for row in native.contract([native.BOARD_WORK],version=version)['tools']]
+            return next(f for f in functions if f['name']==tool)['parameters']['properties']['purpose']['enum']
+        self.assertNotIn('check_readiness', choices(13))
+        self.assertIn('check_readiness', choices(14))
+        def response(**extra):
+            (self.root/'controlled-replies.json').write_text(json.dumps([
+                dict(tool=tool, arguments=dict(purpose='check_readiness',**extra))]))
+        response()
+        rows, _, observe = self.connection_observer()
+        with patch.object(assistant_job.resources,'review_lane',return_value=contextlib.nullcontext()), \
+             patch.object(fabrication.pcb,'observe_pcb_reports',side_effect=observe) as stock, \
+             patch.object(fabrication.pcb,'verify_report_tools'), \
+             patch.object(fabrication, '_export',side_effect=self.fail), \
+             patch.object(fabrication, '_order_review',side_effect=self.fail):
+            _, quick = self.step('prepare', "What's next?", **options)
+            self.assertEqual(quick['provider'], 'local')
+            prep, packet = self.step('prepare', wording, **options)
+            self.assertEqual(packet['provider'], 'controlled')
+            stock.assert_not_called()
+            _, result = self.step('send',wording,prep=prep,**options)
+            self.assertEqual(result['metrics'],dict(transport='controlled',cost_nano_usd=0,request_count=0))
+            decision = result['decision']
+            self.assertEqual((decision['operation'],decision['parameters'],decision['command'],decision['status']),
+                             (native.BOARD_WORK, {}, None, 'answered'))
+            self.assertIn('Check connectivity in KiCad', decision['summary'])
+            self.assertNotIn('preview that step', decision['summary'])
+            self.assertFalse(decision['requires_editor_approval'])
+            for text in ('Help me finish this board','How can we complete our layout?', 'Finish the board',
+                         'Could you please finish the board?', 'Help me get this PCB ready for fabrication',
+                         'What’s left before I send this to fab?'):
+                _, direct = self.step('prepare', text, **options)
+                self.assertEqual(direct['provider'],'local')
+                self.assertEqual(direct['board_step']['summary'],decision['summary'])
+                self.assertNotIn('route_options',direct['board_step'])
+                self.assertIsNone(direct['board_step']['command'])
+            self.assertEqual(stock.call_count, 7)
+            with self.assertRaises(native_action.SelectionRefusal):
+                self.step('send',wording,prep=prep,instance=999,**options)
+            response(approve=True)
+            with self.assertRaisesRegex(native_action.SelectionRefusal, 'scope does not match'):
+                self.step('send',wording,prep=prep,**options)
+            self.assertEqual(stock.call_count, 7)
+
+    def test_interpreted_board_check_has_distinct_transport_and_engineering_admission(self):
+        self._board_reply(hosted.MODEL)
+
+    def test_messages_board_check_reaches_the_same_local_reader(self):
+        self._board_reply(assistant_job.hosted_profiles.HAIKU)
+
+    def test_unfinished_tool_selection_is_accounted_but_cannot_authorize_a_followup(self):
+        self._board_reply(assistant_job.hosted_profiles.HAIKU, hold=True)
+
+    def _board_reply(self, model, *, hold=False):
+        from tests.test_hosted_intent import response, tagged
+        from tests.test_native_provider_profiles import message
+        from experiments.native_editor_v1 import fabrication
+        self.setup_readiness_board(with_zone=False)
+        (self.root/'controlled-replies.json').unlink()
+        (self.root/'unused-engineering-lane').touch(mode=0o600)
+        ledgers = self.root/'assistant-ledgers'
+        ledgers.mkdir(mode=0o700)
+        rows, _, observe = self.connection_observer()
+        text = 'What is holding up a shop review of my design?'
+        options = dict(allow_interpretation=True, stock_cli=self.root/'MacOS/kicad-cli', model=model,
+                       board_work=dict(footprint_mode='available', open_pad_connections=2))
+        arguments = dict(purpose='check_readiness')
+        if model == hosted.MODEL:
+            reply = response(arguments, name=native.TOOLS[native.BOARD_WORK])
+            fixture = b'owned_synthetic_fixture'
+        else:
+            reply = message(model, arguments)
+            reply['content'][1]['name'] = native.TOOLS[native.BOARD_WORK]
+            fixture = b'sk-' + b'ant-offline-fixture'
+        prep, _ = self.step('prepare',text,**options)
+        samples = [dict(passed=True),dict(passed=not hold,memory_pressure='2' if hold else '1')]
+        with io.TextIOWrapper(io.BytesIO(fixture)) as stream, \
+             patch.object(sys,'stdin',stream), \
+             patch.object(assistant_job.resources,'measure',side_effect=samples) as gate, \
+             patch.object(hosted,'_run_worker',return_value=(tagged(reply),{})) as transport, \
+             patch.object(fabrication.pcb,'observe_pcb_reports',side_effect=observe) as stock, \
+             patch.object(fabrication.pcb,'verify_report_tools'):
+            if hold:
+                with self.assertRaises(assistant_job.resources.ReviewHeld):
+                    self.step('send',text,prep=prep,**options)
+                transport.assert_called_once()
+                stock.assert_not_called()
+                self.assertEqual(json.loads((ledgers/'turn-1.json').read_text())['outcome'],'tool_selected')
+                self.assertFalse((self.jobs/f'{self.job_number:032x}'/'checked-result.json').exists())
+                with self.assertRaises(native_action.SelectionRefusal):
+                    assistant_job.available_slot(ledgers,model=model)
+                return
+            link, result = self.step('send',text,prep=prep,**options)
+        transport.assert_called_once()
+        stock.assert_called_once()
+        self.assertEqual(gate.call_count, 2)
+        self.assertEqual(result['decision']['status'], 'answered')
+        self.assertIn('Check connectivity in KiCad', result['decision']['summary'])
+        self.assertEqual(json.loads((ledgers/'turn-1.json').read_text())['outcome'],'tool_selected')
+        self.assertEqual(result['metrics']['model'],model)
+        self.assertEqual(assistant_job.available_slot(ledgers,result,model=model), ledgers/'turn-2.json')
+        with self.assertRaises(native_action.SelectionRefusal):
+            assistant_job.available_slot(ledgers,dict(result,decision={}),model=model)
+        with self.assertRaises(native_action.SelectionRefusal):
+            changed = dict(result, metrics=dict(result['metrics'], tool_call_id_sha256='0'*64))
+            assistant_job.available_slot(ledgers,changed,model=model)
+        for name in ('admission.json','board-check/admission.json'):
+            self.assertTrue(json.loads((self.jobs/link['job']/name).read_text())['passed'])
+
     def test_fabrication_readiness_stops_at_the_first_unverified_stage(self):
         from experiments.native_editor_v1 import fabrication, filtered_sheet
         self.setup_readiness_board(with_zone=False)
@@ -3076,7 +3204,8 @@ class ControlledAssistantJob(unittest.TestCase):
             self.assertNotIn('next_review', held)
             with patch.object(fabrication.fabrication_readback, '_position_targets',
                               return_value=({}, {'through-hole footprint': ['J1','J2','J3','J4','J5','J6']})):
-                for text in ('Is my board ready for manufacturing?', 'Can we order this PCB?', 'Check assembly readiness'):
+                for text in ('Is my board ready for manufacturing?', 'Can we order this PCB?', 'Check assembly readiness',
+                             'Could you help me finish this board?'):
                     step = ask(text)
                     self.assertEqual(step.get('next_review'), 'outputs', step)
                     self.assertIn('Saved sheet',step['summary'])
