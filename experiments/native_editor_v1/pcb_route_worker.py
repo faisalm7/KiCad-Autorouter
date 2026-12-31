@@ -2583,6 +2583,49 @@ class ExtraLoad:
     compare_um: int | None = None
 
 
+class ZoneDropHold(REFUSE):
+    """No estimate. Keep only the addresses already resolved from the request."""
+    def __init__(self, reason, counts, role, pair, locations):
+        super().__init__(reason)
+        self.counts = counts
+        self.role = role
+        self.contacts = tuple((name, *locations[name]) for name in pair)
+
+
+def investigate_zone_hold(tree, hold):
+    """A local, non-executable follow-up. Never substitute an observation for a drop."""
+    if not isinstance(hold,ZoneDropHold) or hold.role not in ('feed','return'):
+        raise REFUSE('Repeat the question with all four pads.')
+    (_,net,first),(_,other,second) = hold.contacts
+    if not net or net != other or len(net)>80 or not net.isprintable():
+        raise hold
+    try:
+        # Resolve both physical pads again including any duplicate or missing UUID.
+        reading = inspect_net(tree,first,net,related_endpoints=(second,))
+        codes,pads,*_ = _reading_pads(tree,reading)
+        # KiCad resolves the owning reference before looking for a pad,
+        # case-insensitively and across all nets. No half-usable navigation.
+        feet = sexpr.children(tree,'footprint')
+        owners = Counter(name.casefold() for f in feet for name in _inspection_references(f))
+        if len(feet)>8192:
+            raise ValueError
+        terminals = []
+        for label,_,target in hold.contacts:
+            fp,pad = next((f,p) for f,p,k in pads if k == label and pcb._value(p,'uuid')==target)
+            ref,number = label.split('.')
+            siblings = sexpr.children(fp,'pad')
+            if (owners[ref.casefold()]!=1 or _inspection_references(fp) != [ref] or len(siblings)>8192
+                    or sexpr.unquote(pad[1]) != number
+                    or sum(sexpr.unquote(p[1]).casefold()==number.casefold() for p in siblings)!=1):
+                raise ValueError
+            summary,details = _local_fill_landmarks(tree,reading,codes,pads,target)
+            terminals.append(dict(reference=ref,number=number,uuid=target,summary=summary,details=details))
+        return dict(outcome='no_estimate',role=hold.role,net=net,counts=hold.counts,pads=terminals)
+    except (ValueError,TypeError,KeyError,IndexError,StopIteration):
+        # If drill-down cannot be proved, the original refusal still stands.
+        raise hold from None
+
+
 def _loop_nets(feet, codes, selected, selected_id, load):
     names = (load.feed, load.positive, load.negative, load.back)
     numbers = (load.current_ma,load.sheet_uohm) + (() if load.limit_uv is None else (load.limit_uv,))
@@ -2613,7 +2656,7 @@ def _loop_nets(feet, codes, selected, selected_id, load):
         raise REFUSE(f'{load.feed} and {load.positive} need to share the feed net.')
     if found[load.back][0] != other or other == selected:
         raise REFUSE(f'{load.negative} and {load.back} need to share a separate return net.')
-    return other
+    return other,found
 
 
 def _current_paths(net, pads, lines, source_id, source, refusal, *, allow_pair=False):
@@ -3022,8 +3065,10 @@ def _path_review(tree, selected, peer, limit_nm, selected_id, dc, *, parallel=Fa
     if dc is not None:
         if peer is not None or limit_nm != 0:
             raise REFUSE('Review a single DC path separately from a length comparison.')
-        peers = [_loop_nets(feet,codes,selected,selected_id,dc)] if loop else []
+        peers = []
         if loop:
+            other,locations = _loop_nets(feet,codes,selected,selected_id,dc)
+            peers = [other]
             # Check both complete nets before trying a bounded track-only
             # calculation. A large return plane is not a missing wire.
             zones = _copper_zones(tree, codes)
@@ -3040,7 +3085,7 @@ def _path_review(tree, selected, peer, limit_nm, selected_id, dc, *, parallel=Fa
                 reason = f'{counts} No drop estimate. Fill can carry current. {next_step}'
                 if len(reason)>180:
                     reason = f'No drop estimate. The track model cannot include zone fill. {next_step}'
-                raise REFUSE(reason)
+                raise ZoneDropHold(reason,counts,'return' if zones[other] else 'feed',check,locations)
         if loop and any(not 2 <= len(by_net[k]) <= 16 for k in (selected,*peers)):
             raise REFUSE('Use a feed and return with 2–16 pads each.')
     elif series:

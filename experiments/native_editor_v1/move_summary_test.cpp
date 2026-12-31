@@ -1338,6 +1338,56 @@ int main( int argc, char** argv )
         assert( AddressedPadQuestion( bad ).operation.empty() );
     {
         using json = nlohmann::json;
+        const std::string question = "Estimate extra DC drop from IC1.1 to J6.2 and back from J6.4 to IC1.3 "
+                                     "at 0.02 A and 0.5 mOhm/sq, limit 8 mV";
+        const json identity{ { "operation", "pcb.net.inspect" }, { "reference", "SUP" },
+                             { "target", "42345678-1234-1234-1234-123456789abc" }, { "revision_sha256", "revision" } };
+        const json a{ { "reference", "J6" }, { "number", "4" }, { "uuid", "12345678-1234-1234-1234-123456789abc" },
+                      { "summary", "Review" }, { "details", json::array() } };
+        auto b = a;
+        b["reference"] = "IC1";
+        b["number"] = "3";
+        b["uuid"] = "22345678-1234-1234-1234-123456789abc";
+        json receipt{ { "schema", "copperpath.native-assistant-result/1" }, { "phase", "inspect" },
+                      { "provider", "local" }, { "request_sha256", "request" }, { "snapshot_sha256", "revision" },
+                      { "metrics", { { "request_count", 0 }, { "cost_nano_usd", 0 }, { "transport", "local" } } },
+                      { "zone_review", { { "net", "BACK" }, { "counts", "Counts" }, { "outcome", "no_estimate" },
+                                         { "role", "return" }, { "pads", json::array( { a, b } ) } } } };
+        assert( ZoneInspectionPads( receipt, question, identity ).back().Label() == "IC1.3" );
+        auto blocked = [&]( const json& input, const std::string& msg ){
+            try { ZoneInspectionPads( input, msg, identity ); } catch( const std::exception& ) { return true; }
+            return false;
+        };
+        assert( blocked( receipt, question + " and apply" ) );
+        for( auto entry : { "decision", "command", "loop_paths" } )
+        {
+            auto changed = receipt;
+            changed[entry] = nullptr;
+            assert( blocked( changed, question ) );
+        }
+        for( auto key : { "net", "role", "outcome" } )
+        {
+            auto changed = receipt;
+            changed["zone_review"][key] = "SUP";
+            assert( blocked( changed, question ) );
+        }
+        for( auto key : { "number", "uuid", "reference" } )
+        {
+            auto changed = receipt;
+            changed["zone_review"]["pads"][1][key] = a.at( key );
+            assert( blocked( changed, question ) );
+        }
+        auto& plane = receipt["zone_review"];
+        plane["net"] = "SUP";
+        plane["role"] = "feed";
+        plane["pads"] = json::array( { b, a } );
+        plane["pads"][0]["uuid"] = identity.at( "target" );
+        plane["pads"][0]["number"] = "1";
+        plane["pads"][1]["number"] = "2";
+        assert( ZoneInspectionPads( receipt, question, identity ).front().Label() == "IC1.1" );
+    }
+    {
+        using json = nlohmann::json;
         const json pad{ { "reference", "U7" }, { "number", "29" }, { "uuid", "12345678-1234-1234-1234-123456789abc" } };
         json receipt{ { "phase", "inspect" }, { "provider", "local" }, { "power_pads", json::array( { pad } ) },
             { "decision", { { "parameters", { { "question", PCB_FIRST_REVIEW } } }, { "status", "answered" },

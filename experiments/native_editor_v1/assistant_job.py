@@ -1541,7 +1541,7 @@ def _run(job, config, document, lane, worker_python, *, stock_cli):
                 if trace_limits:
                     result['trace_review'] = run_trace_plan(decision,trace_limits)
                 if contacts or via_peer is not None or spacing is not None or length is not None or dc is not None:
-                    from .pcb_route_worker import named_spacing, named_length
+                    from .pcb_route_worker import ZoneDropHold, investigate_zone_hold, named_spacing, named_length
                     net = decision['parameters']['net']
                     if contacts:
                         from .signal_links import check_pcb_contacts
@@ -1557,8 +1557,18 @@ def _run(job, config, document, lane, worker_python, *, stock_cli):
                         summary, rows = named_length(tree, net, *length, selected_id=request['identity']['target'])
                     else:
                         loop_paths = {}
-                        summary, rows = named_length(tree, net, None, 0, selected_id=request['identity']['target'],
-                                                     dc=dc, loop_paths=loop_paths)
+                        try:
+                            summary, rows = named_length(tree, net, None, 0, selected_id=request['identity']['target'],
+                                                         dc=dc, loop_paths=loop_paths)
+                        except ZoneDropHold as hold:
+                            if not layout_only:
+                                raise
+                            # The original calculation stays blocked. No decision,
+                            # approval, executable command or numeric estimate.
+                            current()
+                            review = investigate_zone_hold(tree,hold)
+                            return publish(dict(result,provider='local',zone_review=review,
+                                metrics=dict(request_count=0,cost_nano_usd=0,transport='local')))
                         if loop_paths:
                             result['loop_paths'] = loop_paths
                     decision['facts'][:0] = rows

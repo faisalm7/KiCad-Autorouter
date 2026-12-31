@@ -1089,9 +1089,10 @@ inline wxString FindSnapshotPad( PCB_EDIT_FRAME& frame, const wxString& document
                                  const wxString& reference, const wxString& number, const std::string& expected )
 {
     const bool snapshot = wxGetEnv( wxS( "COPPERPATH_NATIVE_COPPER_SNAPSHOT" ), nullptr );
+    const bool layoutOnly = wxGetEnv( wxS( "COPPERPATH_NATIVE_LAYOUT_ONLY" ), nullptr );
     const wxString unavailable = wxS( "Finish the current tool and return to the board opened in Copperpath." );
     if( !wxIsMainThread() || frame.IsBeingDeleted() || document.empty() || !IsPcbReferenceTask()
-        || !PadLookupAllowed( snapshot, reference, number, expected ) ) return unavailable;
+        || !PadLookupAllowed( snapshot || layoutOnly, reference, number, expected ) ) return unavailable;
     auto* board = frame.GetBoard();
     auto* tools = frame.GetToolManager();
     auto* selector = tools ? tools->GetTool<PCB_SELECTION_TOOL>() : nullptr;
@@ -1116,7 +1117,6 @@ inline wxString FindSnapshotPad( PCB_EDIT_FRAME& frame, const wxString& document
     if( selected.IsHover() || selected.Size() > 1 )
         return wxS( "Clear the current selection before finding one pad." );
     wxString error;
-    const bool layoutOnly = wxGetEnv( wxS( "COPPERPATH_NATIVE_LAYOUT_ONLY" ), nullptr );
     PAD* pad = SnapshotPad( *board, reference, number, error, expected,
                             snapshot || layoutOnly ? PAD_SCAN::COPPER_SNAPSHOT : PAD_SCAN::STANDARD );
     if( !pad ) return error;

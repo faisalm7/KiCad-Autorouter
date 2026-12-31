@@ -3139,6 +3139,50 @@ class ControlledAssistantJob(unittest.TestCase):
                 self.step('inspect',msg)
             self.assertFalse((self.jobs/f'{self.job_number:032x}'/'checked-result.json').exists())
 
+    def test_zone_investigation_is_a_bound_refusal_with_local_contact_evidence(self):
+        from tests.test_native_pcb_route_worker import tapped_board,uid
+        from experiments.native_editor_v1 import pcb_route_worker as route
+        self.operation,self.reference,self.target=native.NET_INFO,'A',uid(1)
+        self.document=self.root/'inspection'/'layout.kicad_pcb'
+        self.document.parent.mkdir()
+        self.board=(tapped_board()[:-1]+'''(zone (net "B")(layer "F.Cu")(fill yes)
+            (filled_polygon(layer "F.Cu")(pts(xy -2 4)(xy 1 4)(xy 1 6)(xy -2 6)))))''').encode()
+        self.document.write_bytes(self.board)
+        self.hashes={self.document.name:assistant_job.digest(self.board)}
+        self.config=dict(editor='pcbnew',net_reading_only=True,layout_only=True,saved_sha256=self.hashes)
+        (self.root/'unused-engineering-lane').touch(mode=0o600)
+        question=('Estimate extra DC drop from U1.1 to J2.3 and back from J2.4 to U1.2 '
+                  'at 0.05 A and 0.25 mOhm/sq, limit 2 mV')
+        with patch.object(assistant_job.resources,'measure',return_value={'passed':True}), \
+                patch.object(native,'prepare',side_effect=self.fail),patch.object(assistant_job,'available_slot',side_effect=self.fail):
+            _,result=self.step('inspect',question)
+            self.assertEqual(set(result),{'schema','request_sha256','snapshot_sha256','phase','provider','metrics','zone_review'})
+            self.assertEqual(result['metrics'],dict(transport='local',request_count=0,cost_nano_usd=0))
+            review=result['zone_review']
+            self.assertEqual((review['outcome'],review['net'],review['role']),('no_estimate','B','return'))
+            a,b=review['pads']
+            self.assertEqual([a['uuid'],b['uuid']],[uid(4),uid(2)])
+            self.assertIn('No sample inside',a['summary'])
+            self.assertIn('pad centre on F.Cu',b['summary'])
+            _,feed=self.step('inspect',question,snapshot=self.board.replace(b'zone (net "B"',b'zone (net "A"'))
+            self.assertEqual(feed['zone_review']['role'],'feed')
+            self.assertEqual([v['uuid'] for v in feed['zone_review']['pads']],[uid(1),uid(3)])
+            for modified in (self.board.replace(uid(5).encode(),uid(4).encode()),
+                             self.board.replace(b'"R4"',b'"J2"'),
+                             self.board.replace(b'"R3"',b'"j2"'),
+                             self.board.replace(b'pad "6"',b'pad "4"').replace(b'"R4"',b'"J2"')):
+                with self.assertRaises(ValueError):
+                    self.step('inspect',question,snapshot=modified)
+                self.assertFalse((self.jobs/f'{self.job_number:032x}'/'checked-result.json').exists())
+            real=route.investigate_zone_hold
+            def changed(*args):
+                report=real(*args)
+                self.document.write_bytes(self.board+b' ')
+                return report
+            with patch.object(route,'investigate_zone_hold',side_effect=changed),self.assertRaisesRegex(ValueError,'changed'):
+                self.step('inspect',question)
+            self.assertFalse((self.jobs/f'{self.job_number:032x}'/'checked-result.json').exists())
+
     def test_project_library_net_session_keeps_pins_and_cannot_send_or_edit(self):
         from tests import test_native_project_footprints as fixture
         from experiments.native_editor_v1 import pcb_route_worker as route

@@ -774,6 +774,52 @@ struct SUPPLY_PAD
     wxString Label() const { return wxString::FromUTF8( reference + "." + number ); }
 };
 
+// A blocked voltage calculation may provide two local inspection targets.
+// Derive the addresses from the actual canonical question, never the explanation.
+inline std::vector<SUPPLY_PAD> ZoneInspectionPads( const nlohmann::json& result,
+                                                  const std::string& question,
+                                                  const nlohmann::json& identity )
+{
+    const auto& review = result.at( "zone_review" );
+    const auto& sites = review.at( "pads" );
+    const auto metrics = nlohmann::json{ { "request_count", 0 }, { "cost_nano_usd", 0 }, { "transport", "local" } };
+    const bool returning = review.at( "role" ) == "return";
+    const auto& net = review.at( "net" ).get_ref<const std::string&>();
+    if( question.empty() || ExtraDropQuestion( question ) != question || result.size() != 7
+        || result.at( "schema" ) != "copperpath.native-assistant-result/1"
+        || result.at( "phase" ) != "inspect" || result.at( "provider" ) != "local" || result.at( "metrics" ) != metrics
+        || !result.contains( "request_sha256" ) || result.at( "snapshot_sha256" ) != identity.at( "revision_sha256" )
+        || identity.at( "operation" ) != "pcb.net.inspect" || review.size() != 5
+        || ( !returning && review.at( "role" ) != "feed" ) || review.at( "outcome" ) != "no_estimate"
+        || net.empty() || ( returning == ( identity.at( "reference" ).get_ref<const std::string&>() == net ) )
+        || !sites.is_array() || sites.size() != 2 || !review.at( "counts" ).is_string() )
+        throw std::runtime_error( "invalid zone observation" );
+    constexpr std::string_view separator = " and back from ";
+    const auto split = question.find( separator );
+    const auto from = returning ? split + separator.size() : std::string_view( DC_EXTRA_PREFIX ).size();
+    const auto until = returning ? question.find( " at ", from ) : split;
+    if( split == question.npos || until == question.npos || from >= until )
+        throw std::runtime_error( "missing loop" );
+    const auto pair = question.substr( from, until-from );
+    std::vector<SUPPLY_PAD> pads;
+    for( const auto& row : sites )
+    {
+        SUPPLY_PAD pad{ row.at( "reference" ).get<std::string>(), row.at( "number" ).get<std::string>(),
+                        row.at( "uuid" ).get<std::string>() };
+        if( row.size() != 5 || !CanonicalPcbId( pad.uuid ) || pad.reference.empty() || pad.number.empty()
+            || pad.reference.find_first_not_of( "ABCDEFGHIJKLMNOPQRSTUVWXYZ0123456789" ) != pad.reference.npos
+            || pad.number.find_first_not_of( "ABCDEFGHIJKLMNOPQRSTUVWXYZ0123456789" ) != pad.number.npos
+            || ( ( !returning && pads.empty() ) != ( pad.uuid == identity.at( "target" ).get_ref<const std::string&>() ) )
+            || !row.at( "summary" ).is_string() || !row.at( "details" ).is_array() )
+            throw std::runtime_error( "invalid zone contact" );
+        pads.push_back( pad );
+    }
+    if( pads[0].uuid == pads[1].uuid || pads[0].reference + "." + pads[0].number + " to "
+            + pads[1].reference + "." + pads[1].number != pair )
+        throw std::runtime_error( "unexpected contact in zone review" );
+    return pads;
+}
+
 inline std::vector<SUPPLY_PAD> SupplyPads( const nlohmann::json& result )
 {
     const bool contacts = result.contains( "contact_pads" );
@@ -2280,6 +2326,8 @@ public:
     {
         // The editor calls this when the document or the selected target changes.
         // Selecting the same pad again does not revive a previous measurement.
+        if( m_layoutOnly && ( m_zoneDestination.empty() || padId != m_zoneDestination ) )
+            RetireZoneReading();
         if( m_localReadMessage.starts_with( DC_EXTRA_PREFIX ) ) m_localReadTurn = 0;
         if( m_inspect )
         {
@@ -2432,6 +2480,7 @@ public:
     void Invalidate( const wxString& reason = wxS( "The selection or view changed. Check the selection before previewing again." ),
                      bool restoreDraft = true, bool composing = false )
     {
+        if( composing ) RetireZoneReading();
         ClearBoardAdvice();
         if( !composing && m_traceReading )
         {
@@ -2491,6 +2540,7 @@ public:
 
     void DocumentEdited()
     {
+        RetireZoneReading();
         if( m_localReadMessage.starts_with( DC_EXTRA_PREFIX ) ) m_localReadTurn = 0;
         RetireResistorReading();
         m_checkedIndicatorTurn = 0;
@@ -2762,9 +2812,9 @@ private:
     wxString SelectionGuidance() const
     {
         if( m_layoutOnly )
-            return wxS( "Select a pad or type “Find pad U1.1” with your part and pad number. Choose Net details "
-                        "to see tracks, vias and zones in this copy. Reopen the file after outside changes. "
-                        "For edits and validation, open a complete saved project." );
+            return wxS( "Select a pad or type “Find pad U1.1”. Choose Net details for tracks, vias and zones. "
+                        "Reopen after outside changes. For edits and validation, open a complete saved project. "
+                        "KiCad can mark an older import unsaved before any edits." );
         if( m_netReader && wxGetEnv( wxS( "COPPERPATH_NATIVE_COPPER_SNAPSHOT" ), nullptr ) )
             return wxS( "Choose Inspect for a local review. Select a pad for part questions, or type “What powers U1?” "
                         "Reopen this saved snapshot after changes." );
@@ -6350,27 +6400,78 @@ private:
         }
     }
 
+    void RetireZoneReading()
+    {
+        if( !m_layoutOnly || !m_supplyReading ) return;
+        m_thread->RemoveAction( m_supplyReading->turn, CONVERSATION_VIEW::SELECT_POWER_PAD );
+        m_supplyReading.reset();
+    }
+
+    void ShowZoneReading( const nlohmann::json& review, std::optional<size_t> selected )
+    {
+        const auto& reading = *m_supplyReading;
+        const auto turn = reading.turn;
+        const auto action = CONVERSATION_VIEW::SELECT_POWER_PAD;
+        const auto next = reading.pads.at( reading.next ).Label();
+        const bool returning = review.at( "role" ) == "return";
+        wxString title = wxS( "No drop estimate" );
+        wxString text = wxString::FromUTF8( review.at( "counts" ).get<std::string>() );
+        wxString details;
+        if( selected )
+        {
+            const auto& row = review.at( "pads" ).at( *selected );
+            title = reading.pads.at( *selected ).Label() + wxS( " · No drop estimate" );
+            text = wxString::FromUTF8( row.at( "summary" ).get<std::string>() );
+            for( const auto& item : row.at( "details" ) )
+                details += wxString::FromUTF8( item.get<std::string>() ) + wxS( "\n" );
+        }
+        else
+        {
+            text += wxS( " Fill can carry current outside the tracks.\n" );
+            text += returning ? wxS( "Inspect the return at " ) : wxS( "Inspect the feed at " );
+            text += reading.pads[0].Label() + wxS( " and " ) + reading.pads[1].Label() + wxS( "." );
+        }
+        details += wxS( "Stored copper samples only. No connectivity, voltage or current rating verified." );
+        if( selected ) text += wxS( " Connectivity unverified." );
+        m_thread->Reply( turn, title, text, details, action | EditRequestAction() );
+        m_thread->SetFindingTarget( turn, next, action, selected.has_value() );
+        m_thread->SetActionTip( turn, action, wxS( "Select this pad in the open copy and show its local fill observations." ) );
+        UpdateComposer();
+    }
+
     void ShowSupplyPad( CONVERSATION_VIEW::ID id )
     {
         constexpr auto action = CONVERSATION_VIEW::SELECT_POWER_PAD;
         if( !m_supplyReading || id != m_supplyReading->turn || !m_thread->HasAction( id, action )
             || !m_findPad || !m_netReader || IsSchematic() || m_planVisible || !m_phase.empty() ) return;
+        if( m_layoutOnly && !m_request->IsEmpty() )
+        {
+            ShowEntryNotice( wxS( "Send or clear this draft before changing the selection." ) );
+            return;
+        }
         try
         {
             const auto reading = *m_supplyReading;
             const auto receipt = PinnedPadReceipt( reading.job, reading.digest, 64 * 1024 );
             const bool bypass = receipt.contains( "bypass_pad" );
-            const auto current = m_capture( bypass ? PCB_NET_INSPECTION : PCB_SNAPSHOT_REVIEW );
+            const bool zone = receipt.contains( "zone_review" );
+            if( zone != m_layoutOnly || ( zone && !m_thread->IsLatest( id ) ) )
+                throw std::runtime_error( "wrong pad review" );
+            const bool inspectNet = bypass || zone;
+            const auto current = m_capture( inspectNet ? PCB_NET_INSPECTION : PCB_SNAPSHOT_REVIEW );
             if( !current || !current->refusal.empty()
                 || ( bypass && ( !current->selectedPad || id != m_localReadTurn || !m_thread->IsLatest( id ) ) )
-                || AssistantIdentity( current->revision, bypass ? "pcb.net.inspect" : "pcb.snapshot.inspect",
-                                      bypass ? current->reference : "" ) != reading.identity
-                || SupplyPads( receipt ) != reading.pads
+                || ( zone && !current->selectedPad )
+                || AssistantIdentity( current->revision, inspectNet ? "pcb.net.inspect" : "pcb.snapshot.inspect",
+                                      inspectNet ? current->reference : "" ) != reading.identity
+                || ( !zone && SupplyPads( receipt ) != reading.pads )
                 || id != m_turn || !m_thread->HasAction( id, action ) )
                 throw std::runtime_error( "supply review expired" );
             const auto& pad = reading.pads.at( reading.next );
             std::string selected;
+            if( zone ) m_zoneDestination = wxString::FromUTF8( pad.uuid );
             auto error = m_findPad( wxString::FromUTF8( pad.reference ), wxString::FromUTF8( pad.number ), pad.uuid, selected );
+            m_zoneDestination.clear();
             if( !m_supplyReading || id != m_turn || !m_thread->HasAction( id, action ) ) return;
             if( !error.empty() )
             {
@@ -6391,6 +6492,21 @@ private:
                 return;
             }
             const auto next = ( reading.next + 1 ) % reading.pads.size();
+            if( zone )
+            {
+                auto expected = reading.identity;
+                expected["target"] = pad.uuid;
+                expected["reference"] = receipt.at( "zone_review" ).at( "net" );
+                const auto after = m_capture( PCB_NET_INSPECTION );
+                if( !after || !after->selectedPad || !after->refusal.empty()
+                    || AssistantIdentity( after->revision, "pcb.net.inspect", after->reference ) != expected
+                    || !m_supplyReading || m_supplyReading->turn != id || !m_thread->HasAction( id, action ) )
+                    throw std::runtime_error( "changed while selecting contact" );
+                m_supplyReading->identity = std::move( expected );
+                m_supplyReading->next = next;
+                ShowZoneReading( receipt.at( "zone_review" ), reading.next );
+                return;
+            }
             m_supplyReading->next = next;
             m_thread->Reply( id, wxS( "Selected " ) + pad.Label() + wxS( " · PCB snapshot" ),
                              wxString::FromUTF8( receipt.at( "decision" ).at( "summary" ).get<std::string>() ),
@@ -6400,6 +6516,7 @@ private:
         }
         catch( const std::exception& )
         {
+            m_zoneDestination.clear();
             if( id != m_turn ) return;
             m_supplyReading.reset();
             m_thread->RemoveAction( id, action );
@@ -7764,6 +7881,22 @@ private:
             || value.at( "snapshot_sha256" ) != Sha256Hex( fresh.revision.live, m_netReader && localRead ) )
             throw std::runtime_error( "expired assistant result" );
         const auto dispatched = nlohmann::json::parse( m_jobRequest );
+        if( value.contains( "zone_review" ) )
+        {
+            if( !localRead || !m_layoutOnly || !m_netReader || IsSchematic() || !m_findPad
+                || m_command != PCB_NET_INSPECTION || !fresh.selectedPad || dispatched != AssistantRecord( fresh )
+                || !m_thread->IsLatest( m_turn ) || m_turn != m_jobTurn )
+                throw std::runtime_error( "unexpected zone review" );
+            const auto& source = dispatched.at( "identity" );
+            auto pads = ZoneInspectionPads( value, dispatched.at( "message" ).get<std::string>(), source );
+            m_gate.Invalidate();
+            m_phase.clear();
+            m_localReadTurn = 0;
+            m_supplyReading = SUPPLY_READING{ m_turn, source, std::filesystem::path( m_job.ToStdString( wxConvUTF8 ) ),
+                                               hash, std::move( pads ) };
+            ShowZoneReading( value.at( "zone_review" ), std::nullopt );
+            return;
+        }
         if( m_command == SHEET_CHECK || value.contains( "sheet_review" ) )
         {
             const auto metrics = nlohmann::json{ { "request_count", 0 }, { "cost_nano_usd", 0 }, { "transport", "local" } };
@@ -8691,6 +8824,7 @@ private:
         std::string footprint{};
     };
     std::optional<SUPPLY_READING> m_supplyReading;
+    wxString           m_zoneDestination;
     std::optional<PAD_READING> m_traceReading;
     std::optional<PAD_READING> m_padReading;
     std::optional<PCB_VALUE_CHANGE> m_expectedValue;
