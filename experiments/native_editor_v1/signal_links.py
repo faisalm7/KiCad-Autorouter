@@ -647,8 +647,14 @@ def _power_overview(index, parts, pins, trees, origin, *, tree=None, baseline=No
         key,first,_ = findings[0]
         brief = f'{len(findings)} power {"finding" if len(findings)==1 else "findings"} · saved schematic\n{first}'
         if targets and not first_review:
-            brief += '\nSelect the marked pad to inspect its PCB label.' if len(targets)==1 else (
-                f'\nStep through {len(targets)} pads at this drawing point. Check each PCB label.')
+            try:
+                _review_assembly(index, tree, baseline, trees)
+            except _AssemblyChanged as error:
+                targets.clear()
+                brief += f'\n{error} {_RECHECK}'
+            else:
+                brief += '\nSelect the marked pad to inspect its PCB label.' if len(targets)==1 else (
+                    f'\nStep through {len(targets)} pads at this drawing point. Check each PCB label.')
         elif location and not targets:
             brief += f'\nTry “Find pad {first_pad}”. See Details for the PCB labels.'
         elif not targets and key and re.fullmatch(r'[A-Z]{1,6}[0-9]{1,6}',key):
@@ -716,16 +722,58 @@ def _supply_locations(index, tree, baseline, lead):
     return [dict(reference=ref,number=n,uuid=single(pads[n], 'uuid').lower()) for n in numbers]
 
 
-def _review_assembly(index, tree, baseline, trees, *, include_parts=False):
+class _AssemblyChanged(ValueError):
+    """Both inventories were checked. A difference must survive any fallback."""
+
+    @classmethod
+    def compare(cls, current, original):
+        now, saved = current[0], original[0]
+        # Both footprints must have unique identities and the same checked
+        # schematic path before naming a specific field. Never quote its text.
+        fields = (('value','value'), ('package','footprint'), ('flags','assembly options'),
+                  ('description','description'), ('aliases','description fields'),
+                  ('order_fields','ordering fields'))
+        changed = sorted(ref for ref in now if now[ref] != saved[ref])
+        difference = 'board-only artwork'
+        if changed:
+            ref = changed[0]
+            difference = 'component data'
+            if re.fullmatch(r'[A-Za-z]{1,12}[0-9]{1,8}', ref) and sum(
+                    key.casefold() == ref.casefold() for key in now) == 1:
+                uid, actual = now[ref]
+                prior, initial = saved[ref]
+                field = ('footprint identity' if uid != prior else
+                         next((label for k,label in fields if actual.get(k) != initial.get(k)), 'assembly data'))
+                difference = ref + ' ' + field
+        return cls(f'Changed since opening · {difference}.')
+
+
+_RECHECK = 'Review the edit. Undo it if unintended, or reopen the updated saved project.'
+
+
+def _review_assembly(index, tree, baseline, trees):
     """Share the pinned sheet proof, never a filtered board, with read-only pin checks."""
-    if (trees and tree and baseline and len(trees) == 1 and index.get('sheets') == 1
-            and (include_parts or any(sx.children(fp, 'fp_poly') for fp in sx.children(tree, 'footprint')))):
+    if trees and tree and baseline and len(trees) == 1 and index.get('sheets') == 1:
         try:
             (name, root), = trees.items()
             views, drawings, _, _ = _assembly_pair(index, tree, baseline, _ordering_root(index, name, root))
             return views, drawings
+        except _AssemblyChanged:
+            raise
         except (ValueError, LookupError, TypeError, AttributeError, RecursionError):
-            pass  # No exception for artwork without independent proof of both captures.
+            pass
+    # An unsupported ordering field or fit override must not remove a
+    # previously visible discrepancy. No drawing exemption on this path.
+    if tree and baseline:
+        def footprints(board):
+            return ([sx.children(board, k) for k in ('variant', 'variants')],
+                    [_footprint_body(board, fp) for fp in sx.children(board, 'footprint')])
+        try:
+            if footprints(tree) == footprints(baseline):
+                return None, None
+        except (ValueError, LookupError, TypeError, AttributeError, RecursionError):
+            pass
+        raise _AssemblyChanged('Cannot match the current footprints to the opening snapshot.')
     return None, None
 
 
@@ -736,8 +784,12 @@ def _first_review(index, tree, baseline, power, attention, functions, *, navigat
     # distinct pad labels. Keep the difference, never recommend joining them.
     marked = {net for net, terminals in index['nets'].items() if terminals and
               all(functions[r,n][1].endswith('+no_connect') for r,n in terminals)}
-    views, drawings = _review_assembly(index, tree, baseline, sheets[0] if sheets else None,
-                                       include_parts=bool(first_inputs))
+    changed = None
+    try:
+        views, drawings = _review_assembly(index, tree, baseline, sheets[0] if sheets else None)
+    except _AssemblyChanged as error:
+        views = drawings = None
+        changed = str(error)
     face, exchanges = [], []
     pins, pin_rows = project_pins(index, tree, baseline, attention=attention, marked=marked,
                                   face_review=face, exchanges=exchanges, functions=functions, drawings=drawings)
@@ -782,7 +834,11 @@ def _first_review(index, tree, baseline, power, attention, functions, *, navigat
     notes.append(order or ('See assembly details below.' if parts else 'No mismatch reported for compared assembly fields.'))
     notes.extend(parts)
     notes.append('Confirm footprint links, variants, ratings and actual sources before changing or ordering parts.')
-    if first_pins:
+    if changed:
+        attention.add('pin_coverage_hold')
+        headline = [changed, _RECHECK]
+        notes.insert(1, changed)
+    elif first_pins:
         attention.add('pin_coverage_hold')
         headline = ['Start with the pin assignments', pins]
         if exchanges:
@@ -1035,6 +1091,9 @@ def snapshot_supply(sheets, staged, raw, baseline, tree, net, target, subject, o
                         or any(observed[k]!=declared[k] for k in ('value','package','flags','path'))):
                     raise ValueError
             subject_note = f'From pad {ref}.{number} · tracing saved connections.'
+        except _AssemblyChanged as error:
+            return (f'{error}\nCannot verify the linked pad. {_RECHECK}',
+                    [origin, 'The current assembly could not be confirmed. No part inferred.'])
         except (ValueError, LookupError, TypeError, AttributeError):
             example = 'Check startup on U5' if operation=='startup' else 'What powers U5?'
             return (f'Select a linked pad or name the schematic part directly, for example “{example}”',
@@ -1546,7 +1605,7 @@ def _assembly_pair(index, tree, baseline, root):
     actual, current = _ordering_board(tree, index, reserved)
     saved, original = _ordering_board(baseline, index, reserved)
     if current != original:
-        raise ValueError(UNAVAILABLE)
+        raise _AssemblyChanged.compare(current, original)
     # Apply the same root, variant and part checks to both entry points.
     expected, notes = fabrication_readback._part_data(actual, sheet)
     return (actual, saved), current[1] or None, expected, notes
@@ -1604,14 +1663,23 @@ def order_review(index, tree, baseline, *, saved_sheet=None, subject=None):
     if not index or not index.get('assembly'):
         return UNAVAILABLE, ['Reopen a saved project with the matching schematic.']
     scope, coverage, views, drawings = '', [], None, None
+    changed = None
     if saved_sheet and index.get('sheets') == 1:
         try:
             views, drawings, scope, coverage = _snapshot_ordering(index, tree, baseline, saved_sheet, subject)
+        except _AssemblyChanged as error:
+            changed = str(error)
+            coverage = ['Full BOM field count unavailable. ' + changed]
         except (ValueError, LookupError, TypeError, AttributeError, RecursionError):
             coverage = ['Full BOM field count unavailable. Check the active project, part links and assembly options in KiCad.']
     if subject and not scope:
         coverage = ['Ordering fields unavailable for this request. Verify a single saved root sheet and its PCB links.']
     headline, rows = assembly_review(index, tree, baseline, assembly_views=views)
+    if changed:
+        # Keep any independent pin and population findings visible below.
+        rows = [*coverage, *([headline] if headline else []), *rows]
+        headline = changed + '\nOrdering check paused. ' + _RECHECK
+        coverage = []
     if headline and not rows:
         if coverage and not scope:
             headline = 'BOM count unavailable. ' + headline

@@ -1096,6 +1096,13 @@ class SignalLinks(unittest.TestCase):
         self.assertIn('2 board-only graphics', str(facts))
         self.assertIn('match on 3 of 3 exported pins', str(facts))
         self.assertIn('Copper continuity and circuit behavior unchecked', str(facts))
+        changed = board.replace('(path ', '(property "Description" "private field")(path ', 1)
+        for subject in ('U2', 'all', None):
+            held, notes = review(changed, original=board, subject=subject)
+            self.assertIn('U1 description',held)
+            self.assertIn('reopen',held)
+            self.assertNotIn('private field', str((held,notes)))
+            self.assertNotIn('4 of 4', str((held,notes)))
         # Keep the raw census strict when the linked assembly proof is absent.
         self.assertIn('Project pin list unavailable', links.project_pins(
             self.index, sx.parse(board), sx.parse(board))[0])
@@ -1110,6 +1117,21 @@ class SignalLinks(unittest.TestCase):
         title, rows = opening(board, board)
         self.assertIn('Start with the supply pins', title)
         self.assertIn('match on 3 of 3 exported pins', str(rows))
+        # A marked supply offers a location without populating first_inputs.
+        # No artwork exemption should be required for the change to be seen.
+        plain = board.replace(drawings,'')
+        changed = plain.replace('(property "Value" "Demo")','(property "Value" "Other")',1)
+        state, navigation = {'power'}, []
+        title, rows = links._first_review(dict(self.index, project_issues={}),sx.parse(changed),
+                                        sx.parse(plain),('Supply check', ['Verify this source.']),
+                                        state, functions, sheets=({name:sx.parse(sheet)}, {}),
+                                        navigation=navigation, first_inputs=[],
+                                        power_targets=[dict(reference='U2',number='1',uuid=uid(202))])
+        self.assertIn('U1 value',title)
+        self.assertIn('pin_coverage_hold',state)
+        self.assertFalse(navigation)
+        self.assertNotIn('Select the marked pad',title)
+        self.assertIn('Verify this source.',rows)
         moved = board.replace('(net "BUS")', '(net "OTHER")', 1)
         title, rows = opening(moved, moved)
         self.assertIn('Start with the pin assignments', title)

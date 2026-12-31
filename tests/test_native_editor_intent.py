@@ -5458,6 +5458,54 @@ class ControlledAssistantJob(unittest.TestCase):
             (fp_poly(layer "F.SilkS")(uuid "{uid(i+20)}"))
             (group ""(uuid "{uid(i+30)}")(members "{uid(i+20)}")))'''
 
+    def test_held_supply_reports_the_opening_difference_without_conferring_a_link(self):
+        from tests.test_native_pcb_route_worker import uid
+        self.setup_power_snapshot('passive', pcb_roles=True, drawings=self.grouped_drawing(50))
+        with patch.object(assistant_job.resources,'measure',return_value={'passed':True}):
+            def ask(board):
+                _, reply = self.step('inspect','Read saved selected.supplies',snapshot=board)
+                self.assertEqual(reply['metrics']['request_count'],0)
+                self.assertIsNone(reply['decision']['command'])
+                self.assertFalse(reply['decision']['requires_editor_approval'])
+                self.assertNotIn('bypass_pad',reply)
+                self.assertNotIn('power_pads',reply)
+                return reply
+            for before,after,expected in [
+                    ('(sheetname', '(property "Description" "DO-NOT-ECHO")(sheetname', 'U1 description'),
+                    ('"Chip2"', '"DO-NOT-ECHO"', 'U2 value'),
+                    ('(sheetname', '(property "MPN" "DO-NOT-ECHO")(sheetname', 'U1 ordering fields'),
+                    (uid(22),uid(83),'U2 footprint identity'),
+                    ('artwork','edited','board-only artwork')]:
+                with self.subTest(field=expected):
+                    changed=self.board.replace(before.encode(),after.encode(),1)
+                    self.assertNotEqual(changed,self.board)
+                    reply=ask(changed)
+                    self.assertNotIn('read_subject',reply)
+                    self.assertNotIn('DO-NOT-ECHO',str(reply['decision']))
+                    self.assertIn(expected,reply['decision']['summary'])
+                    self.assertIn('reopen',reply['decision']['summary'])
+                    self.assertNotIn('U5',str(reply['decision']))
+            self.assertEqual(ask(self.board)['read_subject'],'selected')
+
+    def test_uncertain_peer_cannot_restore_a_selected_supply_or_an_opening_pad_button(self):
+        self.setup_power_snapshot('passive', pcb_roles=True)
+        with patch.object(assistant_job.resources,'measure',return_value={'passed':True}):
+            for field in (b'(property "DNP" "yes")', b'(property "MPN" "${UNKNOWN}")',
+                          b'(property "Value" "second")', b'(variants (variant "alt"))'):
+                modified = self.board.replace(b'"Chip2")', b'"Changed")' + field)
+                self.assertNotEqual(modified,self.board)
+                _, result = self.step('inspect','Read saved selected.supplies',snapshot=modified)
+                self.assertNotIn('read_subject',result)
+                self.assertNotIn('Other pad labels',str(result))
+                self.assertNotIn('bypass_pad',result)
+                self.assertIn('reopen',result['decision']['summary'])
+                context = self.operation,self.target,self.reference
+                self.operation,self.target,self.reference = native.SNAPSHOT_REVIEW,'',''
+                _, opening = self.step('inspect',native.FIRST_REVIEW,snapshot=modified)
+                self.assertNotIn('power_pads',opening)
+                self.assertIn('reopen',opening['decision']['summary'])
+                self.operation,self.target,self.reference = context
+
     def test_single_drawing_change_cannot_bypass_selected_supply_identity(self):
         self.setup_power_snapshot('passive', pcb_roles=True, drawings=self.grouped_drawing(50))
         with patch.object(assistant_job.resources,'measure',return_value={'passed':True}):
