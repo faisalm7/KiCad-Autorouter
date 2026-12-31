@@ -751,12 +751,14 @@ class _AssemblyChanged(ValueError):
 _RECHECK = 'Review the edit. Undo it if unintended, or reopen the updated saved project.'
 
 
-def _review_assembly(index, tree, baseline, trees):
+def _review_assembly(index, tree, baseline, trees, *, ordering=None):
     """Share the pinned sheet proof, never a filtered board, with read-only pin checks."""
     if trees and tree and baseline and len(trees) == 1 and index.get('sheets') == 1:
         try:
             (name, root), = trees.items()
-            views, drawings, _, _ = _assembly_pair(index, tree, baseline, _ordering_root(index, name, root))
+            views, drawings, expected, notes = _assembly_pair(index, tree, baseline, _ordering_root(index, name, root))
+            if ordering is not None and _orderable_references(expected):
+                ordering.update(notes, references=sorted(expected))
             return views, drawings
         except _AssemblyChanged:
             raise
@@ -897,11 +899,12 @@ def _first_review(index, tree, baseline, power, attention, functions, *, navigat
     return '\n'.join(headline), notes
 
 
-def _bypass_symbols(root, parts, roles):
+def _contact_symbols(root, parts, roles, *, counts=None):
     """The pin map alone cannot distinguish a duplicate placed pin or a variant."""
     if sx.children(root,'variant') or sx.children(root,'variants'):
         raise ValueError
-    counts = _identities(root)
+    if counts is None:
+        counts = _identities(root)
     result = {}
     for ref, expected in roles.items():
         stamp = parts[ref][2]
@@ -934,7 +937,111 @@ def _described_capacitor(index, parts, root, symbol, ref):
         raise ValueError
 
 
-def _selected_bypass(index, parts, pins, trees, tree, baseline, ref, number, net, target, locations):
+def _selected_contacts(index, parts, pins, trees, boards, ref, number, net, ordering, endpoints):
+    """Find comparable contact pairs. Never guess which end supplies power."""
+    from . import fabrication, native_intent, pcb_route_worker as route, wire_review as wire
+    if index['sheets'] != 1 or pins[ref][number][2] != 'power_in':
+        return '', []
+    verify = wire._verified_roles(index,parts,pins,trees,supply_ref=ref,verify_fit=True)
+    device = verify(ref)
+    name,kind = device[number]
+    if kind != 'power_in' or name not in ('VDD','VCC','VDDIO',*route.ANALOG_RETURNS):
+        return '', []
+    names = (route.ANALOG_RETURNS[name],) if name in route.ANALOG_RETURNS else ('VSS','GND')
+    returns = [n for n,(label,k) in device.items() if label in names and k == 'power_in']
+    if not returns or any(k != 'power_in' for label,k in device.values() if label in names):
+        return '', []
+    other, = {pins[ref][n][0] for n in returns}
+    if net == other or any(not v or not v.isprintable() or len(v)>80 for v in (net,other)):
+        return '', []
+    # The export supplies candidates, never the verdict. Verify every numbered
+    # contact on each named part in both captures, including non-power contacts.
+    peers = {r for r,n in index['nets'][net] if r != ref}
+    if len(peers)>64:
+        return '', []
+    root, = trees.values()
+    counts = _identities(root)
+
+    def check_part(key, contacts):
+        _contact_symbols(root,parts,{key:contacts},counts=counts)
+        prior = None
+        for board in boards:
+            read,_ = endpoints(board)
+            fp, = [f for f in sx.children(board,'footprint') if route._footprint_reference(f)==key]
+            body = _footprint_body(board,fp)
+            if (not _pin_package(fp,index['components'][key]) or sx.children(fp,'variants')
+                    or (prior is not None and prior!=body)
+                    or read(key,contacts)!={n:row[0] for n,row in pins[key].items()}):
+                raise ValueError
+            # The netlist may suffix a pin function with its number. Require
+            # literal marks on the physical terminals we show as Pin_N.
+            if key!=ref:
+                for pad in sx.children(fp,'pad'):
+                    label,kind = contacts[sx.unquote(pad[1])]
+                    if kind=='passive' and single(pad,'pinfunction')!=label:
+                        raise ValueError
+            prior = body
+
+    pairs = {}
+    for key in sorted(peers):
+        if (not re.fullmatch(r'[A-Za-z]{1,12}[1-9][0-9]{0,7}',key)
+                or not 2 <= len(pins[key]) <= 64 or index['assembly'][key]['flags']):
+            continue
+        ends = [sorted(n for n,values in pins[key].items() if values[0]==v) for v in (net,other)]
+        if any(len(group)!=1 for group in ends):
+            continue
+        a,b = (group[0] for group in ends)
+        if any(pins[key][n][2]!='passive' or pins[key][n][1] not in (f'Pin_{n}',f'Pin_{n}_{n}') for n in (a,b)):
+            continue
+        contacts = verify(key)
+        if (any(contacts.get(n)!=(f'Pin_{n}','passive') for n in (a,b))
+                or any(not re.fullmatch(r'[1-9][0-9]{0,4}',n) or role!=(f'Pin_{n}','passive')
+                       for n,role in contacts.items() if role[1]!='no_connect')):
+            continue
+        try:
+            check_part(key,contacts)
+        except (ValueError, LookupError, TypeError, AttributeError):
+            continue
+        pairs[key] = a,b
+    if not pairs or len(pairs)>12 or index['assembly'][ref]['flags']:
+        return '', []
+    check_part(ref,device)
+    # The user can ask for details by reference. Untrusted field contents
+    # never become a command, a source direction, or an ordering identity.
+    cards, rows, follow = [], [], []
+    for key,(a,b) in pairs.items():
+        cards.append(f'{key}.{a} / {key}.{b}')
+        row = f'{key}.{a} · {net}   /   {key}.{b} · {other}'
+        if key in ordering.get('references',()):
+            status, fields = fabrication.part_order_fields(ordering,key)
+            if status=='answered':
+                row += '   ·   ' + fields[0].removeprefix(key+' · ')
+                question = f'Check sourcing for {key}'
+                if native_intent.snapshot_order_subject(question)==key.upper():
+                    follow.append(question)
+        rows.append(row)
+    if follow:
+        rows.append(f'Recognized fields only. For a part record, ask “{follow[0]}”.')
+    line = 'Supply / return contacts · ' + ', '.join(cards[:3])
+    if len(cards)>3:
+        line += f' (+{len(cards)-3} in findings)'
+    mirrors = [(x,y) for x,(a,b) in pairs.items() for y,other_pair in pairs.items()
+               if x<y and (b,a)==other_pair]
+    if mirrors:
+        x,y = mirrors[0]
+        line += f'\nPin order differs on {x} and {y}. Check wiring.'
+        rows.insert(0,'The same two net labels have reversed pin numbers on '+
+                    ', '.join(f'{x} and {y}' for x,y in mirrors[:3])+
+                    (' and other pairs.' if len(mirrors)>3 else '.')+
+                    ' Check mating pinouts. Physical orientation and intended use are unknown.')
+    elif len(set(pairs.values()))>1:
+        rows.insert(0,'Supply and return pin numbers vary. Check each mating pinout separately.')
+    rows.insert(0,'Numbered passive pairs · matching net labels on the saved sheet and current PCB. '
+                  'Verify external wiring. Continuity and source direction unverified.')
+    return line,rows
+
+
+def _selected_bypass(index, parts, pins, trees, tree, baseline, ref, number, net, target, locations, endpoints):
     """After the source trace, compare just the proposed pair on the live board and saved sheet."""
     from . import pcb_route_worker as route, wire_review as wire
     try:
@@ -962,7 +1069,7 @@ def _selected_bypass(index, parts, pins, trees, tree, baseline, ref, number, net
         if any(roles[cap][n] not in (('~','passive'),('','passive')) for n in ('1','2')):
             raise ValueError
         root, = trees.values()
-        symbols = _bypass_symbols(root, parts, roles)
+        symbols = _contact_symbols(root, parts, roles)
         described = cap not in index['capacitors']
         if described:
             # Some catalogue symbols have value-based names. Do not add them
@@ -977,7 +1084,7 @@ def _selected_bypass(index, parts, pins, trees, tree, baseline, ref, number, net
         for board in (tree,baseline):
             if sx.children(board,'variants'):
                 raise ValueError
-            read,holes = _endpoint_reader(index,board)
+            read,holes = endpoints(board)
             keys = {}
             for key, ends in ((ref,(number,ret)), (cap,(leg,peer))):
                 fp, = [f for f in sx.children(board,'footprint') if route._footprint_reference(f)==key]
@@ -1067,9 +1174,9 @@ def snapshot_supply(sheets, staged, raw, baseline, tree, net, target, subject, o
     if subject == 'selected':
         try:
             roots = _root_comparison(index, tree, baseline)
-            drawings = None
+            drawings, ordering = None, {}
             if operation == 'supplies':
-                _, drawings = _review_assembly(index, tree, baseline, trees)
+                _, drawings = _review_assembly(index, tree, baseline, trees, ordering=ordering)
             actual = _member_sets(tree, {net}, index['components'], root_paths=roots, drawings=drawings)[net]
             if (actual != _member_sets(baseline, {net}, index['components'], root_paths=roots, drawings=drawings)[net]
                     or set(actual)!=set(map(tuple,index['nets'][net]))):
@@ -1162,7 +1269,12 @@ def snapshot_supply(sheets, staged, raw, baseline, tree, net, target, subject, o
                 summary += f' (+{len(warnings)-1} in Details)'
         if subject=='selected':
             focus = []
-            next_line,geometry = _selected_bypass(index, parts, pins, trees, tree, baseline, ref, number, net, target, focus)
+            inventories = {}
+            def endpoints(board):
+                if id(board) not in inventories:
+                    inventories[id(board)] = _endpoint_reader(index,board)
+                return inventories[id(board)]
+            next_line,geometry = _selected_bypass(index, parts, pins, trees, tree, baseline, ref, number, net, target, focus, endpoints)
             extra = [line for row in geometry for line in row.splitlines()]
             if (all(line.isprintable() and len(line)<=700 for line in extra)
                     and sum(len(row.encode()) for row in rows+extra)<=24000):
@@ -1172,6 +1284,16 @@ def snapshot_supply(sheets, staged, raw, baseline, tree, net, target, subject, o
                     if locations is not None:
                         locations.extend(focus)
             if pins[ref][number][2] == 'power_in':
+                try:
+                    line, cards = _selected_contacts(index, parts, pins, trees, (tree,baseline),
+                                                     ref, number, net, ordering, endpoints)
+                except (ValueError, LookupError, TypeError, AttributeError, RecursionError):
+                    line, cards = '', []
+                if (line and len((summary+line).encode())<=980
+                        and all(v.isprintable() and len(v)<=700 for v in cards)
+                        and sum(len(v.encode()) for v in rows+cards)<=24000):
+                    rows[2:2] = cards
+                    summary += '\n'+line
                 # Only exact label matches on the selected net in both PCBs
                 # and the frozen export. Do not infer a source or fitted parts.
                 peers = sorted(f'{r}.{n}' for r,n in actual if r != ref)
@@ -1613,11 +1735,15 @@ def _assembly_pair(index, tree, baseline, root):
     return (actual, saved), current[1] or None, expected, notes
 
 
+def _orderable_references(refs):
+    return bool(refs) and all(re.fullmatch(r'[A-Za-z]{1,12}[0-9]{1,8}', r) for r in refs)
+
+
 def _snapshot_ordering(index, tree, baseline, saved_sheet, subject=None):
     from . import fabrication
     views, drawings, expected, notes = _assembly_pair(index, tree, baseline, _ordering_sheet(index, *saved_sheet))
     refs = sorted(expected)
-    if not refs or any(not re.fullmatch(r'[A-Za-z]{1,12}[0-9]{1,8}', r) for r in refs):
+    if not _orderable_references(refs):
         raise ValueError(UNAVAILABLE)
     offboard = sorted(set(refs).intersection(notes['excluded_from_board']))
     fields = notes.get('assembly_fields', {})

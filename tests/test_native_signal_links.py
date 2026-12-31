@@ -1466,22 +1466,27 @@ class SignalLinks(unittest.TestCase):
                     links._circuit_members(self.index, modified, modified, stage)
         self.assertEqual(links.regulator_review(self.index,board,board,'C',uid(999)),[])
 
-    def supply_geometry(self, *, custom=False):
+    def supply_geometry(self, *, custom=False, contacts=False, reversed_pair=False):
         root = uid(100)
         sheet = Path('Demo.kicad_sch')
         board = '(kicad_pcb(version 20260206)(layers(0 "F.Cu" signal)(2 "B.Cu" signal)(25 "Edge.Cuts" user))'
         libs = symbols = comps = ''
         nodes = {'Rail':'', 'Return':''}
-        for i,(ref,kind,value,names) in enumerate([('U1','Demo:IC','IC',('AVDD','AVSS')),
-                                                  ('C2','Shop:Part_0402' if custom else 'Device:C','100nF',('~','~'))],1):
+        parts = [('U1','Demo:IC','IC',('AVDD','AVSS')),
+                 ('C2','Shop:Part_0402' if custom else 'Device:C','100nF',('~','~'))]
+        if contacts:
+            parts.append(('X7','Shop:Entry','Breakout',('Pin_1','Pin_2')))
+        if reversed_pair:
+            parts.append(('J4','Shop:Other','Jack',('Pin_1','Pin_2')))
+        for i,(ref,kind,value,names) in enumerate(parts,1):
             lib,key = kind.split(':')
             role = 'power_in' if i==1 else 'passive'
             stamp = uid(i)
             pins = placed = lands = ''
-            for j,(name,net) in enumerate(zip(names,nodes),1):
+            for j,(name,net) in enumerate(zip(names,reversed(nodes) if ref=='J4' else nodes),1):
                 pins += f'(pin {role} line(at {j} 0 0)(name "{name}")(number "{j}"))'
                 placed += f'(pin "{j}"(uuid "{uid(100+i*10+j)}"))'
-                function = f'(pinfunction "{name}")' if i==1 else ''
+                function = f'(pinfunction "{name}")' if i!=2 else ''
                 nodes[net] += f'(node(ref "{ref}")(pin "{j}")(pintype "{role}"){function})'
                 lands += (f'(pad "{j}" smd rect(at {j} 0)(layers "F.Cu")(size 0.6 0.6)(uuid "{uid(i*10+j)}")'
                           f'(net "{net}"){function}(pintype "{role}"))')
@@ -1507,6 +1512,63 @@ class SignalLinks(unittest.TestCase):
         export = (f'(export(version "E")(design(source "{sheet}")(tool "Eeschema 10.0.8")(sheet(name "/")(tstamps "/")))'
                   f'(variants)(components{comps})(nets{nets}))').encode()
         return board, sheet, source, export
+
+    def test_supply_contacts_follow_verified_labels_not_names_or_proximity(self):
+        board, sheet, source, export = self.supply_geometry(contacts=True)
+
+        def ask(saved=board, live=board, text=source, netlist=export, *, named=False):
+            return links.snapshot_supply({sheet.name:text},sheet,netlist,sx.parse(saved),sx.parse(live),
+                                         '' if named else 'Rail','' if named else uid(11),
+                                         'U1' if named else 'selected','supplies')
+
+        summary, rows = ask()
+        self.assertIn('X7.1',summary)
+        self.assertIn('X7.2',summary)
+        self.assertIn('X7.1 · Rail',str(rows))
+        self.assertIn('X7.2 · Return',str(rows))
+        self.assertIn('direction unverified',str(rows))
+        from experiments.native_editor_v1 import native_intent
+        question, = [r.split('“')[1].split('”')[0] for r in rows if 'Check sourcing for ' in r]
+        self.assertEqual(native_intent.snapshot_order_subject(question),'X7')
+        self.assertIn('Missing manufacturer and part number',str(rows))
+        self.assertNotIn('X7.2',ask(named=True)[0])
+        # The package is a numbered passive interface, not an inferred supply or connector.
+        for old,new in [('(net "Return")(pinfunction "Pin_2")','(net "Else")(pinfunction "Pin_2")'),
+                        ('(pinfunction "Pin_2")','(pinfunction "Pin_7")'),
+                        ('(pinfunction "Pin_2")','(pinfunction "Pin_2_2")'),
+                        (uid(32),uid(31)), (uid(32),uid(82)), (uid(53),uid(83)),
+                        ('(net "Return")(pinfunction "AVSS")','(net "Else")(pinfunction "AVSS")'),
+                        ('(at 0 3)(attr smd)','(at 0 3)(attr smd)(net_tie_pad_groups "1,2")')]:
+            self.assertIn(old,board)
+            altered = board.replace(old,new)
+            for side in ('saved','live'):
+                with self.subTest(field=new,side=side):
+                    self.assertNotIn('X7.2',ask(**{side:altered})[0])
+            if old not in (uid(32), uid(53)) or new==uid(31):
+                self.assertNotIn('X7.2',ask(saved=altered,live=altered)[0])
+        for old,new in [(uid(132),uid(131)),('Pin_2','Pin_1'),('AVSS','GND')]:
+            self.assertIn(old.encode(),source)
+            self.assertNotIn('X7.2',ask(text=source.replace(old.encode(),new.encode()))[0])
+        changed = export.replace(b'(pinfunction "Pin_2")',b'(pinfunction "Pin_9")')
+        self.assertNotEqual(export,changed)
+        self.assertNotIn('X7.2',ask(netlist=changed)[0])
+
+    def test_different_contact_numbers_require_review_without_declaring_a_wiring_error(self):
+        board, sheet, source, export = self.supply_geometry(contacts=True,reversed_pair=True)
+        def ask(text):
+            return links.snapshot_supply({sheet.name:source},sheet,export,sx.parse(text),sx.parse(text),
+                                         'Rail',uid(11),'selected','supplies')
+        summary, rows = ask(board)
+        self.assertIn('J4.2 / J4.1',summary)
+        self.assertIn('X7.1 / X7.2',summary)
+        self.assertIn('Pin order differs',summary)
+        self.assertIn('J4.2 · Rail',str(rows))
+        self.assertIn('J4.1 · Return',str(rows))
+        # A package with an unverified contact should never hide a verified pair.
+        summary, rows = ask(board.replace('(pinfunction "Pin_2")','(pinfunction "Pin_7")',1))
+        self.assertIn('J4.2 / J4.1',summary)
+        self.assertNotIn('X7.1 / X7.2',summary)
+        self.assertNotIn('Pin order differs',summary)
 
     def test_value_named_part_needs_agreeing_capacitor_description_for_geometry_only(self):
         board, sheet, source, export = self.supply_geometry(custom=True)
