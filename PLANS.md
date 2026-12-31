@@ -1,8 +1,10 @@
 # Current product plan
 
-**Current work** · Distinguish a missing driver from a missing PCB connection. Check the named component’s matched supply nets against current KiCad refill and DRC, without making a claim about voltage or external wiring.
+**Current work** · Make a broad PCB completion request check the current board and saved schematic before it recommends routing or outputs. Keep quick status and explicit commands distinct.
 
-**Following** · Check the combined answer and a refusal through the installed pane. Identify the shortest safe route from the answer to a repair. Keep one worker and unchanged approval and storage limits.
+**Following** · Exercise the installed planner on a held board and a project with a useful next action. Check the interpreted path offline with no inference, preserving the decision and execution boundaries.
+
+**Installed** · [Power and routing checks](evidence/native-supply-routing-001.json) · The same saved sheet gave two power errors on a PCB with five gaps and on a different layout with no gaps.
 
 **Installed** · [Component supplies](evidence/native-board-supplies-001.json) · Ask what powers a component without a preselection. Compare an offered pad on the board or name a different pin.
 

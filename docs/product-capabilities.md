@@ -1,5 +1,7 @@
 # Copperpath from design brief to delivery
 
+**Power and routing** · [Ask how U1 gets power](../evidence/native-supply-routing-001.json). The PCB pane checks the supply pins, then matches the current layout’s missing connections to those nets. Wiring a connector and declaring a power source answer different questions. Confirm the external wiring separately.
+
 **Trace a component** · In PCB Editor ask “What powers U1?” or “Which pins drive U1.2?” with your own reference. [Compare the offered pad](../evidence/native-board-supplies-001.json) for a fresh check against the saved schematic. A connector pin identifies a wiring point. Confirm the external source and return independently.
 
 **What drives this pad?** Select a pad in PCB Editor, or type “Find pad J1.3” with your own reference. Ask about its driver. The [installed reader](../evidence/native-board-drivers-001.json) checks all pins on the assigned net against the saved sheet. Use Schematic Editor for unsaved sheet changes or power flags.

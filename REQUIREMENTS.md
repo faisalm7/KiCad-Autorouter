@@ -1,5 +1,7 @@
 # Requirements and release gates
 
+[Power net gaps](evidence/native-supply-routing-001.json) · Attribute a missing connection only when KiCad reports it after refill and every reported pair and the open board’s count agree. Preserve the driver diagnosis separately. These regressions cover two layouts of one design.
+
 [Contact checks](evidence/native-board-supplies-001.json) · Require matching live and saved supply pin sets and fitted peers before offering comparison. A missing electrical declaration and missing copper need separate checks. Fitted hardware and voltage remain unverified.
 
 [Board drive evidence](evidence/native-board-drivers-001.json) · Verify live physical peer assignments before displaying saved electrical roles. Conflicts, DNP and board-only contributors withhold the result. The two sensor ERC errors remain and four checks are disabled. No drive, voltage or continuity guarantee.

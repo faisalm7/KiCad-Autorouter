@@ -1,5 +1,7 @@
 # Current state
 
+[One question, two layouts](evidence/native-supply-routing-001.json) · The live board answer identified two VDD and two GND gaps among five. The already routed alternative showed zero. Both kept two ERC errors, one PCB warning and all disabled check counts. The first answers took 23.478 and 21.908 seconds including launch. The interrupted follow-up used its existing answer. No reroute or model access.
+
 [Power pins in PCB Editor](evidence/native-board-supplies-001.json) · U1 led to GND and VDD with two undriven errors. The named data pin took precedence over the prior selection. Six actions took 68.403 s including 27.584 s of job waits and an observer correction. The unchanged J18.1 mismatch withheld attribution. No model cost.
 
 [Driver check in PCB Editor](evidence/native-board-drivers-001.json) · The same installed session answered an unselected request, located a ground input with an ERC error and identified a bidirectional sensor data pin. The ten actions after framing took 34.278 s from launch including 14.107 s waiting. The separate wiring conflict withheld attribution. No calls or design corrections.

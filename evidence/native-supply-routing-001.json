@@ -1,0 +1,133 @@
+{
+  "aim": "Separate a missing driver declaration from a missing physical connection on one component\u2019s supply nets.",
+  "connected": {
+    "actions_after_view": 2,
+    "answers": {
+      "supply": {
+        "declared_power_inputs": 2,
+        "disabled_pcb": 7,
+        "drc": "b6d68323f16219f6454be94a1f6731626aedd3f9196176ec42aebf9c1ae283b8",
+        "elapsed": 21.908,
+        "erc": "2cb7069ace5ad13679035ce131fffc75fb886daeab760886451065d7ae3e4550",
+        "erc_errors": 2,
+        "message": "U1 \u00b7 power inputs on the open PCB and saved sheet\nU1.1 \u00b7 GND \u00b7 connector J1.3 \u00b7 KiCad reports no drive\nU1.3 \u00b7 VDD \u00b7 connector J1.1 \u00b7 KiCad reports no drive\nVerify the source and return against the wiring diagram. Voltage and continuity are unverified.\nSheet ERC \u00b7 2 errors \u00b7 0 warnings \u00b7 0 exclusions \u00b7 4 ERC checks disabled in project\nPCB after refill \u00b7 0 gaps \u00b7 Other errors 0 \u00b7 Warnings 1 \u00b7 Exclusions 0 \u00b7 Disabled checks 7\nKiCad reported no gaps on these power nets.",
+        "netlist": "bbd2a0b8fa4d90ec10c95161b40555b8cd14af31948169a715356090f5499e7b",
+        "other_errors": 0,
+        "pad": "U1.1",
+        "pcb": [
+          "GND",
+          "power_in"
+        ],
+        "rail_inventory": {},
+        "read": "Read PCB U1.supplies",
+        "receipt": "28582225014b6b9db4bb1b24a06437470e27edbd525ad929797f627027870b73",
+        "saved": [
+          "GND",
+          "power_in"
+        ],
+        "snapshot": "d5faf4ee204dec27938d2d3b296f6cca9cb3968d55c8277cc56b652dab946034",
+        "target": "26897b05-b616-4378-93b9-2be9e99a5eeb",
+        "turn": 12.304,
+        "wait": 11.169,
+        "warnings": 1
+      }
+    },
+    "board_sha256": "26f8165f29b18dee24245feb651daff15ed84d46db83ef62e2637efc13551c55",
+    "launch_to_answer_s": 21.908,
+    "launch_to_last_result_s": 21.908,
+    "launch_to_ready_s": 8.852,
+    "preserved": true,
+    "request": "What powers U1?",
+    "screen_sha256": {
+      "supply": "07de0d3e3e6c29b08b375d7c88e33f341dcc62eaf6fa3c2ff6e9c6bd4a052f73"
+    },
+    "sheet_sha256": "f846b9dfdebd175031214cb40169ae4c3f7f8c70b1b9158b172cad1bca87ea2a",
+    "waits_s": 11.169
+  },
+  "controls": "481 affected checks. A negative control expected a withheld count when connection checking was disabled. The stock parser already refused the entire answer. Assert that stronger behavior. Then require the stock description as well as the identities, net, positions and unique contact pairs. Seven targeted checks passed after this final guard. No C++ changes.",
+  "cost_usd": 0,
+  "edition": "8af0151d7e244a316573fd5ae3d3d635341762de97a87f75ba702cbf377e5ac8",
+  "free_after": 4385488896,
+  "install_free_before": 4471930880,
+  "interruption": "A macOS memory warning held Compare before dispatch. Resume after admission used the same visible answer. Elapsed 69.28 seconds includes that delay, the original answer and fresh comparison. No extra attempt or reroute.",
+  "limitations": "Reported gaps and symbol declarations do not establish hardware integrity, polarity, operating voltage or the actual external wiring. The pane checks the current identity and checked result. It does not independently reopen each raw report after publication.",
+  "materials": "One warning and seven disabled checks on each PCB. Two errors and four disabled checks on each saved sheet. Neither connection count is a delivery decision. No design correction during these observations.",
+  "method": "Exact-window automation. Each typed question and button counts as one action after sizing and using Zoom to All Objects. Times include editor launch and automation. Reported waits include job dispatch. Source and report hashes checked on disk after display. Editing or reporting later needs fresh evidence.",
+  "model_calls": 0,
+  "protocol_sha256": "2adcf6bfa523619015a46b7e5c76b2cc3f138c93a092ede73ddc8dd214cc6bef",
+  "retained": "Previous unassigned or conflicting contacts still withhold attribution. An unresolved stock footprint can leave a sheet answer with an unverified PCB notice. Stale inputs, cancelled jobs and replaced reports refused in worker controls.",
+  "reused_modules": {
+    "eeschema": "6657f1194d087debf6e14166765a97d39c125d581d3e349fbc3392cd95f7b00a",
+    "pcbnew": "b6bbaea0996bbc3cac87a83a096f5582192097d8e3658e65f32418906b539a68"
+  },
+  "scope": "Two previously studied layouts of the ampnics DS18B20 example. Same saved sheet. A development contrast, no new family. Read-only local queries in the installed PCB Editor at 1140 by 720.",
+  "sensor": {
+    "actions_after_view": 3,
+    "answers": {
+      "first": {
+        "elapsed": 69.28,
+        "pad": "U1.1",
+        "receipt": "b20f08f646fa49ed75731b8e911838ffb833c6dac7474ec05c62f83faab2c2fb",
+        "snapshot": "0c0437f39711bb5a72b8aeb04a537b39b458e719f68d11bd8d40d68a2499bbb2",
+        "turn": 6.518,
+        "wait": 6.066
+      },
+      "supply": {
+        "declared_power_inputs": 2,
+        "disabled_pcb": 7,
+        "drc": "57a9147258d64a1dc7fcb529d05e538db44ebdd7831ce096a0aec7f687f4397e",
+        "elapsed": 23.478,
+        "erc": "52a9670b3a9b2cf9ad646aff861f40c205c2dd5fbc496a7142a9a26cec68b9fa",
+        "erc_errors": 2,
+        "message": "U1 \u00b7 power inputs on the open PCB and saved sheet\nU1.1 \u00b7 GND \u00b7 connector J1.3 \u00b7 KiCad reports no drive\nU1.3 \u00b7 VDD \u00b7 connector J1.1 \u00b7 KiCad reports no drive\nVerify the source and return against the wiring diagram. Voltage and continuity are unverified.\nSheet ERC \u00b7 2 errors \u00b7 0 warnings \u00b7 0 exclusions \u00b7 4 ERC checks disabled in project\nPCB after refill \u00b7 5 gaps \u00b7 Other errors 0 \u00b7 Warnings 1 \u00b7 Exclusions 0 \u00b7 Disabled checks 7\nPower gaps \u00b7 GND \u00d7 2, VDD \u00d7 2\nGND \u00b7 C1 pad 2 \u2194 U1 pad 1",
+        "netlist": "5dd3595acb5deecab8d6a65b6b7f6eb6e3bdac5493c43c7ce4cc4dd1d1f951a9",
+        "other_errors": 0,
+        "pad": "U1.1",
+        "pcb": [
+          "GND",
+          "power_in"
+        ],
+        "rail_inventory": {
+          "/SIG": 1,
+          "GND": 2,
+          "VDD": 2
+        },
+        "read": "Read PCB U1.supplies",
+        "receipt": "dc2d6214d5802f009137c1b9b3940d5f792b107c3b77bdd77fee9b8bb0c704fe",
+        "saved": [
+          "GND",
+          "power_in"
+        ],
+        "snapshot": "0c0437f39711bb5a72b8aeb04a537b39b458e719f68d11bd8d40d68a2499bbb2",
+        "target": "26897b05-b616-4378-93b9-2be9e99a5eeb",
+        "turn": 11.964,
+        "wait": 10.783,
+        "warnings": 1
+      }
+    },
+    "board_sha256": "9bcbbc2f2c6b67f15cbaa93cfc60ab7855a3edabfed77217dfd60f8c19bdde3e",
+    "launch_to_answer_s": 23.478,
+    "launch_to_last_result_s": 69.28,
+    "launch_to_ready_s": 10.67,
+    "preserved": true,
+    "request": "How does U1 get its power?",
+    "screen_sha256": {
+      "first": "7b7239607ead6a3a2e0587e2bda6c4f6db4d3f60ad67badbc58cdc356f38b412",
+      "supply": "662023b8977b8f324a6ede7b0de29cc0fcb0bfdbd513662d577cfac882f0b834"
+    },
+    "sheet_sha256": "f846b9dfdebd175031214cb40169ae4c3f7f8c70b1b9158b172cad1bca87ea2a",
+    "waits_s": 16.849
+  },
+  "source": "801d4c8d90b8f07afce76da30ab6badc4a2a2b6f",
+  "storage": {
+    "cloned_files": 53,
+    "cloned_logical_bytes": 3051454,
+    "written_bytes": 360266,
+    "written_files": 3
+  },
+  "verified_changes": [
+    "experiments/native_editor_v1/assistant_job.py",
+    "experiments/native_editor_v1/fabrication.py",
+    "experiments/native_editor_v1/footprint_transfer.py"
+  ]
+}
