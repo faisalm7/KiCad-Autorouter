@@ -1,5 +1,7 @@
 # Current state
 
+[Changed assembly](evidence/native-assembly-recovery-001.json) · On retained inputs, source checks identify C3, withhold navigation and recover the original result when unchanged. Installation pending.
+
 [Validation storage](evidence/native-isolated-fonts-001.json) · Both fresh DRC reports and logs agreed with the reference. The development control shared 6,053,888 bytes. The installed product still builds independent private indexes.
 
 [C3 on the IMU](evidence/native-saved-bypass-001.json) · The installed PCB worker measured 2.148 mm to U1.8 and 1.645 mm to U1.7. A grouped pad retained the measurement with navigation disabled. Changed assembly metadata blocked the link with unhelpful guidance.

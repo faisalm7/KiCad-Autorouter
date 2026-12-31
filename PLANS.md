@@ -1,8 +1,10 @@
 # Current product plan
 
-**Current work** · Replace the misleading pad-selection prompt when the board assembly differs from the saved opening. Verify the held link and its recovery with the preserved IMU input.
+**Current work** · Measure actual drawn supply traces that cross to the opposite face and back. Start from the IMU’s unresolved front chain and compare the result independently against the original coordinates.
 
-**Following** · Resume the native selected-part walkthrough on unlock. Connect the verified assembly comparison to the next useful engineering question.
+**Following** · Batch the verified assembly and geometry corrections into the ordinary worker, then check the native pane when unlocked. Continue the broader integrated schematic and PCB workflow.
+
+**Source checked** · [Assembly recovery](evidence/native-assembly-recovery-001.json) · C3 mismatch now identified in opening, supply and ordering checks. No links on a mismatch.
 
 **Developer check** · [Bounded validation storage](evidence/native-isolated-fonts-001.json) · Two isolated native phases shared 6,053,888 bytes of identical system indexes on APFS. Keep this limited to known development fixtures.
 

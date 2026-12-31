@@ -1,5 +1,7 @@
 # Copperpath from design brief to delivery
 
+[Why a link is held](../evidence/native-assembly-recovery-001.json) · Source replay distinguishes changes to known assembly fields from a missing selection without displaying supplier text. Installation pending.
+
 [Storage and validation](../evidence/native-isolated-fonts-001.json) · Development-only APFS check. Different file identities and shared storage were verified. General reuse still needs a trusted source independent of any design.
 
 [Saved supply spacing](../evidence/native-saved-bypass-001.json) · On the BMI330 capture the installed worker can locate a documented capacitor and show supply and return distances. Electrical performance remains unverified.

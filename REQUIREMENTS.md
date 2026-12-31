@@ -1,5 +1,7 @@
 # Requirements and release gates
 
+[Stale selection](evidence/native-assembly-recovery-001.json) · An unverified fit field must not turn a held link into a confirmed subject. Keep unrelated findings and original evidence. Source checks passed.
+
 [Isolated cache control](evidence/native-isolated-fonts-001.json) · Distinct writable files shared verified identical extents on APFS after both native checks. Never trust a project-supplied index. Keep full peak-space admission.
 
 [Saved capacitor identification](evidence/native-saved-bypass-001.json) · Require corroborating symbol, export, PCB, pin and fit evidence. Limit the output to centre distances. Navigation needs unique selectable target identity. The installed worker passed these controls. Canvas interaction remains open.

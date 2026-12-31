@@ -1,0 +1,14 @@
+{
+  "case": "C3 description differs between the opening and captured board. Same U1.8 question and same two original inputs.",
+  "controls": "263 related tests passed including held subject, drawings, peer DNP, malformed ordering data, selection, identity, and restored state. No inventory match inferred from proximity or names alone.",
+  "findings": [
+    "Before correction a changed peer value on a board with a single drawing could keep the selected subject. With two drawings the link was held. Adding an ambiguous custom fit field also defeated the first correction. Both negative controls retained.",
+    "The opening review, selected supply answer and ordering question now identify C3 with the modified description. No pad targets or selected subject returned for that capture. No changed field value echoed.",
+    "The unchanged input restores the two opening locations and C3.1 target with both distances. The C3 ordering check still names the two missing fields."
+  ],
+  "method": "Source replay of the retained changed C3 capture and the unmodified BMI330 capture from the installed worker trial. No canvas, edits, new exports or model requests.",
+  "old": "Select a linked pad or name the schematic part directly, for example \u201cWhat powers U5?\u201d",
+  "pending": "Batch installation with the next PCB worker improvement. Actual on-screen work remains pending.",
+  "revised": "Changed since opening \u00b7 C3 description.\nCannot verify the linked pad. Review the edit. Undo it if unintended, or reopen the updated saved project.",
+  "source": "69d04eebb3c379542cb623b9347686a415ab6873"
+}
