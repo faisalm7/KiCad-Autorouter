@@ -1284,6 +1284,28 @@ int main()
         assert( review.Receive( ticket, drill, single ) && !review.ApproveEdit( both ) );
         ticket = review.Begin( drill );
         assert( review.Receive( ticket, drill, single ) && review.ApproveEdit( drill ) );
+        {
+            auto last = single;
+            auto command = drill;
+            command.request = PCB_AUTO_ROUTE_TERMINAL;
+            command.selection = last.selection = "[]";
+            last.padGroups.at( "/SIG" ).front().push_back( "retained" );
+            assert( !last.IsCombinedCopper() );
+            last.terminalEscape = true;
+            assert( last.IsCombinedCopper() && last.MatchesViaRequest( command.request )
+                    && !last.MatchesViaRequest( drill.request ) && !single.MatchesViaRequest( command.request ) );
+            ticket = review.Begin( command );
+            assert( review.Receive( ticket, command, last ) && !review.ApproveEdit( drill ) );
+            ticket = review.Begin( command );
+            assert( review.Receive( ticket, command, last ) );
+            auto changed = command;
+            changed.live += "different retained trace";
+            assert( !review.ApproveEdit( changed ) );
+            ticket = review.Begin( command );
+            assert( review.Receive( ticket, command, last ) && review.ApproveEdit( command ) );
+            last.padGroups.at( "/SIG" ).front().back() = "pad-a";
+            assert( !last.IsCombinedCopper() );
+        }
         auto chosen = single;
         chosen.sourceOpens = 2;
         chosen.remainingOpens = 1;

@@ -537,6 +537,38 @@ class OpenConnectionLocations(unittest.TestCase):
             with self.subTest(options=options):
                 self.assertNotIn('crosses', answer(**options)[0])
 
+    def test_track_gap_names_exact_surface_landmark_without_changing_kicad_witness(self):
+        cross = (f'(segment (start 30 32) (end 30 39) (width .2) (layer "F.Cu") '
+                 f'(net "/RETURN") (uuid "{UUID(int=49)}"))').encode()
+        board = self.board[:-1].replace(b'36 38) (end 37 38', b'27.755 33.825) (end 27.755 32.825') + cross + b')'
+        track = dict(self.trow['items'][1], pos=dict(x=27.755, y=33.825))
+        row = dict(self.row, items=[track, self.jpad])
+        def answer(data, finding=row, **options):
+            return fabrication.connection_summary(data, json.dumps(dict(unconnected_items=[finding])).encode(),
+                    dict(opens=1, blocking=0, warnings=0, exclusions=0, ignored_checks=[{}]), 1, **options)[0]
+        text = answer(board)
+        self.assertIn('J1 pad 1 and F.Cu track', text)
+        self.assertIn('Track endpoint at R1 pad 1 centre.', text)
+        self.assertIn('Straight line crosses existing /RETURN on F.Cu.', text)
+        self.assertNotIn('↔', text)
+        self.assertEqual(answer(board, dict(row, items=row['items'][::-1])), text)
+        site, = fabrication.open_connection_locations(board, [row])
+        self.assertEqual(site['track_gap']['track']['uuid'], self.track)
+        self.assertNotIn('landmark', site)
+        self.assertNotIn('crossing', site)
+        reverse = board.replace(b'27.755 33.825) (end 27.755 32.825', b'27.755 32.825) (end 27.755 33.825')
+        self.assertEqual(answer(reverse, dict(row, items=[dict(track, pos=self.rpad['pos']), self.jpad])), text)
+        self.assertNotIn('endpoint at', answer(reverse))
+        self.assertNotIn('endpoint at', answer(board, preflight=True))
+        for change in [board.replace(b'-.775 0', b'-.7751 0'), board.replace(b'F.Cu" "F.Mask', b'B.Cu" "B.Mask'),
+                       board.replace(b'VDD', b'OTHER', 2).replace(b'OTHER', b'VDD', 1),
+                       board.replace(b'"R1"', b'"J1"'), board.replace(b'-.775 0', b'-.825 0'),
+                       board.replace(b'(pad "1" smd', b'(pad "2" smd rect (at -.775 0) (layers "F.Cu") '
+                                     b'(uuid "00000000-0000-0000-0000-000000000099")) (pad "1" smd')]:
+            with self.subTest(board=change):
+                self.assertNotIn('endpoint at', answer(change))
+                self.assertNotIn('crosses', answer(change))
+
     def test_whole_track_and_pad_frame_without_selecting_a_pad_at_the_reported_track_start(self):
         self.assertEqual(fabrication.open_connection_locations(self.board, [self.trow, self.row]),
                          [self.track_location, self.location])

@@ -5,6 +5,68 @@
 
 #include <boost/test/unit_test.hpp>
 
+BOOST_AUTO_TEST_CASE( LastGapViaMustBeTheOnlyConnectionBetweenTheTwoOriginalGroups )
+{
+    using namespace COPPERPATH_NATIVE;
+    using namespace PCB_ROUTE_DETAIL;
+    BOARD board;
+    board.SetCopperLayerCount( 2 );
+    auto* signal = new NETINFO_ITEM( &board, wxS( "SIG" ), 1 );
+    board.Add( signal );
+    for( int x : { 2, 5, 10 } )
+    {
+        auto fp = std::make_unique<FOOTPRINT>( &board );
+        auto* pad = new PAD( fp.get() );
+        pad->SetNumber( wxS( "1" ) );
+        pad->SetAttribute( x == 10 ? PAD_ATTRIB::PTH : PAD_ATTRIB::SMD );
+        pad->SetLayerSet( x == 10 ? LSET::AllCuMask() : LSET( { F_Cu } ) );
+        pad->SetSize( PADSTACK::ALL_LAYERS, { 800000, 800000 } );
+        pad->SetDrillSize( x == 10 ? VECTOR2I( 400000, 400000 ) : VECTOR2I( 0, 0 ) );
+        pad->SetPosition( { x * 1000000, 3000000 } );
+        pad->SetNet( signal );
+        fp->Add( pad );
+        board.Add( fp.release() );
+    }
+    const auto trace = [&]( int x, int end, PCB_LAYER_ID side, int y = 3000000 ){
+        ROUTE_SEGMENT s{ KIID().AsStdString(), side == F_Cu ? "F.Cu" : "B.Cu",
+                         {x,y}, {end,y}, 200000, "SIG" };
+        auto t = NewTrack( board, *signal, s, side );
+        InsertTrack( board, t );
+        return s;
+    };
+    const auto retained = trace( 5000000, 2000000, F_Cu );
+    BOOST_REQUIRE( board.BuildConnectivity() );
+    const auto original = PhysicalPartition( board, 64, true );
+    BOOST_REQUIRE_EQUAL( original.opens, 1 );
+    const auto ends = TerminalViaEnds( board, original.pads, 200000 );
+    BOOST_REQUIRE( ends && ends->front[0] == 5000000 && ends->other[0] == 10000000 );
+    BOOST_CHECK( !ThroughViaEnds( board, original.pads, false ) );
+    BOOST_CHECK( !TerminalViaEnds( board, original.pads, 210000 ) );
+    ROUTE proposal{ "[]", "", { trace( 5000000, 7000000, F_Cu ), trace( 10000000, 7000000, B_Cu ) } };
+    proposal.combined = proposal.outerFaces = proposal.terminalEscape = true;
+    proposal.sourceOpens = 1;
+    proposal.affectedNets = { "SIG" };
+    proposal.via = ROUTE_VIA{ KIID().AsStdString(), "SIG", { 7000000,3000000 }, 600000,300000 };
+    BOOST_REQUIRE( board.BuildConnectivity() );
+    const auto legs = PhysicalPartition( board, 64, true );
+    BOOST_CHECK( legs.pads == original.pads && legs.opens == 1 );
+    BOOST_CHECK( legs.terminals.at( proposal.segments[0].uuid ) == original.terminals.at( retained.uuid ) );
+    BOOST_CHECK_EQUAL( legs.terminals.at( proposal.segments[1].uuid ).size(), 1 );
+    auto hole = NewThroughVia( board, *proposal.via );
+    InsertTrack( board, hole );
+    BOOST_REQUIRE( board.BuildConnectivity() );
+    const auto completed = PhysicalPartition( board, 64, true );
+    proposal.padGroups = completed.pads;
+    BOOST_REQUIRE( completed.opens == 0 && NewViaContacts( board, proposal ) );
+    BOOST_REQUIRE( VerifiedMerges( original, completed, proposal, {} ) );
+    auto wrong = proposal;
+    wrong.segments[0].uuid = retained.uuid;
+    BOOST_CHECK( !NewViaContacts( board, wrong ) );
+    trace( 7100000, 8100000, F_Cu, 3100000 );
+    BOOST_REQUIRE( board.BuildConnectivity() );
+    BOOST_CHECK( !NewViaContacts( board, proposal ) ); // A third, off-centre contact.
+}
+
 BOOST_AUTO_TEST_CASE( ReloadCanMoveASegmentPastAViaOnlyWhenBothRecordsAreIntact )
 {
     using namespace COPPERPATH_NATIVE;

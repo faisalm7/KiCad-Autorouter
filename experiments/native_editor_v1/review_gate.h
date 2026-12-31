@@ -140,6 +140,7 @@ inline std::string PcbCommandName( std::string aRequest )
 inline constexpr char PCB_AUTO_ROUTE_OUTER[] = "Auto-route remaining connections on both faces";
 inline constexpr char PCB_AUTO_ROUTE_SELECTED_VIA[] = "Connect selected net with one through via";
 inline constexpr char PCB_AUTO_ROUTE_VIA[] = "Connect opposite faces with one through via";
+inline constexpr char PCB_AUTO_ROUTE_TERMINAL[] = "Finish the last plated connection with one through via";
 inline constexpr char PCB_AUTO_ROUTE_SELECTED_BRIDGE[] = "Bridge selected front pads with two through vias";
 inline constexpr char PCB_AUTO_ROUTE_BRIDGE[] = "Bridge two front pads with two through vias";
 
@@ -155,7 +156,7 @@ inline bool IsSelectedDrill( const std::string& request )
 
 inline bool IsOuterRouteRequest( const std::string& request )
 {
-    return request == PCB_AUTO_ROUTE_OUTER || request == PCB_AUTO_ROUTE_VIA
+    return request == PCB_AUTO_ROUTE_OUTER || request == PCB_AUTO_ROUTE_VIA || request == PCB_AUTO_ROUTE_TERMINAL
            || IsSelectedDrill( request ) || IsBridgeRequest( request );
 }
 
@@ -2282,12 +2283,14 @@ struct ROUTE
     bool selectedVia = false;
     bool planePreview = false;  // Set by the editor capture, never by the worker or a model.
     bool checkedCopy = false;   // Requires the pinned source + candidate refill evidence.
+    bool terminalEscape = false; // One new hole from a retained pair to a plated pad.
 
     bool MatchesViaRequest( const std::string& command ) const
     {
         const bool bridge = IsBridgeRequest( command );
         return selectedVia == IsSelectedDrill( command )
-               && via.has_value() == ( command == PCB_AUTO_ROUTE_VIA || bridge || selectedVia )
+               && terminalEscape == ( command == PCB_AUTO_ROUTE_TERMINAL )
+               && via.has_value() == ( command == PCB_AUTO_ROUTE_VIA || bridge || selectedVia || terminalEscape )
                && returnVia.has_value() == bridge;
     }
 
@@ -2461,6 +2464,8 @@ struct ROUTE
             || std::adjacent_find( affectedNets.begin(), affectedNets.end() ) != affectedNets.end() )
             return false;
         if( selectedVia && ( !via || !outerFaces || sourceOpens - remainingOpens != 1 ) ) return false;
+        if( terminalEscape && ( !via || returnVia || selectedVia || planePreview || selection != "[]" ) )
+            return false;
         if( outerFaces && !selectedVia && remainingOpens != 0 ) return false;
         std::map<std::string, std::set<std::string>> faces;
         std::set<std::string> ids, routed;
@@ -2493,7 +2498,9 @@ struct ROUTE
             const auto& pins = finalGroups.front();
             if( via )
             {
-                if( pins.size() != 2 || pins[0].empty() || pins[1].empty() || pins[0] == pins[1] ) return false;
+                if( pins.size() != ( terminalEscape ? 3u : 2u )
+                    || std::any_of( pins.begin(), pins.end(), []( const auto& id ){ return id.empty(); } )
+                    || std::set<std::string>( pins.begin(), pins.end() ).size() != pins.size() ) return false;
                 if( returnVia )
                 {
                     if( !BridgeLegs( name, segments.front().start, segments.back().end ) ) return false;

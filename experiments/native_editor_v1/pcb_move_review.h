@@ -93,6 +93,7 @@ struct PCB_CAPTURE
     std::optional<PCB_PAD_SOURCE> selectedPad{};
     bool offerOuter = false;
     bool offerVia = false;
+    bool offerTerminalVia = false;
     bool offerBridge = false;
     bool fourLayerVia = false;
     bool offerSelectedVia = false;
@@ -107,6 +108,9 @@ struct PCB_CAPTURE
                                 bool, const std::function<bool()>&, std::string& )> changeWidths{};
 
     std::filesystem::path pairedProofJob{};
+    // Set only from the native transaction's checked post-Push capture.
+    // Never read from a worker message or reused as approval.
+    mutable std::string appliedRouteDigest{};
 
     bool CanCopySheet( const std::string& after ) const
     {
@@ -332,6 +336,7 @@ inline bool HasRoutingChoice( const std::string& request, const PCB_CAPTURE* cho
     return choice && choice->revision.request == request && choice->refusal.empty()
            && !choice->structuredRequest.empty() && ( request != PCB_AUTO_ROUTE_OUTER || choice->offerOuter )
            && ( request != PCB_AUTO_ROUTE_VIA || choice->offerVia )
+           && ( request != PCB_AUTO_ROUTE_TERMINAL || choice->offerTerminalVia )
            && ( request != PCB_AUTO_ROUTE_SELECTED_VIA || choice->offerSelectedVia )
            && ( request != PCB_AUTO_ROUTE_BRIDGE || choice->offerBridge )
            && ( request != PCB_AUTO_ROUTE_SELECTED_BRIDGE || choice->offerSelectedBridge );
@@ -370,6 +375,7 @@ inline bool SameRoutingScope( const PCB_CAPTURE& shown, const PCB_CAPTURE& chose
     if( a.request == b.request )
         return a.selection == b.selection && shown.structuredRequest == chosen.structuredRequest;
     if( IsBridgeRequest( a.request ) || IsBridgeRequest( b.request )
+        || a.request == PCB_AUTO_ROUTE_TERMINAL || b.request == PCB_AUTO_ROUTE_TERMINAL
         || a.request == PCB_AUTO_ROUTE_SELECTED_VIA || b.request == PCB_AUTO_ROUTE_SELECTED_VIA ) return false;
 
     // A combined capture records the selected IDs as an array. Finish gaps pins a single UUID.
@@ -502,6 +508,9 @@ inline ROUTE_RESULT_TEXT CombinedRouteText( const ROUTE& route, const std::strin
                                                   : wxS( "Applied a partial route on %s. %d connections remain open on this net. " ),
                                    name, remaining ) + boardOpens };
     }
+    if( route.terminalEscape && request == PCB_AUTO_ROUTE_TERMINAL )
+        return { wxS( "Preview · last gap with one drilled via" ), wxS( "Apply tracks and via" ),
+                 wxS( "Closed the last gap. Undo once to remove the new tracks and via. The original path stays." ) };
     if( route.via && request == PCB_AUTO_ROUTE_VIA )
         return { wxS( "Preview · one new drilled via" ), wxS( "Apply tracks and via" ),
                  wxS( "Connected both faces. Undo once to remove the tracks and new via." ) };
@@ -1571,7 +1580,15 @@ public:
         const auto& command = fresh.revision.request;
         const bool bridge = IsBridgeRequest( command );
         const bool selected = IsSelectedDrill( command );
-        const bool drill = bridge || command == PCB_AUTO_ROUTE_VIA || selected;
+        const bool terminal = command == PCB_AUTO_ROUTE_TERMINAL;
+        const bool drill = bridge || command == PCB_AUTO_ROUTE_VIA || selected || terminal;
+        for( const auto* record : { &context, &action, &plan } )
+            if( record->contains( "terminal_escape" ) != terminal
+                || ( terminal && record->at( "terminal_escape" ) != true ) )
+                throw std::runtime_error( "The routing option changed. Review the last connection again." );
+        if( terminal && context.at( "selection" ) != nlohmann::json::array() )
+            throw std::runtime_error( "Clear the selection before finishing the last plated connection." );
+        route.terminalEscape = terminal;
         const auto validCount = [&]( const auto& record ){
             return record.contains( "via_count" ) == bridge
                    && ( !bridge || ( record.at( "via_count" ).is_number_integer() && record.at( "via_count" ) == 2 ) );
@@ -2263,11 +2280,13 @@ public:
                         add( 4, before->planePreview ? wxS( "Preview surface tracks · protect pours" )
                                                       : wxS( "Finish the board · front and back" ) );
                 }
-                if( before->offerVia || before->offerBridge || before->offerSelectedVia || before->offerSelectedBridge )
+                if( before->offerVia || before->offerBridge || before->offerSelectedVia || before->offerSelectedBridge
+                    || before->offerTerminalVia )
                 {
                     const bool bridge = before->offerBridge;
                     const bool selected = before->offerSelectedVia || before->offerSelectedBridge;
-                    const auto command = before->offerSelectedBridge ? PCB_AUTO_ROUTE_SELECTED_BRIDGE :
+                    const auto command = before->offerTerminalVia ? PCB_AUTO_ROUTE_TERMINAL :
+                                         before->offerSelectedBridge ? PCB_AUTO_ROUTE_SELECTED_BRIDGE :
                                          selected ? PCB_AUTO_ROUTE_SELECTED_VIA :
                                          bridge ? PCB_AUTO_ROUTE_BRIDGE : PCB_AUTO_ROUTE_VIA;
                     viaChoice = m_capture( command );
@@ -2279,7 +2298,9 @@ public:
                     {
                         const auto via = nlohmann::json::parse( viaChoice->structuredRequest ).at( "context" );
                         const auto drill = Millimetres( via.at( "via_drill_iu" ).get<int>(), 1e6 );
-                        if( before->offerSelectedBridge )
+                        if( before->offerTerminalVia )
+                            add( 9, wxS( "Last gap to a plated pad · one new via · " ) + drill + wxS( " mm drill" ) );
+                        else if( before->offerSelectedBridge )
                         {
                             add( 8, wxS( "Bridge selected front pads on B.Cu · " )
                                     + wxString::FromUTF8( RouteScopeNetName( before->reference ) )
@@ -2366,10 +2387,11 @@ public:
             wxWeakRef<PCB_MOVE_REVIEW> alive( this );
             if( dialog.ShowModal() != wxID_OK || !alive || IsBeingDeleted() ) return;
             m_routeChoice = choices.at( dialog.GetSelection() );
-            if( m_routeChoice >= 5 && m_routeChoice <= 8 )
+            if( m_routeChoice >= 5 && m_routeChoice <= 9 )
             {
                 if( !viaChoice ) throw CAPTURE_REFUSAL( "Choose Auto-route again to review the proposed holes." );
-                Begin( wxString::FromUTF8( m_routeChoice == 8 ? PCB_AUTO_ROUTE_SELECTED_BRIDGE :
+                Begin( wxString::FromUTF8( m_routeChoice == 9 ? PCB_AUTO_ROUTE_TERMINAL :
+                                           m_routeChoice == 8 ? PCB_AUTO_ROUTE_SELECTED_BRIDGE :
                                            m_routeChoice == 7 ? PCB_AUTO_ROUTE_SELECTED_VIA :
                                            m_routeChoice == 6 ? PCB_AUTO_ROUTE_BRIDGE : PCB_AUTO_ROUTE_VIA ),
                        nullptr, {}, {}, &*viaChoice );
@@ -4091,7 +4113,9 @@ private:
                 && after->revision.saved == m_beforeApply->revision.saved
                 && after->sourceNotices == m_beforeApply->sourceNotices
                  && ( transfer || width ? after->revision.live == verifiedBoard : ( circuit || nominal ) ? after->revision.live == checked.after :
-                     route ? after->revision.live != m_beforeApply->revision.live : move && after->from == move->to ) )
+                     route ? after->revision.live != m_beforeApply->revision.live
+                             && Sha256Hex( after->revision.live ) == m_beforeApply->appliedRouteDigest
+                           : move && after->from == move->to ) )
                 m_afterApply = std::move( after->revision.live );
         }
         catch( const std::exception& ) {}

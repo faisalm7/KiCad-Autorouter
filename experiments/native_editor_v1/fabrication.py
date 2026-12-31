@@ -203,6 +203,27 @@ def _open_tracks(board, wanted, owners, codes):
     return found
 
 
+def _front_anchor(board, owners, codes, net, start, end):
+    """Name an exact surface-pad centre at one end of a reported track, never a nearest pad."""
+    try:
+        pads = [(fp, p) for fp in sexpr.children(board, 'footprint') for p in sexpr.children(fp, 'pad')]
+        if len(pads) > pcb_multi_route.MAX_INVENTORY:
+            return None
+        # Count even unsupported, duplicate or differently named pads. Their
+        # presence at either end makes naming the landmark ambiguous.
+        (pad, point), = [(p, centre) for fp, p in pads
+                         if (centre := route._pad_position(fp, p)) in (start, end)]
+        if pad[2] != 'smd':
+            return None
+        uid = _owned_uuid(pad, owners)
+        found, front = _open_pads(board, {uid}, owners, codes)
+        if uid in front and found[uid][:2] == (net, point):
+            return found[uid][3], point
+    except (ValueError, IndexError, TypeError, KeyError, AttributeError, ArithmeticError):
+        pass  # An optional landmark can never invalidate the stock track observation.
+    return None
+
+
 def open_connection_locations(captured, rows, *, explain_pair=False):
     """Frame distinct stock-reported objects. A track location always includes the entire segment."""
     try:
@@ -232,21 +253,16 @@ def open_connection_locations(captured, rows, *, explain_pair=False):
             if any(end[1] != pos or end[2] != item['description']
                    for end, pos, item in zip(ends, positions, row['items'])):
                 continue
+            explain = (explain_pair and len(rows) == 1 and row.get('description') == 'Missing connection between items'
+                       and row['severity'] == 'error'
+                       and len(sexpr.children(board, 'segment')) <= pcb_multi_route.MAX_INVENTORY)
+            line = None
             if all(uid in pads for uid in key):
                 pins = sorted((end[3] for end in ends), key=lambda pin: (pin['reference'], pin['number'], pin['uuid']))
                 label = net + ' · ' + ' ↔ '.join(f"{p['reference']} pad {p['number']}" for p in pins)
                 subject = dict(pad_pair=dict(net=net, pads=pins))
-                if (explain_pair and len(rows) == 1 and front.issuperset(key)
-                        and row.get('description') == 'Missing connection between items'
-                        and row['severity'] == 'error'
-                        and len(sexpr.children(board, 'segment')) <= pcb_multi_route.MAX_INVENTORY):
-                    # Use this capture only. Earlier preview copper may have
-                    # been rejected, undone or edited since the last request.
-                    existing = _open_tracks(board, None, owners, codes)
-                    note, _ = pcb_multi_route.front_crossings(
-                        net, *positions, ((name, a, b) for name, a, _, b in existing.values()))
-                    if note:
-                        subject['crossing'] = note
+                if explain and front.issuperset(key):
+                    line = positions
             else:
                 pad_id = next((uid for uid in key if uid in front), None)
                 if not pad_id or row.get('description') != 'Missing connection between items':
@@ -259,6 +275,20 @@ def open_connection_locations(captured, rows, *, explain_pair=False):
                 label = f"{net} · {pin['reference']} pad {pin['number']} and F.Cu track"
                 subject = dict(track_gap=dict(net=net, pad=pin, track=dict(uuid=track_id, layer='F.Cu')))
                 positions.append(end)
+                if explain and (anchor := _front_anchor(board, owners, codes, net, start, end)):
+                    # Keep the whole reported segment and its UUID. Its stored
+                    # start is not necessarily the end nearest the airwire.
+                    landmark, point = anchor
+                    subject['landmark'] = (f"Track endpoint at {landmark['reference']} pad "
+                                           f"{landmark['number']} centre.")
+                    line = (pads[pad_id][1], point)
+            if line:
+                # Only the current capture may contribute crossing evidence.
+                existing = _open_tracks(board, None, owners, codes)
+                note, _ = pcb_multi_route.front_crossings(
+                    net, *line, ((name, a, b) for name, a, _, b in existing.values()))
+                if note:
+                    subject['crossing'] = note
             xs, ys = zip(*positions)
             locations.append(dict(label=label, bounds_nm=[min(xs), min(ys), max(xs), max(ys)], **subject))
         return locations
@@ -927,8 +957,11 @@ def connection_summary(captured, drc, result, count, *, preflight=False, supply_
         if item['label'] not in shown:
             shown.append(item['label'])
     lines.extend(shown)
-    if matched and len(locations) == 1 and locations[0].get('crossing'):
-        lines.append(locations[0]['crossing'] + ' Check room for a detour around that copper.')
+    if matched and len(locations) == 1:
+        if landmark := locations[0].get('landmark'):
+            lines.append(landmark)
+        if crossing := locations[0].get('crossing'):
+            lines.append(crossing + ' Check room for a detour around that copper.')
     if len(rows) > len(shown):
         lines.append('Open the Design Rules Checker to see every missing connection.')
     if len(locations) < len(rows):

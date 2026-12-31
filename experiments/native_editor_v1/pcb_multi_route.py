@@ -52,8 +52,13 @@ def _context(files, name, captured, saved, request):
     selected_bridge = request['request'] == native_action.AUTO_ROUTE_SELECTED_BRIDGE
     bridge = selected_bridge or request['request'] == native_action.AUTO_ROUTE_BRIDGE
     selected_via = selected_bridge or request['request'] == native_action.AUTO_ROUTE_SELECTED_VIA
-    via = bridge or selected_via or request['request'] == native_action.AUTO_ROUTE_VIA
+    terminal = request['request'] == native_action.AUTO_ROUTE_TERMINAL
+    via = bridge or selected_via or terminal or request['request'] == native_action.AUTO_ROUTE_VIA
     required = CONTEXT_KEYS | {'via_diameter_iu','via_drill_iu'} if via else CONTEXT_KEYS
+    if terminal:
+        required = required | {'terminal_escape'}
+        if ctx.get('terminal_escape') is not True or ctx.get('selection') != []:
+            raise REFUSE('Clear the selection and choose the last plated connection in Auto-route.')
     if bridge:
         required = required | {'via_count'}
         if type(ctx.get('via_count')) is not int or ctx['via_count'] != 2:
@@ -2281,7 +2286,98 @@ def _via_pair(groups, objects, *, bridge=False):
     return name, (ends['F.Cu'], ends['B.Cu'])
 
 
+def _terminal_via_ends(groups, objects, ctx):
+    """One routed pair of front pads and one isolated plated pad. Never reroute the pair."""
+    if (ctx.get('terminal_escape') is not True or ctx.get('allow_vias') is not True
+            or 'via_count' in ctx or ctx.get('preserve_existing') is not True
+            or ctx.get('scope') != 'all_missing' or ctx.get('nets') != [] or ctx.get('selection') != []):
+        raise REFUSE('Clear the selection and review the new through hole at the last plated connection.')
+    pending = [(name, parts) for name, parts in groups.items() if len(parts) > 1]
+    if len(pending) != 1 or sorted(map(len, pending[0][1])) != [1, 2]:
+        raise REFUSE('This option needs one remaining connection from a routed pair to one plated pad.')
+    net, parts = pending[0]
+    (tip,), pair = sorted(parts, key=len)
+    if (objects[tip].layers != {'F.Cu', 'B.Cu'}
+            or any(objects[k].layers != {'F.Cu'} for k in pair)
+            or any(objects[k].kind != 'pad' or objects[k].net != net for k in (tip, *pair))
+            or len({objects[k].points[0] for k in (tip, *pair)}) != 3):
+        raise REFUSE('Use a two-layer board with two front surface pads and one separate plated pad on this net.')
+    tracks = {k:o for k,o in objects.items() if o.net == net and k not in (*pair, tip)}
+    if (not tracks or any(t.kind != 'track' or t.width != ctx['width_iu'] for t in tracks.values())
+            or not _escape_chain(objects[pair[0]], objects[pair[1]], tracks)):
+        raise REFUSE('This connection needs a single retained front path at the Default width.')
+    def distance(uid):
+        return sum((a-b)**2 for a,b in zip(objects[uid].points[0], objects[tip].points[0]))
+    if distance(pair[0]) == distance(pair[1]):
+        raise REFUSE('Both surface pads are equally close. Review where to branch in the PCB Editor.')
+    return net, (min(pair, key=distance), tip)
+
+
+def _terminal_report(before, source, net, pair, objects):
+    """Bind the actual stock witness, which may use either end of a retained segment."""
+    from .fabrication import open_connection_locations
+    rows = source['unconnected_items']
+    if (source['opens'] == len(rows) == 1 and rows[0]['severity'] == 'error'
+            and rows[0].get('description') == 'Missing connection between items'
+            and len(open_connection_locations(before, rows)) == 1):
+        # _report has already verified the reported coordinates and groups.
+        ids = {item['uuid'] for item in rows[0]['items']}
+        surface, tip = pair
+        if ids == set(pair):
+            return
+        if len(ids) == 2 and tip in ids:
+            trace = objects[(ids - {tip}).pop()]
+            if (trace.kind == 'track' and trace.layers == {'F.Cu'} and trace.net == net
+                    and objects[surface].points[0] in trace.points):
+                return
+    raise REFUSE(f'KiCad did not tie the last gap on {net} to these contacts. Inspect the reported items.')
+
+
+def _check_terminal_legs(original, copper, net, pair, via, segments):
+    """Require two simple legs and no incidental tap, even with via centring disabled in DRC."""
+    front, plated = pair
+    site = tuple(via['at'])
+    land = (via['diameter']+1)//2
+    new = {s['uuid']:copper[s['uuid']] for s in segments}
+    hole = replace(copper[via['uuid']], pad_radius=land)
+    direct = Counter()
+    for uid, part in copper.items():
+        if part.kind == 'track' and route._within_track_radius(site, part, land+(part.width+1)//2):
+            if uid not in new or site not in part.points:
+                raise REFUSE('Another track touches the new via away from its intended joint.')
+            direct.update(part.layers)
+    if direct != {'F.Cu':1, 'B.Cu':1}:
+        raise REFUSE('The new via needs exactly one centred track on each face.')
+    for side, terminal in (('F.Cu', front), ('B.Cu', plated)):
+        pad = original[terminal]
+        leg = {k:t for k,t in new.items() if side in t.layers}
+        if not _escape_chain(replace(pad, layers=frozenset({side})), hole, leg):
+            raise REFUSE(f'Check the path on {side}. It must run directly between the pad and the via.')
+    # The two halves must remain separate until the via is added. The editor
+    # independently checks actual native connectivity without the barrel.
+    origin = original[front].points[0]
+    for track in new.values():
+        if 'F.Cu' not in track.layers:
+            continue
+        tip = original[plated]
+        if route._within_track_radius(tip.points[0], track, tip.pad_radius+(track.width+1)//2):
+            raise REFUSE('A front track could reach the plated pad before the via is added.')
+        for old in original.values():
+            if old.net != net or old.kind != 'track':
+                continue
+            if not _too_close(*track.points, *old.points, (track.width+old.width+1)//2, inclusive=True):
+                continue
+            if origin not in track.points or origin not in old.points:
+                raise REFUSE('The new path would tap the existing track outside the starting pad.')
+            a, = set(track.points) - {origin}
+            b, = set(old.points) - {origin}
+            if sum((x-z)*(y-z) for x,y,z in zip(a,b,origin)) > 0:
+                raise REFUSE('The new path would double back over the existing track.')
+
+
 def _drill_target(groups, objects, ctx):
+    if 'terminal_escape' in ctx:
+        return _terminal_via_ends(groups, objects, ctx)
     if ctx['scope'] == 'selected_net':
         net, = ctx['nets']
         bridge = 'via_count' in ctx
@@ -2347,6 +2443,8 @@ def _via_rules(board, project, ctx):
             or ctx.get('allow_vias') is not True or ctx.get('layer') != 'outer'
             or ('via_count' in ctx and not bridge)):
         raise REFUSE('Choose one through via or the two-via bridge on a verified two- or four-layer board.')
+    if 'terminal_escape' in ctx and (len(layers) != 2 or bridge or ctx['terminal_escape'] is not True):
+        raise REFUSE('The last plated connection supports only one new through via on two layers.')
     restricted = _track_areas(board, None)
     try:
         cls = project['net_settings']['classes'][0]
@@ -2564,6 +2662,13 @@ def _solve_via(board, project, ctx, front, outline, current):
         def singles():
             # Preserve successful routes. Spend only unused slots on new
             # geometry, with the same nine-site and whole-search limits.
+            if ctx.get('terminal_escape'):
+                # A retained path can enclose a source with a narrow exit.
+                # Project off its expanded pad before trying mid-span sites.
+                land, = [wall.box for wall in front[3] if wall.uid == start]
+                l,t,r,d = land
+                m = expand + max(1, min(width//2, 100_000))
+                yield from available([(l-m,a[1]), (r+m,a[1]), (a[0],t-m), (a[0],d+m)])
             yield from available(choices)
             yield from available(_drill_projections(a,b,midpoint,walls,inner,restricted,radius,width,choices))
 
@@ -2612,10 +2717,16 @@ def _solve_via(board, project, ctx, front, outline, current):
         else:
             budget.check()
             joined = dict(original)
-            joined[net] = [sorted([start,end])]
+            if ctx.get('terminal_escape'):
+                _check_terminal_legs(objects, copper, net, (start,end), vias[0], tracks)
+                joined[net] = [sorted(uid for group in original[net] for uid in group)]
+            else:
+                joined[net] = [sorted([start,end])]
             stats = dict(search_paths=budget.paths,visited=budget.visits,via=vias[0])
             if bridge:
                 stats['return_via'] = vias[1]
+            if ctx.get('terminal_escape'):
+                stats['terminal_escape'] = True
             return tracks, [(net, start, end)], joined, copper, stats
     if bridge:
         raise REFUSE('No clear two-via bridge found within the search limits. Review the front escapes and back path in KiCad.')
@@ -3308,6 +3419,8 @@ def check_route(job, project_files, board_name, captured, saved_pcb, request, *,
             return not rejected
 
         if drill:
+            if ctx.get('terminal_escape'):
+                _terminal_report(before, source, *_drill_target(original, objects, ctx), objects)
             segments, joins, groups, including_new, stats = _solve_via(board,project,ctx,geometry,outline,fresh)
         elif outer:
             segments, joins, groups, including_new, stats = _solve_outer(
@@ -3333,6 +3446,14 @@ def check_route(job, project_files, board_name, captured, saved_pcb, request, *,
         remaining_pairs = _verify_reports(source, after, project, original, proposal['groups'], objects, proposal['objects'], exits=exits)
         if selected_surface:
             _check_other_gaps(ctx['nets'][0],source,after,objects,proposal['objects'])
+        if ctx.get('terminal_escape'):
+            net, endpoints = _drill_target(original, objects, ctx)
+            _terminal_report(before, source, net, endpoints, objects)
+            expected = [sorted(uid for group in original[net] for uid in group)]
+            if (proposal['groups'] != (original | {net:expected}) or after['opens']
+                    or proposal['joins'] != [(net,*endpoints)] or proposal['stats']['via']['net'] != net
+                    or any(s['net'] != net for s in proposal['segments'])):
+                raise REFUSE('The drilled path differs from the final connection. Nothing was applied.')
         if selected_via:
             net, endpoints = _drill_target(original, objects, ctx)
             if (proposal['joins'] != [(net,*endpoints)] or proposal['groups'] != (original | {net:[sorted(endpoints)]})
@@ -3419,6 +3540,9 @@ def check_route(job, project_files, board_name, captured, saved_pcb, request, *,
         via_note = (f"One new through via on {via['net']} at ({x}, {y}) mm · "
                     f"{route._mm(via['diameter'])} mm land · {route._mm(via['drill'])} mm drill.")
         summary = via_note
+        if ctx.get('terminal_escape'):
+            a,b = _drill_target(original, objects, ctx)[1]
+            summary = f"Keep the existing path. Connect {objects[a].pad_label} to {objects[b].pad_label}.\n" + summary
         if ctx.get('via_count') == 2:
             u,v = map(route._mm,proposal['stats']['return_via']['at'])
             via_note = (f"Two new through vias on {via['net']} at ({x}, {y}) and ({u}, {v}) mm · "

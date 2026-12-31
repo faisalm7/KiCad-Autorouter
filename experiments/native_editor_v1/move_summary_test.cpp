@@ -413,6 +413,30 @@ static void CheckBridgeReview()
         return false;
     };
     assert( refused( single, context, action, plan ) );
+    {
+        auto finalGap = single;
+        finalGap.revision.request = PCB_AUTO_ROUTE_TERMINAL;
+        assert( !HasRoutingChoice( PCB_AUTO_ROUTE_TERMINAL, &finalGap ) );
+        finalGap.offerVia = false;
+        finalGap.offerTerminalVia = true;
+        assert( HasRoutingChoice( PCB_AUTO_ROUTE_TERMINAL, &finalGap ) && !SameRoutingScope( finalGap, single ) );
+        auto ctx = context;
+        ctx.erase( "via_count" );
+        ctx["selection"] = JSON::array();
+        ctx["terminal_escape"] = true;
+        JSON proposal{ { "via", first }, { "terminal_escape", true } };
+        ROUTE result{};
+        PCB_MOVE_REVIEW::ReadRouteVias( finalGap, ctx, proposal, proposal, result );
+        assert( result.terminalEscape && result.MatchesViaRequest( PCB_AUTO_ROUTE_TERMINAL ) );
+        result.outerFaces = result.combined = true;
+        assert( CombinedRouteText( result, PCB_AUTO_ROUTE_TERMINAL ).apply == wxS( "Apply tracks and via" ) );
+        assert( refused( single, ctx, proposal, proposal ) );
+        auto changed = proposal;
+        changed.erase( "terminal_escape" );
+        assert( refused( finalGap, ctx, changed, proposal ) && refused( finalGap, ctx, proposal, changed ) );
+        ctx["selection"] = JSON::array( { "different" } );
+        assert( refused( finalGap, ctx, proposal, proposal ) );
+    }
     auto one = context;
     one.erase( "via_count" );
     assert( refused( capture, one, action, plan ) && refused( capture, context, plan, plan )

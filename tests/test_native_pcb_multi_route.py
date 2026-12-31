@@ -710,6 +710,86 @@ class CombinedRouteTest(unittest.TestCase):
         front = batch._geometry(self.board,self.project,dict(self.ctx,layer='F.Cu'),outline=outline,outer=True)
         return batch._solve_via(self.board,self.project,self.ctx,front,outline,current)
 
+    def terminal_connection(self):
+        self.single_transition()
+        fp = sexpr.children(self.board, 'footprint')[1]
+        sexpr.one(fp,'layer')[1] = '"F.Cu"'
+        terminal = sexpr.one(fp,'pad')
+        terminal[2:4] = ['thru_hole','circle']
+        sexpr.one(terminal,'layers')[1] = '"*.Cu"'
+        terminal.append(['drill','0.35'])
+        self.board.append(sexpr.parse(pad(10,'A',2,3.5)))
+        self.board.append(sexpr.parse(f'(segment (start 2 3.5) (end 2 2) (width 0.2) (net "A") '
+                                      f'(layer "F.Cu") (uuid "{uid(21)}"))'))
+        for i,footprint in enumerate(sexpr.children(self.board,'footprint'), 1):
+            footprint.append(['property', '"Reference"', f'"X{i}"'])
+        self.ctx['pad_groups']['A'] = [[uid(1),uid(10)],[uid(2)]]
+        self.ctx['terminal_escape'] = True
+        self.raw = sexpr.dump(self.board).encode()
+        self.ctx.update(revision_sha256=batch.validation._digest(self.raw),
+                        saved_sha256={'Board.kicad_pcb':batch.validation._digest(self.raw)})
+
+    def test_last_plated_connection_keeps_the_existing_pair_and_binds_the_native_track(self):
+        self.terminal_connection()
+        initial = deepcopy(self.board)
+        tracks,joins,groups,objects,stats = self.transition()
+        self.assertEqual(initial, self.board)
+        self.assertEqual(joins,[('A',uid(1),uid(2))])
+        self.assertEqual(groups, self.ctx['pad_groups'] | {'A':[[uid(1),uid(2),uid(10)]]})
+        self.assertIs(stats['terminal_escape'], True)
+        self.assertEqual({s['layer'] for s in tracks},{'F.Cu','B.Cu'})
+        self.assertEqual({s['net'] for s in tracks},{'A'})
+        tip = dict(uuid=uid(2), description='PTH pad 1 [A] of X2', pos=dict(x=9,y=2))
+        pad1 = dict(uuid=uid(1),description='Pad 1 [A] of X1 on F.Cu',pos=dict(x=2,y=2))
+        track = dict(uuid=uid(21),description='Track [A] on F.Cu, length 1.5000 mm',pos=dict(x=2,y=3.5))
+        def check(witness, **kw):
+            row = dict(self.a,items=[tip,witness],**kw)
+            batch._terminal_report(self.raw, dict(opens=1,unconnected_items=[row]),'A',(uid(1),uid(2)),objects)
+        check(pad1)
+        check(track)
+        for wrong in (dict(track,pos=pad1['pos']), dict(track,uuid=uid(7)),
+                      dict(pad1,uuid=uid(10),description='Pad 1 [A] of X7 on F.Cu',pos=track['pos'])):
+            with self.assertRaises(batch.REFUSE):
+                check(wrong)
+        with self.assertRaises(batch.REFUSE):
+            check(track, excluded=True)
+        with self.assertRaises(batch.REFUSE):
+            self.transition(lambda:False)
+        # The normal DRC can ignore off-centre via contacts.
+        x,y = stats['via']['at']
+        other = replace(objects[uid(21)],points=((x-100000,y+1),(x+100000,y+1)))
+        with self.assertRaisesRegex(batch.REFUSE, 'Another track'):
+            batch._check_terminal_legs({}, objects | {uid(42):other}, 'A', (uid(1),uid(2)), stats['via'], tracks)
+
+    def test_terminal_drill_needs_its_own_explicit_authority_and_single_open(self):
+        self.terminal_connection()
+        terminal = batch.native_action.AUTO_ROUTE_TERMINAL
+        def read(ctx, command=terminal):
+            req = dict(schema='copperpath.editor-request/1',context=ctx,request=command)
+            return batch._context({},'Board.kicad_pcb',self.raw,self.raw,req)
+        self.assertEqual(read(self.ctx),self.ctx)
+        self.assertNotIn(terminal,batch.COMMANDS.values())
+        for cmd in [*batch.COMMANDS.values(),batch.native_action.AUTO_ROUTE_VIA,batch.native_action.AUTO_ROUTE_BRIDGE]:
+            with self.assertRaises(batch.REFUSE):
+                read(self.ctx,cmd)
+        for change in (dict(terminal_escape=1),dict(selection=[uid(1)]),dict(via_count=2),
+                       dict(allow_vias=False),dict(preserve_existing=False),dict(revision_sha256='0'*64)):
+            with self.assertRaises(batch.REFUSE):
+                read(self.ctx | change)
+        self.ctx.pop('terminal_escape')
+        with self.assertRaises(batch.REFUSE):
+            read(self.ctx)
+        with self.assertRaises(batch.REFUSE):
+            self.transition()
+        self.ctx['terminal_escape'] = True
+        self.ctx['pad_groups']['B'] = [[uid(3)],[uid(4)]]
+        with self.assertRaises(batch.REFUSE):
+            self.transition()
+        self.ctx['pad_groups']['B'] = [[uid(3),uid(4)]]
+        sexpr.one(self.board[-1],'width')[1] = '0.24'
+        with self.assertRaisesRegex(batch.REFUSE,'Default width'):
+            self.transition()
+
     def test_new_hole_requires_explicit_exact_command_and_current_dimensions(self):
         self.single_transition()
         def read(ctx, cmd=batch.native_action.AUTO_ROUTE_VIA):

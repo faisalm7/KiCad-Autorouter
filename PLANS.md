@@ -1,8 +1,8 @@
 # Current product plan
 
-**Current work** · [The two installed walkthroughs](evidence/native-installed-board-review-001.json) found a track instead of a pad in one fresh KiCad report. Preserve the exact finding and explain the location only where a track endpoint coincides with a uniquely verified pad centre on the captured board. Confirm in the installed pane. Finish the visual placement estimate and partial-route distinction.
+**In qualification** · A separate Auto-route option for one last open connection from an existing front path to an isolated plated pad. The initial site search failed. Projecting outward from the branch pad within the same limit gave a detached 37-to-41 track candidate and one new through via. KiCad reported one open before and zero after. No installed or physical claim.
 
-**Next physical task** · The first off-pad via search could not reach the front terminal. Check one correction using the measured geometry of the retained copper. Keep drilling unavailable on this topology until there is independent proof of both leg contacts, all pad groups and no new unintended contact, followed by native preview, approval, Undo/Redo and saved readback. Preserve the old choices.
+**Acceptance** · Verify the actual editor request, preserved track witness and pad landmark, explicit via choice, intended contacts, unchanged pad groups before inserting the barrel, cancellation, canvas preview, Apply, Undo/Redo and separately checked output. Keep inherited settings visible. Verify the placement estimate and partial-route explanation on the same build. Continue into the next useful cross-editor revision without granting drilling authority to text requests.
 
 **Source checked** · [Delayed preview](evidence/native-delayed-placement-001.json) · The real validator confirmed all eight placements and 16 pad assignments. Earlier failed checks remain recorded.
 
