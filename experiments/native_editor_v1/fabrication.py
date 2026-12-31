@@ -707,17 +707,63 @@ def _placement_note(positions):
     return summary, '\n'.join(rows)
 
 
+def _order_gap(values):
+    if 'Manufacturer' not in values:
+        return 'Missing manufacturer' if 'MPN' in values else 'Missing manufacturer and part number'
+    if 'MPN' not in values:
+        return 'Missing part number'
+    # Never construct an ordering identity by mixing unrelated records.
+    if {values[k]['source'] for k in ('Manufacturer', 'MPN')} == {'schematic only', 'PCB only'}:
+        return 'Fields split between PCB and schematic'
+    return ''
+
+
 def _missing_order_ids(bom):
     fields = bom.get('assembly_fields', {})
-    unpaired = []
-    for ref in bom['references']:
-        values = fields.get(ref, {})
-        # Don't construct an ordering identity by mixing unrelated records.
-        sources = {values[k]['source'] for k in ('Manufacturer','MPN') if k in values}
-        if (not {'Manufacturer','MPN'} <= values.keys()
-                or sources == {'schematic only','PCB only'}):
-            unpaired.append(ref)
-    return unpaired
+    return [ref for ref in bom['references'] if _order_gap(fields.get(ref, {}))]
+
+
+def ordering_fields(board, sheet, raw, subject):
+    """Use the actual handoff inventory. Do not export values or look up external parts."""
+    bom = {}
+    issue = footprint_transfer.link_advice(board, sheet, raw, inventory=bom)
+    if issue or 'references' not in bom:
+        return 'clarification', issue or 'Check the saved schematic, variants and assembly fields before comparing the BOM.'
+    refs = bom['references']
+    if (len({ref.casefold() for ref in refs}) != len(refs)
+            or any(not re.fullmatch(r'[A-Za-z]{1,12}[0-9]{1,8}', ref) for ref in refs)):
+        return 'clarification', 'Check duplicate or nonstandard component references in the BOM.'
+    fields = bom.get('assembly_fields', {})
+    scope = 'Open PCB and saved sheet · declared fields only. Check the approved parts list before ordering.'
+    if subject != 'all':
+        ref = next((r for r in refs if r.casefold() == subject.casefold()), None)
+        if not ref:
+            return 'clarification', 'No matching BOM entry. Check the reference and assembly exclusions.'
+        entries = fields.get(ref, {})
+        result = _order_gap(entries) or 'Both fields declared together'
+        lines = [f'{ref} · {result}']
+        for field, label in (('Manufacturer','Manufacturer'), ('MPN','Part number')):
+            source = entries.get(field, {}).get('source')
+            if source:
+                lines.append(f'{label} · ' + ('PCB and schematic' if source == 'both' else source))
+        if result.startswith('Fields split'):
+            lines.append('Confirm both fields in a single record before ordering.')
+        return 'answered', '\n'.join([*lines, scope])
+
+    missing = _missing_order_ids(bom)
+    missing_mpn = sum('MPN' not in fields.get(r, {}) for r in refs)
+    lines = [f'Ordering details to review · {len(missing)} of {len(refs)} BOM entries',
+             f'Without a manufacturer part number · {missing_mpn}']
+    groups = {}
+    for ref in missing:
+        groups.setdefault(_order_gap(fields.get(ref, {})), []).append(ref)
+    for reason, group in groups.items():
+        lines.append(f'{reason} · {len(group)}' + _example_refs(group))
+    if bom['dnp'] or bom['excluded_from_bom'] or bom['board_only']:
+        lines.append('Skipped parts marked do not populate, excluded from the BOM or board-only.')
+    if missing:
+        lines.append(f'Ask “Check sourcing for {missing[0]}” to see the sources.')
+    return 'answered', '\n'.join([*lines, scope])
 
 
 def _handoff_questions(bom, board, erc):
@@ -896,7 +942,7 @@ def _width_location(board, parts, width, navigation):
         # An unsupported anchor must never erase a valid width count.
         return ''
     navigation['compare_pad'] = dict(reference=ref, number=number, uuid=uid)
-    return f'Compare {ref}.{number} to see where a {route._mm(width)} mm track ends on {side}.'
+    return f'Compare {ref}.{number} · {route._mm(width)} mm endpoint on {side}'
 
 
 def _order_review(job, inputs, board_name, captured, cli, current, evidence_pins, result,
@@ -912,7 +958,11 @@ def _order_review(job, inputs, board_name, captured, cli, current, evidence_pins
             job/'schematic', inputs, board_name, cli, current, source_erc=erc,
             output_board=captured, evidence_pins=evidence_pins)
         counts, finding = schematic.describe_erc(erc)
-        lines.append('Saved sheet · ' + finding['summary'])
+        if widths and not any(counts.values()):
+            disabled = schematic._count(len(erc['ignored_checks']), 'disabled check')
+            lines.append(f'Saved sheet · no ERC findings · {disabled}')
+        else:
+            lines.append('Saved sheet · ' + finding['summary'])
         if counts['error'] or counts['exclusion']:
             targets = _power_pin_targets(erc, counts, sheet.name, raw)
             if targets and not ambiguous_power_names(erc):
@@ -952,7 +1002,7 @@ def _order_review(job, inputs, board_name, captured, cli, current, evidence_pins
         if questions:
             missing = _missing_order_ids(bom)
             if missing:
-                questions += ' Missing manufacturer and part number pair' + _example_refs(missing) + '.'
+                questions += ' Incomplete ordering fields' + _example_refs(missing) + '.'
             lines.append(questions)
         try:
             positions, groups = fabrication_readback._position_targets(board)
@@ -977,7 +1027,7 @@ def _order_review(job, inputs, board_name, captured, cli, current, evidence_pins
         current()
         return '\n'.join(lines + ['Could not verify the saved schematic, parts and limits. '
                                   'Check the links, values and assembly fields against the PCB in KiCad.']), False
-    lines.append('Check ratings and shop limits separately. No outputs generated.')
+    lines.append('Check ratings and shop limits. No outputs generated.')
     return '\n'.join(lines), not findings_only
 
 

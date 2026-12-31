@@ -89,7 +89,7 @@ def value_conflict(ref, actual, expected, *, offer_comparison=False):
             'This check made no edits.')
 
 
-def link_advice(board, sheet, raw, *, confirmed_only=False):
+def link_advice(board, sheet, raw, *, confirmed_only=False, inventory=None):
     """Compare live package identities before suggesting routing. Never qualify an edit here."""
     unknown = ('I cannot match this layout to the saved schematic. Check the symbol links in KiCad '
                'before planning a route.')
@@ -131,7 +131,7 @@ def link_advice(board, sheet, raw, *, confirmed_only=False):
             return (f'Check symbol links for {names}. The open board does not point to the matching saved symbols. '
                     'Ask “Review footprints” to check whether a link-only repair is possible before routing.')
         from .fabrication_readback import assembly_conflict
-        return assembly_conflict(board, schematic)
+        return assembly_conflict(board, schematic, inventory=inventory)
     except (KeyError, TypeError, IndexError, ValueError, RecursionError, AttributeError):
         return unknown
 

@@ -277,6 +277,21 @@ def fabrication_readiness_question(text):
         _board_words(text)))
 
 
+def ordering_fields_question(text):
+    """Identify a read of existing declarations, never a vendor search or purchase."""
+    words = _board_words(text)
+    if re.fullmatch(
+            r"(?:(?:check|review) (?:bom )?(?:ordering fields|sourcing)"
+            r"|which (?:bom )?(?:parts|components) (?:still )?(?:need (?:ordering|sourcing) (?:details|information)"
+            r"|are missing (?:manufacturer part numbers|mpns|ordering information)))", words):
+        return 'all'
+    match = re.fullmatch(r"(?:check (?:ordering fields|sourcing)|what ordering fields are missing) for "
+                         r"([a-z]{1,12}[1-9][0-9]{0,7}|this part|the selected part)", words)
+    if match:
+        return 'selected' if ' ' in match[1] else match[1].upper()
+    return None
+
+
 def selected_driver_question(text):
     """A complete question scoped to a selected PCB pad. Never pick a net from prose."""
     target = r'(?:(?:this|the selected|my selected) (?:pad|pin|net|line|signal)|it)'

@@ -287,7 +287,7 @@ def board_widths(tree, minimum, cancelled):
     width, layer, node = narrowest
     x, y = _xy(sexpr.one(node, 'start'))
     below = sum(violations.values())
-    lines = [f'Whole PCB · {below} of {total} track sections below {_mm(minimum)} mm.']
+    lines = [f'{below} of {total} PCB track sections below {_mm(minimum)} mm.']
     if below:
         # Keep board-authored strings out of instructions and never truncate
         # an identifier into a different net. Account for every omitted section.
@@ -300,9 +300,9 @@ def board_widths(tree, minimum, cancelled):
                 other += count
         if other:
             labels.append(f'Other or unassigned × {other}')
-        lines.append('Below minimum · ' + ', '.join(labels))
-    lines.append(f'Narrowest · {_mm(width)} mm on {layer}, starting at X {_mm(x)}, Y {_mm(y)} mm.')
-    lines.append('Segments and arcs only. Check pours, pad necks and current capacity separately.')
+        lines.append(', '.join(labels))
+    lines.append(f'Min · {_mm(width)} mm on {layer} · X {_mm(x)}, Y {_mm(y)} mm')
+    lines.append('Segments and arcs only. Pours, pad necks and current capacity unchecked.')
     return BoardWidths('\n'.join(lines), width, below)
 
 

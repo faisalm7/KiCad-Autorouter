@@ -967,10 +967,12 @@ class _AssemblyConflict(ValueError):
     """A confirmed contradiction, distinct from an unsupported BOM comparison."""
 
 
-def assembly_conflict(board, schematic):
+def assembly_conflict(board, schematic, *, inventory=None):
     """Give an early reason to pause, never grant routing or output authority."""
     try:
-        _part_data(board, schematic)
+        expected, notes = _part_data(board, schematic)
+        if inventory is not None:
+            inventory.update(notes, references=sorted(expected))
     except _AssemblyConflict as error:
         return str(error)
     except (ValueError, TypeError, KeyError, AttributeError, IndexError):

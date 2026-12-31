@@ -1055,6 +1055,9 @@ class ManufacturingReadback(unittest.TestCase):
         self.assertIn('2 BOM parts', summary)
         self.assertIn('"C1", "C2"', detail)
         self.assertNotIn('R3', detail)
+        self.assertIn('split',fabrication._order_gap(bom['assembly_fields']['C1']))
+        self.assertEqual(fabrication._order_gap(bom['assembly_fields']['R1']), '')
+        self.assertEqual(fabrication._order_gap({'Manufacturer':dict(source='both')}), 'Missing part number')
         bom['references'] = ['R1','R2']
         self.assertEqual(fabrication._handoff_questions(bom, board, erc), ('',''))
         board['ignored_checks'].append(dict(key='lib_footprint_mismatch'))

@@ -1136,6 +1136,34 @@ def _run(job, config, document, lane, worker_python, *, stock_cli):
                         metrics=dict(request_count=0, cost_nano_usd=0, transport='local')))
         if 'allow_interpretation' in request:
             message = request['message']
+            order_subject = native_action.ordering_fields_question(message)
+            if order_subject:
+                if (phase != 'prepare' or request['previous'] is not None or config['editor'] != 'pcbnew'
+                        or project_outputs or net_reader or layout_only):
+                    raise native_action.SelectionRefusal(
+                        'Start a fresh ordering check in PCB Editor with a saved single-sheet project.')
+                from . import fabrication, footprint_transfer
+                if order_subject == 'selected':
+                    target = request['identity']['target']
+                    if selected.get('kind') == 'reference':
+                        verify_reference_selection(request['identity'], tree)
+                        order_subject = selected['name']
+                    elif selected.get('kind') == 'net':
+                        from .pcb_route_worker import inspect_net as verify_net
+                        verify_net(tree, target, selected['name'])
+                        owners = [fp for fp in sexpr.children(tree, 'footprint') for pad in sexpr.children(fp, 'pad')
+                                  if footprint_transfer.single(pad, 'uuid') == target]
+                        if len(owners) == 1:
+                            order_subject = footprint_transfer.fields._properties(owners[0]).get('Reference', '')
+                    if order_subject == 'selected':
+                        raise native_action.SelectionRefusal('Select a component pad or name a part, such as “Check sourcing for R2”.')
+                    if not re.fullmatch(r'[A-Za-z]{1,12}[0-9]{1,8}', order_subject):
+                        raise native_action.SelectionRefusal('Check the selected component reference in KiCad.')
+                sheet = document.with_suffix('.kicad_sch')
+                status, note = fabrication.ordering_fields(tree, sheet, saved_inputs().get(sheet.name, b''), order_subject)
+                step = dict(status=status, summary=note, parameters={}, command=None)
+                return publish(dict(result, provider='local', board_step=step,
+                                    metrics=dict(request_count=0,cost_nano_usd=0,transport='local')))
             driver_question = native_action.selected_driver_question(message)
             # The editor resolves a whole read-only question with its schematic
             # grammar. Resolve the address again on the captured PCB, never a
@@ -1413,12 +1441,14 @@ def _run(job, config, document, lane, worker_python, *, stock_cli):
                     if findings_only:
                         if widths:
                             if widths.below:
-                                lead = 'Width target missed. Review narrow tracks before proceeding.'
+                                lead = 'Width target missed'
                             elif widths.narrowest_nm is None:
-                                lead = 'Width target unverified. Check again after routing.'
+                                lead = 'Check width again after routing'
                             else:
-                                lead = 'Drawn widths meet this request. Project rules are unchanged.'
-                            note = lead + '\n' + widths.summary + '\n' + note
+                                lead = 'Drawn widths meet your target'
+                            # The conversation scrolls to its actions. Keep the
+                            # measured decision beside them even on small screens.
+                            note += '\n\n' + lead + '\n' + widths.summary
                         return dict(status='answered', summary=note, parameters=comparison, command=None)
                     # Follow the same local navigation checks as a board status
                     # question, without deriving any command from display text.
