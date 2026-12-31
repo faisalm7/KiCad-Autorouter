@@ -19,6 +19,20 @@ def footprint(n, net, shared=''):
 
 
 class SignalLinks(unittest.TestCase):
+    def test_optional_highlight_never_substitutes_unmeasured_copper(self):
+        pairs = [dict(a=['D9','1'], b=['J1','1']), dict(a=['R8','2'], b=['J1','3'])]
+        def shapes(y, face='F.Cu', *, origin=0, width=200000):
+            pts = {'D9':{'1':(0,0)}, 'R8':{'2':(0,y)}, 'J1':{'1':(2000000,0),'3':(2000000,y)}}
+            a = [('F.Cu',(0,0),(2000000,0),200000)]
+            b = [(face,(origin,y),(2000000,y),width)]
+            return links._comparison_locations(pairs,(a,b),pts)
+        self.assertEqual(len(shapes(200001)),2)
+        self.assertFalse(shapes(200000))  # contact despite separate centrelines
+        self.assertFalse(shapes(200001,width=200001))  # half-unit uncertainty
+        self.assertFalse(shapes(600000,face='B.Cu'))
+        self.assertFalse(shapes(600000,origin=1))
+        self.assertFalse(shapes(900000001))
+
     def test_two_route_difference_cancels_only_identical_rounding_uncertainty(self):
         from tests.test_native_pcb_route_worker import series_board, line
         from experiments.native_editor_v1.component_review import length_pm

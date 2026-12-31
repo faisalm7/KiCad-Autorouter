@@ -1748,7 +1748,8 @@ def _run(job, config, document, lane, worker_python, *, stock_cli):
                                             metrics=dict(request_count=0,cost_nano_usd=0,transport='local')))
                     if comparison := native_intent.inspection_paths(request['message']):
                         from .footprint_transfer import compare_paths
-                        status, summary = compare_paths(tree, comparison)
+                        locations = []
+                        status, summary = compare_paths(tree, comparison, locations=locations)
                         if status != 'answered':
                             # This reader has no editable proposal or clarification turn.
                             # Keep a missing path out of its verified-answer channel.
@@ -1758,6 +1759,8 @@ def _run(job, config, document, lane, worker_python, *, stock_cli):
                             raise native_action.SelectionRefusal(summary)
                         decision['summary'] = 'Along tracks · ' + summary
                         decision['facts'] = ['Measured pad centre to pad centre. The difference excludes via travel and package delays.']
+                        if locations:
+                            result['compared_paths'] = locations
                         return publish(dict(result, provider='local', decision=decision,
                                             metrics=dict(request_count=0, cost_nano_usd=0, transport='local')))
                     pair = native_action.connected_pad_request(request['message'])

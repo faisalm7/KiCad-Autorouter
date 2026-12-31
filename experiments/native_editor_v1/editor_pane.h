@@ -650,7 +650,7 @@ public:
                             m_highlightView = view;
                             if( location.measuredSelection )
                             {
-                                if( location.pairedReturn && location.neighbour.size() >= 2 )
+                                if( ( location.pairedReturn || location.comparedPaths ) && location.neighbour.size() >= 2 )
                                 {
                                     const auto& back = location.neighbour;
                                     path->SetStrokeColor( KIGFX::COLOR4D( 1.0, 0.75, 0.08, 1.0 ) );
@@ -674,6 +674,12 @@ public:
                                 m_widthTrial = !location.trialWidths.empty();
                                 m_measuredPath = true;
                                 m_locate->SetLabel( m_widthTrial ? wxS( "Clear trial" ) : wxS( "Clear highlight" ) );
+                                if( location.comparedPaths )
+                                {
+                                    // Named paths don't require a selected item.
+                                    m_locate->SetToolTip( wxS( "Clear the two measured paths without changing copper" ) );
+                                    m_locate->Show();
+                                }
                                 Layout();
                             }
                             else
@@ -685,7 +691,7 @@ public:
                         BOX2D viewport( VECTOR2D( box.GetOrigin() ), VECTOR2D( box.GetSize() ) );
                         if( !location.trialWidths.empty() )
                             viewport.Inflate( *std::max_element( location.trialWidths.begin(), location.trialWidths.end() ) / 2.0 );
-                        if( location.pairedReturn )
+                        if( location.pairedReturn || location.comparedPaths )
                             viewport.Inflate( location.returnWidths.empty() ? 1500000.0 :
                                     1500000.0 + *std::max_element( location.returnWidths.begin(), location.returnWidths.end() ) / 2.0 );
                         if( location.showNeighbours ) viewport.Inflate( 5500000.0 );
@@ -865,6 +871,12 @@ private:
                 m_highlightView = nullptr;
             m_canvas.Refresh();
             m_locate->SetLabel( wxS( "Highlight" ) );
+            if( !m_footprintBounds )
+            {
+                m_locate->SetToolTip( wxS( "Highlight the selected item on the KiCad canvas" ) );
+                m_locate->Show( m_current.has_value() );
+                Layout();
+            }
         }
     }
 
@@ -1020,7 +1032,11 @@ private:
 
     void Locate()
     {
+        // Selection refresh can retire a highlight between the click and
+        // this handler. A Clear click must never highlight the next item.
+        const bool clearing = static_cast<bool>( m_overlay );
         ReadSelection();
+        if( clearing && !m_overlay ) return;
         if( m_footprintBounds && m_proposal && m_view() == m_highlightView )
         {
             FrameLayout( *m_highlightView, BOX2D( VECTOR2D( m_footprintBounds->GetOrigin() ),

@@ -4425,10 +4425,40 @@ def _length_difference(first, second, strokes, bounds):
     return a-d+cancelled, b-c-cancelled
 
 
-def compare_paths(board, paths, max_nm):
+def _comparison_locations(paths, strokes, positions):
+    """Two separate front paths, in request order. Never draw the whole nets."""
+    from . import pcb_route_worker as route
+    from autorouter.thermal_geometry import farther_segments
+    locations = []
+    for path, chain, label in zip(paths, strokes, ('First path', 'Second path'), strict=True):
+        if not 1 <= len(chain) <= 64:
+            return []
+        def centre(key):
+            ref, number = path[key]
+            return positions[ref][number]
+        points = [centre('a')]
+        for face, a, b, _ in chain:
+            if face != 'F.Cu' or a != points[-1] or b in points:
+                return []
+            points.append(b)
+        if points[-1] != centre('b'):
+            return []
+        location = route._stroke_location(label, points)
+        if not location:
+            return []
+        locations.append(location)
+    # Do not paint two distinct traces on top of one another. Use actual
+    # widths rounded outward to board units. This isn't a DRC clearance test.
+    if any(not farther_segments(a, b, c, d, (w + v + 1)//2)
+           for _, a, b, w in strokes[0] for _, c, d, v in strokes[1]):
+        return []
+    return locations
+
+
+def compare_paths(board, paths, max_nm, *, locations=None):
     """Measure two actual paths, not whole-net copper, using one snapshot and graph pass."""
     from . import pcb_route_worker as route
-    pairs, nets, *_ = _pad_locations(board, paths, routed=True)
+    pairs, nets, positions, *_ = _pad_locations(board, paths, routed=True)
     first, second = pairs
     if set(first) == set(second):
         return 'clarification', 'Both descriptions name the same route. Which second path should I compare?'
@@ -4471,6 +4501,10 @@ def compare_paths(board, paths, max_nm):
             heading += '\nCompared before display rounding.'
     if low > 0 or high < 0:
         lines[0 if low > 0 else 1] += ' · longer'
+    if locations is not None and nets[first[0]] != nets[second[0]]:
+        locations.extend(_comparison_locations(paths, (strokes[first], strokes[second]), positions))
+        if locations:
+            lines = ['Cyan · ' + lines[0], 'Amber · ' + lines[1]]
     return 'answered', '\n'.join([heading, *lines,
         'Track centres between pads, including copper inside pads. Side branches excluded. Timing unchecked.'])
 

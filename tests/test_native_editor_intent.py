@@ -5216,6 +5216,46 @@ class ControlledAssistantJob(unittest.TestCase):
         with self.assertRaises(ValueError):
             ask(board=linked)
 
+    def test_named_path_highlights_follow_the_request_and_omit_unmeasured_branches(self):
+        from tests.test_native_pcb_route_worker import tapped_board
+        self.select_test_net()
+        self.operation,self.target,self.reference=native.LIVE_DISTANCES,'',''
+        (self.root/'unused-engineering-lane').touch(mode=0o600)
+        raw = tapped_board().replace('(start 0.1 0)', '(start 0 0)')
+        def check(question, pcb=raw):
+            with patch.object(assistant_job.resources,'measure',return_value=dict(passed=True)):
+                link, result = self.step('inspect', question, snapshot=pcb.encode())
+            self.assertEqual(result['snapshot_sha256'], assistant_job.digest(pcb.encode()))
+            self.assertEqual(result['provider'], 'local')
+            self.assertEqual(result['metrics'],dict(transport='local',request_count=0,cost_nano_usd=0))
+            self.assertIsNone(result['decision']['command'])
+            self.assertFalse(result['decision']['requires_editor_approval'])
+            self.assertEqual(result['decision']['parameters'], {'question':question})
+            return result
+        q = 'Would you compare trace lengths from J2.4 to U1.2 and U1.1 to J2.3 within 0.9 mm?'
+        pair = check(q)
+        self.assertEqual(len(pair), 8)
+        first, second = pair['compared_paths']
+        self.assertIn('Cyan · J2.4 to U1.2',pair['decision']['summary'])
+        self.assertIn('Amber · U1.1 to J2.3',pair['decision']['summary'])
+        self.assertEqual(first['path_nm'], [[5000000,5000000],[2000000,5000000],[0,5000000]])
+        self.assertEqual(second['path_nm'], [[0,0],[2000000,0],[4000000,0]])
+        self.assertEqual(second['bounds_nm'], [0,0,4000000,0])
+        self.assertEqual([first['label'],second['label']],['First path','Second path'])
+        self.assertIn('Over limit',pair['decision']['summary'])
+        # The same net may be compared numerically. Do not paint shared strokes twice.
+        overlap = check('Compare routed lengths from U1.1 to R3.5 and U1.1 to J2.3')
+        self.assertEqual(overlap['decision']['status'], 'answered')
+        self.assertNotIn('compared_paths',overlap)
+        self.assertNotIn('Cyan',overlap['decision']['summary'])
+        with self.assertRaisesRegex(native_action.SelectionRefusal,'Could not verify'):
+            check(q, tapped_board())
+        self.config.update(net_reading_only=True, signal_snapshot=None)
+        self.operation = native.SNAPSHOT_REVIEW
+        saved = check(q)
+        self.assertEqual(saved['compared_paths'], pair['compared_paths'])
+        self.assertEqual(saved['decision']['operation'], native.SNAPSHOT_REVIEW)
+
     def test_existing_layout_limits_measure_only_the_named_pads_in_this_capture(self):
         from tests.test_native_pcb_route_worker import series_board,uid
         self.select_test_net()

@@ -803,6 +803,7 @@ struct FABRICATION_LOCATION
     bool showNeighbours = false;
     bool measuredSelection = false;
     bool pairedReturn = false;
+    bool comparedPaths = false;
 };
 
 inline std::string ReportedPadName( const REPORTED_PAD& pad )
@@ -1522,6 +1523,39 @@ inline FABRICATION_LOCATION ReadFabricationLocation( const nlohmann::json& findi
         throw std::runtime_error( "The open connection label differs from its two distinct PCB pads." );
     location.padPair = std::move( reported );
     return location;
+}
+
+// The two named lengths are a read-only measurement. They don't imply
+// supply/return roles and must never inherit a width preview or Apply action.
+inline FABRICATION_LOCATION ReadComparedPaths( const nlohmann::json& result, const std::string& question,
+                                              const std::string& operation )
+{
+    const auto& answer = result.at( "decision" );
+    const auto& paths = result.at( "compared_paths" );
+    const auto local = nlohmann::json{ { "request_count", 0 }, { "cost_nano_usd", 0 }, { "transport", "local" } };
+    if( !RouteDifferenceQuestion( question ) || result.size() != 8
+        || ( operation != "pcb.placement.measure" && operation != "pcb.snapshot.inspect" )
+        || result.at( "schema" ) != "copperpath.native-assistant-result/1"
+        || result.at( "phase" ) != "inspect" || result.at( "provider" ) != "local" || result.at( "metrics" ) != local
+        || answer.at( "operation" ) != operation || answer.at( "status" ) != "answered"
+        || answer.at( "parameters" ).size() != 1 || answer.at( "parameters" ).at( "question" ) != question
+        || !answer.at( "command" ).is_null() || answer.at( "requires_editor_approval" ) != false
+        || !paths.is_array() || paths.size() != 2 || paths.at( 0 ).at( "label" ) != "First path"
+        || paths.at( 1 ).at( "label" ) != "Second path" )
+        throw std::runtime_error( "Check the two named routes again." );
+    auto frame = ReadFabricationLocation( paths.at( 0 ), true );
+    auto other = ReadFabricationLocation( paths.at( 1 ), true );
+    if( frame.path.empty() || frame.path.size() > 65 || other.path.empty() || other.path.size() > 65 )
+        throw std::runtime_error( "Cannot show both measured paths." );
+    frame.comparedPaths = true;
+    frame.measuredSelection = true;
+    frame.neighbour = std::move( other.path );
+    for( size_t i : { 0u, 1u } )
+    {
+        frame.bounds[i] = std::min( frame.bounds[i], other.bounds[i] );
+        frame.bounds[i+2] = std::max( frame.bounds[i+2], other.bounds[i+2] );
+    }
+    return frame;
 }
 
 // This answer is navigation only. A gain trial, fabrication finding or
@@ -7061,10 +7095,31 @@ private:
     void ShowMeasuredTrace( CONVERSATION_VIEW::ID id )
     {
         constexpr auto action = CONVERSATION_VIEW::LOCATE_FINDING;
+        const bool comparison = m_command == PCB_LIVE_DISTANCES || m_command == PCB_SNAPSHOT_REVIEW;
         try
         {
             const auto reading = *m_traceReading;
             const auto receipt = PinnedPadReceipt( reading.job, reading.hash, 128 * 1024 );
+            if( comparison )
+            {
+                const bool saved = m_command == PCB_SNAPSHOT_REVIEW;
+                const std::string operation = saved ? "pcb.snapshot.inspect" : "pcb.placement.measure";
+                const auto paths = ReadComparedPaths( receipt, m_localReadMessage, operation );
+                const auto request = ValueFile( reading.job / "request.json",
+                        receipt.at( "request_sha256" ).get<std::string>(), 32 * 1024 );
+                ValueFile( reading.job / "snapshot.kicad_pcb", receipt.at( "snapshot_sha256" ).get<std::string>(),
+                           saved ? NET_READING_BYTES : 512 * 1024, saved ? HASH_INPUT::NET_READING : HASH_INPUT::DOCUMENT );
+                const auto current = m_capture( m_command );
+                if( request != m_jobRequest || !current || !current->refusal.empty() || IsSchematic()
+                    || !m_focusFinding || !m_phase.empty() || m_localReadTurn != id || !m_thread->IsLatest( id )
+                    || !m_thread->HasAction( id, action ) || !m_traceReading || reading.identity != m_localReadSelection
+                    || !current->reference.empty() || !current->revision.selection.empty()
+                    || AssistantIdentity( current->revision, operation, "" ) != reading.identity
+                    || receipt.at( "snapshot_sha256" ) != reading.identity.at( "revision_sha256" )
+                    || !m_focusFinding( paths ) )
+                    throw std::runtime_error( "Comparison changed" );
+                return;
+            }
             const bool fromNet = receipt.contains( "net_path" );
             const auto current = m_capture( PCB_NET_INSPECTION );
             if( !current || !current->refusal.empty() || !m_focusFinding || IsSchematic()
@@ -7113,7 +7168,8 @@ private:
                 m_thread->RemoveAction( id, CONVERSATION_VIEW::CHECK_WIDTH_FIT );
                 if( m_clearMeasuredPath ) m_clearMeasuredPath();
                 m_traceReading.reset();
-                ShowEntryNotice( wxS( "I can’t verify that path now. Select the pad or track again and repeat the check." ) );
+                ShowEntryNotice( comparison ? wxS( "I can’t verify both paths now. Use Edit request to check them again." )
+                                 : wxS( "I can’t verify that path now. Select the pad or track again and repeat the check." ) );
             }
         }
     }
@@ -9123,6 +9179,15 @@ private:
         const auto trace = TraceQuestion( dispatched.at( "message" ).get_ref<const std::string&>() );
         const bool netPath = value.contains( "net_path" );
         const bool loopPaths = value.contains( "loop_paths" );
+        const bool comparedPaths = value.contains( "compared_paths" );
+        if( comparedPaths )
+        {
+            if( !localRead || IsSchematic() || ( m_command != PCB_LIVE_DISTANCES && m_command != PCB_SNAPSHOT_REVIEW )
+                || m_jobTurn != m_turn || !m_thread->IsLatest( m_turn ) )
+                throw std::runtime_error( "The route comparison is no longer current." );
+            ReadComparedPaths( value, dispatched.at( "message" ).get_ref<const std::string&>(),
+                               m_command == PCB_LIVE_DISTANCES ? "pcb.placement.measure" : "pcb.snapshot.inspect" );
+        }
         // Reconstruct the request while its inspection phase is still live.
         // Presentation clears that phase and no longer has the same context.
         if( value.contains( "resistor_group" ) )
@@ -9471,7 +9536,7 @@ private:
                 const bool navigate = ( snapshotReview || bypassPad ) && localRead && m_findPad && !pads.empty();
                 if( liveContacts ) m_contactTurn = m_turn;
                 const bool showTrace = m_focusFinding && ( ( netPath && m_netReadTurn == m_turn )
-                        || ( loopPaths && m_localReadTurn == m_turn )
+                        || ( ( loopPaths || comparedPaths ) && m_localReadTurn == m_turn )
                         || ( trace && m_localReadTurn == m_turn && value.at( "trace_review" ).contains( "location" ) ) );
                 const bool checkedWidth = trace && trace->fit;
                 const bool checkWidth = showTrace && trace && !checkedWidth && !m_netReader && fresh.selectedPad
@@ -9547,11 +9612,12 @@ private:
                 {
                     const bool neighbour = trace && value.at( "trace_review" ).contains( "neighbour" );
                     const bool pairedFit = loopPaths && value.at( "loop_paths" ).contains( "fit" );
-                    m_thread->SetFindingTarget( m_turn, pairedFit ? wxS( "proposed widths" ) : loopPaths ? wxS( "both paths" ) :
+                    m_thread->SetFindingTarget( m_turn, pairedFit ? wxS( "proposed widths" ) : ( loopPaths || comparedPaths ) ? wxS( "both paths" ) :
                                                        checkedWidth ? wxS( "trial" ) : netPath ? wxS( "path" ) :
                                                        neighbour ? wxS( "both tracks" ) : wxS( "trace" ) );
                     m_thread->SetActionTip( m_turn, CONVERSATION_VIEW::LOCATE_FINDING,
                             pairedFit ? wxS( "Review both proposed edges on the board. Apply and Discard are separate actions." ) :
+                            comparedPaths ? wxS( "Cyan follows the first path and amber the second on F.Cu. No copper will change." ) :
                             loopPaths ? wxS( "Cyan follows the feed. Amber follows the return. No copper will change." ) :
                             checkedWidth ? wxS( "Amber outlines show the proposed widths. The cyan line follows existing copper. Nothing will be applied." ) : neighbour
                             ? wxS( "Cyan follows your trace. Amber marks its closest neighbour in the comparison. No copper will change." )

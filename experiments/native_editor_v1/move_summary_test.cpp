@@ -596,6 +596,44 @@ static void CheckHeldCircuit()
 static void CheckFabricationLocations()
 {
     using json = nlohmann::json;
+    {
+        const std::string question = "Compare routed lengths from U1.1 to J2.3 and U1.2 to J2.4 within 1 mm";
+        const std::string operation = "pcb.placement.measure";
+        const json cyan = { { "label", "First path" }, { "bounds_nm", { 0, 0, 4000000, 0 } },
+                            { "path_nm", { { 0, 0 }, { 2000000, 0 }, { 4000000, 0 } } } };
+        const json amber = { { "label", "Second path" }, { "bounds_nm", { 0, 5000000, 5000000, 5000000 } },
+                             { "path_nm", { { 0, 5000000 }, { 5000000, 5000000 } } } };
+        const json checked = {
+            { "schema", "copperpath.native-assistant-result/1" }, { "phase", "inspect" }, { "provider", "local" },
+            { "request_sha256", std::string( 64, 'd' ) }, { "snapshot_sha256", std::string( 64, 'c' ) },
+            { "metrics", { { "request_count", 0 }, { "cost_nano_usd", 0 }, { "transport", "local" } } },
+            { "decision", { { "operation", operation }, { "status", "answered" },
+                            { "parameters", { { "question", question } } }, { "command", nullptr },
+                            { "requires_editor_approval", false } } },
+            { "compared_paths", json::array( { cyan, amber } ) }
+        };
+        const auto pair = ReadComparedPaths( checked, question, operation );
+        assert( pair.comparedPaths && pair.measuredSelection && !pair.pairedReturn );
+        assert( pair.trialWidths.empty() && pair.returnWidths.empty() && pair.path.size() == 3 && pair.neighbour.size() == 2 );
+        assert( ( pair.bounds == std::array<int, 4>{ 0, 0, 5000000, 5000000 } ) );
+        auto refuse = [&]( const json& bad ){
+            try { ReadComparedPaths( bad, question, operation ); }
+            catch( const std::exception& ) { return; }
+            assert( false );
+        };
+        auto change = checked;
+        change["decision"]["operation"] = "pcb.snapshot.inspect";
+        assert( ReadComparedPaths( change, question, "pcb.snapshot.inspect" ).comparedPaths );
+        refuse( change );
+        change = checked; change["decision"]["command"] = "Apply"; refuse( change );
+        change = checked; change["decision"]["requires_editor_approval"] = true; refuse( change );
+        change = checked; change["decision"]["parameters"]["question"] = question + " and tune"; refuse( change );
+        change = checked; change["provider"] = "hosted"; refuse( change );
+        change = checked; change["compared_paths"][0]["bounds_nm"][2] = 4000001; refuse( change );
+        change = checked; change["compared_paths"][1] = cyan; refuse( change );
+        change = checked; change["compared_paths"][1]["fit"] = true; refuse( change );
+        change = checked; change["loop_paths"] = json::object(); refuse( change );
+    }
     const std::string first = "b0000000-0000-4000-8000-000000000011", second = "b0000000-0000-4000-8000-000000000012";
     const json pads = json::array( { { { "reference", "J1" }, { "number", "1" }, { "uuid", first } },
                                      { { "reference", "R1" }, { "number", "1" }, { "uuid", second } } } );

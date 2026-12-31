@@ -1878,7 +1878,7 @@ def check_connected_spacing(board, request):
     return 'answered', 'Open PCB · same net · pad centres\n' + summary, facts
 
 
-def compare_paths(board, request):
+def compare_paths(board, request, *, locations=None):
     """Resolve only omitted pad numbers. A named endpoint is never substituted."""
     from . import signal_links
     if 'question' in request:
@@ -1895,7 +1895,7 @@ def compare_paths(board, request):
             pair = dict(a=list(a), b=list(b))
         pairs.append(pair)
     try:
-        return signal_links.compare_paths(board, pairs, request['max_nm'])
+        return signal_links.compare_paths(board, pairs, request['max_nm'], locations=locations)
     except signal_links.EndpointQuestion as error:
         return 'clarification', str(error)
 
