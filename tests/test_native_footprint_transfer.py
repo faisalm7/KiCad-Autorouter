@@ -22,6 +22,38 @@ BOARD='''(kicad_pcb (footprint "Resistor_SMD:R_0603_1608Metric" (uuid "11")
 
 
 class FirstLayoutAreas(unittest.TestCase):
+    def test_open_sheet_stock_numbering_is_literal_and_pins_the_exact_footprint(self):
+        with tempfile.TemporaryDirectory() as folder:
+            support = Path(folder).resolve()
+            fp = support/'test.kicad_mod'
+            def review(numbers, extra=''):
+                pads = ' '.join(f'(pad "{n}" smd rect)' for n in numbers)
+                fp.write_text(f'(footprint "test" {pads} {extra})')
+                evidence = {}
+                with patch.object(validation, 'shipped_library_resolver', return_value=(b'table',lambda lib:('R',fp))):
+                    result = transfer.stock_pad_review({'R17':PART}, support, evidence)
+                if result:
+                    self.assertEqual(evidence[fp][1], hashlib.sha256(fp.read_bytes()).hexdigest())
+                    self.assertIn(support/'template/fp-lib-table', evidence)
+                return result
+            title, details, targets = review(['2','1'])
+            self.assertIn('numbers match', title)
+            self.assertIn('manufacturer pinout', details)
+            self.assertEqual(targets, [])
+            title, details, targets = review(['1','02'])
+            self.assertIn('no pad for pin 2',title)
+            self.assertIn('no pin for pad 02',title)
+            self.assertEqual(targets, [('R17','2')])
+            title, details, targets = review(['1','2','3'])
+            self.assertIn('no pin for pad 3',title)
+            self.assertIn('spare pad',details)
+            self.assertEqual(targets, [('R17','1'),('R17','2')])
+            for numbers, extra in [(['1','2','1'],''), (['1','2'],'(pad "" np_thru_hole circle)'),
+                                   (['2','3'],'(net_tie_pad_groups "2,3")'), (['1','click here'],'')]:
+                self.assertIsNone(review(numbers,extra))
+            with patch.object(validation, 'LIBRARY_SET_LIMIT', 8):
+                self.assertIsNone(review(['1','2']))
+
     def test_shared_library_still_requires_matching_numbers_for_each_symbol(self):
         from experiments.native_editor_v1 import installed_worker
         with tempfile.TemporaryDirectory() as folder:

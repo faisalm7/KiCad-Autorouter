@@ -1698,11 +1698,10 @@ def _first_layout_areas(saved, board):
     return len(areas) - len(via_areas)
 
 
-def _layout_templates(support, additions, library_pins):
+def _stock_assignments(support, additions, library_pins, libraries, *, budget=None):
     """Resolve each stock file once. Compare each symbol's own pin set, even for shared packages."""
     table, resolve = validation.shipped_library_resolver(support, 'fp-lib-table')
     library_pins[support/'template/fp-lib-table'] = validation._digest(table)
-    libraries, templates = {}, {}
     for ref, part in additions.items():
         key = part['library']
         if key not in libraries:
@@ -1710,10 +1709,20 @@ def _layout_templates(support, additions, library_pins):
                 _, path = resolve(key)
             except validation.UnresolvedStockFootprint as error:
                 raise validation.UnresolvedStockFootprint(error.identifier, [ref]) from error
-            raw = provenance.read_bytes(path, validation.LIBRARY_LIMIT)
+            limit = validation.LIBRARY_LIMIT if budget is None else min(validation.LIBRARY_LIMIT, budget)
+            if limit <= 0:
+                raise ValueError('Stock footprint read budget exhausted.')
+            raw = provenance.read_bytes(path, limit)
+            if budget is not None:
+                budget -= len(raw)
             library_pins[path] = validation._digest(raw)
             libraries[key] = raw
-        template = sx.parse(libraries[key].decode())
+        yield ref, part, sx.parse(libraries[key].decode())
+
+
+def _layout_templates(support, additions, library_pins):
+    libraries, templates = {}, {}
+    for ref, part, template in _stock_assignments(support, additions, library_pins, libraries):
         try:
             templates[ref] = _named_pad_tree(template, part)
         except ValueError as error:
@@ -1721,6 +1730,55 @@ def _layout_templates(support, additions, library_pins):
                 f'{ref} has {len(part["pads"])} schematic pins, {len(sx.children(template, "pad"))} footprint pads. '
                 'Check the footprint in Schematic Editor. Each pin needs one matching copper pad.') from error
     return libraries, templates
+
+
+def stock_pad_review(parts, support, evidence_pins):
+    """A stock package check for the open drawing, without creating a PCB or choosing a substitute."""
+    from . import footprint_placement as place
+    if (not 1 <= len(parts) <= place.MAX_FIRST_LAYOUT
+            or any(not p['pads'] or p.get('read_units') or not p['library'] for p in parts.values())
+            or sum(len(p['pads']) for p in parts.values()) > place.FIRST_PAD_BUDGET):
+        return None
+    pins = {}
+    try:
+        for ref, part, template in _stock_assignments(support, parts, pins, {}, budget=validation.LIBRARY_SET_LIMIT):
+            pads = sx.children(template, 'pad')
+            numbers = [sx.unquote(pad[1]) for pad in pads]
+            # Mechanical holes, exposed pads with repeated numbers and net ties
+            # require different evidence. Never present them as a wrong part.
+            if (not numbers or len(set(numbers)) != len(numbers) or sx.children(template, 'net_tie_pad_groups')
+                    or any(not re.fullmatch('[A-Za-z0-9_+-]{1,16}', number) for number in numbers)
+                    or any(p[2] not in ('smd','thru_hole') or sx.one(p,'net') is not None for p in pads)):
+                return None
+            expected = set(part['pads'])
+            missing = sorted(expected.difference(numbers))
+            extra = sorted(set(numbers) - expected)
+            if missing or extra:
+                def tags(label, values):
+                    return label + ' ' + ', '.join(values[:4]) + (' …' if len(values) > 4 else '')
+                evidence = []
+                if missing:
+                    evidence.append(tags('no pad for pin', missing))
+                if extra:
+                    evidence.append(tags('no pin for pad', extra))
+                label = part['library']
+                library = label if re.fullmatch('[A-Za-z0-9_+.:()-]{1,128}', label) else 'assigned stock footprint'
+                title = f'{ref} · ' + ' · '.join(evidence)
+                note = (f'Copperpath · {ref} · {library}\n{title}\n'
+                        'Check the part number and datasheet in Assign Footprints. A deliberate spare pad '
+                        'needs separate review. Copperpath requires one copper pad for each symbol pin.')
+                targets = [(ref, n) for n in (missing or sorted(expected))[:2]]
+                review = title + '. Review Assign Footprints.', note, targets
+                break
+        else:
+            review = (f'Stock pad numbers match for {len(parts)} ' + ('part.' if len(parts)==1 else 'parts.'),
+                      'Copperpath compared pin numbers with the assigned KiCad stock footprints. '
+                      'Check the physical package and manufacturer pinout before placement.', [])
+    except (ValueError, OSError, LookupError, TypeError, RecursionError):
+        # This optional hint cannot replace the verified ERC or claim any match.
+        return None
+    evidence_pins.update({path:(validation.LIBRARY_LIMIT, digest) for path, digest in pins.items()})
+    return review
 
 
 def first_layout_advice(job, files, name, captured, cli, current, evidence_pins):

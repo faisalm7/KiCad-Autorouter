@@ -1371,7 +1371,7 @@ def _inductor_source(index, model, pins, trees, ref, number, direct, terminals):
 
 def _sheet_connections(sheet, captured, netlist, erc, counts, board_bytes, focus, assignment_notes=None,
                        section_notes=None, pair=None, load=None, drivers=False, terminals=None, *, supply_links=None, footprint_notes=None, choices=None, driver_notes=None,
-                       linked=None):
+                       linked=None, first_parts=None):
     """Require a complete, unambiguous census before offering any pin interpretation."""
     from . import component_review, fabrication, footprint_transfer, schematic_indicator as indicator
     unsupported = 'Physical supply pins could not be matched independently.'
@@ -1550,6 +1550,11 @@ def _sheet_connections(sheet, captured, netlist, erc, counts, board_bytes, focus
     headline, comparison, differs = layout or _saved_pad_review(
         board_bytes, parts, footprint_index=index, segments=segments, saved_values=saved_values,
         assignment_notes=None if ambiguous else assignment_notes, saved_nets=saved_nets)
+    if (first_parts is not None and overview_read and not ambiguous
+            and (board_bytes is None or (not layout and differs and not index))):
+        # A missing board or a checked inventory with no footprints. A
+        # failed saved-board comparison cannot establish an empty inventory.
+        first_parts.update(parts)
     if overview and differs and saved_nets:
         allow_exchange = all(not sexpr.children(fp,tag) for fp in index.values()
                              for tag in ('variant','net_tie_pad_groups'))
@@ -1903,7 +1908,7 @@ def _connector_check(sheet, root, report, erc, board_bytes, question, targets):
     return headline, '\n'.join(group['rows'])
 
 
-def sheet_diagnosis(sheet, captured, netlist, raw_erc, board_bytes=None, *, focus=None, pair=None, load=None, drivers=False, locate=False, gain=None, connector=None, current=None, copper=None, open_board=False):
+def sheet_diagnosis(sheet, captured, netlist, raw_erc, board_bytes=None, *, focus=None, pair=None, load=None, drivers=False, locate=False, gain=None, connector=None, current=None, copper=None, open_board=False, stock=None):
     """Keep the complete ERC visible even when topology cannot support a diagnosis."""
     root = field.schematic_classes._tree(captured, 'live schematic', 'kicad_sch')
     sheet_id = field.schematic_classes._uuid(field.schematic_classes._single(root, 'uuid'))
@@ -2033,11 +2038,12 @@ def sheet_diagnosis(sheet, captured, netlist, raw_erc, board_bytes=None, *, focu
     terminals = [] if locate and not (application or load) else None
     choices = [] if locate and focus and focus[1]=='pins' and not (drivers or load or pair) else None
     driver_notes = [] if locate and focus and not (drivers or load or pair or application) else None
+    first_parts = {} if stock and not (focus or pair or load or drivers) else None
     advice, inventory, (board, comparison), (pin, peers) = _sheet_connections(
         sheet, captured, netlist, erc, counts, board_bytes, None if application else focus, assignment_notes,
         sections, pair, load, drivers, terminals, supply_links=supply_links,
         footprint_notes=None if application or drivers else footprint_notes,choices=choices,driver_notes=driver_notes,
-        linked=linked)
+        linked=linked, first_parts=first_parts)
     if board_bytes is None and not (focus or pair or load or drivers):
         board = 'No saved PCB in this check. Pad assignments were not compared.'
     if not advice:
@@ -2145,6 +2151,19 @@ def sheet_diagnosis(sheet, captured, netlist, raw_erc, board_bytes=None, *, focu
         if len((details+'\n\n'+note).encode()) <= 24000:
             advice += '\n' + note.splitlines()[0] + ('.' if 'Show findings' in advice else '. Choose Show findings for the parts.')
             details = note + '\n\n' + details if focus else details + '\n\n' + note
+    if first_parts and not conflict and not footprint_notes:
+        from . import footprint_transfer
+        package = footprint_transfer.stock_pad_review(first_parts, *stock)
+        if package:
+            title, note, points = package
+            expanded = note + '\n\n' + details
+            if len(expanded.encode()) <= 24000:
+                # No PCB was read. Comparing the open pins with a library
+                # cannot certify a fitted part or grant transfer authority.
+                board = title + (' No saved PCB in this check.' if board_bytes is None else '\n' + board)
+                details = expanded
+                if terminals is not None and not terminals and not any(counts.values()):
+                    terminals.extend(points)
     # A single-pin trace can explain declared roles from the same export.
     # Never displace findings, or promote a pin type to actual drive.
     if driver_notes and not conflict:
@@ -2677,10 +2696,13 @@ def inspect_sheet(job, files, document, captured, cli, current, pins, *, focus=N
             proofs.append((pin, disabled, geometry))
             return (*reading, gain[2])
         raw_erc = read_erc()
+        stock = None
+        if not any((focus, pair, load, drivers, gain, connector)) and not {'fp-lib-table','sym-lib-table'}.intersection(files):
+            stock = cli.parents[1]/'SharedSupport', pins
         result = sheet_diagnosis(sheet, captured, netlist, raw_erc, files.get(document.with_suffix('.kicad_pcb').name),
                                  focus=focus, pair=pair, load=load, drivers=drivers, locate=True,
                                  gain=gain[1] if routed else gain, connector=connector,
-                                 current=current, copper=bind if routed else None, open_board=open_board)
+                                 current=current, copper=bind if routed else None, open_board=open_board, stock=stock)
         compare = drivers and focus or pair and not load or not any((focus,pair,load,drivers,gain,connector))
         if compare and files.get(sheet.name)!=captured:
             erc = field.read_erc(sheet,raw_erc,'/'+field.schematic_classes._single(tree,'uuid'))

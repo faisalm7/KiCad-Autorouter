@@ -1049,6 +1049,35 @@ class WorkerTests(unittest.TestCase):
         parts['U2']['pads']['1']['marked_open']=True
         self.assertFalse(worker._wiring_conflict(parts,saved,allow_exchange=True))
 
+    def test_stock_comparison_uses_whole_sheet_and_preserves_erc_and_existing_board_evidence(self):
+        from experiments.native_editor_v1 import footprint_transfer
+        sheet, tree, netlist, populated = self.paired_switch()
+        blank = b'(kicad_pcb (version 20260206))'
+        inherited = export_erc()
+        def read(board=None, report=inherited, **options):
+            return worker.sheet_diagnosis(sheet, sexpr.dump(tree).encode(), netlist,
+                                          json.dumps(report).encode(), board,
+                                          locate=True, stock=(self.root, {}), **options)
+        with patch.object(footprint_transfer, 'stock_pad_review',
+                          return_value=('Check R8.', 'Stock comparison', [('R8','2')])) as check:
+            warning = read()
+            self.assertIn('Check R8.', warning['summary'])
+            self.assertIn('Example inherited finding', warning['details'])
+            self.assertIn('single_global_label', warning['details'])
+            self.assertNotIn('locations', warning)
+            quiet = export_erc()
+            quiet['sheets'][0]['violations'] = []
+            empty = read(blank,quiet)
+            self.assertIn('differences with the saved PCB',empty['summary'])
+            self.assertIn('Missing footprint',empty['details'])
+            target, = empty['locations']
+            self.assertEqual((target['reference'],target['number']),('R8','2'))
+            self.assertIn('pin_uuid',target)
+            self.assertIn('pad assignments match',read(populated,quiet)['summary'])
+            self.assertNotIn('Stock comparison',read(focus=('R8','1'))['details'])
+            self.assertNotIn('Stock comparison',read(b'(unknown)')['details'])
+            self.assertEqual(check.call_count,2)
+
     def test_navigation_only_for_complete_checked_answers(self):
         def row(net, role):
             return dict(net=net, type=role, function='x'*40)
