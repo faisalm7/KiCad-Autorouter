@@ -617,7 +617,7 @@ def _run(job, config, document, lane, worker_python, *, stock_cli):
     sheet_read = re.fullmatch(rf'Check sheet(?: {subject}[.]({pin}|pins|supplies|startup|{setting}))?', request['message'])
     driver = re.fullmatch(rf'Check sheet {subject}[.]({pin}) drivers', request['message'])
     sheet_pair = re.fullmatch(
-        rf'Check sheet {ref}[.]({pin}) vs {ref}[.]({pin})'
+        rf'Check sheet {ref}[.]({pin}|[A-Z]) vs {ref}[.]({pin}|[A-Z])'
         r'(?: load ((?=[0-9.]*[1-9])[0-9]{1,9}(?:[.][0-9]{1,9})?k?Ω))?', request['message'])
     if sheet_pair and sheet_pair[5] and not (sheet_pair[2].isdigit() and sheet_pair[4].isdigit()):
         sheet_pair = None

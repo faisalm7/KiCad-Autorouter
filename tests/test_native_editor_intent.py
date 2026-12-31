@@ -1739,6 +1739,13 @@ class ControlledAssistantJob(unittest.TestCase):
             self.assertEqual(pair['provider'], 'local')
             self.assertEqual(pair['metrics']['request_count'], 0)
             self.assertNotIn('decision', pair)
+            def lettered_contact(*args, pair):
+                self.assertEqual(pair, (('J6', 'T'), ('C5', '1')))
+                return inspect(*args)
+            local.side_effect = lettered_contact
+            _, contact = self.step('inspect', 'Check sheet J6.T vs C5.1', stock_cli=Path('/test/cli'), snapshot=live)
+            self.assertEqual(contact['provider'], 'local')
+            self.assertEqual(contact['metrics']['request_count'], 0)
             def estimate(*args, pair, load):
                 self.assertEqual(pair, (('IC72', '04'), ('R3', '4')))
                 self.assertEqual(load, '4.7kΩ')
@@ -1819,6 +1826,7 @@ class ControlledAssistantJob(unittest.TestCase):
                             q+' then edit',q.replace('ohms','mohms'),q.split(' load')[0],
                             'Check sheet IC72.setting 5V then apply','Check sheet IC72.setting 2mV',
                             'Check sheet IC72.pins 5V', 'Check sheet IC72.setting -2V',
+                            'Check sheet J6.T vs C5.1 load 8Ω', 'Check sheet J6.T', 'Check sheet J6.NC vs C5.1',
                             'Check sheet IC72.04 vs R3.4 load 0Ω', 'Check sheet IC72.04 vs R3.4 load 4.7mΩ',
                             'Check sheet IC72.04 vs R3.4 load 10kΩ and apply', 'Check sheet IC72.pins vs R3.4', 'Check sheet IC72.04 vs R3.4 and fix',
                             'Check sheet IC72.04 then edit', 'Check sheet IC72', 'Check sheet R3.4 U6.7',

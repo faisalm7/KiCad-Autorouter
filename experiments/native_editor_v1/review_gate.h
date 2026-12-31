@@ -210,7 +210,8 @@ inline std::string SheetPinNumber( std::string_view pin )
 }
 
 // Canonicalise only a complete, read-only question. A pin is not an edit target.
-inline std::string SheetTerminal( std::string_view target, bool allowPackage, bool packageOnly )
+inline std::string SheetTerminal( std::string_view target, bool allowPackage, bool packageOnly,
+                                  bool pairContact = false )
 {
     const auto letters = target.find_first_not_of( "abcdefghijklmnopqrstuvwxyz" );
     if( letters < 1 || letters > 6 ) return {};
@@ -229,6 +230,9 @@ inline std::string SheetTerminal( std::string_view target, bool allowPackage, bo
     if( pin.starts_with( " pin " ) ) pin.remove_prefix( 5 );
     else if( pin.starts_with( "." ) ) pin.remove_prefix( 1 );
     else return {};
+    // T/R/S and similar connector markings only identify a drawing comparison.
+    if( pairContact && pin.size() == 1 && pin.front() >= 'a' && pin.front() <= 'z' )
+        return ref + "." + char( pin.front() - 'a' + 'A' );
     auto number = SheetPinNumber( pin );
     return number.empty() ? std::string() : ref + "." + number;
 }
@@ -427,8 +431,8 @@ inline std::string SheetPinQuery( const std::string& request )
         pair.remove_suffix( suffix.size() );
         const auto split = pair.find( between );
         if( split == pair.npos ) return {};
-        const auto first = SheetTerminal( pair.substr( 0, split ), false, false );
-        const auto second = SheetTerminal( pair.substr( split + between.size() ), false, false );
+        const auto first = SheetTerminal( pair.substr( 0, split ), false, false, true );
+        const auto second = SheetTerminal( pair.substr( split + between.size() ), false, false, true );
         if( first.empty() || second.empty() ) return {};
         return first + " vs " + second;
     };

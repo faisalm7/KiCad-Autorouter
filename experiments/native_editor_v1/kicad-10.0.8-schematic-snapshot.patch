@@ -9,10 +9,11 @@ diff --git a/eeschema/sch_io/kicad_sexpr/sch_io_kicad_sexpr.cpp b/eeschema/sch_i
 
  #include <base_units.h>
  #include <bitmap_base.h>
-@@ -34,10 +35,12 @@
+@@ -34,10 +35,13 @@
  #include <wildcards_and_files_ext.h>
  #include <build_version.h>
  #include <sch_selection.h>
++#include <default_values.h>
 +#include <erc/erc_settings.h>
  #include <font/fontconfig.h>
  #include <io/kicad/kicad_io_utils.h>
@@ -22,7 +23,7 @@ diff --git a/eeschema/sch_io/kicad_sexpr/sch_io_kicad_sexpr.cpp b/eeschema/sch_i
  #include <schematic.h>
  #include <schematic_lexer.h>
  #include <sch_bitmap.h>
-@@ -402,15 +405,288 @@ void SCH_IO_KICAD_SEXPR::FormatSchematicToFormatter( OUTPUTFORMATTER* aOut, SCH_
+@@ -402,15 +406,301 @@ void SCH_IO_KICAD_SEXPR::FormatSchematicToFormatter( OUTPUTFORMATTER* aOut, SCH_
  }
 
 
@@ -200,6 +201,19 @@ diff --git a/eeschema/sch_io/kicad_sexpr/sch_io_kicad_sexpr.cpp b/eeschema/sch_i
 +            continue;
 +        }
 +
++        // Only inspect explicit KiCad no-connects. The normal writer preserves
++        // position and UUID. The worker must verify their exported terminals.
++        if( aInspection && item->Type() == SCH_NO_CONNECT_T )
++        {
++            const auto& mark = static_cast<const SCH_NO_CONNECT&>( *item );
++            if( mark.m_Uuid == niluuid || mark.GetLayer() != LAYER_NOCONNECT
++                || mark.IsPrivate() || mark.GetUnit() != 0 || mark.GetBodyStyle() != 0
++                || mark.GetSize() != schIUScale.MilsToIU( DEFAULT_NOCONNECT_SIZE ) )
++                return false;
++
++            continue;
++        }
++
 +        if( ( aInspection || ( aValueOnly && aAdditions.empty() ) ) && item->Type() == SCH_JUNCTION_T )
 +        {
 +            const auto& junction = static_cast<const SCH_JUNCTION&>( *item );
@@ -315,7 +329,7 @@ diff --git a/eeschema/sch_io/kicad_sexpr/sch_io_kicad_sexpr.cpp b/eeschema/sch_i
 
      // If we've requested to embed the fonts in the schematic, do so.
      // Otherwise, clear the embedded fonts from the schematic.  Embedded
-@@ -420,6 +696,16 @@ void SCH_IO_KICAD_SEXPR::Format( SCH_SHEET* aSheet )
+@@ -420,6 +710,16 @@ void SCH_IO_KICAD_SEXPR::Format( SCH_SHEET* aSheet )
      else
          m_schematic->GetEmbeddedFiles()->ClearEmbeddedFonts();
 
@@ -332,7 +346,7 @@ diff --git a/eeschema/sch_io/kicad_sexpr/sch_io_kicad_sexpr.cpp b/eeschema/sch_i
      m_out->Print( "(kicad_sch (version %d) (generator \"eeschema\") (generator_version %s)",
                    SEXPR_SCHEMATIC_FILE_VERSION,
                    m_out->Quotew( GetMajorMinorVersion() ).c_str() );
-@@ -432,8 +718,30 @@ void SCH_IO_KICAD_SEXPR::Format( SCH_SHEET* aSheet )
+@@ -432,8 +732,30 @@ void SCH_IO_KICAD_SEXPR::Format( SCH_SHEET* aSheet )
      // Save cache library.
      m_out->Print( "(lib_symbols" );
 
@@ -365,7 +379,7 @@ diff --git a/eeschema/sch_io/kicad_sexpr/sch_io_kicad_sexpr.cpp b/eeschema/sch_i
 
      m_out->Print( ")" );
 
-@@ -456,12 +764,14 @@ void SCH_IO_KICAD_SEXPR::Format( SCH_SHEET* aSheet )
+@@ -456,12 +778,14 @@ void SCH_IO_KICAD_SEXPR::Format( SCH_SHEET* aSheet )
              save_map.insert( item );
      }
 
@@ -381,7 +395,7 @@ diff --git a/eeschema/sch_io/kicad_sexpr/sch_io_kicad_sexpr.cpp b/eeschema/sch_i
              break;
 
          case SCH_BITMAP_T:
-@@ -522,11 +832,11 @@ void SCH_IO_KICAD_SEXPR::Format( SCH_SHEET* aSheet )
+@@ -522,11 +846,11 @@ void SCH_IO_KICAD_SEXPR::Format( SCH_SHEET* aSheet )
          }
      }
 
@@ -395,7 +409,7 @@ diff --git a/eeschema/sch_io/kicad_sexpr/sch_io_kicad_sexpr.cpp b/eeschema/sch_i
          saveInstances( instances );
      }
 
-@@ -534,12 +844,12 @@ void SCH_IO_KICAD_SEXPR::Format( SCH_SHEET* aSheet )
+@@ -534,12 +858,12 @@ void SCH_IO_KICAD_SEXPR::Format( SCH_SHEET* aSheet )
      // must round-trip independently of per-sheet root-instance bookkeeping (which can legitimately
      // be missing for some top-level sheets in flat hierarchies).  Anchor the write to the
      // schematic's first top-level sheet so a single, predictable file owns the data.
@@ -412,7 +426,7 @@ diff --git a/eeschema/sch_io/kicad_sexpr/sch_io_kicad_sexpr.cpp b/eeschema/sch_i
      }
 
      m_out->Print( ")" );
-@@ -744,10 +1054,9 @@ void SCH_IO_KICAD_SEXPR::saveSymbol( SCH_SYMBOL* aSymbol, const SCHEMATIC& aSche
+@@ -744,10 +1068,9 @@ void SCH_IO_KICAD_SEXPR::saveSymbol( SCH_SYMBOL* aSymbol, const SCHEMATIC& aSche
 
      wxASSERT( parentScreen );
 
@@ -425,7 +439,7 @@ diff --git a/eeschema/sch_io/kicad_sexpr/sch_io_kicad_sexpr.cpp b/eeschema/sch_i
 
          // Design blocks are saved from a temporary sheet & screen which will not be found in
          // the schematic, and will therefore have no ordinal path.
-@@ -790,6 +1099,12 @@ void SCH_IO_KICAD_SEXPR::saveSymbol( SCH_SYMBOL* aSymbol, const SCHEMATIC& aSche
+@@ -790,6 +1113,12 @@ void SCH_IO_KICAD_SEXPR::saveSymbol( SCH_SYMBOL* aSymbol, const SCHEMATIC& aSche
 
      for( SCH_FIELD* field : orderedFields )
      {
@@ -438,7 +452,7 @@ diff --git a/eeschema/sch_io/kicad_sexpr/sch_io_kicad_sexpr.cpp b/eeschema/sch_i
          FIELD_T  id = field->GetId();
          wxString value = field->GetText();
 
-@@ -936,7 +1251,7 @@ void SCH_IO_KICAD_SEXPR::saveSymbol( SCH_SYMBOL* aSymbol, const SCHEMATIC& aSche
+@@ -936,7 +1265,7 @@ void SCH_IO_KICAD_SEXPR::saveSymbol( SCH_SYMBOL* aSymbol, const SCHEMATIC& aSche
                         } );
 
              if( currentProjectKeys.count( uuid ) )
@@ -447,7 +461,7 @@ diff --git a/eeschema/sch_io/kicad_sexpr/sch_io_kicad_sexpr.cpp b/eeschema/sch_i
              else
                  projectName = instances[0].m_ProjectName;
 
-@@ -1006,7 +1321,7 @@ void SCH_IO_KICAD_SEXPR::saveSymbol( SCH_SYMBOL* aSymbol, const SCHEMATIC& aSche
+@@ -1006,7 +1335,7 @@ void SCH_IO_KICAD_SEXPR::saveSymbol( SCH_SYMBOL* aSymbol, const SCHEMATIC& aSche
  }
 
 
@@ -456,7 +470,7 @@ diff --git a/eeschema/sch_io/kicad_sexpr/sch_io_kicad_sexpr.cpp b/eeschema/sch_i
  {
      wxCHECK_RET( aField != nullptr && m_out != nullptr, "" );
 
-@@ -1033,7 +1348,14 @@ void SCH_IO_KICAD_SEXPR::saveField( SCH_FIELD* aField )
+@@ -1033,7 +1362,14 @@ void SCH_IO_KICAD_SEXPR::saveField( SCH_FIELD* aField )
 
      KICAD_FORMAT::FormatBool( m_out, "do_not_autoplace", !aField->CanAutoplace() );
 
@@ -472,7 +486,7 @@ diff --git a/eeschema/sch_io/kicad_sexpr/sch_io_kicad_sexpr.cpp b/eeschema/sch_i
              || ( aField->GetTextHeight() != schIUScale.MilsToIU( DEFAULT_SIZE_TEXT ) ) )
      {
          aField->Format( m_out, 0 );
-@@ -1261,7 +1583,7 @@ void SCH_IO_KICAD_SEXPR::saveSheet( SCH_SHEET* aSheet, const SCH_SHEET_LIST& aSh
+@@ -1261,7 +1597,7 @@ void SCH_IO_KICAD_SEXPR::saveSheet( SCH_SHEET* aSheet, const SCH_SHEET_LIST& aSh
  }
 
 

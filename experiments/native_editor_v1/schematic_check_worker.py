@@ -1409,6 +1409,8 @@ def _sheet_connections(sheet, captured, netlist, erc, counts, board_bytes, focus
                               else 'Only net assignments were checked. Confirm fitted parts and continuity separately.')
                     if terminals is not None:
                         terminals.extend(dict.fromkeys([pair[0], *path, pair[1]]))
+            except wire_review.MarkedPairContact as error:
+                answer = (str(error), 'The drawing and netlist agree on this no-connect. No path or PCB continuity verified.')
             except (ValueError, IndexError, TypeError, KeyError, AttributeError, RecursionError):
                 pass
         if ((focus or overview_read and (targets or footprint_notes is not None)) and not pair

@@ -498,6 +498,25 @@ class RootSignals(unittest.TestCase):
         parallel['two_pin']['R9']=['a','c']
         self.assertIsNone(link(parallel))
 
+    def test_polarized_coupling_is_neither_a_wire_nor_a_general_solver_edge(self):
+        pair = (('J4','T'), ('R3','2'))
+        ix = dict(nets={'a':[['J4','T'],['C4','2']], 'b':[['R3','2'],['C4','1']]},two_pin={})
+        pins = {'C4':{'1':('b',),'2':('a',)},'J4':{'T':('a',)},'R3':{'2':('b',)}}
+        parts = {'C4':('Device:C_Polarized','10uF')}
+        roles = {'1':('','passive'),'2':('','passive')}
+        def inspect(links=None):
+            return review._series_link(ix,parts,pins,{},pair,role_reader=lambda r:roles,drawing_links=links)
+        self.assertNotIn('Device:C_Polarized',review.components.TWO_PIN_PASSIVES)
+        self.assertIsNone(inspect())
+        self.assertIsNone(inspect({'C4':['a','b']}))
+        link = inspect({'C4':['b','a']})
+        self.assertFalse(link['joined'])
+        self.assertIn('C4.2 → C4.1',link['rows'][0])
+        self.assertIn('10uF',link['rows'][0])
+        self.assertIn('Polarity',link['note'])
+        roles['1'] = ('','passive+no_connect')
+        self.assertIsNone(inspect({'C4':['b','a']}))
+
     def test_component_loss_needs_drop_and_unambiguous_limit_units(self):
         from fractions import Fraction
         ask=review._saved_question
@@ -1573,6 +1592,37 @@ class RootSignals(unittest.TestCase):
         sx.one(mark,'at')[2] = '3'
         with self.assertRaises(ValueError):
             inspect({'J1':part})
+
+    def test_marked_split_package_requires_every_section_and_only_its_own_contacts(self):
+        tree = sx.parse(self.flat())
+        first,second = sx.children(tree,'symbol')[:2]
+        lib = sx.children(sx.one(tree,'lib_symbols'),'symbol')[0]
+        lib.append(sx.parse('(symbol "Pin_2_1"(pin passive line(at 0 0 0)(name "~")(number "2")))'))
+        sx.one(second,'unit')[1]='2'
+        sx.one(second,'pin')[1]='"2"'
+        sx.children(second,'property')[0][2]='"J1"'
+        row = sx.one(sx.one(sx.one(second,'instances'),'project'),'path')
+        sx.one(row,'reference')[1]='"J1"'
+        sx.one(row,'unit')[1]='2'
+        mark = sx.parse(f'(no_connect(at 4 1)(uuid "{uid(70)}"))')
+        nodes = {'J1':dict(pads={'1':dict(net='out',type='passive'),
+                                 '2':dict(net='unused',type='passive+no_connect')})}
+        def read(*sections):
+            items = dict(enumerate([*sections,mark]))
+            return review.check._marked_pins(items,{'Test:Pin':lib},nodes,drawing_instance=('Test','/'+uid(1)))
+        self.assertEqual(read(first,second),{('J1','2')})
+        with self.assertRaises(ValueError):
+            review._symbol_contacts(first,lib,'Test','/'+uid(1))
+        for invalid in [(second,), (first,second,second)]:
+            with self.assertRaises(ValueError):
+                read(*invalid)
+        sx.one(mark,'at')[1]='0'
+        with self.assertRaises(ValueError):
+            read(first,second)
+        sx.one(mark,'at')[1]='4'
+        sx.one(second,'pin')[1]='"1"'
+        with self.assertRaises(ValueError):
+            read(first,second)
 
     def test_initial_drawing_answers_pins_without_establishing_board_ownership(self):
         from experiments.native_editor_v1 import signal_links as links

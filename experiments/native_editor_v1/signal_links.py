@@ -1534,7 +1534,7 @@ def _export_sheets(staged, raw, instances):
 
 def _index(staged, raw, closure, *, drawing=False, setting=None, drawing_contacts=None, export_pins=None,
            export_stamps=None, export_parts=None, order_records=None, role_sources=None, snapshot=False, mark_power=False, passive_only=False,
-           comparison_units=None):
+           comparison_units=None, drawing_links=None):
     """Follow one-unit symbols by sheet instance and UUID, never by label alone."""
     trees, instances, paths, root_id, project = closure
     doc, by_id = _export_sheets(staged, raw, instances)
@@ -1822,11 +1822,14 @@ def _index(staged, raw, closure, *, drawing=False, setting=None, drawing_contact
     two_pin = {}
     for ref, kind in trusted.items():
         pins = terminals_by_part[ref]
-        if (kind in TWO_PIN_PASSIVES
+        # Keep drawing-only links out of every solver and general passive graph.
+        polarized = drawing_links is not None and kind == 'Device:C_Polarized'
+        if ((kind in TWO_PIN_PASSIVES or polarized)
                 and ref in two_pin_symbols and set(pins) == {'1','2'}
                 and all(fn in ('', '~') and role == 'passive' for _,fn,role in pins.values())
                 and pins['1'][0] != pins['2'][0]):
-            two_pin[ref] = [pins['1'][0], pins['2'][0]]
+            target = drawing_links if polarized else two_pin
+            target[ref] = [pins['1'][0], pins['2'][0]]
     if before_packages:
         return dict(nets=nets, components=components, assembly=assembly, unresolved=[],
                     two_pin=two_pin, drawing_only=True)

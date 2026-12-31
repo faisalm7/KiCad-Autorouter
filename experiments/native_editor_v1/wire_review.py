@@ -579,7 +579,7 @@ def _effective_pin(pin, number, alternates):
     return name, kind
 
 
-def _symbol_contacts(item, lib, project, path):
+def _symbol_contacts(item, lib, project, path, *, section_only=False):
     """Resolve only explicit unit, pin, default style and instance identities."""
     from autorouter import schematic_hierarchy as hierarchy
     mirror = sx.one(item, 'mirror')
@@ -601,8 +601,11 @@ def _symbol_contacts(item, lib, project, path):
     pins = sx.children(item, 'pin')
     # The saved symbol can carry all pin IDs of a multi-unit part.
     # Geometry below comes exclusively from the unit drawn at this location.
-    if (len(pins) != len(symbol['pins'])
-            or {fields._atom(p[1],'pin') for p in pins} != symbol['pins']
+    recorded = {fields._atom(p[1],'pin') for p in pins}
+    # A section-only pin table is legitimate for a split symbol. Only
+    # accept this encoding during a read with an independent unit census.
+    if (len(pins) != len(recorded)
+            or recorded != symbol['pins'] and not (section_only and recorded == numbers)
             or len({fields._uuid(fields._single(p,'uuid')).lower() for p in pins}) != len(pins)):
         raise ValueError('Check the symbol pins.')
     alternates = {fields._atom(p[1], 'pin'): fields._single(p, 'alternate') for p in pins
@@ -3282,7 +3285,7 @@ def _saved_power(index, parts, pins, trees, ref, focus=None, *, boards=(), trace
     return [group for _,group in sorted(reports,key=lambda row:row[0])]
 
 
-def _pin_sections(closure, comp, ref, exported, *, physical=None):
+def _pin_sections(closure, comp, ref, exported, *, physical=None, section_only=False):
     """Bind disjoint sections to this drawing for display, never for board or assembly decisions."""
     from . import signal_links as sl
     trees, instances, paths, root, project = closure
@@ -3329,7 +3332,7 @@ def _pin_sections(closure, comp, ref, exported, *, physical=None):
                 or any(fields._properties(symbol)[field]!=sl.single(comp,field.lower())
                        for field in ('Value','Footprint'))):
             raise ValueError(sl.UNAVAILABLE)
-        contacts,_ = _symbol_contacts(symbol,embedded,project,path)
+        contacts,_ = _symbol_contacts(symbol,embedded,project,path,section_only=section_only)
         if {p.pin for p in contacts}!=units[label] or any(p.ref!=ref for p in contacts):
             raise ValueError(sl.UNAVAILABLE)
         if physical is not None:
@@ -3733,10 +3736,13 @@ def _isolated_gain(index, parts, pins, trees, erc, drive, output, common, *test)
     return answer
 
 
-def _series_link(index, parts, pins, trees, pair, *, waypoints=None, role_reader=None):
+def _series_link(index, parts, pins, trees, pair, *, waypoints=None, role_reader=None,
+                 drawing_links=None):
     """Describe a drawn chain, never merge nets or treat a part as a wire."""
     contacts = index['nets']
     candidates = index.get('two_pin', {})
+    if drawing_links:
+        candidates = {**candidates, **drawing_links}
     start, stop = (pins[r][p][0] for r,p in pair)
     if start == stop or any((r,p) not in map(tuple,contacts[n])
                             for (r,p),n in zip(pair,(start,stop))):
@@ -3771,31 +3777,40 @@ def _series_link(index, parts, pins, trees, pair, *, waypoints=None, role_reader
         return None
     roles = role_reader or _verified_roles(index,parts,pins,trees)
     steps, rows = [], []
+    polarized = False
     for ref,near,far,a,b in found:
         verified = roles(ref)
+        marked = bool(drawing_links and ref in drawing_links and parts[ref][0]=='Device:C_Polarized')
         if (not verified or set(verified)!={'1','2'} or any(k!='passive' for _,k in verified.values())
-                or parts[ref][0] not in components.TWO_PIN_PASSIVES
+                or not marked and parts[ref][0] not in components.TWO_PIN_PASSIVES
                 or not re.fullmatch(r'[A-Za-z]{1,6}[0-9]{1,6}',ref)
                 or any(pins[ref][p][0]!=n or (ref,p) not in map(tuple,contacts[n])
                        for p,n in ((near,a),(far,b)))):
             return None
         steps.append(ref)
-        part = parts[ref][0].split(':')[1]
+        polarized |= marked
+        part = 'polarized capacitor' if marked else parts[ref][0].split(':')[1]
+        if drawing_links and 0 < len(parts[ref][1]) <= 40 and parts[ref][1].isprintable():
+            part += ' · ' + parts[ref][1]
         rows.append(f'{a} · {ref}.{near} → {ref}.{far} ({part}) · {b}')
     if waypoints is not None:
         # At most six intermediate entry pins plus both endpoints.
         waypoints.extend((ref,near) for ref,near,_,_,_ in found)
     return dict(title='Drawn through ' + ' → '.join(steps),
-                note='Pin order only. Other paths, current flow, continuity and fitted parts are unchecked.',
+                note=('Drawing only. Polarity, signal transfer, DC continuity and fitted parts are unchecked.'
+                      if polarized else 'Pin order only. Other paths, current flow, continuity and fitted parts are unchecked.'),
                 rows=rows,joined=False)
 
 
-def _terminal_sections(closure, units, pins, question, *, peers=()):
+def _terminal_sections(closure, units, pins, question, *, peers=(), checked_sections=None):
     """Require every named package. Keep other unresolved units visible on a large net."""
     requested = {r for r,_ in question}
     extra = {r for r,_ in peers if r in units} - requested
     sections = {}
     for name in sorted(requested | (extra if len(extra)<=8 else set())):
+        if checked_sections and name in checked_sections:
+            sections[name] = checked_sections[name]
+            continue
         comp = units.get(name)
         if comp is None:
             continue
@@ -3814,6 +3829,10 @@ def _terminal_sections(closure, units, pins, question, *, peers=()):
     return sections
 
 
+class MarkedPairContact(ValueError):
+    """A literal endpoint with both a verified cross and a native singleton."""
+
+
 def pin_pair_review(staged, report, closure, question, *, expected=None, flat_drawing=None, waypoints=None):
     """Reuse the exported document for both questions. No additional CAD process or edit authority."""
     from . import signal_links as sl
@@ -3821,19 +3840,39 @@ def pin_pair_review(staged, report, closure, question, *, expected=None, flat_dr
         raise ValueError('Choose two different contacts.')
     units = {r:None for r,_ in question}
     parts, functions, pins = {}, {}, defaultdict(dict)
-    index = sl._index(staged, report, closure, export_pins=functions, export_parts=parts, comparison_units=units)
+    links = {}
+    index = sl._index(staged, report, closure, export_pins=functions, export_parts=parts, comparison_units=units,
+                      drawing_links=links)
     for net,ends in index['nets'].items():
         for ref,pin in ends:
             pins[ref][pin] = (net,*functions[ref,pin])
+    checked_sections = {}
     if flat_drawing is not None:
         census = {r:dict(pads={p:dict(net=n, type=k) for p,(n,_,k) in rows.items()})
                   for r,rows in pins.items()}
-        check._marked_pins(*flat_drawing, census, drawing_instance=(closure[4], '/'+closure[3]))
+        if any(item[0]=='no_connect' for item in flat_drawing[0].values()):
+            drawn = defaultdict(set)
+            for item in flat_drawing[0].values():
+                if item[0]=='symbol':
+                    drawn[fields._properties(item)['Reference']].add(fields._single(item,'uuid'))
+            split = {r for r,stamps in drawn.items() if len(stamps)>1}
+            exported = {r for r,comp in units.items() if comp is not None and len(sl.hierarchy._atoms(comp,'tstamps'))>1}
+            if split!=exported:
+                raise ValueError('Drawing and export disagree on split packages.')
+            for ref in split:
+                comp = units[ref]
+                if drawn[ref]!=set(sl.hierarchy._atoms(comp,'tstamps')):
+                    raise ValueError('Check the symbol IDs on the split package.')
+                checked_sections[ref] = _pin_sections(closure,comp,ref,pins[ref],section_only=True)
+        marked = check._marked_pins(*flat_drawing, census, drawing_instance=(closure[4], '/'+closure[3]))
+        for ref, pin in question:
+            if (ref,pin) in marked and check._literal_pin(pins[ref],pin):
+                raise MarkedPairContact(f'{ref}.{pin} is marked unconnected. Check the cross in KiCad or choose a different pin.')
     if any(pins[r][n][2].endswith('no_connect') for r,n in question if n in pins[r]):
         raise ValueError('Check the no-connect pin in KiCad before comparing these pins.')
     if expected is not None and [pins[r][n][0] for r,n in question]!=expected:
         raise ValueError(sl.UNAVAILABLE)
-    sections = _terminal_sections(closure,units,pins,question)
+    sections = _terminal_sections(closure,units,pins,question,checked_sections=checked_sections)
     groups = _saved_component(index,pins,question,sections=sections)
     ladder = _passive_ladder(index,parts,pins,closure[0],*question,locations=waypoints)
     if ladder:
@@ -3843,7 +3882,7 @@ def pin_pair_review(staged, report, closure, question, *, expected=None, flat_dr
         series = dict(path, title=path['title'] + ' · ' + branches['title'],
                       rows=[*path['rows'],branches['title'],*branches['rows']], note=branches['note'])
     else:
-        series = _series_link(index,parts,pins,closure[0],question,waypoints=waypoints)
+        series = _series_link(index,parts,pins,closure[0],question,waypoints=waypoints,drawing_links=links)
         if series:
             groups[0]['note'] = 'One path through parts is shown below.'
             groups.insert(1,series)
@@ -4997,23 +5036,34 @@ def label_conflict(tree, erc):
 
 def _pins(items, libraries, *, drawing_instance=None):
     """Only unrotated, unmirrored physical pins can anchor a trim. Overbound other possible contacts."""
+    sections = {}
     for item in items.values():
         if item[0] != 'symbol':
             continue
-        require(sx.one(item,'lib_name') is None and fields._single(item,'unit') == '1'
+        require(sx.one(item,'lib_name') is None and (drawing_instance or fields._single(item,'unit') == '1')
                 and sx.one(item,'body_style') in (None, ['body_style','1']),
                 'Review alternate units and symbol aliases manually.')
         x, y = _position(item)
         ordinary = sx.one(item,'at')[3:] == ['0'] and sx.one(item,'mirror') is None
         lib = libraries[fields._single(item,'lib_id')]
         ref = fields._properties(item)['Reference']
-        if drawing_instance and not ordinary and sx.one(lib, 'power') is None:
+        if drawing_instance and sx.one(lib, 'power') is None:
             # A drawing-only question has a verified instance and a native
             # export to corroborate its marks. Trim keeps the conservative box.
-            contacts, _ = _symbol_contacts(item, lib, *drawing_instance)
+            definition = indicator.hierarchy._definition(lib, drawing_only=True)
+            units = set(definition['units'])
+            previous, remaining = sections.setdefault(ref, (definition['key'], units))
+            unit = int(fields._single(item, 'unit'))
+            if previous != definition['key'] or unit not in remaining:
+                raise ValueError('Conflicting symbol sections at a marked pin.')
+            remaining.remove(unit)
+            contacts, _ = _symbol_contacts(item, lib, *drawing_instance, section_only=True)
             for contact in contacts:
+                if contact.ref != ref:
+                    raise ValueError('Conflicting pin instance.')
                 yield contact.point, (contact.ref, contact.pin)
             continue
+        require(fields._single(item,'unit')=='1', 'Check the power symbol unit in KiCad.')
         for unit in sx.children(lib, 'symbol'):
             for pin in sx.children(unit, 'pin'):
                 dx, dy = _position(pin)
@@ -5027,6 +5077,8 @@ def _pins(items, libraries, *, drawing_instance=None):
                         for u in {-a, a}:
                             for v in {-b, b}:
                                 yield (x+u, y+v), None
+    if any(remaining for _, remaining in sections.values()):
+        raise ValueError('Check missing symbol sections before tracing marked pins.')
 
 
 def propose(sheet: Path, raw: bytes, report: bytes, uid: str, expected_hash: str):

@@ -578,6 +578,13 @@ int main()
                        "Check sheet selected.2 vs J1.04", "Check sheet A1.1 vs J1.3 and apply" } )
         assert( !SheetPairNavigation( text ) );
     assert( !IsSheetCheck( "Trace from U1.1 to C2.1 if enabled" ) );
+    assert( SheetPinQuery( "Trace from C15.1 to J3.T" ) == "C15.1 vs J3.T" );
+    assert( SheetPinQuery( "What's between j4 pin r and c20.2?" ) == "J4.R vs C20.2" );
+    assert( SheetPairNavigation( "Check sheet J4.R vs C20.2" ) );
+    for( auto q : { "Trace J3.T", "Trace from J3.NC to R5.1", "Trace from C1.2 to J3.T and apply",
+                    "Trace from C1.2 to J3.R or J3.T", "Trace from R1.2 to J2.T with 10 kohm load" } )
+        assert( SheetPinQuery( q ).empty() );
+    assert( SnapshotPadRequest( "Find pad J3.T" ).value_or( "" ).empty() );
     assert( !IsSheetCheck( "What's between U1.1 and R2.2 and change it?" ) );
     for( auto question : { "Are U2 and J1 connected?", "Is U2.1 not connected to J1.04?", "Connect U2.1 to J1.04",
                            "Does U2.1 connect to J1.04 and route?", "Are A1.1 and B2.2 and C3.3 connected?",
