@@ -1,0 +1,136 @@
+{
+  "connected": {
+    "answer_image_sha256": "d98e3a3b39f0263b00bf1048c2b80052c2647fd62891499eabc35c6954c8e231",
+    "launch_to_answer_s": 22.93,
+    "metrics": {
+      "cost_nano_usd": 0,
+      "request_count": 0,
+      "transport": "local"
+    },
+    "native": {
+      "board": {
+        "blocking": 0,
+        "exclusions": 0,
+        "opens": 0,
+        "warnings": 0
+      },
+      "disabled": 2,
+      "sheet": {
+        "error": 0,
+        "exclusion": 0,
+        "warning": 0
+      },
+      "sheet_disabled": 4
+    },
+    "operator_actions": [
+      "View \u2192 Zoom to All Objects",
+      "Enter request or refine setting",
+      "Send",
+      "Review outputs",
+      "Discard"
+    ],
+    "preserved": {
+      "SplitLoad.kicad_pcb": "903e59d7bd440cc22b38088f870d04d103547f61aca4408a0d7d9c2552cee2d7",
+      "SplitLoad.kicad_pro": "d8db301c23ba3f9c973545e5a0966f21afdc3692ff489dcf592448184bd3132c",
+      "SplitLoad.kicad_sch": "ac6c77e108fe91e15afd15c22f90bbda527a63666a89f56499fd94509dd9fad9"
+    },
+    "proof": {
+      "checked-result.json": "9d6b949497741cba7ce09918273b6db0c3db688bd07aeaa2c4b792e20081470c",
+      "native/source/drc.json": "2deaecdbc924650c3699c2577eaaf42cd656d9ec64540acf9c858c356ca46bfc",
+      "request.json": "71e55c865dc1fb747b42e2421a458b7ccda378dc86e076d664c93ae9d65f9f0b",
+      "schematic/source-erc.json": "cb5b25991c421bac078ca2d3517117164b296b601896b4179631f549229a88a0",
+      "schematic/source-netlist.net": "e9daee79a9fcbb185be469d31a325b8574a2495cd96e437d6068714093a95aa9",
+      "snapshot.kicad_pcb": "4a84dece4fbe70170063a36aff402bfb7a91a7869d32d39113fe044e4cdda658"
+    },
+    "question": "Is my board ready to order?",
+    "step": {
+      "command": null,
+      "next_review": "outputs",
+      "parameters": {},
+      "status": "answered",
+      "summary": "PCB \u00b7 0 opens after refill \u00b7 0 warnings \u00b7 2 disabled checks\nSaved sheet \u00b7 0 errors \u00b7 0 warnings \u00b7 0 exclusions \u00b7 4 ERC checks disabled in project\nCheck sourcing for 4 BOM parts. Missing manufacturer and part number pair (J5, R11, R6, R9).\nSMD positions \u00b7 3 eligible \u00b7 1 omitted (J5)\nCheck ratings and shop limits separately. No outputs generated.\nReview Outputs to check the plots and BOM."
+    },
+    "wait_s": 11.04
+  },
+  "controls": "Initial test assumed a placement-only fixture had a qualified CSV footprint name. Kept the rejection, made J1 explicit and isolated eligible navigation in the control. 314 checks passed. The installed connected example used actual position rules. An automation import collision before receipt readback was resolved against the existing response.",
+  "edition": "22ea798f3515ebdbbfa48aafeecd151a8bb17cdf802acad9bbc63e14b5d4f8e2",
+  "editor_modules": {
+    "eeschema": "a52b4120e4477e08c4b91aea71aec22f6841b6e47ea405e404b8cb2e8ef1dccd",
+    "pcbnew": "7f4fe8b7c7776d4cad0ff7e217a07cc26ba8a7fd4b452cb6281972484215a146"
+  },
+  "limitations": [
+    "No purchase, part availability, thermal or physical approval. Neither question created any manufacturing outputs. Separate Review outputs on SplitLoad staged files and left Save optional. Discarded the review.",
+    "The sensor stopped at five opens and deferred the saved electrical check. This version did not surface both blockers at once. The contextual Auto-route button duplicates the toolbar choice.",
+    "Launch times include zoom and test operation. Initial application identity and dispatch preflight precede opening. Wait covers request through the observed answer. Separate shortcut timing excludes manual inspection of the answer."
+  ],
+  "manual_design_corrections": 0,
+  "model_calls": 0,
+  "open_sensor": {
+    "answer_image_sha256": "bce46d92f9024b5a37839ce42643fdf92b50a18ad43f1f10a3415bd72dcf8d9c",
+    "launch_to_answer_s": 16.52,
+    "metrics": {
+      "cost_nano_usd": 0,
+      "request_count": 0,
+      "transport": "local"
+    },
+    "native": {
+      "board": {
+        "blocking": 0,
+        "exclusions": 0,
+        "opens": 5,
+        "warnings": 1
+      },
+      "disabled": 7
+    },
+    "operator_actions": [
+      "View \u2192 Zoom to All Objects",
+      "Enter request or refine setting",
+      "Send"
+    ],
+    "preserved": {
+      "D18BS20.kicad_pcb": "9bcbbc2f2c6b67f15cbaa93cfc60ab7855a3edabfed77217dfd60f8c19bdde3e",
+      "D18BS20.kicad_prl": "4c5470c0b19738593564947670c111aca22badbc28229ba0e38ceb5262fb8dbe",
+      "D18BS20.kicad_pro": "e6343efeaf6ee42a2d6f6a78b06780d6d1855271be9b4eaed0121bdc70a53924",
+      "D18BS20.kicad_sch": "f846b9dfdebd175031214cb40169ae4c3f7f8c70b1b9158b172cad1bca87ea2a"
+    },
+    "proof": {
+      "checked-result.json": "e060ac0b158d7942d837d611abc217bb25645e2e09d6b8cda60e5c8254286820",
+      "native/source/drc.json": "57f3771d5057b570212711380c6b9a48c696c2be35959fccb996a226f11232e9",
+      "request.json": "f6f7bf0f37f235d51677270206441893669fa2fc2ce2a9173db375e4dd1d4939",
+      "snapshot.kicad_pcb": "0c0437f39711bb5a72b8aeb04a537b39b458e719f68d11bd8d40d68a2499bbb2"
+    },
+    "question": "What's still blocking fabrication of this PCB?",
+    "step": {
+      "command": null,
+      "parameters": {},
+      "route_options": true,
+      "status": "answered",
+      "summary": "Finish the open connections before fabrication.\nKiCad reported 5 missing connections after zone refill.\nVDD \u00b7 R1 pad 1 and F.Cu track\n/SIG \u00b7 U1 pad 2 and F.Cu track\nGND \u00b7 C1 pad 2 \u2194 U1 pad 1\nOpen the Design Rules Checker to see every missing connection.\nOther errors 0 \u00b7 Warnings 1 \u00b7 Exclusions 0 \u00b7 Disabled checks 7\nOpen routing options to choose which gaps to check."
+    },
+    "wait_s": 5.56
+  },
+  "scope": "Ordinary Mac PCB pane at 1140 \u00d7 720. Owned SplitLoad and the previously studied ampnics DS18B20 by Md Ammar Maniyar. Automated operator using an open, protected design, local questions and no inference. No human user rating or new family coverage.",
+  "shortcut": {
+    "buttons": [
+      "Auto-place\u2026",
+      "Outputs\u2026",
+      "Show findings",
+      "Discard",
+      "Save reviewed files\u2026",
+      "Move controls\u2026",
+      "Auto-route\u2026"
+    ],
+    "elapsed": 12.917013883590698,
+    "proof": "a90b0503badd8568ae92b58b7934f49f586ce45e7ba62ba07b7cc6e3595e9f61",
+    "staged": 18,
+    "summary": "9 Gerber layers \u00b7 2 drill hits \u00b7 4 BOM parts\n0 PCB findings \u00b7 0 ERC findings\n2 PCB checks disabled \u00b7 4 ERC checks disabled\nSMD positions \u00b7 3 top, 0 bottom \u00b7 1 omitted. Check rotation.\nCheck sourcing for 4 BOM parts."
+  },
+  "source": "902ce620349e04799db75a016c6b1eb15db51b2c",
+  "spend_usd": 0,
+  "storage": {
+    "cloned_files": 53,
+    "cloned_logical_bytes": 3117520,
+    "written_bytes": 259292,
+    "written_files": 3
+  }
+}

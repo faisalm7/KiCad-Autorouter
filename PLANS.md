@@ -1,8 +1,10 @@
 # Current product plan
 
-**Current work** · Answer a fabrication readiness question inside PCB conversation. Reuse native checks and assembly facts, explain blockers and point to the next review without creating files.
+**Current work** · Show schematic errors alongside routing gaps before directing someone to spend time on copper. Keep the fast endpoint question separate.
 
-**Following** · Check an open and a connected design in the installed editor. Continue reducing gaps in the brief-to-production workflow.
+**Following** · Verify missing connections and true power-input findings together on the unchanged sensor, and preserve routing navigation for an eligible open control. Keep the native roadmap and storage limits active.
+
+**Installed** · [Fabrication readiness](evidence/native-order-readiness-001.json) · Local PCB questions now choose a checked next step. The connected-board answer identifies purchasing and assembly gaps without publishing files.
 
 **Installed** · [Load and drive limits](evidence/native-supply-envelope-001.json) · The current range and strict voltage boundary now use the same checked tracks and assumptions as the power comparison.
 

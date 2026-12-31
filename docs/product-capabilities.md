@@ -1,6 +1,8 @@
 # Copperpath from design brief to delivery
 
-[Source sizing review](evidence/native-supply-envelope-001.json) · For the supported positive DC resistor networks, open the findings to inspect current bounds and whole-millivolt power boundaries. The installed PCB review retains the warning when only the track model meets a limit.
+**Before ordering** · In the PCB pane ask “Is my board ready to order?” Copperpath checks the current layout locally. On a connected, supported board it checks the saved sheet and shows missing sourcing details and omitted surface-mount positions. **Review outputs** runs the file checks. You decide whether to save. [Installed review](../evidence/native-order-readiness-001.json).
+
+[Source sizing review](../evidence/native-supply-envelope-001.json) · For the supported positive DC resistor networks, open the findings to inspect current bounds and whole-millivolt power boundaries. The installed PCB review retains the warning when only the track model meets a limit.
 
 **Review files with the power check in view** · Choose **Outputs…** directly after a supported PCB power check. [The pane retains the latest operating point](../evidence/native-review-context-001.json) while you review or save a separate set. Close the reading first for a file-only review. If its evidence changed, recheck the full question. The estimate stays in the editor and grants no manufacturing approval.
 

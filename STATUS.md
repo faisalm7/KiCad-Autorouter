@@ -1,5 +1,7 @@
 # Current state
 
+[Before ordering](evidence/native-order-readiness-001.json) · The installed editor found four incomplete ordering records and one omitted position on SplitLoad. Review outputs staged 18 files for a separate decision. Discard removed the preview. On the previously studied sensor the first blocker was five opens. This initial version did not also check the saved schematic on the open board.
+
 [Source current and drive limits](evidence/native-supply-envelope-001.json) · In both installed editors, the user can compare how much current a resistor network draws and which part first reaches a declared power limit. On TwinTaps the 6.300 V estimate was less than 1 µW below the limit. Revising only to 6.301 V crossed it. On SplitLoad the warning and Save fit together, with 18 output files independently read back. No source edits or paid calls.
 
 [Electrical context at Outputs](evidence/native-review-context-001.json) · A 73 mW exercise limit stayed visible against R6’s 89.201 mW upper estimate during review and after explicit Save. Both deliberate missing-report controls held. Checked all 18 separate files back against SplitLoad. A longer 0.4 V warning needed scrolling at 1140 × 720.

@@ -1,5 +1,7 @@
 # Requirements and release gates
 
+[Readiness vs approval](evidence/native-order-readiness-001.json) · Automated installed pane checks verified the live capture and file identities, fresh refill, explicit Outputs navigation, separate Save decision and preserved originals. A DRC count or an ordering field is insufficient for production approval.
+
 [DC source limits](evidence/native-supply-envelope-001.json) · Ideal wiring and specified sheet resistance are separate estimates. Compare before rounding, identify the limiting part and show the last whole millivolt below its limit. Actual ratings, temperature and hardware testing are outside this result.
 
 [Current electrical evidence](evidence/native-review-context-001.json) · Installed local PCB power reading to ordinary Outputs. Checked handoff and save refusal, report restoration, intact sources and file readback. A file package does not establish acceptable operating conditions.
