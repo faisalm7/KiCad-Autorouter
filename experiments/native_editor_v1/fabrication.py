@@ -519,7 +519,7 @@ def _rail_inventory(targets, parts, physical, global_power, *, contacts=None):
     return question, '\n'.join(lines)
 
 
-def _power_net_details(targets, parts, captured, sheet, sheet_bytes, evidence, power_library):
+def _power_net_details(targets, parts, captured, sheet, sheet_bytes, evidence, power_library, *, question_only=False):
     """Describe only a verified stock global net whose complete physical pin census agrees with the PCB."""
     try:
         _, physical, global_power = footprint_transfer.sheet_parts(sheet_bytes, sheet)
@@ -545,6 +545,8 @@ def _power_net_details(targets, parts, captured, sheet, sheet_bytes, evidence, p
                             or not any(layer.endswith('.Cu') for layer in schematic_hierarchy._atoms(pad, 'layers'))):
                         return ''
         question, details = _rail_inventory(targets, parts, physical, global_power)
+        if question_only:
+            return question
         if question:
             from .component_review import connector_wiring
             title, mapping = connector_wiring(sexpr.parse(sheet_bytes.decode()), parts, physical, rails, question)
@@ -812,7 +814,7 @@ def _source_report(report, board_name, captured, source):
     return drc
 
 
-def connection_summary(captured, drc, result, count):
+def connection_summary(captured, drc, result, count, *, preflight=False):
     """Return the DRC observations and whether every open matches a unique pair and the editor count."""
     rows = json.loads(drc, parse_float=Decimal)['unconnected_items']
     locations = open_connection_locations(captured, rows) if rows else []
@@ -820,6 +822,17 @@ def connection_summary(captured, drc, result, count):
     for item in locations:
         net = (item.get('pad_pair') or item['track_gap'])['net']
         examples.setdefault(net, item['label'])
+    matched = type(count) is int and count == len(rows) == len(locations) == result.get('opens')
+    if preflight and matched and rows:
+        # Keep space beside the board for the independent electrical finding.
+        # The fast endpoint question below still shows representative pads.
+        nets = list(examples)[:3]
+        names = ', '.join(n[:30] + ('…' if len(n) > 30 else '') for n in nets)
+        if len(examples) > len(nets):
+            names += f' and {len(examples)-len(nets)} more nets'
+        return (f"PCB · {len(rows)} open after refill · {names}\n"
+                f"Other errors {result['blocking']} · Warnings {result['warnings']} · Exclusions {result['exclusions']} · "
+                f"Disabled checks {len(result['ignored_checks'])}"), True
     lines = [f"KiCad reported {len(rows)} missing connection{'s' if len(rows) != 1 else ''} after zone refill."]
     if count is None:
         lines.append('The editor pad count is unavailable.')
@@ -839,7 +852,6 @@ def connection_summary(captured, drc, result, count):
         lines.append(f'{len(rows) - len(locations)} could not be matched to unique, supported endpoints or were excluded.')
     lines.append(f"Other errors {result['blocking']} · Warnings {result['warnings']} · Exclusions {result['exclusions']} · "
                  f"Disabled checks {len(result['ignored_checks'])}")
-    matched = type(count) is int and count == len(rows) == len(locations) == result.get('opens')
     return '\n'.join(lines), matched
 
 
@@ -851,7 +863,7 @@ def _example_refs(refs):
 
 
 def _order_review(job, inputs, board_name, captured, cli, current, evidence_pins, result):
-    """Report remaining checks on a connected PCB. Never stage or certify manufacturing files."""
+    """Check the saved sheet before recommending routing. Only inventory positions on a connected PCB."""
     from . import filtered_sheet
     sheet = Path(board_name).with_suffix('.kicad_sch')
     raw = inputs[sheet.name]
@@ -865,6 +877,13 @@ def _order_review(job, inputs, board_name, captured, cli, current, evidence_pins
         lines.append('Saved sheet · ' + finding['summary'])
         if counts['error'] or counts['exclusion']:
             targets = _power_pin_targets(erc, counts, sheet.name, raw)
+            if targets and not ambiguous_power_names(erc):
+                question = _power_net_details(
+                    targets, parts, captured, job/'schematic/source'/sheet, raw, evidence_pins,
+                    cli.parents[1]/'SharedSupport/symbols/power.kicad_sym', question_only=True)
+                if question:
+                    return '\n'.join(lines + ['KiCad found undriven power inputs.', question,
+                                              'Review the power pins in Schematic Editor before routing.']), False
             return '\n'.join(lines + [_electrical_refusal(counts, sheet.name, targets)]), False
         board = flat._tree(captured, 'open PCB', 'kicad_pcb')
         expected, notes = fabrication_readback._part_data(board, flat._tree(raw, 'saved schematic', 'kicad_sch'))
@@ -874,6 +893,9 @@ def _order_review(job, inputs, board_name, captured, cli, current, evidence_pins
             if limits.missed:
                 return '\n'.join(lines + [limits.summary(), 'Review the saved requirements before Outputs.']), False
             lines.append('Saved circuit targets met in the ideal model only.')
+        if result['opens']:
+            lines.append('Finish the gaps, then check assembly and outputs. Ask “Which pads are open?” for locations.')
+            return '\n'.join(lines), True
         questions, _ = _handoff_questions(bom, result, erc)
         if questions:
             missing = _missing_order_ids(bom)
@@ -932,7 +954,7 @@ def inspect_connections(job, inputs, board_name, captured, cli, current, evidenc
     drc = _source_report(report, board_name, captured, source)
     evidence_pins[report] = (pcb.REPORT_LIMIT, source['report_sha256'])
     result = source['normalized']
-    note, matched = connection_summary(captured, drc, result, count)
+    note, matched = connection_summary(captured, drc, result, count, preflight=handoff)
     # The same rule and exclusion policy as a proposed edit. Never drop
     # the inspection itself when it is unsafe to recommend a next step.
     try:
@@ -948,8 +970,6 @@ def inspect_connections(job, inputs, board_name, captured, cli, current, evidenc
     eligible = (count is None and result['opens'] == 0 and not result['unconnected_items']) if output_only else matched
     if not handoff:
         return note, eligible
-    if result['unconnected_items']:
-        return 'Finish the open connections before fabrication.\n' + note, eligible
     if not eligible:
         return note + '\nCheck connectivity in KiCad before reviewing assembly.', False
     if native.get('protected_artwork'):
@@ -966,6 +986,8 @@ def inspect_connections(job, inputs, board_name, captured, cli, current, evidenc
     if any(evidence_pins[path][1] != pin for path, (_, pin) in source_pins.items()):
         raise native_action.SelectionRefusal('The KiCad libraries changed between checks. Review the current board again.')
     pcb.verify_report_tools(cli, native)
+    if result['opens']:
+        return note + '\n' + detail, proceed
     return f"PCB · 0 opens after refill · {result['warnings']} warnings · {len(result['ignored_checks'])} disabled checks\n" + detail, proceed
 
 

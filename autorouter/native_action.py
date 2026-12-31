@@ -266,7 +266,9 @@ def fabrication_readiness_question(text):
         rf"(?:is (?:{board}|it|this) ready {goal}|are we ready {goal}"
         rf"|(?:can (?:we|i) order|what(?:'s|’s| is) left before (?:i|we) order) {board}"
         rf"|what(?:'s|’s| is) (?:still )?blocking (?:fabrication|manufacturing|assembly)"
-        rf"(?: (?:of|for) {board})?|check (?:fabrication|manufacturing|assembly) readiness)",
+        rf"(?: (?:of|for) {board})?|check (?:fabrication|manufacturing|assembly) readiness"
+        rf"|(?:what (?:should|must) (?:i|we) (?:fix|check)|check (?:both )?(?:(?:my|our|the) )?"
+        rf"(?:schematic and (?:pcb|board)|(?:pcb|board) and schematic)) before (?:routing|fabrication))",
         _board_words(text)))
 
 

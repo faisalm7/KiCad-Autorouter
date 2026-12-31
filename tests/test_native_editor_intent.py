@@ -2718,7 +2718,9 @@ class ControlledAssistantJob(unittest.TestCase):
             return step
 
         for text in ('Order this board', 'Check assembly readiness and send it', 'Is it ready to order if I change R5?',
-                     'Do not check fabrication readiness', 'Is this PCB ready for assembly except for J3?'):
+                     'Do not check fabrication readiness', 'Is this PCB ready for assembly except for J3?',
+                     'Check the board and schematic before routing then route everything',
+                     'What should I fix before routing if we remove J3?', 'Skip the schematic before routing'):
             self.assertFalse(native_action.fabrication_readiness_question(text))
         with patch.object(assistant_job.resources, 'review_lane', return_value=contextlib.nullcontext()), \
              patch.object(native, 'prepare', side_effect=self.fail), \
@@ -2767,7 +2769,7 @@ class ControlledAssistantJob(unittest.TestCase):
         self.setup_readiness_board(with_zone=False)
         work = dict(footprint_mode='available', open_pad_connections=3)
         def ask(text, **kwargs):
-            return self.step('prepare', text, stock_cli=Path('controlled'), board_work=work,
+            return self.step('prepare', text, stock_cli=self.root/'MacOS/kicad-cli', board_work=work,
                              allow_interpretation=True, **kwargs)[1]
 
         rows, disabled, observe = self.connection_observer()
@@ -2797,9 +2799,9 @@ class ControlledAssistantJob(unittest.TestCase):
             check.side_effect = observe
             for fault in ('cancel','native/source/drc.json','snapshot.kicad_pcb'):
                 job = self.jobs/f'{self.job_number+1:032x}'
-                def interrupt(*args):
+                def interrupt(*args,**kwargs):
                     (job/fault).write_bytes(b'changed')
-                    return summarize(*args)
+                    return summarize(*args,**kwargs)
                 with patch.object(fabrication,'connection_summary',side_effect=interrupt), self.assertRaises(native_action.SelectionRefusal):
                     ask('Which pads are open?')
                 self.assertFalse((job/'checked-result.json').exists())
@@ -2829,14 +2831,33 @@ class ControlledAssistantJob(unittest.TestCase):
                              items=[dict(description=f'PTH pad 1 [GND] of {ref}', pos=dict(x=x, y=24),
                                          uuid=fabrication.flat._single(pads[ref],'uuid'))
                                     for ref,x in [('J5',12),('J6',26)]]))
-            remaining = ask('Which pads are open?')['board_step']
-            self.assertTrue(remaining.get('route_options'),remaining)
             with patch.object(fabrication.footprint_transfer, 'read_parts',side_effect=self.fail):
-                first = ask('What is still blocking fabrication of my board?')['board_step']
-                self.assertIn('Finish the open connections',first['summary'])
-                self.assertIn('J5 pad 1',first['summary'])
-                self.assertTrue(first['route_options'])
-                self.assertIsNone(first['command'])
+                remaining = ask('Which pads are open?')['board_step']
+            self.assertTrue(remaining.get('route_options'),remaining)
+            # A broader objective must not send the operator straight to routing
+            # if the paired sheet already contains an electrical blocker.
+            erc=dict(sheets=[dict(path='/', uuid_path='/root', violations=[])],ignored_checks=[])
+            def inspect(*args,source_erc,**kwargs):
+                source_erc.update(erc)
+                return {}
+            with patch.object(fabrication.footprint_transfer,'read_parts',side_effect=inspect), \
+                 patch.object(fabrication.pcb,'verify_report_tools'):
+                for query in ('What is still blocking fabrication of my board?', 'What should we fix before routing?',
+                              'Check both my schematic and board before routing.'):
+                    first = ask(query)['board_step']
+                    self.assertIn('1 open after refill · GND',first['summary'])
+                    self.assertIn('Saved sheet · 0 errors',first['summary'])
+                    self.assertTrue(first['route_options'])
+                    self.assertIsNone(first['command'])
+                erc['sheets'][0]['violations'].append(dict(type='pin_to_pin', severity='error', items=[],
+                                                           description='controlled error'))
+                erc['source'] = self.document.with_suffix('.kicad_sch').name
+                held=ask('What should I check before routing?')['board_step']
+                self.assertIn('1 open after refill', held['summary'])
+                self.assertIn('1 ERC error',held['summary'])
+                self.assertNotIn('route_options',held)
+                self.assertNotIn('next_review',held)
+                self.assertIsNone(held['command'])
             work.update(open_pad_connections=None,footprint_mode='unavailable')
             with patch('experiments.native_editor_v1.footprint_transfer.package_review_hint',
                        return_value=(True,'U7 has two sections.')):
