@@ -72,6 +72,50 @@ def usb_board():
 
 
 class FeedbackLossTest(unittest.TestCase):
+    def test_whole_micron_floor_preserves_explicit_intent_and_wider_copper(self):
+        from dataclasses import replace
+        from fractions import Fraction as Q
+        board=sexpr.parse(tapped_board().replace('(start 0.1 0)','(start 0 0)')
+                          .replace(line(12,(0,5),(5,5),'"B"'),line(12,(0,5),(5,5),'"B"',width='0.5')))
+        paths={}
+        load=route.ExtraLoad('U1.1','J2.3','J2.4','U1.2',200,300,1200)
+        route.named_length(board,'A',None,0,selected_id=uid(1),dc=load,loop_trees=paths)
+        plan=route.screen_loop(load,paths)
+        self.assertEqual((plan.width_um,plan.trial),(400,(Q(1200,10**6),)))
+        self.assertEqual(route.screen_loop(replace(load,limit_uv=1199),paths).width_um,401)
+        self.assertIsNone(route.screen_loop(replace(load,limit_uv=1400),paths))
+        self.assertIsNone(route.screen_loop(replace(load,limit_uv=None),paths))
+        self.assertIsNone(route.screen_loop(replace(load,compare_um=320),paths))
+        blocked=route.screen_loop(replace(load,limit_uv=1),paths)
+        self.assertIsNone(blocked.width_um)
+        self.assertFalse(blocked.trial)
+        self.assertIn('No confirmed width',route.screen_text(replace(load,limit_uv=1),blocked,None)[0])
+        # A diagonal at the rounding boundary must count as more than a whole pm.
+        diagonal=[('F.Cu',(0,0),(1,1),300000)]
+        self.assertGreater(route._strip_ohms(diagonal,300,upper=True),route._strip_ohms(diagonal,300))
+
+    def test_feedback_bound_covers_both_directions_of_lower_leg_sensitivity(self):
+        from fractions import Fraction as Q
+        from experiments.native_editor_v1.component_review import FeedbackTaps
+        load=route.ExtraLoad('U1.1','J2.3','J2.4','U1.2',1000,100000,170000)
+        def strip(i):
+            return {('F.Cu',(0,i),(1000000,i),1000000)}
+        f,g=strip(0),strip(1)
+        # Shared return is 0.1 ohm. Vary the upper resistance across it.
+        for upper in (Q(1,100),Q(1)):
+            taps=FeedbackTaps('U1.1','U1.2','U1.7','FB',('R3.5','R3.8',upper,Q(1,10)),
+                              ('R4.6','R4.9',1,Q(1,10)))
+            s=route.screen_loop(load,{},taps,(f,g,set(),g,set(),set()))
+            def exact(um):
+                x=Q(100,max(um,1000))
+                return max(-route._feedback_change(1,x,x,0,x,upper*u,x+d)[2]
+                           for d in (Q(9,10),Q(11,10)) for u in (Q(9,10),Q(11,10)))
+            self.assertEqual(s.present[1],exact(0))
+            self.assertEqual(s.trial[1],exact(s.width_um))
+            self.assertLessEqual(max(s.trial),Q(17,100))
+            prev=s.width_um-1
+            self.assertGreater(max(Q(200,prev),exact(prev)),Q(17,100))
+
     def test_paired_fit_only_widens_complete_permitted_strokes(self):
         header='(version 20260206)(generator "pcbnew")(generator_version "10.0")'
         saved=tapped_board().replace('(version 20260206)',header).replace('(start 0.1 0)','(start 0 0)')

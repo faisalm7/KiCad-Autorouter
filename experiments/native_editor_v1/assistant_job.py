@@ -559,14 +559,18 @@ def _loop_review(job,document,sources,tree,captured,net,target,load,trees,cli,cu
     # Dispatch filter only. Never take the reference or value as proof.
     feedback = any(transfer.single(s,'lib_id')==TLV_DBV_SYMBOL and
                    transfer.fields._properties(s).get('Reference')==load.back.split('.')[0] for s in symbols)
-    def check_layout():
+    def check_layout(screen):
         return route.loop_width_reports(job,sources,document,captured,net,target,load,trees,
-                                        cli=cli,current=current,pins=pins)
+                                        cli=cli,current=current,pins=pins,screen=screen)
     if not feedback:
-        if not load.compare_um:
+        screen = route.screen_loop(load,trees)
+        if not screen and not load.compare_um:
             return
         with resources.review_lane(job,lane,lambda: resources.measure(job)):
-            clean,status,details = check_layout()
+            clean,status,details = check_layout(screen)
+            if clean and screen:
+                title,notes = route.screen_text(load,screen,status)
+                return title,[*notes,*details],True
             return (trees['comparison']+'\nIdeal DC only. '+status if clean else status),details,clean
     hold = trees['fixed']+'\nFeedback unchecked. See findings.'
     if len(symbols)>128 or sexpr.children(drawing,'sheet') or sexpr.children(drawing,'variant'):
@@ -594,14 +598,23 @@ def _loop_review(job,document,sources,tree,captured,net,target,load,trees,cli,cu
         current()
         # A different net can touch a sense arm outside the requested
         # paths. Check the entire captured board, including sheet parity.
-        clean,fit,checks = check_layout()
+        guide = ('Check the feedback trace, resistor tolerances and pad centres. '
+                 'Use three feedback pads and one outer layer without vias or planes.')
+        try:
+            edges = route.sense_edges(tree,load,trees,taps)
+            screen = route.screen_loop(load,trees,taps,edges)
+        except (ValueError,KeyError):
+            return hold,[guide,*notes],False
+        clean,fit,checks = check_layout(screen)
         if not clean:
             return fit,[*checks,*notes],False
         try:
-            headline,details = route.feedback_loss(tree,load,trees,taps,paired_fit=fit)
+            headline,details = route.feedback_loss(tree,load,trees,taps,paired_fit=fit,edges=edges)
         except (ValueError,KeyError):
-            return hold,['Check the feedback trace, resistor tolerances and pad centres. '
-                         'Use three feedback pads and one outer layer without vias or planes.',*checks,*notes],False
+            return hold,[guide,*checks,*notes],False
+        if screen:
+            title,assumptions = route.screen_text(load,screen,fit)
+            return title,[*assumptions,headline,*details,*checks,*notes],True
         return headline,[*details,*checks,*notes],True
 
 
@@ -1654,10 +1667,10 @@ def _run(job, config, document, lane, worker_python, *, stock_cli):
                                     headline,details,checked = sense
                                     # Invalid trial geometry cannot substantiate a voltage result.
                                     # Retain all findings and the independent original measurement.
-                                    if not checked:
-                                        summary,rows = trees['original']
-                                    elif dc.compare_um:
+                                    if checked and dc.compare_um:
                                         summary = trees['comparison']
+                                    else:
+                                        summary,rows = trees['original']
                                     rows = [*details,'Fixed-source track calculation',summary,*rows]
                                     summary = headline
                     decision['facts'][:0] = rows

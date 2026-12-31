@@ -7,7 +7,8 @@ The editor independently verifies the delta and owns Apply and Undo.
 from __future__ import annotations
 
 from collections import Counter, defaultdict
-from dataclasses import dataclass
+from dataclasses import dataclass, replace
+from fractions import Fraction
 from itertools import chain
 from math import hypot, isqrt
 from pathlib import Path
@@ -2452,16 +2453,23 @@ def _width_reports(job, inputs, document, before, candidate, *, cli, current, pi
     return result,issues,details,reports,ignored
 
 
-def loop_width_reports(job,inputs,document,captured,net,target,load,trees,*,cli,current,pins):
+def loop_width_reports(job,inputs,document,captured,net,target,load,trees,*,cli,current,pins,screen=None):
     """Check only the combined option. The other two are analytic comparisons."""
     before,trial,count = captured,None,0
     status = None
+    if screen and screen.width_um:
+        if load.compare_um is not None:
+            raise REFUSE('Check the specified width separately.')
+        load = replace(load,compare_um=screen.width_um)
+        trees = {}
+        current()
+        named_length(pcb._tree(captured),net,None,0,selected_id=target,dc=load,loop_trees=trees)
     if load.compare_um:
         current()
         try:
             before,trial,count = paired_width_trial(captured,inputs[document.name],net,target,load,trees)
         except REFUSE as reason:
-            status = 'Fit unchecked. '+str(reason)
+            status = f'{load.compare_um/1000:g} mm · Fit unchecked. '+str(reason)
     current()
     folder = job/'copper'
     folder.mkdir(mode=0o700)
@@ -2845,10 +2853,19 @@ def _feedback_change(current, feed, back, common_feed, common_back, upper, lower
     return feedback,source,output
 
 
-def feedback_loss(tree, load, trees, taps, *, paired_fit=None):
-    """Read the tap branches from the very same centre lines as the loop."""
-    from fractions import Fraction
-    from itertools import product
+def _strip_ohms(rows, sheet_uohm, floor_um=0, *, upper=False):
+    """Centre-line resistance. Round each length outward to a whole picometre."""
+    value = Fraction()
+    for _,(x,y),(u,v),width in rows:
+        square = ((x-u)**2+(y-v)**2)*10**6
+        pm = isqrt(square)
+        value += Fraction((pm + (upper and pm*pm != square))*sheet_uohm,
+                          max(width,floor_um*1000)*10**9)
+    return value
+
+
+def sense_edges(tree, load, trees, taps):
+    """Separate main, shared and off-path copper before changing any widths."""
     if (taps.feed,taps.ground)!=(load.feed,load.back) or not taps.upper[3] or not taps.lower[3]:
         raise REFUSE('Check the source, controller ground and both marked resistor tolerances.')
     feed,back = trees[load.feed],trees[load.negative]
@@ -2863,12 +2880,6 @@ def feedback_loss(tree, load, trees, taps, *, paired_fit=None):
             raise REFUSE('Review the layer and pad centres before comparing the feedback path.')
         return set(path[-1])
 
-    def resistance(rows, floor_um=0):
-        # Centre lengths rounded down by less than one pm per segment.
-        return sum((Fraction(isqrt(((x-u)**2+(y-v)**2)*10**6)*load.sheet_uohm,
-                            max(width,floor_um*1000)*10**9)
-                    for _,(x,y),(u,v),width in rows), Fraction())
-
     f,g = legs(feed,load.positive),legs(back,load.back)
     top,bottom = legs(feed,taps.upper[0]),legs(back,taps.lower[0])
     a,b = legs(fb,taps.upper[1]),legs(fb,taps.lower[1])
@@ -2876,18 +2887,23 @@ def feedback_loss(tree, load, trees, taps, *, paired_fit=None):
         raise REFUSE('Check the feed, return and sense nets for overlapping copper.')
     # The return tree starts at the load. The ground-referenced common
     # leg is precisely the complement of the load-side shared edges.
-    cf,cb = f & top, g - bottom
+    return f,g,f & top,g - bottom,(top-f)|(a-b),(bottom-g)|(b-a)
+
+
+def feedback_loss(tree, load, trees, taps, *, paired_fit=None, edges=None):
+    """Read the tap branches from the very same centre lines as the loop."""
+    from itertools import product
+    f,g,cf,cb,upper_leg,lower_leg = edges or sense_edges(tree,load,trees,taps)
     ru,tu = taps.upper[2:]
     rl,tl = taps.lower[2:]
 
+    def resistance(rows, width=0):
+        return _strip_ohms(rows,load.sheet_uohm,width)
+    outer = resistance(upper_leg),resistance(lower_leg)
     def model(wf=0,wg=0):
-        def measured(edges):
-            return (resistance(edges & f,wf)+resistance(edges & g,wg)
-                    + resistance(edges-f-g))
-        x = measured(top)+resistance(a-b)
-        y = measured(bottom ^ g)+resistance(b-a)
-        common = measured(cf), measured(cb)
-        args = (Fraction(load.current_ma,1000),measured(f),measured(g),*common)
+        common = resistance(cf,wf),resistance(cb,wg)
+        x,y = outer[0]+common[0],outer[1]+common[1]
+        args = (Fraction(load.current_ma,1000),resistance(f,wf),resistance(g,wg),*common)
         point = _feedback_change(*args,x+ru,y+rl)
         # At fixed geometry the output is affine in X for fixed Y and
         # affine in 1/Y for fixed X, so extremes occur at corners.
@@ -2927,9 +2943,95 @@ def feedback_loss(tree, load, trees, taps, *, paired_fit=None):
     return summary, facts
 
 
+@dataclass(frozen=True)
+class WidthScreen:
+    """Upper bounds in volts for the current and one detached paired trial."""
+    present: tuple
+    width_um: int | None
+    trial: tuple
+
+
+def screen_loop(load, trees, taps=None, edges=None):
+    """Smallest whole-micron floor certified in the strip model, independent of fit."""
+    if not load.limit_uv or load.compare_um is not None:
+        return None
+    def high(rows, w=0):
+        return _strip_ohms(rows,load.sheet_uohm,w,upper=True)
+    if taps is None:
+        f = trees[load.feed][load.positive][-1]
+        g = trees[load.negative][load.back][-1]
+    else:
+        f,g,cf,cb,upper,lower = edges
+        ru,tu = taps.upper[2:]
+        rl,tl = taps.lower[2:]
+        if not (ru > 0 and rl > 0 and 0 < tu < 1 and 0 < tl < 1):
+            raise REFUSE('Check both resistor values and their marked tolerances.')
+        # A and D include the off-path leads and resistors. None of
+        # these strokes is widened. The common return starts at ground.
+        a = high(upper) + ru*(1+tu)
+        ds = (_strip_ohms(lower,load.sheet_uohm)+rl*(1-tl), high(lower)+rl*(1+tl))
+    amps = Fraction(load.current_ma,1000)
+    limit = Fraction(load.limit_uv,10**6)
+    def drops(w):
+        if taps is None:
+            return (amps*(high(f,w)+high(g,w)),)
+        # Rearrange _feedback_change without subtracting rounded totals.
+        # C*(A+D)/(C+D) increases with C and A. Its derivative in D
+        # has the sign of C-A, so either D endpoint can be worst.
+        alone = high(f-cf,w) + high(g-cb,w)
+        c = high(cb,w)
+        tracks = alone + high(cf,w) + c
+        feedback = alone + max(c*(a+d)/(c+d) for d in ds)
+        return amps*tracks,amps*feedback
+    present = drops(0)
+    if max(present) <= limit:
+        return None
+    # Monotone only in the fixed paths above. Never binary-search DRC.
+    below,above = 0,10_000
+    trial = drops(above)
+    if max(trial) > limit:
+        return WidthScreen(present,None,())
+    while above-below > 1:
+        mid = (above+below)//2
+        candidate = drops(mid)
+        if max(candidate) <= limit:
+            above,trial = mid,candidate
+        else:
+            below = mid
+    return WidthScreen(present,above,trial)
+
+
+def screen_text(load, screen, fit):
+    """Call only after the source and any proposed width have passed review."""
+    from math import ceil, floor
+    def values(drops):
+        return ' / '.join(f'{ceil(d*10**6)/1000:.3f}' for d in drops)+' mV'
+    label = 'Tracks / ideal feedback' if len(screen.present)==2 else 'Tracks only'
+    limit = f'{load.limit_uv/1000:g} mV'
+    lines = [f'{label} · limit {limit}',f'Now ≤ {values(screen.present)}']
+    if screen.width_um is None:
+        lines.append('No confirmed width through 10 mm. Review the path or load.')
+    else:
+        margin = floor(load.limit_uv-max(screen.trial)*10**6)
+        lines += [f'Both at least {screen.width_um/1000:g} mm',
+                  f'Loss ≤ {values(screen.trial)}',
+                  (f'Model margin ≥ {margin/1000:g} mV.' if margin else 'No whole µV of margin confirmed.'),
+                  fit]
+    lines.append('Ideal DC only. Board unchanged.')
+    facts = ['Loss bounds at the stated extra load. Screen widths in 0.001 mm steps up to 10 mm. '
+             'Widen only narrower sections on the same two paths. Keep the existing centre lines. '
+             'Review same-net merging and current distribution separately.']
+    if len(screen.present)==2:
+        facts.append('Both the fixed-source loss and the loss with steady feedback must meet the limit. '
+                     'Includes all four resistor corners and outward rounding of each segment length. '
+                     'No tolerance allowance for sheet resistance, load or fabrication.')
+    else:
+        facts.append('Fixed source only. No controller response was evaluated.')
+    return '\n'.join(lines),facts
+
+
 def _loop_report(load, feed, back, locations, readings=None):
     """Compare the sum of both changes with bounds before rounding for display."""
-    from fractions import Fraction
     from math import ceil, floor
     from autorouter.thermal_geometry import farther_segments
     if feed[0] != back[0]:
@@ -2940,17 +3042,8 @@ def _loop_report(load, feed, back, locations, readings=None):
 
     def bounds(path, floor_um=0):
         # pm * mA * microohm / nm gives pV. Bound each stroke separately.
-        lo = hi = 0
-        for _, (x,y), (u,v), width in path[-1]:
-            width = max(width, floor_um * 1000)
-            square = ((x-u)**2+(y-v)**2)*1_000_000
-            pm = isqrt(square)
-            factor = load.current_ma*load.sheet_uohm
-            # Keep repeating fractions through the sum. Two exact legs can
-            # add to the requested limit even when neither is a whole pV.
-            lo += Fraction(pm*factor,width)
-            hi += Fraction((pm+(pm*pm != square))*factor,width)
-        return lo,hi
+        return tuple(_strip_ohms(path[-1],load.sheet_uohm,floor_um,upper=up) *
+                     load.current_ma*10**9 for up in (False,True))
 
     f,g = bounds(feed),bounds(back)
     low,high = f[0]+g[0],f[1]+g[1]
