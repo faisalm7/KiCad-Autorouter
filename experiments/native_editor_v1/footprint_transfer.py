@@ -1045,23 +1045,16 @@ def _measured_limits(constraints, planned, pads):
     return lines
 
 
-def _beside_new_part(fp, field, pose, material, occupied, envelopes, silk_rule):
-    """Estimate space for a new reference. Only KiCad can clear the warning."""
+def _reference_box(field, pose):
+    """Estimate space for centered, stock front lettering, in board coordinates."""
     from . import footprint_placement as place, pcb_label_action as labels
     effects = sx.one(field, 'effects', [])
     font = sx.one(effects, 'font', [])
     size = sx.one(font, 'size', [])
     text = sx.unquote(field[2])
     x, y, angle = place._point(field, 'at', angle=True)
-    if (not text.isascii() or text not in envelopes or len(size) != 3
-            or type(silk_rule) not in (int, float)
+    if (not text.isascii() or len(size) != 3 or angle % 90
             or any(v[0] not in ('size', 'thickness') for v in font[1:])):
-        return None
-    try:
-        clearance = labels._units(str(silk_rule))
-    except native_action.SelectionRefusal:
-        return None  # An optional fit cannot discard the original checked result.
-    if clearance < 0:
         return None
     w, h = (labels._units(v) for v in size[1:])
     pen = labels._units(single(font, 'thickness', '0'))
@@ -1074,8 +1067,21 @@ def _beside_new_part(fp, field, pose, material, occupied, envelopes, silk_rule):
     if angle % 180:
         rx, ry = ry, rx
     cx, cy = place._translated((x, y), pose)
-    box = (cx-rx, cy-ry, cx+rx, cy+ry)
+    return cx-rx, cy-ry, cx+rx, cy+ry
+
+
+def _beside_new_part(fp, field, pose, material, occupied, envelopes, silk_rule):
+    """Estimate space for a new reference. Only KiCad can clear the warning."""
+    from . import footprint_placement as place, pcb_label_action as labels
+    text = sx.unquote(field[2])
+    if text not in envelopes or type(silk_rule) not in (int, float):
+        return None
     try:
+        clearance = labels._units(str(silk_rule))
+        box = _reference_box(field, pose)
+        if clearance < 0 or not box:
+            return None
+        x, y, _ = place._point(field, 'at', angle=True)
         others = [b for ref, b in envelopes.items() if ref != text]
         dx, dy = labels._fit_beside_part(fp, field, box, material, clearance,
                                            occupied=others + occupied, envelope=envelopes[text], rotation=pose[2])
@@ -1084,6 +1090,62 @@ def _beside_new_part(fp, field, pose, material, occupied, envelopes, silk_rule):
     occupied.append((box[0]+dx, box[1]+dy, box[2]+dx, box[3]+dy))
     u, v = place._rotate((dx, dy), -pose[2])
     return x+u, y+v
+
+
+def _movable_reference(fp, field):
+    from . import footprint_placement as place
+    effects = sx.one(field, 'effects', [])
+    return (single(fp, 'layer') == 'F.Cu' and single(field, 'layer') == 'F.SilkS'
+            and not any(place._locked(obj) for obj in (field, fp)) and not sx.children(fp, 'group')
+            and all('hide' not in obj and sx.one(obj, 'hide') in (None, ['hide', 'no']) for obj in (field, effects))
+            and not sx.children(effects, 'justify') and not sx.children(sx.one(effects, 'font', []), 'face')
+            and sx.unquote(field[2]).isalnum())
+
+
+def _first_references(board, additions, placement, silk_rule):
+    """On a new rectangle, fit stock references that would cover another pad centre.
+
+    This geometric estimate is only for the initial proposal. No finding is
+    invented or removed. All proposed lettering still goes through KiCad.
+    """
+    from . import footprint_placement as place, pcb_route_worker as route, pcb_multi_route
+    parts = sx.children(board, 'footprint')
+    edges = _layout_edges(board)
+    if (len(edges) != 1 or edges[0][0] != 'gr_rect' or sx.children(board, 'group')
+            or len(parts) != len(additions)
+            or {single(fp,'uuid') for fp in parts} != {item['uuid'] for item in additions}):
+        return []
+    pads = placement['pads_nm']
+    fields, boxes = {}, {}
+    for fp in parts:
+        refs = [f for f in sx.children(fp, 'property') if f[1] == '"Reference"']
+        if len(refs) != 1 or not _movable_reference(fp, refs[0]):
+            return []
+        field, = refs
+        ref = sx.unquote(field[2])
+        pose = place._point(fp, 'at', angle=True)
+        box = _reference_box(field, pose)
+        if not box or ref in fields or ref not in pads:
+            return []
+        fields[ref] = fp, field, pose
+        boxes[ref] = box
+    material = None
+    changes = []
+    for ref, (fp, field, pose) in fields.items():
+        left, top, right, bottom = boxes[ref]
+        if not any(left <= x <= right and top <= y <= bottom
+                   for other, pins in pads.items() if other != ref for x, y in pins.values()):
+            continue
+        if material is None:
+            material = pcb_multi_route._straight_outline(edges, 0, corner_board=board)
+        occupied = [box for key, box in boxes.items() if key != ref]
+        target = _beside_new_part(fp, field, pose, material, occupied, placement['envelopes_nm'], silk_rule)
+        if target is not None:
+            boxes[ref] = occupied[-1]
+            sx.one(field,'at')[1:3] = [route._mm(n) for n in target]
+            x, y = place._translated(target, pose)
+            changes.append(f'{ref} at ({route._mm(x)}, {route._mm(y)}) mm')
+    return changes
 
 
 def _legend_alternative(board, additions, report, *, envelopes=None, silk_rule=None):
@@ -1126,12 +1188,7 @@ def _legend_alternative(board, additions, report, *, envelopes=None, silk_rule=N
                              or row.get('excluded') or len(row['items']) != 2
                              or not known_peer(row) for row in issues):
             continue
-        effects = sx.one(field, 'effects', [])
-        if (single(fp, 'layer') != 'F.Cu' or single(field, 'layer') != 'F.SilkS'
-                or any(place._locked(obj) for obj in (field, fp)) or sx.children(fp, 'group')
-                or any('hide' in obj or sx.one(obj, 'hide') not in (None, ['hide', 'no']) for obj in (field, effects))
-                or sx.children(effects, 'justify') or sx.children(sx.one(effects, 'font', []), 'face')
-                or not sx.unquote(field[2]).isalnum()):
+        if not _movable_reference(fp, field):
             continue
         x, y, _ = place._point(field, 'at', angle=True)
         if not 0 < x*x + y*y <= (5 * place.NM)**2:
@@ -1292,6 +1349,17 @@ def prepare(job, files, name, captured, request, cli, current, *, saved=None):
             delta['nets']=sorted({p['net'] for part in parts.values() for p in part['pads'].values()})
     elif mechanics:
         raise ValueError('Symbol-link repair leaves existing parts in place. Remove the placement request first.')
+    project=validation._json(files[Path(name).with_suffix('.kicad_pro').name])
+    legend = []
+    legend_note = ''
+    if placement and not existing:
+        rules = project['board']['design_settings'].get('rules')
+        rule = rules.get('min_silk_clearance', 0) if isinstance(rules, dict) else None
+        if delta['outline']:
+            legend = _first_references(after, delta['additions'], placement, rule)
+            if legend:
+                legend_note = ('Placed new printed references away from neighbouring pads. '
+                               'Stock text and component positions unchanged.\n' + '\n'.join(legend))
     candidate=(sx.dump(after)+'\n').encode()
     checked_rows,_=census(after,parts)
     if any(checked_rows[k] for k in CATEGORIES):
@@ -1308,19 +1376,14 @@ def prepare(job, files, name, captured, request, cli, current, *, saved=None):
     missing=tuple(f"Missing footprint {ref} ({parts[ref]['value']})" for ref in rows['additions'])
     native=validation.observe_pcb_reports(job,files,name,before,candidate,cli=cli,current=current,
                                           missing_source_footprints=missing)
-    project=validation._json(files[Path(name).with_suffix('.kicad_pro').name])
     for role in validation.report_roles(native):
         result=role['candidate']['normalized']
         validation._check_policy(result,project)
         if result['schematic_parity'] or any(row['severity']=='error' for row in result['violations']):
             raise ValueError('KiCad refused the proposed placement.\n'+validation._details(result))
-    legend = []
-    legend_note = ''
     # One optional proposal under the existing editor deadline. No alternate
     # when cached artwork requires a separate independent rendering check.
-    if placement and not existing and 'protected_artwork' not in native and time.monotonic() - started < 12:
-        rules = project['board']['design_settings'].get('rules')
-        rule = rules.get('min_silk_clearance', 0) if isinstance(rules, dict) else None
+    if placement and not existing and not legend and 'protected_artwork' not in native and time.monotonic() - started < 12:
         alt = _legend_alternative(after, delta['additions'], native['candidate']['normalized'],
                                   envelopes=placement['envelopes_nm'], silk_rule=rule)
         if alt is not None:

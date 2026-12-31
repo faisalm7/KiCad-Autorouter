@@ -2037,7 +2037,7 @@ def _power_review(voltage, nominal, maxima, limit, focus_pins):
         if 0 < below < 9999999:
             rows.append(f'In this model, {below} mV stays below the limit and {below+1} mV reaches or exceeds it.')
     else:
-        rows.append('To compare a limit, add “limit 10 milliwatts each” before “at”, using your own limit.')
+        rows.append('In the schematic pane, follow up with “Keep each below 10 mW” using your own limit.')
     witness = maxima[order[0]][1]
     details = [
         'Independent resistance intervals. Each peak can require different values. Do not add the peaks.',

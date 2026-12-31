@@ -14,7 +14,7 @@ from __future__ import annotations
 from collections import defaultdict
 from dataclasses import dataclass
 from itertools import combinations, islice, product
-from math import isqrt
+from math import inf, isqrt
 
 from autorouter import sexpr, thermal_geometry as geometry
 from experiments.native_editor_v1 import pcb_label_action as pcb, pcb_route_worker as route
@@ -899,6 +899,71 @@ def _chain_partition(domains, coupled):
     return pivot, {r: edges[frozenset((r,pivot))] for r in domains if r != pivot}
 
 
+def _loop_tables(domains, fixed, coupled, costs, gap, remaining, charge):
+    """Bound a four-part cycle by allowing neighbours to choose poses independently.
+
+    For three terminals, twice the rectangular span equals the sum of
+    the three Manhattan distances. Move each fixed-terminal term onto
+    its own package. No rounding, even when the coordinates are odd.
+    """
+    if len(domains) != 4:
+        return None
+    links = defaultdict(list)
+    anchors = defaultdict(list)
+    for net in coupled:
+        free = [(r, p) for r, p in net if r in domains]
+        if len(net) > 3 or len(free) != 2 or free[0][0] == free[1][0]:
+            return None
+        if len(net) == 3:
+            point, = (fixed[r].pads[p] for r, p in net if r in fixed)
+            for r, p in free:
+                anchors[r].append((p, point))
+        pins = dict(free)
+        links[frozenset(pins)].append((pins, 1 if len(net) == 3 else 2))
+
+    opposite = [pair for pair in combinations(sorted(domains), 2) if frozenset(pair) not in links]
+    if len(opposite) != 2 or set(opposite[0]).intersection(opposite[1]):
+        return None
+    pivots, arms = sorted(opposite, key=lambda pair: len(domains[pair[0]]) * len(domains[pair[1]]))
+    # Reserve at least half the remaining work for joining the two sides.
+    work = sum(len(d) * (1 + len(anchors[r])) for r, d in domains.items())
+    for r in pivots:
+        work += len(domains[r]) * (1 + len(domains[r]).bit_length())
+        for s in arms:
+            work += len(domains[r]) * len(domains[s]) * (2 + len(links[frozenset((r,s))]))
+    if work > remaining // 2:
+        return None
+    charge(work)
+
+    def distance(a, b):
+        return abs(a[0]-b[0]) + abs(a[1]-b[1])
+
+    unary = {}
+    for r, choices in domains.items():
+        unary[r] = [2 * costs.get(r, {}).get(x.pose, 0)
+                    + sum(distance(x.pads[p], q) for p, q in anchors[r]) for x in choices]
+
+    # Price in quarter units of span. Split each arm's unary cost equally
+    # between its two neighbours. A row minimum ignores the other pivot
+    # and the opposite arm, so it can only underestimate the joint cost.
+    tables = []
+    for r in pivots:
+        rows = []
+        for x, value in zip(domains[r], unary[r]):
+            terms = []
+            for s in arms:
+                edges = links[frozenset((r,s))]
+                terms.append([weight + 2 * sum(scale * distance(x.pads[p[r]], y.pads[p[s]])
+                                               for p, scale in edges)
+                              if _separated(x.box, y.box, gap) else inf
+                              for y, weight in zip(domains[s], unary[s])])
+            floor = 2 * value + sum(map(min, terms))
+            if floor < inf:
+                rows.append((floor, x, 2 * value, terms))
+        tables.append(sorted(rows, key=lambda row: (row[0], row[1].pose)))
+    return pivots, arms, tables
+
+
 def _coupled_placements(domains, baseline, distances, gap, project, fits, budget):
     """Project neighbours against actual earlier poses after a complete grid miss."""
     adjacent, order = _constraint_order(domains, distances)
@@ -1066,6 +1131,9 @@ def _joint_choices(moving, options, baseline, distances, gap, nets, limit, *, sa
     # a mutual distance requirement. Never truncate either list to top-k.
     large = not sampled and not _fits_exact_budget(options, distances, nets)
     split = _chain_partition(domains, coupled) if large else None
+    # Keep pad-distance projections and their early rejection order intact.
+    loop = (_loop_tables(domains, baseline, coupled, costs, gap, remaining, charge)
+            if large and not distances else None)
     if split:
         pivot, arms = split
         n = len(domains[pivot])
@@ -1133,7 +1201,7 @@ def _joint_choices(moving, options, baseline, distances, gap, nets, limit, *, sa
     # cost of this pose, independently of all later parts. Try cheap poses
     # first so a single strict bound can rule out a whole expensive suffix.
     ordered = {}
-    if large and not split:
+    if large and not split and not loop:
         for ref in order[1:]:
             if ref in costs:
                 n = len(domains[ref])
@@ -1176,7 +1244,68 @@ def _joint_choices(moving, options, baseline, distances, gap, nets, limit, *, sa
                 visit(depth + 1, key[0])
             del placed[ref]
 
-    if split:
+    def visit_loop(pivots, arms, tables):
+        a, b = pivots
+        left_ref, right_ref = arms
+        def worse(score):
+            return score == inf or (len(best) == limit and score > 4 * best[-1][0][0])
+
+        def tied_out(score):
+            # Compare in caller order, using the smallest pose for every
+            # unassigned arm. A lexicographic tie cannot prune later rows.
+            if len(best) < limit or score != 4 * best[-1][0][0]:
+                return False
+            charge(len(moving))
+            return tuple(placed[r].pose if r in placed else first[r] for r in moving) >= best[-1][0][1]
+
+        for lower, x, ux, xs in tables[0]:
+            for bound, y, uy, ys in tables[1]:
+                charge(2)
+                if worse(lower + bound):
+                    break
+                if not _separated(x.box, y.box, gap):
+                    continue
+                placed[a], placed[b] = x, y
+                if tied_out(lower + bound):
+                    continue
+                charge(cost)
+                if not competitive(lower_key()):
+                    continue
+                charge(2 * sum(len(row) for row in xs))
+                left, right = ([p+q for p, q in zip(one, two)] for one, two in zip(xs, ys))
+                floor = ux + uy + min(right)
+                minimum = floor + min(left)
+                if worse(minimum) or tied_out(minimum):
+                    continue
+                for u, one in zip(left, domains[left_ref]):
+                    charge(1)
+                    if worse(floor + u):
+                        continue
+                    placed[left_ref] = one
+                    if tied_out(floor + u):
+                        del placed[left_ref]
+                        continue
+                    for v, two in zip(right, domains[right_ref]):
+                        charge(1)
+                        total = ux + uy + u + v
+                        if worse(total) or not _separated(one.box, two.box, gap):
+                            continue
+                        placed[right_ref] = two
+                        if not tied_out(total):
+                            charge(cost + 1)
+                            score = _hpwl(placed, nets)
+                            _require(4 * score == total, 'Placement scores disagree. No layout was prepared.')
+                            key = score, tuple(placed[ref].pose for ref in moving)
+                            if competitive(key):
+                                retain(key)
+                        del placed[right_ref]
+                    del placed[left_ref]
+        placed.pop(a, None)
+        placed.pop(b, None)
+
+    if loop:
+        visit_loop(*loop)
+    elif split:
         visit_chain(*split)
     else:
         visit(0)

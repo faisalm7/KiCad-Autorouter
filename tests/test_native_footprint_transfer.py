@@ -210,6 +210,36 @@ class FirstLayoutAreas(unittest.TestCase):
 
 
 class FirstBoardLabels(unittest.TestCase):
+    def test_fit_a_new_reference_over_a_neighbour_pad_before_native_review(self):
+        board = sexpr.parse('''(kicad_pcb
+          (gr_rect (start 0 0) (end 30 20) (layer "Edge.Cuts") (uuid "edge"))
+          (footprint "A" (uuid "new") (layer "F.Cu") (at 12 10 90)
+            (property "Reference" "R1" (at 0 -2 90) (layer "F.SilkS") (uuid "a")
+              (effects (font (size 1 1) (thickness 0.15))))
+            (fp_line (start -1 -1) (end 1 1) (layer "F.SilkS") (stroke (width 0.12))))
+          (footprint "B" (uuid "other") (layer "F.Cu") (at 9 10)
+            (property "Reference" "R2" (at 0 -2 0) (layer "F.SilkS") (uuid "b")
+              (effects (font (size 1 1) (thickness 0.15))))))''')
+        placement = dict(envelopes_nm=dict(R1=[11000000,9000000,13000000,11000000],
+                                           R2=[8000000,9000000,10000000,11000000]),
+                         pads_nm={'R1':{'1':[12000000,10000000]},'R2':{'1':[9900000,10000000]}})
+        def fit(additions):
+            return transfer._first_references(board,additions,placement,0)
+        original = deepcopy(board)
+        field = sexpr.one(board[2],'property')
+        self.assertFalse(fit(self.new[:1]))
+        for restriction in (['locked','yes'], ['hide','yes']):
+            field.append(restriction)
+            self.assertFalse(fit(self.new))
+            field.pop()
+        self.assertEqual(board,original)
+        self.assertEqual(len(fit(self.new)),1)
+        self.assertFalse(fit(self.new))
+        at = sexpr.one(field,'at')
+        self.assertGreater(float(at[2]),0)
+        at[1:3] = ['0','-2']
+        self.assertEqual(board,original)
+
     def test_reference_pair_is_resolved_once_in_rotated_board_coordinates(self):
         board = sexpr.parse('''(kicad_pcb
           (gr_rect (start 0 0) (end 30 20) (layer "Edge.Cuts") (uuid "edge"))

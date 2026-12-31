@@ -669,6 +669,50 @@ class FootprintPlacementTests(unittest.TestCase):
 
 
 class GroupSearchTests(unittest.TestCase):
+    def test_cycle_rank_matches_exhaustive_grid_with_anchored_costs_and_collisions(self):
+        from itertools import combinations, product
+        from unittest.mock import patch
+        fixed = {'P': self.row(-3, 2), 'Q': self.row(13, 9)}
+        nets = [[('A','1'),('C','2'),('P','1')], [('C','1'),('D','2')],
+                [('A','2'),('B','2'),('Q','1')], [('D','1'),('B','1'),('P','2')],
+                [('A','1'),('B','2')], [('C','2'),('Q','2')]]
+        varying = {r:[self.row(x,y,angle) for x in (10,7,3,0) for y in (4,0)
+                      for angle in ((90,0) if r=='B' else (0,))] for r in 'ABCD'}
+        for moving, gap in [('ABCD',1), ('CDBA',0), ('BDAC',2)]:
+            choices = [varying[r] for r in moving]
+            expected = []
+            for values in product(*choices):
+                if all(placement._separated(a.box,b.box,gap) for a,b in combinations(values,2)):
+                    placed = fixed | dict(zip(moving, values))
+                    expected.append((placement._hpwl(placed,nets), tuple(p.pose for p in values)))
+            self.assertGreater(len(expected),3)
+            with patch.object(placement,'SEARCH_BUDGET',80000):
+                self.assertFalse(placement._fits_exact_budget(choices,[],nets))
+                results = placement._joint_choices(moving,choices,fixed,[],gap,nets,3)
+            self.assertEqual([key for key,_ in results], sorted(expected)[:3])
+            for (cost, poses), placed in results:
+                self.assertEqual(cost, placement._hpwl(placed,nets))
+                self.assertEqual(poses, tuple(placed[r].pose for r in moving))
+
+    def test_cycle_keeps_tied_poses_and_early_distance_refusals(self):
+        from unittest.mock import patch
+        # Both variable coordinates lie inside each net's fixed span.
+        # All 48**4 poses tie. Reversing the input must not exhaust the cap.
+        fixed = {'P':self.row(0,0)}
+        choices = [[self.row(i,far) if swap else self.row(far,i) for i in range(48,0,-1)]
+                   for far,swap in [(100,False),(100,True),(200,False),(200,True)]]
+        nets = [[(a,'1'),(b,'1'),('P','1')] for a,b in zip('ABCD','BCDA')]
+        results = placement._joint_choices('ABCD',choices,fixed,[],1,nets,3)
+        self.assertEqual([key for key,_ in results],
+                         [(1200,((100,1,0),(1,100,0),(200,1,0),(n,200,0))) for n in (1,2,3)])
+        limit = [(('A','1'),('B','1'),10**2)]
+        with patch.object(placement,'_loop_tables',side_effect=AssertionError):
+            self.assertFalse(placement._joint_choices('ABCD',choices,fixed,limit,1,nets,3))
+        self.assertFalse(placement._loop_tables(dict(zip('ABCD',choices)), fixed, nets + [
+            [('A','1'),('C','1')]], {}, 1, 4000000, self.fail))
+        self.assertFalse(placement._loop_tables(dict(zip('ABCD',choices)), fixed, nets + [
+            [('A','1'),('B','2'),('D','1')]], {}, 1, 4000000, self.fail))
+
     def test_anchored_domain_cutoff_keeps_equal_scores_clearance_and_distance(self):
         from itertools import combinations, product
         from unittest.mock import patch

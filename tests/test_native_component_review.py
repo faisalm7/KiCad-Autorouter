@@ -305,7 +305,8 @@ class ComponentReview(unittest.TestCase):
         self.assertEqual(focus,[('R4','1'),('R9','1')])
         self.assertIn('Exceeds',str(check(F(10)-F(1,10**6))))
         self.assertIn('Below',str(check(F(10)+F(1,10**6))))
-        self.assertIn('milliwatts each',str(check(None)))
+        self.assertIn('Keep each below 10 mW',str(check(None)))
+        self.assertNotIn('Keep each below',message)
         parts['R9'] = ('Device:R','1k','R9')
         focus.clear()
         for limit in (None,F(10)):
