@@ -555,6 +555,12 @@ class _PcbChannel(channel.NativeJobChannel):
             context = request.get('context') if type(request) is dict else None
             effects = context.get('track_effects') if type(context) is dict else None
             follow = type(effects) is dict and 'reading' in effects
+            # A complete, editable power question starts a new inspection.
+            # It cannot reuse a gain basis or issue a ticket for part trials.
+            power = type(effects) is dict and 'resistor_power' in effects
+            if power:
+                from experiments.native_editor_v1.fabrication import board_power_question
+                board_power_question(effects)
             if follow:
                 if (self.measured is None or effects['reading']!=dict(job=self.measured[0],sha256=self.measured[1])
                         or set(effects) != {'reading','question'}):
@@ -574,9 +580,9 @@ class _PcbChannel(channel.NativeJobChannel):
                     info = trial.stat()
                     if (info.st_dev,info.st_ino)!=self.checked[2]:
                         raise ValueError('The part comparison changed. Review that part again.')
-            elif type(effects) is dict and (self.reviewed_gain is None or effects.get('basis') != self.reviewed_gain):
+            elif not power and type(effects) is dict and (self.reviewed_gain is None or effects.get('basis') != self.reviewed_gain):
                 raise ValueError('These schematic limits were not carried into this PCB session.')
-            self.taking_measurement = effects is not None and not follow
+            self.taking_measurement = effects is not None and not follow and not power
             if not follow:
                 self.measured = None
             return super().snapshot_limit(raw_request)

@@ -641,8 +641,8 @@ inline std::optional<bool> SavedCopyReady( const std::filesystem::path& session,
     catch( const std::exception& ) { return false; }
 }
 
-// A stopped local inspection may restore the original typed question only.
-// The expanded worker command, selection and past result are never editable drafts.
+// Recover a typed question or a complete, local read-only follow-up.
+// Never recover a command to change the design, a selection or a result.
 struct INSPECTION_DRAFT
 {
     CONVERSATION_VIEW::ID turn = 0;
@@ -1469,6 +1469,25 @@ inline FABRICATION_LOCATION ReadFabricationLocation( const nlohmann::json& findi
     return location;
 }
 
+// This answer is navigation only. A gain trial, fabrication finding or
+// output approval cannot be substituted for a power result.
+inline void CheckPowerReading( const nlohmann::json& value, const std::string& expected )
+{
+    const auto& targets = value.at( "locations" );
+    const auto& sheet = value.at( "sheet_review" );
+    if( expected.empty() || value.size() != 13 || value.at( "resistor_power" ) != expected
+        || value.at( "track_effects" ) != "checked" || value.at( "can_save" ) != false
+        || value.at( "members" ) != nlohmann::json::object()
+        || !targets.is_array() || targets.empty() || targets.size() > 8
+        || sheet.size() != 1 || !sheet.contains( "board_drc_sha256" )
+        || value.at( "summary" ).get_ref<const std::string&>().empty()
+        || value.at( "details" ).get_ref<const std::string&>().empty() )
+        throw std::runtime_error( "Check the resistor limits on this PCB again." );
+    for( const auto& target : targets )
+        if( !target.contains( "component" ) || ReadFabricationLocation( target, false ).target.empty() )
+            throw std::runtime_error( "Review the limiting parts on this board again." );
+}
+
 // Each worker receives an owned byte snapshot and a typed request. Only a
 // current successful result can draw a proposal. The editor owns approval.
 class PCB_MOVE_REVIEW : public wxPanel
@@ -1994,6 +2013,8 @@ public:
                 if( limits.empty() && m_findPad && m_routeApply && !m_netReader && !m_projectFootprints
                     && !AddressedComparison( draft.ToStdString( wxConvUTF8 ) ).value_or( "" ).empty() )
                     notice = wxS( "Send to locate the pad and compare with the saved schematic. This won’t change the PCB." );
+                if( limits.empty() && !BoardPowerQuestion( draft.ToStdString( wxConvUTF8 ) ).empty() )
+                    notice = wxS( "Review the power limits below. Send to check the open PCB against its saved schematic." );
                 if( !limits.empty() )
                 {
                     const auto inputs = CheckedIndicatorInputs( limits );
@@ -2057,6 +2078,34 @@ public:
         }
         nlohmann::json context{ { "history", m_thread->History() }, { "draft", draft.ToStdString( wxConvUTF8 ) },
                                 { "requirements", std::move( limits ) } };
+        // A located pin and a user's own draft take precedence. Otherwise,
+        // carry the question from verified inputs, never from the reply.
+        if( pairedEditor && draft.empty() && context.at( "requirements" ).empty() && !m_shownSheetPin
+            && m_electricalTurn && m_turn == m_electricalTurn && m_thread->IsLatest( m_turn )
+            && IsRoutedPowerCheck( m_sheetQuestion ) && m_peerReceipts.size() == 1 )
+        {
+            try
+            {
+                const auto [job, hash] = m_peerReceipts.front();
+                const auto proof = PinnedPadReceipt( job, hash, 2 * 1024 * 1024 );
+                VerifyPadReports( job / "native", proof );
+                const auto original = ReadResult( wxString::FromUTF8( ( job / "request.json" ).string() ), 16 * 1024 );
+                const auto fresh = m_capture( SHEET_CHECK );
+                if( !fresh || !fresh->refusal.empty() || !fresh->schematicInspectionOnly
+                    || AssistantIdentity( fresh->revision, "schematic.electrical.inspect", "" ) != m_lastSheet
+                    || !DigestMatches( original, proof.at( "request_sha256" ).get<std::string>() )
+                    || nlohmann::json::parse( original ).at( "message" ) != m_sheetQuestion
+                    || !DigestMatches( fresh->revision.live, proof.at( "snapshot_sha256" ).get<std::string>() )
+                    || !proof.at( "sheet_review" ).contains( "board_drc_sha256" )
+                    || !m_request->IsEmpty() || m_turn != m_electricalTurn )
+                    throw std::runtime_error( "stale power limits" );
+                context["draft"] = BoardPowerDraft( m_sheetQuestion );
+            }
+            catch( const std::exception& )
+            {
+                throw CAPTURE_REFUSAL( "The sheet or its power check changed. Check again before carrying the question to the PCB." );
+            }
+        }
         // The caller has checked a clean sheet and the matching saved PCB.
         // Carry only the editable address. No values, approval or action.
         if( pairedEditor && draft.empty() && context.at( "requirements" ).empty()
@@ -3451,7 +3500,9 @@ private:
                 auto request = nlohmann::json::parse( aState.structuredRequest );
                 const auto question = m_displayRequest.ToStdString( wxConvUTF8 );
                 auto& effects = request.at( "context" )["track_effects"];
-                if( m_limitTurn && m_limitTurn == m_turn && !m_gainReading.is_null() )
+                if( const auto power = BoardPowerQuestion( question ); !power.empty() )
+                    effects = { { "resistor_power", power } };
+                else if( m_limitTurn && m_limitTurn == m_turn && !m_gainReading.is_null() )
                 {
                     effects = { { "reading", m_gainReading }, { "question", question } };
                     if( m_pinLayoutTurn == m_turn )
@@ -4021,7 +4072,28 @@ private:
         auto raw = ReadResult( m_job + wxS( "/checked-result.json" ), 2 * 1024 * 1024 );
         if( !DigestMatches( raw, hash ) )
             throw std::runtime_error( "The file review changed. Choose Outputs to generate a fresh review." );
-        return nlohmann::json::parse( raw );
+        auto result = nlohmann::json::parse( raw );
+        if( result.contains( "resistor_power" ) )
+            VerifyBoardPower( result );
+        return result;
+    }
+
+    void VerifyBoardPower( const nlohmann::json& result )
+    {
+        CheckPowerReading( result, BoardPowerQuestion( m_displayRequest.ToStdString( wxConvUTF8 ) ) );
+        VerifyPadReports( std::filesystem::path( m_job.ToStdString( wxConvUTF8 ) ) / "native", result );
+    }
+
+    void ShowBoardPower( const nlohmann::json& result, const wxString& heading )
+    {
+        const auto& targets = result.at( "locations" );
+        CONVERSATION_VIEW::ACTION_MASK actions = CONVERSATION_VIEW::REVISE | CONVERSATION_VIEW::DISCARD;
+        if( m_planVisible ) actions |= CONVERSATION_VIEW::LOCATE_FINDING;
+        m_thread->Reply( m_turn, heading, m_trackAnswer, m_details, actions );
+        m_thread->SetCloseReading( m_turn, wxS( "Close" ) );
+        if( m_planVisible )
+            m_thread->SetFindingTarget( m_turn, ReadFabricationLocation( targets.at( m_findingIndex ), false ).target );
+        UpdateComposer();
     }
 
     bool CanSelectGapPad() const
@@ -4143,6 +4215,16 @@ private:
             const auto& finding = list.at( index );
             if( m_trackEffectTurn == turn )
             {
+                if( result.contains( "resistor_power" ) )
+                {
+                    auto part = ReadFabricationLocation( finding, false );
+                    part.showNeighbours = true;
+                    if( modelPart || !m_focusFinding( part ) )
+                        throw std::runtime_error( "Could not show the limiting resistor on the current PCB." );
+                    m_findingIndex = ( index + 1 ) % list.size();
+                    ShowBoardPower( result, wxS( "Showing " ) + part.target );
+                    return;
+                }
                 if( ready || list.size() != 1 || !result.at( "members" ).empty()
                     || finding.size() != 3 || result.at( "track_effects" ) != "checked" )
                     throw std::runtime_error( "Review the return path again on this board." );
@@ -4216,6 +4298,14 @@ private:
         catch( const std::exception& error )
         {
             ReleaseProposal();
+            if( turn == m_trackEffectTurn && !BoardPowerQuestion( m_displayRequest.ToStdString( wxConvUTF8 ) ).empty() )
+            {
+                m_thread->Reply( turn, wxS( "Check the current board" ),
+                                 wxS( "The board or its reports could not be matched. Edit and send the power question again." ),
+                                 {}, CONVERSATION_VIEW::REVISE );
+                UpdateComposer();
+                return;
+            }
             m_thread->Reply( turn, wxS( "Review the current board" ), wxString::FromUTF8( error.what() ), m_details,
                              turn == m_heldFabricationTurn ? CONVERSATION_VIEW::CHECK_CURRENT_PCB : 0u );
             UpdateComposer();
@@ -4688,7 +4778,14 @@ private:
         }
         const bool partTrial = seek || ( !IsSchematic() && OnMeasuredTracks( request ) );
         const bool trial = !IsSchematic() && ( partTrial || GainLimitTrial( request ) || !gainReply.empty() );
-        if( !IsSchematic() && ( TrackEffectQuestion( request ) || gain != GAIN_CHECK::OTHER || trial ) )
+        const auto power = !IsSchematic() ? BoardPowerQuestion( request ) : std::string{};
+        if( !IsSchematic() && power.empty() && LocalRequestPhrase( request ).starts_with( "dc power " )
+            && LocalRequestPhrase( request ).find( "microohm" ) != std::string::npos )
+        {
+            ShowEntryNotice( wxS( "Use your own pins, voltage, power limit and sheet resistance. Example only: DC power from J1.1 to J1.2 at 5 V, below 10 mW each, 500 microohms/sq" ) );
+            return;
+        }
+        if( !IsSchematic() && ( !power.empty() || TrackEffectQuestion( request ) || gain != GAIN_CHECK::OTHER || trial ) )
         {
             if( !m_routeApply || m_projectFootprints || m_netReader )
                 ShowEntryNotice( wxS( "Open a complete saved PCB project in Copperpath to compare the tracks." ) );
@@ -5786,8 +5883,22 @@ private:
                 m_details = wxString::FromUTF8( value.at( "details" ).get<std::string>() );
                 const auto& locations = value.at( "locations" );
                 if( !locations.is_array() ) throw std::runtime_error( "Invalid finding locations." );
+                if( value.contains( "resistor_power" ) && m_trackEffectTurn != m_turn )
+                    throw std::runtime_error( "Unexpected power result." );
                 if( m_trackEffectTurn == m_turn )
                 {
+                    if( value.contains( "resistor_power" ) ||
+                        !BoardPowerQuestion( m_displayRequest.ToStdString( wxConvUTF8 ) ).empty() )
+                    {
+                        VerifyBoardPower( value );
+                        m_trackAnswer = wxString::FromUTF8( value.at( "summary" ).get<std::string>() );
+                        m_planVisible = bool( m_focusFinding );
+                        m_fabricationHash = m_planVisible ? worker.substr( 8 ) : std::string();
+                        m_findingIndex = 0;
+                        m_offerToleranceStudy = false;
+                        ShowBoardPower( value, wxS( "Power · open PCB" ) );
+                        return;
+                    }
                     // A physical question can frame the return, never export
                     // the internal verification set or arm a design change.
                     const bool measured = value.at( "track_effects" ) == "checked";
@@ -6295,6 +6406,8 @@ private:
                 if( named && m_request->GetValue().empty() && !PadComparisonDraft( "", pin.reference, pin.number ).empty()
                     && wxGetEnv( wxS( "COPPERPATH_NATIVE_PCB_HANDOFF" ), &handoff ) && handoff == wxS( "available" ) )
                     hint += wxS( "\nOpen PCB to draft a check of the matching pad. The design stays unchanged." );
+                if( IsRoutedPowerCheck( m_sheetQuestion ) && m_inspectionDraft.Matches( id ) )
+                    hint += wxS( "\nEdit request restores the supply pins and limit." );
                 if( choosing )
                     hint = wxS( "Click the body of " ) + wxString::FromUTF8( pin.reference )
                          + wxS( ", then choose Check selected part to use the same limits." );
@@ -6303,7 +6416,8 @@ private:
                                 + wxString::FromUTF8( review.at( "summary" ).get<std::string>() ),
                                 wxString::FromUTF8( review.at( "details" ).get<std::string>() ),
                                 action | ( review.contains( "pin_choices" ) ? CONVERSATION_VIEW::TRACE_PIN : 0ULL )
-                                       | ( choosing ? CONVERSATION_VIEW::RECHECK_CHOICE : 0ULL ) );
+                                       | ( choosing ? CONVERSATION_VIEW::RECHECK_CHOICE : 0ULL )
+                                       | ( IsRoutedPowerCheck( m_sheetQuestion ) ? EditRequestAction() : 0ULL ) );
             }
             catch( const std::exception& )
             {
@@ -7873,7 +7987,8 @@ private:
         // Offer the full editable limits, without retaining any result or starting a job.
         if( localRead && prompt == "Check trial fit" && !revisedTrace.empty() )
             m_inspectionDraft.Remember( wxString::FromUTF8( revisedTrace ) );
-        if( sheetCheck && !expectedSelection.is_null() && IsNetworkPowerCheck( "Check sheet " + sheetTarget ) )
+        if( sheetCheck && !expectedSelection.is_null() && ( IsNetworkPowerCheck( "Check sheet " + sheetTarget )
+                                                           || IsRoutedPowerCheck( "Check sheet " + sheetTarget ) ) )
             m_inspectionDraft.Remember( wxString::FromUTF8( sheetTarget ) );
         m_expectedValue = std::move( valueReview );
         m_valueReviewTurn = m_expectedValue ? m_turn : 0;
@@ -7982,7 +8097,7 @@ private:
             Dispatch( *captured, record.dump() );
             if( m_pid && !preserveDraft && !submitted.empty() && m_request->GetValue() == submitted )
             {
-                if( localRead ) m_inspectionDraft.Remember( submitted );
+                if( localRead && !m_inspectionDraft.Matches( m_turn ) ) m_inspectionDraft.Remember( submitted );
                 m_request->ChangeValue( {} );
             }
         }
@@ -8380,6 +8495,10 @@ private:
                     rangeHint = wxS( "\nTo preview a change, select the " ) + wxString::FromUTF8( part )
                               + wxS( " body and repeat this comparison." );
             }
+            wxString handoff;
+            if( routedPower && show && !BoardPowerDraft( m_sheetQuestion ).empty()
+                && wxGetEnv( wxS( "COPPERPATH_NATIVE_PCB_HANDOFF" ), &handoff ) && handoff == wxS( "available" ) )
+                rangeHint += wxS( "\nOpen PCB to check these limits on the board." );
             const auto title = choosing ? wxS( "Compare part values · open sheet" )
                     : supply ? wxS( "Output voltage · open sheet" )
                     : sizing ? wxS( "Cutoff estimate · open sheet" )

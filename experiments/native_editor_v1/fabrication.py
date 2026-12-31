@@ -1242,6 +1242,50 @@ def _checked_limit(job, context, raw, check, *, drawing=None):
     return _publish_review(job, _json(packet), current)
 
 
+def board_power_question(effects):
+    """One standalone set of power limits, with no linked gain or trial inputs."""
+    from .wire_review import sheet_network_question
+    text = effects.get('resistor_power')
+    if set(effects) != {'resistor_power'} or type(text) is not str or len(text) > 128:
+        raise ValueError('Give one DC power limit and the measured sheet resistance.')
+    question = sheet_network_question(text)
+    if not question or question[0] != 'dc_layout' or len(question[1]) != 7:
+        raise ValueError('Confirm a supply, a limit for each fitted resistor and the track assumption.')
+    return question
+
+
+def _power_on_board(job, support, board_name, captured, raw, effects, cli, check):
+    """Reuse the sheet meter with the opposite live/saved pair. No plots or delivery rights."""
+    question = board_power_question(effects)
+    document = Path(board_name).with_suffix('.kicad_sch')
+    drawing = support.get(document.name)
+    if not drawing:
+        raise ValueError('Open the PCB with its saved schematic before checking power.')
+    pins = {}
+    def current():
+        check()
+        if any(provenance.file_digest(path, cap)[0] != expected for path,(cap,expected) in pins.items()):
+            raise ValueError('The PCB or schematic evidence changed. Check the current board again.')
+        return True
+    result = schematic.inspect_sheet(job, {**support, board_name:captured}, document, drawing, cli,
+                                     current, pins, gain=question, open_board=True)
+    current()
+    if (set(result) != {'summary','details','locations','board_drc_sha256'}
+            or not result['locations'] or any(row['number'] != '1' for row in result['locations'])):
+        raise ValueError('Cannot match the limiting resistors to the saved schematic. Review the pair.')
+    refs = [row['reference'] for row in result['locations']]
+    frames = _component_locations(captured, drawing, document.name, refs, 'Highest estimated resistor power')
+    if not frames or len(frames) != len(refs):
+        raise ValueError('The limiting resistor must link to one fitted footprint on this board.')
+    review = dict(schema=SCHEMA, can_save=False, members={}, track_effects='checked',
+                  resistor_power=effects['resistor_power'], request_sha256=pcb._digest(raw), snapshot_sha256=pcb._digest(captured),
+                  summary=result['summary'], details=result['details'], locations=frames,
+                  sheet_review=dict(board_drc_sha256=result['board_drc_sha256']),
+                  inspected_erc_sha256=pins[job/'native/source-erc.json'][1],
+                  inspected_netlist_sha256=pins[job/'native/source-netlist.net'][1])
+    return _publish_review(job, _json(review), current)
+
+
 def review(job, support, board_name, captured, raw, request, cli, current, *, saved_board=None):
     context = request['context']
     comparing = 'track_effects' in context
@@ -1272,6 +1316,8 @@ def review(job, support, board_name, captured, raw, request, cli, current, *, sa
             raise ValueError('Compare a saved board, project and flat sheet using stock libraries.')
         drawing = support.get(Path(board_name).with_suffix('.kicad_sch').name)
         effects = context['track_effects']
+        if type(effects) is dict and 'resistor_power' in effects:
+            return _power_on_board(job,support,board_name,captured,raw,effects,cli,check)
         if type(effects) is dict and 'reading' in effects:
             return _checked_limit(job, context, raw, check, drawing=drawing)
         if effects=='Compare layouts':

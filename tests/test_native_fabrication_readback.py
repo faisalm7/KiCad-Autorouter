@@ -169,6 +169,47 @@ class CheckedLimitFollowup(unittest.TestCase):
         self.assertEqual(list(self.current.iterdir()),[self.current/'checked-result.json'])
         return json.loads(result)
 
+    def test_open_board_power_starts_fresh_and_cannot_create_a_trial_or_files(self):
+        question = 'dc power tracks 490 microohms/sq between j2.1 and j2.2 limit 17 milliwatts each at 6 v'
+        self.effects = dict(resistor_power=question)
+        with self.assertRaisesRegex(ValueError, 'saved schematic'):
+            self.answer()
+        self.assertFalse(self.channel.taking_measurement)
+        self.assertIsNone(self.channel.measured)
+        for bad in ({'reading': self.link}, {'apply': True}, {'basis': {}}, {'resistor_power': []},
+                    {'resistor_power': 'dc power between j2.1 and j2.2 at 6 v'},
+                    {'resistor_power': question.replace('490 ', '0 ')}, {'resistor_power': question+' and apply'}):
+            with self.subTest(bad=bad), self.assertRaises(ValueError):
+                self.channel.snapshot_limit(json.dumps(dict(context=dict(track_effects={**self.effects,**bad}))).encode())
+        with self.assertRaisesRegex(ValueError, 'board state'):
+            self.answer(revision_sha256='f'*64)
+        with self.assertRaisesRegex(ValueError, 'saved board'):
+            self.answer(saved_sha256={})
+        self.assertFalse(list(self.current.iterdir()))
+
+    def test_power_binds_open_board_to_saved_sheet_and_rechecks_reports(self):
+        question = 'dc power tracks 490 microohms/sq between j2.1 and j2.2 limit 17 milliwatts each at 6 v'
+        files = {'Board.kicad_sch':b'saved sheet', 'Board.kicad_pro':b'policy'}
+        saved = {**files, 'Board.kicad_pcb':b'different board on disk'}
+        context = dict(self.context,track_effects=dict(resistor_power=question),
+                       saved_sha256={k:self.digest(v) for k,v in saved.items()})
+        packet = dict(request=self.command,context=context)
+        def inspect(job, inputs, document, drawing, cli, current, pins, *, gain, open_board):
+            self.assertTrue(open_board)
+            self.assertEqual(inputs, {**files,'Board.kicad_pcb':self.board})
+            self.assertEqual(drawing, files[document.name])
+            self.assertTrue(current())
+            self.assertEqual(gain[2],490)
+            report = job/'native/source-erc.json'
+            report.parent.mkdir()
+            report.write_bytes(b'changed')
+            pins[report] = (64,self.digest(b'original'))
+            return {}
+        with patch.object(fabrication.schematic,'inspect_sheet',side_effect=inspect), self.assertRaisesRegex(ValueError,'evidence changed'):
+            fabrication.review(self.current,files,'Board.kicad_pcb',self.board,json.dumps(packet).encode(),packet,None,
+                               lambda:True,saved_board=saved['Board.kicad_pcb'])
+        self.assertFalse((self.current/'checked-result.json').exists())
+
     def test_sheet_switch_uses_the_checked_target_and_carries_no_approval(self):
         from experiments.native_editor_v1 import installed_entry as entry
         dispatch = self.session/entry.channel.DISPATCHES

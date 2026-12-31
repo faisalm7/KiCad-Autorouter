@@ -543,6 +543,27 @@ static void CheckFabricationLocations()
     const json component{ { "label", "PCB footprint A:S\nSchematic footprint B:S" }, { "bounds_nm", { 0, 0, 0, 0 } },
                           { "component", { { "reference", "U1" }, { "footprint", first } } } };
     assert( ReadFabricationLocation( component, false ).target == wxS( "U1 on board" ) );
+    {
+        const std::string question = BoardPowerQuestion( "DC power from J2.2 to J2.4 at 6 V, below 17 mW each, 490 microohms/sq" );
+        json answer{ { "resistor_power", question }, { "locations", json::array( { component } ) },
+                     { "members", json::object() }, { "can_save", false }, { "track_effects", "checked" },
+                     { "sheet_review", { { "board_drc_sha256", first } } }, { "summary", "Peak" }, { "details", "Model" },
+                     { "inspected_netlist_sha256", first }, { "inspected_erc_sha256", first },
+                     { "schema", "copperpath.fabrication-review/1" }, { "request_sha256", first }, { "snapshot_sha256", first } };
+        CheckPowerReading( answer, question );
+        for( const auto& wrong : { json{ { "can_save", true } }, json{ { "resistor_power", question + "0" } },
+                                   json{ { "locations", json::array( { gap } ) } }, json{ { "locations", json::array() } },
+                                   json{ { "members", { { "board", "file" } } } }, json{ { "sheet_review", json::object() } },
+                                   json{ { "value_trial", true } } } )
+        {
+            auto forged = answer;
+            forged.update( wrong );
+            bool refused = false;
+            try { CheckPowerReading( forged, question ); }
+            catch( const std::exception& ) { refused = true; }
+            assert( refused );
+        }
+    }
     auto ready = component;
     ready.erase( "component" );
     ready["reference_text"] = { { "field", first }, { "footprint", second }, { "reference", "U1" } };

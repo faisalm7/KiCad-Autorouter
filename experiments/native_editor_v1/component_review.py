@@ -2035,7 +2035,7 @@ def _routed_power_review(branches, drive, common, voltage, tolerances, limit, id
     hot = [k for k in order if maxima[k][0]*1000 == peak]
     if focus is not None:
         focus.extend((k,'1') for k in hot)
-    summary = [f'Saved PCB estimate · {", ".join(hot)} {label(peak)} {ceiling}.',
+    summary = [f'Track estimate · {", ".join(hot)} {label(peak)} {ceiling}.',
                f'Peak · tracks ≤ {bound(peak)} mW · ideal ≤ {bound(reference)} mW.',
                f'{float(voltage):.9g} V from {".".join(terminals[0])} to {".".join(terminals[1])} · {rho} µΩ/sq.',
                'Other contacts open. Check actual copper and thermal ratings.']
@@ -2044,7 +2044,7 @@ def _routed_power_review(branches, drive, common, voltage, tolerances, limit, id
     if peak != limit and abs(peak-limit) < Fraction(1, 1000):
         summary.insert(2, f'Before display rounding · less than 1 µW {label(peak)} the limit.')
     rows = [f'Ideal wiring · highest peak {label(reference)} {ceiling}.',
-            'Independent marked tolerances. Separate maxima in mW, ideal → with saved tracks.',
+            'Independent marked tolerances. Separate maxima in mW, ideal → with tracks.',
             *(f'{ref} · ≤ {bound(ideal[ref][0]*1000)} → ≤ {bound(maxima[ref][0]*1000)}'
               f' · {label(maxima[ref][0]*1000)} limit' for ref in order),
             f'One peak with tracks for {order[0]} (approximate resistance in Ω)',
@@ -2055,7 +2055,7 @@ def _routed_power_review(branches, drive, common, voltage, tolerances, limit, id
             'Peaks may occur at different settings. Do not add them.']
     if nearby:
         rows.append(f'Nearby track pairs at bends · {nearby}. Check effective length here.')
-    return [dict(title='Saved PCB comparison', note='', joined=False, rows=summary),
+    return [dict(title='PCB comparison', note='', joined=False, rows=summary),
             dict(title='Resistor peaks with track resistance', note='', joined=False, rows=rows)]
 
 

@@ -329,6 +329,20 @@ int main()
         const auto routedPower = "Check sheet " + RevisedDifference( power, *traces );
         assert( routedPower == "Check sheet dc power tracks 500 microohms/sq between j5.3 and j5.1 limit 20.5 milliwatts per resistor at 7 v" );
         assert( IsRoutedPowerCheck( routedPower ) && !IsNetworkPowerCheck( routedPower ) );
+        const auto carry = BoardPowerDraft( routedPower );
+        assert( carry == "DC power between J5.3 and J5.1 at 7 V, below 20.5 mW each, 500 microohms/sq" );
+        assert( BoardPowerQuestion( carry ) ==
+                "dc power tracks 500 microohms/sq between j5.3 and j5.1 limit 20.5 milliwatts each at 7 v" );
+        const auto labeled = BoardPowerDraft( "Check sheet dc power tracks 412 microohms/sq from j3 pin #02 to j3:1 limit 10.128 milliwatts each at 6.7V" );
+        assert( labeled == "DC power from J3 pin #02 to J3:1 at 6.7 V, below 10.128 mW each, 412 microohms/sq" );
+        assert( BoardPowerQuestion( labeled ).find( "j3 pin #02 to j3:1" ) != std::string::npos );
+        assert( BoardPowerDraft( power ).empty() && BoardPowerDraft( trial ).empty() );
+        for( const auto* unit : { "MW", "mw", "mV", "W", "m W" } )
+            assert( BoardPowerQuestion( std::string( carry ).replace( carry.find( "mW" ), 2, unit ) ).empty() );
+        assert( BoardPowerQuestion( "Do not " + carry ).empty() && BoardPowerQuestion( carry+" and apply" ).empty() );
+        assert( BoardPowerQuestion( "DC power from J1.1 to J1.2 at 5 V, below 2 mW each, 0 microohms/sq" ).empty() );
+        assert( BoardPowerQuestion( "DC power from J1.1 to J1.2 at 0 V, below 2 mW each, 421 Microohms/sq" ).empty() );
+        assert( BoardPowerQuestion( "DC power from J1.1 to J1.2 at 5 V, below 0.0 mW each, 421 microohms/sq" ).empty() );
         assert( RevisedDifference( routedPower, *watts )
                 == "dc power tracks 500 microohms/sq between j5.3 and j5.1 limit 13.155 milliwatts each at 7 v" );
         assert( RevisedDifference( routedPower, *DifferenceChange( "Compare the saved PCB at 645 microohms/sq" ) )

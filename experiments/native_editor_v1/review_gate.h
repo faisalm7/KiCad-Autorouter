@@ -771,6 +771,46 @@ inline bool IsRoutedPowerCheck( const std::string& checked )
     return checked.starts_with( "Check sheet dc power tracks " ) && NetworkPowerTerms( checked, terms );
 }
 
+// The handoff carries an ordinary editable question only. Reconstruct
+// the same typed local inspection from hand-written and transferred text.
+inline std::string BoardPowerQuestion( const std::string& request )
+{
+    if( request.size() > 128 ) return {};
+    const auto words = LocalRequestPhrase( request );
+    static const std::regex form(
+            R"(dc power ((?:from|between) [a-z0-9.:# ]+) at ([0-9.]+) ?v, (?:limit|below) ([0-9.]+) (mw|milliwatts) each, ([0-9]+) microohms(?:/sq| per square))" );
+    std::smatch term;
+    if( !std::regex_match( words, term, form )
+        || term.str( 2 ).find_first_of( "123456789" ) == std::string::npos
+        || term.str( 3 ).find_first_of( "123456789" ) == std::string::npos
+        || ( term.str( 4 ) == "mw" && request.find( " mW " ) == std::string::npos ) ) return {};
+    const auto question = "dc power tracks " + term.str( 5 ) + " microohms/sq " + term.str( 1 )
+                        + " limit " + term.str( 3 ) + " milliwatts each at " + term.str( 2 ) + " v";
+    return question.size() <= 128 && IsRoutedPowerCheck( "Check sheet " + question ) ? question : std::string{};
+}
+
+inline std::string BoardPowerDraft( const std::string& checked )
+{
+    std::smatch terms;
+    if( !NetworkPowerTerms( checked, terms ) || !terms[1].matched ) return {};
+    const auto rho = terms.str( 1 ), limit = terms.str( 3 ), volts = terms.str( 5 );
+    auto pins = terms.str( 2 );
+    // Capitalise designators only. Pin numbers and their leading zeros
+    // must survive unchanged, including the explicit "pin #" notation.
+    for( size_t i = 0; i < pins.size(); )
+    {
+        const size_t start = i;
+        while( i < pins.size() && pins[i] >= 'a' && pins[i] <= 'z' ) ++i;
+        if( i < pins.size() && pins[i] >= '0' && pins[i] <= '9' )
+            for( size_t j = start; j < i; ++j ) pins[j] = char( pins[j] - 'a' + 'A' );
+        ++i;
+    }
+    const auto draft = "DC power " + pins + " at " + volts.substr( 4, volts.find_first_of( " vV", 4 ) - 4 )
+                     + " V, below " + limit.substr( 7, limit.find( ' ', 7 ) - 7 ) + " mW each, "
+                     + rho.substr( 7, rho.find( ' ', 7 ) - 7 ) + " microohms/sq";
+    return BoardPowerQuestion( draft ).empty() ? std::string{} : draft;
+}
+
 inline std::string RevisedDifference( const std::string& checked, const DIFFERENCE_CHANGE& revision )
 {
     if( revision.field == DIFFERENCE_CHANGE::POWER_LIMIT

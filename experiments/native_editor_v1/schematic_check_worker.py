@@ -1883,7 +1883,7 @@ def _connector_check(sheet, root, report, erc, board_bytes, question, targets):
     return headline, '\n'.join(group['rows'])
 
 
-def sheet_diagnosis(sheet, captured, netlist, raw_erc, board_bytes=None, *, focus=None, pair=None, load=None, drivers=False, locate=False, gain=None, connector=None, current=None, copper=None):
+def sheet_diagnosis(sheet, captured, netlist, raw_erc, board_bytes=None, *, focus=None, pair=None, load=None, drivers=False, locate=False, gain=None, connector=None, current=None, copper=None, open_board=False):
     """Keep the complete ERC visible even when topology cannot support a diagnosis."""
     root = field.schematic_classes._tree(captured, 'live schematic', 'kicad_sch')
     sheet_id = field.schematic_classes._uuid(field.schematic_classes._single(root, 'uuid'))
@@ -1985,7 +1985,8 @@ def sheet_diagnosis(sheet, captured, netlist, raw_erc, board_bytes=None, *, focu
             details = '\n\n'.join('\n'.join([group['title'], *([group['note']] if compare or difference else []),
                                                *group['rows']]) for group in groups)
         scope = ('Open schematic only. Confirm operating limits, fitted parts and the PCB separately.'
-                 if copper is None else 'Open schematic and saved PCB only. Other unsaved board edits are not included.')
+                 if copper is None else 'Open PCB and saved schematic. Other unsaved sheet edits are not included.'
+                 if open_board else 'Open schematic and saved PCB only. Other unsaved board edits are not included.')
         details = '\n\n'.join(filter(None,(details, finding['details'],scope)))
         if len(details.encode()) > 24000:
             raise ValueError('Open the Electrical Rules Checker for the full report. Too many findings for the pane.')
@@ -2616,8 +2617,22 @@ def _compare_saved_wiring(result, job, files, sheet, tree, netlist, erc, cli, cu
     result.update(summary=summary,details=detail,saved_wiring=checked['sha256'])
 
 
-def inspect_sheet(job, files, document, captured, cli, current, pins, *, focus=None, pair=None, load=None, drivers=False, gain=None, connector=None):
+def _power_copper_summary(board):
+    """Describe only the geometry just admitted by the single-face solver."""
+    from . import pcb_route_worker as route
+    tracks = sexpr.children(board, 'segment')
+    face, = {sexpr.unquote(sexpr.one(track,'layer')[1]) for track in tracks}
+    widths = {route._nm(sexpr.one(track,'width')[1]) for track in tracks}
+    extent = route._mm(min(widths))
+    if len(widths) > 1:
+        extent += ' to ' + route._mm(max(widths))
+    return f'{face} · {len(tracks)} straight segments · width {extent} mm'
+
+
+def inspect_sheet(job, files, document, captured, cli, current, pins, *, focus=None, pair=None, load=None, drivers=False, gain=None, connector=None, open_board=False):
     from . import schematic_indicator as indicator
+    if open_board and (not gain or gain[0] != 'dc_layout' or len(gain[1]) != 7 or files.get(document.name) != captured):
+        raise ValueError('Check the open board against its saved schematic and a per-resistor limit.')
     tools = signed_tools(cli)
     tree = field.schematic_classes._tree(captured, 'live schematic', 'kicad_sch')
     symbols = {field.schematic_classes._single(sym, 'lib_id') for sym in sexpr.children(tree, 'symbol')}
@@ -2633,13 +2648,13 @@ def inspect_sheet(job, files, document, captured, cli, current, pins, *, focus=N
                     job/'sense-pcb',files,sheet,captured,netlist,cli,current,pins)
             analyze = passive_layout.dc_resistor_drops if len(gain[1]) == 7 else passive_layout.dc_probe
             reading = analyze(board, parts, placed, edges, ports, voltage, gain[2])
-            proofs.append((pin, disabled))
+            proofs.append((pin, disabled, _power_copper_summary(board) if len(gain[1]) == 7 else ''))
             return (*reading, gain[2])
         raw_erc = read_erc()
         result = sheet_diagnosis(sheet, captured, netlist, raw_erc, files.get(document.with_suffix('.kicad_pcb').name),
                                  focus=focus, pair=pair, load=load, drivers=drivers, locate=True,
                                  gain=gain[1] if routed else gain, connector=connector,
-                                 current=current, copper=bind if routed else None)
+                                 current=current, copper=bind if routed else None, open_board=open_board)
         compare = drivers and focus or pair and not load or not any((focus,pair,load,drivers,gain,connector))
         if compare and files.get(sheet.name)!=captured:
             erc = field.read_erc(sheet,raw_erc,'/'+field.schematic_classes._single(tree,'uuid'))
@@ -2650,11 +2665,21 @@ def inspect_sheet(job, files, document, captured, cli, current, pins, *, focus=N
                                           (focus,) if isolated else pair or (), isolated=isolated)
         if routed and not proofs:
             from autorouter import native_action
+            if open_board:
+                # The installed PCB worker has a single-line refusal channel.
+                # Leave ERC details in the schematic checker, not a fake reading.
+                reason = result['summary'].partition('\n')[0]
+                if not (reason.startswith('No DC estimate. ') and reason.isascii()
+                        and reason.isprintable() and len(reason) <= 140):
+                    reason = 'No DC estimate. Review the fitted resistors, ports and PCB geometry.'
+                raise native_action.SelectionRefusal(reason+' Check ERC on the saved sheet.')
             raise native_action.SelectionRefusal(result['summary'])
         if proofs:
-            (pin,disabled), = proofs
+            (pin,disabled,geometry), = proofs
             result['board_drc_sha256'] = pin
-            result['summary'] += f'\nSaved PCB · {len(disabled)} checks disabled'
+            result['summary'] += f'\n{"Open" if open_board else "Saved"} PCB · {len(disabled)} checks disabled'
+            if geometry:
+                result['details'] = geometry+'\n'+result['details']
             result['details'] += '\nPCB checks disabled · ' + (', '.join(disabled) or 'none')
         return result
 
