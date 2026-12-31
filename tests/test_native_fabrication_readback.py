@@ -1010,6 +1010,26 @@ class ElectricalRuleRefusals(unittest.TestCase):
 
 
 class ManufacturingReadback(unittest.TestCase):
+    def test_compact_output_counts_retain_parity_erc_and_disabled_checks(self):
+        board = dict(violations=[], unconnected_items=[], schematic_parity=[], ignored_checks=[{},{}])
+        erc = dict(ignored_checks=[{}]*4)
+        counts = dict(error=0, warning=0, exclusion=0)
+        def render():
+            return fabrication._file_checks(board, counts, erc, dict(summary='Full ERC report'))
+        self.assertEqual(render(), '0 PCB findings · 0 ERC findings\n2 PCB checks disabled · 4 ERC checks disabled')
+        for key in ('violations', 'unconnected_items', 'schematic_parity'):
+            board[key].append({})
+            self.assertIn('1 PCB finding, 2 PCB checks disabled. Schematic: Full ERC report',render())
+            board[key].clear()
+        for key in counts:
+            counts[key] = 1
+            self.assertIn('Full ERC report',render())
+            counts[key] = 0
+        positions = dict(file='SMD-positions.csv', top=2, bottom=1, omitted={'through-hole':['J1']})
+        summary, detail = fabrication._placement_note(positions)
+        self.assertIn('2 top, 1 bottom · 1 omitted. Check rotation.',summary)
+        self.assertIn('Through-hole · J1',detail)
+
     def test_exact_via_drill_centres_on_surface_pads_only(self):
         def report(point, raw=BOARD):
             return fabrication._via_note(raw.replace('(via (at 15 16)', '(via (at ' + point + ')').encode())

@@ -49,7 +49,9 @@ class DifferentialCopper(unittest.TestCase):
         self.assertEqual(near,1)
         self.assertEqual(measure(branches),dict.fromkeys(branches,F(6000,2020)))
         spreads = dict(R1=F(1,10),R2=F(1,100))
-        peaks = review._power_peaks(branches,'A','C',F(6),spreads,read_drops=measure)
+        supply = {}
+        peaks = review._power_peaks(branches,'A','C',F(6),spreads,read_drops=measure,source_currents=supply)
+        self.assertEqual(supply,dict(min=F(6,2130),max=F(6,1910)))
         peak, witness, corner = peaks['R1']
         self.assertEqual(peak,F(36,4*1010))
         self.assertEqual(witness,dict(R1=1010,R2=990))
@@ -58,8 +60,12 @@ class DifferentialCopper(unittest.TestCase):
         self.assertEqual(nominal, dict(amps=amp,track_w=20*amp**2,resistor_w=2000*amp**2))
         with self.assertRaisesRegex(ValueError,'changed'):
             measure(dict(branches,R2=('C','B',F(1000))))
+        stopped = {}
+        active = iter((True,True,False))
         with self.assertRaisesRegex(ValueError,'stopped'):
-            review._power_peaks(branches,'A','C',F(6),spreads,lambda:False,read_drops=measure)
+            review._power_peaks(branches,'A','C',F(6),spreads,lambda:next(active),
+                                read_drops=measure,source_currents=stopped)
+        self.assertEqual(stopped, {})
         for pins,rho in [(drive,True),(drive,0),(drive,10**6),((drive[0],drive[0]),500),
                          ((drive[1],('R2','1')),500)]:
             with self.assertRaises(ValueError):

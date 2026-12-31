@@ -677,9 +677,19 @@ def _export(job, cli, board_name, support, captured, check, footprint_files, ori
     return before, inventory
 
 
+def _file_checks(board, counts, erc, finding):
+    total = sum(len(board[section]) for section in pcb.SECTIONS)
+    disabled = len(board['ignored_checks'])
+    if not total and not any(counts.values()):
+        return ('0 PCB findings · 0 ERC findings\n'
+                f"{disabled} PCB checks disabled · {len(erc['ignored_checks'])} ERC checks disabled")
+    return (f"{total} PCB finding{'s' if total != 1 else ''}, {disabled} PCB checks disabled. "
+            f"Schematic: {finding['summary']}.")
+
+
 def _placement_note(positions):
     if positions['file']:
-        summary = f"SMD positions · {positions['top']} top, {positions['bottom']} bottom. Check rotation before assembly."
+        summary = f"SMD positions · {positions['top']} top, {positions['bottom']} bottom"
         rows = ['SMD-positions.csv · KiCad footprint origins, absolute mm, Y up. Bottom X is not mirrored.',
                 'Match pin 1 and the assembly service’s rotation and pickup conventions. These are not verified pickup centres.']
     else:
@@ -687,8 +697,10 @@ def _placement_note(positions):
         rows = ['Only SMD footprints with exclusively surface-mount pads are included.']
     if positions['omitted']:
         count = sum(map(len, positions['omitted'].values()))
-        summary += f' {count} footprint{"s" if count != 1 else ""} omitted. See Details.'
+        summary += f' · {count} omitted' if positions['file'] else f' {count} footprint{"s" if count != 1 else ""} omitted.'
         rows.extend(f"{reason[0].upper()+reason[1:]} · {', '.join(names)}" for reason, names in positions['omitted'].items())
+    if positions['file']:
+        summary += '. Check rotation.'
     return summary, '\n'.join(rows)
 
 
@@ -716,7 +728,7 @@ def _handoff_questions(bom, board, erc):
             unpaired.append(ref)
     if unpaired:
         noun = 'part' if len(unpaired) == 1 else 'parts'
-        summary.append(f'Check sourcing for {len(unpaired)} BOM {noun} before ordering.')
+        summary.append(f'Check sourcing for {len(unpaired)} BOM {noun}.')
         details.append('No paired Manufacturer and MPN fields in one record for '
                        + ', '.join(json.dumps(ref, ensure_ascii=False) for ref in unpaired)
                        + '. Check the symbol, footprint and purchasing list. Other supplier fields may exist.')
@@ -1438,10 +1450,8 @@ def review(job, support, board_name, captured, raw, request, cli, current, *, sa
             diagnostics['project_symbols'] = native['project_symbols']
         holes = sum(row['hits'] for row in inventory['drills'].values())
         summary = (f"{len(inventory['gerbers'])} Gerber layers · {holes} drill hits · "
-                   f"{inventory['bom']['quantity']} BOM parts. "
-                   f"{len(result['violations'])} PCB finding{'s' if len(result['violations']) != 1 else ''}, "
-                   f"{len(result['ignored_checks'])} PCB checks disabled. "
-                   f"Schematic: {finding['summary']}.")
+                   f"{inventory['bom']['quantity']} BOM parts\n")
+        summary += _file_checks(result, counts, erc, finding)
         if limits:
             summary += '\n' + limits.summary()
         locations = finding_locations(result, captured)

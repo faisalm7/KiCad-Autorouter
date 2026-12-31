@@ -260,21 +260,28 @@ class ComponentReview(unittest.TestCase):
         # checked separately. The ideal maximum is 10 mW.
         branches = dict(R7=('p','g',F(1000)))
         spreads = dict(R7=F(1,10))
-        ideal = review._power_peaks(branches,'p','g',F(3),spreads)
+        supply = {}
+        ideal = review._power_peaks(branches,'p','g',F(3),spreads,source_currents=supply)
+        self.assertEqual(supply, dict(min=F(3,1100), max=F(3,900)))
         def bind(parts, terminals, voltage):
             self.assertEqual((parts,terminals,voltage),(branches,(('J1','1'),('J1','2')),3))
-            def read(values):
+            def read(values, *, balance=None):
                 r = values['R7'][2]
+                if balance is not None:
+                    balance['amps'] = voltage/(r+F(1,50))
                 return dict(R7=voltage*r/(r+F(1,50)))
             return read, 0, 500
         focus = []
         def check(limit):
             return review._routed_power_review(branches,'p','g',F(3),spreads,limit,ideal,bind,
-                                               (('J1','1'),('J1','2')),lambda:True,focus)
+                                               (('J1','1'),('J1','2')),lambda:True,focus,ideal_currents=supply)
         groups = check(F(10))
         self.assertIn('R7 below 10 mW',str(groups[0]))
         self.assertIn('decision changes',str(groups[0]))
         self.assertIn('less than 1 µW below',str(groups[0]))
+        self.assertIn('With tracks · R7 limits the drive. 3000 mV stays below',str(groups[1]))
+        self.assertIn('Ideal wiring · R7 limits the drive. 2999 mV stays below',str(groups[1]))
+        self.assertIn('2.727–3.334 mA',str(groups[1]))
         self.assertEqual(focus,[('R7','1')])
         actual_limit = F(9000)*900/(900+F(1,50))**2
         self.assertIn('R7 at ',str(check(actual_limit)[0]))
@@ -312,13 +319,45 @@ class ComponentReview(unittest.TestCase):
         from fractions import Fraction as F
         branches = {'R1':('a','x',1000), 'R2':('x','b',1000), 'R3':('a','y',1000),
                     'R4':('y','b',1000), 'R5':('x','y',1000), 'R6':('a','b',1000)}
-        result = review._power_peaks(branches,'a','b',F(1),dict.fromkeys(branches,F(1,10)))
+        supply = {}
+        result = review._power_peaks(branches,'a','b',F(1),dict.fromkeys(branches,F(1,10)),
+                                     source_currents=supply)
+        # Balanced at either uniform extreme: the diagonal carries no
+        # current and the two series legs parallel the direct resistor.
+        self.assertEqual(supply, dict(min=F(2,1100),max=F(2,900)))
         # The bridge differential reaches 0.1 V unloaded. The two
         # 1100||900 source legs give 990 ohms, inside the R5 interval.
         self.assertEqual(result['R5'][0],F(1,100*4*990))
         self.assertEqual(result['R5'][1]['R5'],990)
         self.assertEqual(result['R6'][0],F(1,900))
         self.assertEqual(result['R1'][0],result['R3'][0])
+
+    def test_strict_drive_boundary_is_independent_of_input_scale_and_display(self):
+        from fractions import Fraction as F
+        # A displayed 1 mW can be below, exactly at, or above the limit.
+        for delta, expected in ((0,999),(F(1,10**15),999),(-F(1,10**15),1000)):
+            for v in (F(1),F(1,100),F(11,4)):
+                peak = (1+delta)*v**2
+                last = review._last_drive_mv(v, F(1), peak)
+                self.assertEqual(last,expected)
+                self.assertLess(peak*(last/(1000*v))**2,1)
+                self.assertGreaterEqual(peak*((last+1)/(1000*v))**2,1)
+        self.assertEqual(review._last_drive_mv(F(1,1000),F(1),F(1)),0)
+
+    def test_source_display_keeps_strict_requirement_and_nominal_precision(self):
+        from fractions import Fraction as F
+        self.assertEqual(review.nominal_ma(F('1.020004') / F('1.02')), '1000.003922')
+        self.assertEqual(review.nominal_ma(F(1,10**10)), '<0.000001')
+        def check(mark, volts, limit):
+            parts = {'R8': ('Device:R',mark,'R8')}
+            return str(review.dc_power(dict(complete_drawing=True,components=parts),parts,
+                {'R8':{'1':('p',),'2':('g',)}},
+                lambda _: {'1':('','passive'),'2':('','passive')},
+                ('R8','1'),('R8','2'),F(volts),power_limit_mw=F(limit)))
+        v = check('12.5k 20%', '1999.999999', 400000)
+        self.assertIn('1999.999999 V DC',v)
+        self.assertIn('2000000 mV reaches',v)
+        self.assertIn('No positive whole mV',check('1R 1%','0.001','0.001'))
 
     def test_marked_power_threshold_is_strict_and_missing_tolerance_does_not_become_nominal(self):
         from fractions import Fraction as F

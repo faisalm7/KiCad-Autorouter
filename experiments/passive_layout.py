@@ -652,11 +652,13 @@ def dc_resistor_drops(board, parts, placed, edges, drive, voltage, sheet_microoh
     strips = [s*sheet_microohms/10**6 for s in squares]
     read = _dc_pickup(rows, pickup, strips, tuple(edges), voltage, branch_drops=True)
 
-    def measure(values):
+    def measure(values, *, balance=None):
         if (values.keys() != edges.keys()
                 or any(values[r][:2] != edges[r][:2] or values[r][2] <= 0 for r in edges)):
             raise ValueError('The resistor network changed. Recheck the saved board.')
-        return read(values, balance=nominal if values == edges else None)
+        # Report actual source current from the loop solution. Dividing
+        # the sum of resistor losses by V would omit shared-track losses.
+        return read(values, balance=balance if balance is not None else nominal if values == edges else None)
     return measure, sum(near.values())
 
 

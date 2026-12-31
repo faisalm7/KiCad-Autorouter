@@ -2690,9 +2690,10 @@ def inspect_sheet(job, files, document, captured, cli, current, pins, *, focus=N
             result['board_drc_sha256'] = pin
             result['summary'] += f'\n{"Open" if open_board else "Saved"} PCB · {len(disabled)} checks disabled'
             if geometry:
+                from .component_review import nominal_ma
                 result['details'] = (
                     f'{geometry}\nNominal values with tracks\n'
-                    f'Supply {float(nominal["amps"]*1000):.6g} mA · '
+                    f'Supply {nominal_ma(nominal["amps"])} mA · '
                     f'resistors {float(nominal["resistor_w"]*1000):.6g} mW · '
                     f'tracks {float(nominal["track_w"]*1000):.6g} mW\n\n' + result['details'])
             result['details'] += '\nPCB checks disabled · ' + (', '.join(disabled) or 'none')
