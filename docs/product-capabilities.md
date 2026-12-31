@@ -1,5 +1,7 @@
 # Copperpath from design brief to delivery
 
+**Ask what drives the pin** · Use **Show a pin** on a wiring alert and ask “What drives it?” [On an isolated contact](../evidence/native-driver-context-001.json), the pane identifies the saved neighbour and explains what the two netlists disagree on. The saved PCB may show the same labels even when the footprints lack schematic links. Verify the intended wiring separately.
+
 **Find a pin when the drawing differs** · In **Open and saved wiring**, use **Show a pin** to jump to an isolated contact. For [two overlapping straight segments](../evidence/native-wire-overlap-001.json) the pane shows which connection changed. **Show findings** includes the coordinates. Check the intended wiring before editing a copy.
 
 **When opening changes connections** · Copperpath uses the KiCad display default for wires with an absent width. This restores missed branches on [a previously inspected amplifier](../evidence/native-wire-index-001.json). Overlapping wire segments can still merge when KiCad opens a file. Inspect any **Open and saved wiring** warning before continuing. Retain the original.

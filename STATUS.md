@@ -1,5 +1,7 @@
 # Current state
 
+[Driver follow-up](evidence/native-driver-context-001.json) · The installed editor now explains why C11.1 has no identified driver in the open netlist. It distinguishes the saved wiring and an unlinked PCB label pair. Two questions and six initial locations led to the answer in 24.39 seconds. No automatic repair.
+
 [Find an overlapping wire](evidence/native-wire-overlap-001.json) · Show a pin located C11.1 without losing the original C15 to J3 path. Both KiCad reports remain visible. Asking what drives the isolated pin still gives generic advice. Wiring unresolved.
 
 [Schematic junctions on opening](evidence/native-wire-index-001.json) · Partial correction in Copperpath’s KiCad build. The amplifier now retains 42 of 44 dots and the two reviewed series paths. Fourteen of 149 terminals still have different neighbours. The saved drawing contains overlapping wires. Full agreement failed. Neither drawing nor PCB was repaired.

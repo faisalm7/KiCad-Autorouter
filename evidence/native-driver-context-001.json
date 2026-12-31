@@ -1,0 +1,40 @@
+{
+  "actions": [
+    "Open",
+    "Zoom to all",
+    "Type Trace from C15.1 to J3.T",
+    "Send",
+    "Show a pin",
+    "C11 pin 1",
+    "Type What drives it?",
+    "Send",
+    "Show findings"
+  ],
+  "changed": [
+    "experiments/native_editor_v1/schematic_check_worker.py"
+  ],
+  "checks": "The first test caught a missing import. Corrected before dispatch. Two-channel offline replay, installed C11 case. The menu opened despite an Accessibility result error. The original generic answer remains in the earlier record.",
+  "edition": "901ef749dcfabb920185120a85aba928ab859a492935f07c11364b7dbaf3425a",
+  "install": {
+    "available_bytes": 12717408256,
+    "available_ram": 4586913792,
+    "load": 3.04296875,
+    "reused_editor_modules": 2
+  },
+  "manual_design_changes": 0,
+  "method": "Both questions dispatched separately. Verified request bindings, three original project pins, two ERC and two netlist exports per turn, location UUIDs and the saved PCB pad group directly. Six initial pin targets and three follow-up targets. All 149 terminal identities compared. No design or selection change.",
+  "model_requests": 0,
+  "observed": "No other exported pin shares C11.1\u2019s net here. Driver unknown. R11.2 shares a net with C11.1 in the file, but C11.2 here. Saved PCB labels group C11.1, R11.2. Symbol links missing. Continuity unchecked. Inspect 3.81 mm of overlapping wire at C11.1. Keep the original. Open \u00b7 2 errors \u00b7 8 warnings \u00b7 0 exclusions Saved \u00b7 0 errors \u00b7 6 warnings \u00b7 0 exclusions ERC checks disabled \u00b7 4 open, 4 saved",
+  "previous": "native-wire-overlap-001.json",
+  "result": "df2ba34024a8fdef396d972faa1b8583b0ae661941053fec570eac8cb617f743",
+  "scope": "Compared saved labels by reference only. All 63 footprints lack schematic links. Fourteen unrelated pad identities repeat. Any extra same-net contact, ambiguous target, variant, conflicting link, package or assignment withholds the local pad note. No continuity or driver inference. The 14 changed schematic neighbours and prior PCB refill discrepancy remain unresolved.",
+  "source": "5639e21d28bc15c6572a59675475cda063cd27bf",
+  "task": "Existing MIT headphone amplifier. Installed Schematic Editor, 1136 by 720. Isolated disposable source copy, exact-window automation.",
+  "timing_s": {
+    "first_wait": 6.61,
+    "locate_s": 17.342,
+    "second_wait": 6.101,
+    "to_reply_s": 24.385,
+    "total_s": 34.579
+  }
+}

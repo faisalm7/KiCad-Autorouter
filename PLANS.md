@@ -1,8 +1,10 @@
 # Current product plan
 
-**Current work** · Answer “What drives it?” at an inspected contact. Use the current netlist and compare with the saved wiring where the open drawing differs. State what the board actually confirms. Keep driver type distinct from an electrical guarantee.
+**Current work** · Check a revised signal load in the normal PCB Editor. On the previously studied Open Air Max, keep all other explicit assumptions, compare a possible pull-up change with independent calculations and refuse stale context. Resolve any barrier in the ordinary controls.
 
-**Following** · Carry inspected requirements into a practical circuit question on a different design, then verify its consequences across editors. Continue through complete projects, practical deployment and recovery. No paid calls.
+**Following** · Carry the consequences of changed requirements across circuits and physical layouts. Keep conversational context and actions grounded in the inspected design. Continue through practical deployment, storage and recovery. No paid calls.
+
+**Installed** · [Driver follow-up](evidence/native-driver-context-001.json). Current and saved exports, attributed pad labels and three contact locations checked. Electrical drive and intended schematic connections remain unknown.
 
 **Installed** · [Find a wire conflict](evidence/native-wire-overlap-001.json). Six pin locations independently checked. The original left-channel signal path stays visible. Full agreement still fails.
 

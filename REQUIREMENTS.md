@@ -1,5 +1,7 @@
 # Requirements and release gates
 
+**Follow an isolated pin** · [Installed](evidence/native-driver-context-001.json). Recheck the pin, live export and saved wiring on the follow-up. Keep unlinked PCB labels separate from symbol identity and copper continuity. Preserve the unresolved findings.
+
 **Locate a wiring conflict** · [Installed](evidence/native-wire-overlap-001.json). Require both netlists and an identified isolated pin before naming the reassigned connection. Verify the exact shared span and every contact before offering locations. Keep the source and inspection limits visible.
 
 **Open without changing the netlist** · [Unmet on overlapping wiring](evidence/native-wire-index-001.json). Fixed the negative wire width used for indexing when no display style was supplied. Preserve the original and keep the independent open versus saved warning.
