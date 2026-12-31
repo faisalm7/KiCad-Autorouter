@@ -1,0 +1,32 @@
+diff --git a/eeschema/sch_line.cpp b/eeschema/sch_line.cpp
+--- a/eeschema/sch_line.cpp
++++ b/eeschema/sch_line.cpp
+@@ -373,5 +373,11 @@
+             m_lastResolvedWidth = GetEffectiveNetClass()->GetWireWidth();
+
+-        return m_lastResolvedWidth;
++        // A project may omit the schematic width. NETCLASS then reports -1.
++        // EE_RTREE inflates bounds by the pen width. Passing -1 shrinks the
++        // index and can hide a wire end from junction cleanup during opening.
++        // Resolve for drawing and indexing only. Keep the stored stroke and
++        // the user's netclass exactly as read.
++        return m_lastResolvedWidth == -1 ? schIUScale.MilsToIU( DEFAULT_WIRE_WIDTH_MILS )
++                                         : m_lastResolvedWidth;
+
+     case LAYER_BUS:
+diff --git a/eeschema/schematic_settings.cpp b/eeschema/schematic_settings.cpp
+--- a/eeschema/schematic_settings.cpp
++++ b/eeschema/schematic_settings.cpp
+@@ -354,5 +354,11 @@
+
+     double        multiplier = junction_size_mult_list[m_JunctionSizeChoice];
+-    int           dotSize = KiROUND( projectFile.NetSettings()->GetDefaultNetclass()->GetWireWidth() * multiplier );
++    // Keep the user's junction size choice (including hidden dots) when a
++    // project carries no default wire width. Match SCH_LINE's display fallback.
++    int           width = projectFile.NetSettings()->GetDefaultNetclass()->GetWireWidth();
++    if( width == -1 )
++        width = schIUScale.MilsToIU( DEFAULT_WIRE_WIDTH_MILS );
++
++    int dotSize = KiROUND( width * multiplier );
+
+     return std::max( dotSize, 1 );

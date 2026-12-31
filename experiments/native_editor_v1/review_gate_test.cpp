@@ -43,6 +43,7 @@ int main()
         REVISION live{ "layout", "pad", "current", "saved", PCB_WIDTH_REVIEW };
         WIDTH_CHANGE change{ "pad", "net", Sha256Hex( live.live ), Sha256Hex( "before" ), Sha256Hex( "after" ),
                             Sha256Hex( "receipt" ), {{0,0},{50,0},{50,60}}, {300000,450000}, 1 };
+        assert( change.AppliedSummary() == "Widened 1 track section on net. Same path." );
 #if defined( __APPLE__ )
         auto ticket = gate.Begin( live );
         assert( gate.Receive( ticket, live, change ) );
@@ -78,7 +79,9 @@ int main()
         }
         change.paired = RETURN_WIDTHS{ "Back", { "U1.1","J3.2","J3.1","U1.2" },
                                       {{0,400},{50,400}}, {300000}, 300000 };
+        assert( change.AppliedSummary() == "Widened 1 track section in the net and Back pair. Paths unchanged." );
         change.changed = 3;
+        assert( change.AppliedSummary() == "Widened 3 track sections in the net and Back pair. Paths unchanged." );
         assert( change.ValidPaths() );
         for( int i=0; i<6; ++i )
         {

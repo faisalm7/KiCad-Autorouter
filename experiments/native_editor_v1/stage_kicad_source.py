@@ -18,7 +18,7 @@ HEADERS = dict(editor_pane='native_pane', pcb_move_review='pcb_move_review',
                schematic_capture='schematic_capture', schematic_transaction='schematic_transaction',
                schematic_project_copy='schematic_project_copy')
 PATCHES = (ASSETS / 'kicad-10.0.8-host.patch', ASSETS / 'kicad-10.0.8-schematic-snapshot.patch',
-           ASSETS / 'kicad-10.0.8-footprint-undo.patch')
+           ASSETS / 'kicad-10.0.8-footprint-undo.patch', ASSETS / 'kicad-10.0.8-wire-index.patch')
 
 
 def stage(source):

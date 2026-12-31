@@ -3840,8 +3840,7 @@ private:
             m_beforeApply->appliedValue = *nominal;
         const bool copyLayout = nominal && !preLayout && m_beforeApply->CanCopySheet( m_afterApply );
         m_appliedMessage = ( route && route->combined ? CombinedRouteText( *route, m_beforeApply->revision.request ).applied + wxS( " " ) :
-                width ? wxString::FromUTF8( "Widened " + std::to_string( width->changed ) + " track section"
-                         + ( width->changed == 1 ? "" : "s" ) + " on " + width->net + ". Same path. " ) :
+                width ? wxString::FromUTF8( width->AppliedSummary() + " " ) :
                 transfer ? wxString( wxS( "The checked footprint changes are on this PCB. " ) ) :
                 preLayout ? wxString::FromUTF8( nominal->reference + " now reads " + nominal->proposed + ". " ) :
                 nominal ? wxString::FromUTF8( nominal->reference + " now reads " + nominal->proposed + ". The PCB needs a separate value review. " ) :

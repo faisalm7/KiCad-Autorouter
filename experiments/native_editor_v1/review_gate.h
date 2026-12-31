@@ -2600,6 +2600,16 @@ struct WIDTH_CHANGE
     size_t changed;
     std::optional<RETURN_WIDTHS> paired = std::nullopt;
 
+    std::string AppliedSummary() const
+    {
+        const std::string count = "Widened " + std::to_string( changed ) + " track section"
+                                  + ( changed == 1 ? "" : "s" );
+        if( paired )
+            return count + " in the " + net + " and " + paired->net + " pair. Paths unchanged.";
+
+        return count + " on " + net + ". Same path.";
+    }
+
     bool ValidPaths() const
     {
         auto valid = []( const auto& points, const auto& sizes ){
