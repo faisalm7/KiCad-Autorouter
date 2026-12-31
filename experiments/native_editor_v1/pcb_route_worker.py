@@ -255,6 +255,13 @@ def _track_dimensions(node):
     return layer, width
 
 
+@dataclass(frozen=True)
+class BoardWidths:
+    summary: str
+    narrowest_nm: int | None
+    below: int
+
+
 def board_widths(tree, minimum, cancelled):
     """Read every routed track, including arcs and tracks without a declared net."""
     if tree[:1] != ['kicad_pcb'] or type(minimum) is not int or minimum <= 0:
@@ -276,7 +283,7 @@ def board_widths(tree, minimum, cancelled):
         if narrowest is None or width < narrowest[0]:
             narrowest = width, layer, node
     if narrowest is None:
-        return 'There are no drawn tracks to compare. The minimum remains unchecked.'
+        return BoardWidths('There are no drawn tracks to compare. The minimum remains unchecked.', None, 0)
     width, layer, node = narrowest
     x, y = _xy(sexpr.one(node, 'start'))
     below = sum(violations.values())
@@ -296,7 +303,46 @@ def board_widths(tree, minimum, cancelled):
         lines.append('Below minimum · ' + ', '.join(labels))
     lines.append(f'Narrowest · {_mm(width)} mm on {layer}, starting at X {_mm(x)}, Y {_mm(y)} mm.')
     lines.append('Segments and arcs only. Check pours, pad necks and current capacity separately.')
-    return '\n'.join(lines)
+    return BoardWidths('\n'.join(lines), width, below)
+
+
+def narrow_contact(tree, width):
+    """One exact straight-track endpoint on a centered surface pad, never a nearest-object guess."""
+    codes = _net_codes(tree)
+    ends = set()
+    for node in sexpr.children(tree, 'segment'):
+        layer, drawn = _track_dimensions(node)
+        if layer not in LAYERS or drawn != width:
+            continue
+        name, _ = _net_assignment(node, codes)
+        if not name:
+            continue
+        a, b = (_xy(sexpr.one(node, end)) for end in ('start', 'end'))
+        if a != b:
+            ends.update(((layer, name, a), (layer, name, b)))
+    if not ends:
+        return None
+    candidates = {}
+    for fp in sexpr.children(tree, 'footprint'):
+        side = pcb._value(fp, 'layer')
+        if side not in LAYERS or sexpr.children(fp, 'net_tie_pad_groups'):
+            continue
+        for pad in sexpr.children(fp, 'pad'):
+            if pad[2] != 'smd':
+                continue
+            layers = [sexpr.unquote(n) for n in sexpr.one(pad, 'layers')[1:]]
+            if [n for n in layers if n.endswith('.Cu')] != [side]:
+                continue
+            name, _ = _net_assignment(pad, codes)
+            point = _pad_position(fp, pad, both_faces=True)
+            key = side, name, point
+            if key in ends:
+                candidates[key] = pcb._value(pad, 'uuid') if key not in candidates else None
+    for side, name, point in sorted(candidates):
+        uid = candidates[side, name, point]
+        if uid:
+            return uid, name, side
+    return None
 
 
 def inspect_net(tree, selected_id, net, *, related_endpoints=(), narrowest=None):

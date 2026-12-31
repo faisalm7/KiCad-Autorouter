@@ -877,7 +877,30 @@ def _example_refs(refs):
     return ' (' + ', '.join(examples) + (' …' if len(examples) < len(refs) else '') + ')'
 
 
-def _order_review(job, inputs, board_name, captured, cli, current, evidence_pins, result):
+def _width_location(board, parts, width, navigation):
+    """A read-only jump needs both a real endpoint and a verified symbol pin."""
+    if navigation is None or any('read_units' in part for part in parts.values()):
+        return ''
+    try:
+        endpoint = route.narrow_contact(board, width)
+        if not endpoint:
+            return ''
+        uid, net, side = endpoint
+        pin = footprint_transfer.compare_selected_pad(board, parts, uid, net)
+        ref, number = pin['reference'], pin['number']
+        if (pin['pcb'] != pin['schematic'] or pin['pad_id'] != uid
+                or not re.fullmatch(r'[A-Z]{1,6}[1-9][0-9]{0,5}', ref)
+                or not re.fullmatch(r'[1-9][0-9]{0,5}', number)):
+            return ''
+    except (ValueError, TypeError, KeyError, IndexError):
+        # An unsupported anchor must never erase a valid width count.
+        return ''
+    navigation['compare_pad'] = dict(reference=ref, number=number, uuid=uid)
+    return f'Compare {ref}.{number} to see where a {route._mm(width)} mm track ends on {side}.'
+
+
+def _order_review(job, inputs, board_name, captured, cli, current, evidence_pins, result,
+                  *, findings_only=False, widths=None, navigation=None):
     """Check the saved sheet before recommending routing. Only inventory positions on a connected PCB."""
     from . import filtered_sheet
     sheet = Path(board_name).with_suffix('.kicad_sch')
@@ -916,9 +939,15 @@ def _order_review(job, inputs, board_name, captured, cli, current, evidence_pins
             if limits.missed:
                 return '\n'.join(lines + [limits.summary(), 'Review the saved requirements before Outputs.']), False
             lines.append('Saved circuit targets met in the ideal model only.')
+        if widths and widths.below:
+            where = _width_location(board, parts, widths.narrowest_nm, navigation)
+            if where:
+                lines.append(where)
         if result['opens']:
-            lines.append('Finish the gaps, then check assembly and outputs. Ask “Which pads are open?” for locations.')
-            return '\n'.join(lines), True
+            if not findings_only:
+                lines.append('Finish the gaps, then check assembly and outputs.')
+            lines.append('Ask “Which pads are open?” for locations.')
+            return '\n'.join(lines), not findings_only
         questions, _ = _handoff_questions(bom, result, erc)
         if questions:
             missing = _missing_order_ids(bom)
@@ -949,7 +978,7 @@ def _order_review(job, inputs, board_name, captured, cli, current, evidence_pins
         return '\n'.join(lines + ['Could not verify the saved schematic, parts and limits. '
                                   'Check the links, values and assembly fields against the PCB in KiCad.']), False
     lines.append('Check ratings and shop limits separately. No outputs generated.')
-    return '\n'.join(lines), True
+    return '\n'.join(lines), not findings_only
 
 
 def _report_sources(cli, native):
@@ -962,7 +991,8 @@ def _report_sources(cli, native):
 
 
 def inspect_connections(job, inputs, board_name, captured, cli, current, evidence_pins, count,
-                        *, output_only=False, handoff=False, navigation=None, supply_nets=None):
+                        *, output_only=False, handoff=False, navigation=None, supply_nets=None,
+                        widths=None, findings_only=False):
     """Return findings and eligibility for the requested navigation, never for execution.
 
     A routing capture may be unavailable for a valid pour. Only an explicit
@@ -1042,7 +1072,9 @@ def inspect_connections(job, inputs, board_name, captured, cli, current, evidenc
             # Never attach a partial target or assert a match from the DRC description.
             target.clear()
     else:
-        detail, proceed = _order_review(job, inputs, board_name, captured, cli, current, evidence_pins, result)
+        detail, proceed = _order_review(job, inputs, board_name, captured, cli, current, evidence_pins, result,
+                                        findings_only=findings_only or widths is not None,
+                                        widths=widths, navigation=navigation)
     current()
     if any(evidence_pins[path][1] != pin for path, (_, pin) in source_pins.items()):
         raise native_action.SelectionRefusal('The KiCad libraries changed between checks. Review the current board again.')

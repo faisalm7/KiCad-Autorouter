@@ -2918,6 +2918,12 @@ class ControlledAssistantJob(unittest.TestCase):
             self.assertEqual(held['parameters'],target)
             self.assertIn('pin groups differ',held['summary'])
             self.assertIn('Other errors 1',held['summary'])
+            with patch.object(transfer, 'link_advice', return_value='Check the connector mapping too.'):
+                held = readiness('Is this PCB ready to order with a minimum track width of 0.35 mm?',moved,named=uid)
+                self.assertEqual(held['parameters'],target)
+                self.assertIn('Check the connector mapping too.', held['summary'])
+                self.assertIn('pin groups differ', held['summary'])
+                self.assertIn('Width target missed', held['summary'])
             changed = self.board.replace(b'"Value" "owned_placement_dual"',b'"Value" "Revised"',1)
             held = readiness('What should I fix before routing?',changed,named=transfer.single(first,'uuid'),edited=True)
             self.assertEqual(held['parameters'],target)
@@ -3106,6 +3112,40 @@ class ControlledAssistantJob(unittest.TestCase):
                     self.assertIn(label,note)
                 self.assertNotIn('Ignore warnings', note)
                 self.assertEqual(result['board_step'],dict(status='answered',summary=note,command=None,parameters={}))
+
+    def test_width_location_needs_an_exact_center_and_matching_saved_pin(self):
+        from autorouter import sexpr as sx
+        from experiments.native_editor_v1 import fabrication, pcb_route_worker as route
+        from tests.test_native_pcb_route_worker import line
+        self.setup_readiness_board(with_zone=False)
+        parts = self.readiness_export(self.root/'cli', lambda:'')(
+            self.root/'export', {self.document.name:self.board}, self.document.name, self.root/'cli',
+            lambda:True, source_erc={}, evidence_pins={}, inspect_pad=True, for_layout=False)
+        t = sx.parse(self.board.decode())
+        track = sx.parse(line(912, (12,10.825),(13,10.825), '"ROUTE_A"', '0.2'))
+        t.append(track)
+        fp = sx.children(t, 'footprint')[0]
+        pad = sx.children(fp, 'pad')[0]
+        uid = sx.unquote(sx.one(pad, 'uuid')[1])
+        def find():
+            nav = {}
+            note = fabrication._width_location(t, parts, 200000, nav)
+            self.assertEqual(bool(note), bool(nav))
+            return nav
+        jump = dict(compare_pad=dict(reference='J1',number='1',uuid=uid))
+        self.assertEqual(find(), jump)
+        self.assertIsNone(route.narrow_contact(t, 190000))
+        for field, new in [('layer','"B.Cu"'), ('net','"OTHER"'), ('start','12.000001')]:
+            row = sx.one(track, field)
+            old, row[1] = row[1], new
+            self.assertEqual(find(), {})
+            row[1] = old
+        parts['J1']['pads']['1']['net'] = 'OTHER'
+        self.assertEqual(find(), {})
+        parts['J1']['pads']['1']['net'] = 'ROUTE_A'
+        self.assertEqual(find(), jump)
+        t.append(['uuid', '"'+uid+'"'])
+        self.assertEqual(find(), {})
 
     def test_interpreted_readiness_uses_same_checks_without_preview_authority(self):
         from experiments.native_editor_v1 import fabrication
@@ -3404,6 +3444,12 @@ class ControlledAssistantJob(unittest.TestCase):
                     self.assertIn('Saved sheet · 0 errors',first['summary'])
                     self.assertTrue(first['route_options'])
                     self.assertIsNone(first['command'])
+                measured = ask('Is my PCB ready to order with a minimum track width of 0.35 mm?')['board_step']
+                self.assertIn('Width target missed', measured['summary'])
+                self.assertIn('1 open after refill', measured['summary'])
+                self.assertIn('Which pads are open?', measured['summary'])
+                self.assertNotIn('Finish the gaps', measured['summary'])
+                self.assertEqual(measured, dict(status='answered',summary=measured['summary'],command=None,parameters={}))
                 erc['sheets'][0]['violations'].append(dict(type='pin_to_pin', severity='error', items=[],
                                                            description='controlled error'))
                 erc['source'] = self.document.with_suffix('.kicad_sch').name

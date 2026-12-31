@@ -1261,23 +1261,23 @@ def _run(job, config, document, lane, worker_python, *, stock_cli):
                 return publish(dict(result, provider='local', board_step=step,
                                     metrics=dict(request_count=0,cost_nano_usd=0,transport='local')))
             width_request = native_intent.board_width_request(message)
-            width_note = None
+            widths = None
             if width_request:
                 if phase != 'prepare' or request['previous'] is not None or net_reader:
                     raise native_action.SelectionRefusal('Start a new local check on the open PCB to measure all tracks.')
                 from .pcb_route_worker import board_widths
                 floor, with_review = width_request
-                width_note = board_widths(tree, floor, cancel.is_set)
+                widths = board_widths(tree, floor, cancel.is_set)
                 if not with_review:
-                    step = dict(status='answered', summary=width_note, parameters={}, command=None)
+                    step = dict(status='answered', summary=widths.summary, parameters={}, command=None)
                     return publish(dict(result, provider='local', board_step=step,
                                         metrics=dict(request_count=0,cost_nano_usd=0,transport='local')))
                 if (project_outputs or not context['object_counts']['footprints']
                         or context['board_work']['footprint_mode'] not in ('available', 'unavailable')):
                     raise native_action.SelectionRefusal('Check footprint links first, or ask about track widths on this board separately.')
-            task = {'operation':native_intent.BOARD_WORK} if width_note else native_action.board_task(message)
+            task = {'operation':native_intent.BOARD_WORK} if widths else native_action.board_task(message)
             readiness = task == {'operation':native_intent.BOARD_WORK}
-            handoff = readiness and (width_note is not None or native_action.fabrication_readiness_question(message))
+            handoff = readiness and (widths is not None or native_action.fabrication_readiness_question(message))
             if task is None and not request['allow_interpretation']:
                 goal = native_intent.next_board_task(message, context)
                 if goal and goal['operation'] == native_intent.FABRICATION_REVIEW:
@@ -1389,26 +1389,37 @@ def _run(job, config, document, lane, worker_python, *, stock_cli):
                     with resources.review_lane(admission, lane, lambda: resources.measure(job)):
                         inputs, warning = project_advice()
                         comparison = {}
+                        # A one-off floor and any unverified conditions in an
+                        # interpreted request cannot carry over into a command.
+                        findings_only = widths is not None or phase == 'send'
                         note, eligible = fabrication.inspect_connections(
                             job, inputs, document.name, captured, stock_cli, current, evidence_pins, count,
                             output_only=bool(count is None and package and package[0]), handoff=handoff,
-                            navigation=comparison if guide and handoff and link_check else None)
+                            navigation=comparison if guide and handoff and link_check else None,
+                            findings_only=findings_only, widths=None if warning else widths)
                         if comparison:
-                            # An exact pad from both the current DRC and a verified saved-sheet
-                            # comparison supersedes the preliminary link hint. End this turn here.
+                            # Local geometry or parity plus a fresh saved-sheet
+                            # comparison may locate a pad. Never propose an edit here.
                             if eligible or set(comparison) != {'compare_pad'}:
                                 raise native_action.SelectionRefusal('Check the board and schematic again in KiCad.')
-                            if width_note:
-                                return dict(status='answered', summary=width_note + '\n' + note, parameters={}, command=None)
-                            return dict(status='answered', summary=note, parameters=comparison, command=None)
+                            if not findings_only:
+                                return dict(status='answered', summary=note, parameters=comparison, command=None)
+                        # A confirmed parity pin does not resolve independent
+                        # link warnings on a compound inspection.
                         if handoff and (warning or (package and not package[0])):
                             note += '\n' + (warning or package[1])
                             eligible = False
                             warning = ''
-                    if width_note:
-                        # The extra limit belongs to this inspection only. A route or
-                        # delivery shortcut would not retain it as a design rule.
-                        return dict(status='answered', summary=width_note + '\n' + note, parameters={}, command=None)
+                    if findings_only:
+                        if widths:
+                            if widths.below:
+                                lead = 'Width target missed. Review narrow tracks before proceeding.'
+                            elif widths.narrowest_nm is None:
+                                lead = 'Width target unverified. Check again after routing.'
+                            else:
+                                lead = 'Drawn widths meet this request. Project rules are unchanged.'
+                            note = lead + '\n' + widths.summary + '\n' + note
+                        return dict(status='answered', summary=note, parameters=comparison, command=None)
                     # Follow the same local navigation checks as a board status
                     # question, without deriving any command from display text.
                     step = dict(status='answered', summary=note, parameters={}, command=None)
