@@ -1,0 +1,165 @@
+{
+  "actions": "Open, fit view, find pad and check schematic, ask, highlight, compare, revise, highlight. Eight actions through the revised view counting each entry plus Send as one. Six further sends exercised a wrong return, switch, stale revision, reselect, full request and new comparison. No board corrections. UI automation on an owned copy at 1136\u00d7720. Times in seconds include control pauses.",
+  "engineering": "All other currents and source held fixed. Only the measured sections in the estimate are widened. Check branches, pads, adjacent copper, heat and rules separately. A nominally sufficient trial is not an approved edit.",
+  "held_outcome": {
+    "disposition": "Failed current source admission. KiCad 5 .pro and .sch instead of a modern pair. No editor or electrical estimate yet. Return uses two zones and 79 vias, so the straight-track model cannot establish the drop even with import.",
+    "observed": {
+      "back": {
+        "tracks": 0,
+        "vias": 79,
+        "zones": [
+          "B.Cu",
+          "F.Cu"
+        ]
+      },
+      "contacts": {
+        "U4.2": "GNDPWR",
+        "U4.3": "VDD",
+        "U5.2": "GNDPWR",
+        "U5.5": "VDD"
+      },
+      "feed": {
+        "tracks": 22,
+        "vias": 0,
+        "zones": []
+      },
+      "predeclared": "78a106ea20319ce52a36772f1025638a36a4f0c7879c635ee3ac55e5a320f10f",
+      "refusal": "Choose a complete saved project with ordinary design files up to 512 KiB each.",
+      "source": "b7727db22a251a8dbec7dccbce1354f8dc4d915dd40b321797b1ee23ce7f4fca"
+    },
+    "shortlist": [
+      "karimf1/power-panel at 3fc07841db8f54dbd241a682d7c4d3d18acfa2d3 had mechanical drawings but no KiCad design files.",
+      "OUXT-Polaris/plug-in-supply-distributor at 3a4fd41402a434b643d46dbe1242dba7e2918e95, MIT. No prior tracked use found."
+    ],
+    "task": "Review added load from U4.3 to U5.5 and U5.2 to U4.2 at 0.01 A, 0.5 mOhm/sq and 5 mV on the unchanged power distributor. Exercise values only."
+  },
+  "reference": "native-loop-budget-001.json",
+  "safeguards": [
+    "A mismatched return pair gave a specific refusal and cleared old highlights.",
+    "A single value on the wrong pad left the draft intact and started no job. Restored the feed selection and repeated a complete question before revising again.",
+    "Readback first referenced an older evidence directory. Corrected the check and verified the existing receipts without repeating any editor operations."
+  ],
+  "scope": "Local installed PCB editor. Width comparisons are incremental ideal DC estimates. No approval, fit claim, current rating, or board writes. No live AI.",
+  "source": "a120c066b22fad71c110ba88067039bc9ce23900",
+  "verification": "Used the previous 44-digit nodal solution of the exported network. For each alternative independently scaled the two uniform 0.300 mm paths and compared against the installed intervals. Every proposed scalar threshold on this board passes the model and the preceding whole micrometre fails. One further 16 mV limit revision was checked outside the editor only.",
+  "walk": {
+    "artwork": "1c18837728d08a624c5aeb17726fb5037706fb89612323e95462a015747994c0",
+    "board_sha256": "19a3dd8485f56b273d7d44aecb19f7151d5cf23f110f9f8eadfb9232ba157234",
+    "both": "0afef98652b9711d9271dd4b59bb867e96026454018172fedece2ef776792d98",
+    "cases": [
+      {
+        "canonical": "Estimate extra DC drop from L3.2 to J2.1 and back from J2.2 to U7.2 at 0.2 A and 0.5 mOhm/sq, limit 15 mV",
+        "input": "What is the extra DC drop from L3.2 to J2.1, return J2.2 to U7.2 at 0.2 A and 0.5 mOhm/sq, limit 15 mV?",
+        "options": [
+          {
+            "display": "0.344 mm",
+            "option": "Feed only"
+          },
+          {
+            "display": "0.325 mm",
+            "option": "Return only"
+          },
+          {
+            "display": "0.315 mm",
+            "option": "Both"
+          }
+        ],
+        "wait_seconds": 1.549
+      },
+      {
+        "canonical": "Estimate extra DC drop from L3.2 to J2.1 and back from J2.2 to U7.2 at 0.2 A and 0.5 mOhm/sq, limit 15 mV, compare 0.32 mm",
+        "input": "Compare 0.32 mm",
+        "options": [
+          {
+            "display": "\u2248 15.3761 mV \u00b7 Above",
+            "mv": 15.376050008282572,
+            "option": "Feed only"
+          },
+          {
+            "display": "\u2248 15.128 mV \u00b7 Above",
+            "mv": 15.127986335889911,
+            "option": "Return only"
+          },
+          {
+            "display": "\u2248 14.76 mV \u00b7 Within",
+            "mv": 14.76001758588991,
+            "option": "Both"
+          }
+        ],
+        "wait_seconds": 1.526
+      },
+      {
+        "canonical": "Estimate extra DC drop from L3.2 to J2.1 and back from J2.2 to U7.2 at 0.2 A and 0.5 mOhm/sq, limit 15 mV, compare 0.33 mm",
+        "input": "What about 0.33 mm?",
+        "options": [
+          {
+            "display": "\u2248 15.2088 mV \u00b7 Above",
+            "mv": 15.208791485555299,
+            "option": "Feed only"
+          },
+          {
+            "display": "\u2248 14.848 mV \u00b7 Within",
+            "mv": 14.8479715984387,
+            "option": "Return only"
+          },
+          {
+            "display": "\u2248 14.3127 mV \u00b7 Within",
+            "mv": 14.312744325711428,
+            "option": "Both"
+          }
+        ],
+        "wait_seconds": 1.616
+      },
+      {
+        "canonical": "Estimate extra DC drop from L3.2 to J2.1 and back from J2.2 to U7.2 at 0.18 A and 0.5 mOhm/sq, limit 8 mV",
+        "input": "What is the extra DC drop from L3.2 to J2.1, return J2.2 to U7.2 at 0.18 A and 0.5 mOhm/sq, limit 8 mV?",
+        "options": [
+          {
+            "display": "insufficient",
+            "option": "Feed only"
+          },
+          {
+            "display": "0.986 mm",
+            "option": "Return only"
+          },
+          {
+            "display": "0.532 mm",
+            "option": "Both"
+          }
+        ],
+        "wait_seconds": 1.656
+      },
+      {
+        "canonical": "Estimate extra DC drop from L3.2 to J2.1 and back from J2.2 to U7.2 at 0.18 A and 0.5 mOhm/sq, limit 8 mV, compare 0.55 mm",
+        "input": "Try 0.55 mm",
+        "options": [
+          {
+            "display": "\u2248 11.7611 mV \u00b7 Above",
+            "mv": 11.761094155181587,
+            "option": "Feed only"
+          },
+          {
+            "display": "\u2248 10.1374 mV \u00b7 Above",
+            "mv": 10.137404663156898,
+            "option": "Return only"
+          },
+          {
+            "display": "\u2248 7.72888 mV \u00b7 Within",
+            "mv": 7.728881935884171,
+            "option": "Both"
+          }
+        ],
+        "wait_seconds": 1.667
+      }
+    ],
+    "first_pad_wait": 4.249,
+    "including_recovery": 53.033,
+    "installed": "59de2cc466e5b029a1738221b9331ca76f9cecd57510e17f9052bbfbd81c7c18",
+    "recovered": "602cf3176d2b63dba9aa7ca29359ffb34fcbe01d28ead2374ee3df131e1f0843",
+    "requests": 0,
+    "reviewed_snapshot": "f8affebe080dac970abc94677241c3666e33647da0c2eea918f9140ea9634092",
+    "to_first": 13.747,
+    "to_first_comparison": 17.824,
+    "to_revised_overlay": 26.51
+  }
+}

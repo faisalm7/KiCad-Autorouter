@@ -1,5 +1,7 @@
 # Requirements and release gates
 
+**Decide which path to investigate** · [Installed and independently recalculated](evidence/native-loop-options-001.json). The review keeps wider sections, compares feed and return separately and together, identifies direct contact and refuses stale revision context. Engineering fit, branch changes, plane spreading and temperature need separate checks. No model or design approval was used.
+
 **Estimate the change at the load** · [Installed measurement and revisions](evidence/native-loop-budget-001.json) agree with independent feed and return solves on the saved artwork. Scope is an ideal incremental DC model with known sheet resistance and all other currents fixed. Total rail voltage, current capacity, timing and thermal performance remain outside this result.
 
 **Carry changed widths through fabrication** · [Verified on the approved copy](evidence/native-width-output-001.json) with distinct per-segment Gerber apertures, BOM, SMD origins, drill and edge checks. Existing storage proofs remain readable. A new compiler may retire its own scratch only after verified readback within the original cap.

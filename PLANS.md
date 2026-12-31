@@ -1,8 +1,10 @@
 # Current product plan
 
-**Current work** · [Show loss on both paths](evidence/native-loop-budget-001.json) passed installed review. Next, compare alternatives when a change exceeds the budget. Make a refused revision clear the previous highlight and identify the context to restore.
+**Current work** · Help with inherited PCBs. Open an isolated layout from a file without a modern sheet/project pair. Verify local inspection and explain the distribution board’s two paths using its unchanged copper. Keep all write and full-project gates intact.
 
-**Following** · Check the decision on an unfamiliar licensed design. Bound intake to one shortlist, two input sets and one editor task. Retain unsupported topology. Keep the cross-editor design, verification and manufacturing roadmap active.
+**Following** · Let the user explore a limiting path and its surrounding copper. Evaluate only models supported by the actual board and verified inputs. Continue the broader engineering and cross-editor roadmap.
+
+**Installed** · [Compare widening one or both paths](evidence/native-loop-options-001.json). Checked the canvas, two revised widths, refused return, expired context and recovery. The unfamiliar distribution board failed intake and needs plane-aware analysis.
 
 **Installed** · [Width changes carried to fabrication outputs](evidence/native-width-output-001.json). All 59 drawn segments accounted for by net, width and endpoints. Retained the oversized preamble. Future tight builds use the same verification, ownership and space limits with a smaller compressed representation.
 
