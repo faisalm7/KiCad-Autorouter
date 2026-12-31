@@ -1,0 +1,153 @@
+{
+  "edition": "e02ef79a4546226b97b42d24c1a7351990f81130c7b2008d62776fc46afdec49",
+  "effort": "Automated Mac editor controls. One open and zoom, Start PCB, enter request and send, choose rotations, preview, apply, Undo and Redo. No manual field corrections or inference. Wall time includes inspection. The rejected edition is separate.",
+  "operation": "Same original placement request and candidate poses. Actual KiCad 10.0.8 overlay used the donor fields and display-only contours. Printed references in yellow and front fabrication values in blue. Apply, native Undo and Redo observed. Returned the isolated editor to its unchanged blank board and closed both editors. The previous routed copy and manufacturing set were not rewritten.",
+  "original": {
+    "board": "6ffdcab49ed3c3a47baaba1dad6ad4c0ce93424d78a4a1d3436bd6f81793968f",
+    "boxes": {
+      "J2": [
+        20281900,
+        35299600,
+        25813300,
+        36450000
+      ],
+      "J8": "Leave at least 0.1 mm around the new Value on F.Fab. Reposition the field in KiCad and compare again.",
+      "R14": "Leave at least 0.1 mm around the new Value on F.Fab. Reposition the field in KiCad and compare again.",
+      "R28": "Leave at least 0.1 mm around the new Value on F.Fab. Reposition the field in KiCad and compare again.",
+      "R37": "Leave at least 0.1 mm around the new Value on F.Fab. Reposition the field in KiCad and compare again.",
+      "R65": [
+        40809600,
+        31853400,
+        41960000,
+        38146600
+      ]
+    },
+    "plot": "fd4c79703946e503348434a0f90926e0825e7a339358b9dcdeb15f77ad9b8712"
+  },
+  "pcb_module": "98aeb8ab65015c3deaff3262daf3b8145a799f36a2630103992b21f8f934f91f",
+  "positions_nm": {
+    "J2": [
+      "SUPPLY",
+      [
+        23275000,
+        36545000
+      ],
+      0
+    ],
+    "J8": [
+      "OPEN TAPS",
+      [
+        55225000,
+        36545000
+      ],
+      0
+    ],
+    "R14": [
+      "1k 2%",
+      [
+        37000000,
+        27370000
+      ],
+      0
+    ],
+    "R28": [
+      "2k2 5%",
+      [
+        35495000,
+        36955000
+      ],
+      0
+    ],
+    "R37": [
+      "1k 1%",
+      [
+        43630000,
+        29495000
+      ],
+      270
+    ],
+    "R65": [
+      "1k5 10%",
+      [
+        44155000,
+        36505000
+      ],
+      90
+    ]
+  },
+  "proposed": {
+    "board": "2a74c6eca54eb458f2fc09183915dc2c26d5d46a0d7c6e7e7e20dba976e178db",
+    "boxes": {
+      "J2": [
+        20556900,
+        35924600,
+        26088300,
+        37075000
+      ],
+      "J8": [
+        51173600,
+        35924600,
+        59276400,
+        37075000
+      ],
+      "R14": [
+        34805800,
+        26749600,
+        39194200,
+        27900000
+      ],
+      "R28": [
+        32776900,
+        36334600,
+        38165400,
+        37485000
+      ],
+      "R37": [
+        43009600,
+        27300800,
+        44160000,
+        31689200
+      ],
+      "R65": [
+        43534600,
+        33358400,
+        44685000,
+        39651600
+      ]
+    },
+    "plot": "0f549e1447a8045d3a2d82c8d6a6f636a94ea2b55c1c7c98d93c8f41f75f15e9"
+  },
+  "question": "Can a first-board proposal keep its field contents and poses while separating the crowded fields and showing actual lettering before approval?",
+  "reference": "18d25ab094b49a655f2c15a83055f2153b3f9f2b895c69e6ec9cdd491ded1c6d",
+  "rejected": {
+    "capture": "052b80c96270c0ee6b6c049ec49c4b2be62ec4b8a5cfb46e701446265b8c67df",
+    "edition": "df9c6a76d183538d6b64c73e38dfa79ae5179b6017a65ad524adad9f1f9da6a2",
+    "rejected": "934120d92a26b58c2d4a19140f8632df445e854116261909cdf689c7c3549719",
+    "source": "ebdb1f8db7c1536af0dfe00fd6b50ea12f49a333",
+    "summary": "All six value labels cleared the geometry check. The rendered preview filled interiors in digits and letters on both layers. Discard removed the preview without editing the board.",
+    "wait": 0.859
+  },
+  "schematic_reused": true,
+  "scope": "Reuse of the owned TwinTaps development case. Automatic spacing limited to eligible new stock footprints on a newly defined rectangle. The product estimates label boxes and discloses moved and unresolved labels. Independent plot measurement applies to this exercise. It does not certify all graphics.",
+  "screens": {
+    "layout-preview": "fbd00cf6eb7eb4577e462d59bb37a10f14c74fa63ddabc2b334946d9e77d35ae",
+    "placement-apply": "db08e1973088712f97451287a4eb6b31a0b199e659b77138772d67cf1de318c6",
+    "placement-redo": "ee32b67f7710963a8f54b6e8a4cd207c01b71509ba2679e6754ede87fc55c3b3",
+    "placement-undo": "e6ebff41280f2facc2b278aafd81ffeadcb4445a49e700158cbfd13cf06d0b0b"
+  },
+  "seconds": {
+    "apply": 0.189,
+    "open_to_redo_with_inspection": 46.842,
+    "preview": 15.402,
+    "redo": 0.664,
+    "sheet_to_preview": 36.662,
+    "undo": 0.639
+  },
+  "source": "199c0d08f1571428b76f3ee9bc3190736291d729",
+  "storage": {
+    "raw_preamble_bytes": 328962240,
+    "scope": "Two PCB module builds, verified before retiring only their own temporary preambles. Preserved both installed rollback records.",
+    "verified_xz_bytes": 103196868
+  },
+  "validation": "No active layout violations. Eight expected unconnected items. Four ERC and two PCB checks disabled. No new routing or physical validation claim."
+}

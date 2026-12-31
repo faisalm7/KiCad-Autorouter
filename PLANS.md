@@ -1,8 +1,10 @@
 # Current product plan
 
-**Current work** · Separate crowded value labels on new layouts. Measure the actual front fabrication drawing, keep every inherited field, and check the visible result through approval and history.
+**Current work** · Check the marked per-resistor power requirement against actual routed copper. Require a user-supplied sheet resistance, fresh saved-board verification, shared-path checks and independent electrical results.
 
-**Following** · Carry a reviewed electrical requirement into PCB inspection. Identify the revision and limits of the calculation before suggesting a physical change.
+**Following** · Carry revisions through the native editors without losing their engineering assumptions. Expand beyond one exercise where a second circuit demonstrates real value.
+
+**Installed** · [First-board values](evidence/native-field-preview-001.json) · The PCB editor now previews front values and printed references together before approval. Six new labels fit in the reviewed layout. The original routed output is preserved.
 
 **Installed** · [TwinTaps delivery](evidence/native-twin-layout-001.json) · Four coupled movers fit the original search budget. Accepted first layout and first route, saved the checked project and verified 18 output files.
 

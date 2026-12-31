@@ -1,5 +1,7 @@
 # Copperpath from design brief to delivery
 
+[Canvas preview before placement](evidence/native-field-preview-001.json) · Yellow identifiers and blue fabrication values use the proposed footprint coordinates. Discard, Apply and native history exercised on the owned board. Crowded or unhandled markings still need inspection.
+
 [First layout to manufacturing files](evidence/native-twin-layout-001.json) · On the two-divider exercise, four movable parts with three-terminal nets now fit beside fixed headers. The two approvals led to 24 routed segments and an independently read parts list, placements, Gerbers and drill file set. Review value label spacing, rotation and sourcing before use.
 
 **Ask for a power limit** · Try “Estimate DC power between J2.1 and J2.2 at 6.3 V” with your own terminals and supply. Follow with “Keep each resistor below 10.17 mW.” Inspect the widest passing one-part change in the tested set. Select the resistor and choose **Check selected part**, then **Preview value**. [Observed interaction](../evidence/native-power-planner-001.json). Confirm loads, ratings and part availability separately.
