@@ -1,0 +1,83 @@
+{
+  "bmi330": {
+    "actions": "Choose design, select file and inspect snapshot. Eight local sends, five pad selections, one findings expansion, fit board and resize checks.",
+    "editor_pixels": [
+      [
+        1160,
+        720
+      ],
+      [
+        1024,
+        680
+      ]
+    ],
+    "human_repair": null,
+    "missing_manufacturer_and_part_number": 28,
+    "mode": "read-only saved snapshot with opening netlist",
+    "nets": 22,
+    "observed": "Followed both inputs, C3.1 and both J1 pads. Correct and reversed requirements distinguished. Verified supply segments across two widths totaling 3.436 mm with two via transitions. No vertical travel, power integrity or actual power source inferred.",
+    "order_review_entries": 28,
+    "pad_labels_matched": 60,
+    "source_record": "native-track-limits-001.json",
+    "source_unchanged": true,
+    "timings_s": {
+      "pad_wait": 2.357,
+      "snapshot": 5.499,
+      "total": 81.384,
+      "worker_wait": 9.038
+    }
+  },
+  "cost_usd": 0,
+  "edition": "a54d5bc8ccce49caf1ccc0132da885267f3379cb7ecc178e3d4782c5c7d473a1",
+  "installation": {
+    "overhead": "Free space includes simultaneous OS activity. Logical clone bytes are not recovered physical space.",
+    "peak_parent_rss_bytes": 86867968,
+    "preflight": "First stopped at a changed device number after reboot. Rechecked the internal volume, canonical paths, inodes, old session, 16 file digests, preserved copies and saved draft. All source pins and prior receipts verified.",
+    "time_s": 71.19,
+    "volume_free_bytes_after": 9023868928,
+    "volume_free_bytes_before": 9024774144,
+    "workers": {
+      "cloned_files": 50,
+      "cloned_logical_bytes": 2823544,
+      "written_bytes": 679498,
+      "written_files": 6
+    }
+  },
+  "instrumentation": "Matched the exact read-only title and space-flattened Accessibility labels after the initial helper assumptions failed. No second request or change of DRC criteria.",
+  "model_calls": 0,
+  "modules_unchanged": true,
+  "original_edition": "1aa6eda50a94de362804ec566af0a8043ff39b0cc2f9dd42d5ac6f19625c1e9d",
+  "scope": "arm64 macOS, installed Copperpath PCB Editor 10.0.8. Two automated native walkthroughs, no human evaluation or design writes.",
+  "source": "1a6e11b8b5566319714e7e95e4423ac1e064719e",
+  "source_controls": {
+    "installed_replay": "The recorded resource refusal returned temporary status 75 with no published result. Controlled input, not a new timeout.",
+    "paused": 5,
+    "regressions": 427
+  },
+  "storage": {
+    "files": 329,
+    "scope": "Local selected evidence 597\u2013601. Payload verified. Does not include these walkthroughs or establish full recovery.",
+    "selected_archive_bytes": 319954
+  },
+  "unfinished": {
+    "disabled_checks": [
+      "track_not_centered_on_via",
+      "tuning_profile_track_geometries"
+    ],
+    "elapsed": {
+      "from_launch_s": 24.766179084777832,
+      "reply": 1798743553.6349251,
+      "sent": 1798743550.227635,
+      "with_input_s": 3.948554039001465,
+      "worker_and_ui_s": 3.40729022026062
+    },
+    "missing": 1,
+    "observation": "Opening the earlier proposed copper on a detached board produced a pad and track witness for /OUTPUT. The visible answer correctly named J2.1 and the front track but omitted the nearby pad and crossing. The earlier preview named a pad pair. No application or approval.",
+    "other_violations": 0,
+    "outcome": "Incomplete guidance",
+    "pcb_sha256": "e2af02d2394aa4d407cb7c2019c48d168e55860dbd2dc8c091c3e3dbdda9e989",
+    "report_sha256": "d374369c718cb34b96a05f50edb69a8d163fa68f151fad3dafb194c58c879061",
+    "segments": 37,
+    "source_unchanged": true
+  }
+}

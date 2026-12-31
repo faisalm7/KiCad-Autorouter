@@ -1,5 +1,7 @@
 # Copperpath from design brief to delivery
 
+[Follow a saved supply](../evidence/native-installed-board-review-001.json) · In the installed PCB Editor, select an input, follow the measured path to a capacitor, compare connector contacts to explicit labels and review missing ordering information. The saved netlist is a snapshot. Neither the path length nor the pin labels establish electrical adequacy.
+
 [Waiting for the PCB check](../evidence/native-delayed-placement-001.json) · The estimate can be computed while the layout is still provisional. A verified preview is required before it can appear. No tracks are added by this estimate. Tested in source with the stock validator.
 
 **Review an unfinished route** · [Front-layer previews](../evidence/native-gap-review-001.json) can name an open pad pair and show where its straight line crosses existing or proposed copper. Only a fully traced new path can appear in violet. A crossing alone says nothing about whether another path fits. The installed worker passed. Canvas confirmation is pending.

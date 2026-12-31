@@ -1,10 +1,8 @@
 # Current product plan
 
-**Current work** · Check that a stopped PCB inspection, supply comparison or output review pauses without publishing findings or advising rule changes. Confirm that cancellation and a changed board still invalidate the request. Qualify the six changed workers in one update on the existing installation.
+**Current work** · [The two installed walkthroughs](evidence/native-installed-board-review-001.json) found a track instead of a pad in one fresh KiCad report. Preserve the exact finding and explain the location only where a track endpoint coincides with a uniquely verified pad centre on the captured board. Confirm in the installed pane. Finish the visual placement estimate and partial-route distinction.
 
-**Installed check** · Inspect the saved sensor board, follow its supply and return paths, and check the connector labels and parts list at laptop size. Open a working copy of the partial route and ask which pads still need routing. Require the current pad pair, an accurate distinction between proposed and existing copper and the original findings. No inference or design changes.
-
-**Next physical task** · Check one explicit through-via option from a retained two-pad front trace to an isolated plated terminal. Preserve all earlier copper and refuse any change of scope. A viable path still needs the source and candidate checks, exact connection proofs, preview, approval, native Undo/Redo and saved readback. Keep the current drill choices unchanged until qualified.
+**Next physical task** · The first off-pad via search could not reach the front terminal. Check one correction using the measured geometry of the retained copper. Keep drilling unavailable on this topology until there is independent proof of both leg contacts, all pad groups and no new unintended contact, followed by native preview, approval, Undo/Redo and saved readback. Preserve the old choices.
 
 **Source checked** · [Delayed preview](evidence/native-delayed-placement-001.json) · The real validator confirmed all eight placements and 16 pad assignments. Earlier failed checks remain recorded.
 

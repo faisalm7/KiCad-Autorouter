@@ -1,5 +1,7 @@
 # Requirements and release gates
 
+[Inspection in the installed PCB editor](evidence/native-installed-board-review-001.json) · Preserve actual report object types across fresh checks. A pad near a reported track cannot replace its UUID, frame or finding. No design verdict or approval on resource interruption. Electrical function and supplier availability need independent evidence.
+
 [Recovery on delayed checks](evidence/native-delayed-placement-001.json) · A failed checker gives no verdict. Require the exact board, rules and final native pad graph before showing any early estimate. Invalid cleanup cannot grant a fallback.
 
 **Partial work** · [Installed recovery](evidence/native-gap-review-001.json) verifies both terminal names, crossings and the continuity of the path proposed for emphasis. Rendered confirmation, timely placement guidance and accurate handling of a monitor stop remain open.
