@@ -1,5 +1,7 @@
 # Copperpath from design brief to delivery
 
+[Check the order list](../evidence/native-parts-question-001.json) · In PCB Editor ask “Which BOM parts still need sourcing details?” For an individual part, select a pad and ask “Check sourcing for this part” or name a reference. Read the source of each declared field. Supplier availability, correctness and substitutions need separate review.
+
 [Inspect a narrow track](../evidence/native-width-contact-001.json) · Ask about assembly readiness with a track minimum. If Compare is offered, it opens a verified pad on the canvas. A follow-up such as “Flag any neck-downs under 0.35 mm on this net” measures that selection. The project rules stay unchanged.
 
 [Whole-board width with readiness](../evidence/native-width-and-readiness-001.json) · Ask “Which nets across this PCB have tracks under 0.35 mm? Is it ready for assembly?” The local check measures drawn tracks and arcs and shows affected nets alongside saved sheet and live PCB findings.

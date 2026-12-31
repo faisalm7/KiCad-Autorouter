@@ -1,8 +1,10 @@
 # Current product plan
 
-**Current work** · Make the width result and next action visible together at laptop size without hiding sourcing, safety or disabled checks. Reduce throwaway storage in verified development runs.
+**Current work** · Check ordering fields on one licensed existing design, the previously studied BMI330. Keep vendor codes separate from actual manufacturer part numbers and identify any unsupported document boundary.
 
-**Following** · Connect the inspection to the next practical engineering decision without transferring approval or treating an inspection limit as a persistent rule. Keep the native interaction and complete design goal active.
+**Following** · Extend the shared read-only tools where a concrete limit blocks engineering value. Keep existing schematic, PCB and output protections, native editor work and the wider product objective active.
+
+**Installed** · [Ask about one part or the BOM](evidence/native-parts-question-001.json) · Local follow-ups use the active selection or reference and the same ordering policy as handoff. The width decision and Compare action now fit together at laptop size.
 
 **Installed** · [Width finding to pad](evidence/native-width-contact-001.json) · On a verified endpoint, Compare selects the physical contact. A separate net question reads that selection.
 

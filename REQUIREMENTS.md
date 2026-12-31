@@ -1,5 +1,7 @@
 # Requirements and release gates
 
+[Ordering field check](evidence/native-parts-question-001.json) · The installed pane identified absent fields against the captured board and saved sheet. Tests held stale context and separated split records. Verification covers declarations only. No supplier or purchasing action.
+
 [Width review navigation](evidence/native-width-contact-001.json) · The live capture, named surface pad, symbol path and terminal had to agree. No edits or output actions came from the inspection. A wrong net, different layer or nearby endpoint could not qualify the shortcut.
 
 [Compound readback](evidence/native-width-and-readiness-001.json) · Independent per-net counts matched the installed PCB response for two thresholds. No changes to rules, copper or prior controlled evidence. Pours, necks and current ratings are outside this check.

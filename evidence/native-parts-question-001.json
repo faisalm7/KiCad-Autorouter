@@ -1,0 +1,164 @@
+{
+  "bounds": "Flat supported projects. Only recognised ordering fields. Other supplier codes can exist. No supplier validation, ordering, editing, exports, automatic inference or physical claims. Reuses a previously studied layout.",
+  "changes": [
+    "autorouter/native_action.py",
+    "experiments/native_editor_v1/assistant_job.py",
+    "experiments/native_editor_v1/fabrication.py",
+    "experiments/native_editor_v1/fabrication_readback.py",
+    "experiments/native_editor_v1/footprint_transfer.py",
+    "experiments/native_editor_v1/pcb_route_worker.py"
+  ],
+  "checks": "Fresh refill and DRC, netlist and ERC. Independent comparison from the captured PCB and saved sheet found the same four references, links, values and packages with no manufacturer or MPN declarations. R9.2 selected from the width result on the unchanged board. Three typed questions and one button. Exact identity and zero use of inference checked at each step.",
+  "edition": "21c19999ba28b4c6e67c57374918212b65284b8a9e101e308a5b69bcf36be6bc",
+  "final_count_check_sha256": "ec300b6ed4c6a6f023d8e6fc572689364f88fc4582ffce1e87d2f6b3f5e16acc",
+  "install_run": {
+    "reported_max_rss_bytes": 85983232,
+    "system_seconds": 72.14,
+    "user_seconds": 53.62,
+    "verification": "Aggregate installation and integrity checks. Includes signature verification.",
+    "wall_seconds": 84.49
+  },
+  "minimum_available_memory_bytes": 3613966336,
+  "minimum_free_bytes": 4411146240,
+  "observed": {
+    "actions": 7,
+    "answers": {
+      "all": {
+        "metrics": {
+          "cost_nano_usd": 0,
+          "request_count": 0,
+          "transport": "local"
+        },
+        "note": "Ordering details to review \u00b7 4 of 4 BOM entries\nWithout a manufacturer part number \u00b7 4\nMissing manufacturer and part number \u00b7 4 (J5, R11, R6, R9)\nAsk \u201cCheck sourcing for J5\u201d to see the sources.\nOpen PCB and saved sheet \u00b7 declared fields only. Check the approved parts list before ordering.",
+        "proof": {
+          "checked-result.json": "e811b824dc0d7182d438d54ab99d85ae81b6f4474ce1a80aa71e212b1ac4e605",
+          "request.json": "eb503ce332dd3a742b6772b39eca86f4ebe1865e6bc6685436d164823db178be",
+          "snapshot.kicad_pcb": "4a84dece4fbe70170063a36aff402bfb7a91a7869d32d39113fe044e4cdda658"
+        },
+        "references": [
+          "J5",
+          "R11",
+          "R6",
+          "R9"
+        ],
+        "screen_sha256": "4616ac11af171eb9e47891ae7c99c6c96a425527d8106e67f34c9d27df86a603",
+        "stop_observed": true,
+        "text": "Which BOM parts still need sourcing details?",
+        "timing": {
+          "elapsed": 34.458,
+          "total": 2.197,
+          "wait": 1.097
+        }
+      },
+      "floor": {
+        "metrics": {
+          "cost_nano_usd": 0,
+          "request_count": 0,
+          "transport": "local"
+        },
+        "nets": {
+          "/MID": 1,
+          "/RETURN": 7,
+          "/SOURCE": 6
+        },
+        "note": "PCB \u00b7 0 opens after refill \u00b7 0 warnings \u00b7 2 disabled checks\nSaved sheet \u00b7 no ERC findings \u00b7 4 disabled checks\nCompare R9.2 \u00b7 0.3 mm endpoint on F.Cu\nCheck sourcing for 4 BOM parts. Incomplete ordering fields (J5, R11, R6, R9).\nSMD positions \u00b7 3 eligible \u00b7 1 omitted (J5)\nCheck ratings and shop limits. No outputs generated.\n\nWidth target missed\n14 of 14 PCB track sections below 0.35 mm.\n\u201c/RETURN\u201d \u00d7 7, \u201c/SOURCE\u201d \u00d7 6, \u201c/MID\u201d \u00d7 1\nMin \u00b7 0.3 mm on F.Cu \u00b7 X 27.755, Y 29.3 mm\nSegments and arcs only. Pours, pad necks and current capacity unchecked.",
+        "proof": {
+          "checked-result.json": "9acc788f2cac3ee5781621dec17342d9916ece299ff0d516dccf181bb6005be3",
+          "native/source/drc.json": "7e732a45d71f804616a782d342a7d6121eb30976549c2718134bf4f11d7bcbc7",
+          "request.json": "66b780d5cb2014c90d75b76667237846c3cabc7186102d7bc959275f5ffc6b30",
+          "schematic/source-erc.json": "db81d7a3e2273a6c65539ea641cf3ac8bd19703ed5856dd6d35be7db2b65a688",
+          "schematic/source-netlist.net": "eac3361dedd84cd07c153df7f1079ecb8c5b8464524cabee36bd85047a84789b",
+          "snapshot.kicad_pcb": "4a84dece4fbe70170063a36aff402bfb7a91a7869d32d39113fe044e4cdda658"
+        },
+        "screen_sha256": "3a57d0dfe6676a989ca33599c1684247fbfa2c98724f6ef9b8b768e33a3d3e47",
+        "stop_observed": true,
+        "target": {
+          "number": "2",
+          "reference": "R9",
+          "uuid": "b9132c45-bdf8-438c-9308-1d935edf161c"
+        },
+        "text": "Is this PCB ready for assembly with a minimum track width of 350 um?",
+        "timing": {
+          "elapsed": 21.713,
+          "total": 12.439,
+          "wait": 10.979
+        }
+      },
+      "pad": {
+        "metrics": {
+          "cost_nano_usd": 0,
+          "request_count": 0,
+          "transport": "local"
+        },
+        "net": "/MID",
+        "pad": "R9.2",
+        "proof": {
+          "checked-result.json": "0ee8ca35a96672c29ebd2e4309f29509146bbd28d043dbbcca38520a5737d1a1",
+          "native/source-erc.json": "5e783b5429921acbca2586b6701ad595230ac4f6e3eb5f3c3718150848429d17",
+          "native/source-netlist.net": "6b3def77e87a31df87662f68182300fbf966894a4daf899b725861dc14bf6ea5",
+          "request.json": "490fd3482ca8d75afabf504e27f75d0cd0ee6cd42646ba019ac98ad47246dc3c",
+          "snapshot.kicad_pcb": "4a84dece4fbe70170063a36aff402bfb7a91a7869d32d39113fe044e4cdda658"
+        },
+        "screen_sha256": "1a74218a67b2563d4ca4f7ce1e0701da4425449077c5a7d3fd7ceb770b041bb3",
+        "stop_observed": true,
+        "text": "Compare the selected pad with the saved schematic",
+        "timing": {
+          "elapsed": 28.203,
+          "total": 5.667,
+          "wait": 5.217
+        }
+      },
+      "part": {
+        "metrics": {
+          "cost_nano_usd": 0,
+          "request_count": 0,
+          "transport": "local"
+        },
+        "note": "R9 \u00b7 Missing manufacturer and part number\nOpen PCB and saved sheet \u00b7 declared fields only. Check the approved parts list before ordering.",
+        "proof": {
+          "checked-result.json": "844d50962a25ade6dc15ba2958016413425219b6a9fa3bcb9625abb7548c2621",
+          "request.json": "aea3b6f5814ad4ddd6fba0d861d8a9ba8453046e2e1e614f3e3fcbb485dfe4e4",
+          "snapshot.kicad_pcb": "4a84dece4fbe70170063a36aff402bfb7a91a7869d32d39113fe044e4cdda658"
+        },
+        "references": [
+          "J5",
+          "R11",
+          "R6",
+          "R9"
+        ],
+        "screen_sha256": "588e5a018a8f65328178f30e4bb7ab16946c2861f6f44e6ea7c9adf368d42540",
+        "stop_observed": true,
+        "text": "What ordering fields are missing for this part?",
+        "timing": {
+          "elapsed": 31.351,
+          "total": 2.285,
+          "wait": 1.079
+        }
+      }
+    },
+    "elapsed_s": 34.458,
+    "pins": {
+      "SplitLoad.kicad_pcb": "903e59d7bd440cc22b38088f870d04d103547f61aca4408a0d7d9c2552cee2d7",
+      "SplitLoad.kicad_pro": "d8db301c23ba3f9c973545e5a0966f21afdc3692ff489dcf592448184bd3132c",
+      "SplitLoad.kicad_sch": "ac6c77e108fe91e15afd15c22f90bbda527a63666a89f56499fd94509dd9fad9"
+    },
+    "ready_s": 8.512,
+    "timing_method": "Wall from app launch to final visible answer includes zoom, screen capture, scripted entry and evidence checks. Wait is Send or Compare until Stop is inactive. Seven actions after setup count three entries, three Send clicks and one Compare. No PCB correction or change to project files.",
+    "wait_s": 18.372
+  },
+  "original_sources_intact": true,
+  "peak_dispatch_load": 7.7451171875,
+  "plan_sha256": "7e0cdadcd2f127962db9cdfea59476caf383362f0ad44552f1390b7ca4150d60",
+  "regression_log_sha256": "0c058b1d605b69bae8f4d836d6018be66b14e433c8814f95c3c3c1ec21857e3e",
+  "regressions": 340,
+  "resource_samples": 5,
+  "scope": "Ordinary installed PCB Editor on macOS arm64. Owned SplitLoad exercise. Local supported questions via supervised UI automation. Existing example, no new board coverage or model evaluation.",
+  "screen": "At 1140 by 720 the measured width outcome, affected nets, all report counts, omitted part and Compare R9.2 fit together. The author label at the top is partly clipped. History scroll is still necessary. No user or observer correction.",
+  "source": "ebcb3f03e01f5c3b69e3e69eb7c48389dd0ace4a",
+  "worker_storage": {
+    "cloned_files": 50,
+    "cloned_logical_bytes": 2547085,
+    "written_bytes": 886470,
+    "written_files": 6
+  }
+}

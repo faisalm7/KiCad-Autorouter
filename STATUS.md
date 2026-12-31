@@ -1,5 +1,7 @@
 # Current state
 
+[From copper to purchasing fields](evidence/native-parts-question-001.json) · Seven ordinary actions after setup, 34.46 s from launch and 18.37 s waiting. R9 and the full four-part BOM matched the design files. No manual correction. The last two field checks took about 1.1 s each.
+
 [From 14 sections to one](evidence/native-width-contact-001.json) · In the installed editor, Compare R9.2 selected the exact /MID endpoint, agreed with the schematic and measured that net separately. Five actions, 18.73 s of waits and 64.48 s elapsed including observer repairs. The opening headline scrolled out of view.
 
 [Combined inspection](evidence/native-width-and-readiness-001.json) · The installed pane answered two complete questions in 32.98 s including launch. At 0.25 mm none fell below the requested width. At 0.35 mm all 14 did, on three nets. Four sourcing gaps remained. Both checks ran locally.
