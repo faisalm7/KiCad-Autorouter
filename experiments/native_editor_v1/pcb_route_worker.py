@@ -5261,6 +5261,28 @@ def _resistor_branches(pads, codes, net):
     return branches
 
 
+def _common_resistors(branches, net):
+    """Describe drawn endpoints only. Do not decide which node is a rail."""
+    from .component_review import _ohms
+    if not 1 <= len(branches) <= 8 or not net or len(net) > 64 or not net.isprintable():
+        return None
+    endpoints = set()
+    names = []
+    for ref, value, left, right, _ in sorted(branches, key=lambda branch: branch[0]):
+        if (not value or not value.isprintable() or len(value) > 16 or not _ohms(value)
+                or left == right or net not in (left, right)
+                or not re.fullmatch(r'R[0-9]{1,8}', ref)):
+            return None
+        other = left if right == net else right
+        if not other or len(other) > 64 or not other.isprintable():
+            return None
+        endpoints.add(other)
+        names.append(f'{ref} ({value})')
+    if len(endpoints) != 1:
+        return None
+    return f'{", ".join(names)} between {net} and {endpoints.pop()}.'
+
+
 def _net_sheet_links(tree, net):
     """Identify only the assignments on this net. Track edits do not change a symbol link."""
     codes = _net_codes(tree)
@@ -6388,7 +6410,8 @@ def _tie_bridges(tree, fp, selected, codes, highlights=None):
 
 
 def local_net_pad_findings(tree, reading, *, selected_id=None, sheet_context=None, highlights=None, compare_snapshot=None,
-                           pullups=None, supply_reply=None, project_fill=False, fill_reply=None, net_path=None):
+                           pullups=None, supply_reply=None, project_fill=False, fill_reply=None, net_path=None,
+                           resistor_group=None):
     """Display the captured pad labels locally, without adding fields to the shared geometry result."""
     codes,pads,labels,count,unnamed = _reading_pads(tree,reading)
     findings = []
@@ -6441,6 +6464,15 @@ def local_net_pad_findings(tree, reading, *, selected_id=None, sheet_context=Non
                 findings.append(hold)
             if not hold:
                 branches = _resistor_branches(pads, codes, reading['net'])
+            if branches:
+                # Every proposed reference must be unique across the board,
+                # including components not connected to this signal.
+                refs = Counter(sexpr.unquote(prop[2]).upper() for fp in sexpr.children(tree, 'footprint')
+                               for prop in sexpr.children(fp, 'property') if len(prop) >= 3
+                               and sexpr.unquote(prop[1]).casefold() == 'reference' and isinstance(prop[2], str))
+                if any(refs[r] != 1 for r, *_ in branches):
+                    branches = []
+                    hold = 'A resistor reference occurs more than once. Check the board annotations.'
             notes = parallel_notes(branches, pcb=True)
             if notes and not pullups:
                 notes.append('To test a load and driver budget locally, ask “Check pull-ups”.')
@@ -6449,12 +6481,6 @@ def local_net_pad_findings(tree, reading, *, selected_id=None, sheet_context=Non
             branches = []  # Do not displace the assigned terminals.
     if pullups:
         from .component_review import pullup_estimate
-        # References must identify unique components across the board, not just the selected net.
-        refs = [sexpr.unquote(prop[2]).upper() for fp in sexpr.children(tree, 'footprint')
-                for prop in sexpr.children(fp, 'property') if len(prop) >= 3 and prop[1] == '"Reference"'
-                and isinstance(prop[2], str)]
-        if any(refs.count(r) != 1 for r in pullups.refs):
-            branches = []
         if variant_bank:
             message = ('A resistor on this signal has assembly variants. Check which values are fitted '
                        'in the intended build before estimating pull-ups.')
@@ -6589,7 +6615,17 @@ def local_net_pad_findings(tree, reading, *, selected_id=None, sheet_context=Non
                 if highlights is not None:
                     highlights.insert(0,tie[0])
                 break
+    if resistor_group is not None and not pullups:
+        # Provide only a local draft. The form still requires every
+        # electrical condition, and the next check re-reads the entire bank.
+        summary = _common_resistors(branches, reading['net'])
+        if summary:
+            resistor_group.update(references=' '.join(sorted(r for r, *_ in branches)), connection=summary)
+        elif hold or variant_bank:
+            resistor_group.update(hold=hold or 'Assembly variants can change the fitted resistors. Check the intended variant.')
     if pullups:
+        if resistor_group is not None:
+            resistor_group.update(estimated=bool(details))
         # Keep the actual question first even if a drill, net tie or sheet
         # warning was added later. Preserve every finding and its details.
         if highlights is not None:

@@ -64,12 +64,13 @@ def pinned_bytes(path, limit, expected, pins, refusal):
     return data
 
 
-def _net_evidence(tree, measured, target, saved, document, *, minimum=None, net_path=None):
+def _net_evidence(tree, measured, target, saved, document, *, minimum=None, net_path=None, resistor_group=None):
     """Local-only evidence for a general net question, also replayed on a width follow-up."""
     from .pcb_route_worker import local_net_pad_findings
     summary, widths = native_intent._net_observations(measured, minimum)
     highlights = []
     rows = local_net_pad_findings(tree, measured, selected_id=target, highlights=highlights, project_fill=True, net_path=net_path,
+                                  resistor_group=resistor_group,
                                   sheet_context=lambda: (saved, document.with_suffix('.kicad_sch').name))
     if minimum is None:
         return ' '.join([*highlights, summary]), widths, rows
@@ -1029,10 +1030,13 @@ def _run(job, config, document, lane, worker_python, *, stock_cli):
                 # Add local details after interpretation. Only the width observation
                 # may enter a later consent preview, never these findings or pad labels.
                 net_path = {} if phase == 'inspect' else None
+                bank = {} if phase == 'inspect' else None
                 decision['summary'], _, rows = _net_evidence(
                     tree, decision['parameters'], request['identity']['target'], saved_inputs(), document,
-                    minimum=minimum, net_path=net_path)
+                    minimum=minimum, net_path=net_path, resistor_group=bank)
                 decision['facts'].extend(rows)
+                if bank:
+                    result['resistor_group'] = bank
                 if net_path:
                     result['net_path'] = net_path
                 if trace_objective:
@@ -1690,12 +1694,15 @@ def _run(job, config, document, lane, worker_python, *, stock_cli):
                 fill_reply = [] if fill else None
                 supply_reply = [] if bypass else None
                 pullups = pullup_budget(request['message'])
+                bank = {} if pullups or request['message'] == 'Inspect the selected net' else None
                 rows = local_net_pad_findings(
                     tree, decision['parameters'], selected_id=request['identity']['target'],
                     sheet_context=lambda: (saved_inputs(), document.with_suffix('.kicad_sch').name),
                     highlights=highlights, compare_snapshot=compare_snapshot,
-                    pullups=pullups, supply_reply=supply_reply,
+                    pullups=pullups, supply_reply=supply_reply, resistor_group=bank,
                     fill_reply=fill_reply, project_fill=fill or request['message'] in ('Inspect the selected net', native_intent.NET_LINKS))
+                if bank:
+                    result['resistor_group'] = bank
                 if not pullups:
                     decision['facts'].extend(rows)
                 if pullups:

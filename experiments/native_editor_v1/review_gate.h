@@ -1098,6 +1098,32 @@ inline bool PullupQuestion( const std::string& request )
            || phrase == "check the pull-ups" || phrase == "check the pullups";
 }
 
+// A topology question is a local net read. No chosen part, rail role or
+// electrical limit can be inferred from the wording or the signal name.
+inline bool FindPullupQuestion( const std::string& request )
+{
+    if( request.size() > 128 ) return false;
+    auto phrase = LocalRequestPhrase( request );
+    for( const auto& end : { " on this line", " on this net", " on this signal", " here" } )
+        if( phrase.ends_with( end ) )
+        {
+            phrase.resize( phrase.size() - std::string_view( end ).size() );
+            break;
+        }
+    if( phrase.starts_with( "which " ) && phrase.ends_with( " are" ) )
+        phrase.resize( phrase.size() - 4 );
+    for( std::string_view noun : { "pull-ups", "pullups", "pull ups", "pull-up resistors", "pullup resistors" } )
+        if( phrase.ends_with( noun ) )
+        {
+            phrase.resize( phrase.size() - noun.size() );
+            return phrase == "find " || phrase == "find the " || phrase == "show " || phrase == "show the "
+                   || phrase == "are there " || phrase == "are there any " || phrase == "which "
+                   || phrase == "what are the " || phrase == "does this signal have "
+                   || phrase == "does this line have ";
+        }
+    return false;
+}
+
 inline bool PullupDecimal( std::string_view v, bool percent )
 {
     return !v.empty() && v.size() <= 10 && v.find_first_not_of( "0123456789." ) == v.npos
@@ -1129,11 +1155,11 @@ inline std::string RevisedPullupLoad( const std::string& request )
 }
 
 // No free text goes to the worker. The form describes one hypothetical load on this selection.
-inline std::string PullupRequest( const std::string& references, const std::array<std::string, 6>& fields )
+inline std::string PullupReferences( const std::string& references )
 {
     if( references.empty() || references.size() > 80 ) return {};
     std::set<std::string> seen;
-    std::string result = "Check pull-ups";
+    std::string result;
     for( size_t i = 0; i < references.size(); )
     {
         if( references[i] != 'r' && references[i] != 'R' ) return {};
@@ -1142,13 +1168,22 @@ inline std::string PullupRequest( const std::string& references, const std::arra
         if( i == start || i - start > 8 ) return {};
         const auto ref = "R" + references.substr( start, i - start );
         if( !seen.insert( ref ).second || seen.size() > 8 ) return {};
-        result += " " + ref;
+        if( !result.empty() ) result += " ";
+        result += ref;
         if( i == references.size() ) break;
         if( references[i] == ',' ) ++i;
         else if( references[i] != ' ' ) return {};
         while( i < references.size() && references[i] == ' ' ) ++i;
         if( i == references.size() ) return {};
     }
+    return result;
+}
+
+inline std::string PullupRequest( const std::string& references, const std::array<std::string, 6>& fields )
+{
+    auto group = PullupReferences( references );
+    if( group.empty() ) return {};
+    std::string result = "Check pull-ups " + group;
     constexpr std::array<const char*, 6> units{ " pF", " ns", " V", " V low", " mA", "%" };
     for( size_t i = 0; i < fields.size(); ++i )
     {

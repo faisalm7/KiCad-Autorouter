@@ -140,12 +140,24 @@ static void CheckSelectedRouteText()
     nlohmann::json identity{ { "board_work", { { "footprint_mode", "available" }, { "open_pad_connections", 2 } } } };
     const nlohmann::json signal{ { "operation", "pcb.net.inspect" }, { "target", "first" }, { "revision", "a" } };
     PULLUP_INPUTS load{ 3, signal, "R2 R7", { "100", "300", "3.3", "0.4", "3", "1" } };
+    auto draft = PULLUP_INPUTS::Suggest( 3, signal, "R2 R7" );
+    assert( draft.suggested && !draft.answered && draft.Matches( 3, signal ) && !draft.Matches( 4, signal ) );
+    for( const auto& field : draft.fields ) assert( field.empty() );
+    assert( PullupRequest( draft.references, draft.fields ).empty() );
+    for( const auto* bad : { "", "R2 R2", "R1, R2", "R7: 50 pF", "C1" } )
+    {
+        bool refused = false;
+        try { PULLUP_INPUTS::Suggest( 3, signal, bad ); }
+        catch( const std::runtime_error& ) { refused = true; }
+        assert( refused );
+    }
     assert( load.Matches( 3, signal ) && !load.Matches( 2, signal ) );
     for( const auto* key : { "operation", "target", "revision" } )
     {
         auto changed = signal;
         changed[key] = "other";
         assert( !load.Matches( 3, changed ) );
+        assert( !draft.Matches( 3, changed ) );
     }
     load.fields.front() = "60";
     assert( PullupRequest( load.references, load.fields ) == "Check pull-ups R2 R7: 60 pF, 300 ns, 3.3 V, 0.4 V low, 3 mA, 1%" );

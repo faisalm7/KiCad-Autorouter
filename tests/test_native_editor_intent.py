@@ -4708,7 +4708,17 @@ class ControlledAssistantJob(unittest.TestCase):
                                 ('(property "DNP" "yes")','Check whether R8 is fitted'),
                                 ('(property "Tolerance" "±2%")','R8 is marked ±2%')]:
             snapshot = self.board[:-1] + (resistor(7) + resistor(8, field) + ')').encode()
+            _, reading = self.step('inspect', 'Inspect the selected net', snapshot=snapshot)
+            self.assertEqual(reading['metrics'], dict(request_count=0, cost_nano_usd=0, transport='local'))
+            self.assertIsNone(reading['decision']['command'])
+            self.assertFalse(reading['decision']['requires_editor_approval'])
+            if 'DNP' in field:
+                self.assertIn('Check whether R8 is fitted', reading['resistor_group']['hold'])
+            else:
+                self.assertEqual(reading['resistor_group'],
+                                 dict(references='R7 R8', connection='R7 (10K), R8 (10K) between /signal and supply.'))
             _, result = self.step('inspect', message, snapshot=snapshot)
+            self.assertEqual(result['resistor_group'], dict(estimated=not field))
             self.assertEqual(result['metrics'], dict(request_count=0, cost_nano_usd=0, transport='local'))
             decision = result['decision']
             self.assertIsNone(decision['command'])

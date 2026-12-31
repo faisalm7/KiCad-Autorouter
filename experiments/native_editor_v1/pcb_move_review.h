@@ -229,11 +229,23 @@ struct PULLUP_INPUTS
     std::string references;
     std::array<std::string, 6> fields;
     bool answered = false;
+    bool suggested = false;
 
     bool Matches( CONVERSATION_VIEW::ID id, const nlohmann::json& current ) const
     {
         return id && id == turn && selection.is_object() && current == selection
                && selection.contains( "operation" ) && selection.at( "operation" ) == "pcb.net.inspect";
+    }
+
+    // Only names can come from a board observation. Ratings and conditions
+    // must still be supplied in the ordinary editable form.
+    static PULLUP_INPUTS Suggest( CONVERSATION_VIEW::ID id, const nlohmann::json& current,
+                                  const std::string& refs )
+    {
+        PULLUP_INPUTS draft{ id, current, refs, {}, false, true };
+        if( !draft.Matches( id, current ) || refs.empty() || PullupReferences( refs ) != refs )
+            throw std::runtime_error( "Check the selected resistor assignments again." );
+        return draft;
     }
 };
 
@@ -3170,6 +3182,8 @@ private:
             }
             else if( action == CONVERSATION_VIEW::SELECT_POWER_PAD )
                 ShowSupplyPad( id );
+            else if( action == CONVERSATION_VIEW::REVIEW_PULLUPS && !IsSchematic() && m_thread->IsLatest( id ) )
+                CheckPullups( m_request->GetValue(), false, {}, true );
             else if( action == CONVERSATION_VIEW::ADJUST_PULLUPS && !IsSchematic() && m_thread->IsLatest( id ) )
                 CheckPullups( m_request->GetValue(), true );
             else if( action == CONVERSATION_VIEW::READ_NET && !m_inspectSelection.is_null() )
@@ -4379,7 +4393,8 @@ private:
         Layout();
     }
 
-    void CheckPullups( const wxString& draft, bool adjust = false, const std::string& load = {} )
+    void CheckPullups( const wxString& draft, bool adjust = false, const std::string& load = {},
+                       bool fromGroup = false )
     {
         if( !m_hasRouteSelection || m_planVisible || m_projectFootprints )
         {
@@ -4399,10 +4414,12 @@ private:
             return;
         }
 
-        if( adjust && ( !m_pullups || !m_pullups->answered || !m_thread->IsLatest( m_turn )
-                        || !m_pullups->Matches( m_turn, identity ) ) )
+        const bool suggest = fromGroup || ( !adjust && m_pullups && m_pullups->suggested
+                                             && m_pullups->turn == m_turn );
+        if( ( adjust || suggest ) && ( !m_pullups || !( suggest ? m_pullups->suggested : m_pullups->answered )
+                    || !m_thread->IsLatest( m_turn ) || !m_pullups->Matches( m_turn, identity ) ) )
         {
-            ShowEntryNotice( wxS( "The board or selection changed. Select the signal and ask “Check pull-ups” again." ) );
+            ShowEntryNotice( wxS( "The board or selection changed. Select the signal and choose Net details again." ) );
             return;
         }
         wxDialog dialog( this, wxID_ANY, wxS( "Check pull-ups" ) );
@@ -4414,8 +4431,9 @@ private:
         title->SetMinSize( dialog.FromDIP( wxSize( 360, -1 ) ) );
         title->SetFont( dialog.GetFont().Bold() );
         column->Add( title, 0, wxEXPAND | wxALL, gap );
-        auto* hint = new wxStaticText( &dialog, wxID_ANY,
-                wxS( "Name the fitted resistors to one rail. Use the weakest driver’s guaranteed low level and sink current. This local estimate changes nothing." ) );
+        auto* hint = new wxStaticText( &dialog, wxID_ANY, suggest
+                ? wxS( "The board suggests these parts. Confirm they are fitted to a pull-up rail. Use the weakest driver’s guaranteed limits. This check changes nothing." )
+                : wxS( "Name the fitted resistors to one rail. Use the weakest driver’s guaranteed low level and sink current. This local estimate changes nothing." ) );
         hint->Wrap( dialog.FromDIP( 360 ) );
         column->Add( hint, 0, wxEXPAND | wxLEFT | wxRIGHT, gap );
         auto* grid = new wxFlexGridSizer( 2, gap, gap );
@@ -4433,7 +4451,7 @@ private:
             input( wxS( "Total load (pF)" ) ), input( wxS( "Max rise, 30–70% (ns)" ) ),
             input( wxS( "Pull-up rail (V)" ) ), input( wxS( "Max low level (V)" ) ),
             input( wxS( "Sink capability (mA)" ) ), input( wxS( "Resistance spread (±%)" ) ) };
-        if( adjust )
+        if( adjust || suggest )
         {
             refs->ChangeValue( wxString::FromUTF8( m_pullups->references ) );
             for( size_t i = 0; i < fields.size(); ++i )
@@ -4446,6 +4464,7 @@ private:
         column->Add( grid, 0, wxEXPAND | wxALL, gap );
         auto* notice = new wxStaticText( &dialog, wxID_ANY, load.empty()
                 ? wxS( "Use the same spread for each resistor." )
+                : suggest ? wxS( "Review the load and supply the remaining limits." )
                 : wxS( "New load with the previous limits. Review before checking." ) );
         column->Add( notice, 0, wxLEFT | wxRIGHT, gap );
         column->Add( dialog.CreateButtonSizer( wxOK | wxCANCEL ), 0, wxEXPAND | wxALL, gap );
@@ -4467,7 +4486,7 @@ private:
                 dialog.Fit();
                 continue;
             }
-            const bool button = adjust && load.empty();
+            const bool button = ( fromGroup || adjust ) && load.empty();
             StartAssistant( true, identity, wxString::FromUTF8( request ), false, {}, {}, button );
             if( alive && m_pid && m_turn != initialTurn )
             {
@@ -4676,12 +4695,22 @@ private:
             ShowEntryNotice( wxS( "Choose Inspect copper snapshot in Copperpath to locate this pad, then send the question again." ) );
             return;
         }
+        if( !IsSchematic() && FindPullupQuestion( request ) )
+        {
+            if( m_layoutOnly || m_projectFootprints )
+                ShowEntryNotice( wxS( "Choose a complete project and Inspect copper snapshot to check the component assignments." ) );
+            else if( !m_hasRouteSelection || m_planVisible )
+                ShowEntryNotice( wxS( "Finish the current review and select a pad or straight track on the signal." ) );
+            else
+                StartAssistant( true, nullptr, text );
+            return;
+        }
         if( !IsSchematic() && m_pullups )
         {
             const auto load = RevisedPullupLoad( request );
             if( !load.empty() )
             {
-                CheckPullups( text, true, load );
+                CheckPullups( text, !m_pullups->suggested, load, m_pullups->suggested );
                 return;
             }
         }
@@ -8516,6 +8545,44 @@ private:
                     && decision.at( "parameters" ).at( "widths" ).size() == 1 )
                     m_intentDetails += wxS( "\n\nIf a gap remains, keep this selection and ask "
                                              "“Repair this gap using that width.” Review the preview before applying." );
+                const auto prompt = m_displayRequest.ToStdString( wxConvUTF8 );
+                const bool askedGroup = localRead && !IsSchematic() && FindPullupQuestion( prompt );
+                const bool readGroup = localRead && !IsSchematic() && !m_layoutOnly && !m_projectFootprints
+                        && m_command == PCB_NET_INSPECTION && message == PCB_NET_INSPECTION
+                        && ( askedGroup || prompt == PCB_NET_INSPECTION );
+                bool suggest = false;
+                if( readGroup && value.contains( "resistor_group" ) )
+                {
+                    const auto& group = value.at( "resistor_group" );
+                    const auto local = nlohmann::json{ { "request_count", 0 }, { "cost_nano_usd", 0 }, { "transport", "local" } };
+                    if( !answered || opName != "pcb.net.inspect" || m_turn != m_jobTurn || !m_thread->IsLatest( m_turn )
+                        || dispatched != AssistantRecord( fresh ) || value.at( "metrics" ) != local
+                        || AssistantIdentity( fresh.revision, "pcb.net.inspect", fresh.reference ) != dispatched.at( "identity" ) )
+                        throw std::runtime_error( "Select the signal again and choose Net details." );
+                    const bool hold = group.contains( "hold" );
+                    const auto& info = group.at( hold ? "hold" : "connection" ).get_ref<const std::string&>();
+                    if( group.size() != ( hold ? 1u : 2u ) || info.empty() || info.size() > 1024
+                        || info.find_first_of( "\r\n\t\0", 0, 4 ) != std::string::npos )
+                        throw std::runtime_error( "Check the resistor assignments on this signal." );
+                    if( !hold )
+                    {
+                        const auto& refs = group.at( "references" ).get_ref<const std::string&>();
+                        // A lone resistor can serve many purposes. Offer the
+                        // calculation for it only when the user actually asks.
+                        if( askedGroup || refs.find( ' ' ) != std::string::npos )
+                        {
+                            m_pullups = PULLUP_INPUTS::Suggest( m_turn, dispatched.at( "identity" ), refs );
+                            suggest = true;
+                            m_understood.Prepend( wxString::FromUTF8( info )
+                                    + wxS( "\nConfirm which parts are fitted and whether they pull this signal up.\n" ) );
+                        }
+                    }
+                    else if( askedGroup )
+                        m_understood.Prepend( wxString::FromUTF8( info ) + wxS( "\n" ) );
+                }
+                else if( askedGroup )
+                    m_understood.Prepend( wxS( "I couldn’t verify a single group of resistors to one common endpoint. "
+                                                "Check the connections and fitted parts in the schematic.\n" ) );
                 const bool compare = localRead && !IsSchematic() && !m_netReader && !m_projectFootprints && fresh.selectedPad
                         && m_command == PCB_NET_INSPECTION && dispatched.at( "message" ) == PCB_NET_INSPECTION
                         && AssistantIdentity( fresh.revision, "pcb.net.inspect", fresh.reference ) == dispatched.at( "identity" );
@@ -8526,7 +8593,9 @@ private:
                 if( adjust )
                 {
                     m_pullups->answered = true;
-                    m_understood += wxS( "\nTry another load, e.g. “What about 85 pF?”" );
+                    m_understood += value.contains( "resistor_group" ) && value.at( "resistor_group" ).value( "estimated", false )
+                            ? wxS( "\nTry another load, e.g. “What about 85 pF?”" )
+                            : wxS( "\nReview the inputs before checking again." );
                 }
                 if( compare ) m_padReading = PAD_READING{ m_turn, dispatched.at( "identity" ), {} };
                 const bool navigate = ( snapshotReview || bypassPad ) && localRead && m_findPad && !pads.empty();
@@ -8546,6 +8615,7 @@ private:
                     m_supplyReading = SUPPLY_READING{ m_turn, dispatched.at( "identity" ),
                                 std::filesystem::path( m_job.ToStdString( wxConvUTF8 ) ), hash, pads };
                 m_thread->Reply( m_turn, checkedWidth ? wxS( "Width trial · KiCad check" )
+                                 : askedGroup ? wxS( "Resistors on this signal" )
                                  : ( trace || interpretedTrace ) ? wxS( "Width and drop · ideal DC model" )
                                  : dispatched.at( "message" ).get_ref<const std::string&>().starts_with( "Check pull-ups R" )
                                  ? wxS( "Pull-up estimate" )
@@ -8583,6 +8653,7 @@ private:
                                  : dispatched.at( "message" ) == PCB_PIN_SHEETS ? wxS( "Saved schematic sheets" )
                                  : wxS( "Selected net details" ), m_understood, m_intentDetails,
                                  ( showTrace ? CONVERSATION_VIEW::LOCATE_FINDING : 0 ) |
+                                 ( suggest ? CONVERSATION_VIEW::REVIEW_PULLUPS : 0 ) |
                                  ( checkWidth ? CONVERSATION_VIEW::CHECK_WIDTH_FIT : 0 ) |
                                  ( navigate ? CONVERSATION_VIEW::SELECT_POWER_PAD :
                                    adjust ? CONVERSATION_VIEW::ADJUST_PULLUPS : compare ? CONVERSATION_VIEW::COMPARE_PAD : 0 ) );

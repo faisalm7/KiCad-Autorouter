@@ -1605,10 +1605,10 @@ class NativeRoutePolicy(unittest.TestCase):
                     f'(property "Reference" "R{n}") (property "Value" "{value}")'
                     f'(pad "1" smd rect (net "shared") (uuid "{uid(n)}"))'
                     f'(pad "2" smd rect (net "{other}") (uuid "{uid(100+n)}")))')
-        def inspect(fp, budget=None):
+        def inspect(fp, budget=None, group=None):
             tree = sexpr.parse('(kicad_pcb '+terminal(1,'rail')+fp+')')
             info = route.inspect_net(tree,uid(1),'shared')
-            return '\n'.join(route.local_net_pad_findings(tree,info,selected_id=uid(1),pullups=budget))
+            return '\n'.join(route.local_net_pad_findings(tree,info,selected_id=uid(1),pullups=budget,resistor_group=group))
         from experiments.native_editor_v1.component_review import pullup_budget
         budget = pullup_budget("Check pull-ups R1 R2: 50 pF, 300 ns, 3.3 V, 0.4 V low, 3 mA, 1%")
         self.assertIn("Within both",inspect(terminal(2,"rail"),budget))
@@ -1639,6 +1639,11 @@ class NativeRoutePolicy(unittest.TestCase):
         self.assertIn('Within both',inspect(terminal(2,'rail')+off_signal,budget))
         duplicate = terminal(3,'rail').replace('"R3"','"R2"').replace('"shared"','"unrelated"')
         self.assertNotIn("Within both",inspect(terminal(2,"rail")+duplicate,budget))
+        for uncertain in (terminal(2,'rail')+duplicate, extra, marked(('DNP','yes')),
+                          terminal(2,'rail','TBD'), ''.join(terminal(i,'rail') for i in range(2,10))):
+            group = {}
+            inspect(uncertain,group=group)
+            self.assertNotIn('references',group)
         third = terminal(2,'rail') + terminal(3,'rail','1k','smd exclude_from_pos_files')
         self.assertIn('Other resistor paths',inspect(third,budget))
         self.assertNotIn('Within both',inspect(third,budget))
@@ -1649,6 +1654,9 @@ class NativeRoutePolicy(unittest.TestCase):
                 '(sheetname', variant.replace('dnp yes','dnp no')+' (sheetname')):
             answer = inspect(extra,budget)
             self.assertIn('assembly variants',answer)
+            group = {}
+            inspect(extra,group=group)
+            self.assertEqual(set(group), {'hold'})
             self.assertNotIn('in parallel',answer)
             self.assertNotIn('Worst rise',answer)
         other = terminal(4,'rail').replace('(sheetname', variant+' (sheetname').replace('"shared"', '"another"')

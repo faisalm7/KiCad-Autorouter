@@ -1044,8 +1044,10 @@ def pullup_estimate(budget, branches, net, *, drawing=False):
         return ('Check the selection, references and values. Use one group of two-pad resistors with '
                 'explicit units on the same signal and rail. Exclude parts marked do not fit.', [])
     rail = next(iter(rails))
-    if any({a, b} == {net, rail} and r not in budget.refs for r, _, a, b, _ in branches):
-        return 'Other resistor paths share these endpoints. Check population and values for the full group.', []
+    omitted = sorted(r for r, _, a, b, _ in branches if {a, b} == {net, rail} and r not in budget.refs)
+    if omitted:
+        return (f'Other resistor paths share these endpoints, including {omitted[0]}. '
+                'Check which parts are fitted and include the full group.', [])
     for ref, _, a, b, _ in branches:
         if net in (a, b) and ref not in budget.refs:
             # A second endpoint could be a pulldown, a series link or a

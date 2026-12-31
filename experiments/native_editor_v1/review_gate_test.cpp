@@ -630,6 +630,12 @@ int main()
                                 "Measure spacing to", "How close is this net to A or B?", "Measure spacing to Tx-." } )
         assert( !IsPcbNetInspectionRequest( prompt ) );
     assert( PullupQuestion( "Could you check the pull-ups?" ) );
+    for( const auto* q : { "Are there any pull-ups on this line?", "Which pullups are on this signal?",
+                          "Find the pull-up resistors here", "Does this line have pull ups?" } )
+        assert( FindPullupQuestion( q ) && !PullupQuestion( q ) );
+    for( const auto* q : { "Check pull-ups", "Do not find pull-ups", "Show pull-ups on SDA",
+                          "Find pull-ups and change them", "Find the pull-ups on this line at 3 V" } )
+        assert( !FindPullupQuestion( q ) );
     assert( !PullupQuestion( "Check pull-ups and change R1" ) );
     assert( RevisedPullupLoad( "What if the total load is 83.5 pF?" ) == "83.5" );
     assert( RevisedPullupLoad( "Please change the load to 64pF" ) == "64" );
