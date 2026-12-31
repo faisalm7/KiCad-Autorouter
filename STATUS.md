@@ -1,5 +1,7 @@
 # Current state
 
+[TwinTaps through the installed editors](evidence/native-twin-layout-001.json) · The old grid refused. The new search matched exhaustive ranking on the same task. Moving one new silk reference resolved both warnings. Separate approvals, Undo and Redo, 12 saved pad checks and all eight connections passed. The independent output readback includes R14 at 2%. The front fabrication values look crowded. Four ERC and two PCB checks were disabled. No inference.
+
 [Choose a tolerance from a limit](evidence/native-power-planner-001.json) · The two-turn TwinTaps exercise reached a separate sheet in 112.90 seconds, including an automation delay. Checked Undo and Redo. All twelve terminal assignments matched. KiCad joined two adjacent segments on opening before the first request. The original file retains both.
 
 [Installed divider revision](evidence/native-explicit-erc-001.json) · The earlier refusal is resolved for exact 10.0.8 default ERC. Saved pair in 38.06 seconds. The PCB pin check completed at 59.94 seconds with original settings and all 15 tracks intact.

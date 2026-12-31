@@ -1,8 +1,10 @@
 # Current product plan
 
-**Current work** · Carry the approved two-divider sheet through Continue to PCB. Keep both headers fixed and four coupled resistors free inside one defined region. Check the first layout, all eight connections and the separate output against the same requirements.
+**Current work** · Separate crowded value labels on new layouts. Measure the actual front fabrication drawing, keep every inherited field, and check the visible result through approval and history.
 
-**Following** · Resolve any demonstrated placement or routing obstacle without changing the task. Connect the reviewed requirement to the physical design, including what the electrical model leaves out.
+**Following** · Carry a reviewed electrical requirement into PCB inspection. Identify the revision and limits of the calculation before suggesting a physical change.
+
+**Installed** · [TwinTaps delivery](evidence/native-twin-layout-001.json) · Four coupled movers fit the original search budget. Accepted first layout and first route, saved the checked project and verified 18 output files.
 
 **Installed** · [Power limit to reviewed sheet](evidence/native-power-planner-001.json) · A second question triggered a local search. R14 at 2% lowered the upper bound on R37. The selected-part check, revision, history and saved drawing were verified.
 

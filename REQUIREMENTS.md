@@ -1,5 +1,7 @@
 # Requirements and release gates
 
+[Four interacting placements](evidence/native-twin-layout-001.json) · The first of three placements met the exercise constraints and routed on the front without vias. Verified the saved copy and output files, with no manual copper edits. This is one owned development case. Assembly, thermal suitability, disabled checks and other geometries remain open.
+
 [Let a user give a strict power limit](evidence/native-power-planner-001.json) · Verified in the installed flat-sheet workflow for a supported ideal resistor network. Offer only complete passing tiers, preserve voltage and endpoints, require fresh selection and explicit approval. No inference, sourcing or power-rating claim. Separate project saved and checked against the exact pre-edit snapshot.
 
 [Saved settings and PCB inspection](evidence/native-explicit-erc-001.json) · Accept only verified implicit or explicit defaults for the tolerance copy. Keep nondefault rules intact and refuse early. The pad suggestion requires Send and grants no edit.

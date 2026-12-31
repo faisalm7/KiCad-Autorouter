@@ -1,5 +1,7 @@
 # Copperpath from design brief to delivery
 
+[First layout to manufacturing files](evidence/native-twin-layout-001.json) · On the two-divider exercise, four movable parts with three-terminal nets now fit beside fixed headers. The two approvals led to 24 routed segments and an independently read parts list, placements, Gerbers and drill file set. Review value label spacing, rotation and sourcing before use.
+
 **Ask for a power limit** · Try “Estimate DC power between J2.1 and J2.2 at 6.3 V” with your own terminals and supply. Follow with “Keep each resistor below 10.17 mW.” Inspect the widest passing one-part change in the tested set. Select the resistor and choose **Check selected part**, then **Preview value**. [Observed interaction](../evidence/native-power-planner-001.json). Confirm loads, ratings and part availability separately.
 
 **Inspect the revised pad** · **Continue to PCB** offers the changed part’s first pad as an editable message. Choose **Send** to locate it and compare its net, value and type with the saved sheet. Explicit KiCad 10.0.8 default electrical settings are supported. Keep custom rules in place and make unsupported revisions in KiCad. [Installed readback](../evidence/native-explicit-erc-001.json).

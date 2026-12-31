@@ -1,0 +1,269 @@
+{
+  "actions": [
+    "Open the reviewed sheet",
+    "View \u2192 Zoom to All Objects",
+    "Enter request or refine setting",
+    "Send",
+    "Start PCB",
+    "Enter request or refine setting",
+    "Send",
+    "Any quarter turn",
+    "Preview placement",
+    "Apply footprints",
+    "Edit \u2192 Undo Copperpath checked footprints",
+    "Edit \u2192 Redo Copperpath checked footprints",
+    "Auto-route\u2026",
+    "OK",
+    "Apply copper",
+    "Edit \u2192 Undo Copperpath Auto-route",
+    "Edit \u2192 Redo Copperpath Auto-route",
+    "Save project copy\u2026",
+    "Choose separate destination",
+    "Save",
+    "Done",
+    "Outputs\u2026",
+    "Save reviewed files\u2026",
+    "Open"
+  ],
+  "approvals": {
+    "placement": "548ee5ee9a1dfeef3c3eac547b3c8ec0844118b43d5299fe29cca9548cbd46a0",
+    "route": "9e570f33602d57d40a829087e8854700895e11da45a5d2125e2242aca62420e4"
+  },
+  "approved_sheet": {
+    "TwinTaps.kicad_pro": "b82370d6166590f0635e8058b71b0c593a9c085ca666c25f221223702440a362",
+    "TwinTaps.kicad_sch": "b7f6a45baadf5ec4a3c3ce604b7e033c29aad613f236a31c08379b84428b1743"
+  },
+  "before": {
+    "change": "Only the new R65 reference moved, to 41.955, 35 mm. Stock lettering and component poses retained.",
+    "first_solution": "Proposed layout adds 6 footprints and the board outline. 8 connections to route. 2 warnings to review.",
+    "held": "This placement needs more search than the bounded grid permits. Narrow the movement region, fix another part or choose fewer orientations.",
+    "issues": [
+      "R28 and R65 printed references overlap",
+      "R65 lettering over R28 pad 2"
+    ],
+    "proof": "308440832aa7a2f0691267faad7286af176ca9428607c89fc71549f8eb7cb187"
+  },
+  "case": "TwinTaps, owned two-divider development exercise. The circuit was prepared separately. The requirements, handoff and first layout ran locally in the Copperpath edition of KiCad 10.0.8. No inference or CAD file hand-editing during delivery.",
+  "comparison": {
+    "criterion": "All three ranks, including pose order, matched a direct independent enumeration of the declared domain. Projected rectilinear half perimeter is distinct from trace length. Existing search limit unchanged.",
+    "enumeration": {
+      "examined": 1944810000,
+      "expected": [
+        [
+          77985000,
+          [
+            [
+              37000000,
+              31000000,
+              0
+            ],
+            [
+              37000000,
+              35000000,
+              0
+            ],
+            [
+              40000000,
+              31000000,
+              -90
+            ],
+            [
+              40000000,
+              35000000,
+              90
+            ]
+          ]
+        ],
+        [
+          77985000,
+          [
+            [
+              40000000,
+              31000000,
+              0
+            ],
+            [
+              37000000,
+              31000000,
+              -90
+            ],
+            [
+              40000000,
+              35000000,
+              180
+            ],
+            [
+              37000000,
+              35000000,
+              -90
+            ]
+          ]
+        ],
+        [
+          78480000,
+          [
+            [
+              28505000,
+              31000000,
+              0
+            ],
+            [
+              28505000,
+              35000000,
+              0
+            ],
+            [
+              32000000,
+              31000000,
+              -90
+            ],
+            [
+              32000000,
+              35000000,
+              90
+            ]
+          ]
+        ]
+      ],
+      "grid": "cc81ab6a6bb17624f082a4760cb923f3814da16cd726c0d3b41cc575c3f1fa07",
+      "legal": 1399821312,
+      "program": "b3671977f880d43c8d7d38f600059a8bbe1c56409daac330426906fed8551cbf",
+      "request": "4f15543e8fe72052073686e703d11443d5c556b2e3f16cec77a7000bce985d20"
+    },
+    "oracle_seconds": 3.439745791023597,
+    "search_peak_bytes": 77217792,
+    "search_seconds": 0.378473499964457
+  },
+  "edition": "0bde4a7cec96937f7415de06ece6384fb84f7a923be05c6baf949bfcc968b6ce",
+  "editor_modules": {
+    "eeschema": "7c63026dd7d96befc94e762271a7c068d9b672a415a1e41523f84a088fcd32e1",
+    "pcbnew": "880442fc8bc0d9b300e2ad0da7dd7d002f4eafb743ec1fcd5c8da2fed2d03fcb"
+  },
+  "effort": "Automation of normal editor controls at 1136 \u00d7 720 and 1160 \u00d7 720. 24 logical actions through output delivery including the history checks. No manual board corrections. Three accessibility errors were followed by the expected dialogs without a second launch. Wall time includes dispatch hold and separate inspection and evidence handling pauses. This is not a human timing study.",
+  "front_only": "Auto-place on a 40 x 25 mm board at 20,20 mm; placement clearance 0.5 mm; fix J2.1 at 23,31 mm rotated 0 deg; fix J8.1 at 57,31 mm rotated 0 deg; use movement region 27,23 to 53,42 mm",
+  "inference_calls": 0,
+  "orientation": "Any quarter turn for the four resistors, unrotated headers. Exercise dimensions only.",
+  "outputs": {
+    "confirmation": "Read back BOM, positions, plotted layers and drill data. Compared saved board against the reviewed live snapshot allowing only the six identical KiCad footprint writer headers present in the live serialization. Check sourcing and assembly orientation before ordering.",
+    "members": {
+      "BOM.csv": "7577ea01f01a5490a067f05eca5cd906fe3a256bd60afac234f0955d03d639cf",
+      "DRC.json": "d29967669979e127d7792fb628e73191149990bbde05437ca6a16bb2c6323967",
+      "ERC.json": "cb6a71368f9c3faf887de5a0350d7145dd1e3c5d35ab22a355d443e06a22e0a8",
+      "Review.txt": "a6c0e1ebc2e02102e95bd7078458378645d16e2817bec9073ae5bb005e71c1f6",
+      "SMD-positions.csv": "8d3bcee2783b41dd5de7147306107de98f53b5ab274e8ed3658705b3312b3881",
+      "TwinTaps-B_Cu.gbr": "17492eaf4d56293965fce84587c858c60aac1cc94e120cdc4675783a3771c959",
+      "TwinTaps-B_Mask.gbr": "99103d8d7e11e5a34059c000e434dc5d1586053f51617747027fc2ed9cc11be3",
+      "TwinTaps-B_Paste.gbr": "34e5547b870cf5b8e4041fa7c6a2bbf3dbf979f14fa1db43cf81dc22f2c22e13",
+      "TwinTaps-B_Silkscreen.gbr": "429622554bf05da524a7cbdac181424e9b40e356b87608fae0c828f1ac95b335",
+      "TwinTaps-Edge_Cuts.gbr": "b80ebcade938bbe67d6b147632e46ae2832f9ce6a99282452dd9cde86a2f898d",
+      "TwinTaps-F_Cu.gbr": "6640b43eb77b8b3eafb982568898c7d6ad796ebeb5bc1a8585bd59da3af9a7e2",
+      "TwinTaps-F_Mask.gbr": "f43be0d55f2d6ef5cf884eb2d238214af92759b6cc297887d0cff859de60b7b8",
+      "TwinTaps-F_Paste.gbr": "0ba81f977c46ace4c4e76bbee1121d0442fcc28db884a045b05ccb91562e4484",
+      "TwinTaps-F_Silkscreen.gbr": "81242051bfae2cd3ebc219f880533ef3ea3098943c814880197e449c6eecf3e3",
+      "TwinTaps-NPTH.drl": "d662290e0d8df592e4cdbc3ec41f089702a1efb801d7fb9bb649303bdfb3d700",
+      "TwinTaps-PTH.drl": "e2183819706352af07aeacfbc932b67e403eec542d10adca3229b24c06f58e3f",
+      "TwinTaps-job.gbrjob": "f392a2e6e3d5cf018bce9abe813e2723be34d7edf2aa447799e19a7d1c49c58b",
+      "Verification.json": "6dee11291b6cc873bcad57771cf37b8d6ba9c89aa582057fa16bea7d73b5ff88"
+    },
+    "parts": {
+      "J2": "SUPPLY",
+      "J8": "OPEN TAPS",
+      "R14": "1k 2%",
+      "R28": "2k2 5%",
+      "R37": "1k 1%",
+      "R65": "1k5 10%"
+    },
+    "review": "9 Gerber layers \u00b7 4 drill hits \u00b7 6 BOM parts. 0 PCB findings, 2 PCB checks disabled. Schematic: 0 errors \u00b7 0 warnings \u00b7 0 exclusions \u00b7 4 ERC checks disabled in project.\nSMD positions \u00b7 4 top, 0 bottom. Check rotation before assembly. 2 footprints omitted. See Details.\nCheck sourcing for 6 BOM parts before ordering."
+  },
+  "plan_sha256": "cd57114a0399f37cb0a36204afd2c35e69df506a4b112778b62b073cc88ad48e",
+  "remaining": "F.Fab values visibly crowd the four resistors on the live canvas. Printed silk passed the active KiCad checks. Four ERC and two PCB checks remain disabled. Assembly, physical performance and fabrication readiness have not been qualified.",
+  "reused_modules": true,
+  "saved": {
+    "centres_mm": [],
+    "drc": {
+      "blocking": 0,
+      "exclusions": 0,
+      "font_diagnostics": [],
+      "ignored_checks": [
+        {
+          "description": "Track endpoint not centered on via",
+          "key": "track_not_centered_on_via"
+        },
+        {
+          "description": "Tuning profile track geometries",
+          "key": "tuning_profile_track_geometries"
+        }
+      ],
+      "included_severities": [
+        "error",
+        "exclusion",
+        "warning"
+      ],
+      "opens": 0,
+      "schematic_parity": [],
+      "unconnected_items": [],
+      "violations": [],
+      "warnings": 0
+    },
+    "erc": {
+      "error": 0,
+      "exclusion": 0,
+      "warning": 0
+    },
+    "files": {
+      "TwinTaps.kicad_pcb": "6ffdcab49ed3c3a47baaba1dad6ad4c0ce93424d78a4a1d3436bd6f81793968f",
+      "TwinTaps.kicad_pro": "b82370d6166590f0635e8058b71b0c593a9c085ca666c25f221223702440a362",
+      "TwinTaps.kicad_sch": "b7f6a45baadf5ec4a3c3ce604b7e033c29aad613f236a31c08379b84428b1743"
+    },
+    "hashes": {
+      "native/source/drc.json": "c98a314769b6dcc088a136ad4f6e23fe59696b03a8e11a4e9839d68bd97f08fa",
+      "schematic/source-erc.json": "3f40e61dda60c0a792e1f6ea983c4de7cfe5870ef27b96f82dfc27ca18b6d801",
+      "schematic/source-netlist.net": "a0bc349f894727471f738e92e79903390d32fc68bc1b38ea2e46efead4054099"
+    },
+    "lengths_mm": {
+      "/COMMON": 23.3628174593052,
+      "/LEFT": 20.473528137423852,
+      "/RIGHT": 21.933528137423856,
+      "/VIN": 17.175
+    },
+    "pads": {
+      "J2.1": "/VIN",
+      "J2.2": "/COMMON",
+      "J8.1": "/LEFT",
+      "J8.2": "/RIGHT",
+      "R14.1": "/VIN",
+      "R14.2": "/LEFT",
+      "R28.1": "/VIN",
+      "R28.2": "/RIGHT",
+      "R37.1": "/LEFT",
+      "R37.2": "/COMMON",
+      "R65.1": "/RIGHT",
+      "R65.2": "/COMMON"
+    },
+    "seconds": 10.123446042009164
+  },
+  "seconds": {
+    "first_refused_preview": 10.151,
+    "from_open_through_outputs_including_agent_and_inspection_time": 379.508,
+    "from_open_to_saved_copy_including_pause": 146.959,
+    "load_hold": 53.83,
+    "output_destination": 6.002,
+    "placement_apply": 0.22,
+    "placement_brief": 3.116,
+    "placement_preview": 14.468,
+    "placement_redo": 0.569,
+    "placement_undo": 0.73,
+    "review_outputs": 12.973,
+    "revised_sheet_wait": 6.968,
+    "route_apply": 0.214,
+    "route_preview": 13.112,
+    "route_redo": 0.702,
+    "route_undo": 0.72,
+    "save": 4.661,
+    "saved_native_check": 10.123,
+    "switch": 8.115
+  },
+  "source": "32ba8a71c325eef790bbc5c0350805fd2d9f2d5e",
+  "source_limit": "Unloaded 6.3 V. The existing R14 tolerance revision is still present. The 10.125 mW upper bound describes the ideal model only, with no thermal, wiring, loading or production guarantees.",
+  "verified": "First layout and first copper plan accepted separately. Native Undo and Redo with readback on both. Eight gaps closed on four nets, 24 front segments, 0.30 mm width, no vias and no prior tracks. Source retained. Separate saved PCB checked independently against approval and sheet. Six stock parts and twelve mapped pads."
+}
