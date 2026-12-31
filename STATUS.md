@@ -1,5 +1,7 @@
 # Current state
 
+[Installed constrained cycle](evidence/native-anchored-cycle-001.json) · A shared-net request reached a checked 4.680 mm placement against the 8 mm limit. Both connectors stayed fixed through approval, native Undo/Redo and independent save verification. Eight connections remain. R28 and R65 need fabrication value spacing review.
+
 [Connected pads](evidence/native-connected-pads-001.json) · The installed editor asked for clarification for R14 and R65. It correctly derived J2.1 and R14.1 and filled in the 8 mm limit. The search stopped at its existing ceiling without applying anything. Preserve this failure separately.
 
 [Schematic check through first board](evidence/native-sheet-package-advice-001.json) · A two-pin connector with a three-pad assignment now points to the missing pin. The installed pin picker highlighted J1.2. “What drives it?” followed the selection to /RETURN and left external power unverified. With the matching package, **Start PCB** led to the same eight parts in PCB Editor. Both source drawings stayed intact.

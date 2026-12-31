@@ -1,0 +1,127 @@
+{
+  "actions": [
+    "Open board",
+    "Enter mechanical brief and connected pair",
+    "Send",
+    "Any quarter turn for unassigned parts",
+    "Preview placement",
+    "Show findings",
+    "Hide findings",
+    "Apply footprints",
+    "Undo",
+    "Redo",
+    "Zoom to all objects",
+    "Save project copy",
+    "Enter parent",
+    "Save",
+    "Done",
+    "Enter distance question",
+    "Send"
+  ],
+  "cost_usd": 0,
+  "design": "Two fixed headers and four movable resistors. 0.5 mm placement clearance. First choice, no manual layout corrections. Same size, region, values, rules, poses allowed and netlist as the refused trial. No change to the four-million work budget.",
+  "earlier_refusal": "native-connected-pads-001.json",
+  "edition": "f4742be25758649f2491c337942f2c3ace819824b9b66d921ea4f824b93a487a",
+  "evidence": {
+    "disabled_erc": [
+      "footprint_filter",
+      "four_way_junction",
+      "single_global_label",
+      "simulation_model_issue"
+    ],
+    "erc": {
+      "error": 0,
+      "exclusion": 0,
+      "warning": 0
+    },
+    "ignored_drc": [
+      {
+        "description": "Track endpoint not centered on via",
+        "key": "track_not_centered_on_via"
+      },
+      {
+        "description": "Tuning profile track geometries",
+        "key": "tuning_profile_track_geometries"
+      }
+    ],
+    "live_measurement": "56cb954c098d12f96ab7d9762a1276d61f075bbcb10ef1633b8501a3333ed9fa",
+    "opens": 8,
+    "pads": {
+      "J2.1": "/VIN",
+      "J2.2": "/COMMON",
+      "J8.1": "/LEFT",
+      "J8.2": "/RIGHT",
+      "R14.1": "/VIN",
+      "R14.2": "/LEFT",
+      "R28.1": "/VIN",
+      "R28.2": "/RIGHT",
+      "R37.1": "/LEFT",
+      "R37.2": "/COMMON",
+      "R65.1": "/RIGHT",
+      "R65.2": "/COMMON"
+    },
+    "parity": [],
+    "placement": "8b606feed8474cd4fe71142b85db0bea3d98e637f2dccde2a0d85cb68ac745ed",
+    "saved_reports": {
+      "native/source/drc.json": "9527fa7c144014032713532aa371a17cee98baba15f82ac8dd55934b73e66106",
+      "schematic/source-erc.json": "799b6612715f0ed9996d82dd4d5927bcfe8ba56321a6681ca5961806ab4d4c05",
+      "schematic/source-netlist.net": "edef11337c81a07a7c9af7b5e7ccda411c93dd1c6c4cb6a5c8e6b6ff6c201f06"
+    },
+    "screens": {
+      "details": "a9c4dd4426560bbd542ab703bde9f92acf27776924921b92c8841e90e2efff0c",
+      "form": "e5675ce3c2261061a94bea01e57cd8652557cfd7900695084ddaa47d502a560c",
+      "measure": "b5e1d7d03f7973f14f0f8b34be4e406318b5365cbbd2f7367e3d127808b360e5",
+      "position": "f54fe9af0d0781909d15030740a344928fb76a34de62f40b940a3de68bd8c047",
+      "preview": "7bafe4925a61fa1a54418a9bc18d6f3c04253720aee06ea8bd970df2df29dc5e"
+    },
+    "violations": []
+  },
+  "issue": "The combined layer display is crowded. F.Fab could not place the R28 and R65 values clearly. The pane reported both. Eight connections remain open. The front trial is a routing estimate.",
+  "notes": "Exact-window GUI automation at 1160 \u00d7 720. Includes observation delays and helper fixes for numeric warning counts, wrapped text and local script variable naming. No duplicate engineering operations. Automated approvals on disposable inputs, no human timings. Independent readback used separate validation tools.",
+  "original": {
+    "TwinTaps.kicad_pcb": "7829957e7338e332a94dc7033609c47f00a6f41b9c34c8ad4c085579b7a6338f",
+    "TwinTaps.kicad_pro": "b82370d6166590f0635e8058b71b0c593a9c085ca666c25f221223702440a362",
+    "TwinTaps.kicad_sch": "b7f6a45baadf5ec4a3c3ce604b7e033c29aad613f236a31c08379b84428b1743"
+  },
+  "outcome": "Placement applied and native Undo/Redo verified. All saved board records match the checked proposal. The live reread matched with per-footprint serialization headers accounted for. J2.1 to R14.1 measured 4.680 mm, against 8 mm and 13.175 mm in the earlier unconstrained layout.",
+  "query": "Open PCB \u00b7 same net \u00b7 pad centres\n1 of 1 pad distances within your limits. Within limit \u00b7 J2.1 to R14.1 \u00b7 4.680 mm apart (limit 8 mm) \u00b7 through to F.Cu\nThis checks spacing only. Routing and electrical limits are separate.",
+  "ranking": {
+    "all_three_ranks_agree": true,
+    "criterion": "Projected rectilinear span with pose tiebreaks. No claim about optimal continuous placement, routed length or electrical performance.",
+    "eligible_poses": 17,
+    "enumerator": "39828f7ff4e1b698ae34dbeaf16aea658dd5f4c72458d496fca3482694919076",
+    "full_grid": 1944810000,
+    "grid_sha256": "cc81ab6a6bb17624f082a4760cb923f3814da16cd726c0d3b41cc575c3f1fa07",
+    "legal": 115858752,
+    "original_domain": 210,
+    "question": "Can the exact four-part cycle search still run after filtering against a fixed endpoint?"
+  },
+  "registered_workers": {
+    "cloned_files": 55,
+    "cloned_logical_bytes": 3456481,
+    "written_bytes": 76699,
+    "written_files": 1
+  },
+  "request": "Auto-place on a 40 x 25 mm board at 20,20 mm; placement clearance 0.5 mm; fix J2.1 at 23,31 mm rotated 0 deg; fix J8.1 at 57,31 mm rotated 0 deg; use movement region 27,23 to 53,42 mm; keep the connected pads of J2 and R14 within 8 mm",
+  "saved": {
+    "TwinTaps.kicad_pcb": "6c523a34f609dcefb95fedf763a557949cb097f55f62e84657eaf89329891976",
+    "TwinTaps.kicad_pro": "b82370d6166590f0635e8058b71b0c593a9c085ca666c25f221223702440a362",
+    "TwinTaps.kicad_sch": "b7f6a45baadf5ec4a3c3ce604b7e033c29aad613f236a31c08379b84428b1743"
+  },
+  "scope": "Installed Mac Copperpath, native KiCad 10.0.8. Previously studied TwinTaps, owned exercise. First placement and measured spacing only. Deterministic local requests. No inference, engineer or hardware review.",
+  "seconds": {
+    "apply": 0.137,
+    "form": 3.646,
+    "including_developer_observation": 138.039,
+    "independent": 4.421,
+    "independent_enumeration": 0.376,
+    "measure": 1.25,
+    "open_to_saved": 76.477,
+    "preview": 7.168,
+    "redo": 0.487,
+    "search_only": 0.093,
+    "through_live_measurement": 82.215,
+    "undo": 0.78
+  },
+  "source": "149ce13fc119e2f3f26db2ec6f91ea5ab2591b64"
+}

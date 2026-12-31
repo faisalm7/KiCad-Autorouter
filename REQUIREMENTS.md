@@ -1,5 +1,7 @@
 # Requirements and release gates
 
+[Placement with fixed endpoints](evidence/native-anchored-cycle-001.json) · The cycle solver supports limits that filter individual poses, with hard limits checked before ranking. Three ranks agreed with independent enumeration on the declared grid. Route feasibility, label spacing and electrical performance are separate checks.
+
 [Connected pad spacing](evidence/native-connected-pads-001.json) · Require one same-net pair from the fresh saved sheet. A mechanical brief must survive the translation. Reject ambiguity or changed context. Read spacing from the open PCB independently. A shared assignment does not prove routed continuity or electrical performance.
 
 [Package advice](evidence/native-sheet-package-advice-001.json) · Compare literal symbol and copper numbers against the checked stock package. Keep active findings, exclusions and disabled checks visible. Only offer real schematic pins. A matching number set does not establish the manufacturer pinout, suitability or physical fit.

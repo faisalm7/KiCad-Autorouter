@@ -1,6 +1,6 @@
 # Current product plan
 
-**Now** · Test the fixed-to-moving distance on the unchanged four-resistor loop. Restore the exact cycle search where a constraint filters individual poses. Verify all three ranks independently and the first layout in the installed editor. Then follow the resulting design to its next useful check.
+**Now** · Resolve crowding of new front fabrication values without changing poses, text or inherited fields. Verify the installed placement and first front-only route through approval, history and separate project readback. Preserve any refusal and the earlier saves. Continue into the next general design gap.
 
 **Installed** · [Check sheet through Start PCB](evidence/native-sheet-package-advice-001.json) exposed the mismatched pad, highlighted the actual pin and answered a local follow-up. The separate matching sheet reached the eight-part PCB check.
 

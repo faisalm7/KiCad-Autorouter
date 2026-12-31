@@ -1,5 +1,7 @@
 # Copperpath from design brief to delivery
 
+**Connected parts** · For a first layout ask “Keep the connected pads of J2 and R14 within 8 mm”. Copperpath looks for one pair on the same net in the saved schematic. Check the proposed pad numbers and edit the limit before preview. On a populated PCB ask “Are the connected pads of J2 and R14 within 8 mm?” to measure the open board. The limit applies to centre spacing. [Installed walkthrough](../evidence/native-anchored-cycle-001.json).
+
 **Before starting a board** · Choose **Check sheet** in Schematic Editor. If an assigned footprint has an extra numbered pad, open **Show findings** to see the package. Use **Show a pin…** to locate an actual pin and ask “What drives it?” A deliberate spare pad still needs review. After checking the assignment, **Start PCB** carries the saved schematic into a separate working project. [Installed example](../evidence/native-sheet-package-advice-001.json).
 
 **Before placing parts** · In an empty PCB ask “Is the saved schematic ready for placement?” Copperpath checks the saved pins against the stock pads. Review electrical findings and disabled checks. Choose **Auto-place** from the reply to enter dimensions and fixed positions. If a package differs, check the part and its pinout in Schematic Editor first. [Installed walkthrough](../evidence/native-first-layout-advice-001.json) includes a two-pin connector with a three-pad footprint.
