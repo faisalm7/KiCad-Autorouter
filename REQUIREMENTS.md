@@ -1,5 +1,7 @@
 # Requirements and release gates
 
+[Whole-board review](evidence/native-completion-plan-001.json) · A broad goal cannot choose routing scope. Require the checked refill, saved-sheet findings, retained warnings and project limits. Keep measurement thresholds distinct from editable rules. Preserve unresolved clauses and never infer approval from a provider decision.
+
 [Power net gaps](evidence/native-supply-routing-001.json) · Attribute a missing connection only when KiCad reports it after refill and every reported pair and the open board’s count agree. Preserve the driver diagnosis separately. These regressions cover two layouts of one design.
 
 [Contact checks](evidence/native-board-supplies-001.json) · Require matching live and saved supply pin sets and fitted peers before offering comparison. A missing electrical declaration and missing copper need separate checks. Fitted hardware and voltage remain unverified.

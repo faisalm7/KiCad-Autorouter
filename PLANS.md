@@ -1,8 +1,10 @@
 # Current product plan
 
-**Current work** · Make a broad PCB completion request check the current board and saved schematic before it recommends routing or outputs. Keep quick status and explicit commands distinct.
+**Current work** · Resolve compound board questions about readiness and drawn widths. Show the affected nets and keep any unsupported condition explicit. Only exact local interpretations may skip a model call.
 
-**Following** · Exercise the installed planner on a held board and a project with a useful next action. Check the interpreted path offline with no inference, preserving the decision and execution boundaries.
+**Following** · Verify a combined request against the actual board, saved schematic and independent width inventory. Then carry the most consequential finding into an actionable editor review while preserving unrelated work.
+
+**Installed** · [Completion and width review](evidence/native-completion-plan-001.json) · A whole-board request now checks the saved sheet and actual refill result. An explicit width floor measures the current tracks without changing routing settings.
 
 **Installed** · [Power and routing checks](evidence/native-supply-routing-001.json) · The same saved sheet gave two power errors on a PCB with five gaps and on a different layout with no gaps.
 

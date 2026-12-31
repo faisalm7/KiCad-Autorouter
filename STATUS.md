@@ -1,5 +1,7 @@
 # Current state
 
+[What remains before finishing](evidence/native-completion-plan-001.json) · The installed PCB pane stopped at unresolved power on one sensor board and offered Outputs on SplitLoad. A 0.35 mm check then flagged 14 of 14 drawn segments and withheld the shortcut. Two direct sessions took 21.873 and 32.458 seconds. A controlled third session kept an unparsed width request pending. No model access, editing or new board coverage.
+
 [One question, two layouts](evidence/native-supply-routing-001.json) · The live board answer identified two VDD and two GND gaps among five. The already routed alternative showed zero. Both kept two ERC errors, one PCB warning and all disabled check counts. The first answers took 23.478 and 21.908 seconds including launch. The interrupted follow-up used its existing answer. No reroute or model access.
 
 [Power pins in PCB Editor](evidence/native-board-supplies-001.json) · U1 led to GND and VDD with two undriven errors. The named data pin took precedence over the prior selection. Six actions took 68.403 s including 27.584 s of job waits and an observer correction. The unchanged J18.1 mismatch withheld attribution. No model cost.

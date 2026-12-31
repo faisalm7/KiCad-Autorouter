@@ -1,5 +1,7 @@
 # Copperpath from design brief to delivery
 
+**Finish the board** · Type “Finish the board” in PCB Editor to check for missing connections and saved schematic blockers. Try “Is this board ready to order with a minimum track width of 0.35 mm?” with your own limit. The [installed comparison](../evidence/native-completion-plan-001.json) measures all drawn tracks and arcs. It does not change rules or check the current rating. Choose Auto-route separately to review proposed routing.
+
 **Power and routing** · [Ask how U1 gets power](../evidence/native-supply-routing-001.json). The PCB pane checks the supply pins, then matches the current layout’s missing connections to those nets. Wiring a connector and declaring a power source answer different questions. Confirm the external wiring separately.
 
 **Trace a component** · In PCB Editor ask “What powers U1?” or “Which pins drive U1.2?” with your own reference. [Compare the offered pad](../evidence/native-board-supplies-001.json) for a fresh check against the saved schematic. A connector pin identifies a wiring point. Confirm the external source and return independently.

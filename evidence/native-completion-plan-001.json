@@ -1,0 +1,158 @@
+{
+  "additional_capture": {
+    "answer": "Whole PCB \u00b7 47 of 47 drawn segments and arcs below your 0.25 mm minimum.\nNarrowest \u00b7 0.2 mm on F.Cu, starting at X 26.97, Y 32.625 mm.\nDrawn widths only. Pours, pad necks and current capacity are outside this measurement.\nPCB \u00b7 0 opens after refill \u00b7 1 warning \u00b7 7 disabled checks\nSaved sheet \u00b7 2 errors \u00b7 0 warnings \u00b7 0 exclusions \u00b7 4 ERC checks disabled in project\nKiCad found undriven power inputs.\nDoes external power connect through J1 pin 3 (GND) and J1 pin 1 (VDD)? Verify both against the wiring diagram.\nEnter your intended labels here as \u201cCheck J1 against 1=\u2026, 3=\u2026\u201d.\nReview the power pins in Schematic Editor before exporting files.",
+    "answered_s": 9.707,
+    "finding": "The earlier wording said before routing even with no missing connections. Extra conditions appeared in secondary details. Corrected both.",
+    "first_attempt": "2990bae86c4b75eefc2280bdca337a6c2cd9e748",
+    "first_s": 10.303,
+    "mode": "Worker replay on a previously captured fully connected second sensor layout with fresh native checks. No GUI for this case.",
+    "receipt": "777821a0032868e6a014b51cae9c78062dc0e8aa066310b089f0feceeaa7deb2",
+    "snapshot": "d5faf4ee204dec27938d2d3b296f6cca9cb3968d55c8277cc56b652dab946034"
+  },
+  "aim": "Check the open PCB and the saved schematic before advising how to finish a board. Measure an explicit whole-board track minimum separately from routing settings and approval.",
+  "caveat": "The width condition only compares drawn PCB track segments and arcs. No persistent rule, DRC waiver, current rating or fabrication approval. An unparsed condition remains pending. Neither hardware nor an actual provider tested. Explicit ordinary controls remain available.",
+  "checks": "348 affected tests before final refinement. 87 focused checks after review of scope and follow-up safety. 196 affected tests after the track measurement and wording changes. Overlapping groups, no aggregate count. Provider responses were simulated.",
+  "controlled": {
+    "actions": 5,
+    "after_review_s": 10.212,
+    "answer": "KiCad findings only. Additional conditions remain unverified.\nPCB \u00b7 0 opens after refill \u00b7 0 warnings \u00b7 2 disabled checks\nSaved sheet \u00b7 0 errors \u00b7 0 warnings \u00b7 0 exclusions \u00b7 4 ERC checks disabled in project\nCheck sourcing for 4 BOM parts. Missing manufacturer and part number pair (J5, R11, R6, R9).\nSMD positions \u00b7 3 eligible \u00b7 1 omitted (J5)\nCheck ratings and shop limits separately. No outputs generated.\nReview Outputs to check the plots and BOM.",
+    "hashes": {
+      "checked-result.json": "8b1706755f78cab13fa00e7d2b5bb26c1b8036690394712951aeec755eddec56",
+      "native/source/drc.json": "2d57d4d870be938e4282eb795b85b07cb06f84a55ed5bd4fe4e810986bb2bef4",
+      "schematic/source-erc.json": "c94931bb5fd36062241d40d4470105186728046246ffe0c2e48bd1f5495a0ca9",
+      "schematic/source-netlist.net": "64d15abfb216d7bb8aed9d19666cb4cad3fdecdb8c4d4b7a00d5ecd5c1133de5"
+    },
+    "launch_to_answer_s": 20.657,
+    "limits": [
+      "This check covers KiCad findings only. Review any extra constraints before changes."
+    ],
+    "prompt": "Is anything blocking sign-off, including whether all my tracks are at least 0.25 mm wide?",
+    "via": "Installed bundled Python and native editor in offline test mode. Recorded inspect_board_work check_readiness selection, actual local reports. No model inference."
+  },
+  "corrections": "An early test incorrectly expected another refusal. A controlled provider flow exposed conflicting resource receipts. The two stages now use separate admission records and one engineering lane. Review also found an all-net shortcut on finish the board. Explicit requests to finish connections remain distinct.",
+  "cost_usd": 0,
+  "edition": "4e613c18f888c119e5e2a004fc108456e02e7137fa279497aee9e42a16e8d7a0",
+  "good": {
+    "actions": 4,
+    "board_sha256": "4a84dece4fbe70170063a36aff402bfb7a91a7869d32d39113fe044e4cdda658",
+    "design_changes": 0,
+    "findings": {
+      "board": {
+        "blocking": 0,
+        "exclusions": 0,
+        "opens": 0,
+        "warnings": 0
+      },
+      "disabled": 2,
+      "sheet": {
+        "error": 0,
+        "exclusion": 0,
+        "warning": 0
+      },
+      "sheet_disabled": 4
+    },
+    "ready_s": 8.305,
+    "turns": [
+      {
+        "erc": "68a200d5e4fee23ff0c3b14e2ab90ef58148f00449d8ae99e69cb3660cd58338",
+        "launch_to_answer_s": 20.667,
+        "native": "ddc25e1d84d1b885eef35c71dcd50ca9a53699aeaf99c0fe66e617b1f706da9a",
+        "netlist": "9d2d1ceeabe026100781f5d007120f5dd62537b0a5b4b64d8c69ab21abc32467",
+        "prompt": "How can we complete this layout?",
+        "receipt": "1a9f120d7b45fcd9694445886e01b3927d71926e7397dcd7075efcef2cacaa27",
+        "result": {
+          "command": null,
+          "next_review": "outputs",
+          "parameters": {},
+          "status": "answered",
+          "summary": "PCB \u00b7 0 opens after refill \u00b7 0 warnings \u00b7 2 disabled checks\nSaved sheet \u00b7 0 errors \u00b7 0 warnings \u00b7 0 exclusions \u00b7 4 ERC checks disabled in project\nCheck sourcing for 4 BOM parts. Missing manufacturer and part number pair (J5, R11, R6, R9).\nSMD positions \u00b7 3 eligible \u00b7 1 omitted (J5)\nCheck ratings and shop limits separately. No outputs generated.\nReview Outputs to check the plots and BOM."
+        },
+        "wait_s": 10.481
+      },
+      {
+        "erc": "4c7bda347944ac8abe20799fd6e49700578c2f4a3214af2f0abf51e6388e5860",
+        "launch_to_answer_s": 32.458,
+        "native": "ce90ab522c82cc3c77b188ef1c67b4804c6f4d54076d9c6338e47868bfd043cd",
+        "netlist": "953ab9abc6034a7abc41de86f9f837cab8de3fad9c16e3895067a042f9c78b94",
+        "prompt": "Is this board ready to order with a minimum track width of 0.35 mm?",
+        "receipt": "414b15200851b5054e7383c597832cf150b22313ccf5b71cf281e5a3d3e79b68",
+        "result": {
+          "command": null,
+          "parameters": {},
+          "status": "answered",
+          "summary": "Whole PCB \u00b7 14 of 14 drawn segments and arcs below your 0.35 mm minimum.\nNarrowest \u00b7 0.3 mm on F.Cu, starting at X 27.755, Y 29.3 mm.\nDrawn widths only. Pours, pad necks and current capacity are outside this measurement.\nPCB \u00b7 0 opens after refill \u00b7 0 warnings \u00b7 2 disabled checks\nSaved sheet \u00b7 0 errors \u00b7 0 warnings \u00b7 0 exclusions \u00b7 4 ERC checks disabled in project\nCheck sourcing for 4 BOM parts. Missing manufacturer and part number pair (J5, R11, R6, R9).\nSMD positions \u00b7 3 eligible \u00b7 1 omitted (J5)\nCheck ratings and shop limits separately. No outputs generated."
+        },
+        "wait_s": 9.696
+      }
+    ]
+  },
+  "install_free_before": 4401913856,
+  "method": "Exact-window software actions. One action per message entry and button after framing. Launch time includes automation. Wait runs from Send through completion of the worker. Each result was checked against the original files, the captured revision and freshly generated reports.",
+  "model_requests": 0,
+  "observer": "The first readback expected the Review Outputs suggestion in both answers. The width check intentionally withholds it. Corrected the observer to require that exact difference and compare both reports and both visible responses. No rerun.",
+  "plan_sha256": {
+    "condition-plan.txt": "514dccdf49a93bcb50d97078c1104db229a4da73a097b11757a1bea8347b6845",
+    "connected-case.txt": "e62ff5438291b92e631edb299af5d072cf53d0c2900b6bacb37455d750cacb32",
+    "controlled-plan.txt": "56de6adf1cb18b6d3bb3c9e079194cb526ffc6397e29574a0762ccaca4fd6332",
+    "plan.txt": "0a32d0d692b9fa7b04b9eb550269f122352dd2320f5be3f1c3c925b99a7299f1",
+    "testplan.txt": "3f67d2ede9815bd5de695607bdaef4fffd8f6e83411728efcf6ff478c056eb4a"
+  },
+  "resource_hold": "A preflight missed the full installation and review allowance. Capacity later passed before installation, with the same limit. No project cache retirement needed.",
+  "reused_modules": {
+    "eeschema": "6657f1194d087debf6e14166765a97d39c125d581d3e349fbc3392cd95f7b00a",
+    "pcbnew": "b6bbaea0996bbc3cac87a83a096f5582192097d8e3658e65f32418906b539a68"
+  },
+  "scope": "Mac arm64 Copperpath PCB Editor at 1140 \u00d7 720. Normal app launches for the two direct sessions. One separate offline installed test launch. The ampnics sensor and owned SplitLoad are previously studied development inputs.",
+  "sensor": {
+    "actions": 2,
+    "board_sha256": "0c0437f39711bb5a72b8aeb04a537b39b458e719f68d11bd8d40d68a2499bbb2",
+    "design_changes": 0,
+    "findings": {
+      "board": {
+        "blocking": 0,
+        "exclusions": 0,
+        "opens": 5,
+        "warnings": 1
+      },
+      "disabled": 7,
+      "sheet": {
+        "error": 2,
+        "exclusion": 0,
+        "warning": 0
+      },
+      "sheet_disabled": 4
+    },
+    "ready_s": 8.934,
+    "turns": [
+      {
+        "erc": "654b3a9c787bc841c6433c8ae28fe46ee08f11022ed35e61b7e4c7b1ba8012d0",
+        "launch_to_answer_s": 21.873,
+        "native": "049afdc24cc7ffd428e77ba84f9ce424b9faca7f1098b518c1b8f737ff150f50",
+        "netlist": "c021adc623b0fe02070357f1c0005c4210921d2b46aebcac51b691304101f037",
+        "prompt": "Finish the board",
+        "receipt": "4f8ec6a419db533b5b567afec0cd4fda09e9b7aae80a308df29db9f2699029db",
+        "result": {
+          "command": null,
+          "parameters": {},
+          "status": "answered",
+          "summary": "PCB \u00b7 5 open after refill \u00b7 VDD, /SIG, GND\nOther errors 0 \u00b7 Warnings 1 \u00b7 Exclusions 0 \u00b7 Disabled checks 7\nSaved sheet \u00b7 2 errors \u00b7 0 warnings \u00b7 0 exclusions \u00b7 4 ERC checks disabled in project\nKiCad found undriven power inputs.\nDoes external power connect through J1 pin 3 (GND) and J1 pin 1 (VDD)? Verify both against the wiring diagram.\nEnter your intended labels here as \u201cCheck J1 against 1=\u2026, 3=\u2026\u201d.\nReview the power pins in Schematic Editor before routing."
+        },
+        "wait_s": 10.96
+      }
+    ]
+  },
+  "source": "23075bf7b954f516f303d844cd1f905586ab0511",
+  "storage": {
+    "cloned_files": 51,
+    "cloned_logical_bytes": 2526153,
+    "written_bytes": 895476,
+    "written_files": 5
+  },
+  "verified_changes": [
+    "autorouter/native_action.py",
+    "experiments/native_editor_v1/assistant_job.py",
+    "experiments/native_editor_v1/fabrication.py",
+    "experiments/native_editor_v1/native_intent.py",
+    "experiments/native_editor_v1/pcb_route_worker.py"
+  ]
+}
