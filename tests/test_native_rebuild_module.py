@@ -18,9 +18,15 @@ class NativeDependencies(unittest.TestCase):
     def test_compact_only_new_closed_verified_development_preamble(self):
         from scripts import verification_scratch
         raw = b'compiler input' * 8000
-        for fault in ('', 'changed', 'other owner', 'busy', 'late reader', 'torn', 'alias', 'data', 'capacity'):
+        for fault in ('', 'changed', 'other owner', 'busy', 'late reader', 'torn', 'alias', 'data', 'capacity',
+                      'tight', 'tight torn', 'tight full'):
             with self.subTest(fault=fault), tempfile.TemporaryDirectory() as td:
                 root = Path(td).resolve()
+                tight = fault.startswith('tight')
+                packed = 'frame.pch.xz' if tight else 'frame.pch.gz'
+                used = rebuild.PEAK if fault == 'capacity' else len(raw)
+                if tight:
+                    used = rebuild.PEAK - 16384 - (10 if fault == 'tight full' else 4096)
                 out = root/'.runs'/'test'
                 out.mkdir(mode=0o700, parents=True)
                 header = out/'frame.pch'
@@ -46,26 +52,53 @@ class NativeDependencies(unittest.TestCase):
                 def inspect(path):
                     self.assertEqual(path, header)
                     queries.append(path)
-                    if fault == 'torn':
-                        (out/'frame.pch.gz').write_bytes(b'corrupt')
+                    if fault.endswith('torn'):
+                        (out/packed).write_bytes(b'corrupt')
                     return [123] if fault == 'busy' or (fault == 'late reader' and len(queries) > 1) else []
 
                 with (patch.object(rebuild, 'ROOT', root),
                       patch.object(verification_scratch, 'active_users', side_effect=inspect),
-                      patch.object(rebuild.runner, '_workdir_bytes',
-                                   return_value=rebuild.PEAK if fault == 'capacity' else len(raw))):
-                    if fault in ('', 'capacity'):
-                        rebuild._compact_fresh_frame(out, owner, result)
+                      patch.object(rebuild.runner, '_workdir_bytes', return_value=used)):
+                    if fault in ('', 'capacity', 'tight', 'tight full'):
+                        state = rebuild._compact_fresh_frame(out, owner, result)
+                        if fault in ('capacity', 'tight full'):
+                            self.assertEqual(state, 'retained for space')
+                            self.assertFalse((out/packed).exists())
                     else:
                         with self.assertRaises(ValueError):
                             rebuild._compact_fresh_frame(out, owner, result)
-                if fault:
+                if fault not in ('', 'tight'):
                     self.assertEqual(header.read_bytes(), b'later work' if fault == 'changed' else raw)
                 else:
                     self.assertFalse(header.exists())
                     self.assertEqual(rebuild.verified_frame_hash(out), result['frame_header_sha256'])
-                    self.assertEqual(json.loads((out/'frame-storage.json').read_bytes())['bytes'], len(raw))
-                    (out/'frame.pch.gz').write_bytes(b'torn')
+                    proof = json.loads((out/'frame-storage.json').read_bytes())
+                    self.assertEqual(proof['bytes'], len(raw))
+                    self.assertEqual(proof['encoding'], 'xz' if tight else 'gzip')
+                    if not tight:
+                        del proof['encoding']  # Earlier gzip records have no encoding field.
+                        (out/'frame-storage.json').write_text(json.dumps(proof))
+                        self.assertEqual(rebuild.verified_frame_hash(out), digest)
+                    (out/packed).write_bytes(b'torn')
+                    with self.assertRaises(ValueError):
+                        rebuild.verified_frame_hash(out)
+
+    def test_tight_preamble_requires_one_bounded_complete_xz_stream(self):
+        import lzma
+        raw = b'frame' * 420000
+        packed = lzma.compress(raw, preset=2)
+        with tempfile.TemporaryDirectory() as td:
+            out = Path(td).resolve()
+            for data in (packed, packed[:-1], packed + packed, b'rubbish'):
+                proof = dict(encoding='xz', bytes=len(raw), sha256=hashlib.sha256(raw).hexdigest(),
+                             xz_bytes=len(data), xz_sha256=hashlib.sha256(data).hexdigest())
+                (out/'frame-storage.json').write_text(json.dumps(proof))
+                (out/'frame.pch.xz').write_bytes(data)
+                if data == packed:
+                    self.assertEqual(rebuild.verified_frame_hash(out), proof['sha256'])
+                    with patch.object(rebuild, 'PEAK', len(raw)-1), self.assertRaisesRegex(ValueError, 'limit'):
+                        rebuild.verified_frame_hash(out)
+                else:
                     with self.assertRaises(ValueError):
                         rebuild.verified_frame_hash(out)
 

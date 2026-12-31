@@ -1,5 +1,7 @@
 # Requirements and release gates
 
+**Carry changed widths through fabrication** · [Verified on the approved copy](evidence/native-width-output-001.json) with distinct per-segment Gerber apertures, BOM, SMD origins, drill and edge checks. Existing storage proofs remain readable. A new compiler may retire its own scratch only after verified readback within the original cap.
+
 **Widen an existing path only after review** · [Installed on an owned project](evidence/native-width-approval-001.json). Require the current selection, exact checked copies, visible outline, eligible unlocked path, unchanged surroundings and an explicit decision. A blocked fit cannot authorize edits. Saved output must match the checked drawing and preserve prior work. Model accuracy under real operating conditions and manufacturing readiness remain separate.
 
 **Locate a changed branch without inferring a repair** · [Installed guidance](evidence/native-branch-location-001.json) requires a pin newly without exported peers, the matching KiCad finding, verified contact positions and an unambiguous three-arm junction change. If location evidence is incomplete, keep the underlying comparison.

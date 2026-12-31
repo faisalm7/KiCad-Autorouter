@@ -1,5 +1,7 @@
 # Current state
 
+[Checked output revision](evidence/native-width-output-001.json) · Reopening the approved copy and choosing Outputs produced 18 verified files. The independent artwork comparison found three 0.356 mm tracks and 56 at 0.300 mm. The review took 7.51 s, with 46.82 s from opening through delivery including harness pauses. Sourcing, rotation and real manufacture remain open. A capacity check of the existing 163.7 MB preamble found that XZ fits during future tight builds. The existing copy remains intact.
+
 [Apply checked widths](evidence/native-width-approval-001.json) · The installed PCB Editor widened three front sections from 0.300 to 0.356 mm. Saved readback preserved the title edit, 56 other tracks, all 19 pad identities, rules and schematic. Rejection and native Undo and Redo worked. 19 actions through Done including recovery checks, 94.71 s from launch to the copy including automation pauses. Four ERC and two DRC checks disabled. No claim about switching or thermal performance.
 
 [Locate the branch](evidence/native-branch-location-001.json) · The installed editor placed C15.1 beside the branch and identified the missing junction 11.43 mm to the left. Six actions after opening, 6.16 seconds for the response, 28.08 seconds from open through close. Both compiled editors were reused. The cause and correct wiring remain unresolved.

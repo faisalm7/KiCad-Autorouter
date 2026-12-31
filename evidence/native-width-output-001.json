@@ -1,0 +1,96 @@
+{
+  "cost_nano_usd": 0,
+  "edition": "897e06dcb62dfb79952a3f737eb8c2d48935d845fb3d248fd9064c8688ea0d39",
+  "readback": {
+    "assembly_rows": 8,
+    "board": "19a3dd8485f56b273d7d44aecb19f7151d5cf23f110f9f8eadfb9232ba157234",
+    "disabled_drc": [
+      {
+        "description": "Track endpoint not centered on via",
+        "key": "track_not_centered_on_via"
+      },
+      {
+        "description": "Tuning profile track geometries",
+        "key": "tuning_profile_track_geometries"
+      }
+    ],
+    "disabled_erc": [
+      {
+        "description": "Global label only appears once in the schematic",
+        "key": "single_global_label"
+      },
+      {
+        "description": "Four connection points are joined together",
+        "key": "four_way_junction"
+      },
+      {
+        "description": "SPICE model issue",
+        "key": "simulation_model_issue"
+      },
+      {
+        "description": "Assigned footprint doesn't match footprint filters",
+        "key": "footprint_filter"
+      }
+    ],
+    "drc": 0,
+    "edge_segments": 4,
+    "erc": 0,
+    "files": 18,
+    "opens": 0,
+    "parity": 0,
+    "pth_hits": 4,
+    "receipt": "7c0812f9fefce862178e2fb309f148b776022eec602568b931084961d109701b",
+    "segment_net_endpoints_width": 59,
+    "smd_top": 6,
+    "verification": "4475658cf41149008f2d1dd4381893531065351b7acaf3ee6606d373938091b4",
+    "virtual_flags": 2,
+    "width_mm_counts": {
+      "0.300000": 56,
+      "0.356000": 3
+    }
+  },
+  "storage": {
+    "budget": 58459415,
+    "dir_bytes": 256097001,
+    "original_bytes": 163718160,
+    "proof": "6639743ed144cbc7bc22f3a387114435cb9524ef7631fe2fbef502e0b9002d90",
+    "records": [
+      {
+        "bytes": 73184359,
+        "encoding": "gzip4",
+        "headroom": -14724944,
+        "peak": 45481984,
+        "seconds": 2.333975207991898
+      },
+      {
+        "bytes": 72312979,
+        "encoding": "gzip7",
+        "headroom": -13853564,
+        "peak": 45498368,
+        "seconds": 4.48271933401702
+      },
+      {
+        "bytes": 51407360,
+        "encoding": "xz2",
+        "headroom": 7052055,
+        "peak": 63684608,
+        "seconds": 9.631965791981202
+      }
+    ]
+  },
+  "storage_scope": "Read-only in-memory round trip of the retained real frame. Earlier raw and compressed build evidence remains. Automatic retirement only for new owned scratch. XZ retention controls tested on small native fixtures.",
+  "workflow": {
+    "actions": [
+      "Open saved revision",
+      "Zoom to all",
+      "Outputs",
+      "Save reviewed files",
+      "Select output destination",
+      "Confirm"
+    ],
+    "limitations": "Sourcing unverified. Six SMD positions. Check assembly rotation. Through-hole connectors J1 and J2 have BOM entries and no SMD positions. No manufacture, physical test or supplier acceptance.",
+    "observed": "Automated ordinary controls. The test harness initially lacked a destination parent. No Save action had run. Prepared the parent and used the original open review. AX delayed the save dialog. No double action or design correction.",
+    "open_to_saved_seconds_including_harness_pauses": 46.824,
+    "review_seconds": 7.513
+  }
+}

@@ -1,8 +1,10 @@
 # Current product plan
 
-**Current work** · Prevent future expanded preamble growth within the measured build cap. Take the approved track change into the installed output review. Check the saved design, every drawn track width, net, footprint, BOM and fabrication output against the actual revision.
+**Current work** · Answer a load-change question from both the feed and the return. Identify the four declared terminals, measure the paths on the open board, check a revision and compare against an independent circuit solve. Refuse ambiguous topology and unsupported assumptions.
 
-**Following** · Use checked results to guide the next engineering step in conversation. Prioritize a revision that affects multiple tools, surface blockers before edits and keep manual controls available.
+**Following** · Keep the limiting result visible and connect it to a safe next action. Reuse the typed review path, preserve source and deployment gates and test the next step on an unfamiliar design.
+
+**Installed** · [Width changes carried to fabrication outputs](evidence/native-width-output-001.json). All 59 drawn segments accounted for by net, width and endpoints. Retained the oversized preamble. Future tight builds use the same verification, ownership and space limits with a smaller compressed representation.
 
 **Installed** · [Approve a wider track](evidence/native-width-approval-001.json) after viewing the actual outlines. Verified discard, fresh approval, native Undo and Redo, a separate project and preservation of the unsaved title.
 

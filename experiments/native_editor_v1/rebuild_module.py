@@ -402,17 +402,36 @@ def verified_frame_hash(out):
 
 def _compressed_frame_hash(out):
     proof = json.loads(provenance.read_bytes(out/'frame-storage.json', 16384))
-    packed = provenance.read_bytes(out/'frame.pch.gz', PEAK)
-    if hashlib.sha256(packed).hexdigest() != proof['gzip_sha256']:
+    codec = proof.get('encoding', 'gzip')
+    if codec not in ('gzip', 'xz'):
+        raise ValueError('Unknown preamble storage format.')
+    packed = provenance.read_bytes(out/('frame.pch.xz' if codec == 'xz' else 'frame.pch.gz'), PEAK)
+    if (len(packed) != proof[codec+'_bytes']
+            or hashlib.sha256(packed).hexdigest() != proof[codec+'_sha256']):
         raise ValueError('Stored preamble changed.')
-    with gzip.GzipFile(fileobj=io.BytesIO(packed), mode='rb') as stream:
-        value = hashlib.sha256()
-        size = 0
-        for chunk in iter(lambda: stream.read(1024**2), b''):
-            size += len(chunk)
-            if size > PEAK:
-                raise ValueError('Stored preamble exceeds build limit.')
-            value.update(chunk)
+    value = hashlib.sha256()
+    size = 0
+    def consume(chunk):
+        nonlocal size
+        size += len(chunk)
+        if size > PEAK:
+            raise ValueError('Stored preamble exceeds build limit.')
+        value.update(chunk)
+    if codec == 'xz':
+        import lzma
+        decoder = lzma.LZMADecompressor(format=lzma.FORMAT_XZ, memlimit=32 << 20)
+        try:
+            consume(decoder.decompress(packed, max_length=1024**2))
+            while not decoder.eof and not decoder.needs_input:
+                consume(decoder.decompress(b'', max_length=1024**2))
+        except lzma.LZMAError as exc:
+            raise ValueError('Invalid preamble compression.') from exc
+        if not decoder.eof or decoder.unused_data:
+            raise ValueError('Expected one complete compressed preamble.')
+    else:
+        with gzip.GzipFile(fileobj=io.BytesIO(packed), mode='rb') as stream:
+            for chunk in iter(lambda: stream.read(1024**2), b''):
+                consume(chunk)
     if size != proof['bytes'] or value.hexdigest() != proof['sha256']:
         raise ValueError('Stored preamble differs from the verified compiler input.')
     return value.hexdigest()
@@ -457,9 +476,23 @@ def _compact_fresh_frame(out, owner, result):
             return info
 
         info = unchanged()
+        # Both representations must coexist until independent readback. For
+        # tight PCB links use XZ instead of exceeding the fixed directory cap.
+        room = PEAK - runner._workdir_bytes(out, PEAK) - 16384
+        if room <= 0:
+            return 'retained for space'
+        tight = 2 * room < identity.st_size
+        codec = 'xz' if tight else 'gzip'
+        name = 'frame.pch.xz' if tight else 'frame.pch.gz'
+        if tight:
+            try:
+                import lzma
+            except ImportError:
+                return 'retained for space'
         with provenance._regular(header, PEAK) as (source, _):
             buffer = io.BytesIO()
-            with gzip.GzipFile(fileobj=buffer, mode='wb', compresslevel=4, mtime=0) as dest:
+            with (lzma.LZMAFile(buffer, 'wb', preset=2) if tight else
+                  gzip.GzipFile(fileobj=buffer, mode='wb', compresslevel=4, mtime=0)) as dest:
                 shutil.copyfileobj(source, dest, 1024**2)
             packed = buffer.getvalue()
         budget = len(packed)+16384
@@ -467,9 +500,10 @@ def _compact_fresh_frame(out, owner, result):
             return 'retained for space'
         resources.headroom(out, budget, 'Preserve compiled preamble')
         proof = dict(sha256=result['frame_header_sha256'], bytes=identity.st_size,
-                     gzip_sha256=hashlib.sha256(packed).hexdigest(), gzip_bytes=len(packed),
-                     metadata=info, creator=pid)
-        with (out/'frame.pch.gz').open('xb') as dest:
+                     encoding=codec, metadata=info, creator=pid)
+        proof[codec+'_sha256'] = hashlib.sha256(packed).hexdigest()
+        proof[codec+'_bytes'] = len(packed)
+        with (out/name).open('xb') as dest:
             dest.write(packed)
             dest.flush()
             os.fsync(dest.fileno())
