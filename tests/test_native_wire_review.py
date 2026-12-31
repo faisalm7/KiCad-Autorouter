@@ -550,6 +550,32 @@ class RootSignals(unittest.TestCase):
         with self.assertRaisesRegex(ValueError,'fitted'):
             review._sense_markings(tree,items,{'R19':{'fit_review':True}})
 
+    def test_network_power_ceiling_requires_unambiguous_units_and_scope(self):
+        from fractions import Fraction as F
+        ask = review._saved_question
+        base = 'DC power between J3 pin 1 and J3 pin 2 limit '
+        self.assertEqual(ask(base+'13.2 milliwatts per resistor at 10 V'),
+                         ('dc_power',('J3','1'),('J3','2'),10,None,None,F(66,5)))
+        for clause in ('13 MW each','10 mw each','0 milliwatts each','10 milliwatts total',
+                       '10 milliwatts each and change R1','-1 milliwatt each','1 milliwatt'):
+            with self.assertRaises(ValueError):
+                ask(base+clause+' at 1 V')
+        tree = sx.parse('(kicad_sch (symbol (property "Reference" "R1") (property "Value" "5k 1%") '
+                        '(in_bom yes) (on_board yes) (dnp no)))')
+        def inspect(t):
+            review._sense_markings(t,dict(R1=('Device:R','5k 1%','u')),dict(R1=dict(fit_review=False)),power=True)
+        inspect(tree)
+        for key,val in [('DNI','1'),('Fitted','No'),('Resistance','1k'),('Tolerance','2%')]:
+            altered = deepcopy(tree)
+            altered[1].append(['property',json.dumps(key),json.dumps(val)])
+            with self.assertRaisesRegex(ValueError,'R1'):
+                inspect(altered)
+        for field in ('on_board','in_bom','dnp'):
+            altered = deepcopy(tree)
+            sx.one(altered[1],field)[1] = 'yes' if field=='dnp' else 'no'
+            with self.assertRaisesRegex(ValueError,'fitted'):
+                inspect(altered)
+
     def test_dc_power_needs_explicit_pins_and_volts(self):
         from fractions import Fraction
         text = 'DC power from R12.1 to J2.2 at 3.3 V'

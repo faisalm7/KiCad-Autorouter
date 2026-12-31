@@ -254,6 +254,65 @@ class ComponentReview(unittest.TestCase):
                 ask(F(1))
             self.assertFalse(targets)
 
+    def test_power_at_matching_resistance_exceeds_every_corner(self):
+        from fractions import Fraction as F
+        from itertools import product
+        parts = {'R2':('a','x',1000),'R7':('x','b',1000)}
+        spreads = {'R2':F(1,5),'R7':F(1,100)}
+        v = F(33,10)
+        result = review._power_peaks(parts,'a','b',v,spreads)
+        # P=V²x/(x+y)². At y=990 the maximum is x=y, inside [800,1200].
+        peak,case,endpoints = result['R2']
+        self.assertEqual(case, {'R2':990, 'R7':990})
+        self.assertEqual(peak, F(11,4000))
+        self.assertEqual(endpoints,max(v*v*x/(x+y)**2 for x,y in product((800,1200),(990,1010))))
+        self.assertGreater(peak,endpoints)
+        self.assertEqual(result['R7'][1],dict(R2=800,R7=990))
+        reverse = review._power_peaks(parts,'b','a',2*v,spreads)
+        for k in parts:
+            self.assertEqual(reverse[k][0],4*result[k][0])
+        cancelled = iter((True,False))
+        with self.assertRaisesRegex(ValueError,'stopped'):
+            review._power_peaks(parts,'a','b',v,spreads,lambda:next(cancelled))
+        with self.assertRaises(ValueError):
+            review._power_peaks(parts,'a','b',v,dict.fromkeys(parts,F(0)))
+
+    def test_bridge_power_checks_balanced_and_unbalanced_corners(self):
+        from fractions import Fraction as F
+        branches = {'R1':('a','x',1000), 'R2':('x','b',1000), 'R3':('a','y',1000),
+                    'R4':('y','b',1000), 'R5':('x','y',1000), 'R6':('a','b',1000)}
+        result = review._power_peaks(branches,'a','b',F(1),dict.fromkeys(branches,F(1,10)))
+        # The bridge differential reaches 0.1 V unloaded. The two
+        # 1100||900 source legs give 990 ohms, inside the R5 interval.
+        self.assertEqual(result['R5'][0],F(1,100*4*990))
+        self.assertEqual(result['R5'][1]['R5'],990)
+        self.assertEqual(result['R6'][0],F(1,900))
+        self.assertEqual(result['R1'][0],result['R3'][0])
+
+    def test_marked_power_threshold_is_strict_and_missing_tolerance_does_not_become_nominal(self):
+        from fractions import Fraction as F
+        parts = {k:('Device:R','1k 10%',k) for k in ('R4','R9')}
+        pins = {k:{'1':('p',),'2':('g',)} for k in parts}
+        roles = {k:{'1':('','passive'),'2':('','passive')} for k in parts}
+        focus = []
+        def check(limit):
+            return review.dc_power(dict(complete_drawing=True,components=parts),parts,pins,roles.get,
+                                   ('R4','1'),('R9','2'),F(3),power_limit_mw=limit,focus_pins=focus)
+        message = ' '.join(check(F(10))[0]['rows'])
+        self.assertIn('Reaches 10 mW per resistor',message)
+        self.assertIn('2999 mV',message)
+        self.assertIn('3000 mV',message)
+        self.assertEqual(focus,[('R4','1'),('R9','1')])
+        self.assertIn('Exceeds',str(check(F(10)-F(1,10**6))))
+        self.assertIn('Below',str(check(F(10)+F(1,10**6))))
+        self.assertIn('milliwatts each',str(check(None)))
+        parts['R9'] = ('Device:R','1k','R9')
+        focus.clear()
+        for limit in (None,F(10)):
+            with self.assertRaisesRegex(ValueError,'R9'):
+                check(limit)
+        self.assertFalse(focus)
+
     def test_bridge_heat_requires_all_passive_parts_and_two_voltage_boundaries(self):
         from fractions import Fraction as F
         # At 6.5 V the two node equations give X=3 V and Y=2.5 V.

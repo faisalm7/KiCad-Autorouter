@@ -1940,6 +1940,118 @@ def _pair_budget(eligible, total):
     return (eligible * (eligible+1) // 2) * (1 << total) <= 4096
 
 
+def _power_peaks(branches, drive, common, voltage, tolerances, current=None):
+    """Exact separate resistor maxima in a passive network with fixed drive.
+
+    For fixed target R, each *other* conductance gives a fractional-linear
+    signed drop (as in _sense_window). Its absolute maximum is at an endpoint.
+    For target R itself, |V| = E R/(R+T) for the remaining Thévenin circuit.
+    P = E² R/(R+T)² peaks at T, possibly strictly between marked endpoints.
+    Solve the corners once and pair adjacent settings for each target.
+    """
+    if (not 1 <= len(branches) <= 8 or set(tolerances) != set(branches)
+            or any(not isinstance(t, Fraction) or not 0 < t <= Fraction(1,5) for t in tolerances.values())):
+        raise ValueError('Use one to eight resistors with explicit tolerances up to 20%.')
+    refs = sorted(branches)
+    endpoints = []
+    for ref in refs:
+        r,tolerance = branches[ref][2],tolerances[ref]
+        endpoints.append((r*(1-tolerance),r*(1+tolerance)))
+
+    def active():
+        if current is not None and not current():
+            raise ValueError('Check stopped or sheet changed. Recheck before using these results.')
+
+    def solve(values, volts=None):
+        trial = {k: (*branches[k][:2], r) for k,r in zip(refs,values)}
+        return _dc_dissipation(trial,drive,common,voltage,potentials=volts)[2]
+
+    def settings(mask):
+        return tuple(pair[(mask >> i) & 1] for i,pair in enumerate(endpoints))
+
+    drops = []
+    for mask in range(1 << len(refs)):
+        if mask % 16 == 0:
+            active()
+        v = {}
+        solve(settings(mask),v)
+        drops.append([v[branches[k][0]] - v[branches[k][1]] for k in refs])
+
+    result = {}
+    for i,ref in enumerate(refs):
+        active()
+        x,y = endpoints[i]
+        best = None
+        corner = Fraction(0)
+        for mask, low in enumerate(drops):
+            if mask & (1 << i):
+                continue
+            va,vb = low[i],drops[mask | (1 << i)][i]
+            a,b = abs(va),abs(vb)
+            corner = max(corner, a*a/x, b*b/y)
+            if not a and not b:
+                power,ohms = Fraction(0),x
+            else:
+                if va*vb <= 0 or a>b or y*a <= x*b:
+                    raise ValueError('The resistor voltages disagree with a passive DC model.')
+                t = x*y*(b-a)/(y*a-x*b)
+                e = a*(x+t)/x
+                ohms = min(y,max(x,t))
+                power = e**2 * ohms/(ohms+t)**2
+                if power < max(a*a/x,b*b/y):
+                    raise ValueError('The power maximum disagrees with an endpoint.')
+            if best is None or power > best[0]:
+                state = list(settings(mask))
+                state[i] = ohms
+                best = power,state
+        if best[0] < corner or solve(best[1])[ref] != best[0]:
+            raise ValueError('The maximizing circuit did not reproduce the calculated power.')
+        result[ref] = best[0],dict(zip(refs,best[1])),corner
+    active()
+    return result
+
+
+def _power_review(voltage, nominal, maxima, limit, focus_pins):
+    from .filtered_divider import bound
+    order = sorted(maxima, key=lambda k: (-maxima[k][0], k))
+    peak = maxima[order[0]][0]
+    if peak <= 0 or any(maxima[k][0] < nominal[k] for k in order):
+        raise ValueError('The nominal power and the tolerance analysis disagree.')
+    hot = [k for k in order if maxima[k][0] == peak]
+    rows = [f'With marked tolerances · {", ".join(hot)} up to {bound(peak*1000)} mW'
+            + (' each' if len(hot) > 1 else '') + '.']
+    if limit is not None:
+        if not isinstance(limit,Fraction) or not 0 < limit <= 10**6:
+            raise ValueError('Give a positive per-resistor limit in milliwatts.')
+        p = peak*1000
+        label = f'{float(limit):.12g} mW per resistor.'
+        rows.append(('Below ' if p < limit else 'Reaches ' if p == limit else 'Exceeds ') + label)
+        if max(r[2] for r in maxima.values())*1000 < limit <= p and max(nominal.values())*1000 < limit:
+            rows.append('Nominal and endpoint checks both miss the interior peak.')
+        elif max(nominal.values())*1000 < limit <= p:
+            rows.append('Nominal values alone would miss this.')
+        # Power scales with the square of the drive. Find adjacent integer
+        # millivolts straddling the exact comparison, including exact equality.
+        square = (voltage*1000)**2 * limit/p
+        below = isqrt((square.numerator-1)//square.denominator)
+        if 0 < below < 9999999:
+            rows.append(f'In this model, {below} mV stays below the limit and {below+1} mV reaches or exceeds it.')
+    else:
+        rows.append('To compare a limit, add “limit 10 milliwatts each” before “at”, using your own limit.')
+    witness = maxima[order[0]][1]
+    details = [
+        'Independent resistance intervals. Each peak can require different values. Do not add the peaks.',
+        *(f'{ref} · up to {bound(maxima[ref][0]*1000)} mW' for ref in order),
+        f'One case for {order[0]} (values shown approximately)',
+        ', '.join(f'{k} {float(ohms):.8g} Ω' for k,ohms in witness.items()),
+        'Checked interval endpoints and interior power peaks. Compared before rounding peaks up to 0.001 mW. '
+        'Ideal DC only. Verify actual fitted parts, ratings, thermal derating and wiring separately.']
+    if focus_pins is not None:
+        focus_pins.extend((k,'1') for k in hot)
+    return rows, dict(title='Peak dissipation by part', note='Steady DC with other ports open.',
+                      joined=False,rows=details)
+
+
 def _sense_trials(tolerances, trial, maximum, limit, window):
     """Complete each cardinality before stopping. A partial layer is not a result."""
     from itertools import combinations
@@ -1963,7 +2075,12 @@ def _sense_trials(tolerances, trial, maximum, limit, window):
     return tested, []
 
 
-def dc_power(index, parts, pins, roles, positive, negative, voltage, external=None, sense=None, *,
+def marked_power(parts, sense=None, power_limit_mw=None):
+    return power_limit_mw is not None or (sense is None and any(
+        lib == 'Device:R' and '%' in text for lib,text,_ in parts.values()))
+
+
+def dc_power(index, parts, pins, roles, positive, negative, voltage, external=None, sense=None, power_limit_mw=None, *,
              current=None, focus_pins=None, copper=None):
     """An explicit ideal two-terminal DC test, independent of component power ratings."""
     if (not index['complete_drawing'] or not 1 <= len(parts) <= 32
@@ -1979,6 +2096,9 @@ def dc_power(index, parts, pins, roles, positive, negative, voltage, external=No
     if drive == common:
         raise ValueError('Both pins share one net. Choose two different connections for the voltage test.')
     branches, capacitors, tolerances = {}, {}, {}
+    variation = marked_power(parts,sense,power_limit_mw)
+    if variation and (external is not None or sense is not None):
+        raise ValueError('For individual power peaks use an ideal source and draw any load as a resistor.')
     if sense is not None and external is not None:
         raise ValueError('For differential sensing, draw any load as a resistor on the sheet.')
     if copper is not None and sense is None:
@@ -1998,7 +2118,7 @@ def dc_power(index, parts, pins, roles, positive, negative, voltage, external=No
                 raise ValueError(f'Check the capacitor reference and capacitance on {ref}. Use C numbers and explicit units such as 10 nF.')
             capacitors[ref] = terminal(ref, '1'), terminal(ref, '2'), pf
             continue
-        if sense is not None:
+        if sense is not None or variation:
             try:
                 ohms, tolerance = _marked_resistance(text)
                 if tolerance is None:
@@ -2057,6 +2177,15 @@ def dc_power(index, parts, pins, roles, positive, negative, voltage, external=No
     groups = [dict(title='Nominal DC power', note=note, joined=False, rows=summary),
               dict(title='Dissipation per resistor', note='Nominal values. Current and power balance checked.', joined=False,
                    rows=[*rows, 'Check rated power, tolerances and thermal derating separately. No operating limit verified.'])]
+    if variation:
+        maxima = _power_peaks(branches,drive,common,voltage,tolerances,current)
+        extra,detail = _power_review(voltage,powers,maxima,power_limit_mw,focus_pins)
+        summary[1] = 'Nominal · ' + summary[1]
+        summary[2] = 'Highest at nominal · ' + summary[2].removeprefix('Highest dissipation · ')
+        summary.extend(extra)
+        groups[1]['rows'][-1] = 'Nominal dissipation only. See separate peaks for the marked resistance ranges.'
+        groups[0]['title'] = 'DC power and marked variation'
+        groups.insert(1,detail)
     if sense is not None:
         if len(sense) not in (3, 4, 5) or (len(sense) == 5 and sense[4] != 2):
             raise ValueError('Specify a limit and optionally one or at most two resistors.')

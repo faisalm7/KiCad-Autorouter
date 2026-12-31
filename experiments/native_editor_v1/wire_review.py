@@ -1649,6 +1649,17 @@ def _saved_question(text):
                 if not Fraction(match[4]) or limit is not None and not 0 < limit <= 10**6:
                     raise ValueError('Use a positive voltage drop and a positive working limit up to 1000 W.')
                 return ('dc_loss', match[1], Fraction(match[4]), limit)
+            # The editor folds case. A whole unit name keeps MW and mW distinct.
+            if found := re.fullmatch(
+                    rf'(?:(?:ESTIMATE|CALCULATE) )?DC POWER (?:FROM {terminal} TO {terminal}|'
+                    rf'BETWEEN {terminal} AND {terminal})'
+                    r' LIMIT (?P<cap>[0-9]{1,6}(?:\.[0-9]{1,6})?) MILLIWATTS? (?:EACH|PER RESISTOR)'
+                    r' AT (?P<drive>[0-9]{1,4}(?:\.[0-9]{1,6})?) ?V', query):
+                a = 1 if found[1] else 5
+                volts,cap = Fraction(found['drive']),Fraction(found['cap'])
+                if not volts or not cap:
+                    raise ValueError('Use a positive voltage and per-resistor power limit.')
+                return ('dc_power', found.group(a,a+1), found.group(a+2,a+3), volts, None, None, cap)
             resistance = num + r'(?:OHMS?|Ω)'
             if found := re.fullmatch(
                     rf'(?:(?:ESTIMATE|CALCULATE) )?DC POWER (?:FROM {terminal} TO {terminal}|'
@@ -1686,6 +1697,9 @@ def _saved_question(text):
             if 'LOAD' in query or 'SOURCE' in query:
                 raise ValueError('Specify both resistances and the load pin, for example “DC power from J1.1 to J1.2 '
                                  'source 50 ohm load 300 kohm on J2.1 at 3.3 V”. The load returns to the second pin.')
+            if 'LIMIT' in query and 'MINUS' not in query:
+                raise ValueError('Spell out the unit and who the limit applies to. '
+                                 'Try “DC power from J1.1 to J1.2 limit 10 milliwatts each at 3.3 V”.')
             raise ValueError('Give two pins and the voltage to test. Try “DC power from J1.1 to J1.2 at 3.3 V”.')
         if found := re.fullmatch(rf'WHAT (?:VALUE OF |VALUE FOR )?(R[1-9][0-9]{{0,5}}) (?:GIVES|GETS) '
                                  rf'(0\.[0-9]{{1,6}}) V/V DC AT {terminal}',query):
@@ -1834,15 +1848,25 @@ def _second_tolerance(props):
                for key,value in props.items())
 
 
-def _sense_markings(tree, parts, assembly):
+def _sense_markings(tree, parts, assembly, *, power=False):
     """A separate specification or uncertain fit defeats a Value-only range."""
     for symbol in sx.children(tree,'symbol'):
         props = fields._properties(symbol)
         ref = props['Reference']
         if not assembly.get(ref) or assembly[ref].get('fit_review'):
-            raise ValueError(f'Confirm that {ref} is fitted before calculating the voltage range.')
+            raise ValueError(f'Confirm that {ref} is fitted before calculating the range.')
         if parts[ref][0] == 'Device:R' and _second_tolerance(props):
             raise ValueError(f'{ref} has another tolerance specification. Resolve it against Value before comparing limits.')
+        if power:
+            if (sx.one(symbol,'dnp') != ['dnp','no'] or sx.one(symbol,'in_bom') != ['in_bom','yes']
+                    or sx.one(symbol,'on_board') != ['on_board','yes'] or sx.children(symbol,'variant')):
+                raise ValueError(f'Check whether {ref} is fitted on this board before estimating power.')
+            # No interpretation of custom inclusion columns, alternate resistance,
+            # or supplier specifications on the basis of the Value field alone.
+            unknown = set(props) - {'Reference','Value','Footprint','Description','Datasheet'}
+            if unknown:
+                raise ValueError(f'Check custom fields on {ref}. The power range requires unambiguous '
+                                 'standard fields and explicit resistor tolerances in Value.')
 
 
 def passive_groups(staged, report, closure, erc, question, *, current=None, focus_pins=None, copper=None):
@@ -1873,8 +1897,9 @@ def passive_groups(staged, report, closure, erc, question, *, current=None, focu
         return _one_resistor(closure[0][staged.name],index,parts,pins,roles,*question[1:])
     if question[0] == 'dc_power':
         from .filtered_sheet import scenario_note
-        if len(question) == 6:
-            _sense_markings(closure[0][staged.name], parts, index['assembly'])
+        peaks = components.marked_power(parts,*question[5:])
+        if len(question) == 6 or peaks:
+            _sense_markings(closure[0][staged.name], parts, index['assembly'],power=peaks)
         answer = components.dc_power(index,parts,pins,_verified_roles(index,parts,pins,closure[0]),
                                      *question[1:],current=current,focus_pins=focus_pins,copper=copper)
         source, load = question[4][:2] if len(question) == 5 else (0, None)

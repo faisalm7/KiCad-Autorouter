@@ -1958,6 +1958,9 @@ def sheet_diagnosis(sheet, captured, netlist, raw_erc, board_bytes=None, *, focu
                         if locations and len(gain[-1]) == 3:
                             rows.append('To compare, ask “Try one resistor at 0.1%”.')
                 elif gain[0]!='dc_loss':
+                    if locate and focus_pins:
+                        from .schematic_indicator import reading_locations
+                        locations = reading_locations(root, sheet, focus_pins)
                     rows.append('Ideal parts only. Other ports open. See findings for assumptions.')
             summary = '\n'.join(rows)
             if difference:
@@ -1966,6 +1969,10 @@ def sheet_diagnosis(sheet, captured, netlist, raw_erc, board_bytes=None, *, focu
                 # there are none. Keep every assumption and power finding.
                 summary_group, *supporting, comparison = groups
                 groups = [comparison, dict(summary_group, rows=[]), *supporting]
+            elif gain[0] == 'dc_power' and focus_pins:
+                # The pane already shows the decision. Start findings with
+                # the individual peaks and the circuit that produced one.
+                groups = groups[1:]
             details = '\n\n'.join('\n'.join([group['title'], *([group['note']] if compare or difference else []),
                                                *group['rows']]) for group in groups)
         scope = ('Open schematic only. Confirm operating limits, fitted parts and the PCB separately.'
