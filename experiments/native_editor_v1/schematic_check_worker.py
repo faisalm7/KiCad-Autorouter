@@ -1921,6 +1921,7 @@ def sheet_diagnosis(sheet, captured, netlist, raw_erc, board_bytes=None, *, focu
         difference = gain[0] == 'dc_power' and len(gain) == 6
         focus_pins = []
         offers = []
+        power_options = [] if gain[0] == 'dc_power' and len(gain) == 7 else None
         if compare and not callable(current):
             raise ValueError('Recheck the current sheet and requirements before comparing parts.')
         try:
@@ -1936,7 +1937,7 @@ def sheet_diagnosis(sheet, captured, netlist, raw_erc, board_bytes=None, *, focu
             else:
                 closure = signal_links.hierarchy._instance_index({sheet.name:root},sheet.name)
                 groups = wire_review.passive_groups(sheet,netlist,closure,erc,gain,current=current,
-                                                    focus_pins=focus_pins,copper=copper)
+                                                    focus_pins=focus_pins,copper=copper,power_options=power_options)
         except native_action.SelectionRefusal:
             raise  # Cancellation and stale inputs invalidate the entire turn.
         except ValueError as error:
@@ -1989,6 +1990,8 @@ def sheet_diagnosis(sheet, captured, netlist, raw_erc, board_bytes=None, *, focu
         result = dict(summary=summary+'\n'+finding['summary'],details=details)
         if locations:
             result['locations'] = locations
+            if power_options:
+                result['suggested_tolerance'], = power_options
             # A hint only. A separate worker must independently confirm the
             # change on both native exports before the editor can offer Apply.
             if compare and len(offers) == 1 and len(locations) == 2:

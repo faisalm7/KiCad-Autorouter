@@ -313,6 +313,67 @@ class ComponentReview(unittest.TestCase):
                 check(limit)
         self.assertFalse(focus)
 
+    def test_widest_passing_power_trial_proves_the_whole_network_and_never_grants_an_edit(self):
+        from fractions import Fraction as F
+
+        def check(values, limit, voltage=10, trial=None):
+            parts = {ref:('Device:R',mark,ref) for ref,mark in values.items()}
+            pins = {k:{'1':(i,), '2':(i+1,)} for i,k in enumerate(parts)}
+            roles = {k:{'1':('','passive'),'2':('','passive')} for k in parts}
+            selected, choices, actual = [], [], {}
+            groups = review.dc_power(dict(complete_drawing=True,components=parts),parts,pins,roles.get,
+                    (next(iter(parts)),'1'),(next(reversed(parts)),'2'),F(voltage),power_limit_mw=limit,
+                    power_trial=trial,power_options=choices,focus_pins=selected,verified_peaks=actual)
+            return choices, selected, actual, str(groups)
+
+        # At the bottom of this tolerance range a 1% trial reaches
+        # the threshold exactly. Only a narrower trial meets a strict limit.
+        limit = F(1000 * 9, 990)
+        choices, pins, peaks, details = check({'R11':'1k 10%'},limit,3)
+        self.assertEqual((choices,pins),(['0.5%'],[('R11','1')]))
+        self.assertEqual(peaks,{'R11':F(9,900)})
+        self.assertIn('R11 at 1%', details)
+        self.assertIn('reaches or exceeds limit', details)
+        self.assertNotIn('R11 at 0.25%', details)
+        self.assertEqual(check({'R11':'1k 10%'},F(9),3)[0],[])
+        self.assertEqual(check({'R11':'1k 10%'},F(11),3)[0],[])
+        self.assertEqual(check({'R11':'1k 10%'},limit,3,trial=F(1,100))[0],[])
+        # The hot part can be the wrong change. Two other parts tie at
+        # the widest passing trial. Include a true interior maximum.
+        values = dict(R17='2k 20%',R22='1k 1%',R31='910R 1%')
+        choices, pins, peaks, details = check(values,F('13.2'))
+        self.assertEqual(peaks['R17'],F(25)/F('1890.9'))
+        self.assertEqual(choices,['0.5%'])
+        self.assertEqual(pins,[('R22','1'),('R31','1')])
+        self.assertIn('R17 at 5%',details)
+        # 1890.9 Ω is outside R17's 5% interval. With 920 Ω in the
+        # last leg the old 1900.8 Ω witness survives that narrowing.
+        self.assertIn('a failing case for R17 is still possible',
+                      check(dict(values,R31='920R 1%'),F('13.13'))[-1])
+        self.assertIn('No single change',check(values,F('13.14'))[-1])
+
+    def test_power_search_partial_tier_is_not_a_recommendation(self):
+        from fractions import Fraction as F
+        r = {f'R{i}':('p','n',F(1000)) for i in range(8)}
+        limits = dict.fromkeys(r,F(1,10))
+        nominal = dict.fromkeys(r,F(9,1000))
+        state = dict.fromkeys(r,F(900))
+        maxima = {k:(F(1,100),state,F(1,100)) for k in r}
+        runs = []
+        def trial(candidate):
+            runs.append(candidate)
+            if len(runs)==9:
+                return {k:(nominal[k],state,nominal[k]) for k in r}
+            return maxima
+        summary, _, choice = review._power_options(r,limits,maxima,nominal,F(10),trial)
+        self.assertIn('incomplete',summary[0])
+        self.assertIsNone(choice)
+        self.assertLessEqual(1+(len(runs)+1)*(256+8),4096)
+        def interrupted(candidate):
+            raise ValueError('stop')
+        with self.assertRaisesRegex(ValueError,'stop'):
+            review._power_options(r,limits,maxima,nominal,F(10),interrupted)
+
     def test_tightening_a_different_part_can_reduce_the_peak(self):
         from fractions import Fraction as F
         parts = dict(R17=('Device:R','2k 20%','a'),R22=('Device:R','1k 1%','b'),R31=('Device:R','910R 1%','c'))

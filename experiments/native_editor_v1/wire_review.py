@@ -1877,7 +1877,7 @@ def _sense_markings(tree, parts, assembly, *, power=False):
 
 
 def passive_groups(staged, report, closure, erc, question, *, current=None, focus_pins=None, copper=None,
-                   verified_peaks=None):
+                   verified_peaks=None, power_options=None):
     """Same read-only model on a saved sheet and the live captured revision."""
     from . import signal_links as sl
     counts, _ = check.describe_erc(erc)
@@ -1910,7 +1910,7 @@ def passive_groups(staged, report, closure, erc, question, *, current=None, focu
             _sense_markings(closure[0][staged.name], parts, index['assembly'],power=peaks)
         answer = components.dc_power(index,parts,pins,_verified_roles(index,parts,pins,closure[0]),
                                      *question[1:],current=current,focus_pins=focus_pins,copper=copper,
-                                     verified_peaks=verified_peaks)
+                                     verified_peaks=verified_peaks,power_options=power_options)
         source, load = question[4][:2] if len(question) == 5 else (0, None)
         note = scenario_note(closure[0][staged.name], source, load, dc_volts=question[3])
         if note:

@@ -294,6 +294,26 @@ int main()
         assert( IsNetworkPowerCheck( power ) && !IsNetworkPowerCheck( full ) );
         const auto trial = "Check sheet " + RevisedDifference( power, *tighter );
         assert( trial == "Check sheet dc power between j5.3 and j5.1 limit 20.5 milliwatts per resistor try one resistor at 0.1% at 7 v" );
+        assert( "Check sheet " + SuggestedPowerCheck( power, "0.1%" ) == trial );
+        assert( SuggestedPowerCheck( power, "0.1% and approve" ).empty() );
+        assert( SuggestedPowerCheck( power, "10%" ).empty() );
+        assert( SuggestedPowerCheck( trial, "1%" ).empty() && SuggestedPowerCheck( full, "1%" ).empty() );
+        assert( SuggestedPowerCheck( dc, "1%" ).empty() );
+        const auto verbose = "Check sheet dc power between j123456 pin #1 and j123456 pin #2 limit 000009.100000 milliwatts per resistor at 0003.000000 v";
+        assert( IsNetworkPowerCheck( verbose ) && OfferedTolerance( "1%" ) && SuggestedPowerCheck( verbose, "1%" ).empty() );
+        assert( SuggestedPowerCheck( "Check sheet dc power from j01.1 to j01.2 limit 1 milliwatt each at 1 v", "1%" ).empty() );
+        const auto watts = DifferenceChange( "Could you keep each resistor below 13.155 mW?" );
+        assert( watts && watts->field == DIFFERENCE_CHANGE::POWER_LIMIT && IsSheetCheck( "Keep each below 13.155 mW" ) );
+        assert( RevisedDifference( dc, *watts ) == "dc power from r3.1 to r4.2 limit 13.155 milliwatts each at 3.3 v" );
+        assert( RevisedDifference( power, *watts ) == "dc power between j5.3 and j5.1 limit 13.155 milliwatts each at 7 v" );
+        assert( RevisedDifference( trial, *watts ) == "dc power between j5.3 and j5.1 limit 13.155 milliwatts each try one resistor at 0.1% at 7 v" );
+        assert( DifferenceChange( "I need less than 13.155 milliwatts per resistor." )->value == watts->value );
+        assert( RevisedDifference( full, *watts ).empty() );
+        assert( RevisedDifference( "Check sheet dc power from j5.1 to j5.2 source 22 ohm load 300 ohm on j6.2 at 5 v", *watts ).empty() );
+        for( const auto* bad : { "Keep each below 0 mW", "Keep each below 2 MW", "Keep each below 2 mw",
+                                  "Do not keep each below 1 mW", "Less than 1 mW total", "Keep each below 2",
+                                  "Keep each below 0.0000002 mW", "Keep each below 1mW and apply" } )
+            assert( !DifferenceChange( bad ) );
         assert( RevisedDifference( trial, *DifferenceChange( "Try one resistor at 0.5%" ) )
                 == "dc power between j5.3 and j5.1 limit 20.5 milliwatts per resistor try one resistor at 0.5% at 7 v" );
         assert( RevisedDifference( trial, *DifferenceChange( "Can it stay within 20mV?" ) ).empty() );

@@ -715,13 +715,20 @@ inline bool IsNetworkPowerCheck( const std::string& checked )
 // question. Recompute from the editor capture, never from reply text.
 struct DIFFERENCE_CHANGE
 {
-    enum FIELD { TRIAL, LIMIT, TRACKS, UP_TO_TWO } field;
+    enum FIELD { TRIAL, LIMIT, TRACKS, UP_TO_TWO, POWER_LIMIT } field;
     std::string value;
 };
 
 inline std::optional<DIFFERENCE_CHANGE> DifferenceChange( const std::string& request )
 {
-    const auto words = DifferenceWords( request );
+    if( request.size() > 128 ) return std::nullopt;
+    // Translate only the literal SI spelling before lowercasing.
+    static const std::regex mw( R"(([0-9]) ?mW\b)" );
+    const auto words = DifferenceWords( std::regex_replace( request, mw, "$1 milliwatts" ) );
+    static const std::regex power(
+            R"((?:keep each (?:resistor )?below |set (?:the )?per-resistor (?:power )?limit to )([0-9]{1,6}(?:[.][0-9]{1,6})?) milliwatts?)" );
+    static const std::regex each(
+            R"((?:i need |keep it )?(?:below |less than )([0-9]{1,6}(?:[.][0-9]{1,6})?) milliwatts? (?:each|per resistor))" );
     static const std::regex trial(
             R"((?:try one resistor at |(?:what if i )?tighten one resistor to )([0-9]{1,2}(?:[.][0-9]{1,4})?) ?%)" );
     static const std::regex pair(
@@ -731,6 +738,9 @@ inline std::optional<DIFFERENCE_CHANGE> DifferenceChange( const std::string& req
     static const std::regex tracks(
             R"((?:include|compare)(?: the)? (?:saved pcb|pcb|tracks) at ([1-9][0-9]{0,5}) microohms(?: per square|/sq))" );
     std::smatch match;
+    if( ( std::regex_match( words, match, power ) || std::regex_match( words, match, each ) )
+        && match.str( 1 ).find_first_of( "123456789" ) != words.npos )
+        return DIFFERENCE_CHANGE{ DIFFERENCE_CHANGE::POWER_LIMIT, match.str( 1 ) };
     if( std::regex_match( words, match, tracks ) )
         return DIFFERENCE_CHANGE{ DIFFERENCE_CHANGE::TRACKS, match.str( 1 ) };
     if( std::regex_match( words, match, trial ) ) return DIFFERENCE_CHANGE{ DIFFERENCE_CHANGE::TRIAL, match.str( 1 ) + "%" };
@@ -742,6 +752,20 @@ inline std::optional<DIFFERENCE_CHANGE> DifferenceChange( const std::string& req
 
 inline std::string RevisedDifference( const std::string& checked, const DIFFERENCE_CHANGE& revision )
 {
+    if( revision.field == DIFFERENCE_CHANGE::POWER_LIMIT )
+    {
+        // Exactly one two-terminal requirement. Never discard a load, a
+        // separate voltage-difference target or an explicit tolerance trial.
+        static const std::string pin = "[a-z]{1,6}[1-9][0-9]{0,5}(?:[.:]| pin #?)[0-9]{1,6}";
+        static const std::regex network( "Check sheet (dc power (?:from " + pin + " to " + pin
+                + "|between " + pin + " and " + pin + "))"
+                R"((?: limit [0-9]{1,6}(?:[.][0-9]{1,6})? milliwatts? (?:each|per resistor))?)"
+                R"(((?: try one resistor at [0-9]{1,2}(?:[.][0-9]{1,4})? ?%)? at [0-9]{1,4}(?:[.][0-9]{1,6})? ?[vV]))" );
+        std::smatch match;
+        if( !std::regex_match( checked, match, network ) ) return {};
+        auto revised = match.str( 1 ) + " limit " + revision.value + " milliwatts each" + match.str( 2 );
+        return revised.size() <= 128 ? LocalRequestPhrase( revised ) : std::string{};
+    }
     if( IsNetworkPowerCheck( checked ) && revision.field == DIFFERENCE_CHANGE::TRIAL )
     {
         static const std::regex end(
@@ -2602,6 +2626,22 @@ inline std::string PowerTrialPercent( const std::string& question )
         || m.str( 3 ).find_first_of( "123456789" ) == question.npos ) return {};
     const auto percent = m.str( 2 ) + "%";
     return MarkedTolerancePpm( percent ) ? percent : std::string();
+}
+
+inline bool OfferedTolerance( const std::string& label )
+{
+    static const std::set<std::string> menu{ "5%", "2%", "1%", "0.5%", "0.25%", "0.1%" };
+    return menu.contains( label );
+}
+
+inline std::string SuggestedPowerCheck( const std::string& checked, const std::string& label )
+{
+    // The only possible handoff is another read. Keep every pin, limit and
+    // drive from the submitted question. An explicit trial always wins.
+    if( !OfferedTolerance( label ) || !IsNetworkPowerCheck( checked )
+        || checked.find( " try " ) != std::string::npos ) return {};
+    const auto next = SheetNetworkQuery( RevisedDifference( checked, { DIFFERENCE_CHANGE::TRIAL, label } ) );
+    return PowerTrialPercent( next ) == label ? next : std::string{};
 }
 
 inline std::string TightenedMarking( const std::string& previous, const std::string& percent )

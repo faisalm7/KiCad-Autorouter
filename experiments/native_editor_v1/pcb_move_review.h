@@ -7681,7 +7681,9 @@ private:
                 if( !m_thread->IsLatest( m_electricalTurn ) || m_turn != m_electricalTurn
                     || m_lastSheet.is_null() || ( sheetTarget = RevisedDifference( m_sheetQuestion, *difference ) ).empty() )
                 {
-                    if( IsNetworkPowerCheck( m_sheetQuestion ) )
+                    if( difference->field == DIFFERENCE_CHANGE::POWER_LIMIT )
+                        ShowEntryNotice( wxS( "First give both pins and the voltage. Try “DC power from J1.1 to J1.2 at 5 V”, then “Keep each below 10 mW”." ) );
+                    else if( IsNetworkPowerCheck( m_sheetQuestion ) )
                         ShowEntryNotice( wxS( "Check both pins with your limit in milliwatts each, then try one resistor at a tighter tolerance." ) );
                     else
                         ShowEntryNotice( wxS( "First check the difference with both pin pairs. Try “Is J2.1 minus J2.2 within 25 mV at 3.3 V from J1.1 to J1.2?”" ) );
@@ -7867,7 +7869,7 @@ private:
         // Offer the full editable limits, without retaining any result or starting a job.
         if( localRead && prompt == "Check trial fit" && !revisedTrace.empty() )
             m_inspectionDraft.Remember( wxString::FromUTF8( revisedTrace ) );
-        if( sheetCheck && !expectedSelection.is_null() && !PowerTrialPercent( sheetTarget ).empty() )
+        if( sheetCheck && !expectedSelection.is_null() && IsNetworkPowerCheck( "Check sheet " + sheetTarget ) )
             m_inspectionDraft.Remember( wxString::FromUTF8( sheetTarget ) );
         m_expectedValue = std::move( valueReview );
         m_valueReviewTurn = m_expectedValue ? m_turn : 0;
@@ -8253,8 +8255,15 @@ private:
             const auto& review = value.at( "sheet_review" );
             const auto trace = SheetTraceChoices( review, m_sheetQuestion );
             const bool tracked = m_sheetQuestion.starts_with( "Check sheet dc power tracks " );
+            const bool suggested = review.contains( "suggested_tolerance" );
+            const auto suggestion = review.value( "suggested_tolerance", std::string{} );
             if( review.size() != 2u + review.count( "locations" ) + review.count( "pin_choices" )
+                               + review.count( "suggested_tolerance" )
                                + review.count( "trial_marking" ) + review.count( "board_drc_sha256" ) + review.count( "saved_wiring" )
+                || ( suggested && ( !OfferedTolerance( suggestion ) || !IsNetworkPowerCheck( m_sheetQuestion )
+                                    || m_sheetQuestion.find( " try " ) != m_sheetQuestion.npos || !review.contains( "locations" )
+                                    || review.contains( "trial_marking" ) || review.contains( "pin_choices" )
+                                    || review.contains( "saved_wiring" ) ) )
                 || ( !tracked && review.contains( "board_drc_sha256" ) )
                 || ( tracked && ( !IsDifferenceCheck( m_sheetQuestion ) || review.contains( "trial_marking" )
                         || review.contains( "pin_choices" ) || !review.contains( "board_drc_sha256" ) ) )
@@ -8310,7 +8319,12 @@ private:
             wxString rangeHint;
             if( power && show && m_circuitApply && !wxGetEnv( wxS( "COPPERPATH_NATIVE_PAD_PARENT" ), nullptr ) )
             {
-                const auto text = m_sheetQuestion.substr( std::string( "Check sheet " ).size() );
+                const auto text = suggested ? SuggestedPowerCheck( m_sheetQuestion, suggestion )
+                                            : m_sheetQuestion.substr( std::string( "Check sheet " ).size() );
+                // The worker can read some longer or nonnumeric pin names
+                // outside the narrower edit contract. Keep the reading visible.
+                if( suggested && text.empty() )
+                    rangeHint = wxS( "\nThis comparison supports inspection only. No change has been prepared." );
                 const auto percent = PowerTrialPercent( text );
                 if( !percent.empty() )
                 {
@@ -8320,7 +8334,7 @@ private:
                             context.at( "project" ).get<std::string>() + ".kicad_pcb" );
                     m_powerQuestion = POWER_QUESTION{ m_turn, text, PowerQuestionSource( fresh ),
                                                       m_peerReceipts.front() };
-                    if( fresh.selectedSheetSymbol && !target.empty() )
+                    if( !suggested && fresh.selectedSheetSymbol && !target.empty() )
                     {
                         actions |= CONVERSATION_VIEW::PREVIEW_RANGE;
                         rangeHint = wxS( "\nPreview " ) + wxString::FromUTF8( target + " at " + percent )
@@ -8330,7 +8344,9 @@ private:
                     else
                     {
                         actions |= CONVERSATION_VIEW::RECHECK_CHOICE;
-                        rangeHint = wxS( "\nClick a suggested resistor on the sheet, then choose Check selected part. The same limits will be checked again." );
+                        rangeHint = fresh.selectedSheetSymbol && !target.empty()
+                                ? wxString::FromUTF8( "\nCheck " + target + " at " + percent + " before previewing a change." )
+                                : wxS( "\nSelect a suggested resistor, then choose Check selected part." );
                     }
                 }
             }
