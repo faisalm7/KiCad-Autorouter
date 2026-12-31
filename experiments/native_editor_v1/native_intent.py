@@ -1584,7 +1584,9 @@ def _net_observations(data, minimum=None):
             label = "Below minimum · " if minimum is not None and row['width_nm'] < minimum else ""
             details.append(f"{label}{row['layer']} · {_dimension(row['width_nm'])} · {row['count']} drawn")
     else:
-        summary += ' There are no drawn track segments or arcs on this net.'
+        if not data['segments'] and not data['arcs']:
+            summary = (f"{data['net']} has {count('pads', 'pad')}, {count('vias', 'via')} "
+                       "and no drawn tracks or arcs.")
         if minimum is not None:
             summary += f' Cannot compare against {_dimension(minimum)}.'
     return summary, details

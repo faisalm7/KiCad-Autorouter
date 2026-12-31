@@ -3033,9 +3033,14 @@ def _path_review(tree, selected, peer, limit_nm, selected_id, dc, *, parallel=Fa
                     z,n = zones[net],vias[net]
                     return f'{role} has {z} zone{"s" if z != 1 else ""} and {n} via{"s" if n != 1 else ""}.'
                 check = (dc.negative,dc.back) if zones[peers[0]] else (dc.feed,dc.positive)
-                raise REFUSE(describe('Feed',selected)+' '+describe('Return',peers[0])+
-                             ' No drop estimate. Tracks alone may miss parallel paths. '
-                             f'Select {check[0]} or {check[1]} and choose Net details to check the surrounding copper.')
+                counts = describe('Feed',selected)+' '+describe('Return',peers[0])
+                # Even the longest supported pair of pad names must fit
+                # the editor's 180-character, printable refusal channel.
+                next_step = f'Select {check[0]} or {check[1]} and choose Net details.'
+                reason = f'{counts} No drop estimate. Fill can carry current. {next_step}'
+                if len(reason)>180:
+                    reason = f'No drop estimate. The track model cannot include zone fill. {next_step}'
+                raise REFUSE(reason)
         if loop and any(not 2 <= len(by_net[k]) <= 16 for k in (selected,*peers)):
             raise REFUSE('Use a feed and return with 2–16 pads each.')
     elif series:

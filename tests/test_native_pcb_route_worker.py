@@ -795,6 +795,19 @@ class NativeRoutePolicy(unittest.TestCase):
         self.assertIn('3 of 4', ' '.join(reply))
         self.assertNotIn('No straight segments', ' '.join(reply))
 
+    def test_zone_refusal_keeps_named_next_step_inside_the_native_channel(self):
+        a,b='SOURCE123456','HEADER123456'
+        text=tapped_board().replace('"U1"',f'"{a}"').replace('"J2"',f'"{b}"')
+        text=text.replace('(pad "2"', '(pad "AA1234"').replace('(pad "4"', '(pad "BB1234"')
+        load=route.ExtraLoad(a+'.1',b+'.3',b+'.BB1234',a+'.AA1234',10,500,5000)
+        for net,pair in [('A',(load.feed,load.positive)),('B',(load.negative,load.back))]:
+            tree=sexpr.parse(text[:-1]+(f'(zone(net "{net}"))'*120)+')')
+            with self.assertRaises(route.REFUSE) as refusal:
+                route.named_length(tree,'A',None,0,selected_id=uid(1),dc=load)
+            message=installed_worker.refusal_message(refusal.exception)
+            self.assertIn('No drop estimate',message)
+            self.assertIn(f'Select {pair[0]} or {pair[1]} and choose Net details.',message)
+
     def test_layout_landmarks_follow_selected_pad_not_label_and_keep_via_ties(self):
         def via(number,x,net='A'):
             return (f'(via(at {x} 2)(size 1)(drill 0.6)(layers "F.Cu" "B.Cu")'

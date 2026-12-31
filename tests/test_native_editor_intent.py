@@ -3123,8 +3123,9 @@ class ControlledAssistantJob(unittest.TestCase):
             with self.assertRaisesRegex(ValueError,'zone name conflicts'):
                 self.step('inspect',msg,snapshot=conflict)
             with self.assertRaisesRegex(ValueError,'Feed has 0 zones and 0 vias. Return has 2 zones and 1 via. '
-                                        'No drop estimate.*Select J2.4 or U1.2 and choose Net details'):
+                                        'No drop estimate.*Select J2.4 or U1.2 and choose Net details') as held:
                 self.step('inspect',question)
+            self.assertEqual(installed_worker.refusal_message(held.exception),str(held.exception))
             for mode,text in [('prepare',msg),('send',msg),('inspect','Which sheet is this pad on?'),
                               ('inspect','Review fabrication files'),('inspect','Estimate DC drop at 1 A and 1 mOhm/sq')]:
                 with self.assertRaises(ValueError):
