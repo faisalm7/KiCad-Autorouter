@@ -1,5 +1,7 @@
 # Requirements and release gates
 
+[Fabrication text and routing](evidence/native-value-spacing-001.json) · On first placement only, keep stock values, positions of parts and existing text intact. Test new value positions against nearby outlines and labels. Report unresolved crowding. Estimated text boxes do not establish fabrication readiness. Keep placement and copper approval separate.
+
 [Placement with fixed endpoints](evidence/native-anchored-cycle-001.json) · The cycle solver supports limits that filter individual poses, with hard limits checked before ranking. Three ranks agreed with independent enumeration on the declared grid. Route feasibility, label spacing and electrical performance are separate checks.
 
 [Connected pad spacing](evidence/native-connected-pads-001.json) · Require one same-net pair from the fresh saved sheet. A mechanical brief must survive the translation. Reject ambiguity or changed context. Read spacing from the open PCB independently. A shared assignment does not prove routed continuity or electrical performance.

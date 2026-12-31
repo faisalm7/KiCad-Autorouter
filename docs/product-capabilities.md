@@ -1,5 +1,7 @@
 # Copperpath from design brief to delivery
 
+**From placement to copper** · Read the measured pad spacing beside your limit. Check the front fabrication drawing for crowded values. **Apply footprints** places the parts. **Preview remaining routes** shows the proposed tracks and the open count before you decide. Review any disabled checks. Use **Apply copper** and **Save project copy…** to keep a separate result. [Installed example](../evidence/native-value-spacing-001.json).
+
 **Connected parts** · For a first layout ask “Keep the connected pads of J2 and R14 within 8 mm”. Copperpath looks for one pair on the same net in the saved schematic. Check the proposed pad numbers and edit the limit before preview. On a populated PCB ask “Are the connected pads of J2 and R14 within 8 mm?” to measure the open board. The limit applies to centre spacing. [Installed walkthrough](../evidence/native-anchored-cycle-001.json).
 
 **Before starting a board** · Choose **Check sheet** in Schematic Editor. If an assigned footprint has an extra numbered pad, open **Show findings** to see the package. Use **Show a pin…** to locate an actual pin and ask “What drives it?” A deliberate spare pad still needs review. After checking the assignment, **Start PCB** carries the saved schematic into a separate working project. [Installed example](../evidence/native-sheet-package-advice-001.json).

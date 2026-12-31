@@ -1,6 +1,8 @@
 # Current product plan
 
-**Now** · Resolve crowding of new front fabrication values without changing poses, text or inherited fields. Verify the installed placement and first front-only route through approval, history and separate project readback. Preserve any refusal and the earlier saves. Continue into the next general design gap.
+**Now** · Compare two user-named paths even when the nets branch. Require identifiable endpoints, report measured lengths separately from all copper on the nets, and withhold the verdict for unverified paths. Check a declared limit, a clarification and the installed answer against independent geometry. Continue through checkpoints into the next useful design task.
+
+**Installed** · [First layout through routing](evidence/native-value-spacing-001.json) kept all poses, separated the two crowded values and closed eight gaps. Verified native copper history and the separate project independently.
 
 **Installed** · [Check sheet through Start PCB](evidence/native-sheet-package-advice-001.json) exposed the mismatched pad, highlighted the actual pin and answered a local follow-up. The separate matching sheet reached the eight-part PCB check.
 

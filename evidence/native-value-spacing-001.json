@@ -1,0 +1,193 @@
+{
+  "actions": [
+    "Open board",
+    "Enter brief with two fixed anchors and a connected pad pair",
+    "Send",
+    "Any quarter turn for four unassigned parts",
+    "Preview placement",
+    "Show findings",
+    "Hide findings",
+    "Apply footprints",
+    "Preview remaining routes",
+    "Show findings",
+    "Hide findings",
+    "Apply copper",
+    "Undo",
+    "Redo",
+    "Save project copy",
+    "Enter parent folder",
+    "Save",
+    "Done",
+    "Enter spacing question",
+    "Send"
+  ],
+  "admission": {
+    "max_load": 4.6005859375,
+    "minimum_available_memory_bytes": 5103845376,
+    "minimum_disk_available_bytes": 5607972864
+  },
+  "check": {
+    "all_segment_lengths_by_net_mm": {
+      "/COMMON": 15.362817,
+      "/LEFT": 28.968528,
+      "/RIGHT": 30.428528,
+      "/VIN": 8.68
+    },
+    "disabled_erc": [
+      "footprint_filter",
+      "four_way_junction",
+      "single_global_label",
+      "simulation_model_issue"
+    ],
+    "drc": {
+      "exclusions": 0,
+      "ignored_checks": [
+        {
+          "description": "Track endpoint not centered on via",
+          "key": "track_not_centered_on_via"
+        },
+        {
+          "description": "Tuning profile track geometries",
+          "key": "tuning_profile_track_geometries"
+        }
+      ],
+      "opens": 0,
+      "schematic_parity": [],
+      "violations": [],
+      "warnings": 0
+    },
+    "erc": {
+      "error": 0,
+      "exclusion": 0,
+      "warning": 0
+    },
+    "identity": "Compared complete PCB object multisets for placement to routing input, routed proposal to live readback and saved PCB, retaining every ID. Accounted for three exact per-footprint editor serialization headers. Only additions were the individually matched approved segments.",
+    "labels": {
+      "checked": "28a96c5b97a6e5a7c5b2c086a7890843b0b74635a3901fa3cf79d7a262d8063b",
+      "compared": "By reference, full reference and value attributes except new instance UUIDs. Full object identity is checked within this delivery.",
+      "field_differences": {
+        "R28": [
+          25430000,
+          36775000,
+          31580000,
+          38775000
+        ],
+        "R65": [
+          36830000,
+          31425000,
+          38830000,
+          38575000
+        ]
+      },
+      "matched": [
+        "J2",
+        "J8",
+        "R14",
+        "R28",
+        "R37",
+        "R65"
+      ],
+      "native": "cfc35960aee60005e8cf65cdae594944fc8e95c393cacc08ff3d5a285dd6fd7d",
+      "overlap_checks": [],
+      "prior": [
+        [
+          "R28",
+          "R65",
+          "ref"
+        ],
+        [
+          "R28",
+          "R65",
+          "part"
+        ],
+        [
+          "R65",
+          "R37",
+          "ref"
+        ],
+        [
+          "R65",
+          "R37",
+          "part"
+        ]
+      ]
+    },
+    "live": "6a6740377c96dacbcd55e290aa9b46f969b49d7c7dece01de88e8d4126dafefe",
+    "measurements_mm": [
+      4.68
+    ],
+    "pads": {
+      "J2.1": "/VIN",
+      "J2.2": "/COMMON",
+      "J8.1": "/LEFT",
+      "J8.2": "/RIGHT",
+      "R14.1": "/VIN",
+      "R14.2": "/LEFT",
+      "R28.1": "/VIN",
+      "R28.2": "/RIGHT",
+      "R37.1": "/LEFT",
+      "R37.2": "/COMMON",
+      "R65.1": "/RIGHT",
+      "R65.2": "/COMMON"
+    },
+    "reports": {
+      "native/source/drc.json": "34d83cbeaa36730d76f8ea0ba97d957310e7e8cb78dfeca9e7c5f070a401bedf",
+      "schematic/source-erc.json": "f2cc179e4059fc046a899734b950a2160a9415425b50bb39550cced45de5236b",
+      "schematic/source-netlist.net": "e700078824d919ad02babf0dfadc27686a16e1b35955f2feccd57f7b816d0194"
+    },
+    "routing": "89287d9eeae9b3fd372bfaf8aab09a5e2d18513db10d034d92ef7e4071f23753",
+    "screens": {
+      "details": "c03767077caac9dfa50bccb2e19f6a2ab88a8f75625185ae937625c01455729f",
+      "form": "e5675ce3c2261061a94bea01e57cd8652557cfd7900695084ddaa47d502a560c",
+      "measure": "0e96d67462f504464ce688e53d2283b9c441eab10ec29c07879dc3d81e8cff25",
+      "preview": "5b88459e95f3c950e084692b2c195d75bfff101c8e9a4650e9c5e81b319dcf29",
+      "route-details": "c16cae6b4398a8b416b3d686ff77860860f338144aeca6a63fdff4cd8225c069",
+      "route-redo": "71321258f56bf4a07b5d54eb776ca826ad28e6e177911317967e8e0b752ab091",
+      "route-review": "e0aab34c3d83904125d9c10f4e89f40eb4899546ea2bbd01a669c3ed254f9c76",
+      "route-undo": "a1287b07ca239c1107a3828a863c68d88d9f2e4b46c5f0b694e4cefe4c9f01e7"
+    },
+    "unchanged_original": true
+  },
+  "cost_usd": 0,
+  "earlier": "native-anchored-cycle-001.json",
+  "edition": "e95bbabd9f46a7cef0b071778963b3d847bff261e8456871da3b9010fc842b6a",
+  "elapsed_seconds": {
+    "board_visible": 4.314,
+    "constraint_proposal": 3.863,
+    "independent_check": 4.617,
+    "open_to_separate_save": 127.547,
+    "placement-apply": 0.141,
+    "placement_preview": 7.202,
+    "route-apply": 0.159,
+    "route-redo": 0.542,
+    "route-undo": 0.778,
+    "routing_preview": 7.439,
+    "spacing_question": 1.257,
+    "through_readback": 150.788
+  },
+  "limitations": "Estimated front fabrication text envelopes. No physical legibility, timing, electrical or fabrication claim. Combined copper and fabrication layers can still crowd the view. Zero pre-existing tracks on this example. Separate saved copy. Automated time includes verification pauses and helper preparation. No human usability measurement.",
+  "measurement": "Open PCB \u00b7 same net \u00b7 pad centres\n1 of 1 pad distances within your limits. Within limit \u00b7 J2.1 to R14.1 \u00b7 4.680 mm apart (limit 8 mm) \u00b7 through to F.Cu \u00b7 Drawn path \u2248 4.680 mm\nThis checks spacing only. Routing and electrical limits are separate.",
+  "model_requests": 0,
+  "operator_corrections": "No manual component, label or track edits. One operator choice of orientations. Findings expanded twice. Save uses an existing destination folder.",
+  "original": {
+    "TwinTaps.kicad_pcb": "7829957e7338e332a94dc7033609c47f00a6f41b9c34c8ad4c085579b7a6338f",
+    "TwinTaps.kicad_pro": "b82370d6166590f0635e8058b71b0c593a9c085ca666c25f221223702440a362",
+    "TwinTaps.kicad_sch": "b7f6a45baadf5ec4a3c3ce604b7e033c29aad613f236a31c08379b84428b1743"
+  },
+  "outcome": "First layout. All six component poses and twelve pad assignments agree with prior placement. Both anchors unchanged. Only R28 and R65 fabrication value positions differ from the prior layout. Eight gaps closed with 24 front segments, 0.3 mm width, 0.2 mm clearance, four nets, no vias. Undo restored placement without copper. Redo restored routed state.",
+  "prior_refusal": "native-connected-pads-001.json",
+  "request": "Auto-place on a 40 x 25 mm board at 20,20 mm; placement clearance 0.5 mm; fix J2.1 at 23,31 mm rotated 0 deg; fix J8.1 at 57,31 mm rotated 0 deg; use movement region 27,23 to 53,42 mm; keep the connected pads of J2 and R14 within 8 mm",
+  "saved": {
+    "TwinTaps.kicad_pcb": "28a883a42ede8585eb9b3a83ecd6d53edb1fa4afa5d549e0e6f997f957f66a84",
+    "TwinTaps.kicad_pro": "b82370d6166590f0635e8058b71b0c593a9c085ca666c25f221223702440a362",
+    "TwinTaps.kicad_sch": "b7f6a45baadf5ec4a3c3ce604b7e033c29aad613f236a31c08379b84428b1743"
+  },
+  "scope": "Installed Copperpath on Mac with KiCad 10.0.8. Owned TwinTaps first layout, studied development example. Deterministic messages and exact-window GUI automation at 1160 \u00d7 720. Software-test approvals only.",
+  "source": "fd09e6d08816a1a7a17b32b967dc7e70b1d2aa60",
+  "worker_update": {
+    "cloned_files": 55,
+    "cloned_logical_bytes": 3402213,
+    "written_bytes": 132018,
+    "written_files": 1
+  }
+}
