@@ -1,8 +1,10 @@
 # Current product plan
 
-**Current work** · Check ordering fields on one licensed existing design, the previously studied BMI330. Keep vendor codes separate from actual manufacturer part numbers and identify any unsupported document boundary.
+**Current work** · Recognize direct BOM and single-component questions in the saved PCB pane. Keep the current saved-scope answer and the separate manufacturing and pin checks intact. Verify with the same captured design and a new wording.
 
-**Following** · Extend the shared read-only tools where a concrete limit blocks engineering value. Keep existing schematic, PCB and output protections, native editor work and the wider product objective active.
+**Following** · Check storage before native work. Preserve existing installations and rollback evidence. Continue integrating project context and engineering tools in both editors without spending.
+
+**Installed** · [Saved ordering check](evidence/native-snapshot-parts-001.json) · Check parts before ordering lists 28 default BOM entries, including three schematic-only items, on the previously studied BMI330. Direct wording and a named U1 question still held.
 
 **Installed** · [Ask about one part or the BOM](evidence/native-parts-question-001.json) · Local follow-ups use the active selection or reference and the same ordering policy as handoff. The width decision and Compare action now fit together at laptop size.
 

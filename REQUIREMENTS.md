@@ -1,5 +1,7 @@
 # Requirements and release gates
 
+[BOM field coverage](evidence/native-snapshot-parts-001.json) · The installed read-only check separates excluded graphics, schematic-only entries, ordinary position exclusions and manufacturer numbers. It cannot authorize an order, routing or manufacturing output.
+
 [Ordering field check](evidence/native-parts-question-001.json) · The installed pane identified absent fields against the captured board and saved sheet. Tests held stale context and separated split records. Verification covers declarations only. No supplier or purchasing action.
 
 [Width review navigation](evidence/native-width-contact-001.json) · The live capture, named surface pad, symbol path and terminal had to agree. No edits or output actions came from the inspection. A wrong net, different layer or nearby endpoint could not qualify the shortcut.

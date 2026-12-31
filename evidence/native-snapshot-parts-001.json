@@ -1,0 +1,137 @@
+{
+  "actions": [
+    "Launch",
+    "Choose a design",
+    "Select project",
+    "Open project",
+    "Inspect copper snapshot",
+    "Zoom to All Objects",
+    "Zoom to Fit",
+    "Enter BOM question",
+    "Send",
+    "Revise to U1",
+    "Send",
+    "Revise to Check parts before ordering",
+    "Send",
+    "Show findings",
+    "Resize to 1024 x 680",
+    "Zoom to Fit",
+    "Scroll to cautions"
+  ],
+  "board": "SparkFun Qwiic IMU BMI330, previously studied. Same saved sources and license as native-track-limits-001. No new coverage.",
+  "controls": "352 tests, one outdated interruption wrapper errored at the new keyword. Updated that test to call the actual review and interrupt before publication. It passed separately. Offline replay used the prior real editor snapshot and fresh export. Rechecked the installed result independently.",
+  "delta": [
+    "experiments/native_editor_v1/assistant_job.py",
+    "experiments/native_editor_v1/signal_links.py"
+  ],
+  "edition": "088c935a7fed8900be883a3a7fec510211203b707d66acac756728f3d3864a4e",
+  "findings": {
+    "default_entries": 28,
+    "excluded_board_only_drawings": 37,
+    "excluded_linked": [
+      "G4"
+    ],
+    "on_board": 25,
+    "positions_excluded": [
+      "JP2",
+      "JP3",
+      "JP4"
+    ],
+    "prod_id_both_sources": 11,
+    "project_pin_list": "unavailable, unchanged pin census protection",
+    "recognized_manufacturer_and_mpn_missing": [
+      "C3",
+      "C4",
+      "D1",
+      "FID1",
+      "FID2",
+      "FID3",
+      "FID4",
+      "G1",
+      "G2",
+      "G3",
+      "J1",
+      "J2",
+      "J3",
+      "J4",
+      "JP1",
+      "JP2",
+      "JP3",
+      "JP4",
+      "R1",
+      "R2",
+      "R3",
+      "R4",
+      "R5",
+      "ST1",
+      "ST2",
+      "ST3",
+      "ST4",
+      "U1"
+    ],
+    "schematic_only": [
+      "G1",
+      "G2",
+      "G3"
+    ]
+  },
+  "meter": {
+    "cost_nano_usd": 0,
+    "request_count": 0,
+    "transport": "local"
+  },
+  "method": "Wall time includes automation, an admission hold at load 8.25 against 8 before the first draft, and inspection pauses. One job. Two text corrections. No manual design corrections. No human usability or assembly-suitability claim.",
+  "observations": "First two phrases left drafts in place with generic guidance. Only Check parts before ordering dispatched a job. Show findings showed U1 in the list, not an individual answer. Check project links text refers to Details but the control reads Show findings. All-objects zoom included the drawing border. Fit restored board detail.",
+  "pins": {
+    "LICENSE.md": "60ff0c64f197db99b0f4fe6fbcd2de308117cdd791d99a86edfcaa5c10a82bc6",
+    "SparkFun_Qwiic_IMU_BMI330.kicad_pcb": "201a7c086a6b54401fe7d6ffe79b12d251741251ae555969ce53eb57f7fead99",
+    "SparkFun_Qwiic_IMU_BMI330.kicad_pro": "ffe6d88a1c96e5fbe0e70a595a588b2f5c61f60d426716152750616def2e9c28",
+    "SparkFun_Qwiic_IMU_BMI330.kicad_sch": "01b78ac79fd698c330d995199dbb5fe681769e391f84ce61e35515214688331f"
+  },
+  "preservation": "Source, project, sheet and qualification copy matched frozen pins at closure. No drawing edits or edits to the source metadata.",
+  "prior_edition": "21c19999ba28b4c6e67c57374918212b65284b8a9e101e308a5b69bcf36be6bc",
+  "proof": {
+    "checked-result.json": "c48957a91021af0a244fae06f0c6decc63a16c683891ffd7f9597410c656b342",
+    "request.json": "575ea8e23c2dfd2e151614e90ed8bd0d41d9c41721f7d97087fdb26f69db8377",
+    "snapshot.kicad_pcb": "cb6cbf38ce72accdc8ba59594b713e9530d3eec932beb3e1101ccbbc00916a35"
+  },
+  "questions": [
+    {
+      "dispatched": 0,
+      "text": "Which BOM parts are missing manufacturer part numbers?"
+    },
+    {
+      "dispatched": 0,
+      "text": "Check sourcing for U1"
+    },
+    {
+      "dispatched": 1,
+      "text": "Check parts before ordering"
+    }
+  ],
+  "scope": "Local read-only BOM review in PCB Editor, macOS arm64 Copperpath, KiCad 10.0.8. No external lookup, order or edit.",
+  "screens": {
+    "bom": "4ca4ed229a2061246b41639954c762993291ee71e6252a63e1d52243116cc473",
+    "details": "5e163fdaa1605caad6146050860d135bc1e28c6467a101d65334156f234cdc98",
+    "fit": "d5aa29b06114623c741f2e64a5966716f77eaa9d5464992a9c8ca7df525906c6",
+    "order": "1f3bb890dcf3413e8f786bc282e0d3425e2363289e6aa3d0d64149a3d29f924e",
+    "scrolled": "563b1e32c035ef34e726ed4f9531bb7030a15699aef0648b8fb6f8d38988e8cf",
+    "specific": "a3c9b520ab389e267f83e75776223e6f55b5b88e2df53e2260bdaedd8237f6fb"
+  },
+  "setup": "Normal installed picker, Choose a design, select and open the project, Inspect copper snapshot. Automated only through exact-window Accessibility. Checkout and Homebrew denied to the editor. Operator used View to change zoom.",
+  "source": "dbcedc31070177d748571fec09b2e5af27f49fdc",
+  "timing_seconds": {
+    "launch_to_findings": 71.801,
+    "launch_to_order": 65.095,
+    "open_snapshot": 7.327,
+    "through_smaller_scroll": 98.786,
+    "worker_including_pane": 1.687
+  },
+  "verification": "Compared the installed findings with the saved sheet, footprint fields and actual KiCad netlist. Only the active project instance contributes. PCB paths omit the schematic root. A preliminary diagnostic compared the entire path, then used a property filter that omits PROD_ID. Direct reading confirmed all 26 relative links and all 11 literal codes. No edit cap or delivery check changed.",
+  "workers": {
+    "cloned_files": 54,
+    "cloned_logical_bytes": 2984171,
+    "written_bytes": 457917,
+    "written_files": 2
+  }
+}
