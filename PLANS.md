@@ -1,8 +1,10 @@
 # Current product plan
 
-**Current work** · Give a precise junction location when both drawings, the pin identity and ERC establish one clear inspection point. Otherwise withhold the hint. Reuse the installed native modules.
+**Current work** · Carry an eligible width trial through explicit approval on the visible board. Require clean reports, exact track identity, fresh preview, unchanged surroundings, native Undo and Redo and a separately verified saved copy. Keep failed fits read-only.
 
-**Following** · Extend the general engineering workflow beyond this example. Keep independent approval, native recovery and delivery distinct from inspection.
+**Following** · Use the result to guide the next engineering action in the conversation, preserving the distinction between a checked calculation and a changed design.
+
+**Installed** · [Junction location](evidence/native-branch-location-001.json) puts the pin and the branch in view together. The pin finding, original drawing and both exports must agree on the evidence for the hint. No repair or claim of cause.
 
 **Installed** · [Open and saved wiring](evidence/native-open-wiring-001.json) now identifies the pin differences and locates the affected capacitor. The origin of the divergence and safe repair remain unresolved.
 

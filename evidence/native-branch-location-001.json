@@ -1,0 +1,61 @@
+{
+  "actions_after_open": [
+    "View \u2192 Zoom to All Objects",
+    "Enter request or refine setting",
+    "Send",
+    "Show a pin\u2026",
+    "C15 pin 1",
+    "Show findings"
+  ],
+  "changed_workers": [
+    "experiments/native_editor_v1/schematic_check_worker.py"
+  ],
+  "cost_usd": 0,
+  "covered": "Installed left path. Reverse channel and marked switch checked offline on retained native reports. Separate regressions cover overlapping wires, crossings, shifted contact, duplicate junction, exclusion and wrong identity.",
+  "distance_mm": 11.43,
+  "edition": "4cd6f3d87df95a1209d58e20c5be74f9f96674c5ebeddff0ec0d20d80abb5a63",
+  "erc_anchor_mm": [
+    354.33,
+    81.28
+  ],
+  "evidence": "Pin identity and contact position agree. The same perpendicular arm ends on a continuous line in the open drawing. Three segments end at a marked junction in the saved copy. Five other pins on the saved net, none in the open export. Four checks disabled on each sheet.",
+  "from_normal_entry_s": 28.079,
+  "image_digest": "2040a52926db10afb27e6b1c1350624420ba3914ce993eebd75058ea0543228c",
+  "independent_readback": "Matched both native netlists by terminal and verified both reports, drawings, pin IDs, below-limit detail text and original inputs. Editor exited normally.",
+  "inputs": "Same previously exposed MIT amplifier as native-contact-read-001. A separate unmodified copy opened in the installed KiCad 10.0.8 editor.",
+  "junction_mm": [
+    342.9,
+    81.28
+  ],
+  "limitations": "Inspection cue only. No evidence of cause, desired connectivity, actual output behavior, repair or PCB change. The native drawing is different after opening. Keep the original.",
+  "minimum_available_ram_bytes": 4753145856,
+  "minimum_free_bytes": 17266962432,
+  "model_calls": 0,
+  "native_modules": {
+    "eeschema": "7a4dcafb39ff504511121ccf138aef52e5225d89bbc5be14f0a90977b864a778",
+    "pcbnew": "0497a144d3b75af95cb31de7be9b11670405d8ae9caef7aea254a8da062a7041"
+  },
+  "observation": {
+    "changed": 93,
+    "checked": "a4ea194ef95de86f6b7fb5b9bf3647db58cc1a3e8eee05e6bd8cdef51d1b570e",
+    "erc": [
+      {
+        "error": 43,
+        "warning": 43
+      },
+      {
+        "warning": 6
+      }
+    ],
+    "latency_s": 6.158743143081665,
+    "new_singletons": 33,
+    "open_sha256": "d9bebca0efbb7f5178171c38634f64f23cbe4f6087122c93c11aa1bf51a1899d",
+    "saved_sha256": "a297a2d286d5c1e64ebfbf8735819b34cacc5d8651c3f5fead52454c3274db08"
+  },
+  "question": "Trace from C15.1 to J3.T",
+  "source": "264b2ebfed3175f493e6a52570e4535ec13a2539",
+  "terminal": "C15.1",
+  "unchanged_workers": 55,
+  "visible_s": 4.52,
+  "walkthrough": "Automated controls on the owned editor at 1090 \u00d7 704. Popup AX timeout despite menu opening. Used the visible menu once. No source edit or manual correction. Duration includes inspection pauses and normal close."
+}

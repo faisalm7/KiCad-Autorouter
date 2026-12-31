@@ -1,5 +1,7 @@
 # Requirements and release gates
 
+**Locate a changed branch without inferring a repair** · [Installed guidance](evidence/native-branch-location-001.json) requires a pin newly without exported peers, the matching KiCad finding, verified contact positions and an unambiguous three-arm junction change. If location evidence is incomplete, keep the underlying comparison.
+
 **Expose different exported connections** · [Installed comparison](evidence/native-open-wiring-001.json). The pane checks both drawings and both report pairs before showing the difference or locating a pin. An active connection finding with missing wire or junction records triggers the extra read in the supported inspection. Matching pin groups do not certify an edit, component function or the PCB.
 
 **Distinguish open and saved connections** · [Native schematic questions](evidence/native-contact-read-001.json). The pane can read lettered jack contacts and trace a polarized capacitor across different nets. A verified no-connect stops the comparison. A clean saved-file check cannot clear findings on a different open state. Explanations of changed pin groups and their recovery remain open.
