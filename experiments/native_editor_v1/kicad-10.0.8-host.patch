@@ -154,7 +154,7 @@
 +                    ? COPPERPATH_NATIVE::CapturePcbRoute( *this, aRequest )
 +                    : COPPERPATH_NATIVE::CapturePcbMove( *this, aRequest );
 +        }, std::move( applyCopperpathMove ), wxEmptyString, /* aInspectOtherBoards */ true,
-+        [this](){ GetToolManager()->RunAction( ACTIONS::saveCopy ); },
++        [this](){ COPPERPATH_NATIVE::ChoosePcbProjectCopy( *this, [this](){ GetToolManager()->RunAction( ACTIONS::saveCopy ); } ); },
 +        std::move( applyCopperpathRoute ), [this]( KIGFX::VIEW& view, const COPPERPATH_NATIVE::ROUTE& route,
 +                                                   const COPPERPATH_NATIVE::CHECKED_PCB* checked ){
 +            return COPPERPATH_NATIVE::DrawPcbRoute( view, route, checked, this );

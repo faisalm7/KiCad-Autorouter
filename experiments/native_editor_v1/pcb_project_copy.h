@@ -166,6 +166,24 @@ inline fs::path Destination( const fs::path& aSource, const fs::path& aChoice )
     return parent / aSource.stem();
 }
 
+// The pane asks for the containing folder. The saved board and all of its
+// siblings must keep their original names. Publish still enforces no-replace.
+inline fs::path BoardChoice( const fs::path& source, const fs::path& folder )
+{
+    const std::string path = folder.string();
+    Require( folder.is_absolute() && !std::any_of( path.begin(), path.end(),
+                      []( unsigned char c ){ return c < 32 || c == 127; } ),
+             "Choose a folder or paste its full path, starting with /." );
+    const auto choice = folder / source.filename();
+    std::error_code error;
+    Require( fs::is_directory( folder, error ) && !error && fs::canonical( folder, error ) == choice.parent_path()
+             && !error, "Choose an existing folder directly, without a link or .. in its path." );
+    const auto target = Destination( source, choice );
+    Require( fs::symlink_status( target ).type() == fs::file_type::not_found,
+             "That folder already contains this project name. Choose another folder to keep both copies." );
+    return choice;
+}
+
 // Only the two installed-era stock prefixes are qualified. Do not interpret
 // aliases, relative filenames or arbitrary version tokens as shipped content.
 inline fs::path StockModelSuffix( const std::string& aName )
@@ -394,8 +412,10 @@ inline void RequestSavedPcb( int directory, const fs::path& session, const fs::p
 #include <3d_cache/model_substitution_helpers.h>
 #include <wx/button.h>
 #include <wx/dialog.h>
+#include <wx/dirdlg.h>
 #include <wx/sizer.h>
 #include <wx/stattext.h>
+#include <wx/textctrl.h>
 #include <wx/utils.h>
 
 namespace COPPERPATH_NATIVE::PROJECT_COPY
@@ -853,6 +873,98 @@ inline bool SavePcbReferenceProjectCopy( PCB_EDIT_FRAME& aFrame, const wxString&
         if( !aHeadless )
             DisplayError( &aFrame, wxString::FromUTF8( error.what() ) );
         return false;
+    }
+}
+
+// The editor's normal Save a Copy command asks for a filename, which cannot
+// actually change for a project copy. Keep that command available in File.
+inline void ChoosePcbProjectCopy( PCB_EDIT_FRAME& frame, const std::function<void()>& ordinarySave )
+{
+    using namespace PROJECT_COPY;
+    if( !IsPcbReferenceTask() || !wxGetEnv( wxS( "COPPERPATH_NATIVE_INSPECT_SOURCE" ), nullptr ) )
+    {
+        ordinarySave();
+        return;
+    }
+
+    try
+    {
+        BOARD* board = frame.GetBoard();
+        wxString original;
+        Require( board && wxGetEnv( wxS( "COPPERPATH_NATIVE_DOCUMENT" ), &original )
+                 && original == frame.Prj().AbsolutePath( board->GetFileName() ),
+                 "Reopen this project to check which board to save." );
+        const fs::path source( original.ToStdString( wxConvUTF8 ) );
+        const auto live = SerializePcb( *board );
+        const auto project = PcbProjectDigests( original );
+        wxDialog panel( &frame, wxID_ANY, wxS( "Save project copy" ) );
+        const int gap = panel.FromDIP( 12 );
+        const int width = panel.FromDIP( 460 );
+        auto* layout = new wxBoxSizer( wxVERTICAL );
+        auto* heading = new wxStaticText( &panel, wxID_ANY, wxEmptyString );
+        heading->SetLabelText( wxS( "Create a new “" ) + wxString::FromUTF8( source.stem().string() ) + wxS( "” folder" ) );
+        heading->SetFont( heading->GetFont().Bold() );
+        heading->Wrap( width );
+        layout->Add( heading, 0, wxALL, gap );
+        auto* description = new wxStaticText( &panel, wxID_ANY,
+                wxS( "Save this board and its project files together. The original stays unchanged." ) );
+        description->Wrap( width );
+        layout->Add( description, 0, wxLEFT | wxRIGHT | wxBOTTOM, gap );
+        auto* row = new wxBoxSizer( wxHORIZONTAL );
+        auto* folder = new wxTextCtrl( &panel, wxID_ANY, wxEmptyString, wxDefaultPosition,
+                                      wxSize( panel.FromDIP( 308 ), -1 ) );
+        folder->SetName( wxS( "Destination folder" ) );
+        folder->SetHint( wxS( "Paste a folder path or choose a folder" ) );
+        auto* browse = new wxButton( &panel, wxID_ANY, wxS( "Choose folder…" ) );
+        row->Add( folder, 1, wxALIGN_CENTER_VERTICAL | wxRIGHT, gap / 2 );
+        row->Add( browse, 0, wxALIGN_CENTER_VERTICAL );
+        layout->Add( row, 0, wxEXPAND | wxLEFT | wxRIGHT, gap );
+        auto* note = new wxStaticText( &panel, wxID_ANY, wxEmptyString );
+        layout->Add( note, 0, wxLEFT | wxTOP | wxRIGHT, gap );
+        auto* actions = new wxStdDialogButtonSizer();
+        auto* save = new wxButton( &panel, wxID_SAVE );
+        save->Disable();
+        actions->AddButton( save );
+        actions->AddButton( new wxButton( &panel, wxID_CANCEL ) );
+        actions->Realize();
+        layout->Add( actions, 0, wxEXPAND | wxALL, gap );
+        panel.SetSizerAndFit( layout );
+        panel.CentreOnParent();
+        folder->Bind( wxEVT_TEXT, [=]( wxCommandEvent& ){
+            save->Enable( !folder->IsEmpty() );
+            note->SetLabelText( {} );
+            panel.Layout();
+        } );
+        browse->Bind( wxEVT_BUTTON, [&]( wxCommandEvent& ){
+            wxDirDialog choose( &panel, wxS( "Choose where to create the project folder" ),
+                                wxEmptyString, wxDD_DEFAULT_STYLE | wxDD_DIR_MUST_EXIST );
+            if( choose.ShowModal() == wxID_OK ) folder->SetValue( choose.GetPath() );
+        } );
+        fs::path selected;
+        save->Bind( wxEVT_BUTTON, [&]( wxCommandEvent& ){
+            try
+            {
+                selected = BoardChoice( source, folder->GetValue().ToStdString( wxConvUTF8 ) );
+                panel.EndModal( wxID_SAVE );
+            }
+            catch( const std::exception& e )
+            {
+                note->SetLabelText( wxString::FromUTF8( e.what() ) );
+                note->Wrap( width );
+                panel.Fit();
+                folder->SetFocus();
+            }
+        } );
+        folder->SetFocus();
+        if( panel.ShowModal() != wxID_SAVE || selected.empty() ) return;
+        Require( frame.GetBoard() == board && SerializePcb( *board ) == live
+                 && PcbProjectDigests( original ) == project,
+                 "The board or project files changed. Check the current design before saving again." );
+        SavePcbReferenceProjectCopy( frame, wxString::FromUTF8( selected.string() ), false );
+    }
+    catch( const std::exception& e )
+    {
+        DisplayError( &frame, wxString::FromUTF8( e.what() ) );
     }
 }
 }

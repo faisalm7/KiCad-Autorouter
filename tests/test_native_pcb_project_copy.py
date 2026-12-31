@@ -109,7 +109,7 @@ int main(int argc, char** argv)
             return 0;
         }
 #endif
-        const auto dest = Destination(source, choice);
+        const auto dest = Destination(source, mode == "pane" ? BoardChoice(source, choice) : choice);
         FD input(open(source.parent_path().c_str(), O_RDONLY | O_DIRECTORY));
         FD manual(open(capture.parent_path().c_str(), O_RDONLY | O_DIRECTORY));
         auto originals = SourceFiles(input.fd, source.stem());
@@ -356,6 +356,27 @@ class CompleteProjectCopy(unittest.TestCase):
             with self.subTest(path=path):
                 self.assertEqual(self.call(choice=path).returncode, 1)
         self.assertEqual(list(self.parent.iterdir()), [])
+
+    def test_pane_uses_the_original_name_and_never_replaces_a_project(self):
+        for rejected in (self.board.parent, self.parent / 'absent', self.manual, 'relative',
+                         self.parent / '..' / self.parent.name, str(self.parent) + '\n'):
+            with self.subTest(rejected=rejected):
+                self.assertEqual(self.call('pane', rejected).returncode, 1)
+        alias = self.root / 'shortcut'
+        alias.symlink_to(self.parent)
+        self.assertEqual(self.call('pane', alias).returncode, 1)
+        folder = self.parent / self.board.stem
+        folder.symlink_to(self.root / 'absent')
+        self.assertEqual(self.call('pane', self.parent).returncode, 1)
+        self.assertTrue(folder.is_symlink())
+        folder.unlink()
+        result = self.call('pane', str(self.parent) + '/')
+        self.assertEqual(result.returncode, 0, result.stderr)
+        saved = folder / self.board.name
+        self.assertEqual(saved.read_bytes(), self.manual.read_bytes())
+        self.manual.write_bytes(b'later edit')
+        self.assertEqual(self.call('pane', self.parent).returncode, 1)
+        self.assertNotEqual(saved.read_bytes(), self.manual.read_bytes())
 
     def test_unknown_sidecars_and_linked_inputs_refuse_before_creating_files(self):
         for entry in ('fp-lib-table', 'sym-lib-table', 'library.pretty', 'child.kicad_sch', 'local.step'):

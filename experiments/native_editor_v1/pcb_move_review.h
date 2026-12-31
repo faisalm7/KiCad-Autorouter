@@ -671,6 +671,15 @@ struct INSPECTION_DRAFT
         return Matches( id ) && ( draft.empty() || draft == text );
     }
 
+    // A capture command describes how to read the board, not what the user asked.
+    // Retain only editable text. It grants no authority to dispatch or apply.
+    static INSPECTION_DRAFT BoardQuestion( CONVERSATION_VIEW::ID id, const wxString& question )
+    {
+        INSPECTION_DRAFT draft{ id, {} };
+        draft.Remember( question );
+        return draft;
+    }
+
     static INSPECTION_DRAFT PowerCheck( CONVERSATION_VIEW::ID id, const std::string& question )
     {
         // Restore the standalone inspection, never the generated component edit.
@@ -3047,8 +3056,9 @@ private:
         if( m_pcbLabel )
         {
             if( m_routeApply )
-                return wxS( "Try “What powers U1?” or “What drives U1.2?” with a reference on this board. "
-                            "I’ll compare the open PCB with the saved schematic. Auto-route previews missing connections." );
+                return wxS( "Ask “Which pads still need routing?” to check the open board. "
+                            "Choose Auto-route to preview new copper.\n\n"
+                            "Select a pad to trace its net or compare it with the saved schematic." );
             return wxS( "Select front reference text on the canvas. Try “Move selected left by 0.25 mm”, or choose Move controls. The component and copper stay in place." );
         }
         if( IsSchematic() )
@@ -8368,6 +8378,8 @@ private:
             }
             if( !m_projectFootprints && !localRead && !IsSchematic() && !m_hasRouteSelection && ( !captured || !captured->refusal.empty() ) )
             {
+                // An interruption can arrive before FinishAssistant receives a reply.
+                m_inspectionDraft = INSPECTION_DRAFT::BoardQuestion( m_turn, m_displayRequest );
                 m_command = "Review footprints";
                 captured = m_capture( m_command );
             }
@@ -8647,10 +8659,7 @@ private:
             }
             if( localIdentity && !m_trialPad && !step.contains( "trace_analysis" ) )
             {
-                // A whole-board capture can use the footprint command internally.
-                // Edit request must restore the question instead of opening placement.
-                m_inspectionDraft = { m_turn, {} };
-                m_inspectionDraft.Remember( m_displayRequest );
+                m_inspectionDraft = INSPECTION_DRAFT::BoardQuestion( m_turn, m_displayRequest );
                 if( !m_inspectionDraft.Matches( m_turn ) ) actions &= ~CONVERSATION_VIEW::REVISE;
                 if( status == "answered" ) m_boardReading = m_turn;
             }
@@ -8700,6 +8709,8 @@ private:
                 distances.push_back( { { "pad_limit", params.at( "pad_limit" ) },
                                        { "revise_limit", params.at( "revise_limit" ) } } );
             m_afterPlacement = params.contains( "after_scope" ) ? m_turn : 0;
+            // From this point the placement form owns revision of the actual tool settings.
+            m_inspectionDraft = {};
             ReviewFootprints( false, true, params.value( "region_nm", nlohmann::json( nullptr ) ),
                               distances, m_turnFootprintInput, 0, params.value( "first_board", nlohmann::json::object() ) );
             return;

@@ -519,6 +519,11 @@ static void CheckHeldCircuit()
         assert( !draft.Matches( 8 ) && !draft.Matches( 9 ) && draft.text.empty() );
         draft.Remember( wxString( 'a', 2049 ) );
         assert( !draft.Matches( 8 ) );
+        const auto held = INSPECTION_DRAFT::BoardQuestion( 12, wxS( "Which pads still need routing?" ) );
+        assert( held.CanRestore( 12, {} ) && held.text == wxS( "Which pads still need routing?" ) );
+        assert( !held.CanRestore( 13, {} ) && !held.CanRestore( 12, wxS( "Keep my new draft" ) ) );
+        assert( !INSPECTION_DRAFT::BoardQuestion( 12, wxS( "mask-defined" ) ).Matches( 12 ) );
+        assert( !INSPECTION_DRAFT::BoardQuestion( 0, question ).Matches( 0 ) );
     }
     assert( HasResourceHold( 75, "held Another engineering check is running." ) );
     assert( !HasResourceHold( 75, "" ) && !HasResourceHold( 75, "held  " ) );
