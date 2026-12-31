@@ -1,8 +1,8 @@
 # Current product plan
 
-**Current work** · Answer a load-change question from both the feed and the return. Identify the four declared terminals, measure the paths on the open board, check a revision and compare against an independent circuit solve. Refuse ambiguous topology and unsupported assumptions.
+**Current work** · [Show loss on both paths](evidence/native-loop-budget-001.json) passed installed review. Next, compare alternatives when a change exceeds the budget. Make a refused revision clear the previous highlight and identify the context to restore.
 
-**Following** · Keep the limiting result visible and connect it to a safe next action. Reuse the typed review path, preserve source and deployment gates and test the next step on an unfamiliar design.
+**Following** · Check the decision on an unfamiliar licensed design. Bound intake to one shortlist, two input sets and one editor task. Retain unsupported topology. Keep the cross-editor design, verification and manufacturing roadmap active.
 
 **Installed** · [Width changes carried to fabrication outputs](evidence/native-width-output-001.json). All 59 drawn segments accounted for by net, width and endpoints. Retained the oversized preamble. Future tight builds use the same verification, ownership and space limits with a smaller compressed representation.
 

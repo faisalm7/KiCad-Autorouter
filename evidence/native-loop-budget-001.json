@@ -1,0 +1,89 @@
+{
+  "actions": "Automated ordinary controls. Open approved PCB, fit view, send Compare pad L3.2, send initial question, Show both paths, send two revisions. Seven actions counting each text and send pair as one. Then send three negative or context controls.",
+  "build_retention_bytes": {
+    "eeschema-checked": {
+      "encoding": "gzip",
+      "original": 107293172,
+      "retained": 55000873
+    },
+    "pcbnew-pane": {
+      "encoding": "xz",
+      "original": 163738936,
+      "retained": 51413244
+    }
+  },
+  "edition": "8745e4825a735b2a1e8b966a1ccc9c334a52a3aec3797b46cd5a883eaafc77f9",
+  "failure_controls": [
+    "Wrong return at U7.3 explicitly refused, no new result. Older highlight persisted until switching pads.",
+    "Switch to U7.3 removed the highlights. A new isolated limit after switching offered no old answer or approval, but the refusal was generic."
+  ],
+  "limitations": "Incremental ideal track drop. Source voltage and other loads held fixed. Positive, distinct pairs on unambiguous straight-segment trees on a common outer layer. No inferred pad roles, power rating, thermal or transient analysis, or proof of absolute voltage.",
+  "measurements": {
+    "after_changed_selection": [
+      "Request needs attention",
+      "The check stopped before approval. Inspect the current selection and the saved project."
+    ],
+    "artwork": "1c18837728d08a624c5aeb17726fb5037706fb89612323e95462a015747994c0",
+    "board": "19a3dd8485f56b273d7d44aecb19f7151d5cf23f110f9f8eadfb9232ba157234",
+    "both": "a221de80f17e2676e35110fa6ae84890faaf9472d45b20e471cb3453ea9e9a34",
+    "pad_wait": 4.454,
+    "prior_snapshot": "f8affebe080dac970abc94677241c3666e33647da0c2eea918f9140ea9634092",
+    "results": [
+      {
+        "display": "Extra 0.2 A \u00b7 0.5 m\u03a9/sq \u2248 15.744 mV added drop \u00b7 Above 15 mV Feed L3.2 \u2192 J2.1 \u00b7 5.8875 mV Return J2.2 \u2192 U7.2 \u00b7 9.85652 mV Return contributes more. Ideal tracks only. Other currents held fixed. F.Cu \u00b7 4 pad centres from L3.2. See individual sections in Details.",
+        "feed_mv": 5.8875,
+        "question": "What is the extra DC drop from L3.2 to J2.1, return J2.2 to U7.2 at 0.2 A and 0.5 mOhm/sq, limit 15 mV?",
+        "return_mv": 9.856518758282572,
+        "signed_bounds_pv": [
+          15744018757,
+          15744018759
+        ],
+        "sum_mv": 15.744018758282571,
+        "wait": 1.569
+      },
+      {
+        "display": "Extra 0.18 A \u00b7 0.5 m\u03a9/sq \u2248 14.1696 mV added drop \u00b7 Within 15 mV Feed L3.2 \u2192 J2.1 \u00b7 5.29875 mV Return J2.2 \u2192 U7.2 \u00b7 8.87087 mV Return contributes more. Ideal tracks only. Other currents held fixed. F.Cu \u00b7 4 pad centres from L3.2. See individual sections in Details.",
+        "feed_mv": 5.29875,
+        "question": "What about 0.18 A?",
+        "return_mv": 8.870866882454314,
+        "signed_bounds_pv": [
+          14169616881,
+          14169616883
+        ],
+        "sum_mv": 14.169616882454314,
+        "wait": 1.594
+      },
+      {
+        "display": "Extra 0.18 A \u00b7 0.5 m\u03a9/sq \u2248 14.1696 mV added drop \u00b7 Above 8 mV Feed L3.2 \u2192 J2.1 \u00b7 5.29875 mV Return J2.2 \u2192 U7.2 \u00b7 8.87087 mV Changing the feed alone cannot meet this limit. Ideal tracks only. Other currents held fixed. F.Cu \u00b7 4 pad centres from L3.2. See individual sections in Details.",
+        "feed_mv": 5.29875,
+        "question": "Use 8 mV instead.",
+        "return_mv": 8.870866882454314,
+        "signed_bounds_pv": [
+          14169616881,
+          14169616883
+        ],
+        "sum_mv": 14.169616882454314,
+        "wait": 1.582
+      }
+    ],
+    "setup_to_first": 14.231,
+    "source_unchanged": true,
+    "strokes": [
+      4,
+      10
+    ],
+    "to_second_revision": 27.889,
+    "traces": 59
+  },
+  "method": "Independently solve the two conductance networks from the saved X2 top copper drawing with a 44-digit decimal nodal calculation. Normalize undirected polylines to the declared terminals. All 4 feed and 10 return spans lie on matching artwork strokes. Checked all three installed readings within the worker interval and checked the live snapshot hash against the previous approved save.",
+  "numerical": "The first exact threshold test exposed independent per-section rounding. Fractional accumulation retained through the comparison. A separate five-scenario screen used the local worker only.",
+  "prior": "native-width-output-001.json",
+  "scope": "Installed local exercise on the approved RailStudy copy. Same design as the previous width review. Read-only, no board edit, no hosted inference.",
+  "source": "91568bf700c44f1e0804ff8ab77707e79f2a5a94",
+  "time": "Seconds from open including UI and control pauses, excluding preflight. Individual submit waits include harness delays. No manual board corrections. No human speed or preference measurement.",
+  "verification_notes": "The initial readback script wrongly assumed a direction for the undirected return highlight. Verified both endpoint identities, reversed it for the artwork check and checked every edge. An automation import failed before the last control. No resubmission of checks or board work.",
+  "window": [
+    1136,
+    720
+  ]
+}

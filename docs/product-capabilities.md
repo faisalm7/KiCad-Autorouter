@@ -1,5 +1,7 @@
 # Copperpath from design brief to delivery
 
+**Check the effect of added load** · Select the pad supplying the extra current. For example, ask “What is the extra DC drop from L3.2 to J2.1, return J2.2 to U7.2 at 0.2 A and 0.5 mOhm/sq, limit 15 mV?” Use your own endpoints and sheet resistance. Choose **Show both paths** for the cyan feed and amber return. Ask “What about 0.18 A?” to revise only that input. This [incremental estimate](../evidence/native-loop-budget-001.json) holds the other loads fixed. It assumes unambiguous drawn paths on one outer layer and excludes plane spreading, pad shortcuts and heating.
+
 **Apply a wider path** · After **Check fit in KiCad**, choose **Show trial**. Inspect the amber edges and the estimate beside your current widths. **Apply widths** is available only for eligible unlocked front paths with current checks. **Discard** leaves the board untouched. After applying, use KiCad Undo or Redo and **Verify after Undo or Redo**. Use **Save project copy…** to keep the revision. [The exercise](../evidence/native-width-approval-001.json) uses an ideal DC estimate. Check switching and thermal requirements separately.
 
 **Find the branch to inspect** · When Copperpath identifies a changed junction, choose **Show a pin…** and select the named pin. Follow the distance and direction in the reply. **Show findings** includes the position in millimetres. Keep the original file until you have checked the intended wiring. [Installed example](../evidence/native-branch-location-001.json)

@@ -1,5 +1,7 @@
 # Current state
 
+[Feed and return on the open board](evidence/native-loop-budget-001.json) · At 200 mA extra load and 0.5 mΩ/sq the two paths added 15.744 mV. At 180 mA the estimate fell to 14.170 mV, within 15 mV. An 8 mV revision failed even for the return alone. The saved Gerber calculation agreed. No project edits or inference. The previous highlight survived a refused question, and a new limit after changing pads gave little recovery guidance.
+
 [Checked output revision](evidence/native-width-output-001.json) · Reopening the approved copy and choosing Outputs produced 18 verified files. The independent artwork comparison found three 0.356 mm tracks and 56 at 0.300 mm. The review took 7.51 s, with 46.82 s from opening through delivery including harness pauses. Sourcing, rotation and real manufacture remain open. A capacity check of the existing 163.7 MB preamble found that XZ fits during future tight builds. The existing copy remains intact.
 
 [Apply checked widths](evidence/native-width-approval-001.json) · The installed PCB Editor widened three front sections from 0.300 to 0.356 mm. Saved readback preserved the title edit, 56 other tracks, all 19 pad identities, rules and schematic. Rejection and native Undo and Redo worked. 19 actions through Done including recovery checks, 94.71 s from launch to the copy including automation pauses. Four ERC and two DRC checks disabled. No claim about switching or thermal performance.
