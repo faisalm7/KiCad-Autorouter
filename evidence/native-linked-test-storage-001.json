@@ -1,0 +1,34 @@
+{
+  "future_suite": "Existing 23-case log checked with changed and empty log controls. The full linked editor suite has not yet been rebuilt under this policy. Build peak budgets are unchanged.",
+  "in_memory_original_bytes": 46899000,
+  "lossless_round_trip": {
+    "gzip": {
+      "bytes": 16346909,
+      "seconds": 1.1151
+    },
+    "xz": {
+      "bytes": 11610532,
+      "seconds": 3.7519
+    }
+  },
+  "native_fixture": {
+    "executable_readback": "fed22cb2cf4eb5a445933d22149f440c8d3fda5879b90d3b5251b8d132e7b0b4",
+    "packed": 1040,
+    "real_compiler": true,
+    "run": "small macOS native storage probe only",
+    "seconds": 0.9438,
+    "size": 99512
+  },
+  "retained_failures": [
+    "The first staging attempt encountered an existing admission record. Separate job directories are required.",
+    "The first link lacked the SDK path. The same object was linked with the installed SDK and the reconstructed executable was independently hashed."
+  ],
+  "scope": "Local Apple Silicon development only. New linked editor test executables after verified success. No release binary, installed editor, rollback change or retroactive cleanup.",
+  "selected_local_evidence": {
+    "bytes": 928425,
+    "files": 528,
+    "scope": "Selected earlier receipts and inputs only. Archive payload verified locally. No full restoration or off-device protection."
+  },
+  "source": "8bfb372b0ff4813271c285fdbaa1e954876c2610",
+  "verification": "python -B -m unittest tests.test_native_rebuild_module"
+}

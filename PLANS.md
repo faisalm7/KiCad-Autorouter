@@ -1,8 +1,10 @@
 # Current product plan
 
-**Current work** · Keep the installed placement trial and pending on-screen walkthrough ready. Reduce repeated developer allocations while retaining signed rollback generations and complete evidence.
+**Current work** · Check whether repeated route searches spend the available budget on the same geometry. Keep the installed placement walkthrough ready for screen access.
 
-**Following** · Use the preview to help an engineer recover when a layout leaves gaps. Preserve actual editor approvals, Undo, source identity and all checks. Continue the complete brief-to-delivery objective.
+**Following** · Verify any measured improvement in the ordinary installed worker. Keep the open-board and full design goals active.
+
+**Development storage** · [Linked checks](evidence/native-linked-test-storage-001.json) · Compact newly linked test programs only after suite success, ownership checks and exact recovery.
 
 **Installed worker** · [Routing before placement approval](evidence/native-placement-paths-001.json) · The worker warned about one open output. The stock check of a separate partial routing proposal confirmed the exact pair.
 

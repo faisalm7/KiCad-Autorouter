@@ -1,5 +1,7 @@
 # Copperpath from design brief to delivery
 
+**Developer storage** · [Lossless test-image storage](../evidence/native-linked-test-storage-001.json) verified on a small native program. No installed editor or release change.
+
 **Before applying footprints** · In a supported first placement, [Front trial](../evidence/native-placement-paths-001.json) estimates how many gaps have a path on the front layer under saved Default settings. Check the list of remaining nets in the findings. Use **Next layout** when available to compare a different placement. No copper is applied. Auto-route checks the actual tracks separately.
 
 [Routing order experiment](../evidence/native-priority-search-001.json) · Giving blocked nets earlier access traded one complete layout for another on a single owned design. The product retains its previous policy.
