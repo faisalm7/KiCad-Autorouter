@@ -76,6 +76,27 @@ int main()
             assert( !gate.Receive( gate.Begin( live ), live, bad ) );
             assert( !gate.ApproveEdit( live ) );
         }
+        change.paired = RETURN_WIDTHS{ "Back", { "U1.1","J3.2","J3.1","U1.2" },
+                                      {{0,400},{50,400}}, {300000}, 300000 };
+        change.changed = 3;
+        assert( change.ValidPaths() );
+        for( int i=0; i<6; ++i )
+        {
+            auto bad = change;
+            if( i == 0 ) bad.paired->net = change.net;
+            if( i == 1 ) bad.paired->terminals[3] = "U1.1";
+            if( i == 2 ) bad.paired->path.back() = bad.paired->path.front();
+            if( i == 3 ) bad.paired->widths.clear();
+            if( i == 4 ) bad.paired->floor = 300001;
+            if( i == 5 ) bad.changed = 4;
+            assert( !bad.ValidPaths() && !gate.Receive( gate.Begin( live ), live, bad ) );
+        }
+#if defined( __APPLE__ )
+        assert( gate.Receive( gate.Begin( live ), live, change ) );
+        auto stale = live;
+        stale.live += "elsewhere";
+        assert( !gate.ApproveEdit( stale ) && !gate.ApproveEdit( live ) );
+#endif
     }
     {
         REVISION sheet{ "sheet", "id@selected", "before", "saved", "Change R7 from 30k 1% to 20k 1%" };

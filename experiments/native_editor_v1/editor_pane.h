@@ -600,6 +600,14 @@ public:
                                 const auto narrowest = *std::min_element( location.trialWidths.begin(), location.trialWidths.end() );
                                 if( narrowest <= 0 ) return false;
                                 stroke = std::min( stroke, narrowest / 5.0 );
+                                if( location.pairedReturn )
+                                {
+                                    const auto& sizes = location.returnWidths;
+                                    if( sizes.empty() || sizes.size()+1 != location.neighbour.size() ) return false;
+                                    const auto width = *std::min_element( sizes.begin(), sizes.end() );
+                                    if( width <= 0 ) return false;
+                                    stroke = std::min( stroke, width / 5.0 );
+                                }
                             }
                             const double radius = location.measuredSelection ? 4.0 * stroke : 1100000.0;
                             path->SetLineWidth( stroke );
@@ -608,18 +616,28 @@ public:
                                 // VIEW_OVERLAY::Segment is a solid stroke and changes the pen
                                 // for later commands. Keep the copper and collisions visible.
                                 path->SetLineWidth( stroke * 0.75 );
-                                path->SetStrokeColor( KIGFX::COLOR4D( 1.0, 0.75, 0.08, 1.0 ) );
-                                for( size_t i = 1; i < location.path.size(); ++i )
+                                auto outline = [&]( const auto& points, const auto& sizes ){
+                                    for( size_t i = 1; i < points.size(); ++i )
+                                    {
+                                        const auto a = point( points[i-1] ), b = point( points[i] );
+                                        const double r = sizes[i-1] / 2.0;
+                                        if( a == b ) return false;
+                                        const auto n = ( b - a ).Perpendicular().Resize( r );
+                                        const EDA_ANGLE angle( n );
+                                        path->Line( a + n, b + n );
+                                        path->Line( a - n, b - n );
+                                        path->Arc( a, r, angle, angle + ANGLE_180 );
+                                        path->Arc( b, r, angle - ANGLE_180, angle );
+                                    }
+                                    return true;
+                                };
+                                const KIGFX::COLOR4D amber( 1.0, 0.75, 0.08, 1.0 );
+                                path->SetStrokeColor( location.pairedReturn ? KIGFX::COLOR4D( 0.1, 0.95, 1.0, 1.0 ) : amber );
+                                if( !outline( location.path, location.trialWidths ) ) return false;
+                                if( location.pairedReturn )
                                 {
-                                    const auto a = point( location.path[i-1] ), b = point( location.path[i] );
-                                    const double r = location.trialWidths[i-1] / 2.0;
-                                    if( a == b ) return false;
-                                    const auto n = ( b - a ).Perpendicular().Resize( r );
-                                    const EDA_ANGLE angle( n );
-                                    path->Line( a + n, b + n );
-                                    path->Line( a - n, b - n );
-                                    path->Arc( a, r, angle, angle + ANGLE_180 );
-                                    path->Arc( b, r, angle - ANGLE_180, angle );
+                                    path->SetStrokeColor( amber );
+                                    if( !outline( location.neighbour, location.returnWidths ) ) return false;
                                 }
                                 path->SetLineWidth( stroke );
                             }
@@ -666,6 +684,9 @@ public:
                         BOX2D viewport( VECTOR2D( box.GetOrigin() ), VECTOR2D( box.GetSize() ) );
                         if( !location.trialWidths.empty() )
                             viewport.Inflate( *std::max_element( location.trialWidths.begin(), location.trialWidths.end() ) / 2.0 );
+                        if( location.pairedReturn )
+                            viewport.Inflate( location.returnWidths.empty() ? 1500000.0 :
+                                    1500000.0 + *std::max_element( location.returnWidths.begin(), location.returnWidths.end() ) / 2.0 );
                         if( location.showNeighbours ) viewport.Inflate( 5500000.0 );
                         FrameLayout( *view, viewport );
                         m_canvas.Refresh();

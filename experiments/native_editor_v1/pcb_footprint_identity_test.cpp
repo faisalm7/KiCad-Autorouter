@@ -181,6 +181,60 @@ BOOST_AUTO_TEST_CASE( TrackWidthApprovalRequiresTheEntireUnlockedPath )
     BOOST_CHECK( first->GetWidth() == 300000 );
 }
 
+BOOST_AUTO_TEST_CASE( PairedWidthsOnlyTouchTheReviewedBranches )
+{
+    using namespace COPPERPATH_NATIVE;
+    using namespace PCB_ROUTE_DETAIL;
+    BOARD board;
+    auto* feed = new NETINFO_ITEM( &board, wxS( "A" ), 1 );
+    auto* back = new NETINFO_ITEM( &board, wxS( "B" ), 2 );
+    board.Add( feed );
+    board.Add( back );
+    auto endpoint = [&]( NETINFO_ITEM* net, const char* ref, int x, int y ){
+        auto& pad = AddReadbackPad( board, ref );
+        pad.SetAttribute( PAD_ATTRIB::SMD );
+        pad.SetLayerSet( LSET( { F_Cu } ) );
+        pad.SetPosition( { x, y } );
+        pad.SetNet( net );
+        return pad.m_Uuid.AsStdString();
+    };
+    const int mm = 1000000;
+    auto selected = endpoint( feed, "R1", mm, mm );
+    endpoint( feed, "R2", 3*mm, mm );
+    endpoint( feed, "R3", 2*mm, 2*mm );
+    endpoint( back, "R4", mm, 4*mm );
+    endpoint( back, "R5", 3*mm, 4*mm );
+    WIDTH_CHANGE change{ selected, "A", {}, {}, {}, {},
+                    {{mm,mm},{2*mm,mm},{3*mm,mm}}, {400000,500000}, 2,
+                    RETURN_WIDTHS{ "B", {"R1.1","R2.1","R5.1","R4.1"},
+                                    {{mm,4*mm},{3*mm,4*mm}}, {400000},400000 } };
+    auto add = [&]( NETINFO_ITEM* net, std::array<int,2> u, std::array<int,2> v, int width ){
+        auto t = NewTrack( board, *net, { KIID().AsStdString(), "F.Cu", u, v, width }, F_Cu );
+        InsertTrack( board, t );
+    };
+    add( feed, change.path[2], change.path[1], 500000 );
+    add( feed, change.path[1], {2*mm,2*mm}, 300000 );
+    add( feed, change.path[0], change.path[1], 300000 );
+    add( back, change.paired->path[1], change.paired->path[0], 300000 );
+    const auto edits = WidthChanges( board, change );
+    BOOST_REQUIRE_EQUAL( edits.size(), 2 );
+    BOOST_CHECK( edits.front().first->GetStart().x == mm && edits.back().first->GetNet() == back );
+    edits.back().first->SetLocked( true );
+    BOOST_CHECK_THROW( WidthChanges( board, change ), CAPTURE_REFUSAL );
+    edits.back().first->SetLocked( false );
+    for( int i=0; i<5; ++i )
+    {
+        auto stale = change;
+        if( i == 0 ) stale.paired->terminals[2] = "R3.1";
+        if( i == 1 ) stale.paired->path[0][1]++;
+        if( i == 2 ) stale.paired->widths[0]++;
+        if( i == 3 ) stale.widths[1]--;
+        if( i == 4 ) stale.path[2] = {2*mm,2*mm};
+        BOOST_CHECK_THROW( WidthChanges( board, stale ), CAPTURE_REFUSAL );
+    }
+    BOOST_CHECK( edits.front().first->GetWidth() == 300000 && edits.back().first->GetWidth() == 300000 );
+}
+
 BOOST_AUTO_TEST_CASE( OnlySnapshotReadsCanResolvePadsAroundIndexedTuningTraces )
 {
     using namespace COPPERPATH_NATIVE;

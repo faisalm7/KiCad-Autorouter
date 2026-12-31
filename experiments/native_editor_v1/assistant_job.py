@@ -547,7 +547,7 @@ def _routed_divider(sheet, drawing, netlist, load):
     return taps[0]
 
 
-def _loop_review(job,document,sources,tree,captured,net,target,load,trees,cli,current,pins,lane):
+def _loop_review(job,document,sources,tree,captured,net,target,load,trees,cli,current,pins,lane,shown):
     """Supplement a successful local strip reading. No other job or cached turn can supply the proof."""
     from .component_review import TLV_DBV_SYMBOL
     from . import footprint_transfer as transfer, schematic_check_worker as schematic
@@ -561,7 +561,7 @@ def _loop_review(job,document,sources,tree,captured,net,target,load,trees,cli,cu
                    transfer.fields._properties(s).get('Reference')==load.back.split('.')[0] for s in symbols)
     def check_layout(screen):
         return route.loop_width_reports(job,sources,document,captured,net,target,load,trees,
-                                        cli=cli,current=current,pins=pins,screen=screen)
+                                        cli=cli,current=current,pins=pins,screen=screen,shown=shown)
     if not feedback:
         screen = route.screen_loop(load,trees)
         if not screen and not load.compare_um:
@@ -1662,9 +1662,12 @@ def _run(job, config, document, lane, worker_python, *, stock_cli):
                             result['loop_paths'] = loop_paths
                             if not net_reader and not project_outputs and stock_cli is not None and phase=='inspect':
                                 sense = _loop_review(job,document,saved_inputs(),tree,captured,net,
-                                                     request['identity']['target'],dc,trees,stock_cli,current,evidence_pins,lane)
+                                                     request['identity']['target'],dc,trees,stock_cli,current,evidence_pins,lane,loop_paths)
                                 if sense:
                                     headline,details,checked = sense
+                                    if not checked:
+                                        loop_paths.pop('fit',None)
+                                        loop_paths.pop('trial_min_nm',None)
                                     # Invalid trial geometry cannot substantiate a voltage result.
                                     # Retain all findings and the independent original measurement.
                                     if checked and dc.compare_um:

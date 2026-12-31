@@ -1172,6 +1172,30 @@ static void CheckWidthReceipts()
     identity["instance"] = path + ".other@900";
     assert( !valid() );
     identity["instance"] = path + "@900";
+    // The two-leg evidence has its own native reports. Do not accept
+    // the previous single-leg job as a substitute, even for equal paths.
+    auto both = review;
+    both["return_path"] = review["location"];
+    both["fit"]["return_widths_nm"] = json::array( {356000u} );
+    both["fit"]["return_net"] = "back";
+    both["fit"]["margin_uv"] = 2u;
+    both["fit"]["changed"] = 2u;
+    identity["reference"] = "feed";
+    auto pairValid = [&]{
+        try { return PCB_MOVE_REVIEW::WidthTrialEvidence( root, identity, both, true ) == std::vector<int>{ 356000 }; }
+        catch( const std::exception& ) { return false; }
+    };
+    assert( !pairValid() );
+    assert( fs::create_directory( root / "copper" ) );
+    fs::rename( root / "native", root / "copper" / "native" );
+    assert( !valid() && pairValid() );
+    both["fit"]["return_widths_nm"][0] = 355000u;
+    assert( !pairValid() );
+    both["fit"]["return_widths_nm"][0] = 356000u;
+    both["fit"]["state"] = "trial";
+    assert( !pairValid() );
+    fs::rename( root / "copper" / "native", root / "native" );
+    assert( fs::remove( root / "copper" ) && valid() );
     for( const auto* phase : { "source", "candidate" } )
     {
         const auto folder = root / "native" / phase;

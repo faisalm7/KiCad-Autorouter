@@ -749,6 +749,7 @@ struct FABRICATION_LOCATION
     std::vector<std::array<int, 2>> path;
     std::vector<std::array<int, 2>> neighbour;
     std::vector<int> trialWidths;
+    std::vector<int> returnWidths;
     bool showNeighbours = false;
     bool measuredSelection = false;
     bool pairedReturn = false;
@@ -6191,7 +6192,8 @@ public:
     }
 
     static std::vector<int> WidthTrialEvidence( const std::filesystem::path& job,
-                                               const nlohmann::json& identity, const nlohmann::json& review )
+                                               const nlohmann::json& identity, const nlohmann::json& review,
+                                               bool paired = false )
     {
         namespace fs = std::filesystem;
         const auto& fit = review.at( "fit" );
@@ -6208,12 +6210,29 @@ public:
             || delimiter + 1 == instance.size() || instance.find_first_not_of( "0123456789", delimiter + 1 ) != instance.npos
             || !fs::path( document ).is_absolute() || fs::path( document ).extension() != ".kicad_pcb" )
             invalid();
+        size_t count = widths.size();
+        if( paired )
+        {
+            const auto& back = fit.at( "return_widths_nm" );
+            const auto& floor = review.at( "trial_min_nm" );
+            if( !back.is_array() || back.empty() || state != "clear" || reports.size() != 2
+                || back.size()+1 != ReadFabricationLocation( review.at( "return_path" ), true ).path.size()
+                || count + back.size() > 128 || !floor.is_number_unsigned() || floor == 0 || floor > 10000000u
+                || !fit.at( "margin_uv" ).is_number_unsigned() || fit.at( "margin_uv" ) > 999999u
+                || floor.get<unsigned>() % 1000 || fit.at( "return_net" ) == identity.at( "reference" )
+                || !fit.at( "return_net" ).is_string() || fit.at( "return_net" ).get_ref<const std::string&>().empty() )
+                invalid();
+            for( const auto* leg : { &widths, &back } )
+                for( const auto& w : *leg )
+                    if( !w.is_number_unsigned() || w < floor || w > 2000000000u ) invalid();
+            count += back.size();
+        }
         if( !reports.is_object() || ( reports.size() != 2 && reports.size() != 4 )
             || ( state != "clear" && state != "trial" && state != "source" )
             || !widths.is_array() || widths.empty() || widths.size() > 256
             || widths.size() + 1 != ReadFabricationLocation( review.at( "location" ), true ).path.size()
             || !fit.at( "changed" ).is_number_unsigned() || fit.at( "changed" ) == 0
-            || fit.at( "changed" ) > widths.size() || !review.contains( "trial_min_nm" ) )
+            || fit.at( "changed" ) > count || !review.contains( "trial_min_nm" ) )
             invalid();
         std::vector<int> result;
         for( const auto& width : widths )
@@ -6229,7 +6248,7 @@ public:
         for( const auto* phase : { "source", "candidate", "protected-artwork/source", "protected-artwork/candidate" } )
         {
             if( reports.size() == 2 && std::string_view( phase ).starts_with( "protected-" ) ) continue;
-            const auto folder = job / "native" / phase;
+            const auto folder = ( paired ? job / "copper" : job ) / "native" / phase;
             const auto& record = reports.at( phase );
             verify( folder / "drc.json", record.at( "drc" ), 2 * 1024 * 1024 );
             verify( folder / "inputs" / fs::path( document ).filename(), record.at( "board" ), 512 * 1024 );
@@ -6245,7 +6264,8 @@ public:
     {
         namespace fs = std::filesystem;
         const auto result = PinnedPadReceipt( job, hash, 128 * 1024 );
-        const auto& review = result.at( "trace_review" );
+        const bool paired = result.contains( "loop_paths" );
+        const auto& review = result.at( paired ? "loop_paths" : "trace_review" );
         const auto& fit = review.at( "fit" );
         const auto& reports = fit.at( "reports" );
         const auto& decision = result.at( "decision" );
@@ -6255,8 +6275,21 @@ public:
         const auto& saved = identity.at( "saved_sha256" );
         const auto stem = leaf.stem().string();
         auto invalid = []{ throw CAPTURE_REFUSAL( "Only a clear, current width trial can change a track." ); };
+        const auto& message = request.at( "message" ).get_ref<const std::string&>();
+        if( paired )
+        {
+            std::array<std::string,4> terminals;
+            if( result.contains( "trace_review" ) || result.contains( "net_path" )
+                || request.at( "phase" ) != "inspect" || result.at( "phase" ) != "inspect"
+                || !message.starts_with( DC_EXTRA_PREFIX ) || ExtraDropQuestion( message, &terminals ) != message
+                || message.find( ", limit " ) == message.npos || message.find( ", compare " ) != message.npos
+                || fit.at( "terminals" ) != nlohmann::json( terminals ) )
+                invalid();
+            if( result.contains( "inspected_erc_sha256" ) || result.contains( "inspected_netlist_sha256" ) )
+                VerifyPadReports( job / "native", result );
+        }
+        else if( !message.starts_with( "Check trace fit at " ) ) invalid();
         if( request.at( "identity" ) != identity || identity.at( "operation" ) != "pcb.net.inspect"
-            || !request.at( "message" ).get_ref<const std::string&>().starts_with( "Check trace fit at " )
             || result.at( "snapshot_sha256" ) != identity.at( "revision_sha256" )
             || decision.at( "operation" ) != "pcb.net.inspect" || decision.at( "status" ) != "answered"
             || decision.at( "parameters" ).at( "net" ) != identity.at( "reference" )
@@ -6265,11 +6298,11 @@ public:
             || fit.at( "state" ) != "clear" || reports.size() != 2 || !saved.is_object()
             || saved.size() != 3 || !saved.contains( leaf.string() ) || !saved.contains( stem+".kicad_pro" )
             || !saved.contains( stem+".kicad_sch" ) ) invalid();
-        WidthTrialEvidence( job, identity, review );
+        WidthTrialEvidence( job, identity, review, paired );
         ValueFile( job / "snapshot.kicad_pcb", identity.at( "revision_sha256" ), 512 * 1024 );
         nlohmann::json disabled;
         auto checked = [&]( const char* role ){
-            const auto base = job / "native" / role;
+            const auto base = ( paired ? job / "copper" : job ) / "native" / role;
             const auto& pins = reports.at( role );
             const auto inputs = base / "inputs";
             const std::set<std::string> names{ leaf.string(), stem+".kicad_pro", stem+".kicad_sch" };
@@ -6300,7 +6333,8 @@ public:
 private:
     void OfferWidthChange( const FABRICATION_LOCATION& frame, const nlohmann::json& receipt )
     {
-        const auto& fit = receipt.at( "trace_review" ).at( "fit" );
+        const auto& review = receipt.at( frame.pairedReturn ? "loop_paths" : "trace_review" );
+        const auto& fit = review.at( "fit" );
         if( fit.at( "state" ) != "clear" || !m_enabled || !IsEnabled() || !m_routeApply || !m_save || m_projectFootprints || m_netReader
             || !m_widthShown || !m_traceReading || !m_request->IsEmpty() || !m_thread->IsLatest( m_turn ) )
             return;
@@ -6316,6 +6350,10 @@ private:
             WIDTH_CHANGE change{ fresh->revision.selection, fresh->reference, Sha256Hex( fresh->revision.live ),
                     Sha256Hex( checked.before ), Sha256Hex( checked.after ), reading.hash, frame.path,
                     frame.trialWidths, fit.at( "changed" ).get<size_t>() };
+            if( frame.pairedReturn )
+                change.paired = RETURN_WIDTHS{ fit.at( "return_net" ).get<std::string>(),
+                        fit.at( "terminals" ).get<std::array<std::string,4>>(), frame.neighbour,
+                        frame.returnWidths, review.at( "trial_min_nm" ).get<int>() };
             std::string replay;
             if( !change.Matches( fresh->revision ) ||
                 fresh->changeWidths( *fresh, change, checked, false, {}, replay ) != APPLY_RESULT::VERIFIED )
@@ -6323,11 +6361,15 @@ private:
             const auto bounds = std::minmax_element( change.widths.begin(), change.widths.end() );
             wxString sizes = Millimetres( *bounds.first, 1e6 );
             if( *bounds.first != *bounds.second ) sizes += wxS( "–" ) + Millimetres( *bounds.second, 1e6 );
-            const wxString message = wxString::Format(
+            const wxString message = ( change.paired ? wxString::Format(
+                wxS( "%s and %s · %zu sections on F.Cu.\nMinimum %s mm. Model margin ≥ %u µV.\nWider tracks and side branches stay as drawn.\n" ),
+                wxString::FromUTF8( change.net ), wxString::FromUTF8( change.paired->net ), change.changed,
+                Millimetres( change.paired->floor, 1e6 ), fit.at( "margin_uv" ).get<unsigned>() ) : wxString::Format(
                 wxS( "%s · widen %zu section%s on F.Cu.\nFinal path widths · %s mm. Amber shows the new edges. The path stays in place.\n" ),
-                wxString::FromUTF8( change.net ), change.changed, change.changed == 1 ? wxS( "" ) : wxS( "s" ), sizes )
+                wxString::FromUTF8( change.net ), change.changed, change.changed == 1 ? wxS( "" ) : wxS( "s" ), sizes ) )
                 + wxString::Format( wxS( "No reported conflicts · %zu checks disabled. " ), fit.at( "ignored" ).get<size_t>() )
-                + wxS( "DC estimate only. Check heat and switching limits." );
+                + ( change.paired ? wxS( "Ideal DC only. Check margin, heat and fabrication." )
+                                  : wxS( "DC estimate only. Check heat and switching limits." ) );
             m_ticket = m_gate.Begin( fresh->revision );
             if( !m_gate.Receive( m_ticket, fresh->revision, change ) )
                 throw std::runtime_error( "expired" );
@@ -6336,7 +6378,8 @@ private:
             m_details = m_understood + wxS( "\n\n" ) + m_intentDetails;
             m_planVisible = true;
             m_thread->SetApplyLabel( m_turn, wxS( "Apply widths" ) );
-            m_thread->Reply( m_turn, wxS( "Review track widths" ), message, m_details,
+            m_thread->Reply( m_turn, change.paired ? wxS( "Review both paths" ) : wxS( "Review track widths" ),
+                             change.paired ? m_understood.BeforeFirst( '\n' ) + "\n" + message : message, m_details,
                              CONVERSATION_VIEW::APPLY | CONVERSATION_VIEW::DISCARD, true );
             UpdateComposer();
         }
@@ -6376,6 +6419,13 @@ private:
                     throw std::runtime_error( "neighbour unavailable" );
                 frame.pairedReturn = loop;
                 frame.neighbour = peer.path;
+                if( loop && review.contains( "fit" ) )
+                {
+                    CheckedWidthBoards( reading.job, reading.hash, reading.identity );
+                    const auto& fit = review.at( "fit" );
+                    frame.trialWidths = fit.at( "widths_nm" ).get<std::vector<int>>();
+                    frame.returnWidths = fit.at( "return_widths_nm" ).get<std::vector<int>>();
+                }
                 for( size_t i : { 0u, 1u } )
                 {
                     frame.bounds[i] = std::min( frame.bounds[i], peer.bounds[i] );
@@ -8180,9 +8230,13 @@ private:
                 || value.at( "provider" ) != "local" || metrics != value.at( "metrics" )
                 || opName != "pcb.net.inspect" || !decision.at( "command" ).is_null()
                 || decision.at( "requires_editor_approval" ) != false || dispatched != AssistantRecord( fresh )
-                || paths.size() != 2 || ReadFabricationLocation( paths.at( "location" ), true ).path.empty()
+                || paths.size() != ( paths.contains( "fit" ) ? 4u : 2u )
+                || ReadFabricationLocation( paths.at( "location" ), true ).path.empty()
                 || ReadFabricationLocation( paths.at( "return_path" ), true ).path.empty() )
                 throw std::runtime_error( "Select the feed pad and check both paths again." );
+            if( paths.contains( "fit" ) )
+                CheckedWidthBoards( std::filesystem::path( m_job.ToStdString( wxConvUTF8 ) ),
+                                    hash, dispatched.at( "identity" ) );
         }
         if( netPath )
         {
@@ -8523,10 +8577,12 @@ private:
                 if( showTrace )
                 {
                     const bool neighbour = trace && value.at( "trace_review" ).contains( "neighbour" );
-                    m_thread->SetFindingTarget( m_turn, loopPaths ? wxS( "both paths" ) :
+                    const bool pairedFit = loopPaths && value.at( "loop_paths" ).contains( "fit" );
+                    m_thread->SetFindingTarget( m_turn, pairedFit ? wxS( "proposed widths" ) : loopPaths ? wxS( "both paths" ) :
                                                        checkedWidth ? wxS( "trial" ) : netPath ? wxS( "path" ) :
                                                        neighbour ? wxS( "both tracks" ) : wxS( "trace" ) );
                     m_thread->SetActionTip( m_turn, CONVERSATION_VIEW::LOCATE_FINDING,
+                            pairedFit ? wxS( "Review both proposed edges on the board. Apply and Discard are separate actions." ) :
                             loopPaths ? wxS( "Cyan follows the feed. Amber follows the return. No copper will change." ) :
                             checkedWidth ? wxS( "Amber outlines show the proposed widths. The cyan line follows existing copper. Nothing will be applied." ) : neighbour
                             ? wxS( "Cyan follows your trace. Amber marks its closest neighbour in the comparison. No copper will change." )

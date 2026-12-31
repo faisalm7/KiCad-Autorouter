@@ -1402,7 +1402,8 @@ inline std::string RevisedTrace( const std::string& previous, const std::string&
     return TraceQuestion( plan->Question() ) ? plan->Question() : std::string{};
 }
 
-inline std::string ExtraDropQuestion( const std::string& request )
+inline std::string ExtraDropQuestion( const std::string& request,
+                                      std::array<std::string,4>* endpoints = nullptr )
 {
     if( request.size() > 256 ) return {};
     const auto from = request.find( " from " );
@@ -1434,6 +1435,8 @@ inline std::string ExtraDropQuestion( const std::string& request )
         if( whole.size() > 1 && ( whole != "10" || width.find_first_not_of( ".0", 2 ) != width.npos ) )
             return {};
     }
+    if( endpoints )
+        *endpoints = { fields[1].str(), fields[2].str(), fields[3].str(), fields[4].str() };
     return std::string( DC_EXTRA_PREFIX ) + fields[1].str() + " to " + fields[2].str()
            + " and back from " + fields[3].str() + " to " + fields[4].str()
            + " at " + fields[5].str() + " A and " + fields[6].str() + " mOhm/sq"
@@ -2580,21 +2583,47 @@ struct FOOTPRINT_TRANSFER
     std::string selection, sourceHash, candidateHash, receipt, resultHash;
 };
 
+struct RETURN_WIDTHS
+{
+    std::string net;
+    std::array<std::string,4> terminals;
+    std::vector<std::array<int,2>> path;
+    std::vector<int> widths;
+    int floor;
+};
+
 struct WIDTH_CHANGE
 {
     std::string selection, net, liveHash, beforeHash, afterHash, resultHash;
     std::vector<std::array<int,2>> path;
     std::vector<int> widths;
     size_t changed;
+    std::optional<RETURN_WIDTHS> paired = std::nullopt;
+
+    bool ValidPaths() const
+    {
+        auto valid = []( const auto& points, const auto& sizes ){
+            return !sizes.empty() && sizes.size() <= 128 && points.size() == sizes.size()+1
+                   && std::set<std::array<int,2>>( points.begin(), points.end() ).size() == points.size()
+                   && std::all_of( sizes.begin(), sizes.end(), []( int w ){ return w > 0 && w <= 2000000000; } );
+        };
+        if( !changed || !valid( path, widths ) ) return false;
+        if( !paired ) return changed <= widths.size();
+        const auto& other = *paired;
+        const auto total = widths.size() + other.widths.size();
+        return total <= 128 && changed <= total && !other.net.empty() && net != other.net
+               && valid( other.path, other.widths ) && other.floor > 0 && other.floor <= 10000000
+               && other.floor % 1000 == 0
+               && std::set<std::string>( other.terminals.begin(), other.terminals.end() ).size() == 4
+               && std::none_of( other.terminals.begin(), other.terminals.end(), []( const auto& t ){ return t.empty(); } );
+    }
 
     bool Matches( const REVISION& state ) const
     {
         return state.request == PCB_WIDTH_REVIEW && !selection.empty() && selection == state.selection
                && !net.empty() && !state.saved.empty() && !state.live.empty() && DigestMatches( state.live, liveHash )
                && resultHash.size() == 64 && beforeHash.size() == 64 && afterHash.size() == 64 && beforeHash != afterHash
-               && changed && changed <= widths.size() && widths.size() <= 128 && path.size() == widths.size()+1
-               && std::set<std::array<int,2>>( path.begin(), path.end() ).size() == path.size()
-               && std::all_of( widths.begin(), widths.end(), []( int w ){ return w > 0 && w <= 2000000000; } );
+               && ValidPaths();
     }
 };
 

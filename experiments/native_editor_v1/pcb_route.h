@@ -2374,50 +2374,83 @@ inline std::shared_ptr<KIGFX::VIEW_OVERLAY> DrawPcbRoute( KIGFX::VIEW& view, con
     return overlay;
 }
 
-// Match the visible centreline to exactly one whole net. Never choose an
-// item by track index, approximate location or nearest copper.
+// A single width review covers a complete two-pad net. A paired review
+// names four terminals on two trees and matches only the pictured paths.
+// Exact replay against the independently checked board protects all branches.
 inline std::vector<std::pair<PCB_TRACK*,int>> WidthChanges( BOARD& board, const WIDTH_CHANGE& change )
 {
     using namespace PCB_ROUTE_DETAIL;
     using POINT = std::array<int,2>;
     using EDGE = std::pair<POINT,POINT>;
     const auto xy = []( VECTOR2I p ) -> POINT { return { p.x, p.y }; };
-    auto* net = board.FindNet( wxString::FromUTF8( change.net ) );
-    Require( !change.widths.empty() && change.widths.size() <= MAX_FRONT_INVENTORY
-             && change.path.size() == change.widths.size()+1
-             && std::set<POINT>( change.path.begin(), change.path.end() ).size() == change.path.size()
-             && net && net->GetNetCode() > 0 && Indexed( board ), "Select a named, unbranched path." );
-    std::set<POINT> ends;
-    bool selected = false;
-    for( const auto* pad : board.GetPads() )
-    {
-        if( pad->GetNet() != net ) continue;
-        Require( pad->GetAttribute() == PAD_ATTRIB::SMD && pad->IsOnLayer( F_Cu )
-                 && !pad->IsOnLayer( B_Cu ) && ends.insert( xy( pad->GetPosition() ) ).second,
-                 "Select a two-pad surface path." );
-        selected |= pad->m_Uuid.AsStdString() == change.selection;
-    }
-    Require( selected && ends == std::set<POINT>{change.path.front(),change.path.back()},
-             "The two end pads have changed." );
-    std::map<EDGE,PCB_TRACK*> sections;
     auto edge = []( POINT a, POINT b ) -> EDGE { return std::minmax( a,b ); };
-    for( PCB_TRACK* track : board.Tracks() )
-    {
-        if( track->GetNet() != net ) continue;
-        Require( track->Type() == PCB_TRACE_T && track->GetLayer() == F_Cu && track->GetWidth() > 0
-                 && !track->IsLocked() && !track->GetParentGroup() && !track->GetEditFlags()
-                 && !track->IsMoving() && !track->IsNew()
-                 && sections.emplace( edge( xy( track->GetStart() ), xy( track->GetEnd() ) ), track ).second,
-                 "This track is protected or has unsupported geometry." );
-    }
-    Require( sections.size() == change.widths.size(), "The set of track sections changed." );
+    Require( change.ValidPaths() && Indexed( board ), "Review the complete track paths again." );
     std::vector<std::pair<PCB_TRACK*,int>> updates;
-    for( size_t i = 0; i < change.widths.size(); ++i )
-    {
-        auto* track = sections.at( edge( change.path[i], change.path[i+1] ) );
-        Require( change.widths[i] >= track->GetWidth(), "A trial would narrow the path." );
-        if( change.widths[i] > track->GetWidth() ) updates.emplace_back( track, change.widths[i] );
-    }
+    auto collect = [&]( const std::string& name, const auto& path, const auto& widths, size_t offset ){
+        auto* net = board.FindNet( wxString::FromUTF8( name ) );
+        Require( net && net->GetNetCode() > 0 && net->GetNetname().ToStdString( wxConvUTF8 ) == name
+                 && widths.size() <= MAX_FRONT_INVENTORY, "Check the selected net and its copper." );
+        std::set<POINT> ends;
+        std::set<std::string> seen;
+        bool selected = false;
+        if( change.paired )
+        {
+            int positive = 0, negative = 0;
+            Require( !DRC_ENGINE::IsNetADiffPair( &board, net, positive, negative ),
+                     "Review differential-pair requirements separately." );
+        }
+        for( const auto* pad : board.GetPads() )
+        {
+            if( change.paired )
+            {
+                const auto* owner = pad->GetParentFootprint();
+                Require( owner && !owner->IsNetTie(), "Check net ties before changing paired widths." );
+                const auto id = ( owner->GetReference() + wxS( "." ) + pad->GetNumber() ).ToStdString( wxConvUTF8 );
+                const auto& terminals = change.paired->terminals;
+                if( id != terminals[offset] && id != terminals[offset+1] ) continue;
+                Require( seen.insert( id ).second && pad->GetNet() == net && !pad->GetParentGroup() && !owner->GetParentGroup()
+                         && ( pad->GetAttribute() == PAD_ATTRIB::PTH || pad->GetAttribute() == PAD_ATTRIB::SMD )
+                         && pad->IsOnLayer( F_Cu ) && pad->FlashLayer( F_Cu )
+                         && ends.insert( xy( pad->GetPosition() ) ).second,
+                         "The reviewed pads or their nets changed." );
+                if( !offset && id == terminals[0] )
+                    selected = pad->m_Uuid.AsStdString() == change.selection;
+            }
+            else if( pad->GetNet() == net )
+            {
+                Require( pad->GetAttribute() == PAD_ATTRIB::SMD && pad->IsOnLayer( F_Cu )
+                         && !pad->IsOnLayer( B_Cu ) && ends.insert( xy( pad->GetPosition() ) ).second,
+                         "Select a two-pad surface path." );
+                selected |= pad->m_Uuid.AsStdString() == change.selection;
+            }
+        }
+        Require( ( offset || selected ) && ends == std::set<POINT>{path.front(),path.back()},
+                 "The two end pads have changed." );
+        std::map<EDGE,PCB_TRACK*> sections;
+        for( PCB_TRACK* track : board.Tracks() )
+        {
+            if( track->GetNet() != net ) continue;
+            Require( track->Type() == PCB_TRACE_T && track->GetLayer() == F_Cu && track->GetWidth() > 0
+                     && !track->IsLocked() && !track->GetParentGroup() && !track->GetEditFlags()
+                     && !track->IsMoving() && !track->IsNew()
+                     && sections.emplace( edge( xy( track->GetStart() ), xy( track->GetEnd() ) ), track ).second,
+                     "This track is protected or has unsupported geometry." );
+        }
+        Require( change.paired.has_value() || sections.size() == widths.size(), "The set of track sections changed." );
+        for( size_t i = 0; i < widths.size(); ++i )
+        {
+            auto found = sections.find( edge( path[i], path[i+1] ) );
+            Require( found != sections.end(), "Review the changed branch or missing section." );
+            auto* track = found->second;
+            Require( widths[i] >= track->GetWidth()
+                     && ( !change.paired || widths[i] == std::max( track->GetWidth(), change.paired->floor ) ),
+                     "A track width no longer matches the proposal." );
+            if( widths[i] > track->GetWidth() ) updates.emplace_back( track, widths[i] );
+        }
+    };
+    collect( change.net, change.path, change.widths, 0 );
+    if( change.paired )
+        collect( change.paired->net, change.paired->path, change.paired->widths, 2 );
     Require( !updates.empty() && updates.size() == change.changed, "Recheck the changed section count." );
     return updates;
 }

@@ -134,6 +134,15 @@ class FeedbackLossTest(unittest.TestCase):
                             line(12,(0,5),(2,5),'"B"')+line(14,(2,5),(5,5),'"B"',width='0.6'))
         original,trial,count=compare(split)
         self.assertEqual(count,3)
+        tree=sexpr.parse(split)
+        paths,shown={},{}
+        route.named_length(tree,'A',None,0,selected_id=uid(1),dc=load,loop_trees=paths,loop_paths=shown)
+        preview=route._paired_overlay(tree,'A',uid(1),load,paths,shown)
+        self.assertEqual(preview['terminals'],['U1.1','J2.3','J2.4','U1.2'])
+        self.assertEqual(preview['widths_nm'],[400000,400000])
+        self.assertEqual(preview['return_widths_nm'],[400000,600000])
+        shown['return_path']['path_nm'].reverse()
+        self.assertIsNone(route._paired_overlay(tree,'A',uid(1),load,paths,shown))
         def widths(raw):
             return {sexpr.unquote(sexpr.one(s,'uuid')[1]):sexpr.one(s,'width')[1]
                     for s in sexpr.children(sexpr.parse(raw.decode()),'segment')}

@@ -2453,7 +2453,28 @@ def _width_reports(job, inputs, document, before, candidate, *, cli, current, pi
     return result,issues,details,reports,ignored
 
 
-def loop_width_reports(job,inputs,document,captured,net,target,load,trees,*,cli,current,pins,screen=None):
+def _paired_overlay(tree, net, target, load, paths, shown):
+    """Match the two drawn polylines to the exact sections of the checked trial."""
+    other,_ = _loop_nets(sexpr.children(tree,'footprint'),_net_codes(tree),net,target,load)
+    floor = load.compare_um*1000
+    if len(other)>128 or any(ord(c)<32 for c in other):
+        return
+    widths = []
+    for key,begin,end in (('location',load.feed,load.positive),('return_path',load.negative,load.back)):
+        lines = paths[begin][end][-1]
+        if (not lines or len(lines)>128 or any(side!='F.Cu' for side,_,_,_ in lines)
+                or _measured_stroke(lines)!=shown.get(key)):
+            return
+        ordered = shown[key]['path_nm']
+        edges = {tuple(sorted((a,b))):max(floor,w) for _,a,b,w in lines}
+        widths.append([edges[tuple(sorted((a,b)))] for a,b in zip(ordered,ordered[1:])])
+    if sum(map(len,widths))>128:
+        return
+    return dict(widths_nm=widths[0],return_widths_nm=widths[1],return_net=other,
+                terminals=[load.feed,load.positive,load.negative,load.back])
+
+
+def loop_width_reports(job,inputs,document,captured,net,target,load,trees,*,cli,current,pins,screen=None,shown=None):
     """Check only the combined option. The other two are analytic comparisons."""
     before,trial,count = captured,None,0
     status = None
@@ -2496,6 +2517,15 @@ def loop_width_reports(job,inputs,document,captured,net,target,load,trees,*,cli,
                 status += '\nCheck '+ ' and '.join(sorted(set(collisions))[:2])+'.'
             return False,status+' Try a smaller width or review the route. Board unchanged.',details
         status = f'Both · no DRC or parity findings. {ignored} PCB checks disabled.'
+        # An explicit "compare" stays an inspection. Only a solution that
+        # meets the stated bounds may offer a separately approved edit.
+        if screen and shown and len(reports)==2:
+            overlay = _paired_overlay(pcb._tree(before),net,target,load,trees,shown)
+            if overlay:
+                shown.update(trial_min_nm=load.compare_um*1000,fit=dict(state='clear',reports=reports,
+                              changed=count,ignored=ignored,margin_uv=screen.margin_uv(load),**overlay))
+                details[1] = ('Cyan follows the feed. Amber follows the return. The outlines show '
+                              'the checked widths. Review both before deciding whether to apply.')
     elif load.compare_um:
         return False,status,details
     return True,status,details
@@ -2950,6 +2980,10 @@ class WidthScreen:
     width_um: int | None
     trial: tuple
 
+    def margin_uv(self, load):
+        from math import floor
+        return floor(load.limit_uv-max(self.trial)*10**6)
+
 
 def screen_loop(load, trees, taps=None, edges=None):
     """Smallest whole-micron floor certified in the strip model, independent of fit."""
@@ -3003,7 +3037,7 @@ def screen_loop(load, trees, taps=None, edges=None):
 
 def screen_text(load, screen, fit):
     """Call only after the source and any proposed width have passed review."""
-    from math import ceil, floor
+    from math import ceil
     def values(drops):
         return ' / '.join(f'{ceil(d*10**6)/1000:.3f}' for d in drops)+' mV'
     label = 'Tracks / ideal feedback' if len(screen.present)==2 else 'Tracks only'
@@ -3012,7 +3046,7 @@ def screen_text(load, screen, fit):
     if screen.width_um is None:
         lines.append('No confirmed width through 10 mm. Review the path or load.')
     else:
-        margin = floor(load.limit_uv-max(screen.trial)*10**6)
+        margin = screen.margin_uv(load)
         lines += [f'Both at least {screen.width_um/1000:g} mm',
                   f'Loss ≤ {values(screen.trial)}',
                   (f'Model margin ≥ {margin/1000:g} mV.' if margin else 'No whole µV of margin confirmed.'),
@@ -4545,7 +4579,7 @@ def _drawn_itinerary(tree, net, source, pads, tracks, lines, edges, labels, cent
     order = [source, *(end for _,end,_ in legs)]
     path = ' → '.join(order)
     if any(a != order[i] for i,(a,_,_) in enumerate(legs)) or len(path)>110:
-        heading = f'{face} · {len(pads)} pad centres from {source}. See individual sections in Details.'
+        heading = f'{face} · {len(pads)} pad centres from {source}.'
     else:
         heading = f'{face} · drawn order from selection · {path}'
     def display(pm):
