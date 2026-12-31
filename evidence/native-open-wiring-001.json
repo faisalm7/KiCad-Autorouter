@@ -1,0 +1,113 @@
+{
+  "actions_after_open": [
+    "View \u2192 Zoom to All Objects",
+    "Enter request or refine setting",
+    "Send",
+    "Show a pin\u2026",
+    "C15 pin 1",
+    "Show findings",
+    "Hide findings",
+    "Enter request or refine setting",
+    "Send",
+    "Enter request or refine setting",
+    "Send"
+  ],
+  "baseline": "native-contact-read-001.json",
+  "cost_usd": 0,
+  "cpp": "ee071948ee71dce4401249b92106f1b58714017b",
+  "cross_check": "Separate membership reconstruction and UUID readback for all three answers. Six original schematic warnings retained. 43 open errors and 43 open warnings. Changed pin groups affect 93 of 149 contacts. 33 now have no other exported peer.",
+  "detail_verified": true,
+  "edition": "eaa136fef53e71cecae48d1eafa4d365f4b2f5bc561b46e5208113f84dc5fd04",
+  "editor": "KiCad 10.0.8 Copperpath edition on macOS arm64",
+  "enabled": "Same flat root, supported pin-pair or sheet check. Live and saved exports checked independently. All input files unchanged.",
+  "interventions": [
+    "One accessibility error opening pin menu. Observed menu, continued without repeating.",
+    "Details exceeded 16384 bytes in the test helper. Kept original screen and read full output with 24577 byte test buffer.",
+    "The first independent check expected forward pins on a reversed question. Checked actual reverse order against both exports without a new job."
+  ],
+  "limits": "Does not prove why the drawing changed or authorize repair. Four ERC checks disabled on both. PCB refill mismatch remains. No live board comparison or hardware claim.",
+  "manual_design_changes": 0,
+  "minimum_admission_ram_bytes": 4493000704,
+  "model_calls": 0,
+  "operator": "Automated through the installed pane at 1136 by 720 points",
+  "question": "When open wire or junction records disappear and active ERC connectivity findings exist, can an engineer tell which exported pins differ?",
+  "received": [
+    "Saved C15.1 group has five other pins. Open group has none.",
+    "Switch no-connect remains explicit ahead of a changed jack assignment.",
+    "Reverse question showed R24.1 missing from the active J3.R group. R26 and C16 entry pins in reverse order."
+  ],
+  "reports": {
+    "left": {
+      "changed": 93,
+      "checked": "ace76d418bb852385257ef72673d7b168d944d5c4d1656f03c87a6dc8387ccff",
+      "erc": [
+        {
+          "error": 43,
+          "warning": 43
+        },
+        {
+          "warning": 6
+        }
+      ],
+      "latency_s": 6.342242956161499,
+      "new_singletons": 33,
+      "open_sha256": "eb8561fc9481ffa0c40b3cb5e0744f9470541126d05983bdb94dd4e11b45dbd9",
+      "saved_sha256": "a297a2d286d5c1e64ebfbf8735819b34cacc5d8651c3f5fead52454c3274db08"
+    },
+    "marked": {
+      "changed": 93,
+      "checked": "893db44cb4181b578a0122eeaf50ff0e58cc47b8df09cd021f2934067294b3c8",
+      "erc": [
+        {
+          "error": 43,
+          "warning": 43
+        },
+        {
+          "warning": 6
+        }
+      ],
+      "latency_s": 6.239027976989746,
+      "new_singletons": 33,
+      "open_sha256": "eb8561fc9481ffa0c40b3cb5e0744f9470541126d05983bdb94dd4e11b45dbd9",
+      "saved_sha256": "a297a2d286d5c1e64ebfbf8735819b34cacc5d8651c3f5fead52454c3274db08"
+    },
+    "right": {
+      "changed": 93,
+      "checked": "bb04096600f9e887e592d173cb8d3b13d68f125ee2d8990232e68aad7d319f03",
+      "erc": [
+        {
+          "error": 43,
+          "warning": 43
+        },
+        {
+          "warning": 6
+        }
+      ],
+      "latency_s": 5.7001872062683105,
+      "new_singletons": 33,
+      "open_sha256": "eb8561fc9481ffa0c40b3cb5e0744f9470541126d05983bdb94dd4e11b45dbd9",
+      "saved_sha256": "a297a2d286d5c1e64ebfbf8735819b34cacc5d8651c3f5fead52454c3274db08"
+    }
+  },
+  "requests": [
+    "Trace from C15.1 to J3.T",
+    "Trace from SW1.3 to J3.T",
+    "Is J3.R connected to C16.1?"
+  ],
+  "seconds_open_to_close_including_pauses": 78.86625409126282,
+  "source": "06f01006b334782dd3faf64b0a63001a4f34d2fc",
+  "storage": {
+    "before_header_bytes": 243997828,
+    "compressed_header_bytes": 118445479,
+    "worker_storage": {
+      "cloned_files": 55,
+      "cloned_logical_bytes": 3064824,
+      "written_bytes": 151660,
+      "written_files": 1
+    }
+  },
+  "total_submit_wait_s": 18.281458139419556,
+  "worker_changes": [
+    "experiments/native_editor_v1/schematic_check_worker.py"
+  ]
+}

@@ -1,5 +1,7 @@
 # Current state
 
+[Open and saved wiring](evidence/native-open-wiring-001.json) · The installed pane compared fresh pin groups, preserved an intentional no-connect refusal and located C15 pin 1. The two reports differ on 93 of 149 terminals. No repair attempted. Three requests, 11 actions after opening, 18.3 s waiting for answers and 78.9 s overall including test interruptions. The original remained intact.
+
 [Two amplifier channels](evidence/native-contact-read-001.json) · After the first capture refusal, the installed schematic pane traced both polarized capacitors through resistors to the jack, located its tip and refused a marked switch contact. But 93 terminals have different neighbors between the saved-file and open-sheet exports. The original remains intact. The open view lacks 37 junctions and 18 wire records. Resolving that difference takes priority over electrical claims. The PCB independently failed fill equality.
 
 [See through the trial](evidence/native-width-recovery-001.json) · The installed PCB pane now points to U7 pad 2 and the feedback track. Even ignoring required spacing, the existing three straight sections give at least 0.780 mV in the example’s ideal DC model. The exercise limit was 0.5 mV. Copper underneath stayed visible. Two real checks and selection change took 40.9 s with 14 controls and no edits.

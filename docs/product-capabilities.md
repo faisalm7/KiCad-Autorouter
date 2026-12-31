@@ -1,5 +1,7 @@
 # Copperpath from design brief to delivery
 
+**When the drawing differs after opening** · If an inspection reports **Open and saved wiring**, keep the original. **Show findings** lists pins present on one version of the net and preserves both sets of KiCad findings. Use **Show a pin…** to inspect an available terminal. Review junctions in a separate copy before saving. The [installed example](../evidence/native-open-wiring-001.json) compares the two exports. It does not determine which wiring you intended.
+
 **Read a jack connection** · In a supported flat schematic, ask “What is between C16.1 and J3.R?” Choose **Show a pin…** to locate a contact or **Show findings** for the component order and checks. This describes the open drawing. In the [amplifier example](../evidence/native-contact-read-001.json) even the number of connections differed after opening. Preserve the original and review both before saving.
 
 **Where does it short?** · Amber outlines mark the trial width. The cyan line follows the existing path. When KiCad identifies a short, look for the nearby pad or trace in the reply. **Show findings** keeps the individual reports. [This example](../evidence/native-width-recovery-001.json) explains when changing widths alone cannot meet the limit. Splitting or moving a segment needs a fresh check.

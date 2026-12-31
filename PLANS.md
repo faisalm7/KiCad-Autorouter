@@ -1,8 +1,10 @@
 # Current product plan
 
-**Current work** · Detect changed pin groups when an open schematic has lost junctions or wires and has connection errors. Bind the saved and live exports separately. Show the relevant difference before the path, preserve ERC and offer safe inspection without editing. Check the unchanged amplifier and refusal cases in the installed pane.
+**Current work** · Give a precise junction location when both drawings, the pin identity and ERC establish one clear inspection point. Otherwise withhold the hint. Reuse the installed native modules.
 
-**Following** · Help the user locate a changed connection from that result. Continue the wider brief-to-delivery priorities below. Keep independent approval, native recovery and delivery distinct from inspection.
+**Following** · Extend the general engineering workflow beyond this example. Keep independent approval, native recovery and delivery distinct from inspection.
+
+**Installed** · [Open and saved wiring](evidence/native-open-wiring-001.json) now identifies the pin differences and locates the affected capacitor. The origin of the divergence and safe repair remain unresolved.
 
 **Installed with an unresolved discrepancy** · [Headphone output tracing](evidence/native-contact-read-001.json). Lettered contacts and verified split sections work on the drawing. The open copy has 43 ERC errors. The original file checked separately has none. Hold conclusions about the circuit.
 
