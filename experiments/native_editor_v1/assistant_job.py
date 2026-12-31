@@ -1135,8 +1135,10 @@ def _run(job, config, document, lane, worker_python, *, stock_cli):
                 from . import footprint_transfer
                 with resources.review_lane(job, lane, lambda: resources.measure(job)):
                     try:
+                        navigation = {}
                         summary = footprint_transfer.inspect_alignment(
-                            job, saved_inputs(), document.name, tree, stock_cli, current, evidence_pins)
+                            job, saved_inputs(), document.name, tree, stock_cli, current, evidence_pins,
+                            navigation=navigation)
                     except native_action.SelectionRefusal:
                         raise
                     except (ValueError, KeyError, TypeError, IndexError, AttributeError) as error:
@@ -1144,7 +1146,7 @@ def _run(job, config, document, lane, worker_python, *, stock_cli):
                         raise native_action.SelectionRefusal(
                             'Comparison unavailable. Check the saved sheet, stock libraries, unique references '
                             'and pad numbering in KiCad. Use Compare pin to inspect one selected pad.') from error
-                step = dict(status='answered', summary=summary, parameters={}, command=None)
+                step = dict(status='answered', summary=summary, parameters=navigation, command=None)
                 return publish(dict(result, provider='local', board_step=step,
                                     metrics=dict(request_count=0, cost_nano_usd=0, transport='local')))
             if trace_objective and not request['allow_interpretation']:

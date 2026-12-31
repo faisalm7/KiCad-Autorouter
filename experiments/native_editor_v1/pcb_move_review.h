@@ -807,6 +807,28 @@ struct SUPPLY_PAD
     wxString Label() const { return wxString::FromUTF8( reference + "." + number ); }
 };
 
+inline SUPPLY_PAD ComparisonTarget( const nlohmann::json& step )
+{
+    const auto& params = step.at( "parameters" );
+    const auto& row = params.at( "compare_pad" );
+    SUPPLY_PAD pad{ row.at( "reference" ).get<std::string>(), row.at( "number" ).get<std::string>(),
+                    row.at( "uuid" ).get<std::string>() };
+    if( step.size() != 4 || step.at( "status" ) != "answered" || !step.at( "command" ).is_null()
+        || !step.at( "summary" ).is_string() || params.size() != 1 || row.size() != 3
+        || !CanonicalPcbId( pad.uuid ) || PadComparisonDraft( {}, pad.reference, pad.number ).empty() )
+        throw std::runtime_error( "invalid comparison target" );
+    return pad;
+}
+
+inline bool SameBoardAtPad( const nlohmann::json& before, const nlohmann::json& selected,
+                           const SUPPLY_PAD& pad )
+{
+    for( const auto* key : { "document", "instance", "revision_sha256", "saved_sha256" } )
+        if( !before.contains( key ) || !selected.contains( key ) || before.at( key ) != selected.at( key ) )
+            return false;
+    return selected.at( "operation" ) == "pcb.net.inspect" && selected.at( "target" ) == pad.uuid;
+}
+
 // A blocked voltage calculation may provide two local inspection targets.
 // Derive the addresses from the actual canonical question, never the explanation.
 inline std::vector<SUPPLY_PAD> ZoneInspectionPads( const nlohmann::json& result,
@@ -2595,7 +2617,19 @@ public:
         if( m_boardAction ) m_thread->RemoveAction( m_turn, *m_boardAction );
         m_boardAction.reset();
         m_trialPad.reset();
+        m_alignmentPad.reset();
         m_boardAdvice = nullptr;
+    }
+
+    void RetireBoardReading()
+    {
+        if( !m_boardReading ) return;
+        const auto id = m_boardReading;
+        m_boardReading = 0;
+        // Keep the original question editable, never the old navigation target.
+        m_thread->SetActions( id, m_inspectionDraft.Matches( id ) && m_thread->HasAction( id, CONVERSATION_VIEW::REVISE )
+                                      ? CONVERSATION_VIEW::REVISE : 0,
+                              wxS( "Earlier check · PCB changed" ) );
     }
 
     void Invalidate( const wxString& reason = wxS( "The selection or view changed. Check the selection before previewing again." ),
@@ -2667,6 +2701,7 @@ public:
 
     void DocumentEdited()
     {
+        RetireBoardReading();
         ClearPowerQuestion();
         RetireContactReading();
         RetireZoneReading();
@@ -2840,6 +2875,7 @@ public:
 
     void DocumentChanging()
     {
+        RetireBoardReading();
         ClearPowerQuestion();
         RetireContactReading();
         RetireResistorReading();
@@ -2865,6 +2901,7 @@ public:
 
     void RulesChanged()
     {
+        RetireBoardReading();
         ClearPowerQuestion();
         RetireContactReading();
         m_openingCopy.reset();
@@ -3263,6 +3300,7 @@ private:
                     return;
                 }
                 const bool locateTrial = action == CONVERSATION_VIEW::SELECT_TRIAL_PAD;
+                const bool compare = action == CONVERSATION_VIEW::COMPARE_PAD;
                 bool current = false;
                 try
                 {
@@ -3271,7 +3309,9 @@ private:
                     current = now && now->refusal.empty() && !m_boardAdvice.is_null()
                               && AssistantRecord( *now, &handoff ).at( "identity" ) == m_boardAdvice
                               && handoff == m_turnFootprintInput
-                              && ( locateTrial ? m_trialPad.has_value() && m_findPad && m_routeApply && !m_netReader
+                              && ( locateTrial || compare
+                                    ? ( compare ? m_alignmentPad.has_value() : m_trialPad.has_value() )
+                                                 && m_findPad && m_routeApply && !m_netReader
                                                  && !m_projectFootprints && m_thread->HasAction( id, action )
                                                : HasReviewSource( action, m_boardAdvice, handoff ) );
                 }
@@ -3279,11 +3319,21 @@ private:
                 if( !current )
                 {
                     ClearBoardAdvice();
-                    ShowEntryNotice( locateTrial ? wxS( "The design or selection changed. Ask for the comparison again." )
+                    if( compare ) RetireBoardReading();
+                    ShowEntryNotice( compare ? wxS( "Check the selection and ask again. If saved files changed, reopen the project." )
+                                             : locateTrial ? wxS( "The design or selection changed. Ask for the comparison again." )
                                                  : wxS( "The PCB, selection or schematic handoff changed. Ask “What’s next?” again." ) );
                     return;
                 }
-                if( locateTrial )
+                if( compare )
+                {
+                    // Selecting a pad can synchronously invalidate all navigation state.
+                    const auto pad = *m_alignmentPad;
+                    const auto identity = m_boardAdvice;
+                    ClearBoardAdvice();
+                    CompareBoardFinding( id, pad, identity );
+                }
+                else if( locateTrial )
                 {
                     const auto pad = *m_trialPad;
                     ClearBoardAdvice();
@@ -8433,6 +8483,38 @@ private:
         return result.Trim();
     }
 
+    void CompareBoardFinding( CONVERSATION_VIEW::ID id, const SUPPLY_PAD& pad, const nlohmann::json& before )
+    {
+        const auto request = PadComparisonDraft( {}, pad.reference, pad.number );
+        std::string selected;
+        const auto error = m_findPad( wxString::FromUTF8( pad.reference ), wxString::FromUTF8( pad.number ),
+                                      pad.uuid, selected, request );
+        if( !error.empty() )
+        {
+            ShowEntryNotice( error );
+            return;
+        }
+        nlohmann::json target;
+        try
+        {
+            auto now = m_capture( PCB_NET_INSPECTION );
+            if( now && now->refusal.empty() && now->selectedPad && selected == pad.uuid
+                && now->selectedPad->reference == pad.reference && now->selectedPad->number == pad.number )
+            {
+                const auto fresh = AssistantIdentity( now->revision, "pcb.net.inspect", now->reference );
+                if( SameBoardAtPad( before, fresh, pad ) ) target = fresh;
+            }
+        }
+        catch( const std::exception& ) {}
+        if( target.is_null() || m_turn != id || !m_thread->IsLatest( id ) || !m_request->IsEmpty()
+            || !m_hasRouteSelection || m_changedDocument || m_pid || !m_phase.empty() || m_planVisible )
+        {
+            ShowEntryNotice( wxS( "Check the selection and ask again. If saved files changed, reopen the project." ) );
+            return;
+        }
+        StartAssistant( true, target, wxString::FromUTF8( request ), true, selected, {}, true );
+    }
+
     void RunBoardStep( const nlohmann::json& step, const PCB_CAPTURE& fresh,
                        const nlohmann::json* localIdentity = nullptr )
     {
@@ -8458,7 +8540,18 @@ private:
             else if( localIdentity && m_previous.is_null() && !m_projectFootprints )
             {
                 const auto option = ReviewShortcut( step, *localIdentity );
-                if( params.contains( "trial_pad" ) )
+                if( params.contains( "compare_pad" ) )
+                {
+                    const auto pad = ComparisonTarget( step );
+                    if( m_findPad && m_routeApply && !m_netReader && !m_projectSymbols )
+                    {
+                        m_alignmentPad = pad;
+                        m_boardAdvice = *localIdentity;
+                        m_boardAction = CONVERSATION_VIEW::COMPARE_PAD;
+                        actions |= *m_boardAction;
+                    }
+                }
+                else if( params.contains( "trial_pad" ) )
                 {
                     const auto& row = params.at( "trial_pad" );
                     SUPPLY_PAD pad{ row.at( "reference" ).get<std::string>(), row.at( "number" ).get<std::string>(),
@@ -8488,9 +8581,18 @@ private:
                     actions |= *option;
                 }
             }
+            if( localIdentity && !m_trialPad && !step.contains( "trace_analysis" ) )
+            {
+                // A whole-board capture can use the footprint command internally.
+                // Edit request must restore the question instead of opening placement.
+                m_inspectionDraft = { m_turn, {} };
+                m_inspectionDraft.Remember( m_displayRequest );
+                if( !m_inspectionDraft.Matches( m_turn ) ) actions &= ~CONVERSATION_VIEW::REVISE;
+                if( status == "answered" ) m_boardReading = m_turn;
+            }
             m_thread->Reply( m_turn, step.contains( "trace_analysis" ) ? wxS( "Width and drop · ideal DC model" ) :
                     m_trialPad ? wxS( "What if · saved limits" ) :
-                    status == "answered" ? wxS( "Current PCB" ) : status == "unsupported"
+                    status == "answered" ? wxS( "PCB at this check" ) : status == "unsupported"
                     ? wxS( "Outside current support" ) : wxS( "One detail needed" ), message, findings,
                     actions );
             if( step.contains( "trace_analysis" ) && step.at( "trace_analysis" ).contains( "comparison" ) )
@@ -8498,6 +8600,8 @@ private:
             if( m_trialPad )
                 m_thread->SetFindingTarget( m_turn, wxString::FromUTF8( m_trialPad->reference ),
                                             CONVERSATION_VIEW::SELECT_TRIAL_PAD );
+            if( m_alignmentPad )
+                m_thread->SetFindingTarget( m_turn, m_alignmentPad->Label(), CONVERSATION_VIEW::COMPARE_PAD );
             UpdateComposer();
             return;
         }
@@ -9733,7 +9837,8 @@ private:
     std::function<void()> m_save;
     std::string         m_command, m_sheetQuestion, m_lastPart, m_lastLoad;
     std::optional<CONVERSATION_VIEW::ACTION> m_boardAction;
-    std::optional<SUPPLY_PAD> m_trialPad;
+    std::optional<SUPPLY_PAD> m_trialPad, m_alignmentPad;
+    CONVERSATION_VIEW::ID m_boardReading = 0;
     std::string         m_turnFootprintInput;
     nlohmann::json      m_lastSheet = nullptr, m_boardAdvice = nullptr;
     wxString            m_context, m_displayRequest, m_target, m_progress, m_details;

@@ -1081,6 +1081,12 @@ inline bool PadLookupAllowed( bool snapshot, const wxString& reference, const wx
 {
     if( !liveQuestion.empty() )
     {
+        // A board/sheet comparison can navigate only to the named pad with
+        // its exact live UUID, using the same address grammar as the composer.
+        if( !snapshot && CanonicalPcbId( expected ) &&
+            PadComparisonDraft( {}, reference.ToStdString( wxConvUTF8 ), number.ToStdString( wxConvUTF8 ) )
+                    == liveQuestion )
+            return true;
         std::string requested;
         return !snapshot && CanonicalPcbId( expected )
                && RequestedContactPins( liveQuestion, requested ).contains( number.ToStdString( wxConvUTF8 ) )

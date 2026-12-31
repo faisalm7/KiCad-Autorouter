@@ -14,6 +14,54 @@ from experiments.native_editor_v1 import rebuild_module as rebuild
 
 
 class NativeDependencies(unittest.TestCase):
+    def test_sequential_forecast_holds_at_every_retention_boundary(self):
+        from experiments.native_editor_v1 import installed_host
+        with tempfile.TemporaryDirectory() as temporary, patch.object(rebuild.resources.shutil,'disk_usage') as usage:
+            root = Path(temporary).resolve()
+            app = root/'App'
+            linked = root/'linked-tests'
+            linked.mkdir()
+            done = {}
+            def check(tests=None):
+                return rebuild.compact_pair_headroom(root,app,sequential=True,completed=done,linked_tests=tests)
+            for member in installed_host.MODULES.values():
+                (app/member).parent.mkdir(parents=True,exist_ok=True)
+                (app/member).write_bytes(b'old')
+            usage.return_value.free = 6*1024**3
+            with self.assertRaises(ValueError):
+                check(linked)
+            budget = check()
+            total = (2*176+96+640+1024+64+3072)*1024**2
+            self.assertEqual(budget['required_free_bytes'],total)
+            self.assertEqual(budget['phase_peaks_before_receipts'][:3],
+                             [rebuild.PEAK + n*1024**2 for n in (0,176,352)])
+            usage.return_value.free = total-1
+            with self.assertRaisesRegex(ValueError,'Insufficient headroom'):
+                check()
+            usage.return_value.free = total
+            for role in installed_host.MODULES:
+                work = root/role
+                work.mkdir()
+                done[role] = work/'image'
+                done[role].write_bytes(b'new')
+                with (work/'other').open('wb') as f:
+                    f.truncate(rebuild.FRAME_RETAINED)
+                    with self.assertRaises(rebuild.resources.ReviewHeld):
+                        check()
+                    f.truncate(1)
+                self.assertEqual(check()['measured_retained'][role],4)
+            for wrong in [linked,root,done['eeschema'].parent]:
+                with self.assertRaises(rebuild.resources.ReviewHeld):
+                    check(wrong)
+            with (linked/'test').open('wb') as f:
+                f.truncate(rebuild.TESTS_RETAINED+1)
+                with self.assertRaises(rebuild.resources.ReviewHeld):
+                    check(linked)
+                f.truncate(1)
+            final = check(linked)
+            self.assertEqual(final['pending_retention_limits'],[])
+            self.assertEqual(final['required_free_bytes'],final['retained_install']+(1024+64+3072)*1024**2)
+
     def test_compact_pair_charges_full_builds_recovery_tests_and_editor_reserve(self):
         from experiments.native_editor_v1 import installed_host
         with tempfile.TemporaryDirectory() as temporary:

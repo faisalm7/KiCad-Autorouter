@@ -2659,26 +2659,29 @@ class ControlledAssistantJob(unittest.TestCase):
                 self.document.with_suffix('.kicad_sch').write_bytes(b'changed')
             return parts
 
-        def ask(text=message, snapshot=None, ai=True):
+        first, second, *_ = sx.children(sx.parse(self.board.decode()), 'footprint')
+        pad = next(p for p in sx.children(first,'pad') if sx.unquote(p[1])=='1')
+        target = dict(compare_pad=dict(reference='J1', number='1', uuid=transfer.single(pad,'uuid')))
+        def ask(text=message, snapshot=None, ai=True, navigation=False):
             _, answer = self.step('prepare',text,stock_cli=cli,board_work=work,snapshot=snapshot,allow_interpretation=ai)
             self.assertEqual(set(answer),{'schema','phase','request_sha256','snapshot_sha256','provider','metrics','board_step'})
             self.assertEqual(answer['metrics'],dict(transport='local',cost_nano_usd=0,request_count=0))
             step = answer['board_step']
-            self.assertEqual(step,dict(status='answered',summary=step['summary'],command=None,parameters={}))
+            self.assertEqual(step,dict(status='answered',summary=step['summary'],command=None,
+                                       parameters=target if navigation else {}))
             self.assertIn('1 ERC check disabled',step['summary'])
             return step['summary']
         with patch.object(assistant_job.resources,'review_lane',return_value=contextlib.nullcontext()), \
              patch.object(native,'prepare',side_effect=self.fail), patch.object(transfer,'read_parts',side_effect=sheet):
             self.assertIn('Matching pad assignments · 8',ask(ai=False))
             moved = self.board.replace(b'(net "ROUTE_A")',b'(net "ROUTE_B")',1)
-            result = ask('Can you compare this PCB against the saved sheet?',moved)
+            result = ask('Can you compare this PCB against the saved sheet?',moved,navigation=True)
             self.assertIn('pin groups differ',result)
             self.assertIn('Open PCB · J1.2',result)
             self.assertIn('Saved sheet · J2.1',result)
             self.assertNotIn('Saved PCB',result)
             self.assertIn('same physical pins',ask('Do the PCB and schematic match?',
                                                     self.board.replace(b'ROUTE_A',b'RENAMED')))
-            first, second, *_ = sx.children(sx.parse(self.board.decode()), 'footprint')
             link = sx.one(first, 'path')[1].encode()
             other_link = sx.one(second, 'path')[1].encode()
             for old,new,detail in ((b'"Value" "owned_placement_dual"',b'"Value" "Revised"','J1 has different values'),
@@ -2688,7 +2691,8 @@ class ControlledAssistantJob(unittest.TestCase):
                 with self.subTest(old=old):
                     changed = self.board.replace(old,new,1)
                     self.assertNotEqual(changed,self.board)
-                    result = ask('Is the current board in sync with the schematic?',changed)
+                    result = ask('Is the current board in sync with the schematic?',changed,
+                                 navigation=detail=='J1 has different values')
                     self.assertIn(detail,result)
                     self.assertNotIn('unsafe.explanation',result)
                     self.assertNotIn('Matching pad',result)
@@ -2707,6 +2711,7 @@ class ControlledAssistantJob(unittest.TestCase):
                     ask(snapshot=sx.dump(wrong).encode())
             fault = 'disabled'
             self.assertIn('Pin comparison unavailable',ask())
+            self.assertIn('Pin comparison unavailable',ask(snapshot=moved))
             for fault in ('source-erc.json','source-netlist.net','cancel','sheet'):
                 with self.subTest(fault=fault), self.assertRaises(ValueError):
                     ask()

@@ -23,6 +23,10 @@ from .stage_kicad_source import ASSETS, HEADERS, PATCHES, ROOT, UPSTREAM, UPSTRE
 
 PEAK = 300 * 1024**2
 COMPACT_IMAGE_LIMIT = 64 * 1024**2
+# Stop the sequential schedule before the next phase if a finished directory
+# exceeds its retention limit. Active jobs still have their full PEAK allowance.
+FRAME_RETAINED = 176 * 1024**2
+TESTS_RETAINED = 96 * 1024**2
 CLANG = '/Applications/Xcode.app/Contents/Developer/Toolchains/XcodeDefault.xctoolchain/usr/bin/clang++'
 AR = str(Path(CLANG).with_name('ar'))
 PCB_READER = 'pcb_io_kicad_sexpr_parser.cpp.o'
@@ -46,12 +50,13 @@ def write(path, value):
         output.write('\n')
 
 
-def compact_pair_headroom(folder, app, *, completed=None):
+def compact_pair_headroom(folder, app, *, completed=None, sequential=False, linked_tests=None):
     """Forecast both frames, one linked test, the retained update and one editor review.
 
     Call before the first build and again with each completed image, including
-    both before installation. Charge full directory caps for unfinished work.
-    No credit for file cloning, compressibility, deletion or future free space.
+    both before installation. For the sequential schedule recheck after linked
+    tests too. Each step must fit at its full peak and leave a measured bounded
+    result before continuing. No credit for cloning, deletion or future space.
     The ordinary per-step checks, including the installer's own peak, still apply.
     """
     from . import install_workspace as workspace
@@ -59,6 +64,9 @@ def compact_pair_headroom(folder, app, *, completed=None):
     completed = {} if completed is None else completed
     if set(modules) != {'pcbnew', 'eeschema'} or not completed.keys() <= modules.keys():
         raise ValueError('Expected the two native editors only.')
+    if type(sequential) is not bool or (linked_tests is not None and
+            (not sequential or completed.keys() != modules.keys())):
+        raise ValueError('Count linked tests only after both sequential builds.')
     sizes = {}
     volume = provenance.canonical(folder).stat().st_dev
     for role, relative in modules.items():
@@ -75,6 +83,35 @@ def compact_pair_headroom(folder, app, *, completed=None):
     parts = dict(remaining_editor_builds=PEAK*(len(modules)-len(completed)), linked_tests=PEAK,
                  retained_install=workspace.update_peak_bytes(sum(sizes.values()), artwork=True),
                  editor_review=resources.GIB, receipts=64*1024**2)
+    if sequential:
+        retained = {}
+        def finished(name, path, limit):
+            path = provenance.canonical(path)
+            if (path.parent != provenance.canonical(folder) or path.stat().st_dev != volume
+                    or not path.is_dir() or path.name in retained):
+                raise resources.ReviewHeld('Expected separate build directories on this volume.')
+            used = runner._workdir_bytes(path, limit)
+            if not 0 < used <= limit:
+                raise resources.ReviewHeld(f'{name} does not fit the sequential retention limit.')
+            retained[path.name] = used
+
+        for role, image in completed.items():
+            finished(role, image.parent, FRAME_RETAINED)
+        if linked_tests is not None:
+            finished('Linked tests', linked_tests, TESTS_RETAINED)
+        # Already retained files are reflected in available space. Bound every
+        # remaining stage on top of all the outputs that must survive until it.
+        pending = [FRAME_RETAINED] * (len(modules) - len(completed))
+        if linked_tests is None:
+            pending.append(TESTS_RETAINED)
+        phases = [sum(pending[:i]) + PEAK for i in range(len(pending))]
+        phases.append(sum(pending) + parts['retained_install'] + parts['editor_review'])
+        peak = max(phases) + parts['receipts']
+        return dict(resources.headroom(folder, peak, 'Sequential editor pair and native checks'),
+                    phase_peaks_before_receipts=phases, pending_retention_limits=pending,
+                    measured_retained=retained, receipts=parts['receipts'],
+                    retained_install=parts['retained_install'], editor_review=parts['editor_review'],
+                    image_budget_bytes=sizes)
     return dict(resources.headroom(folder, sum(parts.values()), 'Compact editor pair and native checks'),
                 forecast_bytes=parts, image_budget_bytes=sizes)
 

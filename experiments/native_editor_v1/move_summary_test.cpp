@@ -176,6 +176,45 @@ static void CheckSelectedRouteText()
     assert( PullupRequest( load.references, load.fields ) == "Check pull-ups R2 R7: 60 pF, 300 ns, 3.3 V, 0.4 V low, 3 mA, 1%" );
     assert( OfferRoutingDialog( step, identity ) );
     assert( ReviewShortcut( step, identity ) == CONVERSATION_VIEW::ROUTE_OPTIONS );
+    {
+        using json = nlohmann::json;
+        const std::string uid = "3e1f47fa-06fe-4d12-8246-91561c5a0d36";
+        const json row{ { "reference", "J24" }, { "number", "2" }, { "uuid", uid } };
+        const json answer{ { "status", "answered" }, { "command", nullptr }, { "summary", "Compare pad X1.1" },
+                           { "parameters", { { "compare_pad", row } } } };
+        const auto pad = ComparisonTarget( answer );
+        assert( pad.uuid == uid && pad.reference == "J24" && pad.number == "2" );
+        assert( !ReviewShortcut( answer, identity ) );
+        auto reject = []( auto bad ){
+            try { ComparisonTarget( bad ); }
+            catch( const std::exception& ) { return true; }
+            return false;
+        };
+        for( const auto* key : { "status", "command", "next_review" } )
+        {
+            auto bad = answer;
+            bad[key] = "outputs";
+            assert( reject( bad ) );
+        }
+        for( const auto* key : { "uuid", "reference", "number", "apply" } )
+        {
+            auto bad = answer;
+            bad["parameters"]["compare_pad"][key] = "R1.1 and move";
+            assert( reject( bad ) );
+        }
+        json same{ { "document", "A" }, { "instance", "A@4" }, { "revision_sha256", "live" },
+                   { "saved_sha256", { { "A.kicad_sch", "sheet" } } } };
+        auto current = same;
+        current["operation"] = "pcb.net.inspect";
+        current["target"] = uid;
+        assert( SameBoardAtPad( same, current, pad ) );
+        for( const auto* key : { "document", "instance", "revision_sha256", "saved_sha256", "operation", "target" } )
+        {
+            auto bad = current;
+            bad[key] = "changed";
+            assert( !SameBoardAtPad( same, bad, pad ) );
+        }
+    }
     auto navigation = step;
     navigation.erase( "route_options" );
     auto status = identity;

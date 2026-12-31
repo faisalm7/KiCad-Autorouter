@@ -344,11 +344,16 @@ public:
     void SetFindingTarget( ID aId, const wxString& target, ACTION action = LOCATE_FINDING, bool next = false )
     {
         if( action != LOCATE_FINDING && action != SHOW_MODEL_PART && action != SELECT_GAP_PAD
-            && action != SELECT_POWER_PAD && action != SELECT_TRIAL_PAD ) return;
+            && action != SELECT_POWER_PAD && action != SELECT_TRIAL_PAD && action != COMPARE_PAD ) return;
         if( auto* button = ActionButton( aId, action ) )
         {
             const auto position = Remember();
-            if( action == SELECT_TRIAL_PAD )
+            if( action == COMPARE_PAD )
+            {
+                button->SetLabelText( wxS( "Compare " ) + target );
+                button->SetToolTip( wxS( "Select this pad and check its saved schematic pin. No edits." ) );
+            }
+            else if( action == SELECT_TRIAL_PAD )
             {
                 button->SetLabelText( wxS( "Find " ) + target + wxS( " on board" ) );
                 button->SetToolTip( wxS( "Select pad 1 of the component you compared. No values will change." ) );

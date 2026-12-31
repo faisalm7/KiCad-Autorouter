@@ -333,6 +333,12 @@ BOOST_AUTO_TEST_CASE( AddressLookupRequiresUniqueFootprintAndPhysicalPad )
     BOOST_REQUIRE( PadLookupAllowed( false, "R22", "1", destination ) );
     BOOST_CHECK( PadLookupAllowed( false, "C8", "1", destination ) );
     BOOST_CHECK( !PadLookupAllowed( false, "J8", "1", destination ) );
+    BOOST_CHECK( PadLookupAllowed( false, "J8", "1", destination, "Compare pad J8.1" ) );
+    BOOST_CHECK( !PadLookupAllowed( true, "J8", "1", destination, "Compare pad J8.1" ) );
+    BOOST_CHECK( !PadLookupAllowed( false, "J8", "2", destination, "Compare pad J8.1" ) );
+    BOOST_CHECK( !PadLookupAllowed( false, "J7", "1", destination, "Compare pad J8.1" ) );
+    BOOST_CHECK( !PadLookupAllowed( false, "J8", "1", "", "Compare pad J8.1" ) );
+    BOOST_CHECK( !PadLookupAllowed( false, "J8", "1", destination, "Compare pad J8.1 and edit" ) );
     const std::string cable = "Check j8 against 1=GND, 3=/DATA";
     BOOST_CHECK( PadLookupAllowed( false, "J8", "3", destination, cable ) );
     BOOST_CHECK( !PadLookupAllowed( false, "R22", "1", destination, cable ) );

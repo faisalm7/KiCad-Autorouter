@@ -75,16 +75,18 @@ def check_flagged_layout(board, raw, parts):
     return _part_data(board, fields._tree(raw, 'saved schematic', 'kicad_sch'))
 
 
-def value_conflict(ref, actual, expected):
+def value_conflict(ref, actual, expected, *, offer_comparison=False):
     """Show a short literal marking only. Never expand expressions or arbitrary annotations."""
     detail = ''
     if all(isinstance(v,str) and re.fullmatch(r'[\w.+%/µΩ-]{1,24}(?: 1%)?',v) for v in (actual,expected)):
         detail = f' (PCB “{actual}”, schematic “{expected}”)'
+    if offer_comparison:
+        return f'{ref} has different values{detail}. Compare the pin and check the part rating before updating.'
     if detail and one_percent_pair(actual, expected) and re.fullmatch(r'R[1-9][0-9]{0,5}',ref):
         return (f'{ref} has different values{detail}. Select a pad on {ref} in PCB Editor and '
                 'compare it with the saved schematic. Check the part rating before updating.')
     return (f'{ref} has different values{detail}. Check the symbol and footprint before routing. '
-            'No values have changed.')
+            'This check made no edits.')
 
 
 def link_advice(board, sheet, raw, *, confirmed_only=False):
@@ -294,7 +296,7 @@ def _require_flat_source(tree):
             'This comparison needs one sheet without variants or assembly rule areas. Review the whole project in KiCad.')
 
 
-def _open_board_comparison(board, parts, sheet):
+def _open_board_comparison(board, parts, sheet, *, navigation=None):
     """Explain the first actionable difference. No layout or update authority."""
     from . import fabrication_readback, pcb_route_worker, schematic_check_worker as sch, signal_links
     if (not parts or single(board, 'version') != '20260206' or sx.children(board, 'variants')
@@ -333,6 +335,27 @@ def _open_board_comparison(board, parts, sheet):
             return f'{ref} has a different symbol link. Check its schematic association before comparing pins.'
         if sx.unquote(fp[1]) != part['library']:
             return f'{ref} has a different footprint. Verify its package and pin numbering before updating.'
+    def offer_pad(ref, pad):
+        # The UI gets one physical identity from the checked design, never
+        # an address parsed out of a finding. Comparing it is a new read.
+        if navigation is None or any('read_units' in p for p in parts.values()):
+            return False
+        number = sx.unquote(pad[1])
+        net = single(pad, 'net')
+        if (not net or not re.fullmatch(r'[A-Z]{1,6}[1-9][0-9]{0,5}', ref)
+                or not re.fullmatch(r'[1-9][0-9]{0,5}', number)
+                or not parts[ref]['pads'].get(number, {}).get('net')):
+            return False
+        try:
+            checked = compare_selected_pad(board, parts, single(pad, 'uuid'), net)
+        except ValueError:
+            # A role-specific net reader may be narrower than the census.
+            return False
+        if checked['reference'] != ref or checked['number'] != number:
+            raise ValueError('The pad inspection no longer agrees with the board census.')
+        navigation['compare_pad'] = dict(reference=ref, number=number, uuid=checked['pad_id'])
+        return True
+
     if delta['net_changes']:
         count = sch._count(len(delta['net_changes']), 'pad assignment')
         impact = sch._assignment_impact(linked, existing, live_pcb=True)
@@ -342,15 +365,19 @@ def _open_board_comparison(board, parts, sheet):
         # Project text must not become instructions in the conversation.
         if re.fullmatch(r'[A-Za-z0-9]+ pin [A-Za-z0-9_+-]{1,16}: PCB [A-Za-z0-9_./+-]{1,48} → schematic [A-Za-z0-9_./+-]{1,48}', example):
             impact = example.replace(' → schematic ', ' · saved sheet ') + '\n' + impact
+            if len(delta['net_changes']) == 1 and navigation is not None:
+                for ref, fp in existing.items():
+                    for pad in sx.children(fp, 'pad'):
+                        pin = parts[ref]['pads'].get(sx.unquote(pad[1]))
+                        if pin and pin['net'] != single(pad, 'net'):
+                            offer_pad(ref, pad)
         return f'Different labels or missing pads · {count}\n{impact}'
     for ref, fp in sorted(existing.items()):
         props, part = fields._properties(fp), parts[ref]
         if props.get('Value') != part['value']:
-            advice = value_conflict(ref, props.get('Value'), part['value'])
-            if ('1' in part['pads'] and part['pads']['1']['net']
-                    and re.fullmatch('[A-Z]{1,6}[1-9][0-9]{0,5}',ref)):
-                advice += f'\nAsk “Compare pad {ref}.1” to inspect the two values.'
-            return advice
+            first = next((p for p in sx.children(fp, 'pad') if sx.unquote(p[1]) == '1'), None)
+            return value_conflict(ref, props.get('Value'), part['value'],
+                                  offer_comparison=first is not None and offer_pad(ref, first))
         for key, expected in part['fields'].items():
             if props.get(key) != expected:
                 field = key if key in ('Datasheet', 'Description', 'Tolerance', 'MPN', 'Manufacturer') else 'component field'
@@ -371,7 +398,7 @@ def _open_board_comparison(board, parts, sheet):
             f'Matching pad assignments · {pins}.')
 
 
-def inspect_alignment(job, inputs, board_name, board, cli, current, evidence_pins):
+def inspect_alignment(job, inputs, board_name, board, cli, current, evidence_pins, *, navigation=None):
     """Read one current PCB against one saved stock schematic and its fresh ERC."""
     from autorouter import schematic_hierarchy
     from . import schematic_check_worker as sch
@@ -395,7 +422,7 @@ def inspect_alignment(job, inputs, board_name, board, cli, current, evidence_pin
             v['type'] == 'multiple_net_names' for page in erc['sheets'] for v in page['violations']):
         reading = 'Check conflicting net names and the ERC setting in KiCad. Pin comparison unavailable.'
     else:
-        reading = _open_board_comparison(board, parts, sheet)
+        reading = _open_board_comparison(board, parts, sheet, navigation=navigation if not flagged else None)
     return ('Open PCB and saved schematic\n' + reading + '\nSheet ERC · ' + report['summary']
             + '\nCheck routing and board rules separately.')
 
