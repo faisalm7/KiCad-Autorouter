@@ -1,0 +1,55 @@
+{
+  "approved_copy": {
+    "TapDivider.kicad_pro": "96e9641dd655a32b25d7f5f6d44dce11f5ce19699c20953b85647ca284ddb913",
+    "TapDivider.kicad_sch": "4f5ed5da4b8bc2b8c85e839c80acb6f7a213ae983bbbb48d6fd0f7bd91883710"
+  },
+  "automation": "Rebound to the same PCB window after it became visible. The automation initially counted the local brief preparation as placement. Checked that one preparation and resumed at the same open form. Verification after saving shows the destination in the second line. A title-bar click dismissed a tooltip during close.",
+  "candidate_sha256": "4f5ed5da4b8bc2b8c85e839c80acb6f7a213ae983bbbb48d6fd0f7bd91883710",
+  "checks": "Before and after KiCad ERC and netlist inspection. Four ignored ERC checks retained. Rejection, fresh preview, explicit Apply value, native Undo and Redo with whole-design readback. Approved sheet matches the earlier manual revision byte for byte. Original restored before normal close.",
+  "edition": "d0e0565f2f1bb0181ac307501816e01f17bff281bdd9e2a2e9eed1f54a79b731",
+  "effort": "21 logical actions to board including open, zoom, select, two text/Send pairs, preview and discard, one fresh text/Send pair, preview, Apply, Undo and verification, Redo and verification, save plus destination and confirmation, Continue to PCB. Two extra form exploration actions. Four more to see the placement via text, Send, orientation choice and Preview. Includes automation pauses and session resumption, not human task timing. No manual schematic value edit or Save As and reopen.",
+  "electrical": "Ideal open output taps, 10 V DC, independent marked tolerances. R22 changed from 1k 1% to 1k 0.1%. Nominal resistance, serialized circuit outside that one field, project file and source files unchanged. No part sourcing, derating or hardware result.",
+  "first": "Matched the previously enumerated best pose set. Six opens expected, zero parity errors or other active DRC findings, two checks disabled. Discarded without applying. Prior routing belongs to native-tap-transfer-001.",
+  "host": "bde7232d567a7a893d323545696ee77fa2ff739b11b56a12ea8906f4dfbbeddd",
+  "layouts": 3,
+  "modules": {
+    "eeschema": "878248bcae40d1028cee7edb49cd560295ba088ade762b3cc790e4070666a660",
+    "pcbnew": "b0fec5039f73f74d1c6536149720014d1721a15ea14e47e27e3f07dc05693af5"
+  },
+  "next": "Requiring a selection before comparison creates avoidable repetition. Support safe selection from an existing suggestion on a different topology.",
+  "pcb_receipt": "d14fe3415e0150e69eb2371391ea6d36a935670dc595505c78aa50ccbce8776c",
+  "preview": "Proposed layout adds 5 footprints and the board outline. 6 connections to route.",
+  "preview_receipt": "cf3786ddcf4bf484bdadb014e4773048b53862fabff00ea362e38fb2a2cb4c2d",
+  "refusals": {
+    "control": "Moved only the Value text centre to 84.9 mm. No candidate worker or Apply action. Original retained.",
+    "crowded_R22": "The new tolerance label needs clear space. Move the Value text away from nearby symbols or wires in KiCad, then repeat the comparison.",
+    "inadequate_R17": "That resistor alone cannot meet this power limit. Compare the alternatives again."
+  },
+  "scope": "Owned TapDivider. Installed local schematic comparison, explicit value approval and direct handoff to a first PCB preview. No new routing, model request, spending or human engineering review.",
+  "seconds_open_to_board": 91.772,
+  "seconds_open_to_preview": 289.959,
+  "seconds_open_to_save": 73.898,
+  "snapshot_sha256": "8356c58722abd74b8d6fa9c6ebac5c223f195dd4746eb630910761bcb88985ba",
+  "source": "5ac59ed01862249c8b76049044d2a112ca425a35",
+  "source_files": {
+    "TapDivider.kicad_pro": "96e9641dd655a32b25d7f5f6d44dce11f5ce19699c20953b85647ca284ddb913",
+    "TapDivider.kicad_sch": "2f958605aa22eb07f0026f6fb11130fdeb123428d6b425f8fdb3a9b51a24cb64"
+  },
+  "transfer": "Continue to PCB from the separate saved project kept the earlier conversation. All five expected parts appeared. One local request filled the geometry, clearance, movement area and fixed pads. One group choice set the remaining rotations. All mechanics matched the earlier manual controls.",
+  "verified_change": "R22 \u00b7 1k 1% \u2192 1k 0.1%\nR17 up to 13.222 mW \u2192 R17 up to 13.159 mW\n10 V DC from J4.1 to J4.2. Below 13.2 mW each. 4 ERC checks disabled.",
+  "waits_seconds": {
+    "again": 3.682,
+    "apply": 0.615,
+    "brief": 2.487,
+    "handoff_until_sized": 11.667,
+    "normal": 3.737,
+    "offer": 4.823,
+    "placement": 8.906,
+    "preview": 4.79,
+    "redo": 0.687,
+    "rejected": 0.597,
+    "save_including_selection": 5.443,
+    "trial": 3.51,
+    "undo": 0.685
+  }
+}

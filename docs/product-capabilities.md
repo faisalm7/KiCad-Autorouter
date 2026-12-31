@@ -1,5 +1,7 @@
 # Copperpath from design brief to delivery
 
+**Try a tighter tolerance before layout** · Select a marked resistor body, check a DC power limit and ask “Try one resistor at 0.1%”. If the selected part works, choose **Preview value**. Confirm the new marking and limit before **Apply value**. **Save project copy** keeps the original settings. **Continue to PCB** carries the saved revision and the earlier conversation. [Installed walkthrough](../evidence/native-tolerance-edit-001.json).
+
 [Small connected placement problems](evidence/native-tap-transfer-001.json) · The same three-part search now handles some large grids by conditioning on a common component. All three rankings matched exhaustive enumeration on the exercise. The normal PCB editor preserved the declared regions and fixed pads, routed all four nets and saved reviewed files. Other coupling patterns remain subject to the search limit.
 
 **Find a useful tolerance change** · After a DC power check with a per-resistor limit, ask “What if I tighten one resistor to 0.1%?” Choose **Show findings** to compare all the trials. Use **Show a pin…** to find a passing alternative. In the [installed example](../evidence/native-power-choice-001.json), R17 exceeded the limit, but it was R22 or R31 that could fix it. This leaves the drawing unchanged. Confirm ratings and availability separately.

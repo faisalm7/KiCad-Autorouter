@@ -1,5 +1,7 @@
 # Requirements and release gates
 
+[Edit a marked tolerance](evidence/native-tolerance-edit-001.json) · Installed on a flat, prelayout passive exercise. Native approval, Undo, Redo, clear-space refusal and separate copy passed. The computed limit assumes ideal components and unloaded outputs. Supplier and hardware checks remain open.
+
 [A revised sheet to reviewed manufacturing files](evidence/native-tap-transfer-001.json) · Passed on the owned TapDivider exercise after a placement correction. First layout, fixed connector pads, one routing attempt, native history and independent output readback. Manual value edit and Save As were needed. Two PCB and four ERC checks remained disabled.
 
 **Single-part alternatives** · [Installed example](evidence/native-power-choice-001.json). Recompute every resistor peak for each individually tightened tolerance. Require strict margin, verify the actual symbol and pin, and keep the result separate from editing authority. A blocked follow-up retains its text. No component qualification.

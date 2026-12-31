@@ -1,8 +1,10 @@
 # Current product plan
 
-**Current work** · Let a user carry a tighter marked tolerance from a checked comparison into the normal schematic preview without retyping a complete part specification. Verify the same nominal value, proposed label, circuit and saved project. Keep unsupported edits in KiCad with specific guidance.
+**Current work** · Let a user choose a suggested resistor after a comparison without reconstructing the brief. Check an unfamiliar parallel load and series branch from a blank selection. Recheck limits and part identity on the current sheet before any preview.
 
-**Following** · Check approval, rejection, native Undo and Redo and a separate project handoff. Exercise the shared path on a different topology. Continue the full product roadmap and keep engineering review separate from model usage.
+**Following** · Exercise incorrect selection or changed context, recovery, native history and saved value. Then carry a verified revision into a paired project where supported. Keep the existing full design roadmap active.
+
+**Installed** · [Tighter tolerance to first PCB](evidence/native-tolerance-edit-001.json). Rejection, Apply, native history and direct project copy to PCB passed. The crowded label was held.
 
 **Installed** · [Schematic revision through fabrication review](evidence/native-tap-transfer-001.json). An unchanged placement task that exhausted search now has three verified choices. The first closed all six gaps in one pass.
 

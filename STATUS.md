@@ -1,5 +1,7 @@
 # Current state
 
+[Native tolerance preview and handoff](evidence/native-tolerance-edit-001.json) · One marked resistor changed in a separate saved project. The source and project settings remained intact. The first of three layouts matched the independent reference. The preview was discarded with six connections remaining. The earlier delivery remains the routing evidence.
+
 [A tighter tolerance through to Gerbers](evidence/native-tap-transfer-001.json) · One manual KiCad value edit reduced the modeled upper bound from 13.222 to 13.159 mW. The original placement attempt stopped at its work limit. An exact search correction kept the original mechanics and work limit. The installed editors delivered a separate checked project and 18 review files. Reopening through export took 205.6 seconds including automation pauses. Sourcing and real performance are unverified.
 
 **Which part matters?** · [Installed tolerance comparison](evidence/native-power-choice-001.json). Both replies used the same live netlist. The pane offered two useful locations, held a follow-up after navigation and kept the draft. The test reached R22 in 30.14 s including screen review. No electrical edit or model call.
