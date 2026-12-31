@@ -1188,6 +1188,7 @@ def _run(job, config, document, lane, worker_python, *, stock_cli):
                                     metrics=dict(request_count=0,cost_nano_usd=0,transport='local')))
             task = native_action.board_task(message)
             readiness = task == {'operation':native_intent.BOARD_WORK}
+            handoff = readiness and native_action.fabrication_readiness_question(message)
             if task is None and not request['allow_interpretation']:
                 goal = native_intent.next_board_task(message, context)
                 if goal and goal['operation'] == native_intent.FABRICATION_REVIEW:
@@ -1281,7 +1282,8 @@ def _run(job, config, document, lane, worker_python, *, stock_cli):
 
                 if (inspect and readiness and not project_outputs and not net_reader
                         and work['footprint_mode'] in ('available','unavailable')
-                        and context['object_counts']['footprints'] and native_action.remaining_connections_question(message)):
+                        and context['object_counts']['footprints']
+                        and (handoff or native_action.remaining_connections_question(message))):
                     from . import fabrication
                     if stock_cli is None:
                         raise native_action.SelectionRefusal('Open the Design Rules Checker in KiCad to inspect missing connections.')
@@ -1289,7 +1291,11 @@ def _run(job, config, document, lane, worker_python, *, stock_cli):
                         inputs, warning = project_advice()
                         note, eligible = fabrication.inspect_connections(
                             job, inputs, document.name, captured, stock_cli, current, evidence_pins, count,
-                            output_only=bool(count is None and package and package[0]))
+                            output_only=bool(count is None and package and package[0]), handoff=handoff)
+                        if handoff and (warning or (package and not package[0])):
+                            note += '\n' + (warning or package[1])
+                            eligible = False
+                            warning = ''
                     # Follow the same local navigation checks as a board status
                     # question, without deriving any command from display text.
                     step = dict(status='answered', summary=note, parameters={}, command=None)
@@ -1344,9 +1350,9 @@ def _run(job, config, document, lane, worker_python, *, stock_cli):
                                 step['summary'] += '\nOpen routing options to choose which gaps to check.'
                     elif guide and count == 0:
                         step['next_review'] = 'outputs'
-                        step['summary'] = (prefix
-                                           + 'Review outputs to check rules and manufacturing files locally. '
-                                           'Saving files is a separate decision.')
+                        step['summary'] = prefix + ('Review Outputs to check the plots and BOM.' if handoff else
+                                                    'Review outputs to check rules and manufacturing files locally. '
+                                                    'Saving files is a separate decision.')
                 if package and count is None and connection_note is None:
                     lead = ('The editor can’t count open connections. Ask “Which pads are open?” for a refill check.'
                             if package[0] else package[1])

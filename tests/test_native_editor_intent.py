@@ -2648,14 +2648,9 @@ class ControlledAssistantJob(unittest.TestCase):
             with self.assertRaisesRegex(native_action.SelectionRefusal,'changed'):
                 ask(0)
 
-    def test_endpoint_questions_are_local_and_require_a_fresh_captured_source_report(self):
+    def connection_observer(self):
+        """Native transport substitution only. Keep real DRC decoding, pins and policy."""
         from experiments.native_editor_v1 import fabrication
-        self.setup_readiness_board(with_zone=False)
-        work = dict(footprint_mode='available', open_pad_connections=3)
-        def ask(text, **kwargs):
-            return self.step('prepare', text, stock_cli=Path('controlled'), board_work=work,
-                             allow_interpretation=True, **kwargs)[1]
-
         rows = []
         disabled = [dict(key=key, description=key) for key in
                     ('track_not_centered_on_via', 'tuning_profile_track_geometries')]
@@ -2672,9 +2667,110 @@ class ControlledAssistantJob(unittest.TestCase):
             report = job / 'native/source/drc.json'
             report.parent.mkdir(parents=True)
             report.write_bytes(raw)
-            return dict(source=dict(normalized=fabrication.pcb._normalized(raw,name),
+            return dict(shipped_libraries_sha256={}, shipped_tables_sha256={},
+                        source=dict(normalized=fabrication.pcb._normalized(raw,name),
                                     report_sha256=assistant_job.digest(raw),board_sha256=assistant_job.digest(before)))
 
+        return rows, disabled, observe
+
+    def test_fabrication_readiness_stops_at_the_first_unverified_stage(self):
+        from experiments.native_editor_v1 import fabrication, filtered_sheet
+        self.setup_readiness_board(with_zone=False)
+        work = dict(footprint_mode='available', open_pad_connections=0)
+        cli = self.root/'MacOS/kicad-cli'
+        symbol = self.root/'SharedSupport/Device.kicad_sym'
+        symbol.parent.mkdir()
+        symbol.write_bytes(b'checked')
+        rows, disabled, observe = self.connection_observer()
+        fault = ''
+
+        def drc(*args, **kwargs):
+            result = observe(*args, **kwargs)
+            result['shipped_libraries_sha256'][symbol.name] = assistant_job.digest(symbol.read_bytes())
+            return result
+
+        def sheet(folder, inputs, name, tool, current, *, source_erc, output_board, evidence_pins):
+            self.assertEqual((name, tool, output_board), (self.document.name, cli, self.board))
+            self.assertTrue(current())
+            folder.mkdir()
+            source_erc.update(sheets=[dict(path='/', uuid_path='/root', violations=[])], ignored_checks=[])
+            if fault == 'excluded':
+                source_erc['sheets'][0]['violations'].append(dict(
+                    type='conflict', severity='error', excluded=True, description='example', items=[]))
+            report = folder/'source-erc.json'
+            report.write_bytes(json.dumps(source_erc).encode())
+            evidence_pins[report] = 4096, assistant_job.digest(report.read_bytes())
+            if fault == 'report':
+                report.write_bytes(b'wrong')
+            if fault == 'library':
+                symbol.write_bytes(b'replaced')
+                evidence_pins[symbol] = 4096, assistant_job.digest(symbol.read_bytes())
+            if fault == 'cancel':
+                (folder.parent/'cancel').touch()
+            return {}
+
+        def ask(text='Is this PCB ready to order?'):
+            _, answer = self.step('prepare', text, stock_cli=cli, board_work=work, allow_interpretation=True)
+            self.assertEqual((answer['provider'],answer['metrics']['request_count']), ('local',0))
+            step = answer['board_step']
+            self.assertIsNone(step['command'])
+            self.assertNotIn('route_options',step)
+            return step
+
+        for text in ('Order this board', 'Check assembly readiness and send it', 'Is it ready to order if I change R5?',
+                     'Do not check fabrication readiness', 'Is this PCB ready for assembly except for J3?'):
+            self.assertFalse(native_action.fabrication_readiness_question(text))
+        with patch.object(assistant_job.resources, 'review_lane', return_value=contextlib.nullcontext()), \
+             patch.object(native, 'prepare', side_effect=self.fail), \
+             patch.object(fabrication.pcb, 'observe_pcb_reports', side_effect=drc), \
+             patch.object(fabrication.pcb, 'verify_report_tools'), \
+             patch.object(fabrication.footprint_transfer, 'read_parts', side_effect=sheet) as electrical, \
+             patch.object(fabrication, '_export', side_effect=self.fail):
+            work['open_pad_connections'] = 2
+            self.assertNotIn('next_review', ask('What’s blocking fabrication?'))
+            electrical.assert_not_called()
+            work['open_pad_connections'] = 0
+            # This owned fixture has bare package names. Preserve its real
+            # position refusal, then supply an eligible inventory for navigation.
+            held = ask()
+            self.assertIn('Check J1 before export', held['summary'])
+            self.assertNotIn('next_review', held)
+            with patch.object(fabrication.fabrication_readback, '_position_targets',
+                              return_value=({}, {'through-hole footprint': ['J1','J2','J3','J4','J5','J6']})):
+                for text in ('Is my board ready for manufacturing?', 'Can we order this PCB?', 'Check assembly readiness'):
+                    step = ask(text)
+                    self.assertEqual(step.get('next_review'), 'outputs', step)
+                    self.assertIn('Saved sheet',step['summary'])
+                    self.assertIn('Check sourcing',step['summary'])
+                    self.assertIn('6 omitted',step['summary'])
+                    self.assertIn('No outputs generated',step['summary'])
+            with patch.object(fabrication.footprint_transfer,'link_advice',return_value='Fix links first.'):
+                held = ask()
+                self.assertEqual(held['summary'].count('Fix links first.'),1)
+                self.assertNotIn('next_review', held)
+            with patch.object(filtered_sheet, 'written_limits', return_value=filtered_sheet.LimitsReview(
+                    ('gain',), 'Outside the range', '', '', {})):
+                held = ask()
+                self.assertIn('Outside the saved limits',held['summary'])
+                self.assertNotIn('next_review',held)
+            fault = 'excluded'
+            held = ask()
+            self.assertIn('excluded ERC finding',held['summary'])
+            self.assertNotIn('next_review',held)
+            for fault in ('report','cancel','library'):
+                with self.assertRaises(native_action.SelectionRefusal):
+                    ask()
+                self.assertFalse((self.jobs/f'{self.job_number:032x}'/'checked-result.json').exists())
+
+    def test_endpoint_questions_are_local_and_require_a_fresh_captured_source_report(self):
+        from experiments.native_editor_v1 import fabrication
+        self.setup_readiness_board(with_zone=False)
+        work = dict(footprint_mode='available', open_pad_connections=3)
+        def ask(text, **kwargs):
+            return self.step('prepare', text, stock_cli=Path('controlled'), board_work=work,
+                             allow_interpretation=True, **kwargs)[1]
+
+        rows, disabled, observe = self.connection_observer()
         with patch.object(assistant_job.resources,'review_lane',return_value=contextlib.nullcontext()), \
              patch.object(native,'prepare',side_effect=self.fail), \
              patch.object(fabrication.pcb,'observe_pcb_reports',side_effect=observe) as check:
@@ -2735,6 +2831,12 @@ class ControlledAssistantJob(unittest.TestCase):
                                     for ref,x in [('J5',12),('J6',26)]]))
             remaining = ask('Which pads are open?')['board_step']
             self.assertTrue(remaining.get('route_options'),remaining)
+            with patch.object(fabrication.footprint_transfer, 'read_parts',side_effect=self.fail):
+                first = ask('What is still blocking fabrication of my board?')['board_step']
+                self.assertIn('Finish the open connections',first['summary'])
+                self.assertIn('J5 pad 1',first['summary'])
+                self.assertTrue(first['route_options'])
+                self.assertIsNone(first['command'])
             work.update(open_pad_connections=None,footprint_mode='unavailable')
             with patch('experiments.native_editor_v1.footprint_transfer.package_review_hint',
                        return_value=(True,'U7 has two sections.')):

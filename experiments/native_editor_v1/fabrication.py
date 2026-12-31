@@ -704,6 +704,19 @@ def _placement_note(positions):
     return summary, '\n'.join(rows)
 
 
+def _missing_order_ids(bom):
+    fields = bom.get('assembly_fields', {})
+    unpaired = []
+    for ref in bom['references']:
+        values = fields.get(ref, {})
+        # Don't construct an ordering identity by mixing unrelated records.
+        sources = {values[k]['source'] for k in ('Manufacturer','MPN') if k in values}
+        if (not {'Manufacturer','MPN'} <= values.keys()
+                or sources == {'schematic only','PCB only'}):
+            unpaired.append(ref)
+    return unpaired
+
+
 def _handoff_questions(bom, board, erc):
     """Separate manufacturing file checks from library and ordering evidence."""
     summary, details = [], []
@@ -717,15 +730,7 @@ def _handoff_questions(bom, board, erc):
             summary.append(label + ' library comparison needs review.')
             details.append(str(error))
 
-    fields = bom.get('assembly_fields', {})
-    unpaired = []
-    for ref in bom['references']:
-        values = fields.get(ref, {})
-        # Don't construct an ordering identity by mixing unrelated records.
-        sources = {values[k]['source'] for k in ('Manufacturer','MPN') if k in values}
-        if (not {'Manufacturer','MPN'} <= values.keys()
-                or sources == {'schematic only','PCB only'}):
-            unpaired.append(ref)
+    unpaired = _missing_order_ids(bom)
     if unpaired:
         noun = 'part' if len(unpaired) == 1 else 'parts'
         summary.append(f'Check sourcing for {len(unpaired)} BOM {noun}.')
@@ -838,13 +843,79 @@ def connection_summary(captured, drc, result, count):
     return '\n'.join(lines), matched
 
 
+def _example_refs(refs):
+    examples = [ref for ref in refs if re.fullmatch(r'[A-Za-z]{1,12}[0-9]{1,8}', ref)][:4]
+    if not examples:
+        return ''
+    return ' (' + ', '.join(examples) + (' …' if len(examples) < len(refs) else '') + ')'
+
+
+def _order_review(job, inputs, board_name, captured, cli, current, evidence_pins, result):
+    """Report remaining checks on a connected PCB. Never stage or certify manufacturing files."""
+    from . import filtered_sheet
+    sheet = Path(board_name).with_suffix('.kicad_sch')
+    raw = inputs[sheet.name]
+    erc = {}
+    lines = []
+    try:
+        parts = footprint_transfer.read_parts(
+            job/'schematic', inputs, board_name, cli, current, source_erc=erc,
+            output_board=captured, evidence_pins=evidence_pins)
+        counts, finding = schematic.describe_erc(erc)
+        lines.append('Saved sheet · ' + finding['summary'])
+        if counts['error'] or counts['exclusion']:
+            targets = _power_pin_targets(erc, counts, sheet.name, raw)
+            return '\n'.join(lines + [_electrical_refusal(counts, sheet.name, targets)]), False
+        board = flat._tree(captured, 'open PCB', 'kicad_pcb')
+        expected, notes = fabrication_readback._part_data(board, flat._tree(raw, 'saved schematic', 'kicad_sch'))
+        bom = dict(notes, references=sorted(expected))
+        limits = filtered_sheet.written_limits(raw, sheet, board, parts, cli.parents[1]/'SharedSupport')
+        if limits:
+            if limits.missed:
+                return '\n'.join(lines + [limits.summary(), 'Review the saved requirements before Outputs.']), False
+            lines.append('Saved circuit targets met in the ideal model only.')
+        questions, _ = _handoff_questions(bom, result, erc)
+        if questions:
+            missing = _missing_order_ids(bom)
+            if missing:
+                questions += ' Missing manufacturer and part number pair' + _example_refs(missing) + '.'
+            lines.append(questions)
+        try:
+            positions, groups = fabrication_readback._position_targets(board)
+        except ValueError as error:
+            # Only quote a checked reference, never arbitrary project text.
+            match = re.fullmatch(r'Use literal, unambiguous text fields on ([A-Za-z]{1,12}[0-9]{1,8}) '
+                                 r'before saving the position CSV\.', str(error))
+            reason = (f'Check {match[1]} before export. SMD positions need a library:footprint name '
+                      'and literal reference and value fields.' if match else
+                      'Check the footprint names, pad types, sides and assembly flags before exporting positions.')
+            return '\n'.join(lines + [reason]), False
+        omitted = sorted(ref for group in groups.values() for ref in group)
+        lines.append(f'SMD positions · {len(positions)} eligible · {len(omitted)} omitted' + _example_refs(omitted))
+        if any(notes[key] for key in ('dnp','excluded_from_bom','excluded_from_board','board_only')):
+            lines.append('Review parts marked do not populate, excluded from the BOM or board-only.')
+        via, detail, _ = _via_note(captured)
+        if detail:
+            lines.append(via.strip() or detail)
+    except native_action.SelectionRefusal:
+        raise
+    except (OSError, ValueError, KeyError, TypeError, IndexError, AttributeError):
+        current()
+        return '\n'.join(lines + ['Could not verify the saved schematic, parts and limits. '
+                                  'Check the links, values and assembly fields against the PCB in KiCad.']), False
+    lines.append('Check ratings and shop limits separately. No outputs generated.')
+    return '\n'.join(lines), True
+
+
 def inspect_connections(job, inputs, board_name, captured, cli, current, evidence_pins, count,
-                        *, output_only=False):
+                        *, output_only=False, handoff=False):
     """Return findings and eligibility for the requested navigation, never for execution.
 
     A routing capture may be unavailable for a valid pour. Only an explicit
     read-only review may use zero refill opens without an editor count.
     """
+    if handoff and not inputs.get(Path(board_name).with_suffix('.kicad_sch').name):
+        return 'Save the matching schematic beside this board to check parts and electrical rules.', False
     pcb.check_captured_artwork(inputs[board_name], captured)
     support = {k:v for k,v in inputs.items() if k != board_name}
     try:
@@ -874,9 +945,28 @@ def inspect_connections(job, inputs, board_name, captured, cli, current, evidenc
         return note + '\nCheck the differences between the PCB and schematic in KiCad.', False
     if result.get('font_diagnostics'):
         return note + '\nReview the PCB font warnings in KiCad before continuing.', False
-    if output_only:
-        return note, count is None and result['opens'] == 0 and not result['unconnected_items']
-    return note, matched
+    eligible = (count is None and result['opens'] == 0 and not result['unconnected_items']) if output_only else matched
+    if not handoff:
+        return note, eligible
+    if result['unconnected_items']:
+        return 'Finish the open connections before fabrication.\n' + note, eligible
+    if not eligible:
+        return note + '\nCheck connectivity in KiCad before reviewing assembly.', False
+    if native.get('protected_artwork'):
+        return note + '\nVerify the stored lettering and plots before ordering.', False
+    support = cli.parents[1]/'SharedSupport'
+    source_pins = {support/name: (pcb.LIBRARY_LIMIT, pin)
+                   for name, pin in native['shipped_libraries_sha256'].items()}
+    source_pins.update({support/'template'/name: (128*1024, pin)
+                        for name, pin in native['shipped_tables_sha256'].items()})
+    evidence_pins.update(source_pins)
+    current()
+    detail, proceed = _order_review(job, inputs, board_name, captured, cli, current, evidence_pins, result)
+    current()
+    if any(evidence_pins[path][1] != pin for path, (_, pin) in source_pins.items()):
+        raise native_action.SelectionRefusal('The KiCad libraries changed between checks. Review the current board again.')
+    pcb.verify_report_tools(cli, native)
+    return f"PCB · 0 opens after refill · {result['warnings']} warnings · {len(result['ignored_checks'])} disabled checks\n" + detail, proceed
 
 
 _PART_CHOICE = ('Which part? Select one resistor or capacitor pad on the PCB, '

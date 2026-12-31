@@ -258,6 +258,18 @@ def remaining_connections_question(text):
         r"|(?:still )?need (?:routing|connecting|to be connected)))", _board_words(text)))
 
 
+def fabrication_readiness_question(text):
+    """A complete question about handoff, never an instruction to order or to create files."""
+    board = r'(?:this|the|my|our) (?:pcb|board|design)'
+    goal = r'(?:to order|for (?:fab|fabrication|manufacturing|assembly|the board shop))'
+    return bool(re.fullmatch(
+        rf"(?:is (?:{board}|it|this) ready {goal}|are we ready {goal}"
+        rf"|(?:can (?:we|i) order|what(?:'s|’s| is) left before (?:i|we) order) {board}"
+        rf"|what(?:'s|’s| is) (?:still )?blocking (?:fabrication|manufacturing|assembly)"
+        rf"(?: (?:of|for) {board})?|check (?:fabrication|manufacturing|assembly) readiness)",
+        _board_words(text)))
+
+
 def written_limits_question(text):
     """A whole local question about recorded targets, never permission to edit."""
     return bool(re.fullmatch(
@@ -299,6 +311,8 @@ def board_task(text):
     words = _board_words(text)
     if not words:
         return None
+    if fabrication_readiness_question(text):
+        return {'operation': BOARD_INSPECT}
     if _FABRICATION_REVIEW.fullmatch(words):
         return {'operation': PCB_FABRICATION_REVIEW}
     if _FABRICATION_TOPIC.search(words):
