@@ -1,0 +1,67 @@
+{
+  "answer": "R17 \u00b7 2k 20% \u2192 2k 1% R17 up to 13.159 mW \u2192 R17 up to 13.153 mW 10 V DC from J4.1 to J4.2. Below 13.155 mW each. 4 ERC checks disabled. 2 PCB checks disabled.",
+  "board_source": "2be8f536b50e4f2aed5ea21c61039f0739d69c23",
+  "cost_nano_usd": 0,
+  "decisions": "Open, zoom, select R17, enter and send, Preview, Apply, Undo and verify, Redo and verify, Save project copy, select and confirm destination, Continue to PCB, Send. Automated inspector handled a dialog-control timeout by observing the existing folder chooser. No manual design corrections. Times include operator pauses and independent readback.",
+  "disabled_drc": [
+    {
+      "description": "Track endpoint not centered on via",
+      "key": "track_not_centered_on_via"
+    },
+    {
+      "description": "Tuning profile track geometries",
+      "key": "tuning_profile_track_geometries"
+    }
+  ],
+  "disabled_erc": [
+    "footprint_filter",
+    "four_way_junction",
+    "single_global_label",
+    "simulation_model_issue"
+  ],
+  "edition": "4dabfb235151462ee0ec3217856ab08c8a32070ccefc3e4afe2adf841d74c6b3",
+  "modules": {
+    "eeschema": "bc5af68334012ac4e1230facb9e27935c865ebbfe240b68823156c5d4960ad40",
+    "pcbnew": "99dd34e21e9c8a4fc410a40eb51741efb25239c9ea6408a19d7d2b406cbeb2f3"
+  },
+  "open_to_copy_s": 38.06,
+  "open_to_pad_s": 59.94,
+  "peak_mw_rationals": [
+    "250000/18999",
+    "2200000000/167262489"
+  ],
+  "policy": {
+    "controls": "Project-copy suite passed after fixing a test directory collision on case-insensitive storage. Performed before and after reproduction with actual saved settings. Prior refusal unchanged.",
+    "negative": "Stricter endpoint rule in an isolated copy. Inspection stayed available. Preview request explained the unsupported policy and started zero preview jobs.",
+    "revision": "e432beac2668303194ba2040274f9e5efe773fc0",
+    "settings": "0f8de19faa92c07210facc99d1a67570dca7b4f75e6dda0a48d3127e1cecee7a",
+    "upstream_references": [
+      "qa/data/pcbnew/npth_mask_bridge_test.kicad_pro",
+      "qa/data/pcbnew/diff_pair_uncoupled_tuning_drc.kicad_pro"
+    ],
+    "whole": "47 rule severities, 12 by 12 integer map, schema 0, no exclusions. Only the authenticated default may be explicit in place of the omitted block. Original settings preserved byte for byte."
+  },
+  "question": "DC power between J4.1 and J4.2 limit 13.155 milliwatts per resistor try one resistor at 1% at 10 V",
+  "readback": "R17 selected, approved in schematic, native Undo/Redo verified, separate project delivered. Only the R17 value text changed in the sheet and board. 15 tracks, 10 terminals and project settings unchanged. No active ERC, DRC or parity findings. Send highlighted R17 pad 1 on the PCB and rechecked 2k 1% and /INPUT on both documents. No inherited approval.",
+  "request_count": 0,
+  "scope": "Owned routed TapDivider. Automated Copperpath.app 10.0.8 editor walkthrough on Apple silicon, schematic 1136 \u00d7 720 and PCB 1160 \u00d7 720. Local tools. No new design coverage or model inference.",
+  "scope_limits": "Ideal steady DC, open taps, independent resistor tolerances. No evidence of real ratings, sourcing, temperature or hardware accuracy.",
+  "source": "a715a803561b9acd54978b2a3d2998a46b6774da",
+  "waits_s": {
+    "apply-times": 0.611,
+    "delivered": 5.179,
+    "independent": 5.64,
+    "pad-wait": 4.751,
+    "preview-times": 10.014,
+    "question-observed": 3.881,
+    "redo-times": 0.69,
+    "transfer": 4.8,
+    "undo-times": 0.69
+  },
+  "worker_storage": {
+    "cloned_files": 56,
+    "cloned_logical_bytes": 3332293,
+    "written_bytes": 0,
+    "written_files": 0
+  }
+}

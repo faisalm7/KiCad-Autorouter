@@ -1,8 +1,10 @@
 # Current product plan
 
-**Current work** · Resolve the reproduced refusal for explicitly saved KiCad default electrical rules. Preserve the original project bytes and reject other policies early. Finish the checked PCB handoff on the same divider.
+**Current work** · Help choose a workable resistor tolerance from a power requirement. Show the alternatives considered and offer a fresh check of the selected part. Keep explicit limit revisions tied to the same sheet and supply.
 
-**Following** · Build on actual circuit limits and the checked project state to support useful follow-up requests across editors. Continue the full native product roadmap.
+**Following** · Verify the installed decision path on a different circuit. Continue toward requirements shared by both native editors, including layout consequences and recovery.
+
+**Installed** · [TapDivider revision](evidence/native-explicit-erc-001.json) · Explicit default rules accepted, a stricter test profile refused before preview. Undo, Redo, separate save and live pad inspection verified.
 
 **Installed** · [Request recovery](evidence/native-revision-context-001.json) · Context survived active and refused previews. The next application stopped on explicit settings, leaving the PCB handoff pending.
 
