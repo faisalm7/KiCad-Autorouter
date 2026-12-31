@@ -1458,6 +1458,8 @@ def _run(job, config, document, lane, worker_python, *, stock_cli):
                             tree,None,None,contacts[1],contacts[3],display_targets=targets)
                         if targets:
                             result['contact_pads'] = targets
+                            if decision['operation'] == native_intent.LIVE_CONTACTS:
+                                decision['summary'] += '\nSelect a pad, then use Compare pin to check the saved schematic.'
                         return publish(dict(result,provider='local',decision=decision,
                                             metrics=dict(request_count=0,cost_nano_usd=0,transport='local')))
                     if bank := native_intent.bypass_assignment(request['message']):

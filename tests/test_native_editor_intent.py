@@ -4367,7 +4367,10 @@ class ControlledAssistantJob(unittest.TestCase):
             self.assertEqual(out['metrics']['request_count'],0)
             return out
         targets=[dict(reference='U1',number=str(i),uuid=uid(10+i)) for i in (2,1)]
-        self.assertEqual(ask()['contact_pads'],targets)
+        swapped = ask()
+        self.assertEqual(swapped['contact_pads'],targets)
+        self.assertIn('U1.2 and U1.1 have each other',swapped['decision']['summary'])
+        self.assertNotIn('Compare pin',swapped['decision']['summary'])
         self.assertEqual(ask('Check U1 for 1=/signal, 2=b')['contact_pads'],targets[:1])
         self.assertNotIn('contact_pads',ask('Check U1 for 1=/signal, 2=B'))
         self.assertNotIn('contact_pads',ask(pcb=raw.replace('(net "B")','',1)))
@@ -4394,9 +4397,14 @@ class ControlledAssistantJob(unittest.TestCase):
         self.assertEqual(result['provider'],'local')
         self.assertEqual(result['metrics'],dict(transport='local',request_count=0,cost_nano_usd=0))
         self.assertNotIn('contact_pads',result)
+        self.assertNotIn('Compare pin',result['decision']['summary'])
         change = read(data=raw.replace(b'(net "B")', b'(net "b")',1))
         self.assertEqual(change['contact_pads'],[dict(reference='J12',number='2',uuid=uid(12))])
         self.assertIn('requested B · PCB b',change['decision']['summary'])
+        self.assertIn('1 of 2 differs.',change['decision']['summary'])
+        self.assertIn('Compare pin to check the saved schematic',change['decision']['summary'])
+        self.assertIn('also on R3.1',str(change['decision']['facts']))
+        self.assertNotIn('Compare pin',read(data=raw.replace(b'(net "B")',b'',1))['decision']['summary'])
         self.assertIn('PCB only',change['decision']['summary'])
         for record in (result,change):
             answer = record['decision']

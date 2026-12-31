@@ -4237,6 +4237,24 @@ def gate_notes(board, codes, ref, selected=None):
         return []
 
 
+def _pad_differences(ref, requested, differences):
+    """One stable account of the lists while the highlight moves between pads."""
+    total, count = len(requested), len(differences)
+    lead = f'{count} of {total} ' + ('differs.' if count == 1 else 'differ.')
+    rows = [line for _, _, _, line in differences]
+    if count > 3 or sum(map(len, rows)) > 156:
+        return f'{lead} Choose Show findings for the full pad list.'
+    if count == 2:
+        (a, want_a, got_a, _), (b, want_b, got_b, _) = differences
+        # Repeated labels (e.g. several grounds) cannot identify a unique pair.
+        # Draw no conclusion about unrequested pads or the physical connector.
+        occurrences = Counter(label for _, label in requested)
+        if (got_a and got_b and (want_a, want_b) == (got_b, got_a)
+                and occurrences[want_a] == occurrences[want_b] == 1):
+            lead = f'{ref}.{a} and {ref}.{b} have each other’s requested labels.'
+    return '\n'.join([lead, *rows])
+
+
 def check_pcb_contacts(board, selected_id, net, ref, requested, *, display_targets=None):
     """Compare literal assignments in a single board revision, never authorize edits or schematic claims."""
     from autorouter.native_action import SelectionRefusal
@@ -4298,7 +4316,7 @@ def check_pcb_contacts(board, selected_id, net, ref, requested, *, display_targe
         if by_name and re.fullmatch('[A-Z]{1,6}[0-9]{1,6}',ref):
             raise SelectionRefusal(f'No component {ref} on this PCB. Check the reference and edit your list.')
         raise ValueError('Check the component reference on this PCB.')
-    issues, matches, targets, signals = [], [], [], []
+    issues, matches, targets, signals, differences = [], [], [], [], []
     for pin,target in requested:
         group = footprints[ref].get(pin,[])
         if len(group)!=1:
@@ -4313,6 +4331,8 @@ def check_pcb_contacts(board, selected_id, net, ref, requested, *, display_targe
         if actual:
             signals.append(actual)
         line = f'{ref}.{pin} · requested {target} · PCB {actual or "(unassigned)"}'
+        if actual != target:
+            differences.append((pin, target, actual, line))
         if actual in peers:
             (_,other,number),fp,pad = peers[actual]
             identity(fp)
@@ -4324,16 +4344,14 @@ def check_pcb_contacts(board, selected_id, net, ref, requested, *, display_targe
     count = len(issues)
     if by_name and count==len(targets) and count<=8:
         display_targets.extend(targets)
-    title = (f'{count} of {len(requested)} differ. {issues[0]}' if issues else
+    title = (_pad_differences(ref, requested, differences) if issues else
              f'All {len(matches)} requested pad labels match on {ref}.' if len(matches)>1 else
              f'{ref}.{requested[0][0]} matches {requested[0][1]}.')
-    if len(issues)>1:
-        title += '\nSee Details for the complete list.'
     notes = selector_notes(board,codes,signals) if not issues else []
     if not issues and not notes and ref.startswith('Q'):
         notes = gate_notes(board,codes,ref,selected_id)
     if notes and not issues:
-        title += '\n'+notes[0]+(' See Details.' if len(notes)>2 else '')
+        title += '\n'+notes[0]+(' Choose Show findings.' if len(notes)>2 else '')
     return (title+'\nPCB only. Check routing, schematic, mating face and voltages separately.',
             issues+matches+notes+['Shared net names do not prove routed connections or electrical compatibility.'])
 

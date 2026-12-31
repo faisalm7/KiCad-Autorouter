@@ -19,6 +19,41 @@ def footprint(n, net, shared=''):
 
 
 class SignalLinks(unittest.TestCase):
+    def test_pin_list_diagnosis_distinguishes_a_pair_from_repeat_or_absent_labels(self):
+        def check(observed, wanted):
+            pads = ''.join(f'(pad "{n}" (uuid "{uid(n)}")' +
+                           (f'(net "{net}")' if net else '') + ')'
+                           for n, net in enumerate(observed, 1))
+            board = sx.parse(f'(kicad_pcb(version 20260206)(footprint "Demo:Test" (uuid "{uid(88)}")'
+                             f'(property "Reference" "J18"){pads}))')
+            targets = []
+            title, rows = links.check_pcb_contacts(
+                board, None, None, 'J18', [(str(n), label) for n, label in enumerate(wanted, 1)],
+                display_targets=targets)
+            return title, rows, [row['number'] for row in targets]
+
+        title, rows, targets = check(['OUT', 'S', 'GND'], ['GND', 'S', 'OUT'])
+        self.assertEqual(targets, ['1', '3'])
+        self.assertIn('J18.1 and J18.3 have each other’s requested labels', title)
+        self.assertIn('J18.1 · requested GND · PCB OUT', title)
+        self.assertIn('J18.3 · requested OUT · PCB GND', title)
+        self.assertIn('J18.2 · requested S · PCB S', rows)
+        for actual in (['OUT','GND','GND'], ['out','GND','GND'], ['OUT','GND',''], ['OUT','GND','other']):
+            title, _, targets = check(actual, ['GND','GND','OUT'])
+            self.assertNotIn('each other', title)
+            self.assertIn('2 of 3 differ', title)
+            if not actual[2]:
+                self.assertEqual(targets, [])
+                self.assertIn('(unassigned)', title)
+        self.assertNotIn('each other', check(['out', 'GND'], ['GND', 'OUT'])[0])
+        for actual in (['power' * 19, 'signal' * 16], ['X', 'A', 'D', 'Y']):
+            title, rows, targets = check(actual, ['Z'] * len(actual))
+            self.assertIn('Show findings', title)
+            self.assertNotIn('J18.1', title)
+            self.assertEqual(len(targets), len(actual))
+            for n, label in enumerate(actual, 1):
+                self.assertIn(f'J18.{n} · requested Z · PCB {label}', rows)
+
     def test_path_limit_uses_the_open_interval_before_rounding(self):
         for lo, hi, result in ((999, 1000, 'Within limit'), (1000, 1000, 'Within limit'),
                                (1000, 1001, 'Over limit'), (999, 1001, 'Too close to call')):
