@@ -19,6 +19,27 @@ def footprint(n, net, shared=''):
 
 
 class SignalLinks(unittest.TestCase):
+    def test_two_route_difference_cancels_only_identical_rounding_uncertainty(self):
+        from tests.test_native_pcb_route_worker import series_board, line
+        from experiments.native_editor_v1.component_review import length_pm
+        paths = [dict(a=['U1','1'], b=['R3','1']), dict(a=['U1','2'], b=['R4','2'])]
+        raw = series_board()
+        # Equal 45-degree bends, despite opposite traversal. No display rounding in the verdict.
+        for n,y,name in ((3,0,'"/signal"'), (4,4,'"B"')):
+            turns = line(2*n+30,(0,y),(1,y+1),name) + line(2*n+31,(1,y+1),(2,y),name)
+            raw = raw.replace(line(n,(0,y),(2,y),name), turns)
+        board = sx.parse(raw)
+        self.assertIn('Within limit', links.compare_paths(board, paths, 0)[1])
+        self.assertIn('2.828 mm', links.compare_paths(board, paths, 0)[1])
+        # Different irrational lengths may round down to the same picometre.
+        # Do not cancel those errors. A zero limit remains unresolved.
+        def interval(a, b):
+            strokes = {i:[('F.Cu',(0,0),x,300000)] for i,x in enumerate((a,b))}
+            pm = [length_pm((0,0),x) for x in (a,b)]
+            return links._length_difference(0,1,strokes,{i:(v,v+1) for i,v in enumerate(pm)})
+        self.assertEqual(interval((3,3),(3,-3)),(0,0))
+        self.assertEqual(interval((1000000,1),(1000000,2)),(-1,1))
+
     def test_pin_list_diagnosis_distinguishes_a_pair_from_repeat_or_absent_labels(self):
         def check(observed, wanted):
             pads = ''.join(f'(pad "{n}" (uuid "{uid(n)}")' +

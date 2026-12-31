@@ -4357,9 +4357,13 @@ def _routed_limits(limits, pairs, spans, bounds, assignments):
         'No allowance for via travel, package delay or timing. This review changes no design rule or copper.']
 
 
-def check_pad_distances(board, limits):
-    """Measure named pads on an existing PCB without constructing an editable placement model."""
-    from . import footprint_transfer as transfer, footprint_placement as placement, pcb_route_worker as route
+class EndpointQuestion(ValueError):
+    """A missing or ambiguous user-specified endpoint. Never include raw project text."""
+
+
+def _pad_locations(board, limits, *, routed):
+    """Bind the requested pad numbers to unique identities before reading any geometry."""
+    from . import pcb_route_worker as route
     if (board[:1] != ['kicad_pcb'] or single(board, 'version') not in ('20241229', '20260206')
             or sx.children(board, 'variant') or sx.children(board, 'variants') or not limits):
         raise ValueError('Check placement on a single KiCad 9 or 10 PCB without assembly variants.')
@@ -4368,10 +4372,6 @@ def check_pad_distances(board, limits):
     for limit in limits:
         for ref, number in (limit['a'], limit['b']):
             requested[ref].add(number)
-    modes = {row.get('measure', 'spacing') for row in limits}
-    if modes not in ({'spacing'}, {'track_path'}):
-        raise ValueError('Check either routed length or pad spacing in one request.')
-    routed = modes == {'track_path'}
     codes = route._net_codes(board) if routed else None
     positions, faces, pad_ids, assignments = {}, {}, {}, {}
     for fp in sx.children(board, 'footprint'):
@@ -4385,7 +4385,7 @@ def check_pad_distances(board, limits):
             continue
         if (not reference.isascii() or ref in positions or sx.children(fp,'variant') or sx.children(fp,'variants')
                 or sx.children(fp,'net_tie_pad_groups') or len(sx.children(fp, 'at')) != 1):
-            raise ValueError(f'Check the identity, variant and placement of {ref} in KiCad.')
+            raise EndpointQuestion(f'Check the identity, variant and placement of {ref} in KiCad.')
         identity(fp)
         positions[ref] = {}
         for pad in sx.children(fp, 'pad'):
@@ -4393,7 +4393,7 @@ def check_pad_distances(board, limits):
             if number not in requested[ref]:
                 continue
             if number in positions[ref] or len(sx.children(pad,'at')) != 1:
-                raise ValueError(f'{ref}.{number} needs one identifiable pad centre.')
+                raise EndpointQuestion(f'{ref}.{number} needs one identifiable pad centre.')
             pad_ids[ref,number] = identity(pad)
             if routed:
                 assignments[pad_ids[ref,number]] = route._net_assignment(pad, codes)[0]
@@ -4401,13 +4401,88 @@ def check_pad_distances(board, limits):
             copper = [sx.unquote(x) for x in sx.one(pad, 'layers', [])[1:]
                       if isinstance(x, str) and sx.unquote(x).endswith('.Cu')]
             if not copper or len(copper) != 1 or (pad[2] == 'smd' and copper[0] not in ('F.Cu','B.Cu')):
-                raise ValueError(f'Check the copper layer of {ref}.{number} in KiCad.')
+                raise EndpointQuestion(f'Check the copper layer of {ref}.{number} in KiCad.')
             faces[ref,number] = 'through' if pad[2] == 'thru_hole' else copper[0]
     for ref, numbers in requested.items():
         for number in sorted(numbers):
             if number not in positions.get(ref, {}):
-                raise ValueError(f'No pad {ref}.{number} on this PCB. Check the reference and pad number.')
+                raise EndpointQuestion(f'No pad {ref}.{number} on this PCB. Check the reference and pad number.')
     pairs = [(pad_ids[tuple(row['a'])], pad_ids[tuple(row['b'])]) for row in limits]
+    return pairs, assignments, positions, faces, pad_ids
+
+
+def _length_difference(first, second, strokes, bounds):
+    """Signed picometres. Equal squared lengths have exactly equal rounding errors."""
+    def squares(key):
+        return Counter((x-u)**2 + (y-v)**2 for _, (x,y), (u,v), _ in strokes[key])
+
+    from math import isqrt
+    shared = squares(first) & squares(second)
+    # Only nonintegral lengths contribute an open 1 pm interval in pad_route_spans.
+    cancelled = sum(n for square, n in shared.items() if isqrt(square)**2 != square)
+    a, b = bounds[first]
+    c, d = bounds[second]
+    return a-d+cancelled, b-c-cancelled
+
+
+def compare_paths(board, paths, max_nm):
+    """Measure two actual paths, not whole-net copper, using one snapshot and graph pass."""
+    from . import pcb_route_worker as route
+    pairs, nets, *_ = _pad_locations(board, paths, routed=True)
+    first, second = pairs
+    if set(first) == set(second):
+        return 'clarification', 'Both descriptions name the same route. Which second path should I compare?'
+    names = [' to '.join('.'.join(row[key]) for key in ('a', 'b')) for row in paths]
+    for name, (a, b) in zip(names, pairs):
+        if not nets[a] or not nets[b] or nets[a] != nets[b]:
+            return 'clarification', f'{name} · choose two pads assigned to the same net for this path.'
+    bounds, strokes = {}, {}
+    spans = route.pad_route_spans(board, pairs, path_bounds=bounds, detours=strokes, trace_all=True)
+    lines, missing = [], []
+    for name, key in zip(names, pairs):
+        if key in spans and key in bounds and key in strokes:
+            lines.append(f'{name} · ≈ {route._span_mm(spans[key][3])}')
+        else:
+            missing.append(f'{name} · path unverified')
+    if missing:
+        return 'unsupported', '\n'.join([*missing, *lines,
+            'I need a continuous route on one outer layer. Check for gaps, pours, vias or ambiguous branches.'])
+
+    low, high = _length_difference(first, second, strokes, bounds)
+    largest = max(abs(low), abs(high))
+    # The interval is either one exact integer or open at both ends. If it
+    # straddles zero, even a zero allowance can be undecidable.
+    centre = abs(low+high)//2
+    near_limit = max_nm is not None and abs(largest-max_nm*1000) <= 500_000
+    delta = route._span_mm(centre)
+    if (near_limit or centre < 500_000) and (low != high or centre % 1_000_000):
+        delta = route._mm((centre+500)//1000) + ' mm'
+    heading = f'Length difference ≈ {delta}'
+    if max_nm is not None:
+        maximum = max_nm*1000
+        if largest <= maximum:
+            verdict = 'Within limit'
+        elif low >= maximum or high <= -maximum:
+            verdict = 'Over limit'
+        else:
+            verdict = 'Too close to call'
+        heading = f'{verdict} · difference ≈ {delta} (limit {route._mm(max_nm)} mm)'
+        if near_limit and (low != high or largest != maximum):
+            heading += '\nCompared before display rounding.'
+    if low > 0 or high < 0:
+        lines[0 if low > 0 else 1] += ' · longer'
+    return 'answered', '\n'.join([heading, *lines,
+        'Track centres between pads, including copper inside pads. Side branches excluded. Timing unchecked.'])
+
+
+def check_pad_distances(board, limits):
+    """Measure named pads on an existing PCB without constructing an editable placement model."""
+    from . import footprint_transfer as transfer, footprint_placement as placement, pcb_route_worker as route
+    modes = {row.get('measure', 'spacing') for row in limits}
+    if modes not in ({'spacing'}, {'track_path'}):
+        raise ValueError('Check either routed length or pad spacing in one request.')
+    routed = modes == {'track_path'}
+    pairs, assignments, positions, faces, pad_ids = _pad_locations(board, limits, routed=routed)
     if routed:
         bounds = {}
         spans = route.pad_route_spans(board, pairs, path_bounds=bounds)

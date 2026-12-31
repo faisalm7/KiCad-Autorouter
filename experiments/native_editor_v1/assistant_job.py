@@ -1138,6 +1138,16 @@ def _run(job, config, document, lane, worker_python, *, stock_cli):
                         metrics=dict(request_count=0, cost_nano_usd=0, transport='local')))
         if 'allow_interpretation' in request:
             message = request['message']
+            comparison = native_action.path_comparison(message)
+            if comparison:
+                if (phase != 'prepare' or config['editor'] != 'pcbnew' or request['previous'] is not None
+                        or native_intent.BOARD_WORK not in context['offered']):
+                    raise native_action.SelectionRefusal('Ask about the two routes in a fresh PCB Editor message.')
+                from . import footprint_transfer
+                status, summary = footprint_transfer.compare_paths(tree, comparison)
+                step = dict(status=status, parameters={}, command=None, summary=summary)
+                return publish(dict(result, provider='local', board_step=step,
+                                    metrics=dict(request_count=0, cost_nano_usd=0, transport='local')))
             connected = native_action.connected_pad_request(message)
             if connected:
                 if phase != 'prepare' or config['editor'] != 'pcbnew':
@@ -1736,6 +1746,20 @@ def _run(job, config, document, lane, worker_python, *, stock_cli):
                         decision['summary'], decision['facts'] = distinct_bypass(tree, *bank, schematic=schematic_pair)
                         return publish(dict(result, provider='local', decision=decision,
                                             metrics=dict(request_count=0,cost_nano_usd=0,transport='local')))
+                    if comparison := native_intent.inspection_paths(request['message']):
+                        from .footprint_transfer import compare_paths
+                        status, summary = compare_paths(tree, comparison)
+                        if status != 'answered':
+                            # This reader has no editable proposal or clarification turn.
+                            # Keep a missing path out of its verified-answer channel.
+                            if status == 'unsupported':
+                                raise native_action.SelectionRefusal(
+                                    'Could not verify both routes on a single face each. Check for gaps, pours, vias or ambiguous branches.')
+                            raise native_action.SelectionRefusal(summary)
+                        decision['summary'] = 'Along tracks · ' + summary
+                        decision['facts'] = ['Measured pad centre to pad centre. The difference excludes via travel and package delays.']
+                        return publish(dict(result, provider='local', decision=decision,
+                                            metrics=dict(request_count=0, cost_nano_usd=0, transport='local')))
                     pair = native_action.connected_pad_request(request['message'])
                     if pair and pair.get('check'):
                         from .footprint_transfer import check_connected_spacing

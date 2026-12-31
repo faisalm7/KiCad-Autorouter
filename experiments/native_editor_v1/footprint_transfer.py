@@ -1802,9 +1802,9 @@ def stock_pad_review(parts, support, evidence_pins):
     return review
 
 
-def connected_pad_limit(request, assignments):
+def _shared_pair(refs, assignments):
     """One exact pair on the same net. A rail with two returns is still ambiguous."""
-    a, b = request['refs']
+    a, b = refs
     for ref in (a, b):
         if ref not in assignments or sum(key.upper() == ref for key in assignments) != 1:
             return {'question': f'Check the exact reference for {ref}. I need one matching component.'}
@@ -1823,25 +1823,30 @@ def connected_pad_limit(request, assignments):
         choices = ' or '.join('.'.join(x) + ' to ' + '.'.join(y) for x, y in pairs[:2])
         return {'question': f'Which two pads? More than one pair shares a net. Examples include {choices}.'}
     left, right = pairs[0]
-    return dict(request['task'], pad_limit=dict(a=left, b=right, max_nm=request['max_nm']), revise_limit=False)
+    return dict(a=left, b=right)
 
 
-def check_connected_spacing(board, request):
+def connected_pad_limit(request, assignments):
+    pair = _shared_pair(request['refs'], assignments)
+    if 'question' in pair:
+        return pair
+    return dict(request['task'], pad_limit=dict(pair, max_nm=request['max_nm']), revise_limit=False)
+
+
+def _board_assignments(board, refs):
     """Use the open board's actual net assignments, including unsaved changes."""
-    from . import pcb_route_worker as route, signal_links
-    if not request['check']:
-        raise ValueError('Only an explicit question may measure a placement.')
+    from . import pcb_route_worker as route
     codes = route._net_codes(board)
     assignments = {}
     for fp in sx.children(board, 'footprint'):
         ref = route._footprint_reference(fp)
         if not ref and sx.children(fp, 'pad'):
             raise native_action.SelectionRefusal('Resolve missing or repeated references before comparing pads.')
-        if not ref or ref.upper() not in request['refs']:
+        if not ref or ref.upper() not in refs:
             continue
-        if ref in assignments or sx.children(fp, 'net_tie_pad_groups'):
+        if not ref.isascii() or ref.upper() in assignments or sx.children(fp, 'net_tie_pad_groups'):
             raise native_action.SelectionRefusal('Check repeated references or net ties in KiCad first.')
-        pads = assignments[ref] = {}
+        pads = assignments[ref.upper()] = {}
         for pad in sx.children(fp, 'pad'):
             number = sx.unquote(pad[1])
             net, _ = route._net_assignment(pad, codes)
@@ -1850,11 +1855,40 @@ def check_connected_spacing(board, request):
             if not number or number in pads:
                 raise native_action.SelectionRefusal('Choose two parts with unique pad numbers.')
             pads[number] = net
-    limit = connected_pad_limit(request, assignments)
+    return assignments
+
+
+def check_connected_spacing(board, request):
+    from . import signal_links
+    if not request['check']:
+        raise ValueError('Only an explicit question may measure a placement.')
+    limit = connected_pad_limit(request, _board_assignments(board, request['refs']))
     if 'question' in limit:
         return 'clarification', limit['question'], []
     summary, facts = signal_links.check_pad_distances(board, [limit['pad_limit']])
     return 'answered', 'Open PCB · same net · pad centres\n' + summary, facts
+
+
+def compare_paths(board, request):
+    """Resolve only omitted pad numbers. A named endpoint is never substituted."""
+    from . import signal_links
+    if 'question' in request:
+        return 'clarification', request['question']
+    refs = {ref for path in request['paths'] for ref, number in path if number is None}
+    assignments = _board_assignments(board, refs) if refs else {}
+    pairs = []
+    for a, b in request['paths']:
+        if a[1] is None:
+            pair = _shared_pair((a[0], b[0]), assignments)
+            if 'question' in pair:
+                return 'clarification', pair['question']
+        else:
+            pair = dict(a=list(a), b=list(b))
+        pairs.append(pair)
+    try:
+        return signal_links.compare_paths(board, pairs, request['max_nm'])
+    except signal_links.EndpointQuestion as error:
+        return 'clarification', str(error)
 
 
 def first_layout_advice(job, files, name, captured, cli, current, evidence_pins, *, assignments=None):

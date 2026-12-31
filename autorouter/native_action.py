@@ -295,6 +295,30 @@ def connected_pad_request(text):
     return dict(check=check, refs=(a.upper(), b.upper()), max_nm=maximum, task=task)
 
 
+def path_comparison(text):
+    """Two named routes on the current PCB. A difference limit never authorizes tuning."""
+    words = _board_words(text)
+    if not words or not text.isascii():
+        return None
+    end = _PART_REF + r'(?:\.([0-9]{1,9}))?'
+    leg = rf'(?:from )?{end} to {end}'
+    routes = rf'{leg} (?:and|versus|vs) {leg}'
+    match = (re.fullmatch(rf'compare (?:the )?(?:routed|track|trace) lengths {routes}(?: within {_MM} *mm)?', words)
+             or re.fullmatch(rf'are (?:the )?(?:routes|traces|track lengths) {routes} within {_MM} *mm of each other', words))
+    if not match:
+        return None
+    a, i, b, j, c, k, d, l, limit = match.groups()
+    paths = [((a.upper(), i), (b.upper(), j)), ((c.upper(), k), (d.upper(), l))]
+    if any(bool(x[1]) != bool(y[1]) for x, y in paths):
+        return {'question': 'Name both pad numbers for a route, or give just its two component references.'}
+    if any(x == y for x, y in paths) or set(paths[0]) == set(paths[1]):
+        return {'question': 'Which two different routes should I compare? Give both endpoints of each.'}
+    cap = None if limit is None else int(Decimal(limit) * 1_000_000)
+    if limit is not None and (limit.startswith('-') or cap > 2_000_000_000):
+        return {'question': 'What maximum length difference should I check, from 0 to 2000 mm?'}
+    return dict(paths=paths, max_nm=cap)
+
+
 def remaining_connections_question(text):
     """Only an explicit request for endpoints warrants a fresh local PCB check."""
     return bool(re.fullmatch(

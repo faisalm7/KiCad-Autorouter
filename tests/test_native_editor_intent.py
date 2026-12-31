@@ -26,6 +26,21 @@ def editor(kind='schematic', op=None, selection=None):
 
 
 class NativeIntent(unittest.TestCase):
+    def test_length_difference_is_read_only_and_uses_all_the_words(self):
+        parse = native_action.path_comparison
+        q = 'Compare the routed lengths from j8 to R37 and from J8 to R65'
+        self.assertEqual(parse(q)['paths'], [(('J8',None),('R37',None)), (('J8',None),('R65',None))])
+        self.assertIsNone(parse(q)['max_nm'])
+        self.assertEqual(parse(q+' within 0.000001 mm')['max_nm'], 1)
+        self.assertEqual(parse('Are the traces X1.1 to U2.3 and X1.2 to U2.4 within 0 mm of each other?')['max_nm'], 0)
+        for extra in (' only if possible', ' in mils', ' then tune them', ' unless near ground', ' at 5 V'):
+            self.assertIsNone(parse(q + extra))
+        for bad in ('Do not '+q, q.replace('37','３７'), q+' within 1 mil', q+' within 1.0000001 mm'):
+            self.assertIsNone(parse(bad))
+        for bad in (q+' within -0.1 mm', q+' within 2001 mm', q.replace('R65','R37'),
+                    q.replace('R65','R65.1'), q.replace('R65','J8')):
+            self.assertEqual(set(parse(bad)), {'question'})
+
     def test_connected_pads_requires_both_parts_one_distance_and_complete_intent(self):
         request = native_action.connected_pad_request
         words = 'Keep the connected pads of R216 and J90 within 2.005 mm'
@@ -2703,6 +2718,49 @@ class ControlledAssistantJob(unittest.TestCase):
             self.assertIn('exact reference',ask(raw.replace('R3','R5')))
             self.assertIn('no shared net',ask(raw.replace('(net "/signal")','')))
 
+    def test_live_route_comparison_uses_endpoints_without_edit_or_model_permission(self):
+        from tests.test_native_pcb_route_worker import tapped_board, line
+        self.select_test_net()
+        self.operation, self.reference, self.target = native.BOARD_WORK, '', ''
+        offset = tapped_board()
+        board = offset.replace('(start 0.1 0)', '(start 0 0)')
+        def ask(question, raw=board):
+            with patch.object(native, 'prepare', side_effect=self.fail):
+                _, answer = self.step('prepare',question,allow_interpretation=True,snapshot=raw.encode(),
+                                      board_work=dict(open_pad_connections=0,footprint_mode='available'))
+            self.assertEqual(answer['metrics'], dict(transport='local', request_count=0, cost_nano_usd=0))
+            self.assertEqual(answer['provider'], 'local')
+            step = answer['board_step']
+            self.assertIsNone(step['command'])
+            self.assertEqual(step['parameters'], {})
+            return step['status'], step['summary']
+        q = 'Compare routed lengths from U1.1 to J2.3 and from U1.2 to J2.4'
+        status, msg = ask(q)
+        self.assertEqual(status, 'answered')
+        self.assertIn('U1.1 to J2.3 · ≈ 4.000 mm', msg)  # excludes the 1 mm stub
+        self.assertIn('5.000 mm · longer', msg)
+        self.assertNotIn('limit', msg)
+        self.assertIn('Within limit', ask(q+' within 1 mm')[1])
+        self.assertIn('Over limit', ask(q+' within 0.999999 mm')[1])
+        self.assertIn('before display rounding', ask(q+' within 0.999999 mm')[1])
+        both = 'Compare track lengths from U1 to R3 and R3 to J2 within 0 mm'
+        self.assertIn('Within limit', ask(both)[1])
+        self.assertIn('U1.1 to R3.5 · ≈ 3.000 mm', ask(both)[1])
+        self.assertIn('Which two pads',ask(both.replace('R3 to J2','U1 to J2'))[1])
+        self.assertIn('same route',ask(both.replace('R3 to J2','R3.5 to U1.1'))[1])
+        self.assertEqual(ask(q.replace('U1.2','U1.1'))[0], 'clarification')
+        self.assertIn('No pad J2.7', ask(q.replace('J2.4','J2.7'))[1])
+        self.assertIn('one identifiable pad centre', ask(q,board.replace('(pad "4"', '(pad "3"'))[1])
+        self.assertIn('Within limit', ask(both.replace('U1','LED1'),board.replace('"U1"', '"Led1"'))[1])
+        with self.assertRaises(native_action.SelectionRefusal):
+            ask(both,board.replace('"R4"', '"u1"'))
+        for raw in (offset, board.replace(line(11,(2,0),(2,1),'"A"'), '')):
+            status, msg = ask(q+' within 20 mm', raw)
+            self.assertEqual(status, 'unsupported')
+            self.assertIn('path unverified',msg)
+            self.assertIn('5.000 mm',msg)
+            self.assertNotIn('Within limit',msg)
+
     def test_board_priorities_stay_advisory_and_local_even_with_interpretation_enabled(self):
         from experiments.native_editor_v1 import footprint_transfer, resources
         (self.root/'unused-engineering-lane').touch(mode=0o600)
@@ -5179,6 +5237,13 @@ class ControlledAssistantJob(unittest.TestCase):
         self.assertIn('1 of 2',read['summary'])
         self.assertIn('J2.1 to R3.2',read['facts'][0])
         self.assertIn('2.000 mm',read['facts'][1])
+        comparison = 'Check placement: Compare routed lengths from U1 to R3 and J2 to R3 within 1 mm'
+        self.assertIn('Along tracks · Within limit', ask(comparison)['summary'])
+        with self.assertRaisesRegex(native_action.SelectionRefusal,'no shared net'):
+            ask(comparison.replace('J2 to R3','J2 to U1'))
+        with self.assertRaisesRegex(native_action.SelectionRefusal,'Could not verify'):
+            ask(comparison, raw.replace('(end 2 0)','(end 1.9 0)'))
+        self.assertIsNone(native.inspection_paths(comparison + ' and move R3'))
         group=ask('Check placement: keep U1.1 and J2.1 each within 2 mm of R3.1')
         self.assertIn('1 of 2',group['summary'])
         self.assertIn('J2.1 to R3.1',group['facts'][0])
