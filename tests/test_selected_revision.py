@@ -303,3 +303,51 @@ class AlternateValues(unittest.TestCase):
                         review_priority(t,view,operator_choice=choice,**allowed)
                 with self.assertRaises(Hold):
                     t.review_comparison()
+
+    def test_device_advice_separates_model_picks_from_local_proof(self):
+        import tempfile,time
+        from experiments.revision_agent import Investigation
+        from experiments.native_editor_v1 import part_investigation as local, device_investigation as device
+        sc = layout.review_scenario(dict(basis=self.basis,question='Check this revision'),self.pins)
+        for bounds,expected in [('@35.1-42.9nF','prepare'), ('','ask'), ('@35-43nF','compare')]:
+            with self.subTest(bounds=bounds),tempfile.TemporaryDirectory() as folder:
+                question=('Check C8 at 39nF on these tracks; part id1,39nF,EIA 0603,±10%,25VDC'
+                          +bounds+'; or id2,39nF,EIA 0603,±10%,6VDC@37-41nF')
+                target,self.listings=local.choices(question,sc)
+                t=Investigation(self.work(target),question,prefer='A',cancelled=lambda:False,
+                                deadline=time.monotonic()+10)
+                observations=[]
+                def choose(job,body,current):
+                    self.assertNotIn(b'id1',body)
+                    self.assertNotIn(b'id2',body)
+                    self.assertNotIn(b'kicad',body)
+                    self.assertNotIn(b'Receiver',body)
+                    self.assertNotIn(b'"status"',body)
+                    observations.append(body)
+                    n=len(observations)
+                    self.assertEqual(len(json.loads(json.loads(body)['input'][0]['content'])['observations']),n-1)
+                    return dict(name=['compare',expected,'prepare'][n-1],
+                                arguments={'option':'A' if n==1 or expected!='compare' else 'B'},
+                                input_tokens=100,output_tokens=20)
+                r=device.observe(t,Path(folder),lambda:12,decide=choose)
+                self.assertFalse(t.steps)
+                local.inspect_locally(t,{'A':'left','B':'right'})
+                self.assertTrue(device.compare_trace(t,r)['agrees'])
+                self.assertEqual(len(observations),3 if expected=='compare' else 2)
+                with self.assertRaises(FileExistsError):
+                    device.observe(t,Path(folder),lambda:12,decide=choose)
+        with tempfile.TemporaryDirectory() as d:
+            t=Investigation(self.work(target),question,prefer='A',cancelled=lambda:False,deadline=time.monotonic()+10)
+            r=device.observe(t,Path(d),lambda:12,decide=lambda *args:dict(
+                name='compare',arguments={'option':'B'},input_tokens=2,output_tokens=1))
+            self.assertFalse(r[1])
+            self.assertEqual(json.loads((Path(d)/'device-0-decision.json').read_bytes())['arguments'],{'option':'B'})
+            local.inspect_locally(t,{'A':'left','B':'right'})
+            self.assertFalse(device.compare_trace(t,r)['agrees'])
+
+        with self.assertRaises(ValueError):
+            local.choices(question.replace('id1','x'*128),sc)
+        for code in ('multiple_tool_decisions','model_not_ready','unexpected private data'):
+            with self.assertRaises(device._Unavailable) as error:
+                device._response(json.dumps(dict(model=device.MODEL,reason=code,original_reply='private')).encode(),1)
+            self.assertEqual(str(error.exception),code if 'private' not in code else 'helper_failed')

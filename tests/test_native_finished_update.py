@@ -140,6 +140,37 @@ class FinishedUpdate(unittest.TestCase):
         patch.object(install, 'check_artwork_loads').start()
         return source, self.host.digest(source)
 
+    def test_optional_device_adapter_pinned_before_update_retained_and_reversible(self):
+        from types import SimpleNamespace
+        from experiments.native_editor_v1 import device_investigation
+        src=self.root/'decision'
+        src.write_bytes(b'fixture system model helper')
+        src.chmod(0o755)
+        pin=self.host.digest(src)
+        def tooling(argv, **kw):
+            if argv[0]=='/usr/bin/codesign' and Path(argv[-1]).name in (src.name,install.DEVICE_CLI.name):
+                self.assertIn('--verify',argv)
+                return ''
+            return self.run_tool(argv,**kw)
+        self.host.run.side_effect=tooling
+        image=SimpleNamespace(identity=None,rpaths=(),loads=(
+            '/System/Library/Frameworks/FoundationModels.framework/Versions/A/FoundationModels',))
+        with patch.object(device_investigation,'ADAPTER_PIN',pin),patch.object(self.host,'load_commands',return_value=image):
+            with self.assertRaises(ValueError):
+                self.update(replacements={},device_cli=(src,'0'*64))
+            self.assertFalse(self.retained.exists())
+            added=self.update(replacements={},device_cli=(src,pin))
+            self.assertEqual(added['device_cli_sha256'],pin)
+            src.rename(self.root/'moved')
+            options=dict(expected_manifest=self.old_host,expected_edition=added['edition_sha256'],retained=self.root/'next')
+            second=install.update_finished(self.app,replacements={},**options)
+            self.assertEqual(second['device_cli_sha256'],pin)
+            install.restore_finished(self.app,**options)
+            self.assertEqual(self.host.digest(self.app/install.DEVICE_CLI),pin)
+            self.assertTrue(self.restore()['restored'])
+            self.assertFalse((self.app/install.DEVICE_CLI).exists())
+            self.assert_original()
+
     def test_artwork_checker_remains_bound_across_module_launcher_and_edition_updates_and_restore(self):
         source, pin = self.artwork_fixture()
         active = self.app/install.ARTWORK_CLI

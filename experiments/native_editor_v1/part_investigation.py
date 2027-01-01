@@ -166,8 +166,13 @@ def inspect_locally(task, names):
 
 
 def investigate(job, context, text, saved, scenario, pins, current, reason, captured, drawing):
-    """Respond inside a local track follow-up. No edit, file export or model permission."""
-    from . import assistant_job, fabrication, pcb_label_validation as pcb
+    """Local comparison. Only a separate explicit suffix opts into on-device observation."""
+    from . import assistant_job, device_investigation as device, fabrication, pcb_label_validation as pcb
+    advisory = text.endswith(device.SUFFIX)
+    if advisory:
+        if len(text.encode())>128 or '; or ' not in text or '; vs ' in text:
+            raise Hold('Use two ordered listings with “; or ” to try a local AI review.')
+        text = text.removesuffix(device.SUFFIX)
     link = context['track_effects']['reading']
     result = assistant_job.linked_file(job.parents[1],link)
     parent = result.parent
@@ -176,6 +181,7 @@ def investigate(job, context, text, saved, scenario, pins, current, reason, capt
     task, names = from_reading(text=text,context=context,scenario=scenario,report=report,
         request=request,snapshot=captured,drawing=drawing,current=lambda: current() > 0,
         deadline=time.monotonic()+current())
+    observed = device.observe(task,job,current) if advisory else None
     rows, conclusion = inspect_locally(task,names)
     _, trial, assessment = task.work._solve('A')
     frames = fabrication._tolerance_frames(saved['model_parts'],{trial['reference']:trial['label']})
@@ -203,7 +209,21 @@ def investigate(job, context, text, saved, scenario, pins, current, reason, capt
     lines.append('User-supplied data. Confirm actual operating conditions, land pattern, derating and transients.')
     current()
     follow = {}
-    if task.outcome['status']=='draft':
+    if observed is not None:
+        check = device.compare_trace(task,observed)
+        follow['device_review'] = check
+        labels = {'prepare':'suggest','compare':'check','ask':'ask about','stop':'stop'}
+        path = ' → '.join((labels[r['tool']]+' '+r['arguments'].get('option','')).strip()
+                          for r in check['trace'])
+        note = ('AI steps matched' if check['agrees'] else
+                'AI stopped · reason unverified' if check['reason']=='stop_unscored' else
+                'AI steps differ' if check['reason'] in (None,'rejected_decision') else
+                'AI unavailable · local checks only')
+        lines.extend(['', 'On-device experiment · no editing or sending',
+                      'A · '+names['A']+'    B · '+names['B'],path or 'No model decision.',
+                      note, 'Shared calculations · only the local checks determine eligibility.'])
+        conclusion = note+'. '+conclusion
+    elif task.outcome['status']=='draft':
         selected = task.outcome['option']
         follow['comparison_draft'] = dict(reference=trial['reference'],
                                           number=str(task.work._targets[selected]),unit='nF')

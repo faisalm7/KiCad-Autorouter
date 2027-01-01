@@ -33,6 +33,7 @@ ENTRY = {'launcher': Path('Contents/MacOS'), 'info': Path('Contents/Info.plist')
          'runtime': Path('Contents/Resources/Copperpath'), 'signature': Path('Contents/_CodeSignature')}
 EXE = ENTRY['launcher'] / 'CopperpathEditors'
 ARTWORK_CLI = ENTRY['launcher'] / 'kicad-cli'
+DEVICE_CLI = ENTRY['launcher'] / 'CopperpathLocalDecision'
 ARTWORK_RPATHS = ('@executable_path/../Frameworks', '@executable_path/../Frameworks/Python.framework')
 EDITION = ENTRY['runtime'] / 'edition.json'
 LAUNCHER_SOURCE = Path('experiments/native_editor_v1/EditorLauncher.m')
@@ -44,6 +45,7 @@ def files():
     modules.append(Path('experiments/passive_tolerance.py'))
     modules.append(Path('experiments/passive_layout.py'))
     modules.extend((Path('experiments/revision_agent.py'), Path('experiments/selected_revision.py')))
+    modules.append(Path('experiments/native_editor_v1/device_investigation.py'))
     for suffix in ('.kicad_pcb','.kicad_sch','.kicad_pro'):
         modules.append(Path('examples/owned-placement-routing/source','owned-placement-ordinary'+suffix))
     examples=Path('examples/indicator-design-block')
@@ -168,15 +170,38 @@ def _clone_worker(source, target, row):
     return True
 
 
+def _check_device_cli(source, pin):
+    from .device_investigation import ADAPTER_PIN
+    st = provenance.canonical(source).lstat()
+    if (pin != ADAPTER_PIN or not stat.S_ISREG(st.st_mode) or st.st_nlink != 1
+            or st.st_uid != os.getuid() or st.st_mode & 0o7022 or not st.st_mode & stat.S_IXUSR
+            or provenance.file_digest(source,1024**2)[0] != pin):
+        raise ValueError('Use the reviewed local decision helper.')
+    host.run(['/usr/bin/codesign','--verify','--strict',source])
+    image = host.load_commands(source)
+    if (image.identity is not None or image.rpaths or not all(map(host.system_load,image.loads))
+            or not any('/FoundationModels.framework/' in k for k in image.loads)):
+        raise ValueError('Use only the verified system model framework.')
+
+
+def _copy_device_cli(target, device_cli):
+    source, pin = device_cli
+    _check_device_cli(source,pin)
+    if os.path.lexists(target):
+        raise ValueError('Local decision helper destination is occupied.')
+    host.run(['/bin/cp','-cp',source,target])
+    _check_device_cli(target,pin)
+
+
 def finish(app, expected_manifest, *, verified=None, entry_stage=None, reuse_launcher=False, artwork_cli=None,
-           update_inputs=None):
+           update_inputs=None, device_cli=None):
     app = app.absolute()
     if verified is None:
         verified=host.verify(app,expected_manifest=expected_manifest)
     if (verified['manifest_sha256'] != expected_manifest or host.digest(app/host.MANIFEST)!=expected_manifest
             or not verified['development_reads_denied']):
         raise ValueError('Verify the staged native host before installing its application entry.')
-    occupied = ENTRY.values() if entry_stage is not None else (ENTRY['runtime'], EXE, ARTWORK_CLI, ENTRY['info'])
+    occupied = ENTRY.values() if entry_stage is not None else (ENTRY['runtime'], EXE, ARTWORK_CLI, DEVICE_CLI, ENTRY['info'])
     if any(os.path.lexists(app/p) for p in occupied):
         raise ValueError('This host already has an application entry. Verify the existing installation.')
     if reuse_launcher and entry_stage is None:
@@ -229,6 +254,9 @@ def finish(app, expected_manifest, *, verified=None, entry_stage=None, reuse_lau
             raise ValueError(f'The copied license notice differs from its pinned text: {member}')
     exe.parent.mkdir(parents=True,exist_ok=True)
     edition = dict(schema=1, host_manifest_sha256=expected_manifest, files=pins)
+    if device_cli is not None:
+        _copy_device_cli(target_root/DEVICE_CLI,device_cli)
+        edition['device_cli_sha256'] = device_cli[1]
     if artwork_cli is not None:
         _copy_artwork_cli(app, target_root/ARTWORK_CLI, artwork_cli)
         edition['artwork_cli_sha256'] = artwork_cli[1]
@@ -275,6 +303,9 @@ def _seal_entry(app, verified, entry_stage):
     result = dict(stage=verified,entry_sha256=host.digest(app/EXE),edition_sha256=host.digest(app/EDITION),
                   signature='local ad hoc',app=str(app))
     edition = _read_note(app/EDITION)
+    if 'device_cli_sha256' in edition:
+        _check_device_cli(app/DEVICE_CLI,edition['device_cli_sha256'])
+        result['device_cli_sha256'] = edition['device_cli_sha256']
     if 'artwork_cli_sha256' in edition:
         pin = edition['artwork_cli_sha256']
         _check_artwork_cli(app, app/ARTWORK_CLI, pin)
@@ -293,6 +324,9 @@ def _finish_launcher_only(app, proof, retained, note, source, artwork_cli=None):
     if host.digest(info) != note['entry']['info']['.'][-1]:
         raise ValueError('The retained Finder document associations changed.')
     _compile_snapshot(retained, source, note['launcher_source_sha256'], exe)
+    edition = _read_note(code/'edition.json')
+    if 'device_cli_sha256' in edition:
+        _copy_device_cli(stage/DEVICE_CLI,(prior/'launcher'/DEVICE_CLI.name,edition['device_cli_sha256']))
     if artwork_cli is not None:
         _copy_artwork_cli(app, stage/ARTWORK_CLI, artwork_cli)
     return _seal_entry(app, proof, stage)
@@ -414,6 +448,10 @@ def _verify_entry(app, manifest, edition):
     if (host.digest(host.regular(app/host.MANIFEST)) != manifest
             or plistlib.loads(provenance.read_bytes(app/ENTRY['info'])).get('CFBundleIdentifier') != 'org.copperpath.editors'):
         raise ValueError('The installed host differs from the pinned Copperpath application.')
+    if 'device_cli_sha256' in recorded:
+        _check_device_cli(app/DEVICE_CLI,recorded['device_cli_sha256'])
+    elif os.path.lexists(app/DEVICE_CLI):
+        raise ValueError('Unexpected local decision helper.')
     if 'artwork_cli_sha256' in recorded:
         _check_artwork_cli(app, app/ARTWORK_CLI, recorded['artwork_cli_sha256'])
     elif os.path.lexists(app/ARTWORK_CLI):
@@ -542,7 +580,7 @@ def update_peak_bytes(module_bytes, *, artwork):
 
 
 def update_finished(app, *, expected_manifest, expected_edition, replacements, retained, launcher_source_sha256=None,
-                    artwork_cli=None):
+                    artwork_cli=None, device_cli=None):
     """Update a closed, signed edition and any requested native modules, retaining the original entry."""
     reviewed = os.getenv('COPPERPATH_REVIEWED_SOURCES_SHA256')
     edition_only = not replacements
@@ -560,6 +598,13 @@ def update_finished(app, *, expected_manifest, expected_edition, replacements, r
         if reviewed is not None and (inputs is None or reviewed_sources_sha256(inputs) != reviewed):
             raise ValueError('The checkout differs from the reviewed source set. The installation is unchanged.')
         original = _verify_entry(app, expected_manifest, expected_edition)
+        if device_cli is not None:
+            if (source_text is not None or device_cli[0].is_relative_to(app)
+                    or device_cli[0].is_relative_to(retained)):
+                raise ValueError('Supply the local helper separately for a reviewed edition update.')
+            _check_device_cli(*device_cli)
+        elif 'device_cli_sha256' in original:
+            device_cli = retained/'prior/launcher'/DEVICE_CLI.name,original['device_cli_sha256']
         if artwork_cli is not None:
             if artwork_cli[0].is_relative_to(app) or artwork_cli[0].is_relative_to(retained):
                 raise ValueError('Supply the measured artwork checker outside the app and its update transaction.')
@@ -578,7 +623,8 @@ def update_finished(app, *, expected_manifest, expected_edition, replacements, r
             module_pins[path.name] = prior
             module_bytes += max(source.stat().st_size, (app/path).stat().st_size)
         before = {key:_members(app/rel) for key,rel in ENTRY.items()}
-        space = host.require_headroom(retained.parent, update_peak_bytes(module_bytes, artwork=artwork_cli is not None),
+        space = host.require_headroom(retained.parent, update_peak_bytes(module_bytes, artwork=artwork_cli is not None)
+                                      + (2*1024**2 if device_cli else 0),
                                       'Retain the Copperpath modules, entry and signature')
         retained.mkdir(mode=0o700)
         for name in ('prior', 'staging', 'withdrawn'):
@@ -609,7 +655,8 @@ def update_finished(app, *, expected_manifest, expected_edition, replacements, r
                 result['launcher_source_sha256'] = launcher_source_sha256
             else:
                 result = finish(app, proof['manifest_sha256'], verified=proof, entry_stage=retained/'staging',
-                                reuse_launcher=edition_only, artwork_cli=artwork_cli, update_inputs=inputs)
+                                reuse_launcher=edition_only, artwork_cli=artwork_cli, update_inputs=inputs,
+                                device_cli=device_cli)
             _closed(app, retained)
             _verify_entry(app, proof['manifest_sha256'], result['edition_sha256'])
             _originals(app, retained, note)
