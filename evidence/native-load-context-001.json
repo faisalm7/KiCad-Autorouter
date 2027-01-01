@@ -1,0 +1,51 @@
+{
+  "checks": [
+    {
+      "load_pf": 80,
+      "passed_rise": false,
+      "receipt": "7b623a4f8b27a6755c962b17d4fd72663acb1cf24a51c5d1edd4bccd6fccb4c0",
+      "rise_ns": 321.7698,
+      "wait_s": 2.3686959743499756
+    },
+    {
+      "load_pf": 70,
+      "passed_rise": true,
+      "receipt": "06951b3b1d56ee3c990b48d186e07987255204225a8247460236ce65dbbae418",
+      "rise_ns": 281.5486,
+      "wait_s": 2.2135090827941895
+    }
+  ],
+  "conditions": "Exercise assumptions only. R6 4.7k, 1% spread, 3.3 V rail, 0.4 V low, 3 mA, 300 ns. 44-digit independent recomputation. Fitted limit rounded down to 74.587 pF. A 2k substitution was suggested at 80 pF, no edit.",
+  "cost_usd": 0,
+  "initial_through_revision_s": 33.0943238735199,
+  "installation": "61645f66ed0e76f36776deb556671d66b352a94090e60039dd7eb58b33859963",
+  "launcher_to_snapshot_answer_s": 45.46782302856445,
+  "limits": "Read-only terminal comparison at opening. J1 ownership unresolved. No ERC, tolerance sourcing, electrical compliance, change or new delivery claim.",
+  "method": "Exact-window automation, 1160x720. Includes pauses and captures. No human timing. Zero CAD corrections. No AI enabled. Snapshot requires reopening. Dense answer and a generic example load remain.",
+  "ordinary": "Open a PCB copy, fit, Find pad R6.1, ask for pull-ups, Check pull-ups, confirm six quantities, check locally, What about 70 pF?, confirm, Compare pin. Separate picker, choose saved project, Inspect copper snapshot, Find pad R6.1, Does this net match the saved schematic?, Show findings.",
+  "pin_s": 2.1835248470306396,
+  "profile": "Installed KiCad 10.0.8 Copperpath. Five worker changes, both compiled modules and host verified unchanged. Existing STM32 MIT development input at bc3651e7199b48faead15c1ab4c42c4cac93a6b6. No new coverage.",
+  "recovery": "Offline HTTP 400 controls preserved unknown cost and disclosed only fixed hints. No additional API call.",
+  "saved_check": {
+    "answer": "f0aa5f136308036dd3a2f7e113c5010a912284f5c4643ab2946cfec9055d1773",
+    "index": "28d8b870a70d2d235d618eab0ac8cc7232baa5212cc1927fadeaaa6b5e349a61",
+    "members": [
+      [
+        "R6",
+        "1"
+      ],
+      [
+        "U2",
+        "32"
+      ],
+      [
+        "U3",
+        "24"
+      ]
+    ]
+  },
+  "snapshot_wait_s": 2.45119309425354,
+  "source": "901f8e2b849b5f9c8d7d12c0dd990151675c5fcb",
+  "strict_pin": "This check cannot verify sheets with text annotations. Keep the notes. Check the symbol pins and pad assignments in KiCad.",
+  "warning": "Both estimates and the snapshot showed 2.325 mm outside stored B.Cu fill. Does not identify the return path. Refill and inspect."
+}
