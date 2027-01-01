@@ -17,18 +17,27 @@ from experiments.revision_agent import Hold
 class SelectedCapacitor:
     """The caller supplies a trusted report pin, a fresh selection and source/cancellation guard.
 
-    One checked root-sheet divider. Listings are local evidence for the requested
-    value, not arbitrary text for the model or part numbers to write into a BOM.
+    One checked root-sheet divider. The host supplies the reviewed value in nF,
+    or a closed map from option handles to explicitly permitted targets in nF.
+    Listing text cannot add a value or a part number to the design.
     """
     def __init__(self, *, report, pin, request, snapshot, sheet, drawing, footprint,
                  target_nf, listings, current):
         if (not current() or sha256(report).hexdigest() != pin
-                or not 1 <= len(listings) <= 2 or type(target_nf) is not int or not 1 <= target_nf <= 999999
-                or not all(re.fullmatch('[A-Z]', k) for k in listings)):
+                or not 1 <= len(listings) <= 2
+                or not all(type(k) is str and re.fullmatch('[A-Z]', k) for k in listings)):
             raise Hold('Review the checked layout, target and available alternatives.')
+        targets = dict(target_nf) if type(target_nf) is dict else dict.fromkeys(listings, target_nf)
+        if (targets.keys() != listings.keys() or
+                any(type(n) is not int or not 1 <= n <= 999999 for n in targets.values())):
+            raise Hold('Specify one reviewed whole-nF target for each offered part.')
         data = json.loads(report)
-        ctx = json.loads(request)['context']
+        envelope = json.loads(request)
+        ctx = envelope['context']
         if (data['schema'] != fabrication.SCHEMA or ctx['operation'] != native_action.PCB_FABRICATION_REVIEW
+                or envelope['request'] != native_action.FABRICATION_REVIEW_COMMAND
+                or data.get('track_effects') != 'checked' or data.get('can_save') is not False
+                or data.get('members') != {} or not data.get('model_limits')
                 or sheet.suffix != '.kicad_sch' or str(sheet.with_suffix('.kicad_pcb')) != ctx['document']
                 or data['request_sha256'] != sha256(request).hexdigest()
                 or data['snapshot_sha256'] != sha256(snapshot).hexdigest()
@@ -39,16 +48,23 @@ class SelectedCapacitor:
         self._pin, self._data = pin, data
         self._inputs, self._saved = ctx['track_effects'], ctx['saved_sha256']
         self._sheet, self._drawing, self._snapshot = sheet, drawing, snapshot
-        self._selection, self._target = footprint, target_nf
+        self._selection, self._targets = footprint, targets
         self._listings, self.current = dict(listings), current
-        self._checked = None
+        self._checked = {}
 
     @property
     def options(self):
         return tuple(self._listings)
 
+    def _scope(self):
+        # Preserve the original single-value contract for two listings of the same value.
+        values = set(self._targets.values())
+        if len(values) == 1:
+            return dict(target_nf=values.pop())
+        return dict(targets_nf=dict(self._targets))
+
     def identity(self):
-        return dict(report=self._pin, selected=self._selection, target_nf=self._target,
+        return dict(report=self._pin, selected=self._selection, **self._scope(),
                     candidates=[[k, asdict(v)] for k, v in self._listings.items()])
 
     def with_operating_evidence(self, option, *, identifier, effective_pf, source):
@@ -83,7 +99,7 @@ class SelectedCapacitor:
                 or not re.fullmatch('[1-9][0-9]{0,8}n', basis['value'])):
             raise Hold('Select the linked capacitor from this comparison in the PCB Editor.')
         return dict(reference=ref, fitted_nf=int(basis['value'][:-1]), package=parts[ref]['footprint'],
-                    target_nf=self._target, source='checked PCB marking and linked root symbol')
+                    **self._scope(), source='checked PCB marking and linked root symbol')
 
     def requirements(self):
         layout._fresh(self.current)
@@ -97,22 +113,36 @@ class SelectedCapacitor:
                     source='reviewed gain limits, saved DC brief and checked layout conditions',
                     limits='Two frequency samples only. No sourcing, transient or hardware qualification.')
 
-    def _solve(self):
+    def _solve(self, option):
         layout._fresh(self.current)
-        if self._checked is None:
+        if type(option) is not str or option not in self._targets:
+            raise Hold('Choose a part from this reviewed comparison.')
+        target = self._targets[option]
+        if target not in self._checked:
             component = self.trace()
             scenario = layout.review_scenario(self._inputs, self._saved)
-            query = f"Compare {component['reference']} at {self._target} nF on these tracks"
+            query = f"Compare {component['reference']} at {target} nF on these tracks"
             data = self._data
             trial = layout.value_option(data['mesh'], data['measurements'], scenario, query,
                                         self.current, ideal_network=data['ideal_network'])
+            if (trial['reference'] != component['reference']
+                    or trial['candidate'] != Fraction(target, 10**9)
+                    or trial['original'] != Fraction(component['fitted_nf'], 10**9)):
+                raise Hold('The circuit check returned a different component or value.')
+            frames = fabrication._tolerance_frames(data['model_parts'], {trial['reference']: trial['label']})
+            if len(frames) != 1 or frames[0]['component']['footprint'] != self._selection:
+                raise Hold('Measure the selected part on the current layout first.')
+            package = fabrication._listing_package(self._snapshot, self._drawing, self._sheet,
+                                                    frames[0]['component'], trial)
+            if package != component['package']:
+                raise Hold('Recheck the selected footprint and schematic assignment.')
             assessment = layout.assess_choice(trial, data['mesh'], data['operating_basis'])
             layout._fresh(self.current)
-            self._checked = (component, trial, assessment)
-        return self._checked
+            self._checked[target] = (component, trial, assessment)
+        return self._checked[target]
 
     def compare(self, option):
-        component, trial, assessment = self._solve()
+        component, trial, assessment = self._solve(option)
         def samples(which):
             rows = trial['results'][which]
             if len(rows) != 2 or any(len(r['checks']) != 1 for r in rows.values()):
@@ -126,6 +156,8 @@ class SelectedCapacitor:
         checks = samples('Trial')
         evidence = dict(fitted=samples('Fitted'), trial=checks,
                         saved_conditions_met=not assessment['Trial']['saved'])
+        if 'targets_nf' in component:
+            evidence['evaluated_nf'] = self._targets[option]
         if not assessment['Trial']['verified']:
             conflict = not evidence['saved_conditions_met'] or any(c['layout'] == 'Miss' for c in checks.values())
             return dict(status='conflict' if conflict else 'inconclusive', **evidence, missing=[],
@@ -143,6 +175,13 @@ class SelectedCapacitor:
     def draft(self, option):
         if self.compare(option)['status'] != 'covered':
             raise Hold('The checked evidence does not support a change.')
-        draft = schematic_indicator.value_draft(self._drawing, self._sheet, self._checked[1])
+        _, trial, assessment = self._solve(option)
+        if assessment['Fitted']['verified'] or not assessment['Trial']['sampled']:
+            raise Hold('Keep the fitted part when it already meets the reviewed requirements.')
+        draft = schematic_indicator.value_draft(self._drawing, self._sheet, trial)
+        query = f"Compare {trial['reference']} at {self._targets[option]} nF on these tracks"
+        layout.transfer_samples(self._inputs, self._saved, query, draft['focus'])
         layout._fresh(self.current)
-        return draft
+        # Local display only. Only the comparison text can prefill the PCB composer.
+        # The editor must generate and authenticate its own fresh comparison and handoff.
+        return dict(draft, compare_on_pcb=query, findings=self._data['model_limits'])

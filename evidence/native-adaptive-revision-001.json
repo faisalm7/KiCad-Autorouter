@@ -4,6 +4,77 @@
   "controlled_loop_wall_seconds": 0.5422092909939238,
   "controlled_receipt": "d7934c8887ef9b314c3191cf5f861a341584a6abb8260cc7bbf7f43fad5ebcc2",
   "decision_packets": 26,
+  "different_values": {
+    "circuit_solves": 2,
+    "comparison": "Compare C1 at 60 nF on these tracks",
+    "controls": "Unexpected value, reversed order, a lost basis for the alternative, changed proposal and stale context refused or preserved the correct target. Predeclared single-target packet digests unchanged. Additional 22, 33 and 39 nF in-memory solver coverage with simulated editor binding is not board coverage.",
+    "decisions": [
+      {
+        "option": null,
+        "tool": "trace_selection"
+      },
+      {
+        "option": null,
+        "tool": "read_limits"
+      },
+      {
+        "option": "N",
+        "tool": "compare"
+      },
+      {
+        "option": "U",
+        "tool": "compare"
+      },
+      {
+        "option": "U",
+        "tool": "prepare"
+      }
+    ],
+    "implementation": {
+      "experiments/revision_agent.py": "0d9dd4eba6f4884cb83e99de34cd338c60811e029d94f38a33ca6ac54eacbdb5",
+      "experiments/selected_revision.py": "4331859e630dc4dade64e47fc0b8f7e727129eb6b883e9c1ae8258e18fad84bb"
+    },
+    "inspected_nf": [
+      59,
+      60
+    ],
+    "limitations": "2 PCB and 4 ERC checks disabled. Close bends. Check the copper model before relying on it.",
+    "meaning": "Distinct candidate evaluations. Each includes fitted and proposed samples in both models.",
+    "measured_layout_10000_hz": [
+      {
+        "ideal": "unresolved",
+        "layout": "Miss",
+        "routed_range": "0.038714\u20130.048185 V/V",
+        "witness": "C1 low, R1 low, R2 high"
+      },
+      {
+        "ideal": "within",
+        "layout": "Fits",
+        "routed_range": "0.038073\u20130.047390 V/V",
+        "witness": null
+      }
+    ],
+    "missing_evidence": {
+      "option": "U",
+      "question": "Verify effective capacitance across DC bias, temperature, frequency and ageing.",
+      "status": "question"
+    },
+    "objective": "Check the preferred replacement against both frequency limits and the saved DC and pole requirements. Only consider the other nominal value after a conflict.",
+    "outcome": "The proposed question and inert draft matched the prior installed comparison. Unavailable evidence held the draft. The current editor must run a new PCB comparison before any handoff.",
+    "prior_comparison": "114004c3cfd613cd34e3bc7ed5df0e536e9347bfe221776dfe463e6dc2f9f295",
+    "proposal": "Change C1 from 57n to 60n",
+    "protocol": "b538bce76dd876bcaaade8540c6ab3718077c413bca748981447446085c306a9",
+    "receipt": "3439dac22d182428442ea8f1af01061961a537613c717d9b3b9434ba9097679b",
+    "scope": "Development extension. The same exposed RC divider. Retained checked data, synthetic operating intervals, controlled selection and decisions. No native launch, model call or approval.",
+    "seconds_scope": "Local decisions and rechecks without setup. Excludes any live model or editor time.",
+    "steps_seconds": [
+      0.009862250000878703,
+      0.002477667003404349,
+      0.057036582998989616,
+      0.047535291996609885,
+      0.015302791005524341
+    ]
+  },
   "follow_up": {
     "branches": [
       {

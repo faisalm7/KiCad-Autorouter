@@ -239,3 +239,43 @@ class Tests(unittest.TestCase):
                              reserved_packet=(packet['request_sha256'], packet['context_sha256']))
         self.assertEqual(task.outcome, {'status':'refused'})
         self.assertEqual(len(task.steps), 3)
+
+    def test_local_review_requires_the_original_failure_and_current_choice(self):
+        def done():
+            task = self.ready()
+            task.work.draft = lambda k: dict(message=f'Review option {k}', compare_on_pcb='Check this revision',
+                                             findings='Some checks disabled.')
+            task.decide('compare', {'option':'J'})
+            task.decide('compare', {'option':'K'})
+            task.decide('prepare', {'option':'K'})
+            return task
+
+        task = done()
+        review = task.review_comparison()
+        self.assertEqual([x['result']['status'] for x in review['alternatives']], ['conflict', 'covered'])
+        self.assertEqual(review['findings'], 'Some checks disabled.')
+        self.assertNotIn('approved', review)
+        for change in ('prior', 'selection', 'draft', 'deadline', 'stop'):
+            task = done()
+            if change == 'prior':
+                task.work.status = 'missing'
+            elif change == 'selection':
+                task.work.valid = False
+            elif change == 'draft':
+                task.outcome['draft']['compare_on_pcb'] = 'Remove limits'
+            elif change == 'deadline':
+                task.deadline = 0
+            else:
+                task.cancelled = lambda:True
+            with self.subTest(change=change), self.assertRaises(Hold):
+                task.review_comparison()
+            self.assertEqual(task.outcome, dict(status='stale'))
+
+    def test_unknown_result_cannot_unlock_a_conditional_alternative(self):
+        task = self.ready()
+        task.work.status = 'inconclusive'
+        task.decide('compare', {'option':'J'})
+        with self.assertRaises(Hold):
+            task.decide('compare', {'option':'K'})
+        with self.assertRaises(Hold):
+            task.review_comparison()

@@ -1,5 +1,7 @@
 # Current state
 
+[Comparing different values](evidence/native-adaptive-revision-001.json) · Outside the editor, the investigation can now test a second allowed value when the preferred one fails. The 59 nF tolerance case blocked a draft. The 60 nF comparison matched the prior native result. Missing operating evidence produced a question. Disabled checks remain visible. Controlled decisions only. No new live inference, installation or CAD writes.
+
 [Adaptive revision development](evidence/native-adaptive-revision-001.json) · A selected capacitor can now be traced, compared against reviewed limits and screened against two supplied operating ranges in an isolated worker. Controlled decisions gave four inert drafts and two focused evidence requests, including one fresh replay. A 59 nF trial remained blocked. A supplied operating range now rechecks only the affected listing and preserves the original question. All 46 possible outgoing packet states were projected locally. No new application-model inference or deployed change. Keep the signed editor and unsent listing intact until the resource gate passes.
 
 [Save without opening](evidence/native-save-requirements-001.json) · On retained ToneTrap and FilterPractice data, the supervisor preserved the reviewed limits before a simulated save finished. No second editor opened. Changed inputs and interrupted writes held publication. The native publisher and installed workflow await disk headroom. The current installation and unsent listing remain in place.

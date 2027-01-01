@@ -86,6 +86,9 @@ class Investigation:
     def check(self):
         if self.outcome is not None:
             raise Hold('This investigation has ended.')
+        self._fresh()
+
+    def _fresh(self):
         if not self.work.current() or self._identity() != self.binding:
             raise Hold('Selection, source, request or requirements changed. Inspect again.')
         if self.cancelled() or not time.monotonic() < self.deadline:
@@ -183,6 +186,33 @@ class Investigation:
             # Never sign off from transcript text, an earlier model choice, or a partial result.
             return {}, dict(status='draft', option=key, draft=self.work.draft(key))
         raise Hold('Resolve conflicts or obtain missing evidence before requesting that action.')
+
+    @serialized
+    def review_comparison(self):
+        """Revalidate the proposed PCB question at user review. Never send or apply it."""
+        if self.hypothetical or not self.steps or self.steps[-1].decision.tool != 'prepare':
+            raise Hold('No checked comparison is ready.')
+        try:
+            self._fresh()
+            option = self.steps[-1].decision.option
+            checks = []
+            for step in self.steps:
+                if step.decision.tool != 'compare':
+                    continue
+                key = step.decision.option
+                result = self.work.compare(key)
+                if encoded(result) != step.observation:
+                    raise Hold('Component evidence changed. Review the alternatives again.')
+                checks.append(dict(option=key, result=result))
+            draft = self.work.draft(option)
+            if self.outcome != dict(status='draft', option=option, draft=draft):
+                raise Hold('The proposed revision changed. Review the alternatives again.')
+            self._fresh()
+            return dict(option=option, comparison=draft['compare_on_pcb'], proposal=draft['message'],
+                        findings=draft['findings'], alternatives=checks)
+        except Exception:
+            self.outcome = dict(status='stale')
+            raise
 
     @serialized
     def checkpoint(self):
