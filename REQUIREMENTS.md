@@ -1,5 +1,7 @@
 # Requirements and release gates
 
+When equally eligible options trade off, disclose which preference would change the choice. Keep unconfirmed model interpretations separate from operator requirements, and ranking separate from supplier and design approval. Refresh calculations after a change. Preserve an incorrect interpretation as a failure even when a later engineering result happens to agree. [Local results](evidence/native-local-preferences-001.json) and [installed ordinary path](evidence/native-operating-tradeoff-001.json).
+
 The [native selected-part path](evidence/native-selected-investigation-001.json) passed the missing, conflict and selection-change controls with local tools. Keep the recommendation readable at 1024 × 680. A correct deterministic hold is not a successful model decision.
 
 A parts investigation must distinguish confirmed violations, absent operating evidence and inconclusive intervals. Preserve selection and both limits. Ask for missing information on the preferred listing before considering a spare. Keep supplier statements advisory and require a fresh native review for design changes. [First evidence](evidence/native-numeric-investigation-001.json).

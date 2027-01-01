@@ -1,0 +1,71 @@
+{
+  "comparison": "Two synthetic 60 nF listings screened against the same saved gain limits. P at 25 V and 54\u201366 nF, R at 6.3 V and 57\u201363 nF. Change P only to 58\u201362 nF. Worst deviation drops from 6 to 2 nF vs R at 3 nF.",
+  "edition": "9fbd8a8895a30eb71a367156792167f0090c6f56a911179d4a9efad077efc9f4",
+  "elapsed_with_automation_pauses": 75.042,
+  "initial_calculation_s": 12.907595157623291,
+  "limitations": "The 128-byte structured message is still difficult to compose. The narrow window scrolls the earlier rows when the entry notice appears. The decision stays visible. No hardware, supply chain or model qualification.",
+  "logged_actions": [
+    "View \u2192 Zoom to All Objects",
+    "Select selected",
+    "Send",
+    "Send",
+    "Send",
+    "Compare suggestion\u2026",
+    "Send",
+    "Select Unselect footprint"
+  ],
+  "modules": {
+    "eeschema": "849c0071d0c3efe22364885abeaeb3a22edd1015cdd8eeb25efcabaee0e43024",
+    "pcbnew": "ee17b8c80e18936187bf6420a9c52d205139fdde0801d897a384229e00868d89"
+  },
+  "opened_s": 9.212265014648438,
+  "other_actions": "Launch, two typed requests via the message field and laptop resize controls. No operator design correction. Not a human study.",
+  "outcome": "Only a checked value was prefilled. Send performed a fresh linked check. Deselecting withdrew the sheet action and kept the draft. Original source hashes verified at close.",
+  "retained_bytes": {
+    "eeschema-checked-compiled": 88295316,
+    "linked-tests": 43709509,
+    "pcbnew-pane-compiled": 130212328,
+    "prior-edition": 196772302
+  },
+  "screen_sizes": [
+    [
+      1024,
+      680
+    ],
+    [
+      1200,
+      745
+    ]
+  ],
+  "screenshots": {
+    "fresh": "533036bd57a756b82d5d277a16dcfb79b430dd915f50e1bee000092271a82e19",
+    "invalidated": "454647a2fbfd95d531a2f039c8dfac429dd5375108f5a8aa5491f1d092d6965e",
+    "preferred": "fbbacf4712285dd5291f8c8b33b0db0a3af69d830d8981adb398dd7ad2dce990",
+    "selected": "a987bed0345d797123666b8e7e8132a2055859f4e735e6a81a2aad910463c696",
+    "tradeoff": "d2b70fa2c8101781d7b513e527b7fd5cef5f1a194247a7756b6012fcd3157d77",
+    "value-only": "105e56f6eee7c7356288a3e0cb32407f260f79672c73a229a86530ae3920f942",
+    "wide": "d9a829f6d8a47b49845479983e3af1975acf02004325ec34e8e6c9e0d8f5f046"
+  },
+  "source": "a74d8cdd63587b39a3f4dd878a47a662109fb4dd",
+  "steps": [
+    {
+      "answer": "2 PCB and 4 ERC checks disabled. Close bends. Check the copper model before relying on it.\nNo part approved. Higher DC rating (P) or less deviation (R)? Compare your choice alone.",
+      "sha256": "bb3cd5ae78b56dfdf392b6ef51d31e98f28452bd470e0e3b76e64dcfb00d724a",
+      "stage": "tradeoff",
+      "wait": 1.598
+    },
+    {
+      "answer": "2 PCB and 4 ERC checks disabled. Close bends. Check the copper model before relying on it.\nNo part approved. P \u00b7 Compare C1 at 60 nF on these tracks",
+      "sha256": "9f9b6bad074e6e0e83d853b71de89f2329944919cb9534ceb14a4a47c27c3957",
+      "stage": "preferred",
+      "wait": 1.641
+    },
+    {
+      "answer": "Fits the saved ideal circuit limits.\nC1 \u00b7 Fits the sampled gain limits\nSame traces \u00b7 480 \u00b5\u03a9/square. Gain in V/V. Both linked limits retained.\nC1 \u00b7 verify 54\u201366 nF in use. DC \u2264 1569.96 mV.\n2 PCB and 4 ERC checks disabled. Close bends. Check the copper model before relying on it.",
+      "sha256": "6a0a2940eff0dac24374da53a8f5ae01f678fc932ca2abf4b40804442a2c3dce",
+      "stage": "fresh",
+      "wait": 1.426
+    }
+  ],
+  "type": "Installed editor walkthrough via accessibility on an owned PCB. No AI, part purchases or CAD changes. Prior delivered example stays separate."
+}

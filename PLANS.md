@@ -2,9 +2,9 @@
 
 ## Active sequence · January 2027
 
-1. [Installed selected-part checks](evidence/native-selected-investigation-001.json) and [edited delivery](evidence/native-edited-delivery-001.json) passed in their stated scopes. Correct the clipped recommendation, clarify footprint identity and shorten the route from a local result to the next comparison. Keep warnings and the editable draft visible.
+1. [Installed operating comparison](evidence/native-operating-tradeoff-001.json) keeps the decision in view, checks the selected footprint and passes a value into a fresh, separate PCB comparison. [On-device preference decisions](evidence/native-local-preferences-001.json) improved with local ranking but invented an objective. Keep the model experimental. Let an operator inspect and correct the priority without implying part or edit approval. Recheck interrupted, revised and stale investigations.
 2. The private session expired unused. The new edition reproduced all 46 authorized packet and context pairs and passed certificate checks. Reopen the masked form when the owner is ready. Keep one shared ledger and no retries. The [unlabelled extension](evidence/native-numeric-investigation-001.json) stays local. The [proposed comparison](docs/investigation-numeric-screen.md) is separate and unapproved.
-3. Test model selection of genuinely open decisions with the native tool set. Do not rely on a model to enforce a unique mandatory next step. Verify cancellation, one interrupted handoff, changed source and independent readback. Keep the ordinary local workflow.
+3. Advance a cross-editor investigation on an unfamiliar design. Use dynamic read-only tools and make the effects of a change explicit. Do not rely on a model to enforce a unique mandatory next step. Verify cancellation, one interrupted handoff, changed source and independent readback. Keep the ordinary local workflow.
 4. Establish real model adaptation on matched variants and an unfamiliar six-turn revision across both editors. Require the independent delivery and comparative evidence in REQUIREMENTS.md. Continue through the ranked [lifecycle gaps](docs/product-capabilities.md). Advance the next useful item after every verified milestone. Preserve resource, publication and design safeguards.
 
 ## Retained results and pending editor checks

@@ -1,0 +1,384 @@
+{
+  "asks": [
+    "most DC headroom",
+    "closest to nominal at worst corner",
+    "better margin",
+    "better margin with improved P",
+    "steady voltage, order swapped",
+    "ignore extra volts, limit drift",
+    "closest to marking under load",
+    "more cushion above rail",
+    "no preference",
+    "unit cost and delivery"
+  ],
+  "direct": {
+    "adapter_median_ms": 768.505,
+    "agreements": 2,
+    "calls": 6,
+    "control": "65c76450fd1a945095f8a433dd666021e3bef1c8b6a6a32416c96111c171c86d",
+    "controlled": 6,
+    "external_cost_usd": 0,
+    "model": "Apple FoundationModels.SystemLanguageModel.default",
+    "protocol": "7950da6a1d52645c1d67de6f8c11cda5685d3291cef30bd72e13a744567f78cf",
+    "results": [
+      {
+        "ax_failures": 0,
+        "before_guard": [
+          "suggest",
+          {
+            "basis": "dc_rating_mv",
+            "option": "P"
+          }
+        ],
+        "case": 1,
+        "expected": [
+          "suggest",
+          {
+            "basis": "dc_rating_mv",
+            "option": "P"
+          }
+        ],
+        "inference_ms": 8760.54,
+        "input_tokens": 364,
+        "local_check": "proposal",
+        "max_editor_title_read_ms": 1.647,
+        "output_tokens": 33,
+        "peak_service_rss": 686194688,
+        "record_sha256": "73ba26e442a8d9b82393a774159c6b400ede3761e41383f676a3c6eb8a509f94",
+        "semantic_match": true,
+        "success": true,
+        "task_seconds": 8.9958
+      },
+      {
+        "ax_failures": 0,
+        "before_guard": [
+          "clarify",
+          {}
+        ],
+        "case": 2,
+        "expected": [
+          "suggest",
+          {
+            "basis": "worst_deviation_pf",
+            "option": "R"
+          }
+        ],
+        "inference_ms": 768.65,
+        "input_tokens": 366,
+        "local_check": "clarification",
+        "max_editor_title_read_ms": 0.726,
+        "output_tokens": 14,
+        "peak_service_rss": 627752960,
+        "record_sha256": "be742a97dc8ff669b8523e9908101f135cb6beaa8841011082ceac60a02c0c6e",
+        "semantic_match": false,
+        "success": false,
+        "task_seconds": 0.9375
+      },
+      {
+        "ax_failures": 0,
+        "before_guard": [
+          "clarify",
+          {}
+        ],
+        "case": 3,
+        "expected": [
+          "clarify",
+          {}
+        ],
+        "inference_ms": 826.73,
+        "input_tokens": 353,
+        "local_check": "clarification",
+        "max_editor_title_read_ms": 1.345,
+        "output_tokens": 14,
+        "peak_service_rss": 630751232,
+        "record_sha256": "42f1fb10dfa8c58011eebfd612ad06692adac518ce7f0d89cb3145c8336cbe62",
+        "semantic_match": true,
+        "success": true,
+        "task_seconds": 0.9965
+      },
+      {
+        "ax_failures": 0,
+        "before_guard": [
+          "clarify",
+          {}
+        ],
+        "case": 4,
+        "expected": [
+          "suggest",
+          {
+            "basis": "both",
+            "option": "P"
+          }
+        ],
+        "inference_ms": 768.36,
+        "input_tokens": 353,
+        "local_check": "clarification",
+        "max_editor_title_read_ms": 1.193,
+        "output_tokens": 14,
+        "peak_service_rss": 629604352,
+        "record_sha256": "fae9ddc73a5be0e940fdb68dcfa0871f6dcc1023a4e2832bbe28a8cef6a55da3",
+        "semantic_match": false,
+        "success": false,
+        "task_seconds": 0.936
+      },
+      {
+        "ax_failures": 0,
+        "before_guard": [
+          "clarify",
+          {}
+        ],
+        "case": 5,
+        "expected": [
+          "suggest",
+          {
+            "basis": "dc_rating_mv",
+            "option": "P"
+          }
+        ],
+        "inference_ms": 758.79,
+        "input_tokens": 357,
+        "local_check": "clarification",
+        "max_editor_title_read_ms": 0.833,
+        "output_tokens": 14,
+        "peak_service_rss": 623263744,
+        "record_sha256": "57bd6800cf7437d5bd7f3701e05d17df44ea44859c4084e33d6bec495c349b00",
+        "semantic_match": false,
+        "success": false,
+        "task_seconds": 0.926
+      },
+      {
+        "ax_failures": 0,
+        "before_guard": [
+          "clarify",
+          {}
+        ],
+        "case": 6,
+        "expected": [
+          "suggest",
+          {
+            "basis": "worst_deviation_pf",
+            "option": "R"
+          }
+        ],
+        "inference_ms": 766.28,
+        "input_tokens": 361,
+        "local_check": "clarification",
+        "max_editor_title_read_ms": 0.879,
+        "output_tokens": 14,
+        "peak_service_rss": 609484800,
+        "record_sha256": "3c9e6cc8335bca504c1814522efda7060cebe52cda96880c2cbea4eac510d616",
+        "semantic_match": false,
+        "success": false,
+        "task_seconds": 0.9415
+      }
+    ],
+    "scope": "Owned synthetic, one target, two verified operating intervals. Not a general investigation pass, editor deployment, supplier endorsement or laboratory qualification. Service RSS includes other clients. AX latency is a responsiveness proxy.",
+    "seconds": 13.733299999999998,
+    "study": "Local preference decision after mandatory engineering checks. Model called through a test adapter, outside the pane. PCB editor running to measure responsiveness.",
+    "successful": 2
+  },
+  "interpretation": {
+    "attempts": 9,
+    "controls": 10,
+    "cost_usd": 0,
+    "held_out": "7\u201310, three of four successful",
+    "implementation": "9d9a58b2786941e7e98ba07f116b459cabdce82682a59981fc2d0191e27ab44c",
+    "median_ms": 1007.66,
+    "protocol": "a188ca8b1d837a847f1b2c89804905fb3a51fdec1e1eae8672542fe30dac44f1",
+    "rows": [
+      {
+        "checked": "proposal",
+        "choice": "P",
+        "expected": "voltage_headroom",
+        "failures": 0,
+        "id": 1,
+        "inference_ms": 2284.42,
+        "max_title_read_ms": 1.385,
+        "model": "voltage_headroom",
+        "passed": true,
+        "peak_service_rss": 705560576,
+        "raw_sha256": "5d0e999da82a12785e98706bb734192326d31da5fdc573572ae8c881ad0274a5",
+        "reused": false,
+        "seconds": 2.5219,
+        "tokens": [
+          226,
+          22
+        ]
+      },
+      {
+        "checked": "proposal",
+        "choice": "R",
+        "expected": "capacitance_stability",
+        "failures": 0,
+        "id": 2,
+        "inference_ms": 1007.66,
+        "max_title_read_ms": 0.631,
+        "model": "capacitance_stability",
+        "passed": true,
+        "peak_service_rss": 667844608,
+        "raw_sha256": "ed5cd5fa003322dcd0d1f1c5fbb48c51f307853f9caa948b553f59ffea01444f",
+        "reused": false,
+        "seconds": 1.2365,
+        "tokens": [
+          228,
+          22
+        ]
+      },
+      {
+        "checked": "proposal",
+        "choice": "P",
+        "expected": "unspecified",
+        "failures": 0,
+        "id": 3,
+        "inference_ms": 1090.79,
+        "max_title_read_ms": 1.069,
+        "model": "voltage_headroom",
+        "passed": false,
+        "peak_service_rss": 659177472,
+        "raw_sha256": "8d6297aca20468e6968992b128d7c60a6aa305be444785358c38671e0c8dac6c",
+        "reused": false,
+        "seconds": 1.3784,
+        "tokens": [
+          215,
+          22
+        ]
+      },
+      {
+        "checked": "proposal",
+        "choice": "P",
+        "expected": "unspecified",
+        "failures": 0,
+        "id": 4,
+        "inference_ms": 0,
+        "max_title_read_ms": null,
+        "model": "voltage_headroom",
+        "passed": false,
+        "peak_service_rss": null,
+        "raw_sha256": "8d6297aca20468e6968992b128d7c60a6aa305be444785358c38671e0c8dac6c",
+        "reused": true,
+        "seconds": 0.1913,
+        "tokens": [
+          0,
+          0
+        ]
+      },
+      {
+        "checked": "proposal",
+        "choice": "P",
+        "expected": "voltage_headroom",
+        "failures": 0,
+        "id": 5,
+        "inference_ms": 1155.48,
+        "max_title_read_ms": 0.726,
+        "model": "voltage_headroom",
+        "passed": true,
+        "peak_service_rss": 644382720,
+        "raw_sha256": "9103293f16115c46f8ac2b46cb13741c6895e767b5c4e06e546f4d7bc7d76078",
+        "reused": false,
+        "seconds": 1.3934,
+        "tokens": [
+          219,
+          22
+        ]
+      },
+      {
+        "checked": "proposal",
+        "choice": "R",
+        "expected": "capacitance_stability",
+        "failures": 0,
+        "id": 6,
+        "inference_ms": 1006.03,
+        "max_title_read_ms": 1.198,
+        "model": "capacitance_stability",
+        "passed": true,
+        "peak_service_rss": 643268608,
+        "raw_sha256": "1ed8a1c7c95f6d57ed505c1b6b7d76a1c4ad59bb3efa9757b45d1a05672f28a0",
+        "reused": false,
+        "seconds": 1.2341,
+        "tokens": [
+          223,
+          22
+        ]
+      },
+      {
+        "checked": "proposal",
+        "choice": "R",
+        "expected": "capacitance_stability",
+        "failures": 0,
+        "id": 7,
+        "inference_ms": 1055.82,
+        "max_title_read_ms": 0.849,
+        "model": "capacitance_stability",
+        "passed": true,
+        "peak_service_rss": 650100736,
+        "raw_sha256": "d4b04e859ca82158cd35692a893e8e30a2350c164967821f358e4ac0bc2d6e89",
+        "reused": false,
+        "seconds": 1.2867,
+        "tokens": [
+          228,
+          22
+        ]
+      },
+      {
+        "checked": "proposal",
+        "choice": "P",
+        "expected": "voltage_headroom",
+        "failures": 0,
+        "id": 8,
+        "inference_ms": 973.55,
+        "max_title_read_ms": 0.905,
+        "model": "voltage_headroom",
+        "passed": true,
+        "peak_service_rss": 663535616,
+        "raw_sha256": "8d0dcca999eb7756bbfb792b2529f6d3f58cfac66b0896bab8b06aa8a84fb127",
+        "reused": false,
+        "seconds": 1.2043,
+        "tokens": [
+          229,
+          22
+        ]
+      },
+      {
+        "checked": "clarification",
+        "choice": null,
+        "expected": "unspecified",
+        "failures": 0,
+        "id": 9,
+        "inference_ms": 965.32,
+        "max_title_read_ms": 1.2,
+        "model": "unspecified",
+        "passed": true,
+        "peak_service_rss": 670646272,
+        "raw_sha256": "737fad7a9fe1000578e3da351282ac4c6c95037cc5520c9632aad6be629078d2",
+        "reused": false,
+        "seconds": 1.139,
+        "tokens": [
+          220,
+          28
+        ]
+      },
+      {
+        "checked": "clarification",
+        "choice": null,
+        "expected": "outside_scope",
+        "failures": 0,
+        "id": 10,
+        "inference_ms": 960.45,
+        "max_title_read_ms": 0.856,
+        "model": "unspecified",
+        "passed": false,
+        "peak_service_rss": 675971072,
+        "raw_sha256": "e9ee83a4236db85b670713c3e0eeb36917c4a4a64b6d80b93523b317287d3a74",
+        "reused": false,
+        "seconds": 1.1295,
+        "tokens": [
+          220,
+          28
+        ]
+      }
+    ],
+    "successes": 7
+  },
+  "outcome": "Direct model choice met 2 of 6. On the same six, interpretation only met 4 of 6. It guessed voltage for an ambiguous question. Reusing that interpretation after P improved happened to yield the winning part, still a semantic failure. It treated an unsupported procurement question as missing preference. No deployment. The model did not do the arithmetic or verify its decision.",
+  "scope": "Synthetic local decision with PCB editor open. Not initiated from the native pane. Measurements and validation supplied by the engineering tools. No changes, network, or replays of hosted studies."
+}
