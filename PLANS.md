@@ -20,9 +20,9 @@
 
 **Measured** · The isolated validator can create font indexes without project access. Independent clones gave identical full reports on one saved design. Keep this an opt-in development measurement until invalidation and trust across machines are established. Preserve ordinary cold validation.
 
-**Now** · Follow a confirmed input to the same part’s other power pins, ordering fields and measured PCB limits. Verify in the installed first review. Never equate a label with drive, a return or adequate copper.
+**Verified** · [Same-part decisions](evidence/native-part-decisions-001.json) checked two input labels and the matching default BOM record. Only the first group directs selection. Other groups need independent checks.
 
-**Next** · Carry the same evidence distinction into engineering decisions. When an electrical alternative fits, show what would still need checking before assembly, without borrowing any prior approval. Verify on materially different circuits.
+**Now** · Carry the same evidence distinction into engineering decisions. When an electrical alternative fits, show what would still need checking before assembly, without borrowing any prior approval. Verify on materially different circuits.
 
 **Storage** · New local engine copies may share unchanged blocks. Budget for independent copies, preserve historical installs and retain the single verification workspace rule. Keep recovery dependencies and private audit details local.
 

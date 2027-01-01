@@ -1,5 +1,7 @@
 # Current state
 
+[Installed same-part review](evidence/native-part-decisions-001.json) · One question measured 3.3V and GND separately and found no manufacturer or part number for U1. Both widths were 0.1524 mm without a positive project minimum. The separate full findings required scrolling. 4.24 s to answer, 15.14 s including opening and first scroll. No change to the original BMI330 or new model request.
+
 [Installed input follow-up](evidence/native-input-followup-001.json) · The first project review located both U1 supply pins and measured their saved net in one question. Original and inspected copy matched. No supply drive, current rating or copper continuity verdict.
 
 [Comparison handoff](evidence/native-comparison-draft-001.json) · The installed board editor found the 57 nF miss, offered 60 nF and compared the editable suggestion in 1.38 s. The sheet received a draft with both original limits. The 338 s walkthrough included five load holds, test controls and operator delays. No new approval, inference or design change.

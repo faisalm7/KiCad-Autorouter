@@ -1,0 +1,62 @@
+{
+  "baseline": "635 located two input pads and measured 3.3V. The new response also checks a second group on the same part when unique. Only the first set can direct selection. No authority for edits.",
+  "changed": [
+    "experiments/native_editor_v1/signal_links.py"
+  ],
+  "controls": "Real shared tools on controlled multi-input fixtures. A group blocks the secondary match. A third input group keeps scope narrow. Stale board refuses publication. Previous cancellation, power, routing and ordering controls passed.",
+  "edition": "3686944dec0facf828ef4b7b938d310da683a263e59de203aecd6beccaab4fb1",
+  "exercise": "Where should I start on this board?",
+  "findings": [
+    "Saved PCB \u00b7 U1.5, U1.8 \u00b7 11 pads, 39 segments, 0 arcs, 5 vias on this net label.",
+    "Input net minimum drawn width \u00b7 0.1524 mm on B.Cu, F.Cu.",
+    "Other power input \u00b7 GND. Confirm its purpose separately.",
+    "Saved PCB \u00b7 U1.6, U1.7 \u00b7 9 pads, 9 segments, 0 arcs, 10 vias on this net label.",
+    "Input net minimum drawn width \u00b7 0.1524 mm on B.Cu, F.Cu.",
+    "Default BOM \u00b7 U1 \u00b7 Missing manufacturer and part number",
+    "Before changing U1, verify the fitted part, input limits and external wiring.",
+    "Check the feed and return in KiCad. Width alone cannot verify continuity or current capacity.",
+    "Board Setup has no positive minimum track width. Confirm shop limits before ordering."
+  ],
+  "issues": "Panel remains dense. The first line of expanded findings may require scrolling up. No ERC, DRC, drive, return or capacity conclusion. Missing project width floor, 28 ordering entries unresolved.",
+  "minimum_nm": 152400,
+  "modules_source": "e24c1a864345133c99f9b478aba5179311384ff0",
+  "paid_calls": 0,
+  "request_hash": "08c6432da69c22648da17a095d6b912f85b2515c71f4988c5646886478b44870",
+  "result_hash": "08280f1baaae8317e323f4d4c30c561ae0c7657d01a87cf7a4e28853af31d4de",
+  "review": "Narrowest saved tracks \u00b7 3.3V 0.1524 mm \u00b7 GND 0.1524 mm\nNo width comparison. Confirm the Board Setup minimum.\n3.3V \u00b7 power input U1.5, U1.8. No output type among these exported pins. Trace the feed or return in KiCad.\nExported power pins \u00b7 1 of 26 parts. 1 reviewed. Run ERC in KiCad.\nDefault BOM \u00b7 U1 \u00b7 Missing manufacturer and part number\nSelect each of these 2 input pads in turn.",
+  "scope": "Ordinary KiCad 10.0.8 PCB Editor. SparkFun Qwiic BMI330, CC BY-SA. Previously studied read-only task. Pinned design and attribution in native-snapshot-parts-001. Same board, no new design coverage.",
+  "screens": {
+    "opened": "4f20f273f30ecc2ce076edc703958f20910277f8e5d8e5b62fc97f739f151d40",
+    "proof": "382a5e0b666a45384acfd7433cb5f385d609a45bf9054f1a5033651abe28797d",
+    "question-0": "5b62e189e7975c437730049f795cb567341cfb524b3e99f5b03f7e824cf9f283"
+  },
+  "seconds": {
+    "launch": 7.299567222595215,
+    "question": 4.244524955749512,
+    "through_first_findings_scroll": 15.135439157485962
+  },
+  "source": "949b6240c9a1b987a771523058a807c8ca5625a7",
+  "source_unchanged": true,
+  "steps": [
+    "Open saved board",
+    "Enter question",
+    "Send",
+    "Show findings",
+    "Scroll"
+  ],
+  "test_actions": "Test window resized to 1024 by 680 and zoomed. Additional scroll for screenshot. No engineering corrections or model requests.",
+  "verified": {
+    "3.3V": {
+      "arcs": 0,
+      "pads": 11,
+      "segments": 39,
+      "vias": 5
+    },
+    "GND": {
+      "arcs": 0,
+      "pads": 9,
+      "segments": 9,
+      "vias": 10
+    }
+  }
+}
