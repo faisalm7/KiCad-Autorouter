@@ -1,5 +1,7 @@
 # Requirements and release gates
 
+[Keep reviewed limits when saving](evidence/native-save-requirements-001.json) · A new project must retain its reviewed inputs even if the user chooses Done. Recheck the synchronized part and the whole saved design on return. A failed save must preserve the open design and cannot authorize a handoff. Supervisor tested, native confirmation pending.
+
 [Reopen after first save](evidence/native-first-board-recall-001.json) · Keep a first-board project's reviewed choices and both limits across an interrupted launch. Match the saved symbol and PCB assignment before showing them. Never restore approval or a physical verdict. Verify the proposed next action against the state of synchronization, routing and required inputs. Check the full selection again at delivery. Installed test pending.
 
 [Edited component requirements](evidence/native-revision-conditions-001.json) · Keep both samples, loading and tolerances bound to the selected symbol and original project across a revised draft. Use the candidate netlist and ERC before approval. Require a new board check after synchronization. Verify a sheet-only preview without PCB copy authority, a refused 59 nF draft, a corrected edit, changed evidence, cancellation, Undo and independent delivery on the installed build.

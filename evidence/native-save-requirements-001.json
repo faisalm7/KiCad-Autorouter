@@ -1,0 +1,44 @@
+{
+  "control": "Store inputs against the destination, staged folder identity and exact design pins before the exclusive rename. Recheck the current project and keep explicit opening separate.",
+  "development_failures": [
+    "One shared test fixture omitted a local variable. Fixed and rerun.",
+    "The initial replay used the checkout as an application package and rejected its test location. Corrected the fixture to use the actual installed application boundary."
+  ],
+  "limits": "Location-bound local inputs only. A failed publication can leave staging and reserve a destination name. Keep the original open and use a fresh folder. No migration of previous copies, no approval transfer and no assurance for the separate routing workspace.",
+  "observed": "On retained project bytes both reopens reproduced the reviewed limits and component identity without an editor launch. Artificial parent and lock signals. Timings omit the editor, polling and publication.",
+  "pending": [
+    "Real macOS publisher acknowledgement and refusal, both editor builds and installed UI",
+    "Done, Finder, later reopen, optional Open and an interrupted save",
+    "Responsiveness under load. A busy supervisor may hold a save after a two-second wait."
+  ],
+  "refusals": [
+    "Stale origin, changed rules, changed locks, wrong folder or existing destination",
+    "Simulated synchronization failure leaves publication unconfirmed",
+    "Unfinished staging folder cannot restore as a completed PCB"
+  ],
+  "reopens": [
+    {
+      "component": "R3",
+      "controlled_supervisor_seconds": 0.008841417002258822,
+      "matched_original": true,
+      "project": "ToneTrap",
+      "record_bytes": 848
+    },
+    {
+      "component": "C1",
+      "controlled_supervisor_seconds": 0.009074665998923592,
+      "matched_original": true,
+      "project": "FilterPractice",
+      "record_bytes": 1033
+    }
+  ],
+  "risk": "Registration used to depend on choosing Open saved PCB. Done, Finder and closing the dialog bypassed the handoff.",
+  "scope": "Development only. Local Python supervisor, controlled editor and publisher. No installed editor, new routing, model request or electrical approval.",
+  "source": "f673501a5fe2bdb16634ee07f6fa60309ebc2b6d",
+  "tests": [
+    "tests.test_native_saved_pcb_handoff",
+    "tests.test_native_first_board_handoff",
+    "tests.test_native_project_gate_handoff",
+    "tests.test_native_pcb_page_settings.PcbPageSettings.test_open_capture_apply_and_complete_copy_use_the_current_frame"
+  ]
+}

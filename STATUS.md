@@ -1,5 +1,7 @@
 # Current state
 
+[Save without opening](evidence/native-save-requirements-001.json) · On retained ToneTrap and FilterPractice data, the supervisor preserved the reviewed limits before a simulated save finished. No second editor opened. Changed inputs and interrupted writes held publication. The native publisher and installed workflow await disk headroom. The current installation and unsent listing remain in place.
+
 [First PCB recovery](evidence/native-first-board-recall-001.json) · Development only. Reopening the first board can recover the reviewed resistor options and frequency limits. On a saved ToneTrap capture, “What can we do next?” asked for the missing return inputs. Direct output review also refused before starting KiCad. An older result without the required measurements could not supply them. FilterPractice retained its separate loading conditions. The current installation predates these changes.
 
 [Edited component requirements](evidence/native-revision-conditions-001.json) · Source and saved-data checks only. FilterPractice at 59 nF met the operating note but exceeded the gain ceiling with tolerances. The earlier 60 nF native exports passed the new ideal calculation. ToneTrap also exposed a nominal-only fit under a tighter hypothetical limit. No new approval, model request or hardware test. Both editor modules still need compilation and installed checks. Preserve the pending listing and the previous installation.
