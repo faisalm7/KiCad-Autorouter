@@ -1,5 +1,7 @@
 # Requirements and release gates
 
+[From a checked finding to the next pad](evidence/native-paired-inputs-001.json) · Local replay passed. Require both measurements and visible evidence before extending navigation. Verify the signed editor visits all four pads in order and inspects the selected net without taking edit authority. Check that resizing a three-line draft preserves its text, insertion point and Send action without a submission. Keep the existing project, selection and freshness checks.
+
 [Advisory checks](evidence/native-part-decision-001.json) · Controlled comparison, package and stale-state checks passed in development. The T and Pi power diagnosis retained the acceptance hold and avoided an unsupported replacement recommendation. [Installation and first comparison](evidence/native-part-install-001.json) passed. Verify the listing, power diagnosis and output refusal in the actual editors. Listing data, component ratings, temperature and hardware behavior remain unverified.
 
 [Catalogue screening boundary](evidence/native-target-screen-001.json) · Developer-only trial binding and mismatch checks. Installation, live editor validity, in-service manufacturer evidence and document provenance remain open. No ordering authority.

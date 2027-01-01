@@ -1,5 +1,7 @@
 # Current state
 
+[Paired inputs](evidence/native-paired-inputs-001.json) · The local review now returns both independently measured groups for navigation on one verified component. Saved BMI330 replay preserved all prior findings and matched U1.5, U1.8, U1.6 and U1.7 on both PCB captures. No editor clicks or live inference in this replay. The shared message field also has a source change for wrapped lines. Both changes await native qualification. Keep the earlier installed workflow below intact.
+
 [Installed, partial walkthrough](evidence/native-part-install-001.json) · Both native modules and 57 files verified. The board reopened at laptop size, restored both sample limits and proposed 60 nF after a fresh miss. The edited listing is visible and unsent. Disk admission held before the second request. Preserve the open document and draft. No duplicate install or first check.
 
 [Part decisions in development](evidence/native-part-decision-001.json) · The PCB worker screened an entered listing against the revised target and retained both gain limits. A separate T attenuator exercise distinguished an attainable overload from a conservative bound. A hypothetical 860 µW requirement remains blocked despite the tighter 853.444 µW ideal peak. Both decisions still need installed verification.
