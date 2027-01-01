@@ -11,6 +11,8 @@
 
 ## Evidence by capability
 
+**Development only** · [Check a regulated load under a width cap](../evidence/native-regulated-investigation-001.json). The read-only investigation can compare both voltage models, withdraw a width that risks joining separate runs, and bound a smaller load on unchanged traces. The saved evidence comes from an existing example. Native follow-up controls, live model choices and unfamiliar project coverage remain open.
+
 **In development** · [Save and return later](../evidence/native-save-requirements-001.json) ties reviewed limits to a saved PCB on this Mac before the Open or Done choice. Use the same folder and recheck the part, markings and electrical response. A renamed folder or a copy on another Mac needs a fresh review. The separate routing workspace does not check these limits.
 
 **In development** · [Resume a first PCB](../evidence/native-first-board-recall-001.json) restores the reviewed resistor options and electrical limits on the same saved project. Ask “What should we do next?” A connected board may still need a load return pad and assumed sheet resistance. Changing the project invalidates the saved inputs. Older copies without a record need a new review.

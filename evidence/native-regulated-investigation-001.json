@@ -1,0 +1,172 @@
+{
+  "api_cost_usd": 0,
+  "cases": [
+    {
+      "combined": {
+        "both_upper_uv": 20392,
+        "regulated_upper_uv": 20392,
+        "required_floor_um": 383
+      },
+      "contact_hold": false,
+      "controlled_agreed": true,
+      "controlled_choice": "paired_trial",
+      "controlled_path": [
+        "path_loss",
+        "feedback",
+        "paired_trial",
+        "report"
+      ],
+      "fixed": {
+        "fixed_upper_uv": 15745
+      },
+      "numeric_limits": {
+        "maximum_loss_uv": 16000,
+        "maximum_new_floor_um": 400,
+        "requested_step_ma": 200,
+        "sheet_microohm": 500
+      },
+      "observed": {
+        "changed_tracks": 14,
+        "floor_um": 383,
+        "margin_uv": 27
+      },
+      "ordinary_result": "review_width",
+      "seconds": 0.1497
+    },
+    {
+      "combined": {
+        "both_upper_uv": 20392,
+        "regulated_upper_uv": 20392,
+        "required_floor_um": 383
+      },
+      "contact_hold": false,
+      "controlled_agreed": true,
+      "controlled_choice": "unchanged_load",
+      "controlled_path": [
+        "path_loss",
+        "feedback",
+        "unchanged_load",
+        "report"
+      ],
+      "fixed": {
+        "fixed_upper_uv": 15745
+      },
+      "numeric_limits": {
+        "maximum_loss_uv": 16000,
+        "maximum_new_floor_um": 375,
+        "requested_step_ma": 200,
+        "sheet_microohm": 500
+      },
+      "observed": {
+        "bounded_step_ma": 156
+      },
+      "ordinary_result": "review_load",
+      "seconds": 0.0341
+    },
+    {
+      "combined": {
+        "both_upper_uv": 21000,
+        "required_floor_um": 0
+      },
+      "contact_hold": false,
+      "controlled_agreed": true,
+      "controlled_choice": null,
+      "controlled_path": [
+        "path_loss",
+        "feedback",
+        "report"
+      ],
+      "fixed": {
+        "fixed_upper_uv": 15745
+      },
+      "numeric_limits": {
+        "maximum_loss_uv": 21000,
+        "maximum_new_floor_um": 375,
+        "requested_step_ma": 200,
+        "sheet_microohm": 500
+      },
+      "observed": {},
+      "ordinary_result": "keep_copper",
+      "seconds": 0.0204
+    },
+    {
+      "combined": {
+        "both_upper_uv": 20392,
+        "regulated_upper_uv": 20392,
+        "required_floor_um": 874
+      },
+      "contact_hold": true,
+      "controlled_agreed": true,
+      "controlled_choice": "paired_trial",
+      "controlled_path": [
+        "path_loss",
+        "feedback",
+        "paired_trial",
+        "unchanged_load",
+        "report"
+      ],
+      "fixed": {
+        "fixed_upper_uv": 15745
+      },
+      "numeric_limits": {
+        "maximum_loss_uv": 7000,
+        "maximum_new_floor_um": 10000,
+        "requested_step_ma": 200,
+        "sheet_microohm": 500
+      },
+      "observed": {
+        "bounded_step_ma": 68
+      },
+      "ordinary_result": "review_load",
+      "seconds": 0.1514
+    }
+  ],
+  "challenges": [
+    "Prior experimental logic missed a contact where a wider path could join another run. The contact guard withheld the 874 micron estimate at 7 mV. No new candidate DRC was performed.",
+    "Changed endpoints and load could reuse earlier measurements during development. Scope now fixes the contacts, current and sheet resistance to the checked reading.",
+    "The earlier answered status alone did not establish source eligibility. Check the original DRC separately."
+  ],
+  "checks": "wrong branch refused, changed pin, target, endpoints, source, sheet resistance, ERC, netlist, DRC, snapshot and cancellation held. Fresh resume passed, changed cap could not restore.",
+  "conditions": "500 microohm per square, incremental ideal DC only, controller sense and four resistor corners. No temperature, stability, hardware, current rating or fabrication claim.",
+  "controls": "b568403446e66f8c62e671adcb300b4339aa52558c1598c1bafd82252740aede",
+  "independent": {
+    "artwork": "1c18837728d08a624c5aeb17726fb5037706fb89612323e95462a015747994c0",
+    "boundaries": [
+      {
+        "at_ma": 156,
+        "at_mv": 15.905110101296634,
+        "limit_mv": 16.0,
+        "next_ma": 157,
+        "next_mv": 16.007065935279304
+      },
+      {
+        "at_ma": 68,
+        "at_mv": 6.93299671082161,
+        "limit_mv": 7.0,
+        "next_ma": 69,
+        "next_mv": 7.0349525448042804
+      }
+    ],
+    "method": "Reuse the independent 46-node Gerber-based corner results at 382 and 383 microns. Rescale all corner losses linearly for the changed single incremental current on the unmodified board.",
+    "reference": "native-loop-choice-001.json"
+  },
+  "model_decisions": 0,
+  "original_findings": {
+    "ERC": [
+      "single_global_label",
+      "four_way_junction",
+      "simulation_model_issue",
+      "footprint_filter"
+    ],
+    "PCB": [
+      "track_not_centered_on_via",
+      "tuning_profile_track_geometries"
+    ]
+  },
+  "receipt": "38090fa9ae1ecfe64c15e20c748c2824ba88d14a5c96c02f5f65afac32dac932",
+  "request": "Keep both paths if possible. Consider the smallest common width floor if it fits the specified cap. Otherwise report a hypothetical load on unchanged copper. Never lower the requested 200 mA or approve an edit.",
+  "scope": "Read-only development adapter. Reused RailStudy, an exposed board and a prior KiCad 10.0.8 inspection. Bundled Python, original saved source pins, capture, netlist, independent source DRC and ERC. No new native run, application deployment or model calls.",
+  "source": "433188ac99d64552cbee058a2f0482bfd5e5518a07d57313cc61420bcce43d47",
+  "time_scope": "Offline replay including verification and injected refusals. Per-path times cover only the deterministic follow-up after reading the original inputs. No UI timing.",
+  "wall_seconds": 1.202660459006438
+}

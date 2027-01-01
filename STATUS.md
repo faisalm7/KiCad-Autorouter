@@ -1,5 +1,7 @@
 # Current state
 
+[When wider tracks fall short](evidence/native-regulated-investigation-001.json) · Development replay linked a saved regulator schematic with PCB measurements. At 200 mA extra, the tracks alone cleared 16 mV, but ideal feedback did not. A 0.400 mm cap allowed a 0.383 mm trial. A 0.375 mm cap led to a 156 mA alternative on unchanged copper. A tighter loss control exposed a possible new contact, so the investigation withdrew that width. Controlled replies and local arithmetic only. No new live model, native DRC, installation or design changes.
+
 [What the agent can infer](evidence/native-decision-visibility-001.json) · A rule reading only field presence and missing values predicted all six expected decisions in the pending local study. It got four with a separate numeric view. Controlled decisions on the checked PCB produced two evidence questions and two drafts. Copperpath refused an early proposal on a pole conflict. These checks used no model or editor. The pending installation and original trial are unchanged.
 
 [Build storage](tests/test_verification_activity_batch.py) · A test process kept reading a memory-mapped file after closing its descriptor. The open-file listing missed that use on macOS. The exact-file guard now detects the mapping and verifies the file identity. Directory scans alone have no such guarantee. No installed behavior or historical files changed.

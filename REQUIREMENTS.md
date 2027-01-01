@@ -1,5 +1,7 @@
 # Requirements and release gates
 
+[Revising a regulated load](evidence/native-regulated-investigation-001.json) must preserve the reviewed endpoints, load step, sheet resistance and linked source. Require both the fixed-source and feedback estimates. A contact risk rules out the width estimate. A lower load remains hypothetical. Never turn a numerical screen or an answered inspection into permission to edit.
+
 [Evidence for adaptive reasoning](evidence/native-decision-visibility-001.json) must distinguish a decision inferred from field presence from a decision that required the measured value. Keep unmeasured alternatives hidden, bind replies to the full current context and separate rejected raw suggestions from successful outcomes.
 
 [Clarification](evidence/native-choice-clarification-001.json) · Given the same observation, advice and ordinary controls must ask for the same decisive evidence. Keep missing initial tolerance visible. A catalogue tolerance alone cannot close the operating check. A local recheck must require no new inference.

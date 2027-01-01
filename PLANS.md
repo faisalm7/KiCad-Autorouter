@@ -2,6 +2,8 @@
 
 ## Active sequence · January 2027
 
+[Regulated loads](evidence/native-regulated-investigation-001.json) · Keep the frozen pair first. Then connect the existing loop inspection to the read-only follow-up. Show the current, loss limit and widening cap together. Require the original inspection proofs, a fresh selection and contact check, a visibly hypothetical fallback, and new KiCad checks before any preview can offer application. Test an unfamiliar supply and a revised limit. No automatic change of load or copper.
+
 [Decision quality](evidence/native-decision-visibility-001.json) · Run the original editor protocol unchanged after admission. Score it as tool use with diagnostic hints. Before crediting independent numerical reasoning, require different correct actions at the same nominal value with matching input structure. Compare raw choices with the checked outcome and retain inconclusive cases. Keep the separate numeric view local to development.
 
 Build safeguard · Use the [exact-file activity check](tests/test_verification_activity_batch.py) before compacting newly generated compiler output. Leave independent font caches in place. Directory-only checks missed a live mapping and the file-specific probe needs a separate timing budget. Keep this maintenance outside the interactive review path.
