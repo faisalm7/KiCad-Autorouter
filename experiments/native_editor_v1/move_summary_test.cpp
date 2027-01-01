@@ -1191,6 +1191,53 @@ static void CheckNominalRevision()
     REVISION state{ "sheet", "id@pin", "original", "saved project", "Change R28 from 4.7k to 2k2" };
     PASSIVE_CHANGE change{ state.selection, "R28", uuid, "4.7k", "2k2", Sha256Hex( state.live ),
                             Sha256Hex( "candidate" ), Sha256Hex( "report" ) };
+    {
+        using nlohmann::json;
+        auto edited = change;
+        edited.pairedBoardHash = Sha256Hex( "board" );
+        edited.stockModels = { { "first", Sha256Hex( "a" ) }, { "second", Sha256Hex( "b" ) } };
+        const json pins = { { "A.kicad_pcb", edited.pairedBoardHash }, { "A.kicad_sch", Sha256Hex( "sheet" ) },
+                            { "A.kicad_pro", Sha256Hex( "project" ) } };
+        const json basis = { { "track_question", "original measurement" }, { "trial_question", "earlier 3k3 trial" },
+                             { "board", edited.pairedBoardHash }, { "sheet", pins.at( "A.kicad_sch" ) },
+                             { "project", pins.at( "A.kicad_pro" ) }, { "reference", "R28" }, { "value", "4.7k" } };
+        const json packet = { { "basis", basis }, { "symbol", uuid }, { "label", "input limits" } };
+        assert( edited.MatchesLayoutCopy( state, "candidate", edited.pairedBoardHash ) );
+        auto next = basis;
+        next["value"] = "2k2";
+        next["sheet"] = edited.candidateHash;
+        assert( RevisedGainInputs( packet, edited, "A.kicad_sch", pins ) == next );
+        assert( RevisedGainInputs( packet, edited, "A.kicad_pro", pins ) == next );
+        auto refused = [&]( const json& data, const json& saved ){
+            try { RevisedGainInputs( data, edited, "A.kicad_sch", saved ); }
+            catch( const CAPTURE_REFUSAL& ) { return true; }
+            return false;
+        };
+        // An ordinary sheet without a portable layout can still preview a value.
+        CheckSampleInputs( packet, change, "A.kicad_sch", pins );
+        edited.pairedBoardHash.clear();
+        assert( refused( packet, pins ) );
+        edited.pairedBoardHash = Sha256Hex( "wrong board" );
+        assert( refused( packet, pins ) );
+        edited.pairedBoardHash = Sha256Hex( "board" );
+        for( const auto& [file, digest] : pins.items() )
+        {
+            auto stale = pins;
+            stale[file] = Sha256Hex( "changed" );
+            assert( refused( packet, stale ) );
+        }
+        auto swapped = packet;
+        swapped["symbol"] = "different";
+        assert( refused( swapped, pins ) );
+        for( const auto* key : { "value", "reference", "approval" } )
+        {
+            auto changed = packet;
+            changed["basis"][key] = "other";
+            assert( refused( changed, pins ) );
+        }
+        edited.rangeQuestion = "different requirements";
+        assert( refused( packet, pins ) );
+    }
     REVIEW_GATE gate;
     auto begin = [&] { const auto ticket = gate.Begin( state ); assert( gate.Receive( ticket, state, change ) ); };
     begin();

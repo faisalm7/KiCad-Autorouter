@@ -297,10 +297,43 @@ class CheckedLimitFollowup(unittest.TestCase):
             (self.session/'open-part-sheet').write_text(self.digest(ticket))
             return entry._target_draft(self.session,board,files,receipt,root,reviewed=attached)
         text = 'Compare R7 at 3.9 kohm on this layout'
-        _, context, conditions = transfer(text)
+        selected, context, conditions = transfer(text)
         self.assertEqual(context,dict(history=[],requirements={},draft=draft['message']))
         self.assertEqual(conditions,dict(track_question=basis['track_question'],trial_question=basis['trial_question'],
                           board=basis['board'],draft=draft['message'],symbol='uid'))
+        def envelope(facts=files, part=selected, message=context, inputs=conditions):
+            return json.loads(entry._sheet_sample_inputs(facts,board.with_suffix('.kicad_sch'),
+                                                         (part,message,inputs)))
+        sealed = envelope()
+        self.assertEqual(sealed,dict(passive_layout.gain_context(basis,pins),symbol='uid'))
+        self.assertNotIn('4k7',json.dumps(sealed))
+        self.assertIn('Gain ≥ 0.6 at 80 Hz',sealed['label'])
+        self.assertIn('≤ 0.13 at 1600 Hz',sealed['label'])
+        from experiments.native_editor_v1 import schematic_indicator as indicator
+        payload = entry._sheet_sample_inputs(files,board.with_suffix('.kicad_sch'),(selected,context,conditions))
+        path = self.session/'sample-conditions.json'
+        path.write_bytes(payload)
+        plan = dict(reference='R7',symbol_uuid='uid',old='3k3',new='3k9')
+        def reopen(captured=pins, candidate=plan):
+            return indicator._sampled_change(self.session,self.digest(payload),captured,candidate)
+        self.assertEqual(reopen(), passive_layout.revision_scenario(basis,pins))
+        for key in pins:
+            with self.assertRaises(ValueError):
+                reopen({**pins, key:'f'*64})
+        for key in ('reference','symbol_uuid','old'):
+            with self.assertRaises(ValueError):
+                reopen(candidate={**plan,key:'other'})
+        path.write_bytes(payload+b' ')
+        with self.assertRaises(ValueError):
+            reopen()
+        for changes in (dict(facts={**files,board.name:b'changed'}),
+                        dict(facts={**files,'Stage.kicad_sch':b'changed'}),
+                        dict(part=dict(selected,symbol_uuid='other')),dict(part=dict(selected,value='3k4')),
+                        dict(message=dict(context,draft='Change R7 from 3k3 to 4k8')),
+                        dict(inputs=dict(conditions,approved=True)),
+                        dict(inputs=dict(conditions,trial_question=text))):
+            with self.assertRaises(ValueError):
+                envelope(**changes)
         self.assertEqual(transfer(text+' for min 0.60 at 80 Hz and max 0.13 at 1600 Hz')[2], conditions)
         for request in (text.replace('R7','R8'), text+' for min 0.62 at 80 Hz and max 0.13 at 1600 Hz'):
             with self.assertRaises(ValueError):

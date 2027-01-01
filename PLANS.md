@@ -34,7 +34,7 @@
 
 **Source checked** · Show the actual change in component loads at schematic preview, including edits to the draft. Verify the preview alongside the next editor handoff. Keep modeled demand separate from part ratings.
 
-**Next** · Carry the original limits and new component findings across editor switches. Require verified project identity and reject stale assignments before recommending a change. On a different circuit verify that an approved change reaches only the intended schematic, board and output fields. Keep selection, approval, sourcing and model consent separate. Keep the broader native brief-to-delivery roadmap active.
+**Next** · On the same updated build, edit a measured suggestion before approval. Refuse the nominal-only fit, recover by revising the value, and confirm the two original requirements still reach the PCB after the approved schematic edit. Require the new board check after marking sync and keep ordinary sheet-only preview available. Test cancellation, changed conditions and native history. On a different circuit verify that an approved change reaches only the intended schematic, board and output fields. Keep selection, approval, sourcing and model consent separate. Keep the broader native brief-to-delivery roadmap active.
 
 **Storage** · New local engine copies may share unchanged blocks. Budget for independent copies, preserve historical installs and retain the single verification workspace rule. Keep recovery dependencies and private audit details local.
 

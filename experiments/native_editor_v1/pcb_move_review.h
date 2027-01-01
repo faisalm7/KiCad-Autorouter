@@ -919,6 +919,37 @@ inline std::vector<SUPPLY_PAD> ZoneInspectionPads( const nlohmann::json& result,
     return pads;
 }
 
+// A sheet-only preview can check the original PCB identity without permission to copy it.
+inline void CheckSampleInputs( const nlohmann::json& data, const PASSIVE_CHANGE& change,
+                               const std::filesystem::path& document, const nlohmann::json& saved )
+{
+    const auto stem = document.stem().string();
+    const auto& basis = data.at( "basis" );
+    if( data.size() != 3 || !data.at( "label" ).is_string() || data.at( "symbol" ) != change.symbol
+        || basis.size() != 7 || basis.at( "reference" ) != change.reference || basis.at( "value" ) != change.previous
+        || !basis.at( "trial_question" ).is_string() || !basis.at( "track_question" ).is_string()
+        || !change.rangeQuestion.empty() || change.marking || !PASSIVE_CHANGE::digest( change.candidateHash )
+        || !PASSIVE_CHANGE::digest( basis.at( "board" ).get<std::string>() )
+        || ( !change.pairedBoardHash.empty() && basis.at( "board" ) != change.pairedBoardHash )
+        || saved.at( stem + ".kicad_pcb" ) != basis.at( "board" )
+        || saved.at( stem + ".kicad_pro" ) != basis.at( "project" )
+        || saved.at( stem + ".kicad_sch" ) != basis.at( "sheet" ) )
+        throw CAPTURE_REFUSAL( "These gain limits belong to a different part or design. Compare again on the source PCB." );
+}
+
+// Only called after CanCopySheet binds the edited request, selection and candidate readback.
+inline nlohmann::json RevisedGainInputs( const nlohmann::json& data, const PASSIVE_CHANGE& change,
+                                         const std::filesystem::path& document, const nlohmann::json& saved )
+{
+    CheckSampleInputs( data, change, document, saved );
+    if( change.pairedBoardHash.empty() )
+        throw CAPTURE_REFUSAL( "Only the sheet was checked. Compare again on the source PCB." );
+    auto inputs = data.at( "basis" );
+    inputs["value"] = change.proposed;
+    inputs["sheet"] = change.candidateHash;
+    return inputs;
+}
+
 inline std::vector<SUPPLY_PAD> SupplyPads( const nlohmann::json& result )
 {
     const bool contacts = result.contains( "contact_pads" );
@@ -3961,6 +3992,18 @@ private:
         }
     }
 
+    nlohmann::json AttachedSamples() const
+    {
+        wxString pin;
+        if( !wxGetEnv( wxS( "COPPERPATH_NATIVE_SAMPLE_SHA256" ), &pin ) ) return nullptr;
+        const auto bytes = ReadResult( m_session + wxS( "/sample-conditions.json" ), 2048 );
+        if( !DigestMatches( bytes, pin.ToStdString() ) )
+            throw CAPTURE_REFUSAL( "The test conditions changed. Compare again on the source PCB." );
+        const auto data = nlohmann::json::parse( bytes );
+        if( !data.is_object() ) throw CAPTURE_REFUSAL( "Recheck the gain limits on the source PCB." );
+        return data;
+    }
+
     void ContinueSavedProject()
     {
         if( !m_beforeApply || m_savedProject.empty() || m_savedHandoffRequested || !VerifyCurrentBoard() ) return;
@@ -3993,6 +4036,13 @@ private:
                     throw CAPTURE_REFUSAL( "A saved design file differs from the verified output. Save a fresh project copy." );
                 files[name] = expected;
             }
+            const auto samples = AttachedSamples();
+            if( !samples.is_null() )
+            {
+                if( !m_beforeApply->appliedValue || !m_beforeApply->CanCopySheet( m_afterApply ) )
+                    throw CAPTURE_REFUSAL( "Recheck the revised part before continuing to the PCB." );
+                context["reviewed_gain"] = RevisedGainInputs( samples, *m_beforeApply->appliedValue, m_savedProject, pins );
+            }
             // A suggested message, never an approval or an executable handoff.
             if( m_beforeApply->appliedValue
                 && ( m_beforeApply->appliedValue->PairedSupply() || m_beforeApply->appliedValue->PairedPower() )
@@ -4010,30 +4060,8 @@ private:
                         { "value", value.proposed }, { "sheet", value.candidateHash },
                         { "project", files.at( m_savedProject.filename().string() ) }
                     };
-                else
-                {
-                    wxString pin;
-                    if( wxGetEnv( wxS( "COPPERPATH_NATIVE_SAMPLE_SHA256" ), &pin ) )
-                    {
-                        const auto bytes = ReadResult( m_session + wxS( "/sample-conditions.json" ), 2048 );
-                        if( !DigestMatches( bytes, pin.ToStdString() ) )
-                            throw CAPTURE_REFUSAL( "The test conditions changed. Open the saved copy and check it directly." );
-                        const auto samples = nlohmann::json::parse( bytes );
-                        // An edited draft is still allowed. Carry input conditions
-                        // only for the exact symbol and originally proposed edit.
-                        if( samples.at( "symbol" ) == value.symbol && samples.at( "board" ) == value.pairedBoardHash
-                            && samples.at( "draft" ) == m_beforeApply->revision.request )
-                            context["reviewed_gain"] = {
-                                { "track_question", samples.at( "track_question" ) },
-                                { "trial_question", samples.at( "trial_question" ) },
-                                { "reference", value.reference }, { "value", value.proposed },
-                                { "board", value.pairedBoardHash }, { "sheet", value.candidateHash },
-                                { "project", files.at( m_savedProject.filename().string() ) }
-                            };
-                    }
-                    if( context.at( "draft" ) == "" )
-                        context["draft"] = "Find pad " + value.reference + ".1";
-                }
+                else if( context.at( "draft" ) == "" )
+                    context["draft"] = "Find pad " + value.reference + ".1";
             }
             context["project"] = m_savedProject.string();
             context["files"] = std::move( files );
@@ -6477,6 +6505,7 @@ private:
                                 context.at( "saved_sha256" ).at( name.filename().string() ).get<std::string>() ) )
                         throw CAPTURE_REFUSAL( "Recheck the saved PCB and schematic before continuing." );
                 }
+                const auto limits = VerifyPassiveEvidence( change, checked, std::filesystem::path( m_job.ToStdString( wxConvUTF8 ) ) );
                 if( findings.value( "before_layout", false ) != preLayout
                     || !m_circuitApply || fresh->schematicInspectionOnly || fresh->selectedResistor != change.reference
                     || value.at( "request" ).at( "context" ).at( "operation" ) !=
@@ -6484,17 +6513,23 @@ private:
                     || value.at( "request" ).at( "context" ).at( "selected_ids" ) != nlohmann::json::array( { change.symbol } )
                     || !m_gate.Receive( m_ticket, fresh->revision, change ) )
                     throw std::runtime_error( "This value change is no longer current." );
-                VerifyPassiveEvidence( change, checked, std::filesystem::path( m_job.ToStdString( wxConvUTF8 ) ) );
                 m_checked = std::move( checked );
                 m_planVisible = true;
                 m_details = details;
+                if( !limits.empty() )
+                    m_details = wxS( "Original PCB and gain requirements\n" ) + limits
+                              + wxS( "\nBoth limits still need a fresh check on the revised PCB.\n\n" ) + details;
                 m_thread->SetApplyLabel( m_turn, wxS( "Apply value" ) );
                 m_thread->Reply( m_turn, wxString::FromUTF8( findings.at( "summary" ).get<std::string>() ),
+                        !limits.empty() && change.pairedBoardHash.empty() ?
+                        wxS( "Both gain limits fit with ideal wiring. Working sheet only. Check the rating. This project cannot continue to PCB here." ) :
+                        !limits.empty() ?
+                        wxS( "Both gain limits fit with ideal wiring. Only the sheet changes. Check the rating, update the PCB marking and recheck the tracks." ) :
                         change.PairedPower() ?
                         wxS( "Apply changes only this sheet. Save project copy will also update the PCB value. Copper stays unchanged. Check real ratings and loads." ) :
                         preLayout ? wxS( "KiCad verified unchanged pins and nets. Only the sheet value will change. Verify the part and ratings separately." ) :
                         wxS( "KiCad verified the same pins and nets. Check the rating and circuit behavior. "
-                             "This changes the schematic only. The PCB will still show the old value." ), details,
+                             "This changes the schematic only. The PCB will still show the old value." ), m_details,
                         CONVERSATION_VIEW::APPLY | CONVERSATION_VIEW::DISCARD | CONVERSATION_VIEW::REVISE );
                 UpdateComposer();
                 return;
@@ -7565,7 +7600,7 @@ private:
                  row.at( "source" ), row.at( "candidate" ), row.at( "plot" ) };
     }
 
-    void VerifyPassiveEvidence( const PASSIVE_CHANGE& change, const CHECKED_PCB& checked,
+    wxString VerifyPassiveEvidence( const PASSIVE_CHANGE& change, const CHECKED_PCB& checked,
                                 const std::filesystem::path& job ) const
     {
         namespace fs = std::filesystem;
@@ -7656,6 +7691,16 @@ private:
                 throw CAPTURE_REFUSAL( "Unsupported library location." );
             ValueFile( stock / name, pin.get<std::string>(), STOCK_LIBRARY_BYTES, HASH_INPUT::STOCK_LIBRARY );
         }
+        const auto samples = AttachedSamples();
+        const auto& findings = report.at( "findings" );
+        if( samples.is_null() && !findings.contains( "sample_sha256" ) ) return {};
+        wxString pin;
+        if( samples.is_null() || !wxGetEnv( wxS( "COPPERPATH_NATIVE_SAMPLE_SHA256" ), &pin )
+            || findings.at( "sample_sha256" ) != pin.ToStdString() )
+            throw CAPTURE_REFUSAL( "Compare the gain limits again before applying this value." );
+        const auto& context = report.at( "request" ).at( "context" );
+        CheckSampleInputs( samples, change, context.at( "document" ).get<std::string>(), context.at( "saved_sha256" ) );
+        return wxString::FromUTF8( samples.at( "label" ).get<std::string>() );
     }
 
     CHECKED_PCB CurrentValuePreview( const PCB_VALUE_CHANGE& change ) const

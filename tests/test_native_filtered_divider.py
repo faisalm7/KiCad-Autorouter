@@ -136,6 +136,39 @@ class FilterSelection(unittest.TestCase):
 
 
 class FilterSheet(unittest.TestCase):
+    def test_revised_drawn_value_must_meet_both_inherited_samples_before_approval(self):
+        from unittest.mock import patch
+        from autorouter.native_action import SelectionRefusal
+        from experiments import passive_tolerance as rc
+        from experiments.native_editor_v1 import schematic_indicator as op, installed_worker
+        nodes = ('in','out','return')
+        parts = {'R1':('in','out','R',Fraction(6200),10000),
+                 'R2':('out','return','R',Fraction(5600),10000)}
+        limits = dict(drive=('J1','1'), output=('J2','1'), common=('J1','2'), source=50,
+                      load=300000, tolerances_ppm=None, frequencies=(100,10000),
+                      reviewed=('C1','57n',Fraction('0.44'),Fraction('0.048')))
+        def proposal(nf, current=lambda:True, inputs=limits):
+            parts['C1'] = ('out','return','C',Fraction(nf,10**9),100000)
+            # Only the native import is controlled. Run the real tolerance and witness solvers.
+            with patch.object(rc,'_read_network',return_value=(parts,nodes)):
+                return op._candidate_gain(None,b'drawing',b'netlist',b'erc',inputs,current)
+        lead = proposal(60)
+        self.assertIn('100 Hz min 0.44',lead)
+        self.assertIn('10000 Hz max 0.048',lead)
+        with self.assertRaises(SelectionRefusal) as missed:
+            proposal(59)
+        self.assertIn('10000 Hz max 0.048: nominal fits but a tolerance case misses',
+                      installed_worker.refusal_message(missed.exception))
+        with self.assertRaisesRegex(SelectionRefusal,'100 Hz min'):
+            proposal(60,inputs=dict(limits,reviewed=('C1','57n',Fraction('0.47'),Fraction('0.048'))))
+        def cancelled():
+            raise SelectionRefusal('cancelled')
+        with self.assertRaisesRegex(SelectionRefusal,'cancelled'):
+            proposal(60,cancelled)
+        active = iter((True,True,True,False))
+        with self.assertRaisesRegex(ValueError,'stopped'):
+            proposal(60,active.__next__)
+
     @classmethod
     def setUpClass(cls):
         from pathlib import Path

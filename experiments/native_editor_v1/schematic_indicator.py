@@ -1616,6 +1616,48 @@ def _supply_revision(before, candidate, plan, focus, current):
     return observe, verify
 
 
+def _sampled_change(session, pin, pins, plan):
+    """Reconstruct the original two requirements, without using a model or a prior verdict."""
+    from .. import passive_layout as layout
+    from . import native_job_channel as channel
+    issue = 'Reopen the original board and compare the same component and gain limits again.'
+    raw = channel.owned_bytes(session/'sample-conditions.json', 2048)
+    require(sha(raw) == pin, issue)
+    data = json.loads(raw, object_pairs_hook=provenance._strict_object)
+    basis = data['basis']
+    require('track_question' in basis and basis['reference'] == plan['reference']
+            and basis['value'] == plan['old'] and data['symbol'] == plan['symbol_uuid']
+            and data == dict(layout.gain_context(basis, pins), symbol=plan['symbol_uuid']), issue)
+    return layout.revision_scenario(basis, pins)
+
+
+def _candidate_gain(sheet, raw, netlist, erc, scenario, current):
+    """Check the actual proposed drawing at both samples. Copper is checked separately."""
+    from .. import passive_layout as layout, passive_tolerance as rc
+    layout._fresh(current)
+    ports = scenario['drive'], scenario['output'], scenario['common']
+    source, load = scenario['source'], scenario['load']
+    parts, nodes, *_ = rc._read_network(
+        sheet, raw, netlist, erc, dict(sheet=sha(raw), netlist=sha(netlist), erc=sha(erc)),
+        ports, source, load, scenario['frequencies'][0], scenario['tolerances_ppm'])
+    rows = ['Proposed sheet · ideal wiring · gain in V/V']
+    for hz, target, lower in layout._sample_goals(scenario):
+        layout._fresh(current)
+        limit = dict(minimum=target) if lower else dict(maximum=target)
+        result = rc.diagnose_gain(parts, *nodes, source, load, hz, **limit)
+        layout._fresh(current)
+        sample = f"{rc._number(hz)} Hz {'min' if lower else 'max'} {rc._number(target)}"
+        if result.status != 'enclosed':
+            reason = 'the tolerance range is unresolved'
+            if result.status == 'miss':
+                reason = 'nominal fits but a tolerance case misses' if result.nominal_inside else 'a calculated case misses'
+            raise native_action.SelectionRefusal(
+                f"Ideal gain at {sample}: {reason}. Edit the value or compare again on the PCB.")
+        rows.append(f'{sample} · {rc._range_text(result.squared_range)}')
+    require(len(rows) == 3, 'Check both gain requirements again on the PCB.')
+    return '\n'.join(rows)
+
+
 def check_passive_change(job, config, document, cli, lane):
     """Review one explicit nominal or tolerance change. No schematic or PCB write authority."""
     job, document = _sheet_job(job, document, INPUTS - {'proposed.kicad_sch'})
@@ -1688,9 +1730,20 @@ def check_passive_change(job, config, document, cli, lane):
         else:
             tables, paths, libraries = pcb_label_validation._resource_files(support, board, before, document.stem)
             resources_used = {**libraries, **{'template/'+name:sha(raw) for name,raw in tables.items()}}
-            observe = _revision_observation
+            sample_pin = os.environ.get('COPPERPATH_NATIVE_SAMPLE_SHA256')
+            scenario = _sampled_change(job.parents[1], sample_pin, pins, plan) if sample_pin is not None else None
+
+            def observe(raw, sheet, netlist, erc):
+                observed = _revision_observation(raw, sheet, netlist, erc)
+                if scenario is not None and raw == candidate:
+                    observed['gain'] = _candidate_gain(sheet, raw, netlist, erc, scenario, current)
+                return observed
+
             def review(old, new):
                 result = _revision_pair(old, new, plan, files, document, candidate)
+                if scenario is not None:
+                    result['sample_sha256'] = sample_pin
+                    result['details'] = new['gain'] + '\n\n' + result['details']
                 # A checked sheet edit does not imply its PCB is portable.
                 from . import filtered_sheet
                 models = filtered_sheet.layout_copy_models(before, document, board, old['parts'], support)

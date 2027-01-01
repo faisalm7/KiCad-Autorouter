@@ -675,6 +675,27 @@ def _target_draft(session, board, source, checked, measured, *, reviewed=None):
     return focus, context
 
 
+def _sheet_sample_inputs(source, document, part_draft):
+    """Seal the measured requirements for the original part, without a trial value as authority."""
+    from experiments import passive_layout
+    focus, context, samples = part_draft
+    pins = worker.source_pins(source)
+    issue = 'The comparison changed. Select the part on the original PCB and compare again.'
+    if (set(samples) != {'track_question','trial_question','symbol','board','draft'}
+            or focus['sheet'] != document.name or focus['sheet_sha256'] != pins[document.name]
+            or samples['symbol'] != focus['symbol_uuid'] or samples['draft'] != context['draft']
+            or not samples['draft'].startswith(f"Change {focus['reference']} from {focus['value']} to ")):
+        raise ValueError(issue)
+    basis = dict(track_question=samples['track_question'], trial_question=samples['trial_question'],
+                 reference=focus['reference'], value=focus['value'], board=samples['board'],
+                 project=pins[document.with_suffix('.kicad_pro').name], sheet=pins[document.name])
+    data = passive_layout.gain_context(basis, pins)
+    packet = json.dumps(dict(data, symbol=focus['symbol_uuid']), ensure_ascii=False, allow_nan=False).encode()
+    if len(packet) > 2048 or len(data['label']) > 384:
+        raise ValueError('The gain conditions are too long to show. Shorten the comparison and try again.')
+    return packet
+
+
 def _pcb_locks(board):
     """Only this supervised PCB's two initially absent lock files may be present."""
     owner = pwd.getpwuid(os.getuid()).pw_name
@@ -1559,7 +1580,7 @@ def start(selection=None, *, snapshot=False, blank=False, controlled_replies=Non
             if _part_draft:
                 env['COPPERPATH_NATIVE_DRAFT_SHA256'] = draft_sha
                 if len(_part_draft) == 3:
-                    packet = json.dumps(_part_draft[2], ensure_ascii=False).encode()
+                    packet = _sheet_sample_inputs(source, document, _part_draft)
                     fresh(session/'sample-conditions.json', packet)
                     env['COPPERPATH_NATIVE_SAMPLE_SHA256'] = worker.digest(packet)
             elif not gate_view and _pad_sheet.pad_context is not None:
@@ -1599,6 +1620,8 @@ def start(selection=None, *, snapshot=False, blank=False, controlled_replies=Non
     # Close the channel before reporting an unconfirmed launch. The editor
     # may already contain unsaved edits. Only its own exit ends supervision.
     with ExitStack() as unconfirmed, server as link:
+        if _part_draft and len(_part_draft) == 3:
+            link.env['COPPERPATH_NATIVE_SAMPLE_SHA256'] = env['COPPERPATH_NATIVE_SAMPLE_SHA256']
         if saved_inputs is not None:
             link.reviewed_gain = saved_inputs
             link.env['COPPERPATH_OUTPUT_GAIN'] = env['COPPERPATH_NATIVE_GAIN_SHA256']
