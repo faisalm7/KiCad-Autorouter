@@ -1560,7 +1560,7 @@ def _checked_limit(job, context, raw, check, *, drawing=None, captured=None):
             inspect = current
             text = question['test_value']
         inspect()
-        if not seeking and isinstance(text, str) and ('; or ' in text or ' effective ' in text):
+        if not seeking and isinstance(text, str) and any(token in text for token in ('; or ', '; vs ', ' effective ', '@')):
             from . import part_investigation
             try:
                 packet.update(part_investigation.investigate(

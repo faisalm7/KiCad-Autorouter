@@ -320,7 +320,8 @@ inline std::optional<SELECTION_FACTS> ReadPcbSelection( PCB_EDIT_FRAME& aFrame,
         {
             PCB_FIELD& field = owner->Reference();
             return SELECTION_FACTS{ aDocument, field.m_Uuid.AsString(),
-                    PcbLabel( owner->GetReference() ) + wxS( " · Reference label" ), wxEmptyString,
+                    PcbLabel( owner->GetReference() ) + ( item == owner ? wxS( " · Footprint · label only" )
+                                                                      : wxS( " · Reference label" ) ), wxEmptyString,
                     field.GetPosition(), field.GetBoundingBox(), pcbIUScale.IU_PER_MM,
                     aFrame.GetBoard()->GetLayerName( field.GetLayer() ) };
         }

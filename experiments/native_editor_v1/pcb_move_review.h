@@ -4450,14 +4450,26 @@ private:
 
     std::string SuggestedComparison( const nlohmann::json& result ) const
     {
-        if( m_limitTurn == m_turn || !result.contains( "comparison_draft" )
+        if( !result.contains( "comparison_draft" ) || m_gainReading.is_null()
             || result.value( "can_save", true ) || !result.at( "members" ).empty()
-            || result.value( "track_effects", "" ) != "checked" || !result.contains( "ideal_network" )
-            || m_gainReading.is_null() || m_gainReading.at( "sha256" ) != m_fabricationHash
-            || m_gainReading.at( "job" ) != m_job.AfterLast( '/' ).ToStdString() )
+            || result.value( "track_effects", "" ) != "checked" )
             return {};
         const auto& draft = result.at( "comparison_draft" );
         if( !draft.is_object() || draft.size() != 3 ) return {};
+        if( m_limitTurn == m_turn )
+        {
+            // A local shortlist may prefill a value comparison only. Bind the
+            // child to the original measurement, not to a listing or a part ID.
+            if( m_partTrialTurn != m_turn || !result.value( "listing_check", false )
+                || result.contains( "sheet_draft" ) || draft.at( "unit" ) != "nF"
+                || result.at( "fitted_parts" ).size() != 1
+                || result.at( "fitted_parts" ).at( 0 ).at( "component" ).at( "reference" ) != draft.at( "reference" )
+                || nlohmann::json::parse( m_jobRequest ).at( "context" ).at( "track_effects" ).at( "reading" ) != m_gainReading )
+                return {};
+        }
+        else if( !result.contains( "ideal_network" ) || m_gainReading.at( "sha256" ) != m_fabricationHash
+                 || m_gainReading.at( "job" ) != m_job.AfterLast( '/' ).ToStdString() )
+            return {};
         return TrackComparisonDraft( draft.at( "reference" ).get<std::string>(),
                                      draft.at( "number" ).get<std::string>(),
                                      draft.at( "unit" ).get<std::string>() );
@@ -4478,7 +4490,9 @@ private:
             // Leave Send to the user. It captures again and checks the linked measurement.
             m_request->ChangeValue( wxString::FromUTF8( text ) );
             UpdateComposer();
-            ShowEntryNotice( wxS( "Adjust the value or send to compare. No parts will change." ) );
+            ShowEntryNotice( m_limitTurn == m_turn
+                ? wxS( "Value only. Send to recheck. No supplier part will be selected." )
+                : wxS( "Adjust the value or send to compare. No parts will change." ) );
             FocusComposer();
         }
         catch( const std::exception& )
@@ -4581,7 +4595,7 @@ private:
             m_thread->SetActionTip( m_turn, VIEW::PIN_LAYOUT,
                     wxS( "Set this project's local comparison reference. Replaces the earlier pin. No CAD edits." ) );
         if( m_partTrialTurn == m_turn || result.contains( "reference_snapshot" ) )
-            m_thread->SetComparison( m_turn, result.at( "comparison" ) );
+            m_thread->SetComparison( m_turn, result.at( "comparison" ), result.value( "listing_check", false ) );
         if( m_offerToleranceStudy )
             m_thread->SetActionTip( m_turn, VIEW::TRY_TOLERANCES,
                     wxS( "Test a narrower range for one part at a time. No changes to the design." ) );

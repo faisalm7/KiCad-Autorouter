@@ -16,6 +16,8 @@ def _listing(fields):
     # An operator-supplied interval is an assumption. Do not derive one from
     # tolerances, an ID, a typical curve, or the selected part's nominal value.
     supplied, sep, bounds = fields.partition(' effective ')
+    if not sep:
+        supplied, sep, bounds = fields.partition('@')
     _, item = capacitor_review.trial_listing('screen; part ' + supplied)
     if not sep:
         return item
@@ -33,6 +35,8 @@ def choices(text, scenario):
     if not isinstance(text,str) or len(text.encode()) > 128 or not text.isprintable():
         raise Hold('Keep this comparison on one line, within 128 bytes.')
     primary, sep, spare = text.partition('; or ')
+    if not sep:
+        primary, sep, spare = text.partition('; vs ')
     question, marker, first = primary.partition('; part ')
     if not marker or 'reviewed' not in scenario:
         raise Hold('Open the PCB with both reviewed gain limits and select the matching capacitor before measuring.')
@@ -65,8 +69,67 @@ def from_reading(*, text, context, scenario, report, request, snapshot, drawing,
     work = SelectedCapacitor(report=report,pin=context['track_effects']['reading']['sha256'],
         request=request,snapshot=snapshot,sheet=Path(context['document']).with_suffix('.kicad_sch'),
         drawing=drawing,footprint=selected[0],target_nf=target,listings=items,current=current)
-    task = Investigation(work,text,prefer='A',cancelled=lambda:not current(),deadline=deadline)
+    task = Investigation(work,text,prefer=None if '; vs ' in text else 'A',
+                         cancelled=lambda:not current(),deadline=deadline)
     return task, {k:v.identifier for k,v in items.items()}
+
+
+def operating_options(task):
+    """Two independently checked listings, one nominal target. Never rank an unknown."""
+    task._fresh()
+    work = task.work
+    compared = {s.decision.option:json.loads(s.observation) for s in task.steps
+                if s.decision.tool == 'compare'}
+    if (task.prefer or task.hypothetical or len(compared) != 2
+            or set(compared) != set(work.options) or len(set(work._targets.values())) != 1):
+        raise Hold('Compare both listings against the same value before weighing preferences.')
+    metrics = {}
+    for key, observed in compared.items():
+        if observed['status'] != 'covered':
+            raise Hold('Resolve missing evidence and conflicts before comparing margins.')
+        item = work._listings[key]
+        lo,hi = item.operating_pf
+        nominal = work._targets[key]*1000
+        metrics[key] = dict(dc_rating_mv=item.rated_mv, worst_deviation_pf=max(abs(lo-nominal),abs(hi-nominal)))
+    task._fresh()
+    return metrics
+
+
+def finalists(metrics, priority=None):
+    """Maximize voltage rating and minimize worst absolute deviation. Never sum unlike units."""
+    if priority not in (None,'dc_rating_mv','worst_deviation_pf') or len(metrics) != 2:
+        raise Hold('Choose voltage rating or operating spread for these two listings.')
+    high = max(m['dc_rating_mv'] for m in metrics.values())
+    low = min(m['worst_deviation_pf'] for m in metrics.values())
+    voltage = {key for key,m in metrics.items() if m['dc_rating_mv'] == high}
+    spread = {key for key,m in metrics.items() if m['worst_deviation_pf'] == low}
+    return voltage & spread or (voltage if priority == 'dc_rating_mv' else spread if priority else set(metrics))
+
+
+def _weigh(task, names, rows):
+    for key,(_,row) in zip(task.work.options,rows,strict=True):
+        if row['missing'] and not row['conflicts']:
+            task.decide('ask',{'option':key})
+            return names[key] + ' · ' + task.outcome['question']
+    eligible = [k for k,(_,r) in zip(task.work.options,rows,strict=True) if r['status']=='covered']
+    if not eligible:
+        task.decide('stop',{})
+        return 'Neither listing cleared the checks. See findings for both.'
+    if len(eligible)==2:
+        metrics = operating_options(task)
+        picks = finalists(metrics)
+        if len(picks)>1:
+            task.decide('stop',{})
+            a,b = metrics
+            if metrics[a]==metrics[b]:
+                return 'Same DC rating and worst deviation. No preference established.'
+            volts, = finalists(metrics,'dc_rating_mv')
+            tight, = finalists(metrics,'worst_deviation_pf')
+            return f'Higher DC rating ({names[volts]}) or less deviation ({names[tight]})? Compare your choice alone.'
+        eligible = list(picks)
+    key, = eligible
+    task.decide('prepare',{'option':key})
+    return names[key] + ' · ' + task.review_comparison()['comparison']
 
 
 def inspect_locally(task, names):
@@ -78,23 +141,25 @@ def inspect_locally(task, names):
         task.decide('compare',{'option':key})
         result = json.loads(task.steps[-1].observation)
         rows.append((names[key],result))
-        if result['status'] != 'conflict' or 'required_pf' not in result:
+        if 'required_pf' not in result or (task.prefer and result['status'] != 'conflict'):
             # Same electrical target for both listings. Another supplier cannot fix
             # a circuit failure or answer a question about the preferred item.
             break
     args = {'option':key}
-    if result['status']=='missing':
-        task.decide('ask',args)
-        conclusion = task.outcome['question']
-    elif result['status']=='covered' and task.work._solve(key)[2]['Fitted']['verified']:
+    if task.work._solve(key)[2]['Fitted']['verified']:
         task.decide('stop',{})
         conclusion = 'The existing value meets the modelled circuit limits. No value change needed.'
+    elif not task.prefer and len(rows)==2:
+        conclusion = _weigh(task,names,rows)
+    elif result['status']=='missing':
+        task.decide('ask',args)
+        conclusion = names[key] + ' · ' + task.outcome['question']
     elif result['status']=='covered':
         task.decide('prepare',args)
-        conclusion = 'Supplied bounds cover these checks. Review separately: ' + task.review_comparison()['comparison']
+        conclusion = names[key] + ' · ' + task.review_comparison()['comparison']
     else:
         task.decide('stop',{})
-        conclusion = (result['conflicts'][0] if result['conflicts'] else
+        conclusion = names[key] + ' · ' + (result['conflicts'][0] if result['conflicts'] else
                       'Inconclusive circuit bounds. Neither listing can resolve this calculation.')
     task._fresh()
     return rows, conclusion
@@ -117,8 +182,9 @@ def investigate(job, context, text, saved, scenario, pins, current, reason, capt
     if len(frames) != 1 or frames[0]['component']['footprint'] != context['selection'][0]:
         raise Hold('Select only the capacitor you measured, then check this revision again.')
     lines = ['Local checks · saved requirements, schematic and current PCB']
-    for name,result in rows:
+    for key,(name,result) in zip(task.work.options,rows):
         lines.extend(['',name])
+        lines.append(task.work._listings[key].source)
         lines.extend(result['conflicts'])
         lines.extend(result['missing'])
         if 'required_pf' in result:
@@ -127,6 +193,8 @@ def investigate(job, context, text, saved, scenario, pins, current, reason, capt
             if result['effective_pf']:
                 lo,hi = result['effective_pf']
                 lines.append(f'Range supplied: {lo}–{hi} pF.')
+                nominal = task.work._targets[key]*1000
+                lines.append(f'Worst departure from target: {max(abs(lo-nominal),abs(hi-nominal))} pF.')
     lines.extend(['',trial['details'],assessment['Trial']['operating']])
     if assessment['Trial']['saved']:
         lines.append('Misses saved limits: ' + ', '.join(assessment['Trial']['saved']))
@@ -134,7 +202,12 @@ def investigate(job, context, text, saved, scenario, pins, current, reason, capt
         lines.append(f"{hz} Hz · {sample['routed_range']} on PCB · overall {sample['layout']} · ideal {sample['ideal']}")
     lines.append('User-supplied data. Confirm actual operating conditions, land pattern, derating and transients.')
     current()
+    follow = {}
+    if task.outcome['status']=='draft':
+        selected = task.outcome['option']
+        follow['comparison_draft'] = dict(reference=trial['reference'],
+                                          number=str(task.work._targets[selected]),unit='nF')
     return dict(track_effects='checked',locations=saved['locations'],fitted_parts=frames,
         comparison=trial['columns'],value_trial=trial['results'],assessment=assessment,can_find_fit=False,
-        summary=f"{rows[-1][0]} · {conclusion}\nNo part approved. " + saved['model_limits'],
-        details='\n'.join(lines) + '\n\nOriginal check\n' + saved['details'])
+        summary=saved['model_limits'] + '\nNo part approved. ' + conclusion,
+        listing_check=True,details='\n'.join(lines) + '\n\nOriginal check\n' + saved['details'],**follow)

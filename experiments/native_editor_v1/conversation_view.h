@@ -241,7 +241,7 @@ public:
 
     // Optional read-only table, built only for a measured comparison. Keep
     // paired rows aligned when one of the labels wraps in a narrow pane.
-    void SetComparison( ID aId, const nlohmann::json& columns )
+    void SetComparison( ID aId, const nlohmann::json& columns, bool conclusionLast = false )
     {
         if( !aId || aId != m_turns.size() || !columns.is_array() || columns.size() != 2
             || !columns[0].is_array() || !columns[1].is_array()
@@ -275,8 +275,8 @@ public:
             auto* panel = new wxBoxSizer( wxVERTICAL );
             panel->Add( grid, 0, wxEXPAND | wxALL, FromDIP( 7 ) );
             turn.comparison->SetSizer( panel );
-            // Question, speaker, heading and answer precede the table.
-            turn.box->GetSizer()->Insert( 4, turn.comparison, 0, wxEXPAND | wxTOP, FromDIP( 5 ) );
+            // Keep the decision beside its controls when a tall table needs scrolling.
+            turn.box->GetSizer()->Insert( conclusionLast ? 3 : 4, turn.comparison, 0, wxEXPAND | wxTOP, FromDIP( 5 ) );
             StyleQuestion( turn );
         }
         if( labels.size() != turn.cells.size() ) throw std::runtime_error( "Changed comparison." );

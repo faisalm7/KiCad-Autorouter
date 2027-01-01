@@ -70,6 +70,43 @@ class AlternateValues(unittest.TestCase):
         task.trace = lambda: dict(reference='C8',fitted_nf=22,package=filtered_sheet.CAPACITOR,**task._scope())
         return task
 
+    def test_two_listings_tradeoff_dominance_and_missing_data(self):
+        import time
+        from experiments.revision_agent import Investigation
+        from experiments.native_editor_v1 import part_investigation as local
+        sc = layout.review_scenario(dict(basis=self.basis,question='Check this revision'),self.pins)
+        stem = 'Check C8 at 39nF on these tracks; part '
+        volts = 'H,39nF,EIA 0603,±10%,25VDC@35.1-42.9nF'
+        tight = 'T,39nF,EIA 0603,±10%,6VDC@37-41nF'
+        def screen(left,right):
+            text = stem + left + '; vs ' + right
+            target,self.listings = local.choices(text,sc)
+            task = Investigation(self.work(target),text,cancelled=lambda:False,deadline=time.monotonic()+20)
+            with patch.object(layout,'value_option',wraps=layout.value_option) as solve:
+                rows,answer = local.inspect_locally(task,{k:v.identifier for k,v in self.listings.items()})
+                self.assertEqual((len(rows),solve.call_count),(2,1))
+            return task,answer
+        for a,b in ((volts,tight),(tight,volts)):
+            task,answer = screen(a,b)
+            self.assertIn('Higher DC rating (H) or less deviation (T)?',answer)
+            self.assertEqual(task.outcome['status'],'stopped')
+            metrics = local.operating_options(task)
+            self.assertEqual({m['worst_deviation_pf'] for m in metrics.values()},{3900,2000})
+            task.work.current = lambda:False
+            with self.assertRaises(Hold):
+                local.operating_options(task)
+        for other in (tight.replace('6V','50V'),tight.replace('6V','1V')):
+            task,answer = screen(volts,other)
+            self.assertIn('Compare C8',answer)
+            self.assertEqual(task.review_comparison()['option'],'B' if '50V' in other else 'A')
+        task,answer = screen(volts,tight.partition('@')[0])
+        self.assertEqual(task.outcome['status'],'question')
+        self.assertIn('T ·',answer)
+        task,answer = screen(volts,volts.replace('H,','T,'))
+        self.assertIn('No preference',answer)
+        with self.assertRaises(Hold):
+            task.review_comparison()
+
     def test_checked_value_does_not_follow_last_evaluation(self):
         targets = {'D':33, 'F':39}
         task = self.work(targets)
