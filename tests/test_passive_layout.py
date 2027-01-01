@@ -537,12 +537,14 @@ class SharedReturn(unittest.TestCase):
         model = dict(mesh=mesh,samples={100:sample,1000:sample},parts=('R21','R24'),elements=parts,
                      terminals=(('in','out'),('out','g')),nets=('in','out','g'))
         before = deepcopy(model)
-        def run(lo='0.43', hi='0.50', current=lambda:True, **limits):
+        def run(lo='0.43', hi='0.50', current=lambda:True, suggestion=None, **limits):
             context = dict(frequencies=(100,1000),source=F(30),load=F(300),
                            reviewed=('R21','70R',F(lo),F(hi)), **limits)
-            return layout.revision_recovery(model,context,None,current)
+            return layout.revision_recovery(model,context,None,current,suggestion=suggestion)
         self.assertIsNone(run(hi='0.52'))
-        advice = run()
+        draft = {}
+        advice = run(suggestion=draft)
+        self.assertEqual(draft,dict(reference='R21',number='82',unit='ohm'))
         self.assertEqual(set(advice), {'summary','details'})
         self.assertIn('82 Ω',advice['summary'])
         self.assertIn('Ideal gain',advice['summary'])
@@ -551,7 +553,9 @@ class SharedReturn(unittest.TestCase):
         self.assertIn('81 Ω',run(allowed_values=(F(70),F(81)))['summary'])
         # The next target fits at the upper sample but loses the lower
         # bound on real copper (100/230.2 < 0.45). It is not a repair.
-        refused = run(lo='0.45')
+        unavailable = {}
+        refused = run(lo='0.45',suggestion=unavailable)
+        self.assertFalse(unavailable)
         self.assertIn('No verified alternative',refused['summary'])
         self.assertIn('82 Ω · routed at 100 Hz',refused['details'])
         self.assertEqual(model,before)
@@ -561,6 +565,15 @@ class SharedReturn(unittest.TestCase):
         devices[0][2] = '71'
         with self.assertRaisesRegex(ValueError,'fitted network'):
             run()
+
+    def test_recovery_draft_is_an_exact_supported_trial_or_unavailable(self):
+        target = layout._comparison_target
+        self.assertEqual(target('C11','C',F(33,2*10**9),{}),
+                         dict(reference='C11',number='16.5',unit='nF'))
+        self.assertIsNone(target('C11','C',F(1,3*10**9),{}))
+        self.assertIsNone(target('R2','R',F(0),{}))
+        self.assertIsNone(target('R2','C',F(1,10**9),{}))
+        self.assertIsNone(target('C11 and save','C',F(1,10**9),{}))
 
     def test_single_tolerance_search_replays_the_same_circuit_and_preserves_other_limits(self):
         # Gain = 100/(140+R). R=70 ±10% gives 100/203 > 0.49.

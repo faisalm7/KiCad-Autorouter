@@ -1149,6 +1149,19 @@ inline bool FitAlternative( const std::string& request )
            || words == "which value meets both limits";
 }
 
+// A solver can fill a local comparison draft, never a free-form command.
+inline std::string TrackComparisonDraft( const std::string& ref, const std::string& number,
+                                         const std::string& unit )
+{
+    if( ref.size() < 2 || ref.size() > 7 || number.empty() || number.size() > 16
+        || !( ( ref.front() == 'R' && unit == "ohm" ) || ( ref.front() == 'C' && unit == "nF" ) )
+        || !std::regex_match( ref, std::regex( "[RC][1-9][0-9]{0,5}" ) )
+        || !std::regex_match( number, std::regex( "[0-9]{1,9}([.][0-9]{1,6})?" ) )
+        || number.find_first_of( "123456789" ) == std::string::npos )
+        return {};
+    return "Compare " + ref + " at " + number + " " + unit + " on these tracks";
+}
+
 inline bool OnMeasuredTracks( const std::string& request )
 {
     if( request.size() > 128 ) return false;

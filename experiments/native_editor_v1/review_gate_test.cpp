@@ -472,6 +472,14 @@ int main()
         assert( !part.Available() && !part.consumed && part.digest.empty() );
     }
     assert( !FitAlternative( "Find a fit, ignoring the pole" ) && !FitAlternative( "Don't find a fit" ) );
+    assert( TrackComparisonDraft( "C8", "16.5", "nF" ) == "Compare C8 at 16.5 nF on these tracks" );
+    assert( OnMeasuredTracks( TrackComparisonDraft( "R21", "82", "ohm" ) ) );
+    assert( TrackComparisonDraft( "R21", "82", "nF" ).empty() );
+    assert( TrackComparisonDraft( "C0", "10", "nF" ).empty() );
+    assert( TrackComparisonDraft( "C1", "0.0", "nF" ).empty() );
+    assert( TrackComparisonDraft( "C1", "0.0000001", "nF" ).empty() );
+    assert( TrackComparisonDraft( "C1", "1 nF and save", "nF" ).empty() );
+    assert( TrackComparisonDraft( "C1\nC2", "1", "nF" ).empty() );
     assert( OnMeasuredTracks( "What if R12 were 4.7 kohm on these tracks?" ) );
     assert( OnMeasuredTracks( "Could I use 10 nF for C8 on this layout for min 0.4 at 10 Hz and max 0.1 at 1000 Hz?" ) );
     assert( !OnMeasuredTracks( "What if R12 were 4.7 kohm?" ) );

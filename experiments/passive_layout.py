@@ -1315,7 +1315,25 @@ def _alternatives(devices, ref, basis, current, *, exclude=(), limit=32, allowed
     return candidates(), scope
 
 
-def revision_recovery(result, scenario, basis, current):
+def _comparison_target(ref, kind, value, scenario):
+    """Only offer a draft when the ordinary component parser reproduces the exact SI value."""
+    if kind not in ('R', 'C') or not re.fullmatch(kind + r'[1-9][0-9]{0,5}', ref):
+        return None
+    unit = 'ohm' if kind == 'R' else 'nF'
+    number = rc._number(value if kind == 'R' else value * 10**9)
+    try:
+        trial, _ = _part_request(f'Compare {ref} at {number} {unit} on these tracks', scenario)
+        mark = component_review._trial_value(trial, kind)
+        parsed = (component_review._ohms(mark) if kind == 'R'
+                  else component_review.picofarads(mark) / 10**12)
+    except (ValueError, ArithmeticError):
+        return None
+    if trial[0] != ref or parsed != value:
+        return None
+    return dict(reference=ref, number=number, unit=unit)
+
+
+def revision_recovery(result, scenario, basis, current, *, suggestion=None):
     """Advisory only. Diagnose the checked revision and search the same footprint.
 
     Keep ideal and routed bounds separate. Try the failed constraint first
@@ -1341,6 +1359,7 @@ def revision_recovery(result, scenario, basis, current):
     evaluate = _candidate_checks(network, graph, scenario, goals, current,
                                  first=[(model,hz) for status,model,hz,_,_ in checks if status != 'within'])
 
+    target_draft = None
     attempts = []
     options, scope = _alternatives(devices, ref, basis, current, limit=12, allowed=scenario.get('allowed_values'))
     diagnosis = []
@@ -1378,11 +1397,15 @@ def revision_recovery(result, scenario, basis, current):
             details = [scope, *attempt['bounds']]
             if basis is not None:
                 details.append(ranges)
+            if suggestion is not None:
+                target_draft = _comparison_target(ref, kind, value, scenario)
             break
     else:
         summary = f'No verified alternative in {len(attempts)} trials for {ref}. Review the circuit and routing.'
         details = [scope]
     _fresh(current)
+    if target_draft:
+        suggestion.update(target_draft)
     rejected = [row['label']+' · '+', '.join(row['rejected_by']) for row in attempts if row['rejected_by']]
     return dict(summary=diagnosis[0]+'. '+summary,
                 details='\n'.join(['Fitted circuit', *diagnosis, 'One-part search · same tolerances and copper',

@@ -1286,6 +1286,7 @@ def _track_comparison(job, sheet, files, captured, evidence, members, check, sce
         current=lambda: bool(check()), **{k:v for k,v in scenario.items() if k != 'allowed_values'})
     intact()
     advice = None
+    suggestion = {}
     if revision_tests is not None or (observations is not None and 'reviewed' in scenario):
         tests = passive_layout.revision_verdict(model, scenario)
         if revision_tests is not None:
@@ -1293,7 +1294,9 @@ def _track_comparison(job, sheet, files, captured, evidence, members, check, sce
         if any(row[k] != 'within' for row in tests for k in ('ideal','routed')):
             # No editing capability or package authority is ever returned by this search.
             try:
-                advice = passive_layout.revision_recovery(model, scenario, operating_basis, lambda: bool(check()))
+                advice = passive_layout.revision_recovery(
+                    model, scenario, operating_basis, lambda: bool(check()),
+                    suggestion=suggestion if observations is not None else None)
             except (resources.ReviewHeld, pcb.PCBCheckDeadline):
                 raise
             except (ValueError, ArithmeticError):
@@ -1315,7 +1318,9 @@ def _track_comparison(job, sheet, files, captured, evidence, members, check, sce
     brief, details, frame = passive_layout.present(model, scenario)
     if observations is not None and advice:
         # Keep the actual installed part as the measurement and the navigation
-        # target. The alternative is explanatory text, never a new reading.
+        # target. An optional draft is input for a new solve, never a new reading.
+        if suggestion:
+            observations['comparison_draft'] = suggestion
         details = advice['details'] + '\n\n' + brief + '\n\n' + details
         brief = advice['summary'] + '\n' + observations['model_limits']
     return brief, details, frame
@@ -2062,6 +2067,8 @@ def review(job, support, board_name, captured, raw, request, cli, current, *, sa
             else:
                 if 'ideal_network' in observations:
                     receipt['ideal_network'] = observations['ideal_network']
+                    if reference is None and 'comparison_draft' in observations:
+                        receipt['comparison_draft'] = observations['comparison_draft']
                 receipt.update(track_effects='checked', summary=brief, locations=[frame],
                                layout=observations['layout'],can_pin_layout=reference is None and type(effects) is str,
                                measurements=observations['samples'], model_limits=observations['model_limits'],

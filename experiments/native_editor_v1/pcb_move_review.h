@@ -3303,6 +3303,9 @@ private:
             }
             Begin( wxS( "Pin this layout on this Mac" ), nullptr, {}, PCB_FABRICATION, nullptr, false, true );
         }
+        else if( action == CONVERSATION_VIEW::DRAFT_COMPARISON && id == m_turn && id == m_trackEffectTurn
+                 && m_planVisible && !m_pid && m_thread->HasAction( id, action ) )
+            DraftComparison( id );
         else if( action == CONVERSATION_VIEW::DRAFT_ON_SHEET && id == m_turn && id == m_limitTurn
                  && id == m_partTrialTurn && m_planVisible && !m_pid )
             SwitchToPart( id );
@@ -4399,6 +4402,45 @@ private:
         return m_findGapStart && m_enabled && m_finish && m_finish->IsEnabled();
     }
 
+    std::string SuggestedComparison( const nlohmann::json& result ) const
+    {
+        if( m_limitTurn == m_turn || !result.contains( "comparison_draft" )
+            || result.value( "can_save", true ) || !result.at( "members" ).empty()
+            || result.value( "track_effects", "" ) != "checked" || !result.contains( "ideal_network" )
+            || m_gainReading.is_null() || m_gainReading.at( "sha256" ) != m_fabricationHash
+            || m_gainReading.at( "job" ) != m_job.AfterLast( '/' ).ToStdString() )
+            return {};
+        const auto& draft = result.at( "comparison_draft" );
+        if( !draft.is_object() || draft.size() != 3 ) return {};
+        return TrackComparisonDraft( draft.at( "reference" ).get<std::string>(),
+                                     draft.at( "number" ).get<std::string>(),
+                                     draft.at( "unit" ).get<std::string>() );
+    }
+
+    void DraftComparison( CONVERSATION_VIEW::ID turn )
+    {
+        if( !m_request->IsEmpty() )
+        {
+            ShowEntryNotice( wxS( "Send or clear your draft before comparing the suggestion." ) );
+            FocusComposer();
+            return;
+        }
+        try
+        {
+            const auto text = SuggestedComparison( CurrentFabrication( turn, m_fabricationHash, m_ticket ) );
+            if( text.empty() ) throw std::runtime_error( "Invalid comparison" );
+            // Leave Send to the user. It captures again and checks the linked measurement.
+            m_request->ChangeValue( wxString::FromUTF8( text ) );
+            UpdateComposer();
+            ShowEntryNotice( wxS( "Adjust the value or send to compare. No parts will change." ) );
+            FocusComposer();
+        }
+        catch( const std::exception& )
+        {
+            Invalidate( wxS( "This comparison expired. Check the current revision again." ), false );
+        }
+    }
+
     void SwitchToPart( CONVERSATION_VIEW::ID turn )
     {
         wxWeakRef<PCB_MOVE_REVIEW> alive( this );
@@ -4472,6 +4514,7 @@ private:
         const bool canPin = result.value( "can_pin_layout", false ) && !m_gainBasis
                             && m_limitTurn != m_turn && !m_gainReading.is_null();
         if( canPin ) actions |= VIEW::PIN_LAYOUT;
+        if( !SuggestedComparison( result ).empty() ) actions |= VIEW::DRAFT_COMPARISON;
         if( result.value( "can_find_fit", false ) && m_fitReading.Available() ) actions |= VIEW::FIND_FIT;
         if( m_cleanSwitch && !m_padHandoffTurn && m_partTrialTurn == m_turn && result.contains( "sheet_draft" ) )
             actions |= VIEW::DRAFT_ON_SHEET;
@@ -4479,6 +4522,9 @@ private:
         const bool table = result.contains( "comparison" );
         m_thread->Reply( m_turn, title, table ? m_trackAnswer : note + m_trackAnswer,
                          table ? note + m_details : m_details, actions );
+        if( actions & VIEW::DRAFT_COMPARISON )
+            m_thread->SetActionTip( m_turn, VIEW::DRAFT_COMPARISON,
+                    wxS( "Review or adjust a local comparison before sending. No changes to the board." ) );
         if( actions & VIEW::FIND_FIT )
             m_thread->SetActionTip( m_turn, VIEW::FIND_FIT,
                     wxS( "Check one target value against the same requirements. No design changes." ) );
