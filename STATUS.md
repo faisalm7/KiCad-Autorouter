@@ -1,5 +1,7 @@
 # Current state
 
+[Comparison handoff](evidence/native-comparison-draft-001.json) · The installed board editor found the 57 nF miss, offered 60 nF and compared the editable suggestion in 1.38 s. The sheet received a draft with both original limits. The 338 s walkthrough included five load holds, test controls and operator delays. No new approval, inference or design change.
+
 [Installed supply navigation](evidence/native-supply-navigation-001.json) · The corrected direct reader selected both U1 supply pads, preserved an unsent draft and measured the live 3.3 V net. Independent source counts and widths matched. The fill projection still needs a fresh KiCad check. No model calls.
 
 [Installed first checks](evidence/native-combined-review-001.json) · Direct opening shows the narrowest saved copper beside electrical and parts findings. The BMI330 project has no positive minimum. Before the navigation fix, the answer identified two inputs but the first selection button refused. No source changes.

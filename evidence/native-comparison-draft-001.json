@@ -1,0 +1,176 @@
+{
+  "actions": [
+    "Open saved PCB",
+    "Send prefilled check",
+    "Compare suggestion",
+    "Send comparison",
+    "Switch to sheet",
+    "Confirm clean switch"
+  ],
+  "assessment": {
+    "Fitted": {
+      "operating": "DC gain 0.459\u20130.476 (target 0.45\u20130.5) \u00b7 pole 854.427\u20131078.512 Hz (target 800\u20131200) \u00b7 draw \u2264 285.53 \u00b5A (limit 450 \u00b5A)",
+      "sampled": true,
+      "saved": [],
+      "verified": false
+    },
+    "Trial": {
+      "operating": "DC gain 0.459\u20130.476 (target 0.45\u20130.5) \u00b7 pole 811.706\u20131024.586 Hz (target 800\u20131200) \u00b7 draw \u2264 285.53 \u00b5A (limit 450 \u00b5A)",
+      "sampled": true,
+      "saved": [],
+      "verified": true
+    }
+  },
+  "build": {
+    "after": 4835217408,
+    "before": 5191319552,
+    "build": {
+      "eeschema-checked-compiled": {
+        "peak_group_rss": 2065629184,
+        "steps": 8,
+        "wall_seconds": 69.38240349799526
+      },
+      "linked-tests": {
+        "peak_group_rss": 2055225344,
+        "steps": 4,
+        "wall_seconds": 24.92696570899716
+      },
+      "pcbnew-pane-compiled": {
+        "peak_group_rss": 2055700480,
+        "steps": 9,
+        "wall_seconds": 89.17392158499933
+      }
+    },
+    "forecast": 4896849920,
+    "identified_seconds": 46.36561700099264,
+    "note": "Two development builds. Matching bytes and direct header checks alone cannot authorize reusing an input. No cache hits or time savings claimed.",
+    "unchanged_outputs": [
+      [
+        "board_commit.cpp.o",
+        4.604893624997203
+      ],
+      [
+        "footprint.cpp.o",
+        9.415039542000159
+      ],
+      [
+        "pcb_io_kicad_sexpr_parser.cpp.o",
+        7.046285208998597
+      ],
+      [
+        "menubar_pcb_editor.cpp.o",
+        4.342466666999826
+      ],
+      [
+        "menubar.cpp.o",
+        4.199962708000385
+      ],
+      [
+        "sch_io_kicad_sexpr.cpp.o",
+        6.0179275419977785
+      ],
+      [
+        "sch_line.cpp.o",
+        5.675998041999264
+      ],
+      [
+        "schematic_settings.cpp.o",
+        5.06304366599943
+      ]
+    ]
+  },
+  "changed_workers": [
+    "experiments/native_editor_v1/fabrication.py",
+    "experiments/passive_layout.py"
+  ],
+  "checked": "Trial values, operating checks, focus and transferred sample requirements agreed with earlier explicit trial and replacement workflow. Original saved and inspection files unchanged.",
+  "comparison": [
+    [
+      "Fitted \u00b7 57 nF",
+      "100 Hz",
+      "0.460014\u20130.470813",
+      "\u2265 0.44 \u00b7 Fits",
+      "10000 Hz",
+      "0.040062\u20130.049858",
+      "\u2264 0.048 \u00b7 Miss"
+    ],
+    [
+      "Trial \u00b7 60 nF",
+      "100 Hz",
+      "0.459689\u20130.470591",
+      "\u2265 0.44 \u00b7 Fits",
+      "10000 Hz",
+      "0.038073\u20130.047390",
+      "\u2264 0.048 \u00b7 Fits"
+    ]
+  ],
+  "cost": 0,
+  "draft": {
+    "number": "60",
+    "reference": "C1",
+    "unit": "nF"
+  },
+  "edition": "297e0f925d9b016668d980f827a5befb44290825714621048a23ac4120ff8e52",
+  "findings": "Fits the saved ideal circuit limits.\nC1 \u00b7 Fits the sampled gain limits\nSame traces \u00b7 480 \u00b5\u03a9/square. Gain in V/V. Both linked limits retained.\n2 PCB and 4 ERC checks disabled. Close bends. Check the copper model before relying on it.",
+  "inference_calls": 0,
+  "input": "d0a69bf0968a8d144bafc15a8c234a2ae921c4040fa6358d62860ce52d8f63f2",
+  "issues": [
+    "Help tag appeared as a second accessibility window. Restricted the check to exact editor and ignored only that tag.",
+    "Empty keystroke selected text without clearing it. Confirmed test text before replacing it.",
+    "Original sample record includes prior trial wording. The schematic draft uses the freshly verified value.",
+    "The comparison table and actions are visible at 1024 by 680. Scroll for the top of the answer. The schematic at 1080 by 700 still requires explicit component selection."
+  ],
+  "load_holds_before_dispatch": [
+    11.513671875,
+    10.60986328125,
+    8.16357421875,
+    9.2880859375,
+    8.2578125
+  ],
+  "local_screens": {
+    "comparison": "3dab8b0babb64bbd07e12903af9e9e910657a558ab090cc4fb06233dffa8aca1",
+    "editable": "c35562f857c31fbb0e8162d571582a983208a373b9af0e401a022655dff4e0bc",
+    "independent": "4bc33d53841674784587816e94cc6ef16050aa90e6337a71d49273e3910fb781",
+    "sheet-arrival": "88d9a711e38f406820d52a5d29b6f371803f8d4d17242c760b0e7edce290a8c6",
+    "turn-0": "ad4afd663e8bedd628882342bfff319f2d9a77a327ebe95708c61f8d21f61f19"
+  },
+  "native_modules": {
+    "eeschema": "240aa88159ced42645aa55601c2769b8be34874555775e46de3ce03b8f7b11b7",
+    "pcbnew": "1ffe04c51b5f8a4fac4801fe1746e1b9af24d083aefc6ebac5ba48d245397398"
+  },
+  "resistor_control": {
+    "changed_sample": "The original response did not reproduce. Compare track effects again.",
+    "query": "Compare R21 at 82 ohm on these tracks",
+    "review": {
+      "Fitted": {
+        "operating": "",
+        "sampled": true,
+        "saved": [],
+        "verified": false
+      },
+      "Trial": {
+        "operating": "",
+        "sampled": true,
+        "saved": [],
+        "verified": true
+      }
+    },
+    "scope": "Independent DC-equivalent check on existing resistor fixture, no editor or inference.",
+    "summary": "Ideal gain \u2264 0.5 at 1000 Hz \u00b7 unresolved. Review R21 at 82 \u03a9 instead of 70R. Both models meet the two sample limits. Check the actual part and footprint before revising the schematic and PCB."
+  },
+  "resistor_limit": "Calculated resistor fixture only. First fixture harness lacked the original sheet resistance assumption, restored from the existing test.",
+  "scope": "Local engineering tools only. Heuristic search with fresh dual model evaluation. No approval, CAD edit or delivery in this test. Separate downstream verification in native-repeated-revision-001.",
+  "seconds": {
+    "after_retirement": 13.857870101928711,
+    "first": 13.311241865158081,
+    "to_open": 8.998684883117676,
+    "to_sheet": 7.754305839538574,
+    "trial": 1.380669355392456,
+    "wall_including_delays": 337.74404191970825
+  },
+  "source": "e24c1a864345133c99f9b478aba5179311384ff0",
+  "subject": "Same filter and same targets, not new board coverage.",
+  "task": "Owned prior revision. Compare the checked suggestion and bring it into the schematic as an unsent draft.",
+  "test_actions": "Additional zoom and resize. Typing a separate draft retired the action. A fresh check was required. Edited to 59 and restored 60 before sending. No design correction.",
+  "validation": "249 targeted Python tests, native pane and review controls, 24 linked cases and 475 assertions. Development Mac only."
+}

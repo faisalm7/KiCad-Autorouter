@@ -1,5 +1,7 @@
 # Copperpath from design brief to delivery
 
+**Compare a suggested change** · If **Check this revision** finds a value that fits, choose **Compare suggestion…**. Adjust the message or send it to compare the fitted and proposed values. **Switch to sheet…** opens a draft on a clean project. Select the component and check a fresh preview before approving any change. Starting another message retires the suggestion. Send **Check this revision** again to recover it.
+
 **From a finding to a pad** · When a saved supply review identifies an input, choose **Select** beside the answer, then **Next pad** for another input. **Net details** takes a new reading from the open PCB. The [installed walkthrough](../evidence/native-supply-navigation-001.json) used two inputs on an unchanged saved board. A missing declared output is a prompt to trace the feed. Confirm with the circuit designer and ERC before changing anything.
 
 **In an open board** · Ask “Where should I start on this board?” or “Which components are missing manufacturer part numbers?” on an unchanged supported large PCB with its saved single sheet. Choose **Show findings** for grouped references. Reopen after changes. [Installed check](../evidence/native-direct-reading-001.json) used saved project data. Live net questions can still inspect unsaved copper.

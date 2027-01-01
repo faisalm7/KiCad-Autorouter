@@ -14,9 +14,11 @@
 
 **Verified** · [Direct supply navigation](evidence/native-supply-navigation-001.json) resolved the earlier refusal. The installed editor located both inputs from one local answer, held navigation during an unsent draft and followed the selected pad back to measured copper.
 
-**Now** · Carry a checked alternative from a failed sample to an editable comparison without requiring the engineer to invent a trial. Re-solve the proposed change against the same limits, preserve failed candidates, enforce fresh handoff and keep the original live until approval.
+**Verified** · [Compare a suggestion](evidence/native-comparison-draft-001.json) took a failed sample to a fresh comparison and editable schematic draft in the ordinary editors. A resistor fixture also reproduced an alternative and refused a changed sample. Eight matching compiler outputs represent 46.37 seconds of work. Their hashes alone are insufficient for reuse.
 
-**Next** · Confirm on another topology, keep missing input and stale refusal visible, then advance the next integrated product need. For build efficiency, measure opportunities for exact translation-unit reuse without accepting touched headers or changing pressure limits.
+**Now** · Use verified supply findings to select a copper inspection automatically. Require exact contacts and current source, keep independent checks on a partial result, and verify the installed first review against the earlier manually reached net.
+
+**Next** · Reduce storage from repeated native checks without sharing writable validation state. Measure a representative job and retain original test isolation. Use verified time and space savings to guide the next installation.
 
 **Storage** · New local engine copies may share unchanged blocks. Budget for independent copies, preserve historical installs and retain the single verification workspace rule. Keep recovery dependencies and private audit details local.
 
