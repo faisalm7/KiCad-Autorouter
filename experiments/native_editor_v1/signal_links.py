@@ -3211,6 +3211,17 @@ def terminal_review(view, board, baseline, net, *, setting=False, selected=None)
             'Conditional on the marked parts and pin assignments. No check of continuity, regulation or load capacity.']
 
 
+def editor_locks(board):
+    """Require the supervised PCB's own project and board locks, no open sheet."""
+    from .installed_entry import _pcb_locks
+    from autorouter.native_action import SelectionRefusal
+    try:
+        return _pcb_locks(board)
+    except (OSError, ValueError, RecursionError, TypeError):
+        raise SelectionRefusal('Cannot verify the PCB and project locks. Keep your edits. '
+                               'Close any other editor for this project before checking the saved design.') from None
+
+
 def freeze(session, board, files, cli, child_pins, *, check_turn=None):
     """Freeze an opening snapshot or a single root export inside a local read job.
 
@@ -3249,14 +3260,19 @@ def freeze(session, board, files, cli, child_pins, *, check_turn=None):
     def current():
         if direct:
             check_turn()
+            if editor_locks(board) != locks:
+                raise ValueError('The saved project locks changed.')
         for name, raw in inputs.items():
             if (provenance.read_bytes(board.parent/name, check.OUTPUT_LIMIT if name == sheet.name else check.SHEET_LIMIT) != raw
-                    or os.path.lexists((board.parent/name).with_name('~' + Path(name).name + '.lck'))):
+                    or (not (direct and name == project)
+                        and os.path.lexists((board.parent/name).with_name('~' + Path(name).name + '.lck')))):
                 raise ValueError('A saved sheet changed. Reopen the snapshot.')
         if validation.tool_identity(cli) != tools:
             raise ValueError('The native checker changed. Reopen Copperpath.')
 
     child_pins.update({board.parent/k: check.digest(raw) for k, raw in source.items() if k != sheet.name})
+    if direct:
+        locks = editor_locks(board)
     tools = validation.tool_identity(cli)
     inputs = {project: files[project], **source}
     if direct:

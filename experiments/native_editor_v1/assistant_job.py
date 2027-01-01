@@ -942,10 +942,16 @@ def _run(job, config, document, lane, worker_python, *, stock_cli):
         cancel.stopped = True
     old = signal.signal(signal.SIGTERM, stopping)
     try:
+        if direct_review:
+            from . import signal_links
+            pcb_locks = signal_links.editor_locks(document)
+
         def current():
             saved_inputs()
             if cancel.is_set():
                 raise native_action.SelectionRefusal(cancel.reason or stop_markers[job/'cancel'])
+            if direct_review and signal_links.editor_locks(document) != pcb_locks:
+                raise native_action.SelectionRefusal('The PCB or project lock changed. Reopen the saved design for a fresh check.')
             if (provenance.read_bytes(path, capture_limit)!=captured
                     or provenance.read_bytes(job/'request.json',MAX_JOB)!=raw):
                 raise native_action.SelectionRefusal(stop_markers[job/'cancel'])

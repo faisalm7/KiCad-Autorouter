@@ -4416,6 +4416,7 @@ class ControlledAssistantJob(unittest.TestCase):
 
     def test_direct_reader_exports_one_root_per_turn_without_edit_authority(self):
         from experiments.native_editor_v1 import signal_links as links
+        import pwd, socket
         self.document = self.document.with_suffix('.kicad_pcb')
         self.operation, self.reference, self.target = native.SNAPSHOT_REVIEW, '', ''
         self.board = b'(kicad_pcb (version 20260101))'
@@ -4423,6 +4424,10 @@ class ControlledAssistantJob(unittest.TestCase):
         self.hashes = installed_worker.source_pins(installed_worker.source_files(self.document, net_reading=True))
         self.config = dict(editor='pcbnew', net_reading_only=True, saved_sha256=self.hashes)
         (self.root/'unused-engineering-lane').touch(mode=0o600)
+        record = json.dumps(dict(username=pwd.getpwuid(os.getuid()).pw_name,hostname=socket.gethostname()))
+        for suffix in ('.kicad_pcb','.kicad_pro'):
+            lock = self.document.with_name('~'+self.document.with_suffix(suffix).name+'.lck')
+            lock.write_text(record)
         def exported(job, board, files, cli, pins, *, check_turn):
             check_turn()
             self.assertEqual((board, installed_worker.source_pins(files)), (self.document, self.hashes))
@@ -4443,13 +4448,25 @@ class ControlledAssistantJob(unittest.TestCase):
                 with self.assertRaises(ValueError):
                     self.step('inspect',message,stock_cli=self.root/'cli')
             self.assertEqual(freeze.call_count,2)
-            for name in ('cancel', 'snapshot.kicad_pcb', 'signal-links.json'):
+            for name in ('cancel', 'snapshot.kicad_pcb', 'signal-links.json','replaced lock'):
                 def change(*args,**kwargs):
+                    if name == 'replaced lock':
+                        temp = lock.with_suffix('.new')
+                        temp.write_text(record)
+                        temp.replace(lock)
+                        return 'obsolete', []
                     (self.jobs/f'{self.job_number:032x}'/name).write_bytes(b'changed')
                     return 'obsolete', []
                 with patch.object(links,'order_review',side_effect=change),self.assertRaises(ValueError):
                     self.step('inspect',native.ASSEMBLY_REVIEW,stock_cli=self.root/'cli')
                 self.assertFalse((self.jobs/f'{self.job_number:032x}'/'checked-result.json').exists())
+            with self.assertRaisesRegex(ValueError,'locks'):
+                lock.write_text(json.dumps(dict(hostname='somewhere.invalid',username='someone-else')))
+                self.step('inspect',native.FIRST_REVIEW,stock_cli=self.root/'cli')
+            lock.write_text(record)
+            self.document.with_name('~'+self.document.with_suffix('.kicad_sch').name+'.lck').write_text(record)
+            with self.assertRaisesRegex(ValueError,'locks'):
+                self.step('inspect',native.FIRST_REVIEW,stock_cli=self.root/'cli')
 
     def test_direct_reader_does_not_discover_unpinned_children(self):
         from experiments.native_editor_v1 import signal_links as links
