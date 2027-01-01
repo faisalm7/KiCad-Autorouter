@@ -766,11 +766,18 @@ def layout_samples(sheet, drawing, netlist, raw_erc, *, verified, drive, output,
             [(a, b, kind, float(v)) for a, b, kind, v, _ in edges.values()], *nodes,
             float(source), float(load), float(frequency))
         samples[frequency] = dict(ideal=ideal, layout=layout, return_only=return_only)
-        if reviewed is not None:
-            # Re-evaluate the fitted circuit. Neither a previous nominal pass
-            # nor a rounded on-screen interval establishes a limit.
-            ideal_box = rc._enclosure(tuple(edges.values()), *nodes, source, load, frequency)[0]
-            samples[frequency]['ideal_box'] = ideal_box
+        # A first reading can acquire limits on the next turn. Bind the exact
+        # schematic to that reading before the editor or its selection changes.
+        _fresh(current)
+        try:
+            samples[frequency]['ideal_box'] = rc._enclosure(
+                tuple(edges.values()), *nodes, source, load, frequency)[0]
+        except ValueError:
+            if reviewed is not None:
+                raise
+            # The nominal comparison remains useful. Never issue a partial
+            # network for a later joint decision if even one sample failed.
+            samples[frequency]['ideal_unavailable'] = True
     _fresh(current)
     # Preserve the checked assignments, even for a part whose printed marking
     # changes spelling. The exact SI value and tolerance live in mesh.devices.
@@ -884,6 +891,8 @@ def measurement(result):
 
 def _limitations(result):
     disabled = f"{len(result['disabled_drc'])} PCB and {len(result['disabled_erc'])} ERC checks disabled."
+    if any(row.get('ideal_unavailable') for row in result['samples'].values()):
+        disabled += ' Schematic range inconclusive. Review the circuit before comparing replacements.'
     return disabled + (' Close bends. Check the copper model before relying on it.' if result['near'] else '')
 
 

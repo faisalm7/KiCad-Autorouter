@@ -43,6 +43,7 @@ def files():
     modules.extend(Path('experiments/native_editor_v1',name+'.py') for name in NATIVE)
     modules.append(Path('experiments/passive_tolerance.py'))
     modules.append(Path('experiments/passive_layout.py'))
+    modules.extend((Path('experiments/revision_agent.py'), Path('experiments/selected_revision.py')))
     for suffix in ('.kicad_pcb','.kicad_sch','.kicad_pro'):
         modules.append(Path('examples/owned-placement-routing/source','owned-placement-ordinary'+suffix))
     examples=Path('examples/indicator-design-block')

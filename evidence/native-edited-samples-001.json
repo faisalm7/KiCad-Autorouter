@@ -1,0 +1,46 @@
+{
+  "native": "Copperpath installed • automated editor controls, no model requests",
+  "edition": "d2c38f378fd5e60f6721430999f46ccc69bf2cbd747efdc1adb6af521e82c3cd",
+  "modules": {
+    "eeschema": "186e21a91444d5297a705a7c7c8692b8921aebefea82536ad63ccafa9e634c54",
+    "pcbnew": "b557cfb2d3e56a2e406dbc3c180f6509dd2817eead523f8a05a86998f645202d"
+  },
+  "source": "b5019b1f563f5ae7952c14667c57868ef468a58f",
+  "previous": {
+    "listing": "C1 · C1608X7R1H683K080AA · Listed 68000 pF, requested 60000 pF. No part approved. See findings for checks. 2 PCB and 4 ERC checks disabled. Close bends. Check the copper model before relying on it.",
+    "line_match": "Output paused. Review required · power bound in the ideal circuit. T · 10 ±0.5 dB at 600 Ω · 5% port limit · 0.86 mW each Nominal 9.742 dB. With ±1% resistors · 9.654–9.831 dB · port error ≤ 2.385% · ≤ 0.871 mW each Calculated peaks stay within the limit (highest R1 ≤ 853.444 µW). The conservative check still blocks delivery with these values. Review the power calculation before replacing parts.",
+    "output_allowed": false
+  },
+  "remembered": {
+    "review": "Routed gain ≤ 0.048 at 10000 Hz · calculated miss. Review C1 at 60 nF instead of 57n. Both models meet the two sample limits. Check the actual part and footprint before revising the schematic and PCB. 2 PCB and 4 ERC checks disabled. Close bends. Check the copper model before relying on it.",
+    "elapsed_s": 13.557659149169922,
+    "handoff": "PCB to schematic via explicit switch",
+    "edit": "Change C1 from 57n to 59n",
+    "result": "Ideal gain at 10000 Hz max 0.048: nominal fits but a tolerance case misses. Edit the value or compare again on the PCB.",
+    "edit_s": 8.716661930084229,
+    "recovered_draft": true,
+    "source_preserved": true,
+    "controls": "Multiline and 1024 character draft in both editors"
+  },
+  "fresh": {
+    "max_10khz": 0.049,
+    "blocked": "Recheck the tracks to include the schematic model.",
+    "cause": "First measurement omitted the schematic bounds before limits were provided. No handoff.",
+    "source_preserved": true
+  },
+  "limits": "No changed design delivered by these checks. Calculations are conditional on component and track inputs. Disabled checks remain visible.",
+  "receipts": {
+    "installed-readback": "1d26efb6215e98db1bebb9ae1697146200cc38daa4cbed52cd06e5dfd9768025",
+    "turn-0": "85bd8efb6bc9c4a314422aeef4b53222b701f73c3bb7051fc43f45e758287db0",
+    "recovered": "3b28b28c6d0261b9108c3a704c7596cec73ae51ff01a3f7307941c6defd6196e",
+    "edited": "bfe88b540a57d1f57d0f8211c794d0ceef10908810e60ff10408a27c123274a9",
+    "transferred": "6264f91ae7bf25f9b60ffa6bac2f2558e0c772a28bf668274b00e1cd47341f45",
+    "sheet-composer": "1620f38df9eb177167112a7aa0b4f3b23ea384e177d9d6a985bffa5287e50a02",
+    "pcb-composer": "fbb7c387ce9186f9c2a73065384b08c99677373b8bd242a5977b85685ccccce4",
+    "a-closed": "b8f42cafea970e246ffd6f7c2c5110054e21fa25a243b1b83c8ec877db2c9661",
+    "issue": "eecd2f45054324e6ff68750fcf6a3d4a19f79b95e22d8e93107b17ee80050a5e",
+    "closed": "b8f42cafea970e246ffd6f7c2c5110054e21fa25a243b1b83c8ec877db2c9661",
+    "detail": "0bd7eb981fe3cb6b2188a891035a2ba03d30ebf1676bbdbfe15ac6cad75cff6f",
+    "miss-outputs": "9f3d0d74e906475faa23f4faaa721620c9d4d2b571317bd9fa2fd21ac6138b66"
+  }
+}

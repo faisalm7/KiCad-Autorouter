@@ -198,8 +198,14 @@ int main( int argc, char** argv )
         Press( *ai, wxEVT_CHECKBOX );
         const wxString compound = "Inspect the selected net and finish gaps";
         draft->SetValue( compound );
+        const auto beforeCompound = captures.size();
         Press( *send, wxEVT_BUTTON );
-        assert( captures.back() == compound.ToStdString() );
+        // The assistant probes live routing context, then read-only context if unavailable.
+        // Neither probe may silently consume just the inspection clause or start a job.
+        assert( captures.size() == beforeCompound + 2 );
+        assert( captures[beforeCompound] == "Finish gaps on the selected net" );
+        assert( captures.back() == PCB_NET_INSPECTION && draft->GetValue() == compound );
+        assert( std::filesystem::is_empty( session ) );
         draft->SetValue( "Keep this unsent draft." );
         auto* details = wxWindow::FindWindowByLabel( "Net details", &board );
         assert( details );

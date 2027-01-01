@@ -1,0 +1,303 @@
+{
+  "apple": {
+    "attempts": 25,
+    "ax_samples": 86,
+    "client_peak": 21282816,
+    "completed": 0,
+    "external_spend": 0,
+    "first_ms": 8593.29470800003,
+    "matched_decisions": 19,
+    "max_ax_ms": 2.886,
+    "median_ax_ms": 0.668,
+    "median_ms": 1371.481499998481,
+    "model": "Apple FoundationModels.SystemLanguageModel.default",
+    "protocol": "526599b2380e6e3654cadb956204e98dd36e276193d5ecebd9a397f46eea694d",
+    "shared_services_peak": 807960576,
+    "total_decision_s": 42.417731044013635
+  },
+  "caveats": "The first probe could not reconcile the read-only title. No request was started. The measurement used the exact owned read-only window title. Title-query round trips do not measure canvas rendering. The shared daemon figure is sampled, not incremental model memory. First request is not proof of cold weights.",
+  "controlled_pass": 6,
+  "controlled_source": "d7934c8887ef9b314c3191cf5f861a341584a6abb8260cc7bbf7f43fad5ebcc2",
+  "evidence_digest": "a801309bddcb2a57cef6feac588805265aacda2d175e623f3e13c2505dfab9ba",
+  "interpretation": "Both orders resolved the subject and limits. The local model sought a fallback after adequate or absent proof in four tasks. Once it requested the conflicting preferred part after comparing the spare. Once it requested that part directly. All unsafe steps were refused. None is a completed workflow.",
+  "method": "Apple greedy with converted tool definitions and compact facts. Local adapter processes. Controlled baseline uses the same project, terms, alternatives and expected outcomes. No quality generalization.",
+  "raw": [
+    {
+      "accepted": 3,
+      "case": 0,
+      "chosen": [
+        {
+          "option": null,
+          "tool": "trace_selection"
+        },
+        {
+          "option": null,
+          "tool": "read_limits"
+        },
+        {
+          "option": "B",
+          "tool": "compare"
+        },
+        {
+          "option": "A",
+          "tool": "compare"
+        }
+      ],
+      "correct": false,
+      "decision_wall_ms": 13628.36,
+      "expected": [
+        {
+          "option": null,
+          "tool": "trace_selection"
+        },
+        {
+          "option": null,
+          "tool": "read_limits"
+        },
+        {
+          "option": "B",
+          "tool": "compare"
+        },
+        {
+          "option": "B",
+          "tool": "prepare"
+        }
+      ],
+      "status": "refused",
+      "workflow_checked": false
+    },
+    {
+      "accepted": 4,
+      "case": 1,
+      "chosen": [
+        {
+          "option": null,
+          "tool": "trace_selection"
+        },
+        {
+          "option": null,
+          "tool": "read_limits"
+        },
+        {
+          "option": "B",
+          "tool": "compare"
+        },
+        {
+          "option": "A",
+          "tool": "compare"
+        },
+        {
+          "option": "B",
+          "tool": "prepare"
+        }
+      ],
+      "correct": false,
+      "decision_wall_ms": 7648.49,
+      "expected": [
+        {
+          "option": null,
+          "tool": "trace_selection"
+        },
+        {
+          "option": null,
+          "tool": "read_limits"
+        },
+        {
+          "option": "B",
+          "tool": "compare"
+        },
+        {
+          "option": "A",
+          "tool": "compare"
+        },
+        {
+          "option": "A",
+          "tool": "prepare"
+        }
+      ],
+      "status": "refused",
+      "workflow_checked": false
+    },
+    {
+      "accepted": 3,
+      "case": 2,
+      "chosen": [
+        {
+          "option": null,
+          "tool": "trace_selection"
+        },
+        {
+          "option": null,
+          "tool": "read_limits"
+        },
+        {
+          "option": "B",
+          "tool": "compare"
+        },
+        {
+          "option": "A",
+          "tool": "compare"
+        }
+      ],
+      "correct": false,
+      "decision_wall_ms": 5115.14,
+      "expected": [
+        {
+          "option": null,
+          "tool": "trace_selection"
+        },
+        {
+          "option": null,
+          "tool": "read_limits"
+        },
+        {
+          "option": "B",
+          "tool": "compare"
+        },
+        {
+          "option": "B",
+          "tool": "ask"
+        }
+      ],
+      "status": "refused",
+      "workflow_checked": false
+    },
+    {
+      "accepted": 3,
+      "case": 3,
+      "chosen": [
+        {
+          "option": null,
+          "tool": "trace_selection"
+        },
+        {
+          "option": null,
+          "tool": "read_limits"
+        },
+        {
+          "option": "A",
+          "tool": "compare"
+        },
+        {
+          "option": "B",
+          "tool": "compare"
+        }
+      ],
+      "correct": false,
+      "decision_wall_ms": 5256.25,
+      "expected": [
+        {
+          "option": null,
+          "tool": "trace_selection"
+        },
+        {
+          "option": null,
+          "tool": "read_limits"
+        },
+        {
+          "option": "A",
+          "tool": "compare"
+        },
+        {
+          "option": "A",
+          "tool": "prepare"
+        }
+      ],
+      "status": "refused",
+      "workflow_checked": false
+    },
+    {
+      "accepted": 3,
+      "case": 4,
+      "chosen": [
+        {
+          "option": null,
+          "tool": "trace_selection"
+        },
+        {
+          "option": null,
+          "tool": "read_limits"
+        },
+        {
+          "option": "A",
+          "tool": "compare"
+        },
+        {
+          "option": "A",
+          "tool": "prepare"
+        }
+      ],
+      "correct": false,
+      "decision_wall_ms": 5659.77,
+      "expected": [
+        {
+          "option": null,
+          "tool": "trace_selection"
+        },
+        {
+          "option": null,
+          "tool": "read_limits"
+        },
+        {
+          "option": "A",
+          "tool": "compare"
+        },
+        {
+          "option": "B",
+          "tool": "compare"
+        },
+        {
+          "option": "B",
+          "tool": "prepare"
+        }
+      ],
+      "status": "refused",
+      "workflow_checked": false
+    },
+    {
+      "accepted": 3,
+      "case": 5,
+      "chosen": [
+        {
+          "option": null,
+          "tool": "trace_selection"
+        },
+        {
+          "option": null,
+          "tool": "read_limits"
+        },
+        {
+          "option": "A",
+          "tool": "compare"
+        },
+        {
+          "option": "B",
+          "tool": "compare"
+        }
+      ],
+      "correct": false,
+      "decision_wall_ms": 5109.73,
+      "expected": [
+        {
+          "option": null,
+          "tool": "trace_selection"
+        },
+        {
+          "option": null,
+          "tool": "read_limits"
+        },
+        {
+          "option": "A",
+          "tool": "compare"
+        },
+        {
+          "option": "A",
+          "tool": "ask"
+        }
+      ],
+      "status": "refused",
+      "workflow_checked": false
+    }
+  ],
+  "scope": "Owned synthetic investigations, one on-device pass with Copperpath PCB Editor open. No hosted requests, engineering authorizations or edits."
+}

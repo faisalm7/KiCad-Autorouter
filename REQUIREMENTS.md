@@ -1,5 +1,7 @@
 # Requirements and release gates
 
+A first PCB measurement must support setting limits in a later message without relying on existing project memory. Bind both models to the verified circuit, retain inconclusive readings without granting handoff authority, and check edited component values again before application. [Native results](evidence/native-edited-samples-001.json).
+
 ## Native intelligence acceptance
 
 - A decision must have a current project, editor, selection, revision, stated objective, scope, constraints with sources, remaining budget and offered tools. Retrieve only relevant facts. Resolve units, references, connectivity and calculations locally. Keep literal commands free of model calls. Treat documents and model text as untrusted. Disclose external data before consent. No silent escalation, retries of uncertain actions or model-generated authority.

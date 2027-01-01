@@ -382,6 +382,41 @@ class SharedReturn(unittest.TestCase):
         with self.assertRaisesRegex(ValueError,'no longer reproduces'):
             run()
 
+    def test_first_track_read_supports_limits_on_the_next_turn(self):
+        from unittest.mock import patch
+
+        edges = dict(R21=('input','output','R',F(70),100000), R24=('output','ground','R',F(150),0))
+        nodes = ('input','output','ground')
+        parts = {ref:dict(path='',library='',pads={},fields={},value=str(e[3])+'R') for ref,e in edges.items()}
+        bom = dict(references=list(parts),board_only=[],dnp=[],excluded_from_board=[],excluded_from_bom=[])
+        drc = dict(violations=[],unconnected_items=[],schematic_parity=[],ignored_checks=[])
+        board = sx.parse('(kicad_pcb (segment (layer "F.Cu")))')
+        def copper(*args, path_points):
+            path_points.extend([(0,0),(1,1)])
+            rows,pickup = layout._basis([('source','input'),('output','load'),('sense','ground')],
+                [('input','output'),('output','sense'),('source','ground'),('load','sense')],'sense','ground')
+            return rows,pickup,[F(100),F(200),F(300)],False,nodes,1,{}
+        scenario = dict(source=F(30),load=F(300),frequencies=(100,1000),sheet_microohms=500)
+        def first():
+            return layout.measurement(layout.layout_samples(None,b'(kicad_sch (uuid "root"))',None,None,
+                verified=True,drive=('J1','1'),output=('J2','1'),common=('J1','2'),load_return=('J2','2'),
+                tolerances_ppm=None,assembly={},current=lambda:True,**scenario))
+        with (patch.object(layout.rc,'_read_network',return_value=(edges,nodes,None,(),None)),
+              patch.object(layout.rc,'_checked_assembly',return_value=(board,parts,{},bom,{'retained_labels':[]},drc)),
+              patch.object(layout,'_network',copper)):
+            reading = first()
+            with patch.object(layout.rc,'_enclosure',side_effect=ValueError('inconclusive')):
+                partial = first()
+        self.assertNotIn('ideal_network',partial)
+        self.assertEqual(reading['samples'],partial['samples'])
+        self.assertNotEqual(reading['model_limits'],partial['model_limits'])
+        for bounds in reading['ideal_network']['bounds'].values():
+            self.assertEqual(list(map(F,bounds)),[F(100,207)**2,F(100,193)**2])
+        answer = layout.value_option(reading['mesh'],reading['samples'],scenario,
+            'Check R21 at 0.08 kOhm on this layout for min 0.35 at 100 Hz and max 0.9 at 1 kHz',
+            lambda:True,ideal_network=reading['ideal_network'])
+        self.assertEqual(set(answer['results']['Trial']),{'100','1000'})
+
     def test_component_trial_reproduces_both_loaded_samples_and_keeps_linked_limits(self):
         rows,pickup = layout._basis([('sense','ground')],[('input','output'),('output','sense'),
                                       ('input','ground'),('output','sense')],'sense','ground')
