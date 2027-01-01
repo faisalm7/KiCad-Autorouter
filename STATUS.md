@@ -1,5 +1,7 @@
 # Current state
 
+[Investigation results](evidence/native-signal-inquiry-001.json) · Haiku access verified, first Messages request refused with HTTP 400. One attempt, no model response, $0.00292864 reserved pending accounting, no retries. The separate on-device signal study met two of six objectives, one without wasted steps. All six controlled sequences passed. Neither result qualifies model autonomy.
+
 [Installed load revision and measured AI decisions](evidence/native-measured-decisions-001.json) · On the MIT STM32 board, changing only the assumed load distinguished keep, a single replacement and no feasible resistance. Read-only. Compare pin incorrectly returned resistor edit guidance. Four new component trials all failed before intervention, including an out-of-bounds AI suggestion visibly blocked in the editor. Keep component selection deterministic.
 
 [Installed on-device investigation](evidence/native-device-advice-001.json) · The model chose four of seven steps correctly and finished none of three investigations. Copperpath blocked two unnecessary fallback checks and one recommendation of an underrated part. Stop and Edit request recovered the complete message. The original files stayed unchanged.

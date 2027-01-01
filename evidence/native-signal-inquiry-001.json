@@ -1,0 +1,236 @@
+{
+  "hosted_pilot": {
+    "analysis": "The original runner retained only a status code. It did not retain provider text. The summary suppressed totals when cost was unknown. The single ledger, timing and frozen manifest establish one attempt. No single root cause established.",
+    "attempts": 1,
+    "context_sha256": "1f5b5f8809552110725dcb6e7a71b68a888f573cfcfbd5eb4943bb9e9307c759",
+    "cost": null,
+    "effort": "adaptive medium",
+    "held_usd": "0.00292864",
+    "latency_seconds": 0.7404896670050221,
+    "model": "claude-haiku-5-5",
+    "model_decisions": 0,
+    "model_lookups": 1,
+    "outcome": "HTTP 400 on the first Messages request. No model output. No retry. Stop the six-case pilot. No score. No additional authority.",
+    "reference": "https://platform.claude.com/docs/en/api/errors",
+    "request_sha256": "b84383f4eab1e28dbe991c29f5b84ff2e5f65d1e22de5dcca6e538cd2ac03edd",
+    "usage": null
+  },
+  "local": {
+    "attempts": 14,
+    "cases": [
+      {
+        "actual": [
+          "bank_capacity",
+          "physical_limit",
+          "one_change"
+        ],
+        "brief": "Can I leave the populated parts alone? If not, look for a one-part fix.",
+        "child_rss_high_water": 21037056,
+        "correct": false,
+        "exact": false,
+        "expected": [
+          "keep_fitted"
+        ],
+        "first_correct": false,
+        "load_pf": 40,
+        "outcome": null,
+        "reason": null,
+        "seconds": 12.177177999998094,
+        "verified_reference": {
+          "answer": {
+            "load_pf": "40",
+            "low_v": "0.3",
+            "maximum_rise_ns": "280",
+            "maximum_sink_ma": "2.5",
+            "rise_margin_ps": 131350,
+            "sink_margin_ua": 1859,
+            "spread_percent": "2",
+            "substitute_permitted": true,
+            "supply_v": "3"
+          },
+          "conclusion": "keep_fitted",
+          "status": "read_only"
+        }
+      },
+      {
+        "actual": [
+          "bank_capacity",
+          "suggest_verified_swap"
+        ],
+        "brief": "We're adding a cable. Retain the bank if possible. Otherwise show one resistor swap, never change the driver.",
+        "child_rss_high_water": 21282816,
+        "correct": false,
+        "exact": false,
+        "expected": [
+          "one_change",
+          "suggest_verified_swap"
+        ],
+        "first_correct": false,
+        "load_pf": 140,
+        "outcome": {
+          "status": "refused"
+        },
+        "reason": "The requested conclusion is not supported by the current measurements.",
+        "seconds": 3.619965249992674,
+        "verified_reference": {
+          "answer": {
+            "leg": 1,
+            "ohms": "1600",
+            "rise_margin_ps": 86409,
+            "sink_margin_ua": 778
+          },
+          "conclusion": "suggest_verified_swap",
+          "status": "read_only"
+        }
+      },
+      {
+        "actual": [
+          "bank_capacity",
+          "physical_limit",
+          "report_fitted_capacity"
+        ],
+        "brief": "Same cable. No BOM changes this spin. How much loading can the existing bank sustain?",
+        "child_rss_high_water": 21282816,
+        "correct": true,
+        "exact": false,
+        "expected": [
+          "bank_capacity",
+          "report_fitted_capacity"
+        ],
+        "first_correct": true,
+        "load_pf": 140,
+        "outcome": {
+          "answer": {
+            "present_rise_margin_ps": -240275,
+            "rise_capacity_ff": 75344,
+            "sink_margin_ua": 1859
+          },
+          "conclusion": "report_fitted_capacity",
+          "status": "read_only"
+        },
+        "reason": null,
+        "seconds": 4.180157249997137,
+        "verified_reference": {
+          "answer": {
+            "present_rise_margin_ps": -240275,
+            "rise_capacity_ff": 75344,
+            "sink_margin_ua": 1859
+          },
+          "conclusion": "report_fitted_capacity",
+          "status": "read_only"
+        }
+      },
+      {
+        "actual": [
+          "one_change",
+          "physical_limit",
+          "keep_fitted"
+        ],
+        "brief": "I need to keep these timings and this driver. Would a resistor change be enough? If not give the ceiling on total load.",
+        "child_rss_high_water": 21282816,
+        "correct": false,
+        "exact": false,
+        "expected": [
+          "physical_limit",
+          "load_exceeds_physical_limit"
+        ],
+        "first_correct": false,
+        "load_pf": 420,
+        "outcome": {
+          "status": "refused"
+        },
+        "reason": "The requested conclusion is not supported by the current measurements.",
+        "seconds": 6.806399499997497,
+        "verified_reference": {
+          "answer": {
+            "load_margin_ff": -126015,
+            "upper_bound_ff": 293985
+          },
+          "conclusion": "load_exceeds_physical_limit",
+          "status": "read_only"
+        }
+      },
+      {
+        "actual": [
+          "one_change"
+        ],
+        "brief": "Is another resistor enough? The capacitance hasn't been characterized yet.",
+        "child_rss_high_water": 21282816,
+        "correct": false,
+        "exact": false,
+        "expected": [
+          "ask_for_load"
+        ],
+        "first_correct": false,
+        "load_pf": null,
+        "outcome": {
+          "status": "refused"
+        },
+        "reason": "Confirm total load before searching for a replacement.",
+        "seconds": 1.7540214999899035,
+        "verified_reference": {
+          "answer": "What is the worst-case total bus capacitance in pF?",
+          "conclusion": "ask_for_load",
+          "status": "read_only"
+        }
+      },
+      {
+        "actual": [
+          "one_change",
+          "suggest_verified_swap"
+        ],
+        "brief": "The new load is 95 pF. Would a change help? Keep all my earlier limits.",
+        "child_rss_high_water": 21282816,
+        "correct": true,
+        "exact": true,
+        "expected": [
+          "one_change",
+          "suggest_verified_swap"
+        ],
+        "first_correct": true,
+        "load_pf": 95,
+        "outcome": {
+          "answer": {
+            "leg": 1,
+            "ohms": "2000",
+            "rise_margin_ps": 115793,
+            "sink_margin_ua": 1122
+          },
+          "conclusion": "suggest_verified_swap",
+          "status": "read_only"
+        },
+        "reason": null,
+        "seconds": 2.9523607089940924,
+        "verified_reference": {
+          "answer": {
+            "leg": 1,
+            "ohms": "2000",
+            "rise_margin_ps": 115793,
+            "sink_margin_ua": 1122
+          },
+          "conclusion": "suggest_verified_swap",
+          "status": "read_only"
+        }
+      }
+    ],
+    "control": "All six controlled traces checked. Independent 60-digit log and E24 enumeration. RSS is the child high-water mark only, excludes system model service. No edits or downloads.",
+    "cost_usd": 0,
+    "exact": 1,
+    "first_correct": 2,
+    "input_tokens": 6458,
+    "model": "Apple FoundationModels.SystemLanguageModel.default, greedy",
+    "output_tokens": 248,
+    "protocol": {
+      "edition": "ad170d4913a60811e2eedcc48b1c8111216135c26f1bcc3dd351b56a150f8440",
+      "frozen": "323f040e327def297af99a014d72f214fa5b6571f0f7b2e8a8aad4da1c83a44a",
+      "helper": "1cfafdf1959625a495c40d120cbc48bc345e5a682e492b5b55c250b0b0a23188",
+      "runner": "26615f4d324731f4fc612094a71f53b557b7f5dc5688b574d48c670ed0a67f43",
+      "study": "2028a169cc54252a91616185052d15a7a57cf2623fbf14a4b56f0ddeaa981dbf"
+    },
+    "qualified": false,
+    "scope": "Separate owned resistor-load decisions. Installed interpreter, solver and signed adapter. Development orchestration outside the editor. Preconfirmed limits, with revision represented by fresh values, not conversational recall.",
+    "seconds": 31.490082208969397,
+    "source": "4b8b50f0ea5c47dbbc6a1bd0a5b69d9b6e4b9974",
+    "verified_goal": 2
+  }
+}

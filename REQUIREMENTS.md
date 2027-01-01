@@ -1,5 +1,7 @@
 # Requirements and release gates
 
+[Investigation acceptance](evidence/native-signal-inquiry-001.json) distinguishes a provider refusal, a tool decision, a true statement and a completed task. A calculation about an ideal replacement cannot certify the fitted circuit. Count failed and unnecessary actions before considering safeguarded results.
+
 [Load revision](evidence/native-measured-decisions-001.json) must carry all other reviewed conditions, include every relevant fitted path and distinguish infeasible continuous constraints from no allowed single-part substitution. A pad question may not imply a BOM change or authorize a schematic edit.
 
 [On-device advice](evidence/native-device-advice-001.json) cannot enable an edit or score a shared stop as a diagnosis. Resolve quantities locally before presenting evidence to a model. Show the specific conflict next to any held suggestion.
