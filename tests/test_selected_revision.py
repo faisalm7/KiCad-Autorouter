@@ -234,3 +234,72 @@ class AlternateValues(unittest.TestCase):
             local.from_reading(text=text,context=dict(selection=['changed']),scenario=sc,report=b'',
                 request=b'{"context":{"selection":["before"]}}',snapshot=b'board',drawing=b'sheet',
                 current=lambda:True,deadline=time.monotonic()+1)
+
+    def test_preference_is_not_a_decision_or_a_recoverable_permission(self):
+        from dataclasses import replace
+        import time
+        from experiments.revision_preference import (
+            PreferenceInvestigation, local_preference, propose_preference, review_priority)
+        from experiments.revision_agent import client
+        prompt='Which specification should govern this pair?'
+        allowed={'allowed_prompts':(prompt,)}
+        self.listings={k:capacitor_review.Listing(k,'test','39nF','EIA 0603',100000,mv,pf,'interval')
+                       for k,mv,pf in [('P',25000,(35100,42900)),('R',6300,(37000,41000))]}
+        def start(checkpoint=None):
+            agent=PreferenceInvestigation(self.work(39),prompt,cancelled=lambda:False,deadline=time.monotonic()+30)
+            if checkpoint:
+                agent.restore(checkpoint,client._digest(checkpoint))
+            else:
+                agent.decide('read_limits',{})
+                agent.decide('trace_selection',{})
+                for key in agent.work.options:
+                    agent.decide('compare',dict(option=key))
+            return agent
+        def propose(agent):
+            raw,pin=local_preference(agent,**allowed)
+            self.assertNotIn(b'Receiver',raw)
+            self.assertNotIn(b'prepare',raw)
+            view=propose_preference(agent,pin,'interpret_preference',dict(priority='voltage_headroom'),**allowed)
+            self.assertTrue(view.tradeoff)
+            self.assertEqual(dict(view.branches),dict(voltage_headroom=('P',),capacitance_stability=('R',)))
+            self.assertIsNone(agent.outcome)
+            self.assertFalse(any(t['function']['name']=='prepare' for t in agent.tools()))
+            return view
+        t=start()
+        view=propose(t)
+        preserved=t.checkpoint()
+        with self.assertRaises(Hold):
+            t.review_comparison()
+        fresh=start(preserved)
+        with self.assertRaises(Hold):
+            review_priority(fresh,view,operator_choice='voltage_headroom',**allowed)
+        again=propose(fresh)
+        with self.assertRaises(Hold):
+            review_priority(fresh,replace(again),operator_choice='voltage_headroom',**allowed)
+        report=review_priority(fresh,again,operator_choice='capacitance_stability',**allowed)
+        self.assertTrue(report['corrected'])
+        self.assertFalse(report['approval'])
+        self.assertEqual(fresh.review_comparison()['option'],'R')
+        with self.assertRaises(Hold):
+            review_priority(fresh,again,operator_choice='voltage_headroom',**allowed)
+        t.decide('stop',{})
+        for changed in ('cancelled','revised','selection','approval','dismissed','unspecified','bypass'):
+            with self.subTest(changed=changed):
+                t=start()
+                view=propose(t)
+                if changed=='cancelled':t.cancelled=lambda:True
+                if changed=='selection':t.work.current=lambda:False
+                if changed=='revised':t.request='Different request'
+                if changed=='bypass':
+                    with self.assertRaises(Hold):
+                        t.decide('prepare',{'option':'P'})
+                elif changed in ('dismissed','unspecified'):
+                    choice=None if changed=='dismissed' else 'unspecified'
+                    answer=review_priority(t,view,operator_choice=choice,**allowed)
+                    self.assertEqual(answer['status'],'dismissed' if choice is None else 'clarification')
+                else:
+                    choice='approve' if changed=='approval' else 'voltage_headroom'
+                    with self.assertRaises(Hold):
+                        review_priority(t,view,operator_choice=choice,**allowed)
+                with self.assertRaises(Hold):
+                    t.review_comparison()
