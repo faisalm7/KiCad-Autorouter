@@ -392,6 +392,15 @@ BOOST_AUTO_TEST_CASE( AddressLookupRequiresUniqueFootprintAndPhysicalPad )
     BOARD inspected;
     PAD& measured = AddReadbackPad( inspected, "R22" );
     const auto destination = measured.m_Uuid.AsStdString();
+    BOOST_CHECK( !PadLookupAllowed( false, "U1", "5", destination ) );
+    BOOST_CHECK( DirectSupplyPad( true, false, "U1", "5", destination, PCB_FIRST_REVIEW ) );
+    BOOST_CHECK( DirectSupplyPad( true, false, "U1", "8", destination, PCB_POWER_REVIEW ) );
+    BOOST_CHECK( !DirectSupplyPad( false, false, "U1", "5", destination, PCB_FIRST_REVIEW ) );
+    BOOST_CHECK( !DirectSupplyPad( true, true, "U1", "5", destination, PCB_FIRST_REVIEW ) );
+    BOOST_CHECK( !DirectSupplyPad( true, false, "U1", "5", {}, PCB_FIRST_REVIEW ) );
+    BOOST_CHECK( !DirectSupplyPad( true, false, "U1", "A", destination, PCB_FIRST_REVIEW ) );
+    BOOST_CHECK( !DirectSupplyPad( true, false, "U1", "5", destination, "Compare pad U1.5" ) );
+    BOOST_CHECK( !DirectSupplyPad( true, false, "U1", "5", destination, PCB_ASSEMBLY_REVIEW ) );
     BOOST_REQUIRE( PadLookupAllowed( false, "R22", "1", destination ) );
     BOOST_CHECK( PadLookupAllowed( false, "C8", "1", destination ) );
     BOOST_CHECK( !PadLookupAllowed( false, "J8", "1", destination ) );

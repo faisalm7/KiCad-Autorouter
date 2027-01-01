@@ -3100,8 +3100,8 @@ private:
             return wxS( "Choose Inspect or ask “Check BOM sourcing” or “What powers U1?” "
                         "Reopen this saved snapshot after changes." );
         if( m_netReader )
-            return wxS( "Select a pad or track, or type “Find pad U1.1”. Try Net details, “Check this trace” or "
-                        "“Check pull-ups”. This large board supports local checks of the open PCB, including unsaved changes." );
+            return wxS( "Ask “Where should I start on this board?” to review the saved project. "
+                        "For live copper, select a pad or track and choose Net details. This includes unsaved edits." );
         if( m_projectSymbols )
             return wxS( "Select a numbered pad and choose Compare pin to check it against its linked project symbol. "
                         "Choose Outputs… to review fabrication files." );
@@ -7260,7 +7260,9 @@ private:
         if( !m_supplyReading || id != m_supplyReading->turn || !m_thread->HasAction( id, action )
             || !m_findPad || IsSchematic() || m_planVisible || !m_phase.empty() ) return;
         const bool live = !m_netReader;
-        if( ( m_layoutOnly || live ) && !m_request->IsEmpty() )
+        const bool direct = m_netReader && !m_layoutOnly
+                            && !wxGetEnv( wxS( "COPPERPATH_NATIVE_COPPER_SNAPSHOT" ), nullptr );
+        if( ( m_layoutOnly || live || direct ) && !m_request->IsEmpty() )
         {
             ShowEntryNotice( wxS( "Send or clear this draft before changing the selection." ) );
             return;
@@ -7277,7 +7279,9 @@ private:
                           || !receipt.contains( "contact_pads" )
                           || receipt.at( "decision" ).at( "operation" ) != "pcb.contacts.compare" ) )
                 throw std::runtime_error( "wrong contact comparison" );
-            const auto question = live ? receipt.at( "decision" ).at( "parameters" ).at( "question" ).get<std::string>()
+            if( direct && ( !m_thread->IsLatest( id ) || bypass || !receipt.contains( "power_pads" ) ) )
+                throw std::runtime_error( "wrong direct supply review" );
+            const auto question = ( live || direct ) ? receipt.at( "decision" ).at( "parameters" ).at( "question" ).get<std::string>()
                                        : std::string{};
             const bool inspectNet = bypass || zone;
             const auto current = m_capture( inspectNet ? PCB_NET_INSPECTION : live ? PCB_LIVE_CONTACTS : PCB_SNAPSHOT_REVIEW );
@@ -7302,11 +7306,11 @@ private:
                 return;
             }
             if( selected != pad.uuid ) throw std::runtime_error( "different supply pad" );
-            if( live )
+            if( live || direct )
             {
-                const auto after = m_capture( PCB_LIVE_CONTACTS );
+                const auto after = m_capture( live ? PCB_LIVE_CONTACTS : PCB_SNAPSHOT_REVIEW );
                 if( !after || !after->refusal.empty()
-                    || AssistantIdentity( after->revision, "pcb.contacts.compare", "" ) != reading.identity
+                    || AssistantIdentity( after->revision, live ? "pcb.contacts.compare" : "pcb.snapshot.inspect", "" ) != reading.identity
                     || !m_supplyReading || id != m_turn || !m_thread->HasAction( id, action ) )
                     throw std::runtime_error( "PCB changed during contact selection" );
             }
@@ -7339,7 +7343,8 @@ private:
                 return;
             }
             m_supplyReading->next = next;
-            m_thread->Reply( id, wxS( "Selected " ) + pad.Label() + ( live ? wxS( " · open PCB" ) : wxS( " · PCB snapshot" ) ),
+            m_thread->Reply( id, wxS( "Selected " ) + pad.Label() + ( direct ? wxS( " · open PCB, saved sheet" )
+                                  : live ? wxS( " · open PCB" ) : wxS( " · PCB snapshot" ) ),
                              wxString::FromUTF8( receipt.at( "decision" ).at( "summary" ).get<std::string>() ),
                              IntentDetails( receipt.at( "decision" ) ), action |
                              ( live && m_inspectionDraft.Matches( id ) ? CONVERSATION_VIEW::REVISE : 0 ) );
@@ -7356,7 +7361,8 @@ private:
                 m_supplyReading.reset();
                 m_thread->RemoveAction( id, action );
             }
-            ShowEntryNotice( live ? wxS( "The PCB or pin list changed. Send your list again to check the open board." )
+            ShowEntryNotice( direct ? wxS( "This review changed. Keep any edits, then ask again on the saved project." )
+                                  : live ? wxS( "The PCB or pin list changed. Send your list again to check the open board." )
                                   : wxS( "The pad or review changed. Select the original pad and ask again. Reopen the snapshot if saved files changed." ) );
         }
     }

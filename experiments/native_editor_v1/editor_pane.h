@@ -392,7 +392,7 @@ public:
                     ? ( wxGetEnv( wxS( "COPPERPATH_NATIVE_LAYOUT_ONLY" ), nullptr )
                         ? wxS( "PCB copy only · No schematic or project rules" )
                         : wxGetEnv( wxS( "COPPERPATH_NATIVE_COPPER_SNAPSHOT" ), nullptr )
-                            ? wxS( "PCB snapshot · No project libraries" ) : wxS( "Live PCB · Local net inspection only" ) )
+                            ? wxS( "PCB snapshot · No project libraries" ) : wxS( "Live nets · Saved project checks" ) )
                     : projectSymbols
                     ? wxS( "Project libraries · Pins and outputs" ) : wxS( "Project footprint library · Fabrication review only" ) );
             m_libraryScope->SetFont( m_libraryScope->GetFont().Smaller() );

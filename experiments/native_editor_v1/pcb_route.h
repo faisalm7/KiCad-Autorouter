@@ -1097,6 +1097,17 @@ inline bool PadLookupAllowed( bool snapshot, const wxString& reference, const wx
            && std::regex_match( reference.ToStdString( wxConvUTF8 ), std::regex( "[RC][1-9][0-9]{0,5}" ) );
 }
 
+// Only ShowSupplyPad sends a first-review or power-review receipt here.
+// A raw address, template or comparison question is not a direct power review.
+inline bool DirectSupplyPad( bool reader, bool detached, const wxString& reference, const wxString& number,
+                             const std::string& expected, const std::string& question )
+{
+    return reader && !detached && ( question == PCB_FIRST_REVIEW || question == PCB_POWER_REVIEW )
+           && CanonicalPcbId( expected )
+           && std::regex_match( reference.ToStdString( wxConvUTF8 ), std::regex( "[A-Z]{1,6}[0-9]{1,6}" ) )
+           && std::regex_match( number.ToStdString( wxConvUTF8 ), std::regex( "[1-9][0-9]{0,4}" ) );
+}
+
 inline wxString FindSnapshotPad( PCB_EDIT_FRAME& frame, const wxString& document,
                                  const wxString& reference, const wxString& number, const std::string& expected,
                                  const std::string& liveQuestion )
@@ -1104,9 +1115,18 @@ inline wxString FindSnapshotPad( PCB_EDIT_FRAME& frame, const wxString& document
     const bool snapshot = wxGetEnv( wxS( "COPPERPATH_NATIVE_COPPER_SNAPSHOT" ), nullptr );
     const bool layoutOnly = wxGetEnv( wxS( "COPPERPATH_NATIVE_LAYOUT_ONLY" ), nullptr );
     const wxString unavailable = wxS( "Finish the current tool and return to the board opened in Copperpath." );
-    if( !wxIsMainThread() || frame.IsBeingDeleted() || document.empty() || !IsPcbReferenceTask()
-        || ( !liveQuestion.empty() && wxGetEnv( wxS( "COPPERPATH_NATIVE_NET_READER" ), nullptr ) )
-        || !PadLookupAllowed( snapshot || layoutOnly, reference, number, expected, liveQuestion ) ) return unavailable;
+    const bool netReader = wxGetEnv( wxS( "COPPERPATH_NATIVE_NET_READER" ), nullptr );
+    const bool supply = DirectSupplyPad( netReader, snapshot || layoutOnly, reference, number, expected, liveQuestion );
+    if( !wxIsMainThread() || frame.IsBeingDeleted() || document.empty() || !IsPcbReferenceTask() )
+        return unavailable;
+    if( supply )
+    {
+        if( frame.IsContentModified() || wxGetEnv( wxS( "COPPERPATH_NATIVE_FOOTPRINT_PACKAGE_SHA256" ), nullptr ) )
+            return wxS( "The saved supply review no longer matches. Keep your edits and review a saved copy." );
+    }
+    else if( ( !liveQuestion.empty() && netReader )
+             || !PadLookupAllowed( snapshot || layoutOnly, reference, number, expected, liveQuestion ) )
+        return wxS( "This pad needs a fresh review. Select it directly or ask again." );
     auto* board = frame.GetBoard();
     auto* tools = frame.GetToolManager();
     auto* selector = tools ? tools->GetTool<PCB_SELECTION_TOOL>() : nullptr;
@@ -1131,7 +1151,6 @@ inline wxString FindSnapshotPad( PCB_EDIT_FRAME& frame, const wxString& document
     if( selected.IsHover() || selected.Size() > 1 )
         return wxS( "Clear the current selection before finding one pad." );
     wxString error;
-    const bool netReader = wxGetEnv( wxS( "COPPERPATH_NATIVE_NET_READER" ), nullptr );
     PAD* pad = SnapshotPad( *board, reference, number, error, expected,
                             InspectionPadScan( netReader, snapshot || layoutOnly, !expected.empty() ) );
     if( !pad ) return error;
