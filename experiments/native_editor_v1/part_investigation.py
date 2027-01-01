@@ -196,7 +196,12 @@ def _circuit_conflict(samples, missed, ranges):
                   f"of {hz(ranges['required_pole_millihz'])} Hz.")
     else:
         detail = 'Outside saved limits for ' + ', '.join(missed) + '.'
-    return lead + detail + ' A supplier change alone cannot fix this.'
+    return lead + detail + ' Switching suppliers at the same value and tolerance cannot fix this.'
+
+
+def _sample_lines(target, samples):
+    return [f"{target} nF at {hz} Hz · {sample['routed_range']} on PCB · "
+            f"overall {sample['layout']} · ideal {sample['ideal']}" for hz,sample in samples.items()]
 
 
 def _advice_note(check, task, names, rows, assessment):
@@ -206,6 +211,8 @@ def _advice_note(check, task, names, rows, assessment):
                 else 'On-device steps matched.')
     if check['reason']=='stop_unscored':
         return 'AI stopped. Reason unverified.'
+    if check['reason']=='decision_limit':
+        return 'AI reached the step limit without a conclusion.'
     if check['reason'] not in (None,'rejected_decision'):
         return 'AI unavailable. Local checks only.'
     if not check['trace']:
@@ -215,6 +222,8 @@ def _advice_note(check, task, names, rows, assessment):
     examined = dict(zip(task.work.options,rows))
     if last['tool']=='compare' and handle and handle not in examined:
         first, result = rows[0]
+        if 'required_pf' not in result:
+            return 'AI suggested another listing before resolving the circuit check.'
         if result['status']=='missing':
             return f'AI requested {names[handle]} too soon. Check {first} first.'
         if result['status']=='covered':
@@ -225,6 +234,8 @@ def _advice_note(check, task, names, rows, assessment):
             detail = _rating_summary(task.work._listings[handle],result,assessment,conflicts_only=True)
             reason = detail or (result['conflicts'] or result['missing'])[0]
             return f'AI suggested {name}. Blocked. {reason}'
+    if last['tool']=='stop':
+        return 'AI stopped before reaching the checked answer.'
     return 'AI steps differ. Follow the local checks.'
 
 
@@ -268,6 +279,7 @@ def investigate(job, context, text, saved, scenario, pins, current, reason, capt
                 nominal = task.work._targets[key]*1000
                 lines.append(f'Worst departure from target: {max(abs(lo-nominal),abs(hi-nominal))} pF.')
     lines.extend(['',trial['details'],assessment['Trial']['operating']])
+    lines.extend(_sample_lines(task.work._targets['A'],rows[0][1]['trial']))
     if assessment['Trial']['saved']:
         lines.append('Misses saved limits: ' + ', '.join(assessment['Trial']['saved']))
         if not assessment['Fitted']['verified'] and len(set(task.work._targets.values())) == 1:
@@ -279,15 +291,14 @@ def investigate(job, context, text, saved, scenario, pins, current, reason, capt
                                            task.work.operating_envelope('A'))
             if alternative:
                 target = alternative['target_nf']
-                conclusion += f' Compare {target} nF. Check a new listing separately.'
+                conclusion += f' Compare {target} nF. Recheck listings at that value.'
                 lines.extend([f'{target} nF · meets the saved limits and both ideal and routed samples.',
                               alternative['scope'], alternative['operating'],
-                              'Same layout and resistor values. Neither original listing applies to this alternative.'])
+                              *_sample_lines(target,alternative['samples']),
+                              'Same layout and resistor values. Listings have not been checked for this alternative.'])
             else:
                 conclusion += ' No alternative verified in this search.'
             current()
-    for hz,sample in rows[-1][1]['trial'].items():
-        lines.append(f"{hz} Hz · {sample['routed_range']} on PCB · overall {sample['layout']} · ideal {sample['ideal']}")
     lines.append('User-supplied data. Confirm actual operating conditions, land pattern, derating and transients.')
     current()
     follow = {}

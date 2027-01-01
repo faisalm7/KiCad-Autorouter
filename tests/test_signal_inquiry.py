@@ -19,6 +19,67 @@ def inquiry(*, load='125', change=True, revision='board A', current=lambda:True,
 
 
 class SignalInquiryTest(unittest.TestCase):
+    @staticmethod
+    def shared(load=135, *, first=None, second=None, current=lambda: True, cancel=lambda:False):
+        from experiments.signal_inquiry import SharedBankStudy
+        first=first or pullup_budget('Check pull-ups R4 R9: 60 pF, 500 ns, 3.3 V, 0.4 V low, 1.5 mA, 1%')
+        second=second or pullup_budget(f'Check pull-ups R4 R9: {load} pF, 240 ns, 3.3 V, 0.4 V low, 4 mA, 1%')
+        _,w=pullup_window(first,[('R4','4k7','n','p',''),('R9','10k','p','n','')],'n')
+        bank=SharedBankStudy(w,(second,),'synthetic v1',current)
+        return EvidenceInquiry(bank,'Is a single BOM possible?',cancelled=cancel,deadline=time.monotonic()+10)
+
+    def test_evidence_driven_handoff_and_recovery(self):
+        for pf,desired,claim in [(135,'one_substitution','shared_substitution'),
+                                 (144,'load_budgets','incompatible_limits'),
+                                 (143,'one_substitution','no_single_swap_found')]:
+            for first_choice in ('one_substitution','load_budgets'):
+                with self.subTest(load=pf,choice=first_choice),tempfile.TemporaryDirectory() as tmp:
+                    t=self.shared(pf)
+                    self.assertEqual(t.advance(),('driver_floor','edge_ceiling'))
+                    t.decide('edge_ceiling',{})
+                    receipt=t.checkpoint()
+                    t=self.shared(pf)
+                    t.restore(receipt,client._digest(receipt))
+                    def choose(job,body,current):
+                        payload=json.loads(body)
+                        self.assertEqual({tool['name'] for tool in payload['tools']},
+                                         {'one_substitution','load_budgets'})
+                        self.assertEqual(len(json.loads(payload['input'][0]['content'])['observations']),2)
+                        return dict(name=first_choice,arguments={},input_tokens=8,output_tokens=4)
+                    rows=t.investigate(Path(tmp),approved={t.binding},decide=choose)
+                    self.assertEqual([r['tool'] for r in rows],[first_choice])
+                    self.assertEqual(t.outcome['conclusion'],claim)
+                    self.assertEqual(len(t.steps),4 if first_choice==desired else 5)
+                    if pf==135:
+                        a=t.outcome['answer']
+                        self.assertEqual((a['leg'],a['ohms']),(2,'3600'))
+                        self.assertTrue(all(min(m.values())>=0 for m in a['margins']))
+                    if pf==144:
+                        self.assertEqual(t.outcome['answer']['necessary_upper_ff'][1],143610)
+
+    def test_joint_review_never_bypasses_selection_or_approval(self):
+        from dataclasses import replace
+        t=self.shared()
+        for change in (dict(fitted_only=True),dict(refs=('R9',)),dict(spread=t.work.window.budget.spread*2)):
+            with self.assertRaises(Hold):
+                self.shared(second=replace(t.work.additional[0],**change))
+        with self.assertRaises(Hold):
+            t.decide('one_substitution',{})
+        t=self.shared(80)
+        self.assertEqual(t.advance(),())
+        self.assertEqual(t.outcome['conclusion'],'keep_fitted')
+        state=[True]
+        t=self.shared(current=lambda:state[0])
+        t.decide('driver_floor',{})
+        record=t.checkpoint()
+        state[0]=False
+        with self.assertRaises(Hold):
+            t.advance()
+        with self.assertRaises(Hold):
+            self.shared(134).restore(record,client._digest(record))
+        with self.assertRaises(Hold):
+            self.shared(cancel=lambda:True)
+
     def test_local_choice_then_adapt_to_observation_without_model_authority(self):
         def choose(job, body, current):
             data = json.loads(body)

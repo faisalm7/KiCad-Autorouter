@@ -304,6 +304,23 @@ class AlternateValues(unittest.TestCase):
                 with self.assertRaises(Hold):
                     t.review_comparison()
 
+    def test_original_samples_cannot_be_attributed_to_the_new_target(self):
+        from experiments.native_editor_v1 import part_investigation as local
+        sc = layout.review_scenario(dict(basis=self.basis,question='Check this revision'),self.pins)
+        q = ('Check C8 at 65nF on these tracks; part A,65nF,EIA 0603,±10%,25VDC; '
+             'or B,37nF,EIA 0603,±10%,25VDC@36-38nF')
+        target,self.listings = local.choices(q,sc)
+        w = self.work(target)
+        result = w.reconsider('A')
+        original = local._sample_lines(target,w.compare('A')['trial'])
+        alternative = local._sample_lines(result['target_nf'],result['samples'])
+        self.assertIn('65 nF at 8000 Hz · 0.027369',original[1])
+        self.assertIn('37 nF at 8000 Hz · 0.047923',alternative[1])
+        self.assertEqual(self.work(37).compare('B')['status'],'covered')
+        self.assertEqual(w.compare('B')['status'],'conflict')
+        self.assertIn('step limit',local._advice_note(
+            dict(agrees=False,reason='decision_limit'),None,None,None,None))
+
     def test_operating_conflict_is_not_a_supplier_or_sample_problem(self):
         import tempfile,time
         from experiments.revision_agent import Investigation
@@ -327,6 +344,9 @@ class AlternateValues(unittest.TestCase):
                 name='reconsider_value'
             else:
                 self.assertFalse(facts['observations'][0]['calculated_limits_met'])
+                checks=facts['observations'][0]['sample_checks']
+                self.assertEqual({r['hz'] for r in checks},{'60','8000'})
+                self.assertTrue(all(r['joint']=='Fits' and 'routed' not in r for r in checks))
                 name='read_operating_limits'
             return dict(name=name,arguments={},input_tokens=10,output_tokens=3)
         with tempfile.TemporaryDirectory() as folder:
@@ -345,11 +365,19 @@ class AlternateValues(unittest.TestCase):
                 observed=device.observe(fresh(),Path(folder),lambda:12,decide=lambda *args:dict(
                     name=raw,arguments={},input_tokens=10,output_tokens=3))
                 self.assertFalse(device.compare_trace(t,observed)['agrees'])
-                self.assertEqual(observed[0][0]['raw_tool'],raw)
+                if raw=='measure_spare':
+                    self.assertFalse(observed[0])
+                    self.assertEqual(json.loads((Path(folder)/'device-0-rejected.json').read_bytes())['raw_tool'], raw)
+                else:
+                    self.assertEqual(observed[0][0]['raw_tool'],raw)
         other=fresh()
         for name in ('trace_selection','read_limits'):
             other.decide(name,{})
         other.decide('compare',{'option':'A'})
+        tools=lambda body:{tool['name'] for tool in json.loads(body)['tools']}
+        self.assertIn('read_operating_limits',tools(device.packet(other)))
+        self.assertNotIn('measure_spare',tools(device.packet(other,ranges)))
+        self.assertIn('reconsider_value',tools(device.packet(other,ranges)))
         with self.assertRaisesRegex(Hold,'evidence changed'):
             device.packet(other,dict(ranges,draw_na=0))
         other.work.current=lambda:False
@@ -378,6 +406,8 @@ class AlternateValues(unittest.TestCase):
                     observations.append(body)
                     n=len(observations)
                     packet=json.loads(body)
+                    self.assertFalse({'read_operating_limits','reconsider_value'} &
+                                     {tool['name'] for tool in packet['tools']})
                     data=json.loads(packet['input'][0]['content'])
                     self.assertEqual(len(data['observations']),n)
                     self.assertEqual(data['current_listing'],'A' if n==1 else 'B')

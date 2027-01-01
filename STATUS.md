@@ -1,5 +1,7 @@
 # Current state
 
+[Shared operating limits](evidence/native-shared-limits-001.json) · In four unfamiliar synthetic cases Apple always tried a replacement. That was useful in two. The development solver recovered both incompatibilities and preserved a fifth working case without inference. Independent corner enumeration verified the two E24 options and the continuous ceiling. No editor or hardware qualification of this new scope.
+
 [Installed second decisions](evidence/native-evidence-choice-001.json) · Apple chose one correct first action in four and no fully correct sequence. The local solver identified a pole violation despite two passing gain samples, checked a different value and handled three supplier cases. No approval or edits. The pane mislabeled one exhausted decision budget as unavailable. Keep advisory mode experimental.
 
 [Real on-device ordering](evidence/native-conditional-tools-001.json) · Apple chose the requested first tool on 4/4 matched variants. Either constant policy scored 2/4. The engineering host chose subsequent actions, verified the single change and ruled out the higher load. Development integration outside the editor. No hosted inference.

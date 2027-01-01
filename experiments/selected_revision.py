@@ -141,20 +141,22 @@ class SelectedCapacitor:
             self._checked[target] = (component, trial, assessment)
         return self._checked[target]
 
+    @staticmethod
+    def _samples(trial, which):
+        rows = trial['results'][which]
+        if len(rows) != 2 or any(len(r['checks']) != 1 for r in rows.values()):
+            raise Hold('Recheck both original gain limits.')
+        def show(row):
+            check, = row['checks']
+            return dict(layout=check['outcome'], ideal=check['ideal'],
+                        routed_range=passive_tolerance._range_text(tuple(map(Fraction, row['box']))),
+                        witness=check['witness'])
+        return {hz: show(row) for hz, row in rows.items()}
+
     def compare(self, option):
         component, trial, assessment = self._solve(option)
-        def samples(which):
-            rows = trial['results'][which]
-            if len(rows) != 2 or any(len(r['checks']) != 1 for r in rows.values()):
-                raise Hold('Recheck both original gain limits.')
-            def show(row):
-                check, = row['checks']
-                return dict(layout=check['outcome'], ideal=check['ideal'],
-                            routed_range=passive_tolerance._range_text(tuple(map(Fraction, row['box']))),
-                            witness=check['witness'])
-            return {hz: show(row) for hz, row in rows.items()}
-        checks = samples('Trial')
-        evidence = dict(fitted=samples('Fitted'), trial=checks,
+        checks = self._samples(trial,'Trial')
+        evidence = dict(fitted=self._samples(trial,'Fitted'), trial=checks,
                         saved_conditions_met=not assessment['Trial']['saved'])
         if 'targets_nf' in component:
             evidence['evaluated_nf'] = self._targets[option]
@@ -216,7 +218,7 @@ class SelectedCapacitor:
                 or not checks['Trial']['verified'] or checks['Trial']['saved']
                 or trial['candidate']!=Fraction(search['selected_si'])):
             raise Hold('Could not verify the alternative against all requirements.')
-        return dict(target_nf=int(nf), operating=checks['Trial']['operating'],
+        return dict(target_nf=int(nf), operating=checks['Trial']['operating'], samples=self._samples(trial,'Trial'),
                     tried=len(search['tried']), scope=search['scope'])
 
     def draft(self, option):

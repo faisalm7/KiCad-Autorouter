@@ -1,0 +1,191 @@
+{
+  "method": "Owned synthetic input, development shared-bank investigation outside the native pane. Installed local decision helper and bundled Python. No hosted call, no edits.",
+  "inputs": {
+    "runner": "f28f3467b3e699780d726a869794a806703e7ec312ed61e4db1e6c2f1fa8f5e8",
+    "study": "be74426ccad488cf5d8567cd5d81b1caf262ded4cb5f4ba6ad41f62dc9ae5475",
+    "frozen": "c51301998924a9f7572380951561f418877b5af086b1a1930879662c22830015",
+    "edition": "3bf2ab9dfbecd8c65ea35a8f82bc42c69cd8ac7fae7e3422e16fcc8c5dd6bd0b",
+    "helper": "1cfafdf1959625a495c40d120cbc48bc345e5a682e492b5b55c250b0b0a23188"
+  },
+  "model": "Apple FoundationModels.SystemLanguageModel.default",
+  "request_variation": [
+    "\"Two speeds, one board. Can I stock a single build? Keep the existing pair if possible. If I need to change one part, which one? If even a custom resistance cannot work, tell me the load budget.\"",
+    "\"Both driver modes ship on the same assembly. Is there a one-resistor fix, or would even a custom value need less capacitance? Leave a working board alone.\""
+  ],
+  "assumptions": "2.7k and 12k parallel, 2% spread, 3 V rail, 0.3 V low. Steady mode 100 pF / 450 ns / 2 mA, fast mode as shown / 180 ns / 5 mA. Same assembly. At most one substitution.",
+  "protocol": "Same initial packets within pairs, different measurements after both compulsory reads. First order free. A signed interval width in milliohms, no verdict. Require all four second decisions to choose useful work. Zero calls for working assembly.",
+  "result": "2 of 4. Always sought one replacement. No advantage over a constant action. Host completed complementary measurements when needed. All 5 checked outcomes verified against separate corner enumeration. No evidence of adaptation.",
+  "counts": {
+    "attempts": 8,
+    "input_tokens": 2670,
+    "output_tokens": 153,
+    "helper_s": 15.04,
+    "wall_s": 15.128,
+    "controlled_s": 0.035,
+    "external_spend": 0
+  },
+  "limitations": "Helper RSS excludes the system model service. Model time includes startup. Controls use a prescribed order. Ideal RC assumptions only. No driver, sourcing or hardware qualification.",
+  "cases": [
+    {
+      "load_pf": 130,
+      "checked": true,
+      "efficient": true,
+      "observed": [
+        "driver_floor",
+        "one_substitution"
+      ],
+      "actions": [
+        "driver_floor",
+        "edge_ceiling",
+        "one_substitution",
+        "shared_substitution"
+      ],
+      "seconds": 5.54592566700012,
+      "outcome": {
+        "status": "read_only",
+        "conclusion": "shared_substitution",
+        "answer": {
+          "leg": 2,
+          "margins": [
+            {
+              "rise_margin_ps": 321659,
+              "sink_margin_ua": 144
+            },
+            {
+              "rise_margin_ps": 13157,
+              "sink_margin_ua": 3144
+            }
+          ],
+          "ohms": "3300"
+        }
+      },
+      "child_peak_bytes": 20840448
+    },
+    {
+      "load_pf": 165,
+      "checked": true,
+      "efficient": false,
+      "observed": [
+        "driver_floor",
+        "one_substitution"
+      ],
+      "actions": [
+        "driver_floor",
+        "edge_ceiling",
+        "one_substitution",
+        "load_budgets",
+        "incompatible_limits"
+      ],
+      "seconds": 2.646948333000182,
+      "outcome": {
+        "status": "read_only",
+        "conclusion": "incompatible_limits",
+        "answer": {
+          "necessary_upper_ff": [
+            377980,
+            151192
+          ],
+          "sufficient_ff": [
+            377979,
+            151191
+          ],
+          "scope": "Ideal common resistance only. No change of load or driver authorized."
+        }
+      },
+      "child_peak_bytes": 20873216
+    },
+    {
+      "load_pf": 174,
+      "checked": true,
+      "efficient": false,
+      "observed": [
+        "driver_floor",
+        "one_substitution"
+      ],
+      "actions": [
+        "driver_floor",
+        "edge_ceiling",
+        "one_substitution",
+        "load_budgets",
+        "incompatible_limits"
+      ],
+      "seconds": 4.4631666249915725,
+      "outcome": {
+        "status": "read_only",
+        "conclusion": "incompatible_limits",
+        "answer": {
+          "necessary_upper_ff": [
+            377980,
+            151192
+          ],
+          "sufficient_ff": [
+            377979,
+            151191
+          ],
+          "scope": "Ideal common resistance only. No change of load or driver authorized."
+        }
+      },
+      "child_peak_bytes": 20873216
+    },
+    {
+      "load_pf": 124,
+      "checked": true,
+      "efficient": true,
+      "observed": [
+        "driver_floor",
+        "one_substitution"
+      ],
+      "actions": [
+        "driver_floor",
+        "edge_ceiling",
+        "one_substitution",
+        "shared_substitution"
+      ],
+      "seconds": 2.4702170829987153,
+      "outcome": {
+        "status": "read_only",
+        "conclusion": "shared_substitution",
+        "answer": {
+          "leg": 2,
+          "margins": [
+            {
+              "rise_margin_ps": 316659,
+              "sink_margin_ua": 214
+            },
+            {
+              "rise_margin_ps": 14657,
+              "sink_margin_ua": 3214
+            }
+          ],
+          "ohms": "3600"
+        }
+      },
+      "child_peak_bytes": 21020672
+    },
+    {
+      "load_pf": 80,
+      "checked": true,
+      "efficient": true,
+      "observed": [],
+      "actions": [
+        "keep_fitted"
+      ],
+      "seconds": 0.001984749993425794,
+      "outcome": {
+        "status": "read_only",
+        "conclusion": "keep_fitted",
+        "answer": [
+          {
+            "rise_margin_ps": 259513,
+            "sink_margin_ua": 750
+          },
+          {
+            "rise_margin_ps": 27610,
+            "sink_margin_ua": 3750
+          }
+        ]
+      },
+      "child_peak_bytes": 21020672
+    }
+  ]
+}

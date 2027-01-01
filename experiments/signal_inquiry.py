@@ -8,7 +8,7 @@ import json
 from math import ceil, floor
 
 from experiments.revision_agent import Hold, Investigation, client, encoded, serialized
-from experiments.native_editor_v1.component_review import PullupWindow, _ohms
+from experiments.native_editor_v1.component_review import PullupWindow, _ohms, _pullup_change
 from experiments.native_editor_v1.native_intent import _tool
 
 
@@ -18,24 +18,32 @@ class EvidenceInquiry(Investigation):
     A work unit supplies a projection, named read-only probes and checked conclusions.
     It cannot register commands from a transcript. No outcome carries execution authority.
     """
-    limit = 3
-
     def __init__(self, work, request, *, cancelled, deadline):
+        from experiments.revision_agent import MAX_DECISIONS
+        self.limit = min(MAX_DECISIONS, max(3, len(work.probes)+1))
         super().__init__(work, request, cancelled=cancelled, deadline=deadline)
         self._initial = encoded(work.projection())
         self.check()
 
     def _identity(self):
-        return client._digest(dict(scope='read-only/2',work=self.work.identity(),request=self.request,
-                                   probes=self.work.probes,claims=self.work.conclusions))
+        identity = dict(scope='read-only/2',work=self.work.identity(),request=self.request,
+                        probes=self.work.probes,claims=self.work.conclusions)
+        if hasattr(self.work,'prerequisites'):
+            identity['prerequisites'] = self.work.prerequisites
+        return client._digest(identity)
+
+    def _ready(self):
+        """Only host-defined dependencies. Never enable a probe from model text."""
+        seen = {s.decision.tool for s in self.steps}
+        required = getattr(self.work,'prerequisites',{})
+        return tuple(name for name in self.work.probes if name not in seen
+                     and seen.issuperset(required.get(name,())))
 
     def tools(self):
         self.check()
         if self.attempted is not None or len(self.steps)>=self.limit:
             raise Hold('Investigation limit reached.')
-        seen = {step.decision.tool for step in self.steps}
-        probes = [_tool(name, description,{}) for name,description in self.work.probes.items()
-                  if name not in seen]
+        probes = [_tool(name, self.work.probes[name],{}) for name in self._ready()]
         summaries = dict(option=dict(type='string',enum=list(self.work.conclusions)))
         return probes + [_tool('report','Conclude from measurements already available.',summaries)]
 
@@ -67,7 +75,7 @@ class EvidenceInquiry(Investigation):
             if len(available) == 1:
                 self._decide('report', {'option': available[0]})
                 return ()
-            remaining = tuple(p for p in self.work.probes if p not in evidence)
+            remaining = self._ready()
             if len(available)>1 or not remaining or len(self.steps)+1 >= self.limit:
                 raise Hold('Check the objective and remaining evidence before continuing.')
             if len(remaining)>1:
@@ -81,6 +89,8 @@ class EvidenceInquiry(Investigation):
         tools = self.tools()
         instruction = 'Choose the most useful next calculation or report a justified conclusion. '
         if choices is not None:
+            if tuple(choices)!=self._ready():
+                raise Hold('The available investigations changed.')
             tools = [t for t in tools if t['function']['name'] in choices]
             if len(tools) < 2 or 'report' in choices:
                 raise Hold('A model is unnecessary for this step.')
@@ -89,6 +99,8 @@ class EvidenceInquiry(Investigation):
         rows,bound = self.decision_context(len(self.steps))
         payload = dict(question=self.request,measurements=json.loads(self._initial),
                        observations=rows,remaining=self.limit-len(rows))
+        if hasattr(self.work,'decision_facts'):
+            payload.update(derived=self.work.decision_facts({r['tool']:r['observation'] for r in rows}))
         body = dict(instructions=instruction+(
             'Respect every requirement, including restrictions on changes. Avoid unnecessary work. '
             'Use signed margins as supplied. A negative margin exceeds a limit. Null is unknown. '
@@ -313,6 +325,129 @@ class SignalStudy:
                 return dict(suggest_verified_swap=candidate)
             return dict(no_single_swap_found=dict(scope='One E24 substitution only. No conclusion about a different topology.'))
         return {}
+
+
+@dataclass(frozen=True)
+class SharedBankStudy:
+    """One physical assembly, several mutually exclusive operating conditions.
+
+    Reuse the checked topology. Never combine a driver from one condition
+    and the load of another as if they were simultaneous. Intersect their
+    constraints on the *same* nominal resistance instead.
+    """
+    window: PullupWindow
+    additional: tuple
+    revision: str
+    current: object
+
+    probes = {
+        'driver_floor':'Calculate the minimum allowed resistance imposed by each sink.',
+        'edge_ceiling':'Calculate the maximum allowed resistance imposed by each rise time.',
+        'one_substitution':'Find one E24 replacement that satisfies every condition in the common interval.',
+        'load_budgets':'If the intervals are disjoint, bound each load for a common resistance.',
+    }
+    prerequisites = {name:('driver_floor','edge_ceiling') for name in ('one_substitution','load_budgets')}
+    probe_names = tuple(probes)
+    conclusions = claim_names = ('keep_fitted','shared_substitution','no_single_swap_found','incompatible_limits')
+
+    def __post_init__(self):
+        if type(self.additional) is not tuple or not 1<=len(self.additional)<=7:
+            raise Hold('Supply two to eight operating conditions.')
+        for w in self.windows:
+            if (w.budget.refs!=self.window.budget.refs or w.budget.spread!=self.window.budget.spread
+                    or w.budget.fitted_only is not False):
+                raise Hold('Use one confirmed bank and tolerance. Confirm whether a substitution is allowed.')
+            SignalStudy(w,self.revision,self.current,True,True,Objective.REMEDY)
+
+    @property
+    def windows(self):
+        return (self.window,)+tuple(PullupWindow(b,self.window.selected) for b in self.additional)
+
+    def identity(self):
+        return dict(schema='shared-bank/1',conditions=[
+            SignalStudy(w,self.revision,self.current,True,True,Objective.REMEDY).identity()
+            for w in self.windows])
+
+    def projection(self):
+        # Do not export raw component, driver or net data. Retrieve only the
+        # derived intervals the chosen tools need. The binding pins all inputs.
+        return dict(same_assembly=True,operating_modes=len(self.windows),
+                    fitted_legs=len(self.window.selected))
+
+    def decision_facts(self, evidence):
+        if not {'driver_floor','edge_ceiling'} <= evidence.keys():
+            return {}
+        # Same units for both bounds. Do not subtract separately rounded
+        # displays or use a model's arithmetic to determine feasibility.
+        lo=max(w.minimum for w in self.windows)
+        self._corners(lo)
+        hi=min(w.budget.ns/w.rise(Fraction(1)) for w in self.windows)
+        return dict(shared_resistance_margin_milliohms=floor(1000*(hi-lo)))
+
+    def _corners(self, resistance):
+        points=[]
+        for w in self.windows:
+            if not self.current():
+                raise Hold('Check the source and selected signal again.')
+            rise,sink=w.operating_point(resistance)
+            b=w.budget
+            if w.load_ceiling(resistance)<b.pf<=w.load_ceiling(resistance,outer=True):
+                raise Hold('A rise time is too close to the numerical limit.')
+            points.append(dict(rise_margin_ps=floor(1000*(b.ns-rise)),sink_margin_ua=floor(1000*(b.ma-sink))))
+        return points
+
+    def observe(self, name):
+        windows=self.windows
+        minimum=max(w.minimum for w in windows)
+        if name=='driver_floor':
+            return dict(minimum_milliohms=[ceil(w.minimum*1000) for w in windows])
+        if name=='edge_ceiling':
+            return dict(maximum_milliohms=[floor(1000*w.budget.ns/w.rise(Fraction(1))) for w in windows])
+        if name=='load_budgets':
+            return dict(sufficient_ff=[floor(1000*w.load_ceiling(minimum)) for w in windows],
+                        necessary_upper_ff=[ceil(1000*w.load_ceiling(minimum,outer=True)) for w in windows])
+        if name!='one_substitution':
+            raise Hold('Unsupported measurement.')
+        # Minimize the largest fraction of *any* current or timing budget.
+        def utilization(r):
+            return max(w.rise(r)/w.budget.ns for w in windows)
+        found=_pullup_change(self.window.selected,minimum,utilization,Fraction(1))
+        if not found:
+            return dict(candidate=None)
+        _,ref,value,equivalent,_=found
+        checked=1/sum(1/(value if r==ref else _ohms(v)) for r,v in self.window.selected)
+        points=self._corners(checked)
+        if checked!=equivalent or any(min(p.values())<0 for p in points):
+            raise Hold('The shared replacement did not reproduce.')
+        return dict(candidate=dict(leg=[r for r,_ in self.window.selected].index(ref)+1,
+                                   ohms=_decimal(value),margins=points))
+
+    def supported(self, evidence):
+        fitted=self._corners(self.window.nominal)
+        if all(min(p.values())>=0 for p in fitted):
+            return dict(keep_fitted=fitted)
+        if not {'driver_floor','edge_ceiling'} <= evidence.keys():
+            return {}
+        # Rounded observations are for tool selection only.
+        minimum=max(w.minimum for w in self.windows)
+        limits=self._corners(minimum)
+        if any(p['rise_margin_ps']<0 for p in limits):
+            if 'load_budgets' not in evidence:
+                return {}
+            return dict(incompatible_limits=dict(**evidence['load_budgets'],
+                        scope='Ideal common resistance only. No change of load or driver authorized.'))
+        if 'one_substitution' not in evidence:
+            return {}
+        candidate=evidence['one_substitution']['candidate']
+        if candidate:
+            return dict(shared_substitution=candidate)
+        return dict(no_single_swap_found='A common resistance is possible. No single E24 replacement found.')
+
+    def verify(self, claim, evidence):
+        valid=self.supported(evidence)
+        if claim not in valid:
+            raise Hold('Recheck all operating conditions before drawing that conclusion.')
+        return valid[claim]
 
 
 def fitted_check(window, revision, current, cancelled=lambda: False):

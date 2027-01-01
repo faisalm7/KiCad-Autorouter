@@ -122,7 +122,8 @@ def _observation(task, key):
     observed = dict(option=key,calculated_limits_met=sample['verified'],
                     fitted_meets_limits=assessment['Fitted']['verified'])
     if 'required_pf' not in result:
-        observed['sample_checks'] = [dict(ideal=s['ideal'],routed=s['layout']) for s in result['trial'].values()]
+        observed['sample_checks'] = [dict(hz=hz,ideal=s['ideal'],joint=s['layout'])
+                                     for hz,s in result['trial'].items()]
         return observed
     item = task.work._listings[key]
     demand = sample['demands']
@@ -139,7 +140,13 @@ def _observation(task, key):
 
 
 def _choices(task, measured=False):
-    """Address actions to the last measured listing. Never reveal a checker verdict."""
+    """Expose only probes that can add evidence for this decision.
+
+    A supplier measurement already incorporates the saved circuit check.
+    Otherwise both listings share an unresolved circuit and switching
+    suppliers does not change the electrical model. Neither path supplies
+    a supplier verdict or determines which action the advisor will choose.
+    """
     seen = [s.decision.option for s in task.steps if s.decision.tool=='compare']
     if (task.work.options != ('A','B') or task.prefer != 'A' or task.hypothetical
             or len(set(task.work._targets.values())) != 1 or seen not in (['A'],['A','B'])):
@@ -150,9 +157,13 @@ def _choices(task, measured=False):
         'request_missing_data': ('ask',active,'Ask for a missing operating guarantee when no conflict is established.'),
         'stop': ('stop',None,'Keep the fitted design if sufficient, or stop if no alternative can resolve the conflict.'),
     }
-    if len(seen)<len(task.work.options):
-        choices['measure_spare'] = ('compare','B','Measure the other listing only if the preferred part violates a requirement.')
-    if not measured:
+    has_listing = 'required_pf' in task.work.compare(active)
+    if has_listing:
+        if measured:
+            raise Hold('Recheck the operating evidence for the current listing.')
+        if len(seen)<len(task.work.options):
+            choices['measure_spare'] = ('compare','B','Measure the other listing only if the preferred part violates a requirement.')
+    elif not measured:
         choices['read_operating_limits'] = ('envelope',active,'Inspect saved DC and frequency ranges when the sampled gains alone cannot explain the result.')
     else:
         choices['reconsider_value'] = ('reconsider',active,'Check a different nominal value when both listings share a circuit-level violation.')
@@ -218,6 +229,7 @@ def observe(original, job, current, *, decide=None):
                 rejected = dict(reason='invalid_tool_or_arguments',request=key,
                                 input_tokens=reply['input_tokens'],output_tokens=reply['output_tokens'])
                 if type(raw) is str and raw in ('compare','prepare','ask','measure_spare','stop',
+                                               'read_operating_limits','reconsider_value',
                                                'propose_for_review','request_missing_data'):
                     rejected['raw_tool'] = raw
                 if type(args) is dict and set(args)=={'option'} and args['option'] in ('A','B'):
