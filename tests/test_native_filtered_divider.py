@@ -348,6 +348,14 @@ class FilterSheet(unittest.TestCase):
         self.assertIn('Fitted · Calculated peaks stay within', trial.summary)
         self.assertEqual(trial.alternative, ())
         self.assertIn('power bound', trial.trial_misses)
+        passing = raw.replace(b'0.86 mW', b'0.875 mW')
+        only_trial = self.sheet.written_limits(passing, self.doc, board, parts, self.support,
+                                               trial=('R1','305','OHM'))
+        self.assertFalse(only_trial.current_misses)
+        self.assertEqual(only_trial.trial_misses, ('power bound',))
+        self.assertIn('Trial · Calculated peaks', only_trial.summary)
+        self.assertIn('blocks delivery with these values', only_trial.summary)
+        self.assertIn('Keep the existing R1', only_trial.summary)
 
     def test_attenuator_repair_requires_checked_ports_and_an_explicit_marking(self):
         import json

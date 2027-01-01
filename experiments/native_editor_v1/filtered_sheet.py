@@ -370,7 +370,7 @@ def _power_diagnosis(brief, refs, result):
     highest = max(range(len(peaks)), key=lambda i: peaks[i][0])
     reason = (', '.join(over) + ' can exceed the power limit.' if over else
               f'Calculated peaks stay within the limit (highest {refs[highest]} ≤ '
-              f'{pad.bound(peaks[highest][0])} µW). The conservative check still blocks delivery.')
+              f'{pad.bound(peaks[highest][0])} µW). The conservative check still blocks delivery with these values.')
     rows.append('The conservative check combines maximum drop and minimum resistance. '
                 'They may occur at different values. Delivery still requires that check. '
                 'Verify ratings, temperature and actual drive separately.')
