@@ -1,5 +1,7 @@
 # Current state
 
+[Direct PCB questions](evidence/native-direct-reading-001.json) · The installed pane separated four mounting holes from 73 missing manufacturer numbers. Both questions ran locally in the open board. The earlier lock refusal stays recorded.
+
 [Installed repeat revision](evidence/native-repeated-revision-001.json) · Both editors kept the original limits through a second component revision. The saved 57 nF assembly missed the stricter sample. A 68 nF trial missed the pole. The suggested 60 nF passed the two modeled samples and written limits after explicit review, both native history checks and separate save. All 43 tracks stayed intact. Independent readback matched 19 files. This was a deterministic, owned software exercise. Sourcing, disabled checks and bench validation remain open.
 
 [Installation and parts](evidence/native-recall-and-assembly-001.json) · The single authorized preamble was compacted and independently read back. Saved inspection reported 73 parts with missing ordering information and four excluded holes. The first repeat handoff lost both operating limits before any edit. The three-worker correction above fixed the transfer on the same saved project.

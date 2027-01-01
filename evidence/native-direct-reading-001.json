@@ -1,0 +1,60 @@
+{
+  "actions": [
+    "Open the board",
+    "Zoom to All Objects",
+    "Enter first question",
+    "Send",
+    "Enter second question",
+    "Send",
+    "Show findings",
+    "Scroll to grouped references"
+  ],
+  "board_sha256": "4554afb88a6708b565cf2fe90a50a443d9b2ab0be80c306dff954af0e1dfa289",
+  "changed": [
+    "experiments/native_editor_v1/assistant_job.py",
+    "experiments/native_editor_v1/signal_links.py"
+  ],
+  "checks": [
+    {
+      "answer": [
+        "First checks \u00b7 saved project",
+        "Check the mounting holes H1, H2, H3, H4 \u00b7 unplated, no net, excluded from BOM and positions. Outside the schematic export. Confirm they belong only on the PCB before synchronizing. Ordering fields to review \u00b7 73 of 73 BOM entries. See findings. Saved snapshot \u00b7 see findings for pin, power and parts coverage."
+      ],
+      "request": "Where should I start on this board?",
+      "response": "0a59af045756e8ebce3dc3665d333784dcb7d5a8399b661160a7db779dd4b00c",
+      "source_packet": "7370f093d3dc70c79319f5eba64459bdd0a09f2fc1ee51e573fe384fcb479a40",
+      "wait_seconds": 4.06
+    },
+    {
+      "answer": [
+        "Parts review \u00b7 saved project",
+        "PCB + schematic \u00b7 73 of 73 BOM entries lack a recognized manufacturer part number. Choose Show findings to review project links."
+      ],
+      "request": "Which components are missing manufacturer part numbers?",
+      "response": "2dea7e274a0b19b12a46fe9db256a7652cebf9da9bb18a48770e994772dabccd",
+      "source_packet": "c8a94fe8941651f10df8743578e1e587266d750109bb2b261d97dfde70b65793",
+      "wait_seconds": 3.549
+    }
+  ],
+  "controls": "Source tests for cancellation, stale project locks and unsaved scope. Saved project receipts from each installed turn, source hashes unchanged after normal close. No live sheet, whole-board DRC, ERC, procurement, hardware or new-family claim.",
+  "edition": "fe69e17fdaa181aba50dfaf8a915dd1dd7cb83f4d9a91d117f0e64c9118d1e60",
+  "findings": "D1\u2013D32, J1\u2013J9, R1\u2013R32. H1\u2013H4 are separate PCB-only unplated holes. Verify intent before synchronization.",
+  "friction": "The live net-only caption understates saved checks. A scroll is needed to see the references.",
+  "measurement": "From application launch through expanding the list. Includes automation, editor attachment recovery and inspection time. Final scroll, screenshot review and close excluded. The helper first observed startup before the executable matched, then a transient untitled window. Reattached to the same PID after checking executable and document. No duplicate launch or request.",
+  "previous": {
+    "cause": "The supervised project lock was mistaken for a changed source. The test recorder also tried to read a nonexistent decision after refusal.",
+    "corrected_worker_replay_seconds": 2.233,
+    "refusal": [
+      "Inspection unavailable",
+      "The saved project changed. Reopen the saved design and select the reference again."
+    ],
+    "seconds": 1.605
+  },
+  "project": "Natasha-Eman/32-bit-Universal-Shift-Register",
+  "reused": "Both native modules signed and identical. Launcher bytes identical outside the verified resource digest.",
+  "revision": "02a2698f962e3cd7c16d58167a455ad01c97e1b0",
+  "scope": "Installed PCB Editor, direct open at 1100 \u00d7 704, same exposed MIT development board. Deterministic, no hosted calls, design changes, manual corrections or ordering authority.",
+  "seconds_until_findings_expanded": 41.175,
+  "sheet_sha256": "6792fce9b400c3fd23a3b8efb945392215f4b99a0a8e17a0831bed4ce47e8763",
+  "source": "813ad8bc7246a93e9dd228edbfc4705628741cf3"
+}

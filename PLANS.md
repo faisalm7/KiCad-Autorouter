@@ -8,7 +8,9 @@
 
 **Delivered** · [Installed assembly inspection and direct reopen](evidence/native-recall-and-assembly-001.json) followed by [second revision through both editors](evidence/native-repeated-revision-001.json). Preserve the first missing-context refusal. The new delivery included 39 logged actions with history and test instrumentation. No model or manual design correction.
 
-**Now** · Resolve the handoff between live PCB questions and saved parts inspection. Complete a request from the normal board pane with the source clearly identified, or retain a precise explanation if unsaved changes prevent a reliable answer. Keep unmatched footprints visible and test the stale path.
+**Verified** · [Direct saved parts inspection](evidence/native-direct-reading-001.json) in the live reader. Keep the lock refusal and the distinction between live net questions and saved findings.
+
+**Now** · Combine independent readiness checks on an unchanged project. Show verified facts, the strongest open issue and what still needs another tool. Test partial results and disagreements before installed use.
 
 **Next** · Use the same evidence to decide which physical, electrical and parts checks remain when a user asks about readiness. Preserve independent results when one tool cannot answer. Verify the resulting decisions on a different circuit. Continue to the next ready product gap after each checkpoint.
 

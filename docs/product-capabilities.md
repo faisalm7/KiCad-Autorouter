@@ -1,5 +1,7 @@
 # Copperpath from design brief to delivery
 
+**In an open board** · Ask “Where should I start on this board?” or “Which components are missing manufacturer part numbers?” on an unchanged supported large PCB with its saved single sheet. Choose **Show findings** for grouped references. Reopen after changes. [Installed check](../evidence/native-direct-reading-001.json) used saved project data. Live net questions can still inspect unsaved copper.
+
 **Before ordering** · Open Copperpath, choose the saved project and use **Inspect copper snapshot**. Ask which parts lack manufacturer numbers. This checks saved fields, not stock or part suitability. Opening a board directly starts a live session with different coverage. [Saved inspection](../evidence/native-recall-and-assembly-001.json) reports excluded unplated holes separately from parts missing ordering details. A hole exclusion here does not grant permission to edit or export.
 
 **Revise a component again** · If a tried value misses a written limit, choose **Find a fit**. Check the assumptions and the proposed value before switching to the sheet. The draft changes nothing. After saving a separate schematic copy, continue to the PCB, locate the pad and compare the pin. Review the PCB value separately. [Installed walkthrough](../evidence/native-repeated-revision-001.json) verified both limits again on the new saved copy. An electrical target still needs a suitable real part.
