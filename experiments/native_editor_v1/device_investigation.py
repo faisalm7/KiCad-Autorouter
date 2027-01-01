@@ -114,7 +114,7 @@ def _call(job, body, current):
 
 
 def _observation(task, key):
-    from experiments.passive_tolerance import _number
+    from .capacitor_review import margins
     from .component_review import picofarads
     result = task.work.compare(key)
     assessment = task.work._solve(key)[2]
@@ -126,12 +126,15 @@ def _observation(task, key):
         return observed
     item = task.work._listings[key]
     demand = sample['demands']
+    if demand['voltage_ref'] != task.work.trace()['reference']:
+        raise Hold('Recheck the voltage at the selected part.')
     observed.update(
         package_matches=item.package=='EIA 0603',
         nominal_matches=picofarads(item.value)==task.work._targets[key]*1000,
-        dc_required_mv=_number(Fraction(demand['limits'][demand['voltage_ref']])),
         dc_rated_mv=item.rated_mv, initial_ppm=item.initial_ppm,
-        needed_operating_pf=result['required_pf'],guaranteed_operating_pf=result['effective_pf'])
+        guaranteed_operating_pf=result['effective_pf'],
+        **margins(peak_mv=Fraction(demand['limits'][demand['voltage_ref']]),
+                  required_pf=result['required_pf'],item=item))
     return observed
 
 
@@ -157,7 +160,7 @@ def packet(task):
                     observations=[_observation(task,k) for k in seen])
     body = dict(instructions=(
         'Choose one next action. Inspect the preferred option first. Keep all limits and package. '
-        'DC rating must cover the requirement. The guaranteed interval must be inside the required interval. '
+        'Margins are signed whole units. Negative means outside the required bound. Zero is on the safe side of this numerical check only. '
         'Null is unknown. Initial tolerance cannot replace an operating interval. '
         'When evidence is missing ask unless an independent conflict is established. '
         'The two alternatives have the same target. Neither can fix a circuit failure. No approval.'),

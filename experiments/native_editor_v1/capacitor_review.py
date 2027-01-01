@@ -3,6 +3,7 @@ from __future__ import annotations
 
 from dataclasses import dataclass
 from fractions import Fraction
+from math import ceil, floor
 import re
 
 from .component_review import picofarads
@@ -104,6 +105,32 @@ def _text(value):
 
 def _whole(n, lo=1, hi=10**12):
     return type(n) is int and lo <= n <= hi
+
+
+def margins(*, peak_mv, required_pf, item):
+    """A conservative projection for integer mV/pF listings, never an acceptance check.
+
+    For integer x, x >= q iff x >= ceil(q). The lower bound on the
+    spare margin is floor(x-q), including at negative sub-unit gaps.
+    """
+    lower, upper = map(Fraction, required_pf)
+    if (type(peak_mv) not in (Fraction,int) or not 0 < peak_mv <= 10**12
+            or not 0 < lower <= upper
+            or (item.rated_mv is not None and not _whole(item.rated_mv))):
+        raise ValueError('Verify the exact operating limits before checking headroom.')
+    minimum = ceil(peak_mv)
+    window = [ceil(lower), floor(upper)]
+    if window[0] > window[1]:
+        raise ValueError('Compare these sub-pF limits at their original precision.')
+    slack = None
+    if item.operating_pf is not None:
+        low, high = item.operating_pf
+        if not (_whole(low) and _whole(high) and low <= high):
+            raise ValueError('Use ordered whole-pF operating bounds.')
+        slack = min(low-window[0], window[1]-high)
+    return dict(minimum_rating_mv=minimum,
+                rating_margin_mv=None if item.rated_mv is None else item.rated_mv-minimum,
+                allowed_whole_pf=window, operating_margin_pf=slack)
 
 
 def review_trial(basis, devices, choice, footprint, item, *, current):

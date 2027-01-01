@@ -6,6 +6,22 @@ from experiments.native_editor_v1 import capacitor_review as cr
 
 
 class CatalogueCheck(unittest.TestCase):
+    def test_signed_margins_preserve_fractional_boundaries_and_unknowns(self):
+        item = cr.Listing('x','test','10n','EIA 0603',100000,1570,(9000,11000),'supplied')
+        for peak in (Fraction(156999,100),1570,Fraction(157001,100),Fraction(1166550000000,743044741)):
+            for low in (Fraction(89999,10),9000,Fraction(90001,10)):
+                for hi in (Fraction(109999,10),11000,Fraction(110001,10)):
+                    row = cr.margins(peak_mv=peak,required_pf=(low,hi),item=item)
+                    self.assertEqual(row['rating_margin_mv']>=0,1570>=peak)
+                    self.assertEqual(row['operating_margin_pf']>=0,low<=9000 and hi>=11000)
+                    self.assertLess(row['minimum_rating_mv']-peak,1)
+                    self.assertGreaterEqual(row['minimum_rating_mv'],peak)
+        absent=cr.margins(peak_mv=1,required_pf=(10000,10000),item=replace(item,rated_mv=None,operating_pf=None))
+        self.assertIsNone(absent['rating_margin_mv'])
+        self.assertIsNone(absent['operating_margin_pf'])
+        with self.assertRaises(ValueError):
+            cr.margins(peak_mv=1,required_pf=('1/4','3/4'),item=item)
+
     def test_long_or_unrecognized_local_listing_cannot_become_a_model_request(self):
         import json
         from pathlib import Path

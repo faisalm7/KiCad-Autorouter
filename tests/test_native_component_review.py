@@ -1230,6 +1230,29 @@ class ComponentReview(unittest.TestCase):
         self.assertFalse(review.bank_summary(('A','B'), dict(labels, c2='1u')))
         self.assertFalse(review.bank_summary(('A','B'), {'C3':'200nF'}))
 
+    def test_load_revision_limits_are_conservative_and_include_retained_resistors(self):
+        from decimal import Decimal as D, localcontext
+        from fractions import Fraction as F
+        branches=[('R9','4k7','in','rail','')]
+        def budget(load):
+            return review.pullup_budget(f'Check pull-ups R9: {load} pF, 300 ns, 3.3 V, 0.4 V low, 3 mA, 1%')
+        with localcontext() as ctx:
+            ctx.prec=65
+            k=F((D(7)/3).ln()/1000)
+        self.assertLess(review._RISE_LO,k)
+        self.assertLess(k,review._RISE_HI)
+        _,win=review.pullup_window(budget(120),branches,'in')
+        upper=F(300)/(k*F('1.01')*(F(2900)/3/F('.99')))
+        self.assertLess(win.load_ceiling(win.minimum),upper)
+        self.assertGreater(win.load_ceiling(win.minimum,outer=True),upper)
+        self.assertLess(F(review._pf_limit(win.load_ceiling(win.nominal))),300/(k*4700*F('1.01')))
+        self.assertEqual(win.single_change()[:2],('R9',1600))
+        self.assertIn('up to',review.pullup_estimate(budget(50),branches,'in')[0])
+        self.assertIn('No resistor value',review.pullup_estimate(budget(400),branches,'in')[0])
+        self.assertIn('40.977 pF',review.pullup_estimate(budget(400),branches,'in')[1][1])
+        self.assertIsNone(review.pullup_window(budget(120),branches+[('R3','470R','in','rail','')],'in')[1])
+        self.assertIsNone(review.pullup_window(budget(120),branches+[('R3','470R','in','other','')],'in')[1])
+
     def test_pullup_load_and_guaranteed_driver_limits_are_separate_extremes(self):
         spec = "Check pull-ups R7 R8: 100 pF, 300 ns, 3.3 V, 0.4 V low, 3 mA, 1%"
         parts = [('R7','10k','X','rail','main'), ('R8','10K','rail','X','sub')]

@@ -326,6 +326,11 @@ class AlternateValues(unittest.TestCase):
                     observations.append(body)
                     n=len(observations)
                     self.assertEqual(len(json.loads(json.loads(body)['input'][0]['content'])['observations']),n-1)
+                    if n>1:
+                        seen=json.loads(json.loads(body)['input'][0]['content'])['observations'][0]
+                        self.assertIs(type(seen['minimum_rating_mv']),int)
+                        self.assertEqual(seen['minimum_rating_mv']+seen['rating_margin_mv'],25000)
+                        self.assertEqual(seen['operating_margin_pf'],{'ask':None,'prepare':0,'compare':-100}[expected])
                     return dict(name=['compare',expected,'prepare'][n-1],
                                 arguments={'option':'A' if n==1 or expected!='compare' else 'B'},
                                 input_tokens=100,output_tokens=20)

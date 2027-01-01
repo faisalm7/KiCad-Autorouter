@@ -995,9 +995,65 @@ def pullup_budget(message):
     return _pullup_limits(tuple(match[1].split()), match.groups()[1:])
 
 
+def _rise_bounds():
+    """Bound ln(7/3)/1000 (pF × ohms to ns). No binary floats in the decisions."""
+    # ln(7/3) = 2 atanh(2/5). Bound the omitted tail by a geometric series.
+    x = Fraction(2,5)
+    count = 48
+    partial = sum(x**k/k for k in range(1,2*count,2)) / 500
+    tail = x**(2*count+1) / (500*(2*count+1)*(1-x*x))
+    return partial, partial+tail
+
+
+_RISE_LO, _RISE_HI = _rise_bounds()
+
+
+@dataclass(frozen=True)
+class PullupWindow:
+    """The same constraints for a selected bank, one substitution or a load revision."""
+    budget: PullupBudget
+    selected: tuple
+
+    @property
+    def nominal(self):
+        return 1 / sum(1 / _ohms(value) for _,value in self.selected)
+
+    @property
+    def minimum(self):
+        b = self.budget
+        return (b.rail-b.low)*1000 / b.ma / (1-b.spread)
+
+    def rise(self, equivalent):
+        return _RISE_HI * equivalent * (1+self.budget.spread) * self.budget.pf
+
+    def load_ceiling(self, equivalent, *, outer=False):
+        coefficient = _RISE_LO if outer else _RISE_HI
+        return self.budget.ns / (equivalent*(1+self.budget.spread)*coefficient)
+
+    def operating_point(self, equivalent):
+        return self.rise(equivalent), self.budget.ma*self.minimum/equivalent
+
+    def single_change(self):
+        """Search only when requested. Independently recompute the entire parallel bank."""
+        found = _pullup_change(self.selected,self.minimum,self.rise,self.budget.ns)
+        if not found:
+            return None
+        _, ref, value, equivalent, rise = found
+        checked = 1 / sum(1 / (value if r==ref else _ohms(v)) for r,v in self.selected)
+        t,current = self.operating_point(checked)
+        if checked != equivalent or t != rise or t > self.budget.ns or current > self.budget.ma:
+            raise ValueError('The proposed resistor failed the corner recheck.')
+        return ref, value, equivalent, rise, current
+
+
+def _pf_limit(value, *, upper=False):
+    """Round a sufficient ceiling down or a necessary upper bound up."""
+    units = (ceil if upper else floor)(value*1000)
+    return f'{units//1000}.{units%1000:03d}'
+
+
 def _pullup_change(selected, minimum, worst_rise, time_limit):
     """Try exactly one E24 substitution. Return a review option, never an edit."""
-    from decimal import Decimal
     from .filtered_divider import E24_1K_10K
 
     values = {ref: _ohms(v) for ref, v in selected}
@@ -1016,19 +1072,17 @@ def _pullup_change(selected, minimum, worst_rise, time_limit):
             if rise > time_limit:
                 break  # increasing one resistance can only slow the rise
             load = minimum / equivalent
-            use = max(rise / time_limit, Decimal(load.numerator) / Decimal(load.denominator))
+            use = max(rise / time_limit, load)
             option = (use, ref, value, equivalent, rise)
             if best is None or option < best:
                 best = option
     return best
 
 
-def pullup_estimate(budget, branches, net, *, drawing=False):
-    """Conditional lumped RC estimate for a named bank. TI SLVA689A §2, eqs. 1–6."""
-    from decimal import Decimal, localcontext
-
+def pullup_window(budget, branches, net):
+    """Resolve topology once. Never optimize partial or ambiguous resistor groups."""
     if budget.low > budget.rail * Fraction(3, 10):
-        return 'Check the low level. It must be at or below 30% of the rail for this estimate.', []
+        return 'Check the low level. It must be at or below 30% of the rail for this estimate.', None
     selected = []
     rails = set()
     for ref, value, left, right, _ in branches:
@@ -1042,73 +1096,90 @@ def pullup_estimate(budget, branches, net, *, drawing=False):
         rails.add(other)
     if (len(rails) != 1 or sorted(r for r, _ in selected) != sorted(budget.refs)):
         return ('Check the selection, references and values. Use one group of two-pad resistors with '
-                'explicit units on the same signal and rail. Exclude parts marked do not fit.', [])
+                'explicit units on the same signal and rail. Exclude parts marked do not fit.', None)
     rail = next(iter(rails))
     omitted = sorted(r for r, _, a, b, _ in branches if {a, b} == {net, rail} and r not in budget.refs)
     if omitted:
         return (f'Other resistor paths share these endpoints, including {omitted[0]}. '
-                'Check which parts are fitted and include the full group.', [])
+                'Check which parts are fitted and include the full group.', None)
     for ref, _, a, b, _ in branches:
         if net in (a, b) and ref not in budget.refs:
             # A second endpoint could be a pulldown, a series link or a
             # source. The single-rail asymptote is no longer established.
             return (f'{ref} connects this signal to another endpoint. Check its role and loading. '
-                    'The single-rail estimate cannot include that path.', [])
-    nominal = 1 / sum(1 / _ohms(v) for _, v in selected)
-    # Separate worst cases. Large R governs rise time, small R governs low-level sink.
-    slow = nominal * (1 + budget.spread)
-    minimum = (budget.rail - budget.low) * 1000 / budget.ma / (1 - budget.spread)
-    current = budget.ma * minimum / nominal
-    with localcontext() as ctx:
-        ctx.prec = 36
-        def dec(v):
-            return Decimal(v.numerator) / Decimal(v.denominator)
-        def fmt(v):
-            return f'{float(v):.7g}'
-        scale = (Decimal(7) / 3).ln() / 1000
-        def worst_rise(resistance):
-            return scale * dec(resistance * (1 + budget.spread) * budget.pf)
-        rise = worst_rise(nominal)
-        maximum = dec(budget.ns / (1 + budget.spread) / budget.pf) / scale
-        capacitance = dec(budget.ns / slow) / scale
-        misses = []
-        if rise > dec(budget.ns):
-            misses.append('rise time')
-        if current > budget.ma:
-            misses.append('sink current')
-        result = 'Over limit for ' + ' and '.join(misses) if misses else 'Within both supplied limits'
-        summary = (f'{net} · assuming {rail} is a {fmt(budget.rail)} V pull-up. {result} in the ideal model. '
-                   f'Worst rise {fmt(rise)} ns '
-                   f'and {fmt(current)} mA at the low-level limit.')
-        window = (f'Nominal equivalent range ≈ {fmt(minimum)}–{fmt(maximum)} Ω.'
-                  if dec(minimum) <= maximum else
-                  'No resistance meets both limits at this spread. Recheck load and driver limits.')
-        nominal_text = ' gives' if len(selected) == 1 else ' give'
-        details = [
-            f'Assuming {rail} is the pull-up rail, ' + ', '.join(f'{r} ({v})' for r, v in sorted(selected))
-            + f'{nominal_text} {fmt(nominal)} Ω nominal (±{fmt(100 * budget.spread)}%). {window}',
-            f'30–70% rise · ln(7/3) × Rmax × C. At {fmt(budget.pf)} pF, limit {fmt(budget.ns)} ns. '
-            f'Maximum load at Rmax ≈ {fmt(capacitance)} pF.',
-            f'Low level · ({fmt(budget.rail)} V − {fmt(budget.low)} V) / Rmin. '
-            f'Guaranteed sink supplied as {fmt(budget.ma)} mA. Limits compared before rounding.',
-            'TI SLVA689A §2. ' + ('One drawn resistor only. ' if drawing else 'PCB values only. ')
-            + 'Verify population, driver limits, actual capacitance and '
-            'thresholds. Ignores leakage, other paths and distributed effects. No bus compliance claim.']
-        if misses and dec(minimum) <= maximum:
-            option = _pullup_change(selected, minimum, worst_rise, dec(budget.ns))
-            if option:
-                _, ref, value, equivalent, new_rise = option
-                summary += (f'\nWhat if {ref} alone changed to {fmt(value)} Ω? '
-                            f'{fmt(new_rise)} ns and {fmt(budget.ma * minimum / equivalent)} mA. '
-                            'Verify the fitted parts and ratings.')
-                details.insert(1, f'What if only {ref} were {fmt(value)} Ω (E24, same spread)? '
-                               f'The group would be {fmt(equivalent)} Ω nominal. '
-                               f'Worst rise {fmt(new_rise)} ns and {fmt(budget.ma * minimum / equivalent)} mA '
-                               'at the low-level limit. Check fit, ratings and actual assembly before any change.')
-            else:
-                details.insert(1, 'No single E24 change from 1 Ω to 1 MΩ meets both limits with the '
-                               'other paths unchanged. Review the full bank and load.')
-        return summary, details
+                    'The single-rail estimate cannot include that path.', None)
+    return rail, PullupWindow(budget,tuple(sorted(selected)))
+
+
+def pullup_estimate(budget, branches, net, *, drawing=False):
+    """Conditional lumped RC estimate for a named bank. TI SLVA689A §2, eqs. 1–6."""
+    rail, window = pullup_window(budget,branches,net)
+    if window is None:
+        return rail, []
+    selected = window.selected
+    nominal, minimum = window.nominal, window.minimum
+    rise, current = window.operating_point(nominal)
+    capacitance = window.load_ceiling(nominal)
+    ceiling = window.load_ceiling(minimum)
+    outer = window.load_ceiling(minimum,outer=True)
+    maximum = minimum * ceiling / budget.pf
+    def fmt(v):
+        return f'{float(v):.7g}'
+    # Keep a crossed interval distinct from a confirmed violation.
+    if ((capacitance < budget.pf <= window.load_ceiling(nominal,outer=True))
+            or ceiling < budget.pf <= outer):
+        return 'Too close to the calculated rise-time boundary. Check at higher precision.', []
+    misses = []
+    if rise > budget.ns:
+        misses.append('rise time')
+    if current > budget.ma:
+        misses.append('sink current')
+    result = 'Over limit for ' + ' and '.join(misses) if misses else 'Within both supplied limits'
+    summary = (f'{net} · assuming {rail} is a {fmt(budget.rail)} V pull-up. {result} in the ideal model. '
+               f'Worst rise {fmt(rise)} ns '
+               f'and {fmt(current)} mA at the low-level limit.')
+    band = (f'Nominal equivalent range ≈ {fmt(minimum)}–{fmt(maximum)} Ω.'
+              if minimum <= maximum else
+              'No resistance meets both limits at this spread. Recheck load and driver limits.')
+    nominal_text = ' gives' if len(selected) == 1 else ' give'
+    details = [
+        f'Assuming {rail} is the pull-up rail, ' + ', '.join(f'{r} ({v})' for r, v in sorted(selected))
+        + f'{nominal_text} {fmt(nominal)} Ω nominal (±{fmt(100 * budget.spread)}%). {band}',
+        f'30–70% rise · ln(7/3) × Rmax × C. At {fmt(budget.pf)} pF, limit {fmt(budget.ns)} ns. '
+        f'Maximum load at Rmax ≈ {fmt(capacitance)} pF.',
+        f'Low level · ({fmt(budget.rail)} V − {fmt(budget.low)} V) / Rmin. '
+        f'Guaranteed sink supplied as {fmt(budget.ma)} mA. Limits compared before rounding.',
+        'TI SLVA689A §2. ' + ('One drawn resistor only. ' if drawing else 'PCB values only. ')
+        + 'Verify population, driver limits, actual capacitance and '
+        'thresholds. Ignores leakage, other paths and distributed effects. No bus compliance claim.']
+    option = None
+    if misses and minimum <= maximum:
+        option = window.single_change()
+        if option:
+            ref, value, equivalent, new_rise, new_current = option
+            summary += (f'\nWhat if {ref} alone changed to {fmt(value)} Ω? '
+                        f'{fmt(new_rise)} ns and {fmt(new_current)} mA. '
+                        'Verify the fitted parts and ratings.')
+            details.insert(1, f'What if only {ref} were {fmt(value)} Ω (E24, same spread)? '
+                           f'The group would be {fmt(equivalent)} Ω nominal. '
+                           f'Worst rise {fmt(new_rise)} ns and {fmt(new_current)} mA '
+                           'at the low-level limit. Check fit, ratings and actual assembly before any change.')
+        else:
+            details.insert(1, 'No single E24 change from 1 Ω to 1 MΩ meets both limits with the '
+                           'other paths unchanged. Review the full bank and load.')
+    if budget.pf > outer:
+        summary += (f'\nNo resistor value fits both limits. Even with an ideal choice of resistance, '
+                    f'the load ceiling is at most {_pf_limit(outer,upper=True)} pF.')
+        details.insert(1, f'At {fmt(budget.pf)} pF, at least {_pf_limit(budget.pf-outer)} pF '
+                       'would need to come off the bus. This is a necessary reduction only. '
+                       'Confirm the load and driver data before changing anything.')
+    elif not misses:
+        summary += f'\nWith this bank, up to {_pf_limit(capacitance)} pF meets the modelled limits.'
+    elif option:
+        summary += f' Modelled capacity with that change: {_pf_limit(window.load_ceiling(equivalent))} pF.'
+    else:
+        summary += '\nNo single E24 replacement meets both limits. Check the whole bank.'
+    return summary, details
 
 
 @dataclass(frozen=True)

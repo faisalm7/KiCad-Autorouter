@@ -165,6 +165,54 @@ def inspect_locally(task, names):
     return rows, conclusion
 
 
+def _rating_summary(item, result, assessment, *, conflicts_only=False):
+    if 'required_pf' not in result:
+        return None
+    demand = assessment['Trial']['demands']
+    facts = capacitor_review.margins(peak_mv=Fraction(demand['limits'][demand['voltage_ref']]),
+                                     required_pf=result['required_pf'],item=item)
+    need = facts['minimum_rating_mv']
+    rating = item.rated_mv
+    margin = facts['rating_margin_mv']
+    spread = facts['operating_margin_pf']
+    if conflicts_only and (margin is None or margin >= 0) and (spread is None or spread >= 0):
+        return None
+    voltage = (f'DC rating unknown. Need ≥ {need} mV.' if rating is None else
+               f'{rating} mV < {need} mV required.' if margin < 0 else
+               f'DC rating {rating} mV. Need ≥ {need} mV.')
+    if spread is not None and spread < 0:
+        voltage += f' Operating range exceeds the limit by up to {-spread} pF (rounded up).'
+    return voltage
+
+
+def _advice_note(check, task, names, rows, assessment):
+    """Explain the veto using checked evidence, without inventing the model’s rationale."""
+    if check['agrees']:
+        return 'On-device steps matched.'
+    if check['reason']=='stop_unscored':
+        return 'AI stopped. Reason unverified.'
+    if check['reason'] not in (None,'rejected_decision'):
+        return 'AI unavailable. Local checks only.'
+    if not check['trace']:
+        return 'No AI decision.'
+    last = check['trace'][-1]
+    handle = last['arguments'].get('option')
+    examined = dict(zip(task.work.options,rows))
+    if last['tool']=='compare' and handle and handle not in examined:
+        first, result = rows[0]
+        if result['status']=='missing':
+            return f'AI requested {names[handle]} too soon. Check {first} first.'
+        if result['status']=='covered':
+            return f'AI requested {names[handle]} unnecessarily. {first} covers the supplied limits.'
+    if last['tool']=='prepare' and handle in examined:
+        name, result = examined[handle]
+        if result['conflicts'] or result['missing']:
+            detail = _rating_summary(task.work._listings[handle],result,assessment,conflicts_only=True)
+            reason = detail or (result['conflicts'] or result['missing'])[0]
+            return f'AI suggested {name}. Blocked. {reason}'
+    return 'AI steps differ. Follow the local checks.'
+
+
 def investigate(job, context, text, saved, scenario, pins, current, reason, captured, drawing):
     """Local comparison. Only a separate explicit suffix opts into on-device observation."""
     from . import assistant_job, device_investigation as device, fabrication, pcb_label_validation as pcb
@@ -191,6 +239,9 @@ def investigate(job, context, text, saved, scenario, pins, current, reason, capt
     for key,(name,result) in zip(task.work.options,rows):
         lines.extend(['',name])
         lines.append(task.work._listings[key].source)
+        voltage = _rating_summary(task.work._listings[key],result,assessment)
+        if voltage:
+            lines.append(voltage)
         lines.extend(result['conflicts'])
         lines.extend(result['missing'])
         if 'required_pf' in result:
@@ -215,14 +266,11 @@ def investigate(job, context, text, saved, scenario, pins, current, reason, capt
         labels = {'prepare':'suggest','compare':'check','ask':'ask about','stop':'stop'}
         path = ' → '.join((labels[r['tool']]+' '+r['arguments'].get('option','')).strip()
                           for r in check['trace'])
-        note = ('AI steps matched' if check['agrees'] else
-                'AI stopped · reason unverified' if check['reason']=='stop_unscored' else
-                'AI steps differ' if check['reason'] in (None,'rejected_decision') else
-                'AI unavailable · local checks only')
-        lines.extend(['', 'On-device experiment · no editing or sending',
-                      'A · '+names['A']+'    B · '+names['B'],path or 'No model decision.',
-                      note, 'Shared calculations · only the local checks determine eligibility.'])
-        conclusion = note+'. '+conclusion
+        note = _advice_note(check,task,names,rows,assessment)
+        lines[:0] = ['On-device experiment · no editing or sending',
+                     'A · '+names['A']+'    B · '+names['B'],path or 'No model decision.',
+                     note, 'Shared calculations · only the local checks determine eligibility.', '']
+        conclusion = note+' Local check · '+conclusion
     elif task.outcome['status']=='draft':
         selected = task.outcome['option']
         follow['comparison_draft'] = dict(reference=trial['reference'],
