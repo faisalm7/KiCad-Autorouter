@@ -1,5 +1,7 @@
 # Current state
 
+[Installed on-device investigation](evidence/native-device-advice-001.json) · The model chose four of seven steps correctly and finished none of three investigations. Copperpath blocked two unnecessary fallback checks and one recommendation of an underrated part. Stop and Edit request recovered the complete message. The original files stayed unchanged.
+
 [Installed PCB comparison](evidence/native-operating-tradeoff-001.json) · Two eligible candidates led to a tradeoff question. Tightening one supplied interval made P preferable on both measures. The value-only draft required Send, then a fresh review. Deselecting removed the handoff without losing the question. Both editors built, PCB checked at two sizes. [Local model study](evidence/native-local-preferences-001.json) · Apple chose correctly in 2 of 6 direct decisions. Interpretation with deterministic ranking met 4 of those 6 and 3 of 4 new tasks. Wrong objective and scope decisions prevent deployment. The 9-cent hosted pilot is still unused.
 
 [Installed local investigation](evidence/native-selected-investigation-001.json) · The actual PCB pane retained C1 and both limits. It requested effective data for Y, considered Z only after the changed voltage rating conflicted, and removed the actions on deselection. The smaller layout clipped the result. The hosted investigation remains unsent. The [earlier delivery](evidence/native-edited-delivery-001.json) and the [numeric model failures](evidence/native-numeric-investigation-001.json) are independent.

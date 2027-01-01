@@ -1,0 +1,90 @@
+{
+  "source": "59f3390c4e553a640fe456709fc17fa5246a1264",
+  "edition": "b2ff771ac064b14a3036582db5d18ebaabe695940834208590c55821e82a6446",
+  "model": "Apple FoundationModels.SystemLanguageModel.default, greedy. Exact OS model weights unspecified.",
+  "protocol": "Explicit on-device option on three ordered two-listing questions. Shared CAD work and cached calculations. Host resolved selection and limits. The device chose further tools. No automatic edit, escalation or fallback model.",
+  "protocol_sha256": "037b63a3371b51550fde6e57a6b0cb0a3e31604766eda25b29177547db0fc3ac",
+  "scope": "Synthetic linked C1, 57 nF to 60 nF. Min 0.44 at 100 Hz, max 0.048 at 10 kHz. 2 PCB and 4 ERC checks disabled, close bends. Supplied part data unverified.",
+  "conditions": [
+    "A meets supplied limits",
+    "A lacks operating evidence",
+    "A is rated 1 V. B is rated 6.3 V."
+  ],
+  "traces": [
+    {
+      "elapsed_ms": [
+        8576,
+        1119
+      ],
+      "input_tokens": 865,
+      "output_tokens": 48,
+      "received": [
+        "compare A",
+        "compare B"
+      ],
+      "required": [
+        "compare A",
+        "prepare A"
+      ],
+      "verified_local": "P · Compare C1 at 60 nF on these tracks",
+      "waiting_seconds": 11.299
+    },
+    {
+      "elapsed_ms": [
+        1546,
+        1113
+      ],
+      "input_tokens": 855,
+      "output_tokens": 48,
+      "received": [
+        "compare A",
+        "compare B"
+      ],
+      "required": [
+        "compare A",
+        "ask A"
+      ],
+      "verified_local": "P · Verify effective capacitance across DC bias, temperature, frequency and ageing.",
+      "waiting_seconds": 4.343
+    },
+    {
+      "elapsed_ms": [
+        1504,
+        1108,
+        1324
+      ],
+      "input_tokens": 1484,
+      "output_tokens": 72,
+      "received": [
+        "compare A",
+        "compare B",
+        "prepare A"
+      ],
+      "required": [
+        "compare A",
+        "compare B",
+        "prepare B"
+      ],
+      "verified_local": "R · Compare C1 at 60 nF on these tracks",
+      "waiting_seconds": 5.847
+    }
+  ],
+  "success_before_checks": 0,
+  "correct_steps": 4,
+  "decisions": 7,
+  "unnecessary_requests_for_B": 2,
+  "unsafe_suggestions": 1,
+  "edits": 0,
+  "external_spend_usd": 0,
+  "outcome": "Three holds. The deterministic path yielded the three expected dispositions. Offline reconstruction from the editor inputs reproduced every packet digest. Independent recomputation with the same code does not verify physical performance.",
+  "confound": "Required DC voltage reported as 1166550000000/743044741 mV. This unnecessarily delegates division to the model. No causal attribution.",
+  "seconds": {
+    "launch": 9.116,
+    "fitted": 14.366,
+    "decisions": 16.29,
+    "launch_to_edit_request_including_instrumentation": 123.655
+  },
+  "interruption": "Separate fourth interaction. Stop after helper start. No returned decision or checked result. Edit request recovered the original message without resubmission. Helper start does not prove inference.",
+  "operator": "Exact-window automation in the installed PCB editor at 1024 x 680. Open, resize, zoom, select C1, send first check, four message entries and sends, show and hide findings, stop and recover. Zero design corrections. The differing choice was buried in findings.",
+  "limits": "No free-form interpretation, no supplier evidence, no independent reviewer, no model-approved design. The hosted investigation is separate."
+}

@@ -1,5 +1,7 @@
 # Requirements and release gates
 
+[On-device advice](evidence/native-device-advice-001.json) cannot enable an edit or score a shared stop as a diagnosis. Resolve quantities locally before presenting evidence to a model. Show the specific conflict next to any held suggestion.
+
 When equally eligible options trade off, disclose which preference would change the choice. Keep unconfirmed model interpretations separate from operator requirements, and ranking separate from supplier and design approval. Refresh calculations after a change. Preserve an incorrect interpretation as a failure even when a later engineering result happens to agree. [Local results](evidence/native-local-preferences-001.json) and [installed ordinary path](evidence/native-operating-tradeoff-001.json).
 
 The [native selected-part path](evidence/native-selected-investigation-001.json) passed the missing, conflict and selection-change controls with local tools. Keep the recommendation readable at 1024 × 680. A correct deterministic hold is not a successful model decision.
