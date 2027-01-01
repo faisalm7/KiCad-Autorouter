@@ -1,5 +1,7 @@
 # Requirements and release gates
 
+[Compare component demand](evidence/native-component-bounds-001.json) · Installed ideal divider DC comparison, separate resistive attenuator control. Interior resistor maxima and model-only scope checked. Real ratings, effective capacitance over bias and temperature, tolerances in service, derating and transient response still need separate evidence.
+
 [Decision evidence](evidence/native-part-decisions-001.json) · Installed read-only input review can check one other unambiguous power-input group on the same package and show its ordering gaps. No electrical direction inferred from names. Pin groups, multiple alternatives, unresolved identity and changed data limit or invalidate follow-up. Ratings, copper continuity and actual return paths remain unverified.
 
 **Conditional PCB inspection** · [A supply finding can trigger a saved net measurement](evidence/native-input-followup-001.json) only for identified contacts. Preserve incomplete coverage and all original findings. Grouped or changed contacts cannot select this investigation. No edit, inference or compliance authority.

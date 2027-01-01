@@ -1,5 +1,9 @@
 # Copperpath from design brief to delivery
 
+**Check what a new value affects** · In a comparison with a supported saved operating brief, choose **Show findings**. [See component bounds](../evidence/native-component-bounds-001.json) for the fitted and trial circuits. A changed resistor can also change the power in other parts. For a divider capacitor, check the required range in use against the actual part at bias. Copperpath does not select or approve a physical part from these calculations.
+
+**Follow a supply input** · [First checks](../evidence/native-part-decisions-001.json) can compare two saved power-input groups on one confirmed component and identify missing ordering fields. The pad button still follows the first finding. Check any further groups directly.
+
 **Find the copper behind a supply question** · Ask “Where should I start on this board?” If the first supply input can be identified on both copies, **Show findings** includes its saved pad and track counts and drawn widths. To check unsaved routing, select the pad and use **Net details**. Verify the feed, return and current rating separately.
 
 **Compare a suggested change** · If **Check this revision** finds a value that fits, choose **Compare suggestion…**. Adjust the message or send it to compare the fitted and proposed values. **Switch to sheet…** opens a draft on a clean project. Select the component and check a fresh preview before approving any change. Starting another message retires the suggestion. Send **Check this revision** again to recover it.

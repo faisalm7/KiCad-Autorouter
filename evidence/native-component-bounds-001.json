@@ -1,0 +1,124 @@
+{
+  "actions": "Owned test automation. Additional window resize and zoom. Scroll value unavailable to test driver, used the actual scroll control at a fixed offset. Headline requires scrolling back up. No manual engineering correction, new authorization or editor write.",
+  "calls": 0,
+  "changed": [
+    "experiments/native_editor_v1/fabrication.py",
+    "experiments/native_editor_v1/filtered_divider.py",
+    "experiments/native_editor_v1/filtered_sheet.py",
+    "experiments/passive_layout.py"
+  ],
+  "columns": [
+    [
+      "Fitted \u00b7 57 nF",
+      "100 Hz",
+      "0.460014\u20130.470813",
+      "\u2265 0.44 \u00b7 Fits",
+      "10000 Hz",
+      "0.040062\u20130.049858",
+      "\u2264 0.048 \u00b7 Miss"
+    ],
+    [
+      "Trial \u00b7 60 nF",
+      "100 Hz",
+      "0.459689\u20130.470591",
+      "\u2265 0.44 \u00b7 Fits",
+      "10000 Hz",
+      "0.038073\u20130.047390",
+      "\u2264 0.048 \u00b7 Fits"
+    ]
+  ],
+  "comparison": "Fits the saved ideal circuit limits. C1 \u00b7 Fits the sampled gain limits Same traces \u00b7 480 \u00b5\u03a9/square. Gain in V/V. Both linked limits retained. C1 \u00b7 verify 54\u201366 nF in use. DC \u2264 1569.96 mV. 2 PCB and 4 ERC checks disabled. Close bends. Check the copper model before relying on it.",
+  "comparison_digest": "114004c3cfd613cd34e3bc7ed5df0e536e9347bfe221776dfe463e6dc2f9f295",
+  "controls": "A test loop reused the file name variable and halted a fixture. Changed its local variable only. All 176 affected controls then passed. No change to limits or approval.",
+  "cost_usd": 0,
+  "edition": "19a83cca23a3d4564299752ca05063be1fbe67d007e3e9cbfa3092356c58e67e",
+  "first": "Routed gain \u2264 0.048 at 10000 Hz \u00b7 calculated miss. Review C1 at 60 nF instead of 57n. Both models meet the two sample limits. Check the actual part and footprint before revising the schematic and PCB. 2 PCB and 4 ERC checks disabled. Close bends. Check the copper model before relying on it.",
+  "first_digest": "2d90923f1079fdba7db65864d1ae016d53b141a1b1cd6f014813200527052bf0",
+  "holds": "Load above 8 before first dispatch. Disk admission held comparison. Original measured job and unsent draft remained intact. Both dispatches used fresh ordinary gates. Total time includes holds and test interventions.",
+  "installed": "Ordinary Copperpath PCB Editor, 1024 \u00d7 680. Previously used FilterPractice revision. Direct saved board, existing verified limits.",
+  "other": {
+    "basis": {
+      "notes": [
+        "Resistive attenuator  /  Pi network",
+        "Insertion loss 6 \u00b10.35 dB    |    Source and load 50 \u03a9    |    Match each port within 5%",
+        "Resistors \u00b11% in use    |    Open-circuit peak 2.5 V    |    Limit 20 mW each",
+        "Loss relative to a direct connection with the same terminations. Ideal resistors and common return.",
+        "Design targets only. Verify actual parts, ratings, loading and bandwidth before use."
+      ],
+      "refs": [
+        "R17",
+        "R19",
+        "R22"
+      ],
+      "values": [
+        150,
+        27,
+        150
+      ]
+    },
+    "details": "Peak upper bounds \u00b7 fitted \u2192 trial \u00b7 ideal wiring\nR17 \u00b7 9535.596 \u2192 10740.658 \u00b5W \u00b7 higher bound\nR19 \u00b7 9398.141 \u2192 10850.804 \u00b5W \u00b7 higher bound\nR22 \u00b7 3237.117 \u2192 2596.505 \u00b5W \u00b7 lower bound\nReview higher bounds on R17, R19.\nPeak power limit from the brief \u00b7 20000 \u00b5W per resistor.\nSeparate bounds rounded up. Check part ratings, derating, package and availability before ordering.",
+    "independent": "Two simultaneous nodal equations, all eight corners per state, independently bounded power.",
+    "states": {
+      "Fitted": {
+        "demands": {
+          "limit_uw": 20000,
+          "limits": {
+            "R17": "9490134261612500000/995232486790113",
+            "R19": "30751604514766875000000/3272094585853596371",
+            "R22": "32518875312500000000000/10045631509681137513"
+          },
+          "mode": "Peak"
+        },
+        "operating": "5.119\u20135.221 dB \u00b7 port error \u2264 10.419% \u00b7 \u2264 9.536 mW each",
+        "sampled": false,
+        "saved": [
+          "insertion loss",
+          "port resistance"
+        ],
+        "verified": false
+      },
+      "Trial": {
+        "demands": {
+          "limit_uw": 20000,
+          "limits": {
+            "R17": "4456014463837500000/414873519439379",
+            "R19": "133256952897323125000000/12280837295692069137",
+            "R22": "32518875312500000000000/12524096455016740737"
+          },
+          "mode": "Peak"
+        },
+        "operating": "6.077\u20136.195 dB \u00b7 port error \u2264 2.091% \u00b7 \u2264 10.851 mW each",
+        "sampled": false,
+        "saved": [],
+        "verified": true
+      }
+    },
+    "summary": "R19 trial \u00b7 Peak \u2264 10850.804 \u00b5W. Check the part rating.",
+    "trial_ohm": 39,
+    "type": "Synthetic saved-brief control with installed hashes. No samples, no CAD or AI demonstration."
+  },
+  "part_details": "DC upper bounds \u00b7 fitted \u2192 trial \u00b7 ideal wiring\nR1 \u00b7 500.415 \u00b5W unchanged\nR2 \u00b7 435.781 \u00b5W unchanged\nC1 \u00b7 1569.96 mV unchanged\nC1 in use \u00b7 51.3\u201362.7 nF \u2192 54\u201366 nF\nSteady DC only. Confirm effective capacitance at bias and check transients separately.\nSeparate bounds rounded up. Check part ratings, derating, package and availability before ordering.",
+  "readback": "Independent resistive node solution. Checked that extrema are at interval endpoints in this design. Interior maxima validated on a controlled separate resistor test. Same sample columns, graph anchors, saved sheet draft and limits as the prior installed comparison.",
+  "scope": "No new delivery. Ideal DC or peak component bounds do not establish physical ratings, thermal performance, transient margin, capacitor derating or supply availability. No live model or human review.",
+  "screens": {
+    "comparison": "06b62e2a6a05bfdf17e3973e3500a59b8ede0ad17181ce7748bf739800116cb5",
+    "detail": "65302e806d46ede1e32edaa04fc8313c993a2c11ee0bfb501314f20db67a073e",
+    "readout": "0599da592714761c361f26fad9e0f7fda622dbde2d8e96411da432b04352b992"
+  },
+  "seconds": {
+    "comparison": 1.4093937873840332,
+    "first": 12.41889214515686,
+    "launch": 7.6973559856414795,
+    "through_detail_scroll": 97.93146896362305,
+    "through_findings": 82.82999873161316
+  },
+  "source": "7172083ca1e66e4a172dd505277ea9cf1e975084",
+  "steps": [
+    "Open board",
+    "Send prefilled Check this revision",
+    "Compare suggestion",
+    "Send editable comparison",
+    "Show findings",
+    "Scroll for the effective range"
+  ]
+}

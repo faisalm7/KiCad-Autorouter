@@ -22,7 +22,11 @@
 
 **Verified** · [Same-part decisions](evidence/native-part-decisions-001.json) checked two input labels and the matching default BOM record. Only the first group directs selection. Other groups need independent checks.
 
-**Now** · Carry the same evidence distinction into engineering decisions. When an electrical alternative fits, show what would still need checking before assembly, without borrowing any prior approval. Verify on materially different circuits.
+**Verified** · [Component demand](evidence/native-component-bounds-001.json) carries a revised target into each affected electrical bound and shows which physical checks still need evidence. Installed divider review, separate attenuator calculations, no new edit authority.
+
+**Now** · Keep reviewed work recoverable under disk pressure. Do not touch historical copies without scoped approval. Use bounded measurements to decide where independent future work can share data safely.
+
+**Next** · Connect part evidence to a revision. If a fresh manufacturer limit or operating condition is absent, identify the missing input before accepting any claim of device compatibility. Keep an editable electrical target separate from purchasing and do not grant the assistant approval. Check the handoff on a different circuit.
 
 **Storage** · New local engine copies may share unchanged blocks. Budget for independent copies, preserve historical installs and retain the single verification workspace rule. Keep recovery dependencies and private audit details local.
 
