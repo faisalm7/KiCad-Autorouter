@@ -1,5 +1,7 @@
 # Requirements and release gates
 
+[Edited component requirements](evidence/native-revision-conditions-001.json) · Keep both samples, loading and tolerances bound to the selected symbol and original project across a revised draft. Use the candidate netlist and ERC before approval. Require a new board check after synchronization. Verify a sheet-only preview without PCB copy authority, a refused 59 nF draft, a corrected edit, changed evidence, cancellation, Undo and independent delivery on the installed build.
+
 [From a checked finding to the next pad](evidence/native-paired-inputs-001.json) · Local replay passed. Require both measurements and visible evidence before extending navigation. Verify the signed editor visits all four pads in order and inspects the selected net without taking edit authority. Check that resizing a three-line draft preserves its text, insertion point and Send action without a submission. Keep the existing project, selection and freshness checks.
 
 [Advisory checks](evidence/native-part-decision-001.json) · Controlled comparison, package and stale-state checks passed in development. The T and Pi power diagnosis retained the acceptance hold and avoided an unsupported replacement recommendation. [Installation and first comparison](evidence/native-part-install-001.json) passed. Verify the listing, power diagnosis and output refusal in the actual editors. Listing data, component ratings, temperature and hardware behavior remain unverified.

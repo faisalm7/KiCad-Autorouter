@@ -1,0 +1,81 @@
+{
+  "checks": [
+    "Saved input replay with a different proposed marking and three stale source refusals.",
+    "Controlled cancellation before and during calculation, wrong component, changed evidence, unrelated input, and limit checks.",
+    "The independent review identified a sheet-only compatibility issue. Source now separates matching saved PCB identity from authority to copy that PCB. Native checks pending."
+  ],
+  "filter": {
+    "alternate": {
+      "calculated": "C1 \u00b7 10000 Hz \u00b7 Nominal gain fits. A tolerance case misses.\nSame traces \u00b7 480 \u00b5\u03a9/square. Gain in V/V. Both linked limits retained.",
+      "interpretation": "59 nF meets the written DC, pole and current checks but misses the 10 kHz maximum. No revised 59 nF native netlist or board was generated.",
+      "measurement": "2d90923f1079fdba7db65864d1ae016d53b141a1b1cd6f014813200527052bf0",
+      "method": "Re-solved the retained PCB model in memory with only C1 changed. Controlled schematic import tested the separate early refusal. A scalar check used ideal wiring.",
+      "source": "DC gain 0.459\u20130.476 (target 0.45\u20130.5) \u00b7 pole 825.464\u20131041.952 Hz (target 800\u20131200) \u00b7 draw \u2264 285.53 \u00b5A (limit 450 \u00b5A)",
+      "witness": "C1 low, R1 low, R2 high \u00b7 0.048182\u20130.048183 V/V"
+    },
+    "edited_nf": 59,
+    "fitted_nf": 57,
+    "marking": "C1",
+    "old_and_new": "\u00b7 fitted \u2192 trial \u00b7 ideal wiring\nR1 \u00b7 500.415 \u00b5W unchanged\nR2 \u00b7 435.781 \u00b5W unchanged\nC1 \u00b7 1569.96 mV unchanged\nC1 in use \u00b7 51.3\u201362.7 nF \u2192 54\u201366 nF\nSteady DC only. Confirm effective capacitance at bias and check transients separately.",
+    "old_trial_nf": 68,
+    "original_suggestion_nf": 60,
+    "requirements": "C1 \u00b7 57n \u00b7 J1.1 \u2192 J2.1\nGain \u2265 0.44 at 100 Hz \u00b7 \u2264 0.048 at 10000 Hz\nSource 50 \u03a9 \u00b7 load 300000 \u03a9\nR \u00b11% \u00b7 C \u00b110% \u00b7 return J1.2 / J2.2 \u00b7 480 \u00b5\u03a9/sq",
+    "saved_results": {
+      "candidate": {
+        "outcome": "Proposed sheet \u00b7 ideal wiring \u00b7 gain in V/V\n100 Hz min 0.44 \u00b7 0.459691\u20130.470598 V/V\n10000 Hz max 0.048 \u00b7 0.038074\u20130.047393 V/V",
+        "seconds": 0.16775225000310456
+      },
+      "source": {
+        "outcome": "Ideal gain at 10000 Hz max 0.048: nominal fits but a tolerance case misses. Edit the value or compare again on the PCB.",
+        "seconds": 0.01028220900479937
+      }
+    },
+    "scalar": {
+      "method": "Ideal loaded RC magnitude, reciprocal of |1 + (Rs+R1)(1/R2 + 1/RL + j 2 pi f C)|. Independent monotone extrema, no copper.",
+      "values": {
+        "57": {
+          "max_at_10000": 0.04985688863218599,
+          "min_at_100": 0.4600160207944807,
+          "nominal_at_10000": 0.04447287233761372
+        },
+        "59": {
+          "max_at_10000": 0.048184676555227464,
+          "min_at_100": 0.4598012616139716,
+          "nominal_at_10000": 0.0429782542007198
+        },
+        "60": {
+          "max_at_10000": 0.04738973151741381,
+          "min_at_100": 0.45969122160844483,
+          "nominal_at_10000": 0.0422678427775531
+        }
+      }
+    },
+    "sheet_receipt": "2027c41113def9b51b840501d3d63e227a240f630a1625e83df72b7e6786055a"
+  },
+  "first": "72611e476fdc168d716b33f9d1ec4d40e3f77c9e",
+  "limitations": "Two PCB and four ERC checks were disabled on the divider. The calculations cover two samples under the explicit model, without component rating, thermal, full-band or hardware verification. The revised board requires independent marking, connectivity, gain and output checks.",
+  "local_checks": [
+    "tests.test_native_fabrication_readback.CheckedLimitFollowup",
+    "tests.test_native_filtered_divider",
+    "tests.test_passive_layout",
+    "tests.test_passive_tolerance"
+  ],
+  "scope": "Local deterministic development. Retained owned KiCad 10.0.8 exports and previously studied circuits. No new native job, C++ build, model call or editor delivery.",
+  "second": {
+    "pin": "2252ee8f6da52477e82b7fe73fcb9c88c220215d6b4816c503f901f13eeea298",
+    "scope": "Known ToneTrap, ideal analysis only on original candidate ERC and netlist, same choices. One hypothetical tighter maximum, no PCB, approval, or installation claim.",
+    "trials": [
+      {
+        "calculation_seconds": 0.1777424579995568,
+        "limit": "3/250",
+        "result": "Proposed sheet \u00b7 ideal wiring \u00b7 gain in V/V\n100 Hz min 0.76 \u00b7 0.812071\u20130.813207 V/V\n1600 Hz max 0.012 \u00b7 0.000666\u20130.010320 V/V"
+      },
+      {
+        "calculation_seconds": 0.036916084005497396,
+        "limit": "1/100",
+        "result": "Ideal gain at 1600 Hz max 0.01: nominal fits but a tolerance case misses. Edit the value or compare again on the PCB."
+      }
+    ]
+  },
+  "source": "af125a629b1bc99984eba2c7a8ca0474d706d29e"
+}
