@@ -615,11 +615,50 @@ def _compact_fresh_frame(out, owner, result):
     return _compact_build_proof(out, owner, result, link_map=False)
 
 
+def _compile_qa_frame(out, directory, cmd, env, timeout):
+    """Compile only CMake's common header separately, never the editor prefix."""
+    stage = out/'preamble'
+    stage.mkdir(mode=0o700)
+    folder = stage.stat()
+    emit, use = frame_header(cmd, directory, stage)
+    emit[emit.index('-MF')+1] = str(stage/'frame.d')
+    header, unit = Path(cmd[-5]), out/'qa_main.cpp'
+    def inputs():
+        return [provenance.file_digest(p, PEAK)[0] for p in (header, Path(str(header)+'.cxx'), unit)]
+
+    source = inputs()
+    start = time.monotonic()
+    created = time.time()
+    run_build_step(out, directory, 'qa-frame', emit, env, timeout)
+    pin, info = _fresh_frame(stage/'frame.pch', created)
+    owner = os.getpid(), (folder.st_dev, folder.st_ino), info
+    left = timeout - (time.monotonic()-start)
+    if left <= 0 or inputs() != source:
+        raise ValueError('The QA preamble expired or its inputs changed.')
+    run_build_step(out, directory, 'qa-compile', use, env, left)
+    obj, obj_info = _fresh_frame(out/'test.o', created)
+    after, identity = _fresh_frame(stage/'frame.pch', created)
+    elapsed = time.monotonic()-start
+    # Opening the PCH legitimately updates atime. Bind content, mode, ctime,
+    # mtime, size, links and file identity, as in the bitcode path below.
+    if (not obj_info.st_size or pin != after or provenance._identity(info) != provenance._identity(identity)
+            or elapsed > timeout or inputs() != source):
+        raise ValueError('The QA compile expired or its inputs changed.')
+    result = dict(frame_header_sha256=pin, source=source[-1], header=source[0], stub=source[1],
+                  obj=obj, elapsed=elapsed, deadline=timeout)
+    write(stage/'result.json', result)
+    status = _compact_fresh_frame(stage, owner, result)
+    if verified_frame_hash(stage) != pin:
+        raise ValueError('The retained QA preamble did not reproduce.')
+    write(out/'compile-pair.json', dict(result, storage=status))
+
+
 def run_linked_compile(out, directory, command, env, timeout=75):
     """Compile the standalone arm64 QA translation unit under one deadline.
 
-    Release parser memory before running LLVM optimization. Never apply the
-    split to an editor module or quietly retry an already failed compile.
+    Split the verified CMake preamble when present. For standalone sources
+    without it, release parser memory before running LLVM optimization.
+    Never split an editor module here or retry an already failed compile.
     Caller holds the same review lane as run_linked_checks.
     """
     out = provenance.canonical(out)
@@ -635,8 +674,13 @@ def run_linked_compile(out, directory, command, env, timeout=75):
             or '-fPIC' not in cmd or cmd.count('-isysroot') != 1 or cmd[-1] == '-isysroot'
             or any(a.startswith(('-target','--target','-m','-emit-llvm','@','-include-pch')) for a in cmd)
             or any(os.path.lexists(out/n) for n in ('test.bc','test.d','test.o','test','test.xz','compile.json',
-                'compile-ir.json','compile-native.json','compile-ir.log','compile-native.log','compile-pair.json'))):
+                'compile-ir.json','compile-native.json','compile-ir.log','compile-native.log','compile-pair.json',
+                'preamble','qa-frame.json','qa-compile.json','qa-frame.log','qa-compile.log'))):
         raise ValueError('Expected a new linked-tests directory and the reviewed arm64 QA command.')
+    if '-include' in cmd:
+        if directory != BUILD/'pcbnew':
+            raise ValueError('Expected the pinned PCB CMake build.')
+        return _compile_qa_frame(out, directory, cmd, env, timeout)
     sdk = cmd[cmd.index('-isysroot')+1]
     cmd[cmd.index('-o')+1] = str(ir)
     cmd[1:1] = ['-emit-llvm','-Xclang','-disable-llvm-passes']
