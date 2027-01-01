@@ -121,9 +121,20 @@ def _observation(task, key):
     sample = assessment['Trial']
     observed = dict(option=key,calculated_limits_met=sample['verified'],
                     fitted_meets_limits=assessment['Fitted']['verified'])
+    if task.work.distinct_values:
+        # The two candidates no longer share the same operating envelope.
+        # Give the advisor the evidence for each measured value, never an
+        # unmeasured spare's result or a preselected next operation.
+        del observed['calculated_limits_met']
+        observed.update(nominal_nf=task.work._targets[key],
+                        operating_ranges=task.work.operating_envelope(key),
+                        samples=[dict(hz=hz,routed_gain=s['routed_range'],ideal=s['ideal'],
+                                      tolerance_counterexample=s['witness'] is not None)
+                                 for hz,s in result['trial'].items()])
     if 'required_pf' not in result:
-        observed['sample_checks'] = [dict(hz=hz,ideal=s['ideal'],joint=s['layout'])
-                                     for hz,s in result['trial'].items()]
+        if not task.work.distinct_values:
+            observed['sample_checks'] = [dict(hz=hz,ideal=s['ideal'],joint=s['layout'])
+                                         for hz,s in result['trial'].items()]
         return observed
     item = task.work._listings[key]
     demand = sample['demands']
@@ -143,13 +154,12 @@ def _choices(task, measured=False):
     """Expose only probes that can add evidence for this decision.
 
     A supplier measurement already incorporates the saved circuit check.
-    Otherwise both listings share an unresolved circuit and switching
-    suppliers does not change the electrical model. Neither path supplies
-    a supplier verdict or determines which action the advisor will choose.
+    Switching suppliers alone cannot change an unresolved circuit. A second
+    nominal explicitly named by the operator requires its own analysis.
     """
     seen = [s.decision.option for s in task.steps if s.decision.tool=='compare']
     if (task.work.options != ('A','B') or task.prefer != 'A' or task.hypothetical
-            or len(set(task.work._targets.values())) != 1 or seen not in (['A'],['A','B'])):
+            or seen not in (['A'],['A','B'])):
         raise Hold('Check the preferred listing before deciding what to investigate.')
     active = seen[-1]
     choices = {
@@ -158,11 +168,14 @@ def _choices(task, measured=False):
         'stop': ('stop',None,'Keep the fitted design if sufficient, or stop if no alternative can resolve the conflict.'),
     }
     has_listing = 'required_pf' in task.work.compare(active)
-    if has_listing:
+    if has_listing or task.work.distinct_values:
         if measured:
             raise Hold('Recheck the operating evidence for the current listing.')
         if len(seen)<len(task.work.options):
-            choices['measure_spare'] = ('compare','B','Measure the other listing only if the preferred part violates a requirement.')
+            description = ('Evaluate the other requested value on the same circuit and PCB only after a confirmed conflict.'
+                           if task.work.distinct_values else
+                           'Measure the other listing only if the preferred part violates a requirement.')
+            choices['measure_spare'] = ('compare','B',description)
     elif not measured:
         choices['read_operating_limits'] = ('envelope',active,'Inspect saved DC and frequency ranges when the sampled gains alone cannot explain the result.')
     else:
@@ -183,12 +196,18 @@ def packet(task, envelope=None):
         if task.work.operating_envelope(seen[-1]) != envelope:
             raise Hold('The operating evidence changed.')
         material['operating_ranges'] = envelope
+    scope = 'Neither listing can resolve an infeasible circuit target.'
+    if task.work.distinct_values:
+        material['offered_nf'] = dict(task.work._targets)
+        scope = ('A and B have different values. Both must respect the same operating limits. '
+                 'A counterexample establishes a miss. Overlapping bounds alone do not. '
+                 'Check the alternative only on a confirmed violation. Inconclusive evidence is not a violation.')
     body = dict(instructions=(
         'Choose the next action for the current listing, using its measurements. '
         'Rating and operating margins must each be zero or positive. A negative value is a conflict. '
         'Null is unknown. A conflict takes precedence over missing data. Initial tolerance is not a guarantee. '
         'A sample check covers only its own frequency. Investigate unexplained discrepancies. '
-        'Neither listing can resolve an infeasible circuit target. No approval or edits.'),
+        + scope + ' No approval or edits.'),
         input=[dict(role='user',content=encoded(material))],
         tools=[dict(type='function',**t['function']) for t in tools],
         tool_choice='required',parallel_tool_calls=False,max_output_tokens=256)
@@ -213,6 +232,11 @@ def observe(original, job, current, *, decide=None):
     current()
     task.decide('compare',{'option':task.prefer})
     trace = []
+    if task.work._solve(task.prefer)[2]['Fitted']['verified']:
+        # The user's first requirement already settles the question. No
+        # provider decision or alternate circuit calculation can improve it.
+        task.check()
+        return trace,False,'fitted_sufficient'
     envelope = None
     for index in range(LIMIT):
         current()
@@ -256,7 +280,7 @@ def observe(original, job, current, *, decide=None):
                 # The independent engineering path performs the search once.
                 task.decide('stop',{})
                 break
-            if name=='compare' and 'required_pf' not in task.work.compare(seen[-1]):
+            if name=='compare' and not task.work.distinct_values and 'required_pf' not in task.work.compare(seen[-1]):
                 raise Hold('Both listings have the same circuit target.')
             task.decide(name,args)
             if task.outcome is not None:
@@ -284,10 +308,10 @@ def compare_trace(task, observed):
     expected = [(s.decision.tool,s.decision.option) for s in task.steps[3:]]
     if expected==[('stop',None)]:
         state = task.work._solve('A')[2]
-        if state['Trial']['saved'] and not state['Fitted']['verified']:
+        if not task.work.distinct_values and state['Trial']['saved'] and not state['Fitted']['verified']:
             expected=[('envelope','A'),('reconsider','A')]
     # Stop has several possible causes. A stop alone never establishes diagnostic agreement.
-    if complete and expected==answers and expected==[('stop',None)]:
+    if complete and expected==answers and answers and answers[-1]==('stop',None):
         reason = 'stop_unscored'
     agrees = bool(complete and expected==answers and reason is None)
     return dict(model=MODEL,mandatory_read='A',trace=trace,reason=reason,agrees=agrees,external_cost=0)

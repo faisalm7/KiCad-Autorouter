@@ -107,6 +107,80 @@ class AlternateValues(unittest.TestCase):
         with self.assertRaises(Hold):
             task.review_comparison()
 
+    def test_explicit_second_value_requires_evidence_and_fresh_review(self):
+        import tempfile,time
+        from experiments.revision_agent import Investigation
+        from experiments.native_editor_v1 import part_investigation as local, device_investigation as device
+        sc=layout.review_scenario(dict(basis=self.basis,question='Check this revision'),self.pins)
+        text=('Compare C8 at 33 nF or 39 nF on this layout; part left,33nF,EIA 0603,?,10VDC; '
+              'or right,39nF,EIA 0603,?,6VDC@37-41nF')
+        def start(question):
+            targets,self.listings=local.choices(question,sc)
+            return Investigation(self.work(targets),question,cancelled=lambda:False,prefer='A',
+                                 deadline=time.monotonic()+10)
+        names=dict(A='left',B='right')
+        for bad in (text.replace('or 39 nF','or 39 pF'),text.replace('or 39 nF','or 33 nF'),
+                    text.replace('or 39 nF','or 47 nF'),text.replace('C8','C9'),
+                    text.replace('; or ','; vs '),text.replace('left,33','left,32'),
+                    text.replace('Compare','Do not compare'),text.replace('33 nF','33 NF')):
+            with self.subTest(bad=bad),self.assertRaises(ValueError):
+                start(bad)
+        def pick(job,body,current):
+            packet=json.loads(body)
+            data=json.loads(packet['input'][0]['content'])
+            self.assertEqual(data['offered_nf'],{'A':33,'B':39})
+            index=len(data['observations'])
+            self.assertEqual(index,len([r for r in data['observations'] if 'operating_ranges' in r]))
+            self.assertNotIn('status',data['observations'][0])
+            self.assertEqual(index==1,'measure_spare' in [t['name'] for t in packet['tools']])
+            for private in ('left,','right,','Receiver','C8','kicad'):
+                self.assertNotIn(private,body.decode())
+            return dict(name='measure_spare' if index==1 else 'propose_for_review',
+                        arguments={},input_tokens=20,output_tokens=3)
+        task=start(text)
+        with tempfile.TemporaryDirectory() as d, patch.object(layout,'value_option',wraps=layout.value_option) as solve:
+            observed=device.observe(task,Path(d),lambda:10,decide=pick)
+            self.assertTrue(observed[1],observed)
+            self.assertFalse(task.steps)
+            rows,answer=local.inspect_locally(task,names)
+            self.assertTrue(device.compare_trace(task,observed)['agrees'])
+            self.assertIn('left (33 nF) misses circuit limits',answer)
+            self.assertIn('right · Compare C8 at 39 nF',answer)
+            self.assertEqual([r['evaluated_nf'] for _,r in rows],[33,39])
+            self.assertEqual(task.review_comparison()['option'],'B')
+            self.assertEqual(solve.call_count,2)
+        task.work.current=lambda:False
+        with self.assertRaises(Hold):
+            task.review_comparison()
+        # Swap the preference. A missing guarantee never licenses checking
+        # a different value. An early tool call is recorded before the veto.
+        reverse=text.replace('33 nF or 39 nF','39 nF or 33 nF').replace('left,33','left,39').replace('right,39','right,33')
+        task=start(reverse)
+        with tempfile.TemporaryDirectory() as d:
+            trace,ok,reason=device.observe(task,Path(d),lambda:10,decide=lambda *_:dict(
+                name='measure_spare',arguments={},input_tokens=10,output_tokens=1))
+        self.assertEqual((trace[0]['raw_tool'],ok,reason),('measure_spare',False,'rejected_decision'))
+        self.assertEqual(set(task.work._checked),{39})
+        rows,answer=local.inspect_locally(task,names)
+        self.assertEqual((len(rows),task.outcome['status']),(1,'question'))
+        self.assertEqual(set(task.work._checked),{39})
+        self.assertNotIn('right',answer)
+        # A generic stop is not an explanation, even after measuring B.
+        rejected = start(text.replace('6VDC@37-41nF','1VDC@37-41nF'))
+        local.inspect_locally(rejected,names)
+        self.assertEqual(rejected.outcome['status'],'stopped')
+        stop=[dict(tool='compare',arguments={'option':'B'}),dict(tool='stop',arguments={})]
+        checked=device.compare_trace(rejected,(stop,True,None))
+        self.assertFalse(checked['agrees'])
+        self.assertEqual(checked['reason'],'stop_unscored')
+        # A conflict on a trial never overrides keeping an adequate fitted part.
+        self.basis['trial_question']=self.basis['trial_question'].replace('max 0.06','max 0.15')
+        adequate=start(text.replace('33','65'))
+        self.assertEqual(device.observe(adequate,None,lambda:10,decide=self.fail),([],False,'fitted_sufficient'))
+        rows,_=local.inspect_locally(adequate,names)
+        self.assertEqual((len(rows),set(adequate.work._checked)),(1,{65}))
+        self.assertEqual(adequate.outcome['status'],'stopped')
+
     def test_checked_value_does_not_follow_last_evaluation(self):
         targets = {'D':33, 'F':39}
         task = self.work(targets)

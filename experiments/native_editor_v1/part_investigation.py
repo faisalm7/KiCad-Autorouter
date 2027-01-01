@@ -30,16 +30,7 @@ def _listing(fields):
     return replace(item, operating_pf=(int(lo),int(hi)), operating_basis='Operator supplied. Conditions unverified.')
 
 
-def choices(text, scenario):
-    """A single target and ordered alternatives. Never convert a new limit into a stored one."""
-    if not isinstance(text,str) or len(text.encode()) > 128 or not text.isprintable():
-        raise Hold('Keep this comparison on one line, within 128 bytes.')
-    primary, sep, spare = text.partition('; or ')
-    if not sep:
-        primary, sep, spare = text.partition('; vs ')
-    question, marker, first = primary.partition('; part ')
-    if not marker or 'reviewed' not in scenario:
-        raise Hold('Open the PCB with both reviewed gain limits and select the matching capacitor before measuring.')
+def _target(question,scenario):
     change, goals = passive_layout._part_request(question,scenario)
     ref = change[0]
     if ref != scenario['reviewed'][0] or not ref.startswith('C') or goals != passive_layout._sample_goals(scenario):
@@ -48,12 +39,35 @@ def choices(text, scenario):
     pf = component_review.picofarads(marking)
     if not pf or pf % 1000:
         raise Hold('Give the comparison target in whole nF.')
+    return int(pf/1000)
+
+
+def choices(text, scenario):
+    """Only the operator's question may introduce a different circuit target."""
+    if not isinstance(text,str) or len(text.encode()) > 128 or not text.isprintable():
+        raise Hold('Keep this comparison on one line, within 128 bytes.')
+    primary, sep, spare = text.partition('; or ')
+    if not sep:
+        primary, sep, spare = text.partition('; vs ')
+    question, marker, first = primary.partition('; part ')
+    if not marker or 'reviewed' not in scenario:
+        raise Hold('Open the PCB with both reviewed gain limits and select the matching capacitor before measuring.')
     items = {'A':_listing(first)}
     if sep:
         items['B'] = _listing(spare)
         if items['A'].identifier.casefold() == items['B'].identifier.casefold():
             raise Hold('Use distinct identifiers for the two listings.')
-    return int(pf/1000),items
+    pair = re.fullmatch(r'((?i:compare|check|try) C[1-9][0-9]{0,5} at )([1-9][0-9]{0,5} ?nF) or '
+                        r'([1-9][0-9]{0,5} ?nF)( on (?:these tracks|this layout)[?.]?)',question)
+    if pair:
+        if sep != '; or ':
+            raise Hold('Give one listing per value, preferred first. Use “; or ” for the backup.')
+        targets = {k:_target(pair[1]+pair[i]+pair[4],scenario) for i,k in enumerate(('A','B'),2)}
+        if targets['A']==targets['B'] or any(component_review.picofarads(items[k].value)!=n*1000
+                                             for k,n in targets.items()):
+            raise Hold('Match the two different values to their listings in the same order.')
+        return targets,items
+    return _target(question,scenario),items
 
 
 def from_reading(*, text, context, scenario, report, request, snapshot, drawing, current, deadline):
@@ -141,12 +155,15 @@ def inspect_locally(task, names):
         task.decide('compare',{'option':key})
         result = json.loads(task.steps[-1].observation)
         rows.append((names[key],result))
-        if 'required_pf' not in result or (task.prefer and result['status'] != 'conflict'):
-            # Same electrical target for both listings. Another supplier cannot fix
-            # a circuit failure or answer a question about the preferred item.
+        fitted_ok = task.work._solve(key)[2]['Fitted']['verified']
+        if (('required_pf' not in result and not task.work.distinct_values)
+                or (task.prefer and result['status'] != 'conflict')
+                or (task.prefer and fitted_ok)):
+            # Only a different, explicitly reviewed value can address a circuit
+            # failure. Missing data and inconclusive bounds never unlock a spare.
             break
     args = {'option':key}
-    if task.work._solve(key)[2]['Fitted']['verified']:
+    if fitted_ok:
         task.decide('stop',{})
         conclusion = 'The existing value meets the modelled circuit limits. No value change needed.'
     elif not task.prefer and len(rows)==2:
@@ -161,6 +178,15 @@ def inspect_locally(task, names):
         task.decide('stop',{})
         conclusion = names[key] + ' · ' + (result['conflicts'][0] if result['conflicts'] else
                       'Inconclusive circuit bounds. Neither listing can resolve this calculation.')
+    if task.work.distinct_values and not fitted_ok:
+        if len(rows)==2:
+            first, rejected = rows[0]
+            missed = task.work._solve('A')[2]['Trial']['saved']
+            cause = ('misses the saved ' + ', '.join(missed) if missed else
+                     'misses circuit limits' if 'required_pf' not in rejected else 'fails a listing check')
+            conclusion = f"{first} ({task.work._targets['A']} nF) {cause}. " + conclusion
+        elif result['status']=='inconclusive':
+            conclusion = f'{names[key]} · Circuit bounds are inconclusive. The backup was not tested.'
     task._fresh()
     return rows, conclusion
 
@@ -211,6 +237,8 @@ def _advice_note(check, task, names, rows, assessment):
                 else 'On-device steps matched.')
     if check['reason']=='stop_unscored':
         return 'AI stopped. Reason unverified.'
+    if check['reason']=='fitted_sufficient':
+        return 'No AI needed.'
     if check['reason']=='decision_limit':
         return 'AI reached the step limit without a conclusion.'
     if check['reason'] not in (None,'rejected_decision'):
@@ -231,6 +259,8 @@ def _advice_note(check, task, names, rows, assessment):
     if last['tool']=='prepare' and handle in examined:
         name, result = examined[handle]
         if result['conflicts'] or result['missing']:
+            if task.work.distinct_values:
+                assessment = task.work._solve(handle)[2]
             detail = _rating_summary(task.work._listings[handle],result,assessment,conflicts_only=True)
             reason = detail or (result['conflicts'] or result['missing'])[0]
             return f'AI suggested {name}. Blocked. {reason}'
@@ -257,15 +287,26 @@ def investigate(job, context, text, saved, scenario, pins, current, reason, capt
         deadline=time.monotonic()+current())
     observed = device.observe(task,job,current) if advisory else None
     rows, conclusion = inspect_locally(task,names)
-    _, trial, assessment = task.work._solve('A')
+    # Bind the visible columns, marking and editable draft to the same checked
+    # circuit. A failed preferred trial remains visible in the findings.
+    displayed = task.work.options[len(rows)-1] if task.work.distinct_values else 'A'
+    _, trial, assessment = task.work._solve(displayed)
     frames = fabrication._tolerance_frames(saved['model_parts'],{trial['reference']:trial['label']})
     if len(frames) != 1 or frames[0]['component']['footprint'] != context['selection'][0]:
         raise Hold('Select only the capacitor you measured, then check this revision again.')
     lines = ['Local checks · saved requirements, schematic and current PCB']
     for key,(name,result) in zip(task.work.options,rows):
+        _,candidate,checks = task.work._solve(key)
         lines.extend(['',name])
+        if task.work.distinct_values:
+            lines.extend([f"{candidate['reference']} · {task.work._targets[key]} nF",checks['Trial']['operating']])
+            lines.extend(_sample_lines(task.work._targets[key],result['trial']))
+            if checks['Trial']['saved']:
+                lines.append('Misses saved limits: ' + ', '.join(checks['Trial']['saved']))
+            if 'required_pf' not in result:
+                lines.append('Supplier data not evaluated.')
         lines.append(task.work._listings[key].source)
-        voltage = _rating_summary(task.work._listings[key],result,assessment)
+        voltage = _rating_summary(task.work._listings[key],result,checks)
         if voltage:
             lines.append(voltage)
         lines.extend(result['conflicts'])
@@ -278,11 +319,13 @@ def investigate(job, context, text, saved, scenario, pins, current, reason, capt
                 lines.append(f'Range supplied: {lo}–{hi} pF.')
                 nominal = task.work._targets[key]*1000
                 lines.append(f'Worst departure from target: {max(abs(lo-nominal),abs(hi-nominal))} pF.')
-    lines.extend(['',trial['details'],assessment['Trial']['operating']])
-    lines.extend(_sample_lines(task.work._targets['A'],rows[0][1]['trial']))
-    if assessment['Trial']['saved']:
+    lines.extend(['',trial['details']])
+    if not task.work.distinct_values:
+        lines.append(assessment['Trial']['operating'])
+        lines.extend(_sample_lines(task.work._targets['A'],rows[0][1]['trial']))
+    if assessment['Trial']['saved'] and not task.work.distinct_values:
         lines.append('Misses saved limits: ' + ', '.join(assessment['Trial']['saved']))
-        if not assessment['Fitted']['verified'] and len(set(task.work._targets.values())) == 1:
+        if not assessment['Fitted']['verified']:
             # The model can request the investigation but never chooses
             # the replacement or turns it into an offered edit.
             current()
@@ -295,7 +338,10 @@ def investigate(job, context, text, saved, scenario, pins, current, reason, capt
                 lines.extend([f'{target} nF · meets the saved limits and both ideal and routed samples.',
                               alternative['scope'], alternative['operating'],
                               *_sample_lines(target,alternative['samples']),
-                              'Same layout and resistor values. Listings have not been checked for this alternative.'])
+                              'Same layout and resistor values. Listings have not been checked for this alternative.',
+                              f"To screen a backup, start with “Check {trial['reference']} at "
+                              f"{task.work._targets['A']}nF or {target}nF on these tracks”. "
+                              'Add “; part ” and “; or ” with the matching listings in that order.'])
             else:
                 conclusion += ' No alternative verified in this search.'
             current()
@@ -320,6 +366,20 @@ def investigate(job, context, text, saved, scenario, pins, current, reason, capt
         selected = task.outcome['option']
         follow['comparison_draft'] = dict(reference=trial['reference'],
                                           number=str(task.work._targets[selected]),unit='nF')
+    elif task.outcome['status']=='question':
+        # Report only which input needs attention. The editor restores the
+        # operator's own request from the current measurement, never model text.
+        option = task.outcome['option']
+        follow['listing_question'] = option
+        item = task.work._listings[option]
+        if item.operating_pf is None and item.rated_mv is not None:
+            # The initial catalogue tolerance alone cannot answer this question.
+            # Keep every missing field in the details, but request the evidence
+            # which can actually settle the comparison.
+            if item.initial_ppm is None:
+                conclusion = conclusion.removesuffix(task.outcome['question'])
+                conclusion += 'Verify effective capacitance across DC bias, temperature, frequency and ageing.'
+            conclusion += ' In Edit request, add @low-highnF after the DC rating using documented bounds.'
     return dict(track_effects='checked',locations=saved['locations'],fitted_parts=frames,
         comparison=trial['columns'],value_trial=trial['results'],assessment=assessment,can_find_fit=False,
         summary=saved['model_limits'] + '\nNo part approved. ' + conclusion,

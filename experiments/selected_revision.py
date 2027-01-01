@@ -56,6 +56,10 @@ class SelectedCapacitor:
     def options(self):
         return tuple(self._listings)
 
+    @property
+    def distinct_values(self):
+        return len(set(self._targets.values())) > 1
+
     def _scope(self):
         # Preserve the original single-value contract for two listings of the same value.
         values = set(self._targets.values())

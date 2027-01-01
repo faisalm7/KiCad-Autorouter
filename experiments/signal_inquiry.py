@@ -489,15 +489,27 @@ def shared_check(window, revision, current, cancelled):
             summary+=f'{failing[0]} mode exceeds its own load limit. '
         else:
             summary+='The modes need different resistance ranges. '
-        summary+='An ideal shared value limits total load to '
-        summary+=' and '.join(f'{_decimal(Fraction(v,1000))} pF ({name.lower()})'
-                              for name,v in zip(names,answer['necessary_upper_ff'],strict=True))+'.'
-        for name,w in zip(names,work.windows,strict=True):
+        # Solve at the common sink floor. A ceiling rounded up can still
+        # fail, and a load that already fits should not be "corrected".
+        floor_ohms=max(w.minimum for w in work.windows)
+        drivers=[name for name,w in zip(names,work.windows,strict=True) if w.minimum==floor_ohms]
+        excess=[]
+        for name,w,ff in zip(names,work.windows,answer['sufficient_ff'],strict=True):
+            if w.budget.pf>w.load_ceiling(floor_ohms,outer=True):
+                if ff:
+                    excess.append(f'{name.lower()} ≤ {_decimal(Fraction(ff,1000))} pF')
+                else:
+                    excess.append(f'{name.lower()} below 0.001 pF (no whole fF fits)')
             minimum=_decimal(Fraction(ceil(w.minimum*1000),1000))
             maximum=_decimal(Fraction(floor(1000*w.budget.ns/w.rise(Fraction(1))),1000))
             details.append(f'{name} · sink needs ≥ {minimum} Ω, rise needs ≤ {maximum} Ω '
                            '(nominal equivalent, rounded inward).')
-        details.append('Review load or driver limits. No replacement search needed.')
+        if not excess:
+            raise Hold('Recheck the shared resistance bounds.')
+        summary+='Conservative load targets for an ideal shared resistance · '+' and '.join(excess)+'.'
+        driver='Both modes set' if len(drivers)==2 else f'The {drivers[0].lower()} mode sets'
+        details.append(driver+' the minimum resistance for sink current. '
+                       'Load bounds are rounded down to whole fF. No standard part or board change verified.')
     elif claim=='no_single_swap_found':
         summary='The modes overlap, but no single E24 substitution from 1 Ω to 1 MΩ fits both.'
     elif claim in ('keep_fitted','shared_substitution'):

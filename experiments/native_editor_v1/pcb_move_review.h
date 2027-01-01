@@ -684,6 +684,24 @@ struct INSPECTION_DRAFT
         return draft;
     }
 
+    static INSPECTION_DRAFT ListingQuestion( CONVERSATION_VIEW::ID id, const wxString& question,
+                                              const nlohmann::json& result )
+    {
+        const auto text = question.ToStdString( wxConvUTF8 );
+        if( !result.contains( "listing_question" ) || !result.value( "listing_check", false )
+            || result.value( "can_save", true ) || !result.at( "members" ).empty()
+            || result.contains( "sheet_draft" ) || result.contains( "comparison_draft" )
+            || result.contains( "device_review" ) || result.value( "track_effects", "" ) != "checked"
+            || !OnMeasuredTracks( text ) || text.find( "; part " ) == text.npos
+            || text.ends_with( "; device" ) )
+            return {};
+        const auto& option = result.at( "listing_question" );
+        if( option != "A" && !( option == "B" && ( text.find( "; or " ) != text.npos
+                                                    || text.find( "; vs " ) != text.npos ) ) )
+            return {};
+        return BoardQuestion( id, question );
+    }
+
     static INSPECTION_DRAFT PowerCheck( CONVERSATION_VIEW::ID id, const std::string& question )
     {
         // Restore the standalone inspection, never the generated component edit.
@@ -3359,6 +3377,9 @@ private:
         else if( action == CONVERSATION_VIEW::DRAFT_COMPARISON && id == m_turn && id == m_trackEffectTurn
                  && m_planVisible && !m_pid && m_thread->HasAction( id, action ) )
             DraftComparison( id );
+        else if( action == CONVERSATION_VIEW::REVISE && id == m_turn && id == m_trackEffectTurn
+                 && id == m_partTrialTurn && m_planVisible && !m_pid && m_thread->HasAction( id, action ) )
+            EditListing( id );
         else if( action == CONVERSATION_VIEW::DRAFT_ON_SHEET && id == m_turn && id == m_limitTurn
                  && id == m_partTrialTurn && m_planVisible && !m_pid )
             SwitchToPart( id );
@@ -4479,6 +4500,42 @@ private:
                                      draft.at( "unit" ).get<std::string>() );
     }
 
+    void EditListing( CONVERSATION_VIEW::ID turn )
+    {
+        if( !m_request->IsEmpty() )
+        {
+            ShowEntryNotice( wxS( "Your new draft is still here. Send or clear it before editing the listing." ) );
+            FocusComposer();
+            return;
+        }
+        try
+        {
+            const auto result = CurrentFabrication( turn, m_fabricationHash, m_ticket );
+            const auto draft = INSPECTION_DRAFT::ListingQuestion( turn, m_displayRequest, result );
+            const auto request = nlohmann::json::parse( m_jobRequest );
+            const auto& effects = request.at( "context" ).at( "track_effects" );
+            if( !draft.Matches( turn ) || m_gainReading.is_null() || effects.at( "reading" ) != m_gainReading
+                || effects.at( "question" ).at( "test_value" ) != draft.text.ToStdString( wxConvUTF8 ) )
+                throw std::runtime_error( "Listing expired" );
+            m_request->ChangeValue( draft.text );
+            UpdateComposer();
+            FocusComposer();
+            int end = wxNOT_FOUND;
+            if( result.at( "listing_question" ) == "A" )
+            {
+                end = draft.text.Find( wxS( "; or " ) );
+                if( end == wxNOT_FOUND ) end = draft.text.Find( wxS( "; vs " ) );
+            }
+            if( end == wxNOT_FOUND ) m_request->SetInsertionPointEnd();
+            else m_request->SetInsertionPoint( end );
+            ShowEntryNotice( wxS( "Add the missing detail and send for a fresh check. No parts will change." ) );
+        }
+        catch( const std::exception& )
+        {
+            Invalidate( wxS( "The listing review expired. Check this revision again." ), false );
+        }
+    }
+
     void DraftComparison( CONVERSATION_VIEW::ID turn )
     {
         if( !m_request->IsEmpty() )
@@ -4579,6 +4636,9 @@ private:
                             && m_limitTurn != m_turn && !m_gainReading.is_null();
         if( canPin ) actions |= VIEW::PIN_LAYOUT;
         if( !SuggestedComparison( result ).empty() ) actions |= VIEW::DRAFT_COMPARISON;
+        if( m_partTrialTurn == m_turn && !m_gainReading.is_null()
+            && INSPECTION_DRAFT::ListingQuestion( m_turn, m_displayRequest, result ).Matches( m_turn ) )
+            actions |= VIEW::REVISE;
         if( result.value( "can_find_fit", false ) && m_fitReading.Available() ) actions |= VIEW::FIND_FIT;
         if( m_cleanSwitch && !m_padHandoffTurn && m_partTrialTurn == m_turn && result.contains( "sheet_draft" ) )
             actions |= VIEW::DRAFT_ON_SHEET;
@@ -5196,6 +5256,14 @@ private:
             return;
         }
         const auto request = text.ToStdString( wxConvUTF8 );
+        if( !IsSchematic() && request.size() > 128 && request.find( "; part " ) != request.npos )
+        {
+            ShowEntryNotice( wxString::Format(
+                    wxS( "Local listing check · %zu of 128 bytes. Remove extra spaces or check one listing at a time. Your draft is still here." ),
+                    request.size() ) );
+            FocusComposer();
+            return;
+        }
         if( ReviseBoardPower( request ) ) return;
         const bool haveSamples = m_gainBasis && m_gainBasis->contains( "track_question" );
         const auto gain = GainCheck( request, m_gainBasis.has_value(), haveSamples );

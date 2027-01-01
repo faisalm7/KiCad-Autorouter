@@ -1,0 +1,27 @@
+{
+  "scope": "Development workers on preserved editor measurements. Bundled Python 3.11.9 with the checkout imported explicitly. Controlled tool replies in separate unit tests. No new native editor or inference run.",
+  "capture": "FilterPractice, previously studied. The real paired measurement and original checks are reused. Both capacitor listings and their operating intervals are assumptions for this exercise.",
+  "first": {
+    "request": "Check C1 at 62nF or 60nF on these tracks; part Q,62nF,EIA 0603,?,4VDC@56-68nF; or W,60nF,EIA 0603,?,5VDC",
+    "observation": "62 nF passed the two gain samples but the lower pole was 785.522 Hz against 800 Hz required. The 60 nF circuit cleared the samples and saved requirements. Its listing lacked an effective interval. Asked for W and produced no draft.",
+    "worker_seconds": 0.227
+  },
+  "revision": {
+    "only_change": "Add @56-64nF to the second listing.",
+    "pole_hz_outward": [811.706, 1024.586],
+    "permitted_pf": [54000, 66000],
+    "result": "Trial column and value-only comparison both refer to 60 nF. Retained both sets of samples, original report, two disabled PCB checks and four disabled ERC checks. No component assigned.",
+    "worker_seconds": 0.188
+  },
+  "controls": "Changed selection held. In a separate development control the preferred 60 nF listing lacked operating evidence, so the 62 nF fallback was not evaluated. Controlled decisions tested the conflict path, veto before a premature fallback, no advisor call for a sufficient fitted part and no diagnostic credit for a generic stop.",
+  "load_correction": "A rounded-up load ceiling of 103.718 pF failed when re-entered. On the preserved R6 exercise 103.717 pF gives an ideal common interval but no single E24 change. The earlier 1 mA driver sets the floor. Wrong rail refused. No changes applied.",
+  "reproduce": ".venv/bin/python -B -m unittest tests.test_selected_revision tests.test_signal_inquiry tests.test_revision_agent",
+  "local_receipts_sha256": {
+    "protocol": "e470a968064250dec38e5fcc9967be4ffddcdd1df98ce5d9048a79f75e59bc72",
+    "operating_modes": "fd86d58b1208aa8a6ed88368ff78ebc50d32e0357edf06ee4e58524f0692b9c0",
+    "backup_question": "fce7793a29f12cb773337b098da84f01687419976da2db5758ee0a09ff83cc39",
+    "controls": "bf73f12ade0f9dcfa42b6534214da2097a94b07f0620f637ac27173bd1ba5099"
+  },
+  "cost_usd": 0,
+  "pending": "Native compilation, linked tests, combined installation, visual interaction and fresh comparison. No speedup, model qualification, design edit or hardware claim."
+}

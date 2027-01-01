@@ -36,7 +36,9 @@ class SignalInquiryTest(unittest.TestCase):
             headline,rows=check(msg)
             self.assertIn('No resistance fits both',headline)
             self.assertIn('different resistance ranges',headline)
-            self.assertIn('151.192 pF (current)',headline)
+            self.assertIn('current ≤ 151.191 pF',headline)
+            self.assertNotIn('earlier ≤',headline)
+            self.assertIn('earlier mode sets the minimum', ' '.join(rows))
             self.assertIn('Earlier · 100 pF',' '.join(rows))
             self.assertIn('Current mode exceeds its own',check(msg.replace('165','450'))[0])
             self.assertIn('Keep the fitted',check(msg.replace('165','80'))[0])
@@ -47,6 +49,34 @@ class SignalInquiryTest(unittest.TestCase):
             check(checkable,current=lambda:next(invalidated))
         with self.assertRaises(Hold):
             check(checkable,cancel=lambda:True)
+
+    def test_load_guidance_survives_reentry_and_keeps_the_unaffected_mode(self):
+        from experiments.native_editor_v1.component_review import pullup_estimate
+        import math
+        def check(a, b):
+            msg=f'Check pull-ups R6: {a}; also {b}'
+            return pullup_estimate(pullup_budget(msg),[('R6','4k7','line','V','')],'line',
+                                   corroborate=lambda rail:['R6'],inquiry_scope=('fresh',lambda:True,lambda:False))
+        original='90 pF, 300 ns, 3.3 V, 0.4 V low, 3 mA, 1%'
+        revised='120 pF, 260 ns, 3.3 V, 0.4 V low, 1 mA, 1%'
+        floor_ohms=2900/0.99
+        limit=260000/(1.01*math.log(7/3)*floor_ohms)
+        self.assertTrue(103.717 < limit < 103.718)
+        for name in ('current','earlier'):
+            def review(mode):
+                return check(mode,original) if name=='current' else check(original,mode)
+            title,details=review(revised)
+            self.assertIn(name+' ≤ 103.717 pF',title)
+            self.assertEqual(title.count('≤'),1)
+            self.assertIn(name+' mode sets the minimum',' '.join(details))
+            self.assertIn('No resistance fits',review(revised.replace('120','103.718'))[0])
+            self.assertIn('no single E24',review(revised.replace('120','103.717'))[0])
+        both,details=check(original.replace('90','125').replace('3 mA','1 mA'),revised)
+        self.assertIn('current ≤ 119.674 pF and earlier ≤ 103.717 pF',both)
+        self.assertIn('Both modes set', ' '.join(details))
+        sub_ff=check(original,revised.replace('260 ns','0.000001 ns'))[0]
+        self.assertIn('no whole fF fits',sub_ff)
+        self.assertNotIn('≤ 0 pF',sub_ff)
 
     @staticmethod
     def shared(load=135, *, first=None, second=None, current=lambda: True, cancel=lambda:False):

@@ -537,6 +537,24 @@ static void CheckHeldCircuit()
         assert( !held.CanRestore( 13, {} ) && !held.CanRestore( 12, wxS( "Keep my new draft" ) ) );
         assert( !INSPECTION_DRAFT::BoardQuestion( 12, wxS( "mask-defined" ) ).Matches( 12 ) );
         assert( !INSPECTION_DRAFT::BoardQuestion( 0, question ).Matches( 0 ) );
+        const wxString listing = wxS( "Try C8 at 39nF or 33nF on this layout; part M,39nF,EIA 0603,±10%,6VDC; or N,33nF,EIA 0603,?,?" );
+        nlohmann::json result = { { "listing_question", "A" }, { "listing_check", true },
+                                  { "track_effects", "checked" }, { "can_save", false },
+                                  { "members", nlohmann::json::object() } };
+        const auto retry = INSPECTION_DRAFT::ListingQuestion( 13, listing, result );
+        assert( retry.text == listing && retry.CanRestore( 13, {} ) );
+        assert( !retry.CanRestore( 12, {} ) && !retry.CanRestore( 13, wxS( "Keep this draft" ) ) );
+        assert( !INSPECTION_DRAFT::ListingQuestion( 13, listing + wxS( "; device" ), result ).Matches( 13 ) );
+        result["listing_question"] = "B";
+        assert( INSPECTION_DRAFT::ListingQuestion( 13, listing, result ).Matches( 13 ) );
+        for( auto field : { "sheet_draft", "comparison_draft", "device_review" } )
+        {
+            auto changed = result;
+            changed[field] = nlohmann::json::object();
+            assert( !INSPECTION_DRAFT::ListingQuestion( 13, listing, changed ).Matches( 13 ) );
+        }
+        result["can_save"] = true;
+        assert( !INSPECTION_DRAFT::ListingQuestion( 13, listing, result ).Matches( 13 ) );
     }
     assert( HasResourceHold( 75, "held Another engineering check is running." ) );
     assert( !HasResourceHold( 75, "" ) && !HasResourceHold( 75, "held  " ) );
