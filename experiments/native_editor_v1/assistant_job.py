@@ -630,6 +630,40 @@ def _loop_review(job,document,sources,tree,captured,net,target,load,trees,cli,cu
         return headline,[*details,*checks,*notes],True
 
 
+def _reviewed_output_hint(job, identity, evidence_pins, stop_markers, current):
+    """Navigation only. Never carry a layout verdict or simulate the user's selection."""
+    from . import fabrication
+    revision = fabrication.output_revision(job)
+    if revision is None:
+        return None
+    pin, reading = revision
+    path, _, packet = fabrication.revision_packet(job, identity, pin)
+    evidence_pins[path] = (4096, pin)
+    if 'range_question' in packet['basis']:
+        question = ('Give the load return pad and assumed sheet resistance in µΩ/square. '
+                    'The reviewed component choices and gain limits are already here.')
+        if reading is None:
+            raise native_action.SelectionRefusal('Before Outputs, check the return path. ' + question)
+        key, _, sha = reading.partition(':')
+        link = dict(job=key,sha256=sha)
+        try:
+            previous, record = fabrication.measurement_record(job, identity, link, current)
+            _, physical, _, pins, _, _ = record
+            # A board-status question has no full selection. Only Outputs
+            # can check that selection and run the engineering checks.
+            if any(previous[k] != identity[k] for k in ('instance','document','saved_sha256','revision_sha256')):
+                raise ValueError('Changed board')
+            from .. import passive_layout
+            passive_layout.revision_scenario(packet['basis'], identity['saved_sha256'], physical)
+        except (ValueError, OSError, LookupError, TypeError, AttributeError) as error:
+            raise native_action.SelectionRefusal('This layout needs a new measurement. ' + question) from error
+        evidence_pins.update(pins)
+        stop_markers[linked_file(job.parents[1],link).parent/'cancel'] = (
+            'The previous reading was cancelled. Enter the load return pad and sheet resistance again.')
+    return ('Choose Outputs to recheck both gain limits on this layout and inspect the manufacturing files. '
+            'Saving files is a separate decision.')
+
+
 def run(job, config, document, lane, worker_python, *, stock_cli=None):
     if config.get('net_reading_only'):
         with resources.review_lane(job, lane, lambda: resources.measure(job)):
@@ -1537,6 +1571,16 @@ def _run(job, config, document, lane, worker_python, *, stock_cli):
                     # Navigation only. The regular placement/relink controls
                     # own the request, constraints, preview and approval.
                     step['next_review'] = work['footprint_mode']
+                def offer_outputs(goal, observation, ordinary):
+                    try:
+                        hint = _reviewed_output_hint(job, request['identity'], evidence_pins, stop_markers, current)
+                    except native_action.SelectionRefusal as error:
+                        step['summary'] = observation + str(error)
+                    except (OSError, ValueError, LookupError, TypeError):
+                        step['summary'] = observation + 'The saved review changed. Reopen the reviewed PCB and check its requirements again.'
+                    else:
+                        step.update(next_review=goal, summary=observation + (hint or ordinary))
+
                 # A split package can be reviewed even without an editable
                 # footprint handoff. Keep unknown connectivity distinct from zero.
                 if package and guide and (count == 0 or connection_note is not None):
@@ -1544,9 +1588,9 @@ def _run(job, config, document, lane, worker_python, *, stock_cli):
                     if not consistent:
                         step['summary'] = (connection_note + '\n' if connection_note else '') + detail
                     else:
-                        step['next_review'] = 'package_outputs' if count == 0 else 'refill_outputs'
-                        step['summary'] = ((connection_note or 'KiCad sees no open pad connections in this capture.')
-                                           + '\n' + detail + ' Review outputs to check rules and files before saving.')
+                        offer_outputs('package_outputs' if count == 0 else 'refill_outputs',
+                                      (connection_note or 'KiCad sees no open pad connections in this capture.')
+                                      + '\n' + detail + ' ', 'Review outputs to check rules and files before saving.')
                 elif route or unavailable or (link_check and inspect):
                     from . import pcb_multi_route
                     if connection_note is None:
@@ -1578,10 +1622,9 @@ def _run(job, config, document, lane, worker_python, *, stock_cli):
                             if connection_note and not note:
                                 step['summary'] += '\nOpen routing options to choose which gaps to check.'
                     elif guide and count == 0:
-                        step['next_review'] = 'outputs'
-                        step['summary'] = prefix + ('Review Outputs to check the plots and BOM.' if handoff else
-                                                    'Review outputs to check rules and manufacturing files locally. '
-                                                    'Saving files is a separate decision.')
+                        offer_outputs('outputs', prefix, 'Review Outputs to check the plots and BOM.' if handoff else
+                                      'Review outputs to check rules and manufacturing files locally. '
+                                      'Saving files is a separate decision.')
                 if package and count is None and connection_note is None:
                     lead = ('The editor can’t count open connections. Ask “Which pads are open?” for a refill check.'
                             if package[0] else package[1])

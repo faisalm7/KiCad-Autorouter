@@ -3874,6 +3874,97 @@ class ControlledAssistantJob(unittest.TestCase):
                     self.assertEqual(result['metrics']['request_count'], 0)
         self.assertEqual(self.hashes, installed_worker.source_pins(installed_worker.source_files(self.document)))
 
+    def test_next_action_respects_pending_delivery_inputs_before_offering_outputs(self):
+        from experiments import passive_layout
+        self.setup_readiness_board(with_zone=False)
+
+        def next_step(gaps=0):
+            with patch.object(native, 'prepare', side_effect=self.fail):
+                _, result = self.step('prepare', 'What should we do next on our board?',
+                                      board_work=dict(footprint_mode='available',open_pad_connections=gaps),
+                                      allow_interpretation=True)
+            self.assertEqual(result['metrics']['request_count'],0)
+            step = result['board_step']
+            self.assertIsNone(step['command'])
+            return step
+
+        self.assertEqual(next_step()['next_review'],'outputs')
+        with patch.dict(os.environ,COPPERPATH_OUTPUT_PENDING='1'):
+            pending = next_step()
+            self.assertNotIn('next_review',pending)
+            self.assertIn('separate project',pending['summary'])
+            self.assertTrue(next_step(2)['route_options'])
+
+        # Controlled handoff metadata. This tests the next action only.
+        basis = dict(range_question='gain j1.1 to j2.1 return j1.2 choose r7 2k2,3k9 r1% c3% '
+                     'for min 0.57 at 12hz max 0.101 at 1.7khz source 80ohm load 50kohm',
+                     reference='R7',value='3k9',sheet=self.hashes[self.document.with_suffix('.kicad_sch').name],
+                     project=self.hashes[self.document.with_suffix('.kicad_pro').name])
+        raw = json.dumps(passive_layout.gain_context(basis,self.hashes)).encode()
+        path = self.root/'reviewed-gain.json'
+        path.write_bytes(raw)
+        with patch.dict(os.environ,COPPERPATH_OUTPUT_GAIN=assistant_job.digest(raw)):
+            held = next_step()
+            self.assertIn('No open connections',held['summary'])
+            self.assertNotIn('next_review',held)
+            self.assertIn('return pad',held['summary'])
+            self.assertIn('sheet resistance',held['summary'])
+            self.assertNotIn('480',held['summary'])
+            self.assertTrue(next_step(1)['route_options'])
+            from experiments.native_editor_v1 import fabrication
+            prior = self.jobs/('f'*32)
+            prior.mkdir(mode=0o700)
+            (prior/'snapshot.kicad_pcb').write_bytes(self.board)
+            capture = dict(document=str(self.document),instance=f'{self.document}@100',selection=['pad'],
+                           operation=native_action.PCB_FABRICATION_REVIEW,sheet=None,
+                           saved_sha256=self.hashes,revision_sha256=assistant_job.digest(self.board))
+            reading = dict(basis=basis,question='Return J2.2 510uohm/sq')
+            request = json.dumps(dict(request=native_action.FABRICATION_REVIEW_COMMAND,
+                                      context=dict(capture,track_effects=reading))).encode()
+            (prior/'request.json').write_bytes(request)
+            receipt = json.dumps(dict(schema=fabrication.SCHEMA,track_effects='checked',
+                                 request_sha256=assistant_job.digest(request),snapshot_sha256=capture['revision_sha256'],
+                                 locations=[{}],measurements={'12':dict(box=['1/2','3/4']),
+                                                 '1700':dict(box=['1/200','1/100'])},can_save=False,members={})).encode()
+            (prior/'checked-result.json').write_bytes(receipt)
+            token = prior.name+':'+assistant_job.digest(receipt)
+            with patch.dict(os.environ,COPPERPATH_OUTPUT_READING=token):
+                offered = next_step()
+                self.assertEqual(offered['next_review'],'outputs')
+                self.assertIn('recheck both gain limits',offered['summary'])
+                # A shortcut in a status answer cannot bypass the export selection check.
+                with self.assertRaisesRegex(ValueError,'changed or expired'):
+                    fabrication._revision_plan(self.jobs/('d'*32),dict(capture,selection=[]),
+                                               fabrication.output_revision(prior),lambda:True)
+                # Cancellation after the shortcut decision must still prevent publication.
+                original = assistant_job._reviewed_output_hint
+                def stopped(*args):
+                    answer = original(*args)
+                    (prior/'cancel').touch()
+                    return answer
+                with patch.object(assistant_job,'_reviewed_output_hint',side_effect=stopped):
+                    with self.assertRaises(native_action.SelectionRefusal) as refusal:
+                        next_step()
+                self.assertIn('return pad',installed_worker.refusal_message(refusal.exception))
+                self.assertFalse((self.jobs/f'{self.job_number:032x}'/'checked-result.json').exists())
+                (prior/'cancel').unlink()
+                for invalid in ({},['12','1700']):
+                    incomplete = json.dumps(dict(json.loads(receipt),measurements=invalid)).encode()
+                    (prior/'checked-result.json').write_bytes(incomplete)
+                    bad = prior.name+':'+assistant_job.digest(incomplete)
+                    with patch.dict(os.environ,COPPERPATH_OUTPUT_READING=bad):
+                        self.assertNotIn('next_review',next_step())
+                (prior/'checked-result.json').write_bytes(receipt)
+                (prior/'snapshot.kicad_pcb').write_bytes(self.board+b' ')
+                self.assertNotIn('next_review',next_step())
+                (prior/'snapshot.kicad_pcb').write_bytes(self.board)
+                (prior/'cancel').touch()
+                self.assertNotIn('next_review',next_step())
+            path.write_bytes(raw+b' ')
+            changed = next_step()
+            self.assertNotIn('next_review',changed)
+            self.assertIn('changed',changed['summary'])
+
     def test_readiness_checks_live_symbol_links_and_values_even_when_handoff_said_available(self):
         from autorouter import sexpr
         self.setup_readiness_board(with_zone=False)

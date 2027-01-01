@@ -38,6 +38,8 @@
 
 **Recovery** · Qualify first-board recall in that same installation. Start with two approved resistor options, save a new PCB, interrupt the handoff and reopen the saved board. Show both choices and limits. Ask only for the missing return information. Refuse changed files, a mismatched marking and export without a fresh physical check. Keep the earlier ToneTrap result unchanged.
 
+**Next action in the conversation** · On the same build, ask what comes next before the first save, after reopening the first PCB and after a fresh return measurement. Verify that the shortcut follows the verified prerequisites and cancellation leaves no stale action. Inspect the actual result of choosing Outputs separately.
+
 **Storage** · New local engine copies may share unchanged blocks. Budget for independent copies, preserve historical installs and retain the single verification workspace rule. Keep recovery dependencies and private audit details local.
 
 **Installed** · [First layout through routing](evidence/native-value-spacing-001.json) kept all poses, separated the two crowded values and closed eight gaps. Verified native copper history and the separate project independently.

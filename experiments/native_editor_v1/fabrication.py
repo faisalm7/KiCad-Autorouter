@@ -1437,6 +1437,14 @@ def _layout_reference(job, drawing, saved_files, check):
 
 def _measurement_inputs(job, context, link, check):
     """Verify a supervisor-issued link against this exact editor and project state."""
+    before, reading = measurement_record(job, context, link, check)
+    if before != {k:v for k,v in context.items() if k!='track_effects'}:
+        raise ValueError(reading[-1])
+    return reading
+
+
+def measurement_record(job, context, link, check):
+    """Authenticate a measurement. Execution additionally requires exact selection and operation."""
     from . import assistant_job, installed_worker
     result = assistant_job.linked_file(job.parents[1],link)
     previous = result.parent
@@ -1457,16 +1465,16 @@ def _measurement_inputs(job, context, link, check):
     if (saved.get('schema')!=SCHEMA or saved.get('track_effects')!='checked'
             or saved.get('snapshot_sha256')!=context['revision_sha256']
             or saved.get('can_save') is not False or saved.get('members')!={}
-            or 'measurements' not in saved or len(saved['locations'])!=1):
+            or type(saved.get('measurements')) is not dict or not saved['measurements']
+            or len(saved['locations'])!=1):
         raise ValueError(reason)
     before = read(previous/'request.json',8192,saved['request_sha256'])
     facts = before['context'].pop('track_effects')
-    if (before['request']!=native_action.FABRICATION_REVIEW_COMMAND
-            or before['context']!={k:v for k,v in context.items() if k!='track_effects'}):
+    if before['request'] != native_action.FABRICATION_REVIEW_COMMAND:
         raise ValueError(reason)
     pins[previous/'snapshot.kicad_pcb']=(installed_worker.MAX_INPUT,context['revision_sha256'])
     current()
-    return saved, facts, current, pins, read, reason
+    return before['context'], (saved, facts, current, pins, read, reason)
 
 
 def _listing_package(captured, drawing, sheet, component, choice):
@@ -1744,10 +1752,20 @@ def _power_on_board(job, support, board_name, captured, raw, effects, cli, check
     return _publish_review(job, _json(review), current)
 
 
-def _revision_plan(job, context, revision, check):
-    """Join the authenticated schematic requirements to this board. Only inputs can carry over."""
+def output_revision(job):
+    """Read the supervisor's requirements for both navigation and final review."""
+    if 'COPPERPATH_OUTPUT_PENDING' in os.environ:
+        raise native_action.SelectionRefusal(
+            'Finish the PCB update, save a separate project and open that copy from the confirmation. '
+            'Outputs needs the matching PCB and reviewed schematic.')
+    pin = os.environ.get('COPPERPATH_OUTPUT_GAIN')
+    if pin is not None or os.path.lexists(job.parents[1]/'reviewed-gain.json'):
+        return pin, os.environ.get('COPPERPATH_OUTPUT_READING')
+    return None
+
+
+def revision_packet(job, context, pin):
     from .. import passive_layout
-    pin, reading = revision
     path = job.parents[1]/'reviewed-gain.json'
     reason = 'The schematic handoff changed. Reopen the reviewed PCB from the schematic.'
     try:
@@ -1760,6 +1778,15 @@ def _revision_plan(job, context, revision, check):
     except (ValueError, OSError, LookupError, TypeError) as error:
         raise ValueError(reason) from error
 
+    return path, encoded, packet
+
+
+def _revision_plan(job, context, revision, check):
+    """Join the authenticated schematic requirements to this board. Only inputs can carry over."""
+    from .. import passive_layout
+    pin, reading = revision
+    path, encoded, packet = revision_packet(job, context, pin)
+    reason = 'The schematic handoff changed. Reopen the reviewed PCB from the schematic.'
     physical = None
     if reading is not None:
         match = re.fullmatch(r'([0-9a-f]{32}):([0-9a-f]{64})', reading)
@@ -1767,7 +1794,7 @@ def _revision_plan(job, context, revision, check):
             raise ValueError(reason)
         link = dict(job=match[1], sha256=match[2])
         _, physical, check, *_ = _measurement_inputs(job, context, link, check)
-    scenario = passive_layout.revision_scenario(basis, pins, physical)
+    scenario = passive_layout.revision_scenario(packet['basis'], context['saved_sha256'], physical)
 
     def guard():
         remaining = check()
