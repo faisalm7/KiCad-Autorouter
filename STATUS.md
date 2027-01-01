@@ -1,5 +1,7 @@
 # Current state
 
+[Installed load revision and measured AI decisions](evidence/native-measured-decisions-001.json) · On the MIT STM32 board, changing only the assumed load distinguished keep, a single replacement and no feasible resistance. Read-only. Compare pin incorrectly returned resistor edit guidance. Four new component trials all failed before intervention, including an out-of-bounds AI suggestion visibly blocked in the editor. Keep component selection deterministic.
+
 [Installed on-device investigation](evidence/native-device-advice-001.json) · The model chose four of seven steps correctly and finished none of three investigations. Copperpath blocked two unnecessary fallback checks and one recommendation of an underrated part. Stop and Edit request recovered the complete message. The original files stayed unchanged.
 
 [Installed PCB comparison](evidence/native-operating-tradeoff-001.json) · Two eligible candidates led to a tradeoff question. Tightening one supplied interval made P preferable on both measures. The value-only draft required Send, then a fresh review. Deselecting removed the handoff without losing the question. Both editors built, PCB checked at two sizes. [Local model study](evidence/native-local-preferences-001.json) · Apple chose correctly in 2 of 6 direct decisions. Interpretation with deterministic ranking met 4 of those 6 and 3 of 4 new tasks. Wrong objective and scope decisions prevent deployment. The 9-cent hosted pilot is still unused.

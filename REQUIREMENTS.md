@@ -1,5 +1,7 @@
 # Requirements and release gates
 
+[Load revision](evidence/native-measured-decisions-001.json) must carry all other reviewed conditions, include every relevant fitted path and distinguish infeasible continuous constraints from no allowed single-part substitution. A pad question may not imply a BOM change or authorize a schematic edit.
+
 [On-device advice](evidence/native-device-advice-001.json) cannot enable an edit or score a shared stop as a diagnosis. Resolve quantities locally before presenting evidence to a model. Show the specific conflict next to any held suggestion.
 
 When equally eligible options trade off, disclose which preference would change the choice. Keep unconfirmed model interpretations separate from operator requirements, and ranking separate from supplier and design approval. Refresh calculations after a change. Preserve an incorrect interpretation as a failure even when a later engineering result happens to agree. [Local results](evidence/native-local-preferences-001.json) and [installed ordinary path](evidence/native-operating-tradeoff-001.json).

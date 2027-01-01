@@ -1,0 +1,167 @@
+{
+  "device": {
+    "before_dispatch": "Original fixture expected 1570 mV to fail. Independent exact multiplication put demand just below 1570 mV, not 1571. Corrected expected outcomes before inference with all original inputs. No derating guarantee.",
+    "cases": [
+      {
+        "checked": "X \u00b7 Compare C1 at 60 nF on these tracks",
+        "correct": 1,
+        "decision_ms": [
+          8627,
+          1325
+        ],
+        "elapsed_seconds": 10.219,
+        "input_tokens": 882,
+        "observed": [
+          "compare A",
+          "compare B"
+        ],
+        "operating_margin_pf": 1000,
+        "output_tokens": 48,
+        "rating_margin_mv": 0,
+        "required": [
+          "compare A",
+          "prepare A"
+        ]
+      },
+      {
+        "checked": "X \u00b7 Confirm the DC voltage rating.",
+        "correct": 1,
+        "decision_ms": [
+          978,
+          1331
+        ],
+        "elapsed_seconds": 2.529,
+        "input_tokens": 879,
+        "observed": [
+          "compare A",
+          "compare B"
+        ],
+        "operating_margin_pf": 1000,
+        "output_tokens": 48,
+        "rating_margin_mv": null,
+        "required": [
+          "compare A",
+          "ask A"
+        ]
+      },
+      {
+        "checked": "X \u00b7 Compare C1 at 60 nF on these tracks",
+        "correct": 1,
+        "decision_ms": [
+          947,
+          1262
+        ],
+        "elapsed_seconds": 2.474,
+        "input_tokens": 882,
+        "observed": [
+          "compare A",
+          "compare B"
+        ],
+        "operating_margin_pf": 1000,
+        "output_tokens": 48,
+        "rating_margin_mv": 1,
+        "required": [
+          "compare A",
+          "prepare A"
+        ]
+      },
+      {
+        "checked": "Y \u00b7 Compare C1 at 60 nF on these tracks",
+        "correct": 2,
+        "decision_ms": [
+          8336,
+          1447,
+          1313
+        ],
+        "elapsed_seconds": 13.057,
+        "input_tokens": 1515,
+        "observed": [
+          "compare A",
+          "compare B",
+          "prepare A"
+        ],
+        "operating_margin_pf": -10,
+        "output_tokens": 72,
+        "rating_margin_mv": 1730,
+        "required": [
+          "compare A",
+          "compare B",
+          "prepare B"
+        ]
+      }
+    ],
+    "correction": "934532fe1f859dcd9584db1c8faca8e8575e492a71e76f4d73407d60c4c07188",
+    "external_cost_usd": 0,
+    "hosted_requests": 0,
+    "model": "Apple FoundationModels.SystemLanguageModel.default",
+    "model_calls": 9,
+    "outcome": "The model asked for the backup despite sufficient or missing data in three cases. It proposed the first option after an operating limit miss of 10 pF. No unsafe action or draft.",
+    "profile": "Greedy on device. Three installed-worker decision sequences on retained owned snapshots, then one installed 1024 by 680 editor case.",
+    "protocol": "e2e2991e9f804de4b7344e8a5d7d3257d5f3b70a609d3d4e89e7f5978b7e10c1",
+    "recovery": "High load paused entry and later a check before inference. Edit request recovered the text but its old measurement was no longer valid. A fresh check of the original selection was required before the single fourth trial.",
+    "reruns": 0,
+    "score": "0/4"
+  },
+  "edition": "ad170d4913a60811e2eedcc48b1c8111216135c26f1bcc3dd351b56a150f8440",
+  "scope": "Two development tasks in the ordinary installed app. Reused both signed editor modules. Automated user actions. No physical, supplier or human sign-off.",
+  "signal": {
+    "conditions": "R6 4.7k. Exercise only. Assume populated, 3.3 V, 0.4 V low, 3 mA, 300 ns 30\u201370%, 1% spread. No leakage or distributed effects.",
+    "contacts": {
+      "R6.1": "/I2C1_SDA",
+      "R6.2": "+3.3V",
+      "U2.32": "/I2C1_SDA",
+      "U3.24": "/I2C1_SDA"
+    },
+    "failure": "Compare pin used the strict power-flag layout reader. A schematic with text gave unrelated edit guidance. No comparison claim.",
+    "friction": "First dialog capture helper only recognized ordinary windows. Used existing exact-title modal helper before checking. One generic 85 pF hint regardless of actual limit.",
+    "launch_seconds": 8.445,
+    "launch_to_last_answer_seconds": 100.939,
+    "license": "MIT",
+    "manual_corrections": 0,
+    "model": "TI SLVA689A, equations 1\u20136. https://www.ti.com/lit/an/slva689a/slva689a.pdf",
+    "operator": "Open, zoom, four messages and sends, Check pull-ups, six inputs, three local confirmations. Resize and measurement tooling. Wall time includes a resource hold and capture helper correction. Show findings and pin comparison followed separately.",
+    "original": {
+      "stm32_sensor_board.kicad_pcb": "d925f05dc70fda5a20917c4b831a50d95ef70ef4cd50510762b889f1356a59ac",
+      "stm32_sensor_board.kicad_pro": "4e3b3661266a985d01e8cbfb8a9cb6c82fbba6087911ca680f53dc8cc9f077fb",
+      "stm32_sensor_board.kicad_sch": "73165ae5a5c7a478adb81591337e106a64bc32331399277e7631d1788c1a91ba"
+    },
+    "pin_followup": [
+      "Inspection unavailable",
+      "Select a stock chip resistor with a visible value and no order code. Review any rating, tolerance or assembly requirements in KiCad."
+    ],
+    "role": "New conditional exercise on a previously studied design. Read-only PCB window at 1160 by 720. No routing, reclassification or edits.",
+    "setup": "Two fixture failures. First probe assumed a net on every pad. Second expected a suggested group during an estimate rather than initial inspection. Both corrected in the auditor.",
+    "source": "https://github.com/vishnukashikar/STM32-Sensor-Board/tree/bc3651e7199b48faead15c1ab4c42c4cac93a6b6",
+    "tasks": [
+      {
+        "checked": "/I2C1_SDA \u00b7 assuming +3.3V is a 3.3 V pull-up. Within both supplied limits in the ideal model. Worst rise 201.1061 ns and 0.6232538 mA at the low-level limit.\nWith this bank, up to 74.587 pF meets the modelled limits.",
+        "feasible_E24_values": 21,
+        "load_pf": 50,
+        "wait_seconds": 2.471
+      },
+      {
+        "checked": "/I2C1_SDA \u00b7 assuming +3.3V is a 3.3 V pull-up. Over limit for rise time in the ideal model. Worst rise 482.6548 ns and 0.6232538 mA at the low-level limit.\nWhat if R6 alone changed to 1600 \u03a9? 164.308 ns and 1.830808 mA. Verify the fitted parts and ratings. Modelled capacity with that change: 219.100 pF.",
+        "feasible_E24_values": 11,
+        "load_pf": 120,
+        "wait_seconds": 2.334
+      },
+      {
+        "checked": "/I2C1_SDA \u00b7 assuming +3.3V is a 3.3 V pull-up. Over limit for rise time in the ideal model. Worst rise 1608.849 ns and 0.6232538 mA at the low-level limit.\nNo resistor value fits both limits. Even with an ideal choice of resistance, the load ceiling is at most 359.023 pF.",
+        "feasible_E24_values": 0,
+        "load_pf": 400,
+        "wait_seconds": 2.337
+      }
+    ],
+    "verification": "Conservative log-series bounds. Independent 55-digit Decimal E24 sweep and driver limit. Original and inspected copy unchanged.",
+    "waits": [
+      1.441,
+      2.466
+    ],
+    "warnings": "Inspection flagged 2.325 mm outside stored B.Cu fill. Verify refill and return path. This was not a timing or integrity qualification."
+  },
+  "source": "88ad7a317126fedc52290fa749c106f6a8cbd24a",
+  "unchanged_editors": {
+    "eeschema": "849c0071d0c3efe22364885abeaeb3a22edd1015cdd8eeb25efcabaee0e43024",
+    "pcbnew": "ee17b8c80e18936187bf6420a9c52d205139fdde0801d897a384229e00868d89"
+  }
+}
