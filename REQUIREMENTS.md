@@ -1,5 +1,7 @@
 # Requirements and release gates
 
+[Evidence for adaptive reasoning](evidence/native-decision-visibility-001.json) must distinguish a decision inferred from field presence from a decision that required the measured value. Keep unmeasured alternatives hidden, bind replies to the full current context and separate rejected raw suggestions from successful outcomes.
+
 [Clarification](evidence/native-choice-clarification-001.json) · Given the same observation, advice and ordinary controls must ask for the same decisive evidence. Keep missing initial tolerance visible. A catalogue tolerance alone cannot close the operating check. A local recheck must require no new inference.
 
 [Conditional alternatives](evidence/native-value-options-001.json) · Two targets must be explicitly requested and matched to their listings. Recheck each trial against the same selected footprint, schematic, saved operating envelope and measured PCB. Stop for a passing fitted part. A proven conflict can open the named alternative. Missing data or an inconclusive calculation cannot. Retain the original question and all findings. A local advisor may request a read but cannot approve a draft or alter requirements. A displayed sufficient load bound must survive re-entry without promising a standard part.

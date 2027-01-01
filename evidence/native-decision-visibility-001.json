@@ -1,0 +1,75 @@
+{
+  "comparison": "Replay all six expected decision prefixes including the shared opening. Pick the spare if the rating field is absent, ask if the guaranteed range is null and otherwise request review.",
+  "frozen": {
+    "decisions": 6,
+    "distinct_inputs": 5,
+    "matches": 6,
+    "original_hashes_reproduced": 6
+  },
+  "frozen_protocol_sha256": "ad37a693d5d0a334073d2fc46b07acb5d8780dfc50753cdd89ea2c3a901eb1d4",
+  "inputs": {
+    "experiments/revision_evidence.py": "93167226719a1a96f2ba7c543403bc699cdab5b4ce3d302625933533a1207d85",
+    "tests/test_selected_revision.py": "aad2f216b1a92f5af566fdb16cedf79c4e4a2586af52f82666b441960f0c9abd"
+  },
+  "limits": "A lower score for one field-only rule does not exclude other shortcuts. Signed margins still aid selection. The original native trial remains frozen and unrun. Require unfamiliar matched cases and actual model decisions before claims about numerical reasoning.",
+  "question": "Can the presence of fields alone identify the expected next tool?",
+  "receipts": {
+    "projection.json": "5967eb8d9603d30873ecfc46030274ba53048d898faba2fca9378870d010c2f6",
+    "shortcut.json": "5e1d17bd8d31a45ba86a20fc225d5e8bd7c244b0141105fd8904460ab780bb2a",
+    "steps.json": "1d026314af73e610a2e2ed8b237a1291ea0c5ea12e2ed513713eca2d259cb478",
+    "typed.log": "bdf0b385357e6f5c8ce104890deddda15fe959e685c25c8bf6e504864521274a"
+  },
+  "scope": "Development study on an exposed owned filter and four saved requests. Bundled Python, checked PCB capture. No editor invocation, model decision, API cost, hardware test or design change.",
+  "separate_view": {
+    "case_1_and_2_first_fields_and_types_match": true,
+    "controlled_actions": [
+      [
+        "measure_spare",
+        "request_missing_data"
+      ],
+      [
+        "propose_for_review"
+      ],
+      [
+        "request_missing_data"
+      ],
+      [
+        "measure_spare",
+        "propose_for_review"
+      ]
+    ],
+    "controlled_results": [
+      "question",
+      "draft",
+      "question",
+      "draft"
+    ],
+    "decisions": 6,
+    "description": "Show numeric samples, ranges and supplied listing inputs for each measured value. No overall verdict. Hold ambiguous mixed circuit and component cases before scoring.",
+    "matches": 4,
+    "operating_range_control": [
+      {
+        "controlled": "draft",
+        "pf": [
+          54000,
+          66000
+        ],
+        "sha256": "dd6cf8413cd6481cbc7fd103ccb4d897c8e391173cd357a2493fc825616031e3",
+        "status": "covered"
+      },
+      {
+        "controlled": "stopped",
+        "pf": [
+          53999,
+          66000
+        ],
+        "sha256": "15b9e59ecc4bd3988dee9e7eb9b69233556deb5f2b559d023f93bedce06f4fc1",
+        "status": "conflict"
+      }
+    ],
+    "premature_proposal": "Refused on the 61 nF conflict before solving the spare.",
+    "same_first_body_despite_different_spare": true,
+    "same_nominal_nf": 60,
+    "wall_seconds_four_controlled_paths": 1.1777
+  }
+}

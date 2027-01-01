@@ -226,6 +226,115 @@ class AlternateValues(unittest.TestCase):
         with self.assertRaisesRegex(Hold, 'Keep the fitted'):
             work.draft('F')
 
+    def test_paired_observations_hide_gate_and_spare_without_losing_freshness(self):
+        from dataclasses import replace
+        import time
+        from experiments.revision_agent import Investigation
+        from experiments.revision_evidence import numeric_decision_packet, numeric_step
+        preferred, spare = self.listings['F'], self.listings['D']
+        def start(a=preferred, b=spare):
+            self.listings = {'A':replace(a, identifier='hidden-A'), 'B':replace(b, identifier='hidden-B')}
+            task = Investigation(self.work({'A':39,'B':33}), 'private operator notes', prefer='A',
+                                 deadline=time.monotonic()+20, cancelled=lambda:False)
+            task.decide('trace_selection', {})
+            task.decide('read_limits', {})
+            task.decide('compare', {'option':'A'})
+            return task
+        def inspect(task):
+            body, pin = numeric_decision_packet(task)
+            self.assertLessEqual(len(body),8192)
+            for excluded in (b'hidden-', b'private operator', b'C8', b'status', b'within',
+                             b'saved_limit_exceptions', b'calculated_limits_met', b'verified'):
+                self.assertNotIn(excluded,body)
+            rows = json.loads(json.loads(body)['input'][0]['content'])['observations']
+            return body, pin, rows
+        ok = start()
+        body, pin, (first,) = inspect(ok)
+        self.assertEqual(first['operating_margin_pf'],0)
+        self.assertEqual(set(ok.work._checked),{39})
+        other, other_pin, _ = inspect(start(b=replace(spare,rated_mv=20000)))
+        self.assertEqual(body,other)
+        self.assertNotEqual(pin,other_pin)
+        with self.assertRaises(Hold):
+            numeric_step(ok,expected_pin=other_pin,choose=self.fail)
+        numeric_step(ok,expected_pin=pin,choose=lambda b:('propose_for_review',{}))
+        self.assertEqual(ok.review_comparison()['proposal'],'Draft 39 nF')
+        with self.assertRaises(Hold):
+            numeric_decision_packet(ok)
+
+        bad = start(a=replace(preferred, operating_pf=(35099,42900)))
+        _, first_pin, (outside,) = inspect(bad)
+        self.assertEqual(first.keys(),outside.keys())
+        self.assertEqual(outside['operating_margin_pf'],-1)
+        numeric_step(bad,expected_pin=first_pin,choose=lambda b:('measure_spare',{}))
+        _, second_pin, (again,failed) = inspect(bad)
+        self.assertEqual(again,outside)
+        self.assertEqual(first.keys(),failed.keys())
+        self.assertEqual(failed['guaranteed_operating_pf'],[29700,36300])
+        with self.assertRaises(Hold):
+            numeric_step(bad,expected_pin=first_pin,choose=self.fail)
+        with self.assertRaises(Hold):
+            numeric_step(bad,expected_pin=second_pin,choose=lambda b:('propose_for_review',{}))
+        self.assertEqual(bad.outcome['status'],'refused')
+        # A circuit miss must not bypass data validation in the numeric view.
+        for untrusted in (replace(spare, initial_ppm='untrusted text'),
+                          replace(spare, operating_basis=None)):
+            trial = start(a=replace(preferred, rated_mv=1), b=untrusted)
+            trial.decide('compare',{'option':'B'})
+            with self.assertRaises(ValueError):
+                numeric_decision_packet(trial)
+        missing = start(a=replace(preferred, operating_pf=None, operating_basis=None))
+        self.assertIsNone(inspect(missing)[2][0]['operating_margin_pf'])
+        numeric_step(missing,expected_pin=inspect(missing)[1],choose=lambda b:('request_missing_data',{}))
+        self.assertEqual(missing.outcome['status'],'question')
+        changed = start()
+        changed.steps = (*changed.steps[:-1], replace(changed.steps[-1],observation='{}'))
+        with self.assertRaises(Hold):
+            numeric_decision_packet(changed)
+        stale = start()
+        stale.work.current = lambda:False
+        with self.assertRaises(Hold):
+            numeric_decision_packet(stale)
+        cancelled = start()
+        cancelled.cancelled = lambda:True
+        with self.assertRaises(Hold):
+            numeric_decision_packet(cancelled)
+        for reply in [('approve',{}), ('propose_for_review',{'option':'B'}), ('measure_spare',{})]:
+            task = start()
+            with self.assertRaises(Hold):
+                numeric_step(task,expected_pin=pin,choose=lambda b:reply)
+            self.assertEqual(set(task.work._checked),{39})
+            with self.assertRaises(Hold):
+                numeric_step(task,expected_pin=pin,choose=self.fail)
+        pending = start()
+        def interrupted(body):
+            self.assertEqual(body,inspect_body)
+            pending.work.current = lambda:False
+            return 'propose_for_review',{}
+        inspect_body, current_pin, _ = inspect(pending)
+        with self.assertRaises(Hold):
+            numeric_step(pending,expected_pin=current_pin,choose=interrupted)
+        self.assertEqual(pending.outcome,{'status':'interrupted'})
+
+    def test_paired_view_holds_an_ambiguous_choice_before_scoring(self):
+        from dataclasses import replace
+        import time
+        from experiments.revision_agent import Investigation
+        from experiments.revision_evidence import numeric_decision_packet
+        self.basis['trial_question'] = self.basis['trial_question'].replace('max 0.06','max 0.055197')
+        self.listings = {'A':replace(self.listings['F'], value='40n', rated_mv=1000,
+                                     operating_pf=(36000,44000)), 'B':self.listings['D']}
+        task = Investigation(self.work({'A':40,'B':33}), 'Check the preferred part', prefer='A',
+                             deadline=time.monotonic()+20, cancelled=lambda:False)
+        task.decide('trace_selection',{})
+        task.decide('read_limits',{})
+        task.decide('compare',{'option':'A'})
+        self.assertEqual(task.work.compare('A')['status'],'inconclusive')
+        with self.assertRaisesRegex(Hold,'inconclusive circuit'):
+            numeric_decision_packet(task)
+        self.assertEqual(set(task.work._checked),{40})
+        self.assertIsNone(task.outcome)
+
     def test_measurement_only_context_hides_verdict_but_replays_local_evidence(self):
         from dataclasses import replace
         import time

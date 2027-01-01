@@ -1,5 +1,7 @@
 # Current state
 
+[What the agent can infer](evidence/native-decision-visibility-001.json) · A rule reading only field presence and missing values predicted all six expected decisions in the pending local study. It got four with a separate numeric view. Controlled decisions on the checked PCB produced two evidence questions and two drafts. Copperpath refused an early proposal on a pole conflict. These checks used no model or editor. The pending installation and original trial are unchanged.
+
 [Build storage](tests/test_verification_activity_batch.py) · A test process kept reading a memory-mapped file after closing its descriptor. The open-file listing missed that use on macOS. The exact-file guard now detects the mapping and verifies the file identity. Directory scans alone have no such guarantee. No installed behavior or historical files changed.
 
 [Asking for the evidence that matters](evidence/native-choice-clarification-001.json) · The first and backup listing now prompt for operating bounds in both worker paths. Controlled replies exposed a Copperpath question-order defect. The local model has yet to make those decisions. Include this correction in the pending editor pair.
