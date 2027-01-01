@@ -237,8 +237,9 @@ struct PULLUP_INPUTS
     bool answered = false;
     bool suggested = false;
     bool fittedOnly = false;
+    std::optional<std::array<std::string, 6>> other = {};
 
-    std::string Request() const { return PullupRequest( references, fields, fittedOnly ); }
+    std::string Request() const { return PullupRequest( references, fields, fittedOnly, other ); }
 
     static bool CheckedRead( const nlohmann::json& dispatched, const nlohmann::json& captured,
                              const nlohmann::json& metrics )
@@ -5000,6 +5001,11 @@ private:
     void CheckPullups( const wxString& draft, bool adjust = false, const std::string& load = {},
                        bool fromGroup = false )
     {
+        if( m_layoutOnly )
+        {
+            ShowEntryNotice( wxS( "Open Inspect copper snapshot with the saved project and schematic to check pull-ups." ) );
+            return;
+        }
         if( !m_hasRouteSelection || m_planVisible || m_projectFootprints )
         {
             ShowEntryNotice( wxS( "Finish the current review and select a pad on the signal. For a library project, use Inspect copper snapshot." ) );
@@ -5070,6 +5076,24 @@ private:
         fitted->SetValue( adjust && m_pullups->fittedOnly );
         fitted->SetToolTip( wxS( "When off, Copperpath can also compare a replacement. This check never changes a part." ) );
         column->Add( fitted, 0, wxLEFT | wxRIGHT | wxBOTTOM, gap );
+        wxCheckBox* both = nullptr;
+        std::optional<std::array<std::string, 6>> prior;
+        std::string priorGroup;
+        if( adjust && m_netReader && !m_pullups->fittedOnly )
+        {
+            priorGroup = PullupReferences( m_pullups->references );
+            prior = m_pullups->other.value_or( m_pullups->fields );
+            both = new wxCheckBox( &dialog, wxID_ANY, wxS( "Also meet the earlier operating limits" ) );
+            both->SetValue( m_pullups->other.has_value() );
+            column->Add( both, 0, wxLEFT | wxRIGHT, gap );
+            auto* earlier = new wxStaticText( &dialog, wxID_ANY, wxS( "Earlier · " )
+                    + wxString::FromUTF8( PullupRequest( priorGroup, *prior ) ) );
+            earlier->Wrap( dialog.FromDIP( 360 ) );
+            column->Add( earlier, 0, wxLEFT | wxRIGHT | wxBOTTOM, gap );
+            fitted->Enable( !both->GetValue() );
+            both->Bind( wxEVT_CHECKBOX, [=]( wxCommandEvent& ){ fitted->Enable( !both->GetValue() ); } );
+            fitted->Bind( wxEVT_CHECKBOX, [=]( wxCommandEvent& ){ both->Enable( !fitted->GetValue() ); } );
+        }
         auto* notice = new wxStaticText( &dialog, wxID_ANY, load.empty()
                 ? wxS( "Use the same spread for each resistor." )
                 : suggest ? wxS( "Review the load and supply the remaining limits." )
@@ -5087,7 +5111,15 @@ private:
             for( size_t i = 0; i < fields.size(); ++i )
                 values[i] = fields[i]->GetValue().Trim().Trim( false ).ToStdString( wxConvUTF8 );
             const auto references = refs->GetValue().Trim().Trim( false ).ToStdString( wxConvUTF8 );
-            const auto request = PullupRequest( references, values, fitted->GetValue() );
+            const auto other = both && both->GetValue() ? prior : std::nullopt;
+            const auto request = PullupRequest( references, values, fitted->GetValue(), other );
+            if( other && ( PullupReferences( references ) != priorGroup || request.empty() ) )
+            {
+                notice->SetLabel( wxS( "Keep the same resistors and spread. Enter a different operating point." ) );
+                notice->Wrap( dialog.FromDIP( 360 ) );
+                dialog.Fit();
+                continue;
+            }
             if( request.empty() )
             {
                 notice->SetLabel( wxS( "Use separate R numbers, positive decimals and 0–99.99% spread." ) );
@@ -5098,7 +5130,7 @@ private:
             StartAssistant( true, identity, wxString::FromUTF8( request ), false, {}, {}, button );
             if( alive && m_pid && m_turn != initialTurn )
             {
-                m_pullups = PULLUP_INPUTS{ m_turn, identity, references, values, false, false, fitted->GetValue() };
+                m_pullups = PULLUP_INPUTS{ m_turn, identity, references, values, false, false, fitted->GetValue(), other };
                 if( !button && m_request->GetValue() == draft )
                 {
                     m_inspectionDraft.Remember( draft );

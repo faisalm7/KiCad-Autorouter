@@ -799,12 +799,17 @@ private:
         if( aPosition.follow )
         {
             target = last;
-            // Leave the latest answer's title intact when only the extra
-            // bottom inset would push it just above the viewport.
+            // Start a long answer at its question-specific heading. Warnings
+            // can wrap to several lines on a laptop. Keep them in full below
+            // the answer rather than scrolling the result off the top.
             if( last > 0 && !m_turns.empty() )
             {
-                const int top = GetViewStart().y * unit + Offset( m_turns.back().heading );
-                if( top >= ( last - 1 ) * unit && top < last * unit )
+                const auto& turn = m_turns.back();
+                const int top = GetViewStart().y * unit + Offset( turn.heading );
+                if( !turn.heading->Value().empty() && !turn.detail->IsShown()
+                    && !( turn.comparison && turn.comparison->IsShown() ) )
+                    target = std::min( last, top / unit );
+                else if( top >= ( last - 1 ) * unit && top < last * unit )
                     --target;
             }
         }

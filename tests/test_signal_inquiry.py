@@ -19,6 +19,35 @@ def inquiry(*, load='125', change=True, revision='board A', current=lambda:True,
 
 
 class SignalInquiryTest(unittest.TestCase):
+    def test_editor_rechecks_the_previous_condition_on_the_same_bank(self):
+        from experiments.native_editor_v1.component_review import pullup_estimate
+        msg=('Check pull-ups R3 R7: 165 pF, 180 ns, 3 V, 0.3 V low, 5 mA, 2%; '
+             'also 100 pF, 450 ns, 3 V, 0.3 V low, 2 mA, 2%')
+        branches=[('R3','2k7','in','V',''),('R7','12k','V','in','')]
+        def check(message,match=lambda rail:['R3','R7'],current=lambda:True,cancel=lambda:False):
+            return pullup_estimate(pullup_budget(message),branches,'in',corroborate=match,
+                                   inquiry_scope=('fresh',current,cancel))
+        for other in ('Keep '+msg[6:],msg[:-2]+'3%',msg+'; also ',msg.replace('2 mA','0 mA'),
+                      msg.replace('0.3 V','2 V'),msg.replace('also','instead')):
+            self.assertIsNone(pullup_budget(other),other)
+        self.assertFalse(check(msg,match=None)[1])
+        self.assertFalse(check(msg,match=lambda rail:['R3'])[1])
+        with patch('experiments.signal_inquiry._pullup_change',side_effect=AssertionError):
+            headline,rows=check(msg)
+            self.assertIn('No resistance fits both',headline)
+            self.assertIn('different resistance ranges',headline)
+            self.assertIn('151.192 pF (current)',headline)
+            self.assertIn('Earlier · 100 pF',' '.join(rows))
+            self.assertIn('Current mode exceeds its own',check(msg.replace('165','450'))[0])
+            self.assertIn('Keep the fitted',check(msg.replace('165','80'))[0])
+        checkable=msg.replace('165','130')
+        self.assertIn('Compare R7 at 3300 Ω',check(checkable)[0])
+        invalidated=iter([True,False])
+        with self.assertRaises(Hold):
+            check(checkable,current=lambda:next(invalidated))
+        with self.assertRaises(Hold):
+            check(checkable,cancel=lambda:True)
+
     @staticmethod
     def shared(load=135, *, first=None, second=None, current=lambda: True, cancel=lambda:False):
         from experiments.signal_inquiry import SharedBankStudy

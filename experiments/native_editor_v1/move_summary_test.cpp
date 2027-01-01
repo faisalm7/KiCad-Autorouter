@@ -174,6 +174,13 @@ static void CheckSelectedRouteText()
     }
     load.fields.front() = "60";
     assert( load.Request() == PullupRequest( load.references, load.fields ) );
+    auto paired = load;
+    paired.other = load.fields;
+    paired.fields.front() = "150";
+    assert( paired.Request() == "Check pull-ups R2 R7: 150 pF, 300 ns, 3.3 V, 0.4 V low, 3 mA, 1%; also 60 pF, 300 ns, 3.3 V, 0.4 V low, 3 mA, 1%" );
+    assert( paired.Matches( 3, signal ) && !paired.Matches( 4, signal ) );
+    paired.fittedOnly = true;
+    assert( paired.Request().empty() );
     load.fittedOnly = true;
     assert( load.Request() == "Keep pull-ups R2 R7: 60 pF, 300 ns, 3.3 V, 0.4 V low, 3 mA, 1%" );
     load.fields[0] = "150";

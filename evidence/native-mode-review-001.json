@@ -1,0 +1,16 @@
+{
+  "scope": "Development worker and compiled request controls. Previously studied licensed STM32 snapshot, not new coverage. No model, installation, hardware test, design edit or manufacturing authority.",
+  "exercise": "R6, 4.7k, matched to the saved schematic and captured PCB. Both conditions assume 3.3 V, 0.4 V low and 1% resistance spread.",
+  "conditions": [
+    {"load_pf":90, "maximum_ns":300, "sink_ma":3},
+    {"load_pf":120, "maximum_ns":260, "sink_ma":1}
+  ],
+  "observed": "The worker withheld a replacement. Separate controls rejected a mismatched rail and an uncorroborated schematic. The second mode alone is infeasible in this exercise.",
+  "independent_check": {
+    "minimum_ohm":2929.2929292929293,
+    "maximum_ohm":2531.830447998312,
+    "method":"Use the larger of both low-level current floors and the smaller of both 30 to 70 percent rise ceilings, allowing for tolerance before comparison."
+  },
+  "controls":"271 editor intent and component review tests, 28 targeted controls with some overlap, standalone native request serialization and refusal tests. No combined count.",
+  "pending":"Full pane compilation including paired inputs, linked native tests, installed two-mode recovery, history and viewport checks, corrected capacitor attribution. Native pair headroom held before first module."
+}

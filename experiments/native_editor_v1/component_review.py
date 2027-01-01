@@ -970,6 +970,7 @@ class PullupBudget:
     ma: Fraction
     spread: Fraction
     fitted_only: bool = False
+    other: PullupBudget | None = None
 
 
 _DECIMAL_FIELD = r'([0-9]{1,10}|[0-9]{0,8}[.][0-9]{1,9})'
@@ -989,11 +990,23 @@ def pullup_budget(message):
     """Only accept a complete local form. SI prefixes are case-sensitive."""
     if type(message) is not str or len(message) > 192:
         return None
-    match = re.fullmatch(r'(?:Check|Keep) pull-ups((?: R[0-9]{1,8}){1,8}): '
-                         + ', '.join(_DECIMAL_FIELD + unit for unit in (' pF', ' ns', ' V', ' V low', ' mA', '%')), message)
+    values = ', '.join(_DECIMAL_FIELD + unit for unit in (' pF', ' ns', ' V', ' V low', ' mA', '%'))
+    primary, both, previous = message.partition('; also ')
+    match = re.fullmatch(r'(?:Check|Keep) pull-ups((?: R[0-9]{1,8}){1,8}): ' + values, primary)
     if not match:
         return None
-    return _pullup_limits(tuple(match[1].split()), match.groups()[1:], fitted_only=message.startswith('Keep '))
+    budget = _pullup_limits(tuple(match[1].split()), match.groups()[1:], fitted_only=message.startswith('Keep '))
+    if not both:
+        return budget
+    prior = re.fullmatch(values,previous)
+    if not prior or budget is None or budget.fitted_only:
+        return None
+    other = _pullup_limits(budget.refs,prior.groups())
+    if (other is None or other==budget or other.spread!=budget.spread
+            or any(b.low*10>b.rail*3 for b in (budget,other))):
+        return None
+    from dataclasses import replace
+    return replace(budget,other=other)
 
 
 def _rise_bounds():
@@ -1127,6 +1140,15 @@ def pullup_estimate(budget, branches, net, *, drawing=False, inquiry_scope=None,
             return (f'Check {", ".join(budget.refs)} in the saved schematic and PCB. '
                     'I could not confirm both terminals, the values and assembly fields. '
                     'Review custom fields and variants, then reopen the snapshot.', [])
+    if budget.other is not None:
+        if drawing or not matched or inquiry_scope is None:
+            return ('Check both modes in Inspect copper snapshot with the matching saved schematic.', [])
+        from ..signal_inquiry import shared_check
+        summary,details = shared_check(window,*inquiry_scope)
+        details.extend([f'Assumed pull-up rail {rail}. Opening schematic and captured PCB agree on the selected parts.',
+                        *matched, 'TI SLVA689A §2. Ideal lumped model. Confirm population, load, ratings and driver limits. '
+                        'Excludes leakage, distributed effects and other paths. No compliance or part approval.'])
+        return f'{net} · {summary}',details
     selected = window.selected
     nominal, minimum = window.nominal, window.minimum
     rise, current = window.operating_point(nominal)

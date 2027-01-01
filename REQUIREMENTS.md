@@ -1,5 +1,7 @@
 # Requirements and release gates
 
+[Multiple operating conditions](evidence/native-mode-review-001.json) require explicit confirmation of the same fitted bank, tolerance and permission to compare alternatives. Check every condition separately. Distinguish an individually impossible condition, disjoint resistance ranges and the absence of a single stocked-value option. Preserve current selection, sheet evidence, board warnings and the ability to cancel. A model action, rendered recommendation or numerical solution never authorizes a substitution.
+
 [Installed part reasoning](evidence/native-evidence-choice-001.json) must keep DC and frequency constraints independent of sampled gains, separate circuit limitations from supplier limitations, and require fresh evidence for a replacement value. Report actual model actions, rejected decisions and budget stops separately from independently verified results.
 
 [Installed objective control](evidence/native-scoped-inquiry-001.json) · A load-only question must exclude the replacement search through cancellation and revision. Changing the objective requires an explicit choice. When claiming schematic agreement, verify both resistor terminals, value and assembly identity against pinned evidence. Keep calculated loading distinct from board observations and fitted hardware.

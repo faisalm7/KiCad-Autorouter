@@ -6425,6 +6425,15 @@ class ControlledAssistantJob(unittest.TestCase):
                     f'(pad "1" smd rect (net "/signal") (uuid "{uid(n)}"))'
                     f'(pad "2" smd rect (net "supply") (uuid "{uid(100+n)}")))')
         message = 'Check pull-ups R7 R8: 120 pF, 300 ns, 3.3 V, 0.4 V low, 3 mA, 1%'
+        both = message+'; also 100 pF, 450 ns, 3.3 V, 0.3 V low, 2 mA, 1%'
+        bank = self.board[:-1]+(resistor(7)+resistor(8)+')').encode()
+        _, limited = self.step('inspect',both,snapshot=bank)
+        self.assertIn('matching saved schematic',limited['decision']['summary'])
+        self.assertIsNone(limited['decision']['command'])
+        self.assertFalse(limited['resistor_group']['estimated'])
+        self.assertEqual(limited['metrics']['request_count'],0)
+        with self.assertRaisesRegex(ValueError, 'local pull-up form'):
+            self.step('prepare',both,snapshot=bank)
         for field, expected in [('', 'R7 alone changed to 2000 Ω'),
                                 ('(property "DNP" "yes")','Check whether R8 is fitted'),
                                 ('(property "Tolerance" "±2%")','R8 is marked ±2%')]:

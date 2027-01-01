@@ -823,6 +823,14 @@ int main()
                              "Not 83 pF", "Use R6 with 90 pF", "What about 88 pF then fit R2?", "Use pF" } )
         assert( RevisedPullupLoad( bad ).empty() );
     std::array<std::string, 6> inputs{ "100", "300", "3.3", "0.4", "3", "1" };
+    auto secondMode = inputs;
+    secondMode.front() = "180";
+    assert( PullupRequest( "r28, R32", secondMode, false, inputs )
+            == "Check pull-ups R28 R32: 180 pF, 300 ns, 3.3 V, 0.4 V low, 3 mA, 1%; also 100 pF, 300 ns, 3.3 V, 0.4 V low, 3 mA, 1%" );
+    assert( PullupRequest( "R1", secondMode, true, inputs ).empty() );
+    assert( PullupRequest( "R1", inputs, false, inputs ).empty() );
+    secondMode.back() = "5";
+    assert( PullupRequest( "R1", secondMode, false, inputs ).empty() );
     assert( PullupRequest( "r28, R32", inputs, true ) == "Keep pull-ups R28 R32: 100 pF, 300 ns, 3.3 V, 0.4 V low, 3 mA, 1%" );
     assert( PullupRequest( "R1 R1", inputs, true ).empty() );
     assert( PullupRequest( "r28, R32", inputs ) == "Check pull-ups R28 R32: 100 pF, 300 ns, 3.3 V, 0.4 V low, 3 mA, 1%" );

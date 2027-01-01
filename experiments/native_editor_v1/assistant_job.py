@@ -693,6 +693,9 @@ def _run(job, config, document, lane, worker_python, *, stock_cli):
     # The native comparison parser accepts at most 128 UTF-8 bytes. A longer
     # local parts list must never fall through to a hosted interpretation.
     message = request['message']
+    if (config['editor']=='pcbnew' and message.startswith(('Check pull-ups R','Keep pull-ups R'))
+            and '; also ' in message and not local_net_request(request)):
+        raise native_action.SelectionRefusal('Use the local pull-up form with both conditions. Nothing sent.')
     if (config['editor'] == 'pcbnew' and re.search(r';\s*part\s+', message, re.I)
             and re.search(r'on\s+(?:these\s+tracks|this\s+layout)\b', message, re.I)):
         if len(message.encode()) > 128:
@@ -2112,7 +2115,8 @@ def _run(job, config, document, lane, worker_python, *, stock_cli):
                     highlights=highlights, compare_snapshot=compare_snapshot,
                     pullups=pullups, supply_reply=supply_reply, resistor_group=bank,
                     bank_review=bank_review,
-                    inquiry_scope=(result['request_sha256'], current, cancel.is_set) if pullups and pullups.fitted_only else None,
+                    inquiry_scope=(result['request_sha256'], current, cancel.is_set)
+                        if pullups and (pullups.fitted_only or pullups.other is not None) else None,
                     fill_reply=fill_reply, project_fill=fill or request['message'] in ('Inspect the selected net', native_intent.NET_LINKS))
                 if bank:
                     result['resistor_group'] = bank

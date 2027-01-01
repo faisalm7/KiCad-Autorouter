@@ -213,7 +213,7 @@ class SignalStudy:
 
     def __post_init__(self):
         b = self.window.budget
-        if (type(self.load_known) is not bool or type(self.allow_substitution) is not bool
+        if (b.other is not None or type(self.load_known) is not bool or type(self.allow_substitution) is not bool
                 or type(self.objective) is not Objective
                 or (self.objective is Objective.REMEDY and not self.allow_substitution)
                 or (b.fitted_only and self.allow_substitution)
@@ -448,6 +448,74 @@ class SharedBankStudy:
         if claim not in valid:
             raise Hold('Recheck all operating conditions before drawing that conclusion.')
         return valid[claim]
+
+
+def shared_check(window, revision, current, cancelled):
+    """Use the same inquiry without inference when the exact limits already select a tool."""
+    from dataclasses import replace
+    if not current() or cancelled() or window.budget.other is None:
+        raise Hold('Recheck the selected bank and both operating conditions.')
+    # Immutable numeric input between the two full source checks, as in fitted_check.
+    other=window.budget.other
+    first=replace(window,budget=replace(window.budget,other=None))
+    work=SharedBankStudy(first,(other,),revision,lambda: not cancelled())
+    task=EvidenceInquiry(work,'Find one assembly for both operating conditions.',
+                         cancelled=cancelled,deadline=time.monotonic()+15)
+    if task.advance():
+        task.decide('driver_floor',{})
+        if set(task.advance()) != {'one_substitution','load_budgets'}:
+            raise Hold('Check both operating intervals again.')
+        facts=work.decision_facts({s.decision.tool:json.loads(s.observation) for s in task.steps})
+        disjoint=facts['shared_resistance_margin_milliohms']<0
+        task.decide('load_budgets' if disjoint else 'one_substitution',{})
+        if task.advance():
+            raise Hold('No verified common operating result.')
+    if not task.outcome or task.outcome['status']!='read_only':
+        raise Hold('The two-mode comparison was interrupted.')
+    claim,answer=task.outcome['conclusion'],task.outcome['answer']
+    details=['One assembly · current and earlier conditions, checked separately. No edits.']
+    names=['Current','Earlier']
+    for name,w in zip(names,work.windows,strict=True):
+        b=w.budget
+        details.append(f'{name} · {_decimal(b.pf)} pF, {_decimal(b.ns)} ns, {_decimal(b.rail)} V, '
+                       f'{_decimal(b.low)} V low, {_decimal(b.ma)} mA, ±{_decimal(b.spread*100)}%.')
+    if claim=='incompatible_limits':
+        failing=[name for name,w in zip(names,work.windows,strict=True)
+                 if w.budget.pf>w.load_ceiling(w.minimum,outer=True)]
+        summary='No resistance fits both modes. '
+        if len(failing)==2:
+            summary+='Each mode exceeds its own load limit. '
+        elif failing:
+            summary+=f'{failing[0]} mode exceeds its own load limit. '
+        else:
+            summary+='The modes need different resistance ranges. '
+        summary+='An ideal shared value limits total load to '
+        summary+=' and '.join(f'{_decimal(Fraction(v,1000))} pF ({name.lower()})'
+                              for name,v in zip(names,answer['necessary_upper_ff'],strict=True))+'.'
+        for name,w in zip(names,work.windows,strict=True):
+            minimum=_decimal(Fraction(ceil(w.minimum*1000),1000))
+            maximum=_decimal(Fraction(floor(1000*w.budget.ns/w.rise(Fraction(1))),1000))
+            details.append(f'{name} · sink needs ≥ {minimum} Ω, rise needs ≤ {maximum} Ω '
+                           '(nominal equivalent, rounded inward).')
+        details.append('Review load or driver limits. No replacement search needed.')
+    elif claim=='no_single_swap_found':
+        summary='The modes overlap, but no single E24 substitution from 1 Ω to 1 MΩ fits both.'
+    elif claim in ('keep_fitted','shared_substitution'):
+        if claim=='keep_fitted':
+            summary='Keep the fitted resistors. Both modes fit.'
+            points=answer
+        else:
+            ref=window.selected[answer['leg']-1][0]
+            summary=f"Compare {ref} at {answer['ohms']} Ω. One change could meet both modes."
+            points=answer['margins']
+        for name,point in zip(names,points,strict=True):
+            details.append(f"{name} · rise margin {_decimal(Fraction(point['rise_margin_ps'],1000))} ns, "
+                           f"sink margin {_decimal(Fraction(point['sink_margin_ua'],1000))} mA.")
+    else:
+        raise Hold('Check the comparison scope.')
+    if not current() or cancelled() or time.monotonic()>=task.deadline:
+        raise Hold('The selection or operating conditions changed. Recheck both.')
+    return summary+' Ideal RC estimate. Check actual load and ratings.',details
 
 
 def fitted_check(window, revision, current, cancelled=lambda: False):

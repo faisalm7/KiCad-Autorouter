@@ -1388,7 +1388,8 @@ inline std::string PullupReferences( const std::string& references )
 }
 
 inline std::string PullupRequest( const std::string& references, const std::array<std::string, 6>& fields,
-                                  bool fittedOnly = false )
+                                  bool fittedOnly = false,
+                                  const std::optional<std::array<std::string, 6>>& other = {} )
 {
     auto group = PullupReferences( references );
     if( group.empty() ) return {};
@@ -1401,7 +1402,14 @@ inline std::string PullupRequest( const std::string& references, const std::arra
         if( i == 5 && std::strtoul( v.c_str(), nullptr, 10 ) >= 100 ) return {};
         result += ( i ? ", " : ": " ) + v + units[i];
     }
-    return result;
+    if( other )
+    {
+        if( fittedOnly || fields == *other || fields.back() != other->back() ) return {};
+        const auto prior = PullupRequest( group, *other );
+        if( prior.empty() ) return {};
+        result += "; also " + prior.substr( prior.find( ": " ) + 2 );
+    }
+    return result.size() <= 192 ? result : std::string{};
 }
 
 // Focus a read on the selected object. Never send an arbitrary clause to the snapshot worker.
