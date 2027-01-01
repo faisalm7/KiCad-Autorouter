@@ -5,6 +5,8 @@
 #include <algorithm>
 #include <array>
 #include <cerrno>
+#include <chrono>
+#include <type_traits>
 #include <cstdlib>
 #include <dirent.h>
 #include <fcntl.h>
@@ -306,7 +308,10 @@ inline void Publish( const fs::path& aDestination, const FILES& aFiles, VERIFY a
             expected.insert( name );
             Write( output.fd, name, raw );
         }
-        aVerify( output.fd );
+        if constexpr( std::is_invocable_v<VERIFY&, int, const fs::path&> )
+            aVerify( output.fd, stage );
+        else
+            aVerify( output.fd );
         Require( Names( output.fd ) == expected, "The staged project gained or lost a file." );
         for( const auto& [name, raw] : aFiles )
             Require( Read( output.fd, name ) == raw, "Staged project readback differs from the captured bytes." );
@@ -352,6 +357,60 @@ inline bool HasSavedPcbRequest( int session )
     return false;
 }
 
+inline nlohmann::json SavedCopyTicket( const fs::path& source, const SAVED_PROJECT& copy,
+                                        const FILES& captured, const std::string& parent, const std::string& id )
+{
+    const auto target = copy.project.parent_path() / source.filename();
+    nlohmann::json members = nlohmann::json::object();
+    for( const auto& [name, bytes] : captured )
+    {
+        const auto& s = copy.members.at( name );
+        members[name] = { { "sha256", Sha256Hex( bytes ) }, { "stat", { s.st_dev, s.st_ino, s.st_mode, s.st_nlink,
+                s.st_size, s.st_mtimespec.tv_sec, s.st_mtimespec.tv_nsec, s.st_ctimespec.tv_sec, s.st_ctimespec.tv_nsec } } };
+    }
+    const nlohmann::json ticket{ { "schema", 1 }, { "id", id }, { "session", parent }, { "source", source.string() },
+            { "target", target.string() }, { "folder", { copy.folder.st_dev, copy.folder.st_ino } }, { "members", members } };
+    return ticket;
+}
+
+// Publish only after the session owner has bound the inputs to this folder.
+// The optional Open action is separate. No project sidecar or model request.
+inline void RegisterCopyInputs( int directory, const fs::path& session, const fs::path& source,
+                                const SAVED_PROJECT& copy, const FILES& captured, const fs::path& stage,
+                                const std::string& id )
+{
+    static unsigned sequence = 0; // One editor, main-thread saves only.
+    const auto name = "copy-inputs-" + std::to_string( sequence + 1 );
+    const auto request = name + ".json";
+    const auto pending = "." + name + "-" + id;
+    auto ticket = SavedCopyTicket( source, copy, captured, session.filename().string(), id );
+    ticket["stage"] = stage.filename().string();
+    const auto bytes = ticket.dump();
+    const auto receipt = name + "." + Sha256Hex( bytes );
+    const auto held = name + ".held";
+    const char* issue = "Could not preserve the reviewed limits. Keep this PCB open. Wait for checks to finish and save in another folder.";
+    Require( bytes.size() <= 16 * 1024, issue );
+    struct stat marker{};
+    Require( fstatat( directory, receipt.c_str(), &marker, AT_SYMLINK_NOFOLLOW ) != 0 && errno == ENOENT, issue );
+    Write( directory, pending, bytes );
+    Require( renameatx_np( directory, pending.c_str(), directory, request.c_str(), RENAME_EXCL ) == 0, issue );
+    ++sequence;
+    const auto limit = std::chrono::steady_clock::now() + std::chrono::seconds( 2 );
+    while( std::chrono::steady_clock::now() < limit )
+    {
+        if( fstatat( directory, receipt.c_str(), &marker, AT_SYMLINK_NOFOLLOW ) == 0 )
+        {
+            Require( S_ISREG( marker.st_mode ) && marker.st_uid == getuid() && marker.st_nlink == 1
+                     && !( marker.st_mode & 077 ) && !marker.st_size && Read( directory, request, 16384 ) == bytes, issue );
+            return;
+        }
+        Require( errno == ENOENT && fstatat( directory, held.c_str(), &marker, AT_SYMLINK_NOFOLLOW ) != 0
+                 && errno == ENOENT, issue );
+        usleep( 10000 );
+    }
+    throw std::runtime_error( issue );
+}
+
 inline void RequestSavedPcb( int directory, const fs::path& session, const fs::path& source,
                              const SAVED_PROJECT& copy, const FILES& captured, const std::string& id )
 {
@@ -375,15 +434,7 @@ inline void RequestSavedPcb( int directory, const fs::path& session, const fs::p
              && record.at( "schema" ) == "copperpath.editor-session/1" && record.at( "editor" ) == "pcbnew"
              && record.at( "document" ) == source.string() && record.at( "session" ) == parent,
              "The saved copy does not belong to this PCB window." );
-    nlohmann::json members = nlohmann::json::object();
-    for( const auto& [name, bytes] : captured )
-    {
-        const auto& s = copy.members.at( name );
-        members[name] = { { "sha256", Sha256Hex( bytes ) }, { "stat", { s.st_dev, s.st_ino, s.st_mode, s.st_nlink,
-                s.st_size, s.st_mtimespec.tv_sec, s.st_mtimespec.tv_nsec, s.st_ctimespec.tv_sec, s.st_ctimespec.tv_nsec } } };
-    }
-    const nlohmann::json ticket{ { "schema", 1 }, { "id", id }, { "session", parent }, { "source", source.string() },
-            { "target", target.string() }, { "folder", { copy.folder.st_dev, copy.folder.st_ino } }, { "members", members } };
+    const auto ticket = SavedCopyTicket( source, copy, captured, parent, id );
     const auto bytes = ticket.dump();
     Require( bytes.size() <= 16 * 1024, "The saved copy exceeds the editor handoff size limit." );
     const auto pending = ".open-saved-copy-" + id;
@@ -694,7 +745,7 @@ inline bool RevealInFinder( const fs::path& target )
 }
 
 inline void ShowSavedPcbCopy( PCB_EDIT_FRAME& frame, const SAVED_PROJECT& copy, const FILES& captured,
-                              const fs::path& session, int sessionDir, const fs::path& source )
+                              const fs::path& session, int sessionDir, const fs::path& source, bool carriesLimits )
 {
     const wxString address = wxString::FromUTF8( copy.project.string() );
     const auto workspace = InstalledRoutingWorkspace();
@@ -707,6 +758,8 @@ inline void ShowSavedPcbCopy( PCB_EDIT_FRAME& frame, const SAVED_PROJECT& copy, 
     auto* layout = new wxBoxSizer( wxVERTICAL );
     auto* note = new wxStaticText( &saved, wxID_ANY, wxEmptyString );
     wxString message = wxS( "Your editable project copy is ready." );
+    if( carriesLimits )
+        message += wxS( " Reviewed limits are saved on this Mac for this folder. Before closing, check that the reviewed part is placed and its value matches the schematic." );
     if( supervised )
     {
         try
@@ -734,6 +787,8 @@ inline void ShowSavedPcbCopy( PCB_EDIT_FRAME& frame, const SAVED_PROJECT& copy, 
     }
     if( !workspace.empty() )
         message += wxS( " To use Freerouting, offer this copy to the routing workspace, then open the app shown in Finder." );
+    if( carriesLimits && !workspace.empty() )
+        message += wxS( " The routing workspace does not check these limits." );
     note->SetLabelText( message + wxS( "\n\n" ) + address );
     note->Wrap( saved.FromDIP( 480 ) );
     const int pad = saved.FromDIP( 12 );
@@ -846,8 +901,10 @@ inline bool SavePcbReferenceProjectCopy( PCB_EDIT_FRAME& aFrame, const wxString&
                      && aRoute->current(), "The routed preview changed. Review the surface route again." );
             files.at( name ) = aRoute->bytes;
         }
+        const bool carry = wxGetEnv( wxS( "COPPERPATH_NATIVE_REGISTER_COPY_INPUTS" ), nullptr )
+                           || wxGetEnv( wxS( "COPPERPATH_NATIVE_GAIN_SHA256" ), nullptr );
         SAVED_PROJECT copy;
-        Publish( destination, files, [&]( int staged ){
+        Publish( destination, files, [&]( int staged, const fs::path& stage ){
             const auto onDisk = Read( staged, name );
             PCB_IO_KICAD_SEXPR reader;
             std::unique_ptr<BOARD_ITEM> item( reader.Parse( wxString::FromUTF8( onDisk ) ) );
@@ -861,11 +918,21 @@ inline bool SavePcbReferenceProjectCopy( PCB_EDIT_FRAME& aFrame, const wxString&
                      && PcbProjectDigests( original ) == pins && SourceFiles( sourceDir.fd, stem ) == originals
                      && Read( sessionDir.fd, "session.json", 8192 ) == record,
                      "The board, original files, drawing sheet or project rules changed before publication." );
-            if( !aHeadless )
+            if( !aHeadless || carry )
                 copy = PinSavedProject( destination / ( stem + ".kicad_pro" ), staged, files );
+            if( carry )
+            {
+                RegisterCopyInputs( sessionDir.fd, session, source, copy, files, stage,
+                                    Sha256Hex( KIID().AsString().ToStdString() ).substr( 0, 32 ) );
+                Require( aFrame.GetBoard() == board && SerializePcb( *board ) == live && LivePcbPolicyMatches( aFrame )
+                         && ProjectCopyRulesMatch( aFrame ) && PcbProjectDigests( original ) == pins
+                         && SourceFiles( sourceDir.fd, stem ) == originals && ( !aRoute || aRoute->current() )
+                         && Read( sessionDir.fd, "session.json", 8192 ) == record,
+                         "The current PCB or source changed while preserving the reviewed limits." );
+            }
         } );
         if( !aHeadless )
-            ShowSavedPcbCopy( aFrame, copy, files, session, sessionDir.fd, source );
+            ShowSavedPcbCopy( aFrame, copy, files, session, sessionDir.fd, source, carry );
         return true;
     }
     catch( const std::exception& error )

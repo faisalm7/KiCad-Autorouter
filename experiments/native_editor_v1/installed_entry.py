@@ -1012,7 +1012,10 @@ def _copy_members(folder):
     return names
 
 
-def _saved_copy_target(ticket, session, board, source, *, opened=False):
+_COPY_STAGE = re.compile(r'\.copperpath-project-[A-Za-z0-9]{8}', re.IGNORECASE | re.ASCII)
+
+
+def _saved_copy_target(ticket, session, board, source, *, opened=False, stage=None):
     """Admit the flat project just published by pcb_project_copy.h, including notices."""
     if (type(ticket) is not dict or set(ticket) != {'schema','id','session','source','target','folder','members'}
             or type(ticket['schema']) is not int or ticket['schema'] != 1 or ticket['session'] != session.name
@@ -1025,6 +1028,13 @@ def _saved_copy_target(ticket, session, board, source, *, opened=False):
             or folder.is_relative_to(board.parent) or board.parent.is_relative_to(folder)
             or folder.is_relative_to(state_root()) or folder.is_relative_to(APP)):
         raise ValueError('Choose the separate PCB just saved outside the original project.')
+    if stage is not None:
+        if (opened or type(stage) is not str or not _COPY_STAGE.fullmatch(stage)
+                or os.path.lexists(folder)):
+            raise ValueError('Choose a new destination for the reviewed project.')
+        folder = provenance.canonical(folder.parent/stage)
+        if folder in (board.parent, state_root(), APP):
+            raise ValueError('The staging folder is not separate.')
     design = {board.with_suffix(ext).name for ext in ('.kicad_pcb','.kicad_pro','.kicad_sch','.kicad_dru','.kicad_prl')}
     notices = {'README','README.md','README.txt','LICENSE','LICENSE.md','LICENSE.txt'}
     locks = {'~' + board.with_suffix(ext).name + '.lck' for ext in ('.kicad_pcb','.kicad_pro')}
@@ -1063,14 +1073,25 @@ def _saved_copy_target(ticket, session, board, source, *, opened=False):
     return target, design_bytes
 
 
-def _project_limits(state, board, files, *, remember=None):
+def _project_limits(state, board, files, *, remember=None, staged=None):
     """Local inputs for one published, synchronized PCB. Never reuse a verdict.
 
     Key by location, not contents: an edited file must encounter its stale
     record. Bind the actual folder too. A duplicate elsewhere is independent.
     """
     from experiments import passive_layout
-    folder = provenance.canonical(board).parent.stat()
+    directory = provenance.canonical(board).parent
+    if _COPY_STAGE.fullmatch(directory.name):
+        raise ValueError('This is an unfinished save. Keep the original PCB open and save a new copy in another folder.')
+    if staged is None:
+        folder = directory.stat()
+    else:
+        staged, identity = staged
+        if remember is None or os.path.lexists(directory) or staged.parent != directory.parent:
+            raise ValueError('The reviewed copy needs an unused destination.')
+        folder = provenance.canonical(staged).stat()
+        if [folder.st_dev, folder.st_ino] != identity:
+            raise ValueError('The staged copy changed.')
     key = worker.digest(os.fsencode(unicodedata.normalize('NFD', str(board)).casefold()))
     store = provenance.canonical(state/'revision-inputs')
     if remember is not None:
@@ -1114,6 +1135,15 @@ def _project_limits(state, board, files, *, remember=None):
         basis = envelope['record']['inputs']
         if raw != encode(basis) or (remember is not None and basis != remember):
             raise ValueError('Changed inputs.')
+        if staged is not None:
+            for item in (path, store):
+                fd = os.open(item, os.O_RDONLY | os.O_NOFOLLOW | os.O_NONBLOCK)
+                try:
+                    os.fsync(fd)
+                finally:
+                    os.close(fd)
+            if _owned_bytes(path,8192) != raw or not os.path.samestat(folder, staged.lstat()):
+                raise ValueError('Changed inputs.')
         return basis
     except (OSError, ValueError, LookupError, TypeError, RecursionError) as error:
         raise ValueError('The saved gain requirements no longer match this project. '
@@ -1204,7 +1234,7 @@ def _pcb_sheet_listener(session, board, source, proc, link, opening, *, saved_co
                 cause = ' '.join(message.split())[:258]
                 respond(status='refused', message=cause + ' Reopen the saved PCB and run the check again.')
 
-    def receive_copy():
+    def receive_copy(marker=marker, *, registration=False):
         request_id = ''
         answered = False
 
@@ -1212,6 +1242,11 @@ def _pcb_sheet_listener(session, board, source, proc, link, opening, *, saved_co
             worker.private_dir(session)
             if not os.path.samestat(directory, session.stat()):
                 raise ValueError('The original PCB session changed before reply.')
+            if registration:
+                # The editor validates this exact ticket hash before the exclusive rename.
+                key = worker.digest(raw) if fields['status']=='recorded' else 'held'
+                channel.mark_new(marker.with_suffix('.'+key), b'')
+                return
             out = session/'open-saved-copy-status.json'
             pending = session/'open-saved-copy-status.pending'
             write_record(pending, dict(id=request_id, **fields))
@@ -1223,6 +1258,11 @@ def _pcb_sheet_listener(session, board, source, proc, link, opening, *, saved_co
             worker.private_dir(session.parent)
             worker.private_dir(session)
             raw, ticket = _private_record(marker, 16384)
+            stage = None
+            if registration:
+                if type(ticket) is not dict or type(ticket.get('stage')) is not str or reviewed_gain is None:
+                    raise ValueError('The staged PCB has no matching review.')
+                stage = ticket.pop('stage')
             marker_id = provenance._identity(marker.lstat())
             if isinstance(ticket, dict) and isinstance(ticket.get('id'),str) and re.fullmatch('[a-f0-9]{32}',ticket['id']):
                 request_id = ticket['id']
@@ -1235,7 +1275,7 @@ def _pcb_sheet_listener(session, board, source, proc, link, opening, *, saved_co
                 if (_owned_bytes(marker,16384) != raw or provenance._identity(marker.lstat()) != marker_id
                         or _owned_bytes(session/'session.json',8192) != record_raw):
                     raise ValueError('The original saved-copy request changed.')
-                result = _saved_copy_target(ticket, session, board, source, opened=has_locks)
+                result = _saved_copy_target(ticket, session, board, source, opened=has_locks, stage=stage)
                 if first_board:
                     destination = result[0].parent
                     try:
@@ -1276,7 +1316,12 @@ def _pcb_sheet_listener(session, board, source, proc, link, opening, *, saved_co
                         raise ValueError('The track comparison requires the original PCB.')
                     inputs = dict(inputs, board=worker.digest(expected[target.name]))
                 # Store before admission: a held launch must not lose the inputs.
-                _project_limits(state_root(), target, expected, remember=inputs)
+                staged = (target.parent.parent/stage, ticket['folder']) if registration else None
+                _project_limits(state_root(), target, expected, remember=inputs, staged=staged)
+            if registration:
+                current_copy(False)
+                reply(status='recorded')
+                return
             start(target, expected_source=expected, _saved_pcb=_SavedPcb(
                 session, board.parent, current_copy, started, interrupted, request_id,
                 original_sheet.parent if first_board else None, inputs))
@@ -1288,15 +1333,26 @@ def _pcb_sheet_listener(session, board, source, proc, link, opening, *, saved_co
                               'When resources are available, open Copperpath, choose a design, and select the saved .kicad_pcb file.')
                 reply(status='refused', message=' '.join(reason.split())[:256])
 
+    registration_number = 1
     def idle():
-        nonlocal locks, requested, copy_requested
-        if requested and (not saved_copy or copy_requested):
+        nonlocal locks, requested, copy_requested, registration_number
+        if reviewed_gain is None and requested and (not saved_copy or copy_requested):
             return
         if locks is None:
             try:
                 locks = _pcb_locks(board)
             except (ValueError, OSError):
                 pass  # The child creates both locks during startup.
+        if reviewed_gain is not None:
+            publication = session/f'copy-inputs-{registration_number}.json'
+            if os.path.lexists(publication):
+                registration_number += 1
+                try:
+                    receive_copy(publication, registration=True)
+                except (OSError, ValueError):
+                    # A failed acknowledgement stops publication in the editor.
+                    # Keep the user's open document and supervisor alive.
+                    pass
         if saved_copy and not copy_requested and os.path.lexists(marker):
             copy_requested = True
             threading.Thread(target=receive_copy, name='protected-saved-pcb', daemon=False).start()
@@ -1581,6 +1637,8 @@ def start(selection=None, *, snapshot=False, blank=False, controlled_replies=Non
             env['COPPERPATH_NATIVE_DRAFT_SHA256'] = draft_sha
         if can_switch:
             env['COPPERPATH_NATIVE_PART_SWITCH'] = '1'
+        if saved_inputs is not None or _reviewed_gain is not None:
+            env['COPPERPATH_NATIVE_REGISTER_COPY_INPUTS'] = '1'
         if saved_copy_enabled:
             env['COPPERPATH_NATIVE_SAVED_COPY_HANDOFF'] = '1'
         elif _saved_pcb is not None:

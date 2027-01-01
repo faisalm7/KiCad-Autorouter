@@ -116,7 +116,15 @@ int main(int argc, char** argv)
         auto files = originals;
         files.at(source.filename()) = Read(manual.fd, capture.filename());
         SAVED_PROJECT saved;
-        Publish(dest, files, [&](int staged) {
+        Publish(dest, files, [&](int staged, [[maybe_unused]] const fs::path& stage) {
+#ifdef TEST_SCHEMATIC_COPY
+            if (mode == "register") {
+                const auto session = capture.parent_path() / "state" / "sessions" / std::string(32, 'a');
+                FD dir(open(session.c_str(), O_RDONLY | O_DIRECTORY | O_NOFOLLOW));
+                const auto copy = PinSavedProject(dest / (source.stem().string() + ".kicad_pro"), staged, files);
+                RegisterCopyInputs(dir.fd, session, source, copy, files, stage, std::string(32, 'b'));
+            }
+#endif
             Require(Read(staged, source.filename()) == files.at(source.filename()), "board readback");
             if (mode == "race") fs::create_directory(dest);
             if (mode == "stale") Write(input.fd, "fp-lib-table", "new table");
@@ -258,6 +266,64 @@ class CompleteProjectCopy(unittest.TestCase):
                     self.assertEqual(result.returncode, 1, result.stderr)
                     self.assertEqual(result.stdout, '')
                 self.assertEqual(self.board.read_bytes(), b'saved board')
+
+    def test_unconfirmed_save_does_not_publish_the_reviewed_copy(self):
+        if not self.has_schematic_headers:
+            self.skipTest('The native request representation needs the pinned KiCad JSON headers.')
+        session = self.root / 'state' / 'sessions' / ('a' * 32)
+        session.mkdir(mode=0o700,parents=True)
+        (session/'copy-inputs-1.held').touch(mode=0o600)
+        result = self.call('register')
+        self.assertEqual(result.returncode,1)
+        self.assertIn('Could not preserve the reviewed limits',result.stderr)
+        self.assertFalse((self.parent/'Board').exists())
+        ticket = json.loads((session/'copy-inputs-1.json').read_bytes())
+        self.assertRegex(ticket['stage'], r'^\.copperpath-project-[A-Za-z0-9]{8}$')
+        self.assertEqual((self.parent/ticket['stage']/self.board.name).read_bytes(),self.manual.read_bytes())
+        self.assertEqual(self.board.read_bytes(),b'saved board')
+
+    def test_native_publication_waits_for_reviewed_inputs_even_without_open(self):
+        if not self.has_schematic_headers:
+            self.skipTest('The native request representation needs the pinned KiCad JSON headers.')
+        from unittest.mock import Mock, patch
+        import time
+        from experiments.native_editor_v1 import installed_entry as entry
+        state = self.root / 'state'
+        session = state / 'sessions' / ('a' * 32)
+        session.mkdir(mode=0o700,parents=True)
+        session.parent.chmod(0o700)
+        source = {f.name:f.read_bytes() for f in self.board.parent.glob('Board.kicad_*')}
+        pins = entry.worker.source_pins(source)
+        basis = dict(range_question='gain j7.1 to j9.1 return j7.2 choose r4 2k2,3k9 r1% c3% '
+                     'for min 0.57 at 12hz max 0.101 at 1.7khz source 80ohm load 50kohm',
+                     reference='R4',value='3k9',sheet=pins['Board.kicad_sch'],project=pins['Board.kicad_pro'])
+        record = dict(schema=entry.worker.SESSION,editor='pcbnew',session=session.name,
+                      document=str(self.board),saved_sha256=pins)
+        entry.write_record(session/'session.json',record)
+        opening = dict(editor='pcbnew',document=str(self.board),pid=4321,development_roots_denied=[])
+        entry.write_record(session/'opening.json',opening)
+        parent = Mock(pid=4321)
+        parent.poll.return_value = None
+        self.enterContext(patch.object(entry,'state_root',return_value=state))
+        self.enterContext(patch.object(entry.channel,'process_info',return_value=(os.getpid(),(1,2))))
+        self.enterContext(patch.object(entry,'_pcb_locks',return_value=(1,2)))
+        idle = entry._pcb_sheet_listener(session,self.board,source,parent,Mock(),opening,reviewed_gain=basis)
+        idle()
+        target = self.parent/'Board'/self.board.name
+        marker = session/'copy-inputs-1.json'
+        with subprocess.Popen([self.exe,'register',self.board,self.choice,self.manual],
+                              stdout=subprocess.PIPE,stderr=subprocess.PIPE,text=True) as proc:
+            end = time.monotonic()+3
+            while not marker.exists() and proc.poll() is None and time.monotonic() < end:
+                time.sleep(.01)
+            self.assertFalse(target.parent.exists())
+            idle()
+            _, error = proc.communicate(timeout=4)
+            self.assertEqual(proc.returncode,0,error)
+        self.assertFalse((session/'open-saved-copy.json').exists())
+        self.assertEqual(target.read_bytes(),self.manual.read_bytes())
+        self.assertEqual(entry._project_limits(state,target,{**source,target.name:target.read_bytes()}),basis)
+        self.assertEqual(self.board.read_bytes(),b'saved board')
 
     def test_open_request_pins_exact_saved_copy_and_cannot_be_replaced(self):
         if not self.has_schematic_headers:

@@ -218,7 +218,7 @@ class SavedPcbHandoff(unittest.TestCase):
         with self.assertRaisesRegex(ValueError,'limits'):
             entry._project_limits(state, self.target, files)
 
-    def listener(self, callback, *, first_board=None, expect_launch=True, reviewed_gain=None):
+    def parent_records(self, first_board):
         self.session.parent.chmod(0o700)
         parent = Mock(pid=4321)
         parent.poll.return_value = None
@@ -229,6 +229,84 @@ class SavedPcbHandoff(unittest.TestCase):
         if first_board is not None:
             record['origin_sha256'] = first_board[1]
         entry.write_record(self.session/'session.json',record)
+        return parent, opening
+
+    def staged_listener(self, basis, origin=None):
+        parent, opening = self.parent_records(origin)
+        self.enterContext(patch.object(entry.channel,'process_info',return_value=(os.getpid(),(1,2))))
+        self.locks = self.enterContext(patch.object(entry,'_pcb_locks',return_value=(1,2)))
+        self.launch = self.enterContext(patch.object(entry,'start'))
+        self.stage = self.target.parent.with_name('.copperpath-project-A1b2C3d4')
+        self.target.parent.rename(self.stage)
+        self.idle = entry._pcb_sheet_listener(self.session,self.board,self.source,parent,Mock(),opening,
+                                               saved_copy=False,first_board=origin,reviewed_gain=basis)
+        self.idle()
+
+    def register(self, number=1, *, held=False, **updates):
+        path = self.session/f'copy-inputs-{number}.json'
+        ticket = dict(self.ticket,stage=self.stage.name)
+        ticket.update(updates)
+        entry.write_record(path,ticket)
+        self.idle()
+        self.idle()
+        success = path.with_suffix('.'+entry.worker.digest(path.read_bytes()))
+        refusal = path.with_suffix('.held')
+        self.assertEqual((success.exists(),refusal.exists()),(not held,held))
+        self.assertEqual((refusal if held else success).read_bytes(),b'')
+        self.launch.assert_not_called()
+        self.assertFalse((self.session/'open-saved-copy.json').exists())
+
+    def test_done_or_finder_recovers_inputs_without_open_or_child_launch(self):
+        self.staged_listener(self.reviewed_inputs(self.source))
+        self.register()
+        self.assertFalse(self.target.parent.exists())
+        self.stage.rename(self.target.parent)
+        files = self.read()[1]
+        self.assertEqual(entry._project_limits(entry.state_root(),self.target,files),self.reviewed_inputs(files))
+        self.assertEqual(set(self.ticket['members']), {p.name for p in self.target.parent.iterdir()})
+
+    def test_first_board_registers_before_done_and_requires_current_origin(self):
+        origin = self.origin()
+        basis = self.first_inputs()
+        self.staged_listener(basis, origin)
+        self.register()
+        self.stage.rename(self.target.parent)
+        self.assertEqual(entry._project_limits(entry.state_root(),self.target,self.read()[1]),basis)
+
+    def test_origin_changed_before_save_refuses_registration(self):
+        origin = self.origin()
+        self.staged_listener(self.first_inputs(),origin)
+        origin[0].write_text('changed')
+        self.register(held=True)
+        self.assertFalse((entry.state_root()/'revision-inputs').exists())
+
+    def test_bad_stage_destination_locks_and_changed_bytes_cannot_authorize_publish(self):
+        self.staged_listener(self.reviewed_inputs(self.source))
+        with self.assertRaisesRegex(ValueError, 'unfinished save'):
+            entry._project_limits(entry.state_root(),self.stage/self.target.name,self.source)
+        self.register(held=True,stage='../other')
+        self.register(2,held=True,folder=[1,2])
+        self.target.parent.mkdir()
+        self.register(3,held=True)
+        self.target.parent.rmdir()
+        self.locks.return_value = (3,4)
+        self.register(4,held=True)
+        self.locks.return_value = (1,2)
+        (self.stage/'Panel.kicad_pro').write_bytes(b'different rules')
+        self.register(5,held=True)
+        self.assertFalse((entry.state_root()/'revision-inputs').exists())
+
+    def test_interrupted_registration_preserves_source_and_keeps_supervising(self):
+        self.staged_listener(self.reviewed_inputs(self.source))
+        with patch.object(entry.os,'fsync',side_effect=OSError('interrupted')):
+            self.register(held=True)
+        self.assertFalse(self.target.parent.exists())
+        self.assertEqual(self.board.read_bytes(),self.source[self.board.name])
+        # A second, explicit request for exactly the same staged bytes is idempotent.
+        self.register(2)
+
+    def listener(self, callback, *, first_board=None, expect_launch=True, reviewed_gain=None):
+        parent, opening = self.parent_records(first_board)
         entry.write_record(self.session/'open-saved-copy.json',self.ticket)
         with (patch.object(entry.channel,'process_info',return_value=(os.getpid(),(1,2))),
               patch.object(entry,'_pcb_locks',return_value=(1,2)), patch.object(entry,'start',side_effect=callback) as launch,
@@ -426,14 +504,17 @@ class SavedPcbHandoff(unittest.TestCase):
             _saved_pcb.opened('b'*32)
         self.assertEqual(self.listener(child,first_board=origin)['status'],'opened')
 
+    def first_inputs(self):
+        pins = entry.worker.source_pins(self.source)
+        return dict(range_question='gain j7.1 to j9.1 return j7.2 choose r4 2k2,3k9 r1% c3% '
+                     'for min 0.57 at 12hz max 0.101 at 1.7khz source 80ohm load 50kohm',
+                     reference='R4',value='3k9',sheet=pins['Panel.kicad_sch'],project=pins['Panel.kicad_pro'])
+
     def test_first_board_reopens_with_the_same_choices_after_launch_is_held(self):
         from experiments import passive_layout as layout
         from experiments.native_editor_v1 import fabrication
         origin = self.origin()
-        pins = entry.worker.source_pins(self.source)
-        basis = dict(range_question='gain j7.1 to j9.1 return j7.2 choose r4 2k2,3k9 r1% c3% '
-                     'for min 0.57 at 12hz max 0.101 at 1.7khz source 80ohm load 50kohm',
-                     reference='R4',value='3k9',sheet=pins['Panel.kicad_sch'],project=pins['Panel.kicad_pro'])
+        basis = self.first_inputs()
         def held(target, *, expected_source, _saved_pcb):
             self.assertEqual(_saved_pcb.reviewed_gain, basis)
             raise entry.resources.ReviewHeld('Busy.')
@@ -445,7 +526,7 @@ class SavedPcbHandoff(unittest.TestCase):
         recovered = entry._project_limits(state,self.target,files)
         self.assertEqual(recovered,basis)
         published = entry.worker.source_pins(files)
-        self.assertNotEqual(published[self.target.name],pins[self.board.name])
+        self.assertNotEqual(published[self.target.name],entry.worker.source_pins(self.source)[self.board.name])
         display = layout.gain_context(recovered,published)
         self.assertIn('Reviewed choices for R4 · 2k2, 3k9',display['label'])
         packet = json.dumps(display).encode()
