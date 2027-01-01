@@ -1063,6 +1063,26 @@ def _part_request(text, scenario):
     return change, list(dict.fromkeys(targets))
 
 
+def transfer_samples(measurement, pins, trial, focus):
+    """Recover both sample limits for an editable draft, never the result.
+
+    A trial on a reopened board can omit both targets because the original
+    comparison owns them. Keep its exact input questions, including units.
+    Do not translate a closed part list into an unrestricted track request.
+    """
+    scenario = review_scenario(measurement, pins)
+    change, goals = _part_request(trial, scenario)
+    if change[0] != focus['reference'] or len(goals) != 2:
+        raise ValueError('Keep the same component and both original limits.')
+    if type(measurement) is str:
+        return dict(track_question=measurement, trial_question=trial)
+    basis = measurement['basis']
+    if ('track_question' not in basis or basis['reference'] != focus['reference']
+            or basis['value'] != focus['value'] or goals != _sample_goals(scenario)):
+        raise ValueError('The draft cannot carry all reviewed component and gain constraints.')
+    return {key: basis[key] for key in ('track_question', 'trial_question')}
+
+
 def _reviewed_options(scenario, ref):
     if 'allowed_values' in scenario and ref == scenario['reviewed'][0]:
         return scenario['allowed_values']

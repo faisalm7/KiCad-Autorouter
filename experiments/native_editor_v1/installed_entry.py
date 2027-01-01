@@ -611,7 +611,7 @@ class _PcbChannel(channel.NativeJobChannel):
         return code, status
 
 
-def _target_draft(session, board, source, checked, measured):
+def _target_draft(session, board, source, checked, measured, *, reviewed=None):
     """After a clean PCB close, use the last authenticated target, never a supplied command."""
     from experiments.native_editor_v1 import assistant_job, fabrication
     issue = 'The component review changed. Reopen the saved PCB and compare the value again.'
@@ -661,13 +661,17 @@ def _target_draft(session, board, source, checked, measured):
             or focus['reference'] != result['fitted_parts'][0]['component']['reference']):
         raise ValueError(issue)
     context = transfer.checked_context(dict(history=packet['history'], draft=draft['message'], requirements={}))
-    if type(measurement) is str and result['assessment']['Trial'].get('sampled') is True:
-        from experiments import passive_layout
-        change, goals = passive_layout._part_request(question['test_value'], passive_layout.track_question(measurement))
-        if len(goals) != 2 or change[0] != focus['reference']:
+    sampled = result['assessment']['Trial'].get('sampled') is True
+    if reviewed is not None or type(measurement) is dict:
+        if (not sampled or type(measurement) is not dict or reviewed is None
+                or measurement.get('basis') != reviewed):
             raise ValueError(issue)
-        return focus, context, dict(track_question=measurement, trial_question=question['test_value'],
-                                    symbol=focus['symbol_uuid'], draft=draft['message'], board=worker.digest(source[board.name]))
+    if sampled:
+        from experiments import passive_layout
+        samples = passive_layout.transfer_samples(measurement, worker.source_pins(source),
+                                                  question['test_value'], focus)
+        return focus, context, dict(samples, symbol=focus['symbol_uuid'], draft=draft['message'],
+                                    board=worker.digest(source[board.name]))
     return focus, context
 
 
@@ -1742,7 +1746,8 @@ def start(selection=None, *, snapshot=False, blank=False, controlled_replies=Non
         try:
             if not preserved or read_original() != source:
                 raise ValueError('Saved source changed.')
-            draft = _target_draft(session, document, source, link.checked, link.measured)
+            draft = _target_draft(session, document, source, link.checked, link.measured,
+                                  reviewed=link.reviewed_gain)
         except (OSError, ValueError, LookupError, TypeError, AttributeError) as error:
             raise ValueError('The checked target or project changed. Reopen the PCB and compare the part again.') from error
         return start(original.with_suffix('.kicad_sch'), expected_source=source, _part_draft=draft)

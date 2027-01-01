@@ -1303,7 +1303,9 @@ def _track_comparison(job, sheet, files, captured, evidence, members, check, sce
                               details='No replacement verified. Check the saved limits, parts and tolerances.')
             intact()
             if advice and recovery is not None:
-                recovery.update(advice, summary='Outputs paused. '+advice['summary'])
+                next_step = ('\nTo compare a part, send “Check this revision” first.'
+                             if 'reviewed' in scenario and 'allowed_values' not in scenario else '')
+                recovery.update(advice, summary='Outputs paused. '+advice['summary']+next_step)
     if observations is not None:
         observations.update(passive_layout.measurement(model))
         observations['layout'] = passive_layout.layout_record(model)
@@ -1574,10 +1576,21 @@ def _checked_limit(job, context, raw, check, *, drawing=None):
                 from . import schematic_indicator
                 try:
                     sheet = Path(context['document']).with_suffix('.kicad_sch')
-                    packet['sheet_draft'] = schematic_indicator.value_draft(drawing, sheet, choice)
+                    draft = schematic_indicator.value_draft(drawing, sheet, choice)
                 except (ValueError, LookupError, ArithmeticError):
                     packet['details'] += ('\n\nCheck the marking and stock symbol on the schematic. '
                                           'A matching editable draft could not be prepared.')
+                else:
+                    try:
+                        if type(facts) is str and os.path.lexists(job.parents[1]/'reviewed-gain.json'):
+                            raise ValueError('Read the attached limits first.')
+                        if assessed['sampled'] or type(facts) is dict:
+                            passive_layout.transfer_samples(facts, context['saved_sha256'], text, draft['focus'])
+                    except (ValueError, LookupError, ArithmeticError):
+                        packet['summary'] += ('\nComparison only. The sheet cannot carry all constraints. '
+                                              'Review the original component and both limits on the PCB.')
+                    else:
+                        packet['sheet_draft'] = draft
         return _publish_review(job, _json(packet), inspect)
     explore = type(question) is dict and set(question) == {'test_tolerances'}
     tightening = {}

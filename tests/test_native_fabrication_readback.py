@@ -256,6 +256,65 @@ class CheckedLimitFollowup(unittest.TestCase):
         with self.assertRaises(ValueError):
             read()
 
+    def test_saved_measurement_fit_keeps_original_limits_and_no_authority(self):
+        from experiments.native_editor_v1 import installed_entry as entry
+        from experiments import passive_layout
+        dispatch = self.session/entry.channel.DISPATCHES
+        dispatch.mkdir(mode=0o700)
+        board = self.session/'Stage.kicad_pcb'
+        files = {board.name:self.board,'Stage.kicad_sch':b'drawing','Stage.kicad_pro':b'project'}
+        pins = entry.worker.source_pins(files)
+        ctx = dict(self.context, document=str(board), saved_sha256=pins)
+        basis = dict(track_question='Compare track effects J1.1/J1.2 to J2.1/J2.2 at 80 and 1600 Hz '
+                     'source 50ohm load 30kohm R1% C5% 490uohm/sq',
+                     trial_question='Try R7 at 3 kohm on these tracks for min 0.6 at 80 Hz and max 0.13 at 1.6 kHz',
+                     reference='R7', value='3k3', board=pins[board.name], sheet=pins['Stage.kicad_sch'],
+                     project=pins['Stage.kicad_pro'])
+        focus = dict(sheet='Stage.kicad_sch',sheet_sha256=basis['sheet'],reference='R7',value='3k3',symbol_uuid='uid')
+        draft = dict(focus=focus,message='Change R7 from 3k3 to 4k7')
+        def checked(folder, question, **extra):
+            payload = json.dumps(dict(request=self.command,context=dict(ctx,track_effects=question))).encode()
+            (folder/'request.json').write_bytes(payload)
+            (folder/'snapshot.kicad_pcb').write_bytes(self.board)
+            (dispatch/folder.name).write_bytes(b'1\n')
+            record = json.dumps(dict(schema=fabrication.SCHEMA,track_effects='checked',members={},can_save=False,
+                request_sha256=self.digest(payload),snapshot_sha256=self.digest(self.board),**extra)).encode()
+            (folder/'checked-result.json').write_bytes(record)
+            st = folder.stat()
+            return folder.name, self.digest(record), (st.st_dev,st.st_ino)
+        measurement = dict(basis=basis, question='Does the layout meet my limits?')
+        root = checked(self.previous,measurement)
+        link = dict(job=root[0],sha256=root[1])
+        trial = self.previous.with_name('c'*32)
+        trial.mkdir(mode=0o700)
+        def transfer(text, attached=basis):
+            check = checked(trial,dict(reading=link, question=dict(test_value=text)))
+            receipt = checked(self.current,dict(reading=link,question=dict(fit_for=dict(job=check[0],sha256=check[1]))),
+                sheet_draft=draft,assessment=dict(Fitted=dict(verified=False),Trial=dict(verified=True,sampled=True)),
+                fitted_parts=[dict(component=dict(reference='R7'))])
+            ticket = json.dumps(dict(job=receipt[0],sha256=receipt[1],history=[])).encode()
+            (self.session/'part-switch.json').write_bytes(ticket)
+            (self.session/'open-part-sheet').write_text(self.digest(ticket))
+            return entry._target_draft(self.session,board,files,receipt,root,reviewed=attached)
+        text = 'Compare R7 at 3.9 kohm on this layout'
+        _, context, conditions = transfer(text)
+        self.assertEqual(context,dict(history=[],requirements={},draft=draft['message']))
+        self.assertEqual(conditions,dict(track_question=basis['track_question'],trial_question=basis['trial_question'],
+                          board=basis['board'],draft=draft['message'],symbol='uid'))
+        self.assertEqual(transfer(text+' for min 0.60 at 80 Hz and max 0.13 at 1600 Hz')[2], conditions)
+        for request in (text.replace('R7','R8'), text+' for min 0.62 at 80 Hz and max 0.13 at 1600 Hz'):
+            with self.assertRaises(ValueError):
+                transfer(request)
+        for stale in (None,dict(basis,value='3k4')):
+            with self.assertRaises(ValueError):
+                transfer(text,stale)
+        for saved in (dict(basis,board='0'*64),dict(basis,value='3k4')):
+            with self.assertRaises(ValueError):
+                passive_layout.transfer_samples(dict(measurement,basis=saved),pins,text,focus)
+        (trial/'cancel').touch()
+        with self.assertRaises(ValueError):
+            transfer(text)
+
     def test_local_reference_is_scoped_to_one_sheet_and_one_unchanged_receipt(self):
         with tempfile.TemporaryDirectory() as area:
             root=Path(area).resolve()

@@ -1,0 +1,47 @@
+{
+  "edition": "97767fc4fdefb0cdb7611ccd009237fb6973877b37effdd37e8f4703649801cd",
+  "source": "4f979b623169442752924e4fb9027032f32ad530",
+  "modules_source": "5eab77ebab8c9b187bbaadc573ecb97180dacef7",
+  "scope": "Ordinary Copperpath installed application. Controlled tighter input handoff on an owned disposable copy, then normal independent open. Local deterministic operations. No model or spending. Separate non-editing parts task.",
+  "saved_revision": {
+    "original_value": "57n",
+    "minimum_at_100Hz": 0.44,
+    "maximum_at_10000Hz": 0.048,
+    "independent_open_seconds": 7.726958751678467,
+    "recheck_seconds": 13.234372854232788,
+    "output_hold_seconds": 12.562785148620605,
+    "outcome": "Independent reopening showed both inputs, no prior judgment or result. Fresh upper bound 0.049858. Output held, zero files. Check current PCB repeated the hold. The draft survived the refusal. Manually requested Check this revision again before a trial.",
+    "recovery_seconds": {
+      "after-hold": 12.804435968399048,
+      "trial-after-hold": 0.9826149940490723,
+      "recover-comparison": 12.704607009887695,
+      "trial-with-comparison": 1.3788471221923828,
+      "replacement": 1.5539460182189941
+    },
+    "trial": "68 nF passed samples, missed pole. Find a fit offered 60 nF, an electrical target only. Predicted routed gain 0.038073–0.047390 at 10 kHz. Two PCB and four ERC checks disabled. Close bends remain.",
+    "handoff_seconds": 7.763883113861084,
+    "defect": "The 60 nF draft and C1 identity reached the schematic, but the sampled conditions file was absent on the second transfer. Stopped before any application or downstream approval. No saved changes.",
+    "defect_record": "2862409e763900391a263349a826acbb9fcb4f68aa8324eb4febe23b64efcb87"
+  },
+  "parts": {
+    "project": "Same shift register development task as native-shift-review-001. No new family claim.",
+    "start_to_list_seconds": 54.44489359855652,
+    "opening_seconds": 8.545703887939453,
+    "job_wait_seconds": [
+      1.913883924484253,
+      1.7699267864227295
+    ],
+    "outcome": "The first question reports unplated holes H1–H4 and missing order fields on all 73 entries. Show findings lists D1–D32, J1–J9 and R1–R32. The unlinked footprints remain explicit. Source and inspection copies unchanged.",
+    "response": "eba572741d46fe3a48463df11a11644c4959e2a086f3bd949e2248195aafefc9",
+    "interaction": "11 logical interactions after app launch including project picker navigation, Open, snapshot, zoom, two entry/send pairs, Show findings and a scroll. Automated operators and control waits included. No manual design correction. Still requires the saved snapshot path.",
+    "view": [
+      1100,
+      704
+    ]
+  },
+  "retention": "Completed authorized one-file compression with independent byte comparison, metadata and compressed readback. No historical cleanup.",
+  "qa_bytes": [
+    99126879,
+    43731788
+  ]
+}
