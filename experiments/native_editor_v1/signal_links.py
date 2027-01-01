@@ -751,12 +751,13 @@ class _AssemblyChanged(ValueError):
 _RECHECK = 'Review the edit. Undo it if unintended, or reopen the updated saved project.'
 
 
-def _review_assembly(index, tree, baseline, trees, *, ordering=None):
+def _review_assembly(index, tree, baseline, trees, *, ordering=None, mounting=None):
     """Share the pinned sheet proof, never a filtered board, with read-only pin checks."""
     if trees and tree and baseline and len(trees) == 1 and index.get('sheets') == 1:
         try:
             (name, root), = trees.items()
-            views, drawings, expected, notes = _assembly_pair(index, tree, baseline, _ordering_root(index, name, root))
+            views, drawings, expected, notes = _assembly_pair(
+                index, tree, baseline, _ordering_root(index, name, root), mounting=mounting)
             if ordering is not None and _orderable_references(expected):
                 ordering.update(notes, references=sorted(expected))
             return views, drawings
@@ -788,13 +789,15 @@ def _first_review(index, tree, baseline, power, attention, functions, *, navigat
               all(functions[r,n][1].endswith('+no_connect') for r,n in terminals)}
     changed = None
     try:
-        views, drawings = _review_assembly(index, tree, baseline, sheets[0] if sheets else None)
+        mounting = []
+        views, drawings = _review_assembly(index, tree, baseline, sheets[0] if sheets else None, mounting=mounting)
     except _AssemblyChanged as error:
         views = drawings = None
         changed = str(error)
     face, exchanges = [], []
     pins, pin_rows = project_pins(index, tree, baseline, attention=attention, marked=marked,
-                                  face_review=face, exchanges=exchanges, functions=functions, drawings=drawings)
+                                  face_review=face, exchanges=exchanges, functions=functions, drawings=drawings,
+                                  mounting=mounting)
     missing = []
     order, parts = assembly_review(index, tree, baseline, missing_paths=missing, assembly_views=views)
     # An absent path changes the next investigation. Reuse this capture and
@@ -840,6 +843,10 @@ def _first_review(index, tree, baseline, power, attention, functions, *, navigat
         attention.add('pin_coverage_hold')
         headline = [changed, _RECHECK]
         notes.insert(1, changed)
+    elif 'mounting_only' in attention:
+        attention.add('pin_coverage_hold')
+        headline = ['Check the mounting holes', _mounting_note(mounting),
+                    'Confirm they belong only on the PCB before synchronizing.']
     elif first_pins:
         attention.add('pin_coverage_hold')
         headline = ['Start with the pin assignments', pins]
@@ -1631,13 +1638,31 @@ def _footprint_body(tree, fp):
     return fp[1], body
 
 
-def _ordering_board(tree, index, reserved):
+def _mounting_note(refs):
+    names = ', '.join(refs[:6]) + (' …' if len(refs) > 6 else '')
+    return f'{names} · unplated, no net, excluded from BOM and positions. Outside the schematic export.'
+
+
+def _ordering_hole(fp, ids):
+    """Corroborate the actual pad and exclusions, never infer from a reference prefix."""
+    pads = sx.children(fp, 'pad')
+    return (len(pads) == 1 and pads[0][1:4] == ['""', 'np_thru_hole', 'circle']
+            and len(pads[0]) == 9 and len(sx.children(fp, 'attr')) == 1
+            and all(isinstance(v, list) and v and v[0] in {
+                'version', 'generator', 'generator_version', 'layer', 'at', 'uuid', 'tags', 'descr',
+                'property', 'attr', 'fp_text', 'fp_circle', 'pad', 'embedded_fonts', 'locked',
+                'duplicate_pad_numbers_are_jumpers'} for v in fp[2:])
+            and _order_fields(fp, exported=False) == {}
+            and _anonymous_hole(fp, ids, export_mark=True) is not None)
+
+
+def _ordering_board(tree, index, reserved, *, classify_holes=False):
     """Read-only BOM view. Excluded polygon lettering can have repeated labels.
 
     Never pass this filtered view to pin, routing, placement or output checks.
     """
     from . import pcb_route_worker as route
-    view, drawings, linked = [], {}, {}
+    view, drawings, linked, holes = [], {}, {}, {}
     ids = _identities(tree)
     if sx.children(tree, 'variants') or sx.children(tree, 'variant'):
         raise ValueError(UNAVAILABLE)
@@ -1650,6 +1675,12 @@ def _ordering_board(tree, index, reserved):
         if (not ref or ids[uid] != 1 or not uuid.UUID(uid).int or _uncertain_fit(fp)
                 or sx.children(fp, 'variants') or sx.children(fp, 'variant')):
             raise ValueError(UNAVAILABLE)
+        if (classify_holes and ref.casefold() not in reserved
+                and re.fullmatch(r'[A-Za-z]{1,12}[0-9]{1,8}', ref) and _ordering_hole(fp, ids)):
+            if ref.casefold() in holes:
+                raise ValueError(UNAVAILABLE)
+            holes[ref.casefold()] = ref, _footprint_body(tree, fp)
+            continue
         if 'board_only' not in sx.one(fp, 'attr', [])[1:]:
             actual = _assembly_fields(fp)
             if (not actual or ref in linked or ref not in index['components']
@@ -1662,9 +1693,12 @@ def _ordering_board(tree, index, reserved):
         if ref.casefold() in reserved:
             raise ValueError(UNAVAILABLE)
         drawings[uid] = _excluded_drawing(tree, fp, ref, ids)
+    if holes and any(route._footprint_reference(fp).casefold() in holes
+                     for fp in sx.children(tree, 'footprint') if 'board_only' in sx.one(fp, 'attr', [])[1:]):
+        raise ValueError(UNAVAILABLE)
     if set(linked) != set(index['assembly']):
         raise ValueError(UNAVAILABLE)
-    return view, (linked, drawings)
+    return view, (linked, drawings), holes
 
 
 def _ordering_sheet(index, name, raw):
@@ -1723,15 +1757,19 @@ def _ordering_root(index, name, tree):
     return view, seen
 
 
-def _assembly_pair(index, tree, baseline, root):
+def _assembly_pair(index, tree, baseline, root, *, mounting=None):
     from . import fabrication_readback
     sheet, reserved = root
-    actual, current = _ordering_board(tree, index, reserved)
-    saved, original = _ordering_board(baseline, index, reserved)
+    actual, current, holes = _ordering_board(tree, index, reserved, classify_holes=mounting is not None)
+    saved, original, prior = _ordering_board(baseline, index, reserved, classify_holes=mounting is not None)
+    if holes != prior:
+        raise _AssemblyChanged('Changed since opening · mounting hole data.')
     if current != original:
         raise _AssemblyChanged.compare(current, original)
     # Apply the same root, variant and part checks to both entry points.
     expected, notes = fabrication_readback._part_data(actual, sheet)
+    if mounting is not None:
+        mounting.extend(sorted(ref for ref, body in holes.values()))
     return (actual, saved), current[1] or None, expected, notes
 
 
@@ -1739,9 +1777,38 @@ def _orderable_references(refs):
     return bool(refs) and all(re.fullmatch(r'[A-Za-z]{1,12}[0-9]{1,8}', r) for r in refs)
 
 
+def _ordering_gaps(issue, names):
+    """Pack only exact runs within one finding. Never imply an absent reference."""
+    def key(name):
+        prefix, digits = re.fullmatch(r'([A-Za-z]+)([0-9]+)', name).groups()
+        return prefix, len(digits) if digits.startswith('0') else 0, int(digits)
+
+    runs = []
+    for name in sorted(names, key=key):
+        prefix, padding, n = key(name)
+        if runs and (prefix, padding, n - 1) == key(runs[-1][-1]):
+            runs[-1].append(name)
+        else:
+            runs.append([name])
+    entries = []
+    for run in runs:
+        if len(run) > 4:
+            entries.append((run[0] + '–' + run[-1], len(run)))
+        else:
+            entries.extend((name, 1) for name in run)
+    for start in range(0, min(len(entries), 40), 10):
+        yield issue + ' · ' + ', '.join(text for text, _ in entries[start:start+10])
+    if len(entries) > 40:
+        omitted = sum(n for _, n in entries[40:])
+        yield f'{omitted} more. Check the complete list in KiCad.'
+
+
 def _snapshot_ordering(index, tree, baseline, saved_sheet, subject=None):
     from . import fabrication
-    views, drawings, expected, notes = _assembly_pair(index, tree, baseline, _ordering_sheet(index, *saved_sheet))
+    mounting = []
+    views, drawings, expected, notes = _assembly_pair(
+        index, tree, baseline, _ordering_sheet(index, *saved_sheet), mounting=mounting)
+    exclusions = [_mounting_note(mounting)] if mounting else []
     refs = sorted(expected)
     if not _orderable_references(refs):
         raise ValueError(UNAVAILABLE)
@@ -1756,7 +1823,7 @@ def _snapshot_ordering(index, tree, baseline, saved_sheet, subject=None):
             lines.insert(1, location + ' · recognized fields only. Check custom columns in KiCad.')
         # Keep the project-wide assembly and pin warnings below, but avoid
         # burying a single part in the missing field list for every other part.
-        return views, drawings, lines[0], [*lines[1:], headline, 'For the full list, ask “Check BOM sourcing”.']
+        return views, drawings, lines[0], [*lines[1:], headline, *exclusions, 'For the full list, ask “Check BOM sourcing”.']
     gaps = defaultdict(list)
     for ref in refs:
         issue = fabrication._order_gap(fields.get(ref, {}))
@@ -1764,6 +1831,7 @@ def _snapshot_ordering(index, tree, baseline, saved_sheet, subject=None):
             gaps[issue].append(ref)
     pcb_only = [r for r in refs if fields.get(r, {}).get('MPN', {}).get('source') == 'PCB only']
     rows = [f'Default BOM · {len(refs) - len(offboard)} on board · {len(offboard)} schematic only.']
+    rows.extend(exclusions)
     if pcb_only:
         rows.append(f'Part number on PCB only · {len(pcb_only)}' + fabrication._example_refs(pcb_only)
                     + '. Check the schematic parts list separately.')
@@ -1778,10 +1846,7 @@ def _snapshot_ordering(index, tree, baseline, saved_sheet, subject=None):
             rows.append(f'For one part, ask “{prompt}”.')
             break
     for issue, names in gaps.items():
-        for start in range(0, min(len(names), 40), 10):
-            rows.append(issue + ' · ' + ', '.join(names[start:start+10]))
-        if len(names) > 40:
-            rows.append(f'{len(names)-40} more. Check the complete list in KiCad.')
+        rows.extend(_ordering_gaps(issue, names))
     rows.append('Recognized fields only. Check other column names in KiCad. Vendor IDs alone do not confirm a manufacturer number.')
     return views, drawings, headline, rows
 
@@ -1826,7 +1891,7 @@ def order_review(index, tree, baseline, *, saved_sheet=None, subject=None):
                     else 'No difference found in the matched default assembly fields.')
     if pin_issue and pin_issue not in pins:
         rows.append(pin_issue)
-    if unknown or pin_issue or pins:
+    if (unknown or pin_issue or pins) and 'Choose Show findings' not in headline:
         if not headline.endswith(('.', '?', '!')):
             headline += '.'
         headline += ' Choose Show findings to review project links.'
@@ -6223,7 +6288,7 @@ def _unnumbered_finding(tree):
 
 
 def project_pins(index, tree, baseline, *, focus=None, attention=None, marked=None, face_review=None,
-                 exchanges=None, functions=None, drawings=None):
+                 exchanges=None, functions=None, drawings=None, mounting=()):
     """A missing number may have no PCB object to select. Include the project view on any net.
 
     Inspect the export for PCB synchronization, not every symbol in XML (which can
@@ -6288,6 +6353,10 @@ def project_pins(index, tree, baseline, *, focus=None, attention=None, marked=No
             face_review.extend(route.joined_face_review(tree, name, assigned[pin][0][1]))
     if attention is not None and (ambiguous or differences or missing or absent or extra):
         attention.add('pins')
+        if (mounting and extra == mounting and not (ambiguous or differences or missing or absent
+                                                     or omitted or marked_rows or holes or padless)):
+            attention.add('mounting_only')
+            details.append(_mounting_note(mounting))
     if ambiguous:
         names = ', '.join(f'{ref}.{pin}' for ref, pin in sorted(ambiguous)[:5])
         more = f' and {len(ambiguous)-5} more' if len(ambiguous) > 5 else ''

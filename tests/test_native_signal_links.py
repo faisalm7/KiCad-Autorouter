@@ -19,6 +19,15 @@ def footprint(n, net, shared=''):
 
 
 class SignalLinks(unittest.TestCase):
+    def test_missing_part_ranges_preserve_exact_labels_and_gaps(self):
+        names = ['R09','R08','R2','R3','R1','R4','R6','R7','R8','R9','R10','r11']
+        self.assertEqual(list(links._ordering_gaps('Missing', names)),
+                         ['Missing · R1, R2, R3, R4, R6–R10, R08, R09, r11'])
+        rows = list(links._ordering_gaps('Gap', [f'D{i}' for i in range(1, 74)]))
+        self.assertEqual(rows, ['Gap · D1–D73'])
+        sparse = [f'X{2*i}' for i in range(40)] + [f'Z{i}' for i in range(5)]
+        self.assertTrue(list(links._ordering_gaps('Gap', sparse))[-1].startswith('5 more.'))
+
     def test_optional_highlight_never_substitutes_unmeasured_copper(self):
         pairs = [dict(a=['D9','1'], b=['J1','1']), dict(a=['R8','2'], b=['J1','3'])]
         def shapes(y, face='F.Cu', *, origin=0, width=200000):
@@ -1155,6 +1164,44 @@ class SignalLinks(unittest.TestCase):
         # A marked supply offers a location without populating first_inputs.
         # No artwork exemption should be required for the change to be seen.
         plain = board.replace(drawings,'')
+        # Numbered references on unnumbered holes. No exemption for arbitrary
+        # unlinked parts, no inferred hardware order and no parity clearance.
+        hole = f'''(footprint "MountingHole:MountingHole_2.1mm"
+            (uuid "{uid(701)}")(property "Reference" "MH1")
+            (attr exclude_from_pos_files exclude_from_bom)
+            (pad "" np_thru_hole circle (at 0 0)(size 2.1 2.1)(drill 2.1)
+            (layers "*.Cu" "*.Mask")(uuid "{uid(702)}")))'''
+        mounted = plain[:-1]+hole+')'
+        summary, items = review(mounted, subject='all')
+        self.assertIn('4 of 4', summary)
+        self.assertEqual(summary.count('Show findings'), 1)
+        self.assertIn('MH1 · unplated', str(items))
+        self.assertIn('PCB references outside the schematic export', str(items))
+        self.assertIn('MH1 · unplated', str(review(mounted, subject='U2')))
+        title, notes = opening(mounted, mounted)
+        self.assertIn('Check the mounting holes', title)
+        self.assertIn('Also check the supply wiring', title)
+        self.assertIn('PCB references outside the schematic export', str(notes))
+        altered = mounted.replace('(at 0 0)(size 2.1', '(at 1 0)(size 2.1')
+        self.assertIn('Changed since opening', review(altered, original=mounted)[0])
+        self.assertNotIn('4 of 4', str(review(altered, original=mounted)))
+        for old, new in [('np_thru_hole', 'thru_hole'), ('(pad ""', '(pad "1"'),
+                         ('(at 0 0)(size 2.1', '(net "A")(at 0 0)(size 2.1'),
+                         ('exclude_from_bom', ''), ('"MH1"', '"u1"'),
+                         ('(attr exclude', '(property "MPN" "A")(attr exclude'),
+                         ('(attr exclude', '(path "/hole")(attr exclude'),
+                         ('(attr exclude', '(variant "test")(attr exclude'),
+                         ('(drill 2.1)', '(drill 1.0)'), (uid(702), uid(701))]:
+            unsafe = mounted.replace(old, new)
+            self.assertNotEqual(unsafe, mounted)
+            refused = review(unsafe, subject='all')
+            self.assertNotIn('4 of 4', str(refused))
+            self.assertLessEqual(refused[0].count('Show findings'), 1)
+        # A second real contact issue still takes precedence.
+        split = mounted.replace('"BUS"', '"BAD"', 1)
+        self.assertIn('Start with the pin assignments', opening(split, split)[0])
+        with self.assertRaises(ValueError):
+            links._ordering_board(sx.parse(mounted), self.index, set())
         changed = plain.replace('(property "Value" "Demo")','(property "Value" "Other")',1)
         state, navigation = {'power'}, []
         title, rows = links._first_review(dict(self.index, project_issues={}),sx.parse(changed),
