@@ -1,0 +1,25 @@
+{
+  "candidate_pf": 60000,
+  "conflicts": [
+    "Listed 68000 pF, requested 60000 pF."
+  ],
+  "initial_range_pf": [
+    51300,
+    62700
+  ],
+  "listing": "TDK C1608X7R1H683K080AA. NRND. Negative control using the nominal 68 nF listing. No guaranteed effective range supplied.",
+  "method": "Rechecked both original job and request hashes, snapshot and matched live project files. Bound the unchanged sheet symbol, pad package and saved comparison to the exact trial value. Recalculated the written limits and DC demand. A user-facing caller would still need to verify the current editor state, checked samples and listing provenance.",
+  "missing": [
+    "Verify effective capacitance across DC bias, temperature, frequency and ageing."
+  ],
+  "model_calls": 0,
+  "package": "Capacitor_SMD:C_0603_1608Metric",
+  "previous": "114004c3cfd613cd34e3bc7ed5df0e536e9347bfe221776dfe463e6dc2f9f295",
+  "result": "The initial-selection tool picked 57 nF when offered 57 and 60. It cannot screen a reviewed revision. The trial tool kept the verified 60 nF value and rejected 68 nF. Synthetic nominal match with no operating guarantee still required evidence. Stale, altered and misidentified inputs refused in targeted controls.",
+  "scope": "Development replay only. The installed trial supplied the verified identity and operating context. The helper is not in the installed product. No assignment, ordering, component approval, catalogue API or new inference.",
+  "source": "https://product.tdk.com/en/search/capacitor/ceramic/mlcc/info?part_no=C1608X7R1H683K080AA",
+  "trial_range_pf": [
+    54000,
+    66000
+  ]
+}

@@ -24,9 +24,11 @@
 
 **Verified** · [Component demand](evidence/native-component-bounds-001.json) carries a revised target into each affected electrical bound and shows which physical checks still need evidence. Installed divider review, separate attenuator calculations, no new edit authority.
 
-**Now** · Keep reviewed work recoverable under disk pressure. Do not touch historical copies without scoped approval. Use bounded measurements to decide where independent future work can share data safely.
+**Development only** · [Catalogue target](evidence/native-target-screen-001.json) retained the exact revised value and rejected a nominal mismatch. The initial-selection helper chose a different nominal. Keep these paths separate.
 
-**Next** · Connect part evidence to a revision. If a fresh manufacturer limit or operating condition is absent, identify the missing input before accepting any claim of device compatibility. Keep an editable electrical target separate from purchasing and do not grant the assistant approval. Check the handoff on a different circuit.
+**Now** · Resume when the native resource check and the next operation’s peak check pass. Preserve the installed component comparison and both closed sessions. Historical consolidation requires separate scope approval, rechecking each candidate and retaining both recovery sources.
+
+**Next** · Connect reviewed component evidence to the comparison in the ordinary editor. Bind to the live revision, exact chosen value and verified package. Ask for missing operating conditions. Check cancellation, changes to source, constraints and selection, an exact nominal without operating evidence, and a wrong listing. Keep editing and ordering permissions separate. Then carry the checked revision into a different circuit with independent readback. No additional paid calls.
 
 **Storage** · New local engine copies may share unchanged blocks. Budget for independent copies, preserve historical installs and retain the single verification workspace rule. Keep recovery dependencies and private audit details local.
 

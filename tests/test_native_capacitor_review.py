@@ -6,6 +6,33 @@ from experiments.native_editor_v1 import capacitor_review as cr
 
 
 class CatalogueCheck(unittest.TestCase):
+    def test_revised_target_is_not_selected_again_from_the_initial_menu(self):
+        from experiments.native_editor_v1 import filtered_divider, filtered_sheet
+        b = filtered_divider.Brief(3300,25,75,200000,500000,450,500,800,1200,450,10000,100000)
+        selected, count = filtered_divider.select(b, [6200,5600], [57,60])
+        self.assertEqual((count,selected.c_nf),(2,57))
+        basis = dict(notes=[text for _, text in filtered_sheet.operating_notes(b)],
+                     refs=['R8','R3','C15'],values=[6200,5600,57])
+        devices = [('C15','C','57/1000000000',100000),('R8','R',6200,10000),('R3','R',5600,10000)]
+        trial = dict(reference='C15',original=Fraction(57,10**9),candidate=Fraction(60,10**9))
+        item = cr.Listing('Test catalogue', 'Synthetic listing', '60n', 'EIA 0603',100000,1570)
+        def run(listing=item,package=filtered_sheet.CAPACITOR,current=lambda:True,**changes):
+            return cr.review_trial(basis,devices,dict(trial,**changes),package,listing,current=current)
+        result = run()
+        self.assertEqual(result.required_pf,(54000,66000))
+        self.assertFalse(result.conflicts)
+        self.assertIn('DC bias',str(result.missing))
+        self.assertIn('DC rating',str(run(replace(item,rated_mv=1569)).conflicts))
+        self.assertIn('57000 pF',str(run(replace(item,value='57n')).conflicts))
+        for options in [dict(package='unknown'),dict(reference='C1'),dict(candidate=trial['original']),
+                        dict(original=Fraction(56,10**9)),dict(candidate=Fraction(68,10**9)),
+                        dict(current=iter([True,False]).__next__)]:
+            with self.assertRaises(ValueError):
+                run(**options)
+        devices[1] = ('R8','R',6100,10000)
+        with self.assertRaisesRegex(ValueError,'saved circuit'):
+            run()
+
     def setUp(self):
         self.spec = cr.Requirement(2200, 50000, 'EIA 0402', Fraction(33001, 10), 'Test requirement')
         self.item = cr.Listing('Synthetic', 'Test data', '2n2', 'EIA 0402', 50000, 6300)

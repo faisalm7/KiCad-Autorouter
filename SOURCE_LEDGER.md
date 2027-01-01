@@ -1,5 +1,7 @@
 # Source and provenance ledger
 
+2026-12-31 · [TDK C1608X7R1H683K080AA](https://product.tdk.com/en/search/capacitor/ceramic/mlcc/info?part_no=C1608X7R1H683K080AA) supplied a negative control for a revised 60 nF target. Listed 68 nF ±10%, 50 V DC, EIA 0603 and NRND. No model, image, table or catalogue file redistributed. No in-service guarantee inferred.
+
 2026-12-31 · [NCEES FE Reference Handbook, DC maximum power transfer](https://www.cee.msstate.edu/wp-content/uploads/NCEES-FE-REference-Handbook-9-5.pdf#page=212) supports the resistive match condition. Copperpath independently derives the extrema over the loaded divider’s component ranges. These results describe the ideal operating model only.
 
 2026-12-31 · [Clang precompiled headers](https://clang.llvm.org/docs/PCHInternals.html), [Apple incremental builds](https://developer.apple.com/documentation/xcode/improving-the-speed-of-incremental-builds) and [CMake job pools](https://cmake.org/cmake/help/latest/prop_gbl/JOB_POOLS.html) informed the build review. Keep exact frame dependencies, one heavy worker and an independent QA translation unit. Separate parsing from optimization on the arm64 QA build after the observed memory hold. [Apple file cloning](https://developer.apple.com/library/archive/documentation/FileManagement/Conceptual/APFS_Guide/Features/Features.html) informed the local engine copy policy. Block sharing depends on the filesystem. Verify each destination independently and budget for an ordinary copy.

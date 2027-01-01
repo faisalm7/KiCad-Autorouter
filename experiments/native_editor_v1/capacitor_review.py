@@ -62,6 +62,38 @@ def _whole(n, lo=1, hi=10**12):
     return type(n) is int and lo <= n <= hi
 
 
+def review_trial(basis, devices, choice, footprint, item, *, current):
+    """Screen an exact in-memory divider trial, never reselect from a parts menu.
+
+    Internal input from the checked solver and the matched footprint only.
+    The caller still owns document identity, sample replay and freshness.
+    This decision can refuse or request evidence. It cannot authorize a part.
+    """
+    from . import filtered_sheet
+    from ..passive_layout import _fresh
+    _fresh(current)
+    ref = choice['reference']
+    wanted = choice['candidate']
+    if (footprint != filtered_sheet.CAPACITOR or type(ref) is not str
+            or not re.fullmatch(r'C[1-9][0-9]{0,5}', ref)
+            or len(basis['refs']) != 3 or ref != basis['refs'][2]
+            or type(wanted) is not Fraction or type(choice['original']) is not Fraction
+            or choice['original'] != Fraction(basis['values'][2], 10**9)
+            or wanted <= 0 or wanted == choice['original'] or (wanted * 10**9).denominator != 1):
+        raise ValueError('Match this change to the original capacitor, package and exact trial value first.')
+    demands = {}
+    missed, _ = filtered_sheet.trial_on_brief(basis, devices, ref, wanted, demands=demands)
+    if missed or demands.get('voltage_ref') != ref:
+        raise ValueError('Resolve the saved circuit limits before screening a capacitor.')
+    brief = filtered_sheet._operating_brief(basis['notes'])
+    need = Requirement(int(wanted*10**12), brief.capacitor_ppm, 'EIA 0603',
+                       Fraction(demands['limits'][ref]),
+                       f'{ref} trial · saved divider limits and ideal DC model only.')
+    result = review(need, item)
+    _fresh(current)
+    return result
+
+
 def review(need: Requirement, item: Listing) -> Review:
     if (not _whole(need.nominal_pf) or not _whole(need.effective_ppm, 0, 999999)
             or type(need.dc_peak_mv) not in (int, Fraction) or not 0 < need.dc_peak_mv <= 10**12

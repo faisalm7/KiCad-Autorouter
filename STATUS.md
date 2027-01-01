@@ -1,5 +1,7 @@
 # Current state
 
+[Exact part target](evidence/native-target-screen-001.json) · Development replay reproduced a 57 nF initial selection despite a later 60 nF target. Separate trial screening held 60 nF and rejected a 68 nF listing. The installed editor shows the required operating range only.
+
 [Installed component review](evidence/native-component-bounds-001.json) · The 60 nF comparison now shows a required 54–66 nF effective range and a calculated DC bound of 1569.96 mV. The original miss and six disabled checks remain visible. Native comparison took 1.41 s, the walkthrough through findings took 82.83 s with load and disk holds. An independent Pi-network calculation changed a second resistor’s bound. No new design delivery or inference.
 
 [Installed same-part review](evidence/native-part-decisions-001.json) · One question measured 3.3V and GND separately and found no manufacturer or part number for U1. Both widths were 0.1524 mm without a positive project minimum. The separate full findings required scrolling. 4.24 s to answer, 15.14 s including opening and first scroll. No change to the original BMI330 or new model request.
