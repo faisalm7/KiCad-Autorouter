@@ -31,6 +31,45 @@ class Listing:
     operating_basis: str | None = None
 
 
+LISTING_HINT = ('To check a listing locally, add “; part ID, 60 nF, EIA 0603, ±10%, 6.3 V DC” '
+                'to the comparison. Replace the example with your data. Use ? for unknown tolerance or voltage.')
+
+
+def trial_listing(text):
+    """A typed addendum to the existing comparison. No lookup or operating guarantee."""
+    if type(text) is not str or len(text.encode()) > 128:
+        raise ValueError('Use one comparison of at most 128 bytes.')
+    request, sep, fields = text.partition(';')
+    if not sep:
+        return text, None
+    if not text.isprintable():
+        raise ValueError(LISTING_HINT)
+    parts = [part.strip() for part in fields.split(',')]
+    if len(parts) != 5 or not request.strip():
+        raise ValueError(LISTING_HINT)
+    identifier, value, package, tolerance, rating = parts
+    code = re.fullmatch(r'(?i:part) +([A-Za-z0-9][A-Za-z0-9._/+\-]{0,39})', identifier)
+    if (not code or not re.fullmatch(r'EIA [0-9]{4}', package)
+            or not re.fullmatch(r'[0-9]{1,9}(?:\.[0-9]{1,9})? ?[pnuµμ]F', value)
+            or picofarads(value) is None):
+        raise ValueError(LISTING_HINT)
+
+    def quantity(token, pattern, scale, low, high):
+        if token == '?':
+            return None
+        match = re.fullmatch(pattern, token)
+        if match:
+            scaled = Fraction(match[1]) * scale
+            if scaled.denominator == 1 and low <= scaled <= high:
+                return int(scaled)
+        raise ValueError(LISTING_HINT)
+
+    ppm = quantity(tolerance, r'(?:±|\+/-) ?([0-9]{1,2}(?:\.[0-9]{1,4})?)%', 10000, 0, 999999)
+    mv = quantity(rating, r'([0-9]{1,6}(?:\.[0-9]{1,3})?) ?V ?DC', 1000, 1, 10**9)
+    source = f'Entered here · {value}, {package}, {tolerance}, {rating}. Manufacturer data unverified.'
+    return request.strip(), Listing(code[1], source, value, package, ppm, mv)
+
+
 def _percent(ppm):
     return f'{ppm/10000:.4f}'.rstrip('0').rstrip('.')+'%'
 

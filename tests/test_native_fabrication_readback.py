@@ -367,6 +367,14 @@ class CheckedLimitFollowup(unittest.TestCase):
             with self.assertRaisesRegex(ValueError,'expired'):
                 reference()
 
+    def test_invalid_listing_cannot_turn_into_a_draft_or_a_search(self):
+        self.effects['question'] = {'test_value': 'Compare C2 at 77 nF on these tracks; part X, 77 nF, apply it'}
+        result = self.answer()
+        self.assertIn('To check a listing', result['summary'])
+        self.assertEqual(result['track_effects'], 'held')
+        self.assertFalse(result['can_save'] or result['members'])
+        self.assertTrue({'can_find_fit', 'sheet_draft', 'value_trial'}.isdisjoint(result))
+
     def test_only_checked_measurements_not_files_or_a_delivery_action_are_reused(self):
         result=self.answer()
         self.assertIn('Entire calculated range fits',result['summary'])
@@ -449,6 +457,23 @@ class CheckedLimitFollowup(unittest.TestCase):
 
 
 class RefusedComponentLocations(unittest.TestCase):
+    def test_listing_needs_matching_measured_board_and_sheet_component(self):
+        from fractions import Fraction
+        symbol = symbol_fixture.placed('C8', 'Device:C').replace('"Value" "R"', '"Value" "57n"')
+        sheet = symbol_fixture.sheet([symbol], [])
+        uid = str(UUID(int=13))
+        board = (f'(kicad_pcb (footprint "Local:Header" (uuid "{uid}") (path "/{UUID(int=1)}") '
+                 '(at 10 12) (property "Reference" "C8") (property "Value" "57000p")))').encode()
+        def package(pcb=board, drawing=sheet, footprint=uid):
+            return fabrication._listing_package(pcb, drawing, Path('Demo.kicad_sch'),
+                dict(reference='C8', footprint=footprint), dict(reference='C8', original=Fraction(57,10**9)))
+        self.assertEqual(package(), 'Local:Header')
+        for bad in (dict(footprint=str(UUID(int=14))), dict(pcb=board.replace(b'57000p',b'68000p')),
+                    dict(drawing=sheet.replace(b'57n', b'56n')), dict(drawing=sheet.replace(b'Device:C', b'Device:R')),
+                    dict(drawing=sheet.replace(b'Local:Header', b'Other:Header'))):
+            with self.subTest(bad=bad), self.assertRaisesRegex(ValueError, 'capacitor'):
+                package(**bad)
+
     def setUp(self):
         chips = ('GateA', 'GateB')
         self.source = symbol_fixture.library(*(symbol_fixture.definition(chip, units=(1, 2)) for chip in chips))

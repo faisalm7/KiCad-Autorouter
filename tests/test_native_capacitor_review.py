@@ -6,6 +6,24 @@ from experiments.native_editor_v1 import capacitor_review as cr
 
 
 class CatalogueCheck(unittest.TestCase):
+    def test_listing_keeps_operator_target_and_does_not_infer_an_operating_range(self):
+        question = 'What about C15 at 60 nF on this layout?'
+        self.assertEqual(cr.trial_listing(question), (question, None))
+        suffix = '; part Example-1/A, 0.068 µF, EIA 0603, +/-2.25%, 1.569 V DC'
+        original, item = cr.trial_listing(question + suffix)
+        self.assertEqual(original, question)
+        self.assertEqual(cr.picofarads(item.value), 68000)
+        self.assertEqual((item.initial_ppm, item.rated_mv, item.operating_pf), (22500,1569,None))
+        _, unknown = cr.trial_listing(question + '; part A, 60nF, EIA 0603, ?, ?')
+        self.assertEqual((unknown.initial_ppm, unknown.rated_mv), (None,None))
+        for bad in (suffix + ' and apply', suffix + '; change R1', suffix.replace('µF', 'mF'),
+                    suffix.replace('0.068 µF', '683'), suffix.replace('µF', 'µf'),
+                    suffix.replace('EIA ', ''), suffix.replace('V DC', 'V AC'),
+                    suffix.replace('1.569', '0'), suffix.replace('+/-', '-'), suffix.replace('/', '\n'),
+                    suffix.replace('Example', 'x'*40)):
+            with self.subTest(bad=bad), self.assertRaises(ValueError):
+                cr.trial_listing(question + bad)
+
     def test_revised_target_is_not_selected_again_from_the_initial_menu(self):
         from experiments.native_editor_v1 import filtered_divider, filtered_sheet
         b = filtered_divider.Brief(3300,25,75,200000,500000,450,500,800,1200,450,10000,100000)

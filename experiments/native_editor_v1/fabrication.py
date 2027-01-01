@@ -318,6 +318,10 @@ class _OpenConnections(ValueError):
 
 def _component_locations(captured, sheet_bytes, sheet_name, references, reason):
     board, sheet = (sexpr.parse(raw.decode('utf-8')) for raw in (captured, sheet_bytes))
+    return _linked_locations(board, sheet, sheet_name, references, reason)
+
+
+def _linked_locations(board, sheet, sheet_name, references, reason):
     if board[0] != 'kicad_pcb' or sheet[0] != 'kicad_sch' or sexpr.children(sheet, 'sheet'):
         return []
     wanted = {ref.casefold(): ref for ref in references}
@@ -1465,7 +1469,27 @@ def _measurement_inputs(job, context, link, check):
     return saved, facts, current, pins, read, reason
 
 
-def _checked_limit(job, context, raw, check, *, drawing=None):
+def _listing_package(captured, drawing, sheet, component, choice):
+    """Require the same measured capacitor, sheet association and fitted value."""
+    from .component_review import picofarads
+    ref = choice['reference']
+    reason = 'Recheck the capacitor value, footprint and schematic link on the current board.'
+    board, schematic_tree = (sexpr.parse(raw.decode()) for raw in (captured, drawing))
+    locations = _linked_locations(board, schematic_tree, sheet.name, [ref], 'Matched')
+    if (len(locations) != 1 or locations[0]['label'] != 'Matched'
+            or locations[0]['component'] != component):
+        raise ValueError(reason)
+    fp, = (f for f in sexpr.children(board, 'footprint') if flat._single(f, 'uuid') == component['footprint'])
+    symbols = [s for s in sexpr.children(schematic_tree, 'symbol')
+               if flat._properties(s).get('Reference') == ref]
+    if (len(symbols) != 1 or flat._single(symbols[0], 'lib_id') != 'Device:C'
+            or any(picofarads(flat._properties(part).get('Value')) != choice['original'] * 10**12
+                   for part in (fp, symbols[0]))):
+        raise ValueError(reason)
+    return flat._atom(fp[1], 'footprint')
+
+
+def _checked_limit(job, context, raw, check, *, drawing=None, captured=None):
     """An electrical follow-up can reuse one verified measurement in this editor.
 
     No continuation can become its own source, export a file or apply a change.
@@ -1529,6 +1553,10 @@ def _checked_limit(job, context, raw, check, *, drawing=None):
             text = question['test_value']
         inspect()
         try:
+            from . import capacitor_review
+            listing = None
+            if not seeking:
+                text, listing = capacitor_review.trial_listing(text)
             args = saved['mesh'],saved['measurements'],scenario,text
             graph = saved.get('ideal_network')
             if seeking:
@@ -1547,7 +1575,7 @@ def _checked_limit(job, context, raw, check, *, drawing=None):
             fitted_ok = states['Fitted']['verified']
             missed = assessed['saved']
             scope = bool(basis) or assessed['sampled']
-            packet.update(assessment=states,can_find_fit=bool(scope and not seeking
+            packet.update(assessment=states,can_find_fit=bool(scope and not seeking and not listing
                           and not fitted_ok and not assessed['verified']))
             if basis:
                 verdict = ('Misses saved ' + ', '.join(missed)) if missed else 'Fits the saved ideal circuit limits'
@@ -1582,7 +1610,22 @@ def _checked_limit(job, context, raw, check, *, drawing=None):
                           value_trial=choice['results'], comparison=choice['columns'],
                           summary=choice['summary']+'\n'+saved['model_limits'],
                           details=choice['details']+'\n\nOriginal check\n'+saved['details'])
-            if drawing and assessed['verified'] and not fitted_ok:
+            if listing:
+                # A listing never receives a fit search, handoff or edit token.
+                if not (drawing and captured and basis and assessed['verified'] and assessed['sampled']):
+                    packet['summary'] = ('Listing not checked. Verify the saved circuit and gain limits first.\n'
+                                         + packet['summary'])
+                else:
+                    sheet = Path(context['document']).with_suffix('.kicad_sch')
+                    package = _listing_package(captured, drawing, sheet, frames[0]['component'], choice)
+                    report = capacitor_review.review_trial(basis, saved['mesh']['devices'], choice, package,
+                                                           listing, current=lambda: bool(inspect()))
+                    status = report.conflicts[0] if report.conflicts else 'Effective capacitance still needs evidence.'
+                    packet['details'] = (report.describe() + '\nPackage code only.\n\nElectrical comparison\n'
+                                         + packet['summary'] + '\n' + packet['details'])
+                    packet['summary'] = (f'{choice["reference"]} · {listing.identifier} · {status}\n'
+                                         'No part approved. See findings for checks.\n' + saved['model_limits'])
+            elif drawing and assessed['verified'] and not fitted_ok:
                 from . import schematic_indicator
                 try:
                     sheet = Path(context['document']).with_suffix('.kicad_sch')
@@ -1601,6 +1644,9 @@ def _checked_limit(job, context, raw, check, *, drawing=None):
                                               'Review the original component and both limits on the PCB.')
                     else:
                         packet['sheet_draft'] = draft
+            if (not listing and basis and assessed['verified'] and assessed['sampled']
+                    and choice['reference'].startswith('C')):
+                packet['details'] += '\n\n' + capacitor_review.LISTING_HINT
         return _publish_review(job, _json(packet), inspect)
     explore = type(question) is dict and set(question) == {'test_tolerances'}
     tightening = {}
@@ -1767,7 +1813,7 @@ def review(job, support, board_name, captured, raw, request, cli, current, *, sa
         if type(effects) is dict and 'resistor_power' in effects:
             return _power_on_board(job,support,board_name,captured,raw,effects,cli,check)
         if type(effects) is dict and 'reading' in effects:
-            return _checked_limit(job, context, raw, check, drawing=drawing)
+            return _checked_limit(job, context, raw, check, drawing=drawing, captured=captured)
         if effects=='Compare layouts':
             if not drawing:
                 raise ValueError('Open a complete saved project to compare layouts.')
