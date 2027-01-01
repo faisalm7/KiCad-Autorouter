@@ -180,6 +180,46 @@ def evaluate(brief, circuit, ohms):
 _SERIES = sorted({n*k//100 for k in (1, 10, 100, 1000, 10000) for n in E24_1K_10K})
 
 
+def peak_witnesses(brief, present):
+    """Exact ideal peaks and attainable resistance triples, for diagnosis only.
+
+    Hold the resistor of interest fixed. Its drop is linear-fractional
+    in each other resistance, so an absolute maximum occurs with both
+    neighbours at endpoints. For each such pair, the load current is
+    E/(R + Rt). Recover Rt from two exact currents. The maximum of
+    E² R/(R + Rt)² on the interval is at Rt clamped to that interval.
+    """
+    if evaluate(brief, present.circuit, present.ohms) != present:
+        raise ValueError('Recheck the fitted parts and operating requirements.')
+    tolerance = F(brief.resistor_ppm, 10**6)
+    spans = [(r*(1-tolerance), r*(1+tolerance)) for r in present.ohms]
+    z, v = F(brief.ohm), F(brief.peak_mv)
+    peaks = []
+    for index, (lo, hi) in enumerate(spans):
+        candidates = []
+        other = spans[:index] + spans[index+1:]
+        for pair in product(*other):
+            def at(r):
+                values = pair[:index] + (r,) + pair[index:]
+                drop = _point(present.circuit, values, z, v)[3][index]
+                return drop/r, values
+
+            low_current, _ = at(lo)
+            high_current, _ = at(hi)
+            if not low_current > high_current > 0:
+                raise ValueError('Check the terminations and resistor currents.')
+            rt = (hi*high_current - lo*low_current)/(low_current - high_current)
+            resistance = min(hi, max(lo, rt))
+            current, values = at(resistance)
+            power = current**2 * resistance
+            if (rt <= 0 or current*(rt+resistance) != low_current*(rt+lo)
+                    or not 0 < power <= present.power_uw[index]):
+                raise ValueError('The peak and conservative power checks disagree.')
+            candidates.append((power, values))
+        peaks.append(max(candidates))
+    return tuple(peaks)
+
+
 def nominal_loss(brief, present):
     ratio, *_ = _point(present.circuit, tuple(map(F, present.ohms)), F(brief.ohm), F(brief.peak_mv))
     return _loss_decimal(ratio)

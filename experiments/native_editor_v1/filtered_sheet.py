@@ -351,18 +351,50 @@ def pad_revision(notes, items, parts, physical, libraries):
     return pad_observation(notes, items, parts, physical, libraries)
 
 
+def _power_diagnosis(brief, refs, result):
+    """Explain the existing hold. Never replace the written-limits decision."""
+    if 'power bound' not in result.missed:
+        return '', '', False
+    peaks = pad.peak_witnesses(brief, result)
+    rows = [f'Ideal resistive peak · limit {brief.limit_uw} µW per resistor']
+    over = []
+    for ref, bound, (power, witness) in zip(refs, result.power_uw, peaks, strict=True):
+        if bound <= brief.limit_uw:
+            continue
+        if power > brief.limit_uw:
+            over.append(ref)
+            point = ', '.join(f'{name} {value} Ω' for name, value in zip(refs, witness, strict=True))
+            rows.append(f'{ref} exceeds the limit at {point}.')
+        rows.append(f'{ref} · conservative bound {pad.bound(bound)} µW, '
+                    f'calculated peak {pad.bound(power, False)}–{pad.bound(power)} µW.')
+    highest = max(range(len(peaks)), key=lambda i: peaks[i][0])
+    reason = (', '.join(over) + ' can exceed the power limit.' if over else
+              f'Calculated peaks stay within the limit (highest {refs[highest]} ≤ '
+              f'{pad.bound(peaks[highest][0])} µW). The conservative check still blocks delivery.')
+    rows.append('The conservative check combines maximum drop and minimum resistance. '
+                'They may occur at different values. Delivery still requires that check. '
+                'Verify ratings, temperature and actual drive separately.')
+    return reason, '\n'.join(rows), not over and result.missed == ('power bound',)
+
+
 def pad_report(notes, items, parts, physical, libraries):
     b, refs, result = pad_observation(notes, items, parts, physical, libraries)
     lo, hi = result.loss_db
     loss = f'{pad.bound(Fraction(lo), False)}–{pad.bound(Fraction(hi))} dB'
     status = 'Outside limits · '+', '.join(result.missed) if result.missed else 'Within written limits'
+    reason, evidence, _ = _power_diagnosis(b, refs, result)
+    if reason:
+        status = 'Review required · '+', '.join(result.missed)
     summary = f'{result.circuit} attenuator · {status}. Loss {loss} at {b.ohm} Ω.'
+    if reason:
+        summary += ' ' + reason
     limits = ' · '.join(f'{ref} ≤ {pad.bound(p/1000)} mW' for ref, p in zip(refs, result.power_uw))
     terms = ' and '.join(f'{pad.bound(x*100)}%' for x in result.port_error)
     return summary, (f'{summary}\nMaximum resistance errors at input and output ≤ {terms}.\n'
                      f'Peak power bounds · {limits}.\n'
                      f'Independent ±{b.resistor_ppm/10000:g}% variation with resistive terminations. '
-                     'Ideal common return. Confirm part ratings, drive, drift and bandwidth.')
+                     'Ideal common return. Confirm part ratings, drive, drift and bandwidth.'
+                     + ('\n'+evidence if evidence else ''))
 
 
 @dataclass(frozen=True)
@@ -376,6 +408,8 @@ class LimitsReview:
 
     def summary(self):
         verdict = 'Outside the saved limits · ' + ', '.join(self.missed) if self.missed else 'Meets the saved limits'
+        if 'power bound' in self.missed:
+            verdict = 'Review required · ' + ', '.join(self.missed)
         return f'{verdict} in the ideal circuit.\n{self.measurement}' + ('\n'+self.advice if self.advice else '')
 
 
@@ -392,7 +426,9 @@ def _pad_limits(notes, items, parts, physical, libraries):
               f'{b.match_ppm/10000:g}% port limit · {b.limit_uw/1000:g} mW each\n'
               f'Nominal {pad.nominal_loss(b, trial):.3f} dB. With ±{b.resistor_ppm/10000:g}% resistors')
     current = ', '.join(f'{ref} {ohm} Ω' for ref, ohm in zip(refs, trial.ohms))
-    repair = pad.repair(b, trial)
+    reason, evidence, conservative_only = _power_diagnosis(b, refs, trial)
+    # Do not prescribe a substitution just because the looser bound crossed.
+    repair = None if conservative_only else pad.repair(b, trial)
     advice = ''
     if repair:
         changes = ', '.join(f'{ref} from {v} to {new} Ω'
@@ -406,9 +442,14 @@ def _pad_limits(notes, items, parts, physical, libraries):
                     and len(value) <= len(prior) and parts[ref]['library'] in transfer.RESISTOR_BODIES
                     and transfer._generic_passive_fields(parts[ref]['fields'], 'Device:R')):
                 advice += f' Select {ref} there and ask “Set {ref} to {value}” to preview.'
+    elif conservative_only:
+        advice = 'Review the power calculation before replacing parts.'
     elif trial.missed:
         advice = 'No fit from one E24 substitution or nearby symmetric sets. Review the network on the schematic.'
     details = '\n'.join([current, *(text for _, text in pad.notes(b, trial.circuit)[2:])])
+    if reason:
+        advice = reason + ('\n' + advice if advice else '')
+        details += '\n' + evidence
     return LimitsReview(trial.missed, target + ' · ' + _pad_ranges(trial), advice, details,
                         dict(notes=notes, refs=refs, values=trial.ohms))
 
@@ -640,11 +681,22 @@ def _compare_part(question, board, notes, items, parts, physical, libraries):
     if len(lines) == 1:
         lines.extend([after, 'Limits · ' + limits])
     lines.append(f'Now · {values[index]} {units[index]} · {state}')
+    fitted_hold_only = False
+    if attenuator:
+        for label, option in [('Trial', candidate), ('Fitted', baseline)]:
+            reason, evidence, conservative_only = _power_diagnosis(b, refs, option)
+            if option is baseline:
+                fitted_hold_only = conservative_only
+            if reason:
+                lines.append(f'{label} · {reason}')
+                detail.append(f'{label} · {evidence}')
     changes = ()
     if not new:
         lines.append('Already fitted.' if tuple(proposed) == tuple(values) else 'Review this value on the schematic first.')
     elif not old:
         lines.append(f'Keep the existing {ref} to meet all written limits.')
+    elif fitted_hold_only:
+        lines.append('Review the fitted power calculation before replacing parts.')
     else:
         # The hypothetical edit never becomes part of the search's starting state.
         option = pad.repair(b, baseline) if attenuator else filtered_divider.substitution(b, values)

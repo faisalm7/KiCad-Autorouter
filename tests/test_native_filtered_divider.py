@@ -330,6 +330,25 @@ class FilterSheet(unittest.TestCase):
         with self.assertRaisesRegex(ValueError,'limits unverified'):
             ask('C1','12','NF',layout=board.replace('/FILTERED','/OTHER'))
 
+    def test_power_bound_alone_explains_the_hold_without_calling_for_replacement(self):
+        from unittest.mock import patch
+        from tests.test_native_resistive_pad import REQUIREMENTS
+        files, choice, _ = self.sheet.propose(self.doc,self.template,self.support,REQUIREMENTS,(),(),topology='T')
+        raw = files[self.doc.name].replace(b'Limit 50 mW each', b'Limit 0.86 mW each')
+        _, text, parts = self.passive_board('R1','300R',source=raw,design=choice)
+        board = self.populated_board(text,parts).encode()
+        with patch.object(self.sheet.pad, 'repair', side_effect=AssertionError):
+            args = raw, self.doc, board, parts, self.support
+            check = self.sheet.written_limits(*args)
+            trial = self.sheet.written_limits(*args, trial=('R1','330','OHM'))
+        self.assertEqual(check.missed, ('power bound',))
+        self.assertIn('highest R1 ≤ 853.444 µW', check.summary())
+        self.assertIn('still blocks delivery', check.summary())
+        self.assertIn('R1 can exceed', trial.summary)
+        self.assertIn('Fitted · Calculated peaks stay within', trial.summary)
+        self.assertEqual(trial.alternative, ())
+        self.assertIn('power bound', trial.trial_misses)
+
     def test_attenuator_repair_requires_checked_ports_and_an_explicit_marking(self):
         import json
         from autorouter import sexpr as sx

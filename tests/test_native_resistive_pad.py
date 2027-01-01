@@ -36,6 +36,37 @@ def two_port(kind, values, z, volts):
 
 
 class PadDesign(unittest.TestCase):
+    def test_peak_diagnosis_does_not_remove_a_hold(self):
+        for limit, message in [(860, 'Calculated peaks stay within'), (853, 'R7 can exceed')]:
+            brief = replace(REQUIREMENTS, limit_uw=limit)
+            fitted = pad.evaluate(brief, 'T', (300,430,300))
+            reason, evidence, held_only = filtered_sheet._power_diagnosis(brief, ['R7','R1','R15'], fitted)
+            self.assertIn(message, reason)
+            self.assertIn('853.443–853.444 µW', evidence)
+            self.assertEqual(held_only, limit == 860)
+            if limit == 853:
+                self.assertIn('R7 303 Ω', evidence)
+            else:
+                self.assertNotIn('exceeds', evidence)
+            self.assertEqual(fitted.missed, ('power bound',))
+            with self.assertRaises(ValueError):
+                pad.peak_witnesses(replace(brief, peak_mv=1999), fitted)
+
+    def test_peak_witnesses_match_independent_two_port_including_interior_load(self):
+        for mode, z, values in [('T',600,(300,450,300)), ('Pi',50,(200,80,200))]:
+            brief = replace(REQUIREMENTS, ohm=z)
+            fitted = pad.evaluate(brief, mode, values)
+            peaks = pad.peak_witnesses(brief, fitted)
+            self.assertTrue(F(99,100)*values[1] < peaks[1][1][1] < F(101,100)*values[1])
+            for index, (peak, point) in enumerate(peaks):
+                self.assertTrue(all(F(99,100)*r <= x <= F(101,100)*r for r,x in zip(values, point)))
+                self.assertEqual(two_port(mode,point,F(z),brief.peak_mv)[3][index], peak)
+                self.assertLessEqual(peak, fitted.power_uw[index])
+            for factors in product((99,100,101), repeat=3):
+                point = tuple(F(k*r,100) for k,r in zip(factors,values))
+                for i,power in enumerate(two_port(mode,point,F(z),brief.peak_mv)[3]):
+                    self.assertLessEqual(power, peaks[i][0])
+
     def test_local_reading_does_not_swallow_instructions(self):
         from autorouter.native_action import written_limits_question
         for text in ('Does this board still meet the brief?', 'Check my saved electrical requirements',
