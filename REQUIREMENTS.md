@@ -1,5 +1,7 @@
 # Requirements and release gates
 
+A parts investigation must distinguish confirmed violations, absent operating evidence and inconclusive intervals. Preserve selection and both limits. Ask for missing information on the preferred listing before considering a spare. Keep supplier statements advisory and require a fresh native review for design changes. [First evidence](evidence/native-numeric-investigation-001.json).
+
 A first PCB measurement must support setting limits in a later message without relying on existing project memory. Bind both models to the verified circuit, retain inconclusive readings without granting handoff authority, and check edited component values again before application. [Native results](evidence/native-edited-samples-001.json).
 
 ## Native intelligence acceptance

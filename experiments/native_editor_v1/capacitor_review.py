@@ -32,7 +32,10 @@ class Listing:
 
 
 LISTING_HINT = ('To check a listing locally, add “; part ID, 60 nF, EIA 0603, ±10%, 6.3 V DC” '
-                'to the comparison. Replace the example with your data. Use ? for unknown tolerance or voltage.')
+                'to the comparison. Replace the example with your data. Use ? for unknown tolerance or voltage. '
+                'For a linked capacitor, select its footprint before “Check this revision”. '
+                'Append “ effective 54-66nF” only for a documented operating range, or '
+                '“; or ID2,60nF,EIA 0603,?,?” for a backup on mismatch. Keep the whole request within 128 bytes.')
 
 
 def trial_listing(text):

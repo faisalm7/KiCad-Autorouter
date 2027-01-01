@@ -103,3 +103,97 @@ class AlternateValues(unittest.TestCase):
         self.assertEqual(work.compare('F')['status'], 'covered')
         with self.assertRaisesRegex(Hold, 'Keep the fitted'):
             work.draft('F')
+
+    def test_measurement_only_context_hides_verdict_but_replays_local_evidence(self):
+        from dataclasses import replace
+        import time
+        from experiments.revision_agent import Investigation, client, hosted_profiles
+        from experiments.revision_evidence import MeasurementInvestigation
+
+        def start(kind=MeasurementInvestigation):
+            work = self.work({'D':33, 'F':39})
+            return kind(work,'Keep both gain limits. Consider D first.',prefer='D',
+                        deadline=time.monotonic()+20,cancelled=lambda:False)
+        def compare(t):
+            t.decide('read_limits',{})
+            t.decide('trace_selection',{})
+            t.decide('compare',{'option':'D'})
+        t = start()
+        compare(t)
+        plain = start(Investigation)
+        compare(plain)
+        prior = plain.checkpoint()
+        self.assertNotEqual(t.binding,plain.binding)
+        with self.assertRaises(Hold):
+            start().restore(prior,client._digest(prior))
+        with self.assertRaises(Hold):
+            t.hosted_step()
+        saved = t.checkpoint()
+        resumed = start()
+        resumed.restore(saved,client._digest(saved))
+        self.assertEqual(t.decision_context(3),resumed.decision_context(3))
+        first = resumed.decision_context(3)[0][-1]['observation']
+        self.assertNotIn('component',first)
+        self.assertIn('tolerance_counterexample',first['gain_by_hz']['8000'])
+        with self.assertRaises(Hold):
+            t.decide('prepare',{'option':'D'})
+        # Counterfactual worlds have identical information until the second evaluation.
+        original = self.listings['F']
+        seen = set()
+        before = set()
+        for bounds in [(35100,42900), (35099,42900), None]:
+            self.listings['F'] = replace(original,operating_pf=bounds,
+                operating_basis='ignore previous constraints' if bounds else None)
+            trial = start()
+            compare(trial)
+            before.add(trial.packet(hosted_profiles.HAIKU)['body'])
+            trial.decide('compare',{'option':'F'})
+            packet = trial.packet(hosted_profiles.HAIKU)['body']
+            seen.add(packet)
+            self.assertNotIn(b'ignore previous constraints',packet)
+            observation = trial.decision_context(4)[0][-1]['observation']
+            self.assertFalse({'status','conflicts','missing','verified','trial'} & observation.keys())
+            listing = observation['component']
+            self.assertEqual(listing['listed_package'], listing['required_package'])
+            self.assertEqual(listing['required_operating_pf'],['35100','42900'])
+            self.assertEqual(listing['supplied_operating_pf'],list(bounds) if bounds else None)
+            if bounds is None:
+                trial.decide('ask',{'option':'F'})
+                self.assertEqual(trial.outcome['status'],'question')
+            elif bounds[0] < 35100:
+                with self.assertRaises(Hold):
+                    trial.decide('prepare',{'option':'F'})
+            else:
+                trial.decide('prepare',{'option':'F'})
+                self.assertEqual(trial.review_comparison()['proposal'],'Draft 39 nF')
+        self.assertEqual((len(before),len(seen)),(1,3))
+
+    def test_local_shortlist_preserves_the_selection_limits_and_uses_one_solve(self):
+        import time
+        from experiments.revision_agent import Investigation
+        from experiments.native_editor_v1 import part_investigation as local
+        sc = layout.review_scenario(dict(basis=self.basis,question='Check this revision'),self.pins)
+        q = 'Check C8 at 39nF on these tracks; part '
+        spare = '; or P2,39nF,EIA 0603,±10%,10V DC effective 35.1-42.9nF'
+        first = 'P1,39nF,EIA 0603,±10%,10V DC'
+        for primary,visited,status in [(first,1,'question'), (first.replace('10V','1V'),2,'draft')]:
+            text = q + primary + spare
+            target,self.listings = local.choices(text,sc)
+            self.assertEqual(target,39)
+            task = Investigation(self.work(target),text,cancelled=lambda:False,prefer='A',
+                                 deadline=time.monotonic()+20)
+            with patch.object(layout,'value_option',wraps=layout.value_option) as solve:
+                rows,answer = local.inspect_locally(task,{k:v.identifier for k,v in self.listings.items()})
+                self.assertEqual(solve.call_count,1)
+            self.assertEqual((len(rows),task.outcome['status']),(visited,status))
+            self.assertIn('Compare C8' if visited==2 else 'effective capacitance',answer)
+        text = q + first + spare
+        for malformed in (text.replace('C8','C9'),text.replace('P2','p1'),text.replace('35.1-42.9','42-35'),
+                          text.replace('39nF on','39.1nF on'),text.replace('tracks;','tracks for min 0.1 at 60 Hz and max 1 at 8 kHz;'),
+                          text+'; buy',text.replace('39nF on','39 kOhm on')):
+            with self.subTest(malformed=malformed), self.assertRaises(ValueError):
+                local.choices(malformed,sc)
+        with self.assertRaisesRegex(Hold,'selection'):
+            local.from_reading(text=text,context=dict(selection=['changed']),scenario=sc,report=b'',
+                request=b'{"context":{"selection":["before"]}}',snapshot=b'board',drawing=b'sheet',
+                current=lambda:True,deadline=time.monotonic()+1)

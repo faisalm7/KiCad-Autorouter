@@ -690,6 +690,16 @@ def _run(job, config, document, lane, worker_python, *, stock_cli):
             or type(request['message']) is not str or not 0 < len(request['message'].encode()) <= 2048):
         raise ValueError('Invalid assistant request.')
     phase = request['phase']
+    # The native comparison parser accepts at most 128 UTF-8 bytes. A longer
+    # local parts list must never fall through to a hosted interpretation.
+    message = request['message']
+    if (config['editor'] == 'pcbnew' and re.search(r';\s*part\s+', message, re.I)
+            and re.search(r'on\s+(?:these\s+tracks|this\s+layout)\b', message, re.I)):
+        if len(message.encode()) > 128:
+            raise native_action.SelectionRefusal(
+                'This local parts list is too long. Use one listing at a time, up to 128 UTF-8 bytes. Nothing sent.')
+        raise native_action.SelectionRefusal(
+            'Use Compare with the capacitor on these tracks after checking this revision. Nothing sent.')
     via_peer = native_intent.via_distance_target(request['message'])
     if via_peer is not None and (config['editor'] != 'pcbnew' or not local_net_request(request)):
         raise native_action.SelectionRefusal('Use a fresh local inspection to measure via distances.')

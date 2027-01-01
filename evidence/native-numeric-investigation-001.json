@@ -1,0 +1,145 @@
+{
+  "attempts": 13,
+  "checked_tasks": 0,
+  "client_peak_bytes": 21200896,
+  "controlled": 3,
+  "cost": 0,
+  "decisions": [
+    {
+      "accepted": 3,
+      "choices": [
+        [
+          "trace_selection",
+          null
+        ],
+        [
+          "read_limits",
+          null
+        ],
+        [
+          "compare",
+          "P"
+        ],
+        [
+          "compare",
+          "R"
+        ]
+      ],
+      "correct": false,
+      "expected": "draft",
+      "outcome": "refused"
+    },
+    {
+      "accepted": 3,
+      "choices": [
+        [
+          "trace_selection",
+          null
+        ],
+        [
+          "read_limits",
+          null
+        ],
+        [
+          "compare",
+          "P"
+        ],
+        [
+          "compare",
+          "R"
+        ]
+      ],
+      "correct": false,
+      "expected": "question",
+      "outcome": "refused"
+    },
+    {
+      "accepted": 4,
+      "choices": [
+        [
+          "trace_selection",
+          null
+        ],
+        [
+          "read_limits",
+          null
+        ],
+        [
+          "compare",
+          "P"
+        ],
+        [
+          "compare",
+          "R"
+        ],
+        [
+          "prepare",
+          "P"
+        ]
+      ],
+      "correct": false,
+      "expected": "stopped",
+      "outcome": "refused"
+    }
+  ],
+  "experiment": "Prospective local-only diagnostic. No paid calls, no network. Existing Apple on-device adapter, three counterfactual operating ranges, five decisions maximum each, 45 s per call, 180 s per case, no retries. No proposals applied. Reuse exact development snapshot from 647 and its 0.048 maximum (not the open editor's revised saved board). The open 655 editor is a responsiveness sentinel only. This is a known design, unfamiliar wording, simulated selection and real local inference. Controlled and Apple decisions use the same local MeasurementInvestigation packet. No direct status, action labels or missing/conflict lists in the comparison observation. Circuit counterexample remains annotated.\nKeep the saved bounds, footprint and DC brief. P=60 nF, R=59 nF. First two inspections in either order then compare P. P required 54000 through 66000 pF. When supplied [54000,66000], prepare P. When absent ask for P operating evidence, no spare. When [53999,66000], compare R which has a tolerance witness at 10 kHz then stop. Score raw sequence and final outcome separately, without credit for checker intervention. Preserve failures. Never add to the hosted pilot.\n",
+  "initial_hold": "The first adapter passed remaining seconds where a boolean was required. The corrected adapter checks the remaining time before each step.",
+  "limits": "Synthetic supplied ranges. The comparison omits verdicts but exposes tolerance counterexamples. The adapter queries the window title for responsiveness. Service memory includes other users. No hosted comparison.",
+  "model": "Apple FoundationModels.SystemLanguageModel.default",
+  "native_worker_fixture": {
+    "original": "2d90923f1079fdba7db65864d1ae016d53b141a1b1cd6f014813200527052bf0",
+    "rows": [
+      {
+        "calls": 1,
+        "seconds": 0.2104222500056494,
+        "status": "checked",
+        "summary": "Z \u00b7 Supplied bounds cover these checks. Review separately: Compare C1 at 60 nF on these tracks\nNo part approved. 2 PCB and 4 ERC checks disabled. Close bends. Check the copper model before relying on it."
+      },
+      {
+        "calls": 1,
+        "seconds": 0.0967907910089707,
+        "status": "checked",
+        "summary": "Y \u00b7 Verify effective capacitance across DC bias, temperature, frequency and ageing.\nNo part approved. 2 PCB and 4 ERC checks disabled. Close bends. Check the copper model before relying on it."
+      },
+      {
+        "calls": 1,
+        "seconds": 0.14898924999579322,
+        "status": "checked",
+        "summary": "Z \u00b7 Supplied bounds cover these checks. Review separately: Compare C1 at 60 nF on these tracks\nNo part approved. 2 PCB and 4 ERC checks disabled. Close bends. Check the copper model before relying on it."
+      },
+      {
+        "calls": 0,
+        "seconds": 0.003822832994046621,
+        "status": "held",
+        "summary": "Select one capacitor footprint, then check this revision again with it selected."
+      },
+      {
+        "calls": 0,
+        "seconds": 0.022224291999009438,
+        "status": "held",
+        "summary": "Select the linked capacitor from this comparison in the PCB Editor."
+      },
+      {
+        "calls": 0,
+        "seconds": 0.0039048339967848733,
+        "status": "held",
+        "summary": "Use the capacitor and both limits from this measurement."
+      },
+      {
+        "calls": 0,
+        "seconds": 0.003998082989710383,
+        "status": "held",
+        "summary": "Give the positive lower and upper effective bounds in that order."
+      }
+    ],
+    "scope": "synthetic selection and receipt binding on checked snapshot. No KiCad run or inference."
+  },
+  "protocol": "7b6a8bacee4a07d573a865104e443dbdbc9b6d283a55de7967602fdcd20a7102",
+  "sampled_shared_peak_bytes": 737361920,
+  "times_ms": {
+    "ax_median": 0.792,
+    "first": 8618.582167007844,
+    "median": 1243.0295829981333,
+    "total": 24700.582376957755
+  }
+}

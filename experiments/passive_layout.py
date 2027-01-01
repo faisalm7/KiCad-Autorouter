@@ -845,6 +845,17 @@ def _limit_status(box, target, lower):
     return 'unresolved'
 
 
+def _joint_limit(routed, schematic, witness):
+    """A counterexample in either required model settles the joint question."""
+    if routed == 'outside' or witness is not None:
+        return 'Miss', False
+    if schematic == 'outside':
+        return 'Miss', True
+    if routed != 'within':
+        return 'Unresolved', False
+    return ('Fits', False) if schematic == 'within' else ('Unresolved', True)
+
+
 def _witnesses(result, sample):
     for signs, box in sample['layout'].probes:
         directions = ', '.join(ref + (' low' if sign < 0 else ' high')
@@ -1248,12 +1259,11 @@ def value_option(mesh, samples, scenario, question, current, *, target=None, ide
                 verdict, reason, witness = _assessment(box, probes, limit, lower)
                 passed = _limit_status(box, limit, lower)
                 schematic = _limit_status(ideal, limit, lower)
-                status = 'Fits' if passed=='within' else 'Miss' if passed=='outside' or witness is not None else 'Unresolved'
+                status, ideal_decides = _joint_limit(passed, schematic, witness)
                 direction = '≥' if lower else '≤'
                 title = f'{direction} {rc._number(limit)}'
                 details.append(f'{title} · routed {verdict.lower()} · ideal {schematic}')
-                if schematic != 'within' and status == 'Fits':
-                    status = 'Miss' if schematic == 'outside' else 'Unresolved'
+                if ideal_decides:
                     title += ' ideal'
                 outcomes.append(f'{title} · {status}')
                 if reason:

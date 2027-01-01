@@ -6,6 +6,25 @@ from experiments.native_editor_v1 import capacitor_review as cr
 
 
 class CatalogueCheck(unittest.TestCase):
+    def test_long_or_unrecognized_local_listing_cannot_become_a_model_request(self):
+        import json
+        from pathlib import Path
+        from tempfile import TemporaryDirectory
+        from experiments.native_editor_v1 import assistant_job as job
+        from autorouter.native_action import SelectionRefusal
+
+        with TemporaryDirectory() as folder:
+            path = Path(folder).resolve(strict=True)/'native-jobs'/'check'
+            path.mkdir(parents=True)
+            for phase in ('prepare','send','inspect'):
+                for length in (128,129):
+                    request = 'Check C7 at 8 nF on this layout; part ±'
+                    msg = request+'x'*(length-len(request.encode()))
+                    (path/'request.json').write_text(json.dumps(dict(schema=job.SCHEMA, phase=phase,
+                        message=msg,previous=None,identity={},preparation=None)))
+                    with self.assertRaisesRegex(SelectionRefusal,'too long' if length>128 else 'Use Compare'):
+                        job._run(path,dict(editor='pcbnew'),None,None,None,stock_cli=None)
+
     def test_listing_keeps_operator_target_and_does_not_infer_an_operating_range(self):
         question = 'What about C15 at 60 nF on this layout?'
         self.assertEqual(cr.trial_listing(question), (question, None))

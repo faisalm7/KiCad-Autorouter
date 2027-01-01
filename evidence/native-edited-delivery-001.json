@@ -1,0 +1,76 @@
+{
+  "actions": {
+    "approval_decisions": 2,
+    "logged_button_actions": 19,
+    "manual_design_repairs": 0,
+    "native_history_steps": 4
+  },
+  "caveat": "Intervals include UI response and script overhead. Total includes control pauses. Button log excludes menu items, modal actions, selections and typing. No human usability measurement. Components and manufacture remain unqualified.",
+  "constraints": "C1 \u00b7 57n \u00b7 J1.1 \u2192 J2.1\nGain \u2265 0.44 at 100 Hz \u00b7 \u2264 0.049 at 10000 Hz\nSource 50 \u03a9 \u00b7 load 300000 \u03a9\nR \u00b11% \u00b7 C \u00b110% \u00b7 return J1.2 / J2.2 \u00b7 480 \u00b5\u03a9/sq",
+  "edition": "8a84148254a00117909f3bc2363545e0075715715a6358799d4d53b97568788e",
+  "friction": "Read-only source protection stayed visible. Multiple comparison turns and separate saves are still required. The reopened board initially clipped the far right edge of the view.",
+  "interval_sum_s": 136.467,
+  "intervals_s": {
+    "apply-times": 0.639,
+    "approved-copy": 5.655,
+    "baseline-times": 12.373,
+    "compare-times": 6.095,
+    "find-time": 1.23,
+    "first_screen": 8.218,
+    "outputs": 12.911,
+    "pcb-current-times": 5.5,
+    "pcb-preview-times": 13.547,
+    "pcb-redo-times": 5.66,
+    "pcb-undo-times": 5.589,
+    "preview-times": 9.139,
+    "redo-times": 0.694,
+    "reopen": 6.022,
+    "replacement-times": 1.279,
+    "revised-project": 5.189,
+    "second-preview-times": 8.978,
+    "switch-time": 7.306,
+    "switched": 7.169,
+    "synced-question-times": 12.573,
+    "undo-times": 0.701
+  },
+  "launch_to_saved_seconds": 263.391,
+  "outputs": "Ideal and routed gain ranges meet both limits at the two sampled frequencies. Calculated estimates only.\n9 Gerber layers \u00b7 4 drill hits \u00b7 5 BOM parts\n0 PCB findings \u00b7 0 ERC findings\n2 PCB checks disabled \u00b7 4 ERC checks disabled\nMeets the saved limits in the ideal circuit.\nDC gain 0.459\u20130.476 (target 0.45\u20130.5) \u00b7 pole 825.464\u20131041.952 Hz (target 800\u20131200) \u00b7 draw \u2264 285.53 \u00b5A (limit 450 \u00b5A)\nSMD positions \u00b7 3 top, 0 bottom \u00b7 2 omitted. Check rotation.\nReview extra assembly fields for 3 BOM parts before ordering.\nCheck sourcing for 5 BOM parts.",
+  "plan": "fa434478f26a5e6212972cdd685c7e99dab3ac49a4bb7ee07fa400a1cd9aa62d",
+  "prior": "native-edited-samples-001.json",
+  "proofs": {
+    "approved-basis": "8d28627d0a394cfa30718b458afb29988b33e6f805c283f9fcad6656ae4eb3bc",
+    "independent": "a6db37141da8866bfb2198a566a6dfbe558d0d3a5211217351e8226386329e82",
+    "outputs": "969289f48c8d2cd2863f106eb4fe90e0931c00c9df5275a447c2ed2c654a5cfa",
+    "pcb-approval": "5341e08b8d343c51e46ec1e72c53c180cc6c897cbaefc2fef23300273a929162",
+    "revised-project": "34c7fa32c975279d3b6795245c454d9c8bcb6018564d25572f523185e3e24577",
+    "sheet-proof": "06f857d7f5b6425e10d51e0fbe5f50cf4a2683ffc63ca116880e00afde3d8599",
+    "synced-closed": "0ca4ddc33bf9804838a4e22a5e8a2ac706dab3f348eb7ec3c463dbc64d0c47ad",
+    "synced-saved": "80284ae253da10e1e910c1681b551737923bc61334d4a972b297f08624c6084d"
+  },
+  "readback": {
+    "files": 19,
+    "pairs": [
+      [
+        "100",
+        "\u2265",
+        "0.44",
+        "0.459799",
+        "0.470667"
+      ],
+      [
+        "10000",
+        "\u2264",
+        "0.049",
+        "0.038714",
+        "0.048185"
+      ]
+    ],
+    "proof": "4f69ad22e83a3038009870c5326d054f1db2e5af795722a282cd0177011d5a65",
+    "review": "8d0e336ef579a21f9b221c09a5a10f005285ab5bfdaea5258625bbc6575512d7",
+    "snapshot": "9aa32759ed21feeeafeeeaf5167f307be3fdd0ff68b2046d1257b02b219dc174"
+  },
+  "scope": "Installed editor continuation, exact-window automation on a disposable owned known design. No model, hand edits, purchase, or human approval. Distinct predeclared 0.049 exercise after the first-measurement correction.",
+  "source": "a2f0744dff065cf844f706bd8187a5f8a6ef1183",
+  "task": "From 57 nF compare 60 nF, switch with no approval, edit to 59 nF, discard, recheck, approve each editor separately, undo and redo each, reopen final project and review outputs.",
+  "unchanged": "All 43 track segments and rest of PCB apart from C1 Value, all sheet objects apart from C1 Value, original project, pad mapping and hidden tolerance field identities."
+}

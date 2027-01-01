@@ -9,6 +9,13 @@ from experiments import passive_layout as layout
 
 
 class DifferentialCopper(unittest.TestCase):
+    def test_inconclusive_routing_cannot_mask_a_proven_schematic_miss(self):
+        self.assertEqual(layout._joint_limit('unresolved','outside',None), ('Miss',True))
+        self.assertEqual(layout._joint_limit('unresolved','within',None), ('Unresolved',False))
+        self.assertEqual(layout._joint_limit('unresolved','unresolved',0), ('Miss',False))
+        self.assertEqual(layout._joint_limit('within','unresolved',None), ('Unresolved',True))
+        self.assertEqual(layout._joint_limit('within','within',None), ('Fits',False))
+
     def test_one_solve_matches_independent_meters_on_a_shared_bridge(self):
         # Both arms share the supply and return. R3 points back toward
         # the supply and R5 can change polarity across tolerance settings.
