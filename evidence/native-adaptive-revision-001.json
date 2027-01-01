@@ -1,0 +1,145 @@
+{
+  "api_cost_usd": 0,
+  "control": "First three outgoing bodies identical within each triplet. Fourth bodies differ after operating evidence. Aliases reversed and wording varied. Same physical reference. No new family credit.",
+  "controlled_loop_wall_seconds": 0.5422092909939238,
+  "controlled_receipt": "d7934c8887ef9b314c3191cf5f861a341584a6abb8260cc7bbf7f43fad5ebcc2",
+  "decision_packets": 26,
+  "implementation": {
+    "experiments/revision_agent.py": "98ea82c828bf85c298b3d12c1ac6930d0568ad15e2796873eb0a451a084a6651",
+    "experiments/selected_revision.py": "4be76949453db9364341e52417f839e6a7f34e0e8d3ae90934c273c5c94428d5"
+  },
+  "limits": "One exposed capacitor. Tests include a script choosing by status. Correct branching demonstrates information delivery and guards only. No evidence yet of a model detecting the difference or saving work.",
+  "measurements": "2d90923f1079fdba7db65864d1ae016d53b141a1b1cd6f014813200527052bf0",
+  "negative": {
+    "100": {
+      "ideal": "within",
+      "layout": "Fits",
+      "routed_range": "0.459799\u20130.470667 V/V",
+      "witness": null
+    },
+    "10000": {
+      "ideal": "unresolved",
+      "layout": "Miss",
+      "routed_range": "0.038714\u20130.048185 V/V",
+      "witness": "C1 low, R1 low, R2 high"
+    }
+  },
+  "original": {
+    "100": {
+      "ideal": "within",
+      "layout": "Fits",
+      "routed_range": "0.460014\u20130.470813 V/V",
+      "witness": null
+    },
+    "10000": {
+      "ideal": "unresolved",
+      "layout": "Miss",
+      "routed_range": "0.040062\u20130.049858 V/V",
+      "witness": "C1 low, R1 low, R2 high"
+    }
+  },
+  "outcomes": [
+    {
+      "decisions": [
+        "trace_selection",
+        "read_limits",
+        "compare B",
+        "prepare B"
+      ],
+      "preferred": "B",
+      "result": "draft",
+      "resume_s": 0
+    },
+    {
+      "decisions": [
+        "trace_selection",
+        "read_limits",
+        "compare B",
+        "compare A",
+        "prepare A"
+      ],
+      "preferred": "B",
+      "result": "draft",
+      "resume_s": 0
+    },
+    {
+      "decisions": [
+        "trace_selection",
+        "read_limits",
+        "compare B",
+        "ask B"
+      ],
+      "preferred": "B",
+      "result": "question",
+      "resume_s": 0
+    },
+    {
+      "decisions": [
+        "trace_selection",
+        "read_limits",
+        "compare A",
+        "prepare A"
+      ],
+      "preferred": "A",
+      "result": "draft",
+      "resume_s": 0
+    },
+    {
+      "decisions": [
+        "trace_selection",
+        "read_limits",
+        "compare A",
+        "compare B",
+        "prepare B"
+      ],
+      "preferred": "A",
+      "result": "draft",
+      "resume_s": 0.05248829100310104
+    },
+    {
+      "decisions": [
+        "trace_selection",
+        "read_limits",
+        "compare A",
+        "ask A"
+      ],
+      "preferred": "A",
+      "result": "question",
+      "resume_s": 0
+    }
+  ],
+  "proposed": {
+    "100": {
+      "ideal": "within",
+      "layout": "Fits",
+      "routed_range": "0.459689\u20130.470591 V/V",
+      "witness": null
+    },
+    "10000": {
+      "ideal": "within",
+      "layout": "Fits",
+      "routed_range": "0.038073\u20130.047390 V/V",
+      "witness": null
+    }
+  },
+  "protocol": [
+    "4f3b0996fe35024fa5cc21afed67cc074325f09375e99f59a132106eebc88b8a",
+    "526599b2380e6e3654cadb956204e98dd36e276193d5ecebd9a397f46eea694d"
+  ],
+  "provider_requests": 0,
+  "review": {
+    "defects": [
+      "Competing in-flight decision",
+      "Transport cancellation during local draft creation"
+    ],
+    "original_controlled_receipt": "ac9a60767b4738e2e05018441d9ae971e422790acfc6f92e36a3b4f4fb27b3ce",
+    "original_source": {
+      "experiments/revision_agent.py": "a53d0b29dd74886dfdc3a4b671378250a442acd47dc6cc8a19ca3f507462474b",
+      "experiments/selected_revision.py": "4be76949453db9364341e52417f839e6a7f34e0e8d3ae90934c273c5c94428d5"
+    },
+    "verification": "Separate controls held both. All 26 request bodies and six outcomes unchanged on the serialized coordinator."
+  },
+  "scope": "Development on a retained checked two-frequency divider. Controlled PCB selection and Messages choices. No inference, installation, approval, procurement or native transaction.",
+  "scope_time": "Includes controlled decisions and comparisons, local replay and negative controls. Excludes setup and real editor or provider time.",
+  "tasks": 6
+}

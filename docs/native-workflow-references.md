@@ -1,5 +1,13 @@
 # A second request in the KiCad pane
 
+## Observation-driven work · January 2027
+
+[Flux](https://docs.flux.ai/reference/flux-agent) documents context and review. Its [routing workflow](https://docs.flux.ai/reference/route-with-flux) and [model choices](https://docs.flux.ai/flux/reference/model-selection) motivate explicit scope and visible external use. [Cursor planning](https://cursor.com/docs/agent/plan-mode) suggests making assumptions easy to revise before expensive work. These are documented interaction patterns. No access to their internal implementation or comparative usability result is implied.
+
+[Tool calling](https://developers.openai.com/api/docs/guides/function-calling), [context engineering](https://www.anthropic.com/research/effective-context-engineering-for-ai-agents) and [agent evaluation](https://www.anthropic.com/research/demystifying-evals-for-ai-agents) informed three choices. Return compact measured facts after each action. Keep review requirements separate from transcript text. Score the original decision and checked end state separately. Copperpath can improve on an opaque recommendation by showing the decisive bound, the affected part and the next reversible action.
+
+Current code goes through native_intent.prepare and ask for one provider tool. assistant_job.review_board_step handles local sequencing. The new isolated coordinator reuses the strict tool builder, hosted consent and accounting, footprint checks, sampled solver, part review and schematic draft. Only the existing host may issue editor actions under native_action and the ordinary review gates. Do not infer live editor coverage from [KiCad file operations](https://docs.kicad.org/10.0/en/pcbnew/pcbnew.html) or general [IPC support](https://dev-docs.kicad.org/en/apis-and-binding/ipc-api/).
+
 Workflow decision, November 29, 2026. Use the live selection to start each request. Keep the request editable, show its checked effect on the KiCad canvas, and let the user approve that specific change. After Apply, return the composer to the designer with the current selection. The existing native trials cover a footprint move and a schematic Reference-field move on the owned fixture. The installed follow-up demonstrated two consecutive edits on the ordinary PCB and a revised schematic Reference move. [Installed PCB journey](../evidence/installed-native-workspace-001.json) · [Installed schematic journey](../evidence/installed-native-schematic-001.json) [Previous workflow research](direct-conversation-journey.md) · [Recorded two-editor trials](../evidence/native-editor-two-editor-foundation-001.json)
 
 ## From selection to the next edit

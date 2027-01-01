@@ -1,5 +1,13 @@
 # Current product plan
 
+## Active sequence · January 2027
+
+1. Finish the frozen editor batch first when admitted. Preserve the unsent listing. Verify the comparison and missing evidence, LineMatch, long drafts, successful and failed publication, changed source, interrupted handoff, Done, Open, Finder and direct reopen. Match the reviewed inventory including component review. No lost drafts, prior authority, silent downgrade or release from private staging.
+2. In parallel, qualify [evidence-driven investigation](evidence/native-adaptive-revision-001.json) outside the frozen editor. The first controlled trace now runs. Next use the verified on-device adapter when admitted, then connect the same loop to fresh native selection and progress after the freeze. Verify explicit Stop, recovery, a checked draft and an ordinary zero-call control. Keep paid qualification separately gated.
+3. Establish real model adaptation on matched variants and an unfamiliar six-turn revision across both editors. Require the independent delivery and comparative evidence in REQUIREMENTS.md. Continue through the ranked [lifecycle gaps](docs/product-capabilities.md). Advance the next useful item after every verified milestone. Preserve resource, publication and design safeguards.
+
+## Retained results and pending editor checks
+
 **Verified** · [Installed reader overlay](evidence/native-reader-delivery-001.json) showed and cleared both measured paths without another job. No edit authority on this board.
 
 **Delivered** · [Reviewed revision](evidence/native-reviewed-delivery-001.json) through both installed editors, native history, separate save, fresh checks and independent readback of 19 files. The tighter case refused delivery in a separate native source worker. No hardware sign-off.

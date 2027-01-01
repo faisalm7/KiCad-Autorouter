@@ -1,5 +1,16 @@
 # Copperpath from design brief to delivery
 
+## Highest-value open journeys
+
+1. **Investigate a revision in both editors.** Today the installed pane can compare and hand off a revision. The [isolated investigation](../evidence/native-adaptive-revision-001.json) adds decisions between observations. Link to live selection after the pending save checks. Require genuine model recovery, a checked alternative, limited approval and independent output review. Use FilterPractice for nominal versus tolerance, LineMatch for a bound versus an overload and ToneTrap for an unknown return path. Reserve new designs for confirmation.
+2. **Create a multi-block design from a brief.** On an unseen non-indicator task, compare architectures, justify parts and alternatives from exact manufacturer evidence, check margins and pins, draw an editable schematic, then derive the board without fixed coordinates. Verify one revision after routing.
+3. **Revise an existing design.** Follow a repeated hierarchical instance through libraries, power declarations, variants, pad assignment, BOM and both editors. Detect wrong intent or reversed polarity even with clean DRC. Undo only the approved change.
+4. **Choose a layout by its engineering consequences.** Route multiple legal placements with fixed anchors, courtyards, sides, rotation, keepouts and protected copper. Compare completion, return effects and manufacturability. Test a hard constraint that eliminates the shortest route. Explain the minimum missing input or relaxation before proceeding.
+5. **Qualify real multilayer work.** A licensed unfamiliar four-layer task must use a permitted inner signal layer and a new checked via. Include the forbidden transition and intervening keepout controls. Check drills, stackup, clearances, planes, refill and return continuity. Separate impedance, pair matching, timing, current and thermal qualification.
+6. **Review independent outputs.** Reopen the same candidate in stock KiCad. Reconcile schematic, board, ERC, DRC, simulation limits, BOM, assembly, placement, Gerbers and drills with reviewed intent. Preserve inherited, new, disabled and excluded findings. Do not infer physical performance, build approval or compliance.
+
+## Evidence by capability
+
 **In development** · [Save and return later](../evidence/native-save-requirements-001.json) ties reviewed limits to a saved PCB on this Mac before the Open or Done choice. Use the same folder and recheck the part, markings and electrical response. A renamed folder or a copy on another Mac needs a fresh review. The separate routing workspace does not check these limits.
 
 **In development** · [Resume a first PCB](../evidence/native-first-board-recall-001.json) restores the reviewed resistor options and electrical limits on the same saved project. Ask “What should we do next?” A connected board may still need a load return pad and assumed sheet resistance. Changing the project invalidates the saved inputs. Older copies without a record need a new review.

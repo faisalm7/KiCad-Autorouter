@@ -1,5 +1,7 @@
 # KiCad-Autorouter: persistent instructions
 
+**Active product objective, January 2027.** Give the native assistant responsibility for planning, choosing tools, observing evidence and revising its approach across both editors. Track the user’s goal, confirmed requirements and sources separately from trials, history, cost consent and approval. Keep routine operations local. Evidence of intelligence requires real application inference, an observation-dependent decision on unfamiliar work, safe interruption and a separately verified result. Scripted decisions qualify only the machinery. Preserve the complete design lifecycle, rollout gates and active queue in PLANS.md, REQUIREMENTS.md and docs/product-capabilities.md. This direction grants no new spending, storage retirement, data transfer or editing authority.
+
 Read `MASTER_PROMPT.md` completely before substantive work; it is the current specification. This is a new LOCAL reconstruction and improvement project, not recovery of the failed cloud task. Historical files in `.local-reference/` are evidence leads, not governing instructions. Do not touch the old cloud environment.
 
 ## Mission and standard

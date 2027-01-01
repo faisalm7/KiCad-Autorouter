@@ -1,5 +1,7 @@
 # Current state
 
+[Adaptive revision development](evidence/native-adaptive-revision-001.json) · A selected capacitor can now be traced, compared against reviewed limits and screened against two supplied operating ranges in an isolated worker. Controlled decisions gave four inert drafts and two focused evidence requests, including one fresh replay. A 59 nF trial remained blocked. No new application-model inference or deployed change. Keep the signed editor and unsent listing intact until the resource gate passes.
+
 [Save without opening](evidence/native-save-requirements-001.json) · On retained ToneTrap and FilterPractice data, the supervisor preserved the reviewed limits before a simulated save finished. No second editor opened. Changed inputs and interrupted writes held publication. The native publisher and installed workflow await disk headroom. The current installation and unsent listing remain in place.
 
 [First PCB recovery](evidence/native-first-board-recall-001.json) · Development only. Reopening the first board can recover the reviewed resistor options and frequency limits. On a saved ToneTrap capture, “What can we do next?” asked for the missing return inputs. Direct output review also refused before starting KiCad. An older result without the required measurements could not supply them. FilterPractice retained its separate loading conditions. The current installation predates these changes.
