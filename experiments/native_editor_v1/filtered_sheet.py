@@ -441,7 +441,7 @@ def _divider_limits(notes, items, parts, physical, libraries):
                         dict(notes=notes, refs=refs, values=values))
 
 
-def trial_on_brief(basis, devices, ref, candidate):
+def trial_on_brief(basis, devices, ref, candidate, *, demands=None):
     """Apply the same SI substitution to the original, independently specified operating ranges."""
     notes, refs, values = basis['notes'], basis['refs'], list(basis['values'])
     attenuator = any(line.startswith(pad.TITLE) for line in notes)
@@ -464,9 +464,70 @@ def trial_on_brief(basis, devices, ref, candidate):
             values[i] = int(quantity)
     if attenuator:
         result = pad.evaluate(b,topology,tuple(values))
+        if demands is not None:
+            demands.update(mode='Peak', limits={key: str(n) for key, n in zip(refs, result.power_uw, strict=True)},
+                           limit_uw=b.limit_uw)
         return result.missed, _pad_ranges(result)
     gain, pole, draw, missed = filtered_divider.assess(b,*values)
+    if demands is not None:
+        loads = filtered_divider.steady_demands(b, *values[:2])
+        demands.update(mode='DC', limits={key: str(n) for key, n in zip(refs, loads, strict=True)},
+                       voltage_ref=refs[2], effective_nf=[str(x) for x in filtered_divider._range(
+                           values[2], b.capacitor_ppm)])
     return tuple(missed), _divider_ranges(b,gain,pole,draw)
+
+
+def part_comparison(assessment, ref):
+    """Summarize modeled demand, never treat an upper bound as a component rating."""
+    before, after = (assessment[k]['demands'] for k in ('Fitted', 'Trial'))
+    mode = before['mode']
+    if (mode not in ('DC', 'Peak') or ref not in before['limits'] or len(before['limits']) != 3
+            or before.keys() != after.keys() or before['limits'].keys() != after['limits'].keys()
+            or any(before[k] != after[k] for k in before if k not in ('limits','effective_nf'))
+            or (mode == 'DC' and before['voltage_ref'] not in before['limits'])):
+        raise ValueError('Compare again with the same components and operating limits.')
+    rows = [f'{mode} upper bounds · fitted → trial · ideal wiring']
+    increased = []
+    for key, raw in before['limits'].items():
+        voltage = key == before.get('voltage_ref')
+        unit = 'mV' if voltage else 'µW'
+        old, new = Fraction(raw), Fraction(after['limits'][key])
+        if min(old, new) <= 0:
+            raise ValueError('Recheck the operating model.')
+        a, b = filtered_divider.bound(old), filtered_divider.bound(new)
+        if new > old:
+            increased.append(key)
+        if key == ref:
+            lead = f'{ref} trial · {mode} ≤ {b} {unit}. Check the part rating.'
+        if old == new:
+            rows.append(f'{key} · {b} {unit} unchanged')
+        else:
+            trend = 'higher' if new > old else 'lower'
+            rows.append(f'{key} · {a} → {b} {unit} · {trend} bound')
+    if increased:
+        rows.append('Review higher bounds on ' + ', '.join(increased) + '.')
+    if mode == 'DC':
+        def interval(result):
+            low, high = map(Fraction, result['effective_nf'])
+            if not 0 < low <= high:
+                raise ValueError('Recheck the effective capacitance.')
+            # Exact decimal representation of whole nF at whole ppm.
+            def exact(x):
+                micro = x * 10**6
+                if micro.denominator != 1:
+                    raise ValueError('Check the capacitance precision.')
+                return format(Decimal(micro.numerator).scaleb(-6).normalize(), 'f')
+            return f'{exact(low)}–{exact(high)} nF'
+        cap = before['voltage_ref']
+        rows.append(f'{cap} in use · {interval(before)} → {interval(after)}')
+        if ref == cap:
+            voltage = filtered_divider.bound(Fraction(after['limits'][cap]))
+            lead = f'{cap} · verify {interval(after)} in use. DC ≤ {voltage} mV.'
+        rows.append('Steady DC only. Confirm effective capacitance at bias and check transients separately.')
+    else:
+        rows.append(f'Peak power limit from the brief · {before["limit_uw"]} µW per resistor.')
+    rows.append('Separate bounds rounded up. Check part ratings, derating, package and availability before ordering.')
+    return lead, '\n'.join(rows)
 
 
 def target_values(basis, ref, kind, original):

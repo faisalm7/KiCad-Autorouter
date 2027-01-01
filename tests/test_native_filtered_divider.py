@@ -23,6 +23,28 @@ def corners(r1, r2, c):
 
 
 class FilterSelection(unittest.TestCase):
+    def test_power_maxima_can_be_between_resistor_corners(self):
+        b = replace(BRIEF, resistor_ppm=200000, series_min_ohm=200, series_max_ohm=350,
+                    load_min_ohm=4000, load_max_ohm=5000)
+        # Independent node calculation. Both resistor maxima lie strictly
+        # inside the allowed 800–1200 ohm range, on different combinations.
+        def observed(top, lower, source, load):
+            output = Fraction(5000*load*lower, (top+source)*(load+lower)+load*lower)
+            current = (5000-output)/(top+source)
+            return current**2*top, output**2/lower, output
+        worst = design.steady_demands(b,1000,1000)
+        self.assertEqual(worst,(observed(Fraction(2600,3),800,200,4000)[0],
+                                observed(800,Fraction(2500,3),200,5000)[1],
+                                observed(800,1200,200,5000)[2]))
+        for args in itertools.product([800,900,1000,1200],repeat=2):
+            for rs,rl in itertools.product([200,275,350],[4000,4500,5000]):
+                a,c,v = observed(*args,rs,rl)
+                self.assertLess(a,worst[0])
+                self.assertLess(c,worst[1])
+                self.assertLessEqual(v,worst[2])
+        with self.assertRaises(ValueError):
+            design.steady_demands(b,False,1000)
+
     def test_whole_nf_window_accounts_for_both_ends_and_independent_dc_failures(self):
         for a,b in ((5600,7500), (6200,8200), (4700,5600), (2700,3300)):
             valid = [c for c in range(1,201)
@@ -325,6 +347,20 @@ class FilterSheet(unittest.TestCase):
         missed, ranges = self.sheet.trial_on_brief(check.basis,devices,'R1',Fraction(330))
         self.assertFalse(missed)
         self.assertIn('9.868–10.049 dB',ranges)
+        infos = {}
+        for state, value in [('Fitted',300), ('Trial',330)]:
+            loads = {}
+            self.sheet.trial_on_brief(check.basis, devices, 'R1', Fraction(value), demands=loads)
+            self.assertEqual(loads['limit_uw'],50000)
+            infos[state] = dict(demands=loads)
+        summary, details = self.sheet.part_comparison(infos, 'R1')
+        self.assertIn('Peak ≤',summary)
+        self.assertIn('50000 µW per resistor',details)
+        self.assertIn('R2 ·',details)
+        self.assertNotEqual(infos['Trial']['demands']['limits']['R2'],infos['Fitted']['demands']['limits']['R2'])
+        infos['Trial']['demands']['limit_uw'] += 1
+        with self.assertRaisesRegex(ValueError,'same components'):
+            self.sheet.part_comparison(infos, 'R1')
         erc = dict(sheets=[dict(path='/',uuid_path='/',violations=[])], ignored_checks=[])
         sign = op.object_id(tree)+'@'+op.sha(json.dumps([parts['R1']['path'][1:]]).encode())
         def review(marking, pcb=board, selection=sign, source=raw):
@@ -419,6 +455,17 @@ class FilterSheet(unittest.TestCase):
         self.assertEqual(candidates[0],Fraction(basis['values'][2],10**9))
         missed,_ = self.sheet.trial_on_brief(basis,devices,'C1',trial)
         self.assertEqual(missed,('pole frequency',))
+        from experiments import passive_layout
+        choice = dict(reference='C1',original=Fraction(basis['values'][2],10**9),candidate=trial,
+                      results={'Fitted':{},'Trial':{}})
+        states = passive_layout.assess_choice(choice,dict(devices=devices),basis)
+        title, detail = self.sheet.part_comparison(states,'C1')
+        self.assertIn('mV', title)
+        self.assertIn('95–105 nF in use', title)
+        self.assertIn('DC only', detail)
+        self.assertEqual(detail.count('unchanged'),3)
+        self.assertFalse(states['Trial']['verified'])
+        self.assertTrue(states['Fitted']['verified'])
         for field, value in [(2,'1'), (3,0)]:
             bad = [list(row) for row in devices]
             bad[0][field] = value

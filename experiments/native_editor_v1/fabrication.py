@@ -1570,6 +1570,11 @@ def _checked_limit(job, context, raw, check, *, drawing=None):
                 choice['summary'] = 'Keep the fitted part for these limits.\n'+choice['summary']
             elif packet['can_find_fit']:
                 choice['summary'] += '\nNo verified fit yet.'
+            if basis:
+                from . import filtered_sheet
+                lead, comparison = filtered_sheet.part_comparison(states, choice['reference'])
+                choice['summary'] += '\n' + lead
+                choice['details'] = comparison + '\n\n' + choice['details']
             frames = _tolerance_frames(saved['model_parts'], {choice['reference']:choice['label']})
             if len(frames) != 1:
                 raise ValueError('Compare the tracks again to identify this component.')

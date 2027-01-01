@@ -97,6 +97,31 @@ def _dc(b, r1, r2):
     return (a_min, a_max, b_min, b_max), gain, draw
 
 
+def steady_demands(b, r1, r2):
+    """Independent maxima (µW, µW, mV) under the same ideal DC brief.
+
+    A resistor's own worst case can be inside its tolerance interval.
+    With the other legs fixed, d(Vth² R / (R+Rth)²)/dR has the sign
+    of Rth - R. Clamp the matched load to the allowed interval.
+    """
+    if not isinstance(b, Brief) or not all(_integer(x) for x in (r1, r2)):
+        raise ValueError('Check both resistors and the original DC limits.')
+    (series, _, shunt, _), gain, _ = _dc(b, r1, r2)
+
+    def maximum(r, mv, resistance):
+        low, high = _range(r, b.resistor_ppm)
+        load = max(low, min(high, resistance))
+        return (mv / (resistance + load))**2 * load
+
+    # At fixed R1, series current peaks at minimum source and shunt
+    # resistances. At fixed R2, its voltage peaks at minimum upstream
+    # resistance and maximum external load resistance.
+    load = b.load_max_ohm
+    return (maximum(r1, b.source_max_mv, b.series_min_ohm + shunt),
+            maximum(r2, b.source_max_mv * load / (series + load), series * load / (series + load)),
+            b.source_max_mv * gain[1])
+
+
 def _pole(b, legs, c):
     a_min, a_max, b_min, b_max = legs
     c_min, c_max = _range(c, b.capacitor_ppm)

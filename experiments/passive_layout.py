@@ -1278,11 +1278,15 @@ def assess_choice(choice, mesh, basis):
     for key, value in [('Fitted',choice['original']),('Trial',choice['candidate'])]:
         checks = [c for item in choice['results'][key].values() for c in item['checks']]
         missed, note = (), ''
+        demands = {}
         if basis is not None:
-            missed, note = filtered_sheet.trial_on_brief(basis, mesh['devices'], choice['reference'], value)
+            missed, note = filtered_sheet.trial_on_brief(basis, mesh['devices'], choice['reference'], value,
+                                                         demands=demands)
         states[key] = dict(sampled=bool(checks), saved=list(missed), operating=note,
                            verified=(bool(checks) or basis is not None) and not missed
                            and all(c['outcome']=='Fits' and c['ideal']=='within' for c in checks))
+        if demands:
+            states[key]['demands'] = demands
     return states
 
 
