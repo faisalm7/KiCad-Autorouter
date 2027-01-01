@@ -2104,6 +2104,12 @@ public:
                 Retire( wxS( "Stopped" ), wxS( "The check stopped. Your design is unchanged." ), false );
         } );
         Bind( wxEVT_END_PROCESS, &PCB_MOVE_REVIEW::Finished, this );
+        Bind( wxEVT_SIZE, [this]( wxSizeEvent& event ){
+            // Run before the normal sizer pass. Resizing must never look like
+            // editing a request or invalidate a checked preview.
+            SizeDraft( m_request->GetValue() );
+            event.Skip();
+        } );
         wxString continuedDigest;
         if( m_pcbLabel && wxGetEnv( wxS( "COPPERPATH_NATIVE_DRAFT_SHA256" ), &continuedDigest ) )
         {
@@ -3135,6 +3141,16 @@ private:
         return wxS( "Select J1 or J2. Try “Move selected right by 0.5 mm”. This local tool checks a single component move." );
     }
 
+    void SizeDraft( const wxString& aValue )
+    {
+        const int width = GetClientSize().x - 2 * FromDIP( 10 );
+        const int rows = CONVERSATION_VIEW::DraftRows( *m_request, aValue, width );
+        const int line = std::max( FromDIP( 16 ), m_request->GetCharHeight() );
+        const int height = std::max( FromDIP( 48 ), m_request->GetSizeFromTextSize( width, rows * line ).y );
+        if( height != m_request->GetMinSize().y )
+            m_request->SetMinSize( wxSize( -1, height ) );
+    }
+
     void UpdateComposer()
     {
         m_request->Enable( m_enabled );
@@ -3152,9 +3168,11 @@ private:
         if( m_finish )
             m_finish->Enable( m_enabled && !m_pid );
         m_send->Show( !m_pid );
-        m_send->Enable( m_enabled && !m_pid && m_request->GetValue().find_first_not_of( wxS( " \t\r\n" ) ) != wxString::npos );
+        const wxString draft = m_request->GetValue();
+        m_send->Enable( m_enabled && !m_pid && draft.find_first_not_of( wxS( " \t\r\n" ) ) != wxString::npos );
         m_stop->Show( m_pid != 0 );
         m_stop->Enable( m_pid && !m_retired );
+        SizeDraft( draft );
         Layout();
     }
 

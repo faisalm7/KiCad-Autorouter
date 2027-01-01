@@ -466,6 +466,22 @@ public:
         return true;
     }
 
+    // Cocoa's wxTextCtrl line count misses soft wraps. Measure with the same
+    // font and word breaks as the thread, without rewriting the editable text.
+    static int DraftRows( wxWindow& aField, const wxString& aValue, int aWidth )
+    {
+        constexpr int maxRows = 4;
+        const int usable = aWidth - aField.FromDIP( 16 );
+        if( aValue.empty() || usable < aField.FromDIP( 12 ) )
+            return 1;
+        // Bound layout work on paste. Longer drafts keep native scrolling.
+        if( aValue.size() > 512 )
+            return maxRows;
+        wxClientDC dc( &aField );
+        dc.SetFont( aField.GetFont() );
+        return std::min( maxRows, 1 + int( TEXT::Wrapped( dc, usable, aValue ).Freq( '\n' ) ) );
+    }
+
 private:
     // Keep the original string for every reflow. Wrapped native labels remain
     // readable by accessibility clients, including long unbroken KiCad IDs.
@@ -498,13 +514,13 @@ private:
             dc.SetFont( GetFont() );
             // NSTextField reserves space at both sides of its native text cell.
             const int usable = allocated - FromDIP( 8 );
-            wxString display = Wrapped( dc, usable );
+            wxString display = Wrapped( dc, usable, m_value );
             SetLabelText( display );
             wxSize native = DoGetBestSize();
             if( native.x > allocated )
             {
                 // Native glyphs and Core Graphics' measured advances can differ.
-                display = Wrapped( dc, std::max( 1, usable - ( native.x - allocated ) ) );
+                display = Wrapped( dc, std::max( 1, usable - ( native.x - allocated ) ), m_value );
                 SetLabelText( display );
                 native = DoGetBestSize();
             }
@@ -512,11 +528,10 @@ private:
             SetMinSize( wxSize( 1, display.empty() ? 0 : height + FromDIP( 2 ) ) );
         }
 
-    private:
-        wxString Wrapped( wxDC& aDC, int aWidth ) const
+        static wxString Wrapped( wxDC& aDC, int aWidth, const wxString& aValue )
         {
             wxString display;
-            const auto lines = wxSplit( m_value, '\n', '\0' );
+            const auto lines = wxSplit( aValue, '\n', '\0' );
             for( size_t n = 0; n < lines.size(); ++n )
             {
                 if( n )
@@ -554,6 +569,7 @@ private:
             return display;
         }
 
+    private:
         wxString m_value;
         int      m_width = -1;
     };
