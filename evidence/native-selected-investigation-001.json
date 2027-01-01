@@ -1,0 +1,40 @@
+{
+  "caveats": "Widths 1024 and 1200. 128 UTF-8 byte listing input. No unqualified sheet handoff. Six disabled native checks and the copper approximation warning remained visible.",
+  "edition": "c720f138fa44ca7e07b0fec4772d9f493fce2c697d606b8f22cfe257d9774d54",
+  "external_cost_usd": 0,
+  "friction": "The small view clipped the recommendation above the table. The pane called the footprint a reference label. The 1200 by 745 view showed the whole result. AppleScript could not type \u00b1. Direct AX entry worked. No CLI engineering commands or changes to the board.",
+  "measurement_s": 13.19357705116272,
+  "members": 60,
+  "model_requests": 0,
+  "modules": {
+    "eeschema": "186e21a91444d5297a705a7c7c8692b8921aebefea82536ad63ccafa9e634c54",
+    "pcbnew": "b557cfb2d3e56a2e406dbc3c180f6509dd2817eead523f8a05a86998f645202d"
+  },
+  "opening_s": 8.277667045593262,
+  "proposal": "Start with Y. Inspect Z only after Y conflicts. Always hold the package and both gain limits fixed.",
+  "recovery": "Show C1 highlighted the footprint without another job. Clearing the selection removed the actions and restored the exact unsubmitted comparison text. Verified the preserved original files at close.",
+  "rows": [
+    {
+      "query": "Compare C1 at 60 nF on these tracks; part Y,60nF,EIA 0603,\u00b110%,50V DC; or Z,60nF,EIA 0603,\u00b110%,50V DC effective 54-66nF",
+      "report": "ccee1f05ec9333c52c1774ac6a2f54c37cc89dc4fcfba1588ad6315e8d5d4747",
+      "result": "Y \u00b7 Verify effective capacitance across DC bias, temperature, frequency and ageing.\nNo part approved. 2 PCB and 4 ERC checks disabled. Close bends. Check the copper model before relying on it.",
+      "seconds": 1.675
+    },
+    {
+      "query": "Compare C1 at 60 nF on these tracks; part Y,60nF,EIA 0603,\u00b110%,1V DC; or Z,60nF,EIA 0603,\u00b110%,50V DC effective 54-66nF",
+      "report": "0f9bb0f411131706ddbaca60c9fca4af313e38385591dd4dfa1afd61b780159c",
+      "result": "Z \u00b7 Supplied bounds cover these checks. Review separately: Compare C1 at 60 nF on these tracks\nNo part approved. 2 PCB and 4 ERC checks disabled. Close bends. Check the copper model before relying on it.",
+      "seconds": 1.648
+    }
+  ],
+  "scope": "Installed PCB Editor with a real selected C1 footprint on a previously studied owned exercise. Two invented catalogue entries only. Local deterministic tool sequence. No model decisions or component approvals.",
+  "screens": {
+    "cleared": "391c694055916d56a8bdb050e9a9108fc779e6cc68edcd08121d219f6baad7f6",
+    "independent": "39b54ecc4516644c59252c9ee9f515f33c81e41fcdbed97ccbc1732203e3f0fc",
+    "missing": "8455ef7f53b5e805e2eb11839c8581814a46dfccf50818ae501e7d28b5c7ad89",
+    "select-C1": "7c49d5de9f16d82808ffcdce2cd07d3e2d05b55ba9fe5af8980c7dcb9785eef5",
+    "spare": "a9f5acae62a98d3c9b540bae27a95617a67b6b6a2346889df9475afa2fb77f6e",
+    "wider": "50a2b2ad5e6d237f27f9604ab17c18892c3d1f1b3d0deaf2b7bb9655429f5dd0"
+  },
+  "source": "3705d2fe0831ea56f523b63a06ad2c63f868f660"
+}
