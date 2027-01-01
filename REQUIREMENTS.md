@@ -1,5 +1,7 @@
 # Requirements and release gates
 
+[Installed part reasoning](evidence/native-evidence-choice-001.json) must keep DC and frequency constraints independent of sampled gains, separate circuit limitations from supplier limitations, and require fresh evidence for a replacement value. Report actual model actions, rejected decisions and budget stops separately from independently verified results.
+
 [Installed objective control](evidence/native-scoped-inquiry-001.json) · A load-only question must exclude the replacement search through cancellation and revision. Changing the objective requires an explicit choice. When claiming schematic agreement, verify both resistor terminals, value and assembly identity against pinned evidence. Keep calculated loading distinct from board observations and fitted hardware.
 
 [Investigation acceptance](evidence/native-signal-inquiry-001.json) distinguishes a provider refusal, a tool decision, a true statement and a completed task. A calculation about an ideal replacement cannot certify the fitted circuit. Count failed and unnecessary actions before considering safeguarded results.

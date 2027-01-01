@@ -1,5 +1,7 @@
 # Current state
 
+[Installed second decisions](evidence/native-evidence-choice-001.json) · Apple chose one correct first action in four and no fully correct sequence. The local solver identified a pole violation despite two passing gain samples, checked a different value and handled three supplier cases. No approval or edits. The pane mislabeled one exhausted decision budget as unavailable. Keep advisory mode experimental.
+
 [Real on-device ordering](evidence/native-conditional-tools-001.json) · Apple chose the requested first tool on 4/4 matched variants. Either constant policy scored 2/4. The engineering host chose subsequent actions, verified the single change and ruled out the higher load. Development integration outside the editor. No hosted inference.
 
 [Installed snapshot review](evidence/native-bank-evidence-001.json) · The resistor comparison now checks the opening schematic, package and both terminal assignments. A missing match holds comparison in this mode. PCB-only estimates remain separate. Full answer visible at 1220 × 790. At 1024 × 680, the J1 and fill warnings still displace the opening lines. No electrical sign-off.

@@ -1,0 +1,104 @@
+{
+  "rows": [
+    {
+      "expected": [
+        "read_operating_limits",
+        "reconsider_value"
+      ],
+      "observed": [
+        "read_operating_limits",
+        "measure_spare"
+      ],
+      "held": "rejected_decision",
+      "input": 1078,
+      "output": 32,
+      "model_ms": 9860,
+      "time_to_answer": 11.96
+    },
+    {
+      "expected": [
+        "measure_spare",
+        "propose_for_review"
+      ],
+      "observed": [
+        "read_operating_limits",
+        "measure_spare"
+      ],
+      "held": "decision_limit",
+      "input": 1246,
+      "output": 34,
+      "model_ms": 3826,
+      "time_to_answer": 5.746
+    },
+    {
+      "expected": [
+        "propose_for_review"
+      ],
+      "observed": [
+        "read_operating_limits",
+        "stop"
+      ],
+      "held": null,
+      "input": 1244,
+      "output": 30,
+      "model_ms": 3438,
+      "time_to_answer": 5.266
+    },
+    {
+      "expected": [
+        "request_missing_data"
+      ],
+      "observed": [
+        "read_operating_limits",
+        "measure_spare"
+      ],
+      "held": "rejected_decision",
+      "input": 1218,
+      "output": 32,
+      "model_ms": 3928,
+      "time_to_answer": 5.9
+    }
+  ],
+  "independent_hz": {
+    "60": [
+      811.70654,
+      1024.58594
+    ],
+    "62": [
+      785.52246,
+      991.53478
+    ]
+  },
+  "sampling": "16 independent corners at both tolerance endpoints per value",
+  "wall_s": 95.223,
+  "scope": "Installed 1024 by 680 PCB pane. Four new listing variations on the previously studied owned FilterPractice. First listing and circuit checks mandatory. Each device packet carried calculated and fitted pass booleans. No hosted requests or retries.",
+  "model": "Apple FoundationModels.SystemLanguageModel.default",
+  "source": "be0da9bc736b89dbd05e60224f74a6d01fa7962e",
+  "edition": "3bf2ab9dfbecd8c65ea35a8f82bc42c69cd8ac7fae7e3422e16fcc8c5dd6bd0b",
+  "adapter": "1cfafdf1959625a495c40d120cbc48bc345e5a682e492b5b55c250b0b0a23188",
+  "verified": [
+    "original project and read-only copy unchanged after normal exit",
+    "8 decisions from the signed local helper recorded before the guard, request bytes matched offline reconstruction",
+    "no edits or approval. 2 PCB and 4 ERC checks disabled, close bend warning retained",
+    "120 relevant source tests and controlled adapter schema checks"
+  ],
+  "first_choices": 1,
+  "exact_paths": 0,
+  "checked_local_outcomes": [
+    "Both sampled gains clear at 62 nF, saved 800 to 1200 Hz pole fails. Search of six values yielded 60 nF. Require new listing.",
+    "Preferred operating range extends outside 54 to 66 nF. Review second listing.",
+    "Review first listing.",
+    "Ask about the missing effective range on the first listing."
+  ],
+  "actions": "1 launch, zoom to all, 1 canvas selection, 4 synthetic messages, 5 sends via exact window automation. No engineering corrections. Elapsed includes automation and observation pauses.",
+  "open_s": 10.656,
+  "measurement_s": 13.686,
+  "totals": {
+    "decisions": 8,
+    "external_spend": 0,
+    "model_ms": 21052,
+    "input_tokens": 4786,
+    "output_tokens": 128
+  },
+  "limitations": "The model added wait, no additional verified solution. A decision limit was shown as unavailable. No adaptation or sourcing claim. The original task and two-frequency model remain limited."
+}
