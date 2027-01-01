@@ -1,5 +1,7 @@
 # Requirements and release gates
 
+**From saved evidence to the open board** · The [first checks](evidence/native-combined-review-001.json) use the saved Board Setup floor, when present. [Live navigation](evidence/native-supply-navigation-001.json) requires a fresh supply answer, identical editor state and a uniquely identified pad. A typed draft stops navigation. Neither an observed minimum nor a projected fill gap determines electrical performance.
+
 **Saved facts beside live copper** · [Direct inspection](evidence/native-direct-reading-001.json) requires an unchanged supported board and saved single sheet. Check both supervised locks through publication. Keep the prior live net reader independent. No approval or write follows from saved facts.
 
 **Saved requirements** · Reopening a synchronized revision may restore only checked inputs for that unchanged physical copy. Re-evaluate from current data. Require consistency between schematic and routed limits before proposing a part. [Installed hold](evidence/native-recall-and-assembly-001.json) and [repeated revision](evidence/native-repeated-revision-001.json) verified recall, handoff and fresh output after the approved change.

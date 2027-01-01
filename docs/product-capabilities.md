@@ -1,5 +1,7 @@
 # Copperpath from design brief to delivery
 
+**From a finding to a pad** · When a saved supply review identifies an input, choose **Select** beside the answer, then **Next pad** for another input. **Net details** takes a new reading from the open PCB. The [installed walkthrough](../evidence/native-supply-navigation-001.json) used two inputs on an unchanged saved board. A missing declared output is a prompt to trace the feed. Confirm with the circuit designer and ERC before changing anything.
+
 **In an open board** · Ask “Where should I start on this board?” or “Which components are missing manufacturer part numbers?” on an unchanged supported large PCB with its saved single sheet. Choose **Show findings** for grouped references. Reopen after changes. [Installed check](../evidence/native-direct-reading-001.json) used saved project data. Live net questions can still inspect unsaved copper.
 
 **Before ordering** · Open Copperpath, choose the saved project and use **Inspect copper snapshot**. Ask which parts lack manufacturer numbers. This checks saved fields, not stock or part suitability. Opening a board directly starts a live session with different coverage. [Saved inspection](../evidence/native-recall-and-assembly-001.json) reports excluded unplated holes separately from parts missing ordering details. A hole exclusion here does not grant permission to edit or export.

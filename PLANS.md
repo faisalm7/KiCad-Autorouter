@@ -12,9 +12,11 @@
 
 **Installed** · [Combined opening check](evidence/native-combined-review-001.json) kept ordering and power issues visible alongside measured widths. The direct BMI330 pad button refused. Keep this failure.
 
-**Now** · Bind supply navigation in the live reader to just the current reviewed contacts. Verify both pads on the original board, draft safety, no edits, and stale or unqualified refusal. Explain the two data sources in the pane.
+**Verified** · [Direct supply navigation](evidence/native-supply-navigation-001.json) resolved the earlier refusal. The installed editor located both inputs from one local answer, held navigation during an unsent draft and followed the selected pad back to measured copper.
 
-**Next** · Carry a checked alternative from the failed sample to the ordinary compare and review path without asking the engineer for an arbitrary trial. Continue from the next integrated product need after verification.
+**Now** · Carry a checked alternative from a failed sample to an editable comparison without requiring the engineer to invent a trial. Re-solve the proposed change against the same limits, preserve failed candidates, enforce fresh handoff and keep the original live until approval.
+
+**Next** · Confirm on another topology, keep missing input and stale refusal visible, then advance the next integrated product need. For build efficiency, measure opportunities for exact translation-unit reuse without accepting touched headers or changing pressure limits.
 
 **Storage** · New local engine copies may share unchanged blocks. Budget for independent copies, preserve historical installs and retain the single verification workspace rule. Keep recovery dependencies and private audit details local.
 

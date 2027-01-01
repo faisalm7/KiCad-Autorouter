@@ -1,0 +1,101 @@
+{
+  "action": "Where should I start on this board?",
+  "actions": [
+    "Open board",
+    "Zoom to fit",
+    "Enter question",
+    "Send",
+    "Show findings",
+    "Scroll",
+    "Hide findings",
+    "Select U1.5",
+    "Next pad U1.8",
+    "Hide findings",
+    "Type unsent draft",
+    "Try next pad, refused",
+    "Clear test draft",
+    "Net details",
+    "Show findings"
+  ],
+  "clock": {
+    "expanded": 15.674,
+    "jobs": [
+      {
+        "job": "646f98f0fb80d5dad93fc0d7d3d7af3951ea1336dda1c83e88433bfd5cb2c470",
+        "result": "94462fadbd7b96ec41d2feb5d3663dba5fdf4c5a0f1c18984b914326b52c1d80",
+        "seconds": 4.134
+      },
+      {
+        "job": "d79ab38772055e3a19f375a886f4922343b51b711ce7aaddedab2a6726ac7778",
+        "result": "bc65dfe7495ff0ece889bd8e6de477d63895391d2b72040dc5798ccff6f799c4",
+        "seconds": 1.672
+      }
+    ],
+    "open_and_frame": 7.995,
+    "pad5": 19.395,
+    "pad8": 33.894,
+    "through_net_answer": 80.808,
+    "units": "Seconds. Cumulative from launch including automation, inspection and draft controls. Job waits listed separately. Final findings click and close excluded."
+  },
+  "control_friction": "The test helper expected Select instead of Next pad and empty typing did not clear the draft. Continued from the selected pad and cleared only the recorded test message. Product friction remains in the long findings and the reference to Details.",
+  "edition": "663c13897b8e296e498d67c0d38b7572df4edd8d9eda2a4913e8852bdef38bae",
+  "limits": "Only identity, layer, counts and widths independently re-counted here. Stored fill projection is a review lead. No new refill, ERC, DRC, current rating, return-path or supply diagnosis certified. No positive project width minimum. No manual design edits, no approvals or model calls.",
+  "live": "U1.5, then U1.8 on 3.3V. Original saved question followed by explicit Net details on U1.8. Both locations used one unchanged inspection. New local job only for the requested net details.",
+  "photos": {
+    "draft": "4e916b72bd8b60d4aa53595b6ef90f4486868da4aa162d0a5fa4c999c1f6cdeb",
+    "focused": "d765776080e2eb8c7df33fbef39f14d0d7f119f72db6f8884ef8969558a9e751",
+    "follow": "f7776bec5a00317d4a5c09137045517ae8c7ae684a277dc78840c5106567c696",
+    "pad5": "0b795436714dc593117130f060ae846ef44ae8e2af87b1d78996968dd89e1018"
+  },
+  "prior": "native-combined-review-001 retains the direct-reader refusal. Same question, same findings and both pad UUIDs after correction.",
+  "process": "First installer invocation lacked the reviewed source digest environment input and stopped before withdrawal. Passed pinned input on dispatch. Real linked native suite passed 24 cases and 475 assertions. Both editor modules updated and signature checked. All 56 workers identical. Only PCB GUI exercised for this change.",
+  "readback": {
+    "arcs": 0,
+    "pads": 11,
+    "segments": 39,
+    "vias": 5
+  },
+  "resources": [
+    {
+      "phase": "pcbnew-pane-compiled",
+      "sampled_peak_group_rss_bytes": 2065563648,
+      "summed_command_seconds": 90.908
+    },
+    {
+      "phase": "eeschema-checked-compiled",
+      "sampled_peak_group_rss_bytes": 2050670592,
+      "summed_command_seconds": 68.847
+    },
+    {
+      "phase": "linked-tests",
+      "sampled_peak_group_rss_bytes": 2052833280,
+      "summed_command_seconds": 25.65
+    }
+  ],
+  "result": "PCB only \u00b7 U1.8 VDD to C3.1 (0.1uF) \u00b7 2.148 mm between centres, 3.436 mm along drawn tracks \u00b7 2 via transitions. See return geometry in Details. Check F.Cu near (129.7938, 102.0927) mm. 2.542 mm on one segment projects outside stored B.Cu fill. Refill and inspect in KiCad. 3.3V has 11 pads, 39 straight segments, 0 arcs and 5 vias. Widths vary from 0.1524 mm to 0.4064 mm.",
+  "scope": "Installed 10.0.8 PCB Editor at 1024 \u00d7 680. Same SparkFun Qwiic BMI330, CC BY-SA, previously studied. Sources pinned in native-snapshot-parts-001. No new board family.",
+  "source": "fc4c6b9529e1692566ca6500a915411d3f857e1f",
+  "storage": "New compiler preambles and linked test compressed and verified by their creating processes. Prior editions and failures retained.",
+  "width_counts": [
+    {
+      "count": 1,
+      "layer": "B.Cu",
+      "width_nm": 152400
+    },
+    {
+      "count": 12,
+      "layer": "B.Cu",
+      "width_nm": 406400
+    },
+    {
+      "count": 12,
+      "layer": "F.Cu",
+      "width_nm": 152400
+    },
+    {
+      "count": 14,
+      "layer": "F.Cu",
+      "width_nm": 406400
+    }
+  ]
+}

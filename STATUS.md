@@ -1,6 +1,8 @@
 # Current state
 
-[Installed first checks](evidence/native-combined-review-001.json) · Direct opening shows the narrowest saved copper beside electrical and parts findings. The BMI330 project has no positive minimum. The answer identified two inputs, but the first selection button refused. No source changes.
+[Installed supply navigation](evidence/native-supply-navigation-001.json) · The corrected direct reader selected both U1 supply pads, preserved an unsent draft and measured the live 3.3 V net. Independent source counts and widths matched. The fill projection still needs a fresh KiCad check. No model calls.
+
+[Installed first checks](evidence/native-combined-review-001.json) · Direct opening shows the narrowest saved copper beside electrical and parts findings. The BMI330 project has no positive minimum. Before the navigation fix, the answer identified two inputs but the first selection button refused. No source changes.
 
 [Direct PCB questions](evidence/native-direct-reading-001.json) · The installed pane separated four mounting holes from 73 missing manufacturer numbers. Both questions ran locally in the open board. The earlier lock refusal stays recorded.
 
