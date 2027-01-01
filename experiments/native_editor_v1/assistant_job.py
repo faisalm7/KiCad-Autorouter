@@ -1842,7 +1842,8 @@ def _run(job, config, document, lane, worker_python, *, stock_cli):
                                                         evidence_pins, signal_links.UNAVAILABLE)
                                     remaining -= len(data)
                                     sheets[name.removeprefix('source/')] = data
-                            baseline = sexpr.parse(saved_inputs()[document.name].decode())
+                            opening = saved_inputs()
+                            baseline = sexpr.parse(opening[document.name].decode())
                             root = document.with_suffix('.kicad_sch').name
                             if supply_task or overview:
                                 name = 'source-netlist.net'
@@ -1851,11 +1852,20 @@ def _run(job, config, document, lane, worker_python, *, stock_cli):
                                 export = pinned_bytes(signal_root/'signals'/name, MAX_REVIEW, index['evidence'][name],
                                                       evidence_pins, signal_links.UNAVAILABLE)
                                 locations, confirmed = [], []
-                                answer = signal_links.snapshot_supply(
-                                    sheets, signal_root/'signals/source'/root, export, baseline, tree,
-                                    decision['parameters'].get('net'), request['identity']['target'],
-                                    *(('', 'first' if first_review else 'overview') if overview else supply_task.groups()),
-                                    locations, confirmed)
+                                staged = signal_root/'signals/source'/root
+                                if first_review:
+                                    if request['identity']['target'] or decision['parameters'].get('net'):
+                                        raise native_action.SelectionRefusal('Start the review without a target net.')
+                                    answer = signal_links.first_checks(
+                                        index, sheets, staged, export, baseline, tree,
+                                        opening.get(document.with_suffix('.kicad_pro').name),
+                                        locations, current, cancel.is_set)
+                                else:
+                                    answer = signal_links.snapshot_supply(
+                                        sheets, staged, export, baseline, tree,
+                                        decision['parameters'].get('net'), request['identity']['target'],
+                                        *(('', 'overview') if overview else supply_task.groups()),
+                                        locations, confirmed)
                                 if supply_task and confirmed == [supply_task.group(1)]:
                                     result['read_subject'] = confirmed[0]
                                 if locations and overview:

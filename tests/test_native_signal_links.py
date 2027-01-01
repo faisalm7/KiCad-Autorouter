@@ -19,6 +19,73 @@ def footprint(n, net, shared=''):
 
 
 class SignalLinks(unittest.TestCase):
+    def test_saved_width_recovery_follows_one_verified_net_only_on_a_miss(self):
+        import json
+        from unittest.mock import patch
+        from experiments.native_editor_v1 import pcb_route_worker as route
+        from tests.test_native_pcb_route_worker import line
+        board = ('(kicad_pcb ' + line(5,(2,3),(3,3),width='0.2') + line(6,(3,3),(4,3)) +
+                 f'(footprint "Package:One"(at 2 3)(layer "F.Cu")(pad "1" smd rect (at 0 0)'
+                 f'(layers "F.Cu")(net "/signal")(uuid "{uid(7)}"))))')
+        def review(value, text=board):
+            project = json.dumps(dict(board=dict(design_settings=dict(rules=dict(min_track_width=value)))))
+            return links._saved_width_review(sx.parse(text),project,lambda:False)
+        with patch.object(route,'inspect_net',wraps=route.inspect_net) as follow:
+            title, facts = review(.2)
+            self.assertFalse(title)
+            self.assertIn('0 of 2', str(facts))
+            follow.assert_not_called()
+            title, facts = review(.25)
+            self.assertIn('0.2 mm is below the 0.25 mm',title)
+            self.assertIn('/signal · 1 of 2 sections',str(facts))
+            follow.assert_called_once()
+        title, facts = review(.25, board.replace('(at 2 3)','(at 2 3 61)'))
+        self.assertIn('below',title)
+        self.assertNotIn('One affected net',str(facts))
+        self.assertIn('no positive minimum',str(review(0)))
+        self.assertIn('Min · 0.2 mm',str(review(0)))
+        self.assertIn('No minimum comparison',str(review(0)))
+        with self.assertRaises(ValueError):
+            route.board_widths(sx.parse(board),None,lambda:False)
+        for v in (None,-2, 0.0000001, True, '0.35'):
+            self.assertIn('unavailable',str(review(v)))
+        self.assertIn('no drawn tracks',str(review(.25,'(kicad_pcb)')))
+        self.assertIn('Could not measure',str(review(.2,board.replace('(width 0.2)','(width -1)'))))
+
+    def test_combined_review_keeps_both_alerts_at_the_pane_limit(self):
+        alert = 'Check the supply pins'
+        width = 'Track below minimum'
+        full = ['a'*640]*49 + ['b'*639]
+        long = alert + ' ·'*356
+        for title, rows, issue in [(long,['A'],width), (alert,full,width), (long,full,width), (alert,full,'')]:
+            brief, facts = links._merge_opening(title,rows,issue,['Width details'*9])
+            self.assertIn(alert,brief)
+            self.assertIn(issue,brief+' '.join(facts))
+            self.assertLessEqual(len(brief.encode()),1100)
+            self.assertLessEqual(sum(len(s.encode()) for s in facts),32000)
+            if rows != full or title == alert:
+                self.assertEqual(facts[-len(rows):],rows)
+
+    def test_first_checks_replan_parts_without_borrowing_an_unverified_power_result(self):
+        from unittest.mock import patch
+        board = sx.parse('(kicad_pcb)')
+        root = Path('main.kicad_sch')
+        source = {root.name:b'(kicad_sch)'}
+        locations=[]
+        def review(current=lambda:None):
+            return links.first_checks(dict(assembly=True,sheets=1),source,root,b'bad export',board,board,
+                                      None,locations,current,lambda:False)
+        with patch.object(links,'order_review',return_value=('Assembly mismatch',['Check C2'])) as parts:
+            summary, rows=review()
+            self.assertIn('review incomplete',summary)
+            self.assertIn('Check C2',rows)
+            self.assertIn('Saved track width limit unavailable',str(rows))
+            self.assertFalse(locations)
+            parts.assert_called_once()
+            with self.assertRaisesRegex(ValueError,'stale'):
+                review(lambda: (_ for _ in ()).throw(ValueError('stale')))
+            parts.assert_called_once()
+
     def test_missing_part_ranges_preserve_exact_labels_and_gaps(self):
         names = ['R09','R08','R2','R3','R1','R4','R6','R7','R8','R9','R10','r11']
         self.assertEqual(list(links._ordering_gaps('Missing', names)),

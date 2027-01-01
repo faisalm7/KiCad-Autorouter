@@ -5816,6 +5816,31 @@ class ControlledAssistantJob(unittest.TestCase):
         self.config.update(net_reading_only=True,saved_sha256=self.hashes,signal_snapshot=assistant_job.digest(proof))
         return report
 
+    def test_first_checks_combine_missing_drive_and_saved_copper_without_reusing_approval(self):
+        from experiments.native_editor_v1 import pcb_route_worker as route
+        project = self.document.with_suffix('.kicad_pro')
+        project.write_text(json.dumps(dict(board=dict(design_settings=dict(rules=dict(min_track_width=.35))))))
+        self.setup_power_snapshot('passive',pcb_roles=True)
+        self.operation,self.reference,self.target=native.SNAPSHOT_REVIEW,'',''
+        with patch.object(assistant_job.resources,'measure',return_value={'passed':True}):
+            _, packet = self.step('inspect',native.FIRST_REVIEW)
+            decision = packet['decision']
+            self.assertIn('below the 0.35 mm',decision['summary'])
+            self.assertIn('power input U1.1',decision['summary'])
+            self.assertIn('One affected net · /signal · 2 of 2', str(decision['facts']))
+            self.assertIsNone(decision['command'])
+            self.assertFalse(decision['requires_editor_approval'])
+            self.assertEqual(packet['metrics']['request_count'],0)
+            saved = route.board_widths
+            def stale(*args):
+                report = saved(*args)
+                project.write_bytes(b'{}')
+                return report
+            pending = self.jobs/f'{self.job_number+1:032x}'
+            with patch.object(route,'board_widths',side_effect=stale), self.assertRaisesRegex(ValueError, 'changed'):
+                self.step('inspect',native.FIRST_REVIEW)
+            self.assertFalse((pending/'checked-result.json').exists())
+
     def test_first_supply_finding_offers_only_the_unchanged_input_as_a_location(self):
         from tests.test_native_pcb_route_worker import uid
         report = self.setup_power_snapshot('passive', pcb_roles=True)

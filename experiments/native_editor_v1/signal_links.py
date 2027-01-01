@@ -1154,7 +1154,107 @@ def _selected_bypass(index, parts, pins, trees, tree, baseline, ref, number, net
         return ('', ['Bypass pairing unverified. Check the supply, return, values and pad links in both editors.'])
 
 
-def snapshot_supply(sheets, staged, raw, baseline, tree, net, target, subject, operation, locations=None, confirmed=None):
+def _saved_width_review(baseline, project, cancelled):
+    """Use only the saved board and its own global floor. No inference from net names."""
+    import json
+    from decimal import Decimal
+    from . import pcb_route_worker as route
+    from autorouter import netclass
+    try:
+        settings = json.loads(project, object_pairs_hook=provenance._strict_object, parse_float=Decimal)
+        value = settings['board']['design_settings']['rules']['min_track_width']
+        if isinstance(value, Decimal):
+            if not value.is_finite() or Decimal(str(float(value))) != value:
+                raise ValueError
+            value = float(value)
+        floor = netclass._millimetres_to_nm(value, allow_zero=True)
+        if floor > 2_000_000_000:
+            raise ValueError
+    except (KeyError, TypeError, ValueError, ArithmeticError, RecursionError):
+        floor = None
+    try:
+        if not floor:
+            reason = ('Saved track width limit unavailable. Check Constraints in Board Setup.' if floor is None else
+                      'Board Setup has no positive minimum track width. Confirm shop limits before ordering.')
+            return '', [reason, *route.drawn_width_summary(baseline, cancelled).splitlines()]
+        widths = route.board_widths(baseline, floor, cancelled)
+    except (ValueError, LookupError, TypeError, ArithmeticError):
+        if cancelled():
+            raise
+        return '', ['Could not measure every saved track. Check widths with KiCad DRC.']
+    notes = ['Saved PCB · Board Setup minimum only. Check custom rules and clearances with KiCad DRC.',
+             *widths.summary.splitlines()]
+    if not widths.below or cancelled():
+        return '', notes
+    lead = (f'Saved copper · {route._mm(widths.narrowest_nm)} mm is below the '
+            f'{route._mm(floor)} mm project minimum. Check widths in DRC.')
+    # Follow one confirmed contact to determine the scale of the issue.
+    # Equal minima may have different locations. Do not attribute the board
+    # locator to this net or return a selection from a saved UUID.
+    try:
+        match = route.narrow_contact(baseline, widths.narrowest_nm)
+        if match and re.fullmatch(r'[A-Za-z0-9_./+~-]{1,24}', match[1]):
+            uid, name, side = match
+            net = route.inspect_net(baseline, uid, name)
+            if any(row['layer'] == side and row['width_nm'] == widths.narrowest_nm for row in net['widths']):
+                below = sum(row['count'] for row in net['widths'] if row['width_nm'] < floor)
+                total = net['segments'] + net['arcs']
+                notes.append(f'One affected net · {name} · {below} of {total} sections below minimum. '
+                             f'Check its {net["pads"]} assigned pads before changing copper.')
+    except (ValueError, LookupError, TypeError, ArithmeticError):
+        notes.append('Net detail unavailable. Use the measured track location in PCB Editor.')
+    return lead, notes
+
+
+def first_checks(index, sheets, staged, export, baseline, tree, project, locations, current, cancelled):
+    """Plan one read-only review. Keep independent domains useful if a join is unsupported."""
+    candidates = []
+    combined = snapshot_supply(sheets, staged, export, baseline, tree, None, '', '', 'first',
+                               candidates, None, True)
+    if combined is None:
+        current()
+        # Only an authenticated opening index may support an independent
+        # parts check. Failure to read the actual evidence is fatal upstream.
+        summary = 'Power and pin review incomplete. Verify schematic links in KiCad.'
+        facts = ['Saved project only. No ERC, DRC or copper connectivity check.']
+        if index.get('assembly') and index.get('sheets') == 1 and staged.name in sheets:
+            title, rows = order_review(index, tree, baseline, saved_sheet=(staged.name, sheets[staged.name]))
+            facts.extend(['Separate parts review', *title.splitlines(), *rows])
+            summary += ' See findings for the separate parts review.'
+    else:
+        summary, facts = combined
+        locations.extend(candidates)
+    current()
+    issue, copper = _saved_width_review(baseline, project, cancelled)
+    if cancelled():
+        current()
+    return _merge_opening(summary, facts, issue, copper)
+
+
+def _merge_opening(summary, facts, issue, copper):
+    """Keep both warnings. Never abbreviate a reference, measurement or electrical condition."""
+    room = 32000 - sum(len(row.encode()) for row in facts)
+    heading = issue + '\n' + summary if issue else summary
+    if len(heading.encode()) > 1100:
+        copper = [issue, *copper] if issue else copper
+        heading = summary
+    if sum(len(row.encode()) for row in copper) <= room and len(heading.encode()) <= 1100:
+        return heading, copper + facts
+    if room >= 0 and len(heading.encode()) <= 1100:
+        if issue and heading != summary:
+            return heading, facts
+        if not issue:
+            return summary, facts
+        if len(issue.encode()) <= room:
+            return summary, [issue, *facts]
+    # Even the short alert will not fit. Keep the original electrical
+    # headline and state explicitly which detailed checks need reopening.
+    note = 'Full findings exceed the pane limit. Check power, pin assignments and parts separately.'
+    return summary, [note, *copper]
+
+
+def snapshot_supply(sheets, staged, raw, baseline, tree, net, target, subject, operation, locations=None, confirmed=None,
+                    allow_partial=False):
     """One local question using the pinned opening export. Never rebind by reference alone."""
     from . import pcb_route_worker as route, wire_review as wire
     origin = 'Saved schematic at opening. Reopen after changes. No live sheet, ERC or electrical verification.'
@@ -1178,7 +1278,7 @@ def snapshot_supply(sheets, staged, raw, baseline, tree, net, target, subject, o
         if not _unique_page_links(trees, closure[1], index['components']):
             if overview and not (subject or target or net) and not index['components'] and index['project_issues']:
                 return _unbound_power(index,calculated,pins,trees,closure[1],staged.name,origin)
-            return unavailable, [origin]
+            return None if allow_partial and operation == 'first' else (unavailable, [origin])
         if overview:
             if subject or target or net:
                 raise ValueError
@@ -1199,7 +1299,7 @@ def snapshot_supply(sheets, staged, raw, baseline, tree, net, target, subject, o
                     locations.extend(targets)
             return answer
     except (ValueError, LookupError, AttributeError, TypeError, RecursionError):
-        return unavailable, [origin]
+        return None if allow_partial and operation == 'first' else (unavailable, [origin])
 
     if subject == 'selected':
         try:

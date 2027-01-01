@@ -270,6 +270,17 @@ def board_widths(tree, minimum, cancelled):
     """Read every routed track, including arcs and tracks without a declared net."""
     if tree[:1] != ['kicad_pcb'] or type(minimum) is not int or minimum <= 0:
         raise REFUSE('Give one positive minimum track width for this PCB.')
+    return _measure_tracks(tree, minimum, cancelled)
+
+
+def drawn_width_summary(tree, cancelled):
+    """Report geometry without supplying a fabricated comparator or an eligibility result."""
+    if tree[:1] != ['kicad_pcb']:
+        raise REFUSE('Open a PCB before measuring tracks.')
+    return _measure_tracks(tree, None, cancelled).summary
+
+
+def _measure_tracks(tree, minimum, cancelled):
     codes = _net_codes(tree)
     total = 0
     violations = Counter()
@@ -279,7 +290,7 @@ def board_widths(tree, minimum, cancelled):
             raise REFUSE('Track measurement stopped. Check the current PCB again.')
         layer, width = _track_dimensions(node)
         total += 1
-        if width < minimum:
+        if minimum is not None and width < minimum:
             # Include unassigned tracks in the measurement, but never give a
             # net name to a track with a missing or inconsistent assignment.
             name, _ = _net_assignment(node, codes)
@@ -291,7 +302,8 @@ def board_widths(tree, minimum, cancelled):
     width, layer, node = narrowest
     x, y = _xy(sexpr.one(node, 'start'))
     below = sum(violations.values())
-    lines = [f'{below} of {total} PCB track sections below {_mm(minimum)} mm.']
+    lines = ([f'{total} saved track sections measured. No minimum comparison.'] if minimum is None
+             else [f'{below} of {total} PCB track sections below {_mm(minimum)} mm.'])
     if below:
         # Keep board-authored strings out of instructions and never truncate
         # an identifier into a different net. Account for every omitted section.
