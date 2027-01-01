@@ -5827,20 +5827,26 @@ class ControlledAssistantJob(unittest.TestCase):
         self.config.update(net_reading_only=True,saved_sha256=self.hashes,signal_snapshot=assistant_job.digest(proof))
         return report
 
-    def test_follow_input_to_same_part_without_guessing_a_return_or_changing_navigation(self):
+    def test_follow_both_measured_groups_on_one_part_without_guessing_a_return(self):
         from tests.test_native_pcb_route_worker import uid
         from experiments.native_editor_v1 import pcb_route_worker as route
         self.setup_power_snapshot('passive', pcb_roles=True, extra_inputs=('GND',))
         self.operation,self.reference,self.target=native.SNAPSHOT_REVIEW,'',''
         with patch.object(assistant_job.resources,'measure',return_value={'passed':True}):
-            def inspect(**kwargs):
+            def inspect(*, paired=False, **kwargs):
                 _, r = self.step('inspect',native.FIRST_REVIEW,**kwargs)
                 self.assertIsNone(r['decision']['command'])
                 self.assertFalse(r['decision']['requires_editor_approval'])
                 self.assertEqual(r['metrics']['request_count'],0)
-                self.assertEqual(r['power_pads'],[dict(reference='U1',number='1',uuid=uid(11))])
+                pads = [dict(reference='U1',number='1',uuid=uid(11))]
+                if paired:
+                    pads.append(dict(reference='U1',number='2',uuid=uid(82)))
+                self.assertEqual(r['power_pads'],pads)
+                self.assertEqual('Next pad also visits U1.2 on GND.' in r['decision']['summary'],paired)
                 return '\n'.join(r['decision']['facts'])
-            facts = inspect()
+            with patch.object(route,'inspect_net',wraps=route.inspect_net) as follow:
+                facts = inspect(paired=True)
+                self.assertEqual([call.args[2] for call in follow.call_args_list], ['/signal', 'GND'])
             self.assertIn('Default BOM · U1 · Missing manufacturer and part number',facts)
             self.assertIn('Other power input · GND. Confirm its purpose separately.',facts)
             self.assertIn('No drawn tracks on this label',facts)
@@ -5850,6 +5856,13 @@ class ControlledAssistantJob(unittest.TestCase):
             self.assertNotIn('Saved PCB · U1.2',held)
             self.assertIn('Check the other inputs',held)
             measure = route.inspect_net
+            for missing in ('GND','/signal'):
+                def missing_group(*args, **kwargs):
+                    if args[2] == missing:
+                        raise ValueError('unavailable')
+                    return measure(*args, **kwargs)
+                with patch.object(route,'inspect_net',side_effect=missing_group):
+                    self.assertIn('copper unavailable',inspect())
             def stale(*args, **kwargs):
                 result = measure(*args, **kwargs)
                 if args[2]=='GND':
@@ -5868,6 +5881,7 @@ class ControlledAssistantJob(unittest.TestCase):
              patch.object(route,'inspect_net',wraps=route.inspect_net) as measure:
             _, packet = self.step('inspect', native.FIRST_REVIEW)
             measure.assert_called_once()
+            self.assertEqual([p['number'] for p in packet['power_pads']], ['1'])
             self.assertIn('Check the other inputs',str(packet['decision']['facts']))
 
     def test_first_checks_combine_missing_drive_and_saved_copper_without_reusing_approval(self):

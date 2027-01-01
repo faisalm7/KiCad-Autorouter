@@ -947,7 +947,7 @@ def _first_review(index, tree, baseline, power, attention, functions, *, navigat
                     headline = [*power_title.splitlines(), review.questions[0]]
                 label = targets[0]['reference'] + '.' + targets[0]['number']
                 headline.append(f'Select {label} to inspect the input on the PCB.' if len(targets) == 1 else
-                                f'Select each of these {len(targets)} input pads in turn.')
+                                f'Select {label} to start stepping through the input pads.')
     elif order:
         headline = ['Start with the parts list', order]
     elif unknown or pins or parts:
@@ -1205,7 +1205,7 @@ def _selected_bypass(index, parts, pins, trees, tree, baseline, ref, number, net
         return ('', ['Bypass pairing unverified. Check the supply, return, values and pad links in both editors.'])
 
 
-def _saved_width_review(baseline, project, cancelled, *, review=None, current=None):
+def _saved_width_review(baseline, project, cancelled, *, review=None, current=None, next_pads=None):
     """Use only the saved board and its own global floor. No inference from net names."""
     import json
     from decimal import Decimal
@@ -1266,6 +1266,8 @@ def _saved_width_review(baseline, project, cancelled, *, review=None, current=No
                     input_note = lead
                 evidence.extend(rows)
             current()
+        if next_pads is not None and review.other and len(measured) == 2:
+            next_pads.extend(review.other[1])
         if len(minima) == 2:
             # Show both comparisons only when both labels are complete and legible.
             if all(re.fullmatch(r'[A-Za-z0-9_./+~-]{1,24}', label) for label, _ in minima):
@@ -1343,9 +1345,25 @@ def first_checks(index, sheets, staged, export, baseline, tree, project, locatio
     room = 32000 - sum(len(line.encode()) for line in facts)
     review = (leads[0] if len(leads) == 1 and combined and candidates
               and leads[0].primary[1] == candidates and room >= 3200 else None)
-    issue, copper = _saved_width_review(baseline, project, cancelled, review=review, current=current)
+    second = []
+    issue, copper = _saved_width_review(baseline, project, cancelled, review=review, current=current,
+                                        next_pads=second)
     current()
-    return _merge_opening(summary, facts, issue, copper)
+    title, rows = _merge_opening(summary, facts, issue, copper)
+    # The first action still starts on the original finding. Only offer the
+    # second group if both inspections and their visible evidence survived.
+    # A label such as GND never identifies a return path by itself.
+    if second and not cancelled() and rows == copper + facts:
+        pads = candidates + second
+        step = 'Next pad also visits ' + ', '.join(p['reference']+'.'+p['number'] for p in second)
+        step += f' on {review.other[0]}.'
+        expanded = title + '\n' + step
+        if (len(expanded.encode()) <= 1100 and len(pads) <= 8
+                and len({p['reference'] for p in pads}) == 1
+                and len({p['number'] for p in pads}) == len({p['uuid'] for p in pads}) == len(pads)):
+            locations.extend(second)
+            title = expanded
+    return title, rows
 
 
 def _merge_opening(summary, facts, issue, copper):

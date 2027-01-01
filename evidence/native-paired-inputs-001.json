@@ -1,0 +1,21 @@
+{
+  "assertions": [
+    "All original findings retained in order",
+    "PCB snapshot and saved PCB independently match all four returned pad identifiers",
+    "Matched the project pins, export and prior result before and after"
+  ],
+  "controls": "Local assistant-job and signal-link suites. No second group for unmeasurable, ambiguous or grouped inputs. A source change during the second measurement withheld the result.",
+  "elapsed_seconds_including_readback": 1.0274524169981305,
+  "failure": "First local replay verified pad identities but its timing variable was overwritten by a pad record. Corrected the local recorder and repeated that replay only.",
+  "limits": "Navigation only. No inference of drive, current or return. No edits. Installed selection and live follow-up pending.",
+  "model_requests": 0,
+  "prior_result_sha256": "08280f1baaae8317e323f4d4c30c561ae0c7657d01a87cf7a4e28853af31d4de",
+  "scope": "Local worker replay with a previously studied SparkFun Qwiic BMI330 (CC BY-SA). See native-snapshot-parts-001. Not an editor walkthrough or new board coverage.",
+  "steps": [
+    "U1.5",
+    "U1.8",
+    "U1.6",
+    "U1.7"
+  ],
+  "worker_sha256": "edb81adc2b7eea40272d8cdb56ce20d041a4504acb8258bd10bfa6b017dbb36b"
+}
