@@ -564,6 +564,16 @@ class FirstBoardLabels(unittest.TestCase):
 
 
 class Transfer(unittest.TestCase):
+    def test_flagged_pin_read_preserves_annotations_without_advising_an_edit(self):
+        for kind in ('text','text_box'):
+            raw = f'''(kicad_sch(version 20260306)(generator "eeschema")(generator_version "10.0")
+                (uuid "12000000-0000-4000-8000-000000000001")
+                ({kind} "Example note")
+                (symbol(lib_id "power:PWR_FLAG")(uuid "12000000-0000-4000-8000-000000000002")))'''.encode()
+            with self.assertRaisesRegex(transfer.native_action.SelectionRefusal, 'text annotations') as caught:
+                transfer.layout_parts(raw,Path('Project.kicad_sch'))
+            self.assertNotIn('resistor',str(caught.exception))
+
     def test_flagged_outputs_need_power_evidence_erc_and_a_complete_stock_sheet(self):
         # A matching flag name alone never admits a physical project.
         raw = b'(kicad_sch (symbol (lib_id "power:PWR_FLAG")))'

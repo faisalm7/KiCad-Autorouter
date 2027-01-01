@@ -1253,6 +1253,21 @@ class ComponentReview(unittest.TestCase):
         self.assertIsNone(review.pullup_window(budget(120),branches+[('R3','470R','in','rail','')],'in')[1])
         self.assertIsNone(review.pullup_window(budget(120),branches+[('R3','470R','in','other','')],'in')[1])
 
+    def test_fitted_load_is_distinct_from_an_ideal_resistor_or_a_changed_part(self):
+        def inspect(load,current="2.5"):
+            b=review.pullup_budget(f'Check pull-ups R4: {load} pF, 280 ns, 3 V, 0.3 V low, {current} mA, 2%')
+            return review.pullup_estimate(b,[('R4','4k3','signal','rail','')],'signal')
+        summary,_=inspect(140)
+        self.assertIn("75.344 pF total load",summary)
+        self.assertIn("What if R4",summary)
+        summary,details=inspect("293.984604")
+        self.assertIn("No resistor value",summary)
+        self.assertNotIn("at least 0.000",str(details))
+        self.assertIn("some load",str(details))
+        summary,_=inspect(30,"0.4")
+        self.assertIn("cannot fix the sink current",summary)
+        self.assertNotIn("Keep the fitted bank",summary)
+
     def test_pullup_load_and_guaranteed_driver_limits_are_separate_extremes(self):
         spec = "Check pull-ups R7 R8: 100 pF, 300 ns, 3.3 V, 0.4 V low, 3 mA, 1%"
         parts = [('R7','10k','X','rail','main'), ('R8','10K','rail','X','sub')]

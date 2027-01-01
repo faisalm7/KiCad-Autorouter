@@ -358,6 +358,29 @@ class HostedIntent(unittest.TestCase):
                 credential=KEY, consent=self.consent, ledger_path=self.path, cancel_event=event)
         self.assertEqual(json.loads(self.path.read_bytes())['outcome'], 'response_rejected')
 
+    def test_messages_refusal_keeps_only_fixed_categories_and_unknown_cost(self):
+        from unittest.mock import Mock
+        reply = Mock(status=400)
+        reply.getheader.side_effect = lambda key, default: 'application/json' if key=='Content-Type' else default
+        def raw(msg):
+            return json.dumps(dict(type='error',error=dict(type='invalid_request_error',message=msg))).encode()
+        for body,expected in [(raw('tools.0.input_schema: arbitrary data'),b'H400S'),
+                              (raw('max_tokens invalid'),b'H400P'),
+                              (raw('Your credit balance is too low'),b'H400B'),
+                              (raw('unclassified private message'),b'H400'),
+                              (raw('tools.0.'+KEY),b'H400'),(b'[]',b'H400'),
+                              (raw('tools.'+'Z'*8192),b'H400')]:
+            reply.read.side_effect = io.BytesIO(body).read
+            self.assertEqual(hosted._messages_hint(reply,KEY),expected)
+        with self.assertRaises(hosted.HostedError):
+            self.call(b'H400S')
+        row=json.loads(self.path.read_bytes())
+        self.assertEqual(row['diagnostics']['refusal_code'],'provider_schema')
+        self.assertEqual(row['diagnostics']['http_status'],400)
+        self.assertEqual(row['outcome'],'transport_unknown')
+        self.assertIsNone(row['cost_nano_usd'])
+        self.assertEqual(row['attempts'],1)
+
     def test_provider_http_refusal_is_actionable_and_never_retried(self):
         with self.assertRaises(hosted.HostedError) as caught: self.call(b'H403')
         self.assertEqual(caught.exception.metrics['http_status'], 403)

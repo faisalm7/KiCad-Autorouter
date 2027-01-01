@@ -73,7 +73,7 @@ def _saved_diagnostics(metrics):
             'reasoning_profile_mismatch', 'output_missing', 'output_item_invalid',
             'reasoning_text_present', 'tool_call_invalid', 'tool_call_count', 'tool_call_missing',
             'tool_not_offered', 'tool_option_not_offered',
-            'tool_arguments_malformed', 'tool_arguments_not_object'}:
+            'tool_arguments_malformed', 'tool_arguments_not_object', *_MESSAGES_HOLDS.values()}:
         result['refusal_code'] = code
     for name in ('wall_seconds', 'worker_CPU_seconds', 'monitor_CPU_seconds'):
         value = metrics.get(name)
@@ -487,6 +487,35 @@ def _tls_context():
     return context
 
 
+_MESSAGES_HOLDS = {b'H400B': 'provider_spending', b'H400S': 'provider_schema',
+                   b'H400P': 'provider_parameters'}
+
+
+def _messages_hint(response, credential):
+    """Discard the error inside the worker. Only a fixed hint can cross its pipe."""
+    try:
+        if (response.getheader('Content-Type', '').split(';')[0].strip().lower() != 'application/json'
+                or response.getheader('Content-Encoding', 'identity') != 'identity'):
+            return b'H400'
+        raw = response.read(8193)
+        if len(raw) > 8192 or credential.encode('ascii') in raw:
+            return b'H400'
+        obj = client._strict_json(raw)
+        error = obj['error']
+        if obj['type'] != 'error' or error['type'] != 'invalid_request_error':
+            return b'H400'
+        msg = error['message'].casefold()
+        if any(word in msg for word in ('credit balance', 'spend limit', 'spending limit', 'usage limit')):
+            return b'H400B'
+        if msg.startswith(('tools.', 'tools[', 'input_schema', 'invalid schema', 'tool_choice')):
+            return b'H400S'
+        if msg.startswith(('thinking', 'output_config', 'max_tokens', 'service_tier')):
+            return b'H400P'
+    except (ValueError, AttributeError, KeyError, TypeError, OSError, RecursionError, http.client.HTTPException):
+        pass
+    return b'H400'
+
+
 def _https_exchange(body, credential, timeout, *, probe=False, model=MODEL, catalog=False):
     """Exact endpoint, no redirect/proxy discovery; bounded safe tagged output."""
     connection = response = None
@@ -521,6 +550,8 @@ def _https_exchange(body, credential, timeout, *, probe=False, model=MODEL, cata
         response = connection.getresponse()
         if response.status != 200:
             status = response.status
+            if p.messages and not catalog and type(status) is int and status == 400:
+                return _messages_hint(response, credential)
             return b'H' + str(status).encode('ascii') if type(status) is int and 100 <= status <= 599 else b'E'
         if (response.getheader('Content-Type', '').split(';', 1)[0].strip().lower() != 'application/json'
                 or response.getheader('Content-Encoding', 'identity').lower() != 'identity'):
@@ -726,6 +757,9 @@ def _run_worker(body, credential, deadline, cancel_event=None, *, worker_python=
 def _decode_transport(raw, *, probe=False):
     if type(raw) is not bytes or not raw or len(raw) > MAX_RESPONSE_BYTES + 1:
         raise HostedError('The hosted worker returned invalid framing.')
+    if raw in _MESSAGES_HOLDS:
+        raise HostedError('The hosted request was refused. No retry was made.',
+                          dict(http_status=400, refusal_stage='http_status', refusal_code=_MESSAGES_HOLDS[raw]))
     if (len(raw) == 4 and raw[:1] == b'H' and raw[1:].isdigit()
             and 100 <= int(raw[1:]) <= 599):
         raise HostedError('The hosted endpoint refused the request; no retry was made.',

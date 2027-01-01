@@ -6600,6 +6600,9 @@ def local_net_pad_findings(tree, reading, *, selected_id=None, sheet_context=Non
                            pullups=None, supply_reply=None, project_fill=False, fill_reply=None, net_path=None,
                            resistor_group=None):
     """Display the captured pad labels locally, without adding fields to the shared geometry result."""
+    # A revised load changes the RC estimate, never the need to check
+    # today's stored adjacent fill. Recompute from this captured board.
+    project_fill = project_fill or pullups is not None
     codes,pads,labels,count,unnamed = _reading_pads(tree,reading)
     findings = []
     located = False

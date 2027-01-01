@@ -1168,7 +1168,11 @@ def _supply_parts(raw, document):
     closure = hierarchy._closure({document.name: raw}, document.name, read_only_current_flat=True)
     tree = closure[0][document.name]
     require(fields._single(tree,'version') == '20260306' and len(closure[1]) == 1
-            and not any(sexpr.children(tree,k) for k in ('sheet','variant','text','text_box')), _CHANGE_PART)
+            and not any(sexpr.children(tree,k) for k in ('sheet','variant')),
+            'This check requires one KiCad 10 sheet without variants. Review the sheet and parts in KiCad.')
+    require(not any(sexpr.children(tree,k) for k in ('text','text_box')),
+            'This check cannot verify sheets with text annotations. Keep the notes. '
+            'Check the symbol pins and pad assignments in KiCad.')
     items, libraries, _ = members(tree, inspect_junctions=True)
     power, names, renamed = _power_labels(items, libraries, document, electrical_read=True)
     require(not renamed and power <= {'power:PWR_FLAG'} and names == {document.stem}, POWER_READ)

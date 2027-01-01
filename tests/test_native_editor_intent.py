@@ -2290,7 +2290,7 @@ class ControlledAssistantJob(unittest.TestCase):
         self.assertFalse((job/'native').exists())
 
     def refused_hosted_reply(self, message, name, arguments, *, change_source=False, malformed=False,
-                            slot_message='turn was used', expected_form=None, reply=None, cancel_job=False):
+                            slot_message='turn was used', expected_form=None, reply=None, cancel_job=False, http_hold=None):
         from tests.test_hosted_intent import response, tagged
 
         (self.root / 'controlled-replies.json').unlink()  # This fixture's transport alone supplies the reply.
@@ -2303,6 +2303,8 @@ class ControlledAssistantJob(unittest.TestCase):
         before = self.document.read_bytes()
 
         def offline_reply(*args, **kwargs):
+            if http_hold is not None:
+                return http_hold, {}
             if change_source:
                 self.document.write_bytes(before + b'\n')
             if cancel_job:
@@ -2327,11 +2329,11 @@ class ControlledAssistantJob(unittest.TestCase):
         self.assertFalse((self.jobs / f'{self.job_number:032x}' / 'checked-result.json').exists())
         row = json.loads((self.root / 'assistant-ledgers/turn-1.json').read_bytes())
         expected_cost = 2_410_000 if model == hosted.MODEL else 2_188_340  # Synthetic Sol/Sonnet usage.
-        if reply.get('usage') is None:
+        if http_hold or reply.get('usage') is None:
             expected_cost = None
             self.assertEqual(row['reserved_nano_usd'], assistant_job.hosted_profiles.profile(model).reservation)
         self.assertEqual((row['model'], row['outcome'], row['attempts'], row['cost_nano_usd']),
-                         (model, 'usage_unknown' if expected_cost is None else 'response_rejected', 1, expected_cost))
+                         (model, 'transport_unknown' if http_hold else 'usage_unknown' if expected_cost is None else 'response_rejected', 1, expected_cost))
         with self.assertRaisesRegex(assistant_job.native_action.SelectionRefusal, slot_message):
             assistant_job.available_slot(self.root / 'assistant-ledgers', model=model)
         return installed_worker.refusal_message(refused.exception), row['diagnostics']
@@ -2340,6 +2342,17 @@ class ControlledAssistantJob(unittest.TestCase):
         self.select_test_resistor()
         self.operation = native.RESISTOR_INFO
         return self.refused_hosted_reply('What is the marked value of this resistor?', name, arguments, **changes)
+
+    def test_http_tool_refusal_keeps_hold_and_offers_local_controls(self):
+        from experiments.native_editor_v1 import native_job_channel as channel
+        reason,diag = self.refused_hosted_resistor_reply(None,None,slot_message='accounting review',
+            reply={'model':assistant_job.hosted_profiles.HAIKU},http_hold=b'H400S')
+        self.assertIn('tool instructions',reason)
+        self.assertIn('reservation stays held',reason)
+        self.assertIn('local controls',reason)
+        self.assertEqual(diag['refusal_code'],'provider_schema')
+        line = ('refused ' + reason + '\n').encode('ascii')
+        self.assertEqual(channel.record(os.EX_DATAERR,line),(os.EX_DATAERR,line))
 
     def test_unoffered_hosted_action_points_back_to_inspected_resistor(self):
         message, diagnostics = self.refused_hosted_resistor_reply('check_indicator', {})

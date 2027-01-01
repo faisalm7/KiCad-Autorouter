@@ -1270,6 +1270,25 @@ class NativeRoutePolicy(unittest.TestCase):
         self.assertIn('F.Cu → In1.Cu · no zone fill 2.000 mm',rows)
         self.assertIn('Need one centred',str(observe('In2.Cu')))
 
+    def test_load_revision_keeps_current_fill_warning_beside_the_answer(self):
+        from experiments.native_editor_v1.component_review import pullup_budget
+        tree = sexpr.parse(f'''(kicad_pcb(version 20260206)
+            (layers(0 "F.Cu" signal)(2 "B.Cu" signal)(25 "Edge.Cuts" user))
+            (footprint "Package" (attr smd)(sheetname "/")(property "Reference" "R2")
+             (property "Value" "4k7")(pad "1" smd rect(net "data")(uuid "{uid(1)}"))
+             (pad "2" smd rect(net "rail")(uuid "{uid(2)}")))
+            (segment(start 1 1)(end 6 1)(width 0.1)(layer "F.Cu")(net "data")(uuid "{uid(9)}"))
+            (zone(net "VREF")(layer "B.Cu")(fill yes)
+             (filled_polygon(layer "B.Cu")(pts(xy 0 0)(xy 5 0)(xy 5 3)(xy 0 3)))))''')
+        info = route.inspect_net(tree,uid(1),'data')
+        for load,answer in [(50,'Within both'),(120,'Over limit')]:
+            budget = pullup_budget(f"Check pull-ups R2: {load} pF, 300 ns, 3.3 V, 0.4 V low, 3 mA, 1%")
+            points = []
+            rows = route.local_net_pad_findings(tree,info,selected_id=uid(1),highlights=points,pullups=budget)
+            self.assertIn(answer,points[0])
+            self.assertIn('1.000 mm',str(points[1:]))
+            self.assertIn('does not determine the return path',str(rows))
+
     def test_two_face_read_includes_openings_beyond_the_longest_parallel_run(self):
         raw = ('(kicad_pcb(version 20260206)(layers(0 "F.Cu" signal)(2 "B.Cu" signal)(25 "Edge.Cuts" user))'
                '(zone(net "VREF")(layer "B.Cu")(fill yes)'

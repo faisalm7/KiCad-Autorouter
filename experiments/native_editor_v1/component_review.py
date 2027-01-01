@@ -1146,12 +1146,16 @@ def pullup_estimate(budget, branches, net, *, drawing=False):
         f'Assuming {rail} is the pull-up rail, ' + ', '.join(f'{r} ({v})' for r, v in sorted(selected))
         + f'{nominal_text} {fmt(nominal)} Ω nominal (±{fmt(100 * budget.spread)}%). {band}',
         f'30–70% rise · ln(7/3) × Rmax × C. At {fmt(budget.pf)} pF, limit {fmt(budget.ns)} ns. '
-        f'Maximum load at Rmax ≈ {fmt(capacitance)} pF.',
+        f'Rise time alone allows about {fmt(capacitance)} pF at Rmax.',
         f'Low level · ({fmt(budget.rail)} V − {fmt(budget.low)} V) / Rmin. '
         f'Guaranteed sink supplied as {fmt(budget.ma)} mA. Limits compared before rounding.',
         'TI SLVA689A §2. ' + ('One drawn resistor only. ' if drawing else 'PCB values only. ')
         + 'Verify population, driver limits, actual capacitance and '
         'thresholds. Ignores leakage, other paths and distributed effects. No bus compliance claim.']
+    if current > budget.ma:
+        summary += '\nReducing the load alone cannot fix the sink current.'
+    elif rise > budget.ns:
+        summary += f'\nKeep the fitted bank at or below {_pf_limit(capacitance)} pF total load.'
     option = None
     if misses and minimum <= maximum:
         option = window.single_change()
@@ -1170,7 +1174,9 @@ def pullup_estimate(budget, branches, net, *, drawing=False):
     if budget.pf > outer:
         summary += (f'\nNo resistor value fits both limits. Even with an ideal choice of resistance, '
                     f'the load ceiling is at most {_pf_limit(outer,upper=True)} pF.')
-        details.insert(1, f'At {fmt(budget.pf)} pF, at least {_pf_limit(budget.pf-outer)} pF '
+        reduction = _pf_limit(budget.pf-outer)
+        cut = ('some load' if reduction == '0.000' else f'at least {reduction} pF')
+        details.insert(1, f'At {fmt(budget.pf)} pF, {cut} '
                        'would need to come off the bus. This is a necessary reduction only. '
                        'Confirm the load and driver data before changing anything.')
     elif not misses:
