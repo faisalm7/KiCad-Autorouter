@@ -2067,6 +2067,12 @@ public:
                         wxS( "Copperpath is matching the saved files to this editor. Your original design stays separate." ) );
                 CheckSavedCopy();
             }
+            else if( wxGetEnv( wxS( "COPPERPATH_NATIVE_GAIN_SHA256" ), &ids ) )
+            {
+                RestoreGainInputs();
+                m_thread->SetIntroduction( wxS( "Recheck this revision" ),
+                        wxS( "Matched this saved project on this Mac. " ) + m_openingGuidance );
+            }
             else
                 m_thread->SetIntroduction( wxS( "Work on the open board" ), guidance );
         }
@@ -2829,6 +2835,41 @@ public:
                 : wxS( "The check ran out of time. Use Edit request for a fresh check." );
     }
 
+    void RestoreGainInputs()
+    {
+        wxString pin;
+        if( wxGetEnv( wxS( "COPPERPATH_NATIVE_GAIN_SHA256" ), &pin ) )
+        {
+            try
+            {
+                const auto bytes = ReadResult( m_session + wxS( "/reviewed-gain.json" ), 4096 );
+                if( !DigestMatches( bytes, pin.ToStdString() ) ) throw std::runtime_error( "changed review" );
+                const auto data = nlohmann::json::parse( bytes );
+                const auto label = wxString::FromUTF8( data.at( "label" ).get<std::string>() );
+                if( data.size() != 2 || !data.at( "basis" ).is_object() || label.size() > 384 )
+                    throw std::runtime_error( "incomplete review" );
+                m_gainBasis = data.at( "basis" );
+                if( m_gainBasis->contains( "track_question" ) )
+                {
+                    m_openingGuidance = wxS( "\n\nFrom your earlier comparison\n" ) + label
+                        + wxS( "\n\nSend “Check this revision” to see both ranges. Outputs checks both limits again before saving files. "
+                               "No result has carried over." );
+                    if( m_request->IsEmpty() )
+                        m_request->ChangeValue( wxS( "Check this revision" ) );
+                }
+                else
+                    m_openingGuidance = wxS( "\n\nFrom the reviewed schematic\n" ) + label
+                        + wxS( "\n\nTo compare with this layout, give the load return pad and assumed sheet resistance. "
+                               "Example only: “Return J2.2, 480 uohm/sq”.\n\nChoose Outputs… after checking the return. It rechecks both limits and the manufacturing files." );
+            }
+            catch( const std::exception& )
+            {
+                m_gainBasis.reset();
+                m_openingGuidance = wxS( "The schematic limits could not be restored. Review them again on the schematic." );
+            }
+        }
+    }
+
     void CheckSavedCopy()
     {
         const auto now = std::chrono::steady_clock::now();
@@ -2840,37 +2881,7 @@ public:
         m_enabled = now < m_savedCopyDeadline && ready.value_or( false );
         if( m_enabled )
         {
-            wxString pin;
-            if( wxGetEnv( wxS( "COPPERPATH_NATIVE_GAIN_SHA256" ), &pin ) )
-            {
-                try
-                {
-                    const auto bytes = ReadResult( m_session + wxS( "/reviewed-gain.json" ), 4096 );
-                    if( !DigestMatches( bytes, pin.ToStdString() ) ) throw std::runtime_error( "changed review" );
-                    const auto data = nlohmann::json::parse( bytes );
-                    const auto label = wxString::FromUTF8( data.at( "label" ).get<std::string>() );
-                    if( data.size() != 2 || !data.at( "basis" ).is_object() || label.size() > 384 )
-                        throw std::runtime_error( "incomplete review" );
-                    m_gainBasis = data.at( "basis" );
-                    if( m_gainBasis->contains( "track_question" ) )
-                    {
-                        m_openingGuidance = wxS( "\n\nFrom your earlier comparison\n" ) + label
-                            + wxS( "\n\nSend “Check this revision” to see both ranges. Outputs checks both limits again before saving files. "
-                                   "No result has carried over." );
-                        if( m_request->IsEmpty() )
-                            m_request->ChangeValue( wxS( "Check this revision" ) );
-                    }
-                    else
-                        m_openingGuidance = wxS( "\n\nFrom the reviewed schematic\n" ) + label
-                            + wxS( "\n\nTo compare with this layout, give the load return pad and assumed sheet resistance. "
-                                   "Example only: “Return J2.2, 480 uohm/sq”.\n\nChoose Outputs… after checking the return. It rechecks both limits and the manufacturing files." );
-                }
-                catch( const std::exception& )
-                {
-                    m_gainBasis.reset();
-                    m_openingGuidance = wxS( "The schematic limits could not be restored. Review them again on the schematic." );
-                }
-            }
+            RestoreGainInputs();
             m_thread->SetIntroduction( wxS( "Continue in your saved copy" ),
                     wxS( "This PCB has its own Undo history. " ) + m_openingGuidance );
         }

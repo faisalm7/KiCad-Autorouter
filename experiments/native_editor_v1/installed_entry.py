@@ -15,6 +15,7 @@ import sys
 import tempfile
 import threading
 import time
+import unicodedata
 from typing import Callable, NamedTuple, Optional
 import uuid
 
@@ -1037,6 +1038,61 @@ def _saved_copy_target(ticket, session, board, source, *, opened=False):
     return target, design_bytes
 
 
+def _project_limits(state, board, files, *, remember=None):
+    """Local inputs for one published, synchronized PCB. Never reuse a verdict.
+
+    Key by location, not contents: an edited file must encounter its stale
+    record. Bind the actual folder too. A duplicate elsewhere is independent.
+    """
+    from experiments import passive_layout
+    folder = provenance.canonical(board).parent.stat()
+    key = worker.digest(os.fsencode(unicodedata.normalize('NFD', str(board)).casefold()))
+    store = provenance.canonical(state/'revision-inputs')
+    if remember is not None:
+        store.mkdir(mode=0o700, exist_ok=True)
+    try:
+        store.lstat()
+    except FileNotFoundError:
+        if remember is None:
+            return None
+        raise
+    worker.private_dir(store)
+    path = store/(key+'.json')
+    pins = worker.source_pins(files)
+
+    def encode(basis):
+        if type(basis) is not dict or 'track_question' not in basis:
+            raise ValueError('Only synchronized design limits can be recalled.')
+        passive_layout.reviewed_gain(basis, pins)
+        record = dict(version=1, location=key, folder=[folder.st_dev,folder.st_ino],
+                      files=pins, inputs=basis)
+        payload = json.dumps(record, sort_keys=True).encode()
+        return json.dumps(dict(record=record, sha256=worker.digest(payload)), sort_keys=True).encode()
+
+    try:
+        if remember is not None:
+            packet = encode(remember)
+            if len(packet) > 8192:
+                raise ValueError('Too many inputs.')
+            try:
+                channel.mark_new(path, packet)
+            except FileExistsError:
+                pass  # Idempotent only for the very same input set.
+        else:
+            try:
+                path.lstat()
+            except FileNotFoundError:
+                return None
+        raw, envelope = _private_record(path, 8192)
+        basis = envelope['record']['inputs']
+        if raw != encode(basis) or (remember is not None and basis != remember):
+            raise ValueError('Changed inputs.')
+        return basis
+    except (OSError, ValueError, LookupError, TypeError, RecursionError) as error:
+        raise ValueError('The saved gain requirements no longer match this project. '
+                         'Review the limits on the current schematic and save a new PCB copy.') from error
+
+
 def _pcb_sheet_listener(session, board, source, proc, link, opening, *, saved_copy=False,
                         first_board=None, saved_first_board=False, reviewed_gain=None):
     """Consume each native handoff once in the owning PCB supervisor."""
@@ -1189,7 +1245,8 @@ def _pcb_sheet_listener(session, board, source, proc, link, opening, *, saved_co
                 from experiments import passive_layout
                 passive_layout.reviewed_gain(inputs, worker.source_pins(source))
                 inputs = dict(inputs, board=worker.digest(expected[target.name]))
-                passive_layout.reviewed_gain(inputs, worker.source_pins(expected))
+                # Store before admission: a held launch must not lose the inputs.
+                _project_limits(state_root(), target, expected, remember=inputs)
             start(target, expected_source=expected, _saved_pcb=_SavedPcb(
                 session, board.parent, current_copy, started, interrupted, request_id,
                 original_sheet.parent if first_board else None, inputs))
@@ -1322,6 +1379,14 @@ def start(selection=None, *, snapshot=False, blank=False, controlled_replies=Non
         if blank:
             document=session/'inspection'/'IndicatorPractice.kicad_sch'
             source=blank_project(document, source[Path(SHEET).with_suffix('.kicad_pro').name])
+    saved_inputs = _saved_pcb.reviewed_gain if _saved_pcb else None
+    recall = role == 'pcbnew' and not net_reader and not _saved_pcb and not origin and original is not None
+    if recall:
+        recalled = _project_limits(state, original, source)
+        if recalled is not None and _reviewed_gain is not None and recalled != _reviewed_gain:
+            raise ValueError('The limits differ from this saved revision. Use a new project copy for the revised inputs.')
+        if _reviewed_gain is None:
+            saved_inputs = recalled
     session.mkdir(mode=0o700)
     recipient = _saved_pcb or _pad_sheet
     if recipient:
@@ -1476,13 +1541,12 @@ def start(selection=None, *, snapshot=False, blank=False, controlled_replies=Non
             # The child can read its parent's protected status. This is only
             # a display correlation, never a job, credential or approval.
             env['COPPERPATH_NATIVE_VIEWING_SAVED_COPY'] = _saved_pcb.parent_session.name + _saved_pcb.request_id
-            if _saved_pcb.reviewed_gain is not None:
-                from experiments import passive_layout
-                pins = {name:worker.digest(raw) for name,raw in source.items()}
-                inputs = passive_layout.gain_context(_saved_pcb.reviewed_gain, pins)
-                packet = (json.dumps(inputs,ensure_ascii=False)+'\n').encode()
-                fresh(session/'reviewed-gain.json', packet)
-                env['COPPERPATH_NATIVE_GAIN_SHA256'] = worker.digest(packet)
+        if saved_inputs is not None:
+            from experiments import passive_layout
+            inputs = passive_layout.gain_context(saved_inputs, worker.source_pins(source))
+            packet = (json.dumps(inputs,ensure_ascii=False)+'\n').encode()
+            fresh(session/'reviewed-gain.json', packet)
+            env['COPPERPATH_NATIVE_GAIN_SHA256'] = worker.digest(packet)
         env.update(COPPERPATH_NATIVE_OPEN_BOARD=str(document),COPPERPATH_NATIVE_INSPECT_SOURCE=str(document),
                    COPPERPATH_NATIVE_OPERATION='pcb.reference.translate')
     else:
@@ -1531,8 +1595,8 @@ def start(selection=None, *, snapshot=False, blank=False, controlled_replies=Non
     # Close the channel before reporting an unconfirmed launch. The editor
     # may already contain unsaved edits. Only its own exit ends supervision.
     with ExitStack() as unconfirmed, server as link:
-        if _saved_pcb and _saved_pcb.reviewed_gain is not None:
-            link.reviewed_gain = _saved_pcb.reviewed_gain
+        if saved_inputs is not None:
+            link.reviewed_gain = saved_inputs
             link.env['COPPERPATH_OUTPUT_GAIN'] = env['COPPERPATH_NATIVE_GAIN_SHA256']
         elif _reviewed_gain is not None:
             # The first PCB workspace still needs synchronization and an approved save.
@@ -1560,6 +1624,9 @@ def start(selection=None, *, snapshot=False, blank=False, controlled_replies=Non
                 _pad_sheet.recheck()
             if _saved_pcb:
                 _saved_pcb.recheck(False)
+            if recall and (recalled != _project_limits(state, original, source)
+                           or (recalled is not None and read_original() != source)):
+                raise ValueError('The saved inputs changed while opening. Choose the current PCB again.')
             if sheet_reader and (read_original() != source or worker.schematic_files(document, sheet_reading_only=True) != source
                                  or any(os.path.lexists(original.with_name('~'+name+'.lck')) for name in source)):
                 raise ValueError('The sheet or paired PCB changed while opening. Choose the current drawing again.')
@@ -1656,7 +1723,7 @@ def start(selection=None, *, snapshot=False, blank=False, controlled_replies=Non
                 idle = _pcb_sheet_listener(session, document, source, proc, link, opening, saved_copy=saved_copy_enabled,
                                            first_board=(Path(origin['sheet']), record['origin_sha256']) if origin else None,
                                            saved_first_board=bool(_saved_pcb and _saved_pcb.original_sheet_folder),
-                                           reviewed_gain=_reviewed_gain)
+                                           reviewed_gain=_reviewed_gain or saved_inputs)
             status=proc.wait() if gate_view else link.serve(proc,on_idle=idle)
             preserved = source_preserved()
             if recipient:

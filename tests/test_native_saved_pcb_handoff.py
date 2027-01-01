@@ -162,7 +162,63 @@ class SavedPcbHandoff(unittest.TestCase):
             notices={'README.md':entry.worker.digest((sheet.parent/'README.md').read_bytes())}))
         return sheet, entry.worker.digest((self.session/'footprint-origin.json').read_bytes())
 
-    def listener(self, callback, *, first_board=None, expect_launch=True):
+    def reviewed_inputs(self, files):
+        pins = entry.worker.source_pins(files)
+        return dict(track_question='Compare track effects J1.1/J1.2 to J2.1/J2.2 at 18 and 2500 Hz '
+                    'source 80ohm load 50kohm R1% C3% 525uohm/sq',
+                    trial_question='Try R1 at 4 kohm on these tracks for min 0.65 at 18 Hz and max 0.14 at 2500 Hz',
+                    reference='R1', value='3k9', sheet=pins['Panel.kicad_sch'],
+                    project=pins['Panel.kicad_pro'], board=pins[self.board.name])
+
+    def test_held_handoff_preserves_only_recheck_inputs_for_this_publication(self):
+        def held(target, **kwargs):
+            raise entry.resources.ReviewHeld('Busy.')
+        reply = self.listener(held, reviewed_gain=self.reviewed_inputs(self.source))
+        self.assertEqual(reply['status'], 'refused')
+        state = entry.state_root()
+        files = self.read()[1]
+        basis = self.reviewed_inputs(files)
+        self.assertEqual(entry._project_limits(state, self.target, files), basis)
+        self.assertIsNone(entry._project_limits(state, self.board, self.source))
+        record, = (state/'revision-inputs').iterdir()
+        envelope = json.loads(record.read_bytes())
+        self.assertEqual(set(envelope['record']), {'version','location','folder','files','inputs'})
+        self.assertEqual(envelope['record']['inputs'], basis)
+        self.assertFalse(record.stat().st_mode & 0o077)
+        self.assertNotIn(str(self.target.parent), record.read_text())
+        with self.assertRaisesRegex(ValueError,'limits'):
+            entry._project_limits(state, self.target, files, remember=dict(basis,approved=True))
+        with self.assertRaisesRegex(ValueError,'limits'):
+            entry._project_limits(state, self.target, files, remember=dict(basis,value='4k'))
+        self.assertEqual(entry._project_limits(state, self.target, files, remember=basis), basis)
+        for name in [*files, 'Panel.kicad_dru']:
+            with self.subTest(name=name), self.assertRaisesRegex(ValueError,'limits'):
+                entry._project_limits(state, self.target, dict(files, **{name:b'edited'}))
+        self.target.parent.rename(self.target.parent.with_name('held'))
+        self.target.parent.mkdir()
+        with self.assertRaisesRegex(ValueError,'limits'):
+            entry._project_limits(state, self.target, files)
+
+    def test_changed_or_redirected_limit_record_cannot_be_used_as_a_fresh_project(self):
+        state = entry.state_root()
+        files = self.read()[1]
+        basis = self.reviewed_inputs(files)
+        entry._project_limits(state, self.target, files, remember=basis)
+        record, = (state/'revision-inputs').iterdir()
+        old = record.read_bytes()
+        for data in (old.replace(b'0.14', b'0.15'), b'{', b'{}'):
+            self.assertNotEqual(data,old)
+            record.write_bytes(data)
+            with self.assertRaisesRegex(ValueError,'limits'):
+                entry._project_limits(state, self.target, files)
+        other = state/'another'
+        other.write_bytes(old)
+        record.unlink()
+        record.symlink_to(other)
+        with self.assertRaisesRegex(ValueError,'limits'):
+            entry._project_limits(state, self.target, files)
+
+    def listener(self, callback, *, first_board=None, expect_launch=True, reviewed_gain=None):
         self.session.parent.chmod(0o700)
         parent = Mock(pid=4321)
         parent.poll.return_value = None
@@ -178,7 +234,7 @@ class SavedPcbHandoff(unittest.TestCase):
               patch.object(entry,'_pcb_locks',return_value=(1,2)), patch.object(entry,'start',side_effect=callback) as launch,
               patch.object(entry.threading,'Thread') as thread):
             idle = entry._pcb_sheet_listener(self.session,self.board,self.source,parent,Mock(),opening,
-                                             saved_copy=True,first_board=first_board)
+                                             saved_copy=True,first_board=first_board,reviewed_gain=reviewed_gain)
             idle()
             idle()
             thread.assert_called_once()
