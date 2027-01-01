@@ -2,6 +2,8 @@
 
 ## Active sequence · January 2027
 
+**Resume the prepared editor pair first.** The [model decision](docs/native-copilot-model-decision.md) closes the hosted pilot. No credential entry is needed. The installation forecast requires 4,896,849,920 free bytes including the reserve. After capacity changes, recheck the signed-off inputs, run the ordinary editor walkthrough and then the four frozen on-device cases. Keep the later development investigations out of this build.
+
 [Regulated loads](evidence/native-regulated-investigation-001.json) · Keep the frozen pair first. Then connect the existing loop inspection to the read-only follow-up. Show the current, loss limit and widening cap together. Require the original inspection proofs, a fresh selection and contact check, a visibly hypothetical fallback, and new KiCad checks before any preview can offer application. Test an unfamiliar supply and a revised limit. No automatic change of load or copper.
 
 [Decision quality](evidence/native-decision-visibility-001.json) · Run the original editor protocol unchanged after admission. Score it as tool use with diagnostic hints. Before crediting independent numerical reasoning, require different correct actions at the same nominal value with matching input structure. Compare raw choices with the checked outcome and retain inconclusive cases. Keep the separate numeric view local to development.
