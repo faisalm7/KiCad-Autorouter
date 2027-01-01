@@ -1,0 +1,40 @@
+{
+  "checks": {
+    "delivery": false,
+    "early": "044fed75f2983c8aedc2578e8d44eedd7aa71c67cc9479bc8e597ce6fdaf6a53",
+    "inputs": {
+      "FilterPractice.kicad_pcb": "7d849c1eeadb320bcdceeefb22d3b0b05c90c169b8228acd738300727c13cd5f",
+      "FilterPractice.kicad_pro": "15a1a3ab6daf0e1cc4f8b8fdea27a387ef7b1ffcf394712ee17ce417b77cc0ba",
+      "FilterPractice.kicad_sch": "752db7975af79dc43ef000c165bf39f934fd7f2beebb779fa1410e6d2c82e035"
+    },
+    "outputs": "991f91ca8a5825e028c70aebb1659372bf94f90166618f368b020238c1ccf169",
+    "role": "checked-result file time minus request file time",
+    "seconds": 12.31969690322876,
+    "status": [
+      "Last PCB check \u00b7 export held",
+      "Outputs paused. Routed gain \u2264 0.048 at 10000 Hz \u00b7 calculated miss. Review C1 at 60 nF instead of 57n. Both models meet the two sample limits. Check the actual part and footprint before revising the schematic and PCB."
+    ],
+    "visible_save": false
+  },
+  "edition": "fb5b2138ed910a9726cab8ed9d30d1746086d12304e922ca255a5d56eaed6f6b",
+  "launcher_check": {
+    "difference": "only the matching SHA256 of CodeResources",
+    "initial": "Readback required unchanged signed executable. Installer completed and strict codesign passed, then the additional raw hash check failed.",
+    "new": "808b70011159acf51ec1a356519e50cff19c26607f7c3b407de6ed21f19df012",
+    "old": "f97b90156926c4ec5edcf0de0efc43d960d386bf17c95699fe1b66aebb4f9323",
+    "other_bytes_equal": true,
+    "resource_digest_offset": 169875,
+    "signature_bytes": 624,
+    "signature_offset": 169728
+  },
+  "question_seconds": 13.765213966369629,
+  "refusal": "Earlier driver waited for a different title and timed out after the result. Captured the actual refusal, absence of a Save action and empty published members from the same job. No retry.",
+  "scope": "Installed Mac PCB Editor. Controlled 0.048 requirement supplied to the installed handoff function. Ordinary save, reopen, question and Outputs controls. No schematic change, model request, approval or delivery.",
+  "screens": {
+    "early": "8523041d935499a73a68a9b63d3da4a8243d218df95e40e9b1936d33301987b3",
+    "large": "47311dbe21d39d347d3347ca7039f1011d982e85db6d85cf516d8ee8ca03f8e3",
+    "response-state": "83d7fff28c062063bf4c0ae65efcf1eee1fa9c6bf868fc9e87001d56abebfddb"
+  },
+  "source": "3179b84e8c7c71f19d4e00b39521459b2d871b22",
+  "visual": "At 1024 by 680 automatic scrolling hid the suggestion above the fitted ranges. It was visible at 1180 by 798. The separate output refusal was readable at 1024 by 680."
+}

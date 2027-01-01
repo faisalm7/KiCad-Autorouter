@@ -1314,8 +1314,8 @@ def _track_comparison(job, sheet, files, captured, evidence, members, check, sce
     if observations is not None and advice:
         # Keep the actual installed part as the measurement and the navigation
         # target. The alternative is explanatory text, never a new reading.
-        brief = advice['summary'] + '\n\n' + brief
-        details = advice['details'] + '\n\n' + details
+        details = advice['details'] + '\n\n' + brief + '\n\n' + details
+        brief = advice['summary'] + '\n' + observations['model_limits']
     return brief, details, frame
 
 
@@ -1578,11 +1578,12 @@ def _checked_limit(job, context, raw, check, *, drawing=None):
                                           'A matching editable draft could not be prepared.')
         return _publish_review(job, _json(packet), inspect)
     explore = type(question) is dict and set(question) == {'test_tolerances'}
+    tightening = {}
     if explore:
         question = question['test_tolerances']
     try:
         assessment = passive_layout.recheck_limit(question,saved['measurements'],scenario,
-                                                   fitted=fitted,decision=decision)
+                                                   fitted=fitted,decision=decision,tightening=tightening)
     except passive_layout.FrequencyChoice as choice:
         if explore:
             raise ValueError('Choose a frequency before comparing tolerances.') from choice
@@ -1611,6 +1612,20 @@ def _checked_limit(job, context, raw, check, *, drawing=None):
         if frames and not explore:
             packet['details'] = ('One combination outside the limit\n' + '\n'.join(p['label'] for p in frames)
                                  + '\nThese values act together. No parts were changed.\n\n' + saved['details'])
+        if tightening and not explore and 'ideal_network' in saved:
+            current()
+            try:
+                advice = passive_layout.tighter_advice(saved,scenario,tightening,lambda:bool(check()))
+            except (resources.ReviewHeld, pcb.PCBCheckDeadline):
+                raise
+            except (ValueError, ArithmeticError, KeyError, TypeError, IndexError):
+                # Keep the single-limit result. A failed search cannot confer
+                # authority, hide the miss or reuse a previous suggestion.
+                packet['summary'] += '\nNo joint check. Check this revision again before comparing alternatives.'
+            else:
+                packet['summary'] = ('What if · original limits unchanged\n'+advice['summary']+'\n'+saved['model_limits'])
+                packet['details'] = '\n\n'.join([assessment,advice['details'],'Original review',packet['details']])
+            current()
     return _publish_review(job, _json(packet), current)
 
 
@@ -2030,6 +2045,8 @@ def review(job, support, board_name, captured, raw, request, cli, current, *, sa
                 receipt['summary'] = reason + '\nNo estimate. See findings for the board checks.'
                 receipt['details'] = '\n\n'.join([reason, summary, *details])
             else:
+                if 'ideal_network' in observations:
+                    receipt['ideal_network'] = observations['ideal_network']
                 receipt.update(track_effects='checked', summary=brief, locations=[frame],
                                layout=observations['layout'],can_pin_layout=reference is None and type(effects) is str,
                                measurements=observations['samples'], model_limits=observations['model_limits'],

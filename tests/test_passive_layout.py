@@ -452,6 +452,51 @@ class SharedReturn(unittest.TestCase):
         with self.assertRaisesRegex(ValueError,'did not reproduce'):
             run()
 
+    def test_stricter_followup_keeps_the_other_limit_and_reproduces_the_models(self):
+        from copy import deepcopy
+        import json
+        rows, pickup = layout._basis([('sense','g')], [('in','out'),('out','sense'),
+                                    ('in','g'),('out','sense')], 'sense','g')
+        mesh = dict(rows=rows,pickup=list(pickup.items()),strips=['10'],
+                    devices=[['R21','R','70',100000],['R24','R','150',0]])
+        parts = (('R',F(70),100000),('R',F(150),0))
+        samples = {hz:dict(ideal_box=(F(100,207)**2,F(100,193)**2),
+                       layout=layout._solve(rows,pickup,[F(10)],parts,F(30),F(300),hz,lambda:True,probe=True))
+                   for hz in (100,1000)}
+        result = dict(samples=samples,mesh=mesh,parts=('R21','R24'),elements=parts,
+                      terminals=(('in','out'),('out','g')),nets=('in','out','g'),
+                      near=False,disabled_drc=[],disabled_erc=[])
+        saved = json.loads(json.dumps(layout.measurement(result)))
+        saved.update(measurements=saved.pop('samples'),operating_basis=None)
+        context = dict(frequencies=(100,1000),source=F(30),load=F(300),sheet_microohms=500,
+                       reviewed=('R21','70R',F('0.43'),F('0.52')),allowed_values=(F(70),F(81)))
+        before = deepcopy((saved,context))
+        def revision(text):
+            delta = {}
+            layout.recheck_limit(text,saved['measurements'],context,tightening=delta)
+            return delta
+        for text in ['Check maximum gain 0.52','Check maximum gain 0.6','Check minimum gain 0.42',
+                     'Check maximum gain 0.50 at 100 Hz']:
+            self.assertFalse(revision(text))
+        with self.assertRaises(ValueError):
+            revision('Do not check maximum gain 0.5')
+        change = revision('What if the maximum gain is 0.50 at 1 kHz?')
+        def advice(delta=change,current=lambda:True):
+            return layout.tighter_advice(saved,context,delta,current)['summary']
+        self.assertIn('81 Ω',advice())
+        self.assertIn('Kept gain ≥ 0.43 at 100 Hz',advice())
+        self.assertIn('meets both',advice(revision('Check minimum gain 0.44')))
+        self.assertEqual((saved,context),before)
+        with self.assertRaisesRegex(ValueError,'stopped'):
+            advice(current=lambda:False)
+        context['reviewed']=('R21','70R',F('0.45'),F('0.52'))
+        self.assertIn('No verified alternative',advice())
+        for box in (saved['measurements']['100']['box'],saved['ideal_network']['bounds']['1000']):
+            old,box[0]=box[0],'0'
+            with self.assertRaisesRegex(ValueError,'reproduce'):
+                advice()
+            box[0]=old
+
     def test_revision_recovery_requires_both_models_and_both_samples(self):
         from copy import deepcopy
         # 150 || 300 = 100. With R = 70 ±10%, a 10 Ω return makes

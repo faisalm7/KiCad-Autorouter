@@ -867,7 +867,17 @@ def measurement(result):
                 probes=[[name,[str(v) for v in box]] for name,box in _witnesses(result,sample)],
                 fitted=[_fitted_parts(result, signs) for signs,_ in sample['layout'].probes])
             for hz,sample in result['samples'].items()}
-    return dict(samples=samples,model_limits=_limitations(result),mesh=result['mesh'])
+    record = dict(samples=samples,model_limits=_limitations(result),mesh=result['mesh'])
+    if samples and all('ideal_box' in row for row in result['samples'].values()):
+        # Preserve connectivity alongside the routed mesh in the pinned
+        # reading. Never accept a netlist, fitted value or limit from a model.
+        names = sorted({node for pair in result['terminals'] for node in pair})
+        ids = {name: str(i) for i,name in enumerate(names)}
+        record['ideal_network'] = dict(
+            ports=[ids[n] for n in result['nets']],
+            terminals=[[ids[a],ids[b]] for a,b in result['terminals']],
+            bounds={rc._number(hz):list(map(str,row['ideal_box'])) for hz,row in result['samples'].items()})
+    return record
 
 
 def _limitations(result):
@@ -947,7 +957,7 @@ class FrequencyChoice(ValueError):
                          'Choose below or type a frequency with units.')
 
 
-def recheck_limit(text, samples, scenario, *, fitted=None, decision=None):
+def recheck_limit(text, samples, scenario, *, fitted=None, decision=None, tightening=None):
     """One hypothetical threshold only. No operating-point or component changes."""
     number = r'([0-9]{1,10}(?:[.][0-9]{1,6})?)'
     found = (type(text) is str and text.isascii() and len(text) <= 128 and re.fullmatch(
@@ -974,6 +984,11 @@ def recheck_limit(text, samples, scenario, *, fitted=None, decision=None):
     box = tuple(map(Fraction,sample['box']))
     probes = [(name,tuple(map(Fraction,pair))) for name,pair in sample['probes']]
     verdict, reason, index = _assessment(box, probes, target, lower)
+    if tightening is not None:
+        for hz0, previous, was_lower in _sample_goals(scenario):
+            if (hz0 == selected and lower == was_lower
+                    and (target > previous if lower else target < previous)):
+                tightening.update(hz=selected, lower=lower, target=target)
     if fitted is not None and index is not None:
         fitted.update(sample['fitted'][index])
     if decision is not None:
@@ -1052,6 +1067,45 @@ def _reviewed_options(scenario, ref):
     if 'allowed_values' in scenario and ref == scenario['reviewed'][0]:
         return scenario['allowed_values']
     return None
+
+
+def tighter_advice(saved, scenario, change, current):
+    """Replan a hypothetical tighter bound on the authenticated local reading only."""
+    _fresh(current)
+    first, second = _sample_goals(scenario)
+    lower, target = change['lower'], change['target']
+    hz, previous, _ = first if lower else second
+    if (change['hz'] != hz or target <= 0 or not (target > previous if lower else target < previous)):
+        raise ValueError('Check the requested frequency and direction against both reviewed limits.')
+    ref, mark, minimum, maximum = scenario['reviewed']
+    updated = dict(scenario, reviewed=(ref, mark, target if lower else minimum, maximum if lower else target))
+    rows, pickup, strips, devices, parts = _checked_network(saved['mesh'], current)
+    graph = saved['ideal_network']
+    edges = tuple((*pair,*part) for pair,part in zip(graph['terminals'],parts,strict=True))
+    if len(graph['ports']) != 3:
+        raise ValueError('Check the three schematic nodes again.')
+    model = dict(mesh=saved['mesh'], parts=tuple(row[0] for row in devices), elements=tuple(parts),
+                 terminals=graph['terminals'], nets=graph['ports'], samples={})
+    for frequency in scenario['frequencies']:
+        _fresh(current)
+        inputs = scenario['source'], scenario['load'], frequency
+        ideal = rc._enclosure(edges, *graph['ports'], *inputs)[0]
+        copper = _solve(rows, pickup, strips, parts, *inputs, current, probe=True)
+        model['samples'][frequency] = dict(ideal_box=ideal,layout=copper)
+        key = rc._number(frequency)
+        old = saved['measurements'][key]
+        if (list(map(str,ideal)) != graph['bounds'][key] or list(map(str,copper.gain_squared)) != old['box']
+                or [[label,list(map(str,b))] for label,b in _witnesses(model,model['samples'][frequency])] != old['probes']):
+            raise ValueError('The two models did not reproduce the original ranges. Recheck this revision.')
+    _fresh(current)
+    advice = revision_recovery(model, updated, saved['operating_basis'], current)
+    other_hz, goal, _ = second if lower else first
+    unchanged = f"Kept gain {'≤' if lower else '≥'} {rc._number(goal)} at {rc._number(other_hz)} Hz."
+    if advice is None:
+        limit = f"{'≥' if lower else '≤'} {rc._number(target)} at {rc._number(hz)} Hz"
+        return dict(summary=f'Gain {limit}. {ref} at {mark} meets both sample limits in both models. '+unchanged,
+                    details='No part search needed. The written operating conditions still apply.')
+    return dict(advice,summary=advice['summary']+' '+unchanged)
 
 
 def value_option(mesh, samples, scenario, question, current, *, target=None):
