@@ -1,5 +1,7 @@
 # Current state
 
+[Build storage](tests/test_verification_activity_batch.py) · A test process kept reading a memory-mapped file after closing its descriptor. The open-file listing missed that use on macOS. The exact-file guard now detects the mapping and verifies the file identity. Directory scans alone have no such guarantee. No installed behavior or historical files changed.
+
 [Asking for the evidence that matters](evidence/native-choice-clarification-001.json) · The first and backup listing now prompt for operating bounds in both worker paths. Controlled replies exposed a Copperpath question-order defect. The local model has yet to make those decisions. Include this correction in the pending editor pair.
 
 [Revising a component choice](evidence/native-value-options-001.json) · Source workers, bundled Python and saved editor measurements. The first capacitor passed both gain samples but missed a pole limit. The backup needed operating evidence before Copperpath could prepare a fresh comparison. The load guidance also now rounds down to a usable ideal bound. No new inference. The Edit request shortcut and both changes await native installation. The last installed evidence remains [the earlier four decisions](evidence/native-evidence-choice-001.json).

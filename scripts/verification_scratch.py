@@ -14,6 +14,7 @@ import shutil
 import stat
 import subprocess
 import sys
+import time
 import uuid
 
 
@@ -126,14 +127,36 @@ def claim(root, purpose):
     return lease
 
 
+def _mac_file_users(path):
+    """Include owned mappings that outlive their file descriptor on Darwin."""
+    import ctypes as c
+    try:
+        query = c.CDLL('/usr/lib/libSystem.B.dylib', use_errno=True).proc_listpidspath
+        query.argtypes = [c.c_uint32, c.c_uint32, c.c_char_p, c.c_uint32, c.c_void_p, c.c_int]
+        query.restype = c.c_int
+        # sys/proc_info.h PROC_UID_ONLY. A full buffer may have omitted a user.
+        pids = (c.c_int * 128)()
+        n = query(4, os.getuid(), os.fsencode(path), 0, pids, c.sizeof(pids))
+        if not 0 <= n < c.sizeof(pids) or n % c.sizeof(c.c_int):
+            raise ScratchError('File-use inspection unavailable or incomplete')
+        found = pids[:n // c.sizeof(c.c_int)]
+        if any(pid <= 0 for pid in found):
+            raise ScratchError('File-use inspection malformed')
+        return {str(pid) for pid in found}
+    except (OSError, AttributeError, c.ArgumentError) as exc:
+        raise ScratchError('File-use inspection failed') from exc
+
+
 def active_users_many(paths):
-    """One fresh owned-process snapshot for a bounded batch at this boundary.
+    """One open-file snapshot plus exact-file mapping checks on macOS.
 
     Keys are absolute no-symlink path strings; each value is the sorted matching
     PID list. Exact paths and descendants match, never a similarly named sibling.
     No snapshot survives this call; separate boundaries must query again. Like
     active_users, this detects cooperative ordinary users, not hostile races.
-    No process command lines, unrelated paths or file contents are returned.
+    Pass regular files explicitly to include Darwin memory mappings. Directory
+    queries alone cannot detect every mapped descendant after close. No process
+    command lines, unrelated paths or file contents are returned.
     """
     if isinstance(paths, (str, bytes, os.PathLike)):
         raise ScratchError('Activity batch requires an iterable of paths')
@@ -156,6 +179,7 @@ def active_users_many(paths):
 
     if sys.platform == 'darwin':
         exe = shutil.which('lsof') or '/usr/sbin/lsof'
+        deadline = time.monotonic() + 30
         try:
             result = subprocess.run([exe, '-nP', '-a', '-u', str(os.getuid()), '-Fpn'],
                                     capture_output=True, text=True, timeout=30)
@@ -175,6 +199,29 @@ def active_users_many(paths):
                 observe(line[1:], pid)
         if pid is None:
             raise ScratchError('Process-use inspection missing process identity')
+        for path in targets:
+            try:
+                before = os.lstat(path)
+            except FileNotFoundError:
+                # The batch API also accepts future directory names.
+                continue
+            except OSError as exc:
+                raise ScratchError('Cannot verify activity target') from exc
+            if stat.S_ISLNK(before.st_mode):
+                raise ScratchError('Activity target changed')
+            if stat.S_ISREG(before.st_mode):
+                if time.monotonic() >= deadline:
+                    raise ScratchError('File-use inspection timed out')
+                mapped = _mac_file_users(path)
+                try:
+                    if not os.path.samestat(before, _path(path).lstat()):
+                        raise ScratchError('Activity target changed')
+                except OSError as exc:
+                    raise ScratchError('Cannot recheck activity target') from exc
+                for pid in mapped:
+                    observe(path, pid)
+        if time.monotonic() >= deadline:
+            raise ScratchError('File-use inspection timed out')
     elif sys.platform.startswith('linux'):
         try:
             for process in Path('/proc').iterdir():

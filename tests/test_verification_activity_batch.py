@@ -103,6 +103,68 @@ class BatchActivity(unittest.TestCase):
         self.assertEqual(answer, {str(self.root): ['5']})
         self.assertEqual(call.call_count, 1)
 
+    def test_incomplete_or_changed_file_query_refuses(self):
+        target = self.root / 'index'
+        target.write_bytes(b'scratch')
+        with patch('ctypes.CDLL') as library:
+            for size in (-1, 1, 4, 512):
+                # The single reported PID case also fails with a zero-filled buffer.
+                library.return_value.proc_listpidspath.return_value = size
+                with self.subTest(size=size), self.assertRaises(scratch.ScratchError):
+                    self.query([target], self.result('p12\n'))
+
+        def replace(path):
+            target.rename(self.root / 'first')
+            target.write_bytes(b'other')
+            return set()
+        with patch.object(scratch, '_mac_file_users', side_effect=replace), \
+             self.assertRaisesRegex(scratch.ScratchError, 'changed'):
+            self.query([target], self.result('p12\n'))
+        with patch.object(scratch.time, 'monotonic', side_effect=[1, 32]), \
+             patch.object(scratch, '_mac_file_users') as inspect, \
+             self.assertRaisesRegex(scratch.ScratchError, 'timed out'):
+            self.query([target], self.result('p12\n'))
+        inspect.assert_not_called()
+
+    @unittest.skipUnless(sys.platform == 'darwin', 'actual macOS mapped-only file activity')
+    def test_mapping_without_descriptor_holds_exact_file_and_requested_parent(self):
+        payload = self.root / 'index'
+        payload.write_bytes(b'x' * 65536)
+        # Python 3.11 mmap keeps a duplicate fd. Use the OS call directly
+        # so only the mapping survives when the regular descriptor is closed.
+        program = """
+import ctypes as c, os, sys
+lib = c.CDLL(None, use_errno=True)
+lib.mmap.argtypes = [c.c_void_p, c.c_size_t, c.c_int, c.c_int, c.c_int, c.c_int64]
+lib.mmap.restype = c.c_void_p
+fd = os.open(sys.argv[1], os.O_RDONLY)
+address = lib.mmap(None, 65536, 1, 2, fd, 0)
+os.close(fd)
+if address in (None, c.c_void_p(-1).value):
+    raise OSError(c.get_errno())
+assert c.string_at(address, 1) == b'x'
+print('ready', flush=True)
+sys.stdin.buffer.read()
+assert c.string_at(address, 1) == b'x'
+"""
+        child = subprocess.Popen([sys.executable, '-B', '-I', '-S', '-c', program, str(payload)],
+                                 stdin=subprocess.PIPE, stdout=subprocess.PIPE, text=True)
+        try:
+            with selectors.DefaultSelector() as selector:
+                selector.register(child.stdout, selectors.EVENT_READ)
+                self.assertTrue(selector.select(timeout=5))
+            self.assertEqual(child.stdout.readline().strip(), 'ready')
+            self.assertIn(str(child.pid), scratch.active_users(payload))
+            # Model the observed lsof-only miss regardless of OS release.
+            with patch.object(scratch.subprocess, 'run', return_value=self.result('p12\n')):
+                observed = scratch.active_users_many([self.root, payload])
+            for path in (payload, self.root):
+                self.assertIn(str(child.pid), observed[str(path)])
+        finally:
+            child.communicate(timeout=5)
+        self.assertEqual(child.returncode, 0)
+        self.assertNotIn(str(child.pid), scratch.active_users(payload))
+
     @unittest.skipUnless(sys.platform == 'darwin', 'actual macOS owned-file activity')
     def test_actual_owned_open_file_detects_child_and_fresh_exit(self):
         selected, sibling = self.root / 'selected', self.root / 'sibling'

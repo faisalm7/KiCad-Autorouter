@@ -2,6 +2,8 @@
 
 ## Active sequence · January 2027
 
+Build safeguard · Use the [exact-file activity check](tests/test_verification_activity_batch.py) before compacting newly generated compiler output. Leave independent font caches in place. Directory-only checks missed a live mapping and the file-specific probe needs a separate timing budget. Keep this maintenance outside the interactive review path.
+
 1. **One editor update** · The [two-value worker](evidence/native-value-options-001.json) supersedes the unstarted paired installation. Retain the 670 installation until the existing storage and resource checks pass. Verify the load limits below, then inspect the same checked C1 capture with two operator-named values. Require a grounded reason for the first rejection, the correct second column, question recovery through Edit request, preserved draft, stale selection refusal, retained findings and a fresh comparison before any change. Include both laptop sizes and cancellation. No provider requests.
 2. **Adaptive investigation** · Include the [shared clarification fix](evidence/native-choice-clarification-001.json) in that same installation. Verify the ordinary paths first. Then use the frozen four owned cases on device, with the backup evidence hidden until measured. Retain the first raw decisions, time to a checked answer, avoidable work, holds and unscored stops. Keep the original single-target results. Continue with the unfamiliar six-turn cross-editor task and independent readback below.
 
