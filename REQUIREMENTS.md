@@ -1,8 +1,8 @@
 # Requirements and release gates
 
-**Saved requirements** · Reopening a synchronized revision may restore only checked inputs for that unchanged physical copy. Re-evaluate from current data. Require consistency between schematic and routed limits before proposing a part. [Staged checks](evidence/native-requirement-replay-001.json) still need an installed reopen and output refusal.
+**Saved requirements** · Reopening a synchronized revision may restore only checked inputs for that unchanged physical copy. Re-evaluate from current data. Require consistency between schematic and routed limits before proposing a part. [Installed hold](evidence/native-recall-and-assembly-001.json) and [repeated revision](evidence/native-repeated-revision-001.json) verified recall, handoff and fresh output after the approved change.
 
-**Parts inspection** · Distinguish a verified unnumbered, unplated mounting hole from a missing part. Show the exclusion and keep unmatched references visible. Never transfer a BOM-only exception to synchronization, routing or export. [Installed failure and replay](evidence/native-shift-review-001.json).
+**Parts inspection** · Distinguish a verified unnumbered, unplated mounting hole from a missing part. Show the exclusion and keep unmatched references visible. Never transfer a BOM-only exception to synchronization, routing or export. [First failure](evidence/native-shift-review-001.json) and [installed saved-reader result](evidence/native-recall-and-assembly-001.json). Live board questions remain separate.
 
 **Revision follow-up** · Check the fitted assembly first. Keep explicit resistor choices for manual trials and automatic alternatives. Present the proposed value separately from actual measurements. [Installed recovery](evidence/native-early-installed-001.json) blocked output. For a hypothetical tightening, reproduce the two ideal and routed intervals and retain the other bound. Never grant an edit, replace the original brief or carry over an earlier suggestion after a failed search.
 

@@ -6,9 +6,11 @@
 
 **Verified** · [Installed follow-ups](evidence/native-joint-review-001.json) kept the recommendation visible at laptop size, withdrew it at the stricter bound and enforced the original requirement at export. Controlled handoff, real editor controls and calculations, no inference.
 
-**Now** · Install the staged editor pair with the [rechecked component search](evidence/native-requirement-replay-001.json) and [read-only parts correction](evidence/native-shift-review-001.json). First resolve the retained compiler preamble under the existing ownership rule and size cap. Verify the approved inputs and post-install bytes. Avoid a rebuild of unchanged modules.
+**Delivered** · [Installed assembly inspection and direct reopen](evidence/native-recall-and-assembly-001.json) followed by [second revision through both editors](evidence/native-repeated-revision-001.json). Preserve the first missing-context refusal. The new delivery included 39 logged actions with history and test instrumentation. No model or manual design correction.
 
-**Next** · Reopen a synchronized copy independently. Recalculate the original 0.048 limit, show why a trial misses, offer the checked alternative and hold output. Verify that the initial installed review includes the missing-field count alongside H1–H4 and that the follow-up returns the same list. Then remove the need to re-enter a saved-project question from the live board without implying unsaved changes were checked. Continue from completed checkpoints.
+**Now** · Resolve the handoff between live PCB questions and saved parts inspection. Complete a request from the normal board pane with the source clearly identified, or retain a precise explanation if unsaved changes prevent a reliable answer. Keep unmatched footprints visible and test the stale path.
+
+**Next** · Use the same evidence to decide which physical, electrical and parts checks remain when a user asks about readiness. Preserve independent results when one tool cannot answer. Verify the resulting decisions on a different circuit. Continue to the next ready product gap after each checkpoint.
 
 **Storage** · New local engine copies may share unchanged blocks. Budget for independent copies, preserve historical installs and retain the single verification workspace rule. Keep recovery dependencies and private audit details local.
 

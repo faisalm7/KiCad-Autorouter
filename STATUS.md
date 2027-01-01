@@ -1,8 +1,8 @@
 # Current state
 
-[Parts readiness](evidence/native-shift-review-001.json) · The installed editor identified four extra references but could not count missing manufacturer numbers. The read-only correction identified four excluded unplated holes and all 73 affected parts from the same captured inputs. Still awaiting an installed check.
+[Installed repeat revision](evidence/native-repeated-revision-001.json) · Both editors kept the original limits through a second component revision. The saved 57 nF assembly missed the stricter sample. A 68 nF trial missed the pole. The suggested 60 nF passed the two modeled samples and written limits after explicit review, both native history checks and separate save. All 43 tracks stayed intact. Independent readback matched 19 files. This was a deterministic, owned software exercise. Sourcing, disabled checks and bench validation remain open.
 
-[Staged candidate](evidence/native-requirement-replay-001.json) · Both modules built. A retained compiler preamble blocked installation before any replacement. Direct reopen and agreement between both electrical models remain unqualified in the app. Use the installed synchronized handoff for the previously verified workflow.
+[Installation and parts](evidence/native-recall-and-assembly-001.json) · The single authorized preamble was compacted and independently read back. Saved inspection reported 73 parts with missing ordering information and four excluded holes. The first repeat handoff lost both operating limits before any edit. The three-worker correction above fixed the transfer on the same saved project.
 
 [Native delivery](evidence/native-reviewed-delivery-001.json) · The ordinary editors revised C1 on a separate copy, preserved 43 tracks and verified both native histories. Independent readback matched all 19 reviewed files. Two PCB and four ERC checks were disabled. Part selection, close bends and assembly still need review. The tighter case refused output in the new source worker.
 

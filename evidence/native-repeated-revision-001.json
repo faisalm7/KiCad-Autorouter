@@ -1,0 +1,73 @@
+{
+  "before": "C1 57n missed 10 kHz upper bound 0.048 with calculated upper 0.049858. 68 nF met samples but failed written pole.",
+  "bom": "15d11c93f35322fd87d8b15fc2aaca6102715fcb61ef51b09606e52c7eaf715b",
+  "delivered_files": {
+    "FilterPractice.kicad_pcb": "72930d0244e7c6ab12cb57ef89113d03f76150097f13d785413bd6c1c7053760",
+    "FilterPractice.kicad_pro": "15a1a3ab6daf0e1cc4f8b8fdea27a387ef7b1ffcf394712ee17ce417b77cc0ba",
+    "FilterPractice.kicad_sch": "59466ea04339902dbb59ab5fcd0f30503cbfca9f2a79d3efb7affe34506ce9c9"
+  },
+  "edition": "40f129527c25af07c3a8a27e9db0e5c530f84ee411ba879ecde5e08fcc9e8003",
+  "entry": "Normal Copperpath.app, installed 56 workers including three updates. Same signed editor modules. Owned previously studied FilterPractice, direct saved board open. Tighter saved requirements originate from the earlier controlled exercise. Local deterministic decisions only.",
+  "interaction": {
+    "automation_error_records": 4,
+    "cost_usd": 0,
+    "events": 39,
+    "manual_design_corrections": 0,
+    "measurement": "Logged operator actions include framing, confirmation, file dialogs, history and duplicate closure. Excludes resize and individual keystrokes. Modal AX errors observed by state, no repeated submissions. Wall time includes test preparation, pauses and independent checks during the run. Selected waits are not additive CPU measurements.",
+    "model_calls": 0,
+    "open_to_files_seconds": 289.5685031414032,
+    "seconds": {
+      "apply": 0.6243858337402344,
+      "compare": 5.785654067993164,
+      "initial_check": 12.442528009414673,
+      "open": 8.069524049758911,
+      "open_copy": 5.602618932723999,
+      "outputs": 12.613712333000876,
+      "pcb-current": 5.496042966842651,
+      "pcb-preview": 12.509289979934692,
+      "pcb-redo": 5.338003158569336,
+      "pcb-undo": 5.449428081512451,
+      "preview": 8.09132719039917,
+      "redo": 0.699639081954956,
+      "save_sheet": 5.750612020492554,
+      "search": 1.5386528968811035,
+      "synced-question": 12.06473708152771,
+      "to_pcb": 7.382289886474609,
+      "to_sheet": 6.126170873641968,
+      "trial": 1.372189998626709,
+      "undo": 0.6971371173858643
+    }
+  },
+  "preservation": "Verified sheet and PCB Undo and Redo, original pins, all 43 segments and all PCB objects after normalizing KiCad live headers. First post-save test compared property IDs in old enumeration order. Verified the same IDs attached to the same footprints and compared full board items. No second save.",
+  "readback": {
+    "files": 19,
+    "pairs": [
+      [
+        "100",
+        "\u2265",
+        "0.44",
+        "0.459689",
+        "0.470591"
+      ],
+      [
+        "10000",
+        "\u2264",
+        "0.048",
+        "0.038073",
+        "0.047390"
+      ]
+    ],
+    "proof": "8142cd60d75c0f88fd7172fc9a4df557a42ceb4690cd08b64e6f8eca5d8d6e83",
+    "review": "47df4c52eb1d964a398c28e7f3b7fc9c071359247b28c5ce9092a6d331d58def",
+    "snapshot": "983f92c4182ba309875a42744c147f8cb3640aeac667a4fc37d97d39ca3813c3"
+  },
+  "recovery": "Find a fit proposed 60 nF at the same effective \u00b110%. The schematic received the two original conditions, port identities, symbol and editable draft. Exact value-only change with the existing 0603 footprint. Calculated pole 811.706\u20131024.586 Hz. Approval in each editor represented software-test intent only.",
+  "source": "c905999463d874ff5efc752ca1f4927b0bd15071",
+  "starting_files": {
+    "FilterPractice.kicad_pcb": "7d849c1eeadb320bcdceeefb22d3b0b05c90c169b8228acd738300727c13cd5f",
+    "FilterPractice.kicad_pro": "15a1a3ab6daf0e1cc4f8b8fdea27a387ef7b1ffcf394712ee17ce417b77cc0ba",
+    "FilterPractice.kicad_sch": "752db7975af79dc43ef000c165bf39f934fd7f2beebb779fa1410e6d2c82e035"
+  },
+  "transfer": "22d0f1d64e4481cf0b213edf8fabd648dc92111a20e31ee1a0cc7bc272de0860",
+  "warnings": "No reported PCB or ERC findings. Two PCB and four ERC checks disabled. Check close bends and assumed copper. Three top SMD positions, two omitted. Check rotation, extra fields for three BOM entries, sourcing for five. Verify actual ratings and effective capacitance. No procurement, manufacture, measurement or sign-off."
+}
