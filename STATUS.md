@@ -1,5 +1,7 @@
 # Current state
 
+[Installed input follow-up](evidence/native-input-followup-001.json) · The first project review located both U1 supply pins and measured their saved net in one question. Original and inspected copy matched. No supply drive, current rating or copper continuity verdict.
+
 [Comparison handoff](evidence/native-comparison-draft-001.json) · The installed board editor found the 57 nF miss, offered 60 nF and compared the editable suggestion in 1.38 s. The sheet received a draft with both original limits. The 338 s walkthrough included five load holds, test controls and operator delays. No new approval, inference or design change.
 
 [Installed supply navigation](evidence/native-supply-navigation-001.json) · The corrected direct reader selected both U1 supply pads, preserved an unsent draft and measured the live 3.3 V net. Independent source counts and widths matched. The fill projection still needs a fresh KiCad check. No model calls.

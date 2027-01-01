@@ -1,5 +1,7 @@
 # Requirements and release gates
 
+**Conditional PCB inspection** · [A supply finding can trigger a saved net measurement](evidence/native-input-followup-001.json) only for identified contacts. Preserve incomplete coverage and all original findings. Grouped or changed contacts cannot select this investigation. No edit, inference or compliance authority.
+
 **From a failed calculation to review** · [Installed editable suggestion](evidence/native-comparison-draft-001.json) requires exact supported units and a fresh solve. An unrelated draft retires the action. On transfer, carry the original constraints and focused symbol without transferring approval. Confirm part availability and ratings separately.
 
 **From saved evidence to the open board** · The [first checks](evidence/native-combined-review-001.json) use the saved Board Setup floor, when present. [Live navigation](evidence/native-supply-navigation-001.json) requires a fresh supply answer, identical editor state and a uniquely identified pad. A typed draft stops navigation. Neither an observed minimum nor a projected fill gap determines electrical performance.

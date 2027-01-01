@@ -16,9 +16,11 @@
 
 **Verified** · [Compare a suggestion](evidence/native-comparison-draft-001.json) took a failed sample to a fresh comparison and editable schematic draft in the ordinary editors. A resistor fixture also reproduced an alternative and refused a changed sample. Eight matching compiler outputs represent 46.37 seconds of work. Their hashes alone are insufficient for reuse.
 
-**Now** · Use verified supply findings to select a copper inspection automatically. Require exact contacts and current source, keep independent checks on a partial result, and verify the installed first review against the earlier manually reached net.
+**Verified** · [Saved input follow-up](evidence/native-input-followup-001.json) now reaches the relevant track measurement automatically. Keep the separate live inspection for unsaved geometry and refill questions.
 
-**Next** · Reduce storage from repeated native checks without sharing writable validation state. Measure a representative job and retain original test isolation. Use verified time and space savings to guide the next installation.
+**Now** · Reduce retained storage from repeated native checks without sharing writable validation state. Measure a representative job, preserve isolated reports and refuse any index without an independent trust basis. Defer if bytes cannot be matched safely.
+
+**Next** · Show which proposed engineering decisions still need evidence, including parts, electrical limits and physical checks. Use current project findings, keep previous approvals separate and test the same controls on materially different circuits.
 
 **Storage** · New local engine copies may share unchanged blocks. Budget for independent copies, preserve historical installs and retain the single verification workspace rule. Keep recovery dependencies and private audit details local.
 

@@ -1,5 +1,7 @@
 # Copperpath from design brief to delivery
 
+**Find the copper behind a supply question** · Ask “Where should I start on this board?” If the first supply input can be identified on both copies, **Show findings** includes its saved pad and track counts and drawn widths. To check unsaved routing, select the pad and use **Net details**. Verify the feed, return and current rating separately.
+
 **Compare a suggested change** · If **Check this revision** finds a value that fits, choose **Compare suggestion…**. Adjust the message or send it to compare the fitted and proposed values. **Switch to sheet…** opens a draft on a clean project. Select the component and check a fresh preview before approving any change. Starting another message retires the suggestion. Send **Check this revision** again to recover it.
 
 **From a finding to a pad** · When a saved supply review identifies an input, choose **Select** beside the answer, then **Next pad** for another input. **Net details** takes a new reading from the open PCB. The [installed walkthrough](../evidence/native-supply-navigation-001.json) used two inputs on an unchanged saved board. A missing declared output is a prompt to trace the feed. Confirm with the circuit designer and ERC before changing anything.
