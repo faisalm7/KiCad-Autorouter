@@ -4414,6 +4414,51 @@ class ControlledAssistantJob(unittest.TestCase):
             with patch.object(links.provenance,'read_bytes',side_effect=AssertionError), self.assertRaises(ValueError):
                 links._import_table(sheet,root.replace(child,outside).encode())
 
+    def test_direct_reader_exports_one_root_per_turn_without_edit_authority(self):
+        from experiments.native_editor_v1 import signal_links as links
+        self.document = self.document.with_suffix('.kicad_pcb')
+        self.operation, self.reference, self.target = native.SNAPSHOT_REVIEW, '', ''
+        self.board = b'(kicad_pcb (version 20260101))'
+        self.document.write_bytes(self.board)
+        self.hashes = installed_worker.source_pins(installed_worker.source_files(self.document, net_reading=True))
+        self.config = dict(editor='pcbnew', net_reading_only=True, saved_sha256=self.hashes)
+        (self.root/'unused-engineering-lane').touch(mode=0o600)
+        def exported(job, board, files, cli, pins, *, check_turn):
+            check_turn()
+            self.assertEqual((board, installed_worker.source_pins(files)), (self.document, self.hashes))
+            self.assertEqual(job.parent, self.jobs)
+            proof = job/'signal-links.json'
+            proof.write_text(json.dumps(dict(files=self.hashes, evidence={}, sheets=1)))
+            return assistant_job.digest(proof.read_bytes())
+        with patch.object(assistant_job.resources, 'measure', return_value={'passed':True}), \
+                patch.object(links, 'freeze', side_effect=exported) as freeze, \
+                patch.object(links, 'order_review', return_value=('parts compared', ['no sourcing approval'])):
+            for message in ('Which components are missing manufacturer part numbers?',native.ASSEMBLY_REVIEW):
+                _, packet = self.step('inspect',message,stock_cli=self.root/'cli')
+                self.assertEqual(packet['decision']['summary'], 'parts compared')
+                self.assertIsNone(packet['decision']['command'])
+                self.assertFalse(packet['decision']['requires_editor_approval'])
+                self.assertEqual(packet['metrics']['request_count'],0)
+            for message in (native.POSITION_SCOPE,'Read saved U1.supplies', 'Check sourcing for this part'):
+                with self.assertRaises(ValueError):
+                    self.step('inspect',message,stock_cli=self.root/'cli')
+            self.assertEqual(freeze.call_count,2)
+            for name in ('cancel', 'snapshot.kicad_pcb', 'signal-links.json'):
+                def change(*args,**kwargs):
+                    (self.jobs/f'{self.job_number:032x}'/name).write_bytes(b'changed')
+                    return 'obsolete', []
+                with patch.object(links,'order_review',side_effect=change),self.assertRaises(ValueError):
+                    self.step('inspect',native.ASSEMBLY_REVIEW,stock_cli=self.root/'cli')
+                self.assertFalse((self.jobs/f'{self.job_number:032x}'/'checked-result.json').exists())
+
+    def test_direct_reader_does_not_discover_unpinned_children(self):
+        from experiments.native_editor_v1 import signal_links as links
+        sheet = self.document.with_suffix('.kicad_sch')
+        files = {sheet.name:b'(kicad_sch (version 20260306) (sheet (property "Sheetfile" "child.kicad_sch")))'}
+        with patch.object(links.provenance,'read_bytes',side_effect=AssertionError), \
+                patch.object(links,'_import_table',side_effect=AssertionError), self.assertRaisesRegex(ValueError,'hierarchy'):
+            links.freeze(self.root,sheet.with_suffix('.kicad_pcb'),files,None,{},check_turn=lambda:None)
+
     def test_project_question_needs_no_net_and_never_binds_an_edit(self):
         from experiments.native_editor_v1 import signal_links as links
         self.document = self.document.with_suffix('.kicad_pcb')

@@ -645,6 +645,12 @@ int main()
     }
     assert( SnapshotQuestion( "Check schematic links and update the PCB" ).empty() );
     assert( SnapshotQuestion( "Do not check saved project links" ).empty() );
+    for( const auto* text : { "Where should I start on this board?", "Which components are missing manufacturer part numbers?",
+                             "Check sourcing for U5", "Check power connections", "Check schematic links" } )
+        assert( DirectProjectQuestion( text ) && ProjectSnapshotQuestion( text ) );
+    for( const auto* text : { "What powers this part?", "Check sourcing for U5 and order it",
+                              "Check pick and place", "Do not review saved design", "Check startup on U5" } )
+        assert( !DirectProjectQuestion( text ) );
     for( const auto* prompt : { "What should I check first on this PCB?", "Where should I start on this board?",
                                 "Please review this saved project.", "Review saved design" } )
         assert( IsPcbNetInspectionRequest( prompt ) && ProjectSnapshotQuestion( prompt )

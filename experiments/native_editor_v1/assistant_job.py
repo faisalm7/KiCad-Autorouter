@@ -354,7 +354,7 @@ def _selected_sheet_reference(tree, document, target):
         'Select one component body on a flat sheet with a unique reference, or ask by reference and pin.')
 
 
-def context_for(identity, captured, config, document, message='', *, tree=None):
+def context_for(identity, captured, config, document, message='', *, tree=None, direct_review=False):
     if (type(identity) is not dict or set(identity) - {'reference_selection_id','indicator_source_sha256','resistor_source_sha256','board_work'} != {'instance', 'document', 'revision_sha256',
             'saved_sha256', 'operation', 'target', 'reference'} or identity['document'] != str(document)
             or not re.fullmatch(re.escape(str(document)) + r'@[1-9][0-9]{0,19}', str(identity['instance']))
@@ -411,7 +411,8 @@ def context_for(identity, captured, config, document, message='', *, tree=None):
               and not (op == native_intent.LIVE_CONTACTS and config.get('net_reading_only'))
               and len(identity) == 7 and identity['target'] == name == ''):
             offered, selection = [op], None
-        elif (op == native_intent.SNAPSHOT_REVIEW and config.get('net_reading_only') and 'signal_snapshot' in config
+        elif (op == native_intent.SNAPSHOT_REVIEW and config.get('net_reading_only')
+              and ('signal_snapshot' in config or direct_review)
               and len(identity) == 7 and identity['target'] == name == ''):
             offered, selection = [op], None
         elif op not in (native_intent.GAP,native_intent.PCB_MOVE,native_intent.NET_INFO) or not identity['target'] or not name:
@@ -704,7 +705,13 @@ def _run(job, config, document, lane, worker_python, *, stock_cli):
     first_review = request['message'] == native_intent.FIRST_REVIEW
     overview = first_review or request['message'] == native_intent.POWER_REVIEW
     focused = overview or supply_task is not None or saved_order is not None or request['message'] in native_intent.SNAPSHOT_QUESTIONS
-    if focused and not (net_reader and 'signal_snapshot' in config):
+    # The ordinary large-board reader has no opening export. Mirror
+    # DirectProjectQuestion, never a selected-net question or edit.
+    direct_review = (net_reader and 'signal_snapshot' not in config and not layout_only
+                     and stock_cli is not None and request['identity']['operation'] == native_intent.SNAPSHOT_REVIEW
+                     and (overview or saved_order is not None or request['message'] in
+                          (native_intent.SHEET_LINKS, native_intent.ASSEMBLY_REVIEW)))
+    if focused and not (net_reader and 'signal_snapshot' in config or direct_review):
         raise native_action.SelectionRefusal('Choose Inspect copper snapshot for this saved schematic check.')
     profile = hosted_profiles.profile(request.get('assistant_model', hosted_profiles.SOL))
     if (phase != 'send') != (request['preparation'] is None):
@@ -714,7 +721,7 @@ def _run(job, config, document, lane, worker_python, *, stock_cli):
     captured = provenance.read_bytes(path, capture_limit)
     tree = sexpr.parse(captured.decode('utf-8'))
     context = context_for(request['identity'],captured,config,document,
-                          '' if phase == 'inspect' else request['message'],tree=tree)
+                          '' if phase == 'inspect' else request['message'],tree=tree, direct_review=direct_review)
     if native_intent.LIVE_DISTANCES in context['offered'] and not local_net_request(request):
         raise native_action.SelectionRefusal(inspection_guidance(request, 'Measure named pads in a fresh local PCB inspection only.'))
     if native_intent.LIVE_CONTACTS in context['offered'] and not local_net_request(request):
@@ -1641,10 +1648,20 @@ def _run(job, config, document, lane, worker_python, *, stock_cli):
 
                 from . import signal_links
 
+                signal_root = job if direct_review else session
+
                 def read_signal_snapshot(*, include_terminals=False):
                     index = None
-                    if config['signal_snapshot']:
-                        proof = pinned_bytes(session/'signal-links.json', MAX_REVIEW, config['signal_snapshot'],
+                    if direct_review:
+                        # run() already owns the single engineering lane. Keep
+                        # this export in the job, subject to the same cancellation,
+                        # input, tool and publication checks as the captured board.
+                        pin = signal_links.freeze(job, document, saved_inputs(), stock_cli, {}, check_turn=current)
+                        current()
+                    else:
+                        pin = config['signal_snapshot']
+                    if pin:
+                        proof = pinned_bytes(signal_root/'signal-links.json', MAX_REVIEW, pin,
                                              evidence_pins, signal_links.UNAVAILABLE)
                         index = json.loads(proof, object_pairs_hook=provenance._strict_object)
                         if index['files'] != saved:
@@ -1653,7 +1670,7 @@ def _run(job, config, document, lane, worker_python, *, stock_cli):
                             if (Path(name).is_absolute() or '..' in Path(name).parts
                                     or Path(name).as_posix() != name or not re.fullmatch('[0-9a-f]{64}', pin)):
                                 raise native_action.SelectionRefusal(signal_links.UNAVAILABLE)
-                            evidence_pins[session/'signals'/name] = (MAX_REVIEW, pin)
+                            evidence_pins[signal_root/'signals'/name] = (MAX_REVIEW, pin)
                         current()
                         if not include_terminals and 'terminal_export' in index:
                             return None  # Never a schematic or PCB authority for other tools.
@@ -1780,7 +1797,7 @@ def _run(job, config, document, lane, worker_python, *, stock_cli):
                 if not net_reader and request['message'] == 'Inspect the selected net':
                     return publish(dict(result,provider='local',decision=decision,
                                         metrics=dict(request_count=0,cost_nano_usd=0,transport='local')))
-                if net_reader and 'signal_snapshot' in config:
+                if net_reader and ('signal_snapshot' in config or direct_review):
                     index = read_signal_snapshot(include_terminals=True)
                     terminals = index.get('terminal_export') if index else None
                     if terminals is not None:
@@ -1815,7 +1832,7 @@ def _run(job, config, document, lane, worker_python, *, stock_cli):
                                 if name.startswith('source/') and name.endswith('.kicad_sch'):
                                     if len(sheets)>=signal_links.hierarchy.MAX_FILES or remaining<=0:
                                         raise native_action.SelectionRefusal(signal_links.UNAVAILABLE)
-                                    data = pinned_bytes(session/'signals'/name, min(remaining,MAX_REVIEW), pin,
+                                    data = pinned_bytes(signal_root/'signals'/name, min(remaining,MAX_REVIEW), pin,
                                                         evidence_pins, signal_links.UNAVAILABLE)
                                     remaining -= len(data)
                                     sheets[name.removeprefix('source/')] = data
@@ -1825,11 +1842,11 @@ def _run(job, config, document, lane, worker_python, *, stock_cli):
                                 name = 'source-netlist.net'
                                 if name not in index['evidence']:
                                     raise native_action.SelectionRefusal(signal_links.UNAVAILABLE)
-                                export = pinned_bytes(session/'signals'/name, MAX_REVIEW, index['evidence'][name],
+                                export = pinned_bytes(signal_root/'signals'/name, MAX_REVIEW, index['evidence'][name],
                                                       evidence_pins, signal_links.UNAVAILABLE)
                                 locations, confirmed = [], []
                                 answer = signal_links.snapshot_supply(
-                                    sheets, session/'signals/source'/root, export, baseline, tree,
+                                    sheets, signal_root/'signals/source'/root, export, baseline, tree,
                                     decision['parameters'].get('net'), request['identity']['target'],
                                     *(('', 'first' if first_review else 'overview') if overview else supply_task.groups()),
                                     locations, confirmed)

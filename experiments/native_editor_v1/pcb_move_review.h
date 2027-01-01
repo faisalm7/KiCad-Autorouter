@@ -5368,6 +5368,16 @@ private:
                 StartAssistant();
             return;
         }
+        if( !IsSchematic() && m_netReader && !m_layoutOnly && !m_projectFootprints
+            && !wxGetEnv( wxS( "COPPERPATH_NATIVE_COPPER_SNAPSHOT" ), nullptr )
+            && DirectProjectQuestion( request ) )
+        {
+            if( m_planVisible )
+                ShowEntryNotice( wxS( "Finish or cancel the current review before checking the project." ) );
+            else
+                StartAssistant( true, nullptr, text );
+            return;
+        }
         if( !IsSchematic() && !SnapshotQuestion( request ).empty()
             && !( m_netReader && wxGetEnv( wxS( "COPPERPATH_NATIVE_COPPER_SNAPSHOT" ), nullptr ) ) )
         {
@@ -8366,7 +8376,9 @@ private:
                             : sameRead && m_netReader ? SnapshotFollowup( m_localReadMessage, prompt ) : std::string{};
         const bool projectQuestion = localRead && m_netReader && !IsSchematic()
                                && ProjectSnapshotQuestion( follow.empty() ? prompt : follow )
-                               && wxGetEnv( wxS( "COPPERPATH_NATIVE_COPPER_SNAPSHOT" ), nullptr );
+                               && ( wxGetEnv( wxS( "COPPERPATH_NATIVE_COPPER_SNAPSHOT" ), nullptr )
+                                    || ( !m_layoutOnly && !m_projectFootprints && follow.empty()
+                                         && DirectProjectQuestion( prompt ) ) );
         const bool liveDistances = localRead && !IsSchematic() && !projectQuestion
                                    && PlacementObservation( follow.empty() ? prompt : follow );
         const bool liveContacts = localRead && !IsSchematic() && !m_netReader && !m_projectFootprints

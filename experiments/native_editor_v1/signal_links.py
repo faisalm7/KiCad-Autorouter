@@ -24,7 +24,7 @@ def check_member(name, *, drawing=False):
     return hierarchy._relative(name)
 
 
-def _capture(sheet, raw, *, copper_snapshot=False):
+def _capture(sheet, raw, *, copper_snapshot=False, root_only=False):
     """No directory traversal, variable expansion, library lookup or link following."""
     if len(raw) > check.OUTPUT_LIMIT or '/' in str(check_member(sheet.name)):
         raise ValueError(UNAVAILABLE)
@@ -50,6 +50,8 @@ def _capture(sheet, raw, *, copper_snapshot=False):
                 or sx.children(tree, 'variant')):
             raise ValueError(UNAVAILABLE)
         trees[name] = tree
+        if root_only and sx.children(tree, 'sheet'):
+            raise ValueError(UNAVAILABLE)
         for row in sx.children(tree, 'sheet'):
             fields = hierarchy.flat._properties(row)
             if any(''.join(k.casefold().split()) in ('sheetname', 'sheetfile')
@@ -3209,13 +3211,24 @@ def terminal_review(view, board, baseline, net, *, setting=False, selected=None)
             'Conditional on the marked parts and pin assignments. No check of continuity, regulation or load capacity.']
 
 
-def freeze(session, board, files, cli, child_pins):
-    """One detached export, optional only in explicit measurement mode."""
+def freeze(session, board, files, cli, child_pins, *, check_turn=None):
+    """Freeze an opening snapshot or a single root export inside a local read job.
+
+    A direct editor turn pins only its root. Never discover additional
+    sheets, use the older import fallback or reuse another turn's evidence.
+    """
     sheet = board.with_suffix('.kicad_sch')
     project = board.with_suffix('.kicad_pro').name
+    direct = check_turn is not None
+    if direct:
+        check_turn()
+        if 'fp-lib-table' in files or 'sym-lib-table' in files:
+            raise ValueError('Use Inspect copper snapshot for projects with local library tables.')
     try:
-        source, closure = _capture(sheet, files[sheet.name], copper_snapshot=True)
+        source, closure = _capture(sheet, files[sheet.name], copper_snapshot=not direct, root_only=direct)
     except (ValueError, LookupError, TypeError, OSError, RecursionError):
+        if direct:
+            raise ValueError('This check needs one current saved sheet. Use Inspect copper snapshot for a hierarchy or older project.') from None
         # An older hierarchy can still expose missing package contacts. This
         # tagged inventory is never supplied as a KiCad signal observation.
         try:
@@ -3234,6 +3247,8 @@ def freeze(session, board, files, cli, child_pins):
         return check.digest(raw)
 
     def current():
+        if direct:
+            check_turn()
         for name, raw in inputs.items():
             if (provenance.read_bytes(board.parent/name, check.OUTPUT_LIMIT if name == sheet.name else check.SHEET_LIMIT) != raw
                     or os.path.lexists((board.parent/name).with_name('~' + Path(name).name + '.lck'))):
@@ -3244,6 +3259,8 @@ def freeze(session, board, files, cli, child_pins):
     child_pins.update({board.parent/k: check.digest(raw) for k, raw in source.items() if k != sheet.name})
     tools = validation.tool_identity(cli)
     inputs = {project: files[project], **source}
+    if direct:
+        current()
     artifacts = {}
     def observe(path, raw):
         try:

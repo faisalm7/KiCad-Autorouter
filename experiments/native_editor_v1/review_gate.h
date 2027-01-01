@@ -2153,6 +2153,16 @@ inline std::string SnapshotFollowup( const std::string& message, const std::stri
     return {};
 }
 
+// These reads have no selection, mutation or model dependency. The other
+// snapshot tools still require the detached project opened by the picker.
+inline bool DirectProjectQuestion( const std::string& request )
+{
+    const auto question = SnapshotQuestion( request );
+    return question == PCB_FIRST_REVIEW || question == PCB_ASSEMBLY_REVIEW
+           || question == PCB_POWER_REVIEW || question == PCB_SHEET_LINKS
+           || SavedOrderQuestion( question );
+}
+
 inline bool ProjectSnapshotQuestion( const std::string& request )
 {
     const auto question = SnapshotQuestion( request );

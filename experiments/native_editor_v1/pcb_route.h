@@ -1766,10 +1766,16 @@ inline std::optional<PCB_CAPTURE> CapturePcbRoute( PCB_EDIT_FRAME& frame, const 
             // board and project, independent of any incidental selection.
             const bool reader = wxGetEnv( wxS( "COPPERPATH_NATIVE_NET_READER" ), nullptr );
             const bool snapshot = wxGetEnv( wxS( "COPPERPATH_NATIVE_COPPER_SNAPSHOT" ), nullptr );
-            if( tools->GetModel() != board || ( snapshot && !reader ) || snapshot != ( request == PCB_SNAPSHOT_REVIEW )
+            const bool direct = reader && !snapshot && request == PCB_SNAPSHOT_REVIEW
+                                && !wxGetEnv( wxS( "COPPERPATH_NATIVE_LAYOUT_ONLY" ), nullptr )
+                                && !wxGetEnv( wxS( "COPPERPATH_NATIVE_FOOTPRINT_PACKAGE_SHA256" ), nullptr );
+            if( tools->GetModel() != board || ( snapshot && !reader ) || ( snapshot || direct ) != ( request == PCB_SNAPSHOT_REVIEW )
                 || ( reader && request == PCB_LIVE_CONTACTS ) )
                 return std::nullopt;
             Require( frame.CanAcceptApiCommands(), "Finish or cancel the active PCB operation before asking again." );
+            Require( !direct || !frame.IsContentModified(),
+                     "This check uses the saved PCB and schematic. Save a separate project to include your edits, "
+                     "or use Inspect copper snapshot for the last saved version. Your edits stay here." );
             const auto live = SerializePcb( *board );
             Require( !live.empty() && live.size() <= PcbInspectionLimit( reader ),
                      reader ? "Could not capture the PCB within 4 MiB. Check the design in KiCad."
