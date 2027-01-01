@@ -1,6 +1,8 @@
 # Current state
 
-[Part decisions in development](evidence/native-part-decision-001.json) · The PCB worker screened an entered listing against the revised target and retained both gain limits. A separate T attenuator exercise distinguished an attainable overload from a conservative bound. A hypothetical 860 µW requirement remains blocked despite the tighter 853.444 µW ideal peak. The normal app still has the previous worker set. The combined update stopped before installation at the disk check.
+[Installed, partial walkthrough](evidence/native-part-install-001.json) · Both native modules and 57 files verified. The board reopened at laptop size, restored both sample limits and proposed 60 nF after a fresh miss. The edited listing is visible and unsent. Disk admission held before the second request. Preserve the open document and draft. No duplicate install or first check.
+
+[Part decisions in development](evidence/native-part-decision-001.json) · The PCB worker screened an entered listing against the revised target and retained both gain limits. A separate T attenuator exercise distinguished an attainable overload from a conservative bound. A hypothetical 860 µW requirement remains blocked despite the tighter 853.444 µW ideal peak. Both decisions still need installed verification.
 
 [Exact part target](evidence/native-target-screen-001.json) · Development replay reproduced a 57 nF initial selection despite a later 60 nF target. Separate trial screening held 60 nF and rejected a 68 nF listing. The installed editor shows the required operating range only.
 

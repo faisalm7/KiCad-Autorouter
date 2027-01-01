@@ -1,6 +1,6 @@
 # Requirements and release gates
 
-[Advisory checks](evidence/native-part-decision-001.json) · Controlled comparison, package and stale-state checks passed in development. The T and Pi power diagnosis retained the acceptance hold and avoided an unsupported replacement recommendation. Verify the frozen worker set through the actual editors and an output refusal before claiming installed support. Listing data, component ratings, temperature and hardware behavior remain unverified.
+[Advisory checks](evidence/native-part-decision-001.json) · Controlled comparison, package and stale-state checks passed in development. The T and Pi power diagnosis retained the acceptance hold and avoided an unsupported replacement recommendation. [Installation and first comparison](evidence/native-part-install-001.json) passed. Verify the listing, power diagnosis and output refusal in the actual editors. Listing data, component ratings, temperature and hardware behavior remain unverified.
 
 [Catalogue screening boundary](evidence/native-target-screen-001.json) · Developer-only trial binding and mismatch checks. Installation, live editor validity, in-service manufacturer evidence and document provenance remain open. No ordering authority.
 
