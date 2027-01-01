@@ -1,5 +1,7 @@
 # Requirements and release gates
 
+[Installed objective control](evidence/native-scoped-inquiry-001.json) · A load-only question must exclude the replacement search through cancellation and revision. Changing the objective requires an explicit choice. When claiming schematic agreement, verify both resistor terminals, value and assembly identity against pinned evidence. Keep calculated loading distinct from board observations and fitted hardware.
+
 [Investigation acceptance](evidence/native-signal-inquiry-001.json) distinguishes a provider refusal, a tool decision, a true statement and a completed task. A calculation about an ideal replacement cannot certify the fitted circuit. Count failed and unnecessary actions before considering safeguarded results.
 
 [Load revision](evidence/native-measured-decisions-001.json) must carry all other reviewed conditions, include every relevant fitted path and distinguish infeasible continuous constraints from no allowed single-part substitution. A pad question may not imply a BOM change or authorize a schematic edit.

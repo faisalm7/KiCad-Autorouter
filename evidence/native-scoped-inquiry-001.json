@@ -1,0 +1,51 @@
+{
+  "actions": {
+    "buttons": 12,
+    "exclude": "Launch, zoom, resize, close and reads. Four AX timeouts opened the intended modal without a second press. Includes automation pauses and cancellation. No manual design correction.",
+    "typed": 9
+  },
+  "basis": "Ordinary installed PCB editor. Revisited licensed STM32 sensor board via exact-window automation on a protected copy at 1024 by 680. Inputs for this exercise only.",
+  "checks": {
+    "adjacent": 11,
+    "linked": 24,
+    "local_requests_usd": 0,
+    "prior_edition_retained": true,
+    "worker": 216
+  },
+  "controls": "Held 4.7k fixed. Cancel retained revised message and launched no check. Resubmitted with limits unchanged. Opted into one substitution comparison explicitly. Verified checked results against independent decimal calculations. Source and copy unchanged after editor exit.",
+  "edition": "363c945820c2b4af5db44ef49cfe661d7d3d4d15fb60ecda5568640724044d6f",
+  "launch_through_last_result_s": 74.815,
+  "limitations": "At laptop size the comparison scrolls its headline out of view. A fitted estimate still uses conditional PCB values. Saved schematic corroboration of both resistor terminals remains separate.",
+  "scope": "Local ideal RC review. No AI, provider request, purchasing, edits, or hardware verification. Not an ERC or DRC result.",
+  "source": "d1305ad70a21054919f31cc2f4c07db31fe4431d",
+  "wait_including_ui_settle_s": 12.129,
+  "workflow": {
+    "alternate": {
+      "image_sha256": "e66ce383345cd5381d644aa365ca9a3b039a2eb04aa90dd3a58875c189fe3ccc",
+      "kept_only": false,
+      "load_pf": 90,
+      "request_sha256": "88d8bdbe1c5a1ff5d1d8df3e467792a922dc25d9d53ab623bc6b10a9ad5cb507",
+      "result_sha256": "7c318c55807ad715fcc061eb220233c25c8276f7a6cc51b3821ef99fcc383407",
+      "summary": "/I2C1_SDA \u00b7 assuming +3.3V is a 3.3 V pull-up. Over limit for rise time in the ideal model. Worst rise 361.9911 ns and 0.6232538 mA at the low-level limit. Keep the fitted bank at or below 74.587 pF total load. What if R6 alone changed to 2000 \u03a9? 154.0388 ns and 1.464646 mA. Verify the fitted parts and ratings. Modelled capacity with that change: 175.280 pF. Check F.Cu near (119.75, 100.575) mm. 2.325 mm on one segment projects outside stored B.Cu fill. Refill and inspect in KiCad. Ask about another load in pF, or adjust the limits.",
+      "wait_s": 2.319
+    },
+    "fixed": {
+      "image_sha256": "40642aa3fcccfdba65d10f61c271d7cd08173a6f64eaa8f17f7baa6e13e67e7c",
+      "kept_only": true,
+      "load_pf": 80,
+      "request_sha256": "d8ccdc10ebcd9d2cf88d6678c400cf1c966174cc01dfece2d88b7754764b543e",
+      "result_sha256": "55c0a847d1d5ce8f8213e41d73d7cf082256a1d34611a007eab7f29638a4dfd9",
+      "summary": "/I2C1_SDA \u00b7 assuming +3.3V is a 3.3 V pull-up. Over limit for rise time in the ideal model. Worst rise 321.7698 ns and 0.6232538 mA at the low-level limit. Keep the fitted bank at or below 74.587 pF total load. Check F.Cu near (119.75, 100.575) mm. 2.325 mm on one segment projects outside stored B.Cu fill. Refill and inspect in KiCad. Ask about another load in pF, or adjust the limits.",
+      "wait_s": 2.306
+    },
+    "ninety": {
+      "image_sha256": "852507bb617f717f78e6c476c5c87522c0e8c792f6bffa4ad2c85710991b6a5d",
+      "kept_only": true,
+      "load_pf": 90,
+      "request_sha256": "e72743e76eca86a866d6fea9dd931f2c5470bb3be691ae2e162f721f34aba2bb",
+      "result_sha256": "1ee2006881e8055f37822eeca4803d46a678e840bd040e0338372cb3b8771bdc",
+      "summary": "/I2C1_SDA \u00b7 assuming +3.3V is a 3.3 V pull-up. Over limit for rise time in the ideal model. Worst rise 361.9911 ns and 0.6232538 mA at the low-level limit. Keep the fitted bank at or below 74.587 pF total load. Check F.Cu near (119.75, 100.575) mm. 2.325 mm on one segment projects outside stored B.Cu fill. Refill and inspect in KiCad. Ask about another load in pF, or adjust the limits.",
+      "wait_s": 2.312
+    }
+  }
+}

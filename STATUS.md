@@ -1,5 +1,7 @@
 # Current state
 
+[Installed investigation scope](evidence/native-scoped-inquiry-001.json) · The 1024 × 680 PCB pane retained the fitted-only restriction on a cancelled and resumed 90 pF revision. Switching scope explicitly exposed a calculated alternative. The original and test copy stayed unchanged. The long comparison scrolled past its headline. No model called.
+
 [Installed load review](evidence/native-load-context-001.json) · R6 changed from over to within the assumed rise limit as the load went from 80 to 70 pF. Both answers kept the stored fill gap visible. Compare pin identified the unsupported annotations. Inspect copper snapshot verified R6.1, U2.32 and U3.24 while disclosing the J1 ownership gap. No PCB changes or electrical sign-off.
 
 [Investigation results](evidence/native-signal-inquiry-001.json) · Haiku access verified, first Messages request refused with HTTP 400. One attempt, no model response, $0.00292864 reserved pending accounting, no retries. The separate on-device signal study met two of six objectives, one without wasted steps. All six controlled sequences passed. Neither result qualifies model autonomy.
