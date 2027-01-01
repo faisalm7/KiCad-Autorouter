@@ -1,0 +1,64 @@
+{
+  "cost_usd": 0,
+  "deviation": "Sorted keys in JSON reversed the two prepared follow-ups. The first index-based assertion failed after the correct result for 0.047. Match the exact submitted question, not its position. No repeat.",
+  "edition": "11a41d8adbbe62b4462b747b9a6c9e61994ca6ef66cf3dea91274f612bae8173",
+  "final_check": {
+    "focus": "6a68f5266767abe8be06e643f21ad0dbff04d4b8a27d53411e7d37d303db467d",
+    "published": 0,
+    "request": "24ff76664018249f988f3ed9e8d66ded1c2128096b2cf5c49b24916f3329954c",
+    "result": "36786f55326b881832d38a1469a24c404bc9e9453fa93df67091a1480a2a0f00",
+    "screen": "f53161b6e512ae2b0a2c4f669432dc40ebecbbc439901a64103b44494afcb643",
+    "seconds": 13.525085926055908,
+    "visible": [
+      "Last PCB check \u00b7 export held",
+      "Outputs paused. Routed gain \u2264 0.048 at 10000 Hz \u00b7 calculated miss. Review C1 at 60 nF instead of 57n. Both models meet the two sample limits. Check the actual part and footprint before revising the schematic and PCB."
+    ]
+  },
+  "limits": "The 0.0475 and 0.047 variations are hypothetical. Neither can change the 0.048 gate. Eight unsuccessful trials are not an infeasibility proof. No claim about availability, assembly or hardware response.",
+  "manual_corrections": 0,
+  "method": "Elapsed seconds from Send through observed completion including driver overhead. Logical size of each job at readback. Same snapshot for all turns. Four jobs including a separate Outputs check.",
+  "model_calls": 0,
+  "modules": {
+    "eeschema": "e909928b1e5a3af36c7a83503ba5f2516e32e423809ff6a08d649db1630a4837",
+    "pcbnew": "c6fe9581389d911f68f4b6e8a42279562873bb55568f49c9eed59296d0adecd5"
+  },
+  "scope": "Installed macOS PCB Editor. The private test driver supplied a controlled owned handoff with a 0.048 maximum to the installed entry routine. Real controls and native calculations. No AI, new approvals or manufacturing delivery.",
+  "source": "ea2d05fe09507a5e84f19a1c6978e2cf2230fc1e",
+  "turns": [
+    {
+      "context": "99703bba86fd43989de411dca5b062a37b7a90e37c0fb8cde4f615a853904862",
+      "job_bytes": 18467939,
+      "question": "Check this revision",
+      "reply": "Routed gain \u2264 0.048 at 10000 Hz \u00b7 calculated miss. Review C1 at 60 nF instead of 57n. Both models meet the two sample limits. Check the actual part and footprint before revising the schematic and PCB. 2 PCB and 4 ERC checks disabled. Close bends. Check the copper model before relying on it.",
+      "screen": "4fe5b176158f85334a82bd6feb7895d21cf60cc0382384c61566e0e74c5fed7d",
+      "seconds": 14.207124948501587,
+      "sha256": "33b9f1481926c8ae30045f4e853f828d853908f1072e0d188831f51fd6fbbace",
+      "snapshot": "d0a69bf0968a8d144bafc15a8c234a2ae921c4040fa6358d62860ce52d8f63f2"
+    },
+    {
+      "context": "99703bba86fd43989de411dca5b062a37b7a90e37c0fb8cde4f615a853904862",
+      "job_bytes": 38859,
+      "question": "What if the maximum gain is 0.047 at 10 kHz?",
+      "reply": "What if \u00b7 original limits unchanged Routed gain \u2264 0.047 at 10000 Hz \u00b7 calculated miss. No verified alternative in 8 trials for C1. Review the circuit and routing. Kept gain \u2265 0.44 at 100 Hz. 2 PCB and 4 ERC checks disabled. Close bends. Check the copper model before relying on it.",
+      "screen": "d9111fe8b8523f46b4715970aa9364aa63670ed551cafb8456a423c452451ef8",
+      "seconds": 1.7760350704193115,
+      "sha256": "7a3852dd2d8848c726385881fa1eb3d91a9502d573e3c08e0b34a8e16b762044",
+      "snapshot": "d0a69bf0968a8d144bafc15a8c234a2ae921c4040fa6358d62860ce52d8f63f2"
+    },
+    {
+      "context": "99703bba86fd43989de411dca5b062a37b7a90e37c0fb8cde4f615a853904862",
+      "job_bytes": 39168,
+      "question": "What if the maximum gain is 0.0475 at 10 kHz?",
+      "reply": "What if \u00b7 original limits unchanged Routed gain \u2264 0.0475 at 10000 Hz \u00b7 calculated miss. Review C1 at 60 nF instead of 57n. Both models meet the two sample limits. Check the actual part and footprint before revising the schematic and PCB. Kept gain \u2265 0.44 at 100 Hz. 2 PCB and 4 ERC checks disabled. Close bends. Check the copper model before relying on it.",
+      "screen": "43b2c0f6eeb13a1301371ca83e2f27609a6cdfc100201e0cd61ee4003f524607",
+      "seconds": 1.3956599235534668,
+      "sha256": "c67536bf3265b42f18fec2f4fff74f78af21d04e7ae7afe83630e7908595f517",
+      "snapshot": "d0a69bf0968a8d144bafc15a8c234a2ae921c4040fa6358d62860ce52d8f63f2"
+    }
+  ],
+  "visible": "1024 \u00d7 680. Recommendation visible without scrolling. Show C1 outlined the actual 57 nF part and identified the 51.3 nF tolerance case. No new analysis to highlight. Earlier messages require scrolling.",
+  "workers_changed": [
+    "experiments/native_editor_v1/fabrication.py",
+    "experiments/passive_layout.py"
+  ]
+}

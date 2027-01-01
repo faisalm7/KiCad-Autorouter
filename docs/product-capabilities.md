@@ -1,5 +1,7 @@
 # Copperpath from design brief to delivery
 
+**Explore a stricter limit** · After reviewing both frequencies, ask “What if the maximum gain is 0.047 at 10 kHz?” Use one of the checked frequencies and your own limit. Copperpath can check a tighter bound against the other target, the saved operating limits and the current tracks. **Show findings** lists unsuccessful trials. **Show C1** in the [installed example](../evidence/native-joint-review-001.json) locates the fitted part at a failing tolerance combination. The question does not change the design or the requirement used by **Outputs…**.
+
 **After a component revision** · Open the newly saved PCB from the confirmation window. Check the two frequencies, source, load, return pads and tolerances in the pane. Send **Check this revision**. Use **Outputs…** for a fresh check before saving. Keep the disabled checks and assembly questions with the files. If the conditions are absent, stop and review the inputs again. Opening a file separately does not prove the earlier conditions followed it. [Installed example](../evidence/native-reviewed-delivery-001.json).
 
 **Show both paths** · After a comparison, follow the first path in cyan and the second in amber. **Clear highlight** removes the colours without changing selection or copper. To revise the limit, ask “Try 1.5 mm” while the same two paths are current. Changing the selection requires a fresh comparison. [TwinTaps and its limits](../evidence/native-integrated-check-001.json) · [Larger inspection-only board](../evidence/native-reader-delivery-001.json).

@@ -4,7 +4,9 @@
 
 **Delivered** · [Reviewed revision](evidence/native-reviewed-delivery-001.json) through both installed editors, native history, separate save, fresh checks and independent readback of 19 files. The tighter case refused delivery in a separate native source worker. No hardware sign-off.
 
-**Now** · [Installed tighter check](evidence/native-early-installed-001.json) held export correctly but the compact view hid the suggestion. Verify the shortened explanation and two tighter what-if branches at laptop size. Only measured inputs may carry over, with no change to the original brief. Then address interrupted handoff and reopening independently. A lost requirement must never look like a pass. Continue through unfamiliar work after checkpoints.
+**Verified** · [Installed follow-ups](evidence/native-joint-review-001.json) kept the recommendation visible at laptop size, withdrew it at the stricter bound and enforced the original requirement at export. Controlled handoff, real editor controls and calculations, no inference.
+
+**Now** · Address interrupted handoff and reopening independently. A lost requirement must never look like a pass. Bind local requirements to the approved project and preserve only inputs across sessions. Require fresh checks before use. Test changed designs and explicit refusal. Then extend to unfamiliar work and continue after checkpoints.
 
 **Storage** · New local engine copies may share unchanged blocks. Budget for independent copies, preserve historical installs and retain the single verification workspace rule. Keep recovery dependencies and private audit details local.
 
