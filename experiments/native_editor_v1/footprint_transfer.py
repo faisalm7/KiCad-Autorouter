@@ -90,6 +90,38 @@ def value_conflict(ref, actual, expected, *, offer_comparison=False):
             'This check made no edits.')
 
 
+def _assignment_index(board, raw):
+    schematic = sx.parse(raw.decode())
+    values = {}
+    for sym in sx.children(schematic, 'symbol'):
+        uid = single(sym, 'uuid')
+        if uid in values:
+            raise ValueError('Check duplicate symbol identities in KiCad.')
+        values[uid] = fields._properties(sym)['Value']
+    packages = {}
+    for fp in sx.children(board, 'footprint'):
+        props = fields._properties(fp)
+        ref = props['Reference']
+        if ref in packages or not re.fullmatch(r'[A-Za-z]{1,12}[0-9]{1,8}', ref):
+            raise ValueError('Check the footprint references in KiCad.')
+        packages[ref] = fp, props
+    return schematic, values, packages
+
+
+def check_reviewed_part(board, sheet, raw, parts, basis):
+    """Check a recalled marking before displaying it. No gain or connectivity verdict."""
+    _, values, packages = _assignment_index(board, raw)
+    ref = basis['reference']
+    model = parts[ref]
+    fp, props = packages[ref]
+    uid = model['units'][1]['uuid']
+    if (model['ids'] or set(model['units']) != {1} or model['lib_id'] != 'Device:' + ref[0]
+            or values[uid] != basis['value'] or props['Value'] != basis['value']
+            or sx.unquote(fp[1]) != model['footprint'] or not _root_sheet_link(fp, sheet.name)
+            or single(fp, 'path') != '/' + uid):
+        raise ValueError('Review the saved component and PCB marking together.')
+
+
 def link_advice(board, sheet, raw, *, confirmed_only=False, inventory=None):
     """Compare live package identities before suggesting routing. Never qualify an edit here."""
     unknown = ('I cannot match this layout to the saved schematic. Check the symbol links in KiCad '
@@ -100,16 +132,7 @@ def link_advice(board, sheet, raw, *, confirmed_only=False, inventory=None):
         unknown = ''
     try:
         _, parts, _ = layout_parts(raw, sheet)
-        schematic = sx.parse(raw.decode())
-        values = {single(sym, 'uuid'): fields._properties(sym)['Value']
-                  for sym in sx.children(schematic, 'symbol')}
-        packages = {}
-        for fp in sx.children(board, 'footprint'):
-            props = fields._properties(fp)
-            ref = props['Reference']
-            if ref in packages or not re.fullmatch(r'[A-Za-z]{1,12}[0-9]{1,8}', ref):
-                return unknown
-            packages[ref] = fp, props
+        schematic, values, packages = _assignment_index(board, raw)
         if packages.keys() != parts.keys():
             return ('The open PCB and saved schematic list different components. '
                     'Compare their references in KiCad before routing.')

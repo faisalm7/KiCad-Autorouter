@@ -36,6 +36,8 @@
 
 **Next** · On the same updated build, edit a measured suggestion before approval. Refuse the nominal-only fit, recover by revising the value, and confirm the two original requirements still reach the PCB after the approved schematic edit. Require the new board check after marking sync and keep ordinary sheet-only preview available. Test cancellation, changed conditions and native history. On a different circuit verify that an approved change reaches only the intended schematic, board and output fields. Keep selection, approval, sourcing and model consent separate. Keep the broader native brief-to-delivery roadmap active.
 
+**Recovery** · Qualify first-board recall in that same installation. Start with two approved resistor options, save a new PCB, interrupt the handoff and reopen the saved board. Show both choices and limits. Ask only for the missing return information. Refuse changed files, a mismatched marking and export without a fresh physical check. Keep the earlier ToneTrap result unchanged.
+
 **Storage** · New local engine copies may share unchanged blocks. Budget for independent copies, preserve historical installs and retain the single verification workspace rule. Keep recovery dependencies and private audit details local.
 
 **Installed** · [First layout through routing](evidence/native-value-spacing-001.json) kept all poses, separated the two crowded values and closed eight gaps. Verified native copper history and the separate project independently.

@@ -96,6 +96,8 @@ def gain_context(basis, pins):
              f"C ±{rc._number(Fraction(ranges.capacitor_ppm,10000))}% · return {'.'.join(q['common'])}")
     if 'track_question' in basis:
         label += f" / {'.'.join(q['load_return'])} · {q['sheet_microohms']} µΩ/sq"
+    else:
+        label += f"\nReviewed choices for {basis['reference']} · " + ', '.join(mark for mark, _ in q['options'])
     return dict(basis=basis, label=label)
 
 

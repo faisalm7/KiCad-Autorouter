@@ -426,6 +426,46 @@ class SavedPcbHandoff(unittest.TestCase):
             _saved_pcb.opened('b'*32)
         self.assertEqual(self.listener(child,first_board=origin)['status'],'opened')
 
+    def test_first_board_reopens_with_the_same_choices_after_launch_is_held(self):
+        from experiments import passive_layout as layout
+        from experiments.native_editor_v1 import fabrication
+        origin = self.origin()
+        pins = entry.worker.source_pins(self.source)
+        basis = dict(range_question='gain j7.1 to j9.1 return j7.2 choose r4 2k2,3k9 r1% c3% '
+                     'for min 0.57 at 12hz max 0.101 at 1.7khz source 80ohm load 50kohm',
+                     reference='R4',value='3k9',sheet=pins['Panel.kicad_sch'],project=pins['Panel.kicad_pro'])
+        def held(target, *, expected_source, _saved_pcb):
+            self.assertEqual(_saved_pcb.reviewed_gain, basis)
+            raise entry.resources.ReviewHeld('Busy.')
+        answer = self.listener(held, first_board=origin, reviewed_gain=basis)
+        self.assertEqual(answer['status'],'refused')
+        self.assertIn('saved .kicad_pcb',answer['message'])
+        files = self.read()[1]
+        state = entry.state_root()
+        recovered = entry._project_limits(state,self.target,files)
+        self.assertEqual(recovered,basis)
+        published = entry.worker.source_pins(files)
+        self.assertNotEqual(published[self.target.name],pins[self.board.name])
+        display = layout.gain_context(recovered,published)
+        self.assertIn('Reviewed choices for R4 · 2k2, 3k9',display['label'])
+        packet = json.dumps(display).encode()
+        (self.session/'reviewed-gain.json').write_bytes(packet)
+        with self.assertRaisesRegex(ValueError,'return pad'):
+            fabrication._revision_plan(self.session/'native-jobs'/('a'*32),dict(saved_sha256=published),
+                                       (entry.worker.digest(packet),None),lambda:True)
+        q = layout.revision_scenario(recovered,published,dict(basis=recovered,question='Return J9.2 525uohm/sq'))
+        self.assertEqual(q['allowed_values'],(2200,3900))
+        self.assertEqual(q['frequencies'],(12,1700))
+        for wrong in (dict(approved=True),dict(value='2k2'),dict(value='5k1'),
+                      dict(range_question=basis['range_question'].replace('0.101','0.102')),
+                      dict(board=published[self.target.name])):
+            with self.assertRaisesRegex(ValueError,'limits'):
+                entry._project_limits(state,self.target,files,remember={**basis,**wrong})
+        for name in files:
+            with self.assertRaisesRegex(ValueError,'limits'):
+                entry._project_limits(state,self.target,{**files,name:b'changed'})
+        self.assertEqual(entry._project_limits(state,self.target,files),basis)
+
     def test_first_board_changed_schematic_before_launch_is_refused(self):
         origin = self.origin()
         origin[0].write_bytes(origin[0].read_bytes() + b'\n')

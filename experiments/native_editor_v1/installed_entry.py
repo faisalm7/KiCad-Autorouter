@@ -1086,8 +1086,10 @@ def _project_limits(state, board, files, *, remember=None):
     pins = worker.source_pins(files)
 
     def encode(basis):
-        if type(basis) is not dict or 'track_question' not in basis:
-            raise ValueError('Only synchronized design limits can be recalled.')
+        # First-board choices are bound to the sheet and project. The outer
+        # record also binds the published PCB. Never reuse a physical reading.
+        if board.name not in pins or board.suffix != '.kicad_pcb':
+            raise ValueError('Check the saved PCB before restoring its inputs.')
         passive_layout.reviewed_gain(basis, pins)
         record = dict(version=1, location=key, folder=[folder.st_dev,folder.st_ino],
                       files=pins, inputs=basis)
@@ -1266,10 +1268,13 @@ def _pcb_sheet_listener(session, board, source, proc, link, opening, *, saved_co
             # A synchronized PCB gets its own verified bytes. The sheet and
             # project pins must still match the approved value revision.
             inputs = reviewed_gain
-            if inputs is not None and not first_board:
+            if inputs is not None:
                 from experiments import passive_layout
                 passive_layout.reviewed_gain(inputs, worker.source_pins(source))
-                inputs = dict(inputs, board=worker.digest(expected[target.name]))
+                if 'track_question' in inputs:
+                    if first_board:
+                        raise ValueError('The track comparison requires the original PCB.')
+                    inputs = dict(inputs, board=worker.digest(expected[target.name]))
                 # Store before admission: a held launch must not lose the inputs.
                 _project_limits(state_root(), target, expected, remember=inputs)
             start(target, expected_source=expected, _saved_pcb=_SavedPcb(
@@ -1321,6 +1326,29 @@ def _stage_copper_snapshot(original, document, files, *, layout_only=False):
     copy = worker.layout_bytes(document, detached=True) if layout_only else worker.source_files(document, net_reading=True)
     if copy != files or source() != files:
         raise ValueError('The board changed before inspection. Open a new snapshot.')
+
+
+def _board_inputs(document, source, saved_inputs):
+    """Recheck any recalled part even if placement is unavailable on this PCB."""
+    sheet = document.with_suffix('.kicad_sch')
+    try:
+        board = transfer.sx.parse(source[document.name].decode())
+        inventory = transfer.sheet_parts if transfer.sx.children(board, 'footprint') else transfer.layout_parts
+        _, parts, _ = inventory(source[sheet.name], sheet)
+        if saved_inputs is not None:
+            transfer.check_reviewed_part(board, sheet, source[sheet.name], parts, saved_inputs)
+    except (ValueError, KeyError, TypeError, IndexError) as exc:
+        if saved_inputs is not None:
+            raise ValueError('The reviewed part could not be matched to this PCB. '
+                             'Check its schematic value, footprint link and PCB marking in KiCad.') from exc
+        return None
+    try:
+        if 0 < len(parts) <= 32:
+            refs = {ref: sorted(part['definition']['pins']) for ref, part in parts.items()}
+            return transfer.placement_input(board, refs)
+    except (ValueError, KeyError, TypeError, IndexError):
+        pass  # Other operations remain available without physical transfer.
+    return None
 
 
 def start(selection=None, *, snapshot=False, blank=False, controlled_replies=None, trial_readback=False, expected_source=None,
@@ -1470,16 +1498,9 @@ def start(selection=None, *, snapshot=False, blank=False, controlled_replies=Non
                 write_record(session/'footprint-origin.json',origin)
                 if not transfer.origin_current(session):
                     raise ValueError('The saved source changed before its new PCB opened.')
-            sheet=document.with_suffix('.kicad_sch')
-            try:
-                board_tree=transfer.sx.parse(source[document.name].decode())
-                inventory = transfer.sheet_parts if transfer.sx.children(board_tree,'footprint') else transfer.layout_parts
-                _,parts,_=inventory(source[sheet.name],sheet)
-                refs={ref:sorted(part['definition']['pins']) for ref,part in parts.items()}
-                if refs and len(refs)<=32:
-                    write_record(session/'footprint-input.json',transfer.placement_input(board_tree,refs))
-            except (ValueError,KeyError,TypeError,IndexError):
-                pass  # Existing operations stay available if physical transfer is unsupported.
+            placement = _board_inputs(document, source, saved_inputs)
+            if placement is not None:
+                write_record(session/'footprint-input.json', placement)
         support=profile(session,role)
         record=dict(schema=worker.SESSION,editor=role,document=str(document),session=session.name,
                     saved_sha256=worker.source_pins(source))

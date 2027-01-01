@@ -296,6 +296,29 @@ class FilterSheet(unittest.TestCase):
                     pad.append(['pinfunction', '"'+fn+'"'])
         return sx.dump(tree)
 
+    def test_recalled_marking_needs_both_current_documents_and_the_same_symbol(self):
+        from experiments.native_editor_v1 import installed_entry as entry
+        _, text, fields = self.passive_board()
+        value = fields['C1']['value']
+        original = dict(reference='C1',value=value)
+        matched = text.replace('100nF',value)
+        document = self.doc.with_suffix('.kicad_pcb')
+        def check(pcb=matched, basis=original, sheet=self.raw):
+            return entry._board_inputs(document, {document.name:pcb.encode(),self.doc.name:sheet}, basis)
+        check()
+        with self.assertRaisesRegex(ValueError,'PCB marking'):
+            check(basis=dict(original,value='100nF'))
+        with self.assertRaisesRegex(ValueError,'PCB marking'):
+            check(sheet=self.raw.replace(f'"{value}"'.encode(),b'"100nF"'))
+        for changed in (text, matched.replace(fields['C1']['path'],fields['R1']['path']),
+                        matched.replace(fields['C1']['library'],'Local:Other'),
+                        matched.replace('"R1"','"C1"'), matched.replace(self.doc.name,'Other.kicad_sch')):
+            with self.assertRaisesRegex(ValueError,'PCB marking'):
+                check(changed)
+        self.assertIsNone(check(sheet=b'incomplete', basis=None))
+        with self.assertRaisesRegex(ValueError,'PCB marking'):
+            check(sheet=b'incomplete')
+
     def test_trial_compares_one_leg_then_restarts_repair_from_the_drawing(self):
         from tests.test_native_resistive_pad import REQUIREMENTS
         from unittest.mock import patch
