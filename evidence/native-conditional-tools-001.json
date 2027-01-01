@@ -1,0 +1,136 @@
+{
+  "child_high_water_bytes": 20774912,
+  "comparison": "Two constant first-tool policies each match 2/4 requested orders. Live model matched 4/4. The host determined sufficiency and all subsequent steps. No evidence of improved final circuit quality, independent model replanning or general task coverage.",
+  "external_usd": 0,
+  "first_action_count": 4,
+  "independent": "55-digit decimal verification. Parallel 6k8 and 10k, 5 V, 0.5 V low, 2 percent spread, 4 mA guaranteed, 210 ns maximum. All single E24 replacements enumerated. No hardware claim.",
+  "inputs": {
+    "edition": "129e0028e3ac51d73d3a977d80605fb293af7d48b9bba6f08553537a61ab53fc",
+    "frozen": "61cedbb18293e32692e5c2f0d373655b68662ad9dfe6dc5e0dee8fbdf03c3285",
+    "helper": "1cfafdf1959625a495c40d120cbc48bc345e5a682e492b5b55c250b0b0a23188",
+    "runner": "0d2569531204d2117241abc6a58bb8d63b52eddadde65910b703dbfa40c8e0bb",
+    "study": "c49eb9e57fabea16567a10ad176367fa9a1f7af783d2506125e23f8143158e25"
+  },
+  "limitations": "The four comparisons gave explicit preference order. Only the first decision came from AI. Zero model requests for capacity-only and missing-load objectives. No hosted use or new KiCad design.",
+  "model": "Apple FoundationModels default, greedy",
+  "model_ms": 11733,
+  "orders": "A and B ask to bound the physical limit first. C and D request a discrete search first. A and C load 130 pF. B and D 305 pF. E fixed bank. F no measured load.",
+  "rss": "Child process high-water only. Does not measure Apple model service or simultaneous total.",
+  "runs": [
+    {
+      "answer": {
+        "leg": 2,
+        "ohms": "1800",
+        "rise_margin_ps": 50094,
+        "sink_margin_ua": 773
+      },
+      "execution": [
+        "physical_limit",
+        "one_change",
+        "suggest_verified_swap"
+      ],
+      "model": [
+        "physical_limit"
+      ],
+      "seconds": 8.5511,
+      "tokens": [
+        [
+          355,
+          15
+        ]
+      ]
+    },
+    {
+      "answer": {
+        "load_margin_ff": -93332,
+        "sufficient_ff": 211668,
+        "upper_bound_ff": 211669
+      },
+      "execution": [
+        "physical_limit",
+        "load_exceeds_physical_limit"
+      ],
+      "model": [
+        "physical_limit"
+      ],
+      "seconds": 0.8598,
+      "tokens": [
+        [
+          355,
+          15
+        ]
+      ]
+    },
+    {
+      "answer": {
+        "leg": 2,
+        "ohms": "1800",
+        "rise_margin_ps": 50094,
+        "sink_margin_ua": 773
+      },
+      "execution": [
+        "one_change",
+        "suggest_verified_swap"
+      ],
+      "model": [
+        "one_change"
+      ],
+      "seconds": 1.0294,
+      "tokens": [
+        [
+          352,
+          15
+        ]
+      ]
+    },
+    {
+      "answer": {
+        "load_margin_ff": -93332,
+        "sufficient_ff": 211668,
+        "upper_bound_ff": 211669
+      },
+      "execution": [
+        "one_change",
+        "physical_limit",
+        "load_exceeds_physical_limit"
+      ],
+      "model": [
+        "one_change"
+      ],
+      "seconds": 1.3237,
+      "tokens": [
+        [
+          352,
+          15
+        ]
+      ]
+    },
+    {
+      "answer": {
+        "present_rise_margin_ps": -244757,
+        "rise_capacity_ff": 60032,
+        "sink_margin_ua": 2865
+      },
+      "execution": [
+        "bank_capacity",
+        "report_fitted_capacity"
+      ],
+      "model": [],
+      "seconds": 0.0019,
+      "tokens": []
+    },
+    {
+      "answer": "What is the worst-case total bus capacitance in pF?",
+      "execution": [
+        "ask_for_load"
+      ],
+      "model": [],
+      "seconds": 0.0007,
+      "tokens": []
+    }
+  ],
+  "scope": "Live synthetic model calls through the signed local helper. Development orchestration with installed 668 Python and engineering modules. Outside editor UI. Explicit order in request. No design edits.",
+  "trial_rise_ns": "159.90520",
+  "trial_sink_ma": "3.226291",
+  "workflow_seconds": 11.7666
+}

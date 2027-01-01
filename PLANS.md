@@ -2,6 +2,8 @@
 
 ## Active sequence · January 2027
 
+Next decision · [Conditional tools](evidence/native-conditional-tools-001.json) passed four on-device order choices and two forced zero-call paths. The host chose every follow-up. Test a real second decision on previously unseen observations, with no requested tool order. Preserve both original and checked outcomes. Qualify the native interaction only if it adds value. Do not reactivate the held provider run.
+
 1. [Installed load and saved-net review](evidence/native-load-context-001.json) completed. Preserve the separate strict pin refusal. Make the limited saved-net check discoverable from a blocked comparison.
 2. [Haiku investigation stopped and local results](evidence/native-signal-inquiry-001.json). Preserve the unresolved reservation. Do not retry. Offline tests passed for private error categories. The historical cause is unknown. Resolve that uncertainty before a separate decision on hosted use. The proposed comparison remains unapproved. Keep earlier forecasts and trials historical.
 3. [Installed scope](evidence/native-scoped-inquiry-001.json) and [saved endpoint checks](evidence/native-bank-evidence-001.json) passed. Additional project warnings still push the start above a short viewport. Batch the scroll fix with an early layout-only hold and the next native controls. Preserve all warnings.

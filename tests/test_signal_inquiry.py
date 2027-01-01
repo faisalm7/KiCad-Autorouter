@@ -19,6 +19,38 @@ def inquiry(*, load='125', change=True, revision='board A', current=lambda:True,
 
 
 class SignalInquiryTest(unittest.TestCase):
+    def test_local_choice_then_adapt_to_observation_without_model_authority(self):
+        def choose(job, body, current):
+            data = json.loads(body)
+            self.assertEqual({x['name'] for x in data['tools']}, {'physical_limit','one_change'})
+            self.assertNotIn('private net',str(data))
+            self.assertGreater(current(),0)
+            return dict(name='physical_limit',arguments={},input_tokens=211,output_tokens=8)
+        with tempfile.TemporaryDirectory() as tmp:
+            for pf,steps in [('320',['physical_limit','report']),('154',['physical_limit','one_change','report'])]:
+                t = inquiry(load=pf)
+                p = Path(tmp)/pf
+                p.mkdir()
+                decisions = t.investigate(p,approved={t.binding},decide=choose)
+                self.assertEqual(len(decisions),1)
+                self.assertEqual([s.decision.tool for s in t.steps], steps)
+                self.assertEqual(t.outcome['status'],'read_only')
+            # A forced read or question never spends the local decision budget.
+            t = inquiry(load=None)
+            self.assertFalse(t.investigate(None,approved=set(),decide=self.fail))
+            self.assertEqual(t.outcome['conclusion'],'ask_for_load')
+            t = inquiry()
+            with self.assertRaises(Hold):
+                t.investigate(None,approved=set(),decide=self.fail)
+            def unauthorized(*_):
+                return dict(name='report',arguments={'option':'keep_fitted'},input_tokens=1,output_tokens=1)
+            with self.assertRaises(Hold):
+                t.investigate(Path(tmp),approved={t.binding},decide=unauthorized)
+            self.assertEqual(t.outcome,dict(status='interrupted'))
+            self.assertEqual(json.loads((Path(tmp)/'device-0-decision.json').read_bytes())['tool'],'report')
+            with self.assertRaises(Hold):
+                t.investigate(Path(tmp),approved={t.binding},decide=self.fail)
+
     def test_fitted_arithmetic_binds_both_edges_and_checks_cancellation_between_them(self):
         from experiments.signal_inquiry import fitted_check
         b = pullup_budget('Keep pull-ups R1: 113 pF, 240 ns, 3 V, 0.3 V low, 4 mA, 1%')

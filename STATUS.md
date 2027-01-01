@@ -1,5 +1,7 @@
 # Current state
 
+[Real on-device ordering](evidence/native-conditional-tools-001.json) · Apple chose the requested first tool on 4/4 matched variants. Either constant policy scored 2/4. The engineering host chose subsequent actions, verified the single change and ruled out the higher load. Development integration outside the editor. No hosted inference.
+
 [Installed snapshot review](evidence/native-bank-evidence-001.json) · The resistor comparison now checks the opening schematic, package and both terminal assignments. A missing match holds comparison in this mode. PCB-only estimates remain separate. Full answer visible at 1220 × 790. At 1024 × 680, the J1 and fill warnings still displace the opening lines. No electrical sign-off.
 
 [Installed investigation scope](evidence/native-scoped-inquiry-001.json) · The 1024 × 680 PCB pane retained the fitted-only restriction on a cancelled and resumed 90 pF revision. Switching scope explicitly exposed a calculated alternative. The original and test copy stayed unchanged. The long comparison scrolled past its headline. No model called.
