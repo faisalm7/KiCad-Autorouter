@@ -1,5 +1,7 @@
 # Current state
 
+[Asking for the evidence that matters](evidence/native-choice-clarification-001.json) · The first and backup listing now prompt for operating bounds in both worker paths. Controlled replies exposed a Copperpath question-order defect. The local model has yet to make those decisions. Include this correction in the pending editor pair.
+
 [Revising a component choice](evidence/native-value-options-001.json) · Source workers, bundled Python and saved editor measurements. The first capacitor passed both gain samples but missed a pole limit. The backup needed operating evidence before Copperpath could prepare a fresh comparison. The load guidance also now rounds down to a usable ideal bound. No new inference. The Edit request shortcut and both changes await native installation. The last installed evidence remains [the earlier four decisions](evidence/native-evidence-choice-001.json).
 
 [Prepared operating-mode review](evidence/native-mode-review-001.json) · A verified earlier STM32 capture gave a common-resistance refusal and an intentionally wrong rail held the check. These are development worker results. The new native form and revised listing display await installation. The existing installed edition remains at the four-case investigation. The next paired build requires 4,896,849,920 free bytes under the current forecast.

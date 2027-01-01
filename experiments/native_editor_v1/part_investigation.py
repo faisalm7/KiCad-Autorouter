@@ -366,20 +366,18 @@ def investigate(job, context, text, saved, scenario, pins, current, reason, capt
         selected = task.outcome['option']
         follow['comparison_draft'] = dict(reference=trial['reference'],
                                           number=str(task.work._targets[selected]),unit='nF')
-    elif task.outcome['status']=='question':
+    if task.outcome['status']=='question':
         # Report only which input needs attention. The editor restores the
         # operator's own request from the current measurement, never model text.
         option = task.outcome['option']
-        follow['listing_question'] = option
+        if observed is None:
+            follow['listing_question'] = option
         item = task.work._listings[option]
+        if observed is not None:
+            conclusion += ' Omit “; device” to recheck locally.'
         if item.operating_pf is None and item.rated_mv is not None:
-            # The initial catalogue tolerance alone cannot answer this question.
-            # Keep every missing field in the details, but request the evidence
-            # which can actually settle the comparison.
-            if item.initial_ppm is None:
-                conclusion = conclusion.removesuffix(task.outcome['question'])
-                conclusion += 'Verify effective capacitance across DC bias, temperature, frequency and ageing.'
-            conclusion += ' In Edit request, add @low-highnF after the DC rating using documented bounds.'
+            conclusion += (' In Edit request, add' if observed is None else ' Add')
+            conclusion += ' @low-highnF after the DC rating using documented bounds.'
     return dict(track_effects='checked',locations=saved['locations'],fitted_parts=frames,
         comparison=trial['columns'],value_trial=trial['results'],assessment=assessment,can_find_fit=False,
         summary=saved['model_limits'] + '\nNo part approved. ' + conclusion,

@@ -1,0 +1,19 @@
+{
+  "scope": "Changed application workers under the installed Python on an earlier paired schematic and board capture. Owned FilterPractice has been studied before. Responses were controlled. No new inference, editor launch, design edit or hardware validation.",
+  "measurement": "Check C1 across the same gain, pole, supply and load requirements. The independent ideal calculation sampled all 32 endpoints of series resistance, load, two component tolerances and capacitance per value. The ordinary worker checked the saved routed samples separately.",
+  "observations": [
+    "57 nF reaches 0.0500602 V/V at 10 kHz in the ideal corner calculation. The limit is 0.048.",
+    "61 nF cleared both routed gain samples. The ideal lower pole was 798.3999 Hz against 800 Hz required.",
+    "60 nF cleared the circuit checks. A 3 V, EIA 0603 listing needed an effective range. The synthetic interval of 54 to 66 nF met the exercise limits. No part was assigned."
+  ],
+  "decision_check": "The first model packet was byte-identical with and without operating evidence for an unmeasured backup. After the backup measurement the packets differed. All four injected expected sequences matched. Four premature suggestions or unnecessary measurements were refused. All model scores remain open.",
+  "defect": "The ordinary workflow asked for effective capacitance. The advisory summary instead asked for initial tolerance on both the first and second listing. Initial tolerance alone cannot settle the operating check.",
+  "correction": "Prioritize operating evidence in the shared missing-data result. The actual worker outputs now agree, keep the initial tolerance note in details and preserve the three affected decision packet hashes. Edit request remains available only on the plain path. The advisory path offers a local recheck without resending an AI request.",
+  "protocol_sha256": "ad37a693d5d0a334073d2fc46b07acb5d8780dfc50753cdd89ea2c3a901eb1d4",
+  "controlled_before_sha256": "0ac206303ef777871de1c49350b2b85d672b48794eb65164b310f4363257d5b5",
+  "controlled_after_sha256": ["1f1b753bb55a78e6a84dc9ab57aad92b82589ccfa8ea197000a7cdac1b6b04ef", "fb14fcbb115cf956c756fc8e4b67c354806b59ceee086b66257c4f108e1e56da"],
+  "reproduce": ".venv/bin/python -B -m unittest tests.test_native_capacitor_review tests.test_native_filtered_divider tests.test_selected_revision tests.test_revision_agent",
+  "calls": 0,
+  "cost_usd": 0,
+  "pending": "One paired installation including this correction, plain editor interactions, then the frozen four local device cases with unchanged prompts and scoring."
+}

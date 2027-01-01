@@ -200,12 +200,14 @@ def review(need: Requirement, item: Listing) -> Review:
     elif item.rated_mv < need.dc_peak_mv:
         conflicts.append('The DC rating is below the calculated maximum steady voltage.')
     if item.operating_pf is None:
+        # The investigation asks for the first missing item. Ask once for
+        # the evidence that can settle the check across operating conditions.
+        missing.append('Verify effective capacitance across DC bias, temperature, frequency and ageing.')
         if item.initial_ppm is None:
             missing.append('Look up the initial tolerance.')
         elif item.initial_ppm > need.effective_ppm and value == nominal:
             conflicts.append(f'The listed ±{_percent(item.initial_ppm)} range is wider than the required '
                              f'±{_percent(need.effective_ppm)}. The listing alone cannot qualify this part.')
-        missing.append('Verify effective capacitance across DC bias, temperature, frequency and ageing.')
     else:
         # A documented tighter guarantee at the actual conditions may differ
         # from the catalogue bins. Never rescale the requirement to the listing.

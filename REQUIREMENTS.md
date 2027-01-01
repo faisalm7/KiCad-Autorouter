@@ -1,5 +1,7 @@
 # Requirements and release gates
 
+[Clarification](evidence/native-choice-clarification-001.json) · Given the same observation, advice and ordinary controls must ask for the same decisive evidence. Keep missing initial tolerance visible. A catalogue tolerance alone cannot close the operating check. A local recheck must require no new inference.
+
 [Conditional alternatives](evidence/native-value-options-001.json) · Two targets must be explicitly requested and matched to their listings. Recheck each trial against the same selected footprint, schematic, saved operating envelope and measured PCB. Stop for a passing fitted part. A proven conflict can open the named alternative. Missing data or an inconclusive calculation cannot. Retain the original question and all findings. A local advisor may request a read but cannot approve a draft or alter requirements. A displayed sufficient load bound must survive re-entry without promising a standard part.
 
 [Multiple operating conditions](evidence/native-mode-review-001.json) require explicit confirmation of the same fitted bank, tolerance and permission to compare alternatives. Check every condition separately. Distinguish an individually impossible condition, disjoint resistance ranges and the absence of a single stocked-value option. Preserve current selection, sheet evidence, board warnings and the ability to cancel. A model action, rendered recommendation or numerical solution never authorizes a substitution.
