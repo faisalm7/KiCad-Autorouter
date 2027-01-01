@@ -1,5 +1,7 @@
 # Current state
 
+[Installed snapshot review](evidence/native-bank-evidence-001.json) · The resistor comparison now checks the opening schematic, package and both terminal assignments. A missing match holds comparison in this mode. PCB-only estimates remain separate. Full answer visible at 1220 × 790. At 1024 × 680, the J1 and fill warnings still displace the opening lines. No electrical sign-off.
+
 [Installed investigation scope](evidence/native-scoped-inquiry-001.json) · The 1024 × 680 PCB pane retained the fitted-only restriction on a cancelled and resumed 90 pF revision. Switching scope explicitly exposed a calculated alternative. The original and test copy stayed unchanged. The long comparison scrolled past its headline. No model called.
 
 [Installed load review](evidence/native-load-context-001.json) · R6 changed from over to within the assumed rise limit as the load went from 80 to 70 pF. Both answers kept the stored fill gap visible. Compare pin identified the unsupported annotations. Inspect copper snapshot verified R6.1, U2.32 and U3.24 while disclosing the J1 ownership gap. No PCB changes or electrical sign-off.
