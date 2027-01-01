@@ -19,7 +19,7 @@ from .native_intent import _tool
 ADAPTER_PIN = '1cfafdf1959625a495c40d120cbc48bc345e5a682e492b5b55c250b0b0a23188'
 MODEL = 'Apple FoundationModels.SystemLanguageModel.default'
 SUFFIX = '; device'
-LIMIT = 3
+LIMIT = 2
 
 
 def _binary():
@@ -138,32 +138,46 @@ def _observation(task, key):
     return observed
 
 
-def packet(task):
-    """Project compact engineering facts only. No free text, IDs, labels, files, or authority."""
-    task.check()
-    if (task.work.options != ('A','B') or task.prefer != 'A' or task.hypothetical
-            or len(set(task.work._targets.values())) != 1):
-        raise Hold('Use two ordered listings for one target.')
+def _choices(task, measured=False):
+    """Address actions to the last measured listing. Never reveal a checker verdict."""
     seen = [s.decision.option for s in task.steps if s.decision.tool=='compare']
-    remaining = [k for k in task.work.options if k not in seen]
-    tools = []
-    def offer(name,description,keys):
-        if keys:
-            tools.append(_tool(name,description,dict(option=dict(type='string',enum=keys))))
-    offer('compare','Measure a listing against the circuit and operating requirements.',remaining)
-    offer('prepare','Suggest a checked value for review if it fits all supplied requirements.',seen)
-    offer('ask','Ask for missing evidence before substituting an alternative.',seen)
-    tools.append(_tool('stop','End without a proposal if no change is needed or neither alternative is justified.',{}))
+    if (task.work.options != ('A','B') or task.prefer != 'A' or task.hypothetical
+            or len(set(task.work._targets.values())) != 1 or seen not in (['A'],['A','B'])):
+        raise Hold('Check the preferred listing before deciding what to investigate.')
+    active = seen[-1]
+    choices = {
+        'propose_for_review': ('prepare',active,'Suggest the measured listing for human review if every requirement is evidenced and met.'),
+        'request_missing_data': ('ask',active,'Ask for a missing operating guarantee when no conflict is established.'),
+        'stop': ('stop',None,'Keep the fitted design if sufficient, or stop if no alternative can resolve the conflict.'),
+    }
+    if len(seen)<len(task.work.options):
+        choices['measure_spare'] = ('compare','B','Measure the other listing only if the preferred part violates a requirement.')
+    if not measured:
+        choices['read_operating_limits'] = ('envelope',active,'Inspect saved DC and frequency ranges when the sampled gains alone cannot explain the result.')
+    else:
+        choices['reconsider_value'] = ('reconsider',active,'Check a different nominal value when both listings share a circuit-level violation.')
+    return seen, choices
+
+
+def packet(task, envelope=None):
+    """Send just the relevant numeric observations to the local decision helper."""
+    task.check()
+    seen,choices = _choices(task, envelope is not None)
+    tools = [_tool(name,desc,{}) for name,(_,_,desc) in choices.items()]
     limits = task.work.requirements()
-    material = dict(goal='Screen preferred A. Consider B only on confirmed incompatibility.',
+    material = dict(goal='Keep the fitted design if possible. Prefer A over B.', current_listing=seen[-1],
                     limits={k:limits[k] for k in ('min_gain','min_at_hz','max_gain','max_at_hz','tolerance_ppm')},
                     observations=[_observation(task,k) for k in seen])
+    if envelope is not None:
+        if task.work.operating_envelope(seen[-1]) != envelope:
+            raise Hold('The operating evidence changed.')
+        material['operating_ranges'] = envelope
     body = dict(instructions=(
-        'Choose one next action. Inspect the preferred option first. Keep all limits and package. '
-        'Margins are signed whole units. Negative means outside the required bound. Zero is on the safe side of this numerical check only. '
-        'Null is unknown. Initial tolerance cannot replace an operating interval. '
-        'When evidence is missing ask unless an independent conflict is established. '
-        'The two alternatives have the same target. Neither can fix a circuit failure. No approval.'),
+        'Choose the next action for the current listing, using its measurements. '
+        'Rating and operating margins must each be zero or positive. A negative value is a conflict. '
+        'Null is unknown. A conflict takes precedence over missing data. Initial tolerance is not a guarantee. '
+        'A sample check covers only its own frequency. Investigate unexplained discrepancies. '
+        'Neither listing can resolve an infeasible circuit target. No approval or edits.'),
         input=[dict(role='user',content=encoded(material))],
         tools=[dict(type='function',**t['function']) for t in tools],
         tool_choice='required',parallel_tool_calls=False,max_output_tokens=256)
@@ -183,26 +197,55 @@ def observe(original, job, current, *, decide=None):
                          cancelled=original.cancelled,deadline=original.deadline)
     task.decide('trace_selection',{})
     task.decide('read_limits',{})
+    # Reading the operator's preferred listing is mandatory. Do it once
+    # through the shared cached solver. This is never counted as a model pick.
+    current()
+    task.decide('compare',{'option':task.prefer})
     trace = []
+    envelope = None
     for index in range(LIMIT):
         current()
-        body = packet(task)
+        body = packet(task,envelope)
         key = hashlib.sha256(body).hexdigest()
         stamp = time.monotonic()
         _receipt(job,index,'start',dict(request=key,model=MODEL))
         try:
             reply = decide(job,body,current)
-            name,args = reply['name'],reply['arguments']
-            if (type(name) is not str or name not in ('compare','ask','prepare','stop')
-                    or type(args) is not dict or set(args)-{'option'} or args.get('option','A') not in ('A','B')):
+            raw,args = reply['name'],reply['arguments']
+            seen,choices = _choices(task, envelope is not None)
+            if type(raw) is not str or raw not in choices or type(args) is not dict or args:
+                # Bound the diagnostic vocabulary. Never save unexpected model text.
+                rejected = dict(reason='invalid_tool_or_arguments',request=key,
+                                input_tokens=reply['input_tokens'],output_tokens=reply['output_tokens'])
+                if type(raw) is str and raw in ('compare','prepare','ask','measure_spare','stop',
+                                               'propose_for_review','request_missing_data'):
+                    rejected['raw_tool'] = raw
+                if type(args) is dict and set(args)=={'option'} and args['option'] in ('A','B'):
+                    rejected['arguments'] = args
+                _receipt(job,index,'rejected',rejected)
                 raise Hold('Unrecognized local decision.')
-            row = dict(tool=name,arguments=args,request=key,elapsed_ms=round((time.monotonic()-stamp)*1000),
+            name,option,_ = choices[raw]
+            args = {'option':option} if option else {}
+            row = dict(tool=name,arguments=args,raw_tool=raw,request=key,elapsed_ms=round((time.monotonic()-stamp)*1000),
                        input_tokens=reply['input_tokens'],output_tokens=reply['output_tokens'])
             _receipt(job,index,'decision',row)
             trace.append(row)
             current()
-            if packet(task) != body:
+            if packet(task,envelope) != body:
                 raise Hold('Changed evidence.')
+            if name=='envelope':
+                envelope=task.work.operating_envelope(option)
+                _receipt(job,index,'measurement',envelope)
+                task.check()
+                continue
+            if name=='reconsider':
+                if not task.work._solve(option)[2]['Trial']['saved'] or task.work._solve(option)[2]['Fitted']['verified']:
+                    raise Hold('No established operating conflict.')
+                # The independent engineering path performs the search once.
+                task.decide('stop',{})
+                break
+            if name=='compare' and 'required_pf' not in task.work.compare(seen[-1]):
+                raise Hold('Both listings have the same circuit target.')
             task.decide(name,args)
             if task.outcome is not None:
                 if task.outcome['status']=='draft':
@@ -223,10 +266,16 @@ def observe(original, job, current, *, decide=None):
 
 def compare_trace(task, observed):
     trace, complete, reason = observed
+    if len(task.steps)<3 or task.steps[2].decision.tool!='compare' or task.steps[2].decision.option!='A':
+        raise Hold('Check the original comparison before reading model advice.')
     answers = [(r['tool'],r['arguments'].get('option')) for r in trace]
-    expected = [(s.decision.tool,s.decision.option) for s in task.steps[2:]]
+    expected = [(s.decision.tool,s.decision.option) for s in task.steps[3:]]
+    if expected==[('stop',None)]:
+        state = task.work._solve('A')[2]
+        if state['Trial']['saved'] and not state['Fitted']['verified']:
+            expected=[('envelope','A'),('reconsider','A')]
     # Stop has several possible causes. A stop alone never establishes diagnostic agreement.
-    if complete and expected==answers and task.outcome['status']=='stopped':
+    if complete and expected==answers and expected==[('stop',None)]:
         reason = 'stop_unscored'
     agrees = bool(complete and expected==answers and reason is None)
-    return dict(model=MODEL,trace=trace,reason=reason,agrees=agrees,external_cost=0)
+    return dict(model=MODEL,mandatory_read='A',trace=trace,reason=reason,agrees=agrees,external_cost=0)

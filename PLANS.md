@@ -2,7 +2,7 @@
 
 ## Active sequence · January 2027
 
-Next decision · [Conditional tools](evidence/native-conditional-tools-001.json) passed four on-device order choices and two forced zero-call paths. The host chose every follow-up. Test a real second decision on previously unseen observations, with no requested tool order. Preserve both original and checked outcomes. Qualify the native interaction only if it adds value. Do not reactivate the held provider run.
+Next decision · [Conditional tools](evidence/native-conditional-tools-001.json) passed four on-device order choices and two forced zero-call paths. The host chose every follow-up. Test the installed part review on four new listing variations in a studied circuit. Two on-device decisions maximum per case, no retries. Record the ordered choices before checking them. Distinguish a shared pole conflict, a supplier conflict, a covered preference and missing operating evidence. The local solver must check the same inputs independently and grant no edit. Do not reactivate the held provider run.
 
 1. [Installed load and saved-net review](evidence/native-load-context-001.json) completed. Preserve the separate strict pin refusal. Make the limited saved-net check discoverable from a blocked comparison.
 2. [Haiku investigation stopped and local results](evidence/native-signal-inquiry-001.json). Preserve the unresolved reservation. Do not retry. Offline tests passed for private error categories. The historical cause is unknown. Resolve that uncertainty before a separate decision on hosted use. The proposed comparison remains unapproved. Keep earlier forecasts and trials historical.

@@ -185,10 +185,25 @@ def _rating_summary(item, result, assessment, *, conflicts_only=False):
     return voltage
 
 
+def _circuit_conflict(samples, missed, ranges):
+    fits = len(samples)==2 and all(s['layout']=='Fits' and s['ideal']=='within'
+                                   for s in samples.values())
+    lead = 'Both gain samples fit. ' if fits else ''
+    if list(missed)==['pole frequency']:
+        def hz(pair):
+            return '–'.join(f'{v/1000:.3f}'.rstrip('0').rstrip('.') for v in pair)
+        detail = (f"Pole {hz(ranges['pole_millihz'])} Hz extends outside the allowed range "
+                  f"of {hz(ranges['required_pole_millihz'])} Hz.")
+    else:
+        detail = 'Outside saved limits for ' + ', '.join(missed) + '.'
+    return lead + detail + ' A supplier change alone cannot fix this.'
+
+
 def _advice_note(check, task, names, rows, assessment):
     """Explain the veto using checked evidence, without inventing the model’s rationale."""
-    if check['agrees']:
-        return 'On-device steps matched.'
+    if check['agrees'] and check['trace']:
+        return ('AI checked the saved limits and flagged the value.' if check['trace'][-1]['tool']=='reconsider'
+                else 'On-device steps matched.')
     if check['reason']=='stop_unscored':
         return 'AI stopped. Reason unverified.'
     if check['reason'] not in (None,'rejected_decision'):
@@ -255,6 +270,22 @@ def investigate(job, context, text, saved, scenario, pins, current, reason, capt
     lines.extend(['',trial['details'],assessment['Trial']['operating']])
     if assessment['Trial']['saved']:
         lines.append('Misses saved limits: ' + ', '.join(assessment['Trial']['saved']))
+        if not assessment['Fitted']['verified'] and len(set(task.work._targets.values())) == 1:
+            # The model can request the investigation but never chooses
+            # the replacement or turns it into an offered edit.
+            current()
+            alternative = task.work.reconsider('A')
+            conclusion = _circuit_conflict(rows[0][1]['trial'],assessment['Trial']['saved'],
+                                           task.work.operating_envelope('A'))
+            if alternative:
+                target = alternative['target_nf']
+                conclusion += f' Compare {target} nF. Check a new listing separately.'
+                lines.extend([f'{target} nF · meets the saved limits and both ideal and routed samples.',
+                              alternative['scope'], alternative['operating'],
+                              'Same layout and resistor values. Neither original listing applies to this alternative.'])
+            else:
+                conclusion += ' No alternative verified in this search.'
+            current()
     for hz,sample in rows[-1][1]['trial'].items():
         lines.append(f"{hz} Hz · {sample['routed_range']} on PCB · overall {sample['layout']} · ideal {sample['ideal']}")
     lines.append('User-supplied data. Confirm actual operating conditions, land pattern, derating and transients.')
@@ -263,12 +294,15 @@ def investigate(job, context, text, saved, scenario, pins, current, reason, capt
     if observed is not None:
         check = device.compare_trace(task,observed)
         follow['device_review'] = check
-        labels = {'prepare':'suggest','compare':'check','ask':'ask about','stop':'stop'}
+        labels = {'prepare':'suggest','compare':'check','ask':'ask about','stop':'stop',
+                  'envelope':'check saved limits for','reconsider':'revisit the value of'}
         path = ' → '.join((labels[r['tool']]+' '+r['arguments'].get('option','')).strip()
                           for r in check['trace'])
         note = _advice_note(check,task,names,rows,assessment)
         lines[:0] = ['On-device experiment · no editing or sending',
-                     'A · '+names['A']+'    B · '+names['B'],path or 'No model decision.',
+                     'A · '+names['A']+'    B · '+names['B'],
+                     'Copperpath measured A first.',
+                     'AI · '+path if path else 'No model decision.',
                      note, 'Shared calculations · only the local checks determine eligibility.', '']
         conclusion = note+' Local check · '+conclusion
     elif task.outcome['status']=='draft':

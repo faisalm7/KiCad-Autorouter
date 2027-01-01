@@ -172,6 +172,53 @@ class SelectedCapacitor:
                     conflicts=list(report.conflicts), missing=list(report.missing),
                     source='supplied listing and operating evidence, unverified by manufacturer')
 
+    def operating_envelope(self, option):
+        """Reconstruct the saved design limits separately from the two gain samples."""
+        from math import floor, ceil
+        from .native_editor_v1 import filtered_sheet, filtered_divider
+        component,trial,assessment = self._solve(option)
+        basis = self._data['operating_basis']
+        if (basis['refs'][-1] != component['reference']
+                or trial['candidate'] != Fraction(self._targets[option],10**9)):
+            raise Hold('Verify the selected capacitor and its operating requirements.')
+        brief = filtered_sheet._operating_brief(basis['notes'])
+        r1,r2,_ = basis['values']
+        gain,pole,draw,missed = filtered_divider.assess(brief,r1,r2,self._targets[option])
+        if list(assessment['Trial']['saved']) != missed:
+            raise Hold('The operating requirements changed. Measure the selection again.')
+        layout._fresh(self.current)
+        return dict(pole_millihz=[floor(pole[0]*1000),ceil(pole[1]*1000)],
+                    required_pole_millihz=[brief.pole_min_hz*1000,brief.pole_max_hz*1000],
+                    dc_gain_ppm=[floor(gain[0]*10**6),ceil(gain[1]*10**6)],
+                    required_dc_gain_ppm=[brief.gain_min_permille*1000,brief.gain_max_permille*1000],
+                    draw_na=ceil(draw*1000),maximum_draw_na=brief.draw_max_ua*1000)
+
+    def reconsider(self, option):
+        """A target-level miss cannot be repaired by a different listing at the same target.
+
+        Repeat both circuit models on any alternative. Return no component
+        identity, draft, part approval, or authority to change the value.
+        """
+        component,_,assessment = self._solve(option)
+        if (len(set(self._targets.values()))!=1 or assessment['Fitted']['verified']
+                or not assessment['Trial']['saved']):
+            raise Hold('No common operating conflict was established.')
+        scenario = layout.review_scenario(self._inputs, self._saved)
+        data = self._data
+        question = f"Compare {component['reference']} at {self._targets[option]} nF on these tracks"
+        trial,checks,search = layout.fit_choice(data['mesh'],data['measurements'],scenario,question,
+            data['operating_basis'],self.current,ideal_network=data['ideal_network'])
+        layout._fresh(self.current)
+        if trial is None:
+            return None
+        nf=trial['candidate']*10**9
+        if (nf.denominator!=1 or not 1<=nf<=999999 or trial['reference']!=component['reference']
+                or not checks['Trial']['verified'] or checks['Trial']['saved']
+                or trial['candidate']!=Fraction(search['selected_si'])):
+            raise Hold('Could not verify the alternative against all requirements.')
+        return dict(target_nf=int(nf), operating=checks['Trial']['operating'],
+                    tried=len(search['tried']), scope=search['scope'])
+
     def draft(self, option):
         if self.compare(option)['status'] != 'covered':
             raise Hold('The checked evidence does not support a change.')

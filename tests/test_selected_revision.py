@@ -304,6 +304,58 @@ class AlternateValues(unittest.TestCase):
                 with self.assertRaises(Hold):
                     t.review_comparison()
 
+    def test_operating_conflict_is_not_a_supplier_or_sample_problem(self):
+        import tempfile,time
+        from experiments.revision_agent import Investigation
+        from experiments.native_editor_v1 import part_investigation as local, device_investigation as device
+        sc = layout.review_scenario(dict(basis=self.basis,question='Check this revision'),self.pins)
+        q = ('Check C8 at 65nF on these tracks; part id1,65nF,EIA 0603,±10%,25VDC; '
+             'or id2,65nF,EIA 0603,±10%,6VDC')
+        target,self.listings = local.choices(q,sc)
+        def fresh():
+            return Investigation(self.work(target),q,prefer='A',cancelled=lambda:False,
+                                 deadline=time.monotonic()+10)
+        t = fresh()
+        ranges = t.work.operating_envelope('A')
+        self.assertEqual(ranges['pole_millihz'], [443608,576130])
+        self.assertEqual(ranges['required_pole_millihz'], [500000,1750000])
+        self.assertEqual(t.work.reconsider('A')['target_nf'],37)
+        def choose(job,body,current):
+            facts=json.loads(json.loads(body)['input'][0]['content'])
+            if 'operating_ranges' in facts:
+                self.assertEqual(facts['operating_ranges'],ranges)
+                name='reconsider_value'
+            else:
+                self.assertFalse(facts['observations'][0]['calculated_limits_met'])
+                name='read_operating_limits'
+            return dict(name=name,arguments={},input_tokens=10,output_tokens=3)
+        with tempfile.TemporaryDirectory() as folder:
+            observed=device.observe(t,Path(folder),lambda:12,decide=choose)
+        rows,_=local.inspect_locally(t,dict(A='id1',B='id2'))
+        self.assertTrue(device.compare_trace(t,observed)['agrees'])
+        self.assertEqual(t.outcome['status'],'stopped')
+        measurements=rows[0][1]['trial']
+        text=local._circuit_conflict(measurements,['pole frequency'],ranges)
+        self.assertIn('Both gain samples fit',text)
+        self.assertIn('443.608',text)
+        measurements['8000']['ideal']='inconclusive'
+        self.assertNotIn('samples fit',local._circuit_conflict(measurements,['pole frequency'],ranges))
+        for raw in ['stop','measure_spare','propose_for_review']:
+            with self.subTest(tool=raw),tempfile.TemporaryDirectory() as folder:
+                observed=device.observe(fresh(),Path(folder),lambda:12,decide=lambda *args:dict(
+                    name=raw,arguments={},input_tokens=10,output_tokens=3))
+                self.assertFalse(device.compare_trace(t,observed)['agrees'])
+                self.assertEqual(observed[0][0]['raw_tool'],raw)
+        other=fresh()
+        for name in ('trace_selection','read_limits'):
+            other.decide(name,{})
+        other.decide('compare',{'option':'A'})
+        with self.assertRaisesRegex(Hold,'evidence changed'):
+            device.packet(other,dict(ranges,draw_na=0))
+        other.work.current=lambda:False
+        with self.assertRaisesRegex(ValueError,'stopped'):
+            other.work.reconsider('A')
+
     def test_device_advice_separates_model_picks_from_local_proof(self):
         import tempfile,time
         from experiments.revision_agent import Investigation
@@ -325,20 +377,24 @@ class AlternateValues(unittest.TestCase):
                     self.assertNotIn(b'"status"',body)
                     observations.append(body)
                     n=len(observations)
-                    self.assertEqual(len(json.loads(json.loads(body)['input'][0]['content'])['observations']),n-1)
-                    if n>1:
-                        seen=json.loads(json.loads(body)['input'][0]['content'])['observations'][0]
+                    packet=json.loads(body)
+                    data=json.loads(packet['input'][0]['content'])
+                    self.assertEqual(len(data['observations']),n)
+                    self.assertEqual(data['current_listing'],'A' if n==1 else 'B')
+                    self.assertEqual('measure_spare' in {t['name'] for t in packet['tools']},n==1)
+                    if n==1:
+                        seen=data['observations'][0]
                         self.assertIs(type(seen['minimum_rating_mv']),int)
                         self.assertEqual(seen['minimum_rating_mv']+seen['rating_margin_mv'],25000)
                         self.assertEqual(seen['operating_margin_pf'],{'ask':None,'prepare':0,'compare':-100}[expected])
-                    return dict(name=['compare',expected,'prepare'][n-1],
-                                arguments={'option':'A' if n==1 or expected!='compare' else 'B'},
+                    names={'prepare':'propose_for_review','ask':'request_missing_data','compare':'measure_spare'}
+                    return dict(name=names[expected] if n==1 else 'propose_for_review',arguments={},
                                 input_tokens=100,output_tokens=20)
                 r=device.observe(t,Path(folder),lambda:12,decide=choose)
                 self.assertFalse(t.steps)
                 local.inspect_locally(t,{'A':'left','B':'right'})
                 self.assertTrue(device.compare_trace(t,r)['agrees'])
-                self.assertEqual(len(observations),3 if expected=='compare' else 2)
+                self.assertEqual(len(observations),2 if expected=='compare' else 1)
                 with self.assertRaises(FileExistsError):
                     device.observe(t,Path(folder),lambda:12,decide=choose)
         with tempfile.TemporaryDirectory() as d:
@@ -346,7 +402,8 @@ class AlternateValues(unittest.TestCase):
             r=device.observe(t,Path(d),lambda:12,decide=lambda *args:dict(
                 name='compare',arguments={'option':'B'},input_tokens=2,output_tokens=1))
             self.assertFalse(r[1])
-            self.assertEqual(json.loads((Path(d)/'device-0-decision.json').read_bytes())['arguments'],{'option':'B'})
+            self.assertEqual(json.loads((Path(d)/'device-0-rejected.json').read_bytes())['arguments'],{'option':'B'})
+            self.assertFalse((Path(d)/'device-0-decision.json').exists())
             local.inspect_locally(t,{'A':'left','B':'right'})
             self.assertFalse(device.compare_trace(t,r)['agrees'])
 
