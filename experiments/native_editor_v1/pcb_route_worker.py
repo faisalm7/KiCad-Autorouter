@@ -6598,7 +6598,7 @@ def _tie_bridges(tree, fp, selected, codes, highlights=None):
 
 def local_net_pad_findings(tree, reading, *, selected_id=None, sheet_context=None, highlights=None, compare_snapshot=None,
                            pullups=None, supply_reply=None, project_fill=False, fill_reply=None, net_path=None,
-                           resistor_group=None):
+                           resistor_group=None, inquiry_scope=None):
     """Display the captured pad labels locally, without adding fields to the shared geometry result."""
     # A revised load changes the RC estimate, never the need to check
     # today's stored adjacent fill. Recompute from this captured board.
@@ -6678,7 +6678,7 @@ def local_net_pad_findings(tree, reading, *, selected_id=None, sheet_context=Non
         elif hold:
             message, details = hold, []
         else:
-            message, details = pullup_estimate(pullups, branches, reading['net'])
+            message, details = pullup_estimate(pullups, branches, reading['net'], inquiry_scope=inquiry_scope)
     if selected_id is not None:
         if linked:
             for fp, pad, label in pads:

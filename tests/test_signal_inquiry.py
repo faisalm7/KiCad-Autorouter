@@ -7,14 +7,14 @@ import unittest
 from unittest.mock import patch
 
 from experiments.native_editor_v1.component_review import pullup_budget, pullup_window
-from experiments.signal_inquiry import EvidenceInquiry, SignalStudy, client, Hold
+from experiments.signal_inquiry import EvidenceInquiry, SignalStudy, Objective, client, Hold
 
 
 def inquiry(*, load='125', change=True, revision='board A', current=lambda:True,
-            cancel=lambda:False, request='Review these assumptions'):
+            cancel=lambda:False, request='Review these assumptions', objective=Objective.REMEDY):
     raw = f'Check pull-ups R7: {load or 1} pF, 280 ns, 3 V, 0.3 V low, 2.5 mA, 2%'
     _,w=pullup_window(pullup_budget(raw),[('R7','4k3','signal','private net','tag')],'signal')
-    work=SignalStudy(w,revision,current,load is not None,change)
+    work=SignalStudy(w,revision,current,load is not None,change,objective)
     return EvidenceInquiry(work,request,cancelled=cancel,deadline=time.monotonic()+15)
 
 
@@ -29,12 +29,12 @@ class SignalInquiryTest(unittest.TestCase):
         self.assertGreater(run(inquiry(load='42'),[],'keep_fitted')['rise_margin_ps'],0)
         self.assertIn('pF',run(inquiry(load=None),[],'ask_for_load'))
         self.assertFalse(inquiry(load=None).work.projection()['load_pf'])
-        self.assertLess(run(inquiry(),['bank_capacity'],'report_fitted_capacity')['present_rise_margin_ps'],0)
+        self.assertLess(run(inquiry(objective=Objective.FITTED_CAPACITY),['bank_capacity'],'report_fitted_capacity')['present_rise_margin_ps'],0)
         self.assertGreater(run(inquiry(),['one_change'],'suggest_verified_swap')['sink_margin_ua'],0)
         self.assertLess(run(inquiry(load='412'),['physical_limit'],'load_exceeds_physical_limit')['load_margin_ff'],0)
         for case,steps,claim in (
             (inquiry(load=None),['one_change'],'suggest_verified_swap'),
-            (inquiry(change=False),['one_change'],'suggest_verified_swap'),
+            (inquiry(change=False,objective=Objective.FITTED_CAPACITY),['one_change'],'suggest_verified_swap'),
             (inquiry(),[],'suggest_verified_swap'),
             (inquiry(),[],'keep_fitted'),
             (inquiry(),['bank_capacity'],'load_exceeds_physical_limit'),
@@ -43,10 +43,74 @@ class SignalInquiryTest(unittest.TestCase):
             (inquiry(),['one_change','one_change'],'suggest_verified_swap')):
             with self.assertRaises(Hold):
                 run(case,steps,claim)
-        t=inquiry(change=False)
+        t=inquiry(change=False,objective=Objective.FITTED_CAPACITY)
         with patch.object(type(t.work.window),'single_change',side_effect=AssertionError):
             with self.assertRaises(Hold):
                 t.decide('one_change',{})
+
+    def test_a_correct_number_for_a_different_question_is_not_completion(self):
+        t = inquiry(load='400',change=False,objective=Objective.FITTED_CAPACITY)
+        t.decide('bank_capacity',{})
+        saved=t.checkpoint()
+        physical=inquiry(load='400',change=False,objective=Objective.PHYSICAL_CEILING)
+        with self.assertRaises(Hold):
+            physical.restore(saved,client._digest(saved))
+        physical.decide('physical_limit',{})
+        physical.decide('report',{'option':'report_physical_ceiling'})
+        self.assertEqual(physical.outcome['answer']['upper_bound_ff'],293985)
+        with self.assertRaises(Hold):
+            t.work.verify('load_exceeds_physical_limit',{'physical_limit':physical.outcome['answer']})
+        t.decide('report',{'option':'report_fitted_capacity'})
+        self.assertEqual(t.outcome['answer']['rise_capacity_ff'],75344)
+        with self.assertRaises(Hold):
+            inquiry(change=False,objective=Objective.REMEDY)
+        with self.assertRaises(Hold):
+            inquiry(objective='untrusted')
+
+    def test_unknown_load_need_not_prevent_an_independent_capacity_calculation(self):
+        t = inquiry(load=None,change=False,objective=Objective.FITTED_CAPACITY)
+        t.decide('bank_capacity',{})
+        t.decide('report',{'option':'report_fitted_capacity'})
+        self.assertIsNone(t.outcome['answer']['present_rise_margin_ps'])
+        t = inquiry(objective=Objective.FIT,change=False)
+        t.decide('report',{'option':'outside_limits'})
+        self.assertLess(t.outcome['answer']['rise_margin_ps'],0)
+
+    def test_rounding_a_small_negative_margin_never_implies_headroom(self):
+        for pf,expected in [('293.984604',-1),('293.9841',0)]:
+            t=inquiry(load=pf)
+            t.decide('physical_limit',{})
+            proof=json.loads(t.steps[0].observation)
+            self.assertEqual(proof['load_margin_ff'],expected)
+            self.assertLess(proof['sufficient_ff'],proof['upper_bound_ff'])
+            if expected==0:
+                with self.assertRaises(Hold):
+                    t.decide('report',{'option':'load_exceeds_physical_limit'})
+            else:
+                t.decide('report',{'option':'load_exceeds_physical_limit'})
+
+    def test_auto_progress_pauses_only_when_evidence_leaves_a_choice(self):
+        for task, expected in [(inquiry(load='40'),'keep_fitted'),
+                               (inquiry(load=None),'ask_for_load'),
+                               (inquiry(objective=Objective.FITTED_CAPACITY),'report_fitted_capacity'),
+                               (inquiry(objective=Objective.PHYSICAL_CEILING),'report_physical_ceiling')]:
+            self.assertEqual(task.advance(),())
+            self.assertEqual(task.outcome['conclusion'],expected)
+            self.assertIsNone(task.attempted)
+        t=inquiry(load='144')
+        self.assertEqual(set(t.advance()),{'physical_limit','one_change'})
+        t.decide('physical_limit',{})
+        saved=t.checkpoint()
+        resumed=inquiry(load='144')
+        resumed.restore(saved,client._digest(saved))
+        self.assertEqual(resumed.advance(),())
+        self.assertEqual(resumed.outcome['conclusion'],'suggest_verified_swap')
+        self.assertEqual([s.decision.tool for s in resumed.steps],['physical_limit','one_change','report'])
+        far=inquiry(load='520')
+        with patch.object(type(far.work.window),'single_change',side_effect=AssertionError):
+            far.decide('physical_limit',{})
+            self.assertEqual(far.advance(),())
+            self.assertEqual(far.outcome['conclusion'],'load_exceeds_physical_limit')
 
     def test_authority_and_lifetime(self):
         a=inquiry()
@@ -66,7 +130,7 @@ class SignalInquiryTest(unittest.TestCase):
         b.restore(saved,client._digest(saved))
         self.assertEqual(b.local_packet(approved={a.binding}),(nxt,d))
         self.assertIsNone(b.outcome)
-        for changed in [inquiry(load='130'),inquiry(change=False),inquiry(revision='board B'),
+        for changed in [inquiry(load='130'),inquiry(change=False,objective=Objective.FITTED_CAPACITY),inquiry(revision='board B'),
                         inquiry(request='Now freeze the BOM')]:
             with self.assertRaises(Hold):
                 changed.restore(saved,client._digest(saved))
@@ -81,7 +145,7 @@ class SignalInquiryTest(unittest.TestCase):
         with self.assertRaises(Hold):
             t.decide('report',dict(option='suggest_verified_swap'))
         cancelled=[False]
-        t=inquiry(cancel=lambda:cancelled[0])
+        t=inquiry(cancel=lambda:cancelled[0],objective=Objective.FITTED_CAPACITY)
         t.decide('bank_capacity',{})
         cancelled[0]=True
         with self.assertRaises(Hold):

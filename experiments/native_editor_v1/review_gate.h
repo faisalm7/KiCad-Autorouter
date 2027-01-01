@@ -1387,11 +1387,12 @@ inline std::string PullupReferences( const std::string& references )
     return result;
 }
 
-inline std::string PullupRequest( const std::string& references, const std::array<std::string, 6>& fields )
+inline std::string PullupRequest( const std::string& references, const std::array<std::string, 6>& fields,
+                                  bool fittedOnly = false )
 {
     auto group = PullupReferences( references );
     if( group.empty() ) return {};
-    std::string result = "Check pull-ups " + group;
+    std::string result = ( fittedOnly ? "Keep pull-ups " : "Check pull-ups " ) + group;
     constexpr std::array<const char*, 6> units{ " pF", " ns", " V", " V low", " mA", "%" };
     for( size_t i = 0; i < fields.size(); ++i )
     {

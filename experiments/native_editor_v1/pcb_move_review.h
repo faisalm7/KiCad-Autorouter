@@ -236,6 +236,9 @@ struct PULLUP_INPUTS
     std::array<std::string, 6> fields;
     bool answered = false;
     bool suggested = false;
+    bool fittedOnly = false;
+
+    std::string Request() const { return PullupRequest( references, fields, fittedOnly ); }
 
     static bool CheckedRead( const nlohmann::json& dispatched, const nlohmann::json& captured,
                              const nlohmann::json& metrics )
@@ -5063,6 +5066,10 @@ private:
             fields.front()->SelectAll();
         }
         column->Add( grid, 0, wxEXPAND | wxALL, gap );
+        auto* fitted = new wxCheckBox( &dialog, wxID_ANY, wxS( "Keep fitted resistors · check load only" ) );
+        fitted->SetValue( adjust && m_pullups->fittedOnly );
+        fitted->SetToolTip( wxS( "When off, Copperpath can also compare a replacement. This check never changes a part." ) );
+        column->Add( fitted, 0, wxLEFT | wxRIGHT | wxBOTTOM, gap );
         auto* notice = new wxStaticText( &dialog, wxID_ANY, load.empty()
                 ? wxS( "Use the same spread for each resistor." )
                 : suggest ? wxS( "Review the load and supply the remaining limits." )
@@ -5080,7 +5087,7 @@ private:
             for( size_t i = 0; i < fields.size(); ++i )
                 values[i] = fields[i]->GetValue().Trim().Trim( false ).ToStdString( wxConvUTF8 );
             const auto references = refs->GetValue().Trim().Trim( false ).ToStdString( wxConvUTF8 );
-            const auto request = PullupRequest( references, values );
+            const auto request = PullupRequest( references, values, fitted->GetValue() );
             if( request.empty() )
             {
                 notice->SetLabel( wxS( "Use separate R numbers, positive decimals and 0–99.99% spread." ) );
@@ -5091,7 +5098,7 @@ private:
             StartAssistant( true, identity, wxString::FromUTF8( request ), false, {}, {}, button );
             if( alive && m_pid && m_turn != initialTurn )
             {
-                m_pullups = PULLUP_INPUTS{ m_turn, identity, references, values };
+                m_pullups = PULLUP_INPUTS{ m_turn, identity, references, values, false, false, fitted->GetValue() };
                 if( !button && m_request->GetValue() == draft )
                 {
                     m_inspectionDraft.Remember( draft );
@@ -8277,7 +8284,8 @@ private:
         else if( m_expectedValue && m_turn == m_valueReviewTurn && m_phase == "inspect"
                  && !m_projectFootprints && !IsSchematic() && captured.selectedPad )
             message = PCB_VALUE_REVIEW;
-        else if( m_phase == "inspect" && !IsSchematic() && !message.starts_with( "Check pull-ups R" ) )
+        else if( m_phase == "inspect" && !IsSchematic() && !message.starts_with( "Check pull-ups R" )
+                 && !message.starts_with( "Keep pull-ups R" ) )
         {
             auto question = m_netReader ? SnapshotQuestion( message ) : std::string{};
             if( const auto pad = AddressedComparison( message ) )
@@ -9686,12 +9694,12 @@ private:
                 const bool adjust = localRead && !IsSchematic() && m_command == PCB_NET_INSPECTION
                         && m_pullups && m_pullups->Matches( m_turn, dispatched.at( "identity" ) )
                         && AssistantIdentity( fresh.revision, "pcb.net.inspect", fresh.reference ) == m_pullups->selection
-                        && message == PullupRequest( m_pullups->references, m_pullups->fields );
+                        && message == m_pullups->Request();
                 if( adjust )
                 {
                     m_pullups->answered = true;
                     m_understood += value.contains( "resistor_group" ) && value.at( "resistor_group" ).value( "estimated", false )
-                            ? wxS( "\nTry another load, e.g. “What about 85 pF?”" )
+                            ? wxS( "\nAsk about another load in pF, or adjust the limits." )
                             : wxS( "\nReview the inputs before checking again." );
                 }
                 if( compare ) m_padReading = PAD_READING{ m_turn, dispatched.at( "identity" ), {} };
@@ -9715,6 +9723,8 @@ private:
                 m_thread->Reply( m_turn, checkedWidth ? wxS( "Width trial · KiCad check" )
                                  : askedGroup ? wxS( "Resistors on this signal" )
                                  : ( trace || interpretedTrace ) ? wxS( "Width and drop · ideal DC model" )
+                                 : dispatched.at( "message" ).get_ref<const std::string&>().starts_with( "Keep pull-ups R" )
+                                 ? wxS( "Load limit · fitted resistors" )
                                  : dispatched.at( "message" ).get_ref<const std::string&>().starts_with( "Check pull-ups R" )
                                  ? wxS( "Pull-up estimate" )
                                  : message.starts_with( DC_EXTRA_PREFIX ) ? wxS( "Feed and return · added DC load" )

@@ -6449,6 +6449,18 @@ class ControlledAssistantJob(unittest.TestCase):
             self.assertIn('Selected at inspection: /signal.', decision['facts'])
             if field:
                 self.assertNotIn('What if', json.dumps(decision))
+            from experiments.native_editor_v1 import component_review
+            with patch.object(component_review.PullupWindow,'single_change',side_effect=AssertionError), \
+                    patch.object(hosted,'_run_worker',side_effect=AssertionError):
+                _, fixed = self.step('inspect',message.replace('Check ','Keep '),snapshot=snapshot)
+            self.assertEqual(fixed['metrics'],reading['metrics'])
+            self.assertIsNone(fixed['decision']['command'])
+            self.assertNotIn('What if',json.dumps(fixed))
+            if field:
+                self.assertIn(expected,fixed['decision']['summary'])
+            else:
+                self.assertIn('fitted load ceiling',' '.join(fixed['decision']['facts']))
+                self.assertIn('Keep the fitted bank',fixed['decision']['summary'])
         self.assertEqual(self.document.read_bytes(), self.board)
 
     def test_interpreted_width_floor_cannot_supply_a_followup_routing_width(self):

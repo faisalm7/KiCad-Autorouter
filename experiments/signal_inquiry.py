@@ -1,6 +1,7 @@
 """Read-only investigations with dynamic probes and independently checked conclusions."""
 from dataclasses import dataclass
 from fractions import Fraction
+from enum import Enum
 from hashlib import sha256
 import time
 import json
@@ -25,7 +26,8 @@ class EvidenceInquiry(Investigation):
         self.check()
 
     def _identity(self):
-        return client._digest(dict(scope='read-only/1',work=self.work.identity(),request=self.request))
+        return client._digest(dict(scope='read-only/2',work=self.work.identity(),request=self.request,
+                                   probes=self.work.probes,claims=self.work.conclusions))
 
     def tools(self):
         self.check()
@@ -46,8 +48,28 @@ class EvidenceInquiry(Investigation):
         for name,facts in evidence.items():
             if encoded(self.work.observe(name)) != encoded(facts):
                 raise Hold('The measurements changed. Check again.')
+        # A true statement can still answer a different engineering question.
+        # The host owns the target, independently of the selected tools.
         answer = self.work.verify(action.option,evidence)
         return {},dict(status='read_only',conclusion=action.option,answer=answer)
+
+    @serialized
+    def advance(self):
+        """Discharge forced reads locally. Pause at a real choice, never infer consent."""
+        while True:
+            self.check()
+            evidence = {s.decision.tool:json.loads(s.observation) for s in self.steps}
+            available = tuple(self.work.supported(evidence))
+            self.check()
+            if len(available) == 1:
+                self._decide('report', {'option': available[0]})
+                return ()
+            remaining = tuple(p for p in self.work.probes if p not in evidence)
+            if len(available)>1 or not remaining or len(self.steps)+1 >= self.limit:
+                raise Hold('Check the objective and remaining evidence before continuing.')
+            if len(remaining)>1:
+                return remaining
+            self._decide(remaining[0], {})
 
     def local_packet(self, *, approved):
         """The host separately pins exactly which questions and facts may be processed."""
@@ -82,9 +104,9 @@ class EvidenceInquiry(Investigation):
         try:
             response=(decide or local._call)(job,body,current)
             name,fields=response['name'],response['arguments']
-            if (type(name) is not str or name not in (*self.work.probes,'report')
+            if (type(name) is not str or name not in (*self.work.probe_names,'report')
                     or type(fields) is not dict or set(fields)-{'option'}
-                    or ('option' in fields and fields['option'] not in self.work.conclusions)):
+                    or ('option' in fields and fields['option'] not in self.work.claim_names)):
                 raise Hold('The local decision did not match a supported operation.')
             row=dict(tool=name,arguments=fields,context=pin,input_tokens=response['input_tokens'],
                      output_tokens=response['output_tokens'],elapsed_ms=round((time.monotonic()-stamp)*1000))
@@ -132,6 +154,14 @@ def _decimal(q):
     return f'{whole}.{frac:09d}'.rstrip('0').rstrip('.')
 
 
+class Objective(str, Enum):
+    """Confirmed by the host. Never inferred from what happens to be measurable."""
+    FIT = 'check_present_conditions'
+    FITTED_CAPACITY = 'capacity_without_changes'
+    PHYSICAL_CEILING = 'ideal_limit_with_fixed_driver'
+    REMEDY = 'keep_if_possible_otherwise_one_substitution'
+
+
 @dataclass(frozen=True)
 class SignalStudy:
     """Confirmed conditions and selected branches. Only anonymous measurements leave the solver."""
@@ -140,10 +170,19 @@ class SignalStudy:
     current: object
     load_known: bool
     allow_substitution: bool
+    objective: Objective
+
+    probe_names = ('bank_capacity','physical_limit','one_change')
+    claim_names = ('report_fitted_capacity','sink_exceeded','report_physical_ceiling','ask_for_load',
+                   'keep_fitted','outside_limits','suggest_verified_swap','load_exceeds_physical_limit',
+                   'no_single_swap_found')
 
     def __post_init__(self):
         b = self.window.budget
         if (type(self.load_known) is not bool or type(self.allow_substitution) is not bool
+                or type(self.objective) is not Objective
+                or (self.objective is Objective.REMEDY and not self.allow_substitution)
+                or (b.fitted_only and self.allow_substitution)
                 or type(self.revision) is not str or not self.revision or not callable(self.current)
                 or not 1 <= len(b.refs) <= 8 or len(set(b.refs))!=len(b.refs)
                 or sorted(b.refs)!=sorted(r for r,v in self.window.selected)
@@ -154,27 +193,39 @@ class SignalStudy:
 
     def identity(self):
         b = self.window.budget
-        return dict(schema='pull-up/1',revision=self.revision,selected=self.window.selected,
+        return dict(schema='pull-up/2',objective=self.objective.value,revision=self.revision,selected=self.window.selected,
                     allow_substitution=self.allow_substitution,
                     driver=[str(i) for i in (b.rail,b.low,b.ma,b.ns,b.spread)],
                     load=str(b.pf) if self.load_known else None)
 
     @property
     def probes(self):
-        return dict(bank_capacity='Determine the load ceiling of the fitted parts. No changes.',
-                    physical_limit='Determine the greatest load possible with any resistance under the same limits.',
-                    one_change='Search one E24 replacement at the requested load. Recheck both worst cases.')
+        probes = {}
+        if self.objective is Objective.FITTED_CAPACITY:
+            probes['bank_capacity'] = 'Determine the load ceiling of the fitted parts. No changes.'
+        if self.objective is Objective.PHYSICAL_CEILING or (self.load_known and self.objective is Objective.REMEDY):
+            probes['physical_limit'] = 'Bound total load with any resistance under the same limits.'
+        if self.objective is Objective.REMEDY and self.load_known and self.allow_substitution:
+            probes['one_change'] = 'Search one E24 replacement. Recheck both worst cases.'
+        return probes
 
     @property
     def conclusions(self):
-        return ('keep_fitted','suggest_verified_swap','report_fitted_capacity',
-                'load_exceeds_physical_limit','ask_for_load','no_single_swap_found')
+        if self.objective is Objective.FITTED_CAPACITY:
+            return ('report_fitted_capacity','sink_exceeded')
+        if self.objective is Objective.PHYSICAL_CEILING:
+            return ('report_physical_ceiling',)
+        if not self.load_known:
+            return ('ask_for_load',)
+        if self.objective is Objective.FIT:
+            return ('keep_fitted','outside_limits')
+        return ('keep_fitted','suggest_verified_swap','load_exceeds_physical_limit','no_single_swap_found')
 
     def projection(self):
         b,w = self.window.budget,self.window
         if self.load_known and w.load_ceiling(w.nominal)<b.pf<=w.load_ceiling(w.nominal,outer=True):
             raise Hold('Rise time is too close to the numerical bound.')
-        return dict(load_pf=_decimal(b.pf) if self.load_known else None,
+        return dict(objective=self.objective.value,load_pf=_decimal(b.pf) if self.load_known else None,
                     maximum_rise_ns=_decimal(b.ns),maximum_sink_ma=_decimal(b.ma),
                     supply_v=_decimal(b.rail),low_v=_decimal(b.low),spread_percent=_decimal(100*b.spread),
                     substitute_permitted=self.allow_substitution,
@@ -182,18 +233,23 @@ class SignalStudy:
                     sink_margin_ua=floor(1000*b.ma*(1-w.minimum/w.nominal)))
 
     def observe(self, name):
+        if name not in self.probes:
+            raise Hold('That investigation is outside the reviewed scope.')
         w,b = self.window,self.window.budget
         if name=='bank_capacity':
             return dict(rise_capacity_ff=floor(w.load_ceiling(w.nominal)*1000),
                         sink_margin_ua=self.projection()['sink_margin_ua'])
         if name=='physical_limit':
             bound=w.load_ceiling(w.minimum,outer=True)
-            return dict(upper_bound_ff=ceil(1000*bound),
-                        load_margin_ff=ceil(1000*(bound-b.pf)) if self.load_known else None)
-        if name=='one_change' and not self.allow_substitution:
-            raise Hold('This comparison must leave the bill of materials unchanged.')
-        if name!='one_change' or not self.load_known:
-            raise Hold('Confirm total load before searching for a replacement.')
+            inner=w.load_ceiling(w.minimum)
+            if self.load_known and inner < b.pf <= bound:
+                raise Hold('Cannot resolve which side of the physical limit the load is on.')
+            # Round the upper bound up, and the signed margin down. Even
+            # a fractional fF overload must remain negative on display.
+            return dict(upper_bound_ff=ceil(1000*bound),sufficient_ff=floor(1000*inner),
+                        load_margin_ff=floor(1000*(inner-b.pf)) if self.load_known else None)
+        if name!='one_change':
+            raise Hold('Unrecognized calculation.')
         candidate = w.single_change()
         if candidate is None:
             return dict(candidate=None)
@@ -202,24 +258,49 @@ class SignalStudy:
                                    rise_margin_ps=floor(1000*(b.ns-rise)),sink_margin_ua=floor(1000*(b.ma-sink))))
 
     def verify(self, claim, evidence):
+        answers = self.supported(evidence)
+        if claim not in answers:
+            raise Hold('The requested conclusion is not supported by the current measurements.')
+        return answers[claim]
+
+    def supported(self, evidence):
+        """Evidence entails an answer only relative to the requested engineering quantity."""
         w,b = self.window,self.window.budget
         data=self.projection()
+        if self.objective is Objective.PHYSICAL_CEILING:
+            return {'report_physical_ceiling':evidence['physical_limit']} if 'physical_limit' in evidence else {}
+        if self.objective is Objective.FITTED_CAPACITY:
+            if data['sink_margin_ua']<0:
+                return dict(sink_exceeded=dict(sink_margin_ua=data['sink_margin_ua'],
+                            scope='No load reduction can remedy this current limit.'))
+            if 'bank_capacity' in evidence:
+                return dict(report_fitted_capacity=dict(**evidence['bank_capacity'],present_rise_margin_ps=data['rise_margin_ps']))
+            return {}
         if not self.load_known:
-            if claim=='ask_for_load':
-                return 'What is the worst-case total bus capacitance in pF?'
-            raise Hold('No load is known for this revision.')
+            return dict(ask_for_load='What is the worst-case total bus capacitance in pF?')
         fits = min(data['rise_margin_ps'],data['sink_margin_ua'])>=0
-        if claim=='keep_fitted' and fits:
-            return data
-        if claim=='report_fitted_capacity' and 'bank_capacity' in evidence and data['sink_margin_ua']>=0:
-            return dict(**evidence['bank_capacity'],present_rise_margin_ps=data['rise_margin_ps'])
-        if claim=='load_exceeds_physical_limit' and 'physical_limit' in evidence:
-            if w.load_ceiling(w.minimum,outer=True)<b.pf:
-                return evidence['physical_limit']
-        if 'one_change' in evidence and not fits and self.allow_substitution:
+        if fits:
+            return dict(keep_fitted=data)
+        if self.objective is Objective.FIT:
+            return dict(outside_limits=data)
+        if w.load_ceiling(w.minimum,outer=True)<b.pf:
+            return dict(load_exceeds_physical_limit=evidence['physical_limit']) if 'physical_limit' in evidence else {}
+        if 'one_change' in evidence and self.allow_substitution:
             candidate=evidence['one_change']['candidate']
-            if claim=='suggest_verified_swap' and candidate:
-                return candidate
-            if claim=='no_single_swap_found' and not candidate:
-                return dict(scope='One E24 substitution only. No conclusion about a different topology.')
-        raise Hold('The requested conclusion is not supported by the current measurements.')
+            if candidate:
+                return dict(suggest_verified_swap=candidate)
+            return dict(no_single_swap_found=dict(scope='One E24 substitution only. No conclusion about a different topology.'))
+        return {}
+
+
+def fitted_check(window, revision, current):
+    """Use the same checked procedure for an explicit zero-call editor action."""
+    if not window.budget.fitted_only or not callable(current):
+        raise Hold('Review the fitted parts and current selection.')
+    work = SignalStudy(window, revision, lambda: bool(current()), True, False, Objective.FITTED_CAPACITY)
+    task = EvidenceInquiry(work, 'Check the load without replacing parts.',
+                           cancelled=lambda: False, deadline=time.monotonic()+15)
+    if task.advance() or not task.outcome or task.outcome['status'] != 'read_only':
+        raise Hold('This request needs another measurement.')
+    labels = {'bank_capacity':'fitted load ceiling', 'report':'checked answer'}
+    return task.outcome, ['driver current', *(labels[s.decision.tool] for s in task.steps)]

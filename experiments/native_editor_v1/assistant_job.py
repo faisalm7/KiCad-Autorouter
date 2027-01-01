@@ -2106,6 +2106,7 @@ def _run(job, config, document, lane, worker_python, *, stock_cli):
                     sheet_context=lambda: (saved_inputs(), document.with_suffix('.kicad_sch').name),
                     highlights=highlights, compare_snapshot=compare_snapshot,
                     pullups=pullups, supply_reply=supply_reply, resistor_group=bank,
+                    inquiry_scope=(result['request_sha256'], current) if pullups and pullups.fitted_only else None,
                     fill_reply=fill_reply, project_fill=fill or request['message'] in ('Inspect the selected net', native_intent.NET_LINKS))
                 if bank:
                     result['resistor_group'] = bank

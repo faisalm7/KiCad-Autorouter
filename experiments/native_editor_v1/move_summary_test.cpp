@@ -173,6 +173,12 @@ static void CheckSelectedRouteText()
         assert( !PULLUP_INPUTS::CheckedRead( inspect, moved, local ) );
     }
     load.fields.front() = "60";
+    assert( load.Request() == PullupRequest( load.references, load.fields ) );
+    load.fittedOnly = true;
+    assert( load.Request() == "Keep pull-ups R2 R7: 60 pF, 300 ns, 3.3 V, 0.4 V low, 3 mA, 1%" );
+    load.fields[0] = "150";
+    assert( load.Request().starts_with( "Keep pull-ups R2 R7: 150 pF" ) );
+    load.fields[0] = "60";
     assert( PullupRequest( load.references, load.fields ) == "Check pull-ups R2 R7: 60 pF, 300 ns, 3.3 V, 0.4 V low, 3 mA, 1%" );
     assert( OfferRoutingDialog( step, identity ) );
     assert( ReviewShortcut( step, identity ) == CONVERSATION_VIEW::ROUTE_OPTIONS );

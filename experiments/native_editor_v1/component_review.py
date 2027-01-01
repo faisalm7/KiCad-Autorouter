@@ -969,30 +969,31 @@ class PullupBudget:
     low: Fraction
     ma: Fraction
     spread: Fraction
+    fitted_only: bool = False
 
 
 _DECIMAL_FIELD = r'([0-9]{1,10}|[0-9]{0,8}[.][0-9]{1,9})'
 
 
-def _pullup_limits(refs, values):
+def _pullup_limits(refs, values, *, fitted_only=False):
     if len(set(refs)) != len(refs) or any(type(v) is not str or len(v) > 10
                                           or not re.fullmatch(_DECIMAL_FIELD, v) for v in values):
         return None
     pf, ns, rail, low, ma, percent = map(Fraction, values)
     if min(pf, ns, rail, low, ma) <= 0 or percent >= 100:
         return None
-    return PullupBudget(refs, pf, ns, rail, low, ma, percent / 100)
+    return PullupBudget(refs, pf, ns, rail, low, ma, percent / 100, fitted_only)
 
 
 def pullup_budget(message):
     """Only accept a complete local form. SI prefixes are case-sensitive."""
     if type(message) is not str or len(message) > 192:
         return None
-    match = re.fullmatch(r'Check pull-ups((?: R[0-9]{1,8}){1,8}): '
+    match = re.fullmatch(r'(?:Check|Keep) pull-ups((?: R[0-9]{1,8}){1,8}): '
                          + ', '.join(_DECIMAL_FIELD + unit for unit in (' pF', ' ns', ' V', ' V low', ' mA', '%')), message)
     if not match:
         return None
-    return _pullup_limits(tuple(match[1].split()), match.groups()[1:])
+    return _pullup_limits(tuple(match[1].split()), match.groups()[1:], fitted_only=message.startswith('Keep '))
 
 
 def _rise_bounds():
@@ -1111,7 +1112,7 @@ def pullup_window(budget, branches, net):
     return rail, PullupWindow(budget,tuple(sorted(selected)))
 
 
-def pullup_estimate(budget, branches, net, *, drawing=False):
+def pullup_estimate(budget, branches, net, *, drawing=False, inquiry_scope=None):
     """Conditional lumped RC estimate for a named bank. TI SLVA689A §2, eqs. 1–6."""
     rail, window = pullup_window(budget,branches,net)
     if window is None:
@@ -1156,6 +1157,25 @@ def pullup_estimate(budget, branches, net, *, drawing=False):
         summary += '\nReducing the load alone cannot fix the sink current.'
     elif rise > budget.ns:
         summary += f'\nKeep the fitted bank at or below {_pf_limit(capacitance)} pF total load.'
+    if budget.fitted_only:
+        # A load-only request is bound to the captured editor state. The
+        # objective never offers a parts search, even when limits are missed.
+        if drawing or inquiry_scope is None:
+            raise ValueError('Check the fitted parts again on the selected PCB signal.')
+        from ..signal_inquiry import fitted_check
+        answer, steps = fitted_check(window, *inquiry_scope)
+        missing = answer['conclusion'] == 'sink_exceeded'
+        if missing != (current > budget.ma):
+            raise ValueError('The driver comparison changed. Check the selected signal again.')
+        if not missing:
+            measured = answer['answer']
+            if (measured['rise_capacity_ff'] != floor(capacitance*1000)
+                    or (measured['present_rise_margin_ps'] < 0) != (rise > budget.ns)):
+                raise ValueError('The load comparison changed. Check the selected signal again.')
+            if rise <= budget.ns:
+                summary += f'\nWith this bank, up to {_pf_limit(capacitance)} pF meets the modelled limits.'
+        details.append('Local investigation · ' + ' → '.join(steps) + '. No replacement search.')
+        return summary, details
     option = None
     if misses and minimum <= maximum:
         option = window.single_change()
