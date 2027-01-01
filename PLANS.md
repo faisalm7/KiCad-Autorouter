@@ -8,7 +8,7 @@
 
 **Now** · Install the staged editor pair with the [rechecked component search](evidence/native-requirement-replay-001.json) and [read-only parts correction](evidence/native-shift-review-001.json). First resolve the retained compiler preamble under the existing ownership rule and size cap. Verify the approved inputs and post-install bytes. Avoid a rebuild of unchanged modules.
 
-**Next** · Reopen a synchronized copy independently. Recalculate the original 0.048 limit, show why a trial misses, offer the checked alternative and hold output. Verify H1–H4 and the full missing-field list in the installed pane. Then remove the need to re-enter a saved-project question from the live board without implying unsaved changes were checked. Continue from completed checkpoints.
+**Next** · Reopen a synchronized copy independently. Recalculate the original 0.048 limit, show why a trial misses, offer the checked alternative and hold output. Verify that the initial installed review includes the missing-field count alongside H1–H4 and that the follow-up returns the same list. Then remove the need to re-enter a saved-project question from the live board without implying unsaved changes were checked. Continue from completed checkpoints.
 
 **Storage** · New local engine copies may share unchanged blocks. Budget for independent copies, preserve historical installs and retain the single verification workspace rule. Keep recovery dependencies and private audit details local.
 

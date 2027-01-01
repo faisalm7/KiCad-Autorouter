@@ -787,10 +787,10 @@ def _first_review(index, tree, baseline, power, attention, functions, *, navigat
     # distinct pad labels. Keep the difference, never recommend joining them.
     marked = {net for net, terminals in index['nets'].items() if terminals and
               all(functions[r,n][1].endswith('+no_connect') for r,n in terminals)}
-    changed = None
+    changed, mounting, ordering = None, [], {}
     try:
-        mounting = []
-        views, drawings = _review_assembly(index, tree, baseline, sheets[0] if sheets else None, mounting=mounting)
+        views, drawings = _review_assembly(index, tree, baseline, sheets[0] if sheets else None,
+                                           mounting=mounting, ordering=ordering)
     except _AssemblyChanged as error:
         views = drawings = None
         changed = str(error)
@@ -838,15 +838,34 @@ def _first_review(index, tree, baseline, power, attention, functions, *, navigat
         notes.append('Unconfirmed schematic ownership · '+', '.join(unknown[:6])+(' …' if len(unknown)>6 else '.'))
     notes.append(order or ('See assembly details below.' if parts else 'No mismatch reported for compared assembly fields.'))
     notes.extend(parts)
+    # Only the verified, unchanged pair may supply a parts question. Reuse
+    # its observations; don't infer a shopping list from PCB labels.
+    sourcing = ''
+    if ordering and not unknown and not changed:
+        refs = ordering['references']
+        fields = ordering.get('assembly_fields', {})
+        gaps = _group_ordering(refs, fields)
+        if gaps:
+            count = sum(map(len, gaps.values()))
+            sourcing = f'Ordering fields to review · {count} of {len(refs)} BOM entries.'
+            rows = [row for issue, names in gaps.items() for row in _ordering_gaps(issue, names)]
+            notes.extend([sourcing, *(rows if len(rows) <= 6 else ['Ask “Check BOM sourcing” for the breakdown.']),
+                          'Default BOM, recognized fields only. Check custom columns and assembly options.'])
     notes.append('Confirm footprint links, variants, ratings and actual sources before changing or ordering parts.')
+    mechanical = 'mounting_only' in attention
+    power_issue = attention.intersection({'power', 'trace_source'})
     if changed:
         attention.add('pin_coverage_hold')
         headline = [changed, _RECHECK]
         notes.insert(1, changed)
-    elif 'mounting_only' in attention:
+    elif mechanical:
         attention.add('pin_coverage_hold')
-        headline = ['Check the mounting holes', _mounting_note(mounting),
-                    'Confirm they belong only on the PCB before synchronizing.']
+        if power_issue:
+            headline = ['Start with the supply pins', *power_title.splitlines()[:3],
+                        'Check the excluded mounting holes before synchronizing.']
+        else:
+            headline = ['Check the mounting holes', _mounting_note(mounting),
+                        'Confirm they belong only on the PCB before synchronizing.']
     elif first_pins:
         attention.add('pin_coverage_hold')
         headline = ['Start with the pin assignments', pins]
@@ -861,7 +880,7 @@ def _first_review(index, tree, baseline, power, attention, functions, *, navigat
         if face:
             headline.append(face[0])
         headline.append('Compare the pins in KiCad before updating the PCB.')
-    elif attention.intersection({'power','trace_source'}):
+    elif power_issue:
         headline = ['Start with the supply pins', *power_title.splitlines()[:3]]
         if power_targets and 'power_hidden' not in attention:
             headline.append('Select the marked pad to inspect its PCB label.' if len(power_targets)==1 else
@@ -888,13 +907,15 @@ def _first_review(index, tree, baseline, power, attention, functions, *, navigat
             headline = ['Start with the parts list', 'Check the assembly details before ordering.']
     else:
         headline = ['Next, run KiCad ERC and DRC with schematic parity.', power_title.splitlines()[0]]
+    if sourcing and not (power_issue or order or lead or (first_pins and not mechanical)):
+        headline.append(sourcing + ' See findings.')
     if lead:
         if len(lead)<=350 and len(('\n'.join(headline)+lead).encode())<840:
             headline.append('Missing schematic link · compared by reference only. '+lead)
         else:
             headline.append('Missing schematic links. See the comparison by reference in findings.')
     headline.append('Saved snapshot · see findings for pin, power and parts coverage.')
-    if first_pins and attention.intersection({'power','trace_source'}):
+    if first_pins and not mechanical and power_issue:
         headline.insert(-1, 'Also check the supply wiring.')
     if 'incomplete' in attention:
         headline.insert(-1, 'Unnumbered pads remain unchecked.')
@@ -1777,6 +1798,16 @@ def _orderable_references(refs):
     return bool(refs) and all(re.fullmatch(r'[A-Za-z]{1,12}[0-9]{1,8}', r) for r in refs)
 
 
+def _group_ordering(refs, fields):
+    from . import fabrication
+    gaps = defaultdict(list)
+    for ref in refs:
+        issue = fabrication._order_gap(fields.get(ref, {}))
+        if issue:
+            gaps[issue].append(ref)
+    return gaps
+
+
 def _ordering_gaps(issue, names):
     """Pack only exact runs within one finding. Never imply an absent reference."""
     def key(name):
@@ -1824,11 +1855,7 @@ def _snapshot_ordering(index, tree, baseline, saved_sheet, subject=None):
         # Keep the project-wide assembly and pin warnings below, but avoid
         # burying a single part in the missing field list for every other part.
         return views, drawings, lines[0], [*lines[1:], headline, *exclusions, 'For the full list, ask “Check BOM sourcing”.']
-    gaps = defaultdict(list)
-    for ref in refs:
-        issue = fabrication._order_gap(fields.get(ref, {}))
-        if issue:
-            gaps[issue].append(ref)
+    gaps = _group_ordering(refs, fields)
     pcb_only = [r for r in refs if fields.get(r, {}).get('MPN', {}).get('source') == 'PCB only']
     rows = [f'Default BOM · {len(refs) - len(offboard)} on board · {len(offboard)} schematic only.']
     rows.extend(exclusions)

@@ -58,5 +58,12 @@
     ],
     "parts": "Missing manufacturer and part number · D1–D32, J1–J9, R1–R32",
     "limits": "Reports named holes separately in the two read-only reviews. The original pin discrepancy remains. No exception for parity, ordering authorizations or design changes."
+  },
+  "combined_review": {
+    "mode": "Second local replay after connecting sourcing to the first review, no model and no GUI. Wait is worker time only.",
+    "reader_sha256": "657b3470c00d6594621fe59187638d6950eeb1b756e702b108ac14b17842bf33",
+    "answer": "Check the mounting holes\nH1, H2, H3, H4 · unplated, no net, excluded from BOM and positions. Outside the schematic export.\nConfirm they belong only on the PCB before synchronizing.\nOrdering fields to review · 73 of 73 BOM entries. See findings.\nSaved snapshot · see findings for pin, power and parts coverage.",
+    "duration": 0.7078868339995097,
+    "checks": "Ordering issues in findings. A conflicting supply takes priority over mechanical items. Split pin groups keep priority. No edit or approval."
   }
 }

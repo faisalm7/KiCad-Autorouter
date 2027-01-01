@@ -1179,9 +1179,21 @@ class SignalLinks(unittest.TestCase):
         self.assertIn('PCB references outside the schematic export', str(items))
         self.assertIn('MH1 · unplated', str(review(mounted, subject='U2')))
         title, notes = opening(mounted, mounted)
-        self.assertIn('Check the mounting holes', title)
-        self.assertIn('Also check the supply wiring', title)
+        self.assertTrue(title.startswith('Start with the supply pins'))
+        self.assertIn('excluded mounting holes', title)
+        self.assertNotIn('Ordering fields', title)
+        self.assertIn('Ordering fields to review · 4 of 4', str(notes))
         self.assertIn('PCB references outside the schematic export', str(notes))
+        state = set()
+        summary, detail = links._first_review(dict(self.index, project_issues={}),
+            sx.parse(mounted), sx.parse(mounted), ('Supply check', []), state, functions,
+            sheets=({name:sx.parse(sheet)}, {}))
+        self.assertIn('Check the mounting holes', summary)
+        self.assertIn('pin_coverage_hold', state)
+        self.assertIn('Ordering fields to review · 4 of 4', summary)
+        self.assertIn('U1, U2, U3, U4', str(detail))
+        self.assertNotIn('Ordering fields to review', str(opening(mounted, mounted, sheet.replace(
+            '(in_bom yes)', '(in_bom no)', 1))))
         altered = mounted.replace('(at 0 0)(size 2.1', '(at 1 0)(size 2.1')
         self.assertIn('Changed since opening', review(altered, original=mounted)[0])
         self.assertNotIn('4 of 4', str(review(altered, original=mounted)))
