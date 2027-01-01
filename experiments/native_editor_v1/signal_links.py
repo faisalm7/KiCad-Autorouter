@@ -1154,7 +1154,7 @@ def _selected_bypass(index, parts, pins, trees, tree, baseline, ref, number, net
         return ('', ['Bypass pairing unverified. Check the supply, return, values and pad links in both editors.'])
 
 
-def _saved_width_review(baseline, project, cancelled):
+def _saved_width_review(baseline, project, cancelled, *, input_net=None, current=None):
     """Use only the saved board and its own global floor. No inference from net names."""
     import json
     from decimal import Decimal
@@ -1173,19 +1173,38 @@ def _saved_width_review(baseline, project, cancelled):
     except (KeyError, TypeError, ValueError, ArithmeticError, RecursionError):
         floor = None
     try:
-        if not floor:
+        widths = route.board_widths(baseline, floor, cancelled) if floor else None
+        if widths is None:
             reason = ('Saved track width limit unavailable. Check Constraints in Board Setup.' if floor is None else
                       'Board Setup has no positive minimum track width. Confirm shop limits before ordering.')
-            return '', [reason, *route.drawn_width_summary(baseline, cancelled).splitlines()]
-        widths = route.board_widths(baseline, floor, cancelled)
+            notes = [reason, *route.drawn_width_summary(baseline, cancelled).splitlines()]
+        else:
+            notes = ['Saved PCB · Board Setup minimum only. Check custom rules and clearances with KiCad DRC.',
+                     *widths.summary.splitlines()]
     except (ValueError, LookupError, TypeError, ArithmeticError):
         if cancelled():
             raise
         return '', ['Could not measure every saved track. Check widths with KiCad DRC.']
-    notes = ['Saved PCB · Board Setup minimum only. Check custom rules and clearances with KiCad DRC.',
-             *widths.summary.splitlines()]
-    if not widths.below or cancelled():
-        return '', notes
+    # Follow leads, never a sentence in a generated answer. The first
+    # contact and its peer IDs have already matched both PCB captures.
+    # Only the saved board owns the minimum comparison. Reuse a measurement
+    # within this turn when a second tool points to exactly the same net.
+    measured = None
+    input_note = ''
+    if input_net and not cancelled():
+        current()
+        name, targets = input_net
+        try:
+            measured = route.inspect_net(baseline, targets[0]['uuid'], name,
+                                         related_endpoints=[t['uuid'] for t in targets[1:]])
+        except (ValueError, LookupError, TypeError, ArithmeticError):
+            notes.append('Input copper unavailable. Select the input pad and inspect its net in KiCad.')
+        else:
+            input_note, rows = _input_copper(measured, targets, floor)
+            notes[:0] = rows
+        current()
+    if widths is None or not widths.below or cancelled():
+        return input_note, notes
     lead = (f'Saved copper · {route._mm(widths.narrowest_nm)} mm is below the '
             f'{route._mm(floor)} mm project minimum. Check widths in DRC.')
     # Follow one confirmed contact to determine the scale of the issue.
@@ -1195,7 +1214,10 @@ def _saved_width_review(baseline, project, cancelled):
         match = route.narrow_contact(baseline, widths.narrowest_nm)
         if match and re.fullmatch(r'[A-Za-z0-9_./+~-]{1,24}', match[1]):
             uid, name, side = match
-            net = route.inspect_net(baseline, uid, name)
+            if measured and measured['net'] == name and any(t['uuid'] == uid for t in input_net[1]):
+                net = measured
+            else:
+                net = route.inspect_net(baseline, uid, name)
             if any(row['layer'] == side and row['width_nm'] == widths.narrowest_nm for row in net['widths']):
                 below = sum(row['count'] for row in net['widths'] if row['width_nm'] < floor)
                 total = net['segments'] + net['arcs']
@@ -1206,11 +1228,30 @@ def _saved_width_review(baseline, project, cancelled):
     return lead, notes
 
 
+def _input_copper(reading, targets, floor):
+    """A saved net label is a scope for inspection, not evidence of drive."""
+    from . import pcb_route_worker as route
+    pins = ', '.join(t['reference']+'.'+t['number'] for t in targets)
+    counts = (f"Saved PCB · {pins} · {reading['pads']} pads, {reading['segments']} segments, "
+              f"{reading['arcs']} arcs, {reading['vias']} vias on this net label.")
+    widths = reading['widths']
+    if not widths:
+        return '', [counts, 'No drawn tracks on this label. Check zones and actual connections in KiCad.']
+    minimum = min(row['width_nm'] for row in widths)
+    locations = sorted({row['layer'] for row in widths if row['width_nm'] == minimum})
+    span = f"Input net minimum drawn width · {route._mm(minimum)} mm on {', '.join(locations)}."
+    if floor:
+        below = sum(row['count'] for row in widths if row['width_nm'] < floor)
+        span += f' Sections below the Board Setup minimum · {below}.'
+    follow = f"Saved input net at {pins} · narrowest track {route._mm(minimum)} mm. See findings."
+    return follow, [counts, span, 'Check the feed and return in KiCad. Width alone cannot verify continuity or current capacity.']
+
+
 def first_checks(index, sheets, staged, export, baseline, tree, project, locations, current, cancelled):
     """Plan one read-only review. Keep independent domains useful if a join is unsupported."""
-    candidates = []
+    candidates, leads = [], []
     combined = snapshot_supply(sheets, staged, export, baseline, tree, None, '', '', 'first',
-                               candidates, None, True)
+                               candidates, None, True, input_leads=leads)
     if combined is None:
         current()
         # Only an authenticated opening index may support an independent
@@ -1225,9 +1266,13 @@ def first_checks(index, sheets, staged, export, baseline, tree, project, locatio
         summary, facts = combined
         locations.extend(candidates)
     current()
-    issue, copper = _saved_width_review(baseline, project, cancelled)
-    if cancelled():
-        current()
+    # Prefer keeping the existing coverage over starting an investigation
+    # whose findings would displace it. Each headline has its own byte limit.
+    room = 32000 - sum(len(line.encode()) for line in facts)
+    input_net = (leads[0] if len(leads) == 1 and combined and candidates
+                 and leads[0][1] == candidates and room >= 2400 else None)
+    issue, copper = _saved_width_review(baseline, project, cancelled, input_net=input_net, current=current)
+    current()
     return _merge_opening(summary, facts, issue, copper)
 
 
@@ -1254,7 +1299,7 @@ def _merge_opening(summary, facts, issue, copper):
 
 
 def snapshot_supply(sheets, staged, raw, baseline, tree, net, target, subject, operation, locations=None, confirmed=None,
-                    allow_partial=False):
+                    allow_partial=False, *, input_leads=None):
     """One local question using the pinned opening export. Never rebind by reference alone."""
     from . import pcb_route_worker as route, wire_review as wire
     origin = 'Saved schematic at opening. Reopen after changes. No live sheet, ERC or electrical verification.'
@@ -1295,6 +1340,10 @@ def snapshot_supply(sheets, staged, raw, baseline, tree, net, target, subject, o
             if locations is not None and 'power_hidden' not in attention:
                 if navigation:
                     locations.extend(navigation)
+                    if first_inputs and input_leads is not None and 'pin_coverage_hold' not in attention:
+                        name, ref, numbers, _ = first_inputs[0]
+                        if [(t['reference'], t['number']) for t in navigation] == [(ref, n) for n in numbers]:
+                            input_leads.append((name, navigation))
                 elif targets and 'pin_coverage_hold' not in attention:
                     locations.extend(targets)
             return answer

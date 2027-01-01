@@ -5823,11 +5823,15 @@ class ControlledAssistantJob(unittest.TestCase):
         self.setup_power_snapshot('passive',pcb_roles=True)
         self.operation,self.reference,self.target=native.SNAPSHOT_REVIEW,'',''
         with patch.object(assistant_job.resources,'measure',return_value={'passed':True}):
-            _, packet = self.step('inspect',native.FIRST_REVIEW)
+            with patch.object(route,'inspect_net',wraps=route.inspect_net) as follow:
+                _, packet = self.step('inspect',native.FIRST_REVIEW)
+            follow.assert_called_once()
             decision = packet['decision']
             self.assertIn('below the 0.35 mm',decision['summary'])
             self.assertIn('power input U1.1',decision['summary'])
             self.assertIn('One affected net · /signal · 2 of 2', str(decision['facts']))
+            self.assertIn('Saved PCB · U1.1',str(decision['facts']))
+            self.assertIn('Sections below the Board Setup minimum · 2',str(decision['facts']))
             self.assertIsNone(decision['command'])
             self.assertFalse(decision['requires_editor_approval'])
             self.assertEqual(packet['metrics']['request_count'],0)
@@ -5838,6 +5842,28 @@ class ControlledAssistantJob(unittest.TestCase):
                 return report
             pending = self.jobs/f'{self.job_number+1:032x}'
             with patch.object(route,'board_widths',side_effect=stale), self.assertRaisesRegex(ValueError, 'changed'):
+                self.step('inspect',native.FIRST_REVIEW)
+            self.assertFalse((pending/'checked-result.json').exists())
+
+    def test_input_lead_keeps_independent_findings_but_never_stale_results(self):
+        from experiments.native_editor_v1 import pcb_route_worker as route
+        self.setup_power_snapshot('passive', pcb_roles=True)
+        self.operation,self.reference,self.target=native.SNAPSHOT_REVIEW,'',''
+        with patch.object(assistant_job.resources,'measure',return_value={'passed':True}):
+            with patch.object(route,'inspect_net',side_effect=ValueError('unavailable')):
+                _, packet = self.step('inspect',native.FIRST_REVIEW)
+            reply = packet['decision']
+            self.assertIn('power input U1.1',reply['summary'])
+            self.assertIn('Input copper unavailable',str(reply['facts']))
+            self.assertNotIn('Saved input net at',reply['summary'])
+            self.assertIsNone(reply['command'])
+            measure = route.inspect_net
+            def changed(*args, **kwargs):
+                value = measure(*args, **kwargs)
+                self.document.write_bytes(self.board + b' ')
+                return value
+            pending = self.jobs/f'{self.job_number+1:032x}'
+            with patch.object(route,'inspect_net',side_effect=changed), self.assertRaisesRegex(ValueError,'changed'):
                 self.step('inspect',native.FIRST_REVIEW)
             self.assertFalse((pending/'checked-result.json').exists())
 
@@ -5854,6 +5880,9 @@ class ControlledAssistantJob(unittest.TestCase):
                 return answer
             good = ask()
             self.assertIn('Select U1.1', good['decision']['summary'])
+            self.assertIn('Saved input net at U1.1',good['decision']['summary'])
+            self.assertIn('Input net minimum drawn width',str(good['decision']['facts']))
+            self.assertNotIn('Sections below the Board Setup',str(good['decision']['facts']))
             self.assertEqual(good['power_pads'], [dict(reference='U1',number='1',uuid=uid(11))])
             for member in (uid(11), uid(21), uid(12)):
                 group = f'(group "locked section"(uuid "{uid(62)}")(members "{member}"))'.encode()
@@ -5869,6 +5898,7 @@ class ControlledAssistantJob(unittest.TestCase):
                 held = ask(snapshot=changed)
                 self.assertNotIn('power_pads', held)
                 self.assertNotIn('Select U1.1', held['decision']['summary'])
+                self.assertNotIn('Input net minimum drawn width',str(held['decision']['facts']))
             report.write_bytes(report.read_bytes()+b' ')
             with self.assertRaisesRegex(ValueError, 'snapshot evidence changed'):
                 ask()
@@ -6106,8 +6136,8 @@ class ControlledAssistantJob(unittest.TestCase):
                 self.assertFalse(native.project_snapshot_question(native.FIRST_REVIEW+' and repair it'))
                 original = links.snapshot_supply
                 folder_job = self.jobs/f'{self.job_number+1:032x}'
-                def cancel(*args):
-                    proposal = original(*args)
+                def cancel(*args, **kwargs):
+                    proposal = original(*args, **kwargs)
                     (folder_job/'cancel').touch()
                     return proposal
                 with patch.object(links,'snapshot_supply',side_effect=cancel),self.assertRaisesRegex(ValueError,'changed'):
