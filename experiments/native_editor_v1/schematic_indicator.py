@@ -1406,11 +1406,12 @@ def _revision_pair(old, new, plan, files, document, candidate):
     if attenuator:
         placed, _, _ = members(tree, inspect_junctions=True)
         try:
-            _, refs, choice = filtered_sheet.pad_revision(notes, placed, new['parts'], models, libraries)
+            brief, refs, choice = filtered_sheet.pad_revision(notes, placed, new['parts'], models, libraries)
         except (ValueError, KeyError, TypeError, IndexError, AttributeError, ArithmeticError):
             raise native_action.SelectionRefusal('Check the attenuator wiring, symbols and operating notes in KiCad.') from None
         require(not cap and ref in refs and not plan['old'].isdigit(), graph)
         _require_operating_limits(plan, choice.missed)
+        comparison = filtered_sheet.sheet_part_comparison(brief, refs, choice.ohms, plan, attenuator=choice)
         review = filtered_sheet._pad_limits(notes, placed, new['parts'], models, libraries)
         effect = '\n'.join((f"Proposed {ref} · {plan['new']}", review.summary(), review.details))
     elif constrained:
@@ -1426,6 +1427,7 @@ def _revision_pair(old, new, plan, files, document, candidate):
         require(ref in (refs[2:] if cap else refs[:2]), graph)
         missed = assessment[3]
         _require_operating_limits(plan, missed)
+        comparison = filtered_sheet.sheet_part_comparison(brief, refs, vals, plan)
         effect = '\n'.join((f"Current {ref} · {plan['old']}", *filtered_sheet.operating_report(
             brief, refs, vals, assessment, proposed=True)))
     elif cap:
@@ -1450,6 +1452,9 @@ def _revision_pair(old, new, plan, files, document, candidate):
     elif constrained and not cap:
         extra['checked_divider'] = True
         title += f"\n{quantity} · within the written gain, pole and draw limits."
+    if constrained:
+        title += '\n' + comparison[0]
+        effect = comparison[1] + '\n\n' + effect
     return dict(summary=title, **extra,
                 details=(f"Unchanged connections · pin 1 {links[0]} · pin 2 {links[1]}\n"
                          f"{quantity}\n"

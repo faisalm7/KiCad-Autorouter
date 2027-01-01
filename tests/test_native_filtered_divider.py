@@ -396,6 +396,8 @@ class FilterSheet(unittest.TestCase):
             return op._revision_pair(dict(parts=parts,erc=erc),dict(parts=changed,erc=erc),plan,
                                      {name:pcb.encode()},self.doc,updated)
         accepted = review('330R')
+        self.assertIn(summary,accepted['summary'])
+        self.assertIn(details,accepted['details'])
         self.assertNotIn('checked_divider',accepted)
         self.assertIn('9.868–10.049 dB',accepted['details'])
         for kw in (dict(selection=sign+'x'),dict(pcb=board.replace('/INPUT','/OTHER')),
@@ -528,6 +530,8 @@ class FilterSheet(unittest.TestCase):
                 return op._revision_pair(before, after, plan, {name:board.encode()}, self.doc, raw)
             answer=review()
             self.assertTrue(answer['checked_divider'])
+            self.assertIn(f'{ref} trial · DC ≤',answer['summary'])
+            self.assertIn('DC upper bounds · fitted → trial',answer['details'])
             self.assertIn(f'4700 → {target} Ω',answer['summary'])
             self.assertIn('Proposed sheet',answer['details'])
             self.assertEqual(change()[0],old.replace(b'"4700"',f'"{marking}"'.encode()))
@@ -584,6 +588,16 @@ class FilterSheet(unittest.TestCase):
         checked = review()
         self.assertIn('meets the written DC and pole limits',checked['details'])
         self.assertIn('Current C1 · 100nF',checked['details'])
+        self.assertIn('C1 in use ·',checked['details'])
+        self.assertIn('Check part ratings',checked['details'])
+        self.assertIn('C1 · verify',checked['summary'])
+        values = [10000,10000,33]
+        refs = ['R1','R2','C1']
+        old_fractional = dict(plan,old_pf='100500')
+        self.assertIn('No before-and-after',self.sheet.sheet_part_comparison(
+            BRIEF,refs,values,old_fractional)[1])
+        with self.assertRaisesRegex(ValueError,'differs'):
+            self.sheet.sheet_part_comparison(BRIEF,refs,values,dict(plan,new_pf='33001'))
         self.assertIn('Proposed sheet',checked['details'])
         self.assertNotIn('From the open sheet',checked['details'])
         self.assertIn('schematic only',checked['summary'])

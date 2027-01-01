@@ -482,6 +482,37 @@ def _divider_limits(notes, items, parts, physical, libraries):
                         dict(notes=notes, refs=refs, values=values))
 
 
+def _component_demands(brief, refs, values, *, attenuator=None):
+    if attenuator is not None:
+        return dict(mode='Peak', limit_uw=brief.limit_uw, limits={
+            key: str(n) for key, n in zip(refs, attenuator.power_uw, strict=True)})
+    loads = filtered_divider.steady_demands(brief, *values[:2])
+    return dict(mode='DC', limits={key: str(n) for key, n in zip(refs, loads, strict=True)},
+                voltage_ref=refs[2], effective_nf=[str(x) for x in filtered_divider._range(
+                    values[2], brief.capacitor_ppm)])
+
+
+def sheet_part_comparison(brief, refs, values, plan, *, attenuator=None):
+    """Recompute from the checked one-field patch, including any user revision to the draft."""
+    ref = plan['reference']
+    index = refs.index(ref)
+    cap = attenuator is None and index == 2
+    unit, scale = ('pf', 1000) if cap else ('ohms', 1)
+    if Fraction(plan['new_' + unit]) != values[index] * scale:
+        raise ValueError('The proposed marking differs from the checked circuit.')
+    old = Fraction(plan['old_' + unit]) / scale
+    if old.denominator != 1 or not 1 <= old <= (10**7 if attenuator else 10**12):
+        return ('Check the part rating separately.',
+                'No before-and-after load comparison. The fitted value is outside the whole-ohm or whole-nF model.')
+    fitted = list(values)
+    fitted[index] = int(old)
+    prior = pad.evaluate(brief, attenuator.circuit, tuple(fitted)) if attenuator else None
+    return part_comparison({
+        'Fitted': dict(demands=_component_demands(brief, refs, fitted, attenuator=prior)),
+        'Trial': dict(demands=_component_demands(brief, refs, values, attenuator=attenuator))
+    }, ref)
+
+
 def trial_on_brief(basis, devices, ref, candidate, *, demands=None):
     """Apply the same SI substitution to the original, independently specified operating ranges."""
     notes, refs, values = basis['notes'], basis['refs'], list(basis['values'])
@@ -506,15 +537,11 @@ def trial_on_brief(basis, devices, ref, candidate, *, demands=None):
     if attenuator:
         result = pad.evaluate(b,topology,tuple(values))
         if demands is not None:
-            demands.update(mode='Peak', limits={key: str(n) for key, n in zip(refs, result.power_uw, strict=True)},
-                           limit_uw=b.limit_uw)
+            demands.update(_component_demands(b, refs, values, attenuator=result))
         return result.missed, _pad_ranges(result)
     gain, pole, draw, missed = filtered_divider.assess(b,*values)
     if demands is not None:
-        loads = filtered_divider.steady_demands(b, *values[:2])
-        demands.update(mode='DC', limits={key: str(n) for key, n in zip(refs, loads, strict=True)},
-                       voltage_ref=refs[2], effective_nf=[str(x) for x in filtered_divider._range(
-                           values[2], b.capacitor_ppm)])
+        demands.update(_component_demands(b, refs, values))
     return tuple(missed), _divider_ranges(b,gain,pole,draw)
 
 

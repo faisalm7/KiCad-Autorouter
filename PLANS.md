@@ -32,6 +32,8 @@
 
 **Now** · Resume the unsent FilterPractice listing only after native admission. Match the draft, selection, board, retained result and source pins before sending. Check the disagreeing listing and missing evidence with no new handoff or export authority. In both editors check the separate LineMatch exercise at 0.86 mW, the R1 diagnosis and the unchanged output refusal. Inspect rendered screens and record user effort. The third line of the draft clips at laptop height. A shared composer fix is in source only. Run the request-entry widget and check soft wrapping, resizing, retained text and visible actions in both editors before claiming a fix. Preserve both original projects. No repeat of prior installs or compaction.
 
+**Source checked** · Show the actual change in component loads at schematic preview, including edits to the draft. Verify the preview alongside the next editor handoff. Keep modeled demand separate from part ratings.
+
 **Next** · Carry the original limits and new component findings across editor switches. Require verified project identity and reject stale assignments before recommending a change. On a different circuit verify that an approved change reaches only the intended schematic, board and output fields. Keep selection, approval, sourcing and model consent separate. Keep the broader native brief-to-delivery roadmap active.
 
 **Storage** · New local engine copies may share unchanged blocks. Budget for independent copies, preserve historical installs and retain the single verification workspace rule. Keep recovery dependencies and private audit details local.
