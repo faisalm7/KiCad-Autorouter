@@ -1,5 +1,7 @@
 # Current state
 
+[Part decisions in development](evidence/native-part-decision-001.json) · The PCB worker screened an entered listing against the revised target and retained both gain limits. A separate T attenuator exercise distinguished an attainable overload from a conservative bound. A hypothetical 860 µW requirement remains blocked despite the tighter 853.444 µW ideal peak. The normal app still has the previous worker set. The combined update stopped before installation at the disk check.
+
 [Exact part target](evidence/native-target-screen-001.json) · Development replay reproduced a 57 nF initial selection despite a later 60 nF target. Separate trial screening held 60 nF and rejected a 68 nF listing. The installed editor shows the required operating range only.
 
 [Installed component review](evidence/native-component-bounds-001.json) · The 60 nF comparison now shows a required 54–66 nF effective range and a calculated DC bound of 1569.96 mV. The original miss and six disabled checks remain visible. Native comparison took 1.41 s, the walkthrough through findings took 82.83 s with load and disk holds. An independent Pi-network calculation changed a second resistor’s bound. No new design delivery or inference.

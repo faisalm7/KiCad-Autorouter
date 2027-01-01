@@ -1,5 +1,7 @@
 # Source and provenance ledger
 
+[CSUN ECE 240 lab manual, maximum power transfer](https://www.csun.edu/sites/default/files/ECE240%20Lab%20Manual%20V2.0.pdf#page=44) · Used the resistive Thévenin match condition in the T and Pi peak check. Copperpath reconstructs the equivalent source resistance from two rational current calculations. An independent nodal calculation opened each branch and applied a test current. No library, diagram or background material imported.
+
 2026-12-31 · [TDK C1608X7R1H683K080AA](https://product.tdk.com/en/search/capacitor/ceramic/mlcc/info?part_no=C1608X7R1H683K080AA) supplied a negative control for a revised 60 nF target. Listed 68 nF ±10%, 50 V DC, EIA 0603 and NRND. No model, image, table or catalogue file redistributed. No in-service guarantee inferred.
 
 2026-12-31 · [NCEES FE Reference Handbook, DC maximum power transfer](https://www.cee.msstate.edu/wp-content/uploads/NCEES-FE-REference-Handbook-9-5.pdf#page=212) supports the resistive match condition. Copperpath independently derives the extrema over the loaded divider’s component ranges. These results describe the ideal operating model only.

@@ -1,5 +1,7 @@
 # Copperpath from design brief to delivery
 
+**In development** · [Part review](../evidence/native-part-decision-001.json) checks a user-entered capacitor listing against the trial value, package code, tolerance and ideal DC limit. A matching part number or nominal value cannot establish in-service capacitance. For T and Pi attenuators, the new review explains when a resistor can exceed its stated power limit. A conservative hold still blocks delivery. Installed verification is pending.
+
 **Check what a new value affects** · In a comparison with a supported saved operating brief, choose **Show findings**. [See component bounds](../evidence/native-component-bounds-001.json) for the fitted and trial circuits. A changed resistor can also change the power in other parts. For a divider capacitor, check the required range in use against the actual part at bias. Copperpath does not select or approve a physical part from these calculations.
 
 **Follow a supply input** · [First checks](../evidence/native-part-decisions-001.json) can compare two saved power-input groups on one confirmed component and identify missing ordering fields. The pad button still follows the first finding. Check any further groups directly.

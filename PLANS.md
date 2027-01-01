@@ -26,9 +26,11 @@
 
 **Development only** · [Catalogue target](evidence/native-target-screen-001.json) retained the exact revised value and rejected a nominal mismatch. The initial-selection helper chose a different nominal. Keep these paths separate.
 
-**Now** · Resume when the native resource check and the next operation’s peak check pass. Preserve the installed component comparison and both closed sessions. Historical consolidation requires separate scope approval, rechecking each candidate and retaining both recovery sources.
+**Prepared together** · [Part decisions](evidence/native-part-decision-001.json) connect an entered listing to a checked comparison and distinguish a conservative power hold from an attainable overload. The normal app retains the last installed component comparison. Both changes are frozen for one worker update. No new native compilation needed.
 
-**Next** · Connect reviewed component evidence to the comparison in the ordinary editor. Bind to the live revision, exact chosen value and verified package. Ask for missing operating conditions. Check cancellation, changes to source, constraints and selection, an exact nominal without operating evidence, and a wrong listing. Keep editing and ordering permissions separate. Then carry the checked revision into a different circuit with independent readback. No additional paid calls.
+**Now** · Require fresh native resource and peak space checks. Verify the combined update, both unchanged editor modules and rollback entry. In PCB Editor check the linked gain comparison, disagreeing listing, visible operating limits and missing evidence with no draft or export authority. In both editors check the separate LineMatch exercise at 0.86 mW, the R1 diagnosis and the unchanged output refusal. Inspect rendered screens and record user effort. Preserve both original projects. No repeat of prior installs or compaction.
+
+**Next** · Carry the original limits and new component findings across editor switches. Require verified project identity and reject stale assignments before recommending a change. On a different circuit verify that an approved change reaches only the intended schematic, board and output fields. Keep selection, approval, sourcing and model consent separate. Keep the broader native brief-to-delivery roadmap active.
 
 **Storage** · New local engine copies may share unchanged blocks. Budget for independent copies, preserve historical installs and retain the single verification workspace rule. Keep recovery dependencies and private audit details local.
 

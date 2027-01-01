@@ -1,5 +1,7 @@
 # Requirements and release gates
 
+[Advisory checks](evidence/native-part-decision-001.json) · Controlled comparison, package and stale-state checks passed in development. The T and Pi power diagnosis retained the acceptance hold and avoided an unsupported replacement recommendation. Verify the frozen worker set through the actual editors and an output refusal before claiming installed support. Listing data, component ratings, temperature and hardware behavior remain unverified.
+
 [Catalogue screening boundary](evidence/native-target-screen-001.json) · Developer-only trial binding and mismatch checks. Installation, live editor validity, in-service manufacturer evidence and document provenance remain open. No ordering authority.
 
 [Compare component demand](evidence/native-component-bounds-001.json) · Installed ideal divider DC comparison, separate resistive attenuator control. Interior resistor maxima and model-only scope checked. Real ratings, effective capacitance over bias and temperature, tolerances in service, derating and transient response still need separate evidence.

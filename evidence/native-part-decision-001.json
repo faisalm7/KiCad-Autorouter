@@ -1,0 +1,147 @@
+{
+  "changed": [
+    "experiments/native_editor_v1/capacitor_review.py",
+    "experiments/native_editor_v1/fabrication.py",
+    "experiments/native_editor_v1/filtered_sheet.py",
+    "experiments/native_editor_v1/resistive_pad.py"
+  ],
+  "line_match": {
+    "after_s": 0.006242166000447469,
+    "comparison": {
+      "details": "T attenuator \u00b7 Review required \u00b7 power bound. Loss 9.654\u20139.831 dB at 600 \u03a9. Calculated peaks stay within the limit (highest R1 \u2264 853.444 \u00b5W). The conservative check still blocks delivery with these values.\nMaximum resistance errors at input and output \u2264 2.385% and 2.385%.\nPeak power bounds \u00b7 R1 \u2264 0.871 mW \u00b7 R2 \u2264 0.571 mW \u00b7 R3 \u2264 0.093 mW.\nIndependent \u00b11% variation with resistive terminations. Ideal common return. Confirm part ratings, drive, drift and bandwidth.\nIdeal resistive peak \u00b7 limit 860 \u00b5W per resistor\nR1 \u00b7 conservative bound 870.685 \u00b5W, calculated peak 853.443\u2013853.444 \u00b5W.\nThe conservative check combines maximum drop and minimum resistance. They may occur at different values. Delivery still requires that check. Verify ratings, temperature and actual drive separately.",
+      "missed": [
+        "power bound"
+      ],
+      "pcb_summary": "Review required \u00b7 power bound in the ideal circuit.\nT \u00b7 10 \u00b10.5 dB at 600 \u03a9 \u00b7 5% port limit \u00b7 0.86 mW each\nNominal 9.742 dB. With \u00b11% resistors \u00b7 9.654\u20139.831 dB \u00b7 port error \u2264 2.385% \u00b7 \u2264 0.871 mW each\nCalculated peaks stay within the limit (highest R1 \u2264 853.444 \u00b5W). The conservative check still blocks delivery with these values.\nReview the power calculation before replacing parts.",
+      "seconds": 0.006242166000447469,
+      "sheet_summary": "T attenuator \u00b7 Review required \u00b7 power bound. Loss 9.654\u20139.831 dB at 600 \u03a9. Calculated peaks stay within the limit (highest R1 \u2264 853.444 \u00b5W). The conservative check still blocks delivery with these values."
+    },
+    "cost": "Same-machine single observations of two read-only summaries on prepared inputs. No GUI time or performance inference.",
+    "earlier": [
+      "7932004219240000/9110079788337",
+      "8597402800000/15072841179",
+      "4162416040000/45218523537"
+    ],
+    "first": "A test initially treated the recorded request path as a list and failed to find its snapshot. Corrected the reader. The serialized editor sheet differs from disk. Checked its job copy, instance paths, original requirements, netlist, terminals and values against the saved sources.",
+    "independent": [
+      {
+        "inside": false,
+        "ohms": [
+          "303",
+          "4257/10",
+          "297"
+        ],
+        "uw": "78534695240000/92021007963"
+      },
+      {
+        "inside": false,
+        "ohms": [
+          "297",
+          "4343/10",
+          "303"
+        ],
+        "uw": "85122800000/152250921"
+      },
+      {
+        "inside": false,
+        "ohms": [
+          "297",
+          "4343/10",
+          "303"
+        ],
+        "uw": "41212040000/456752763"
+      }
+    ],
+    "netlist": "17a4613b4324f698804bb5d43a410d6571d8c297b2540932e1dab345b5bef4a1",
+    "original": {
+      "limit_uw": 50000,
+      "loss_cdb": 1000,
+      "match_ppm": 50000,
+      "ohm": 600,
+      "peak_mv": 2000,
+      "resistor_ppm": 10000,
+      "spread_cdb": 50
+    },
+    "pins": {
+      "LineMatch.kicad_pcb": "55bf9c94f41817844b281fc1bc85641f917c2a05af8cd2763bfdef0b27e66241",
+      "LineMatch.kicad_pro": "f84c286d7e21714e6df633508f516229f1eb6796aa1e6892b0522ad7d6c36796",
+      "LineMatch.kicad_sch": "abbe792a28bf086dd000a903458202485eb6eb1018e5772177283229bf253133"
+    },
+    "proof": "For each resistor, hold the other two at each pair of tolerance endpoints. At a fixed target resistance each other resistor enters the drop as a linear fractional function with positive denominator. Its absolute maximum occurs at an endpoint. Check the Thevenin match inside each target interval as well as endpoint cases. Independent open circuit and test-current nodal calculations agreed exactly for all 48 maxima in four T and Pi cases at four tolerances. A separate cascade check confirmed each tested witness. No delivery decision changed.",
+    "refs": [
+      "R1",
+      "R2",
+      "R3"
+    ],
+    "resistors_ohm": [
+      300,
+      430,
+      300
+    ],
+    "scope": "Previously studied T network, offline change to the power requirement only. The saved board and files were not changed. No fresh CAD, thermal, frequency or physical validation. Retain the existing two PCB and four ERC disabled checks.",
+    "trial_limit_uw": 860,
+    "with_unnecessary_search_s": 0.22292241700051818
+  },
+  "listing": {
+    "cases": [
+      {
+        "case": "requested 60000 pF",
+        "seconds": 0.142,
+        "sha256": "a7d301d61df7ec0d111a080dd71e2e19f94ae0863fcaedaf45961530bdc36599",
+        "summary": "C1 \u00b7 C1608X7R1H683K080AA \u00b7 Listed 68000 pF, requested 60000 pF.\nNo part approved. See findings for checks.\n2 PCB and 4 ERC checks disabled. Close bends. Check the copper model before relying on it."
+      },
+      {
+        "case": "still needs evidence",
+        "seconds": 0.072,
+        "sha256": "586f2f01535731cc18646859729cace195490d53f7d426f7ba050333c5c46d6e",
+        "summary": "C1 \u00b7 Test \u00b7 Effective capacitance still needs evidence.\nNo part approved. See findings for checks.\n2 PCB and 4 ERC checks disabled. Close bends. Check the copper model before relying on it."
+      },
+      {
+        "case": "DC rating",
+        "seconds": 0.071,
+        "sha256": "3bcf767dd80873c2ec363db5680e779fbba9d0133d38700ca5f3af342cee208b",
+        "summary": "C1 \u00b7 Test \u00b7 The DC rating is below the calculated maximum steady voltage.\nNo part approved. See findings for checks.\n2 PCB and 4 ERC checks disabled. Close bends. Check the copper model before relying on it."
+      },
+      {
+        "case": "Listing not checked",
+        "seconds": 0.058,
+        "sha256": "ef5765439f8d276b1fb058d1ad3ab3fe1e141e6ed54a9a367aea6da9e911bad2",
+        "summary": "Listing not checked. Verify the saved circuit and gain limits first.\nFits the saved ideal circuit limits.\nC1 \u00b7 10000 Hz \u00b7 Nominal gain fits. A tolerance case misses.\nSame traces \u00b7 480 \u00b5\u03a9/square. Gain in V/V. Both linked limits retained.\nC1 \u00b7 verify 50.4\u201361.6 nF in use. DC \u2264 1569.96 mV.\n2 PCB and 4 ERC checks disabled. Close bends. Check the copper model before relying on it."
+      },
+      {
+        "case": "To check a listing",
+        "seconds": 0.007,
+        "sha256": "be3d9049c5af83204ad23241e23bf7f32091e27581deb9dd128bce94f9bd63b7",
+        "summary": "To check a listing locally, add \u201c; part ID, 60 nF, EIA 0603, \u00b110%, 6.3 V DC\u201d to the comparison. Replace the example with your data. Use ? for unknown tolerance or voltage."
+      },
+      {
+        "case": "selection",
+        "refused": "This comparison changed or expired. Run Compare track effects on the current board again."
+      },
+      {
+        "case": "source",
+        "refused": "Compare a saved board, project and flat sheet using stock libraries."
+      },
+      {
+        "case": "cancel",
+        "refused": "The request expired or the design changed. Choose Outputs to review the current board."
+      }
+    ],
+    "method": "Controlled local replay of the PCB comparison worker with retained editor inputs. Replayed results agree before and after adding the power diagnosis. Two PCB and four ERC checks disabled. No part approved, file written to the design, sheet draft or fit search.",
+    "observations": "Same fitted and trial gain columns, samples, assessment and footprint as the earlier installed 60 nF comparison for all three listing checks. The TDK nominal comes from the source ledger. The other listings are synthetic. No operating guarantee supplied.",
+    "prior": "114004c3cfd613cd34e3bc7ed5df0e536e9347bfe221776dfe463e6dc2f9f295"
+  },
+  "model_requests": 0,
+  "replay_source": "117ac843126d7196f9f0e691f2e31d6d8279a98b",
+  "review": "A separate skeptical check found the original wording could imply a fitted board failed because a trial failed. At 875 \u00b5W the fitted 300 \u03a9 passes and only the 305 \u03a9 trial stays on hold. The final wording names the affected values. Regression and both offline summaries checked.",
+  "reviewed_inputs": "186b9aa175c96f0b0a4ba9fd62f8e25874f5ad285df032b611e2b19a68958f75",
+  "source": "6ea25d12b0287ffaa1ed2aebe3a1ac3deb46eb32",
+  "stage": "Development only. The native resource check held the update before installation. Neither new path has an installed result.",
+  "tests": [
+    "tests.test_native_capacitor_review",
+    "tests.test_native_fabrication_readback",
+    "tests.test_passive_layout.SharedReturn.test_component_trial_reproduces_both_loaded_samples_and_keeps_linked_limits",
+    "tests.test_native_resistive_pad",
+    "tests.test_native_filtered_divider.FilterSheet.test_power_bound_alone_explains_the_hold_without_calling_for_replacement"
+  ]
+}
