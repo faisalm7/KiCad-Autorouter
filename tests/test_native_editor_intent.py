@@ -5774,7 +5774,8 @@ class ControlledAssistantJob(unittest.TestCase):
         with self.assertRaisesRegex(ValueError,'fresh local'):
             self.step('prepare',native.BYPASS_REVIEW)
 
-    def setup_power_snapshot(self, peer='power_out', *, pcb_roles=False, excluded_from_positions=False, drawings='', version=None):
+    def setup_power_snapshot(self, peer='power_out', *, pcb_roles=False, excluded_from_positions=False,
+                             drawings='', version=None, extra_inputs=()):
         from tests.test_native_pcb_route_worker import uid
         self.select_test_net()
         self.operation,self.target=native.NET_INFO,uid(11)
@@ -5802,11 +5803,21 @@ class ControlledAssistantJob(unittest.TestCase):
             footprints+=(f'(footprint "Land"(layer "F.Cu")(at {i} 1)(uuid "{uid(i+20)}")(path "/{stamp}"){pcb_flag}'
                          f'(property "Reference" "{ref}")(property "Value" "{key}")(sheetname "/")(sheetfile "{sheet.name}")'
                          f'(pad "1" smd rect(at 0 0)(layers "F.Cu")(size 0.6 0.6)(uuid "{uid(i+10)}"){pcb_type}(net "/signal")))')
+        other = ''
+        for n, label in enumerate(extra_inputs, 2):
+            libraries = libraries.replace('(symbol "Chip1_1_1"',
+                f'(symbol "Chip1_1_1"(pin power_in line(name "Sense")(number "{n}"))', 1)
+            symbols = symbols.replace('(lib_id "X:Chip1")',
+                f'(lib_id "X:Chip1")(pin "{n}"(uuid "{uid(160+n)}"))', 1)
+            other += f'(net(name "{label}")(node(ref "U1")(pin "{n}")(pintype power_in)(pinfunction "Sense")))'
+            footprints = footprints.replace('(property "Reference" "U1")',
+                f'(property "Reference" "U1")(pad "{n}" smd rect(at 0 {n})(layers "F.Cu")(size 0.6 0.6)'
+                f'(uuid "{uid(80+n)}")(pinfunction "Sense")(pintype "power_in")(net "{label}"))', 1)
         sheet.write_text(f'(kicad_sch(uuid "{uid(90)}")(lib_symbols {libraries}){symbols})')
         staged.write_bytes(sheet.read_bytes())
         report=folder/'source-netlist.net'
         report.write_text(f'(export(version "E")(design(source "{staged}")(tool "Eeschema 10.0.8")'
-                          f'(sheet(name "/")(tstamps "/")))(variants)(components{components})(nets(net(name "/signal"){nodes})))')
+                          f'(sheet(name "/")(tstamps "/")))(variants)(components{components})(nets(net(name "/signal"){nodes}){other}))')
         self.board=self.board[:-1]+(footprints+drawings).encode()+b')'
         self.document.write_bytes(self.board)
         self.hashes=installed_worker.source_pins(installed_worker.source_files(self.document,net_reading=True))
@@ -5815,6 +5826,49 @@ class ControlledAssistantJob(unittest.TestCase):
         (self.root/'signal-links.json').write_bytes(proof)
         self.config.update(net_reading_only=True,saved_sha256=self.hashes,signal_snapshot=assistant_job.digest(proof))
         return report
+
+    def test_follow_input_to_same_part_without_guessing_a_return_or_changing_navigation(self):
+        from tests.test_native_pcb_route_worker import uid
+        from experiments.native_editor_v1 import pcb_route_worker as route
+        self.setup_power_snapshot('passive', pcb_roles=True, extra_inputs=('GND',))
+        self.operation,self.reference,self.target=native.SNAPSHOT_REVIEW,'',''
+        with patch.object(assistant_job.resources,'measure',return_value={'passed':True}):
+            def inspect(**kwargs):
+                _, r = self.step('inspect',native.FIRST_REVIEW,**kwargs)
+                self.assertIsNone(r['decision']['command'])
+                self.assertFalse(r['decision']['requires_editor_approval'])
+                self.assertEqual(r['metrics']['request_count'],0)
+                self.assertEqual(r['power_pads'],[dict(reference='U1',number='1',uuid=uid(11))])
+                return '\n'.join(r['decision']['facts'])
+            facts = inspect()
+            self.assertIn('Default BOM · U1 · Missing manufacturer and part number',facts)
+            self.assertIn('Other power input · GND. Confirm its purpose separately.',facts)
+            self.assertIn('No drawn tracks on this label',facts)
+            self.assertIn('Saved PCB · U1.2',facts)
+            group = f'(group "fixed"(uuid "{uid(62)}")(members "{uid(82)}"))'.encode()
+            held = inspect(snapshot=self.board[:-1]+group+b')')
+            self.assertNotIn('Saved PCB · U1.2',held)
+            self.assertIn('Check the other inputs',held)
+            measure = route.inspect_net
+            def stale(*args, **kwargs):
+                result = measure(*args, **kwargs)
+                if args[2]=='GND':
+                    self.document.write_bytes(self.board + b' ')
+                return result
+            pending = self.jobs/f'{self.job_number+1:032x}'
+            with patch.object(route,'inspect_net',side_effect=stale), self.assertRaisesRegex(ValueError,'changed'):
+                self.step('inspect',native.FIRST_REVIEW)
+            self.assertFalse((pending/'checked-result.json').exists())
+
+    def test_extra_power_groups_are_not_silently_matched_to_the_first_input(self):
+        from experiments.native_editor_v1 import pcb_route_worker as route
+        self.setup_power_snapshot('passive', pcb_roles=True, extra_inputs=('VREF','GND'))
+        self.operation,self.reference,self.target=native.SNAPSHOT_REVIEW,'',''
+        with patch.object(assistant_job.resources,'measure',return_value={'passed':True}), \
+             patch.object(route,'inspect_net',wraps=route.inspect_net) as measure:
+            _, packet = self.step('inspect', native.FIRST_REVIEW)
+            measure.assert_called_once()
+            self.assertIn('Check the other inputs',str(packet['decision']['facts']))
 
     def test_first_checks_combine_missing_drive_and_saved_copper_without_reusing_approval(self):
         from experiments.native_editor_v1 import pcb_route_worker as route

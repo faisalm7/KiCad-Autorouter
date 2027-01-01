@@ -4,6 +4,7 @@ No class, electrical or routing authority. Freeze the source once when opening
 the snapshot. Recheck its evidence and the current pad membership on each use.
 """
 from collections import Counter, defaultdict
+from typing import NamedTuple, Optional
 import uuid
 from pathlib import Path
 import os
@@ -662,7 +663,7 @@ def _power_overview(index, parts, pins, trees, origin, *, tree=None, baseline=No
         elif not targets and key and re.fullmatch(r'[A-Z]{1,6}[0-9]{1,6}',key):
             brief += f'\nAsk “What powers {key}?” to inspect the connections.'
     elif sources:
-        brief = 'Check the supply wiring · saved schematic\n' + sources[0]
+        brief = ('' if first_review else 'Check the supply wiring · saved schematic\n') + sources[0]
     else:
         brief = 'No flagged pattern among reviewed pins.' if reviewed else 'No power pins verified.'
         brief += ' Saved schematic only.'
@@ -782,8 +783,50 @@ def _review_assembly(index, tree, baseline, trees, *, ordering=None, mounting=No
     return None, None
 
 
+class _PartReview(NamedTuple):
+    """Read-only dependencies of one finding. No project, job or edit authority survives this turn."""
+    primary: tuple
+    other: Optional[tuple]
+    questions: tuple
+
+
+def _part_review(index, tree, baseline, contact, targets, ordering):
+    """Follow a matched part, never the wording of an answer or a guessed rail/return pair."""
+    from . import fabrication
+    net, ref, numbers, roles = contact
+    questions = []
+    if ref in ordering.get('references', ()):
+        status, rows = fabrication.part_order_fields(ordering, ref)
+        if status == 'answered':
+            questions.extend(['Default BOM · ' + rows[0], *rows[1:]])
+    if not questions:
+        questions.append(f'{ref} · ordering identity unconfirmed. Check the assembly variant.')
+    questions.append(f'Before changing {ref}, verify the fitted part, input limits and external wiring.')
+    # Follow at most one other, unambiguous power-input group. It need
+    # not be a return, even if its net is called GND. Exclude no-connects.
+    groups = defaultdict(list)
+    for label, ends in index['nets'].items():
+        for part, number in ends:
+            if part == ref and label != net and roles.get(number, ('', ''))[1] == 'power_in':
+                groups[label].append(number)
+    other = None
+    if len(groups) == 1:
+        label, pins = next(iter(groups.items()))
+        if (re.fullmatch(r'[A-Za-z0-9_./+~-]{1,40}', label)
+                and not set(numbers).intersection(pins)):
+            try:
+                pads = _supply_locations(index, tree, baseline, (label, ref, pins, roles))
+            except (ValueError, LookupError, TypeError, AttributeError, RecursionError):
+                pads = []
+            if pads:
+                other = label, pads
+    if groups and not other:
+        questions.append(f'Check the other inputs on {ref} separately. Only the first net was matched for review.')
+    return _PartReview((net, targets), other, tuple(questions))
+
+
 def _first_review(index, tree, baseline, power, attention, functions, *, navigation=None, power_targets=None,
-                  sheets=None, first_inputs=None):
+                  sheets=None, first_inputs=None, input_leads=None):
     """Choose one starting action. Keep independent findings and coverage in Details."""
     # KiCad can give several marked contacts one export label but give them
     # distinct pad labels. Keep the difference, never recommend joining them.
@@ -856,6 +899,7 @@ def _first_review(index, tree, baseline, power, attention, functions, *, navigat
     notes.append('Confirm footprint links, variants, ratings and actual sources before changing or ordering parts.')
     mechanical = 'mounting_only' in attention
     power_issue = attention.intersection({'power', 'trace_source'})
+    focused = False
     if changed:
         attention.add('pin_coverage_hold')
         headline = [changed, _RECHECK]
@@ -895,9 +939,15 @@ def _first_review(index, tree, baseline, power, attention, functions, *, navigat
                 targets = []
             if targets:
                 navigation.extend(targets)
+                if input_leads is not None:
+                    review = _part_review(index, tree, baseline, first_inputs[0], targets, ordering)
+                    input_leads.append(review)
+                    focused = True
+                    # Coverage, exceptions and other supplies stay in the full findings.
+                    headline = [*power_title.splitlines(), review.questions[0]]
                 label = targets[0]['reference'] + '.' + targets[0]['number']
                 headline.append(f'Select {label} to inspect the input on the PCB.' if len(targets) == 1 else
-                                f'Use the pad button to step through these {len(targets)} PCB inputs.')
+                                f'Select each of these {len(targets)} input pads in turn.')
     elif order:
         headline = ['Start with the parts list', order]
     elif unknown or pins or parts:
@@ -916,7 +966,8 @@ def _first_review(index, tree, baseline, power, attention, functions, *, navigat
             headline.append('Missing schematic link · compared by reference only. '+lead)
         else:
             headline.append('Missing schematic links. See the comparison by reference in findings.')
-    headline.append('Saved snapshot · see findings for pin, power and parts coverage.')
+    if not focused:
+        headline.append('Saved snapshot · see findings for pin, power and parts coverage.')
     if first_pins and not mechanical and power_issue:
         headline.insert(-1, 'Also check the supply wiring.')
     if 'incomplete' in attention:
@@ -1154,7 +1205,7 @@ def _selected_bypass(index, parts, pins, trees, tree, baseline, ref, number, net
         return ('', ['Bypass pairing unverified. Check the supply, return, values and pad links in both editors.'])
 
 
-def _saved_width_review(baseline, project, cancelled, *, input_net=None, current=None):
+def _saved_width_review(baseline, project, cancelled, *, review=None, current=None):
     """Use only the saved board and its own global floor. No inference from net names."""
     import json
     from decimal import Decimal
@@ -1189,20 +1240,41 @@ def _saved_width_review(baseline, project, cancelled, *, input_net=None, current
     # contact and its peer IDs have already matched both PCB captures.
     # Only the saved board owns the minimum comparison. Reuse a measurement
     # within this turn when a second tool points to exactly the same net.
-    measured = None
+    measured = {}
     input_note = ''
-    if input_net and not cancelled():
-        current()
-        name, targets = input_net
-        try:
-            measured = route.inspect_net(baseline, targets[0]['uuid'], name,
-                                         related_endpoints=[t['uuid'] for t in targets[1:]])
-        except (ValueError, LookupError, TypeError, ArithmeticError):
-            notes.append('Input copper unavailable. Select the input pad and inspect its net in KiCad.')
-        else:
-            input_note, rows = _input_copper(measured, targets, floor)
-            notes[:0] = rows
-        current()
+    if review:
+        evidence, minima = [], []
+        for i, task in enumerate((review.primary, review.other)):
+            if not task or cancelled():
+                break
+            current()
+            name, targets = task
+            try:
+                reading = route.inspect_net(baseline, targets[0]['uuid'], name,
+                                            related_endpoints=[t['uuid'] for t in targets[1:]])
+            except (ValueError, LookupError, TypeError, ArithmeticError):
+                evidence.append('Other input copper unavailable. Check it in KiCad.' if i else
+                                'Input copper unavailable. Select the input pad and inspect its net in KiCad.')
+            else:
+                measured[name] = reading, {t['uuid'] for t in targets}
+                if i:
+                    evidence.append(f'Other power input · {name}. Confirm its purpose separately.')
+                lead, rows = _input_copper(reading, targets, floor)
+                if lead:
+                    minima.append((name, min(row['width_nm'] for row in reading['widths'])))
+                if not i:
+                    input_note = lead
+                evidence.extend(rows)
+            current()
+        if len(minima) == 2:
+            # Show both comparisons only when both labels are complete and legible.
+            if all(re.fullmatch(r'[A-Za-z0-9_./+~-]{1,24}', label) for label, _ in minima):
+                input_note = 'Narrowest saved tracks · ' + ' · '.join(
+                    f'{label} {route._mm(value)} mm' for label, value in minima)
+                if not floor:
+                    input_note += '\nNo width comparison. Confirm the Board Setup minimum.'
+        notes[:0] = [*evidence, *review.questions,
+                     'Check the feed and return in KiCad. Width alone cannot verify continuity or current capacity.']
     if widths is None or not widths.below or cancelled():
         return input_note, notes
     lead = (f'Saved copper · {route._mm(widths.narrowest_nm)} mm is below the '
@@ -1214,8 +1286,8 @@ def _saved_width_review(baseline, project, cancelled, *, input_net=None, current
         match = route.narrow_contact(baseline, widths.narrowest_nm)
         if match and re.fullmatch(r'[A-Za-z0-9_./+~-]{1,24}', match[1]):
             uid, name, side = match
-            if measured and measured['net'] == name and any(t['uuid'] == uid for t in input_net[1]):
-                net = measured
+            if name in measured and uid in measured[name][1]:
+                net = measured[name][0]
             else:
                 net = route.inspect_net(baseline, uid, name)
             if any(row['layer'] == side and row['width_nm'] == widths.narrowest_nm for row in net['widths']):
@@ -1244,7 +1316,7 @@ def _input_copper(reading, targets, floor):
         below = sum(row['count'] for row in widths if row['width_nm'] < floor)
         span += f' Sections below the Board Setup minimum · {below}.'
     follow = f"Saved input net at {pins} · narrowest track {route._mm(minimum)} mm. See findings."
-    return follow, [counts, span, 'Check the feed and return in KiCad. Width alone cannot verify continuity or current capacity.']
+    return follow, [counts, span]
 
 
 def first_checks(index, sheets, staged, export, baseline, tree, project, locations, current, cancelled):
@@ -1269,9 +1341,9 @@ def first_checks(index, sheets, staged, export, baseline, tree, project, locatio
     # Prefer keeping the existing coverage over starting an investigation
     # whose findings would displace it. Each headline has its own byte limit.
     room = 32000 - sum(len(line.encode()) for line in facts)
-    input_net = (leads[0] if len(leads) == 1 and combined and candidates
-                 and leads[0][1] == candidates and room >= 2400 else None)
-    issue, copper = _saved_width_review(baseline, project, cancelled, input_net=input_net, current=current)
+    review = (leads[0] if len(leads) == 1 and combined and candidates
+              and leads[0].primary[1] == candidates and room >= 3200 else None)
+    issue, copper = _saved_width_review(baseline, project, cancelled, review=review, current=current)
     current()
     return _merge_opening(summary, facts, issue, copper)
 
@@ -1333,9 +1405,10 @@ def snapshot_supply(sheets, staged, raw, baseline, tree, net, target, subject, o
             power = _power_overview(index, parts, pins, trees, origin, tree=tree, baseline=baseline,
                                     attention=attention, targets=targets, first_review=operation=='first',
                                     first_inputs=first_inputs)
-            navigation = []
+            navigation, follow = [], []
             answer = (_first_review(index, tree, baseline, power, attention, functions, navigation=navigation,
-                                    power_targets=targets, sheets=(trees,closure[1]), first_inputs=first_inputs)
+                                    power_targets=targets, sheets=(trees,closure[1]), first_inputs=first_inputs,
+                                    input_leads=follow if input_leads is not None else None)
                       if operation=='first' else power)
             if locations is not None and 'power_hidden' not in attention:
                 if navigation:
@@ -1343,7 +1416,7 @@ def snapshot_supply(sheets, staged, raw, baseline, tree, net, target, subject, o
                     if first_inputs and input_leads is not None and 'pin_coverage_hold' not in attention:
                         name, ref, numbers, _ = first_inputs[0]
                         if [(t['reference'], t['number']) for t in navigation] == [(ref, n) for n in numbers]:
-                            input_leads.append((name, navigation))
+                            input_leads.extend(task for task in follow if task.primary == (name, navigation))
                 elif targets and 'pin_coverage_hold' not in attention:
                     locations.extend(targets)
             return answer

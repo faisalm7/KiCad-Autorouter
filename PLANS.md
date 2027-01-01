@@ -18,9 +18,11 @@
 
 **Verified** · [Saved input follow-up](evidence/native-input-followup-001.json) now reaches the relevant track measurement automatically. Keep the separate live inspection for unsaved geometry and refill questions.
 
-**Now** · Reduce retained storage from repeated native checks without sharing writable validation state. Measure a representative job, preserve isolated reports and refuse any index without an independent trust basis. Defer if bytes cannot be matched safely.
+**Measured** · The isolated validator can create font indexes without project access. Independent clones gave identical full reports on one saved design. Keep this an opt-in development measurement until invalidation and trust across machines are established. Preserve ordinary cold validation.
 
-**Next** · Show which proposed engineering decisions still need evidence, including parts, electrical limits and physical checks. Use current project findings, keep previous approvals separate and test the same controls on materially different circuits.
+**Now** · Follow a confirmed input to the same part’s other power pins, ordering fields and measured PCB limits. Verify in the installed first review. Never equate a label with drive, a return or adequate copper.
+
+**Next** · Carry the same evidence distinction into engineering decisions. When an electrical alternative fits, show what would still need checking before assembly, without borrowing any prior approval. Verify on materially different circuits.
 
 **Storage** · New local engine copies may share unchanged blocks. Budget for independent copies, preserve historical installs and retain the single verification workspace rule. Keep recovery dependencies and private audit details local.
 
