@@ -1523,14 +1523,15 @@ def _checked_limit(job, context, raw, check, *, drawing=None):
         inspect()
         try:
             args = saved['mesh'],saved['measurements'],scenario,text
+            graph = saved.get('ideal_network')
             if seeking:
-                choice,states,plan = passive_layout.fit_choice(*args,basis,lambda:bool(check()))
+                choice,states,plan = passive_layout.fit_choice(*args,basis,lambda:bool(check()),ideal_network=graph)
                 packet['fit_search'] = plan
                 if choice is None:
                     raise ValueError(f"No verified fit in {len(plan['tried'])} new trials. " + plan['scope'] +
                                      ' No changes. Review tolerances or the circuit on the schematic.')
             else:
-                choice = passive_layout.value_option(*args,lambda:bool(check()))
+                choice = passive_layout.value_option(*args,lambda:bool(check()),ideal_network=graph)
                 states = passive_layout.assess_choice(choice,saved['mesh'],basis)
         except ValueError as error:
             packet['summary'] = str(error)
@@ -1552,7 +1553,8 @@ def _checked_limit(job, context, raw, check, *, drawing=None):
                 log = []
                 for step in plan['tried']:
                     outcome = ', '.join(step['operating_misses']) or ', '.join(
-                        f"{item['hz']} Hz " + ('fits' if item['verified'] else 'unverified') for item in step['samples'])
+                        f"{item['model']} {item['hz']} Hz " + ('fits' if item['verified'] else 'unverified')
+                        for item in step['samples'])
                     log.append(f"{step['label']} · {outcome or 'written limits fit'}")
                 choice['details'] += ('\n\n'+plan['scope']+'\nNearest nominal value to the fitted part first. '
                                       'Other parts, tolerances and tracks held fixed. '
@@ -1596,7 +1598,7 @@ def _checked_limit(job, context, raw, check, *, drawing=None):
                 raise ValueError('Check a limit with a passing nominal value and a verified tolerance miss first.')
             current()
             study = passive_layout.tolerance_options(saved['mesh'],saved['measurements'],scenario,decision,
-                                                      lambda:bool(check()))
+                                                      lambda:bool(check()), ideal_network=saved.get('ideal_network'))
             current()
             fitted = study['options']
             packet['tolerance_trials'] = study['attempts']

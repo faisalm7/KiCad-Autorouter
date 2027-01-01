@@ -397,8 +397,10 @@ class SharedReturn(unittest.TestCase):
         sample = dict(box=[str(F(100,217)**2),str(F(100,203)**2)],
                       probes=[[label,list(map(str,limits))] for label,limits in probes])
         samples = {'100':sample,'1000':sample.copy()}
+        graph = dict(ports=['input','output','ground'], terminals=[['input','output'],['output','ground']],
+                     bounds={hz:[str(F(100,207)**2),str(F(100,193)**2)] for hz in samples})
         def run(question='What if R21 were 80 ohm on these tracks?', current=lambda:True):
-            return layout.value_option(mesh,samples,context,question,current)
+            return layout.value_option(mesh,samples,context,question,current,ideal_network=graph)
         answer = run('Check R21 at 0.08 kOhm on this layout for min 0.35 at 100 Hz and max 0.9 at 1 kHz')
         low = answer['results']['Trial']['100']
         self.assertEqual(list(map(F,low['box'])),[F(100,228)**2,F(100,212)**2])
@@ -408,13 +410,37 @@ class SharedReturn(unittest.TestCase):
         self.assertIn('Nominal gain fits. A tolerance case misses.',answer['summary'])
         self.assertIn('Both linked limits retained',answer['summary'])
         self.assertEqual(mesh['devices'][0][2],'70')
+        # 75 Ω fits on the traces but 100/(130+0.9*75) > 0.50 with ideal wiring.
+        trial75 = 'Try R21 at 75 ohm on these tracks'
+        with self.assertRaisesRegex(ValueError,'schematic model'):
+            layout.value_option(mesh,samples,context,trial75,lambda:True)
+        with self.assertRaisesRegex(ValueError,'reproduce'):
+            layout.value_option(mesh,samples,context,trial75,lambda:True,ideal_network=dict(graph,bounds={}))
+        tightened = dict(context,reviewed=('R21','70R',F('0.43'),F('0.50')))
+        compare = layout.value_option(mesh,samples,tightened,trial75,lambda:True,ideal_network=graph)
+        info = compare['results']['Trial']['1000']
+        self.assertEqual(F(info['ideal_box'][1]),F(200,395)**2)
+        self.assertLess(F(info['box'][1]),F(1,4))
+        self.assertEqual(info['checks'][0]['outcome'],'Unresolved')
+        self.assertFalse(any(row['verified'] for row in layout.assess_choice(compare,mesh,None).values()))
+        better,states,plan = layout.fit_choice(mesh,samples,tightened,trial75,None,lambda:True,ideal_network=graph)
+        self.assertEqual(better['candidate'],82)
+        self.assertTrue(states['Trial']['verified'])
+        self.assertEqual({(t['model'],t['hz']) for t in plan['tried'][-1]['samples']},
+                         set(product(('ideal','routed'),('100','1000'))))
+        self.assertIsNone(layout.fit_choice(mesh,samples,context,trial75,None,lambda:True,ideal_network=graph)[0])
+        relaxed = dict(context, reviewed=('R21','70R',F('0.45'),F('0.52')))
         with self.assertRaisesRegex(ValueError,'already meets'):
-            layout.fit_choice(mesh,samples,context,'What if R21 were 80 ohm on these tracks?',None,lambda:True)
+            layout.fit_choice(mesh,samples,relaxed,'What if R21 were 80 ohm on these tracks?',None,lambda:True,
+                              ideal_network=graph)
         # A new operating range invalidates both options. With all else fixed,
         # 100/(140+1.1R) >= .49 needs R <= 58.26. Nearest E24 is 56.
+        # The former routed-only target 56 fails ideal gain at 0.55.
         changed=dict(context,reviewed=('R21','70R',F('0.49'),F('0.55')))
         def fit(question='What if R21 were 80 ohm on these tracks?',current=lambda:True):
-            return layout.fit_choice(mesh,samples,changed,question,None,current)
+            return layout.fit_choice(mesh,samples,changed,question,None,current,ideal_network=graph)
+        self.assertIsNone(fit()[0])
+        changed=dict(context,reviewed=('R21','70R',F('0.49'),F('0.56')))
         proposal,states,plan=fit()
         self.assertEqual(proposal['candidate'],F(56))
         self.assertTrue(states['Trial']['verified'])
@@ -425,7 +451,7 @@ class SharedReturn(unittest.TestCase):
         # when the nearby preferred value would be a good electrical fit.
         limited = dict(changed, allowed_values=(F(70),F(80),F(75)))
         trial = 'What if R21 were 80 ohm on these tracks?'
-        none,_,restricted = layout.fit_choice(mesh,samples,limited,trial,None,lambda:True)
+        none,_,restricted = layout.fit_choice(mesh,samples,limited,trial,None,lambda:True,ideal_network=graph)
         self.assertIsNone(none)
         self.assertEqual([row['value_si'] for row in restricted['tried']], ['75'])
         with self.assertRaisesRegex(ValueError, 'reviewed value for R21'):
@@ -556,12 +582,19 @@ class SharedReturn(unittest.TestCase):
         self.assertIn('Nominal values already miss',answer)
         _,task=decide('0.49')
         self.assertEqual(task,dict(hz=1000,target=F('0.49'),lower=False))
+        graph = dict(ports=['input','output','ground'], terminals=[['input','output'],['output','ground']],
+                     bounds={hz:[str(F(100,207)**2),str(F(100,193)**2)] for hz in samples})
         def study(current=lambda:True):
-            return layout.tolerance_options(mesh,samples,context,task,current)
+            return layout.tolerance_options(mesh,samples,context,task,current,ideal_network=graph)
         report=study()
         self.assertEqual(report['options'],{'R21':'R21 · ±10% → ±5%'})
         self.assertEqual(report['attempts'][0]['bounds']['1000'],
                          [str(F(200,427)**2),str(F(200,413)**2)])
+        context['reviewed']=('R21','70',F('0.4'),F('0.52'))
+        # The routed model alone would propose 5%. Nominal ideal gain
+        # 100/(130+70) already exceeds 0.49 even at zero tolerance.
+        self.assertFalse(study()['options'])
+        self.assertEqual(F(study()['attempts'][0]['ideal_bounds']['1000'][1]),F(200,393)**2)
         for minimum,maximum in [(F('0.48'),F('0.55')),(F('0.4'),F('0.47'))]:
             context['reviewed']=('R21','70',minimum,maximum)
             refused=study()

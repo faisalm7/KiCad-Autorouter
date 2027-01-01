@@ -1081,15 +1081,12 @@ def tighter_advice(saved, scenario, change, current):
     updated = dict(scenario, reviewed=(ref, mark, target if lower else minimum, maximum if lower else target))
     rows, pickup, strips, devices, parts = _checked_network(saved['mesh'], current)
     graph = saved['ideal_network']
-    edges = tuple((*pair,*part) for pair,part in zip(graph['terminals'],parts,strict=True))
-    if len(graph['ports']) != 3:
-        raise ValueError('Check the three schematic nodes again.')
     model = dict(mesh=saved['mesh'], parts=tuple(row[0] for row in devices), elements=tuple(parts),
                  terminals=graph['terminals'], nets=graph['ports'], samples={})
     for frequency in scenario['frequencies']:
         _fresh(current)
         inputs = scenario['source'], scenario['load'], frequency
-        ideal = rc._enclosure(edges, *graph['ports'], *inputs)[0]
+        ideal = _ideal_sample(graph, parts, scenario, frequency)
         copper = _solve(rows, pickup, strips, parts, *inputs, current, probe=True)
         model['samples'][frequency] = dict(ideal_box=ideal,layout=copper)
         key = rc._number(frequency)
@@ -1108,7 +1105,47 @@ def tighter_advice(saved, scenario, change, current):
     return dict(advice,summary=advice['summary']+' '+unchanged)
 
 
-def value_option(mesh, samples, scenario, question, current, *, target=None):
+def _ideal_sample(graph, values, scenario, hz):
+    if not graph or len(graph['ports']) != 3 or len(graph['terminals']) != len(values):
+        raise ValueError('Recheck the tracks to include the schematic model.')
+    edges = tuple((*pair, *part) for pair, part in zip(graph['terminals'], values, strict=True))
+    return rc._enclosure(edges, *graph['ports'], scenario['source'], scenario['load'], hz)[0]
+
+
+def _candidate_checks(network, graph, scenario, goals, current, *, first=()):
+    """Build a read-only search plan. Each trial must satisfy every applicable
+    limit. Prioritize earlier blockers, share a solve across same-frequency
+    requirements and stop work on a disqualified candidate.
+    """
+    rows, pickup, strips, _, _ = network
+    def routed(values, hz):
+        return _solve(rows, pickup, strips, values, scenario['source'], scenario['load'], hz, current).gain_squared
+    tools = {'ideal': lambda values, hz: _ideal_sample(graph, values, scenario, hz), 'routed': routed}
+    pending = {(model, hz): [] for model in tools for hz, _, _ in goals}
+    for hz, limit, lower in goals:
+        for model in tools:
+            pending[model, hz].append((limit, lower))
+    order = list(dict.fromkeys([*first, *pending]))
+
+    def evaluate(values):
+        checks = []
+        for key in order:
+            _fresh(current)
+            model, hz = key
+            box = tools[model](values, hz)
+            passed = all(_limit_status(box, limit, lower) == 'within' for limit, lower in pending[key])
+            checks.append(dict(model=model, hz=rc._number(hz), verified=passed, span=rc._range_text(box)))
+            if not passed:
+                # Learn only the order of work on this search, never a waiver.
+                order.remove(key)
+                order.insert(0, key)
+                break
+        _fresh(current)
+        return checks
+    return evaluate
+
+
+def value_option(mesh, samples, scenario, question, current, *, target=None, ideal_network=None):
     """Re-solve each original sample, then change only one nominal SI value.
 
     Never use an enclosure crossing as a witness. Recompute fixed admissible
@@ -1167,21 +1204,33 @@ def value_option(mesh, samples, scenario, question, current, *, target=None):
                         shift_uv=abs(result.return_shift)*10**6, checks=[])
             results[name][key] = item
             outcomes = []
-            for frequency, target, lower in targets:
+            ideal = None
+            if targets:
+                ideal = _ideal_sample(ideal_network, parts, scenario, hz)
+                if name == 'Fitted' and list(map(str, ideal)) != ideal_network['bounds'].get(key):
+                    raise ValueError('The original schematic ranges did not reproduce. Recheck this revision.')
+                item['ideal_box'] = list(map(str, ideal))
+                details.append(f'Ideal circuit · {rc._range_text(ideal)}')
+            for frequency, limit, lower in targets:
                 if frequency != hz:
                     continue
-                verdict, reason, witness = _assessment(box, probes, target, lower)
-                passed = _limit_status(box, target, lower)
+                verdict, reason, witness = _assessment(box, probes, limit, lower)
+                passed = _limit_status(box, limit, lower)
+                schematic = _limit_status(ideal, limit, lower)
                 status = 'Fits' if passed=='within' else 'Miss' if passed=='outside' or witness is not None else 'Unresolved'
                 direction = '≥' if lower else '≤'
-                outcomes.append(f'{direction} {rc._number(target)} · {status}')
-                details.append(outcomes[-1] + ' · ' + verdict)
+                title = f'{direction} {rc._number(limit)}'
+                details.append(f'{title} · routed {verdict.lower()} · ideal {schematic}')
+                if schematic != 'within' and status == 'Fits':
+                    status = 'Miss' if schematic == 'outside' else 'Unresolved'
+                    title += ' ideal'
+                outcomes.append(f'{title} · {status}')
                 if reason:
                     details.append(reason)
                 if (name == 'Trial' and witness and probes[0][0] == 'nominal values'
-                        and _limit_status(probes[0][1], target, lower) == 'within'):
+                        and _limit_status(probes[0][1], limit, lower) == 'within'):
                     nominal_misses.append(key)
-                item['checks'].append(dict(limit=rc._number(target), lower=lower, outcome=status,
+                item['checks'].append(dict(limit=rc._number(limit), lower=lower, outcome=status, ideal=schematic,
                                            witness=probes[witness][0] if witness is not None else None))
             column.extend([f'{key} Hz', span.removesuffix(' V/V'), *outcomes])
         columns.append(column)
@@ -1191,6 +1240,10 @@ def value_option(mesh, samples, scenario, question, current, *, target=None):
                'Unresolved gain limit' if 'Unresolved' in outcomes else 'Fits the sampled gain limits')
     if nominal_misses:
         verdict = f'{nominal_misses[0]} Hz · Nominal gain fits. A tolerance case misses.'
+    elif any(c['ideal'] == 'outside' for item in results['Trial'].values() for c in item['checks']):
+        verdict = 'The ideal circuit misses a limit.'
+    elif any(c['ideal'] == 'unresolved' for item in results['Trial'].values() for c in item['checks']):
+        verdict = 'The ideal circuit range crosses a limit. See findings.'
     summary = (f'{ref} · {verdict}\nSame traces · {scenario["sheet_microohms"]} µΩ/square. Gain in V/V.')
     if 'reviewed' in scenario:
         summary += ' Both linked limits retained.'
@@ -1209,7 +1262,7 @@ def assess_choice(choice, mesh, basis):
             missed, note = filtered_sheet.trial_on_brief(basis, mesh['devices'], choice['reference'], value)
         states[key] = dict(sampled=bool(checks), saved=list(missed), operating=note,
                            verified=(bool(checks) or basis is not None) and not missed
-                           and all(c['outcome']=='Fits' for c in checks))
+                           and all(c['outcome']=='Fits' and c['ideal']=='within' for c in checks))
     return states
 
 
@@ -1258,18 +1311,15 @@ def revision_recovery(result, scenario, basis, current):
     if checks[0][0] == 'within':
         return None
     ref, marking, *_ = scenario['reviewed']
-    rows, pickup, strips, devices, parts = _checked_network(result['mesh'], current)
+    network = _checked_network(result['mesh'], current)
+    _, _, _, devices, parts = network
     pos = result['parts'].index(ref)
     if (tuple(row[0] for row in devices) != result['parts'] or tuple(parts) != result['elements']
             or parts[pos][:2] != _marked_part(ref, marking)):
         raise ValueError('The review no longer matches the fitted network. Check the current PCB again.')
-    source, load = scenario['source'], scenario['load']
-    def bound(model, hz, values):
-        _fresh(current)
-        if model == 'routed':
-            return _solve(rows, pickup, strips, values, source, load, hz, current).gain_squared
-        edges = tuple((*pair, *part) for pair, part in zip(result['terminals'], values, strict=True))
-        return rc._enclosure(edges, *result['nets'], source, load, hz)[0]
+    graph = dict(terminals=result['terminals'], ports=result['nets'])
+    evaluate = _candidate_checks(network, graph, scenario, goals, current,
+                                 first=[(model,hz) for status,model,hz,_,_ in checks if status != 'within'])
 
     attempts = []
     options, scope = _alternatives(devices, ref, basis, current, limit=12, allowed=scenario.get('allowed_values'))
@@ -1295,12 +1345,11 @@ def revision_recovery(result, scenario, basis, current):
         trial = parts.copy()
         kind, _, ppm = trial[pos]
         trial[pos] = kind, value, ppm
-        for _, model, hz, target, lower in checks:
-            box = bound(model, hz, trial)
-            passed = _limit_status(box, target, lower) == 'within'
-            attempt['bounds'].append(f'{model} at {rc._number(hz)} Hz · {rc._range_text(box)}')
-            if not passed:
-                attempt['rejected_by'].append(f'{model} at {rc._number(hz)} Hz')
+        for check in evaluate(trial):
+            tested = f"{check['model']} at {check['hz']} Hz"
+            attempt['bounds'].append(tested+' · '+check['span'])
+            if not check['verified']:
+                attempt['rejected_by'].append(tested)
                 break
         else:
             _fresh(current)
@@ -1321,7 +1370,7 @@ def revision_recovery(result, scenario, basis, current):
                                    'Calculated targets only. No stock, part rating or physical fit checked. No edits.']))
 
 
-def fit_choice(mesh, samples, scenario, question, basis, current):
+def fit_choice(mesh, samples, scenario, question, basis, current, *, ideal_network=None):
     """Look for one target, never a purchase recommendation or an approved edit.
 
     A cheap written check can disqualify a value before the two routed solves.
@@ -1331,11 +1380,13 @@ def fit_choice(mesh, samples, scenario, question, basis, current):
     ref = trial[0]
     if not goals and basis is None:
         raise ValueError('Which minimum and maximum gains should this part meet, and at which frequencies?')
-    prior = value_option(mesh,samples,scenario,question,current)
+    prior = value_option(mesh,samples,scenario,question,current,ideal_network=ideal_network)
     evaluated = assess_choice(prior,mesh,basis)
     if evaluated['Fitted']['verified'] or evaluated['Trial']['verified']:
         raise ValueError('A checked option already meets these limits. Review the fitted and trial columns.')
-    rows,pickup,strips,devices,parts = _checked_network(mesh,current)
+    network = _checked_network(mesh,current)
+    _,_,_,devices,parts = network
+    evaluate = _candidate_checks(network, ideal_network, scenario, goals, current)
     pos = [d[0] for d in devices].index(ref)
     kind, original, ppm = parts[pos]
     candidates, scope = _alternatives(devices, ref, basis, current, exclude=(prior['candidate'],),
@@ -1348,14 +1399,9 @@ def fit_choice(mesh, samples, scenario, question, basis, current):
             continue
         fitted = parts.copy()
         fitted[pos] = kind, value, ppm
-        for hz in dict.fromkeys(h for h,_,_ in goals):
-            box = _solve(rows,pickup,strips,fitted,scenario['source'],scenario['load'],hz,current).gain_squared
-            passes = all(_limit_status(box,limit,lower)=='within' for h,limit,lower in goals if h==hz)
-            step['samples'].append(dict(hz=rc._number(hz),verified=passes,span=rc._range_text(box)))
-            if not passes:
-                break
-        else:
-            reviewed = value_option(mesh,samples,scenario,question,current,target=value)
+        step['samples'] = evaluate(fitted)
+        if all(s['verified'] for s in step['samples']):
+            reviewed = value_option(mesh,samples,scenario,question,current,target=value,ideal_network=ideal_network)
             states = assess_choice(reviewed,mesh,basis)
             if not states['Trial']['verified']:
                 raise ValueError('The target did not reproduce. Refresh the original track measurement.')
@@ -1365,7 +1411,7 @@ def fit_choice(mesh, samples, scenario, question, basis, current):
     return None,None,dict(tried=tried,scope=scope,selected_si=None)
 
 
-def tolerance_options(mesh, samples, scenario, decision, current):
+def tolerance_options(mesh, samples, scenario, decision, current, *, ideal_network=None):
     """Read-only sensitivity study. Test one effective tolerance at a time.
 
     The mesh comes only from the authenticated measurement. Reproduce all
@@ -1391,13 +1437,28 @@ def tolerance_options(mesh, samples, scenario, decision, current):
     if any(box != tuple(map(Fraction,samples[rc._number(hz)]['box'])) for hz,box in baseline.items()):
         raise ValueError('The stored circuit no longer reproduces this result. Compare track effects again.')
 
+    def schematic(values):
+        if 'reviewed' not in scenario:
+            return {}
+        boxes = {}
+        for hz in baseline:
+            _fresh(current)
+            boxes[hz] = _ideal_sample(ideal_network, values, scenario, hz)
+        return boxes
+
+    original = schematic(parts)
+    if any(list(map(str,box)) != ideal_network['bounds'].get(rc._number(hz)) for hz,box in original.items()):
+        raise ValueError('The original schematic ranges did not reproduce. Recheck this revision.')
+
     def targets(boxes):
         return [f"{rc._number(hz)} Hz {'≥' if lower else '≤'} {rc._number(bound)} · "
                 f"{rc._range_text(boxes[hz])} · {_limit_status(boxes[hz],bound,lower)}"
                 for hz,bound,lower in goals]
 
-    details = ['Existing calculated ranges', *targets(baseline),
-               'Trials · one effective in-use tolerance changed at a time']
+    details = ['Existing calculated ranges · routed', *targets(baseline)]
+    if original:
+        details.extend(['Ideal circuit', *targets(original)])
+    details.append('Trials · one effective in-use tolerance changed at a time')
     percent = lambda ppm: '±'+rc._number(Fraction(ppm,10000))+'%'
     options, attempts = {}, []
     for divisor in (2,4,10):
@@ -1410,15 +1471,20 @@ def tolerance_options(mesh, samples, scenario, decision, current):
             values = parts.copy()
             values[i] = (kind,parts[i][1],ppm)
             boxes = evaluate(values)
-            fits = all(_limit_status(boxes[hz],bound,lower)=='within' for hz,bound,lower in goals)
+            ideal = schematic(values)
+            fits = all(_limit_status(model[hz],bound,lower)=='within' for hz,bound,lower in goals
+                       for model in (boxes,ideal) if model)
             label = f'{ref} · {percent(old)} → {percent(ppm)}'
-            details.extend([label, *targets(boxes)])
-            attempts.append(dict(ref=ref, ppm=ppm, fits=fits, bounds={
+            details.extend([label+' · routed', *targets(boxes)])
+            if ideal:
+                details.extend(['Ideal circuit', *targets(ideal)])
+            attempts.append(dict(ref=ref, ppm=ppm, fits=fits,
+                ideal_bounds={rc._number(hz):list(map(str,box)) for hz,box in ideal.items()}, bounds={
                 rc._number(hz):list(map(str,box)) for hz,box in boxes.items()}))
             if fits:
                 options[ref] = label
     _fresh(current)
-    scope = ('Includes both linked limits.' if 'reviewed' in scenario else 'Only this sample has a target.')
+    scope = ('Both models and linked limits checked.' if original else 'This routed sample only.')
     if options:
         best = next(t for t in attempts if t['fits'])
         box = best['bounds'][rc._number(decision['hz'])]
