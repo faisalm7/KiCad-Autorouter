@@ -1,5 +1,7 @@
 # Copperpath from design brief to delivery
 
+**In development** · [Resume a first PCB](../evidence/native-first-board-recall-001.json) restores the reviewed resistor options and electrical limits on the same saved project. Ask “What should we do next?” A connected board may still need a load return pad and assumed sheet resistance. Changing the project invalidates the saved inputs. Older copies without a record need a new review.
+
 **In development** · [Revising a compared value](../evidence/native-revision-conditions-001.json) keeps the original gain limits visible and checks the proposed schematic against them. A change that fits only at nominal values must stop before approval. Applying a schematic change cannot confirm performance on the routed PCB. Installed verification is pending.
 
 **In development** · [Part review](../evidence/native-part-decision-001.json) checks a user-entered capacitor listing against the trial value, package code, tolerance and ideal DC limit. A matching part number or nominal value cannot establish in-service capacitance. For T and Pi attenuators, the new review explains when a resistor can exceed its stated power limit. A conservative hold still blocks delivery. Installed verification is pending.

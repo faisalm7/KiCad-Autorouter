@@ -1,5 +1,7 @@
 # Current state
 
+[First PCB recovery](evidence/native-first-board-recall-001.json) · Development only. Reopening the first board can recover the reviewed resistor options and frequency limits. On a saved ToneTrap capture, “What can we do next?” asked for the missing return inputs. Direct output review also refused before starting KiCad. An older result without the required measurements could not supply them. FilterPractice retained its separate loading conditions. The current installation predates these changes.
+
 [Edited component requirements](evidence/native-revision-conditions-001.json) · Source and saved-data checks only. FilterPractice at 59 nF met the operating note but exceeded the gain ceiling with tolerances. The earlier 60 nF native exports passed the new ideal calculation. ToneTrap also exposed a nominal-only fit under a tighter hypothetical limit. No new approval, model request or hardware test. Both editor modules still need compilation and installed checks. Preserve the pending listing and the previous installation.
 
 [Paired inputs](evidence/native-paired-inputs-001.json) · The local review now returns both independently measured groups for navigation on one verified component. Saved BMI330 replay preserved all prior findings and matched U1.5, U1.8, U1.6 and U1.7 on both PCB captures. No editor clicks or live inference in this replay. The shared message field also has a source change for wrapped lines. Both changes await native qualification. Keep the earlier installed workflow below intact.

@@ -1,0 +1,68 @@
+{
+  "advice_source": "8ed145a365274bcb2ab71fc7d611cdd2076092c7",
+  "controls": [
+    "Interrupted first handoff, changed project files, marking, symbol link and footprint, substituted choice and injected approval.",
+    "Controlled native job interface. Connected and unfinished captures, pending save, missing physical inputs, positive navigation with fixture measurements, changed selection at delivery, corrupted and empty readings, early and late cancellation.",
+    "Only navigation can use board-level context. Final acceptance still needs exact selection, fresh electrical and manufacturing checks and independent saved output verification."
+  ],
+  "delivery_refusal": {
+    "can_save": false,
+    "members": 0,
+    "mode": "Offline refusal with stored owned capture. Engine dispatch prohibited. No editor delivery.",
+    "seconds": 0.001254583999980241,
+    "sha": "c4329007500c1209de500980ed9e6f0de6d735ae2ae04321f81de00c9aa050f6",
+    "summary": "Before Outputs, check the schematic limits on this PCB. Give the load return pad and assumed sheet resistance in \u00b5\u03a9/square."
+  },
+  "issue": "The first PCB handoff omitted reviewed choices from project recall. The planner offered Outputs on a connected capture even while the schematic update was pending.",
+  "recovery_source": "2a7e3b9386c187adaf9750260a21683913bcf72a",
+  "remaining": "Qualify the next signed installation from new sheet to first published board, direct reopen, fresh measurement, cancellation, explicit review and independent readback. Existing historical copies have no automatic retroactive record.",
+  "replay": {
+    "baseline": {
+      "command": null,
+      "next_review": "outputs",
+      "parameters": {},
+      "status": "answered",
+      "summary": "No open connections between named pads in this capture. The populated PCB keeps its current footprint positions. Review outputs to check rules and manufacturing files locally. Saving files is a separate decision."
+    },
+    "drc": "852f960f2895bb21055948c9c0b2a35c0e3d4c9b4c77f26b087fa018120923f8",
+    "legacy": "fc5b5704010e350fb6fc5dc31c27d6f33f1caefe6e5a72884fbd2e682d68a3ab",
+    "legacy_reading": {
+      "command": null,
+      "parameters": {},
+      "status": "answered",
+      "summary": "No open connections between named pads in this capture. The populated PCB keeps its current footprint positions. This layout needs a new measurement. Give the load return pad and assumed sheet resistance in \u00b5\u03a9/square. The reviewed component choices and gain limits are already here."
+    },
+    "mode": "Controlled readiness on stored capture. No new DRC, measurement or native launch.",
+    "snapshot": "168e5bc4bf41dbb085d8887ea6be21f221bc658140e8e602f697d94954d51b96",
+    "with_review": {
+      "command": null,
+      "parameters": {},
+      "status": "answered",
+      "summary": "No open connections between named pads in this capture. The populated PCB keeps its current footprint positions. Before Outputs, check the return path. Give the load return pad and assumed sheet resistance in \u00b5\u03a9/square. The reviewed component choices and gain limits are already here."
+    }
+  },
+  "reproduce": "python -B -m unittest tests.test_native_saved_pcb_handoff tests.test_native_filtered_divider.FilterSheet.test_recalled_marking_needs_both_current_documents_and_the_same_symbol tests.test_native_editor_intent.ControlledAssistantJob.test_next_action_respects_pending_delivery_inputs_before_offering_outputs tests.test_native_fabrication_readback.CheckedLimitFollowup",
+  "saved_examples": [
+    {
+      "example": "ToneTrap",
+      "files": {
+        "ToneTrap.kicad_pcb": "e1d5c749dc9640bd249744748701c71e11cd0b1c9da219a306b5a1031f1c75c3",
+        "ToneTrap.kicad_pro": "bd026ff9f221e166e41e74856794018350befcd16ad288ef26eac2d86e7f1519",
+        "ToneTrap.kicad_sch": "dd98526de07b7cc7407e368d1c41edeed49a9a9f03c82beecb50d6a009f0f77f"
+      },
+      "part": "R3",
+      "shown": "R3 \u00b7 5k1 \u00b7 J1.1 \u2192 J2.1\nGain \u2265 0.76 at 100 Hz \u00b7 \u2264 0.012 at 1600 Hz\nSource 50 \u03a9 \u00b7 load 100000 \u03a9\nR \u00b10.1% \u00b7 C \u00b11% \u00b7 return J1.2\nReviewed choices for R3 \u00b7 4k7, 5k1"
+    },
+    {
+      "example": "FilterPractice",
+      "files": {
+        "FilterPractice.kicad_pcb": "7d849c1eeadb320bcdceeefb22d3b0b05c90c169b8228acd738300727c13cd5f",
+        "FilterPractice.kicad_pro": "15a1a3ab6daf0e1cc4f8b8fdea27a387ef7b1ffcf394712ee17ce417b77cc0ba",
+        "FilterPractice.kicad_sch": "752db7975af79dc43ef000c165bf39f934fd7f2beebb779fa1410e6d2c82e035"
+      },
+      "part": "C1",
+      "shown": "C1 \u00b7 57n \u00b7 J1.1 \u2192 J2.1\nGain \u2265 0.44 at 100 Hz \u00b7 \u2264 0.048 at 10000 Hz\nSource 50 \u03a9 \u00b7 load 300000 \u03a9\nR \u00b11% \u00b7 C \u00b110% \u00b7 return J1.2 / J2.2 \u00b7 480 \u00b5\u03a9/sq"
+    }
+  ],
+  "scope": "Development only. Two previously studied owned designs. Temporary private requirement records and local assistant calls on retained files. No new editor, hardware, model or manufacturing result."
+}
