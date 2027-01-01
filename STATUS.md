@@ -1,5 +1,9 @@
 # Current state
 
+[Parts readiness](evidence/native-shift-review-001.json) · The installed editor identified four extra references but could not count missing manufacturer numbers. The read-only correction identified four excluded unplated holes and all 73 affected parts from the same captured inputs. Still awaiting an installed check.
+
+[Staged candidate](evidence/native-requirement-replay-001.json) · Both modules built. A retained compiler preamble blocked installation before any replacement. Direct reopen and agreement between both electrical models remain unqualified in the app. Use the installed synchronized handoff for the previously verified workflow.
+
 [Native delivery](evidence/native-reviewed-delivery-001.json) · The ordinary editors revised C1 on a separate copy, preserved 43 tracks and verified both native histories. Independent readback matched all 19 reviewed files. Two PCB and four ERC checks were disabled. Part selection, close bends and assembly still need review. The tighter case refused output in the new source worker.
 
 [Installed follow-ups](evidence/native-joint-review-001.json) · The [first negative control](evidence/native-early-installed-001.json) blocked output but the suggestion scrolled out of view. The revised pane showed it at 1024 × 680. With a controlled 0.048 maximum, subsequent what-if questions at 0.047 and 0.0475 changed the suggested action without changing the assembly or export gate. The driver reversed the intended order. Both questions were checked against their actual text. No live inference.

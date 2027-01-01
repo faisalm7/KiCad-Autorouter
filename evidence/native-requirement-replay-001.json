@@ -1,0 +1,25 @@
+{
+  "scope": "Pending replacement for the installed paired review. Source, compiled and replay evidence only. No inference or project edit.",
+  "compiled": "5eab77ebab8c9b187bbaadc573ecb97180dacef7",
+  "retrieval": "During an approved synchronized handoff, bind local requirement inputs to the exact project directory, physical identity and design file hashes. A later independent open still requires a fresh calculation. No restored authority, old results, general conversation or retrospective recovery for older copies.",
+  "candidate_checks": "5990705f0f398026839ec113b5faeb061f496003",
+  "counterexample": {
+    "case": "A 75 ohm series choice at minus ten percent, 30 ohm source, 100 ohm equivalent load. The allowed maximum is 0.50.",
+    "ten_ohm_routed_return": "100 / 207.5 fits",
+    "ideal_return": "100 / 197.5 exceeds the limit",
+    "disposition": "The former recommendation could fail the subsequent revision check. Require both circuit representations and the written pole constraint before offering a draft."
+  },
+  "controlled_replay": {
+    "original_reading_sha256": "33b9f1481926c8ae30045f4e853f828d853908f1072e0d188831f51fd6fbbace",
+    "outcome": "68 nF passes the sample limits but misses the pole. The alternative is an editable 60 nF target in place of 57 nF at the same tolerance. No claim of availability, substitution suitability or measured hardware performance.",
+    "local_seconds": [0.18945, 0.07823]
+  },
+  "verification": {
+    "result": "Both editor builds completed. The initial test compilation hit the memory limit. A staged preamble and translation unit passed within the same deadline. A stat comparison failed after compilation. Reconciled using retained dependencies, file identities and timestamps. An access-time change is consistent with the observation but the earlier in-memory value was unavailable. A separate link and native run passed 24 checks.",
+    "first_sampled_peak_group_rss_bytes": 2176466944,
+    "corrected_stage_sampled_peak_group_rss_bytes": [514998272,2018672640],
+    "corrected_compile_upper_seconds": 23.225,
+    "future_build_recipe": "94766bc5888b8031fd991704392e9969e4bf19c0",
+    "installation": "Held before update. The retained compiler preamble pushes the test folder over its retention limit. The subsequent compression helper was checked on a small real compiler fixture only."
+  }
+}

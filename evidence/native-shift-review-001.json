@@ -1,0 +1,62 @@
+{
+  "scope": "Parts readiness, previously exposed MIT development board. Native read-only review. No model, transaction, order or fabrication approval.",
+  "project": "Natasha-Eman/32-bit-Universal-Shift-Register",
+  "revision": "02a2698f962e3cd7c16d58167a455ad01c97e1b0",
+  "board_sha256": "4554afb88a6708b565cf2fe90a50a443d9b2ab0be80c306dff954af0e1dfa289",
+  "sheet_sha256": "6792fce9b400c3fd23a3b8efb945392215f4b99a0a8e17a0831bed4ce47e8763",
+  "netlist_sha256": "39e50984725d8e2291ff19722b222b72d44d1fd4b24e3639ba016145815eb58c",
+  "task_sha256": "095ed33f1997de05b48ffae30557d99805fab001b9addd33d0adf432a7a7fe40",
+  "installed": {
+    "edition": "11a41d8adbbe62b4462b747b9a6c9e61994ca6ef66cf3dea91274f612bae8173",
+    "viewport": [
+      1100,
+      704
+    ],
+    "outcome": "Incomplete. The PCB and project document entries both opened the live board. A project-wide question retained the draft and directed the user to a saved snapshot. The fresh app picker and Inspect copper snapshot worked. First review pointed to pin assignments on H1–H4. Ordering review withheld the count and repeated Show findings.",
+    "questions": [
+      "What should I check first on this board?",
+      "Which components are missing manufacturer part numbers?"
+    ],
+    "checks": [
+      {
+        "request": "251685952b9909d82c4d0004b6a9c67ab62f982031604fa9bd091632ca3f3b11",
+        "snapshot": "9cbab6dd0013263142fef943305712e20de9d45d8f019701f660f9aaa174daae",
+        "result": "c8b63d3ecfa8ad3597ab96a0f6a5388b2651d59fd57c0326f7ca3fcb4ba6ecea",
+        "elapsed": 1.7396526336669922,
+        "original": [
+          "First checks · saved project",
+          "Start with the pin assignments Project check · 4 PCB references outside the schematic export. PCB references outside the schematic export · H1, H2, H3, H4 Compare the pins in KiCad before updating the PCB. Saved snapshot · see findings for pin, power and parts coverage."
+        ]
+      },
+      {
+        "request": "728a83323a180a22d6d39ad2d8b5fcf6a71f7ed0664559a97c4001446a6f0d52",
+        "snapshot": "9cbab6dd0013263142fef943305712e20de9d45d8f019701f660f9aaa174daae",
+        "result": "5f77ed27f1d15aa22ee3c83ca4feb011a0a8c246a36fef03a7fffd097b55d098",
+        "elapsed": 1.7530930042266846,
+        "original": [
+          "Parts review · saved project",
+          "Full BOM field count unavailable. Choose Show findings to check project links and assembly options. Choose Show findings to review project links."
+        ]
+      }
+    ],
+    "timing_seconds": {
+      "total_including_automation_and_investigation": 167.976,
+      "picker_to_last_answer": 76.946,
+      "direct_visible": 7.878,
+      "draft_hold": 0.605,
+      "snapshot_visible": 9.452
+    },
+    "interaction": "11 recorded control actions across the three windows including two Zoom All, three enter/send pairs and three picker actions. Application starts, OS file selection gestures, timing gaps, window sizing and closures are outside that count. Driver expected a picker on project open and timed out. One question re-entered. No manual design correction. All test windows closed and original and copied inputs rechecked.",
+    "independent": "73 board-linked root symbols, all included, no recognized MPN or manufacturer. Four more footprints, each an unassigned non-plated hole with BOM and positions exclusions. No claim about custom sourcing data elsewhere."
+  },
+  "corrected_reader": {
+    "source": "a5af6dba59e189ddf78a16acb22f261ebf825086",
+    "evidence": "Local replay of saved netlist, schematic, PCB and real editor snapshots. Not installed UI evidence.",
+    "headlines": [
+      "Check the mounting holes\nH1, H2, H3, H4 · unplated, no net, excluded from BOM and positions. Outside the schematic export.\nConfirm they belong only on the PCB before synchronizing.\nSaved snapshot · see findings for pin, power and parts coverage.",
+      "PCB + schematic · 73 of 73 BOM entries lack a recognized manufacturer part number. Choose Show findings to review project links."
+    ],
+    "parts": "Missing manufacturer and part number · D1–D32, J1–J9, R1–R32",
+    "limits": "Reports named holes separately in the two read-only reviews. The original pin discrepancy remains. No exception for parity, ordering authorizations or design changes."
+  }
+}

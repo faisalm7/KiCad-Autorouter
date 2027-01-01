@@ -1,5 +1,9 @@
 # Requirements and release gates
 
+**Saved requirements** · Reopening a synchronized revision may restore only checked inputs for that unchanged physical copy. Re-evaluate from current data. Require consistency between schematic and routed limits before proposing a part. [Staged checks](evidence/native-requirement-replay-001.json) still need an installed reopen and output refusal.
+
+**Parts inspection** · Distinguish a verified unnumbered, unplated mounting hole from a missing part. Show the exclusion and keep unmatched references visible. Never transfer a BOM-only exception to synchronization, routing or export. [Installed failure and replay](evidence/native-shift-review-001.json).
+
 **Revision follow-up** · Check the fitted assembly first. Keep explicit resistor choices for manual trials and automatic alternatives. Present the proposed value separately from actual measurements. [Installed recovery](evidence/native-early-installed-001.json) blocked output. For a hypothetical tightening, reproduce the two ideal and routed intervals and retain the other bound. Never grant an edit, replace the original brief or carry over an earlier suggestion after a failed search.
 
 **Recovery after an electrical miss** · Preserve every written limit, explicit component list, fitted tolerance and port. Distinguish inconclusive intervals from reproduced misses. A suggested target must pass both models at both samples. Never turn a suggestion into an edit or output permission. [Retained calculation](evidence/native-revision-recovery-001.json) covers the local search only.
