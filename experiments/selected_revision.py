@@ -1,15 +1,16 @@
 """Bind the read-only revision tools to a checked PCB snapshot and its saved schematic."""
 from __future__ import annotations
 
-from dataclasses import asdict
+from copy import copy
+from dataclasses import asdict, replace
 from fractions import Fraction
 from hashlib import sha256
 import json
 import re
 
-from autorouter import sexpr
+from autorouter import native_action, sexpr
 from experiments import passive_layout as layout, passive_tolerance
-from experiments.native_editor_v1 import capacitor_review, footprint_transfer, schematic_indicator
+from experiments.native_editor_v1 import capacitor_review, fabrication, footprint_transfer, schematic_indicator
 from experiments.revision_agent import Hold
 
 
@@ -27,7 +28,9 @@ class SelectedCapacitor:
             raise Hold('Review the checked layout, target and available alternatives.')
         data = json.loads(report)
         ctx = json.loads(request)['context']
-        if (data['request_sha256'] != sha256(request).hexdigest()
+        if (data['schema'] != fabrication.SCHEMA or ctx['operation'] != native_action.PCB_FABRICATION_REVIEW
+                or sheet.suffix != '.kicad_sch' or str(sheet.with_suffix('.kicad_pcb')) != ctx['document']
+                or data['request_sha256'] != sha256(request).hexdigest()
                 or data['snapshot_sha256'] != sha256(snapshot).hexdigest()
                 or ctx['revision_sha256'] != data['snapshot_sha256']
                 or ctx['saved_sha256'][sheet.name] != sha256(drawing).hexdigest()
@@ -46,7 +49,25 @@ class SelectedCapacitor:
 
     def identity(self):
         return dict(report=self._pin, selected=self._selection, target_nf=self._target,
-                    candidates=[[k, asdict(v)] for k,v in self._listings.items()])
+                    candidates=[[k, asdict(v)] for k, v in self._listings.items()])
+
+    def with_operating_evidence(self, option, *, identifier, effective_pf, source):
+        """Answer a missing-data question locally without modifying the reviewed inputs.
+
+        The host records the user's range and source. The solver is independent of
+        the listing and can be reused only for the same operating limits and snapshot.
+        """
+        layout._fresh(self.current)
+        item = self._listings.get(option)
+        if (item is None or identifier != item.identifier or item.operating_pf is not None
+                or effective_pf is None or self.compare(option)['status'] != 'missing'):
+            raise Hold('Answer the outstanding question for this exact part.')
+        proposed = copy(self)
+        revised = replace(item, operating_pf=effective_pf, operating_basis=source)
+        proposed._listings = {**self._listings, option: revised}
+        result = proposed.compare(option)
+        layout._fresh(self.current)
+        return proposed, result
 
     def trace(self):
         layout._fresh(self.current)

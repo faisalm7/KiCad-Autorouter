@@ -116,14 +116,17 @@ class Investigation:
         tools.append(_tool('stop', 'Stop with the observed limitations if the request cannot be met.', {}))
         return tools
 
+    def decision_context(self, turn):
+        history = [dict(tool=s.decision.tool, option=s.decision.option,
+                        observation=json.loads(s.observation)) for s in self.steps[:turn]]
+        return history, dict(binding=self.binding, turn=len(history), evidence=client._digest(history))
+
     def packet(self, model):
         tools = self.tools()
-        history = [dict(tool=s.decision.tool, option=s.decision.option,
-                        observation=json.loads(s.observation)) for s in self.steps]
+        history, initial = self.decision_context(len(self.steps))
         material = dict(request=self.request, options=list(self.work.options), observations=history,
                         prefer_unless_conflict=self.prefer,
                         hypothetical=self.hypothetical, remaining_decisions=MAX_DECISIONS-len(history))
-        initial = dict(binding=self.binding, turn=len(history), evidence=client._digest(history))
         return client._request_packet(dict(tools=tools, instructions=INSTRUCTIONS),
                                       material, initial, model=model, native_choice=True)
 

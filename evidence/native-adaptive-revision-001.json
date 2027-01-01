@@ -4,6 +4,40 @@
   "controlled_loop_wall_seconds": 0.5422092909939238,
   "controlled_receipt": "d7934c8887ef9b314c3191cf5f861a341584a6abb8260cc7bbf7f43fad5ebcc2",
   "decision_packets": 26,
+  "follow_up": {
+    "branches": [
+      {
+        "outcome": "conflict",
+        "pf": [
+          49000,
+          66000
+        ],
+        "seconds": 0.004445250000571832
+      },
+      {
+        "outcome": "permitted draft only",
+        "pf": [
+          54000,
+          66000
+        ],
+        "seconds": 0.004142165998928249
+      }
+    ],
+    "check": "Both inspection orders. Rechecked original packet hashes after adding source guards. Exact earlier history and scope required. A source note containing an instruction remained local.",
+    "cost_budget": "Separate proposal only. No transfer or spending at this checkpoint.",
+    "data": "First listing lacked an effective range. Only its operating evidence changed in a local branch.",
+    "extra_circuit_solves": 0,
+    "fresh_document_binding": true,
+    "original_preserved": true,
+    "projected_packets": 46,
+    "proof": "9304112637cdadbd6c35efb05d020075cb323cbf8a9e185109dceb7ec416069e",
+    "provider_attempts": 0,
+    "required_pf": [
+      54000,
+      66000
+    ],
+    "scope": "Controlled question and two independent hypothetical answers. Retained checked board. No provider call or editor execution."
+  },
   "implementation": {
     "experiments/revision_agent.py": "98ea82c828bf85c298b3d12c1ac6930d0568ad15e2796873eb0a451a084a6651",
     "experiments/selected_revision.py": "4be76949453db9364341e52417f839e6a7f34e0e8d3ae90934c273c5c94428d5"
