@@ -1,0 +1,51 @@
+{
+  "cases": [
+    {
+      "answer": "Check the mounting holes H1, H2, H3, H4 \u00b7 unplated, no net, excluded from BOM and positions. Outside the schematic export. Confirm they belong only on the PCB before synchronizing. Ordering fields to review \u00b7 73 of 73 BOM entries. See findings. Saved snapshot \u00b7 see findings for pin, power and parts coverage.",
+      "board": "4554afb88a6708b565cf2fe90a50a443d9b2ab0be80c306dff954af0e1dfa289",
+      "copper": [
+        "Saved PCB \u00b7 Board Setup minimum only. Check custom rules and clearances with KiCad DRC.",
+        "0 of 441 PCB track sections below 0.2 mm.",
+        "Min \u00b7 0.2 mm on F.Cu \u00b7 X 95.2, Y 86.72 mm",
+        "Segments and arcs only. Pours, pad necks and current capacity unchecked."
+      ],
+      "earlier_source": "native-direct-reading-001",
+      "opening_seconds": 7.614,
+      "private_render": "d57658ee7407751a77c2ba1cb97ca43efa423059d4e11ebdcd9400515523678e",
+      "question": "Where should I start on this board?",
+      "result": "bfa5e6fec1c5af4b13b6bab37e1649217f991a0a1022983458383849aa529964",
+      "send_seconds": 3.833,
+      "through_findings_seconds": 15.003,
+      "viewport": "1100x704"
+    },
+    {
+      "answer": "Start with the supply pins Check the supply wiring \u00b7 saved schematic 3.3V \u00b7 power input U1.5, U1.8. No output type among these exported pins. Trace the feed or return in KiCad. Exported power pins \u00b7 1 of 26 parts. 1 reviewed. Run ERC in KiCad. Use the pad button to step through these 2 PCB inputs. Saved snapshot \u00b7 see findings for pin, power and parts coverage.",
+      "board": "201a7c086a6b54401fe7d6ffe79b12d251741251ae555969ce53eb57f7fead99",
+      "copper": [
+        "Board Setup has no positive minimum track width. Confirm shop limits before ordering.",
+        "152 saved track sections measured. No minimum comparison.",
+        "Min \u00b7 0.1524 mm on F.Cu \u00b7 X 136.7785, Y 95.566 mm",
+        "Segments and arcs only. Pours, pad necks and current capacity unchecked."
+      ],
+      "earlier_source": "native-snapshot-parts-001",
+      "opening_seconds": 6.676,
+      "private_render": "13f20df1ad1927b68f7d85f07d837fd483e0bd388344fa62d9e7efedabc9e318",
+      "question": "Where should I start on this board?",
+      "result": "21c5bd420572b2c6b59553af2f489d0aec9ea517d4045d030a1acb1fa7a23456",
+      "send_seconds": 3.798,
+      "through_findings_seconds": 13.861,
+      "viewport": "1024x680"
+    }
+  ],
+  "controls": "Source regressions include controlled power failure with separate assembly fallback, measurement without a rule, undersized net follow-up, stale project and summary overflow. A developer attempt to replay a direct job after closure correctly refused for missing editor locks. Offline replay then used only pinned export facts.",
+  "edition": "c732c470c7acbcfb1282def8186d59ace2cdad9a0437315ddee821b7effce6a1",
+  "installed": [
+    "experiments/native_editor_v1/assistant_job.py",
+    "experiments/native_editor_v1/pcb_route_worker.py",
+    "experiments/native_editor_v1/signal_links.py"
+  ],
+  "limits": "Drawn segments and arcs against a single explicit saved minimum only. No DRC, ERC, electrical, manufacturing or order approval.",
+  "methods": "Existing exposed boards, full project sources unmodified. Timed direct launch, zoom, enter question, send, expand and scroll. Includes setup automation after launch. No human or hosted inference, no edits. Separate pad probe outside these timings.",
+  "open_defect": "On the direct BMI330 reader the pane offered U1.5 and U1.8. Clicking Select U1.5 refused with generic current-tool advice. No second job. No selection success claimed.",
+  "source": "599fcb1e030943ec6c7f0bcd268d43c7e26442cd"
+}

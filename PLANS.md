@@ -10,9 +10,11 @@
 
 **Verified** · [Direct saved parts inspection](evidence/native-direct-reading-001.json) in the live reader. Keep the lock refusal and the distinction between live net questions and saved findings.
 
-**Now** · Combine independent readiness checks on an unchanged project. Show verified facts, the strongest open issue and what still needs another tool. Test partial results and disagreements before installed use.
+**Installed** · [Combined opening check](evidence/native-combined-review-001.json) kept ordering and power issues visible alongside measured widths. The direct BMI330 pad button refused. Keep this failure.
 
-**Next** · Use the same evidence to decide which physical, electrical and parts checks remain when a user asks about readiness. Preserve independent results when one tool cannot answer. Verify the resulting decisions on a different circuit. Continue to the next ready product gap after each checkpoint.
+**Now** · Bind supply navigation in the live reader to just the current reviewed contacts. Verify both pads on the original board, draft safety, no edits, and stale or unqualified refusal. Explain the two data sources in the pane.
+
+**Next** · Carry a checked alternative from the failed sample to the ordinary compare and review path without asking the engineer for an arbitrary trial. Continue from the next integrated product need after verification.
 
 **Storage** · New local engine copies may share unchanged blocks. Budget for independent copies, preserve historical installs and retain the single verification workspace rule. Keep recovery dependencies and private audit details local.
 
