@@ -1856,6 +1856,7 @@ def _run(job, config, document, lane, worker_python, *, stock_cli):
                 if not net_reader and request['message'] == 'Inspect the selected net':
                     return publish(dict(result,provider='local',decision=decision,
                                         metrics=dict(request_count=0,cost_nano_usd=0,transport='local')))
+                bank_review = None
                 if net_reader and ('signal_snapshot' in config or direct_review):
                     index = read_signal_snapshot(include_terminals=True)
                     terminals = index.get('terminal_export') if index else None
@@ -1971,6 +1972,10 @@ def _run(job, config, document, lane, worker_python, *, stock_cli):
                                 hold, warning) if row)
                         return publish(dict(result, provider='local', decision=decision,
                                             metrics=dict(request_count=0, cost_nano_usd=0, transport='local')))
+                    def bank_review(baseline, signal_name, rail, references):
+                        return signal_links.resistor_bank_links(
+                            tree, baseline, index, signal_name, rail, references)
+
                     def compare_snapshot(baseline):
                         if (terminals is not None and baseline is not None and request['message'] in (
                                 native_intent.RAIL_SETTING, native_intent.NET_LINKS, 'Inspect the selected net')):
@@ -2106,7 +2111,8 @@ def _run(job, config, document, lane, worker_python, *, stock_cli):
                     sheet_context=lambda: (saved_inputs(), document.with_suffix('.kicad_sch').name),
                     highlights=highlights, compare_snapshot=compare_snapshot,
                     pullups=pullups, supply_reply=supply_reply, resistor_group=bank,
-                    inquiry_scope=(result['request_sha256'], current) if pullups and pullups.fitted_only else None,
+                    bank_review=bank_review,
+                    inquiry_scope=(result['request_sha256'], current, cancel.is_set) if pullups and pullups.fitted_only else None,
                     fill_reply=fill_reply, project_fill=fill or request['message'] in ('Inspect the selected net', native_intent.NET_LINKS))
                 if bank:
                     result['resistor_group'] = bank

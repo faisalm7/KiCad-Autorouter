@@ -2444,6 +2444,7 @@ def _index(staged, raw, closure, *, drawing=False, setting=None, drawing_contact
     oscillators = set()
     crystal_parts = {}
     trace_parts, marks, trace_pins = {}, {}, defaultdict(dict)
+    plain_resistors = set()
     project_issues, observations, terminals_by_part = {}, {}, defaultdict(dict)
     for comp in sx.children(sx.one(doc, 'components'), 'comp'):
         ref = hierarchy._ref(single(comp, 'ref'))
@@ -2550,6 +2551,15 @@ def _index(staged, raw, closure, *, drawing=False, setting=None, drawing_contact
                 and _populated_part(comp,symbol,ref)
                 and single(symbol,'lib_id') in {'Device:R','Device:R_US','Device:R_Small','Device:R_Small_US'}):
             marks[ref] = single(symbol,'lib_id'), single(comp,'value'), stamp
+            # A literal mark can be compared even if a custom tolerance or
+            # assembly field prevents corroborating a user's load assumptions.
+            try:
+                fields = hierarchy.flat._properties(symbol)
+                if (fields.get('Value') == single(comp,'value')
+                        and not set(fields) - {'Reference','Value','Datasheet','Description','Footprint'}):
+                    plain_resistors.add(ref)
+            except (ValueError, KeyError, TypeError, IndexError):
+                pass
         if role_sources is not None and _populated_part(comp, symbol, ref):
             # _snapshot_bindings selected exactly this project, even on a
             # shared sheet. No authority for feedback or order calculations.
@@ -2753,6 +2763,8 @@ def _index(staged, raw, closure, *, drawing=False, setting=None, drawing_contact
                                  and all(name in ('','~') and role=='passive' for name,role in fitted(ref).values())]
                     if resistors:
                         index['marked_resistors'] = sorted(resistors)
+                        if plain_resistors.intersection(resistors):
+                            index['plain_resistors'] = sorted(plain_resistors.intersection(resistors))
                 if trace_parts:
                     branches = _input_branches(index, trace_parts, trace_pins, trees)
                     _resistor_ends(index, assembly, trace_parts, trace_pins, trees)
@@ -3544,6 +3556,8 @@ def freeze(session, board, files, cli, child_pins, *, check_turn=None):
     result.update(files={k:check.digest(v) for k,v in files.items()},
                   evidence={**artifacts, **{'source/' + k:check.digest(v) for k,v in inputs.items()}})
     raw = check._json(result)
+    if len(raw) > check.OUTPUT_LIMIT and result.pop('plain_resistors', None):
+        raw = check._json(result)
     if len(raw) > check.OUTPUT_LIMIT and result.pop('marked_resistors', None):
         raw = check._json(result)
     if len(raw) > check.OUTPUT_LIMIT and result.pop('package_sections', None):
@@ -6109,6 +6123,33 @@ def _verified_branch_pads(tree, index, names, refs, *, related=(), baseline=None
         for name in names:
             if any(len(lands) != 1 for (ref, _), (_, lands) in actual[name].items() if ref in refs):
                 raise ValueError
+
+
+def resistor_bank_links(tree, baseline, index, signal, rail, refs):
+    """Corroborate a captured group with the opening drawing, never its actual population."""
+    from . import pcb_route_worker as route
+    if (not index or baseline is None or index.get('older_root_only') or index.get('older_contact_paths')
+            or not signal or not rail or signal == rail or not 1 <= len(refs) <= 8
+            or len(set(refs)) != len(refs) or not set(refs) <= set(index.get('marked_resistors', ()))
+            or not set(refs) <= set(index.get('plain_resistors', ()))):
+        raise ValueError(UNAVAILABLE)
+    ends = {ref: {} for ref in refs}
+    for net, terminals in index['nets'].items():
+        for ref, number in terminals:
+            if ref in ends:
+                if number in ends[ref]:
+                    raise ValueError(UNAVAILABLE)
+                ends[ref][number] = net
+    if any(set(pair) != {'1','2'} or set(pair.values()) != {signal,rail} for pair in ends.values()):
+        raise ValueError(UNAVAILABLE)
+    _verified_branch_pads(tree,index,[signal,rail],refs,baseline=baseline)
+    for board in (tree, baseline):
+        for fp in sx.children(board,'footprint'):
+            ref = route._footprint_reference(fp)
+            if ref in ends:
+                _checked_branch_fields(index,fp,ref,ref)
+    return [f'{ref} · {index["assembly"][ref]["value"]} · 1 → {pair["1"]}, 2 → {pair["2"]}'
+            for ref, pair in sorted(ends.items())]
 
 
 def crystal_copper(tree, index, signals, common, binding, *, baseline=None):

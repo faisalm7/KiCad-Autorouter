@@ -1112,11 +1112,21 @@ def pullup_window(budget, branches, net):
     return rail, PullupWindow(budget,tuple(sorted(selected)))
 
 
-def pullup_estimate(budget, branches, net, *, drawing=False, inquiry_scope=None):
+def pullup_estimate(budget, branches, net, *, drawing=False, inquiry_scope=None, brief=None, corroborate=None):
     """Conditional lumped RC estimate for a named bank. TI SLVA689A §2, eqs. 1–6."""
     rail, window = pullup_window(budget,branches,net)
     if window is None:
         return rail, []
+    matched = []
+    if corroborate is not None:
+        try:
+            matched = corroborate(rail)
+            if len(matched) != len(budget.refs):
+                raise ValueError
+        except (ValueError, LookupError, TypeError, AttributeError, RecursionError):
+            return (f'Check {", ".join(budget.refs)} in the saved schematic and PCB. '
+                    'I could not confirm both terminals, the values and assembly fields. '
+                    'Review custom fields and variants, then reopen the snapshot.', [])
     selected = window.selected
     nominal, minimum = window.nominal, window.minimum
     rise, current = window.operating_point(nominal)
@@ -1153,6 +1163,9 @@ def pullup_estimate(budget, branches, net, *, drawing=False, inquiry_scope=None)
         'TI SLVA689A §2. ' + ('One drawn resistor only. ' if drawing else 'PCB values only. ')
         + 'Verify population, driver limits, actual capacitance and '
         'thresholds. Ignores leakage, other paths and distributed effects. No bus compliance claim.']
+    if matched:
+        details.extend(['Opening schematic and captured PCB · matching resistor marks, packages and assignments. '
+                        'Reopen to refresh. Population, tolerance and continuity unverified.', *matched])
     if current > budget.ma:
         summary += '\nReducing the load alone cannot fix the sink current.'
     elif rise > budget.ns:
@@ -1175,6 +1188,8 @@ def pullup_estimate(budget, branches, net, *, drawing=False, inquiry_scope=None)
             if rise <= budget.ns:
                 summary += f'\nWith this bank, up to {_pf_limit(capacitance)} pF meets the modelled limits.'
         details.append('Local investigation · ' + ' → '.join(steps) + '. No replacement search.')
+        if matched and brief is not None:
+            brief.append(summary + '\nResistor links match the opening schematic.')
         return summary, details
     option = None
     if misses and minimum <= maximum:
@@ -1203,8 +1218,16 @@ def pullup_estimate(budget, branches, net, *, drawing=False, inquiry_scope=None)
         summary += f'\nWith this bank, up to {_pf_limit(capacitance)} pF meets the modelled limits.'
     elif option:
         summary += f' Modelled capacity with that change: {_pf_limit(window.load_ceiling(equivalent))} pF.'
+        if brief is not None:
+            brief.append(f'{fmt(budget.pf)} pF · assume {rail} at {fmt(budget.rail)} V. '
+                         f'Over limit for {" and ".join(misses)}. '
+                         f'Ideal rise {fmt(rise)} ns, sink {fmt(current)} mA.\n'
+                         f'What if {ref} alone changed to {fmt(value)} Ω? '
+                         f'{fmt(new_rise)} ns, {fmt(new_current)} mA. Verify ratings.')
     else:
         summary += '\nNo single E24 replacement meets both limits. Check the whole bank.'
+    if matched and brief is not None:
+        brief[:] = [(brief[0] if brief else summary) + '\nResistor links match the opening schematic.']
     return summary, details
 
 

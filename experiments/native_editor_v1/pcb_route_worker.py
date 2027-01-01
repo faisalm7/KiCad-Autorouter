@@ -6598,7 +6598,7 @@ def _tie_bridges(tree, fp, selected, codes, highlights=None):
 
 def local_net_pad_findings(tree, reading, *, selected_id=None, sheet_context=None, highlights=None, compare_snapshot=None,
                            pullups=None, supply_reply=None, project_fill=False, fill_reply=None, net_path=None,
-                           resistor_group=None, inquiry_scope=None):
+                           resistor_group=None, inquiry_scope=None, bank_review=None):
     """Display the captured pad labels locally, without adding fields to the shared geometry result."""
     # A revised load changes the RC estimate, never the need to check
     # today's stored adjacent fill. Recompute from this captured board.
@@ -6669,6 +6669,7 @@ def local_net_pad_findings(tree, reading, *, selected_id=None, sheet_context=Non
             findings.extend(notes)
         except (ValueError, TypeError, AttributeError, KeyError, IndexError):
             branches = []  # Do not displace the assigned terminals.
+    brief = []
     if pullups:
         from .component_review import pullup_estimate
         if variant_bank:
@@ -6678,7 +6679,11 @@ def local_net_pad_findings(tree, reading, *, selected_id=None, sheet_context=Non
         elif hold:
             message, details = hold, []
         else:
-            message, details = pullup_estimate(pullups, branches, reading['net'], inquiry_scope=inquiry_scope)
+            def corroborate(rail):
+                return bank_review(baseline, reading['net'], rail, pullups.refs)
+            message, details = pullup_estimate(
+                pullups, branches, reading['net'], inquiry_scope=inquiry_scope, brief=brief,
+                corroborate=corroborate if bank_review is not None else None)
     if selected_id is not None:
         if linked:
             for fp, pad, label in pads:
@@ -6819,7 +6824,7 @@ def local_net_pad_findings(tree, reading, *, selected_id=None, sheet_context=Non
         # Keep the actual question first even if a drill, net tie or sheet
         # warning was added later. Preserve every finding and its details.
         if highlights is not None:
-            highlights.insert(0, message)
+            highlights.insert(0, brief[0] if brief else message)
         findings[:0] = [message, *details]
     return findings
 

@@ -1939,6 +1939,47 @@ class SignalLinks(unittest.TestCase):
                 self.assertIn('held', ask(a,b))
                 self.assertNotIn('Load', ask(a,b))
 
+    def test_pullup_bank_requires_both_terminals_and_the_same_component_evidence(self):
+        import copy
+        tree = ['kicad_pcb']
+        index = dict(components={}, assembly={}, nets={'S':[], 'V':[]}, unresolved=[],
+                     marked_resistors=['R1','R2'],plain_resistors=['R1','R2'])
+        for n, ref in enumerate(('R1','R2'), 1):
+            fp = sx.parse(footprint(n,'S').replace(f'"U{n}"',f'"{ref}"'))
+            fp[-1].append(['pintype','"passive"'])
+            fp.append(sx.parse(f'(pad "2" (net "V") (pintype "passive") (uuid "{uid(n+400)}"))'))
+            fp.append(sx.parse('(property "Value" "4.7k")'))
+            tree.append(fp)
+            index['components'][ref] = dict(self.index['components'][f'U{n}'], pins=['1','2'])
+            index['assembly'][ref] = links._assembly_fields(fp)
+            index['nets']['S'].append([ref,'1'])
+            index['nets']['V'].append([ref,'2'])
+        def read(board=tree, saved=index, base=tree):
+            return links.resistor_bank_links(board, base, saved, 'S', 'V', ('R1','R2'))
+        self.assertEqual(read(), ['R1 · 4.7k · 1 → S, 2 → V','R2 · 4.7k · 1 → S, 2 → V'])
+        for field in ('marked_resistors','plain_resistors'):
+            with self.assertRaises(ValueError):
+                read(saved=dict(index, **{field:['R1']}))
+        altered = copy.deepcopy(index)
+        altered['nets']['V'].pop()
+        with self.assertRaises(ValueError):
+            read(saved=altered)
+        for key in ('value','rail','pad','instance','fit','supplier'):
+            with self.subTest(key=key):
+                changed = sx.clone(tree)
+                part = changed[2]
+                terminal = sx.children(part,'pad')[1]
+                if key == 'value': part[-1][2] = '"4k3"'
+                if key == 'rail': sx.one(terminal,'net')[1] = '"GND"'
+                if key == 'pad': sx.one(terminal,'uuid')[1] = f'"{uid(725)}"'
+                if key == 'instance': sx.one(part,'path')[1] = f'"/{uid(991)}"'
+                if key == 'fit': part.append(['attr','dnp'])
+                if key == 'supplier': part.append(['property','"MPN"','"unconfirmed"'])
+                with self.assertRaises(ValueError):
+                    read(board=changed)
+                with self.assertRaises(ValueError):
+                    read(base=changed)
+
     def test_related_return_lands_are_not_interchangeable_measurement_points(self):
         board = sx.parse(self.board)
         fp = board[1]

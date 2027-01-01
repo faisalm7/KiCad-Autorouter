@@ -19,6 +19,45 @@ def inquiry(*, load='125', change=True, revision='board A', current=lambda:True,
 
 
 class SignalInquiryTest(unittest.TestCase):
+    def test_fitted_arithmetic_binds_both_edges_and_checks_cancellation_between_them(self):
+        from experiments.signal_inquiry import fitted_check
+        b = pullup_budget('Keep pull-ups R1: 113 pF, 240 ns, 3 V, 0.3 V low, 4 mA, 1%')
+        _, w = pullup_window(b,[('R1','3k9','line','V','')],'line')
+        reads = []
+        def full():
+            reads.append(1)
+            return True
+        answer, _ = fitted_check(w,'snapshot',full)
+        self.assertEqual(len(reads), 2)
+        self.assertLess(answer['answer']['present_rise_margin_ps'], 0)
+        fresh = iter([True,False])
+        with self.assertRaises(Hold):
+            fitted_check(w,'snapshot',lambda: next(fresh))
+        cancelled = iter([False,False,True])
+        with self.assertRaises(Hold):
+            fitted_check(w,'snapshot',full,lambda: next(cancelled))
+
+    def test_contradictory_or_missing_sheet_proof_prevents_substitution(self):
+        from experiments.native_editor_v1.component_review import pullup_estimate
+        budget = pullup_budget('Check pull-ups R5: 118 pF, 240 ns, 3 V, 0.3 V low, 4 mA, 1%')
+        branches = [('R5','3k9','line','V','')]
+        def absent(rail):
+            raise ValueError
+        with patch('experiments.native_editor_v1.component_review.PullupWindow.single_change',
+                   side_effect=AssertionError):
+            for read in (absent, lambda rail: []):
+                text, facts = pullup_estimate(budget,branches,'line',corroborate=read)
+                self.assertIn('could not confirm', text)
+                self.assertEqual(facts, [])
+        brief = []
+        full, facts = pullup_estimate(budget,branches,'line',brief=brief,
+                                     corroborate=lambda rail:['R5 · 1 → line, 2 → '+rail])
+        self.assertIn('What if R5', brief[0])
+        self.assertIn('opening schematic',brief[0])
+        self.assertIn('Modelled capacity',full)
+        self.assertIn('R5 · 1 → line, 2 → V', facts)
+        self.assertNotIn('match the opening schematic',pullup_estimate(budget,branches,'line')[0])
+
     def test_held_and_supported_actions(self):
         def run(case, steps, claim):
             for tool in steps:

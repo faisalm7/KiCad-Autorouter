@@ -293,14 +293,21 @@ class SignalStudy:
         return {}
 
 
-def fitted_check(window, revision, current):
+def fitted_check(window, revision, current, cancelled=lambda: False):
     """Use the same checked procedure for an explicit zero-call editor action."""
     if not window.budget.fitted_only or not callable(current):
         raise Hold('Review the fitted parts and current selection.')
-    work = SignalStudy(window, revision, lambda: bool(current()), True, False, Objective.FITTED_CAPACITY)
+    # Only immutable local values between the two checks. Cancellation and
+    # binding checks remain live on every step. Any external operation or
+    # model decision still requires the general full freshness guard.
+    if not current():
+        raise Hold('Inspect the current selection again.')
+    work = SignalStudy(window, revision, lambda: True, True, False, Objective.FITTED_CAPACITY)
     task = EvidenceInquiry(work, 'Check the load without replacing parts.',
-                           cancelled=lambda: False, deadline=time.monotonic()+15)
+                           cancelled=cancelled, deadline=time.monotonic()+15)
     if task.advance() or not task.outcome or task.outcome['status'] != 'read_only':
         raise Hold('This request needs another measurement.')
+    if not current() or cancelled():
+        raise Hold('The fitted check stopped or the selection changed.')
     labels = {'bank_capacity':'fitted load ceiling', 'report':'checked answer'}
     return task.outcome, ['driver current', *(labels[s.decision.tool] for s in task.steps)]
