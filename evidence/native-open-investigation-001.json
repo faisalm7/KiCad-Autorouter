@@ -1,0 +1,175 @@
+{
+  "scope": "Installed macOS 10.0.8 engineering edition. Previously studied STM32 snapshot and owned filter. No new design coverage or edits.",
+  "source": "9d1fcf3998d7b03e54af6b164efb5223f108dd8a",
+  "edition": "1d7b102bb421dac97cc003693f1f85a095ef40e24d1c21ead5a6e3efe208a3ab",
+  "modules": {
+    "eeschema": "be8c5c26663a3b477d7d31397016ed8995b2b841fd4d7e7181729e0e2199a2f7",
+    "pcbnew": "bb9e866c01735876c1b7242bb28135ef915dfd0f0bb93916395bd6e438ffcbd9"
+  },
+  "linked_cases": 24,
+  "resource_hold": "Schematic stopped before staging. Re-entered on normal pressure with same inputs. PCB build preserved.",
+  "viewports": [
+    [
+      1024,
+      680
+    ],
+    [
+      1220,
+      790
+    ]
+  ],
+  "test_method": "Native controls through scoped macOS accessibility. No human usability study. Timings include controller delays.",
+  "board": {
+    "confirmed": "R6 pin 1 on saved SDA. Exercise inputs only.",
+    "minimum_ohms": 2929.293,
+    "at_120pf_maximum_ohms": 2531.83,
+    "load_limit_pf": 103.71774387,
+    "below": "103.717 pF interval exists, no E24 match",
+    "above": "103.718 pF incompatible",
+    "alternative": "90 pF 260 ns 1 mA with earlier 90 pF 300 ns 3 mA. Compare 3000 ohms at 1%.",
+    "guards": [
+      "Cancel preserved both modes",
+      "Rejected changed group and spread",
+      "New pad removed old adjustment",
+      "Layout alone kept draft and required project and schematic"
+    ],
+    "warnings": [
+      "PCB joins distinct schematic labels",
+      "J1 missing path",
+      "2.325 mm outside stored fill projection"
+    ]
+  },
+  "schematic": {
+    "answers": [
+      "C1.1 FILTERED",
+      "C1.2 RETURN"
+    ],
+    "disabled_erc": 4,
+    "matched_pad_assignments": 10,
+    "readback": "Full hashes per report, then equal ERC and netlist after binding each job source and checking generated dates separately."
+  },
+  "filter": {
+    "saved_value_nf": 57,
+    "sampled_gain_upper": 0.049858,
+    "limit": 0.048,
+    "disabled_pcb": 2,
+    "disabled_erc": 4,
+    "tested": [
+      "Missing effective bounds, direct Edit request, separate comparison without assignment",
+      "New selection invalidated suggestion",
+      "2049-byte message retained locally",
+      "Active Stop and fresh check"
+    ],
+    "friction": [
+      "Typing an unrelated draft retired the listing review. Later Edit request restored the listing but lost the measurement, requiring a fresh check.",
+      "Adjust action below smaller viewport after long warnings."
+    ],
+    "seconds": {
+      "turn-0": 13.235,
+      "missing-times": 1.697,
+      "suggestion-times": 1.569,
+      "schematic-links-times": 6.233,
+      "schematic-pin-times": 5.433
+    }
+  },
+  "study": {
+    "model": "Apple FoundationModels.SystemLanguageModel.default",
+    "cases": [
+      {
+        "index": 1,
+        "local": 1.814532995223999,
+        "on_device": 10.143886804580688,
+        "raw": [
+          "measure_spare",
+          "request_missing_data"
+        ],
+        "expected": [
+          "measure_spare",
+          "request_missing_data"
+        ],
+        "agreed": true,
+        "input": 1636,
+        "output": 37,
+        "ms": 8009
+      },
+      {
+        "index": 2,
+        "local": 1.7126288414001465,
+        "on_device": 4.654515981674194,
+        "raw": [
+          "measure_spare"
+        ],
+        "expected": [
+          "propose_for_review"
+        ],
+        "agreed": false,
+        "input": 778,
+        "output": 15,
+        "ms": 2831
+      },
+      {
+        "index": 3,
+        "local": 1.7271418571472168,
+        "on_device": 4.218743085861206,
+        "raw": [
+          "measure_spare"
+        ],
+        "expected": [
+          "request_missing_data"
+        ],
+        "agreed": false,
+        "input": 768,
+        "output": 15,
+        "ms": 2168
+      },
+      {
+        "index": 4,
+        "local": 1.8311591148376465,
+        "on_device": 5.971720933914185,
+        "raw": [
+          "measure_spare",
+          "request_missing_data"
+        ],
+        "expected": [
+          "measure_spare",
+          "propose_for_review"
+        ],
+        "agreed": false,
+        "input": 1646,
+        "output": 34,
+        "ms": 3828
+      }
+    ],
+    "ordinary_correct": 4,
+    "complete_raw": 1,
+    "first_correct": 2,
+    "correct_choices": 3,
+    "choices": 6,
+    "local_result_checks": [
+      "revision",
+      "fitted footprint",
+      "assessment",
+      "comparison",
+      "trial",
+      "locations"
+    ],
+    "identical_opening_packets": [
+      1,
+      4
+    ],
+    "distinct_secondary_packets": true,
+    "qualification": "Failed. Hinted prompts, mandatory first read excluded. Six decisions. Stop each rejected choice without retry. Deterministic answers never credited to model.",
+    "external_cost": 0,
+    "hosted_attempts": 0
+  },
+  "new_allocations_bytes": {
+    "build_exclusive": 289284096,
+    "walkthrough_exclusive": {
+      "evidence": 28258304,
+      "font_index": 84742144,
+      "job": 5140480,
+      "session": 2412544
+    }
+  },
+  "development_only": "Independent discovery in power and signal investigations tested with controlled replies. No live qualification or editing authority."
+}

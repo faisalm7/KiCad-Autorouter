@@ -366,3 +366,50 @@ class SignalInquiryTest(unittest.TestCase):
                 active[0]=True
                 with self.assertRaises(Hold):
                     task.local_step(folder,approved={task.binding},decide=dispatch)
+
+    def test_discovery_rechecks_sensing_and_never_credits_host_recovery(self):
+        for changed in (True, False):
+            state={'live':True,'cancel':False}
+            task=self.shared(current=lambda:state['live'],cancel=lambda:state['cancel'])
+            def choose(job,body,current):
+                if changed: state['live']=False
+                else: state['cancel']=True
+                return dict(name='edge_ceiling',arguments={},input_tokens=5,output_tokens=3)
+            with tempfile.TemporaryDirectory() as tmp:
+                path=Path(tmp)
+                with self.assertRaises(Hold):
+                    task.discover(path,approved={task.discovery_scope()},decide=choose)
+                self.assertFalse(task.steps)
+                self.assertEqual(json.loads((path/'device-0-decision.json').read_bytes())['tool'],'edge_ceiling')
+                self.assertFalse(json.loads((path/'device-0-checked.json').read_bytes())['accepted'])
+                self.assertEqual(task.outcome,dict(status='interrupted'))
+
+    def test_discovery_requires_model_to_select_second_measurement_and_conclusion(self):
+        for pf in (135,144):
+            task=self.shared(pf)
+            def choose(job,body,current):
+                data=json.loads(body)
+                view=json.loads(data['input'][0]['content'])
+                self.assertNotIn('Follow the requested order', data['instructions'])
+                self.assertNotIn('synthetic v1',str(data))
+                self.assertNotIn('R4',str(data))
+                seen={s['tool'] for s in view['observations']}
+                options={t['name'] for t in data['tools']}
+                args={}
+                if not seen:
+                    name='edge_ceiling'
+                elif 'driver_floor' not in seen:
+                    self.assertEqual(options,{'driver_floor','report'})
+                    name='driver_floor'
+                elif len(seen)==2:
+                    self.assertEqual(options,{'one_substitution','load_budgets','report'})
+                    name=('one_substitution' if view['derived']['shared_resistance_margin_milliohms']>=0
+                          else 'load_budgets')
+                else:
+                    name='report'
+                    args['option']='shared_substitution' if 'one_substitution' in seen else 'incompatible_limits'
+                return dict(name=name,arguments=args,input_tokens=5,output_tokens=3)
+            with tempfile.TemporaryDirectory() as tmp:
+                rows=task.discover(Path(tmp),approved={task.discovery_scope()},decide=choose)
+                self.assertEqual(len(rows),4)
+                self.assertEqual(task.outcome['conclusion'],'shared_substitution' if pf==135 else 'incompatible_limits')

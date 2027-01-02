@@ -1,5 +1,7 @@
 # Requirements and release gates
 
+[Installed comparisons and controlled discovery](evidence/native-open-investigation-001.json) · Require an independently chosen first read and conclusion before claiming autonomous diagnosis. Verify a hidden change with matched inputs. Record tools before guard intervention, preserve failed choices, bind the prompt and tool contract to current design evidence and keep the approval for model use separate. Treat a verified local recovery and a correct raw decision as different outcomes.
+
 [Revising a regulated load](evidence/native-regulated-investigation-001.json) must preserve the reviewed endpoints, load step, sheet resistance and linked source. Require both the fixed-source and feedback estimates. A contact risk rules out the width estimate. A lower load remains hypothetical. Never turn a numerical screen or an answered inspection into permission to edit.
 
 [Evidence for adaptive reasoning](evidence/native-decision-visibility-001.json) must distinguish a decision inferred from field presence from a decision that required the measured value. Keep unmeasured alternatives hidden, bind replies to the full current context and separate rejected raw suggestions from successful outcomes.

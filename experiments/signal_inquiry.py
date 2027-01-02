@@ -124,9 +124,75 @@ class EvidenceInquiry(Investigation):
             decisions.append(self._local_step(job, approved, decide, choices))
         return tuple(decisions)
 
-    def _local_step(self, job, approved, decide, choices=None):
+    def discovery_scope(self, *, reverse=False):
+        """Separate consent for model-led inquiry. A decision may include a conclusion.
+
+        Pin the objective, tool meanings, initial measurements and presentation.
+        A previous approval for choosing between two measurements cannot grant this.
+        """
         from .native_editor_v1 import device_investigation as local
-        body,pin=self.local_packet(approved=approved, choices=choices)
+        self.check()
+        if type(reverse) is not bool or self._initial != encoded(self.work.projection()):
+            raise Hold('Review the investigation scope again.')
+        return client._digest(dict(version='local-discovery/1',binding=self.binding,
+                                   opening=self._initial,model=local.MODEL,limit=self.limit,
+                                   order=list(self.work.probes),reverse=reverse))
+
+    @serialized
+    def discover(self, job, *, approved, decide=None, reverse=False):
+        """Independent advisory run. No forced reads or auto-report, even at a singleton.
+
+        Finish with fresh replay of all evidence through the same report checker.
+        Fail closed without trying another decision or running a fallback in its name.
+        """
+        from .native_editor_v1 import device_investigation as local
+        scope = self.discovery_scope(reverse=reverse)
+        if self.steps or scope not in approved:
+            raise Hold('Review a fresh objective and its available tools first.')
+        start = time.monotonic()
+        choices = []
+        while self.outcome is None and len(self.steps)<self.limit:
+            if self.discovery_scope(reverse=reverse) != scope:
+                raise Hold('The objective or the available tools changed.')
+            index = len(self.steps)
+            try:
+                choice = self._local_step(job, {self.binding}, decide, discovery=(scope, reverse))
+                choices.append(choice)
+            except Exception:
+                self.outcome = dict(status='interrupted')
+                local._receipt(job,index,'checked',dict(scope=scope,accepted=False,
+                               elapsed_ms=round(1000*(time.monotonic()-start))))
+                raise
+            done = bool(self.outcome and self.outcome.get('status')=='read_only')
+            try:
+                self._fresh()
+                if self._initial != encoded(self.work.projection()):
+                    raise Hold('The project measurements changed.')
+                local._receipt(job,index,'checked',dict(scope=scope,accepted=True,concluded=done,
+                     observation=client._digest(self.steps[-1].observation),
+                     elapsed_ms=round(1000*(time.monotonic()-start))))
+            except Exception:
+                self.outcome = dict(status='interrupted')
+                raise
+            if done:
+                return tuple(choices)
+        self.outcome = dict(status='limit')
+        raise Hold('Decision budget used without a verified conclusion.')
+
+    def _local_step(self, job, approved, decide, choices=None, *, discovery=None):
+        from .native_editor_v1 import device_investigation as local
+        def packet():
+            body,pin=self.local_packet(approved=approved,choices=choices)
+            if discovery is None:
+                return body,pin
+            scope,reverse=discovery
+            if scope != self.discovery_scope(reverse=reverse):
+                raise Hold('The investigation scope changed.')
+            material=json.loads(body)
+            if reverse:
+                material['tools'].reverse()
+            return encoded(material).encode(),client._digest(dict(context=pin,scope=scope))
+        body,pin=packet()
         index=len(self.steps)
         stamp=time.monotonic()
         def current():
@@ -139,13 +205,18 @@ class EvidenceInquiry(Investigation):
             if (type(name) is not str or name not in (*self.work.probe_names,'report')
                     or type(fields) is not dict or set(fields)-{'option'}
                     or ('option' in fields and fields['option'] not in self.work.claim_names)):
+                if discovery is not None:
+                    # Preserve a malformed decision without persisting arbitrary model text.
+                    known = type(name) is str and name in (*self.work.probe_names,'report')
+                    local._receipt(job,index,'rejected',dict(tool=name if known else None,context=pin,
+                                   input_tokens=response['input_tokens'],output_tokens=response['output_tokens']))
                 raise Hold('The local decision did not match a supported operation.')
             row=dict(tool=name,arguments=fields,context=pin,input_tokens=response['input_tokens'],
                      output_tokens=response['output_tokens'],elapsed_ms=round((time.monotonic()-stamp)*1000))
             local._receipt(job,index,'decision',row)
             if choices is not None and name not in choices:
                 raise Hold('That operation was not offered for this investigation.')
-            if self.local_packet(approved=approved, choices=choices)!=(body,pin):
+            if packet()!=(body,pin):
                 raise Hold('The decision inputs changed.')
             self._decide(name,fields)
             return row

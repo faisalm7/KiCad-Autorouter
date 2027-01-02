@@ -271,3 +271,27 @@ class LoopStudy:
                     ignored=dict(self.circuit.ignored),
                     combined=evidence['feedback'], scope='Incremental ideal DC only. No load or board change. '
                     'A width needs fresh KiCad checks. No thermal, transient or current rating.')
+
+
+class SupplyReview(LoopStudy):
+    """Same regulated path, with an open order of investigation.
+
+    A copper-only reading can never certify a regulated supply. Both analyses
+    are independently callable. A geometry trial uses the calculated width.
+    """
+    prerequisites = {'paired_trial': ('feedback',), 'unchanged_load': ('feedback',)}
+
+    def inquiry(self, *, cancelled, deadline):
+        return EvidenceInquiry(self, 'Can this output support the extra demand under the agreed limits? '
+             'Minimize layout changes. Preserve the demand if feasible and quantify any shortfall. '
+             'Leave the design and requirements intact.',cancelled=cancelled,deadline=deadline)
+
+    def supported(self, evidence):
+        if 'path_loss' not in evidence:
+            return {}
+        return super().supported(evidence)
+
+    def verify(self, claim, evidence):
+        if 'path_loss' not in evidence or 'feedback' not in evidence:
+            raise Hold('The complete output path and its regulation have not both been checked.')
+        return super().verify(claim,evidence)

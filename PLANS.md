@@ -2,11 +2,13 @@
 
 ## Active sequence · January 2027
 
-**Resume the prepared editor pair first.** The [model decision](docs/native-copilot-model-decision.md) closes the hosted pilot. No credential entry is needed. The installation forecast requires 4,896,849,920 free bytes including the reserve. After capacity changes, recheck the signed-off inputs, run the ordinary editor walkthrough and then the four frozen on-device cases. Keep the later development investigations out of this build.
+[Installed comparisons and controlled discovery](evidence/native-open-investigation-001.json) · Installed and checked both editors. The previous pairing and ordering instructions below are historical. Keep 9d1fcf399 installed until its successor is independently checked.
 
-[Regulated loads](evidence/native-regulated-investigation-001.json) · Keep the frozen pair first. Then connect the existing loop inspection to the read-only follow-up. Show the current, loss limit and widening cap together. Require the original inspection proofs, a fresh selection and contact check, a visibly hypothetical fallback, and new KiCad checks before any preview can offer application. Test an unfamiliar supply and a revised limit. No automatic change of load or copper.
+1. Restore listing text without losing the current reading after an intervening draft. Retain the stale-selection refusal. Put the adjustment control within reach on a small pane. Verify the actual corrected editor.
+2. Reduce measured post-check cache growth for new jobs only. Preserve both independent native reads, recovery, file-specific activity checks and existing storage limits.
+3. Evaluate the independent investigation controller with an unfamiliar objective and matched hidden evidence. Require a justified conclusion after changed measurements. Promote it to native advice only with fresh engineering replay, scoped consent and no editing authority. Preserve the [closed pilot](docs/native-copilot-model-decision.md). No new inference authorization is implied.
 
-[Decision quality](evidence/native-decision-visibility-001.json) · Run the original editor protocol unchanged after admission. Score it as tool use with diagnostic hints. Before crediting independent numerical reasoning, require different correct actions at the same nominal value with matching input structure. Compare raw choices with the checked outcome and retain inconclusive cases. Keep the separate numeric view local to development.
+### Prior protocols and longer-term gates
 
 Build safeguard · Use the [exact-file activity check](tests/test_verification_activity_batch.py) before compacting newly generated compiler output. Leave independent font caches in place. Directory-only checks missed a live mapping and the file-specific probe needs a separate timing budget. Keep this maintenance outside the interactive review path.
 

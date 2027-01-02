@@ -101,3 +101,64 @@ class LoopInquiry(unittest.TestCase):
             self.assertEqual(json.loads((job/'device-2-decision.json').read_bytes())['tool'],'paired_trial')
             self.assertEqual(tight.outcome,{'status':'refused'})
         self.compare.assert_not_called()
+
+    def test_open_review_observes_contact_before_replanning(self):
+        from experiments.loop_inquiry import SupplyReview
+        self.compare.return_value = None
+        task=SupplyReview(self.study.circuit,self.study.load,130).inquiry(
+            cancelled=lambda:False,deadline=time.monotonic()+5)
+        sent=[]
+        def controlled(job, body, current):
+            self.assertNotIn(b'private',body)
+            self.assertNotIn(b'J3.',body)
+            data=json.loads(body)
+            payload=json.loads(data['input'][0]['content'])
+            tools=[r['name'] for r in data['tools']]
+            if not sent:
+                self.assertEqual(tools,['report','feedback','path_loss'])
+                self.assertNotIn('feedback',payload['question'])
+            seen={r['tool']:r['observation'] for r in payload['observations']}
+            args={}
+            if 'path_loss' not in seen:
+                tool='path_loss'
+            elif 'feedback' not in seen:
+                self.assertEqual(seen['path_loss']['fixed_upper_uv'],3000)
+                tool='feedback'
+            elif 'paired_trial' not in seen:
+                self.assertGreater(seen['feedback']['regulated_upper_uv'],3500)
+                tool='paired_trial'
+            elif not seen['paired_trial']['contact_check'] and 'unchanged_load' not in seen:
+                tool='unchanged_load'
+            else:
+                tool='report'
+                args['option']='review_load' if 'unchanged_load' in seen else 'review_width'
+            sent.append(tool)
+            return dict(name=tool,arguments=args,input_tokens=1,output_tokens=1)
+        with tempfile.TemporaryDirectory() as scratch:
+            job=Path(scratch)
+            with self.assertRaises(Hold):
+                task.discover(job,approved={task.binding},reverse=True,decide=self.fail)
+            self.assertEqual(list(job.iterdir()),[])
+            rows=task.discover(job,approved={task.discovery_scope(reverse=True)},reverse=True,decide=controlled)
+            self.assertEqual([r['tool'] for r in rows],sent)
+            self.assertEqual(sent,['path_loss','feedback','paired_trial','unchanged_load','report'])
+            self.assertEqual(task.outcome['answer']['bounded_step_ma'],231)
+            self.assertTrue(task.outcome['answer']['contact_hold'])
+            self.assertEqual(task.outcome['status'],'read_only')
+            self.assertTrue(json.loads((job/'device-4-checked.json').read_bytes())['concluded'])
+            self.assertEqual(self.compare.call_count,2)
+
+    def test_unjustified_report_is_recorded_without_a_host_answer(self):
+        task=self.start()
+        def controlled(job,body,current):
+            return dict(name='report',arguments={'option':'keep_copper'},input_tokens=2,output_tokens=1)
+        with tempfile.TemporaryDirectory() as scratch:
+            job=Path(scratch)
+            with self.assertRaises(Hold):
+                task.discover(job,approved={task.discovery_scope()},decide=controlled)
+            self.assertEqual(json.loads((job/'device-0-decision.json').read_bytes())['arguments'],
+                             {'option':'keep_copper'})
+            self.assertFalse(json.loads((job/'device-0-checked.json').read_bytes())['accepted'])
+            self.assertEqual(task.outcome,{'status':'interrupted'})
+            self.assertFalse(task.steps)
+            self.compare.assert_not_called()

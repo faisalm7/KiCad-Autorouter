@@ -1,5 +1,7 @@
 # Copperpath from design brief to delivery
 
+[Native observations](../evidence/native-open-investigation-001.json) · Installed users can test a common pull-up resistance against two confirmed modes, compare two operator-supplied capacitor listings and inspect saved pin assignments. Operating guarantees still require external evidence. Keep native comparisons read-only until the usual separate approval. Apple advice remains experimental. The development discovery controller can test independent probe and conclusion choices for more than one analysis family, with controlled replies so far.
+
 ## Highest-value open journeys
 
 1. **Investigate a revision in both editors.** Today the installed pane can compare and hand off a revision. The [isolated investigation](../evidence/native-adaptive-revision-001.json) adds decisions between observations. It now distinguishes catalogue variants from a change of electrical target. Different permitted values need distinct circuit checks. Review rechecks both the decisive failure and the preferred alternative before offering an ordinary PCB comparison. Link to live selection after the pending save checks. Require genuine model recovery, a checked alternative, limited approval and independent output review. Use FilterPractice for nominal versus tolerance, LineMatch for a bound versus an overload and ToneTrap for an unknown return path. Reserve new designs for confirmation.
