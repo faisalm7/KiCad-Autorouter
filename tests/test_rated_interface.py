@@ -132,3 +132,96 @@ class RatingJoinTests(unittest.TestCase):
         fresh[0]=False
         with self.assertRaisesRegex(Hold,'Selection'):
             t.decide('rating_kc82',{})
+
+
+class CoupledRequirements(unittest.TestCase):
+    def task(self, study):
+        from experiments.native_model_comparison.pulse_capture import REQUEST
+        return study.inquiry(REQUEST, cancelled=lambda: False, deadline=time.monotonic()+5)
+
+    def test_discovery_has_identical_initial_information_and_no_verdict_hints(self):
+        from experiments.native_model_comparison.pulse_capture import CASES as problems, REQUEST
+        opening = set()
+        for problem, expected in zip(problems, ('consider_present', 'consider_trial', 'none_suitable', 'clarify')):
+            study = problem.study()
+            task = self.task(study)
+            opening.add(task.local_packet(approved={task.binding})[0])
+            result = study.direct(REQUEST, cancelled=lambda: False, deadline=time.monotonic()+5)
+            self.assertEqual(result['answer']['result'], expected)
+            self.assertEqual(result['status'], 'read_only')
+            self.assertEqual(result['answer']['binding']['source'], study.scope_sha256)
+        self.assertEqual(len(opening), 1)
+        self.assertNotIn(b'consider_trial', opening.pop())
+
+    def test_guided_delegates_choices_only_and_stops_after_first_disproof(self):
+        from experiments.native_model_comparison.pulse_capture import CASES as problems
+        study = problems[2].study(guided=True)
+        task = self.task(study)
+        self.assertNotEqual(task.binding, self.task(replace(study, guided=False)).binding)
+        with self.assertRaises(Hold):
+            task.discovery_scope()
+        offered = []
+        def choose(_, body, check):
+            check()
+            names = [tool['name'] for tool in json.loads(body)['tools']]
+            offered.append(names)
+            return dict(name=names[0] if len(offered)==1 else names[-1],
+                        arguments={},input_tokens=5,output_tokens=1)
+        with tempfile.TemporaryDirectory() as folder:
+            rows = task.investigate(Path(folder), approved={task.binding}, decide=choose)
+        self.assertEqual(offered, [['read_present_interference','read_present_event'],
+                                   ['read_trial_interference','read_trial_event']])
+        self.assertEqual(len(rows), 2)
+        self.assertEqual(task.outcome['answer']['result'], 'none_suitable')
+        self.assertEqual(task.outcome['answer']['checked']['conflicts'],
+                         ['read_present_interference', 'read_trial_event'])
+        task = self.task(problems[0].study(guided=True))
+        task.decide('read_present_event', {})
+        self.assertFalse(task.investigate(None, approved=set(), decide=self.fail))
+        self.assertEqual(task.outcome['answer']['result'],'consider_present')
+
+    def test_keep_second_limit_and_refuse_inapplicable_or_early_actions(self):
+        from experiments.native_model_comparison.pulse_capture import CASES as problems
+        w = problems[1].study()
+        first = self.task(w)
+        first.decide('read_present_interference', {})
+        first.decide('read_trial_interference', {})
+        with self.assertRaisesRegex(Hold, 'both requirements'):
+            first.decide('report', {'option':'evaluate'})
+        self.assertEqual(first.outcome, {'status':'refused'})
+        missing = self.task(problems[3].study())
+        missing.decide('read_present_interference', {})
+        with self.assertRaisesRegex(Hold, 'preferred design'):
+            missing.decide('read_trial_event', {})
+        for alteration in ({'device':'new'}, {'role':'trial'}, {'scope_sha256':'1'*64},
+                           {'quantity':'report_delay_us'}, {'condition':'event'}):
+            changed = replace(w, read=lambda r,s:replace(w.read(r,s), **alteration))
+            with self.assertRaises(Hold):
+                self.task(changed).decide('read_present_interference', {})
+        with self.assertRaises(Hold):
+            replace(w, ratings=w.ratings[:1]*2)
+
+    def test_measurement_changed_revision_and_cancellation_block_reuse(self):
+        from experiments.native_model_comparison.pulse_capture import CASES as problems
+        base = problems[1].study()
+        mutable = [False]
+        calls = []
+        def measure(role, mode):
+            calls.append(role)
+            item = base.read(role,mode)
+            return replace(item, interval=(71, 77)) if mutable[0] else item
+        t = self.task(replace(base, read=measure))
+        t.decide('read_present_interference', {})
+        record = t.checkpoint()
+        mutable[0] = True
+        with self.assertRaisesRegex(Hold, 'changed'):
+            t.decide('read_trial_event', {})
+        self.assertNotIn('trial',calls)
+        revised = replace(problems[1],deadline_us=200).study()
+        with self.assertRaises(Hold):
+            self.task(revised).restore(record,client._digest(record))
+        t = self.task(revised)
+        t.decide('read_present_interference', {})
+        t.cancelled = lambda: True
+        with self.assertRaisesRegex(Hold, 'cancelled'):
+            t.decide('read_trial_event', {})

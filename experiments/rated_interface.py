@@ -172,3 +172,121 @@ class InterfaceReview:
             else:
                 task.decide(key, {})
         return task.outcome
+
+
+class _ModeInquiry(EvidenceInquiry):
+    def _evidence(self):
+        history, _ = self.decision_context(len(self.steps))
+        return {step['tool']: step['observation'] for step in history}
+
+    def _ready(self):
+        if not self.work.guided:
+            return super()._ready()
+        # Guided execution delegates only genuine choices among outstanding
+        # measurements. Independent discovery always sees the unfiltered set.
+        return tuple(self.work.pending(self._evidence()))
+
+    def discovery_scope(self, *, reverse=False):
+        if self.work.guided:
+            raise Hold('Guided selection cannot stand in for independent investigation.')
+        return super().discovery_scope(reverse=reverse)
+
+    def _apply(self, action):
+        if action.tool != 'report':
+            evidence = self._evidence()
+            study = self.work.study
+            if action.tool not in self.work.pending(evidence):
+                raise Hold('This measurement cannot change the decision. Check the preferred design first.')
+            option, _ = study._operations()[action.tool]
+            if option == 'trial':
+                # A stale conflict must not authorize even a read of the alternative.
+                for name, previous in evidence.items():
+                    self.check()
+                    if self.work.observe(name) != previous:
+                        raise Hold('Measurements changed before comparing the alternative.')
+                self.check()
+        return super()._apply(action)
+
+
+@dataclass(frozen=True)
+class ModeReview:
+    """One identified device, one proposed change and two simultaneous requirements.
+
+    The host pins the endpoint, variants, source readings and limits. A conflict
+    can eliminate an option early. Success needs evidence for every condition.
+    """
+    scope_sha256: str
+    ratings: tuple[Rating, Rating]
+    read: object
+    current: object
+    guided: bool = False
+
+    def __post_init__(self):
+        _pin(self.scope_sha256)
+        if (type(self.ratings) is not tuple or len(self.ratings) != 2
+                or any(type(r) is not Rating for r in self.ratings)
+                or len({r.device for r in self.ratings}) != 1
+                or type(self.guided) is not bool or not callable(self.read)):
+            raise Hold('Bind two conditions on the same confirmed assembly.')
+        _ = self.study  # Check distinct operating conditions and the original decision budget.
+
+    def _measure(self, role, condition, quantity):
+        item = self.read(role, condition)
+        if (type(item) is not Reading or item.role != role or item.condition != condition
+                or item.quantity != quantity or item.device != self.ratings[0].device
+                or item.scope_sha256 != self.scope_sha256
+                or item.interval is not None and type(item.interval) is not tuple):
+            raise Hold('Check the assembly, variant, measurement units and operating condition.')
+        return item.interval
+
+    @property
+    def study(self):
+        return OperatingReview(('present', 'trial'), tuple(r.limit for r in self.ratings),
+                               self.scope_sha256, self.current, self._measure)
+
+    def identity(self):
+        return dict(schema='linked-conditions/1', source=self.scope_sha256, guided=self.guided,
+                    ratings=[asdict(r) for r in self.ratings])
+
+    conclusions = claim_names = ('evaluate',)
+
+    @property
+    def probes(self):
+        return self.study.probes
+
+    @property
+    def probe_names(self):
+        return tuple(self.probes)
+
+    def projection(self):
+        return dict(self.study.projection(), device=self.ratings[0].device,
+                    reporting='Report once the readings settle the decision. Engineering tools verify all limits.')
+
+    def observe(self, name):
+        return self.study.observe(name)
+
+    def pending(self, evidence):
+        return self.study._review(evidence)[0]
+
+    def supported(self, evidence):
+        return self.conclusions if self.study.supported(evidence) else ()
+
+    def verify(self, claim, evidence):
+        study = self.study
+        result = study.supported(evidence)
+        if claim != 'evaluate' or len(result) != 1:
+            raise UnsupportedConclusion('The collected evidence does not settle both requirements.')
+        return dict(result=result[0], binding=self.identity(), checked=study.verify(result[0], evidence))
+
+    def inquiry(self, request, *, cancelled, deadline):
+        return _ModeInquiry(self, request, cancelled=cancelled, deadline=deadline)
+
+    def direct(self, request, *, cancelled, deadline):
+        task = self.inquiry(request, cancelled=cancelled, deadline=deadline)
+        while task.outcome is None:
+            reads = self.pending(task._evidence())
+            if reads:
+                task.decide(reads[0], {})
+            else:
+                task.decide('report', dict(option='evaluate'))
+        return task.outcome
