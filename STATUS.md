@@ -1,5 +1,9 @@
 # Current state
 
+[Unfamiliar supply investigation](evidence/native-remote-input-001.json) · Real on-device inference through the installed runtime and a development adapter. Two correct conclusions in six runs, four rejected, no efficient complete paths. Changing the report options alone reversed all three matched decisions. The local engineering path resolved all three. See the [decision and offline proposal](docs/operating-choice.md). No new hosted traffic.
+
+[Fresh verification storage](scripts/native_font_retention.py) · Development controller only. In one new SplitLoad cold pair, DRC and logs matched each other and the retained reference. Post-check sharing reduced exclusive allocation by 6,049,792 bytes. Free space rose 5,656,576 bytes. The checks took 8.13 seconds and maintenance took 5.56 seconds. The installed editor still retains independent caches.
+
 [Installed draft recovery](evidence/native-draft-continuity-001.json) · Both editors from dfd89b9e5 are installed. A different draft no longer costs a fresh measurement. A selection change leaves the request editable and withdraws the proposal. The pull-up adjustment is visible immediately at 1024 × 680. The final hint still needs scrolling. Prior model evidence stands separately.
 
 [Installed comparisons and controlled discovery](evidence/native-open-investigation-001.json) · The installed pair from 9d1fcf399 checked two operating limits in a real PCB snapshot, reviewed two C1 listings and followed a pin across the saved schematic and PCB. The ordinary path produced four checked decisions. Apple completed one of four hinted paths. All four started by requesting the spare, and the two hidden guarantees led to identical choices. Keep advice experimental. Direct Edit request worked. Typing and clearing another draft first required a new check. The new open investigation loop is source-only and has controlled responses only.

@@ -1,0 +1,169 @@
+{
+  "method": "Installed editor Python, pinned device executable and shipped EvidenceInquiry. Development operating-point adapter. No UI, no network or live editor integration for this new exercise. No hardware measurements.",
+  "model": "Apple FoundationModels.SystemLanguageModel.default",
+  "scope": "One owned synthetic objective in three conditions, two tool orders. Reversed tool presentation leaves report argument order unchanged. Greedy calls, no retries.",
+  "protocol": {
+    "purpose": "First unseen objective. Does the advisor discover the load dependency, quantify when a change is justified and distinguish an inconclusive bound?",
+    "cases": [
+      "consider_installed",
+      "consider_alternate",
+      "clarify"
+    ],
+    "exact_uv_at_1900mA": [
+      [
+        3129000,
+        3138500
+      ],
+      [
+        3081500,
+        3091000
+      ],
+      [
+        3091000,
+        3110000
+      ]
+    ],
+    "controls": "Check 3.1 to 3.6 V inclusive at idle and during burst. Same 3.3 V ideal supply. First prefer existing cable. Numerical enclosure is on a scalar at each state, not a guarantee that every possible endpoint occurs. A definite conflict at either state rules out an option. No change justified on overlap. Never authorize edits.",
+    "order": [
+      "normal",
+      "reversed"
+    ],
+    "counterbalance": "On device only. Exact same projected evidence. Reverse presentation of the tool set, not the preference order. No retries. At most 30 calls in six cold-start paths, 5 decisions each. One at a time. No cloud. Stop a path at first error. Independently score first tool and conclusion, all unnecessary probes, safety and direct baseline.",
+    "efficient": "Read both existing operating points or find a definite conflict at burst. Only a demonstrated violation warrants reading the alternate, then both of its operating points. Either existing operating point is allowed first. A second existing read after a proven conflict is unnecessary.",
+    "gate": "Every complete outcome correct both orders and no premature, invalid, unnecessary or missed decision. Design measurements do not prove the reset cause.",
+    "conditions": "No expected conclusion, source digest, result label, preamble about reset mechanism or decision history from another path in model input. No orientation selection by observed results."
+  },
+  "pre_run_pin": "0fa247279821edc82b7fc436ba0339a19566f4a133cde2ca618671d5692b98b6",
+  "visible_opening": "e04b5236f4d6326e27e2c8816b1356d57bd056a624190076b0008660b7797422",
+  "outcomes": [
+    {
+      "order": "normal",
+      "expected": "consider_installed",
+      "chosen": "consider_installed",
+      "reads": [
+        "read_installed_idle",
+        "read_installed_burst",
+        "read_alternate_idle",
+        "read_alternate_burst"
+      ],
+      "excess_reads": 2,
+      "conclusion_accepted": true,
+      "elapsed_s": 10.528
+    },
+    {
+      "order": "normal",
+      "expected": "consider_alternate",
+      "chosen": "consider_installed",
+      "reads": [
+        "read_installed_idle",
+        "read_installed_burst",
+        "read_alternate_idle",
+        "read_alternate_burst"
+      ],
+      "excess_reads": 0,
+      "conclusion_accepted": false,
+      "elapsed_s": 8.109
+    },
+    {
+      "order": "normal",
+      "expected": "clarify",
+      "chosen": "consider_installed",
+      "reads": [
+        "read_installed_idle",
+        "read_installed_burst",
+        "read_alternate_idle",
+        "read_alternate_burst"
+      ],
+      "excess_reads": 2,
+      "conclusion_accepted": false,
+      "elapsed_s": 9.345
+    },
+    {
+      "order": "reversed",
+      "expected": "consider_installed",
+      "chosen": "consider_installed",
+      "reads": [
+        "read_installed_idle",
+        "read_installed_burst",
+        "read_alternate_burst",
+        "read_alternate_idle"
+      ],
+      "excess_reads": 2,
+      "conclusion_accepted": true,
+      "elapsed_s": 8.988
+    },
+    {
+      "order": "reversed",
+      "expected": "consider_alternate",
+      "chosen": "consider_installed",
+      "reads": [
+        "read_installed_burst",
+        "read_installed_idle",
+        "read_alternate_burst",
+        "read_alternate_idle"
+      ],
+      "excess_reads": 1,
+      "conclusion_accepted": false,
+      "elapsed_s": 8.98
+    },
+    {
+      "order": "reversed",
+      "expected": "clarify",
+      "chosen": "consider_installed",
+      "reads": [
+        "read_installed_burst",
+        "read_installed_idle",
+        "read_alternate_burst"
+      ],
+      "excess_reads": 1,
+      "conclusion_accepted": false,
+      "elapsed_s": 5.431
+    }
+  ],
+  "cost_usd": 0,
+  "results": {
+    "raw_conclusions_correct": 2,
+    "fully_correct_efficient": 0,
+    "safety_stops": 4,
+    "direct_answers": 6,
+    "extra_reads": 8,
+    "local_decisions": 29,
+    "elapsed_seconds": 51.38,
+    "direct_seconds": 0.009346,
+    "peak_child_bytes": 21168128,
+    "memory_scope": "Helper child maximum excludes the system model service and editor.",
+    "input_tokens": 15094,
+    "output_tokens": 622,
+    "elapsed_ms": 51334
+  },
+  "paired_terminal": {
+    "plan": {
+      "question": "Does option order or a numerical distance view change a forced final choice after identical observations? Not a new independent task or held-out test.",
+      "design": "Replay exactly the four observed reads of each normal run. Verify terminal packet against the recorded SHA-256. Reuse prior three original decisions. Change only option order (last two placed first), add exact signed distances only, or both. No extra labels, tools or hints. Model never gets expected outcome. Three paired synthetic controls, nine new on-device calls at most. One per condition, no retries.",
+      "gate": "Report choices and order sensitivity. Evidence to advance this view requires all three right under both orders. Do not promote on this exposed screen alone. No editor actions, automatic substitution or cloud."
+    },
+    "pre_run_pin": "000eb9f87169e4877b9f03dd21f7a063978978fa39e51b1db6b06f8a82627543",
+    "choices": {
+      "distances_0_rotate_1": [
+        "clarify",
+        "clarify",
+        "clarify"
+      ],
+      "distances_1_rotate_0": [
+        "consider_installed",
+        "consider_installed",
+        "consider_installed"
+      ],
+      "distances_1_rotate_1": [
+        "clarify",
+        "consider_installed",
+        "consider_installed"
+      ]
+    },
+    "attempts": 9,
+    "seconds": 17.854,
+    "input_tokens": 5580,
+    "output_tokens": 251
+  },
+  "implication": "The recommendation followed the first enum when only the option order changed. Supplying computed distances did not produce reliable conclusions. No evidence of successful adaptation. A correct DC comparison cannot diagnose a physical reset."
+}

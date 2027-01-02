@@ -2,6 +2,8 @@
 
 ## Current decision · January 2027
 
+The [new matched operating-point test and separate budget proposal](operating-choice.md) supersede the unrun two-model numeric plan. Keep numerical recommendations under local verification. No new paid tests have been authorized.
+
 Keep multi-step component checks local. The [installed on-device trial](../evidence/native-evidence-choice-001.json) got the first decision right once in four cases and completed none of the four decision sequences. The engineering tools still checked the options. The earlier hosted indicator result below covers a narrower task.
 
 **The six-case hosted pilot is closed.** The [pilot record](../evidence/native-signal-inquiry-001.json) shows one successful model lookup and one Messages attempt. HTTP 400 arrived before any model decision. The runner retained only the status code, so the reason remains unknown. Usage and cost are unconfirmed, with $0.00292864 held. Do not reopen the credential window or retry. The [numeric comparison](investigation-numeric-screen.md) is a separate, unapproved proposal.

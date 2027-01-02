@@ -4,9 +4,11 @@
 
 [Installed draft recovery](evidence/native-draft-continuity-001.json) · Keep the verified dfd89b9e5 pair until a successor passes. Earlier installation instructions are historical.
 
-1. Qualify evidence-led tool choice with a new objective, same opening and different downstream measurements. Score raw choices and checked conclusions separately. No change to model spending permissions.
-2. Reduce measured post-check cache growth for new jobs only. Preserve both independent native reads, recovery, file-specific activity checks and existing storage limits.
-3. Promote validated investigation logic to native advice only with fresh engineering replay, scoped consent and no editing authority. Preserve the [closed pilot](docs/native-copilot-model-decision.md). No new inference authorization is implied.
+[New objective](evidence/native-remote-input-001.json) · The on-device experiment failed the order and efficiency gates. The [development controller](scripts/native_font_retention.py) shared verified fresh indexes only after successful independent reads. Keep historical jobs and the closed hosted pilot untouched.
+
+1. Recover a rejected advice path through the shared proof engine, retaining its raw decision. Report the evidence that changed the answer, what remains uncertain and which action is safe. Require fresh source, cancellation and independent replay.
+2. Connect that evidence to the native workspace for a real supported investigation. Verify normal controls, missing evidence, summary visibility and no unintended edit rights.
+3. Keep the [diagnostic and proposed model screen](docs/operating-choice.md) gated separately on authorization and provider checks. Never wait for these to advance local capabilities.
 
 ### Prior protocols and longer-term gates
 
