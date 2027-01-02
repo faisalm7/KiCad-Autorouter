@@ -1,5 +1,9 @@
 # Copperpath from design brief to delivery
 
+[Installed comparison](../evidence/native-operating-advice-001.json) · On supported paired paths the PCB conversation now explains why the voltage budget binds, compares the unchanged copper with an independently checked width and previews the affected sections. The original load remains a requirement. Existing clearance and identity checks govern Apply. Ideal incremental DC cannot certify stability, temperature or manufacturing margin.
+
+[Investigation limits](../docs/operating-choice.md) · A generic engine checks ranked alternatives against multiple measurements. The device study used a development adapter. No autonomous engineering profile qualified. The electrical result and the model decision are reported separately.
+
 [Native observations](../evidence/native-open-investigation-001.json) · Installed users can test a common pull-up resistance against two confirmed modes, compare two operator-supplied capacitor listings and inspect saved pin assignments. Operating guarantees still require external evidence. Keep native comparisons read-only until the usual separate approval. Apple advice remains experimental. The development discovery controller can test independent probe and conclusion choices for more than one analysis family, with controlled replies so far.
 
 ## Highest-value open journeys

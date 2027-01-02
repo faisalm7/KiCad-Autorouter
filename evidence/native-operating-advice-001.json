@@ -1,0 +1,142 @@
+{
+  "bounds_mv": {
+    "fixed": 15.745,
+    "ideal_feedback": 20.392
+  },
+  "cases": [
+    {
+      "extra_ma": 200,
+      "ignored_erc": [
+        "single_global_label",
+        "four_way_junction",
+        "simulation_model_issue",
+        "footprint_filter"
+      ],
+      "ignored_pcb": [
+        "track_not_centered_on_via",
+        "tuning_profile_track_geometries"
+      ],
+      "loss_budget_mv": 16,
+      "minimum_um": 383,
+      "model_margin_uv": 27,
+      "sha256": "784490e9e7f51d0aa8390ad505cf290a8ab1db814206dff263fe233b5211a4d5",
+      "unchanged_whole_ma": 156,
+      "wait_seconds": 16.347
+    },
+    {
+      "extra_ma": 200,
+      "ignored_erc": [
+        "single_global_label",
+        "four_way_junction",
+        "simulation_model_issue",
+        "footprint_filter"
+      ],
+      "ignored_pcb": [
+        "track_not_centered_on_via",
+        "tuning_profile_track_geometries"
+      ],
+      "loss_budget_mv": 15,
+      "minimum_um": 408,
+      "model_margin_uv": 6,
+      "sha256": "6034e2af0f7b4b30683144e4bc6aece674219de736de12deb0239acebedc0b86",
+      "unchanged_whole_ma": 147,
+      "wait_seconds": 15.214
+    }
+  ],
+  "guard": "Ideal DC and geometry only. No current rating, fabrication tolerance, thermal or transient check. The original 200 mA always applies. Discard removed the overlay, original hashes preserved. No Apply or Undo claimed in this check.",
+  "independent": "The prior 46-node calculation uses the same saved hashes and four resistor corners. Both incremental budgets were checked at the stated current boundary and one mA higher. Current source and detached candidate DRC, rules, ERC, exported netlist and widths independently read back. Four feed plus ten return segments changed on the copies only. The other 45 segments stayed unchanged.",
+  "installation": {
+    "changed_workers": [
+      "experiments/native_editor_v1/assistant_job.py",
+      "experiments/native_editor_v1/pcb_route_worker.py",
+      "experiments/operating_review.py",
+      "experiments/signal_inquiry.py"
+    ],
+    "edition": "80db5e85c552eb59a70d1d697c2efaf1bbcebff8ddacc7735bbd02ba0c4c6474",
+    "editor_modules_source": "dfd89b9e5bd4bb35499eec95911d7c06e033c9eb",
+    "modules": {
+      "eeschema": "7706715816c5ee23f6311e0b0c6702d6ab5f5b459ed5f09cda4bdc563c1b43e8",
+      "pcbnew": "f4a9833df8f7a458f243156080dffb090bdedaf55b6bbda9fcc6127097d688c2"
+    },
+    "source": "90288db52e307d0413bbf8e2e49d4ea7d1f74e8e"
+  },
+  "interaction": {
+    "actions": [
+      "View \u2192 Zoom to All Objects",
+      "Enter request or refine setting",
+      "Send",
+      "Enter request or refine setting",
+      "Send",
+      "Enter request or refine setting",
+      "Send",
+      "Show findings",
+      "Show proposed widths",
+      "Discard"
+    ],
+    "includes": "Automation and diagnosis of an outdated test expectation for the earlier button title and Details suffix. No repeated requests.",
+    "manual_corrections": 0,
+    "model_cost_usd": 0,
+    "model_requests": 0,
+    "seconds": 101.712
+  },
+  "offline": [
+    {
+      "additional": [],
+      "conflicts": [
+        "read_installed_burst"
+      ],
+      "local": "consider_alternate",
+      "name": "normal1",
+      "raw": "consider_installed",
+      "uncertain": []
+    },
+    {
+      "additional": [],
+      "conflicts": [],
+      "local": "clarify",
+      "name": "normal2",
+      "raw": "consider_installed",
+      "uncertain": [
+        "read_installed_burst"
+      ]
+    },
+    {
+      "additional": [],
+      "conflicts": [
+        "read_installed_burst"
+      ],
+      "local": "consider_alternate",
+      "name": "reversed1",
+      "raw": "consider_installed",
+      "uncertain": []
+    },
+    {
+      "additional": [],
+      "conflicts": [],
+      "local": "clarify",
+      "name": "reversed2",
+      "raw": "consider_installed",
+      "uncertain": [
+        "read_installed_burst"
+      ]
+    }
+  ],
+  "procedure": "Find pad L3.2, ask for added loss on both paths at 200 mA and 0.5 milliohm per square with 16 mV allowed, then ask What about 15 mV? Inspect findings, preview both paths, discard.",
+  "recovery": "Separate development replay using the exact four rejected device transcripts. No inference, retries or attribution of success to the model.",
+  "scope": "Ordinary macOS KiCad 10.0.8 PCB editor. Previously studied owned regulated output. Read-only evaluation. Automated controls at 1024 \u00d7 680. No new design, changes, live model use or hardware claims.",
+  "storage": {
+    "private_bytes": {
+      "evidence": 4665344,
+      "font_index": 36323328,
+      "job": 1179648,
+      "session": 163840
+    },
+    "rollback_private_bytes": 17788928,
+    "workers": {
+      "cloned_files": 59,
+      "cloned_logical_bytes": 3130990,
+      "written_bytes": 634766,
+      "written_files": 4
+    }
+  }
+}

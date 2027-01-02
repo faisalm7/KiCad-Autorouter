@@ -6,9 +6,11 @@
 
 [New objective](evidence/native-remote-input-001.json) · The on-device experiment failed the order and efficiency gates. The [development controller](scripts/native_font_retention.py) shared verified fresh indexes only after successful independent reads. Keep historical jobs and the closed hosted pilot untouched.
 
-1. Recover a rejected advice path through the shared proof engine, retaining its raw decision. Report the evidence that changed the answer, what remains uncertain and which action is safe. Require fresh source, cancellation and independent replay.
-2. Connect that evidence to the native workspace for a real supported investigation. Verify normal controls, missing evidence, summary visibility and no unintended edit rights.
-3. Keep the [diagnostic and proposed model screen](docs/operating-choice.md) gated separately on authorization and provider checks. Never wait for these to advance local capabilities.
+[Installed supply review](evidence/native-operating-advice-001.json) · Edition 80db5e85 uses the verified dfd89b9e5 editor pair plus the 90288db52 workers. Native preview and refusal recovery are distinct. The former ran in the PCB editor and the latter used offline replay of the failed device decisions.
+
+1. Prevent fresh native sessions from repeating the measured font-index growth. Keep each proof cold. Bound post-check work outside the engineering deadline before ordinary rollout. No historical sweep.
+2. Improve evidence-driven investigation by separating numerical proof from tool choice. Require useful decisions on a new task with shuffled options, a finite cost and explicit refusal when evidence is inadequate. Distinguish standalone adapter behavior from the installed workspace.
+3. Keep the [diagnostic and proposed model screen](docs/operating-choice.md) gated separately on authorization and provider checks. No credential window, live retry or profile selection without the appropriate scope.
 
 ### Prior protocols and longer-term gates
 

@@ -1,5 +1,7 @@
 # Current state
 
+[Installed supply review](evidence/native-operating-advice-001.json) · The PCB editor now explains when feedback changes the plan and shows how much extra load the unchanged paths can support in the declared loss model. Revising the loss allowance from 16 to 15 mV kept 200 mA requested and changed the checked preview from 0.383 to 0.408 mm. Discard kept the source intact. Reused both native modules and replaced four workers. Local checks only. Four rejected device reports separately recovered in offline replay, with original scores unchanged.
+
 [Unfamiliar supply investigation](evidence/native-remote-input-001.json) · Real on-device inference through the installed runtime and a development adapter. Two correct conclusions in six runs, four rejected, no efficient complete paths. Changing the report options alone reversed all three matched decisions. The local engineering path resolved all three. See the [decision and offline proposal](docs/operating-choice.md). No new hosted traffic.
 
 [Fresh verification storage](scripts/native_font_retention.py) · Development controller only. In one new SplitLoad cold pair, DRC and logs matched each other and the retained reference. Post-check sharing reduced exclusive allocation by 6,049,792 bytes. Free space rose 5,656,576 bytes. The checks took 8.13 seconds and maintenance took 5.56 seconds. The installed editor still retains independent caches.
