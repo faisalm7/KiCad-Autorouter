@@ -1,5 +1,7 @@
 # Current state
 
+[Installer reuse](evidence/native-installer-reuse-001.json) · The ordinary Mac updater verified the closed 637f39a99 installation in 21.479 seconds, including all 63 worker inputs, 811 host files, both native editors and the isolated Python and KiCad probes. No new worker files, signature or rollback were created. This check did not open the graphical editors.
+
 [Unfamiliar counter investigation](evidence/native-pulse-capture-001.json) · The Mac model gathered sufficient evidence once in eight order-paired runs. In both runs with the unexpected delay conflict, it asked for an unnecessary measurement before reaching that conflict. A local proof found that a slower filter rejects the nuisance pulse but breaks the deadline. Offline recovery rechecked all seven refused sessions without another inference. This is development evidence with stipulated intervals, outside the editor.
 
 [Limits beside the estimates](evidence/native-limit-display-001.json) · Signed normal edition 637f39a99 retains both editor binaries and updates only the component review worker. Its isolated calculation predicts 362 ns against 300 ns and 0.6233 mA against 3 mA on the declared exercise. A 2 kΩ trial would meet both ideal bounds. The first regression lost the explicit warning. The corrected display preserves it even near rounding boundaries. The screen locked before the visual check.

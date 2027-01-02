@@ -195,6 +195,8 @@ For maintainers, a workspace update checks its input files again before signing.
 
 If the source changes during the update, keep both the edited source and the original transaction directory. Check the recovery message. Only after the previous edition is verified should you review the revised inputs and start a new transaction in a fresh retention folder. When recovery needs inspection, use the affected installation’s own original host and edition hashes. The historical example below belongs to a different installation. [What was tested](../evidence/native-update-snapshot-001.json)
 
+For worker-only updates the normal `--update` command [verifies a matching edition in place](../evidence/native-installer-reuse-001.json). It still needs the exact host and edition pins and a new, unused retention path. If the result says `already_current`, the app was left intact. There is no new rollback directory. Keep the last actual update receipt. A changed worker, requested helper, replacement module or explicit launcher build still needs a real transaction. Python callers that require a new rollback by contract retain that behavior unless they request `reuse_current=True`.
+
 ### Historical conversation build
 
 The normal Mac edition used for physical delivery and its editor hashes appear in the [practice-board receipt](../evidence/native-practice-delivery-001.json). The table below identifies the earlier conversation reference used to reproduce the prepared Apple silicon installation. That reference used three rebuilt translation units per editor, 119 private native images, 805 verified files, worker Python 3.11.9 and the stock 10.0.8 validator. [Earlier conversation receipt](../evidence/installed-native-conversation-001.json)

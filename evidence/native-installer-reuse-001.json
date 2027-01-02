@@ -1,0 +1,25 @@
+{
+  "controls": "41 update and host controls including changed inputs, signature rejection, development isolation, late source change and restoration of a real change in the fixture. Historical rollbacks remain intact. No forecast of future savings.",
+  "edition": "637f39a992b5fb788cd9b9593f2afb8a45ba48a737d6ccdbdfb5db41bfacf225",
+  "entry_identity_and_hashes_preserved": true,
+  "private_rollback_created": false,
+  "scope": "Actual signed ordinary Mac application. Ordinary worker-only update command with reviewed inputs. Closed app, no editor launch or provider. Nothing staged, signed or withdrawn. Storage refers to worker and rollback bytes, excluding ephemeral host checks and compact test receipts.",
+  "seconds": 21.479,
+  "source": "146427eea34b774996a9f715093a9ac58aafe739",
+  "stage": {
+    "development_reads_denied": true,
+    "manifest_sha256": "a27091d52edf6d61ba05816a27d6eb8a03c57736242b15eae83aeb9c9ecadde3",
+    "private_images": 119,
+    "validator_version": "10.0.8",
+    "vendor_cdhash": "cb20750b7222d01190316cf871dded2b8b4092b4701f4f53f0ed05588bf9bf38",
+    "verified_files": 811,
+    "worker_python": "3.11.9"
+  },
+  "storage": {
+    "cloned_files": 0,
+    "cloned_logical_bytes": 0,
+    "written_bytes": 0,
+    "written_files": 0
+  },
+  "workers": 63
+}
