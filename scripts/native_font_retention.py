@@ -25,6 +25,7 @@ CACHES = ('native/source/cache/fontconfig', 'native/candidate/cache/fontconfig',
           'fabrication/cache/fontconfig', 'schematic/home/.cache/fontconfig')
 FONTS = {b'/System/Library/Fonts', b'/System/Library/Fonts/Supplemental', b'/Library/Fonts'}
 LIMIT = 8 << 20
+POST_SECONDS = 12
 
 
 def _require(ok, reason):
@@ -76,8 +77,8 @@ def _same_bytes(first, second):
             and all(first[k] == second[k] for k in ('sha256', 'size', 'attrs')))
 
 
-def _idle(paths):
-    users = activity.active_users_many(paths)
+def _idle(paths, stop_at):
+    users = activity.active_users_many(paths, stop_at=stop_at)
     _require(all(users.get(str(p)) == [] for p in paths), 'Index in use')
 
 
@@ -97,6 +98,7 @@ def run_validation(job, validate, verify):
     receipt = dict(compacted=[], private_bytes_reduced=0)
 
     def current():
+        _require(time.monotonic() < stop_at, 'Index maintenance budget used')
         _require(os.getpid() == pid and os.path.samestat(owner, provenance.canonical(job).lstat())
                  and job.lstat().st_mode == stat.S_IFDIR | 0o700
                  and not os.path.lexists(job / 'cancel'), 'Job changed or cancelled')
@@ -131,10 +133,11 @@ def run_validation(job, validate, verify):
             clone = _index(temp, owner)
             _require(_same_bytes(previous, clone) and _same_bytes(original, clone)
                      and clone['mtime'] == previous['mtime'], 'Clone metadata or contents differ')
-            _idle(paths)
+            _idle(paths, stop_at)
             bound()
             _require(_index(source, owner) == original and _index(target, owner) == previous
                      and _index(temp, owner) == clone, 'Index changed before exchange')
+            bound()
             _swap(directory, target.name, temp.name)
             try:
                 bound()
@@ -142,7 +145,7 @@ def run_validation(job, validate, verify):
                 remaining, identity = _allocation(target)
                 _require(remaining == 0 and identity and _allocation(source)[1] == identity,
                          'Allocation sharing unconfirmed')
-                _idle(paths)
+                _idle(paths, stop_at)
                 pair(clone, previous)
                 bound()
                 for p in paths:
@@ -151,6 +154,7 @@ def run_validation(job, validate, verify):
                 # in-place change made while checking those readers.
                 bound()
                 pair(clone, previous)
+                bound()
                 os.unlink(temp.name, dir_fd=directory)
             except BaseException:
                 # Never overwrite an unexpected replacement, including during reversal.
@@ -168,6 +172,10 @@ def run_validation(job, validate, verify):
     if verify(job, result) is not True:
         raise ValueError('Independent verification did not pass')
     start = time.monotonic()
+    # No additional work past this admission cutoff, except safety checks
+    # and reversal if an exchange is already in progress.
+    stop_at = start + POST_SECONDS
+    receipt['budget_seconds'] = POST_SECONDS
     try:
         current()
         _require(sys.platform == 'darwin', 'Requires macOS')
@@ -189,14 +197,15 @@ def run_validation(job, validate, verify):
             caches.append([folder / n for n in names])
         _require(len(caches) > 1, 'No same-job pair')
         paths = [p for group in caches for p in group]
-        _idle(paths)
+        _idle(paths, stop_at)
         pins = {p: _index(p, owner) for p in paths}
         anchors = {p.name: p for p in caches[0]}
-        for group in caches[1:]:
-            for target in group:
-                source = anchors.get(target.name)
-                if source and _same_bytes(pins[source], pins[target]):
-                    exchange(source, target, pins[source], pins[target])
+        for target in sorted((p for group in caches[1:] for p in group),
+                             key=lambda p: -pins[p]['size']):
+            current()
+            source = anchors.get(target.name)
+            if source and _same_bytes(pins[source], pins[target]):
+                exchange(source, target, pins[source], pins[target])
     except (OSError, AttributeError, ValueError, RuntimeError) as error:
         receipt['held'] = str(error)
     receipt['seconds'] = time.monotonic() - start

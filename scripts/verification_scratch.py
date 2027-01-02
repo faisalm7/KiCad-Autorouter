@@ -147,7 +147,7 @@ def _mac_file_users(path):
         raise ScratchError('File-use inspection failed') from exc
 
 
-def active_users_many(paths):
+def active_users_many(paths, *, stop_at=None):
     """One open-file snapshot plus exact-file mapping checks on macOS.
 
     Keys are absolute no-symlink path strings; each value is the sorted matching
@@ -179,10 +179,18 @@ def active_users_many(paths):
 
     if sys.platform == 'darwin':
         exe = shutil.which('lsof') or '/usr/sbin/lsof'
-        deadline = time.monotonic() + 30
+        now = time.monotonic()
+        timeout = 30
+        if stop_at is not None:
+            if not now < stop_at:
+                raise ScratchError('File-use inspection timed out')
+            timeout = min(timeout, stop_at - now)
+        deadline = now + timeout
         try:
             result = subprocess.run([exe, '-nP', '-a', '-u', str(os.getuid()), '-Fpn'],
-                                    capture_output=True, text=True, timeout=30)
+                                    capture_output=True, text=True, timeout=timeout)
+        except subprocess.TimeoutExpired as exc:
+            raise ScratchError('File-use inspection timed out') from exc
         except (OSError, subprocess.SubprocessError, UnicodeError) as exc:
             raise ScratchError('Process-use inspection unavailable or incomplete') from exc
         if result.returncode != 0 or result.stderr or len(result.stdout) > 16 * 1024 ** 2:

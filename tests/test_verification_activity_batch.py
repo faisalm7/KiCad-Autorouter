@@ -46,6 +46,16 @@ class BatchActivity(unittest.TestCase):
         self.assertEqual(call.call_args.args[0][-1], '-Fpn')
         self.assertNotIn(str(self.root / 'scope2-sibling/open'), answer)
 
+    def test_outer_limit_shortens_queries_and_never_revives_expired_work(self):
+        with patch.object(scratch.sys, 'platform', 'darwin'), \
+             patch.object(scratch.time, 'monotonic', return_value=2.0), \
+             patch.object(scratch.subprocess, 'run', side_effect=subprocess.TimeoutExpired('lsof', 0.5)) as query:
+            for deadline in (1.9, 2, float('nan'), 2.5):
+                with self.assertRaisesRegex(scratch.ScratchError, 'timed out'):
+                    scratch.active_users_many([self.root], stop_at=deadline)
+        self.assertEqual(query.call_count, 1)
+        self.assertEqual(query.call_args.kwargs['timeout'], 0.5)
+
     def test_each_boundary_and_legacy_api_queries_freshly(self):
         target = self.root / 'target'
         outputs = [self.result('p11\nn/unrelated\n'),

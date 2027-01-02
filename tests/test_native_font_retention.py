@@ -84,8 +84,8 @@ class NativeFontRetention(unittest.TestCase):
 
     def test_reader_after_exchange_reverses_swap(self):
         idle = fonts._idle
-        def later(paths):
-            idle(paths)
+        def later(paths, stop_at):
+            idle(paths, stop_at)
             if self.files[1].stat().st_ino != self.original[self.files[1]].st_ino:
                 raise ValueError('late reader')
         with patch.object(fonts, '_idle', side_effect=later):
@@ -93,6 +93,41 @@ class NativeFontRetention(unittest.TestCase):
         self.assertEqual(receipt['held'], 'late reader')
         self.verify(self.job, 'cold')
         self.assertEqual(self.files[1].read_bytes(), self.raw)
+
+    def test_expiry_after_exchange_restores_original(self):
+        now = [100.0]
+        def inspect(paths, stop_at):
+            self.assertEqual(stop_at, 100 + fonts.POST_SECONDS)
+            if self.files[1].stat().st_ino != self.original[self.files[1]].st_ino:
+                now[0] = stop_at
+        with patch.object(fonts, '_idle', side_effect=inspect), \
+             patch.object(fonts.time, 'monotonic', side_effect=lambda:now[0]):
+            result, receipt = fonts.run_validation(self.job, self.generate, self.verify)
+        self.assertIn('budget', receipt['held'])
+        self.assertFalse(receipt['compacted'])
+        self.verify(self.job, result)
+
+    def test_largest_first_no_extra_exchange_after_expiry(self):
+        def generated(job):
+            result = self.generate(job)
+            for path in self.files:
+                bigger = path.with_name('f'*32+'-le64.cache-9')
+                with os.fdopen(os.open(bigger, os.O_WRONLY|os.O_CREAT|os.O_EXCL, 0o600),'wb') as fp:
+                    fp.write(self.raw * 4)
+            return result
+        now = [100.0]
+        remove = os.unlink
+        def expire(name, *, dir_fd):
+            remove(name, dir_fd=dir_fd)
+            now[0] += fonts.POST_SECONDS
+        with patch.object(fonts, '_idle'), patch.object(fonts.activity, '_mac_file_users', return_value=set()), \
+             patch.object(fonts.time, 'monotonic', side_effect=lambda:now[0]), \
+             patch.object(fonts.os, 'unlink', side_effect=expire):
+            _, receipt = fonts.run_validation(self.job, generated, self.verify)
+        self.assertIn('budget', receipt['held'])
+        self.assertEqual(len(receipt['compacted']), 1)
+        self.assertTrue(Path(receipt['compacted'][0]['file']).name.startswith('f'*32))
+        self.verify(self.job, 'cold')
 
     def test_late_change_at_last_activity_probe_is_not_unlinked(self):
         original = fonts.activity._mac_file_users
