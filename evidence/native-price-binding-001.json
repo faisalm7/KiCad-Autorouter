@@ -1,0 +1,99 @@
+{
+  "build": {
+    "build_recipe": "f4607379c9fe39e898878925789e640a414f635c",
+    "changed_workers": [
+      "autorouter/hosted_intent.py",
+      "experiments/native_editor_v1/assistant_job.py"
+    ],
+    "edition": "bbedb1cfc7687c4b9eca13124ce54f68eb1c1bc0c15c12dbb496d98ed7c5a6c1",
+    "editor_modules_source": "dfd89b9e5bd4bb35499eec95911d7c06e033c9eb",
+    "entry_files": 63,
+    "frozen_suite_edition_unchanged": true,
+    "host": "a27091d52edf6d61ba05816a27d6eb8a03c57736242b15eae83aeb9c9ecadde3",
+    "launcher": "43fac23950eef9e209d44cfff6388671daa47b748670d932c43b19f1ab29a1c3",
+    "modules": {
+      "eeschema": "7706715816c5ee23f6311e0b0c6702d6ab5f5b459ed5f09cda4bdc563c1b43e8",
+      "pcbnew": "f4a9833df8f7a458f243156080dffb090bdedaf55b6bbda9fcc6127097d688c2"
+    },
+    "outer_signature_only": true,
+    "pcb_source": "dfd89b9e5bd4bb35499eec95911d7c06e033c9eb",
+    "source": "f4607379c9fe39e898878925789e640a414f635c",
+    "source_of_startup_picker": "b6d8305786cf24002b2020e5f02eb2cdd4181a68752e93fb371fe52bb536c2d9",
+    "workers_unchanged": 61
+  },
+  "checks": {
+    "checks": 10,
+    "controlled": true,
+    "native": "625dbcd36bf4bd3cd42a9ffd9164f6dd300761e2f2faa06412fa50053bd039cc",
+    "network": 0,
+    "preflight": {
+      "attempts": 45,
+      "largest_bound": 3692,
+      "nano_usd": 956313600,
+      "network_requests": 0,
+      "ordered_packets_sha256": "a00da67960d64002fe656938983d4aab33ef87e262736d44b1b7106b4daa5e21",
+      "prefixes": 195
+    },
+    "profiles": [
+      "gpt-6.1-sol",
+      "claude-haiku-5-5",
+      "claude-sonnet-5-5",
+      "claude-opus-5-5"
+    ],
+    "python": "3.11.9",
+    "spend": 0,
+    "worker": "e6c4f2e5da23700daf8a840ebf29f69a547f7e99ca17a110430c049cbe95ce46"
+  },
+  "checks_description": "HTTP 400 unknown, tool and spend refusals, 401, 402, 403 and 429 exercised through the installed worker and channel. Controlled Messages and Responses decoding covered wrong profile, incomplete or double calls, unsupported arguments, an unverified numerical conclusion and ambiguous cost. The closed ledger and frozen packet digest are unchanged.",
+  "installation": {
+    "cloned_files": 61,
+    "cloned_logical_bytes": 3542876,
+    "written_bytes": 223661,
+    "written_files": 2
+  },
+  "new_diagnostic": {
+    "bytes": 1070,
+    "ceiling_nano_usd": 2928640,
+    "estimated_conservative_input_bound": 2094,
+    "hash": "84e2dd018a60d03f38b64c8d14e561e42084a2b3ade26654adba639c6052e464",
+    "output_bound": 2048
+  },
+  "preinstall": {
+    "modules": [
+      "hosted_intent",
+      "native_provider_profiles",
+      "native_editor_intent",
+      "native_installed_host",
+      "native_host_startup",
+      "operating_review",
+      "priced_decisions"
+    ],
+    "seconds": 41.521,
+    "tests": 272
+  },
+  "prior": {
+    "attempts": 1,
+    "bytes": 1718,
+    "context": "1f5b5f8809552110725dcb6e7a71b68a888f573cfcfbd5eb4943bb9e9307c759",
+    "estimated_conservative_input_bound": 2742,
+    "reserved_nano_usd": 2928640,
+    "sha": "b84383f4eab1e28dbe991c29f5b84ff2e5f65d1e22de5dcca6e538cd2ac03edd",
+    "suppressed_accounting": true
+  },
+  "private": {
+    "owned_checks": {
+      "allocated": 90112,
+      "files": 18,
+      "logical": 38501,
+      "private": 90112
+    },
+    "retained_rollback": {
+      "allocated": 22753280,
+      "files": 72,
+      "logical": 22595545,
+      "private": 17920000
+    }
+  },
+  "scope": "Normal signed macOS edition, installed worker checks with controlled replies and networking prohibited. No new editor gesture, hosted request, key or spending. Editor modules unchanged from the native draft walkthrough. Numerical provider profiles outside the product registry remain offline only.",
+  "wire_errors": 15
+}

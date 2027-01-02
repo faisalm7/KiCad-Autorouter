@@ -2,6 +2,8 @@
 
 ## Active sequence · January 2027
 
+[Current normal edition](evidence/native-price-binding-001.json) · bbedb1cfc, source f4607379c with both verified native modules reused. The hosted refusal and charge controls were exercised in installed Python with networking blocked. Keep the 80db5e85 canvas evidence, on-device raw trials, refusal replays and actual hosted history distinct.
+
 [Installed draft recovery](evidence/native-draft-continuity-001.json) · Keep the verified dfd89b9e5 pair until a successor passes. Earlier installation instructions are historical.
 
 [New objective](evidence/native-remote-input-001.json) · The on-device experiment failed the order and efficiency gates. The [development controller](scripts/native_font_retention.py) shared verified fresh indexes only after successful independent reads. Keep historical jobs and the closed hosted pilot untouched.
