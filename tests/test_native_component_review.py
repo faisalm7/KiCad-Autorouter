@@ -1290,6 +1290,26 @@ class ComponentReview(unittest.TestCase):
                     spec.replace("100 pF","0 pF"),spec.replace('3 mA','-3 mA'),None):
             self.assertIsNone(review.pullup_budget(bad))
 
+    def test_pullup_card_compares_both_limits_before_rounding(self):
+        parts = [('R7','10k','X','rail','main'), ('R8','10K','rail','X','sub')]
+        def card(ns, ma):
+            spec = f'Check pull-ups R7 R8: 100 pF, {ns} ns, 3.3 V, 0.4 V low, {ma} mA, 1%'
+            brief = []
+            budget = review.pullup_budget(spec)
+            proof = review.pullup_estimate(budget, parts, 'X', brief=brief)
+            self.assertEqual(proof, review.pullup_estimate(budget, parts, 'X'))
+            return brief[0]
+        normal = card('300', '3')
+        self.assertIn('Rise ≈427.9 ns · Over limit (300 ns)', normal)
+        self.assertIn('Sink ≈0.5859 mA · Within 3 mA', normal)
+        self.assertIn('≈154.3 ns, ≈1.624 mA. Verify ratings.', normal)
+        self.assertIn('Sink ≈0.5859 mA · Over limit (0.585858585 mA)', card('800', '.585858585'))
+        # Rounded fitted and trial currents would both look equal to the limit.
+        from fractions import Fraction
+        self.assertEqual(review._pullup_comparison('Sink', Fraction('2.90001'),
+                         Fraction('2.89999'), Fraction('2.9'), 'mA'),
+                         ('Sink >2.9 mA · Over limit (2.9 mA)', '<2.9'))
+
     def test_single_pullup_option_checks_the_retained_paths_and_both_limits(self):
         spec = "Check pull-ups R7 R8: 100 pF, 300 ns, 3.3 V, 0.4 V low, 3 mA, 1%"
         def answer(a, b, text=spec):

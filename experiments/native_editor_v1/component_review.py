@@ -1066,6 +1066,27 @@ def _pf_limit(value, *, upper=False):
     return f'{units//1000}.{units%1000:03d}'
 
 
+def _pullup_comparison(name, fitted, trial, limit, unit):
+    """Show the actual threshold even if compact rounding would erase a miss."""
+    # Form inputs have at most nine decimal places. Keep the exact user value.
+    whole, part = divmod(limit.numerator, limit.denominator)
+    threshold = str(whole)
+    if part:
+        threshold += f'.{part * 10**9 // limit.denominator:09d}'.rstrip('0')
+
+    def display(value):
+        compact = f'{float(value):.4g}'
+        if value == limit:
+            return threshold
+        if (Fraction(compact) - limit) * (value - limit) <= 0:
+            return ('>' if value > limit else '<') + threshold
+        return '≈' + compact
+
+    bound = f'{threshold} {unit}'
+    status = f'Over limit ({bound})' if fitted > limit else f'Within {bound}'
+    return f'{name} {display(fitted)} {unit} · {status}', display(trial)
+
+
 def _pullup_change(selected, minimum, worst_rise, time_limit):
     """Try exactly one E24 substitution. Return a review option, never an edit."""
     from .filtered_divider import E24_1K_10K
@@ -1241,11 +1262,12 @@ def pullup_estimate(budget, branches, net, *, drawing=False, inquiry_scope=None,
     elif option:
         summary += f' Modelled capacity with that change: {_pf_limit(window.load_ceiling(equivalent))} pF.'
         if brief is not None:
-            brief.append(f'{fmt(budget.pf)} pF · assume {rail} at {fmt(budget.rail)} V. '
-                         f'Over limit for {" and ".join(misses)}. '
-                         f'Ideal rise {fmt(rise)} ns, sink {fmt(current)} mA.\n'
-                         f'What if {ref} alone changed to {fmt(value)} Ω? '
-                         f'{fmt(new_rise)} ns, {fmt(new_current)} mA. Verify ratings.')
+            timing, trial_ns = _pullup_comparison('Rise', rise, new_rise, budget.ns, 'ns')
+            driver, trial_ma = _pullup_comparison('Sink', current, new_current, budget.ma, 'mA')
+            brief.append(f'Ideal · {fmt(budget.pf)} pF · assume {rail} at {fmt(budget.rail)} V\n'
+                         f'{timing}\n{driver}\n'
+                         f'What if {ref} alone changed to {fmt(value)} Ω?\n'
+                         f'{trial_ns} ns, {trial_ma} mA. Verify ratings.')
     else:
         summary += '\nNo single E24 replacement meets both limits. Check the whole bank.'
     if matched and brief is not None:
