@@ -648,6 +648,17 @@ private:
     {
         if( aTurn.mask == aMask )
             return;
+        // Keep the reversible input editor next to the heading. A long
+        // inherited warning can fill the remaining height of a laptop pane.
+        // Never put a design-changing action above its review.
+        if( ( aTurn.mask == ADJUST_PULLUPS ) != ( aMask == ADJUST_PULLUPS )
+            && !aTurn.comparison )
+        {
+            wxSizer* column = aTurn.box->GetSizer();
+            if( column->Detach( aTurn.actions ) )
+                column->Insert( aMask == ADJUST_PULLUPS ? 3 : 4, aTurn.actions,
+                                0, wxEXPAND | wxTOP, FromDIP( 5 ) );
+        }
         aTurn.mask = aMask;
         aTurn.actionWidth = -1;
         const ID id = m_turns.size();

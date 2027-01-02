@@ -4636,9 +4636,19 @@ private:
                             && m_limitTurn != m_turn && !m_gainReading.is_null();
         if( canPin ) actions |= VIEW::PIN_LAYOUT;
         if( !SuggestedComparison( result ).empty() ) actions |= VIEW::DRAFT_COMPARISON;
-        if( m_partTrialTurn == m_turn && !m_gainReading.is_null()
-            && INSPECTION_DRAFT::ListingQuestion( m_turn, m_displayRequest, result ).Matches( m_turn ) )
-            actions |= VIEW::REVISE;
+        if( m_partTrialTurn == m_turn && !m_gainReading.is_null() )
+        {
+            const auto listing = INSPECTION_DRAFT::ListingQuestion( m_turn, m_displayRequest, result );
+            if( listing.Matches( m_turn ) )
+            {
+                // Typing a different draft retires the preview. The ordinary
+                // question editor must still know this was a text-only reply.
+                // Otherwise generic preview recovery clears the live reading
+                // even when just refusing to overwrite a newer draft.
+                m_inspectionDraft = listing;
+                actions |= VIEW::REVISE;
+            }
+        }
         if( result.value( "can_find_fit", false ) && m_fitReading.Available() ) actions |= VIEW::FIND_FIT;
         if( m_cleanSwitch && !m_padHandoffTurn && m_partTrialTurn == m_turn && result.contains( "sheet_draft" ) )
             actions |= VIEW::DRAFT_ON_SHEET;
@@ -5312,7 +5322,9 @@ private:
             else if( m_planVisible && !( trial && m_trackEffectTurn == m_turn && !m_gainReading.is_null() ) )
                 ShowEntryNotice( wxS( "Finish or dismiss this review first." ) );
             else if( partTrial && m_gainReading.is_null() )
-                ShowEntryNotice( wxS( "Compare track effects on this PCB first, then ask about the part again. Your draft is still here." ) );
+                ShowEntryNotice( haveSamples
+                        ? wxS( "The earlier measurement is no longer current. Your draft is still here. Save its text, send “Check this revision”, then ask about the part again." )
+                        : wxS( "Compare track effects on this PCB first, then ask about the part again. Your draft is still here." ) );
             else if( trial && m_gainReading.is_null() )
                 ShowEntryNotice( wxS( "Run Compare track effects on this board first. Then ask about a minimum or maximum "
                                       "gain at a checked frequency." ) );
