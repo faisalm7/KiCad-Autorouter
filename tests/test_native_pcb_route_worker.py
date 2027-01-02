@@ -90,6 +90,10 @@ class FeedbackLossTest(unittest.TestCase):
         self.assertIsNone(blocked.width_um)
         self.assertFalse(blocked.trial)
         self.assertIn('No confirmed width',route.screen_text(replace(load,limit_uv=1),blocked,None)[0])
+        result=route.review_loop_options(replace(load,limit_uv=1),blocked,paths,lambda:True,
+                                         'c'*64,cancelled=lambda:False)
+        self.assertEqual(result,dict(unchanged_ma=0,feedback_decisive=False))
+        self.assertIn('below 1 mA',route.screen_text(replace(load,limit_uv=1),blocked,None,review=result)[0])
         # A diagonal at the rounding boundary must count as more than a whole pm.
         diagonal=[('F.Cu',(0,0),(1,1),300000)]
         self.assertGreater(route._strip_ohms(diagonal,300,upper=True),route._strip_ohms(diagonal,300))

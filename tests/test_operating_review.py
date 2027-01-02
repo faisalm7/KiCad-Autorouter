@@ -105,3 +105,40 @@ class OperatingTests(unittest.TestCase):
         self.assertEqual((prepared['attempts'],prepared['prefixes'],prepared['network_requests']),(45,195,0))
         self.assertEqual(prepared['ordered_packets_sha256'],'a00da67960d64002fe656938983d4aab33ef87e262736d44b1b7106b4daa5e21')
         with self.assertRaises(Hold):task.hosted_step()
+
+    def test_recovery_remeasures_and_never_turns_the_model_choice_into_a_pass(self):
+        live=[True]
+        readings=[3081500,3091000]
+        def measure(option, phase, key):
+            if (option,phase)==('installed','burst'):
+                return readings
+            return CASES[1].voltage(option,phase,key)
+        study=replace(CASES[1].study(),measure=measure,current=lambda:live[0])
+        task=self.task(study)
+        def scripted(name,**args):
+            return dict(name=name,arguments=args,input_tokens=17,output_tokens=8)
+        replies=iter([scripted('read_installed_burst'),scripted('report',option='consider_installed')])
+        with tempfile.TemporaryDirectory() as tmp, self.assertRaisesRegex(Hold,'measurements do not support'):
+            task.discover(Path(tmp),approved={task.discovery_scope()},decide=lambda *args:next(replies))
+        checked=study.recover(task)
+        self.assertEqual(task.outcome,{'status':'interrupted'})
+        self.assertEqual(checked['rejected'],'consider_installed')
+        self.assertEqual(checked['additional'],['read_alternate_idle','read_alternate_burst'])
+        self.assertEqual(checked['local']['conclusion'],'consider_alternate')
+        self.assertEqual(checked['local']['answer']['conflicts'],['read_installed_burst'])
+        readings[0]+=1
+        with self.assertRaisesRegex(Hold,'evidence changed'):study.recover(task)
+        live[0]=False
+        with self.assertRaises(Hold):study.recover(task)
+
+    def test_cancellation_during_report_is_never_a_recoverable_decision(self):
+        stop=[False]
+        def measure(*args):
+            stop[0]=True
+            return [3129000,3138500]
+        w=replace(CASES[0].study(),measure=measure)
+        task=w.inquiry(REQUEST,cancelled=lambda:stop[0],deadline=time.monotonic()+3)
+        with self.assertRaisesRegex(Hold,'cancelled'):
+            task.decide('read_installed_burst',{})
+        stop[0]=False
+        with self.assertRaisesRegex(Hold,'Only a rejected'):w.recover(task)

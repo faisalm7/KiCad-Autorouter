@@ -559,7 +559,8 @@ def _routed_divider(sheet, drawing, netlist, load):
     return taps[0]
 
 
-def _loop_review(job,document,sources,tree,captured,net,target,load,trees,cli,current,pins,lane,shown):
+def _loop_review(job,document,sources,tree,captured,net,target,load,trees,cli,current,pins,lane,shown,
+                 *, revision, cancelled):
     """Supplement a successful local strip reading. No other job or cached turn can supply the proof."""
     from .component_review import TLV_DBV_SYMBOL
     from . import footprint_transfer as transfer, schematic_check_worker as schematic
@@ -574,6 +575,9 @@ def _loop_review(job,document,sources,tree,captured,net,target,load,trees,cli,cu
     def check_layout(screen):
         return route.loop_width_reports(job,sources,document,captured,net,target,load,trees,
                                         cli=cli,current=current,pins=pins,screen=screen,shown=shown)
+    def explain(screen, fit, **linked):
+        review = route.review_loop_options(load,screen,trees,current,revision,cancelled=cancelled,**linked)
+        return route.screen_text(load,screen,fit,review=review)
     if not feedback:
         screen = route.screen_loop(load,trees)
         if not screen and not load.compare_um:
@@ -581,7 +585,7 @@ def _loop_review(job,document,sources,tree,captured,net,target,load,trees,cli,cu
         with resources.review_lane(job,lane,lambda: resources.measure(job)):
             clean,status,details = check_layout(screen)
             if clean and screen:
-                title,notes = route.screen_text(load,screen,status)
+                title,notes = explain(screen,status)
                 return title,[*notes,*details],True
             return (trees['comparison']+'\nIdeal DC only. '+status if clean else status),details,clean
     hold = trees['fixed']+'\nFeedback unchecked. See findings.'
@@ -625,7 +629,7 @@ def _loop_review(job,document,sources,tree,captured,net,target,load,trees,cli,cu
         except (ValueError,KeyError):
             return hold,[guide,*checks,*notes],False
         if screen:
-            title,assumptions = route.screen_text(load,screen,fit)
+            title,assumptions = explain(screen,fit,taps=taps,edges=edges)
             return title,[*assumptions,headline,*details,*checks,*notes],True
         return headline,[*details,*checks,*notes],True
 
@@ -2080,7 +2084,8 @@ def _run(job, config, document, lane, worker_python, *, stock_cli):
                             result['loop_paths'] = loop_paths
                             if not net_reader and not project_outputs and stock_cli is not None and phase=='inspect':
                                 sense = _loop_review(job,document,saved_inputs(),tree,captured,net,
-                                                     request['identity']['target'],dc,trees,stock_cli,current,evidence_pins,lane,loop_paths)
+                                                     request['identity']['target'],dc,trees,stock_cli,current,evidence_pins,lane,loop_paths,
+                                                     revision=result['request_sha256'],cancelled=cancel.is_set)
                                 if sense:
                                     headline,details,checked = sense
                                     if not checked:

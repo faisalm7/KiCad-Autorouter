@@ -3201,7 +3201,52 @@ def screen_loop(load, trees, taps=None, edges=None):
     return WidthScreen(present,above,trial)
 
 
-def screen_text(load, screen, fit):
+def unchanged_step(load, screen, evaluate):
+    """Whole-mA boundary at the original geometry. Never revise the user's load."""
+    from math import floor
+    if not load.limit_uv or load.compare_um is not None or not screen or max(screen.present) <= 0:
+        raise REFUSE('Check the original added load and loss budget first.')
+    ma = floor(Fraction(load.current_ma*load.limit_uv,10**6)/max(screen.present))
+    if (not 0 <= ma < load.current_ma
+            or ma and evaluate(replace(load,current_ma=ma)) is not None
+            or evaluate(replace(load,current_ma=ma+1)) is None):
+        raise REFUSE('The unchanged-copper load boundary did not reproduce.')
+    return ma
+
+
+def review_loop_options(load, screen, trees, current, source_digest, *, cancelled, taps=None, edges=None):
+    """Compare loss *bounds* after native fit. This cannot publish a width or a load."""
+    import time
+    from math import ceil
+    from experiments.operating_review import Check, OperatingReview
+    if cancelled() or not current():
+        raise REFUSE('Recheck the selected paths before comparing the load.')
+    evaluate = lambda step: screen_loop(step, trees, taps, edges)
+    if not screen or evaluate(load) != screen:
+        raise REFUSE('The loss comparison changed. Check the selected paths again.')
+    states = ('tracks', 'feedback') if taps is not None else ('tracks',)
+    alternatives = ('drawn', 'wider') if screen.width_um is not None else ('drawn',)
+    def measure(option, state, quantity):
+        loss = screen.present if option == 'drawn' else screen.trial
+        # Check the conservative bound itself. An excessive upper bound is
+        # insufficient headroom, never a claim of measured hardware failure.
+        uv = ceil(loss[states.index(state)]*10**6)
+        return uv,uv
+    # Only immutable exact bounds are read between the two full document checks.
+    work = OperatingReview(alternatives,tuple(Check(s,'upper_uv',maximum=load.limit_uv) for s in states),
+                           source_digest,lambda:not cancelled(),measure)
+    answer = work.direct('Retain the specified load. Prefer the original paths.',
+                         cancelled=cancelled,deadline=time.monotonic()+2)
+    if answer['conclusion'] != ('consider_wider' if screen.width_um else 'none_suitable'):
+        raise REFUSE('The operating bounds disagree with the width check.')
+    ma = unchanged_step(load,screen,evaluate)
+    if cancelled() or not current():
+        raise REFUSE('Recheck the selected paths after comparing the load.')
+    feedback = answer['answer']['conflicts'] == ['read_drawn_feedback']
+    return dict(unchanged_ma=ma, feedback_decisive=feedback)
+
+
+def screen_text(load, screen, fit, *, review=None):
     """Call only after the source and any proposed width have passed review."""
     from math import ceil
     def values(drops):
@@ -3209,6 +3254,12 @@ def screen_text(load, screen, fit):
     label = 'Tracks / ideal feedback' if len(screen.present)==2 else 'Tracks only'
     limit = f'{load.limit_uv/1000:g} mV'
     lines = [f'{label} · limit {limit}',f'Now ≤ {values(screen.present)}']
+    if review:
+        if review['feedback_decisive']:
+            lines.append('Tracks alone fit. Feedback needs more margin.')
+        step = review['unchanged_ma']
+        lines.append(f"Unchanged copper · {step} mA of {load.current_ma} mA extra" if step else
+                     f"Unchanged copper · below 1 mA of {load.current_ma} mA extra")
     if screen.width_um is None:
         lines.append('No confirmed width through 10 mm. Review the path or load.')
     else:
@@ -3221,6 +3272,10 @@ def screen_text(load, screen, fit):
     facts = ['Loss bounds at the stated extra load. Screen widths in 0.001 mm steps up to 10 mm. '
              'Widen only narrower sections on the same two paths. Keep the existing centre lines. '
              'Review same-net merging and current distribution separately.']
+    if review:
+        facts.insert(0, f"The drawing supports a modelled increase of {review['unchanged_ma']} whole mA "
+                     f"within {limit}. The next whole mA lacks a verified margin. "
+                     f"The {load.current_ma} mA request still applies. This is not a current rating.")
     if len(screen.present)==2:
         facts.append('Both the fixed-source loss and the loss with steady feedback must meet the limit. '
                      'Includes all four resistor corners and outward rounding of each segment length. '

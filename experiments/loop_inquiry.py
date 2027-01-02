@@ -4,10 +4,9 @@ Development adapter for EvidenceInquiry. It can prepare a question for the ordin
 width review. It never publishes a PCB, a clearance verdict or an edit operation.
 """
 from dataclasses import asdict, dataclass, replace
-from fractions import Fraction
 from hashlib import sha256
 import json
-from math import ceil, floor
+from math import ceil
 from pathlib import Path
 
 from autorouter import provenance, sexpr
@@ -220,12 +219,7 @@ class LoopStudy:
                         margin_uv=screen.margin_uv(self.load), contact_check=True)
         # Both bounds scale linearly with the load step at fixed geometry.
         # Round only once and independently replay both sides of the whole-mA boundary.
-        ma = floor(Fraction(self.load.current_ma*self.load.limit_uv,10**6)/max(screen.present))
-        if (not 0 <= ma < self.load.current_ma
-                or ma and self._screen(replace(self.load,current_ma=ma)) is not None
-                or self._screen(replace(self.load,current_ma=ma+1)) is None):
-            raise Hold('The current estimate could not be reproduced.')
-        return dict(bounded_step_ma=ma)
+        return dict(bounded_step_ma=route.unchanged_step(self.load,screen,self._screen))
 
     def supported(self, evidence):
         if 'feedback' not in evidence:

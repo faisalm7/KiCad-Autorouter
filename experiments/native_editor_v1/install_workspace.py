@@ -46,6 +46,7 @@ def files():
     modules.append(Path('experiments/passive_layout.py'))
     modules.extend((Path('experiments/revision_agent.py'), Path('experiments/selected_revision.py')))
     modules.append(Path('experiments/signal_inquiry.py'))
+    modules.append(Path('experiments/operating_review.py'))
     modules.append(Path('experiments/native_editor_v1/device_investigation.py'))
     for suffix in ('.kicad_pcb','.kicad_sch','.kicad_pro'):
         modules.append(Path('examples/owned-placement-routing/source','owned-placement-ordinary'+suffix))

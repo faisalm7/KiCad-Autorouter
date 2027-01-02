@@ -68,6 +68,23 @@ class LoopInquiry(unittest.TestCase):
         self.assertNotIn('margin_uv',outcome['answer'])
         self.assertEqual(outcome['answer']['bounded_step_ma'],231)
 
+    def test_feedback_explains_why_the_original_copper_lacks_margin(self):
+        study=self.study
+        screen=study._screen(study.load)
+        def review(plan=screen, active=lambda:True, stop=lambda:False):
+            return route.review_loop_options(study.load,plan,{},active,'d'*64,cancelled=stop,
+                                             taps=study.circuit.taps,edges=study.circuit.edges)
+        result=review()
+        self.assertEqual(result,dict(unchanged_ma=231,feedback_decisive=True))
+        text,details=route.screen_text(study.load,screen,'Checked test fit',review=result)
+        self.assertIn('Feedback needs more margin',text)
+        self.assertIn('231 mA of 300 mA',text)
+        self.assertIn('not a current rating',details[0])
+        with self.assertRaises(ValueError):review(replace(screen,width_um=125))
+        with self.assertRaises(ValueError):review(stop=lambda:True)
+        live=iter([True,False])
+        with self.assertRaises(ValueError):review(active=lambda:next(live))
+
     def test_stale_evidence_and_changed_scope_stop(self):
         for edits in (dict(positive='X1.1'),dict(current_ma=1),dict(sheet_uohm=0),
                       dict(limit_uv=False),dict(compare_um=300)):

@@ -12,6 +12,10 @@ from experiments.native_editor_v1.component_review import PullupWindow, _ohms, _
 from experiments.native_editor_v1.native_intent import _tool
 
 
+class UnsupportedConclusion(Hold):
+    """The evidence itself rejects a claim, distinct from a stopped investigation."""
+
+
 class EvidenceInquiry(Investigation):
     """Reuse investigation identity, current-state checks, typed actions and receipts.
 
@@ -23,6 +27,7 @@ class EvidenceInquiry(Investigation):
         self.limit = min(MAX_DECISIONS, max(3, len(work.probes)+1))
         super().__init__(work, request, cancelled=cancelled, deadline=deadline)
         self._initial = encoded(work.projection())
+        self.rejected_report = None
         self.check()
 
     def _identity(self):
@@ -58,7 +63,12 @@ class EvidenceInquiry(Investigation):
                 raise Hold('The measurements changed. Check again.')
         # A true statement can still answer a different engineering question.
         # The host owns the target, independently of the selected tools.
-        answer = self.work.verify(action.option,evidence)
+        try:
+            answer = self.work.verify(action.option,evidence)
+        except UnsupportedConclusion:
+            self._fresh()
+            self.rejected_report = action
+            raise
         return {},dict(status='read_only',conclusion=action.option,answer=answer)
 
     @serialized

@@ -8,7 +8,7 @@ from dataclasses import dataclass
 import re
 
 from experiments.revision_agent import Hold, MAX_DECISIONS
-from experiments.signal_inquiry import EvidenceInquiry
+from experiments.signal_inquiry import EvidenceInquiry, UnsupportedConclusion
 
 
 def _identifier(key):
@@ -141,7 +141,7 @@ class OperatingReview:
     def verify(self, claim, evidence):
         _, expected, rejected, unknown = self._review(evidence)
         if not expected or expected != claim:
-            raise Hold('The measurements do not support this recommendation and priority order.')
+            raise UnsupportedConclusion('The measurements do not support this recommendation and priority order.')
         return dict(proof=evidence, conflicts=rejected, unresolved=unknown,
                     limits=self.projection()['limits'], scope='Listed operating points only. No design change.')
 
@@ -151,6 +151,37 @@ class OperatingReview:
     def direct(self, request, *, cancelled, deadline):
         """Ordinary controls. Never substitute these decisions into a model transcript."""
         task = self.inquiry(request, cancelled=cancelled, deadline=deadline)
+        return self._finish(task)
+
+    def recover(self, previous):
+        """Recheck locally only after a *conclusion* fails independent verification.
+
+        Keep the original transcript terminal. Do not restart interrupted decisions,
+        access other sources, extend a deadline or inherit a model allowance.
+        """
+        if (type(previous) is not EvidenceInquiry or previous.work is not self
+                or previous.outcome != {'status':'interrupted'} or previous.attempted is None
+                or previous.attempted.tool != 'report' or previous.rejected_report is not previous.attempted):
+            raise Hold('Only a rejected report can be checked locally.')
+        previous._fresh()
+        task = self.inquiry(previous.request, cancelled=previous.cancelled, deadline=previous.deadline)
+        if task.binding != previous.binding or task._initial != previous._initial:
+            raise Hold('The original investigation changed.')
+        for step in previous.steps:
+            if step.decision.tool not in self.probes:
+                raise Hold('Only measurements can be replayed.')
+            task.decide(step.decision.tool,{})
+            if task.steps[-1].observation != step.observation:
+                raise Hold('The original evidence changed.')
+        evidence = {s['tool']:s['observation'] for s in task.decision_context(len(task.steps))[0]}
+        if self.supported(evidence) == (previous.attempted.option,):
+            raise Hold('The original refusal was not explained by the evidence.')
+        checked = self._finish(task)
+        previous._fresh()
+        return dict(rejected=previous.attempted.option, local=checked,
+                    additional=[s.decision.tool for s in task.steps[len(previous.steps):-1]])
+
+    def _finish(self, task):
         while True:
             history, _ = task.decision_context(len(task.steps))
             reads, claim, _, _ = self._review({s['tool']:s['observation'] for s in history})
