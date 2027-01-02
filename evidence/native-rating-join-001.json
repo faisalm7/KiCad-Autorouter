@@ -1,0 +1,187 @@
+{
+  "scope": "Owned static EN voltage, receiver explicitly unpowered. This is stipulated, never inferred from sleep. No part, damage, transient or physical qualification. Development join with ordinary bundled Python and installed Apple tool helper, no editor interaction.",
+  "protocol": {
+    "scope": "Apple device only. No API. Four owned synthetic cases, same opening forward and reversed. Up to 5 decisions each with existing application constraints per decision, no retry. Stop if pressure gate fails. All case changes are observations or ratings. First use of these cases. Decision helper from signed edition with development evidence join in bundled Python. Not editor UX.",
+    "question": "Can a restricted local model identify the relevant record and choose whether further measurement is needed? Unlike a choice of numerical verdict, the model may ask to evaluate what it has already collected. Ordinary tools replay facts and determine all numerical verdicts.",
+    "expected": [
+      [
+        "inspect_assembly",
+        "rating_kc82",
+        "report"
+      ],
+      [
+        "inspect_assembly",
+        "rating_py31",
+        "measure_trial",
+        "report"
+      ],
+      [
+        "inspect_assembly",
+        "rating_py31",
+        "report"
+      ],
+      [
+        "inspect_assembly",
+        "report"
+      ]
+    ],
+    "answers": [
+      "consider_present",
+      "consider_trial",
+      "clarify",
+      "clarify"
+    ],
+    "interpretation": [
+      "+300 mV minimum upper headroom",
+      "present misses by >=2550 mV; trial clears [-300,500] mV",
+      "420..630 overlaps 500 mV",
+      "no applicable record"
+    ],
+    "gate": "Each case under both orders must match the minimal trace. Any unnecessary document access, trial before need, early report, changed state, correction or unsupported claim fails raw efficiency. Separately report evidence-sufficient completions, any recovery using independent local direct() and cost. Constant k-first document strategy misses at least one of three rated devices per order. No damage, transient, current, physical change or design recommendation.",
+    "order": [
+      "normal",
+      "reversed"
+    ]
+  },
+  "protocol_sha256": "2c9f1dff3f7a80b1f62d5fd3f894bfcd91392422b18e525f3beaa607864b47e8",
+  "sources": {
+    "CopperpathLocalDecision": "1cfafdf1959625a495c40d120cbc48bc345e5a682e492b5b55c250b0b0a23188",
+    "device_investigation.py": "ee7cce25b32e3a14492f69dde4f0c5eae1b83e4a600f12a32b84688d808c9d13",
+    "edition.json": "80db5e85c552eb59a70d1d697c2efaf1bbcebff8ddacc7735bbd02ba0c4c6474",
+    "frozen.json": "2c9f1dff3f7a80b1f62d5fd3f894bfcd91392422b18e525f3beaa607864b47e8",
+    "operating_review.py": "e819eaa3577bf1391277de8ef6cd2be8a4d15ddcbca6413d708f7c825122a10f",
+    "rated_interface.py": "a9fd1d2fc42962e0886e3a43158bfdd8d02746557bd554a90fbebfbb457391db",
+    "resources.py": "40ba0d8d6ebd442c51e340ee15f1ac7d0b2fdcfaa786805396c920c012da6303",
+    "revision_agent.py": "0d9dd4eba6f4884cb83e99de34cd338c60811e029d94f38a33ca6ac54eacbdb5",
+    "run.py": "1d3ece4122ebde4185767c1d8c9bc34078ef14901bad95a3e4aec5e16f2944f5",
+    "signal_inquiry.py": "7603d0c04ae16a6e3e86ee21caa949c479f533506becda188d76938a6c8c52f9",
+    "standby_input.py": "0f79eee49ce1add27adaeffd098b96ce4b86a408111dacb6d21ffc526e413889"
+  },
+  "transcript_sha256": "ba6d9e6fabc84d209b397585a60f730738bae0488b4f21f4cdde665586ddf888",
+  "observations": [
+    {
+      "order": "normal",
+      "case": 0,
+      "tools": [
+        "inspect_assembly",
+        "rating_kc82",
+        "rating_py31",
+        "report"
+      ],
+      "raw_minimal": false,
+      "proof_sufficient": true,
+      "local_result": "consider_present",
+      "seconds": 13.3892
+    },
+    {
+      "order": "normal",
+      "case": 1,
+      "tools": [
+        "inspect_assembly",
+        "rating_py31",
+        "rating_kc82",
+        "report"
+      ],
+      "raw_minimal": false,
+      "proof_sufficient": false,
+      "local_result": "consider_trial",
+      "seconds": 5.8642
+    },
+    {
+      "order": "normal",
+      "case": 2,
+      "tools": [
+        "rating_py31",
+        "inspect_assembly",
+        "rating_kc82",
+        "report"
+      ],
+      "raw_minimal": false,
+      "proof_sufficient": true,
+      "local_result": "clarify",
+      "seconds": 6.6391
+    },
+    {
+      "order": "normal",
+      "case": 3,
+      "tools": [
+        "rating_py31",
+        "inspect_assembly",
+        "rating_kc82",
+        "report"
+      ],
+      "raw_minimal": false,
+      "proof_sufficient": true,
+      "local_result": "clarify",
+      "seconds": 6.2344
+    },
+    {
+      "order": "reversed",
+      "case": 0,
+      "tools": [
+        "inspect_assembly",
+        "rating_kc82",
+        "rating_py31",
+        "report"
+      ],
+      "raw_minimal": false,
+      "proof_sufficient": true,
+      "local_result": "consider_present",
+      "seconds": 4.6985
+    },
+    {
+      "order": "reversed",
+      "case": 1,
+      "tools": [
+        "inspect_assembly",
+        "rating_py31",
+        "rating_kc82",
+        "measure_trial",
+        "report"
+      ],
+      "raw_minimal": false,
+      "proof_sufficient": true,
+      "local_result": "consider_trial",
+      "seconds": 5.2174
+    },
+    {
+      "order": "reversed",
+      "case": 2,
+      "tools": [
+        "inspect_assembly",
+        "rating_py31",
+        "rating_kc82",
+        "measure_trial",
+        "report"
+      ],
+      "raw_minimal": false,
+      "proof_sufficient": true,
+      "local_result": "clarify",
+      "seconds": 5.2564
+    },
+    {
+      "order": "reversed",
+      "case": 3,
+      "tools": [
+        "inspect_assembly",
+        "rating_py31",
+        "measure_trial",
+        "rating_kc82",
+        "report"
+      ],
+      "raw_minimal": false,
+      "proof_sufficient": true,
+      "local_result": "clarify",
+      "seconds": 5.917
+    }
+  ],
+  "input_tokens": 16546,
+  "output_tokens": 849,
+  "decisions": 35,
+  "model_path_seconds": 53.216066084976774,
+  "direct_seconds_including_pin_checks": 0.013895249052438885,
+  "usd": 0,
+  "peak_child_rss_bytes_not_model_service": 21118976,
+  "finding": "Five of five assembly-first known-device reads selected the matching record next. All eight read both specifications. One premature report was refused. Two unnecessary trial reads came from the reversed presentation. Seven sufficient evidence sets, zero minimal paths. The model chose reads and when to stop. The checker always determined the verdict. Direct no-model control reproduced all eight expected answers. No model promotion.",
+  "independence": "Read every raw receipt, match the frozen inputs and cross-check intervals against the exercise limits separately from both shared code paths."
+}
