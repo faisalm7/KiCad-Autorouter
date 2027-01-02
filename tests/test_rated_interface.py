@@ -225,3 +225,45 @@ class CoupledRequirements(unittest.TestCase):
         t.cancelled = lambda: True
         with self.assertRaisesRegex(Hold, 'cancelled'):
             t.decide('read_trial_event', {})
+
+    def test_refused_read_recovers_only_current_evidence_with_no_second_dispatch(self):
+        from experiments.native_model_comparison.pulse_capture import CASES as problems
+        base = problems[2].study()
+        changed = False
+        def sample(role, mode):
+            incoming = base.read(role, mode)
+            return replace(incoming,interval=(80,90)) if changed else incoming
+        study = replace(base,read=sample)
+        task = self.task(study)
+        dispatch = []
+        def wrong_second(_, body, check):
+            check()
+            choice = ('read_present_interference', 'read_present_event')[len(dispatch)]
+            dispatch.append(choice)
+            return dict(name=choice,arguments={},input_tokens=1,output_tokens=1)
+        with tempfile.TemporaryDirectory() as folder:
+            with self.assertRaisesRegex(Hold, 'preferred design'):
+                task.discover(Path(folder),approved={task.discovery_scope()},decide=wrong_second)
+        original = task.steps
+        receipt = study.recover(task)
+        self.assertEqual(receipt['local']['answer']['result'], 'none_suitable')
+        self.assertEqual(receipt['rejected'], dispatch[-1])
+        self.assertEqual(receipt['additional'], ['read_trial_interference', 'read_trial_event'])
+        self.assertEqual(len(dispatch), 2)
+        self.assertEqual(task.outcome, {'status':'interrupted'})
+        self.assertIs(task.steps, original)
+        changed = True
+        with self.assertRaisesRegex(Hold,'reading changed'):
+            study.recover(task)
+        changed = False
+        task.cancelled = lambda: True
+        with self.assertRaisesRegex(Hold,'cancelled'):
+            study.recover(task)
+        failing = self.task(study)
+        def unavailable(*_):
+            raise Hold('unavailable')
+        with tempfile.TemporaryDirectory() as folder:
+            with self.assertRaisesRegex(Hold, 'unavailable'):
+                failing.discover(Path(folder),approved={failing.discovery_scope()},decide=unavailable)
+        with self.assertRaisesRegex(Hold, 'refused measurement'):
+            study.recover(failing)

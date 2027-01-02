@@ -175,6 +175,8 @@ class InterfaceReview:
 
 
 class _ModeInquiry(EvidenceInquiry):
+    rejected_read = None
+
     def _evidence(self):
         history, _ = self.decision_context(len(self.steps))
         return {step['tool']: step['observation'] for step in history}
@@ -196,6 +198,8 @@ class _ModeInquiry(EvidenceInquiry):
             evidence = self._evidence()
             study = self.work.study
             if action.tool not in self.work.pending(evidence):
+                self.check()
+                self.rejected_read = action
                 raise Hold('This measurement cannot change the decision. Check the preferred design first.')
             option, _ = study._operations()[action.tool]
             if option == 'trial':
@@ -283,6 +287,33 @@ class ModeReview:
 
     def direct(self, request, *, cancelled, deadline):
         task = self.inquiry(request, cancelled=cancelled, deadline=deadline)
+        return self._finish(task)
+
+    def recover(self, previous):
+        """Finish a specifically refused choice locally within its original scope and deadline."""
+        if (type(previous) is not _ModeInquiry or previous.work is not self
+                or previous.outcome != {'status':'interrupted'} or previous.attempted is None
+                or previous.attempted is not previous.rejected_read):
+            raise Hold('Only a refused measurement choice can continue locally.')
+        previous._fresh()
+        task = self.inquiry(previous.request, cancelled=previous.cancelled, deadline=previous.deadline)
+        if task.binding != previous.binding or task._initial != previous._initial:
+            raise Hold('Check the original measurements and limits again.')
+        for step in previous.steps:
+            if step.decision.tool not in self.probes:
+                raise Hold('Only readings may be rechecked.')
+            task.decide(step.decision.tool, {})
+            if task.steps[-1].observation != step.observation:
+                raise Hold('A reading changed during recovery.')
+        name = previous.attempted.tool
+        if name not in self.probes or name in task._evidence() or name in self.pending(task._evidence()):
+            raise Hold('The original refusal is no longer explained.')
+        answer = self._finish(task)
+        previous._fresh()
+        return dict(rejected=name, local=answer,
+                    additional=[s.decision.tool for s in task.steps[len(previous.steps):-1]])
+
+    def _finish(self, task):
         while task.outcome is None:
             reads = self.pending(task._evidence())
             if reads:

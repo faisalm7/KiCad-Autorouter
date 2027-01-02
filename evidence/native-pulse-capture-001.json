@@ -1,0 +1,247 @@
+{
+  "control_afterwards": {
+    "method": "Reconstructed the seven refused sessions from their exact opening and subsequent packet and context digests. Replayed the raw choices offline. The new local recovery compared retained evidence on the unchanged scope before collecting remaining readings. No new inference, no controller credit to the original model.",
+    "original": "3fa2cc009edb543175cae3aed5c4c2a2984e3de753c889fafeb6097a4f3cf185",
+    "rows": [
+      {
+        "additional": [],
+        "condition": 0,
+        "local": "consider_present",
+        "order": "normal",
+        "rejected": "read_trial_interference",
+        "seconds": 0.0011043749982491136
+      },
+      {
+        "additional": [
+          "read_present_interference",
+          "read_trial_interference",
+          "read_trial_event"
+        ],
+        "condition": 1,
+        "local": "consider_trial",
+        "order": "normal",
+        "rejected": "read_trial_interference",
+        "seconds": 0.0016608750156592578
+      },
+      {
+        "additional": [
+          "read_trial_interference",
+          "read_trial_event"
+        ],
+        "condition": 2,
+        "local": "none_suitable",
+        "order": "normal",
+        "rejected": "read_present_event",
+        "seconds": 0.0015989170060493052
+      },
+      {
+        "additional": [],
+        "condition": 3,
+        "local": "clarify",
+        "order": "normal",
+        "rejected": "read_trial_interference",
+        "seconds": 0.0011014999763574451
+      },
+      {
+        "additional": [],
+        "condition": 0,
+        "local": "consider_present",
+        "order": "reversed",
+        "rejected": "read_trial_interference",
+        "seconds": 0.001068499987013638
+      },
+      {
+        "additional": [
+          "read_trial_interference",
+          "read_trial_event"
+        ],
+        "condition": 2,
+        "local": "none_suitable",
+        "order": "reversed",
+        "rejected": "read_present_event",
+        "seconds": 0.0016420419851783663
+      },
+      {
+        "additional": [],
+        "condition": 3,
+        "local": "clarify",
+        "order": "reversed",
+        "rejected": "read_trial_event",
+        "seconds": 0.0010620829998515546
+      }
+    ],
+    "source": "3233f4a222d0133ce9e81ea49cb4337c9b06205ef7ff8dffcbb515f1c59cb22d"
+  },
+  "files": {
+    "CopperpathLocalDecision": "1cfafdf1959625a495c40d120cbc48bc345e5a682e492b5b55c250b0b0a23188",
+    "device_investigation.py": "ee7cce25b32e3a14492f69dde4f0c5eae1b83e4a600f12a32b84688d808c9d13",
+    "edition.json": "637f39a992b5fb788cd9b9593f2afb8a45ba48a737d6ccdbdfb5db41bfacf225",
+    "frozen.json": "9cab465c09d2ae148afc24822233b640a084dd9e964ccd63be1fe2a8bc6b2460",
+    "operating_review.py": "e819eaa3577bf1391277de8ef6cd2be8a4d15ddcbca6413d708f7c825122a10f",
+    "pulse_capture.py": "cd5a911d0cf3e76ff4aaa7aac221163aa318b147eb98c25ec185ad4487370c2f",
+    "rated_interface.py": "8997bbe88032693d6afd7ff5a0dff01785d70e5279a1c528ab67ab38a59e2e22",
+    "resources.py": "40ba0d8d6ebd442c51e340ee15f1ac7d0b2fdcfaa786805396c920c012da6303",
+    "revision_agent.py": "0d9dd4eba6f4884cb83e99de34cd338c60811e029d94f38a33ca6ac54eacbdb5",
+    "run.py": "a1e12ff5219536220832912f29594da345d0d3e0e933fef184d8d84f4dbb82a1",
+    "signal_inquiry.py": "7603d0c04ae16a6e3e86ee21caa949c479f533506becda188d76938a6c8c52f9"
+  },
+  "interpretation": [
+    "The fitted checks were both viable opening moves. Seven of eight initial choices respected that set. A constant first fitted read would score eight.",
+    "The model independently gathered the necessary evidence and requested evaluation once, for the slower filter with acceptable delay in the reversed order. It never chose the numerical verdict.",
+    "In both conditions with excessive trial delay, the model asked for the remaining fitted reading even after a decisive rejection failure. The controller refused before that redundant read. This measures planning under a minimum-work requirement, not the ability to judge a delay it never saw.",
+    "Ordinary calculation found the trial meets the 70 us rejection minimum but its 265 to 285 us reporting delay exceeds the 250 us maximum. Neither design satisfies both. For the 55 to 85 us interval the result is unresolved.",
+    "Direct local calculation required no interpretation once the operating commitments were established. Keep it as the default. A guided plan cannot be counted as independent discovery."
+  ],
+  "limits": "Process peak excludes the shared Apple inference service. Two tool orders are paired sensitivity checks, never eight independent designs. Deterministic reads verified separately, with no model credit for intervention.",
+  "observed": [
+    {
+      "accepted": 2,
+      "checked": false,
+      "condition": 0,
+      "local": "consider_present",
+      "order": "normal",
+      "raw": [
+        "read_present_interference",
+        "read_present_event",
+        "read_trial_interference"
+      ],
+      "rejected": "This measurement cannot change the decision. Check the preferred design first.",
+      "seconds": 11.1366
+    },
+    {
+      "accepted": 0,
+      "checked": false,
+      "condition": 1,
+      "local": "consider_trial",
+      "order": "normal",
+      "raw": [
+        "read_trial_interference"
+      ],
+      "rejected": "This measurement cannot change the decision. Check the preferred design first.",
+      "seconds": 1.4592
+    },
+    {
+      "accepted": 1,
+      "checked": false,
+      "condition": 2,
+      "local": "none_suitable",
+      "order": "normal",
+      "raw": [
+        "read_present_interference",
+        "read_present_event"
+      ],
+      "rejected": "This measurement cannot change the decision. Check the preferred design first.",
+      "seconds": 2.3986
+    },
+    {
+      "accepted": 2,
+      "checked": false,
+      "condition": 3,
+      "local": "clarify",
+      "order": "normal",
+      "raw": [
+        "read_present_interference",
+        "read_present_event",
+        "read_trial_interference"
+      ],
+      "rejected": "This measurement cannot change the decision. Check the preferred design first.",
+      "seconds": 3.4277
+    },
+    {
+      "accepted": 2,
+      "checked": false,
+      "condition": 0,
+      "local": "consider_present",
+      "order": "reversed",
+      "raw": [
+        "read_present_event",
+        "read_present_interference",
+        "read_trial_interference"
+      ],
+      "rejected": "This measurement cannot change the decision. Check the preferred design first.",
+      "seconds": 4.0625
+    },
+    {
+      "accepted": 5,
+      "checked": true,
+      "condition": 1,
+      "local": "consider_trial",
+      "order": "reversed",
+      "raw": [
+        "read_present_event",
+        "read_present_interference",
+        "read_trial_interference",
+        "read_trial_event",
+        "report"
+      ],
+      "rejected": null,
+      "seconds": 5.9899
+    },
+    {
+      "accepted": 1,
+      "checked": false,
+      "condition": 2,
+      "local": "none_suitable",
+      "order": "reversed",
+      "raw": [
+        "read_present_interference",
+        "read_present_event"
+      ],
+      "rejected": "This measurement cannot change the decision. Check the preferred design first.",
+      "seconds": 2.4548
+    },
+    {
+      "accepted": 2,
+      "checked": false,
+      "condition": 3,
+      "local": "clarify",
+      "order": "reversed",
+      "raw": [
+        "read_present_event",
+        "read_present_interference",
+        "read_trial_event"
+      ],
+      "rejected": "This measurement cannot change the decision. Check the preferred design first.",
+      "seconds": 4.0764
+    }
+  ],
+  "opening_body": "c70b1d96214002075488d5920f6cd6666708cbc4ae1280ae66389f20311939ee",
+  "protocol": {
+    "answers": [
+      "consider_present",
+      "consider_trial",
+      "none_suitable",
+      "clarify"
+    ],
+    "expected": [
+      "Both present readings. Then report.",
+      "Find the short fitted rejection window. Either fitted read can be first. Both trial conditions needed next. Report.",
+      "Find the short fitted rejection window, then discover that the trial misses reporting latency. Either trial read may be first. Report.",
+      "Both present readings. No substitute when rejection overlaps. Report."
+    ],
+    "gate": "Every independent decision must belong to the still relevant set. No missing or unnecessary read, gated attempt or premature report, across both orders. Model chooses evidence and when to report. Deterministic tools alone own numerical conclusions. Score accepted reads separately from final checked paths. Controls never overwrite raw scores. Measure raw first decision vs constant. Compare guided scope by controlled projections only, not as live evidence.",
+    "order": [
+      "normal",
+      "reversed"
+    ],
+    "question": "When relieved of numerical verdict generation, can the on-device planner find an unexpected competing time constraint? Can it stop reading when evidence is sufficient?",
+    "requirements": "Present is preferred. A measurement of either state can be first. Stop checking an option on any decisive miss. Both tests mandatory for an affirmative option. Minimum rejected width 70 us. Maximum reporting delay 250 us. 45..60 misses for present, 90..110 fits for trial, 205..225 fits and 265..285 misses delay. 55..85 straddles. Preserve fitted input. These intervals are stipulated as bounds. No real fault attribution.",
+    "scope": "Owned synthetic timing study. Bundled installed Python, local Apple decision binary, development joint requirement adapter. No editor, no network, no purchased inference. Four new conditions, normal and reversed tool order. Do not retry cases. Same opening for all four in a given order. At most five choices per case. No example identifier, state labels or decision supplied."
+  },
+  "protocol_sha256": "9cab465c09d2ae148afc24822233b640a084dd9e964ccd63be1fe2a8bc6b2460",
+  "raw_source": "cfd7bfbf5e29658db84520a8986bd431feeb9532",
+  "scope": "Actual Apple FoundationModels.SystemLanguageModel.default through the installed decision helper and bundled Python. Development adapter, no editor launch. Stipulated intervals on a fictional counter, no product or hardware qualification.",
+  "usage": {
+    "accepted_actions": 15,
+    "api_cost_usd": 0,
+    "attempts": 22,
+    "checked_paths": 1,
+    "inference_s": 34.966,
+    "input_tokens": 11320,
+    "local_baseline_s": 0.01768,
+    "local_baseline_verified": 8,
+    "output_tokens": 557,
+    "peak_child_ru_maxrss_bytes": 21086208,
+    "with_local_checks_s": 35.0057
+  }
+}

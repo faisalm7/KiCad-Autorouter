@@ -1,5 +1,7 @@
 # Requirements and release gates
 
+**Replanning across requirements.** A substitute needs proof for every declared condition. A single conclusive miss can exclude it. An overlapping interval alone cannot authorize trying an alternative. Preserve the raw decision, recheck all earlier evidence, device identity, role, sources, cancellation and expiry before local recovery. Separate guided and independent model scopes. [Paired timing controls](evidence/native-pulse-capture-001.json)
+
 **Readability of engineering limits.** [Pull-up comparisons](evidence/native-limit-display-001.json) must keep each entered threshold beside the current estimate, retain the exact comparison when rounding would obscure it, and keep trials conditional. Keep linked schematic and copper findings, exact source checks and the review of component ratings.
 
 **Evidence applicability.** Check the exact device, evidence revision, endpoint, operating state, units and original versus trial role. Before invoking a conditional trial, reread the fitted state and require a confirmed conflict with an applicable limit. Treat a missing specification, an overlapping range and a demonstrated miss separately. Do not infer power state from sleep or prove physical safety from static voltage. [Controlled and real device evidence](evidence/native-rating-join-001.json) covers a synthetic development join only. External document authenticity and applicability require separate verification.

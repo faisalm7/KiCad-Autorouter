@@ -1,5 +1,7 @@
 # Copperpath from design brief to delivery
 
+**Trade-offs across operating conditions** · In a [development counter study](../evidence/native-pulse-capture-001.json) the controller verified both pulse rejection and event latency. The local fallback can complete a specifically refused measurement choice while the original evidence holds. The on-device model did not qualify for this role. Physical readings, actual device specifications and installed review of these paired limits remain open.
+
 **Check which specification applies** · A [development exercise](../evidence/native-rating-join-001.json) tested whether a planner inspects the actual assembly and picks a matching input limit before requesting another measurement. The on-device model sometimes chose the right source but over-read all eight times. Direct evaluation remains preferable for a known endpoint with structured records. No external datasheet retrieval or installed feature is implied.
 
 [Installed comparison](../evidence/native-operating-advice-001.json) · On supported paired paths the PCB conversation now explains why the voltage budget binds, compares the unchanged copper with an independently checked width and previews the affected sections. The original load remains a requirement. Existing clearance and identity checks govern Apply. Ideal incremental DC cannot certify stability, temperature or manufacturing margin.
