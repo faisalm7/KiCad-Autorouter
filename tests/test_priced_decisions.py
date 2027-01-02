@@ -84,3 +84,79 @@ class PricedDecisions(unittest.TestCase):
                                     cache_write_tokens=10,cache_write_tokens_details={'ttl_12h_tokens':10})))])
             for example in examples:
                 with self.assertRaises(ValueError):study.read_decision(self.initial,p,example)
+
+
+class DryProtocol(unittest.TestCase):
+    """The real consent and ledger paths with transport stubbed out, no API key."""
+    def setUp(self):
+        from pathlib import Path
+        from tempfile import TemporaryDirectory
+        folder=TemporaryDirectory()
+        self.addCleanup(folder.cleanup)
+        self.ledger=Path(folder.name).resolve()/'dry.json'
+        self.packet=study.diagnostic_packet()
+        self.consent=hosted_intent.make_consent(self.packet,ledger_path=self.ledger)
+        self.assertIs(self.consent['approved'],False)
+        self.assertEqual(self.packet['request_sha256'],study.DIAGNOSTIC_SHA256)
+        self.assertEqual(self.packet['context_sha256'],'6ce3fe9c85c453110bfbec4044d7fc63e31773102e417216be0e8c613c0a52d5')
+
+    def run_control(self, reply, expected_calls, *, approved=True, cancel=False):
+        import sys
+        import threading
+        from unittest.mock import patch
+        event=threading.Event()
+        if cancel:event.set()
+        def current():
+            self.assertEqual(study.diagnostic_packet(),self.packet)
+        with patch.object(hosted_intent,'_run_worker',return_value=(reply,{})) as wire:
+            try:
+                return hosted_intent._send_proposal(
+                    self.packet,self.ledger.parent/'absent'/'unused',current,study.verify_diagnostic,
+                    ('trace_selection','read_limits','stop'),credential='sk-'+'ant-test-fixture',
+                    consent=dict(self.consent,approved=approved),ledger_path=self.ledger,
+                    cancel_event=event,worker_python=sys.executable)
+            finally:
+                self.assertEqual(wire.call_count,expected_calls)
+                if expected_calls:
+                    self.assertEqual(wire.call_args.args[0],self.packet['body'])
+                    self.assertEqual(wire.call_args.kwargs['model'],hosted_profiles.HAIKU)
+
+    def reply(self,name):
+        from tests.test_hosted_intent import tagged
+        data=message(hosted_profiles.HAIKU,{})
+        data['content'][1]['name']=name
+        return tagged(data)
+
+    def test_no_authorization_or_cancel_never_invokes_transport(self):
+        for args in [dict(approved=False),dict(cancel=True)]:
+            with self.assertRaises(hosted_intent.HostedError):
+                self.run_control(b'H400',0,**args)
+            self.assertFalse(self.ledger.exists())
+
+    def test_exclusive_receipt_has_no_second_turn_or_design_action(self):
+        reply=self.reply('trace_selection')
+        result=self.run_control(reply,1)
+        self.assertIsNone(result['proposal'])
+        self.assertEqual(result['clarification'],dict(status='selected'))
+        original=self.ledger.read_bytes()
+        with self.assertRaises((hosted_intent.HostedError,FileExistsError)):
+            self.run_control(reply,0)
+        self.assertEqual(original,self.ledger.read_bytes())
+        record=json.loads(original)
+        self.assertEqual((record['outcome'],record['attempts'],record['cost_nano_usd']),('tool_selected',1,109439))
+
+    def test_wrong_tool_is_accounted_and_not_run(self):
+        with self.assertRaisesRegex(hosted_intent.HostedError,'no retry') as caught:
+            self.run_control(self.reply('read_limits'),1)
+        self.assertEqual(caught.exception.metrics['refusal_stage'],'semantic_validation')
+        record=json.loads(self.ledger.read_bytes())
+        self.assertEqual((record['outcome'],record['cost_nano_usd']),('response_rejected',109439))
+
+    def test_http_error_retains_full_reservation(self):
+        with self.assertRaises(hosted_intent.HostedError):
+            self.run_control(b'H400B',1)
+        record=json.loads(self.ledger.read_bytes())
+        self.assertEqual(record['reserved_nano_usd'],2928640)
+        self.assertEqual(record['diagnostics']['refusal_code'],'provider_spending')
+        self.assertIsNone(record['cost_nano_usd'])
+        self.assertNotIn('ant-test-fixture',self.ledger.read_text())

@@ -2,8 +2,10 @@
 import itertools
 import json
 import time
+from types import SimpleNamespace
 
 from autorouter import hosted_intent as client, hosted_profiles as profiles
+from experiments.revision_agent import Investigation
 from experiments.native_model_comparison.remote_input import CASES, REQUEST
 
 PROFILES = (profiles.profile(profiles.HAIKU),
@@ -11,6 +13,31 @@ PROFILES = (profiles.profile(profiles.HAIKU),
             profiles.Profile('gpt-6-luna','OpenAI','medium',100,10,500))
 ATTEMPTS = 5
 LIMIT = 970_000_000
+DIAGNOSTIC_SHA256 = '84e2dd018a60d03f38b64c8d14e561e42084a2b3ade26654adba639c6052e464'
+
+
+def diagnostic_packet():
+    """No project or historical fixture is required to construct the isolated request."""
+    question = 'Resolve the synthetic selection.'
+    identity = dict(study='offline_diagnostic',step=1)
+    # Only the three initial tool descriptions. No read or edit implementation.
+    blank = SimpleNamespace(identity=lambda:identity,current=lambda:True)
+    task = Investigation(blank, question, cancelled=lambda:False, deadline=time.monotonic()+2)
+    instructions = ('For this synthetic protocol check, call trace_selection exactly once '
+                    'with an empty object. Never change the design.')
+    result = client._request_packet(dict(tools=task.tools(),instructions=instructions),
+                                    dict(request=question),identity,model=profiles.HAIKU,native_choice=True)
+    if (result['request_sha256'] != DIAGNOSTIC_SHA256 or result['conservative_input_tokens'] != 2094
+            or result['consent_summary']['reserved_nano_usd'] != 2_928_640):
+        raise ValueError('The proposed diagnostic has changed.')
+    return result
+
+
+def verify_diagnostic(name, fields):
+    """Recognize a call without invoking it or supplying a second turn."""
+    if name != 'trace_selection' or type(fields) is not dict or fields:
+        raise client.HostedError('The synthetic tool decision was not verified.')
+    return None,dict(status='selected')
 
 
 def reserve(profile):
