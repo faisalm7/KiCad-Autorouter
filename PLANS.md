@@ -9,7 +9,7 @@
 [Installed supply review](evidence/native-operating-advice-001.json) · Edition 80db5e85 uses the verified dfd89b9e5 editor pair plus the 90288db52 workers. Native preview and refusal recovery are distinct. The former ran in the PCB editor and the latter used offline replay of the failed device decisions.
 
 1. Keep cold validation independent. The development post-check now favors larger files with a 12-second budget and reversal on expiry. Normal sessions still need worker ownership and independent readback before the editor deadline. Keep maintenance outside that deadline and never sweep historical jobs.
-2. Improve evidence-driven investigation by separating numerical proof from tool choice. Require useful decisions on a new task with shuffled options, a finite cost and explicit refusal when evidence is inadequate. Distinguish standalone adapter behavior from the installed workspace.
+2. [Device applicability](evidence/native-rating-join-001.json) separated document choice from numerical proof. The first evidence choice responded to the fitted device, but every trace included redundant reads. The next controller should resolve known evidence locally, stop once proof is sufficient and request a model only for real uncertainty. Preserve the first raw decisions, prior bounds and withdrawal controls. Qualify on a scoped native task before enabling any new model role.
 3. Keep the [diagnostic and proposed model screen](docs/operating-choice.md) gated separately on authorization and provider checks. No credential window, live retry or profile selection without the appropriate scope.
 
 ### Prior protocols and longer-term gates

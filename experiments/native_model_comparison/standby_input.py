@@ -28,7 +28,7 @@ class Assembly:
                                     mode=MODE, alternative='inline isolation'))
         def read(option):
             values = {'present':self.high_mv,'trial':self.isolated_mv}
-            return Reading(self.population, MODE, METRIC, values[option], scope)
+            return Reading(self.population, MODE, METRIC, values[option], option, scope)
         return InterfaceReview(MODE, METRIC, scope, (_spec('py31',500),_spec('kc82',3600)),
                                read, lambda:True)
 

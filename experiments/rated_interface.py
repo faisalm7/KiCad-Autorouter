@@ -36,8 +36,24 @@ class Reading:
     condition: str
     quantity: str
     interval: tuple[int, int] | None
+    role: str
     # Bind both observations to the same endpoint, design revision and reviewed scope.
     scope_sha256: str
+
+
+class _RatingInquiry(EvidenceInquiry):
+    def _apply(self, action):
+        # The model has already committed to its choice. Don't leak permission
+        # through tool availability, or charge a trial to the wrong objective.
+        if action.tool == 'measure_trial':
+            history, _ = self.decision_context(len(self.steps))
+            evidence = {s['tool']:s['observation'] for s in history}
+            if self.work._evaluate(evidence)[0] != action.tool:
+                raise Hold('Check the fitted device and establish a conflict before testing an alternative.')
+            if self.work.observe('inspect_assembly') != evidence['inspect_assembly']:
+                raise Hold('The original observation changed. Check the assembly again.')
+            self.check()
+        return super()._apply(action)
 
 
 @dataclass(frozen=True)
@@ -82,11 +98,11 @@ class InterfaceReview:
                           'clarification. Report for local evaluation when evidence suffices.')
 
     def identity(self):
-        return dict(schema='rated-interface/1', scope=self.scope_sha256, brief=self.projection(),
+        return dict(schema='rated-interface/2', scope=self.scope_sha256, brief=self.projection(),
                     catalog=[asdict(r) for r in self.ratings], order=list(self.probes))
 
     def inquiry(self, request, *, cancelled, deadline):
-        return EvidenceInquiry(self, request, cancelled=cancelled, deadline=deadline)
+        return _RatingInquiry(self, request, cancelled=cancelled, deadline=deadline)
 
     def observe(self, key):
         for r in self.ratings:
@@ -94,11 +110,12 @@ class InterfaceReview:
                 return dict(device=r.device, **asdict(r.limit))
         if key not in ('inspect_assembly','measure_trial'):
             raise Hold('Unknown measurement.')
-        row = self.read('present' if key == 'inspect_assembly' else 'trial')
-        if (type(row) is not Reading or row.scope_sha256 != self.scope_sha256
+        role = 'present' if key == 'inspect_assembly' else 'trial'
+        row = self.read(role)
+        if (type(row) is not Reading or row.role != role or row.scope_sha256 != self.scope_sha256
                 or row.quantity != self.quantity or row.condition != self.condition
                 or row.interval is not None and type(row.interval) is not tuple):
-            raise Hold('A measurement belongs to a different design, endpoint, unit or condition.')
+            raise Hold('Check the design, endpoint, units, operating condition and original or trial identity.')
         _identifier(row.device)
         # Structural bounds check only. No verdict is disclosed to the planner.
         self.ratings[0].limit.compare(row.interval)

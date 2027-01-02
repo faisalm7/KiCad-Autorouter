@@ -1,5 +1,7 @@
 # Copperpath from design brief to delivery
 
+**Check which specification applies** · A [development exercise](../evidence/native-rating-join-001.json) tested whether a planner inspects the actual assembly and picks a matching input limit before requesting another measurement. The on-device model sometimes chose the right source but over-read all eight times. Direct evaluation remains preferable for a known endpoint with structured records. No external datasheet retrieval or installed feature is implied.
+
 [Installed comparison](../evidence/native-operating-advice-001.json) · On supported paired paths the PCB conversation now explains why the voltage budget binds, compares the unchanged copper with an independently checked width and previews the affected sections. The original load remains a requirement. Existing clearance and identity checks govern Apply. Ideal incremental DC cannot certify stability, temperature or manufacturing margin.
 
 [Investigation limits](../docs/operating-choice.md) · A generic engine checks ranked alternatives against multiple measurements. The device study used a development adapter. No autonomous engineering profile qualified. The electrical result and the model decision are reported separately.

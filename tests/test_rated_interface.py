@@ -43,11 +43,46 @@ class RatingJoinTests(unittest.TestCase):
 
     def test_other_part_document_cannot_support_claim(self):
         task = self.task(CASES[1].study())
-        for probe in ('inspect_assembly','rating_kc82','measure_trial'):
+        for probe in ('inspect_assembly','rating_kc82'):
             task.decide(probe,{})
         with self.assertRaisesRegex(Hold,'matching specification'):
             task.decide('report',dict(option='evaluate'))
         self.assertEqual(task.outcome,dict(status='refused'))
+
+    def test_trial_read_requires_fresh_applicable_conflict(self):
+        for i, names in [(1, []), (1,['rating_kc82']), (0,['rating_kc82']), (2,['rating_py31']),
+                         (3,['rating_kc82','rating_py31'])]:
+            work = CASES[i].study()
+            seen=[]
+            def read(role):
+                seen.append(role)
+                return work.read(role)
+            task = self.task(replace(work,read=read))
+            task.decide('inspect_assembly',{})
+            for name in names:
+                task.decide(name,{})
+            with self.assertRaisesRegex(Hold,'establish a conflict'):
+                task.decide('measure_trial',{})
+            self.assertEqual(task.attempted.tool, 'measure_trial')
+            self.assertEqual(seen, ['present'])
+        work = CASES[1].study()
+        changed = False
+        def moved(role):
+            self.assertEqual(role,'present')
+            return replace(work.read(role),interval=(400,450)) if changed else work.read(role)
+        task=self.task(replace(work,read=moved))
+        task.decide('inspect_assembly',{})
+        task.decide('rating_py31',{})
+        changed=True
+        with self.assertRaisesRegex(Hold,'observation changed'):
+            task.decide('measure_trial',{})
+
+    def test_swapped_reading_role_fails_even_with_identical_source(self):
+        w = CASES[1].study()
+        for role in ['present','trial']:
+            with self.assertRaisesRegex(Hold,'trial identity'):
+                replace(w,read=lambda k: w.read(role)).direct(REQUEST,cancelled=lambda:False,
+                                                              deadline=time.monotonic()+5)
 
     def test_endpoint_and_document_identity(self):
         w = CASES[1].study()

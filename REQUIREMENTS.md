@@ -1,5 +1,7 @@
 # Requirements and release gates
 
+**Evidence applicability.** Check the exact device, evidence revision, endpoint, operating state, units and original versus trial role. Before invoking a conditional trial, reread the fitted state and require a confirmed conflict with an applicable limit. Treat a missing specification, an overlapping range and a demonstrated miss separately. Do not infer power state from sleep or prove physical safety from static voltage. [Controlled and real device evidence](evidence/native-rating-join-001.json) covers a synthetic development join only. External document authenticity and applicability require separate verification.
+
 [Evidence and recovery](evidence/native-operating-advice-001.json) · A model refusal and an engineering conflict are separate. Require current inputs, identical re-measured observations and the original deadline for a local recovery. Never recover a cancelled or stale action as a new request. The fixed-source and ideal feedback budgets both apply. Changing a limit must preserve the declared current. A capacity estimate grants no authority to reduce it or change the board.
 
 [Draft recovery](evidence/native-draft-continuity-001.json) · Keep unsent text distinct from the last measured question. Never overwrite another draft or restore execution authority with its text. A changed selection requires a fresh check.
