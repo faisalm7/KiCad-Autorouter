@@ -43,6 +43,49 @@ def equivalent(local, p):
     return wire,bound
 
 
+def read_decision(local, profile, response):
+    """Offline grading boundary. No transport, ledger, engineering action or model selection.
+
+    Return known charges even when a response failed its contract. Unknown
+    billing raises and must retain the full reservation. Never return provider
+    prose, identifiers or arguments outside the supplied finite vocabulary.
+    """
+    wire,bound=equivalent(local,profile)
+    if type(response) is not dict or response.get('model') != profile.model:
+        raise ValueError('Unknown response identity.')
+    if profile.messages:
+        usage,cost=profiles.messages_account(profile,response)
+    else:
+        usage=client._usage(response)
+        details = response.get('usage')
+        if (not usage or not usage['input_tokens'] or response.get('service_tier')!='default'
+                or details.keys() - {'input_tokens','output_tokens','total_tokens',
+                                     'input_tokens_details','output_tokens_details'}
+                or details['input_tokens_details'].keys() - {'cached_tokens','cache_write_tokens','cache_write_tokens_details'}
+                or details['input_tokens_details'].get('cache_write_tokens_details',{}).keys() - {'ttl_30m_tokens','ttl_12h_tokens'}
+                or details['output_tokens_details'].keys() - {'reasoning_tokens'}
+                or usage['cache_write_12h_tokens'] or response.get('billing',{'payer':'developer'})!={'payer':'developer'}):
+            raise ValueError('Unknown Responses price or usage.')
+        cost=client._cost(usage,profile=profile)
+    if usage['input_tokens']>bound or usage['output_tokens']>profiles.OUTPUT_LIMIT or cost>reserve(profile):
+        raise ValueError('Outside the proposed reservation or token limits.')
+    result=dict(usage=usage,nano_usd=cost,packet=client._digest(wire),decision=None)
+    offered={t['name']:t['parameters'] for t in json.loads(local)['tools']}
+    try:
+        if profile.messages:
+            name,fields,identity=profiles.messages_decision(response,offered)
+        else:
+            name,fields=client._function(response,offered,native_choice=True,profile=profile)
+            identity=next(c['call_id'] for c in response['output'] if c['type']=='function_call')
+    except ValueError:
+        return dict(result,refusal='unverified_tool_call')
+    properties=offered[name]['properties']
+    if set(fields)!=set(properties) or any(
+            type(value) is not str or value not in properties[key]['enum'] for key,value in fields.items()):
+        return dict(result,refusal='unsupported_fields')
+    return dict(result,decision=dict(tool=name,arguments=fields),call_digest=client._digest(identity))
+
+
 def preflight():
     """Hash every reachable prefix including suboptimal probe sequences. No verdict in inputs."""
     cases=[]

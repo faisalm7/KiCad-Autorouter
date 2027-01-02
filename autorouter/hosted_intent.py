@@ -335,16 +335,22 @@ def _usage(data):
     }
 
 
-def _cost(usage):
-    # nanoUSD/token: input2000, cached100, 30m-write2500, 12h-write5000,
-    # output10000. Output includes reasoning, never counted a second time.
+def _cost(usage, *, profile=None):
+    # Standard short-context Responses in nanoUSD. The caller supplies the
+    # frozen profile, never one selected by response text. Output includes reasoning.
+    p = profiles.profile(MODEL) if profile is None else profile
+    if p.provider != 'OpenAI' or p.input_rate % 4:
+        raise HostedError('Unverified Responses rate table.')
     ordinary = usage['input_tokens'] - usage['cached_tokens'] - usage['cache_write_tokens']
-    return (ordinary * 2000 + usage['cached_tokens'] * 100
-            + usage['cache_write_30m_tokens'] * 2500
-            + usage['cache_write_12h_tokens'] * 5000 + usage['output_tokens'] * 10000)
+    return (ordinary * p.input_rate + usage['cached_tokens'] * p.read_rate
+            + usage['cache_write_30m_tokens'] * (p.input_rate * 5 // 4)
+            + usage['cache_write_12h_tokens'] * (p.input_rate * 5 // 2)
+            + usage['output_tokens'] * p.output_rate)
 
 
-def _function(data, tools=('propose_placement_route', 'clarify_design_request'), *, native_choice=False):
+def _function(data, tools=('propose_placement_route', 'clarify_design_request'), *,
+              native_choice=False, profile=None):
+    p = profiles.profile(MODEL) if profile is None else profile
     allowed = {'id','object','created_at','completed_at','status','error','incomplete_details','instructions',
                'max_output_tokens','model','output','parallel_tool_calls','previous_response_id','reasoning',
                'store','temperature','text','tool_choice','tools','top_p','top_logprobs','truncation','usage',
@@ -355,7 +361,7 @@ def _function(data, tools=('propose_placement_route', 'clarify_design_request'),
     if (type(data) is not dict or set(data) - allowed or data.get('object', 'response') != 'response'
             or data.get('status') != 'completed' or data.get('error') is not None
             or data.get('incomplete_details') is not None or data.get('service_tier') != 'default'
-            or data.get('model') != MODEL):
+            or p.provider != 'OpenAI' or data.get('model') != p.model):
         raise HostedError('The provider response is incomplete or its exact model/tier is unsupported.',
                           {'refusal_code': 'response_envelope_unsupported'})
     if (('billing' in data and data['billing'] != {'payer':'developer'})
@@ -370,7 +376,7 @@ def _function(data, tools=('propose_placement_route', 'clarify_design_request'),
     # These bounded metadata values confer no tool or approval authority. The
     # old effort/summary-only envelope remains supported; unknown/pro modes do not.
     if (type(reasoning) is not dict or set(reasoning) - {'effort', 'summary', 'mode', 'context'}
-            or reasoning.get('effort') != REASONING or reasoning.get('summary') is not None
+            or reasoning.get('effort') != p.effort or reasoning.get('summary') is not None
             or reasoning.get('mode', 'standard') != 'standard'
             or reasoning.get('context') not in (None, 'current_turn', 'all_turns')):
         raise HostedError('The provider did not confirm the consented reasoning profile.',
@@ -891,7 +897,7 @@ def _send_proposal(prepared, source, check_context, evaluate, tools, *,
         else:
             usage = _usage(data)
             priced = type(data) is dict and data.get('model') == p.model and data.get('service_tier') == 'default'
-            cost = _cost(usage) if usage is not None and priced else None
+            cost = _cost(usage, profile=p) if usage is not None and priced else None
         ledger.value['response_sha256'] = hashlib.sha256(raw[1:]).hexdigest()
         ledger.value['usage'] = usage
         ledger.value['cost_nano_usd'] = cost
@@ -919,7 +925,7 @@ def _send_proposal(prepared, source, check_context, evaluate, tools, *,
                 raise HostedError('Expected a complete, single offered tool decision.', {'refusal_code': 'tool_call_invalid'}) from None
         else:
             native_choice = client._strict_json(prepared['body']).get('tool_choice') == 'auto'
-            name, arguments = _function(data, tools, native_choice=native_choice)
+            name, arguments = _function(data, tools, native_choice=native_choice, profile=p)
             call_id = next(item['call_id'] for item in data['output'] if item['type'] == 'function_call')
         metrics['tool_call_id_sha256'] = ledger.value['tool_call_id_sha256'] = _digest(call_id)
         if credential.encode('ascii') in _encoded(arguments):

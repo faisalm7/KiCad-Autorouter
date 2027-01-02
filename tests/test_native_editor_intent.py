@@ -2354,6 +2354,36 @@ class ControlledAssistantJob(unittest.TestCase):
         line = ('refused ' + reason + '\n').encode('ascii')
         self.assertEqual(channel.record(os.EX_DATAERR,line),(os.EX_DATAERR,line))
 
+    def check_http_recovery(self, tag, phrase):
+        from experiments.native_editor_v1 import native_job_channel as channel
+        reason,diag = self.refused_hosted_resistor_reply(None,None,slot_message='accounting review',
+            reply={'model':assistant_job.hosted_profiles.HAIKU},http_hold=tag)
+        self.assertEqual(diag['http_status'],int(tag[1:4]))
+        self.assertIn(phrase,reason)
+        self.assertEqual('API key' in reason,tag == b'H401')
+        self.assertIn('reservation stays held',reason)
+        self.assertIn('local controls',reason)
+        line = ('refused ' + reason + '\n').encode('ascii')
+        self.assertEqual(channel.record(os.EX_DATAERR,line),(os.EX_DATAERR,line))
+
+    def test_access_problem(self):
+        self.check_http_recovery(b'H403','permissions')
+
+    def test_api_auth_problem(self):
+        self.check_http_recovery(b'H401','Authentication')
+
+    def test_api_billing_problem(self):
+        self.check_http_recovery(b'H402','API billing')
+
+    def test_api_usage_limit(self):
+        self.check_http_recovery(b'H400B','spending limits')
+
+    def test_ambiguous_http_refusal(self):
+        self.check_http_recovery(b'H400','without a verified reason')
+
+    def test_too_many_requests(self):
+        self.check_http_recovery(b'H429','limited requests')
+
     def test_unoffered_hosted_action_points_back_to_inspected_resistor(self):
         message, diagnostics = self.refused_hosted_resistor_reply('check_indicator', {})
         self.assertIn('Resistor details', message)

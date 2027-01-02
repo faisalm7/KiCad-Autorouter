@@ -2333,16 +2333,23 @@ def _run(job, config, document, lane, worker_python, *, stock_cli):
             raise native_action.SelectionRefusal(f'{reason} {recovery}{estimate}') from None
         if stage == 'response_accounting' and error.metrics.get('cost_nano_usd') is None:
             raise native_action.SelectionRefusal('The cost of this model turn is unknown. Its spending reservation is still held. Continue with the local controls.') from None
-        if stage == 'http_status' and error.metrics.get('http_status') == 400:
+        if stage == 'http_status':
+            status = error.metrics.get('http_status')
             reason = {
-                'provider_spending': 'The provider reported a usage or spending limit.',
-                'provider_schema': 'The provider rejected the tool instructions.',
-                'provider_parameters': 'The provider rejected the request settings.',
-            }.get(code, 'The provider declined the request without a verified reason.')
+                401: 'Authentication failed. Check the API key for this provider.',
+                402: 'Check API billing and available credits in the provider console.',
+                403: 'Access denied. Check the project and model permissions.',
+                429: 'The provider limited requests. Check API usage and limits.',
+            }.get(status, 'The provider declined the request without a verified reason.')
+            if status == 400:
+                reason = {
+                    'provider_spending': 'Check API credits and spending limits in the provider console.',
+                    'provider_schema': 'The provider rejected the tool instructions.',
+                    'provider_parameters': 'The provider rejected the request settings.',
+                }.get(code, reason)
             raise native_action.SelectionRefusal(
                 reason + ' The cost is unknown. The reservation stays held. Continue with local controls.') from None
-        detail={'http_status':'The provider refused this request. Check model access and key permissions.',
-                'tls_certificate':'The provider certificate could not be verified.','transport_timeout':'The provider timed out. Review the existing attempt before trying again.'}
+        detail={'tls_certificate':'The provider certificate could not be verified.','transport_timeout':'The provider timed out. Review the existing attempt before trying again.'}
         raise native_action.SelectionRefusal(detail.get(stage,'The assistant could not verify a provider response. No engineering change was authorized.')) from None
     finally:
         signal.signal(signal.SIGTERM,old)
