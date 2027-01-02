@@ -2,11 +2,11 @@
 
 ## Active sequence · January 2027
 
-[Installed comparisons and controlled discovery](evidence/native-open-investigation-001.json) · Installed and checked both editors. The previous pairing and ordering instructions below are historical. Keep 9d1fcf399 installed until its successor is independently checked.
+[Installed draft recovery](evidence/native-draft-continuity-001.json) · Keep the verified dfd89b9e5 pair until a successor passes. Earlier installation instructions are historical.
 
-1. Restore listing text without losing the current reading after an intervening draft. Retain the stale-selection refusal. Put the adjustment control within reach on a small pane. Verify the actual corrected editor.
+1. Qualify evidence-led tool choice with a new objective, same opening and different downstream measurements. Score raw choices and checked conclusions separately. No change to model spending permissions.
 2. Reduce measured post-check cache growth for new jobs only. Preserve both independent native reads, recovery, file-specific activity checks and existing storage limits.
-3. Evaluate the independent investigation controller with an unfamiliar objective and matched hidden evidence. Require a justified conclusion after changed measurements. Promote it to native advice only with fresh engineering replay, scoped consent and no editing authority. Preserve the [closed pilot](docs/native-copilot-model-decision.md). No new inference authorization is implied.
+3. Promote validated investigation logic to native advice only with fresh engineering replay, scoped consent and no editing authority. Preserve the [closed pilot](docs/native-copilot-model-decision.md). No new inference authorization is implied.
 
 ### Prior protocols and longer-term gates
 

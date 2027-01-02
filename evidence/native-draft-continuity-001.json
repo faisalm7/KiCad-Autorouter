@@ -1,0 +1,37 @@
+{
+  "scope": "macOS 10.0.8, installed editors at 1024 × 680 through accessibility. Prior FilterPractice and STM32 inputs. No editing, inference, human usability study or new coverage.",
+  "source": "dfd89b9e5bd4bb35499eec95911d7c06e033c9eb",
+  "edition": "87f95a6812cacfff7f7bfa4a6925f6188d5120c545a5b96cbafaa8e559dc5ae9",
+  "modules": {
+    "eeschema": "7706715816c5ee23f6311e0b0c6702d6ab5f5b459ed5f09cda4bdc563c1b43e8",
+    "pcbnew": "f4a9833df8f7a458f243156080dffb090bdedaf55b6bbda9fcc6127097d688c2"
+  },
+  "changed_workers": [
+    "experiments/signal_inquiry.py"
+  ],
+  "paired_build_seconds": 433,
+  "build_exclusive_bytes": 289140736,
+  "installer": "Staged images, linked controls, deployed module and worker hashes checked.",
+  "pcb": [
+    "The restored revision failed at 10 kHz. The gain upper bound 0.049858 exceeds 0.048.",
+    "62 nF missed the pole. 60 nF lacked operating bounds. Edit refused to overwrite other text. After clearing that note, Edit recovered the question. Adding 56 to 64 nF bounds reused the same measurement. Comparison only.",
+    "Selecting R1 withdrew the C1 proposal and retained the text. An initial automation assertion expected Edit disabled too. Checked the draft, no new job and no approval actions.",
+    "Adjust inputs now appears below the pull-up heading. Cancel kept the result. Warnings about shield identity, missing link and stored fill remain. Last hint below fold."
+  ],
+  "sheet": "C1 pins match the saved PCB, ten pad assignments. Four ERC checks disabled. The combined comparison also reported two disabled PCB checks and close bends. All three exits clean with original hashes preserved.",
+  "seconds_including_controller": {
+    "turn-0": 14.839,
+    "missing-times": 1.686,
+    "recovered-times": 1.77,
+    "schematic-links-times": 5.929,
+    "comparison": 2.416,
+    "cancel-adjust": 1.354
+  },
+  "interaction": "31 controller actions including modal dispatch duplicates and eight text entries. No manual PCB changes.",
+  "exclusive_bytes": {
+    "evidence": 8581120,
+    "font_index": 42364928,
+    "job": 1626112,
+    "session": 1794048
+  }
+}

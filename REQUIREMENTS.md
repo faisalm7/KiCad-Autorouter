@@ -1,5 +1,7 @@
 # Requirements and release gates
 
+[Draft recovery](evidence/native-draft-continuity-001.json) · Keep unsent text distinct from the last measured question. Never overwrite another draft or restore execution authority with its text. A changed selection requires a fresh check.
+
 [Installed comparisons and controlled discovery](evidence/native-open-investigation-001.json) · Require an independently chosen first read and conclusion before claiming autonomous diagnosis. Verify a hidden change with matched inputs. Record tools before guard intervention, preserve failed choices, bind the prompt and tool contract to current design evidence and keep the approval for model use separate. Treat a verified local recovery and a correct raw decision as different outcomes.
 
 [Revising a regulated load](evidence/native-regulated-investigation-001.json) must preserve the reviewed endpoints, load step, sheet resistance and linked source. Require both the fixed-source and feedback estimates. A contact risk rules out the width estimate. A lower load remains hypothetical. Never turn a numerical screen or an answered inspection into permission to edit.
