@@ -2,7 +2,7 @@
 
 ## Active sequence · January 2027
 
-[Current normal edition](evidence/native-price-binding-001.json) · bbedb1cfc, source f4607379c with both verified native modules reused. The hosted refusal and charge controls were exercised in installed Python with networking blocked. Keep the 80db5e85 canvas evidence, on-device raw trials, refusal replays and actual hosted history distinct.
+[Current normal edition](evidence/native-limit-display-001.json) · 637f39a99 from f2be74ff7 carries both entered pull-up limits beside the estimates. Verify the read-only R6 comparison at 1024 × 680 when the desktop is available. Keep the unchanged [hosted refusal and charge controls](evidence/native-price-binding-001.json) distinct from live provider results.
 
 [Installed draft recovery](evidence/native-draft-continuity-001.json) · Keep the verified dfd89b9e5 pair until a successor passes. Earlier installation instructions are historical.
 

@@ -1,0 +1,57 @@
+{
+  "assumptions": "Exercise with one fitted 4.7 k\u03a9, 90 pF and \u00b11%, 3.3 V with 0.4 V low, 300 ns and 3 mA limits. Ideal lumped estimate. Fit and component suitability require separate review.",
+  "build": {
+    "build_recipe": "f2be74ff70242fb26ef26011d5b9d78f13605558",
+    "changed_workers": [
+      "experiments/native_editor_v1/component_review.py"
+    ],
+    "edition": "637f39a992b5fb788cd9b9593f2afb8a45ba48a737d6ccdbdfb5db41bfacf225",
+    "editor_modules_source": "dfd89b9e5bd4bb35499eec95911d7c06e033c9eb",
+    "entry_files": 63,
+    "frozen_suite_edition_unchanged": true,
+    "host": "a27091d52edf6d61ba05816a27d6eb8a03c57736242b15eae83aeb9c9ecadde3",
+    "launcher": "6417c39ded9d74ac633fcd34dd3ab0e214f758a2f8bd74698cbb30b5e8495a12",
+    "modules": {
+      "eeschema": "7706715816c5ee23f6311e0b0c6702d6ab5f5b459ed5f09cda4bdc563c1b43e8",
+      "pcbnew": "f4a9833df8f7a458f243156080dffb090bdedaf55b6bbda9fcc6127097d688c2"
+    },
+    "outer_signature_only": true,
+    "pcb_source": "dfd89b9e5bd4bb35499eec95911d7c06e033c9eb",
+    "source": "f2be74ff70242fb26ef26011d5b9d78f13605558",
+    "source_of_startup_picker": "b6d8305786cf24002b2020e5f02eb2cdd4181a68752e93fb371fe52bb536c2d9",
+    "workers_unchanged": 62
+  },
+  "control": {
+    "answer": "Ideal \u00b7 90 pF \u00b7 assume +3.3V at 3.3 V\nRise \u2248362 ns \u00b7 Over limit (300 ns)\nSink \u22480.6233 mA \u00b7 Within 3 mA\nWhat if R6 alone changed to 2000 \u03a9?\n\u2248154 ns, \u22481.465 mA. Verify ratings.",
+    "edition": "637f39a992b5fb788cd9b9593f2afb8a45ba48a737d6ccdbdfb5db41bfacf225",
+    "elapsed": 0.00791733298683539,
+    "network_calls": 0,
+    "predictions": [
+      "361.9910648932249998853692300",
+      "0.6232538147431764453041048786",
+      "154.0387510183936169724975447",
+      "1.464646464646464646464646465"
+    ],
+    "python": "3.11.9",
+    "worker": "7eae4db61eef08c4fbba3b414da85936a4b8d4de8dd7ef8bd8bf38cde442b4a4"
+  },
+  "independent_calculation": "Decimal ln(7/3) times worst-case high resistance and load. Low-level current from the voltage difference divided by worst-case low resistance. Values in ns and mA, original then trial. The checker retains unrounded limits.",
+  "regression": {
+    "corrected": 425,
+    "failed_first": "1 of 425. Shortened answer lost the explicit Over limit warning.",
+    "modules": [
+      "native_component_review",
+      "native_editor_intent",
+      "signal_inquiry",
+      "native_pcb_route_worker"
+    ]
+  },
+  "scope": "Signed normal macOS edition. Isolated installed worker control, no API, design change or ratings claim. Laptop screenshot of the earlier edition motivated this change. New display in the live editor pending screen access.",
+  "storage": {
+    "cloned_files": 62,
+    "cloned_logical_bytes": 3508524,
+    "exclusive_rollback_bytes": 17752064,
+    "written_bytes": 258961,
+    "written_files": 1
+  }
+}
