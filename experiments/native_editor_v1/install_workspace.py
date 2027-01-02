@@ -195,6 +195,19 @@ def _copy_device_cli(target, device_cli):
     _check_device_cli(target,pin)
 
 
+def _worker_notices(app):
+    notices = {}
+    for name, raw in host.missing_package_notices().items():
+        member = Path('Licenses') / name
+        base = provenance.canonical(app / host.RES / member)
+        if os.path.lexists(base):
+            if provenance.read_bytes(base, 64 * 1024) != raw:
+                raise ValueError(f'The installed license notice differs from its pinned text: {name}')
+        else:
+            notices[member] = raw
+    return notices
+
+
 def finish(app, expected_manifest, *, verified=None, entry_stage=None, reuse_launcher=False, artwork_cli=None,
            update_inputs=None, device_cli=None):
     app = app.absolute()
@@ -212,15 +225,7 @@ def finish(app, expected_manifest, *, verified=None, entry_stage=None, reuse_lau
         raise ValueError('An entry update requires the original source list.')
     if artwork_cli is not None:
         _check_artwork_cli(app, *artwork_cli)
-    notices = {}
-    for name, raw in host.missing_package_notices().items():
-        member = Path('Licenses') / name
-        base = provenance.canonical(app / host.RES / member)
-        if os.path.lexists(base):
-            if provenance.read_bytes(base, 64 * 1024) != raw:
-                raise ValueError(f'The installed license notice differs from its pinned text: {name}')
-        else:
-            notices[member] = raw
+    notices = _worker_notices(app)
     target_root = app if entry_stage is None else entry_stage
     code, exe, info = (target_root / p for p in (ENTRY['runtime'], EXE, ENTRY['info']))
     code.mkdir(mode=0o755, parents=True)
@@ -582,7 +587,7 @@ def update_peak_bytes(module_bytes, *, artwork):
 
 
 def update_finished(app, *, expected_manifest, expected_edition, replacements, retained, launcher_source_sha256=None,
-                    artwork_cli=None, device_cli=None):
+                    artwork_cli=None, device_cli=None, reuse_current=False):
     """Update a closed, signed edition and any requested native modules, retaining the original entry."""
     reviewed = os.getenv('COPPERPATH_REVIEWED_SOURCES_SHA256')
     edition_only = not replacements
@@ -600,6 +605,22 @@ def update_finished(app, *, expected_manifest, expected_edition, replacements, r
         if reviewed is not None and (inputs is None or reviewed_sources_sha256(inputs) != reviewed):
             raise ValueError('The checkout differs from the reviewed source set. The installation is unchanged.')
         original = _verify_entry(app, expected_manifest, expected_edition)
+        # Explicit transactions retain their rollback contract. The ordinary
+        # worker updater can return a no-change receipt before any withdrawal.
+        if reuse_current and edition_only and source_text is None and artwork_cli is None and device_cli is None:
+            notices = _worker_notices(app)
+            extras = {str(path): hashlib.sha256(raw).hexdigest() for path, raw in notices.items()}
+            if original['files'] == (inputs | extras):
+                proof = host.verify(app, expected_manifest=expected_manifest)
+                if (proof['manifest_sha256'] != expected_manifest or not proof['development_reads_denied']
+                        or _verify_entry(app, expected_manifest, expected_edition) != original
+                        or _worker_notices(app) != notices or _update_inputs(True) != inputs):
+                    raise ValueError('The verified installation or worker inputs changed. Check again.')
+                _closed(app, retained)
+                return dict(already_current=True, retained=None, stage=proof, app=str(app),
+                            edition_sha256=expected_edition, entry_sha256=host.digest(host.regular(app/EXE)),
+                            worker_storage=dict(cloned_files=0, cloned_logical_bytes=0,
+                                                written_files=0, written_bytes=0))
         if device_cli is not None:
             if (source_text is not None or device_cli[0].is_relative_to(app)
                     or device_cli[0].is_relative_to(retained)):
@@ -685,7 +706,7 @@ def main():
     p.add_argument('app',type=Path)
     p.add_argument('--host-manifest-sha256',required=True)
     action = p.add_mutually_exclusive_group()
-    action.add_argument('--update', action='store_true', help='Update only the edition when no editor modules are supplied.')
+    action.add_argument('--update', action='store_true', help='Update the edition. Matching worker-only updates verify in place without a new rollback copy.')
     action.add_argument('--restore', action='store_true')
     p.add_argument('--edition-sha256', help='Original edition digest from the installation receipt.')
     p.add_argument('--launcher-source-sha256', help='Rebuild only the Finder launcher from this verified EditorLauncher.m SHA-256.')
@@ -716,7 +737,7 @@ def main():
             p.error('Updating or restoring requires the original edition digest and a retention folder.')
         options = dict(expected_manifest=a.host_manifest_sha256, expected_edition=a.edition_sha256,
                        retained=a.retain.absolute())
-        result = (update_finished(a.app.absolute(), replacements=replacements, launcher_source_sha256=a.launcher_source_sha256, artwork_cli=artwork, **options) if a.update
+        result = (update_finished(a.app.absolute(), replacements=replacements, launcher_source_sha256=a.launcher_source_sha256, artwork_cli=artwork, reuse_current=True, **options) if a.update
                   else restore_finished(a.app.absolute(), **options))
     else:
         if a.edition_sha256 or a.retain:

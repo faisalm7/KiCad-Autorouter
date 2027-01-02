@@ -345,6 +345,47 @@ class FinishedUpdate(unittest.TestCase):
         with self.assertRaisesRegex(ValueError, 'identity'):
             install._clone_worker(target, self.root/'other', row)
 
+    def test_matching_cli_workers_verify_without_another_seal_or_rollback(self):
+        args = ['install_workspace', str(self.app), '--update','--host-manifest-sha256',self.old_host,
+                '--edition-sha256',self.old_edition,'--retain',str(self.retained)]
+        with patch.object(sys,'argv',args), redirect_stdout(io.StringIO()) as output, \
+                patch.object(install,'_move',side_effect=AssertionError):
+            install.main()
+        receipt = json.loads(output.getvalue())
+        self.assertTrue(receipt['already_current'])
+        self.assertEqual(receipt['edition_sha256'], self.old_edition)
+        self.assertEqual(receipt['worker_storage']['written_bytes'], 0)
+        self.assertIsNone(receipt['retained'])
+        self.assertFalse(self.retained.exists())
+        self.assert_original()
+
+    def test_worker_reuse_requires_signature_host_proof_and_fresh_sources(self):
+        self.verify_failure = True
+        with self.assertRaisesRegex(ValueError,'signature check refused'):
+            self.update(replacements={}, reuse_current=True)
+        self.verify_failure = False
+        proof = self.verify_host(self.app,expected_manifest=self.old_host)
+        with patch.object(self.host,'verify',return_value=dict(proof,development_reads_denied=False)):
+            with self.assertRaisesRegex(ValueError,'verified installation'):
+                self.update(replacements={}, reuse_current=True)
+        current = install._update_inputs(True)
+        with patch.object(install,'_update_inputs',side_effect=[current,{}]):
+            with self.assertRaisesRegex(ValueError,'verified installation'):
+                self.update(replacements={}, reuse_current=True)
+        self.assertFalse(self.retained.exists())
+        self.assert_original()
+
+    def test_matching_executable_with_changed_worker_still_gets_rollback(self):
+        source = self.checkout()
+        member = install.files()[0]
+        (source/member).write_bytes(b'# changed test input\n')
+        with patch.object(install,'ROOT',source):
+            result = self.update(replacements={}, reuse_current=True)
+        self.assertNotEqual(result['edition_sha256'], self.old_edition)
+        self.assertTrue((self.retained/'original.json').is_file())
+        self.assertTrue(self.restore()['restored'])
+        self.assert_original()
+
     def test_worker_copy_fallback_and_rollback(self):
         with patch.object(install, '_clone_worker', return_value=False):
             result = self.update(replacements={})
